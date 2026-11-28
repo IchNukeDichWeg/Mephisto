@@ -83,7 +83,7 @@
             <!-- the glyph alone never said what it meant: a pill with a king in it reads as an
                  unlabelled toggle. The text states the side, and the caption states what tapping
                  does, so the control explains itself without a hover. -->
-            <span id="qs_turn_side" class="turn-side" data-i18n="panel.white_to_move">White to move</span>
+            <span id="qs_turn_side" class="turn-side">White to move</span>
         </div>
     </div>
 
@@ -438,7 +438,7 @@
     <span id="setup_fen_msg"></span>
     <button data-i18n="panel.flip_board" id="setup_fen_flip" class="waves-effect waves-light btn-flat" type="button"
             data-i18n-title="panel.tip.flip_board" title="Rotate the position 180 degrees. The board reader assumes White is at the bottom; if the board on screen was shown from Black's side, the position comes out upside down.">Flip board</button>
-    <button data-i18n="panel.follow_screen" id="snap_follow" class="waves-effect waves-light btn-flat" type="button" hidden
+    <button id="snap_follow" class="waves-effect waves-light btn-flat" type="button" hidden
             data-i18n-title="panel.tip.follow_screen" title="Re-read the same area of the screen twice a second, so a board that is playing there -- a video, a stream, another app -- keeps the panel in step without capturing each move by hand. Only available after a screen capture, since it needs the area that capture found.">Follow screen</button>
 </div>
 <div id="move-reason" hidden></div>

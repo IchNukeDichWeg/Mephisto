@@ -21497,6 +21497,71 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('POPUPHTML-1 (3.1.335): ...a reopened panel forgets the previous panel\'s readout before it can be repainted',
        /\blast_best_move_line = null;/.test(ip.slice(0, ip.indexOf('await MephistoConfig.init();'))));
 }
+// ---- audit 3.1.335 POPUPHTML-2: a translation pass leaves the turn caption and the follow button on the live state ----
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const html = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
+    const isrc = fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8');
+    const de = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
+    const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
+    const fn = (head) => { const a = src.indexOf(head); return a < 0 ? '' : src.slice(a, src.indexOf('\n}\n', a) + 3); };
+    const code = ['function apply_language() {', 'function set_turn_switch(turn) {', 'function repaint_turn_switch() {',
+                  'function update_snap_follow_button() {'].map(fn).join('\n');
+    // the post-locale-load block of initPanel, run as-is
+    const t0 = src.indexOf('load_language(wantLang).then(() => {'), t1 = src.indexOf('\n        });', t0);
+    const thenBody = t0 < 0 || t1 < 0 ? '' : src.slice(src.indexOf('{', t0) + 1, t1);
+    // each element's data-i18n as the markup ships it (null = code owns the text)
+    const key = (id) => { const tag = (html.match(new RegExp(`<[a-z]+[^>]*\\bid="${id}"[^>]*>`)) || [''])[0]; return (/\bdata-i18n="([^"]+)"/.exec(tag) || [])[1] || null; };
+    const mk = () => {
+        const textNode = (t) => ({nodeType: 3, textContent: t});
+        const el = (id, text) => {
+            const n = {id, dataset: key(id) ? {i18n: key(id)} : {}, childNodes: [textNode(text)], firstElementChild: null, hidden: false,
+                       classList: {s: new Set(), toggle(c, on) { on ? this.s.add(c) : this.s.delete(c); }, contains(c) { return this.s.has(c); }}};
+            Object.defineProperty(n, 'textContent', {get() { return n.childNodes.map(x => x.textContent).join(''); }, set(v) { n.childNodes = [textNode(v)]; }});
+            return n;
+        };
+        const side = el('qs_turn_side', 'White to move'), follow = el('snap_follow', 'Follow screen');
+        const sw = el('qs_turn_switch', ''); sw.querySelector = () => ({innerHTML: ''});
+        const byId = {qs_turn_side: side, snap_follow: follow, qs_turn_switch: sw};
+        const root = {getElementById: (id) => byId[id] || null,
+                      querySelectorAll: (s) => s === '[data-i18n]' ? [side, follow].filter(n => n.dataset.i18n) : []};
+        const c = vm.createContext({navigator: {platform: 'MacIntel'}, PANEL_ROOT: root, PANEL_TIP_HOST: root,
+            sync_elo_slider() {}, annotate_hotkey_labels() {}, update_best_move_suffix() {}, update_best_move() {}, init_tooltips() {},
+            snap_crop: {x: 1}, snap_following: () => true});
+        c.self = c;
+        vm.runInContext(isrc, c);
+        c.i18n = (k, d) => c.MephistoI18n.t(k, d);
+        vm.runInContext(code + '\nfunction __then() {' + thenBody + '\n}', c);
+        return {c, side, follow};
+    };
+    const load = (c) => { c.MephistoI18n.setFallback(en); c.MephistoI18n.setStrings('de', de); };
+    {   // language change while a held position has Black to move, and the screen is being followed
+        const {c, side, follow} = mk(); load(c);
+        c.set_turn_switch('b'); c.update_snap_follow_button();
+        c.apply_language();
+        ok('POPUPHTML-2 (3.1.335): a language change keeps "Black to move" on the turn caption',
+           side.textContent === de['panel.black_to_move'], side.textContent);
+        ok('POPUPHTML-2 (3.1.335): ...and "Stop following" on the follow button while following',
+           follow.textContent === de['panel.stop_following'], follow.textContent);
+    }
+    {   // a rebuilt panel: restore_setup_state paints in English, the German table lands afterwards
+        const {c, side, follow} = mk();
+        c.set_turn_switch('b'); c.update_snap_follow_button();
+        load(c);
+        ok('POPUPHTML-2 (3.1.335): the post-load pass of initPanel exists', thenBody.includes('MephistoI18n.apply(PANEL_ROOT);'));
+        c.__then();
+        ok('POPUPHTML-2 (3.1.335): ...and it shows Black to move in the loaded language, not White',
+           side.textContent === de['panel.black_to_move'], side.textContent);
+        ok('POPUPHTML-2 (3.1.335): ...and the follow button reads Stop following in it',
+           follow.textContent === de['panel.stop_following'], follow.textContent);
+    }
+    {   // White to move still translates
+        const {c, side} = mk();
+        c.set_turn_switch('w'); load(c); c.__then();
+        ok('POPUPHTML-2 (3.1.335): White to move is translated by the same pass', side.textContent === de['panel.white_to_move'], side.textContent);
+    }
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

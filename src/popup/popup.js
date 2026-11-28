@@ -145,6 +145,8 @@ function apply_language() {
     MephistoI18n.apply(PANEL_ROOT);
     sync_elo_slider();        // its label is written in code, in the language now loaded
     annotate_hotkey_labels(); // the "(A)" suffixes are appended to label text -- redo them after
+    repaint_turn_switch();    // these two are written in code, so they follow the language only when repainted
+    update_snap_follow_button();
     // apply() just wrote the "not detected" hint (#chess_line_1 carries its data-i18n-html) over the
     // readout. update_best_move(null) was a no-op, so a finished or held search kept saying detection
     // had failed after a language change (audit 3.1.335 POPUPHTML-1). This repaints the cached move
@@ -1121,6 +1123,8 @@ async function initPanel(root, tabId) {
             MephistoI18n.apply(PANEL_ROOT);
             sync_elo_slider();
             annotate_hotkey_labels();
+            repaint_turn_switch();       // a held position restored above painted these in English
+            update_snap_follow_button();
             init_tooltips(PANEL_ROOT, PANEL_TIP_HOST);
         });
     }
@@ -5488,7 +5492,8 @@ async function snap_follow_tick() {
     }
 }
 
-// The button exists only while there is a rectangle to re-scan.
+// The button exists only while there is a rectangle to re-scan. Its label is translated here, not by
+// a data-i18n: apply() relabelled "Stop following" as "Follow screen" (audit 3.1.335 POPUPHTML-2).
 function update_snap_follow_button() {
     const btn = PANEL_ROOT.getElementById('snap_follow');
     if (!btn) return;
@@ -11058,6 +11063,14 @@ function set_turn_switch(turn) {
             ? i18n('panel.black_to_move', 'Black to move')
             : i18n('panel.white_to_move', 'White to move');
     }
+}
+// The caption is translated HERE, not by a data-i18n on the span: MephistoI18n.apply rewrote it to
+// "White to move" with Black to move, on a language change and on every non-English panel rebuild of
+// a held position, and a user trusting the caption flipped the analysis to the wrong side (audit
+// 3.1.335 POPUPHTML-2, the same trap as OPT-6). The thumb's class holds the side shown.
+function repaint_turn_switch() {
+    const el = PANEL_ROOT.getElementById('qs_turn_switch');
+    if (el) set_turn_switch(el.classList.contains('black') ? 'b' : 'w');
 }
 
 
