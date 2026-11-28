@@ -421,7 +421,6 @@ async function initPanel(root, tabId) {
     // repaint the previous panel's move into it (apply_language repaints from this).
     last_best_move_line = null;
     await MephistoConfig.init(); // load config from chrome.storage.local into the sync cache first
-    // load extension configurations from the config store (chrome.storage.local, cached)
     const computeTime = JSON.parse(MephistoConfig.get('compute_time'));
     const thinkTime = JSON.parse(MephistoConfig.get('think_time'));
     const moveTime = JSON.parse(MephistoConfig.get('move_time'));
@@ -435,7 +434,6 @@ async function initPanel(root, tabId) {
     let storedEngine = JSON.parse(MephistoConfig.get('engine'));
     if (REMOVED_ENGINES.includes(storedEngine)) storedEngine = null;
     config = {
-        // general settings
         engine: MephistoConfig.liveEngine(storedEngine) || 'stockfish-19-nnue',
         variant: JSON.parse(MephistoConfig.get('variant')) || 'chess',
         // Four-player mode OVERRIDE. 'auto' reads it off chess.com's own mode chip; the other two
@@ -499,19 +497,19 @@ async function initPanel(root, tabId) {
         // board is ink, not information.
         pv_walk: JSON.parse(MephistoConfig.get('pv_walk')) || false,
         pv_walk_limit: Math.max(1, Math.min(50, JSON.parse(MephistoConfig.get('pv_walk_limit')) || 5)),
-        // user arrow colours (Appearance page): raw '#rrggbb' strings, validated at USE
-        // (user_color) so a bad stored value falls back to its default instead of breaking boot
-        // ARROW_COLOR_KEYS, not a second copy of the list: this one had drifted and was missing
-        // three families (the human reply, the safety net, and now the tablebase and refutation
-        // arrows), so their pickers wrote a value the panel never read and the colour silently
-        // stayed the default. Caught in the browser, not by reading.
-        // which of those the arrows wear: see palette_color
+        // which palette the arrows wear: see palette_color
         arrow_palette: (() => {
             try {
                 const v = JSON.parse(MephistoConfig.get('arrow_palette') || '"default"');
                 return (MephistoConfig.ARROW_PALETTES || []).includes(v) ? v : 'default';
             } catch (e) { return 'default'; }
         })(),
+        // user arrow colours (Appearance page): raw '#rrggbb' strings, validated at USE
+        // (user_color) so a bad stored value falls back to its default instead of breaking boot.
+        // ARROW_COLOR_KEYS, not a second copy of the list: this one had drifted and was missing
+        // three families (the human reply, the safety net, and now the tablebase and refutation
+        // arrows), so their pickers wrote a value the panel never read and the colour silently
+        // stayed the default. Caught in the browser, not by reading.
         ...Object.fromEntries(ARROW_COLOR_KEYS.map(k => {
             let v = ''; try { v = JSON.parse(MephistoConfig.get(k)) || ''; } catch (e) { /* junk -> default */ }
             return [k, v];
@@ -611,11 +609,11 @@ async function initPanel(root, tabId) {
         tablebase: JSON.parse(MephistoConfig.get('tablebase')) || false,
         move_reason: JSON.parse(MephistoConfig.get('move_reason')) || false,
         eval_history: JSON.parse(MephistoConfig.get('eval_history')) || false,
-        // Opening explorer: `explorer` draws the overlay, `book_play` actually plays a weighted-random
-        // book move. Two independent toggles -- turning on the overlay must never change how you play.
         // Blur the opponent's name and avatar on the page. For screenshots and screen sharing --
         // a real person's username should not end up in a bug report or a README.
         hide_opponent: JSON.parse(MephistoConfig.get('hide_opponent')) || false,
+        // Opening explorer: `explorer` draws the overlay, `book_play` actually plays a weighted-random
+        // book move. Two independent toggles -- turning on the overlay must never change how you play.
         explorer: JSON.parse(MephistoConfig.get('explorer')) || false,
         book_play: JSON.parse(MephistoConfig.get('book_play')) || false,
         explorer_db: JSON.parse(MephistoConfig.get('explorer_db') || '"masters"'),
@@ -653,7 +651,6 @@ async function initPanel(root, tabId) {
         MephistoConfig.set('variant', JSON.stringify('chess'));
     }
     Object.assign(config, {
-        // appearance settings
         pieces: JSON.parse(MephistoConfig.get('pieces')) || 'wikipedia.svg',
         board: JSON.parse(MephistoConfig.get('board')) || 'brown',
         coordinates: JSON.parse(MephistoConfig.get('coordinates')) || false,
@@ -683,12 +680,11 @@ async function initPanel(root, tabId) {
     init_quick_settings();
     maybe_autodetect_variant(); // variant game page -> auto-apply the variant (+ Fairy) once
 
-    // init chess board
     const boardEl = PANEL_ROOT.getElementById('board');
     // clear any stale theme first, then apply -- a missing/unknown value would leave the squares
     // unthemed (falling back to chessboard.css's defaults), which is what "had to switch the board
     // colour to get the board back" looked like.
-    BOARD_THEMES.forEach(t => boardEl.classList.remove(t));
+    boardEl.classList.remove(...BOARD_THEMES);
     boardEl.classList.add(BOARD_THEMES.includes(config.board) ? config.board : 'brown');
     const [pieceSet, ext] = config.pieces.split('.');
     // In-page panel: piece images MUST be inlined data: URIs. A chrome-extension:// <img src> would
@@ -716,7 +712,6 @@ async function initPanel(root, tabId) {
         onRender: panel_board_rendered,      // material readout + square heatmap, per position
     });
 
-    // init fen LRU cache
     fen_cache = new LRU(100);
 
     // ENGINE INIT DOES NOT BLOCK THE PANEL (v3.1.250). This used to be awaited here, and
@@ -730,7 +725,6 @@ async function initPanel(root, tabId) {
     engine_init_promise = initialize_engine(true);
     engine_init_promise.catch(e => console.warn('Mephisto: engine init failed', e));
 
-    // listen to messages from content-script
     PANEL_MSG_HANDLER = function (response, sender) {
         // popup.js is a content script on EVERY chess page now: stay completely inert unless this
         // tab's panel is actually open, or a panel-less page would act on another tab's traffic.
@@ -795,9 +789,7 @@ async function initPanel(root, tabId) {
                 on_new_pos_4pc(response.dom.slice(4));
                 return;
             }
-            if (board.orientation() !== response.orient) {
-                board.orientation(response.orient);
-            }
+            if (board.orientation() !== response.orient) board.orientation(response.orient);
             page_side = (response.mine === 'white' || response.mine === 'black') ? response.mine : null;
             // `turn` signs every score and picks who is to play, and the parse writes it before this
             // handler decides whether to adopt the position. A rejected or display-only push left the
@@ -1006,7 +998,6 @@ async function initPanel(root, tabId) {
     // a reload (Engine/Variant/Elo) rebuilds this script -- bring back any position that was set
     restore_setup_state();
 
-    // register button click listeners
     PANEL_ROOT.getElementById('analyze').addEventListener('click', () => {
         const variantNameMap = {
             'chess': 'standard',
@@ -2285,7 +2276,7 @@ function move_possible_here(fen, uci) {
         try {
             const c = new Chess(config.variant, fen);
             return !!c.move({from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4]});
-        } catch (e) { return String(e).includes('Invalid move') ? false : true; }
+        } catch (e) { return !String(e).includes('Invalid move'); }
     });
 }
 
@@ -2413,9 +2404,7 @@ function variant_result(fen, variant, startFen = null, moves = '') {
 }
 
 function on_engine_best_move(best, threat, isTerminal=false) {
-    if (is_remote()) {
-        last_eval.activeLines = last_eval.lines.length;
-    }
+    if (is_remote()) last_eval.activeLines = last_eval.lines.length;
     // The search is over, so whatever was held back for being shallow is the final word on this
     // position -- draw it rather than leaving the bar showing the move before.
     if (isTerminal) flush_held_eval();
@@ -2464,20 +2453,14 @@ function on_engine_best_move(best, threat, isTerminal=false) {
                 return;
             }
         } catch (e) { /* a variant position chess.js cannot read: the engine's word stands */ }
+        const antichess = config.variant === 'antichess';
         if (mated) {
             update_evaluation(i18n('panel.msg.checkmate', 'Checkmate!'));
-            if (config.variant === 'antichess') {
-                update_best_move(i18n('panel.msg.wins', '{side} Wins', {side: toplay}));
-            } else {
-                update_best_move(i18n('panel.msg.wins', '{side} Wins', {side: next}));
-            }
+            update_best_move(i18n('panel.msg.wins', '{side} Wins', {side: antichess ? toplay : next}));
         } else {
             update_evaluation(i18n('panel.msg.stalemate', 'Stalemate!'));
-            if (config.variant === 'antichess') {
-                update_best_move(i18n('panel.msg.wins', '{side} Wins', {side: toplay}));
-            } else {
-                update_best_move(i18n('panel.msg.draw', 'Draw'));
-            }
+            update_best_move(antichess ? i18n('panel.msg.wins', '{side} Wins', {side: toplay})
+                                       : i18n('panel.msg.draw', 'Draw'));
         }
         clear_next_move_eta(); // game over: no move coming, drop any countdown started at search time
         toggle_calculating(false);
@@ -2537,12 +2520,9 @@ function on_engine_best_move(best, threat, isTerminal=false) {
                 return;
             }
             const startPiece = board.position()[startSquare].substring(1);
-            if (last_eval.lines[0] != null) {
-                if ('mate' in last_eval.lines[0]) {
-                    request_console_log(`${piece_name_map[startPiece]} ==> #${last_eval.lines[0].mate}`);
-                } else {
-                    request_console_log(`${piece_name_map[startPiece]} ==> ${last_eval.lines[0].score / 100.0}`);
-                }
+            const l0 = last_eval.lines[0];
+            if (l0 != null) {
+                request_console_log(`${piece_name_map[startPiece]} ==> ${'mate' in l0 ? `#${l0.mate}` : l0.score / 100.0}`);
             }
             if (config.threat_analysis) {
                 clear_annotations();
@@ -2838,14 +2818,14 @@ function format_nps(n) {
 }
 
 function on_engine_evaluation(info) {
-    if (!info.lines[0]) return;
-    update_eval_bar(info.lines[0]);
+    const l0 = info.lines[0];
+    if (!l0) return;
+    update_eval_bar(l0);
 
     // nps is nodes/elapsed, so the opening instants of a search divide by ~0 and report impossible
     // speeds -- one real report read 843'779'000 NPS, which is exactly 843'779 nodes "in 1ms". Show
     // it only once it's believable (see nps_is_trustworthy); until then keep the last good value.
     const npsEl = PANEL_ROOT.getElementById('nps');
-    const l0 = info.lines[0];
     if (npsEl && nps_is_trustworthy(l0)) {
         npsEl.textContent = format_nps(l0.nps);
         // Calibration samples ride the same filter -- it already rejects the impossible readings the
@@ -2854,20 +2834,19 @@ function on_engine_evaluation(info) {
         if (Number.isFinite(l0.depth) && l0.depth >= 12) { record_nps_sample(l0.nps); record_advice_nps(l0.nps); }
     }
     // the same keys the 4-player lane uses, so the most-read line is translated (audit 3.1.333 POPUP1-4)
-    if ('mate' in info.lines[0]) {
-        update_evaluation(i18n('panel.msg.mate_in', 'Checkmate in {n}', {n: info.lines[0].mate}));
+    if ('mate' in l0) {
+        update_evaluation(i18n('panel.msg.mate_in', 'Checkmate in {n}', {n: l0.mate}));
     } else {
         update_evaluation(i18n('panel.msg.score_at_depth', 'Score: {score} at depth {depth}',
-            {score: info.lines[0].score / 100.0, depth: info.lines[0].depth}));
+            {score: l0.score / 100.0, depth: l0.depth}));
     }
-    render_wdl(info.lines[0]);
+    render_wdl(l0);
     render_alt_lines();
 
     // track this position's eval (white-relative cp + depth) for the opponent-mistake alert
-    const l0d = info.lines[0];
-    if (l0d && Number.isFinite(l0d.depth)) {
-        const cpWhite = ('mate' in l0d) ? (l0d.mate > 0 ? 100000 : -100000) : l0d.score; // score is white-relative
-        last_pos_eval = {fen: last_eval.fen, cpWhite, depth: l0d.depth, sideToMove: turn};
+    if (Number.isFinite(l0.depth)) {
+        const cpWhite = ('mate' in l0) ? (l0.mate > 0 ? 100000 : -100000) : l0.score; // score is white-relative
+        last_pos_eval = {fen: last_eval.fen, cpWhite, depth: l0.depth, sideToMove: turn};
         opp_alert_maybe_fire();
     }
 }
@@ -3440,21 +3419,16 @@ function on_engine_response(message) {
         // every line's score at the shallow depth, for Humanize's hidden errors (HIDDEN ERRORS)
         if (lineInfo.depth === HZ_SHALLOW_DEPTH && last_eval.shallow && lineInfo.move) last_eval.shallow.set(lineInfo.move, line_cp_ours(lineInfo));
         last_eval.activeLines = Math.max(last_eval.activeLines, lineInfo.multipv);
-        if (pvIdx === 0) {
-            // fresh depth: clear last depth's lines, then set line 0
-            last_eval.lines = new Array(config.multiple_lines);
-            last_eval.lines[pvIdx] = lineInfo;
-            // (painted by paint_lines, at most once per frame -- see schedule_line_paint)
-            schedule_line_paint();
-        } else {
-            last_eval.lines[pvIdx] = lineInfo;
-            schedule_line_paint();
-        }
+        // fresh depth: clear last depth's lines, then set line 0
+        if (pvIdx === 0) last_eval.lines = new Array(config.multiple_lines);
+        last_eval.lines[pvIdx] = lineInfo;
+        // (painted by paint_lines, at most once per frame -- see schedule_line_paint)
+        schedule_line_paint();
     }
 
     if (is_calculating) {
         prog++;
-        let progMapping = 100 * (1 - Math.exp(-prog / 30));
+        const progMapping = 100 * (1 - Math.exp(-prog / 30));
         PANEL_ROOT.getElementById('progBar')?.setAttribute('value', `${Math.round(progMapping)}`);
     }
 }
@@ -4014,11 +3988,8 @@ let panel_rebuild_pending = false;
 
 function stash_setup_state() {
     try {
-        if (setup_fen) {
-            MephistoConfig.set(SETUP_STASH_KEY, JSON.stringify({fen: setup_fen, crop: snap_crop, view: setup_view, flipped: snap_flipped}));
-        } else {
-            MephistoConfig.set(SETUP_STASH_KEY, JSON.stringify(null));
-        }
+        MephistoConfig.set(SETUP_STASH_KEY, JSON.stringify(setup_fen
+            ? {fen: setup_fen, crop: snap_crop, view: setup_view, flipped: snap_flipped} : null));
     } catch (e) { /* storage unavailable -- the reload simply loses it, as before */ }
 }
 
@@ -4393,16 +4364,16 @@ function try_puzzle_capture(fen) {
 // Fire-and-forget, exactly like the tablebase probe: the move path never awaits it, it either has an
 // answer by the time a move is due or it doesn't.
 function request_puzzle_solution(fen) {
-    // The page's own answer costs nothing to check and arrives with no wait, so it goes first.
-    if (try_puzzle_capture(fen)) {
+    const show_and_play = () => {
         if (last_eval.fen === fen) {
             const pick = puzzle_pick(fen);
             if (pick) show_puzzle_answer(pick);
             draw_moves();
         }
         maybe_play_puzzle_move(fen);
-        return;
-    }
+    };
+    // The page's own answer costs nothing to check and arrives with no wait, so it goes first.
+    if (try_puzzle_capture(fen)) { show_and_play(); return; }
     if (!puzzle_db_enabled()) return;
     if (puzzle_solutions?.has(puzzle_key(fen))) return; // already covered by the line in hand
     if (puzzle_asked === puzzle_key(fen)) return;       // asked once; the answer is coming or was null
@@ -4437,12 +4408,7 @@ function request_puzzle_solution(fen) {
         // The answer landed after on_new_pos ran: draw it and play it now.
         // The panel already ran on_new_pos for this position and found nothing, so it has to be
         // told the answer as well as shown it -- with Autoplay off nothing below will do it.
-        if (last_eval.fen === fen) {
-            const pick = puzzle_pick(fen);
-            if (pick) show_puzzle_answer(pick);
-            draw_moves();
-        }
-        maybe_play_puzzle_move(fen);
+        show_and_play();
     });
 }
 
@@ -5107,12 +5073,10 @@ function bot_pgn_line(pgn) {
     // rather than the looser spellings the tokenizer now lets through (audit 3.1.331 POPUP2-4).
     const played = [];
     for (const san of moves) {
-        try {
-            const m = check.move(san);
-            if (!m) return {error: i18n('panel.bot.pgn_illegal', 'Illegal move in that PGN: {m}.', {m: san})};
-            played.push(m.san);
-        }
-        catch (e) { return {error: i18n('panel.bot.pgn_illegal', 'Illegal move in that PGN: {m}.', {m: san})}; }
+        let m = null;
+        try { m = check.move(san); } catch (e) { /* illegal: refused below */ }
+        if (!m) return {error: i18n('panel.bot.pgn_illegal', 'Illegal move in that PGN: {m}.', {m: san})};
+        played.push(m.san);
     }
     // A GAME THAT DOES NOT END ITSELF IS NO LONGER REFUSED. Most real games stop by resignation or
     // by agreement, and neither is a position any client can claim -- which used to rule out almost
@@ -5476,7 +5440,6 @@ async function snap_follow_tick() {
             // take the position as read, seeding the turn the same way a fresh capture does.
             if (++snap_unexplained < SNAP_RESEED_AFTER) return;
             snap_unexplained = 0;
-            const prev = (setup_fen || '').split(' ');
             fen = `${placement} ${prev[1] || 'w'} - - 0 1`;
             if (!is_legal_position(fen)) fen = flip_fen_turn(fen);
             console.warn('Mephisto: could not explain the board as one move -- re-seeding from what is on screen');
@@ -5552,12 +5515,12 @@ function render_unsure(low, unresolved, lead) {
     el.appendChild(document.createTextNode(` · ${i18n('panel.fen.least_sure', 'least sure:')} `));
     unsure.forEach((sq, i) => {
         if (i) el.appendChild(document.createTextNode(', '));
-        const name = (p) => (p ? p : i18n('panel.fen.empty', 'empty'));
+        const name = (p) => p || i18n('panel.fen.empty', 'empty');
         const chip = document.createElement('span');
         chip.className = 'mephisto-fix-chip';
         chip.textContent = `${sq.square} ${name(sq.piece)} ${Math.round(sq.prob * 100)}%`;
         if (sq.repaired) chip.textContent += ` ${i18n('panel.fen.rule_fix', '(rule fix)')}`;
-        if (sq.alt !== undefined && sq.alt !== null && sq.alt !== sq.piece) {
+        if (sq.alt != null && sq.alt !== sq.piece) {
             chip.title = sq.repaired
                 ? i18n('panel.fen.chip_put_back', 'Changed because the read had {why}. Click to put back {piece}.', {why: sq.repaired, piece: name(sq.alt)})
                 : i18n('panel.fen.chip_make', 'Click to make {square} {piece} ({pct}%)', {square: sq.square, piece: name(sq.alt), pct: Math.round((sq.altProb || 0) * 100)});
@@ -5578,13 +5541,10 @@ function apply_square_fix(square, piece) {
     let next = null;
     try {
         const c = new Chess(config.variant, fen);
+        c.remove(square);
         if (piece) {
-            const type = piece.toLowerCase();
             const color = (piece === piece.toUpperCase()) ? 'w' : 'b';
-            c.remove(square);
-            if (!c.put({type, color}, square)) return;      // chess.js refuses e.g. a second king
-        } else {
-            c.remove(square);
+            if (!c.put({type: piece.toLowerCase(), color}, square)) return;   // chess.js refuses e.g. a second king
         }
         next = c.fen();
     } catch (e) {
@@ -6248,13 +6208,8 @@ function on_new_pos(fen, startFen, moves) {
                 }
             }
             const want_depth = limit_depth || (searching_by_depth() ? config.compute_depth : null);
-            if (moves) {
-                request_remote_analysis(startFen, rt, moves, want_depth, limit_nodes)
-                    .then(fresh(on_remote_result)).catch(fresh(on_remote_error)).finally(settle);
-            } else {
-                request_remote_analysis(fen, rt, null, want_depth, limit_nodes)
-                    .then(fresh(on_remote_result)).catch(fresh(on_remote_error)).finally(settle);
-            }
+            request_remote_analysis(moves ? startFen : fen, rt, moves || null, want_depth, limit_nodes)
+                .then(fresh(on_remote_result)).catch(fresh(on_remote_error)).finally(settle);
         };
         // A native or HTTP Remote analyse carries the width itself (request_remote_analysis), and the
         // host stores it before it numbers the search, so the configure below finds nothing to change
@@ -6387,8 +6342,7 @@ function on_new_pos(fen, startFen, moves) {
 
     // (the repaint + annotation clear that used to live here now run at the TOP of this function)
     if (config.simon_says_mode) {
-        const toplay = (turn === 'w') ? 'White' : 'Black';
-        if (toplay.toLowerCase() !== our_side()) {
+        if (((turn === 'w') ? 'white' : 'black') !== our_side()) {
             draw_moves();
             request_console_log('Best Move: ' + notate(last_eval.fen, last_eval.bestmove));
         }
@@ -6872,7 +6826,7 @@ function move_reason(fen, uci) {
             if (now && (!was || now.cp > was.cp)) reasons.push(`threatens the ${now.name}`);
         }
 
-        return reasons.length ? reasons.join(', ') : '';
+        return reasons.join(', ');
     } catch (e) {
         return '';
     }
@@ -8018,13 +7972,23 @@ function style_score(fen, uci, style, cp, bestCp) {
         const mv = c.move({from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4]});
         if (!mv) return null;                       // not legal here: no opinion
         const forcing = (c.isCheck() ? 2 : 0) + (mv.captured ? 1 : 0) + (mv.promotion ? 1 : 0);
+        const them = white ? 'b' : 'w';
+        // what we are offering: the piece's value if the opponent can take it where it now
+        // stands, less whatever it just captured. A defended piece is still offered -- the
+        // opponent gets to decide -- which is what makes this a style and not an evaluation.
+        const offered = () => c.isAttacked(mv.to, them)
+            ? (PLAYSTYLE_PIECE_VAL[mv.piece] || 0) - (PLAYSTYLE_PIECE_VAL[mv.captured] || 0) : 0;
+        // king-moves from where the move lands to their king; null with no king of theirs on the board
+        const their_king_dist = () => {
+            let king = null;
+            for (const row of c.board()) {
+                for (const sq of row) if (sq && sq.type === 'k' && sq.color === them) king = sq.square;
+            }
+            return king ? Math.max(Math.abs(king.charCodeAt(0) - mv.to.charCodeAt(0)),
+                                   Math.abs(Number(king[1]) - Number(mv.to[1]))) : null;
+        };
         if (style === 'sacrifice' || style === 'safe') {
-            // what we are offering: the piece's value if the opponent can take it where it now
-            // stands, less whatever it just captured. A defended piece is still offered -- the
-            // opponent gets to decide -- which is what makes this a style and not an evaluation.
-            const them = white ? 'b' : 'w';
-            const exposed = c.isAttacked(mv.to, them)
-                ? (PLAYSTYLE_PIECE_VAL[mv.piece] || 0) - (PLAYSTYLE_PIECE_VAL[mv.captured] || 0) : 0;
+            const exposed = offered();
             return style === 'sacrifice' ? exposed : -exposed;
         }
         // The engine's own number for this line, so "closest to equality" is its opinion, not ours.
@@ -8036,7 +8000,6 @@ function style_score(fen, uci, style, cp, bestCp) {
                 + (mv.promotion ? PLAYSTYLE_PIECE_VAL[mv.promotion] || 0 : 0);
         }
         if (style === 'disrespect') {
-            const them = white ? 'b' : 'w';
             const us = white ? 'w' : 'b';
             let score = 0;
             // A SECOND QUEEN when one is already there. (The promotion itself is not the joke --
@@ -8051,9 +8014,7 @@ function style_score(fen, uci, style, cp, bestCp) {
             const winning = Number.isFinite(bestCp) && bestCp >= PLAYSTYLE_WINNING_CP
                 && Number.isFinite(cp) && cp >= PLAYSTYLE_WINNING_AFTER_CP;
             // giving material away while ALREADY winning: the engine still has to call it equal
-            if (winning && c.isAttacked(mv.to, them)) {
-                score += Math.max(0, (PLAYSTYLE_PIECE_VAL[mv.piece] || 0) - (PLAYSTYLE_PIECE_VAL[mv.captured] || 0));
-            }
+            if (winning) score += Math.max(0, offered());
             const fullmove = Number(fen.split(' ')[5]) || 99;
             const file = mv.to[0], rim = (file === 'a' || file === 'h');
             // an opening played on the rim: a knight to the edge, a rook's pawn, or a king walk
@@ -8062,32 +8023,16 @@ function style_score(fen, uci, style, cp, bestCp) {
             }
             // ...and once it is safely won, the king goes for a stroll toward theirs
             if (winning && mv.piece === 'k') {
-                let king = null;
-                for (const row of c.board()) {
-                    for (const sq of row) if (sq && sq.type === 'k' && sq.color === them) king = sq.square;
-                }
-                if (king) {
-                    const dist = Math.max(Math.abs(king.charCodeAt(0) - mv.to.charCodeAt(0)),
-                                          Math.abs(Number(king[1]) - Number(mv.to[1])));
-                    score += Math.max(0, 4 - dist);
-                }
+                const dist = their_king_dist();
+                if (dist != null) score += Math.max(0, 4 - dist);
             }
             return score;
         }
         if (style === 'ultra') {
-            const them = white ? 'b' : 'w';
-            let king = null;
-            for (const row of c.board()) {
-                for (const sq of row) if (sq && sq.type === 'k' && sq.color === them) king = sq.square;
-            }
-            const dist = king
-                ? Math.max(Math.abs(king.charCodeAt(0) - mv.to.charCodeAt(0)),
-                           Math.abs(Number(king[1]) - Number(mv.to[1]))) : 8;
-            const offered = c.isAttacked(mv.to, them)
-                ? (PLAYSTYLE_PIECE_VAL[mv.piece] || 0) - (PLAYSTYLE_PIECE_VAL[mv.captured] || 0) : 0;
+            const dist = their_king_dist() ?? 8;
             return (c.isCheck() ? 4 : 0) + (mv.captured ? 2 : 0) + (mv.promotion ? 1 : 0)
                 + Math.max(0, 3 - dist)          // landing in the king's neighbourhood
-                + Math.max(0, offered);          // ...and paying for the privilege
+                + Math.max(0, offered());        // ...and paying for the privilege
         }
         if (style === 'space') {
             const rank = (sq) => Number(sq[1]);
@@ -11805,31 +11750,19 @@ function draw_moves() {
         const top_line = last_eval.lines[0];
         const top_score = (turn === 'w' ? 1 : -1) * top_line.score / 100;
         const score = (turn === 'w' ? 1 : -1) * line.score / 100;
-        if (top_line.move === line.move) { // is best move?
-            return MAX_STROKE + 2 * STROKE_SHIM; // accentuate the best move
-        } else if (isNaN(top_score) || top_score >= WINNING_THRESHOLD) { // is winning?
-            if (isNaN(score)) {
-                return MAX_STROKE - STROKE_SHIM; // moves that checkmate are necessarily good
-            } else if (score < WINNING_THRESHOLD) {
-                return MIN_STROKE; // throwing the win away: drawn, but at the thinnest weight
-            } else {
-                const delta = (isNaN(top_score) ? MATE_SCORE : top_score) - score;
-                if (delta <= 0) {
-                    return MAX_STROKE - 2 * STROKE_SHIM; // moves that are still winning are good
-                } else {
-                    const stroke = MAX_STROKE - 2 * STROKE_SHIM - delta / 150;
-                    return Math.min(MAX_STROKE, Math.max(MIN_STROKE, stroke));
-                }
-            }
-        } else { // is roughly equal?
-            const delta = top_score - score;
-            if (isNaN(score) || delta >= WINNING_THRESHOLD) {
-                return MIN_STROKE; // too losing, or gets us mated -- drawn at the thinnest weight
-            } else {
-                const stroke = MAX_STROKE - delta / 15;
-                return Math.min(MAX_STROKE, Math.max(MIN_STROKE, stroke))
-            }
+        if (top_line.move === line.move) return MAX_STROKE + 2 * STROKE_SHIM; // accentuate the best move
+        if (isNaN(top_score) || top_score >= WINNING_THRESHOLD) { // is winning?
+            if (isNaN(score)) return MAX_STROKE - STROKE_SHIM; // moves that checkmate are necessarily good
+            if (score < WINNING_THRESHOLD) return MIN_STROKE; // throwing the win away: drawn, but at the thinnest weight
+            const delta = (isNaN(top_score) ? MATE_SCORE : top_score) - score;
+            if (delta <= 0) return MAX_STROKE - 2 * STROKE_SHIM; // moves that are still winning are good
+            return Math.min(MAX_STROKE, Math.max(MIN_STROKE, MAX_STROKE - 2 * STROKE_SHIM - delta / 150));
         }
+        // is roughly equal?
+        const delta = top_score - score;
+        if (isNaN(score) || delta >= WINNING_THRESHOLD) return MIN_STROKE; // too losing, or gets us mated -- drawn at the thinnest weight
+        const stroke = MAX_STROKE - delta / 15;
+        return Math.min(MAX_STROKE, Math.max(MIN_STROKE, stroke))
     }
 
     clear_annotations();
@@ -13293,9 +13226,8 @@ function draw_move(move, color, overlay, stroke_width = 0.225, rank = 0, label =
     if (!move || move === '(none)') {
         overlay.lastElementChild?.remove();
         return; // hide overlay on win/loss
-    } else if (stroke_width === 0) {
-        return; // a caller asking for no arrow gets none; strokeFunc's floor is MIN_STROKE
     }
+    if (stroke_width === 0) return; // a caller asking for no arrow gets none; strokeFunc's floor is MIN_STROKE
 
     function get_coord(square) {
         const x = square[0].charCodeAt(0) - 'a'.charCodeAt(0) + 1;
