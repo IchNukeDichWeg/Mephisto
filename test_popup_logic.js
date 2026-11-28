@@ -11057,6 +11057,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         chrome: {runtime: {lastError: null, sendMessage: (msg, cb) => { if (msg.explorerLookup) pending.push({fen: msg.explorerLookup.fen, cb}); }}}});
     try {
         vm.runInContext('var explorer_wanted = null, explorer_data = null, explorer_out_of_book = false, explorer_error = null, explorer_empty_streak = 0;\n'
+            + cut('const esc_html = ', '\n\n') + '\n'   // render_explorer escapes the explorer's text (audit 3.1.335 POPUP1-2)
             + cut('function render_explorer()', '// The panel is a fixed-size box')
             + cut('// Fire-and-forget. Never awaited by the move path (see the note above).\nfunction request_explorer', '// Weighted-random pick'), c);
     } catch (e) { console.log('slice threw: ' + e.message); }
@@ -20946,6 +20947,37 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             ok('POPUP1-1 (3.1.335): a UCI cloud answer still passes through', good && good.bestmove === 'e2e4', String(good && good.message || good));
         })();
     }
+})();
+// The opening explorer's JSON is drawn into a panel inside the site's page: its opening name, ECO
+// and SAN must land as text. Runs the REAL render_explorer.
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const fn = (head) => {
+        const s = src.indexOf(head);
+        if (s < 0) throw new Error('POPUP1-2 test: no ' + head);
+        return src.slice(s, src.indexOf('\n}\n', s) + 3);
+    };
+    const escAt = src.indexOf('const esc_html = ');
+    const esc = escAt < 0 ? '' : src.slice(escAt, src.indexOf(');\n', escAt) + 3);
+    const run = (data, error) => {
+        const panel = {style: {}, innerHTML: ''};
+        const c = vm.createContext({
+            PANEL_ROOT: {getElementById: () => panel}, config: {explorer: true},
+            explorer_data: data, explorer_error: error, explorer_out_of_book: false, explorer_wanted: null,
+            apply_explorer: () => {}, draw_book_moves: () => {},
+        });
+        vm.runInContext(esc + fn('function render_explorer() {') + 'render_explorer();', c);
+        return panel.innerHTML;
+    };
+    const html = run({fen: 'f', opening: {eco: '<b>C20', name: '<img src=x onerror=alert(1)>'},
+        moves: [{san: '<svg onload=alert(2)>', white: 5, draws: 3, black: 2}, {san: 'Nf3', white: 1, draws: 1, black: 1}]}, null);
+    ok('POPUP1-2 (3.1.335): opening name is text, not markup', !html.includes('<img') && html.includes('&lt;img src=x'), html);
+    ok('POPUP1-2 (3.1.335): ECO is text, not markup', !html.includes('<b>C20') && html.includes('&lt;b&gt;C20'), html);
+    ok('POPUP1-2 (3.1.335): move SAN is text, not markup', !html.includes('<svg') && html.includes('<b>&lt;svg onload=alert(2)&gt;</b>'), html);
+    ok('POPUP1-2 (3.1.335): an ordinary SAN still renders unchanged', html.includes('<b>Nf3</b>'), html);
+    const err = run(null, '<img src=y>');
+    ok('POPUP1-2 (3.1.335): explorer error is text, not markup', !err.includes('<img') && err.includes('Explorer unavailable (&lt;img src=y&gt;)'), err);
 })();
 // ==== END FIX CHECKS ====
 

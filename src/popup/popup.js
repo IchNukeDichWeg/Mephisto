@@ -3127,7 +3127,7 @@ function render_explorer() {
     if (!show) { panel.innerHTML = ''; return; }
     if (!explorer_data?.moves?.length) { // no book data -- say WHY rather than render an empty box
         panel.innerHTML = `<div class="bk-opening">${explorer_error
-            ? `Explorer unavailable (${explorer_error})` : 'Out of book'}</div>`;
+            ? `Explorer unavailable (${esc_html(explorer_error)})` : 'Out of book'}</div>`;
         return;
     }
     // Another position's rows: the box keeps its size (no resize on every move) but shows none of
@@ -3136,17 +3136,19 @@ function render_explorer() {
         panel.innerHTML = '<div class="bk-opening">&hellip;</div>';
         return;
     }
+    // The opening name and SAN are the explorer's JSON as it came off the wire, and this panel sits
+    // in the site's page: escaped, so the server's text can only ever be text (audit 3.1.335 POPUP1-2).
     const rows = [];
     if (explorer_data.opening?.name) {
-        const eco = explorer_data.opening.eco ? `${explorer_data.opening.eco} ` : '';
-        rows.push(`<div class="bk-opening">${eco}${explorer_data.opening.name}</div>`);
+        const eco = explorer_data.opening.eco ? `${esc_html(explorer_data.opening.eco)} ` : '';
+        rows.push(`<div class="bk-opening">${eco}${esc_html(explorer_data.opening.name)}</div>`);
     }
     for (const m of explorer_data.moves.slice(0, 5)) {
         const w = m.white || 0, d = m.draws || 0, b = m.black || 0, n = w + d + b;
         if (!n) continue;
         const pct = v => Math.round(100 * v / n);
         // W/D/L is always White's side of it, matching how the database reports it
-        rows.push(`<div class="bk-line"><b>${m.san}</b> ` +
+        rows.push(`<div class="bk-line"><b>${esc_html(m.san)}</b> ` +
             `<span class="bk-pct">${pct(w)}/${pct(d)}/${pct(b)}%</span> ` +
             `<span class="bk-pct">(${n.toLocaleString()})</span></div>`);
     }
