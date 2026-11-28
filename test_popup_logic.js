@@ -21611,6 +21611,58 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const rd = run(d, 1710);
     ok('RECORDCURSOR-1 (3.1.335): inner gap and trailing rest both counted, short lead-in not', rd.still === 900 + 400 && rd.maxStill === 900, rd);
 })();
+// RECORDCURSOR-2: a trimmed game flight is scored from where it set off, not from where the journey opened.
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/test/record-cursor.html', 'utf8');
+    const fn = (name) => {
+        const s = src.indexOf('\nfunction ' + name + '(');
+        const e = src.indexOf('\n}', s);
+        if (s < 0 || e < 0) throw new Error('could not slice ' + name);
+        return src.slice(s, e + 2);
+    };
+    const line = (re) => { const m = src.match(re); if (!m) throw new Error('missing ' + re); return m[0] + '\n'; };
+    const code = ['SQ', 'OVERSHOOT_PX', 'PAUSE_MS', 'MIN_MOVES', 'MIN_DIST', 'DIST_BANDS']
+        .map(n => line(new RegExp('const ' + n + ' = [^;]+;'))).join('')
+        + line(/const nearestBand = [^\n]+/)
+        + fn('shape') + fn('trimApproach') + fn('analyse');
+    const log = [];
+    const mm = (t, x, y) => log.push({t, type: 'mousemove', x, y});
+    // the journey opens with the cursor at (0,0); the hand drifts to (300,0), rests 2 s, then flies
+    // straight down to the piece at (300,200) and presses it
+    for (let i = 0; i <= 30; i++) mm(i * 10, i * 10, 0);
+    for (let i = 0; i <= 20; i++) mm(2300 + i * 10, 300, i * 10);
+    log.push({t: 2510, type: 'pointerdown', x: 300, y: 200, pid: 1, btn: 0, pr: 0.5});
+    const trials = [{id: 1, sq: 'x', band: 360, dist: Math.hypot(300, 200), ox: 0, oy: 0, scorable: true,
+                     cx: 300, cy: 200, rect: {l: 270, t: 170, r: 330, b: 230}, startIdx: 0, endIdx: log.length,
+                     pressIdx: log.length - 1, hit: true, game: true, kind: 'pickup', trimmed: true}];
+    const ctx = {log, trials, Math, Object, Number};
+    vm.createContext(ctx);
+    vm.runInContext(code, ctx);
+    const a = vm.runInContext('analyse()', ctx);
+    const s = a.shapes[0] || {};
+    ok('RECORDCURSOR-2 (3.1.335): the flight is scored', a.shapes.length === 1, a.shapes.length);
+    ok('RECORDCURSOR-2 (3.1.335): dist is the flight chord (200), not the open point (360)', Math.abs(s.dist - 200) < 1e-9, s.dist);
+    ok('RECORDCURSOR-2 (3.1.335): band follows the flight', s.band === 180 || s.band === 240, s.band);
+    ok('RECORDCURSOR-2 (3.1.335): a straight flight has no bow', s.dev < 1e-9, s.dev);
+    ok('RECORDCURSOR-2 (3.1.335): d@half of a uniform straight flight is 0.5', Math.abs(s.dHalf - 0.5) < 1e-9, s.dHalf);
+    // a short flight after a long drift is too short to score
+    log.length = 0;
+    for (let i = 0; i <= 30; i++) mm(i * 10, i * 10, 0);
+    for (let i = 0; i <= 10; i++) mm(2300 + i * 10, 300, i * 2);
+    log.push({t: 2410, type: 'pointerdown', x: 300, y: 20, pid: 1, btn: 0, pr: 0.5});
+    trials[0] = Object.assign({}, trials[0], {cx: 300, cy: 20, dist: Math.hypot(300, 20), endIdx: log.length, pressIdx: log.length - 1});
+    const b = vm.runInContext('analyse()', ctx);
+    ok('RECORDCURSOR-2 (3.1.335): a 20px flight after a 300px drift is not scored', b.shapes.length === 0, b.shapes);
+    // an untrimmed (targets) trial keeps its lit-time origin
+    log.length = 0;
+    for (let i = 0; i <= 20; i++) mm(i * 10, i * 10, 0);
+    log.push({t: 210, type: 'pointerdown', x: 200, y: 0, pid: 1, btn: 0, pr: 0.5});
+    trials[0] = {id: 1, sq: 'y', band: 240, dist: 250, ox: -50, oy: 0, scorable: true, cx: 200, cy: 0,
+                 rect: {l: 170, t: -30, r: 230, b: 30}, startIdx: 0, endIdx: log.length, pressIdx: log.length - 1, hit: true};
+    const c = vm.runInContext('analyse()', ctx);
+    ok('RECORDCURSOR-2 (3.1.335): a targets trial keeps its own origin and band', c.shapes.length === 1 && c.shapes[0].dist === 250 && c.shapes[0].band === 240, c.shapes[0]);
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

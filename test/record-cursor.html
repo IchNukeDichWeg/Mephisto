@@ -1173,10 +1173,19 @@ function analyse() {
         // meaningless. Targets mode is deliberately NOT trimmed: its window already starts at the
         // light, and re-cutting it would silently redefine the 27-28.11 numbers it is calibrated on.
         const mvs = tr.trimmed ? trimApproach(mv) : mv;
-        const sh = tr.scorable === false ? null : shape(mvs, tr);
+        // A trimmed flight sets off from where the hand rested before it, not from where the cursor
+        // was when the journey opened: a drift during the think moved it. Scoring against the open
+        // point put a straight 200px flight after a 300px drift in the 360 band with dev 158px.
+        let st = tr;
+        if (mvs !== mv) {
+            const o = mv[mv.length - mvs.length - 1];
+            const dist = Math.hypot(tr.cx - o.x, tr.cy - o.y);
+            st = Object.assign({}, tr, {ox: o.x, oy: o.y, dist, band: nearestBand(dist), scorable: dist >= MIN_DIST});
+        }
+        const sh = st.scorable === false ? null : shape(mvs, st);
         if (sh) {
             out.rate.push(sh.rate);
-            out.shapes.push(Object.assign({band: tr.band, dist: tr.dist}, sh));
+            out.shapes.push(Object.assign({band: st.band, dist: st.dist}, sh));
         }
         // dwell: last sample still outside the target square, to the press. Anything else would
         // measure reaction plus travel instead of the pause before committing.
