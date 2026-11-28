@@ -22766,6 +22766,64 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('UCIHOST-1 (3.1.335): ...and set only after the net and a relaunch\'s re-applied options',
        on > ge.indexOf('_apply_variant_net(None)') && on > ge.indexOf('_apply_option(key, value)') && on > pub, on);
 }
+// ---- audit 3.1.335 UPDATER-1: Roll Back writes only the folder Chrome runs, like Install and Finish ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const upSrc = fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8');
+    const enc = (s) => new TextEncoder().encode(s), dec = (b) => new TextDecoder().decode(b);
+    const mkdir = () => {
+        const kids = new Map();
+        return {kind: 'directory', kids, name: 'Mephisto', queryPermission: async () => 'granted', requestPermission: async () => 'granted',
+            getDirectoryHandle: async (n, o = {}) => { let k = kids.get(n); if (!k && o.create) kids.set(n, k = mkdir()); if (!k || k.kind !== 'directory') throw new Error('NotFoundError'); return k; },
+            getFileHandle: async (n, o = {}) => { let k = kids.get(n); if (!k && o.create) kids.set(n, k = {kind: 'file', bytes: new Uint8Array()}); if (!k || k.kind !== 'file') throw new Error('NotFoundError'); const f = k;
+                return {getFile: async () => ({size: f.bytes.length, arrayBuffer: async () => f.bytes.slice().buffer, text: async () => dec(f.bytes)}),
+                        createWritable: async () => { let buf; return {write: async (b) => { buf = b; }, close: async () => { f.bytes = new Uint8Array(buf); }}; }}; },
+            removeEntry: async (n) => { if (!kids.delete(n)) throw new Error('NotFoundError'); }};
+    };
+    const put = async (root, path, text) => { const parts = path.split('/'), n = parts.pop(); let d = root; for (const p of parts) d = await d.getDirectoryHandle(p, {create: true}); const w = await (await d.getFileHandle(n, {create: true})).createWritable(); await w.write(enc(text)); await w.close(); };
+    const get = async (root, path) => { try { const parts = path.split('/'), n = parts.pop(); let d = root; for (const p of parts) d = await d.getDirectoryHandle(p); return dec(new Uint8Array(await (await (await d.getFileHandle(n)).getFile()).arrayBuffer())); } catch (e) { return null; } };
+    const NAME = 'Mephisto Chess Extension';
+    const man = (v) => JSON.stringify({name: NAME, version: v});
+    // a copy that an earlier update moved 1.0 -> 1.1, with the backup of 1.0 still in it
+    const copy = async () => {
+        const r = mkdir();
+        await put(r, 'manifest.json', man('1.1')); await put(r, 'src/a.js', 'a 1.1');
+        await put(r, '.mephisto-backup/manifest.json', JSON.stringify({version: '1.0', to: '1.1', saved: ['manifest.json', 'src/a.js'], added: []}));
+        await put(r, '.mephisto-backup/1.0/manifest.json', man('1.0')); await put(r, '.mephisto-backup/1.0/src/a.js', 'a 1.0');
+        return r;
+    };
+    // the REAL updater with `stored` as the remembered handle; `served` is the folder Chrome loaded
+    const load = (stored, served, running) => {
+        const idbReq = (val) => { const q = {}; setTimeout(() => { q.result = val; q.onsuccess && q.onsuccess(); }); return q; };
+        const indexedDB = {open: () => idbReq({transaction: () => ({objectStore: () => ({get: () => idbReq(stored), put: () => idbReq(), delete: () => idbReq()})}), close() {}})};
+        let probes = 0;
+        const c = vm.createContext({console, TextDecoder, TextEncoder, DataView, Uint8Array, Blob, Response, Set, JSON, Promise, setTimeout, indexedDB,
+            fetch: async (u) => { probes++; const k = served.kids.get(String(u).slice(6)); if (!k || k.kind !== 'file') throw new TypeError('Failed to fetch'); const t = dec(k.bytes); return {ok: true, text: async () => t}; },
+            chrome: {runtime: {getManifest: () => ({name: NAME, version: running}), getURL: (p) => 'probe:' + p},
+                     permissions: {contains: async () => true},
+                     storage: {local: {get: async () => ({auto_update: true}), set: async () => {}}}}});
+        c.self = c;
+        vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), c);
+        vm.runInContext(upSrc.replace('const MephistoUpdater =', 'var MephistoUpdater =').replace(/\nif \(typeof module[\s\S]*$/, ''), c);
+        return Object.assign(vm.runInContext('MephistoUpdater', c), {probes: () => probes});
+    };
+    const caught = async (p) => { try { return {ok: await p}; } catch (e) { return {e}; } };
+    // the stored handle is a copy Chrome does not run; the loaded folder (v1.2) is elsewhere
+    const other = await copy(), loaded = mkdir(); await put(loaded, 'manifest.json', man('1.2'));
+    const U = load(other, loaded, '1.2');
+    const back = await caught(U.rollback());
+    ok('UPDATER-1 (3.1.335): Roll Back into a copy Chrome does not run is MPH-U19 and restores nothing',
+       back.e && back.e.code === 'MPH-U19' && await get(other, 'src/a.js') === 'a 1.1' && JSON.parse(await get(other, 'manifest.json')).version === '1.1',
+       back.e ? [back.e.code, back.e.message] : back.ok);
+    ok('UPDATER-1 (3.1.335): ...its backup is kept and the folder check file is removed again',
+       other.kids.has('.mephisto-backup') && ![...other.kids.keys()].some(k => /^mephisto-folder-probe-/.test(k)) && U.probes() === 1, [[...other.kids.keys()], U.probes()]);
+    // the loaded folder itself still rolls back
+    const mine = await copy(), M = load(mine, mine, '1.1');
+    const good = await caught(M.rollback());
+    ok('UPDATER-1 (3.1.335): Roll Back in the folder Chrome runs still restores the backup',
+       good.ok && good.ok.version === '1.0' && await get(mine, 'src/a.js') === 'a 1.0' && !mine.kids.has('.mephisto-backup')
+       && ![...mine.kids.keys()].some(k => /^mephisto-folder-probe-/.test(k)), good.ok || (good.e && [good.e.code, good.e.message]));
+})().catch(e => { fails++; console.log('FAIL UPDATER-1 (3.1.335) checks threw: ' + (e && e.stack || e)); });
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

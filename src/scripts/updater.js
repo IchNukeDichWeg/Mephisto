@@ -473,6 +473,11 @@ const MephistoUpdater = (function () {
     async function rollback(onStatus = () => {}) {
         const dir = await folder({prompt: true});
         if (!dir) throw fail('MPH-U05');
+        // Roll Back writes too: into a copy Chrome does not run it restored that copy, reported
+        // success and recorded the old version against the unchanged running one. The probe only, not
+        // verifyFolder(): a folder an update stopped part-way in can fail its version check and still
+        // be the one to roll back (audit 3.1.335 UPDATER-1).
+        await servedHere(dir);
         const backup = await dir.getDirectoryHandle(BACKUP).catch(() => null);
         if (!backup) throw fail('MPH-U12');
         const raw = await readFileAt(backup, 'manifest.json');
