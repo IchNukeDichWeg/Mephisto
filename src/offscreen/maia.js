@@ -1,4 +1,3 @@
-import { fetchModel } from '/src/offscreen/model-fetch.js';
 // Maia engine for the offscreen host: a UCI-speaking adapter that runs ONE onnxruntime-web forward
 // pass of an lc0 Maia net (no lc0, no search). Same {uci, listen, onError, terminate} interface as
 // the Stockfish engines, so popup.js drives it identically. Encoding/decoding verified against lc0
@@ -6,7 +5,7 @@ import { fetchModel } from '/src/offscreen/model-fetch.js';
 // offscreen.js. Uses the global `self.Chess` (repo chess.js, loaded in offscreen.html) for legal
 // moves + history replay.
 import * as ort from '/lib/ort/ort.wasm.bundle.min.mjs';
-
+import { fetchModel } from '/src/offscreen/model-fetch.js';
 // ort env (threads, wasm paths) is configured ONCE in ort-env.js, shared by every session
 // creator so the thread count cannot depend on which module happened to load first.
 import {readyEnv} from '/src/offscreen/ort-env.js';
@@ -42,15 +41,14 @@ function parseFen(fen) {
     };
 }
 
-function fillHist(out, at) { for (let i = 0; i < PLANE; i++) out[at + i] = 1.0; }
-function fillPlane(out, n, v) { const b = (AUX + n) * PLANE; for (let i = 0; i < PLANE; i++) out[b + i] = v; }
+function fillPlane(out, n, v) { out.fill(v, (AUX + n) * PLANE, (AUX + n + 1) * PLANE); }
 
 // positions: parsed FENs, MOST RECENT FIRST. Up to 8 used; older zero-filled. Rank-flip for black.
 function encode(positions) {
     const out = new Float32Array(TOTAL * PLANE);
     const cur = positions[0];
     const black = cur.stm === 'b';
-    const persp = (sqi) => { const f = sqi % 8; let rr = (sqi / 8) | 0; if (black) rr = 7 - rr; return rr * 8 + f; };
+    const persp = (sqi) => black ? sqi ^ 56 : sqi;   // ^56 flips the rank
     for (let h = 0; h < HIST && h < positions.length; h++) {
         const pos = positions[h], base = h * PER_POS * PLANE;
         for (let sqi = 0; sqi < 64; sqi++) {
@@ -61,14 +59,11 @@ function encode(positions) {
         }
         // plane +12: this position occurred before, as lc0's encoder fills it. Left 0, the nets
         // played a different move than lc0 near a repetition (audit 3.1.333 MAIA-1).
-        if (pos.rep) fillHist(out, base + 12 * PLANE);
+        if (pos.rep) out.fill(1.0, base + 12 * PLANE, base + 13 * PLANE);
     }
-    const usK = cur.stm === 'w' ? cur.castle.K : cur.castle.k;
-    const usQ = cur.stm === 'w' ? cur.castle.Q : cur.castle.q;
-    const themK = cur.stm === 'w' ? cur.castle.k : cur.castle.K;
-    const themQ = cur.stm === 'w' ? cur.castle.q : cur.castle.Q;
-    if (usQ) fillPlane(out, 0, 1); if (usK) fillPlane(out, 1, 1);
-    if (themQ) fillPlane(out, 2, 1); if (themK) fillPlane(out, 3, 1);
+    const { K, Q, k, q } = cur.castle;   // planes 0-3: our O-O-O, our O-O, their O-O-O, their O-O
+    if (black ? q : Q) fillPlane(out, 0, 1); if (black ? k : K) fillPlane(out, 1, 1);
+    if (black ? Q : q) fillPlane(out, 2, 1); if (black ? K : k) fillPlane(out, 3, 1);
     if (black) fillPlane(out, 4, 1);
     fillPlane(out, 5, cur.rule50);
     fillPlane(out, 7, 1);
@@ -98,8 +93,8 @@ function scoreMoves(logits, legalUcis, black, castles) {
     }
     if (!scored.length) return [[legalUcis[0], 1]];
     const mx = Math.max(...scored.map(s => s[1]));
-    let sum = 0; for (const s of scored) { s[2] = Math.exp(s[1] - mx); sum += s[2]; }
-    for (const s of scored) s[1] = s[2] / sum;
+    let sum = 0; for (const s of scored) sum += (s[1] = Math.exp(s[1] - mx));
+    for (const s of scored) s[1] /= sum;
     scored.sort((a, b) => b[1] - a[1]);
     return scored;
 }
@@ -216,6 +211,6 @@ export async function createMaiaEngine(level, listen, net = null) {
             });
             // ucinewgame/stop/quit: no-ops (single pass, no search state)
         },
-        terminate() { try { session.release && session.release(); } catch (e) { /* */ } },
+        terminate() { try { session.release?.(); } catch (e) { /* */ } },
     };
 }
