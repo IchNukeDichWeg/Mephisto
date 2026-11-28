@@ -5987,7 +5987,7 @@ function on_new_pos(fen, startFen, moves) {
         // ...and then cleared, as a change of start position already clears it (record_eval). A
         // new game from the SAME start (every normal game) kept the finished game's history, which
         // the live session reading then had to be kept from counting twice.
-        eval_history = [];
+        eval_history = []; eval_seen = []; ply_facts = [];   // the facts too: left behind, they graded the new game (audit 3.1.335 POPUP4-1)
     }
     // fire the book lookup NOW so the answer has the whole search to arrive; never awaited
     request_explorer(fen);
@@ -10772,7 +10772,8 @@ function record_eval_history(frac) {
     // premove_tracker is the one place the CURRENT position's startFen + move list are kept
     // (on_new_pos sets it unconditionally, whether or not Premove is on). last_eval carries neither.
     const startFen = premove_tracker.startFen || '';
-    if (eval_history_game !== startFen) { eval_history_game = startFen; eval_history = []; }
+    // the per-ply facts belong to the same game as the history (audit 3.1.335 POPUP4-1)
+    if (eval_history_game !== startFen) { eval_history_game = startFen; eval_history = []; eval_seen = []; ply_facts = []; }
     const moves = premove_tracker.moves || '';
     const ply = moves ? moves.trim().split(/\s+/).filter(Boolean).length : 0;
     if (ply > 512) return;                        // absurd move list -- don't grow without bound
@@ -10892,6 +10893,18 @@ function classify_history() {
     move_classes = [];
     try {
         const board = new Chess(config.variant || 'chess', startFen || undefined);
+        // A PLY'S FACTS COUNT ONLY FOR THE POSITION THEY WERE TAKEN IN. Plies below the first one
+        // recorded can still hold the previous game's readings (a game opened mid-way from the same
+        // start), and those graded the new game's moves -- 1.d4 came back from 1.e4's numbers, a
+        // made-up blunder with a Refute line under it (audit 3.1.335 POPUP4-1). Placement and side
+        // to move are the identity; a transposition into the same position is the same reading.
+        const fens = [board.fen()];
+        { const b = new Chess(config.variant || 'chess', startFen || undefined);
+          for (const u of moves) { if (!b.move({from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4]})) break; fens.push(b.fen()); } }
+        const factsAt = (ply) => {
+            const f = ply_facts[ply];
+            return f && fens[ply] && String(f.fen).split(' ', 2).join(' ') === fens[ply].split(' ', 2).join(' ') ? f : null;
+        };
         let prev = null;   // the previous ply's chess.js move, for the recapture test Great needs
         for (let i = 0; i < moves.length; i++) {
             const uci = moves[i];
@@ -10900,8 +10913,9 @@ function classify_history() {
             // win% is stored white-relative; every input below is from the MOVER's side, exactly
             // as the review computes it -- get this backwards and every black move is a blunder
             const wpAt = (ply) => {
-                const f = ply_facts[ply]?.ref ? ply_facts[ply].ref.frac : eval_history[ply];
-                if (typeof f !== 'number' || (!ply_facts[ply]?.ref && eval_seen[ply] === false)) return null;
+                const r = factsAt(ply)?.ref;
+                const f = r ? r.frac : eval_history[ply];
+                if (typeof f !== 'number' || (!r && eval_seen[ply] === false)) return null;
                 return (white ? f : 1 - f) * 100;
             };
             const winBefore = wpAt(i), winAfter = wpAt(i + 1);
@@ -10914,14 +10928,14 @@ function classify_history() {
             // floor, so they sit within a ply or two of each other by construction, and the pair is
             // comparable however deep either search ran on afterwards. Falls back to the final
             // depths (and the old slack) for a position recorded before the reference existed.
-            const dBefore = ply_facts[i]?.ref?.depth || ply_facts[i]?.depth || 0;
-            const dAfter = ply_facts[i + 1]?.ref?.depth || ply_facts[i + 1]?.depth || 0;
+            const dBefore = factsAt(i)?.ref?.depth || factsAt(i)?.depth || 0;
+            const dAfter = factsAt(i + 1)?.ref?.depth || factsAt(i + 1)?.depth || 0;
             // A FORCED MATE IS NOT A DEPTH-DEPENDENT OPINION. On a mate in one the engine runs
             // through every depth in a millisecond, so the first frame the panel sees past the floor
             // is already depth 245 -- and against the 25 plies of the position before, the pair
             // was refused: 2.g4?? next to Qh4# went ungraded and Refute drew nothing (3.1.321
             // audit). A mate on either side is the same fact at any depth past the floor.
-            const mateAt = (ply) => typeof ply_facts[ply]?.lines?.[0]?.mate === 'number';
+            const mateAt = (ply) => typeof factsAt(ply)?.lines?.[0]?.mate === 'number';
             const comparable = dBefore >= CLASSIFY_MIN_DEPTH && dAfter >= CLASSIFY_MIN_DEPTH
                 && (Math.abs(dBefore - dAfter) <= CLASSIFY_DEPTH_SLACK || mateAt(i) || mateAt(i + 1));
             const facts = ply_facts[i];
@@ -10954,7 +10968,7 @@ function classify_history() {
             // It only ever REMOVES a negative verdict. Grading a move badly because the tablebase
             // says the result got worse would need the same care about depth and comparability that
             // the rest of this function spends, and it is not what went wrong.
-            if (move_classes[i] && tb_held_the_result(ply_facts[i]?.tb, ply_facts[i + 1]?.tb)
+            if (move_classes[i] && tb_held_the_result(factsAt(i)?.tb, factsAt(i + 1)?.tb)
                 && TB_OVERRIDABLE.has(move_classes[i])) {
                 // the FEN's own move number: list parity is wrong for a game that starts with Black or mid-game (audit 3.1.333 POPUP4-9)
                 console.log(`Classify: ${fen.split(' ')[5]}${white ? '.' : '...'} ${uci} was `

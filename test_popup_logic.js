@@ -3802,14 +3802,16 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     vm.runInContext(`var config = {variant: 'chess'}, premove_tracker = {startFen: '', moves: 'f2f3 e7e5 g2g4'}, move_class_key = '', move_classes = [], last_logged_class = [];
         const CLASSIFY_MIN_DEPTH = 10, CLASSIFY_DEPTH_SLACK = 4, TB_OVERRIDABLE = new Set(); function tb_held_the_result() { return false; } function ensure_classifier() {}
         var eval_seen = [true, true, true, true], eval_history = [0.52, 0.42, 0.44, 0.0];
-        var ply_facts = [{fen: new Chess().fen(), lines: [{move: 'e2e4', score: 30}], depth: 25, ref: {frac: 0.52, depth: 25}},
-                         {fen: 'x', lines: [{move: 'e7e5', score: -70}], depth: 25, ref: {frac: 0.42, depth: 25}},
-                         {fen: 'x', lines: [{move: 'b1c3', score: -60}], depth: 26, ref: {frac: 0.44, depth: 26}},
-                         {fen: 'x', lines: [{move: 'd8h4', score: -100000, mate: -1}], depth: 245, ref: {frac: 0.0, depth: 245}}];
+        // each ply's facts carry the position they were taken in: classify_history ignores facts from another position (audit 3.1.335 POPUP4-1)
+        const FB = new Chess(), FENS = [FB.fen()]; for (const u of ['f2f3', 'e7e5', 'g2g4']) { FB.move({from: u.slice(0, 2), to: u.slice(2, 4)}); FENS.push(FB.fen()); }
+        var ply_facts = [{fen: FENS[0], lines: [{move: 'e2e4', score: 30}], depth: 25, ref: {frac: 0.52, depth: 25}},
+                         {fen: FENS[1], lines: [{move: 'e7e5', score: -70}], depth: 25, ref: {frac: 0.42, depth: 25}},
+                         {fen: FENS[2], lines: [{move: 'b1c3', score: -60}], depth: 26, ref: {frac: 0.44, depth: 26}},
+                         {fen: FENS[3], lines: [{move: 'd8h4', score: -100000, mate: -1}], depth: 245, ref: {frac: 0.0, depth: 245}}];
         ${fnSrc}`, c);
     const cls = vm.runInContext('classify_history()', c);
     ok('2.g4?? into Qh4# is graded a blunder although the mate came in at depth 245 against 26 the ply before', cls[2] === 'blunder', cls);
-    vm.runInContext("move_class_key = ''; ply_facts[3] = {fen: 'x', lines: [{move: 'd8h4', score: -900}], depth: 245, ref: {frac: 0.0, depth: 245}};", c);
+    vm.runInContext("move_class_key = ''; ply_facts[3] = {fen: FENS[3], lines: [{move: 'd8h4', score: -900}], depth: 245, ref: {frac: 0.0, depth: 245}};", c);
     ok('...while two ordinary readings that far apart in depth stay ungraded, as before', vm.runInContext('classify_history()', c)[2] === null); }
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     // ChessBase: squares start nMarginW inside the model's origin, the board ignores click-click, and a Puzzle Mode move (a one-move line) must not need a board ELEMENT
@@ -21266,6 +21268,52 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
            during.text === 'No Chess Game Detected' && !during.red, during);
     }).catch(e => { fails++; console.log('FAIL POPUP3-6 (3.1.335) threw: ' + (e && e.stack || e)); });
 })();
+// ---- POPUP4-1: a game opened mid-way is never graded from the previous game's evals ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const libPath = fs.existsSync(ROOT + '/lib/chess.js') ? ROOT + '/lib/chess.js' : ROOT + '/../tree/lib/chess.js';
+    const a = psrc.indexOf('function record_eval_history('), b = psrc.indexOf('function read_panel_style(');
+    const c = vm.createContext({console: {log() {}}}); c.self = c;
+    vm.runInContext(fs.readFileSync(libPath, 'utf8') + ';' + fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
+    vm.runInContext(`var config = {variant: 'chess', live_classify: true}, premove_tracker = {startFen: '', moves: ''},
+        last_eval = {fen: '', lines: []}, turn = 'w', tablebase_data = null;
+        var eval_history = [], eval_history_game = null, eval_history_side = null;
+        function our_side() { return 'white'; }
+        ${psrc.slice(a, b)}
+        // play a game, recording every ply at depth 12 with the given white-share
+        function play(uci, fracs, from) {
+            const bd = new Chess(); const U = uci.split(' ');
+            for (let i = 0; i <= U.length; i++) {
+                if (i >= from) {
+                    premove_tracker = {startFen: '', moves: U.slice(0, i).join(' ')};
+                    last_eval = {fen: bd.fen(), lines: [{move: U[i] || 'a2a3', score: 0, depth: 12}]};
+                    turn = bd.turn(); record_eval_history(fracs[i]);
+                }
+                if (i < U.length) bd.move({from: U[i].slice(0, 2), to: U[i].slice(2, 4)});
+            }
+        }`, c);
+    // game A, winning for White from ply 4 on, watched to ply 10
+    vm.runInContext(`play('e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 f3g5 d7d5 e4d5 f6d5', [0.5,0.5,0.5,0.5,0.95,0.95,0.95,0.95,0.95,0.95,0.95], 0)`, c);
+    const gradedA = vm.runInContext('classify_history()', c);
+    ok('POPUP4-1 (3.1.335): the first game itself is graded (control)', gradedA.filter(Boolean).length >= 5, gradedA);
+    // game B, same start, first seen at ply 5 (only ply 5 evaluated)
+    vm.runInContext(`play('d2d4 d7d5 c2c4 e7e6 b1c3', [0,0,0,0,0,0.55], 5)`, c);
+    const gradedB = vm.runInContext('classify_history()', c);
+    ok('POPUP4-1 (3.1.335): no move of game B is graded from game A\'s readings (B was only evaluated at ply 5)',
+       gradedB.length === 5 && gradedB.every(x => x == null), gradedB);
+    // B then keeps going: plies 5..7 evaluated for real, so its own moves after ply 5 grade again
+    vm.runInContext(`play('d2d4 d7d5 c2c4 e7e6 b1c3 g8f6 c1g5', [0,0,0,0,0,0.55,0.55,0.55], 6)`, c);
+    const gradedB2 = vm.runInContext('classify_history()', c);
+    ok('POPUP4-1 (3.1.335): ...while B\'s own consecutive readings still grade (6...Nf6, 7.Bg5)',
+       gradedB2[4] == null && typeof gradedB2[5] === 'string' && typeof gradedB2[6] === 'string', gradedB2);
+    // the two reset sites drop the per-ply facts together with the history
+    ok('POPUP4-1 (3.1.335): a start-position change clears eval_seen and ply_facts with the history',
+       /eval_history_game = startFen; eval_history = \[\]; eval_seen = \[\]; ply_facts = \[\];/.test(psrc));
+    const ng = psrc.slice(psrc.indexOf('session_note_game(eval_history, eval_history_game, eval_history_side);'));
+    ok('POPUP4-1 (3.1.335): the new-game branch clears eval_seen and ply_facts with the history',
+       /^[^]*?eval_history = \[\]; eval_seen = \[\]; ply_facts = \[\];/.test(ng.slice(0, 600)));
+}
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
