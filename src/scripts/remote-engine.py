@@ -230,7 +230,10 @@ def build_board(fen, moves):
         why = [name[7:].lower().replace('_', ' ') for name in dir(chess)
                if name.startswith('STATUS_') and getattr(chess, name) & bad]
         raise ValueError(f"not a legal position ({', '.join(why)})")
-    if variant in (None, 'fischerandom') and over_promotion_budget(board):
+    # By board class, not by name: the panel sends UCI_Variant 'chess' for every standard game, and
+    # find_variant maps it (and 'standard') to a plain chess.Board, which a name test let through
+    # unguarded (audit 3.1.335 REMOTE-1).
+    if type(board) is chess.Board and over_promotion_budget(board):
         raise ValueError('not a legal position (more promoted pieces than missing pawns)')
     for (ply, move) in enumerate((moves or '').split(), 1):
         try:

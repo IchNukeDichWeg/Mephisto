@@ -21957,6 +21957,49 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('RECORDCURSOR-10 (3.1.335): a paused mousemove is still logged', ctx.log.length === 1 && ctx.log[0].mode === 'idle', ctx.log);
     ok('RECORDCURSOR-10 (3.1.335): the Paused status says events are still logged', /still logged/.test(status) && !/Nothing is being added/.test(status), status);
 })();
+// ---- REMOTE-1 (audit 3.1.335): remote-engine.py runs the over-promotion guard for UCI_Variant 'chess', the value the
+// panel sends for every standard game, not only with no variant set or for Chess960 ----
+(async () => {
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const pyRun = (args, opts) => new Promise(res => require('child_process').execFile('python3', args,
+        Object.assign({encoding: 'utf8', timeout: 60000}, opts),
+        (e, stdout, stderr) => res({error: e && e.code === 'ENOENT' ? e : null, status: e ? e.code : 0, stdout, stderr})));
+    // build_board, over_promotion_budget and PLAYABLE_ANYWAY are lifted out of the real file with ast; each variant
+    // value the panel can send is stored in engine_options as set_option would, then the board is built
+    const py = `import ast, json, sys
+try:
+    import chess, chess.variant
+except ImportError:
+    print('null'); sys.exit(0)
+tree = ast.parse(open(sys.argv[1], encoding='utf-8-sig').read())
+keep = {'build_board', 'over_promotion_budget', 'PLAYABLE_ANYWAY'}
+body = [n for n in tree.body if (isinstance(n, ast.FunctionDef) and n.name in keep)
+        or (isinstance(n, ast.Assign) and any(getattr(t, 'id', '') in keep for t in n.targets))]
+ns = {'chess': chess, 'engine_options': {}}
+exec(compile(ast.Module(body=body, type_ignores=[]), sys.argv[1], 'exec'), ns)
+out = {}
+for variant, fen in json.loads(sys.argv[2]):
+    ns['engine_options'].clear()
+    if variant is not None: ns['engine_options']['UCI_Variant'] = variant
+    try:
+        ns['build_board'](fen, '')
+        out[str(variant) + ' ' + fen] = 'accepted'
+    except ValueError as e:
+        out[str(variant) + ' ' + fen] = str(e)
+print(json.dumps(out))`;
+    const OVER = '1QQ5/8/8/8/8/8/PPPPPPPP/k3K3 w - - 0 1', START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+    const cases = [[null, OVER], ['chess', OVER], ['standard', OVER], ['fischerandom', OVER], ['chess', START], ['crazyhouse', START]];
+    const r = await pyRun(['-I', '-B', '-c', py, ROOT + '/src/scripts/remote-engine.py', JSON.stringify(cases)]);
+    if (r.error) { console.log('ok   REMOTE-1 (3.1.335): skipped (no python3 here)'); return; }
+    if (r.stdout.trim() === 'null') { console.log('ok   REMOTE-1 (3.1.335): skipped (no python-chess here)'); return; }
+    let got = null; try { got = JSON.parse(r.stdout); } catch (e) { got = r.stdout + r.stderr; }
+    const refused = (v, f) => got && /more promoted pieces than missing pawns/.test(got[(v === null ? 'None' : v) + ' ' + f] || '');
+    ok('REMOTE-1 (3.1.335): UCI_Variant chess (the panel default) refuses an over-promoted board', refused('chess', OVER), got);
+    ok('REMOTE-1 (3.1.335): ...and so does its alias standard', refused('standard', OVER), got);
+    ok('REMOTE-1 (3.1.335): no variant and fischerandom still refuse it', refused(null, OVER) && refused('fischerandom', OVER), got);
+    ok('REMOTE-1 (3.1.335): the start position is still accepted under chess and under a variant',
+       got && got['chess ' + START] === 'accepted' && got['crazyhouse ' + START] === 'accepted', got);
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
