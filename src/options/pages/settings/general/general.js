@@ -202,8 +202,8 @@ class GeneralSettings extends SettingsPage {
         // WHAT THE EXTENSION IS COSTING IN STORAGE. The puzzle database lives in IndexedDB and can
         // run to gigabytes; nothing on any page said so. One estimate() call answers it. The IndexedDB
         // slice is the puzzle database, the own opening book and the Game Review page's cached engines
-        // together, and is named as all three (audit 3.1.333 GENERALJS-1). Chrome-only detail: usageDetails is not in the spec, so
-        // its absence just drops the parenthesis rather than the line.
+        // together, and is named as all three (audit 3.1.333 GENERALJS-1). Chrome-only detail:
+        // usageDetails is not in the spec, so its absence just drops the parenthesis, not the line.
         const storEl = document.getElementById('storage_row');
         if (storEl && navigator.storage?.estimate) {
             navigator.storage.estimate().then(est => {
@@ -477,8 +477,7 @@ class GeneralSettings extends SettingsPage {
                 // `.set-val` explicitly, NOT the first `.value`: M.Range injects its own
                 // <span class="value"> inside the drag thumb, and since the readout sits AFTER the
                 // input, a bare `.value` lookup finds that hidden bubble instead.
-                const row = range.elem.closest?.('.set-row');
-                let scope = row;
+                let scope = range.elem.closest?.('.set-row');
                 if (!scope) {                       // markup without .set-row -- fall back as before
                     scope = range.elem;
                     while (scope && !scope.classList.contains('section')) scope = scope.parentElement;
@@ -552,22 +551,6 @@ class GeneralSettings extends SettingsPage {
         })
     }
 
-    // Panel Style: 'floating' (in-page overlay) or 'popup' (toolbar bubble = no page footprint).
-    // Unlike a JSON setting, this is a raw key the background worker reads, so it lives in
-    // chrome.storage.local: the background service worker flips the toolbar popup on/off
-    // (chrome.action.setPopup) and can't read the popup page's localStorage. Writing it fires chrome.storage.onChanged in the worker.
-    // Hotkeys: one rebindable key per action, stored together in config.hotkeys (a single JSON key,
-    // so settings export/import carries them). Defaults and labels both live in config-store.js
-    // (HOTKEY_DEFAULTS / HOTKEY_LABELS). Clicking a key captures the next keydown (Esc cancels,
-    // Backspace/Delete clears). Macros ride in config.hotkey_macros beside them.
-    // [-] value [+] beside a number field. Steps by the input's OWN `step` and clamps to its own
-    // min/max, so one handler serves ms fields (25), the poll interval (50) and Elo (10) alike.
-    // Dispatches BOTH 'input' and 'change'. The comment here used to say 'change' was what
-    // FormElement persists on; it is not -- FormElement binds 'input' for input/range and 'change'
-    // only for checkbox/select, so every +/- button on this page moved the number on screen and
-    // saved NOTHING. Leave the page, come back, and it had reverted. Typing into the same field
-    // always worked, which is what hid it. 'change' is kept because other rows (the humanize mix)
-    // listen for it on their own inputs.
     // The panel's own Polyglot book: import into the extension's IndexedDB (book-store.js), tell
     // the worker its cache is stale, and always SAY what is loaded -- a book row that shows nothing
     // is indistinguishable from a book that failed to load.
@@ -614,11 +597,6 @@ class GeneralSettings extends SettingsPage {
         sync();
     }
 
-    // Local Tablebases: the folder PICKER stores a File System Access handle (tb-store.js) -- the
-    // in-browser decoder then answers with nothing installed and nothing copied. The row must
-    // always SAY its state: chosen + inventory, needs a one-click Re-allow (Chrome may drop read
-    // permission between browser sessions), or nothing chosen. Check asks the worker, which also
-    // reports the native-host path route when no picked folder answers.
     // WHICH verdicts get drawn on the board. One stored string of class names (a single settings
     // key travels with export/import, which eleven keys would not), and the row only exists while
     // Move Classification is on -- switches for a feature that is off are noise. Everything on is
@@ -664,6 +642,11 @@ class GeneralSettings extends SettingsPage {
         setTimeout(syncRow, 300);   // after the stored value has been pulled into the form
     }
 
+    // Local Tablebases: the folder PICKER stores a File System Access handle (tb-store.js) -- the
+    // in-browser decoder then answers with nothing installed and nothing copied. The row must
+    // always SAY its state: chosen + inventory, needs a one-click Re-allow (Chrome may drop read
+    // permission between browser sessions), or nothing chosen. Check asks the worker, which also
+    // reports the native-host path route when no picked folder answers.
     initTablebaseFolder() {
         const $ = (id) => document.getElementById(id);
         const say = (t, bad) => {
@@ -724,9 +707,10 @@ class GeneralSettings extends SettingsPage {
                 // each worker state gets its own remedy: Re-allow, a folder with .rtbw files, or the
                 // native host's own install/update line -- only an unknown failure means choosing
                 // the folder again (audit 3.1.333 GENERALJS-4)
-                if (res?.error && /re-allowing/.test(res.error)) { say(MephistoI18n.errText('MPH-T02'), true); return; }
-                if (res?.error && /holds no Syzygy/.test(res.error)) { say(MephistoI18n.errText('MPH-T01'), true); return; }
-                if (res?.error && /native (engine )?host/.test(res.error)) { say(res.error, true); return; }
+                const err = res?.error || '';
+                if (/re-allowing/.test(err)) { say(MephistoI18n.errText('MPH-T02'), true); return; }
+                if (/holds no Syzygy/.test(err)) { say(MephistoI18n.errText('MPH-T01'), true); return; }
+                if (/native (engine )?host/.test(err)) { say(err, true); return; }
                 if (!res || res.error) { say(MephistoI18n.errText('MPH-T07', {detail: res?.error || 'no answer'}), true); return; }
                 if (!res.tables) { say(MephistoI18n.errText('MPH-T01'), true); return; }
                 const men = Object.keys(res.men).sort().map(n => `${n}-man: ${res.men[n]}`).join(', ');
@@ -763,9 +747,7 @@ class GeneralSettings extends SettingsPage {
             const kind = $('tb_download_kind')?.value || 'both';
             const mens = men === 'both' ? ['345', '6'] : [men];
             const kinds = kind === 'both' ? ['wdl', 'dtz'] : [kind];
-            const out = [];
-            for (const m of mens) for (const k of kinds) out.push(TB_DIRS[m][k]);
-            return out;
+            return mens.flatMap(m => kinds.map(k => TB_DIRS[m][k]));
         };
         // The host is somebody else's; four at a time is polite and fast. But each worker holds its
         // whole file in memory as an ArrayBuffer, and a six-man file is up to ~2 GB where a 3-4-5 one
@@ -1049,6 +1031,12 @@ class GeneralSettings extends SettingsPage {
         show();
     }
 
+    // [-] value [+] beside a number field. Steps by the input's OWN `step` and clamps to its own
+    // min/max, so one handler serves ms fields (25), the poll interval (50) and Elo (10) alike.
+    // Dispatches BOTH 'input' and 'change': FormElement persists input/range fields on 'input'
+    // ('change' only for checkbox/select), so buttons that sent 'change' alone moved the number on
+    // screen and saved NOTHING -- typing into the field worked, which hid it. 'change' stays because
+    // other rows (the humanize mix) listen for it on their own inputs.
     initSteppers() {
         for (const btn of document.querySelectorAll('.set-step-btn')) {
             btn.addEventListener('click', () => {
@@ -1068,13 +1056,17 @@ class GeneralSettings extends SettingsPage {
         }
     }
 
+    // Hotkeys: one rebindable key per action, stored together in config.hotkeys (a single JSON key,
+    // so settings export/import carries them). Defaults and labels both live in config-store.js
+    // (HOTKEY_DEFAULTS / HOTKEY_LABELS). Clicking a key captures the next keydown (Esc cancels,
+    // Backspace/Delete clears). Macros ride in config.hotkey_macros beside them.
     initHotkeys() {
         const container = document.getElementById('hotkey_rows');
         const resetBtn = document.getElementById('hotkey_reset_btn');
         if (!container || !resetBtn) return; // stale cached page html
         // shared with the panel's cheat sheet (config-store.js), so the two can never name an action
-        // differently
-        // translated per action (hk.<action>), the English list as the fallback (audit 3.1.333 CONFIGSTORE-1)
+        // differently; translated per action (hk.<action>), the English list as the fallback
+        // (audit 3.1.333 CONFIGSTORE-1)
         const LABELS = Object.fromEntries(Object.entries(MephistoConfig.HOTKEY_LABELS)
             .map(([a, l]) => [a, MephistoI18n.t('hk.' + a, l)]));
         const ORDER = ['manual_play', 'manual_mode', 'autoplay', 'premove', 'explorer', 'book_play',
@@ -1084,9 +1076,6 @@ class GeneralSettings extends SettingsPage {
             'help_mode', 'humanize', 'clock_mode', 'mirror_mode', 'eval_bar', 'eval_history', 'live_stats', 'tablebase', 'puzzle_mode',
             'copy_fen', 'copy_pgn', 'copy_diagnostics', 'redetect', 'compact', 'minimize', 'bot_trick', 'panic',
             'pv_back', 'pv_forward', 'shortcuts', ...MephistoConfig.HOTKEY_CUSTOM];
-        // the content-script listener's own normalization (config-store.js), so what we store is
-        // exactly what it compares
-        const keyString = (e) => MephistoConfig.hotkeyString(e);
         // a '+' is a separator only when a key follows it, so the '+' key itself survives (audit 3.1.333 GENERALJS-16)
         const pretty = (k) => !k ? ' - ' : k.split(/\+(?=.)/).map(p => p === ' ' ? 'Space' : (p.length === 1 ? p.toUpperCase() : p)).join(' + ');
         const save = (obj) => MephistoConfig.set('hotkeys', JSON.stringify(obj));
@@ -1201,11 +1190,9 @@ class GeneralSettings extends SettingsPage {
                 row.className = 'set-key';
                 const label = document.createElement('span');
                 label.textContent = LABELS[action];
-                const btn = document.createElement('button');
-                btn.type = 'button';
+                const btn = smallBtn((capturing === action) ? 'press a key…' : pretty(bindings[action]),
+                    () => { capturing = (capturing === action) ? null : action; render(); });
                 btn.className = (capturing === action) ? 'capturing' : '';
-                btn.textContent = (capturing === action) ? 'press a key…' : pretty(bindings[action]);
-                btn.addEventListener('click', () => { capturing = (capturing === action) ? null : action; render(); });
                 row.append(label, btn);
                 const ci = MephistoConfig.HOTKEY_CUSTOM.indexOf(action);
                 if (ci >= 0) { row.classList.add('set-custom'); row.appendChild(customPicker(ci)); }
@@ -1230,7 +1217,9 @@ class GeneralSettings extends SettingsPage {
             // press (Linux sends AltGraph for ISO_Level3_Shift), so the capture ended on AltGr itself
             // and no AltGr symbol (@ # | [ ] { } \ ~ €) could be bound.
             if (['Control', 'Alt', 'AltGraph', 'Shift', 'Meta', 'Fn', 'Hyper', 'Super', 'Symbol', 'OS'].includes(e.key)) return;
-            const k = keyString(e);
+            // the content-script listener's own normalization (config-store.js), so what we store is
+            // exactly what it compares
+            const k = MephistoConfig.hotkeyString(e);
             // REFUSED, visibly, and still listening for another key. Any key that already belongs to
             // something else: the listener acts on the first owner it finds, so a second action on
             // the same key simply never fired, with nothing on the page to say why. (Action-onto-action
@@ -1307,6 +1296,10 @@ class GeneralSettings extends SettingsPage {
         chrome.storage.local.remove('ui_mode', () => location.reload());
     }
 
+    // Panel Style: 'floating' (in-page overlay) or 'popup' (toolbar bubble = no page footprint).
+    // Unlike a JSON setting, this is a raw key in chrome.storage.local: the background service
+    // worker flips the toolbar popup on/off (chrome.action.setPopup), can't read the popup page's
+    // localStorage, and hears the write through chrome.storage.onChanged.
     initUiMode() {
         const sel = document.getElementById('ui_mode_select');
         if (!sel) return; // stale cached page html
@@ -1319,7 +1312,6 @@ class GeneralSettings extends SettingsPage {
         sel.addEventListener('change', () => chrome.storage.local.set({ui_mode: sel.value}));
     }
 
-    // With Err Like Your Rating on, the shares in the move-mix table are not played: say so above it.
     // Humanize move mix: seven number fields, stored via MephistoConfig. No auto-rescaling -- the user
     // balances them by hand, and the Total row shows the sum plus what's off: "90 (-10)" means
     // add 10 somewhere, "110 (+10)" means remove 10. (The popup normalizes by the sum when
@@ -1344,12 +1336,8 @@ class GeneralSettings extends SettingsPage {
         const paint = (el) => // dark-mode slider fill (options.js paints only on user input)
             el?.style.setProperty('--fill', ((el.value - el.min) / (el.max - el.min) * 100) + '%');
         const load = (key, dflt) => {
-            try {
-                const v = JSON.parse(MephistoConfig.get(key));
-                return (v != null && isFinite(+v)) ? +v : dflt;
-            } catch (e) {
-                return dflt;
-            }
+            try { const v = JSON.parse(MephistoConfig.get(key)); return (v != null && isFinite(+v)) ? +v : dflt; }
+            catch (e) { return dflt; }
         };
 
         const updateTotal = () => {
@@ -1403,14 +1391,8 @@ class GeneralSettings extends SettingsPage {
             : ' - ';
     }
 
-    // Per-category centipawn thresholds, each with a live accuracy/win-drop readout. The two formulas
-    // are Lichess's own, so "what does this cp cost" reads the same as a Lichess game review:
-    //   winPercent(cp)  -- lila WinPercent.scala, the PR #11148 regression (NOT SF's own formula),
-    //                      clamped at +-2000 cp where lila clamps at +-1000
-    //   accuracy        -- lila AccuracyPercent.scala, from the before/after win%
-    // The readout takes an equal position as the reference (win% 50 before the move), the standard way
-    // these are illustrated: a 110cp loss is a 10% win-drop = Inaccuracy, 230cp = 20% = Mistake,
-    // 377cp = 30% = Blunder -- which is where the defaults sit.
+    // Per-category centipawn thresholds, each with a live accuracy/win-drop readout from
+    // moveQuality() (Lichess's formulas, from an equal position; the numbers are there).
     initHumanizeThresholds() {
         const CP = [
             ['humanize_cp_second', 40], ['humanize_cp_third', 75], ['humanize_cp_fourth', 110],
@@ -1568,7 +1550,6 @@ class GeneralSettings extends SettingsPage {
             if (rel && rel.latest) latest = rel;
             layout();
             if (!rel || !rel.latest) return say(`On - you have v${current}. Could not reach GitHub just now.`);
-            latest = rel;
             if (!rel.newer) return say(`Up to date - v${current} is the newest release.`);
             if (!dir) return say(`Update available - v${rel.latest}. Choose the extension folder, then press Install Update.`);
             if (!rel.asset) return say(`Update available - v${rel.latest}, but that release has no update archive. Download the full zip.`);
@@ -1707,11 +1688,10 @@ class GeneralSettings extends SettingsPage {
                 return flags;
             };
             const got = await (navigator.locks ? navigator.locks.request('mephisto-update-flags', take) : take());
-            if (got.mephisto_focus_updates) {
+            if (got.mephisto_focus_updates || got.mephisto_autostart_update) {
                 document.getElementById('updates')?.scrollIntoView({block: 'center'});
             }
             if (!got.mephisto_autostart_update) return;
-            document.getElementById('updates')?.scrollIntoView({block: 'center'});
             const at = got.mephisto_autostart_update;
             if (typeof at !== 'number' || !(Date.now() - at <= AUTOSTART_MS)) return;
             if (!(await MephistoUpdater.isReady())) return;
@@ -1824,12 +1804,6 @@ class GeneralSettings extends SettingsPage {
                     say(`Importing… ${n(kept)} positions from ${n(rows)} puzzles ` +
                         `(${mins.toFixed(1)} min)`);
                 }, {sanToUci});
-                // COUNT, not `kept`. The key is the position, and two puzzles can be generated from
-                // the same one, so the store holds slightly fewer records than rows read -- reporting
-                // `kept` would claim a number the database does not contain.
-                // Count the database this file actually went into, not the pair -- otherwise a
-                // chess.com import reports the Lichess total sitting beside it and reads as though
-                // it loaded ten times what it did.
                 // A file that parsed to nothing (the wrong CSV, an empty file) used to end in "Done -
                 // 0 ... loaded", which reads as a success. Nothing was written, so this is the
                 // failure it looks like.
@@ -1837,6 +1811,12 @@ class GeneralSettings extends SettingsPage {
                     say(MephistoI18n.errText('MPH-P03'));
                     return;
                 }
+                // COUNT, not `kept`. The key is the position, and two puzzles can be generated from
+                // the same one, so the store holds slightly fewer records than rows read -- reporting
+                // `kept` would claim a number the database does not contain.
+                // Count the database this file actually went into, not the pair -- otherwise a
+                // chess.com import reports the Lichess total sitting beside it and reads as though
+                // it loaded ten times what it did.
                 const stored = await PuzzleDB.count(res.site);
                 const which = res.site === 'cc' ? 'Chess.com' : 'Lichess';
                 say(`Done - ${n(stored)} ${which} puzzle positions loaded from ` +
