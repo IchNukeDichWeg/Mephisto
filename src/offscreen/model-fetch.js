@@ -81,8 +81,7 @@ async function download(urls, entry, file, onNote) {
             } catch (e) {
                 // No setting gates this: the host is covered by the required <all_urls> grant, so a
                 // failure here is the network (or something blocking the host). Say what to do rather
-                // than leaving a bare TypeError in the console. There was no "permission off in
-                // Settings" to turn on (audit 3.1.333 OFFSCREEN-2).
+                // than leaving a bare TypeError in the console (audit 3.1.333 OFFSCREEN-2).
                 throw coded('MPH-N01', ctl.signal.aborted ? `${file}: no answer from the download host in ${STALL_MS / 1000} s`
                     : `${file} is not bundled and could not be downloaded (offline, or the download host is blocked)`);
             }
