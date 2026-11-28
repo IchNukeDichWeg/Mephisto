@@ -20565,7 +20565,10 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             startInfinite(fen, turn, onUpdate) {
                 let stopped = false;
                 const s = {stopped: () => stopped, stop: async () => { stopped = true; }};
-                setTimeout(() => { if (!stopped) onUpdate({depth: 17, nodes: 4210000, lines: [{pv: ['c3c4'], cp: 20}], done: false}); }, 0);
+                // the first info frame on a microtask, not a 0 ms timer: under load Node fired the 50 ms
+                // budget timer first (trace start, stop, info skipped in 2 of 12 suite runs at load ~27),
+                // the search ended before any depth was shown, and the check below read an empty meta
+                Promise.resolve().then(() => { if (!stopped) onUpdate({depth: 17, nodes: 4210000, lines: [{pv: ['c3c4'], cp: 20}], done: false}); });
                 searches.push(s);
                 return s;
             }
@@ -20590,6 +20593,9 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         // the infinite notch (secs 0) never stops on its own, so it never claims to be done
         h = harness({multipv: 1, threads: 1, hash: 16, depth: 0, secs: 0});
         h.L.showLargeGame('shogi', h.opts);
+        // wait for the search to be showing its depth (a fixed 120 ms sleep read an empty meta under
+        // load), then give a wrong "done" time to appear
+        for (let i = 0; i < 1000 && !/^depth /.test(h.el('an_lg_meta').textContent); i++) await wait(10);
         await wait(120);
         ok('LARGEBOARD-2 (3.1.335): ...while an infinite search keeps its live meta with no "done"',
            h.el('an_lg_meta').textContent === 'depth 17 · 4210k' && !h.searches[0].stopped(), h.el('an_lg_meta').textContent);
