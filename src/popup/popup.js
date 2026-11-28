@@ -12591,6 +12591,15 @@ function opp_prep_label() {
 // and the first move of a new day starts a new count: a total with no horizon is a number nobody can
 // read, and a day is the horizon a session of chess actually has.
 const SESSION_KEY = 'session_totals';
+// EVERY OPEN PANEL COUNTS INTO THE SAME TOTALS. Each tab runs its own panel, and each used to read the
+// totals once at boot and write its own copy back on every move: two tabs playing at once from 10
+// moves stored 15, not 20, and a tab left open since the morning wiped every move made elsewhere on
+// its next one (audit 3.1.335 POPUP4-5). Every write now re-reads the store first (the config cache
+// is kept live across tabs by storage.onChanged), and the games in progress are a short list keyed
+// by game rather than one slot, so two tabs playing at once do not fold each other's game on every
+// move. Simplification: the re-read is not a lock -- two writes inside the cache's propagation delay
+// (milliseconds) can still lose one; a real merge would need a counter per tab.
+const SESSION_OPEN_MAX = 16;   // games in progress remembered by id; older ones are folded (still counted)
 
 // The LOCAL day, deliberately not toISOString() -- that is UTC, and it would roll the counter over
 // at 01:00 or 02:00 local time in this timezone.
@@ -12600,14 +12609,14 @@ function session_day() {
 }
 
 function session_fresh() {
-    return {day: session_day(), games: 0, moves: 0, think_ms: 0, acc: [], cur: null};
+    return {day: session_day(), games: 0, moves: 0, think_ms: 0, acc: [], open: []};
 }
 
 // WHICH GAME a move belongs to: the page it was played on, plus its start position. A game used to
 // be counted only when the panel watched the NEXT one begin on the same page (the ply count dropping
 // back to the start) -- but on lichess every game is its own page and its own panel, so that never
 // happened there: "0 games · 598 moves" after a whole session (3.1.321 audit F10). The game in
-// progress is now remembered with the totals, and folded when a move comes from a different game.
+// progress is now remembered with the totals and counted from its first move (session.open).
 // lichess appends /white or /black to a game URL for the same game, so that part is dropped.
 function session_game_id() {
     let page = '';
@@ -12615,16 +12624,15 @@ function session_game_id() {
     return `${page}|${eval_history_game || ''}`;
 }
 
-// The remembered game becomes a counted one: once, with the accuracy last read for it.
-function session_fold_cur() {
-    const cur = session.cur;
-    if (!cur) return;
+// A remembered game becomes a counted one: once, with the accuracy last read for it.
+function session_fold(g) {
+    if (!g) return;
     session.games++;
-    if (Number.isFinite(cur.acc)) session.acc.push(cur.acc);
-    session.cur = null;
+    if (Number.isFinite(g.acc)) session.acc.push(g.acc);
 }
 
 let session = session_fresh();
+let session_my_game = null;   // the game THIS panel last moved in: the one a ply-count drop ends
 
 // Read back what today already holds. Called once the config store is loaded -- a sync read before
 // that returns an empty cache, which would silently start a second count for the same day.
@@ -12632,10 +12640,12 @@ function session_restore() {
     try {
         const rec = JSON.parse(MephistoConfig.get(SESSION_KEY) || 'null');
         if (rec && rec.day === session_day() && Array.isArray(rec.acc)) {
+            // `cur` is the one-slot shape written before the list (the game in progress, or null)
+            const open = Array.isArray(rec.open) ? rec.open : (rec.cur ? [rec.cur] : []);
             session = {day: rec.day, games: rec.games | 0, moves: rec.moves | 0,
                        think_ms: rec.think_ms | 0, acc: rec.acc.filter(Number.isFinite),
-                       cur: (rec.cur && typeof rec.cur.id === 'string')
-                           ? {id: rec.cur.id, acc: Number.isFinite(rec.cur.acc) ? rec.cur.acc : null} : null};
+                       open: open.filter(g => g && typeof g.id === 'string')
+                                 .map(g => ({id: g.id, acc: Number.isFinite(g.acc) ? g.acc : null}))};
         }
     } catch (e) { /* unreadable totals are simply today's first move */ }
 }
@@ -12651,14 +12661,19 @@ function session_save() {
 // the configured think otherwise -- the number the move actually waited, either way.
 function session_note_move(think_ms) {
     if (!Number.isFinite(think_ms)) return;
+    session_restore();   // what the other tabs have counted since (see SESSION_KEY)
     if (session.day !== session_day()) session = session_fresh();
     session.moves++;
     session.think_ms += Math.max(0, think_ms);
-    // the game this move belongs to: a different one means the remembered game is over
+    // the game this move belongs to, moved to the newest end of the list; the oldest past the cap
+    // are folded. A game left open is counted all the same, so folding only bounds the record.
     const id = session_game_id();
-    if (session.cur && session.cur.id !== id) session_fold_cur();
+    const was = session.open.find(g => g.id === id);
     const acc = session_live_accuracy();
-    session.cur = {id, acc: Number.isFinite(acc) ? acc : (session.cur?.acc ?? null)};
+    session.open = session.open.filter(g => g.id !== id);
+    session.open.push({id, acc: Number.isFinite(acc) ? acc : (was?.acc ?? null)});
+    while (session.open.length > SESSION_OPEN_MAX) session_fold(session.open.shift());
+    session_my_game = id;
     session_save();
 }
 
@@ -12669,13 +12684,18 @@ function session_note_move(think_ms) {
 // our_side() already describes the new game, so after a colour change (a chess.com rematch or Grind
 // hop) the finished game was scored with the opponent's accuracy (audit 3.1.328 PLAY-5).
 function session_note_game(history, gameKey, side = our_side()) {
+    session_restore();
     if (session.day !== session_day()) session = session_fresh();
     session.games++;
     try {
         const acc = live_stats(history, gameKey)[side]?.accuracy;
         if (Number.isFinite(acc)) session.acc.push(acc);
     } catch (e) { /* an ungradeable game still counts as a game */ }
-    session.cur = null;   // that WAS the remembered game: counted here, not again later
+    // that WAS this panel's remembered game: counted here, not again later. Only this panel's --
+    // another tab's game is still being played. The page's own id covers a reload mid-game, where
+    // nothing has been moved from this panel yet.
+    const mine = session_game_id();
+    session.open = session.open.filter(g => g.id !== session_my_game && g.id !== mine);
     session_save();
 }
 
@@ -12694,15 +12714,19 @@ function session_live_accuracy() {
 }
 
 function session_stats_label() {
-    if (!config.session_stats || !session.moves) return '';
+    if (!config.session_stats) return '';
+    session_restore();   // the line shows every tab's moves, not only this one's
+    if (!session.moves) return '';
     const avg = (session.think_ms / session.moves / 1000).toFixed(1);
-    // The game in progress counts as a game, with its accuracy read live when it is the one on this
-    // page and as last stored when it was played on another (a finished game's page, a new tab).
-    const cur = session.cur;
+    // The games in progress count as games, each with its accuracy read live when it is the one on
+    // this page and as last stored when it is played elsewhere (a finished game's page, another tab).
+    // With none open, the live reading still averages in, as it did before a game had a move.
+    const here = session_game_id();
     const live = session_live_accuracy();
-    const curAcc = (cur && cur.id === session_game_id() && live != null) ? live : (cur ? cur.acc : live);
-    const all = Number.isFinite(curAcc) ? session.acc.concat(curAcc) : session.acc;
-    const games = session.games + (cur ? 1 : 0);
+    const openAcc = session.open.map(g => (g.id === here && live != null) ? live : g.acc);
+    if (!session.open.length) openAcc.push(live);
+    const all = session.acc.concat(openAcc.filter(Number.isFinite));
+    const games = session.games + session.open.length;
     const acc = all.length ? Math.round(all.reduce((a, b) => a + b, 0) / all.length) : null;
     // Two strings rather than five: a label built by joining four translated fragments is four
     // chances for a language to want a different order.

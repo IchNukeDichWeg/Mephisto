@@ -1101,8 +1101,9 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const stored = JSON.parse(vm.runInContext('STORE.session_totals', s2));
     ok('the totals are written down, with the day they belong to',
        stored.moves === 2 && stored.games === 1 && stored.acc.length === 1 && !!stored.day);
+    // the line re-reads the store, so a fresh panel shows them at once, and every tab shows every tab's moves (audit 3.1.335 POPUP4-5)
     vm.runInContext('session = session_fresh();', s2);
-    eq('...so a fresh panel starts empty until it reads them', s2.session_stats_label(), '');
+    ok('...so a fresh panel reads them back for its line', /games 1 · moves 2 · 2\.0s avg/.test(s2.session_stats_label()), s2.session_stats_label());
     vm.runInContext('session_restore();', s2);
     ok('...and reading them back restores the count', /games 1 · moves 2 · 2\.0s avg/.test(s2.session_stats_label()));
     vm.runInContext('STORE.session_totals = JSON.stringify({day: "1999-1-1", games: 9, moves: 9, think_ms: 9, acc: [9]}); session = session_fresh(); session_restore();', s2);
@@ -1116,8 +1117,9 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('a lichess game is one game across its /white and /black addresses', /games 1 · moves 3/.test(s2.session_stats_label()), s2.session_stats_label());
     vm.runInContext('location = {host: "lichess.org", pathname: "/ZzYy9876"}; eval_history = [0.5, 0.5]; STATS.white.accuracy = 60;', s2);
     s2.session_note_move(1000);
-    ok('...a move in the next game\'s page folds the last one with its accuracy, and both are counted',
-       vm.runInContext('session.games', s2) === 1 && /games 2 · moves 4 · 1\.0s avg · 70% accuracy/.test(s2.session_stats_label()), s2.session_stats_label());
+    // both stay in the open list (a tab playing elsewhere is not a finished game: audit 3.1.335 POPUP4-5), each with its own accuracy
+    ok('...a move in the next game\'s page keeps the last one with its accuracy, and both are counted',
+       vm.runInContext('session.open.length', s2) === 2 && /games 2 · moves 4 · 1\.0s avg · 70% accuracy/.test(s2.session_stats_label()), s2.session_stats_label());
     vm.runInContext('session_restore(); location = {host: "lichess.org", pathname: "/analysis"}; eval_history = [];', s2);
     ok('...and the game in progress survives a reload and is read back from the store on another page',
        /games 2 · moves 4 · 1\.0s avg · 70% accuracy/.test(s2.session_stats_label()), s2.session_stats_label());
@@ -5734,7 +5736,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
     const i = s.indexOf('function session_note_game('), j = s.indexOf('\n}\n', i) + 3;
-    const c = vm.createContext({session: {day: 1, games: 0, acc: [], cur: 1}, session_day: () => 1, session_fresh: () => ({}), session_save() {},
+    const c = vm.createContext({session: {day: 1, games: 0, acc: [], open: []}, session_day: () => 1, session_fresh: () => ({}), session_save() {},
+        session_restore() {}, session_game_id: () => 'g', session_my_game: null,
         our_side: () => 'black', live_stats: () => ({white: {accuracy: 91}, black: {accuracy: 40}})});
     vm.runInContext(s.slice(i, j), c);
     vm.runInContext(`session_note_game([0.5], 'g', 'white')`, c);
@@ -21413,6 +21416,45 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
            /refresh_human_error\(true\);[^]{0,900}?maybe_advise_engine\(\)/.test(bm.slice(0, 1400)));
     })().catch(e => { fails++; console.log('FAIL POPUP4-4 threw ' + e.message); });
 })();
+// ---- POPUP4-5: session totals add up across panels open at once ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const block = pj.slice(pj.indexOf('// ---- WHAT THIS SESSION HAS ACTUALLY DONE'), pj.indexOf('// ---- ENDING A GAME THAT IS OVER'));
+    const STORE = {};   // one chrome.storage.local, kept live in every panel's cache
+    const panel = (path, acc) => {
+        const c = {console, Date, JSON, Number, Array, Math, STORE};
+        c.self = c; vm.createContext(c);
+        vm.runInContext('var config = {session_stats: true};\nfunction our_side() { return "white"; }\n'
+            + `var STATS = {white: {accuracy: ${acc}}, black: {accuracy: 10}};\n`
+            + 'function live_stats(h) { return (h && h.length) ? STATS : {white: {accuracy: null}, black: {accuracy: null}}; }\n'
+            + 'var MephistoConfig = {get: (k) => (k in STORE) ? STORE[k] : null, set: (k, v) => { STORE[k] = v; }};\n'
+            + `var eval_history = [0.5, 0.5]; var eval_history_game = "start"; var location = {host: "lichess.org", pathname: "${path}"};\n`
+            + block + '\nsession_restore();', c);
+        return c;
+    };
+    const day = vm.runInContext('session_day()', panel('/x', 0));
+    STORE.session_totals = JSON.stringify({day, games: 0, moves: 10, think_ms: 10000, acc: [], cur: null});
+    const A = panel('/GameAaaa', 80), B = panel('/GameBbbb', 60);   // both boot on today's 10 moves
+    for (let i = 0; i < 5; i++) { A.session_note_move(1000); B.session_note_move(1000); }
+    const st = JSON.parse(STORE.session_totals);
+    ok('POPUP4-5 (3.1.335): two panels playing at once add up (10 + 5 + 5 moves stored)', st.moves === 20, st.moves);
+    ok('POPUP4-5 (3.1.335): ...and neither tab folds the other\'s game on every move (two games, not ten)',
+       /games 2 · moves 20/.test(A.session_stats_label()), A.session_stats_label());
+    // a panel booted early and left alone does not wipe what the others did since
+    const C = panel('/GameCccc', 70);
+    for (let i = 0; i < 3; i++) A.session_note_move(1000);
+    C.session_note_move(1000);
+    ok('POPUP4-5 (3.1.335): a panel restored long ago writes on top of the moves made since, not over them',
+       JSON.parse(STORE.session_totals).moves === 24, JSON.parse(STORE.session_totals).moves);
+    ok('POPUP4-5 (3.1.335): ...and each game in progress keeps its own accuracy in the average',
+       /games 3 · moves 24 · 1\.0s avg · 70% accuracy/.test(C.session_stats_label()), C.session_stats_label());
+    // a game ending in one tab is counted once, and drops only that tab's game
+    B.session_note_game([0.5, 0.5], 'start');
+    ok('POPUP4-5 (3.1.335): a finished game in one tab leaves the other tabs\' games open',
+       /games 3 · moves 24/.test(A.session_stats_label()) && JSON.parse(STORE.session_totals).games === 1,
+       [A.session_stats_label(), STORE.session_totals]);
+}
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
