@@ -22445,6 +22445,22 @@ print(json.dumps(out))`;
     ok('SETTINGSPAGE-3 (3.1.335): ...labels and tooltip text still match',
        JSON.stringify(auto) === '["Autoplay"]' && JSON.stringify(eng) === '["Elo cap"]', {auto, eng});
 }
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8').replace(/^import .*$/m, '').replace('export class', 'class');
+    const run = async (file) => { const set = {}, alerts = [];
+        const c = vm.createContext({console, alert: (m) => alerts.push(String(m)), chrome: {storage: {local: {get: async () => ({})}}},
+            MephistoConfig: {set: (k, v) => { set[k] = v; }, remove: () => {}}});
+        c.self = c; vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), c);
+        vm.runInContext(src + '; class P extends SettingsPage { init() {} pullConfigValues() {} }; var page = new P();', c);
+        c.file = {text: async () => JSON.stringify(file)}; await vm.runInContext('page.onImportConfigValues(file)', c);
+        return {set: Object.keys(set).sort(), alerts}; };
+    (async () => {
+        const markers = ['__theme', '__variance_folded', '__arrow_palette', '__contempt_fighter', '__maia_merged', '__match_default', '__pv_keys_hotkeys', '__clock_pace_retired'];
+        const r = await run(Object.assign({elo: '2000', autoplay: 'true'}, Object.fromEntries(markers.map(k => [k, '1']))));
+        ok('SETTINGSPAGE-4 (3.1.335): a file with 2 settings and the 8 migration markers reports "Imported 2 settings"',
+           r.alerts.length === 1 && /^Imported 2 settings\./.test(r.alerts[0]), r.alerts);
+        ok('SETTINGSPAGE-4 (3.1.335): ...and the markers are still carried over', markers.every(k => r.set.includes(k)) && r.set.includes('elo'), r.set);
+    })(); }
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
