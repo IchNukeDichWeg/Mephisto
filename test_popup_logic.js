@@ -22574,6 +22574,37 @@ print(json.dumps(out))`;
         ok('SMALLPAGES-3 (3.1.335): a language change rebuilds the Arrow Palette dropdown', after.includes('arrow_palette_select'), inits);
     }, 20);
 })();
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // The match budget field took 1..60000 for both units while runMatch clamps depth to 1..40 and
+    // milliseconds to 10..60000, so a typed depth 50 played at 40 without a word.
+    const ah = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.html', 'utf8');
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const tag = (ah.match(/<input id="an_match_value"[^>]*>/) || [''])[0];
+    const depthMax = +(aj.match(/const AN_DEPTH_MAX = (\d+);/) || [])[1];
+    const msMax = +(aj.match(/const MATCH_MAX_MS = (\d+);/) || [])[1];
+    ok('SMALLPAGES-4 (3.1.335): the field starts with the depth bounds (the select starts on Depth)',
+       /min="1"/.test(tag) && new RegExp(`max="${depthMax}"`).test(tag), tag);
+    // the real kind-change handler, run against a fake field
+    const a = aj.indexOf("$('an_match_kind')?.addEventListener('change'");
+    const b = aj.indexOf('\n        });', a);
+    const src = aj.slice(a, b + 12);
+    const field = { min: '1', max: '60000', value: '8' };
+    let handler;
+    const ctx = { AN_DEPTH_MAX: depthMax, MATCH_MAX_MS: msMax,
+        $: (id) => id === 'an_match_value' ? field : { addEventListener: (e, f) => { handler = f; } } };
+    vm.runInNewContext(src, ctx);
+    handler({ target: { value: 'time' } });
+    ok('SMALLPAGES-4 (3.1.335): Milliseconds sets the field to 10..MATCH_MAX_MS',
+       field.min === '10' && field.max === String(msMax) && field.value === '500', field);
+    handler({ target: { value: 'depth' } });
+    ok('SMALLPAGES-4 (3.1.335): Depth sets the field to 1..AN_DEPTH_MAX',
+       field.min === '1' && field.max === String(depthMax) && field.value === '8', field);
+    // a typed out-of-range number is still accepted by the browser: runMatch shows what it plays
+    const r = aj.slice(aj.indexOf('async function runMatch()'), aj.indexOf('async function runMatch()') + 1500);
+    ok('SMALLPAGES-4 (3.1.335): runMatch writes the clamped budget back into the field',
+       /const value = kind === 'depth' \? Core\.clamp[^\n]*\n[\s\S]{0,400}\.value = String\(value\)/.test(r));
+}
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

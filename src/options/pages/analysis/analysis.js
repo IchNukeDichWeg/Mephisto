@@ -285,10 +285,16 @@ class AnalysisPage extends SettingsPage {
         $('an_match_run')?.addEventListener('click', () => runMatch());
         $('an_match_stop')?.addEventListener('click', () => stopMatch());
         $('an_match_copy')?.addEventListener('click', () => copyOut($('an_match_pgn')?.value || '', 'PGN'));
-        // a unit switch moves the number too: 8 plies means nothing as 8 milliseconds
+        // a unit switch moves the number too: 8 plies means nothing as 8 milliseconds. The bounds
+        // follow the unit and are runMatch's own clamps, so the stepper never offers a depth of 50
+        // that would be played at 40.
         $('an_match_kind')?.addEventListener('change', (e) => {
             const v = $('an_match_value');
-            if (v) v.value = e.target.value === 'depth' ? '8' : '500';
+            if (!v) return;
+            const depth = e.target.value === 'depth';
+            v.min = depth ? '1' : '10';
+            v.max = String(depth ? AN_DEPTH_MAX : MATCH_MAX_MS);
+            v.value = depth ? '8' : '500';
         });
         document.addEventListener('keydown', onKey);
         // The page loader has no onLeave hook, so the route is the teardown signal: the moment the
@@ -2665,6 +2671,9 @@ async function runMatch() {
     const kind = $('an_match_kind')?.value === 'time' ? 'time' : 'depth';
     const raw = Math.floor(+$('an_match_value')?.value || 0);
     const value = kind === 'depth' ? Core.clamp(raw || 8, 1, AN_DEPTH_MAX) : Core.clamp(raw || 500, 10, MATCH_MAX_MS);
+    // a typed number gets past min/max: show the budget that is actually played
+    const valueField = $('an_match_value');
+    if (valueField) valueField.value = String(value);
     const n = Core.clamp(Math.floor(+$('an_match_games')?.value || 1), 1, 100);
     // the rules are captured once: a variant switched mid-match must not change the games still to come
     const rules = (fen) => fen === undefined ? new Chess(variant) : new Chess(variant, fen);
