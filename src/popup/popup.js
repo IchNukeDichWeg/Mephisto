@@ -145,7 +145,11 @@ function apply_language() {
     MephistoI18n.apply(PANEL_ROOT);
     sync_elo_slider();        // its label is written in code, in the language now loaded
     annotate_hotkey_labels(); // the "(A)" suffixes are appended to label text -- redo them after
-    update_best_move(null);   // re-render the readout with the new confidence/tablebase suffixes
+    // apply() just wrote the "not detected" hint (#chess_line_1 carries its data-i18n-html) over the
+    // readout. update_best_move(null) was a no-op, so a finished or held search kept saying detection
+    // had failed after a language change (audit 3.1.335 POPUPHTML-1). This repaints the cached move
+    // with the new confidence/tablebase suffixes, and leaves the translated hint when none was shown.
+    update_best_move_suffix();
 }
 
 let pending_stops = 0; // bestmoves still owed by searches we abandoned -- drop that many (see abandon_search)
@@ -411,6 +415,9 @@ async function initPanel(root, tabId) {
     // Same trap: a detected variant holds the search until the reload it asked for -- and the reload
     // IS this reopen, so a flag left set here held every search of the new engine for good.
     variant_switch_pending = false;
+    // ...and the readout cache: the reopened markup shows the hint, so a language change must not
+    // repaint the previous panel's move into it (apply_language repaints from this).
+    last_best_move_line = null;
     await MephistoConfig.init(); // load config from chrome.storage.local into the sync cache first
     // load extension configurations from the config store (chrome.storage.local, cached)
     const computeTime = JSON.parse(MephistoConfig.get('compute_time'));

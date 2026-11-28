@@ -21455,6 +21455,48 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        /games 3 · moves 24/.test(A.session_stats_label()) && JSON.parse(STORE.session_totals).games === 1,
        [A.session_stats_label(), STORE.session_totals]);
 }
+// ---- audit 3.1.335 POPUPHTML-1: a language change keeps the best-move readout instead of the 'not detected' hint ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const isrc = fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8');
+    const de = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
+    const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
+    const fn = (head) => { const a = src.indexOf(head); return a < 0 ? '' : src.slice(a, src.indexOf('\n}\n', a) + 3); };
+    const code = ['function apply_language() {', 'function update_best_move(line1) {', 'function update_best_move_suffix() {'].map(fn).join('\n');
+    const mk = () => {
+        // the markup as shipped: #chess_line_1 carries data-i18n-html="panel.not_detected_hint"
+        const line = {dataset: {i18nHtml: 'panel.not_detected_hint'}, innerHTML: en['panel.not_detected_hint']};
+        const root = {getElementById: (id) => id === 'chess_line_1' ? line : null,
+                      querySelectorAll: (s) => s === '[data-i18n-html]' ? [line] : []};
+        const c = vm.createContext({navigator: {platform: 'MacIntel'}, PANEL_ROOT: root, readout_extras: () => '',
+            sync_elo_slider() {}, annotate_hotkey_labels() {}, repaint_turn_switch() {}, update_snap_follow_button() {}, set_turn_switch() {}});
+        c.self = c;
+        vm.runInContext(isrc, c);
+        c.MephistoI18n.setFallback(en); c.MephistoI18n.setStrings('de', de);
+        vm.runInContext('let last_best_move_line = null;\n' + code, c);
+        return {c, line};
+    };
+    const shown = 'Best move: <b>Nf3</b> +0.45 d24';
+    {
+        const {c, line} = mk();
+        c.update_best_move(shown);
+        c.apply_language();
+        ok('POPUPHTML-1 (3.1.335): a language change after a finished search keeps the move and score in the readout',
+           line.innerHTML === shown, line.innerHTML);
+    }
+    {
+        const {c, line} = mk();
+        c.apply_language();
+        ok('POPUPHTML-1 (3.1.335): ...and before any move the hint is still translated',
+           line.innerHTML === de['panel.not_detected_hint'], line.innerHTML);
+    }
+    // a reopened panel has fresh markup showing the hint; the module (a content script) survives the
+    // reopen, so the readout cache must be dropped there or a language change paints the OLD panel's move
+    const ip = fn('async function initPanel(root, tabId) {');
+    ok('POPUPHTML-1 (3.1.335): ...a reopened panel forgets the previous panel\'s readout before it can be repainted',
+       /\blast_best_move_line = null;/.test(ip.slice(0, ip.indexOf('await MephistoConfig.init();'))));
+}
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
