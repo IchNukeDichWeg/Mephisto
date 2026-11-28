@@ -22406,6 +22406,45 @@ print(json.dumps(out))`;
     ok('SETTINGSPAGE-2 (3.1.335): ...a query that misses the bindings still hides them, and an empty box shows everything',
        mac.hotkeys && mac.keys.length === 0 && none.hotkeys && none.autoplay && none.keys.length === 2 && !none.advOpen, {mac, none});
 }
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const sp = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8');
+    const fn = sp.slice(sp.indexOf('    wireFilter() {'), sp.indexOf('    // `keep`: registered names'));
+    // a small DOM: enough of Element for wireFilter (class/attr/tag selectors, comma lists, closest)
+    class El {
+        constructor(tag, cls = '', attrs = {}, kids = []) { this.tag = tag; this.cls = new Set(cls.split(' ').filter(Boolean)); this.attrs = attrs; this.parent = null; this.childNodes = [];
+            const self = this; this.classList = {contains: c => self.cls.has(c), add: c => self.cls.add(c), toggle: (c, on) => { on ? self.cls.add(c) : self.cls.delete(c); }};
+            for (const k of kids) this.append(k); }
+        append(k) { if (typeof k === 'string') k = {nodeType: 3, nodeValue: k, parent: this}; else k.parent = this; this.childNodes.push(k); }
+        get nodeType() { return 1; }
+        get textContent() { return this.childNodes.map(n => n.nodeType === 3 ? n.nodeValue : n.textContent).join(''); }
+        getAttribute(a) { return a in this.attrs ? this.attrs[a] : null; }
+        matches(sel) { return sel.split(',').some(one => { one = one.trim();
+            const m = one.match(/^([a-z0-9]*)((?:\.[\w-]+)*)(?:\[([\w-]+)\])?$/); if (!m) throw new Error('selector ' + one);
+            return (!m[1] || m[1] === this.tag) && m[2].split('.').filter(Boolean).every(c => this.cls.has(c)) && (!m[3] || m[3] in this.attrs); }); }
+        querySelectorAll(sel) { const out = []; const walk = (e) => { for (const n of e.childNodes) if (n.nodeType === 1) { if (n.matches(sel)) out.push(n); walk(n); } }; walk(this); return out; }
+        querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+        closest(sel) { for (let e = this; e && e.nodeType === 1; e = e.parent) if (e.matches(sel)) return e; return null; }
+        cloneNode() { throw new Error('not needed'); }
+    }
+    const E = (tag, cls, attrs, ...kids) => new El(tag, cls, attrs, kids);
+    const tip = (t) => E('span', 'tooltipped', {'data-tooltip': t}, E('i', 'material-icons info-tooltip', {}, 'info'));
+    const box = E('input', '', {}); box.value = '';
+    let listener = null; box.addEventListener = (t, f) => { listener = f; };
+    const a = E('div', 'set-row', {}, E('div', 'set-lbl', {}, E('span', '', {}, 'Autoplay'), tip('Plays the move for you.')));
+    const b = E('div', 'set-row', {}, E('div', 'set-lbl', {}, E('span', '', {}, 'Elo cap'), tip('Limits engine strength.')));
+    const d = E('div', 'set-row', {}, E('div', 'set-lbl', {}, E('span', '', {}, 'Debug info'), tip('Writes a log.')));
+    const sec = E('section', 'set-sec', {}, E('h3', 'set-h', {}, 'General'), a, b, d);
+    const root = E('div', '', {}, sec);
+    const c = vm.createContext({document: {getElementById: id => id === 'settings_filter' ? box : null, querySelectorAll: s => root.querySelectorAll(s)}});
+    vm.runInContext('var page = {' + fn.trim() + '};', c);
+    c.page.wireFilter();
+    const shown = (q) => { box.value = q; listener(); return [a, b, d].filter(r => !r.cls.has('filter-hidden')).map(r => r.querySelector('span').textContent); };
+    const info = shown('info'), inf = shown('inf'), auto = shown('auto'), eng = shown('engine strength');
+    ok('SETTINGSPAGE-3 (3.1.335): "info" and "inf" match only a row that says it, not every row carrying the info icon',
+       JSON.stringify(info) === '["Debug info"]' && JSON.stringify(inf) === '["Debug info"]', {info, inf});
+    ok('SETTINGSPAGE-3 (3.1.335): ...labels and tooltip text still match',
+       JSON.stringify(auto) === '["Autoplay"]' && JSON.stringify(eng) === '["Elo cap"]', {auto, eng});
+}
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

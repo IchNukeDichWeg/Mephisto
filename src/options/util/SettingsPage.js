@@ -132,6 +132,10 @@ export class SettingsPage {
         if (box || this._filterWired) { /* fall through */ } else { return; }
         if (!box) return;
         this._filterWired = true;
+        // The words a person reads: an icon font's ligature renders as a glyph, so its text is left
+        // out. Kept, the "info" on every tooltipped label made "info" match 56 rows on General alone.
+        const words = (el) => [...el.childNodes].map(n => n.nodeType === 3 ? n.nodeValue
+            : (n.nodeType === 1 && !n.classList.contains('material-icons')) ? words(n) : '').join('');
         box.addEventListener('input', () => {
             const q = box.value.trim().toLowerCase();
             // A hotkey binding is a row too: general.js builds each one as a .set-key, and a filter
@@ -139,13 +143,14 @@ export class SettingsPage {
             const ROWS = '.set-row, .set-key';
             const headHit = new Set();
             if (q) for (const sec of document.querySelectorAll('.set-sec')) {
-                if ((sec.querySelector('.set-h')?.textContent || '').toLowerCase().includes(q)) headHit.add(sec);
+                const h = sec.querySelector('.set-h');
+                if (h && words(h).toLowerCase().includes(q)) headHit.add(sec);
             }
             // EVERY row on the page, not rows-inside-sections: the two builds' markup does not
             // agree on which rows sit inside a .set-sec, and a row the loop never visits is a row
             // the filter can never hide (measured on the fork: fourteen of them stayed visible).
             for (const row of document.querySelectorAll(ROWS)) {
-                const hay = (row.textContent + ' ' +
+                const hay = (words(row) + ' ' +
                     [...row.querySelectorAll('[data-tooltip]')].map(el => el.getAttribute('data-tooltip')).join(' '))
                     .toLowerCase();
                 row.classList.toggle('filter-hidden', !!q && !hay.includes(q) && !headHit.has(row.closest('.set-sec')));
