@@ -22339,6 +22339,26 @@ print(json.dumps(out))`;
     const err = (js.match(/built\.prose = \{error: '([^']*)'\}/) || [])[1] || '';
     ok('REVIEWHTML-1 (3.1.335): not-downloaded error names the Review with select', /Review with/.test(err), err);
 })();
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8').replace(/^import .*$/m, '').replace('export class', 'class');
+    const run = async (file) => { const set = {}, alerts = [];
+        const c = vm.createContext({console, alert: (m) => alerts.push(String(m)), chrome: {storage: {local: {get: async () => ({elo: '"1500"'})}}},
+            MephistoConfig: {set: (k, v) => { set[k] = v; }, remove: () => {}}});
+        c.self = c; vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), c);
+        vm.runInContext(src + '; class P extends SettingsPage { init() {} pullConfigValues() {} }; var page = new P();', c);
+        c.file = {text: async () => JSON.stringify(file)}; await vm.runInContext('page.onImportConfigValues(file)', c);
+        return {set: Object.keys(set).sort(), refused: alerts.some(a => /^MPH-S0/.test(a)), alerts}; };
+    (async () => {
+        // the shape Export Settings wrote from 17.07 to 15.08.2026: settings plus the worker's bookkeeping
+        const old = await run({elo: '2000', autoplay: 'true', mephisto_startup: [{t: 1}], mephisto_update_check: {at: 1},
+                               mephisto_focus_updates: true, mephisto_autostart_update: 1755000000000});
+        ok('SETTINGSPAGE-1 (3.1.335): a backup exported before v3.1.259 imports its settings and skips the non-string bookkeeping',
+           !old.refused && JSON.stringify(old.set) === '["autoplay","elo"]', old);
+        const junk = await run({a: 1, b: [2], c: {d: 3}});
+        const arr = await run([1, 2]);
+        ok('SETTINGSPAGE-1 (3.1.335): ...a file with no string value at all, or an array, is still refused as not ours (MPH-S02)',
+           junk.refused && /^MPH-S02/.test(junk.alerts[0]) && junk.set.length === 0 && arr.refused && /^MPH-S02/.test(arr.alerts[0]), {junk, arr});
+    })(); }
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

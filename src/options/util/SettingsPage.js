@@ -280,12 +280,17 @@ export class SettingsPage {
             return;
         }
         // A hand-edited or wrong file shouldn't half-apply and leave the config in a mixed state.
-        // The store holds JSON STRINGS for every key, so anything else means it isn't ours.
-        if (!obj || typeof obj !== 'object' || Array.isArray(obj)
-            || Object.values(obj).some(v => typeof v !== 'string')) {
+        // The store holds JSON STRINGS for every setting, so a file with none of them isn't ours.
+        // Exports made before the export dropped the worker's non-string bookkeeping (17.07 to
+        // 15.08.2026) still carry it: an array, an object, flags. Our own file, so those values are
+        // skipped the way the export now skips them, instead of refusing the whole backup.
+        const entries = (obj && typeof obj === 'object' && !Array.isArray(obj)) ? Object.entries(obj) : null;
+        const strings = entries && entries.filter(([, v]) => typeof v === 'string');
+        if (!entries || (entries.length && !strings.length)) {
             alert(MephistoI18n.errText('MPH-S02'));
             return;
         }
+        obj = Object.fromEntries(strings);
         // Files written before these left the export still carry them: skipped, so the backup works.
         for (const k of RAW_KEYS) delete obj[k];
         // ...and every one of those strings has to BE JSON, or the panel's JSON.parse throws on it at
