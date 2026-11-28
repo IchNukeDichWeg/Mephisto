@@ -12974,7 +12974,9 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
               playstyle_pick=m=>m, contempt_pick=m=>m, CONTEMPT_CP=30, clock_aware=()=>false,
               request_automove=(m)=>played.push(m), render_move_reason=()=>{}, draw_moves=()=>{}, draw_threat=()=>{},
               draw_human_reply=()=>{}, draw_safety_net=()=>{}, note_engine_healthy=()=>{}, toggle_calculating=()=>{},
-              is_one_pass=()=>false, clear_next_move_eta=()=>{}, set_idle_reason=()=>{};` + psrc.slice(s, e), c);
+              is_one_pass=()=>false, clear_next_move_eta=()=>{}, set_idle_reason=()=>{};`
+            + psrc.slice(psrc.indexOf('const esc_html = '), psrc.indexOf('\n\n', psrc.indexOf('const esc_html = '))) + '\n'   // the readout escapes the move (audit 3.1.335 POPUP1-1)
+            + psrc.slice(s, e), c);
         try { vm.runInContext(`on_engine_best_move('e2e4', null, true)`, c); } catch (err) { return {err: err.message}; }
         return {best: vm.runInContext('last_eval.bestmove || null', c), played, shown};
     };
@@ -20871,6 +20873,78 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     b.resize();
     ok('PANELBOARD-2 (3.1.335): ...and it does not come back on the next repaint', !menu(), !!menu());
 }
+// A cloud provider's move string is third-party text: it must never reach innerHTML as markup.
+// Runs the REAL render_alt_lines, the REAL readout line of on_engine_best_move and the REAL cloud
+// branch of the remote request against a hostile reply.
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const fn = (head) => {   // a top-level function, from its header to the first column-0 close
+        const s = src.indexOf(head);
+        if (s < 0) throw new Error('POPUP1-1 test: no ' + head);
+        return src.slice(s, src.indexOf('\n}\n', s) + 3);
+    };
+    const escAt = src.indexOf('const esc_html = ');
+    const esc = escAt < 0 ? '' : src.slice(escAt, src.indexOf(');\n', escAt) + 3);
+    const BAD = '<img/src=x/onerror=alert(1)>';
+
+    // 1. the alternative-lines panel
+    {
+        const panel = {style: {}, innerHTML: ''};
+        const c = vm.createContext({
+            config: {multiple_lines: 2, move_notation: 'san', variant: 'chess'},
+            PANEL_ROOT: {getElementById: () => panel},
+            line_color: () => '#fff',
+            chess_memoized: (k, f) => f(),
+            Chess: class { constructor() {} move() { throw new Error('Invalid move'); } },
+            last_eval: {fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+                lines: [{pv: ['e2e4', 'e7e5'], score: 20}, {pv: [BAD, 'e7e5'], score: 10}]},
+        });
+        vm.runInContext(esc + fn('function pv_moves(pv) {') + fn('function san_preview(fen, pv, plies = 6) {')
+            + fn('function render_alt_lines() {') + 'render_alt_lines();', c);
+        ok('POPUP1-1 (3.1.335): alt-lines panel carries no engine markup', !panel.innerHTML.includes('<img'), panel.innerHTML);
+        ok('POPUP1-1 (3.1.335): alt-lines panel still shows the move as text', panel.innerHTML.includes('&lt;img'), panel.innerHTML);
+    }
+
+    // 2. the readout line ("White to play, best move is ...")
+    {
+        const at = src.indexOf("i18n('panel.msg.to_play_best'");
+        const s = src.lastIndexOf('update_best_move(', at);
+        const line = src.slice(s, src.indexOf(';\n', at) + 1);
+        let shown = null;
+        const c = vm.createContext({
+            update_best_move: (h) => { shown = h; }, notate: (fen, u) => u,   // notate's fallback: the raw string
+            pondering: false, toplay: 'White', best: BAD, last_eval: {fen: 'x'},
+        });
+        vm.runInContext(esc + line, c);
+        ok('POPUP1-1 (3.1.335): readout carries no engine markup', typeof shown === 'string' && !shown.includes('<img'), shown);
+    }
+
+    // 3. the cloud reply is rejected at the door when a move is not UCI
+    {
+        const at = src.indexOf('    if (uses_cloud()) {\n        // MOVES MODE.');
+        if (at < 0) throw new Error('POPUP1-1 test: no cloud branch');
+        const body = src.slice(at, src.indexOf('\n    }\n', at) + 7);
+        let reply = null;
+        const c = vm.createContext({
+            uses_cloud: () => true, cloud_fen_after: (f) => f, config: {engine: 'cloud-chessapi', variant: 'chess'},
+            Chess: class { moves() { return ['e4']; } },
+            chrome: {runtime: {sendMessage: async () => reply}},
+            err_fail: (code, v, d) => Object.assign(new Error(`${code}: ${d}`), {code}),
+        });
+        vm.runInContext(fn('function pv_moves(pv) {') + `async function cloud(fen, moves, depth, time) {\n${body}\n return 'fell-through'; }`, c);
+        const run = async (r) => { reply = r; try { return await c.cloud('f', [], 12, null); } catch (e) { return e; } };
+        const env = (pv) => ({bestmove: pv[0], threat: pv[1] || '(none)', lines: [{move: pv[0], pv, depth: 12, multipv: 1, score: 5}]});
+        return (async () => {
+            const bad = await run(env([BAD]));
+            ok('POPUP1-1 (3.1.335): cloud bestmove that is not UCI is an E06 error', bad instanceof Error && bad.code === 'MPH-E06', String(bad && bad.message || bad));
+            const badPv = await run(env(['e2e4', '<svg onload=x>']));
+            ok('POPUP1-1 (3.1.335): cloud pv entry that is not UCI is an E06 error', badPv instanceof Error && badPv.code === 'MPH-E06', String(badPv && badPv.message || badPv));
+            const good = await run(env(['e2e4', 'e7e5', 'g1f3', 'e7e8q']));
+            ok('POPUP1-1 (3.1.335): a UCI cloud answer still passes through', good && good.bestmove === 'e2e4', String(good && good.message || good));
+        })();
+    }
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

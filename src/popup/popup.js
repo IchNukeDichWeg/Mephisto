@@ -2494,7 +2494,7 @@ function on_engine_best_move(best, threat, isTerminal=false) {
         // engine (WASM, native SF/Fairy, remote) does.
         const pondering = config.ponder && toplay_side !== our_side()
             && !is_one_pass();
-        update_best_move(`${pondering ? i18n('panel.msg.pondering', 'Pondering - ') : ''}` + i18n('panel.msg.to_play_best', '{side} to play, best move is {move}', {side: toplay, move: notate(last_eval.fen, best)}));
+        update_best_move(`${pondering ? i18n('panel.msg.pondering', 'Pondering - ') : ''}` + i18n('panel.msg.to_play_best', '{side} to play, best move is {move}', {side: toplay, move: esc_html(notate(last_eval.fen, best))}));
     }
 
     if (toplay_side === our_side()) {
@@ -3073,6 +3073,11 @@ function pv_moves(pv) {
     return Array.isArray(pv) ? pv.map(String) : (pv || '').split(' ');
 }
 
+// For text that goes into innerHTML. notate() and san_preview() hand back what they cannot parse
+// verbatim, so an engine's move string reaches markup as the engine wrote it (audit 3.1.335 POPUP1-1).
+const esc_html = (s) => String(s ?? '').replace(/[&<>"']/g,
+    (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
+
 // ONE move, in whichever notation is configured. Everything that writes a move for a human to read
 // goes through here or through line_preview below, so the setting cannot be honoured in some places
 // and forgotten in others.
@@ -3185,8 +3190,8 @@ function render_alt_lines() {
         const head = sans[0] || '';
         const cont = sans.slice(1).join(' ');
         rows.push(`<div class="alt-line"><span class="alt-eval" style="color:${line_color(i)}">${evalTxt}</span> ` +
-            `<span class="alt-moves">${head}</span>` +
-            (cont ? ` <span class="alt-cont">${cont}</span>` : '') + `</div>`);
+            `<span class="alt-moves">${esc_html(head)}</span>` +
+            (cont ? ` <span class="alt-cont">${esc_html(cont)}</span>` : '') + `</div>`);
     }
     // SAY WHAT THE NUMBER IS. With an engine the column is an evaluation; with a human model it is
     // a probability, and nothing on screen said which -- the same digits read completely differently.
@@ -14085,6 +14090,14 @@ async function request_remote_analysis(fen, time, moves = null, depth = null, no
         }});
         if (!res) throw err_fail('MPH-E06', null, 'the cloud engine did not answer (is the extension still loaded?)');
         if (res.error) throw err_fail('MPH-E06', null, res.error);
+        // A THIRD PARTY'S TEXT IS NOT A MOVE until it reads as one. The worker only checks that a
+        // move is there, and anything that is not UCI passed move_possible_here and went into the
+        // readout's innerHTML as written: markup from the provider, parsed in the site's page (audit
+        // 3.1.335 POPUP1-1). These providers play standard chess, so plain UCI is the whole language.
+        const uci_ok = (m) => /^[a-h][1-8][a-h][1-8][qrbn]?$/.test(String(m));
+        if (!uci_ok(res.bestmove) || !(res.lines || []).every(l => pv_moves(l?.pv).every(uci_ok))) {
+            throw err_fail('MPH-E06', null, 'the cloud engine answered with something that is not a move');
+        }
         return res;
     }
     // `nodes` too: remote-engine.py has read it since S5 (nodes > depth > time, `time` the ceiling),
