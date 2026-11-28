@@ -701,6 +701,10 @@ function setMode(m) {
     const now = performance.now();
     modeMs[mode] += now - modeSince;
     modeSince = now;
+    // The game clock stops while another mode is on: charge it up to now on the way out and restart
+    // it on the way back. Charging the whole absence on resume flagged the human after any pause.
+    const wasGame = mode === 'game';
+    if (wasGame && m !== 'game') gCharge();
     closeTrial(null, false);
     clearHot();
     selected = null;
@@ -711,7 +715,8 @@ function setMode(m) {
     }
     if (m === 'game') {
         setStatus('Play. Think as long as you want: the pause is the measurement.');
-        if (!gpos || gOver) gNewGame(); else { gTurnStart = performance.now(); gOpenJourney(); gameStatus(); }
+        if (!gpos || gOver) gNewGame();
+        else { if (!wasGame) gClock.at = performance.now(); gTurnStart = performance.now(); gOpenJourney(); gameStatus(); }
     }
     else if (m === 'targets') { setStatus('Click the lit square. The next one lights straight after.'); nextTarget(); }
     else if (m === 'free') { setStatus('Move pieces however you like: click-click and drag both.'); }

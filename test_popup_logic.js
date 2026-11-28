@@ -21748,6 +21748,40 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const b = vm.runInContext('analyse()', ctx);
     ok('RECORDCURSOR-4 (3.1.335): a press drop keeps its arrival-to-press dwell', JSON.stringify(b.dwell) === '[180]', b.dwell);
 })();
+// RECORDCURSOR-5: time spent outside Game mode is not charged to the side to move.
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/test/record-cursor.html', 'utf8');
+    const fn = (name) => {
+        const s = src.indexOf('\nfunction ' + name + '(');
+        const e = src.indexOf('\n}', s);
+        if (s < 0 || e < 0) throw new Error('could not slice ' + name);
+        return src.slice(s, e + 2);
+    };
+    let now = 0;
+    const el = {classList: {toggle() {}, remove() {}}};
+    const ctx = {
+        performance: {now: () => now}, Math,
+        mode: 'game', modeSince: 0, modeMs: {idle: 0, targets: 0, free: 0, game: 0},
+        gpos: {turn: 'w'}, gOver: null, gSide: 'w', gClock: {w: 60, b: 60, base: 60, at: 0, running: true},
+        gTurnStart: 0, gSel: null, gDrag: null, selected: null,
+        closeTrial() {}, clearHot() {}, render() {}, setStatus() {}, nextTarget() {}, gNewGame() {},
+        gOpenJourney() {}, gSync() {}, paint() {},
+        document: {querySelectorAll: () => [], getElementById: () => el},
+    };
+    vm.createContext(ctx);
+    vm.runInContext(fn('gCharge') + fn('setMode') + 'function gameStatus() { gCharge(); }', ctx);
+    now = 20000; ctx.gameStatus();                 // 20 s of human thinking: 40 s left
+    now = 25000; ctx.setMode('idle');              // 5 more seconds, then Paused
+    ok('RECORDCURSOR-5 (3.1.335): leaving Game charges the time up to the pause', Math.abs(ctx.gClock.w - 35) < 1e-9, ctx.gClock.w);
+    now = 85000; ctx.setMode('game');              // a minute away, then back
+    ok('RECORDCURSOR-5 (3.1.335): a minute in Paused does not flag the human', ctx.gOver === null, ctx.gOver);
+    ok('RECORDCURSOR-5 (3.1.335): the clock resumes where it stopped', Math.abs(ctx.gClock.w - 35) < 1e-9, ctx.gClock.w);
+    now = 86000; ctx.gameStatus();
+    ok('RECORDCURSOR-5 (3.1.335): the clock runs again after the resume', Math.abs(ctx.gClock.w - 34) < 1e-9, ctx.gClock.w);
+    now = 86500; ctx.setMode('game');              // pressing Game while already in Game keeps the clock running
+    ok('RECORDCURSOR-5 (3.1.335): re-selecting Game does not hand time back', Math.abs(ctx.gClock.w - 33.5) < 1e-9, ctx.gClock.w);
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
