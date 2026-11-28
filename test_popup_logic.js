@@ -22000,6 +22000,37 @@ print(json.dumps(out))`;
     ok('REMOTE-1 (3.1.335): the start position is still accepted under chess and under a variant',
        got && got['chess ' + START] === 'accepted' && got['crazyhouse ' + START] === 'accepted', got);
 })();
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const a = rj.indexOf('const eta = {t0: 0, last: 1};');
+    const b = rj.indexOf('function progress(frac, text) {', a);
+    const c = rj.indexOf('\n}\n', b) + 3;
+    const now = {t: 1e9};
+    const els = {rv_progress_text: {textContent: ''}, rv_progress_bar: {style: {}}};
+    const ctx = vm.createContext({Date: {now: () => now.t}, Math, String, $: (id) => els[id] || null});
+    vm.runInContext(rj.slice(a, c).replace('const eta', 'var eta'), ctx);
+    const P = (f, t) => { vm.runInContext(`progress(${f}, ${JSON.stringify(t)})`, ctx); return els.rv_progress_text.textContent; };
+    // run A: stopped at 8% after 20 s; the catch resets with progress(0, '')
+    P(0, 'starting the engine');
+    now.t += 20000; P(0.08, 'move 3');
+    P(0, '');
+    now.t += 600000;   // 10 minutes idle
+    // run B: same 20 s to 5%
+    P(0, 'starting the engine');
+    now.t += 20000;
+    const at5 = P(0.05, 'move 2');
+    ok('REVIEW1-1 (3.1.335): a run after one stopped at 8% times from its own start (~6m 20s left at 5% after 20 s)',
+       / ~6m 20s left$/.test(at5), at5);
+    now.t += 180000;
+    const at50 = P(0.5, 'move 20');
+    ok('REVIEW1-1 (3.1.335): the same run at 50% after 200 s reads ~3m 20s, not the old run\'s clock',
+       / ~3m 20s left$/.test(at50), at50);
+    // a 4-player run that stops ends the clock the same way onRun's and the classifier's catches do
+    const r4 = rj.slice(rj.indexOf('async function run4pcReview() {'), rj.indexOf('\n}\n', rj.indexOf('async function run4pcReview() {')));
+    const r4catch = r4.slice(r4.indexOf('} catch (e) {'), r4.indexOf('} finally {'));
+    ok('REVIEW1-1 (3.1.335): run4pcReview\'s catch ends the progress line (and its clock)', /progress\(0, ''\)/.test(r4catch));
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

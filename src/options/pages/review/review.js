@@ -865,6 +865,7 @@ async function run4pcReview() {
     } catch (e) {
         $('rv-4pc')?.classList.add('hidden');   // no report: the section's header still said "Replaying..."
         note(cancel ? 'Stopped.' : String(e.message || e), !cancel);
+        progress(0, '');   // as onRun's catch: ends the ETA clock (REVIEW1-1)
     } finally {
         running = false; cancel = false;
         settleStopNote();
@@ -1143,6 +1144,11 @@ function etaText(frac) {
 }
 
 function progress(frac, text) {
+    // AN EMPTY LINE ENDS THE RUN, AND ITS CLOCK WITH IT. etaText re-bases only on a drop of more than
+    // 0.15, and this reset never reached it, so a run stopped at 8% handed its start time to the next
+    // one: at 5%, 20 s into a run after a 10-minute gap, the bar read ~203m left for ~6m (audit
+    // 3.1.335 REVIEW1-1). Every stopped or failed run ends here; a finished one ends at 1.
+    if (!text) { eta.t0 = 0; eta.last = 1; }
     $('rv_progress_wrap')?.classList.remove('hidden');
     const bar = $('rv_progress_bar');
     if (bar) bar.style.width = `${Math.round(Math.max(0, Math.min(1, frac)) * 100)}%`;
