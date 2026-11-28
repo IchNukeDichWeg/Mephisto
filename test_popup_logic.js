@@ -22711,6 +22711,41 @@ print(json.dumps(out))`;
     ok(T + 'a binding rail shows up in the plateau column (bullet 15% ~rail > 0.9)', Number(col('bullet 15%', '~rail')) > 0.9, col('bullet 15%', '~rail'));
     ok(T + 'a rail that barely binds stays low (classical 100% ~rail < 0.1)', Number(col('classical 100%', '~rail')) < 0.1, col('classical 100%', '~rail'));
 }
+// THINKORACLE-2: the oracle's section 2 must subtract the cursor travel the panel subtracts, which
+// fresh_timing paces to the clock through the always-on clock_pace_timing, not the raw 400 ms slider
+// x 1.5. Runs the REAL test/think-oracle.mjs against the REAL popup.js at a small draw count and
+// reads its second table back.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const T = 'THINKORACLE-2 (3.1.335): ';
+    let src = fs.readFileSync(ROOT + '/test/think-oracle.mjs', 'utf8');
+    const rootLine = 'const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));';
+    ok(T + 'the oracle still derives ROOT the way this check rewrites it', src.includes(rootLine));
+    src = src.replace(rootLine, 'const ROOT = ' + JSON.stringify(ROOT) + ';')
+        .replace(/const DRAWS = \d+;/, 'const DRAWS = 2000;').replace(/const GAMES = 200,/, 'const GAMES = 10,');
+    const r = require('child_process').spawnSync(process.execPath, ['--input-type=module'], {input: src, encoding: 'utf8', timeout: 60000});
+    ok(T + 'the oracle runs to the end', r.status === 0, (r.stderr || '').slice(0, 300));
+    const lines = (r.stdout || '').split('\n');
+    // section 2 is the table right after the "Simulated Move Time (400 ms slider" line
+    const si = lines.findIndex(l => l.includes('the same draw with the shipped Simulated Move Time'));
+    const hi = si >= 0 ? lines.findIndex((l, i) => i > si && /^\s+tc\s+clk/.test(l)) : -1;
+    const head = hi >= 0 ? lines[hi].trim().split(/\s+/) : [];
+    const rows = {};
+    for (let i = hi + 1; hi >= 0 && i < lines.length && lines[i].trim(); i++) {
+        const f = lines[i].trim().split(/\s+/);
+        rows[f[0] + ' ' + f[1]] = Object.fromEntries(head.map((h, k) => [h, f[k]]));
+    }
+    const col = (cell, c) => rows[cell] ? Number(rows[cell][c]) : undefined;
+    ok(T + 'section 2 prints the travel it subtracts per cell', head.includes('travel'), head);
+    // clock_pace_timing with Think 0 / Move 400: cap = max(150, 0.35 x budget), budget = T/30 here
+    ok(T + 'ultrabullet at a full clock (T = 15 s) subtracts 150 + 117/2 = 208.5', col('ultrabullet 100%', 'travel') === 208.5, col('ultrabullet 100%', 'travel'));
+    ok(T + 'blitz at 15% (T = 27 s) subtracts 315, not 600', col('blitz 15%', 'travel') === 315, col('blitz 15%', 'travel'));
+    ok(T + 'rapid at 3% (T = 18 s) subtracts 220', col('rapid 3%', 'travel') === 220, col('rapid 3%', 'travel'));
+    ok(T + 'with clock to spare (bullet full, T = 60 s) the slider stands: 600', col('bullet 100%', 'travel') === 600, col('bullet 100%', 'travel'));
+    // measured with the raw-slider stub: 0.915 / 0.196; with the real pacing about 0.55 / 0.02
+    ok(T + 'ultrabullet full clock: the travel no longer drives ~92% of thinks to 0', col('ultrabullet 100%', '=0') < 0.75, col('ultrabullet 100%', '=0'));
+    ok(T + 'bullet at 15%: =0 share is small once the travel is paced', col('bullet 15%', '=0') < 0.08, col('bullet 15%', '=0'));
+}
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

@@ -3,7 +3,7 @@
 // rhythm, a kind and a class multiplier, a cap at half the clock left, a subtracted cursor travel and
 // two hard rails -- so what the panel waits is not what the study measured. This draws it and counts.
 // The REAL hz_think_ms, hz_think_z, hz_think_cap, hz_clock_rail, humanize_tc_inputs, clock_budget_ms,
-// lognormal_ms and the pacing tail of humanize_pick are lifted out of src/popup/popup.js with
+// clock_pace_timing, lognormal_ms and the pacing tail of humanize_pick are lifted out of src/popup/popup.js with
 // node:vm, the way test/cursor-oracle.mjs lifts the real cdpMove. Nothing is reimplemented: a rewrite
 // of the think code that kept the old shape is still caught, and a slice whose anchor moved throws
 // instead of quietly measuring half the pipeline.
@@ -90,9 +90,14 @@ const ctx = vm.createContext({
     opp_spend: null,                 // no measured opponent spend, so Mirror Time's branch is dead
     mirror_ratio: () => 0.9,         // unreachable while mirror_mode is off; present so the lift links
     hz_phase_of: () => PHASE,
-    // The real one reads the sliders through MephistoConfig and then paces them to the clock. Here it
-    // hands back the slider as set, which is what fresh_timing returns with no pacing mode on.
-    fresh_timing: () => ({move_time: TRAVEL_SLIDER, move_variance: TRAVEL_SLIDER}),
+    // The real one reads the sliders through MephistoConfig and ends in clock_pace_timing, which is
+    // ungated: on any clock under about 51 s it scales the cursor travel down (400 ms slider: 600 ms
+    // at a full minute, 315 at 27 s, 200 at 9 s). The sliders come in as set (Think Time 0, so
+    // situational_timing, which only scales the think, has nothing to do) and the pacing is the
+    // lifted one. Taking the raw slider instead subtracted 600 ms everywhere and drove 91.5% of
+    // ultrabullet thinks to 0 where the panel drives about 57%.
+    fresh_timing: () => ctx.clock_pace_timing(
+        {think_time: 0, think_variance: 0, move_time: TRAVEL_SLIDER, move_variance: TRAVEL_SLIDER}),
 });
 
 const POPUP = 'src/popup/popup.js';
@@ -107,6 +112,8 @@ vm.runInContext(slice(POPUP, 'const HZ_CLOCK_SHARE_MAX = 1 / 15;', '// {move, th
 // ...and the budget the pacing tail's own duplicate rails sit under, plus its gate
 vm.runInContext(slice(POPUP, 'function clock_aware() {', 'function mirror_ratio()'), ctx);
 vm.runInContext(slice(POPUP, 'function clock_budget_ms() {', '// --- Clock-paced move timing'), ctx);
+// the always-on pacing that fresh_timing ends in: it shortens the cursor travel on a short clock
+vm.runInContext(slice(POPUP, '// --- Clock-paced move timing', '// time reserved (ms)'), ctx);
 vm.runInContext(slice(POPUP, 'function time_trouble_at() {', '// ---- HOW LONG A PERSON ACTUALLY TAKES'), ctx);
 // the other think path: Human Move Times, which replaces humanize's flat bands with one log-normal
 vm.runInContext(slice(POPUP, 'const HUMAN_TIME_SIGMA = 0.94;', '// ---- THE COMPLEXITY CLOCK'), ctx);
@@ -177,7 +184,9 @@ function drawCell(base, inc, frac, cls = null) {
     const seeded = sandboxMath.random;
     sandboxMath.random = () => 0;
     try {
-        return {x, out, raw, rail: Math.round(ctx.hz_clock_rail(Number.MAX_VALUE))};
+        const tm = ctx.fresh_timing();    // the travel humanize_pick subtracts at this clock
+    return {x, out, raw, rail: Math.round(ctx.hz_clock_rail(Number.MAX_VALUE)),
+            travel: (Number(tm.move_time) || 0) + (Number(tm.move_variance) || 0) / 2};
     } finally {
         sandboxMath.random = seeded;
     }
@@ -242,16 +251,17 @@ console.log('\n  tc check: ' + TCS.map(([n, b, i]) => `${b}+${i} -> ${ctx.hz_tc_
 
 // --- 2. the same cells with the shipped Simulated Move Time -------------------------------------
 // The travel subtraction is not a rounding detail: the default slider is 400 ms and the variance was
-// folded into it, so humanize_pick takes move_time + move_variance/2 = 600 ms off every think before
-// the rails see it. That is a third road to exactly 0, on top of the two rails.
+// folded into it, so humanize_pick takes move_time + move_variance/2 off every think before the rails
+// see it -- 600 ms with clock to spare, less where clock_pace_timing shortens the travel (the
+// `travel` column). That is a third road to exactly 0, on top of the two rails.
 TRAVEL_SLIDER = 400;
-console.log(`\nthe same draw with the shipped Simulated Move Time (${TRAVEL_SLIDER} ms slider ->`
-    + ` ${TRAVEL_SLIDER * 1.5} ms taken off each think)\n`);
-console.log('  tc           clk     mean    med     =0  ~rail    <50  tbl_mean');
+console.log(`\nthe same draw with the shipped Simulated Move Time (${TRAVEL_SLIDER} ms slider, up to`
+    + ` ${TRAVEL_SLIDER * 1.5} ms taken off each think, paced to the clock)\n`);
+console.log('  tc           clk   travel    mean    med     =0  ~rail    <50  tbl_mean');
 for (const [name, base, inc] of TCS) {
     for (const frac of FRACS) {
-        const {x, out, rail} = drawCell(base, inc, frac);
-        console.log(`  ${name.padEnd(11)} ${clk(frac)} ${n0(mean(out), 0, 7)} ${n0(q(out, 0.5), 0, 6)}`
+        const {x, out, rail, travel} = drawCell(base, inc, frac);
+        console.log(`  ${name.padEnd(11)} ${clk(frac)} ${n0(travel, 1, 8)} ${n0(mean(out), 0, 7)} ${n0(q(out, 0.5), 0, 6)}`
             + ` ${pct(share(out, v => v === 0))} ${pct(share(out, onRail(rail)))} ${pct(share(out, v => v < 50))}`
             + ` ${n0(tableMean(x), 0, 9)}`);
     }
