@@ -2056,10 +2056,13 @@ function pathSteps(travelMs) {
 // Deriving it from pathSteps meant the calibration decided detection-relevant behaviour.
 const CDP_SNAP_MS = 10;
 
-// Spread on each waypoint's due time, as a fraction of one step. Provisional, like the hold
-// medians: test/record-cursor.html measures what a real stream's spread actually is.
+// Spread on each waypoint's due time, as a fraction of one step, and the chance an inner waypoint is
+// not sent at all (a dropped poll). Fitted to a real hand on test/record-cursor.html (28.11.2026):
+// core spread 3.7% of the mean gap (sd of a uniform +-0.06 is 3.5%), and a dropped-beat share of
+// ~0.08 at two quanta (0.09 per point gives 91% / 8.2% / 0.7% at one / two / three quanta).
 const CDP_STEP_JITTER = true;
-const STEP_JITTER = 0.35;
+const STEP_JITTER = 0.06;
+const STEP_SKIP = 0.09;
 
 // HOW A HAND ACCELERATES, which is not how a tween does. The path used smoothstep --
 // t*t*(3-2t) -- whose acceleration and deceleration are exact mirror images: peak speed lands at
@@ -2152,9 +2155,29 @@ async function cdpMove(target, fromX, fromY, x, y, travelMs, held = false, expir
   // were exact. Sleeping only until the step is DUE spends the caller's budget and not a millisecond
   // more -- and when the worker is idle the motion is spread exactly as before.
   const startedAt = Date.now();
+  const span = Math.max(travelMs * 0.5, travelMs - stepCostMs());
   for (let i = 1; i <= steps; i++) {
     if (expired()) return false;
     const t = i / steps;
+    // WAIT FOR THE POINT, THEN SEND IT. The loop used to send a point and then sleep until it was
+    // due, so every point left one slot early and the last mousemove sat a whole step before the
+    // press: the oracle measured the press gap at 46-54 ms with a 35 ms settle configured, against a
+    // hand's 23 ms. Sleeping first puts the last point at the end of the path, where the settle
+    // starts from. The schedule ends one dispatch early (`span`), so with the last round trip on top
+    // the move still costs its caller the budget it was given, not a step more.
+    //
+    // ON A GRID, WITH DROPPED BEATS. A real stream is a tight grid at the polling rate plus the odd
+    // missed poll: recorded on a real hand (6,532 gaps, 28.11.2026) 87.1% of gaps sat within 8.0-8.4
+    // ms (spread 3.7% of the mean) and the tail spiked at exactly two quanta. A uniform +-35% smear
+    // (the previous model) is a different wrong shape. So each point keeps a small jitter on its due
+    // time, and an inner point is sometimes not sent at all: that gap reads as two slots, the next
+    // point lands where the path has moved on to, and the move still costs its budget.
+    if (CDP_STEP_JITTER && i > 1 && i < steps && Math.random() < STEP_SKIP) continue;
+    {
+      const slip = (CDP_STEP_JITTER && i < steps) ? (Math.random() - 0.5) * 2 * STEP_JITTER * (span / steps) : 0;
+      const wait = (startedAt + span * t + slip) - Date.now();
+      if (wait > 0) await cdpSleep(wait);
+    }
     // `u` is the Bezier PARAMETER, not arc length, so the speed along the curve is the ease's
     // speed modulated a little by the curve's own parameterisation. With control points this close
     // to the chord that is a few percent, and it varies per move rather than repeating -- so it is
@@ -2181,18 +2204,6 @@ async function cdpMove(target, fromX, fromY, x, y, travelMs, held = false, expir
     const r = await cdpDispatch(target, held ? {type: 'mouseMoved', x: mx, y: my, button: 'left', buttons: 1}
                                              : {type: 'mouseMoved', x: mx, y: my, button: 'none'}, true);
     if (r === 'stalled') return false;   // not rendering: drawing more of the path only queues more
-    // WHEN THE NEXT POINT IS DUE, which is not exactly on the grid. Pacing to an absolute deadline
-    // with waypoints uniform in t makes the gap between consecutive mousemoves identical every
-    // time: measured on the oracle, the spread of that gap was exactly 0.00 ms at every distance.
-    // A real mousemove stream is rAF-cadenced with jitter and never arrives on a perfect grid.
-    //
-    // The jitter is on each point's DUE TIME, not on the total: the schedule still ends at
-    // travelMs, so the move costs its caller exactly what it was given. The last point is left
-    // exact so the path cannot finish late. A step jittered early simply has nothing to sleep off,
-    // which is also what happens on a loaded machine when the dispatch itself eats the slice.
-    const slip = (CDP_STEP_JITTER && i < steps) ? (Math.random() - 0.5) * 2 * STEP_JITTER * (travelMs / steps) : 0;
-    const behind = (startedAt + travelMs * t + slip) - Date.now();
-    if (behind > 0) await cdpSleep(behind);
   }
   return true;
 }
