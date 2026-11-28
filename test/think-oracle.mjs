@@ -116,7 +116,7 @@ vm.runInContext(slice(POPUP, 'function clock_budget_ms() {', '// --- Clock-paced
 vm.runInContext(slice(POPUP, '// --- Clock-paced move timing', '// time reserved (ms)'), ctx);
 vm.runInContext(slice(POPUP, 'function time_trouble_at() {', '// ---- HOW LONG A PERSON ACTUALLY TAKES'), ctx);
 // the other think path: Human Move Times, which replaces humanize's flat bands with one log-normal
-vm.runInContext(slice(POPUP, 'const HUMAN_TIME_SIGMA = 0.94;', '// ---- THE COMPLEXITY CLOCK'), ctx);
+vm.runInContext(slice(POPUP, 'const HUMAN_TIME_SIGMA = ', '// ---- THE COMPLEXITY CLOCK'), ctx);
 
 // The cursor travel is subtracted from the think inside humanize_pick ("a person's clock time
 // includes moving the piece"), which is a second road to exactly 0 ms and had to come from source

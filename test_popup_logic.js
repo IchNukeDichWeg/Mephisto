@@ -906,11 +906,11 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const draws = Array.from({length: N}, () => h.lognormal_ms(WANT)).sort((a, b) => a - b);
     const median = draws[N >> 1], mean = draws.reduce((a, b) => a + b, 0) / N;
     ok(`the MEAN is the number the settings asked for (${Math.round(mean)}ms of ${WANT})`, Math.abs(mean - WANT) < WANT * 0.02);
-    ok(`...and the typical move is quicker than it, which is what a right tail IS (median ${median}ms, 0.66 of it at a person's spread)`,
-       median < mean * 0.75 && median > WANT * 0.6);
+    ok(`...and the typical move is quicker than it, which is what a right tail IS (median ${median}ms, 0.61 of it at a person's spread)`,
+       median < mean * 0.7 && median > WANT * 0.55, median);
     ok('...nothing is negative and nothing is instant', draws[0] > 0);
-    ok('...the tail is long but not infinite (6x the average, after the clamp correction)', draws[N - 1] <= WANT * 6 / 0.977 + 1);
-    ok('...and the spread is the measured one: the slow tenth at about 2.2x the average (players: 2.4x in blitz)',
+    ok('...the tail is long but not infinite (6x the average, after the clamp correction)', draws[N - 1] <= WANT * 6 / 0.960 + 1);
+    ok('...and the spread is the measured one: the slow tenth at about 2.3x the average (players: 2.4x in blitz)',
        draws[Math.floor(N * 0.9)] > WANT * 2.0 && draws[Math.floor(N * 0.9)] < WANT * 2.4, draws[Math.floor(N * 0.9)]);
     eq('an average of zero is zero, not NaN', h.lognormal_ms(0), 0);
     ok('humanize uses the same averages as the bands it replaces',

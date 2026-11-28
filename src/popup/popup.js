@@ -7714,24 +7714,25 @@ function in_time_trouble() {
 // histogram of move times is read as human by.
 //
 // One switch, sampling the same AVERAGE the settings already describe, so the numbers you set still
-// mean what they meant. Sigma is the spread in log space, MEASURED: lichess players' move times
-// (Stage C, October 2025, non-forced moves) spread 0.94 in blitz, 1.09 in rapid and 1.27 in
-// classical. It was 0.5 here, a guess that put the slow tenth of moves at 1.6x the average where
-// players put it at 2.4x (blitz) -- half a person's spread. 0.94 puts it at 2.2x.
+// mean what they meant. Sigma is the spread in log space, MEASURED: players' move times spread 1.04 in
+// blitz (lichess's 0.94, read through a 1-second clock, plus what chess.com's tenth-second clocks show
+// that clock loses; see HZ_THINK_SD), 1.09 in rapid and 1.27 in classical. It was 0.5 here, a guess
+// that put the slow tenth of moves at 1.6x the average where players put it at 2.4x (blitz) -- half a
+// person's spread. 1.04 puts it at 2.3x.
 //
 // THE MEAN IS THE TARGET, NOT THE MEDIAN. A log-normal's mean sits exp(sigma^2/2) ABOVE its median
 // -- 1.133x at sigma 0.5 -- so feeding the setting straight in as the median made every move take
 // ~13% longer on average than the slider said, for everyone who switched this on (a 3s think really
 // spent 3.4s). The draw is shifted down by that factor, which makes the MEAN the number you set and
-// the typical move quicker than it: mean E[x] = target, median = 0.66 * target. The 6x clamp
-// below cuts the tail's 2.3% of the mean, which HUMAN_TIME_CLAMPED_MEAN puts back.
+// the typical move quicker than it: mean E[x] = target, median = 0.61 * target. The 6x clamp
+// below cuts the tail's 4.0% of the mean, which HUMAN_TIME_CLAMPED_MEAN puts back.
 //
 // The CURSOR TRAVEL is deliberately left alone: a hand does not move across the board log-normally,
 // and its floor exists for a different reason (a click that lands too fast stops looking like one).
-const HUMAN_TIME_SIGMA = 0.94;
+const HUMAN_TIME_SIGMA = 1.04;
 const HUMAN_TIME_MAX_K = 6;    // the tail is long, not infinite -- a person's p99 in blitz is ~6x the average
-// E[min(x, 6)] for the mean-1 log-normal at sigma 0.94, closed form: recompute with either constant.
-const HUMAN_TIME_CLAMPED_MEAN = 0.977;
+// E[min(x, 6)] for the mean-1 log-normal at sigma 1.04, closed form: recompute with either constant.
+const HUMAN_TIME_CLAMPED_MEAN = 0.960;
 // The midpoints of humanize's own uniform bands, so switching this on changes the SHAPE of its
 // think times without changing what they average.
 const HUMAN_TIME_MEAN = {instant: 75, quick: 500, normal: 1300, long: 4250};
