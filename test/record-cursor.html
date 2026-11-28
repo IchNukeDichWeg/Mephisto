@@ -27,11 +27,13 @@ THE NUMBERS, AND WHY EACH ONE IS HERE
 
   hold_ms           press to release on the same click (pointerdown to pointerup, same button,
                     same pointerId). A click that holds the button for exactly N ms every time is
-                    a tell; the spread is what matters.
+                    a tell; the spread is what matters. A drag (released more than HOLD_DRAG_PX
+                    from the press) is left out: its hold is the whole carry, not a click.
   dwell_ms          arrival at the target to the press: press time minus the time of the last
                     sampled position still OUTSIDE the target square. This is the pause between
                     the cursor getting there and the finger committing. A path that clicks the
-                    instant it arrives has dwell 0 on every move, which no hand does.
+                    instant it arrives has dwell 0 on every move, which no hand does. A drag's
+                    drop ends on a release, not a press, so it has no dwell.
   dt_ms             gap between consecutive mousemoves. Mean and sd as well as percentiles,
                     because the sd is the part a tween cannot fake: a fixed-interval emitter has
                     sd near zero. Gaps longer than PAUSE_MS are treated as a pause between bursts,
@@ -321,6 +323,7 @@ const OVERSHOOT_PX = 3;        // the oracle's threshold: past the aim point by 
 const PAUSE_MS = 250;          // a mousemove gap longer than this is a pause, not a sample interval
 const MIN_MOVES = 5;           // fewer samples than this cannot carry a shape number
 const MIN_DIST = 30;           // a move shorter than half a square has no reliable shape either
+const HOLD_DRAG_PX = 8;        // press-to-release travel over this is a drag, not a click (the board's drag threshold)
 const MAX_EVENTS = 400000;     // ~40MB of CSV; stop growing rather than freeze the tab
 const DIST_BANDS = [60, 120, 180, 240, 300, 360, 420, 480, 540, 594];  // 594 is corner to corner
 
@@ -1142,12 +1145,18 @@ function analyse() {
     const out = {hold: [], dwell: [], dt: [], dtMove: [], rate: [], shapes: [], press: [], coal: []};
 
     // hold: pointerdown to the matching pointerup. Keyed by pointerId and button so a second
-    // device or a right-click in the middle cannot pair across.
+    // device or a right-click in the middle cannot pair across. A drag's press-to-release is the
+    // whole carry (hundreds of ms to seconds), and HOLD_MED_MS is refitted from this for the
+    // click-click path, so a pair that travelled is left out.
     const down = new Map();
     for (const e of log) {
         const k = e.pid + '/' + e.btn;
         if (e.type === 'pointerdown') { down.set(k, e); if (e.pr !== '') out.press.push(e.pr); }
-        else if (e.type === 'pointerup' && down.has(k)) { out.hold.push(e.t - down.get(k).t); down.delete(k); }
+        else if (e.type === 'pointerup' && down.has(k)) {
+            const d = down.get(k);
+            down.delete(k);
+            if (Math.hypot(e.x - d.x, e.y - d.y) <= HOLD_DRAG_PX) out.hold.push(e.t - d.t);
+        }
     }
     for (const e of log) if (e.type === 'pointermove' && e.coal !== '') out.coal.push(e.coal);
 
@@ -1200,8 +1209,9 @@ function analyse() {
             out.shapes.push(Object.assign({band: st.band, dist: st.dist}, sh));
         }
         // dwell: last sample still outside the target square, to the press. Anything else would
-        // measure reaction plus travel instead of the pause before committing.
-        if (press) {
+        // measure reaction plus travel instead of the pause before committing. A drag's drop closes
+        // on its pointerup: arrival to release is not the pause before a press, so it is skipped.
+        if (press && press.type !== 'pointerup') {
             const r = tr.rect;
             let lastOut = null;
             for (const e of mv) {
@@ -1403,7 +1413,7 @@ document.getElementById('dlJson').addEventListener('click', () => {
             game: gpos ? {level: Number((document.getElementById('gLevel') || {}).value) || null,
                           base_s: gClock.base, over: gOver, full_moves: gpos.full} : null},
         constants: {overshoot_px: OVERSHOOT_PX, pause_ms: PAUSE_MS, min_moves: MIN_MOVES,
-            min_dist_px: MIN_DIST, dist_bands_px: DIST_BANDS},
+            min_dist_px: MIN_DIST, hold_drag_px: HOLD_DRAG_PX, dist_bands_px: DIST_BANDS},
         summary: {
             hold_ms: q(a.hold),
             dwell_ms: q(a.dwell),
@@ -1435,14 +1445,16 @@ document.getElementById('dlJson').addEventListener('click', () => {
         // sequence, and whether a long think follows a capture or a check is only readable here.
         thinks: gThinks,
         definitions: {
-            hold_ms: 'pointerdown to pointerup, same pointerId and button',
+            hold_ms: 'pointerdown to pointerup, same pointerId and button; drags (released over '
+                + 'hold_drag_px from the press) left out',
             think_ms: 'game mode: becoming free to act, to the first sample of the final approach',
             think_still_ms: 'within the think, time in gaps longer than pause_ms',
             think_max_still_ms: 'the longest single such gap',
             think_drift_px: 'path length travelled during the think, excluding the final approach',
             think_bursts: 'separate runs of motion inside the think',
             think_dead_share: 'share of thinks with no cursor motion at all before the approach',
-            dwell_ms: 'press time minus the last sampled position outside the target square',
+            dwell_ms: 'press time minus the last sampled position outside the target square; '
+                + 'drag drops, which end on a release, left out',
             dt_ms: 'gap between consecutive mousemoves, gaps over pause_ms excluded as pauses',
             dt_ms_in_move: 'the same gap, restricted to samples inside a target move: sampling '
                 + 'jitter rather than how often the hand stops',

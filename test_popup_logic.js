@@ -21707,6 +21707,47 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok(`RECORDCURSOR-3 (3.1.335): ${f} re-arms the think for the new turn`, /gThinkTaken = false;/.test(fn(f)));
     }
 })();
+// RECORDCURSOR-4: drag holds and drag-release dwells stay out of the click hold_ms / dwell_ms.
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/test/record-cursor.html', 'utf8');
+    const fn = (name) => {
+        const s = src.indexOf('\nfunction ' + name + '(');
+        const e = src.indexOf('\n}', s);
+        if (s < 0 || e < 0) throw new Error('could not slice ' + name);
+        return src.slice(s, e + 2);
+    };
+    const line = (re) => { const m = src.match(re); return m ? m[0] + '\n' : ''; };
+    const code = ['SQ', 'OVERSHOOT_PX', 'PAUSE_MS', 'MIN_MOVES', 'MIN_DIST', 'DIST_BANDS', 'HOLD_DRAG_PX']
+        .map(n => line(new RegExp('const ' + n + ' = [^;]+;'))).join('')
+        + line(/const nearestBand = [^\n]+/)
+        + fn('shape') + fn('trimApproach') + fn('analyse');
+    const log = [];
+    const ev = (t, type, x, y) => log.push({t, type, x, y, pid: 1, btn: 0, pr: 0.5});
+    // two clicks of 90 and 85 ms
+    ev(0, 'pointerdown', 10, 10); ev(90, 'pointerup', 10, 10);
+    ev(1000, 'pointerdown', 50, 50); ev(1085, 'pointerup', 50.5, 50);
+    // a drag: press on the piece, carry it 120px, release 650 ms later
+    ev(2000, 'pointerdown', 100, 100);
+    for (let i = 1; i <= 12; i++) ev(2000 + i * 50, 'mousemove', 100 + i * 10, 100);
+    ev(2650, 'pointerup', 220, 100);
+    const dropIdx = log.length - 1;
+    const trials = [{id: 1, sq: 'x', band: 120, dist: 120, ox: 100, oy: 100, scorable: true, cx: 220, cy: 100,
+                     rect: {l: 190, t: 70, r: 250, b: 130}, startIdx: 5, endIdx: log.length, pressIdx: dropIdx,
+                     hit: true, game: true, kind: 'drop', trimmed: true}];
+    const ctx = {log, trials, Math, Object, Number};
+    vm.createContext(ctx);
+    vm.runInContext(code, ctx);
+    const a = vm.runInContext('analyse()', ctx);
+    ok('RECORDCURSOR-4 (3.1.335): hold_ms keeps only the two clicks', JSON.stringify(a.hold) === '[90,85]', a.hold);
+    ok('RECORDCURSOR-4 (3.1.335): a drag drop that ends on a release has no dwell', a.dwell.length === 0, a.dwell);
+    // a click-click drop still has its dwell
+    log.push({t: 3000, type: 'mousemove', x: 180, y: 100}, {t: 3100, type: 'mousemove', x: 200, y: 100});
+    log.push({t: 3180, type: 'pointerdown', x: 200, y: 100, pid: 1, btn: 0, pr: 0.5});
+    trials.push(Object.assign({}, trials[0], {id: 2, startIdx: log.length - 3, endIdx: log.length, pressIdx: log.length - 1}));
+    const b = vm.runInContext('analyse()', ctx);
+    ok('RECORDCURSOR-4 (3.1.335): a press drop keeps its arrival-to-press dwell', JSON.stringify(b.dwell) === '[180]', b.dwell);
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
