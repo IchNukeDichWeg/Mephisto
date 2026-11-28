@@ -8857,7 +8857,12 @@ const HZ_THINK_SD = {ultrabullet: 0.6, bullet: 0.9, blitz: 1.04, rapid: 1.09, cl
 // divided back out so the game's average move stays the measured one.
 const HZ_THINK_KIND = {quick: 0.55, normal: 1.0, long: 1.8};
 const HZ_THINK_KIND_MEAN = 1.163;
-const HZ_THINK_MAX_K = 6;     // the clock caps sit above this anyway
+// The cap on one draw, as a multiple of its own (kind-scaled) mean, so a long think can still pass 6x
+// the table's. Measured against chess.com's tenths (October 2026, a spend against its cell's mean):
+// past 6x 0.39% of bullet moves and 0.88% of blitz, past 8x 0.13% and 0.34%; this draw, middlegame
+// at 60% of the clock, 200,000 per class: 0.38% / 0.69% and 0.14% / 0.32%. The tail is the players'.
+// Uncapped it would run 0.51% / 1.01% past 6x. The clock caps sit above this anyway.
+const HZ_THINK_MAX_K = 6;
 
 // THE MOVES PEOPLE GET WRONG ARE THE ONES THEY SAT ON. Each move's spend against the table mean for
 // its time control, phase and clock (1 = an average move), by the win% the move gave away in the
