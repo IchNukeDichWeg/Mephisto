@@ -781,8 +781,11 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     c.self = c;
     vm.createContext(c);
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    // contempt_pick stands down where playstyle_applies() hides the row (POPUP3-5), so the real one rides along
+    const pa = pj.indexOf('\nfunction playstyle_applies(') + 1;
     vm.runInContext('var config = {variant: "chess"}; var last_eval = {}; var last_pos = {};\n'
-        + 'function line_cp_ours(l) { return l.cp; }\n'
+        + 'var CLOUD_ENGINES = ["cloud-chessapi"], FOURPC_ENGINES = ["tetrarch-native"];\n'
+        + 'function line_cp_ours(l) { return l.cp; }\n' + pj.slice(pa, pj.indexOf('\n}\n', pa) + 3)
         + pj.slice(pj.indexOf('// ---- FIGHTER: contempt for a game you have to WIN'), pj.indexOf('function humanize_pick(best')), c);
     const setup = (cfg, fen, moves, lines, startFen) => {
         c.config = {variant: 'chess', ...cfg};
@@ -859,16 +862,17 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     vm.createContext(m);
     vm.runInContext('var config = {};\nfunction humanize_rates() { return {}; }\n'
         + 'function humanize_thresholds() { return {}; }\nvar flags = {};\nfunction humanize_flag(k, d) { return k in flags ? flags[k] : d; }\n'
+        + 'function playstyle_applies() { return config.variant === "chess"; }\n'   // a style lifts the floor only where it applies (POPUP3-5)
         + pj.match(/const HZ_MATCH_DEFAULT = (true|false);/)[0].replace('const', 'var') + '\n'
         + pj.slice(pj.indexOf('const HUMANIZE_DEEP_MULTIPV'), pj.indexOf('// Ordered worst-to')), m);
     const mpv = (cfg) => { m.config = cfg; return m.effective_multipv(); };
     eq('nothing switched on: the slider is the line count', mpv({multiple_lines: 1}), 1);
-    eq('Fighter cannot choose without a second line', mpv({multiple_lines: 1, playstyle: 'fighter'}), 2);
+    eq('Fighter cannot choose without a second line', mpv({multiple_lines: 1, playstyle: 'fighter', variant: 'chess'}), 2);
     eq('nor can the complexity clock measure a gap', mpv({multiple_lines: 1, complexity_clock: true}), 2);
-    eq('...and a slider set higher still wins', mpv({multiple_lines: 5, playstyle: 'fighter'}), 5);
+    eq('...and a slider set higher still wins', mpv({multiple_lines: 5, playstyle: 'fighter', variant: 'chess'}), 5);
     eq('Err Like Your Rating draws mistakes on every move, so Humanize, where it is on by default, asks for the wide list', mpv({multiple_lines: 1, humanize: true}), 20);
     m.flags = {humanize_match: false};
-    eq('...and with it off, humanize keeps its own deeper list', mpv({multiple_lines: 1, humanize: true, playstyle: 'fighter'}), 6);
+    eq('...and with it off, humanize keeps its own deeper list', mpv({multiple_lines: 1, humanize: true, playstyle: 'fighter', variant: 'chess'}), 6);
     m.flags = {};
     eq('Suggest a Human Error asks for the wide list on its own, so an inaccuracy has a rank to sit at', mpv({multiple_lines: 1, human_error: true}), 20);
     m.flags = {humanize_match: false};
@@ -21180,6 +21184,38 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const other = vm.runInContext('safety_net_set()', c);
     ok('POPUP3-4 (3.1.335): a verdict for another position is not held', other && other !== full && other.total === 1, other);
 }
+{
+    // POPUP3-5: where playstyle_applies() hides the Playstyle row (a chess.js variant, a cloud, remote
+    // or 4PC engine) a stored style has no effect: Fighter does not swap moves, and no style raises
+    // the search to two lines.
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const fn = (name) => { const i = psrc.indexOf('\nfunction ' + name + '(') + 1; return psrc.slice(i, psrc.indexOf('\n}\n', i) + 3); };
+    const i = psrc.indexOf('const MULTIPV_FLOOR_MODES'), j = psrc.indexOf('\n}\n', psrc.indexOf('function multipv_floor()')) + 3;
+    const c = vm.createContext({});
+    vm.runInContext(`var config = {}, explorer_out_of_book = false, explorer_error = null, document = {hidden: false}, last_eval = {};
+        var CLOUD_ENGINES = ['cloud-chessapi'], FOURPC_ENGINES = ['tetrarch-native'];
+        const CONTEMPT_CP = 30;
+        function explorer_enabled() { return false; }
+        function line_cp_ours(l) { return l.cp; }
+        function drawing_moves(lines) { return new Set(['f6g8']); }   // the top move repeats; e7e5 does not
+        ` + psrc.slice(i, j) + fn('playstyle_applies') + fn('contempt_pick'), c);
+    const f = (cfg, expr) => vm.runInContext(`config = ${JSON.stringify(cfg)}; ${expr}`, c);
+    c.last_eval = {lines: [{move: 'f6g8', cp: 0}, {move: 'e7e5', cp: -10}]};
+    const pick = (cfg) => f(cfg, "contempt_pick('f6g8')");
+    ok('POPUP3-5 (3.1.335): Fighter still refuses the draw in standard chess', pick({engine: 'sf18', variant: 'chess', playstyle: 'fighter'}) === 'e7e5',
+       pick({engine: 'sf18', variant: 'chess', playstyle: 'fighter'}));
+    const hidden = ['kingofthehill', '3check', 'atomic'].map(v => pick({engine: 'sf18', variant: v, playstyle: 'fighter'}));
+    ok('POPUP3-5 (3.1.335): in a chess.js variant, where the row is hidden, Fighter keeps the engine\'s move', hidden.every(m => m === 'f6g8'), hidden);
+    ok('POPUP3-5 (3.1.335): ...and on a cloud engine too', pick({engine: 'cloud-chessapi', variant: 'chess', playstyle: 'fighter'}) === 'f6g8');
+    const floors = [f({engine: 'sf18', variant: 'chess', playstyle: 'attacking'}, 'multipv_floor()'),
+                    f({engine: 'sf18', variant: 'kingofthehill', playstyle: 'attacking'}, 'multipv_floor()'),
+                    f({engine: 'sf18', variant: 'atomic', playstyle: 'fighter'}, 'multipv_floor()'),
+                    f({engine: 'tetrarch-native', variant: 'chess', playstyle: 'fighter'}, 'multipv_floor()'),
+                    f({engine: 'sf18', variant: 'kingofthehill', playstyle: 'attacking', complexity_clock: true}, 'multipv_floor()')];
+    ok('POPUP3-5 (3.1.335): a style raises the floor to two lines only where it applies (the Complexity Clock still does everywhere)',
+       floors.join() === '2,1,1,1,2', floors);
+}
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
@@ -21779,7 +21815,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         var CLOUD_ENGINES = ['cloud-chessapi'], FOURPC_ENGINES = ['tetrarch-native'];
         function explorer_enabled() { return false; }` + psrc.slice(i, j) + fn('playstyle_applies'), c);
     const f = (cfg, expr) => vm.runInContext(`config = ${JSON.stringify(cfg)}; ${expr}`, c);
-    const floors = ['balanced', undefined, 'attacking', 'drawish'].map(p => f({playstyle: p}, 'multipv_floor()'));
+    // in standard chess on a local engine, where a style applies (POPUP3-5: elsewhere it stands down)
+    const floors = ['balanced', undefined, 'attacking', 'drawish'].map(p => f({playstyle: p, engine: 'sf18', variant: 'chess'}, 'multipv_floor()'));
     ok('SIMP-STYLE: Balanced (or nothing stored) keeps one line; any other style asks the engine for two', floors.join() === '1,1,2,2', floors);
     const ap = [f({engine: 'sf18', variant: 'chess', multiple_lines: 1}, 'playstyle_applies()'), f({engine: 'sf18', variant: 'fischerandom', multiple_lines: 1}, 'playstyle_applies()'),
                 f({engine: 'cloud-chessapi', variant: 'chess'}, 'playstyle_applies()'), f({engine: 'remote', variant: 'chess'}, 'playstyle_applies()'),
@@ -21827,7 +21864,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ph = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
     ok('SIMP-FIGHTER: the panel reads no contempt keys; contempt_pick runs on Fighter alone with a fixed 30; the other styles\' picker stands down for it',
        !/config\.contempt|MephistoConfig\.get\('contempt|'contempt_cp'|'contempt',/.test(psrc)
-       && /function contempt_pick\(best\) \{\n    if \(config\.playstyle !== 'fighter' \|\| !best\) return best;\n    const margin = CONTEMPT_CP;/.test(psrc)
+       && /function contempt_pick\(best\) \{\n(    \/\/.*\n)*    if \(config\.playstyle !== 'fighter' \|\| !best \|\| !playstyle_applies\(\)\) return best;\n    const margin = CONTEMPT_CP;/.test(psrc)
        && /\nconst CONTEMPT_CP = 30;\n/.test(psrc) && /'ultra', 'fighter'\];/.test(psrc)
        && /if \(!style \|\| style === 'balanced' \|\| style === 'fighter'\) return best;/.test(psrc));
     ok('SIMP-FIGHTER: PGN modes and the diagnostics report still name it',

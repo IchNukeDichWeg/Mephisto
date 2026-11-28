@@ -7378,8 +7378,11 @@ const HUMANIZE_SHALLOW_REACH_CP = 60;
 const MULTIPV_FLOOR_MODES = ['complexity_clock'];
 // A PLAYSTYLE CHOOSES BETWEEN LINES too, so a style other than Balanced gets the same floor. The row
 // used to hide at Multi Lines 1, the default, which kept every style out of sight for most people.
+// Only where the style can choose (playstyle_applies): a style stored for normal games used to keep
+// a variant's search at two lines, with the row hidden and nothing reading the second line (audit
+// 3.1.335 POPUP3-5).
 function style_needs_lines() {
-    return !!config.playstyle && config.playstyle !== 'balanced';
+    return !!config.playstyle && config.playstyle !== 'balanced' && playstyle_applies();
 }
 
 // Play Book Moves scores explorer moves from the engine's own lines and skips any it did not list, so
@@ -8075,7 +8078,8 @@ function style_score(fen, uci, style, cp, bestCp) {
 // offering it: the engine has to report more than one scored line, and the moves have to be ones
 // chess.js can replay. A cloud or remote engine answers with a single line; four-player chess runs
 // its own path entirely; a Fairy variant is a position the scorer will not replay, so it would have
-// no opinion. In all three the row is hidden and the picker stands down, so the control and the
+// no opinion. In all three the row is hidden and the pickers (playstyle_pick, Fighter's
+// contempt_pick, the two-line floor in style_needs_lines) stand down, so the control and the
 // behaviour cannot disagree. Multi Lines is no condition: a chosen style raises the search to two
 // lines itself (style_needs_lines).
 function playstyle_applies() {
@@ -8204,7 +8208,9 @@ function drawing_moves(lines) {
 // candidate within the tolerance draws as well -- in which case the draw is the position, not a
 // choice anyone is making.
 function contempt_pick(best) {
-    if (config.playstyle !== 'fighter' || !best) return best;
+    // playstyle_applies: Fighter's row is hidden in a chess.js variant, and it still swapped moves
+    // there, so the control and the behaviour disagreed (audit 3.1.335 POPUP3-5)
+    if (config.playstyle !== 'fighter' || !best || !playstyle_applies()) return best;
     const margin = CONTEMPT_CP;
     const lines = (last_eval.lines || []).filter(l => l && l.move);
     const bestLine = lines.find(l => l.move === best);
