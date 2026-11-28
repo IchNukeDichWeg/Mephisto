@@ -553,7 +553,10 @@ function strengthKind(rig) {
     if (rig?.noStrength) return null;
     // Maia knows one game: no strength estimate for any other rules
     if ((rig?.opts?.variant || 'chess') !== 'chess') return null;
-    const kind = cfg('rv_human');
+    // the model the RUN started, not the dial now: the dropdown stays live during a run, and a move
+    // from Maia 1 to Maia 3 sent SelfElo to the borrowed Maia 1 (which ignores it), so every band
+    // scored alike and the card headlined '600' as a Maia 3 estimate (audit 3.1.335 REVIEW1-2)
+    const kind = rig?.opts?.humanKind ?? cfg('rv_human');
     return (cfg('rv_strength') && kind) ? kind : null;
 }
 
@@ -801,6 +804,7 @@ async function startRig(override, rules) {
     let human = null;
     // the Maia nets know one game: any other rules run without a human pass
     const humanKind = (override || variant !== 'chess') ? '' : cfg('rv_human');
+    opts.humanKind = humanKind;   // the model this run judges with, as humanLevel is its rating
     if (humanKind) {
         // Maia-2 asks "you at X against an opponent at Y"; a review has one dial, so both sides are
         // the same rating -- an even game, which is what the report is describing anyway.
@@ -1079,8 +1083,8 @@ function assemble(game, positions, moves, book, opts) {
         },
         counts: {w: countClasses(moves, 'w'), b: countClasses(moves, 'b')},
         engineId: opts.engineId || cfg('rv_engine'),
-        humanKind: cfg('rv_human'),
-        humanLevel: opts.humanLevel,   // the run's rating: the dial can move after it
+        humanKind: opts.humanKind ?? cfg('rv_human'),   // the run's model and rating: the dial can move after
+        humanLevel: opts.humanLevel,                    // them (audit 3.1.335 REVIEW1-2)
         at: new Date().toISOString(),
     };
 }

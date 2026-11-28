@@ -22031,6 +22031,38 @@ print(json.dumps(out))`;
     const r4catch = r4.slice(r4.indexOf('} catch (e) {'), r4.indexOf('} finally {'));
     ok('REVIEW1-1 (3.1.335): run4pcReview\'s catch ends the progress line (and its clock)', /progress\(0, ''\)/.test(r4catch));
 })();
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const fn = (head) => { const a = rj.indexOf(head); return rj.slice(a, rj.indexOf('\n}\n', a) + 3); };
+    // the run started Maia 1 at 1500; the dropdown was moved to Maia 3 while it ran
+    const moves = Array.from({length: 8}, (_, i) => ({uci: 'e2e4', ply: i, color: i % 2 ? 'b' : 'w'}));
+    const positions = moves.map(() => ({fen: 'x', turn: 'w'}));
+    const toHuman = [], made = [];
+    const human = {send(c) { toHuman.push(c); }, analyse: async () => ({lines: [{pv: ['e2e4'], prob: 0.5}]})};
+    const sc = vm.createContext({Math, Number, String, cfg: (k) => (k === 'rv_human' ? 'maia3' : k === 'rv_strength' ? true : 1500),
+        takesRating: (k) => k === 'maia3' || k === 'maia2', ratingSteps: () => [1100, 1500, 1900], ratingFor: () => 1500,
+        MAIA_BANDS: ['1100', '1500', '1900'], STRENGTH_MULTIPV: 64,
+        strengthBands: (k) => (k === 'maia3' ? [1100, 1500, 1900] : ['1100', '1500', '1900']),
+        strengthUsable: (m) => !!m.uci, Core: {gamePhases: () => []}, strengthForSide: () => ({best: 1}), strengthModel: (k) => k,
+        makeEngine(kind, o) { made.push([kind, o.maiaLevel]); return {start: async () => {}, send() {}, dispose() {}, analyse: async () => ({lines: [{pv: ['e2e4'], prob: 0.5}]})}; }});
+    vm.runInContext('var cancel = false;' + fn('function strengthKind(rig)') + fn('async function strengthPass('), sc);
+    const rig = {opts: {variant: 'chess', humanKind: 'maia', humanLevel: '1500'}, human};
+    ok('REVIEW1-2 (3.1.335): strengthKind is the model the run started, not the dial now', sc.strengthKind(rig) === 'maia', sc.strengthKind(rig));
+    const res = await sc.strengthPass(positions, moves, {plan() {}, tick() {}}, rig);
+    ok('REVIEW1-2 (3.1.335): the sweep never sends a Maia 3 rating to the borrowed Maia 1',
+       !toHuman.some(c => /SelfElo|OppoElo/.test(c)), toHuman);
+    ok('REVIEW1-2 (3.1.335): ...it sweeps Maia 1 bands and labels the estimate Maia 1',
+       res && res.asked === 'maia' && made.length === 3 && made.every(([k]) => k === 'maia'), [res && res.asked, made]);
+    ok('REVIEW1-2 (3.1.335): a rig without a recorded model still reads the dial',
+       sc.strengthKind({opts: {variant: 'chess'}}) === 'maia3');
+    // startRig records the model next to its rating, and the report stores it from there
+    ok('REVIEW1-2 (3.1.335): startRig records opts.humanKind',
+       /const humanKind = \(override \|\| variant !== 'chess'\) \? '' : cfg\('rv_human'\);\s*opts\.humanKind = humanKind;/.test(rj));
+    const asm = fn('function assemble(game, positions, moves, book, opts) {');
+    ok('REVIEW1-2 (3.1.335): assemble stores the run\'s model, not the live dial',
+       /humanKind: opts\.humanKind \?\? cfg\('rv_human'\)/.test(asm) && !/humanKind: cfg\('rv_human'\)/.test(asm));
+})().catch(e => { fails++; console.log('FAIL REVIEW1-2 threw: ' + (e && e.stack || e)); });
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
