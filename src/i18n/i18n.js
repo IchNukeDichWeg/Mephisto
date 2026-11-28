@@ -48,8 +48,7 @@ function format(text, vars) {
 // The English text is passed in at every call site as `dflt`, so the source stays readable and a key
 // that is missing everywhere still renders something sensible.
 function t(key, dflt, vars) {
-    const text = strings[key] ?? fallback[key] ?? dflt ?? key;
-    return format(text, vars);
+    return format(strings[key] ?? fallback[key] ?? dflt ?? key, vars);
 }
 
 // apply()'s lookup: null when NEITHER table holds the key, so the markup keeps its own English. t()
@@ -77,8 +76,7 @@ async function fetchLocale(lang) {
         ? chrome.runtime.getURL(`src/i18n/locales/${lang}.json`)
         : `locales/${lang}.json`;
     const res = await fetch(url);
-    if (!res.ok) return null;
-    return res.json();
+    return res.ok ? res.json() : null;
 }
 
 // Load `lang` plus English underneath it, and make both active.
@@ -96,8 +94,10 @@ async function use(lang) {
 
 // --- applying a locale to markup ----------------------------------------------------------------
 //   data-i18n        -> the element's text
+//   data-i18n-ph     -> its placeholder
 //   data-i18n-tip    -> its data-tooltip (Materialize reads that attribute)
 //   data-i18n-title  -> its title attribute
+//   data-i18n-html   -> its innerHTML (see below)
 //
 // The text case replaces the element's FIRST TEXT NODE, not its textContent. Several labels here are
 // `<label>Some Setting <i class="material-icons">info</i></label>` -- an icon element, or a <span>
@@ -112,17 +112,11 @@ function apply(scope) {
         if (first) first.textContent = text;
         else if (!node.firstElementChild) node.textContent = text;
     }
-    for (const node of el.querySelectorAll('[data-i18n-ph]')) {
-        const text = lookup(node.dataset.i18nPh);
-        if (text != null) node.setAttribute('placeholder', text);
-    }
-    for (const node of el.querySelectorAll('[data-i18n-tip]')) {
-        const text = lookup(node.dataset.i18nTip);
-        if (text != null) node.setAttribute('data-tooltip', text);
-    }
-    for (const node of el.querySelectorAll('[data-i18n-title]')) {
-        const text = lookup(node.dataset.i18nTitle);
-        if (text != null) node.setAttribute('title', text);
+    for (const [sel, key, attr] of [['data-i18n-ph', 'i18nPh', 'placeholder'], ['data-i18n-tip', 'i18nTip', 'data-tooltip'], ['data-i18n-title', 'i18nTitle', 'title']]) {
+        for (const node of el.querySelectorAll(`[${sel}]`)) {
+            const text = lookup(node.dataset[key]);
+            if (text != null) node.setAttribute(attr, text);
+        }
     }
     // A few explanatory paragraphs are a sentence with <b> and <a> woven through it. Splitting those
     // into fragments would force every translator into English word order, so the whole paragraph
@@ -152,13 +146,14 @@ function apply(scope) {
 // Errors that cross a message channel as plain text (the offscreen document's model downloads reach
 // the panel as String(error)) carry just the code at the front of their message; the panel looks the
 // code up here, so those messages take no {placeholders} -- the technical detail stays in the console.
+//
 // THE NATIVE-HOST SETUP STEP DEPENDS ON THE OS (audit 3.1.330 follow-up L42). macOS and Linux run an
 // installer script; Windows has none for the engine hosts (the README's Windows steps are done by
 // hand), so text naming the script sent a Windows user to a file that is not there. The script's name
 // stays out of these strings: the README names it. Read once at load, in the panel, the options pages
 // and the worker alike (each has a navigator).
 const ON_WINDOWS = (() => {
-    try { const n = root.navigator; return /^win/i.test((n && ((n.userAgentData && n.userAgentData.platform) || n.platform)) || ''); }
+    try { const n = root.navigator; return /^win/i.test(n?.userAgentData?.platform || n?.platform || ''); }
     catch (e) { return false; }
 })();
 
@@ -246,8 +241,7 @@ const ERROR_CODE_RE = /\bMPH-[A-Z]\d{2}\b/;
 // a typo at a call site shows up as a bare code rather than as nothing.
 function errText(code, vars) {
     const e = ERRORS[code];
-    if (!e) return String(code);
-    return `${code}: ${t(e.key, e.en, vars)}`;
+    return e ? `${code}: ${t(e.key, e.en, vars)}` : String(code);
 }
 
 // A throwable that carries its code. `message` is the English line (this is what the console and a
