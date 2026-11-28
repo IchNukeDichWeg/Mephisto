@@ -52,23 +52,10 @@ function polyglotKey(fen) {
     // step name the square even when nothing can capture there.
     if (ep && ep !== '-') {
         const epFile = ep.charCodeAt(0) - 97;
-        const epRank = +ep[1];
-        const rows = placement.split('/');           // rows[0] is rank 8
-        const at = (f, r) => {
-            const row = rows[8 - r];
-            if (!row) return null;
-            let i = 0;
-            for (const ch of row) {
-                if (ch >= '1' && ch <= '8') { i += ch.charCodeAt(0) - 48; continue; }
-                if (i === f) return ch;
-                i++;
-            }
-            return null;
-        };
+        const fromRank = turn === 'w' ? +ep[1] - 1 : +ep[1] + 1;
         const pawn = turn === 'w' ? 'P' : 'p';
-        const fromRank = turn === 'w' ? epRank - 1 : epRank + 1;
-        const canTake = (epFile > 0 && at(epFile - 1, fromRank) === pawn)
-                     || (epFile < 7 && at(epFile + 1, fromRank) === pawn);
+        const pawnOn = f => pieceAt(fen, String.fromCharCode(97 + f) + fromRank) === pawn;
+        const canTake = (epFile > 0 && pawnOn(epFile - 1)) || (epFile < 7 && pawnOn(epFile + 1));
         if (canTake) key ^= R[RANDOM_EN_PASSANT + epFile];
     }
     if (turn === 'w') key ^= R[RANDOM_TURN];
@@ -93,7 +80,7 @@ function decodeMove(raw) {
 const CASTLES = {e1h1: 'e1g1', e1a1: 'e1c1', e8h8: 'e8g8', e8a8: 'e8c8'};
 function pieceAt(fen, square) {
     const rows = String(fen).trim().split(/\s+/)[0].split('/');
-    const row = rows[8 - (+square[1])] || '';
+    const row = rows[8 - square.slice(1)] || '';   // rows[0] is rank 8
     let file = 0;
     for (const ch of row) {
         if (ch >= '1' && ch <= '8') { file += ch.charCodeAt(0) - 48; continue; }
@@ -118,11 +105,8 @@ function readBook(buffer) {
     for (let i = 0; i < count; i++) {
         const o = i * 16;
         const key = view.getBigUint64(o).toString(16);
-        const move = view.getUint16(o + 8);
-        const weight = view.getUint16(o + 10);
-        const list = entries.get(key) || [];
-        list.push({uci: decodeMove(move), weight});
-        entries.set(key, list);
+        if (!entries.has(key)) entries.set(key, []);
+        entries.get(key).push({uci: decodeMove(view.getUint16(o + 8)), weight: view.getUint16(o + 10)});
     }
     return entries;
 }
