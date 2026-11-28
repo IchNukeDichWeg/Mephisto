@@ -3226,10 +3226,13 @@ function renderCcrReview(r, pgnText) {
 // from replaying the PGN (chess.com sends from/to squares, not FENs), zipped by ply with the review.
 // One line per position, in the shape the bar, the graph and the PV list already read. Mate is
 // re-encoded the way toWhiteCp does it so isMateScore/scoreText print "M3" rather than a raw number.
-function ccrLines(rm) {
+// `mover` is the side that just played: chess.com sends mate 0 on the mating move itself, and an
+// integer 0 carries no sign on the wire, so a Black mate arrived as White winning outright.
+function ccrLines(rm, mover) {
     if (!rm) return [];
     if (rm.mateIn != null) {
-        const cp = rm.mateIn >= 0 ? Core.MATE_CP - rm.mateIn : -(Core.MATE_CP + rm.mateIn);
+        const cp = rm.mateIn === 0 ? (mover === 'b' ? -Core.MATE_CP : Core.MATE_CP)
+            : rm.mateIn > 0 ? Core.MATE_CP - rm.mateIn : -(Core.MATE_CP + rm.mateIn);
         return [{cp, mate: rm.mateIn, pv: []}];
     }
     return rm.cp == null ? [] : [{cp: rm.cp, mate: null, pv: []}];
@@ -3263,7 +3266,7 @@ function buildCcrReport(review, pgnText) {
         // chess.com's score for the move it just played IS the evaluation of the position that move
         // leads to, white-relative, so it lands on the position we are about to push. That gives the
         // eval bar and the graph real numbers on this path instead of a flat line.
-        positions.push({fen: chess.fen(), lines: ccrLines(rm)});
+        positions.push({fen: chess.fen(), lines: ccrLines(rm, mv.color)});
     });
     if (!moves.length) return null;
     const counts = (color) => {

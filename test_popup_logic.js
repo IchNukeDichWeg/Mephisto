@@ -22087,6 +22087,37 @@ print(json.dumps(out))`;
     const std = label('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', {ply: 3, color: 'b', san: 'Nf6', uci: 'g8f6'});
     ok('REVIEW1-3 (3.1.335): a game from the start still reads 2... on ply 3', std === '2... Nc3', std);
 })();
+{
+    // chess.com sends mate 0 on the mating move, and an integer 0 has no sign: buildCcrReport has to
+    // sign it by the side that just moved, or a Black checkmate reads as White winning outright.
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const cut = (a, b) => { const i = rj.indexOf(a), j = rj.indexOf(b, i); if (i < 0 || j < 0) throw new Error('slice ' + a); return rj.slice(i, j); };
+    const libChess = fs.existsSync(ROOT + '/lib/chess.js') ? ROOT + '/lib/chess.js' : ROOT + '/../tree/lib/chess.js';
+    const c = {console};
+    c.self = c;
+    vm.createContext(c);
+    vm.runInContext(fs.readFileSync(libChess, 'utf8'), c);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
+    vm.runInContext('const Core = self.MephistoReviewCore;\n'
+        + cut('const CCR_CLASS', '\n\n') + '\n' + cut('function ccrLines', 'function buildCcrGame'), c);
+    const lastCp = (pgn, moves) => {
+        c.pgn = pgn; c.review = {moves};
+        const r = vm.runInContext('buildCcrReport(review, pgn)', c);
+        return r?.positions?.[r.positions.length - 1]?.lines?.[0]?.cp;
+    };
+    const MATE = c.self.MephistoReviewCore.MATE_CP;
+    const black = lastCp('[Result "0-1"]\n\n1. f3 e5 2. g4 Qh4# 0-1',
+        [{classification: 1, cp: -20}, {classification: 1, cp: 30}, {classification: 1, mateIn: -1}, {classification: 1, mateIn: 0}]);
+    ok('REVIEW2-1 (3.1.335): a Black checkmate (mate 0 on Qh4#) is scored as Black winning', black === -MATE, black);
+    const white = lastCp('[Result "1-0"]\n\n1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. Qxf7# 1-0',
+        [{classification: 1, cp: 30}, {classification: 1, cp: 30}, {classification: 1, cp: 20}, {classification: 1, cp: 30},
+         {classification: 1, cp: 40}, {classification: 1, mateIn: 1}, {classification: 1, mateIn: 0}]);
+    ok('REVIEW2-1 (3.1.335): a White checkmate (mate 0 on Qxf7#) still scores White winning', white === MATE, white);
+    const mid = vm.runInContext('[ccrLines({mateIn: 2}, "w")[0].cp, ccrLines({mateIn: -3}, "b")[0].cp]', c);
+    ok('REVIEW2-1 (3.1.335): a non-zero mate keeps chess.com\'s own sign', mid[0] === MATE - 2 && mid[1] === -(MATE - 3), mid);
+}
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
