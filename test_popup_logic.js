@@ -22914,15 +22914,19 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         .replace('ATTACH_SETTLE_MS = 450', 'ATTACH_SETTLE_MS = 0');
     ok('THINK DRIFT: a click and a drag stop a running drift before they read the cursor',
        /await stopHover\(tabId\);   \/\/ a think-time drift ends/.test(region) && /await stopHover\(tabId\);   \/\/ as in cdpClick/.test(region));
+    ok('THINK DRIFT: the worker harness can see where each path starts', region.includes('async function cdpMove(target, fromX, fromY, x, y, travelMs, held = false, expired = () => false) {'));
     const quiet = (f, ms) => { const t = setTimeout(f, ms); t.unref && t.unref(); return t; };
     const sent = [];
     const chromeStub = {runtime: {lastError: null}, debugger: {
         attach: (t, v, cb) => cb(),
         sendCommand: (t, m, p, cb) => { sent.push({type: p.type, x: p.x, y: p.y, at: Date.now()}); setTimeout(cb, 0); }}};
-    const api = new Function('chrome', 'setTimeout', 'clearTimeout',
+    // every path's start point, and how many events were out when it was planned
+    const MOVE_HEAD = 'async function cdpMove(target, fromX, fromY, x, y, travelMs, held = false, expired = () => false) {';
+    const paths = [];
+    const api = new Function('chrome', 'setTimeout', 'clearTimeout', 'paths', 'sentSoFar',
         'let cdpPending = 0, cdpHung = 0, cdpCalls = 0, cdpTotalMs = 0, cdpWorstMs = 0;'
-        + 'const CDP_HUNG_MS = 1e9;' + region
-        + 'return {cdpClick, cdpHover, lastPos};')(chromeStub, quiet, clearTimeout);
+        + 'const CDP_HUNG_MS = 1e9;' + region.replace(MOVE_HEAD, MOVE_HEAD + ' paths.push({fromX, fromY, x, y, at: sentSoFar()});')
+        + 'return {cdpClick, cdpHover, lastPos};')(chromeStub, quiet, clearTimeout, paths, () => sent.length);
     const keep = setInterval(() => {}, 1000);
     const rect = {x: 300, y: 300, w: 400, h: 400};
     try {
@@ -22941,18 +22945,22 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         sent.length = 0;
         const hov = api.cdpHover(9, [{dx: -150, dy: 150, ms: 1500}], rect);
         await new Promise(r => setTimeout(r, 500));
-        const clickAt = Date.now();
         await api.cdpClick(9, 650, 650, 200);
         const stopped = await hov;
         const press = sent.findIndex(e => e.type === 'mousePressed');
-        const before = sent.filter(e => e.type === 'mouseMoved' && e.at < clickAt);
-        const after = sent.filter((e, i) => e.type === 'mouseMoved' && e.at >= clickAt && i < press);
-        const firstClickMove = after[0], lastHover = before[before.length - 1];
+        // The click's path must start where the drift's last hover put the cursor. Read off the path's
+        // own start point, not the gap between two sent events: the old gap check (< 40 px from the
+        // last hover before the click) flaked under load, where the worker prices a step by its
+        // measured round trip and a 200 ms path shrinks to ~3 steps whose first point lands 60-110 px
+        // out, and it PASSED with the cursor read before the drift stopped (the drift's one late hover
+        // sits next to the last one). This check fails that planted bug at every load tried.
+        const clickPath = paths.find(q => q.x === 650 && q.y === 650);
+        const lastHover = clickPath && sent.slice(0, clickPath.at).filter(e => e.type === 'mouseMoved').pop();
         ok('THINK DRIFT: a click mid-drift stops the drift (it reports stopped) and still presses and releases',
            stopped === false && press >= 0 && sent.filter(e => e.type === 'mouseReleased').length === 1, {stopped, press});
-        ok('THINK DRIFT: ...and its path begins next to where the drift stopped, not where the last click was',
-           firstClickMove && lastHover && Math.hypot(firstClickMove.x - lastHover.x, firstClickMove.y - lastHover.y) < 40
-           && Math.hypot(lastHover.x - 500, lastHover.y - 300) > 5, {firstClickMove, lastHover});
+        ok('THINK DRIFT: ...and its path begins where the drift stopped, not where the last click was',
+           clickPath && lastHover && Math.hypot(clickPath.fromX - lastHover.x, clickPath.fromY - lastHover.y) < 0.01
+           && Math.hypot(lastHover.x - 500, lastHover.y - 300) > 5, {clickPath, lastHover});
         ok('THINK DRIFT: ...with no drift hover sent after the press', sent.slice(press).every(e => e.type !== 'mouseMoved'));
     } catch (e) { fails++; console.log('FAIL THINK DRIFT: the worker harness threw ' + (e && e.stack || e)); }
     finally { clearInterval(keep); }
