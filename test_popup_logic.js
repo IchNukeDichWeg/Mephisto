@@ -15942,10 +15942,12 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const line = '00008,r6k/pp2r2p/4Rp1Q/3p4/8/1N1P2R1/PqP2bPP/7K b - - 0 24,f2g3 e6e7 b2b1 b3c1 b1c1 h6c1,1784,77,95,9822,crushing,https://lichess.org/787zsVup/black#48,\n';
     const file = {stream: () => ({pipeThrough: () => ({getReader() { let sent = false;
         return {read: async () => (sent ? {done: true} : (sent = true, {value: line, done: false}))}; }})})};
-    const settle = (p) => Promise.race([p.then(() => 'resolved', (e) => 'rejected ' + (e && e.name)),
-                                        // 5 s, not 300 ms: under a fully loaded box (load ~40) 300 ms read a working
-                                        // reject as 'hung' on every run; the race only costs time when it really hangs
-                                        new Promise((r) => setTimeout(() => r('hung'), 5000))]);
+    // HUNG = 2000 event-loop turns with no answer, not a wall-clock limit: a synchronous stretch of
+    // other suite work can outlast any timeout, and the expired timer then fires before the fake's
+    // next 0 ms step even though the code would settle one turn later (red at 5 s on 28.11.2026)
+    const settle = async (p) => { let out = null; p.then(() => { out = 'resolved'; }, (e) => { out = 'rejected ' + (e && e.name); });
+        for (let i = 0; i < 2000 && out === null; i++) await new Promise((r) => setTimeout(r, 0));
+        return out ?? 'hung'; };
     const imp = await settle(c.PuzzleDB.importCsv(file, null, {}));
     ok('PUZZLEDB-3: an import whose batch commit aborts rejects with the abort\'s error (the page shows it and re-enables its buttons)', imp === 'rejected QuotaExceededError', imp);
     const clr = await settle(c.PuzzleDB.clear('li'));
@@ -20771,12 +20773,11 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     };
     ctx = vm.createContext({ document, Promise, Error });
     vm.runInContext(code + '\nthis.require = require; this.define = define;', ctx);
-    // 2 s, not 50 ms: a real hang never settles at all, and 50 ms against a 0 ms timer raced and lost
-    // under a loaded full-suite run (two red runs on 28.11.2026)
-    const settle = (p, ms = 2000) => Promise.race([
-        p.then(v => ({ v }), e => ({ e: String(e && e.message || e) })),
-        new Promise(r => setTimeout(() => r({ hang: true }), ms)),
-    ]);
+    // counted in event-loop turns, not milliseconds: a wall-clock limit lost its race against a
+    // synchronous stretch of other suite work (see PUZZLEDB-3); a real hang never settles at all
+    const settle = async (p) => { let out = null; p.then(v => { out = { v }; }, e => { out = { e: String(e && e.message || e) }; });
+        for (let i = 0; i < 2000 && out === null; i++) await new Promise(r => setTimeout(r, 0));
+        return out ?? { hang: true }; };
     (async () => {
         const g = await settle(ctx.require('general'));
         ok('OPTUTIL-2 (3.1.335): a page that defines itself resolves to its own module', g.v && g.v.title === 'General', g);
@@ -22627,8 +22628,10 @@ print(json.dumps(out))`;
     c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/tb-store.js', 'utf8'), c);
     const S = c.MephistoTbStore;
-    const settle = (p) => Promise.race([p.then(() => 'resolved', e => 'rejected ' + (e && e.name)),
-        new Promise(r => setTimeout(() => r('pending'), 3000))]);   // a real hang never settles; 300 ms lost a race under load
+    // counted in event-loop turns, not milliseconds: see PUZZLEDB-3, the same race lost at 3 s
+    const settle = async (p) => { let out = null; p.then(() => { out = 'resolved'; }, e => { out = 'rejected ' + (e && e.name); });
+        for (let i = 0; i < 2000 && out === null; i++) await new Promise(r => setTimeout(r, 0));
+        return out ?? 'pending'; };
     const handle = {name: 'syzygy', queryPermission: async () => 'granted'};
     abortNext = true; closes = 0;
     const r1 = await settle(S.saveHandle(handle));
