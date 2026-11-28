@@ -123,9 +123,10 @@ export class SettingsPage {
     // A SEARCH BOX OVER THE ROWS. Over a hundred controls on General alone: typing "premove" should get
     // you there faster than scrolling does. Matching is over everything a person can see about a row
     // -- its label AND its tooltip -- so "engine strength" finds the Elo cap even though neither word
-    // is in its label. Sections with no surviving row fold away, headings included; emptying the box
-    // puts everything back. Lives here because every page built on this class gets it by carrying
-    // one <input id="settings_filter"> and nothing else.
+    // is in its label. A section whose heading matches keeps all of its rows ("hotkey" finds the
+    // Hotkeys section, whose rows never say the word). Sections with no surviving row fold away,
+    // headings included; emptying the box puts everything back. Lives here because every page built
+    // on this class gets it by carrying one <input id="settings_filter"> and nothing else.
     wireFilter() {
         const box = document.getElementById('settings_filter');
         if (box || this._filterWired) { /* fall through */ } else { return; }
@@ -133,19 +134,26 @@ export class SettingsPage {
         this._filterWired = true;
         box.addEventListener('input', () => {
             const q = box.value.trim().toLowerCase();
+            // A hotkey binding is a row too: general.js builds each one as a .set-key, and a filter
+            // that skipped them folded the Hotkeys section away on "flip" or "copy fen".
+            const ROWS = '.set-row, .set-key';
+            const headHit = new Set();
+            if (q) for (const sec of document.querySelectorAll('.set-sec')) {
+                if ((sec.querySelector('.set-h')?.textContent || '').toLowerCase().includes(q)) headHit.add(sec);
+            }
             // EVERY row on the page, not rows-inside-sections: the two builds' markup does not
             // agree on which rows sit inside a .set-sec, and a row the loop never visits is a row
             // the filter can never hide (measured on the fork: fourteen of them stayed visible).
-            for (const row of document.querySelectorAll('.set-row')) {
+            for (const row of document.querySelectorAll(ROWS)) {
                 const hay = (row.textContent + ' ' +
                     [...row.querySelectorAll('[data-tooltip]')].map(el => el.getAttribute('data-tooltip')).join(' '))
                     .toLowerCase();
-                row.classList.toggle('filter-hidden', !!q && !hay.includes(q));
+                row.classList.toggle('filter-hidden', !!q && !hay.includes(q) && !headHit.has(row.closest('.set-sec')));
             }
             // an Advanced block opens while it holds a match and folds away while it holds none;
             // emptying the box hands it back to the state the person left it in
             for (const adv of document.querySelectorAll('.set-adv')) {
-                const hit = !!q && [...adv.querySelectorAll('.set-row')].some(r => !r.classList.contains('filter-hidden'));
+                const hit = !!q && [...adv.querySelectorAll(ROWS)].some(r => !r.classList.contains('filter-hidden'));
                 adv.classList.toggle('set-adv-match', hit);
                 adv.classList.toggle('filter-hidden', !!q && !hit);
                 adv._render?.();
@@ -153,8 +161,8 @@ export class SettingsPage {
             // a section folds when none of ITS rows survived; one that never held rows (About and
             // its kin) is not the filter's business
             for (const sec of document.querySelectorAll('.set-sec')) {
-                if (!sec.querySelector('.set-row')) continue;
-                const any = [...sec.querySelectorAll('.set-row')].some(r => !r.classList.contains('filter-hidden'));
+                if (!sec.querySelector(ROWS)) continue;
+                const any = [...sec.querySelectorAll(ROWS)].some(r => !r.classList.contains('filter-hidden'));
                 sec.classList.toggle('filter-hidden', !!q && !any);
             }
         });

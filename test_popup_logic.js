@@ -22359,6 +22359,53 @@ print(json.dumps(out))`;
         ok('SETTINGSPAGE-1 (3.1.335): ...a file with no string value at all, or an array, is still refused as not ours (MPH-S02)',
            junk.refused && /^MPH-S02/.test(junk.alerts[0]) && junk.set.length === 0 && arr.refused && /^MPH-S02/.test(arr.alerts[0]), {junk, arr});
     })(); }
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const sp = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8');
+    const fn = sp.slice(sp.indexOf('    wireFilter() {'), sp.indexOf('    // `keep`: registered names'));
+    // a small DOM: enough of Element for wireFilter (class/attr/tag selectors, comma lists, closest)
+    class El {
+        constructor(tag, cls = '', attrs = {}, kids = []) { this.tag = tag; this.cls = new Set(cls.split(' ').filter(Boolean)); this.attrs = attrs; this.parent = null; this.childNodes = [];
+            const self = this; this.classList = {contains: c => self.cls.has(c), add: c => self.cls.add(c), toggle: (c, on) => { on ? self.cls.add(c) : self.cls.delete(c); }};
+            for (const k of kids) this.append(k); }
+        append(k) { if (typeof k === 'string') k = {nodeType: 3, nodeValue: k, parent: this}; else k.parent = this; this.childNodes.push(k); }
+        get nodeType() { return 1; }
+        get textContent() { return this.childNodes.map(n => n.nodeType === 3 ? n.nodeValue : n.textContent).join(''); }
+        getAttribute(a) { return a in this.attrs ? this.attrs[a] : null; }
+        matches(sel) { return sel.split(',').some(one => { one = one.trim();
+            const m = one.match(/^([a-z0-9]*)((?:\.[\w-]+)*)(?:\[([\w-]+)\])?$/); if (!m) throw new Error('selector ' + one);
+            return (!m[1] || m[1] === this.tag) && m[2].split('.').filter(Boolean).every(c => this.cls.has(c)) && (!m[3] || m[3] in this.attrs); }); }
+        querySelectorAll(sel) { const out = []; const walk = (e) => { for (const n of e.childNodes) if (n.nodeType === 1) { if (n.matches(sel)) out.push(n); walk(n); } }; walk(this); return out; }
+        querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+        closest(sel) { for (let e = this; e && e.nodeType === 1; e = e.parent) if (e.matches(sel)) return e; return null; }
+        cloneNode() { throw new Error('not needed'); }
+    }
+    const E = (tag, cls, attrs, ...kids) => new El(tag, cls, attrs, kids);
+    const tip = (t) => E('span', 'tooltipped', {'data-tooltip': t}, E('i', 'material-icons info-tooltip', {}, 'info'));
+    const keyRow = (label, key) => E('div', 'set-key', {}, E('span', '', {}, label), E('button', '', {}, key));
+    const box = E('input', '', {}); box.value = '';
+    let listener = null; box.addEventListener = (t, f) => { listener = f; };
+    const auto = E('section', 'set-sec', {}, E('h3', 'set-h', {}, 'Autoplay'),
+        E('div', 'set-row', {}, E('div', 'set-lbl', {}, E('span', '', {}, 'Autoplay'), tip('Plays the move for you; the hotkey toggles it.'))));
+    const adv = E('div', 'set-adv', {}, E('button', 'set-adv-btn', {}), E('div', 'set-adv-body', {},
+        E('div', 'set-keys', {}, keyRow('Flip board', 'F'), keyRow('Copy FEN', 'C')),
+        E('div', 'set-row', {}, E('div', 'set-lbl', {}, E('span', '', {}, 'Macros'), tip('One key that runs several of the actions above in order.')))));
+    const hot = E('section', 'set-sec', {}, E('h3', 'set-h', {}, 'Hotkeys'), adv);
+    const root = E('div', '', {}, auto, hot);
+    const c = vm.createContext({document: {getElementById: id => id === 'settings_filter' ? box : null, querySelectorAll: s => root.querySelectorAll(s)}});
+    vm.runInContext('var page = {' + fn.trim() + '};', c);
+    c.page.wireFilter();
+    const type = (q) => { box.value = q; listener(); return {
+        hotkeys: !hot.cls.has('filter-hidden'), autoplay: !auto.cls.has('filter-hidden'), advOpen: adv.cls.has('set-adv-match'),
+        keys: hot.querySelectorAll('.set-key').filter(r => !r.cls.has('filter-hidden')).map(r => r.textContent) }; };
+    const flip = type('flip'), fen = type('copy fen'), hk = type('hotkey'), mac = type('macro'), none = type('');
+    ok('SETTINGSPAGE-2 (3.1.335): searching a hotkey action ("flip", "copy fen") keeps the Hotkeys section and opens its Advanced block on that binding',
+       flip.hotkeys && flip.advOpen && JSON.stringify(flip.keys) === '["Flip boardF"]' && !flip.autoplay
+       && fen.hotkeys && JSON.stringify(fen.keys) === '["Copy FENC"]', {flip, fen});
+    ok('SETTINGSPAGE-2 (3.1.335): searching the section\'s own name ("hotkey") keeps the whole Hotkeys section, every binding included',
+       hk.hotkeys && hk.advOpen && hk.keys.length === 2, hk);
+    ok('SETTINGSPAGE-2 (3.1.335): ...a query that misses the bindings still hides them, and an empty box shows everything',
+       mac.hotkeys && mac.keys.length === 0 && none.hotkeys && none.autoplay && none.keys.length === 2 && !none.advOpen, {mac, none});
+}
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
