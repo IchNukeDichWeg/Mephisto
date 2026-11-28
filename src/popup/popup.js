@@ -8877,6 +8877,11 @@ const HZ_THINK_CLASS = {bullet: [1.00, 1.14, 1.24, 1.30, 1.37], blitz: [0.90, 1.
 // RHYTHM. A person's thinks run in streaks, a fast stretch, then a slow one: the lag-1 correlation
 // of one player's log spend (table-normalised, consecutive non-forced moves) is 0.20 bullet, 0.17
 // blitz, 0.23 rapid, 0.33 classical. The residual draw carries that much of the last move's.
+// Chess.com's tenths (October 2026) read 0.197 / 0.178 at whole seconds, lichess's own figures, and
+// 0.222 / 0.223 at tenths with premoves out, so the 1-second clock damps it a little. Left as it is:
+// over a whole game (no table normalising, as test/think-oracle.mjs's walking clock reads it) players
+// run 0.23 bullet / 0.25 blitz, and this draw already walks at 0.26 / 0.26. Ultrabullet borrows
+// bullet's 0.20; chess.com measures 0.17 in 15-second games and 0.21 in 10-second ones.
 const HZ_THINK_RHO = {bullet: 0.20, blitz: 0.17, rapid: 0.23, classical: 0.33};
 
 // Pure. The next residual z: rho of the previous one plus fresh noise, still standard normal.

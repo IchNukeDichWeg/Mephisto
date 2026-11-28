@@ -309,9 +309,13 @@ function walkGame(base, inc) {
     return {raw, out};
 }
 const PLAYER_RHO = {ultrabullet: TBL.rho.bullet, bullet: 0.20, blitz: 0.17, rapid: 0.23, classical: 0.33};
+// The same over a whole game with no table normalising, which is what the walking-clock columns are:
+// chess.com October 2026 at tenths, premoves out, per-game lag-1 averaged (9,456 bullet and 15,586
+// blitz player-games). Not measured for the other classes.
+const PLAYER_WALK = {bullet: 0.23, blitz: 0.25};
 console.log(`\nthe AR(1) rhythm: lag-1 autocorrelation of one player's consecutive log thinks`);
 console.log(`fixed cell = a full clock, ${DRAWS} draws; walking clock = ${GAMES} games of ${MOVES} moves, per-game lag1 averaged\n`);
-console.log('  tc          rho set  fixed raw  fixed emitted  walk raw  walk emitted  players');
+console.log('  tc          rho set  fixed raw  fixed emitted  walk raw  walk emitted  players  players walk');
 for (const [name, base, inc] of TCS) {
     const fixed = fixedCell[name];
     const wr = [], wo = [];
@@ -324,10 +328,10 @@ for (const [name, base, inc] of TCS) {
     console.log(`  ${name.padEnd(11)} ${n0(TBL.rho[name === 'ultrabullet' ? 'bullet' : name], 2, 7)}`
         + ` ${n0(lag1(fixed.raw), 2, 10)} ${n0(lag1(fixed.out), 2, 14)}`
         + ` ${n0(wr.length ? mean(wr) : NaN, 2, 9)} ${n0(wo.length ? mean(wo) : NaN, 2, 13)}`
-        + ` ${n0(PLAYER_RHO[name], 2, 8)}`);
+        + ` ${n0(PLAYER_RHO[name], 2, 8)} ${n0(PLAYER_WALK[name] ?? NaN, 2, 13)}`);
 }
-console.log('  ultrabullet has no measured rho of its own (a 1-second clock cannot be read); it borrows'
-    + ' bullet\'s, as the tables do');
+console.log('  ultrabullet borrows bullet\'s rho; chess.com\'s tenths measure 0.17 at 15 s and 0.21 at 10 s'
+    + ' (a 1-second clock cannot read it)');
 
 // --- 5. the move-class multiplier ----------------------------------------------------------------
 // HZ_THINK_CLASS is a flat multiplier on the cell mean, so it only leaves the game's average move at
