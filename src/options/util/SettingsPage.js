@@ -129,7 +129,6 @@ export class SettingsPage {
     // on this class gets it by carrying one <input id="settings_filter"> and nothing else.
     wireFilter() {
         const box = document.getElementById('settings_filter');
-        if (box || this._filterWired) { /* fall through */ } else { return; }
         if (!box) return;
         this._filterWired = true;
         // The words a person reads: an icon font's ligature renders as a glyph, so its text is left
@@ -171,9 +170,8 @@ export class SettingsPage {
             // a section folds when none of ITS rows survived; one that never held rows (About and
             // its kin) is not the filter's business
             for (const sec of document.querySelectorAll('.set-sec')) {
-                if (!sec.querySelector(ROWS)) continue;
-                const any = [...sec.querySelectorAll(ROWS)].some(seen);
-                sec.classList.toggle('filter-hidden', !!q && !any);
+                const rows = [...sec.querySelectorAll(ROWS)];
+                if (rows.length) sec.classList.toggle('filter-hidden', !!q && !rows.some(seen));
             }
         });
     }
@@ -186,7 +184,6 @@ export class SettingsPage {
         });
     }
 
-    // localstorage values push/pull
     pullConfigValues() {
         // Populating the form is a READ. setValue dispatches change/input so the page's own listeners
         // (section visibility and so on) stay in step, but those same events reach the persist
@@ -197,12 +194,8 @@ export class SettingsPage {
         this.populating = true;
         try {
             this.formElements.forEach(formElement => {
-                const localStorageVal = MephistoConfig.get(formElement.name);
-                if (localStorageVal) {
-                    formElement.setValue(JSON.parse(localStorageVal));
-                } else {
-                    formElement.setValue(formElement.default);
-                }
+                const stored = MephistoConfig.get(formElement.name);
+                formElement.setValue(stored ? JSON.parse(stored) : formElement.default);
             });
         } finally {
             this.populating = false;
@@ -226,13 +219,6 @@ export class SettingsPage {
         return JSON.stringify(raw); // boolean (checkbox) -- already the right type
     }
 
-    pushConfigValues() {
-        this.formElements.forEach(formElement => {
-            MephistoConfig.set(formElement.name, this.serializeValue(formElement));
-        });
-    }
-
-    // register form element
     registerFormElement(name, description, type, defaultValue) {
         const formElement = new FormElement(name, description, type, defaultValue);
         formElement.registerChangeListener(() => {
@@ -243,7 +229,6 @@ export class SettingsPage {
         return formElement;
     }
 
-    // on event callbacks
     onResetConfigValues() {
         this.clearConfigValues();
         this.pullConfigValues();
@@ -256,8 +241,9 @@ export class SettingsPage {
     async onExportConfigValues() {
         let all;
         try { all = await chrome.storage.local.get(null); } catch (e) { all = {}; }
-        delete all.__cfg_migrated; // internal marker: exporting it would suppress the one-time
-                                   // localStorage migration on a fresh install that imports this
+        // internal marker: exporting it would suppress the one-time localStorage migration on a
+        // fresh install that imports this
+        delete all.__cfg_migrated;
         // EVERY SETTING IN THIS STORE IS A JSON STRING. The service worker also keeps bookkeeping
         // beside them that is not: startup timings as an array, the last update check as an object,
         // a couple of boolean flags. Exporting those produced a file that our own import then
