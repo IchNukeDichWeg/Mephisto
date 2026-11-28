@@ -12,23 +12,23 @@
 // a bounded breadth-first walk of the fiber tree (~0.9ms, <700 nodes) rather than by walking UP from
 // the canvas: the component around the canvas varies by surface (the old up-from-canvas walk worked
 // on bot games but not online games). The game machine is picked up in the SAME walk when present,
-// for its `.game` on bot games. The board's optimistic move list is read for low latency; if the
-// board actor is absent the probe falls back to the (slightly laggier) server move list.
+// for its `.game` on bot games. The board's optimistic move list is read for low latency; without a board actor the probe falls
+// back to the (slightly laggier) server move list.
 //
 // Content scripts run in an ISOLATED world and cannot touch React fibers, so this probe is injected
 // into the MAIN world ("world": "MAIN") and bridges via DOM CustomEvents:
 //   - random per-session channels <sid>q (query), <sid>s (state) and <sid>u (update), handed over
 //     once on the 'm9' rendezvous. A query is answered SYNCHRONOUSLY on <sid>s.
-//   - <sid>u is PUSHED on the board actor's subscription (the machine's, when there is no board) the instant the position
-//     changes -- the canvas repaints without any DOM mutation, so without this the content-script
-//     would only notice a move on the 1s fallback poll.
+//   - <sid>u is PUSHED on the board actor's subscription (the machine's, when there is no board) the
+//     instant the position changes -- the canvas repaints without any DOM mutation, so without this
+//     the content-script would only notice a move on the 1s fallback poll.
 (() => {
-    // 1c (anti-detection): no persistent `window.__mephisto*` flag (a page could test
+    // Anti-detection: no persistent `window.__mephisto*` flag (a page could test
     // `'__mephistoTTProbe' in window`) and no `mephisto-*` event names. This IIFE runs once per
     // document load; a rare double injection only duplicates harmless events, so no global guard is
     // needed. Bridge channel names are de-branded to neutral tokens shared with the content script.
-    // item 1: a per-SESSION RANDOM channel id, so the data-carrying events have no fixed name to
-    // fingerprint. The only fixed string is the rendezvous the probe uses once to hand its id over.
+    // The channel id is RANDOM per session, so the data-carrying events have no fixed name to
+    // fingerprint; the only fixed string is the rendezvous used once to hand the id over.
     const SID = 'm' + Math.random().toString(36).slice(2, 10);
     const TT_Q = SID + 'q', TT_S = SID + 's', TT_U = SID + 'u';
     const RDV = 'm9';
@@ -36,26 +36,23 @@
 
     const serverGame = (actor) => {
         try {
-            const g = actor && actor._snapshot?.context?.game;
+            const g = actor?._snapshot?.context?.game;
             return (g && g.state && typeof g.state.fen === 'string') ? actor : null;
         } catch (e) { return null; }
     };
     const boardActor = (actor) => {
         try {
-            const c = actor && actor._snapshot?.context;
+            const c = actor?._snapshot?.context;
             return (c && c.gameTree && c.parentRef) ? actor : null;
         } catch (e) { return null; }
     };
 
-    // one bounded BFS collects the board actor (present on EVERY live surface -- its shape,
-    // gameTree + parentRef, is the stable anchor) and the game MACHINE that carries the server
-    // game object. On bot games the machine is a standalone prop (`takePlayActor`); on online
-    // games it is NOT exposed as a prop and is only reachable through the board actor's parentRef.
-    // So whenever a board actor is found, its parentRef is also tested as a machine candidate.
+    // one bounded BFS collects the board actor and the game MACHINE. On bot games the machine is a
+    // standalone prop (`takePlayActor`); on online games it is NOT exposed as a prop and is only
+    // reachable through the board actor's parentRef, so that parentRef is also tested as a machine.
     function findActors() {
         const cv = document.querySelector('canvas');
-        if (!cv) return {machine: null, board: null};
-        const fk = Object.keys(cv).find(k => k.startsWith('__reactFiber$'));
+        const fk = cv && Object.keys(cv).find(k => k.startsWith('__reactFiber$'));
         if (!fk) return {machine: null, board: null};
         let root = cv[fk];
         while (root.return) root = root.return; // HostRoot -- covers the whole app, not just the canvas
@@ -73,7 +70,6 @@
                 if (!machine && serverGame(v)) machine = v;
                 if (!board && boardActor(v)) {
                     board = v;
-                    // the parentRef is the game machine on surfaces that don't expose it as a prop
                     if (!machine) { const pr = v._snapshot.context.parentRef; if (serverGame(pr)) machine = pr; }
                 }
             };
@@ -119,7 +115,8 @@
         try {
             const bc = board && board._snapshot.context;
             const g = machine && machine._snapshot.context.game;   // bot only; undefined online
-            const parent = bc && bc.parentRef && bc.parentRef._snapshot && bc.parentRef._snapshot.context;
+            const st = g && g.state;
+            const parent = bc?.parentRef?._snapshot?.context;
 
             // MOVES: the board's optimistic tree (present everywhere, leads on our own move); fall
             // back to the machine's server list only when there is no board actor.
@@ -133,7 +130,7 @@
             // list on the standard start (the content-script ships '***ttfen***' + SANs, the popup
             // replays them with chess.js), so the standard start is a correct detection gate for a
             // standard game. Non-standard starts on online aren't handled here (rare on tt).
-            const fen = (g && g.state && typeof g.state.fen === 'string') ? g.state.fen : STANDARD_START;
+            const fen = (st && typeof st.fen === 'string') ? st.fen : STANDARD_START;
 
             const myColor = (g && g.viewer && g.viewer.color)
                 || (bc && bc.playerColor) || (parent && parent.color) || null;
@@ -141,22 +138,20 @@
             // CLOCKS: bot games carry ms on game.state; online (lichess-backed) games keep them on
             // parent.clock.{white,black}.remainingMs. Read whichever exists (null when neither).
             const clk = parent && parent.clock;
-            const whiteClockMs = (g && g.state && g.state.whiteClockMs != null) ? g.state.whiteClockMs
-                : (clk && clk.white && typeof clk.white.remainingMs === 'number') ? clk.white.remainingMs : null;
-            const blackClockMs = (g && g.state && g.state.blackClockMs != null) ? g.state.blackClockMs
-                : (clk && clk.black && typeof clk.black.remainingMs === 'number') ? clk.black.remainingMs : null;
+            const clockMs = (side) => (st && st[side + 'ClockMs'] != null) ? st[side + 'ClockMs']
+                : (typeof clk?.[side]?.remainingMs === 'number') ? clk[side].remainingMs : null;
             // increment: exposed on bot games (matchmakingConfig) but not on the online clock object.
             // Mirror Time still works there (it measures the opponent's spend from clock deltas);
             // Clock Mode's "+0.6*increment" term just falls to 0.
-            const increment = (machine && machine._snapshot.context.matchmakingConfig)
-                ? (parseInt(machine._snapshot.context.matchmakingConfig.increment) || 0) : null;
+            const mmc = machine && machine._snapshot.context.matchmakingConfig;
+            const increment = mmc ? (parseInt(mmc.increment) || 0) : null;
 
             return {
                 fen, moves,
-                activeColor: (g && g.state && g.state.activeColor) || null,
+                activeColor: (st && st.activeColor) || null,
                 myColor,
                 canMove: !!(g && g.viewer && g.viewer.canMove),
-                whiteClockMs, blackClockMs, increment,
+                whiteClockMs: clockMs('white'), blackClockMs: clockMs('black'), increment,
                 variant: (bc && bc.variant) || (g && g.variant) || 'standard',
             };
         } catch (e) {
@@ -167,7 +162,7 @@
     const send = (name, payload) =>
         document.dispatchEvent(new CustomEvent(name, {detail: JSON.stringify(payload)}));
 
-    // --- push side: subscribe to the BOARD actor (falling back to the machine if there is no board
+    // push side: subscribe to the BOARD actor (falling back to the machine if there is no board
     // actor). The board actor is what fires on optimistic gameTree changes -- our own move ~13ms
     // after the click AND the opponent's move (both repaint the tree). The machine only fires on
     // server acknowledgement ~500ms later, so subscribing to it would forfeit the fast path.
@@ -195,7 +190,7 @@
         } catch (e) { /* no subscribe support -- queries + fallback poll still work */ }
     }
 
-    // --- query side: always answers, synchronously, with the CURRENT game's state
+    // query side: always answers, synchronously, with the CURRENT game's state
     document.addEventListener(TT_Q, () => {
         acked = true; // the content script is talking on our channel -> stop announcing
         const {machine, board} = findActors();
