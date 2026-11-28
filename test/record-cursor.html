@@ -727,7 +727,9 @@ function setMode(m) {
     }
     else if (m === 'targets') { setStatus('Click the lit square. The next one lights straight after.'); nextTarget(); }
     else if (m === 'free') { setStatus('Move pieces however you like: click-click and drag both.'); }
-    else { setStatus('Paused. Nothing is being added to the log.'); }
+    // record() runs in every mode on purpose: dropping paused events would leave the pause as an
+    // empty idle window and drag idle_rate down. The CSV mode column is how to filter them out.
+    else { setStatus('Paused. Events are still logged (mode=idle in the CSV) and count in the summary.'); }
     render();
 }
 

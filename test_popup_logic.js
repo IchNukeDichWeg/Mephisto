@@ -21930,6 +21930,33 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('RECORDCURSOR-9 (3.1.335): idle and in-move rates agree for a hand moving at one speed', Math.abs(ratio - 1) < 0.1, {idle: a.idleRate, move: a.rate[0]});
     ok('RECORDCURSOR-9 (3.1.335): the doc calls idle_rate a mousemove rate', /idle_rate_per_s: 'mousemoves per second/.test(src));
 })();
+// RECORDCURSOR-10: the Paused status line must not claim nothing is logged while record() still logs.
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/test/record-cursor.html', 'utf8');
+    const fn = (name) => {
+        const s = src.indexOf('\nfunction ' + name + '(');
+        const e = src.indexOf('\n}', s);
+        if (s < 0 || e < 0) throw new Error('could not slice ' + name);
+        return src.slice(s, e + 2);
+    };
+    let status = '';
+    const el = {classList: {toggle() {}, remove() {}}};
+    const ctx = {
+        performance: {now: () => 0}, Math, log: [], capped: false, MAX_EVENTS: 1000, openTrial: null, lastPos: null,
+        mode: 'free', modeSince: 0, modeMs: {idle: 0, targets: 0, free: 0, game: 0},
+        gpos: null, gOver: null, gClock: {}, gCharge() {}, selected: null,
+        closeTrial() {}, clearHot() {}, render() {}, nextTarget() {}, gNewGame() {},
+        setStatus: (s) => { status = s; },
+        document: {querySelectorAll: () => [], getElementById: () => el},
+    };
+    vm.createContext(ctx);
+    vm.runInContext(fn('record') + fn('setMode'), ctx);
+    ctx.setMode('idle');
+    ctx.record({type: 'mousemove', timeStamp: 5, clientX: 1, clientY: 2, isTrusted: true});
+    ok('RECORDCURSOR-10 (3.1.335): a paused mousemove is still logged', ctx.log.length === 1 && ctx.log[0].mode === 'idle', ctx.log);
+    ok('RECORDCURSOR-10 (3.1.335): the Paused status says events are still logged', /still logged/.test(status) && !/Nothing is being added/.test(status), status);
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
