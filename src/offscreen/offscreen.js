@@ -356,7 +356,7 @@ async function loadEngine(clientId, engineName, variant, maiaLevel, elos) {
     };
     // Maia: not a Stockfish WASM build -- a UCI adapter running one onnxruntime forward pass of the
     // selected lc0 Maia net (no search). Same interface, so the panel drives it like any engine.
-    if (engineName === 'maia' || engineName === 'maia2' || engineName === 'maia3' || engineName === 'elite-leela') {
+    if (['maia', 'maia2', 'maia3', 'elite-leela'].includes(engineName)) {
         // These adapters emit through the callback they were built with, so disposeClient replacing
         // engine.listen silenced nothing: a disposed Maia-2's download progress and its late bestmove
         // reached the engine that replaced it (audit 3.1.328 ENGINE-2). Gated on this load's epoch,
@@ -364,24 +364,17 @@ async function loadEngine(clientId, engineName, variant, maiaLevel, elos) {
         const emit = (line) => { if (!superseded()) send(clientId, { kind: 'line', line }); };
         const engine = engineName === 'maia2'
             // Maia-2 takes BOTH ratings, so it is built with the pair rather than one level.
-            ? await (await import('/src/offscreen/maia2.js')).createMaia2Engine(
-                emit, elos?.[0], elos?.[1])
+            ? await (await import('/src/offscreen/maia2.js')).createMaia2Engine(emit, elos?.[0], elos?.[1])
             : engineName === 'maia3'
             ? await (await import('/src/offscreen/maia3.js')).createMaia3Engine(emit, maiaLevel)
             : engineName === 'elite-leela'
                 // Elite Leela: an lc0 net trained on the Lichess Elite database (2200+ human games),
                 // run the same way Maia is -- one forward pass, policy for the move, its WDL head for
                 // the score. Verified move-for-move against lc0 itself at nodes=1.
-                ? await (await import('/src/offscreen/maia.js')).createMaiaEngine(null,
-                    emit,
-                    { dir: '/lib/engine/elite', file: 'elite-leela.onnx' })
+                ? await (await import('/src/offscreen/maia.js')).createMaiaEngine(null, emit, { dir: '/lib/engine/elite', file: 'elite-leela.onnx' })
                 : await (await import('/src/offscreen/maia.js')).createMaiaEngine(maiaLevel || '1500', emit);
         if (superseded()) return abandon(engine);
-        clients[clientId] = engine;
-        const queued = pending[clientId] || []; delete pending[clientId];
-        for (const line of queued) { try { engine.uci(line); } catch (e) { send(clientId, { kind: 'error', error: String(e) }); } }
-        send(clientId, { kind: 'ready' });
-        return;
+        return publishEngine(clientId, engine);
     }
     // A name with no file is a bug upstream, not something to fetch: without this the import ran
     // against `/lib/engine/undefined` and the page showed a module-fetch TypeError instead of the
@@ -406,7 +399,8 @@ async function loadEngine(clientId, engineName, variant, maiaLevel, elos) {
     // Only a failed DOWNLOAD parks the instance for reuse: the instance itself was never touched by
     // it. One that threw on its own (setNnueBuffer, uci) may be broken, and is only stopped.
     let downloadFailed = false;
-    const fetchNet = (b, n, note) => fetchNnue(b, n, note).catch(e => { downloadFailed = true; throw e; });
+    const note = (m) => say({kind: 'line', line: `info string ${m}`});
+    const fetchNet = (b, n) => fetchNnue(b, n, note).catch(e => { downloadFailed = true; throw e; });
     try {
         if (engineName.includes('nnue')) {
             if (engineName === 'fairy-stockfish-14-nnue' || engineName === 'fairy-stockfish-14-large-nnue') {
@@ -437,20 +431,18 @@ async function loadEngine(clientId, engineName, variant, maiaLevel, elos) {
                 // own net was loaded into an engine playing chess (audit 3.1.333 OFFSCREEN-1).
                 const supported = !declared.length || declared.includes(variant);
                 const net = (supported && variantNnueMap[variant]) || variantNnueMap['chess'];
-                const note = (m) => say({kind: 'line', line: `info string ${m}`});
                 // Fairy's nets live one level down in nnue/, unlike mainline SF's, which sit beside the
                 // .js. Fetching them from `base` missed every one of them: the .partN probe missed too,
                 // and remoteNetUrl only serves official nn-<hash> nets, so this THREW -- before the
                 // publish below, so the engine was never registered and every command the panel sent
                 // queued in `pending` forever. Fairy WASM could not load at all. (bench.html:25 has
                 // always used the nnue/ path; only this copy of the path was wrong.)
-                engine.setNnueBuffer(new Uint8Array(await fetchNet(`${base}/nnue`, net, note)), 0);
+                engine.setNnueBuffer(new Uint8Array(await fetchNet(`${base}/nnue`, net)), 0);
             } else {
                 const nets = [];
                 for (let i = 0; ; i++) { const n = engine.getRecommendedNnue(i); if (!n || nets.includes(n)) break; nets.push(n); }
-                const note = (m) => say({kind: 'line', line: `info string ${m}`});
                 for (let i = 0; i < nets.length; i++) {
-                    engine.setNnueBuffer(new Uint8Array(await fetchNet(base, nets[i], note)), i);
+                    engine.setNnueBuffer(new Uint8Array(await fetchNet(base, nets[i])), i);
                 }
             }
         }
@@ -470,10 +462,14 @@ async function loadEngine(clientId, engineName, variant, maiaLevel, elos) {
         }
         throw e;
     }
-    // Fully loaded: publish it and flush everything the panel sent while we were loading, in order.
-    // The panel doesn't block on us any more, so its board paints instantly even for Fairy (whose
-    // per-variant NNUE takes a while) -- the engine just catches up with the queued commands.
     if (superseded()) return abandon(engine);
+    publishEngine(clientId, engine);
+}
+
+// Fully loaded: publish it and flush everything the panel sent while it was loading, in order.
+// The panel doesn't block on us any more, so its board paints instantly even for Fairy (whose
+// per-variant NNUE takes a while) -- the engine just catches up with the queued commands.
+function publishEngine(clientId, engine) {
     clients[clientId] = engine;
     const queued = pending[clientId] || [];
     delete pending[clientId];
