@@ -23,7 +23,12 @@ class AppearanceSettings extends SettingsPage {
         // Re-translate immediately on change: waiting for a reload to see whether you picked the
         // right language is the one thing a language picker must not do.
         const lang = this.registerFormElement('language', 'Language:', 'select', MephistoI18n.DEFAULT_LANG);
-        lang.registerChangeListener(() => window.mephistoApplyLanguage?.(lang.getValue()));
+        // Materialize copied the option text into its dropdowns at FormSelect.init above, and the
+        // re-translation only rewrites the hidden <option>s: rebuild the two selects whose options are
+        // translated, or Theme and Arrow Palette stay in the old language until the page is re-entered.
+        lang.registerChangeListener(() => Promise.resolve(window.mephistoApplyLanguage?.(lang.getValue()))
+            .then(() => M.FormSelect.init(document.querySelectorAll('#theme_select, #arrow_palette_select'), {}))
+            .catch(() => { /* the old language stays */ }));
         // Arrow colours: the hex field is the SETTING (registered like any input); the native
         // colour picker beside it is a second face of the same value, synced both ways. An empty
         // field means "the shipped default" -- the panel validates at use, so junk cannot break

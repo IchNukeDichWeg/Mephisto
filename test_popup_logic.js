@@ -22541,6 +22541,39 @@ print(json.dumps(out))`;
     box.value = ''; listener();
     ok('SMALLPAGES-2 (3.1.335): emptying the box unfolds every section', [board, arrows, selfHidden].every(s => !s.classList.contains('filter-hidden')));
 }
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // Materialize copies each <option>'s text into its own dropdown once, at FormSelect.init. A live
+    // language change re-translates the hidden <option>s only, so the Theme and Arrow Palette
+    // dropdowns stayed in the old language until the page was re-entered.
+    const src = fs.readFileSync(ROOT + '/src/options/pages/settings/appearance/appearance.js', 'utf8');
+    const a = src.indexOf('    init() {'), b = src.indexOf('\n}\n\ndefine(', a);
+    const body = src.slice(a, b);
+    const inits = [];
+    const listeners = {};
+    const sel = (id) => ({ id, value: '', options: [{}], add() {}, addEventListener() {}, dispatchEvent() {}, classList: { toggle() {} } });
+    const ctx = {
+        console,
+        MephistoI18n: { LANGUAGES: [], DEFAULT_LANG: 'en' },
+        M: { FormSelect: { init: (els) => inits.push([...(els.length !== undefined ? els : [els])].map(e => e.id)) }, Range: { init() {} } },
+        document: {
+            getElementById: (id) => sel(id),
+            querySelectorAll: (q) => q.split(',').map(s => s.trim()).map(s => s.startsWith('#') ? sel(s.slice(1)) : sel(s)),
+        },
+        window: { mephistoApplyTheme() {}, mephistoApplyLanguage: () => Promise.resolve() },
+        Base: class { registerFormElement(name) { return { name, missing: false, elem: null, getValue: () => name === 'arrow_palette' ? 'default' : 'de', registerChangeListener: (fn) => { (listeners[name] = listeners[name] || []).push(fn); } }; } },
+    };
+    let Page;
+    try { Page = vm.runInNewContext('(class extends Base {\n' + body + '\n})', ctx); } catch (e) { ok('SMALLPAGES-3 (3.1.335): appearance init slices and compiles', false, String(e)); return; }
+    new Page().init();
+    const before = inits.length;
+    for (const fn of listeners.language || []) fn();
+    setTimeout(() => {
+        const after = inits.slice(before).flat();
+        ok('SMALLPAGES-3 (3.1.335): a language change rebuilds the Theme dropdown', after.includes('theme_select'), inits);
+        ok('SMALLPAGES-3 (3.1.335): a language change rebuilds the Arrow Palette dropdown', after.includes('arrow_palette_select'), inits);
+    }, 20);
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
