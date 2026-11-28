@@ -3083,9 +3083,14 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const region = b.slice(b.indexOf('const attached = new Set();'), b.indexOf('chrome.debugger.onDetach?.addListener'))
         .replace('CDP_MOVE_ACK_MS = 1000', 'CDP_MOVE_ACK_MS = ' + 'ACKMS')
         .replace('CDP_CLICK_GRACE_MS = 3000', 'CDP_CLICK_GRACE_MS = GRACEMS')
-        .replace('ATTACH_SETTLE_MS = 450', 'ATTACH_SETTLE_MS = 0');
+        .replace('ATTACH_SETTLE_MS = 450', 'ATTACH_SETTLE_MS = 0')
+        // no dropped waypoints here: these checks count the moves a stalled or answering tab gets, and
+        // a 120 ms click is a 4-step path whose two inner points STEP_SKIP drops together 0.8% of the
+        // time, which read as a path cut short (seen once, 28.11.2026)
+        .replace('const STEP_SKIP = 0.09;', 'const STEP_SKIP = 0;');
     ok('the sliced region really holds the click path (guards against the slice silently emptying)',
-       /function cdpClick\(/.test(region) && /function cdpDrag\(/.test(region) && /function cdpMove\(/.test(region) && /CDP_MOVE_ACK_MS = ACKMS/.test(region) && /CDP_CLICK_GRACE_MS = GRACEMS/.test(region));
+       /function cdpClick\(/.test(region) && /function cdpDrag\(/.test(region) && /function cdpMove\(/.test(region) && /CDP_MOVE_ACK_MS = ACKMS/.test(region) && /CDP_CLICK_GRACE_MS = GRACEMS/.test(region)
+       && /const STEP_SKIP = 0;/.test(region));
     // A fake debugger. `hover` says how a mouseMoved behaves: 'never' (hidden tab: no reply),
     // 'slow' (answers after 150 ms), or 'fast'. Everything else answers at once. Late replies are real timers.
     // graceMs: the click's deadline slack. 40 ms for the expiry check; the hover checks take 60 s, since
