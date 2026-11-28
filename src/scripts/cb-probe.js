@@ -14,10 +14,10 @@
 (() => {
     // 1c (anti-detection): no persistent `window.__mephisto*` flag (a page could test
     // `'__mephistoCBProbe' in window`) and no `mephisto-*` event names. This IIFE runs once per
-    // document load; a rare double injection only duplicates harmless events, so no global guard is
-    // needed. Bridge channel names are de-branded to neutral tokens shared with the content script.
-    // item 1: a per-SESSION RANDOM channel id, so the data-carrying events have no fixed name to
-    // fingerprint. The only fixed string is the rendezvous the probe uses once to hand its id over.
+    // document load; a rare double injection only duplicates harmless events, so no global guard.
+    // Bridge channel names are de-branded to neutral tokens shared with the content script.
+    // item 1: the data-carrying events use a per-SESSION RANDOM channel id, so there is no fixed name
+    // to fingerprint; the only fixed string is the rendezvous used once to hand that id over.
     const SID = 'n' + Math.random().toString(36).slice(2, 10);
     const CB_Q = SID + 'q', CB_S = SID + 's', CB_U = SID + 'u';
     const RDV = 'm9';
@@ -28,8 +28,7 @@
 
     function curFen() {
         try {
-            const gk = window.V35s && window.V35s.gameKernel;
-            const fen = gk && gk.getCurPos && gk.getCurPos().toFEN();
+            const fen = window.V35s?.gameKernel?.getCurPos?.().toFEN();
             return isFen(fen) ? fen : null;
         } catch (e) { return null; }
     }
@@ -41,10 +40,9 @@
     // units are converted to page pixels by the canvas's own scale.
     function curGeometry() {
         try {
-            const gk = window.V35s && window.V35s.gameKernel;
-            const bw = gk && gk.boardWin;
-            const cv = gk && gk.boardArea && gk.boardArea.cbcanvas && gk.boardArea.cbcanvas.canvas;
-            if (!bw || !cv || !cv.getBoundingClientRect) return null;
+            const gk = window.V35s?.gameKernel;
+            const bw = gk?.boardWin, cv = gk?.boardArea?.cbcanvas?.canvas;
+            if (!bw || !cv?.getBoundingClientRect) return null;
             const r = cv.getBoundingClientRect();
             if (!(r.width > 0) || !(cv.width > 0) || !(bw.nSqPix > 0)) return null;
             const scale = r.width / cv.width;
@@ -75,7 +73,7 @@
     let subGame = null;
     function ensureSubscribed() {
         try {
-            const g = window.V35s && window.V35s.gameKernel && window.V35s.gameKernel.game;
+            const g = window.V35s?.gameKernel?.game;
             if (!g || g === subGame || typeof g.addOnCurPosChangedListener !== 'function') return;
             subGame = g;
             g.addOnCurPosChangedListener(() => {
@@ -85,7 +83,7 @@
         } catch (e) { /* model not ready / no listener API -- query + fallback poll still cover it */ }
     }
 
-    // query side: always answers synchronously with the CURRENT position (null if no game yet)
+    // answered synchronously with the CURRENT position (null if no game yet)
     document.addEventListener(CB_Q, () => {
         acked = true; // the content script is talking on our channel -> stop announcing
         ensureSubscribed();
