@@ -34,13 +34,17 @@
     const SID = 'm' + Math.random().toString(36).slice(2, 10);
     const CH = SID + 'p';
     const RDV = 'm9';   // the one rendezvous every probe announces on; 't' says which probe it is
-    let acked = false;
+    const emit = (type, obj) => {
+        try { document.dispatchEvent(new CustomEvent(type, {detail: JSON.stringify(obj)})); }
+        catch (e) { /* a page that broke CustomEvent is not worth fighting */ }
+    };
 
     // A placement field: eight ranks of pieces and digits, slash separated. Deliberately matched on
     // its own rather than on a whole FEN -- some payloads carry the placement with the side to move
     // and the rights, some carry only part of it, and the isolated side normalises either way.
     const FEN_RE = /^([rnbqkpRNBQKP1-8]{1,8}\/){7}[rnbqkpRNBQKP1-8]{1,8}(\s+[wb]\b[^"]*)?$/;
     const UCI_RE = /^[a-h][1-8][a-h][1-8][qrbnQRBN]?$/;
+    const isRating = (k, v) => typeof v === 'number' && /^rating$/i.test(k) && v > 0 && v < 4000;
 
     // A solution is either an array of UCI moves or one space-separated string of them. Anything
     // else (SAN, a site's own encoding) is NOT guessed at here: it is passed through as `raw` and
@@ -85,25 +89,23 @@
         if (cells.some(x => !x)) return [];
         const froms = cells.map(o => pick(o, FROM));
         const tos = cells.map(o => pick(o, TO));
-        if (froms.some(x => x === undefined) || tos.some(x => x === undefined)) return [];
+        // any key that MENTIONS promotion, not a fixed name: chess.com's rated endpoint calls it
+        // `promotionPieceType` ('PROMOTION_PIECE_TYPE_QUEEN'), and the fixed list missed it -- the
+        // move went out as a bare a7a8, failed the legality replay, and the whole capture was
+        // rejected on exactly the puzzles where the database is most wanted
+        const promoOf = (obj) => {
+            if (!obj || typeof obj !== 'object') return undefined;
+            for (const [k, v] of Object.entries(obj)) if (/promo/i.test(k) && v != null) return v;
+        };
         const promos = cells.map((o, i) => {
-            // any key that MENTIONS promotion, not a fixed name: chess.com's rated endpoint calls it
-            // `promotionPieceType` ('PROMOTION_PIECE_TYPE_QUEEN'), and the fixed list missed it -- the
-            // move went out as a bare a7a8, failed the legality replay, and the whole capture was
-            // rejected on exactly the puzzles where the database is most wanted
-            const promoOf = (obj) => {
-                if (!obj || typeof obj !== 'object') return undefined;
-                for (const [k, v] of Object.entries(obj)) if (/promo/i.test(k) && v != null) return v;
-            };
             const p = pick(o, ['promotion', 'promo', 'p']) ?? promoOf(o)
                 ?? pick(arr[i], ['promotion', 'promo']) ?? promoOf(arr[i]);
             if (typeof p !== 'string') return '';
             // enum-style names as well as a bare letter: PROMOTION_QUEEN, PIECE_KNIGHT, "q"
             const u = p.toUpperCase();
-            if (u.indexOf('QUEEN') >= 0) return 'q';
-            if (u.indexOf('ROOK') >= 0) return 'r';
-            if (u.indexOf('BISHOP') >= 0) return 'b';
-            if (u.indexOf('KNIGHT') >= 0) return 'n';
+            for (const [name, c] of [['QUEEN', 'q'], ['ROOK', 'r'], ['BISHOP', 'b'], ['KNIGHT', 'n']]) {
+                if (u.includes(name)) return c;
+            }
             return p.toLowerCase().charAt(0);
         });
         const build = (conv) => {
@@ -128,11 +130,7 @@
             const n = typeof v === 'number' ? v : (typeof v === 'string' && /^\d+$/.test(v) ? +v : null);
             return (n !== null && n >= 0 && n < 64) ? sqFromIdx(n, topLeft) : null;
         };
-        const seen = {}, out = [];
-        for (const c of [build(alg), build(idx(false)), build(idx(true))]) {
-            if (c && !seen[c]) { seen[c] = 1; out.push(c); }
-        }
-        return out;
+        return [...new Set([build(alg), build(idx(false)), build(idx(true))].filter(Boolean))];
     }
 
     // Walk any JSON and collect every object that carries BOTH a position and a line, whatever they
@@ -147,12 +145,11 @@
         if (typeof node !== 'object') return;
         let fen = null, line = null, alts = null, raw = null, id = null, rating = null;
         for (const [k, v] of Object.entries(node)) {
-            if (typeof v === 'number' && /^rating$/i.test(k) && v > 0 && v < 4000) rating = v;
+            if (isRating(k, v)) rating = v;
             if (typeof v === 'string' && FEN_RE.test(v.trim())) fen = fen || v.trim();
             else if (!line && !alts) {
-                const got = asLine(v);
-                if (got) { line = got; }
-                else {
+                line = asLine(v);
+                if (!line) {
                     const objs = objLineCandidates(v);
                     if (objs.length) alts = objs;
                     // A solution in an encoding this world cannot read is passed through WHOLE, not
@@ -206,19 +203,16 @@
         // order behind it, and the caller's ratings[0] stays the one honest answer.
         let nodeRating = null, nodeHasLine = false;
         for (const [k, v] of Object.entries(node)) {
-            if (typeof v === 'number' && /^rating$/i.test(k) && v > 0 && v < 4000) nodeRating = v;
-            if ((typeof v === 'string' || Array.isArray(v)) && asLine(v)) nodeHasLine = true;
+            if (isRating(k, v)) nodeRating = v;
+            if (asLine(v)) nodeHasLine = true;
         }
         if (nodeRating != null) {
             if (nodeHasLine) ratings.unshift(nodeRating); else ratings.push(nodeRating);
         }
         for (const [k, v] of Object.entries(node)) {
-            if (typeof v === 'string') {
+            if (typeof v === 'string' || Array.isArray(v)) {
                 const s = asSan(v);
                 if (s && sans.length < 20) sans.push(s);
-                const l = asLine(v);
-                if (l && lines.length < 20) lines.push(l);
-            } else if (Array.isArray(v)) {
                 const l = asLine(v);
                 if (l && lines.length < 20) lines.push(l);
             } else if (typeof v === 'number' && /ply/i.test(k) && v >= 0 && v < 1000) {
@@ -244,7 +238,7 @@
         if (typeof node !== 'object') return;
         let r = null, standard = false, boosted = false;
         for (const [k, v] of Object.entries(node)) {
-            if (typeof v === 'number' && /^rating$/i.test(k) && v > 0 && v < 4000) r = v;
+            if (isRating(k, v)) r = v;
             if (typeof v === 'string' && /type/i.test(k)) {
                 if (/boost/i.test(v)) boosted = true;
                 else if (/standard/i.test(v)) standard = true;
@@ -276,10 +270,7 @@
             fresh.push(rec);
         }
         if (buf.length > 600) buf.splice(0, buf.length - 600);
-        if (!fresh.length) return;
-        try {
-            document.dispatchEvent(new CustomEvent(CH, {detail: JSON.stringify({found: fresh})}));
-        } catch (e) { /* a page that broke CustomEvent is not worth fighting */ }
+        if (fresh.length) emit(CH, {found: fresh});
     };
     // INGEST FROM OUTSIDE. Patching the page's own plumbing is a race we do not always win --
     // chess.com's bundle takes its reference to fetch before this script installs, so Puzzle Rush's
@@ -297,10 +288,7 @@
     // replay: the isolated side asks once, when it wires its listener. That request does not stop the
     // announcements above, which run for their full window.
     document.addEventListener(SID + 'r', () => {
-        acked = true;
-        if (!buf.length) return;
-        try { document.dispatchEvent(new CustomEvent(CH, {detail: JSON.stringify({found: buf})})); }
-        catch (e) { /* */ }
+        if (buf.length) emit(CH, {found: buf});
     });
 
     // Cheap pre-filter, so an ordinary payload costs one regex and nothing else. This runs on the RAW
@@ -409,24 +397,18 @@
     // loaded. Whatever the page reads, we read.
     try {
         const RP = window.Response && window.Response.prototype;
-        if (RP && typeof RP.json === 'function') {
-            const origJson = RP.json;
-            RP.json = function () {
-                const pr = origJson.apply(this, arguments);
-                try { pr.then(o => { try { scanData(o, 'res.json'); } catch (e) { /* */ } }, () => {}); }
+        const tapBody = (name, onBody) => {
+            if (!RP || typeof RP[name] !== 'function') return;
+            const orig = RP[name];
+            RP[name] = function () {
+                const pr = orig.apply(this, arguments);
+                try { pr.then(v => { try { onBody(v); } catch (e) { /* */ } }, () => {}); }
                 catch (e) { /* */ }
                 return pr;
             };
-        }
-        if (RP && typeof RP.text === 'function') {
-            const origText = RP.text;
-            RP.text = function () {
-                const pr = origText.apply(this, arguments);
-                try { pr.then(t => { try { scan(t, 'res.text'); } catch (e) { /* */ } }, () => {}); }
-                catch (e) { /* */ }
-                return pr;
-            };
-        }
+        };
+        tapBody('json', o => scanData(o, 'res.json'));
+        tapBody('text', t => scan(t, 'res.text'));
     } catch (e) { /* */ }
 
     // ---- source 3: the socket ----
@@ -482,13 +464,7 @@
     // every announcement it makes BEFORE the content script exists. Measured: a listener wired at
     // document_idle sees nothing at all, so the whole feature captured nothing on a real page while
     // the probe itself was working perfectly.
-    //
-    // `acked` is set by the replay request but nothing reads it: the announcements run their full
-    // window (see below).
-    const announce = () => {
-        try { document.dispatchEvent(new CustomEvent(RDV, {detail: JSON.stringify({s: SID, t: 'puz'})})); }
-        catch (e) { /* */ }
-    };
+    const announce = () => emit(RDV, {s: SID, t: 'puz'});
     announce();
     document.addEventListener('DOMContentLoaded', announce);
     window.addEventListener('load', announce);
