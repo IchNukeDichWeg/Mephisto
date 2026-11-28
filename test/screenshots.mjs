@@ -28,8 +28,9 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 // Settings every shot starts from. Values are JSON strings, as config-store.js stores them. Two
 // threads keep a CI runner (and a laptop) responsive; the two flags are first-run notices that
-// would otherwise sit in the panel.
-const SEED = {threads: 2, rv_threads: 2, dark_mode: true, engine_advised: true, calibrated: true,
+// would otherwise sit in the panel. The look is the `theme` key: the fresh profile's onInstalled
+// stores "system", which beats the retired dark_mode key and is light in headless Chrome (CI).
+const SEED = {threads: 2, rv_threads: 2, theme: 'dark', engine_advised: true, calibrated: true,
               calibrate_pending: false, engine: 'stockfish-19-nnue', multiple_lines: 1, explorer: false,
               // every shot is seeded ON TOP of this, and storage persists between shots: without a
               // base variant, the atomic shot's setting leaked into every shot after it

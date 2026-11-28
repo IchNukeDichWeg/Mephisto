@@ -22643,6 +22643,40 @@ print(json.dumps(out))`;
     const r4 = await settle(S.remove());
     ok('STORES-1 (3.1.335): ...a Forget that commits removes it', r4 === 'resolved' && (await S.getHandle()) === null, r4);
 })();
+// The README screenshot rig must start every shot in the DARK theme. A fresh puppeteer profile runs
+// onInstalled, which stores theme "system"; the REAL SEED is layered on top of that, then the REAL
+// config-store.js reads it with prefers-color-scheme light (headless Chrome, CI).
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const T = 'TESTRIG-1 (3.1.335): ';
+    const src = fs.readFileSync(ROOT + '/test/screenshots.mjs', 'utf8');
+    const a = src.indexOf('const SEED = {');
+    const b = src.indexOf('};', a);
+    const j = src.match(/const jsonValues = [^\n]*;/);
+    if (a < 0 || b < 0 || !j) { fails++; console.log('FAIL ' + T + 'could not slice SEED/jsonValues'); return; }
+    const c = {};
+    vm.createContext(c);
+    vm.runInContext(src.slice(a, b + 2) + '\n' + j[0] + '\nthis.SEED = SEED; this.jsonValues = jsonValues;', c);
+    const seeded = c.jsonValues(c.SEED);
+    ok(T + 'SEED carries a theme the theme select knows', /^"(dark|light|system)"$/.test(seeded.theme || ''), seeded.theme);
+    ok(T + 'SEED no longer relies on the retired dark_mode key', !('dark_mode' in c.SEED), Object.keys(c.SEED));
+    // background-script.js onInstalled (fresh profile) writes System first; the seed lands after it
+    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    ok(T + 'onInstalled still writes theme "system" (the premise of this check)', /theme:\s*'"system"'/.test(bg));
+    const store = Object.assign({theme: '"system"'}, seeded);
+    const sctx = {console, location: {protocol: 'https:'}, navigator: {},
+        matchMedia: () => ({matches: false}),   // headless Chrome: prefers-color-scheme light
+        chrome: {storage: {local: {get: async () => ({...store}), set() {}, remove() {}}, onChanged: {addListener() {}}}}};
+    sctx.self = sctx;
+    sctx.globalThis = sctx;
+    vm.createContext(sctx);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8'), sctx);
+    const MC = sctx.MephistoConfig;
+    return Promise.resolve(MC.ready).then(() => {
+        ok(T + 'a seeded profile resolves to the dark theme', MC.theme() === 'dark', MC.theme());
+        ok(T + 'and paints dark under a light system scheme', MC.themeIsDark() === true, MC.themeIsDark());
+    }).catch(e => { fails++; console.log('FAIL ' + T + 'config-store run threw: ' + String(e).slice(0, 120)); });
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
