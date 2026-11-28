@@ -940,9 +940,12 @@ function gTryMove(from, to) {
     // Always a queen. A promotion dialog would put a click on a menu into the middle of the data,
     // and a menu click is not a board move: it would be scored as one and corrupt the shape numbers.
     const m = ms.find(x => !x.promo || x.promo === 'Q') || ms[0];
+    // Charge BEFORE the turn flips: charged after make(), the mover's last slice of time went to the
+    // other side and a human already out of time could still complete the move.
+    gCharge();
+    if (gOver) { gameStatus(); return false; }
     gpos = make(gpos, m);
     gMoveNo++;
-    gCharge();
     gSync();
     gameStatus();
     if (!gOver) setTimeout(gBotReply, 120);
@@ -957,8 +960,9 @@ function gBotReply() {
     if (gOver) return;
     const m = botMove(gpos, Number(gLevelEl().value));
     if (!m) { gameStatus(); return; }
+    gCharge();                         // the search time is the engine's, so charge before the flip
+    if (gOver) { gameStatus(); return; }
     gpos = make(gpos, m);
-    gCharge();
     gSync();
     document.querySelectorAll('.sq.hot').forEach(el => el.classList.remove('hot'));
     board[sqOf(m.to)].el.classList.add('hot');

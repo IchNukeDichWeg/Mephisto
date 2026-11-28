@@ -21816,6 +21816,51 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('RECORDCURSOR-6 (3.1.335): the game knight is back on g1', p.g1 === 'N' && p.e2 === 'P', p);
     ok('RECORDCURSOR-6 (3.1.335): the stale selection is dropped', vm.runInContext('gSel', ctx) === null, vm.runInContext('gSel', ctx));
 })();
+// RECORDCURSOR-7: each side's time is charged before the turn flips; a flagged human cannot move.
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/test/record-cursor.html', 'utf8');
+    const fn = (name) => {
+        const s = src.indexOf('\nfunction ' + name + '(');
+        const e = src.indexOf('\n}', s);
+        if (s < 0 || e < 0) throw new Error('could not slice ' + name);
+        return src.slice(s, e + 2);
+    };
+    let now = 0;
+    const el = {classList: {add() {}, remove() {}}};
+    const mk = (w) => {
+        const ctx = {
+            performance: {now: () => now}, Math, Number,
+            gpos: {turn: 'w'}, gOver: null, gSide: 'w', gMoveNo: 0, gTurnStart: 0,
+            gClock: {w, b: 5, base: 60, at: 0, running: true},
+            legalMoves: () => [{from: 52, to: 36}], sqOf: (ix) => ix === 52 ? 'e2' : 'e4',
+            make: (p) => ({turn: p.turn === 'w' ? 'b' : 'w'}),
+            botMove: () => { now += 7; return {from: 12, to: 28}; },
+            gLevelEl: () => ({value: '2'}), gSync() {}, gOpenJourney() {}, render() {},
+            setTimeout() {}, board: new Proxy({}, {get: () => ({el})}),
+            document: {querySelectorAll: () => []},
+        };
+        vm.createContext(ctx);
+        vm.runInContext(fn('gCharge') + fn('gTryMove') + fn('gBotReply') + 'function gameStatus() { gCharge(); }', ctx);
+        return ctx;
+    };
+    // 0.1 s left at the last 250 ms tick, the move lands 240 ms later
+    now = 0;
+    const a = mk(0.1);
+    now = 240;
+    const moved = a.gTryMove('e2', 'e4');
+    ok('RECORDCURSOR-7 (3.1.335): a human out of time cannot complete the move', moved === false && a.gOver === 'you ran out of time', {moved, over: a.gOver});
+    ok('RECORDCURSOR-7 (3.1.335): the engine is not charged the human\'s 240 ms', Math.abs(a.gClock.b - 5) < 1e-9, a.gClock.b);
+    // a normal move: the human's slice is the human's, the engine's search is the engine's
+    now = 0;
+    const b = mk(5);
+    now = 240;
+    b.gTryMove('e2', 'e4');
+    ok('RECORDCURSOR-7 (3.1.335): the human pays for the slice before the move', Math.abs(b.gClock.w - 4.76) < 1e-9 && Math.abs(b.gClock.b - 5) < 1e-9, b.gClock);
+    now = 360;
+    b.gBotReply();
+    ok('RECORDCURSOR-7 (3.1.335): the engine pays for its delay and its search', Math.abs(b.gClock.b - (5 - 0.127)) < 1e-9 && Math.abs(b.gClock.w - 4.76) < 1e-9, b.gClock);
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
