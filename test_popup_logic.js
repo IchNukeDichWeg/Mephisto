@@ -1983,8 +1983,9 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        JSON.stringify(g.moves.map(m => m.eval)) === JSON.stringify(wantEval), g.moves.map(m => m.eval));
     ok('annotated PGN: [%clk] round-trips', g.moves.every((m, i) => Math.abs(m.clk - moves[i].clk) < 0.05),
        g.moves.map(m => m.clk));
+    // whitespace-insensitive: since 3.1.335 REVIEWCORE-2 the line wrap may break inside a comment
     ok('annotated PGN: coach sentence kept, a brace in it cannot end the comment early',
-       g.moves[9].comment === 'A (braced) note)' && g.moves[3].comment === 'Takes back.' && g.moves[0].comment === '',
+       g.moves[9].comment.replace(/\s+/g, ' ') === 'A (braced) note)' && g.moves[3].comment === 'Takes back.' && g.moves[0].comment === '',
        [g.moves[9].comment, g.moves[3].comment]);
     // the glyphs, read straight off the movetext: SAN followed by its NAG
     const body = pgn.slice(pgn.indexOf('\n\n') + 2);
@@ -22296,6 +22297,28 @@ print(json.dumps(out))`;
     const ev = K.evidence(real, {});
     ok('REVIEWCORE-1 (3.1.335): 11 engine first choices print no Strong or Notable flag', real.moves === 11 && !ev.some(e => e.level !== 'normal'),
        ev.map(e => e.key + ':' + e.level)); }
+// ---- audit 3.1.335 REVIEWCORE-2: a coach sentence wraps inside its comment, every line stays under 80 columns ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const c = vm.createContext({console, URLSearchParams}); c.self = c;
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
+    const K = c.MephistoReviewCore;
+    const say = 'This is a fairly long sentence from the coach that explains why the knight belongs on f5 and not on d4 at all.';
+    const pgn = K.annotatedPgn({tags: {}, result: '*', moves: [
+        {san: 'e4', klass: 'best', cp: 30, clk: 60, commentary: say},
+        {san: 'e5', klass: 'best', cp: 25, clk: 59, commentary: 'Takes back.'}]});
+    const lines = pgn.split('\n');
+    ok('REVIEWCORE-2 (3.1.335): a 115-character coach sentence with eval and clock keeps every line at 79 columns or fewer',
+       lines.every(l => l.length <= 79), Math.max(...lines.map(l => l.length)));
+    const g = K.parsePgn(pgn)[0] || {moves: []};
+    ok('REVIEWCORE-2 (3.1.335): ...and reads back as the same sentence, eval and clock on the same move',
+       g.moves.length === 2 && g.moves[0].comment.replace(/\s+/g, ' ') === say && g.moves[0].eval === '0.30'
+       && Math.abs(g.moves[0].clk - 60) < 0.05 && g.moves[1].comment === 'Takes back.', g.moves);
+    ok('REVIEWCORE-2 (3.1.335): [%eval] and [%clk] are never broken across a line', /\[%eval 0\.30\]/.test(pgn) && /\[%clk 0:01:00\.0\]/.test(pgn), pgn);
+    ok('REVIEWCORE-2 (3.1.335): a short comment still prints on one line as before', pgn.includes('{ [%eval 0.25] [%clk 0:00:59.0] Takes back. }'), pgn);
+    // a word starting with '%' at column 1 would make its line a PGN escape line, dropped by readers
+    const pct = K.annotatedPgn({tags: {}, moves: [{san: 'e4', commentary: 'x'.repeat(70) + ' %' + 'y'.repeat(20) + ' tail'}]});
+    ok('REVIEWCORE-2 (3.1.335): no line starts with %', !pct.split('\n').some(l => l.startsWith('%')), pct); }
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

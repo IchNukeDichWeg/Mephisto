@@ -775,17 +775,22 @@ function annotatedPgn(game) {
         if (ev) bits.push(`[%eval ${ev}]`);
         if (m.clk != null && Number.isFinite(m.clk)) bits.push(`[%clk ${pgnClock(m.clk)}]`);
         const say = String(m.commentary || '').replace(/[{]/g, '(').replace(/[}]/g, ')').replace(/\s+/g, ' ').trim();
-        if (say) bits.push(say);
+        // The sentence goes in word by word so the wrap below can break inside the comment, which
+        // PGN allows; as one token a coach sentence made lines of 150 columns (audit 3.1.335
+        // REVIEWCORE-2). [%eval] and [%clk] stay whole: readers match them as one bracket.
+        if (say) bits.push(...say.split(' '));
         needNum = !!bits.length;          // after a comment, black's move carries its own number again
-        if (bits.length) out.push(`{ ${bits.join(' ')} }`);
+        if (bits.length) out.push('{', ...bits, '}');
     }
     out.push(result);
     // Lines under 80 columns (79 at most), the export format's limit (PGN standard 8.2.3); a token is
-    // never split. It wrote lines of exactly 80 (audit 3.1.333 REVIEWCORE-7).
+    // never split. It wrote lines of exactly 80 (audit 3.1.333 REVIEWCORE-7). A comment word starting
+    // with '%' never opens a line: a '%' in column 1 makes the whole line an escape line that readers
+    // skip (PGN standard 6), so that one line may run long instead.
     const lines = [];
     let line = '';
     for (const tok of out) {
-        if (line && line.length + 1 + tok.length > 79) { lines.push(line); line = tok; }
+        if (line && line.length + 1 + tok.length > 79 && tok[0] !== '%') { lines.push(line); line = tok; }
         else line = line ? `${line} ${tok}` : tok;
     }
     if (line) lines.push(line);
