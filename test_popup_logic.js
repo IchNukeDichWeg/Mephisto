@@ -21562,6 +21562,55 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok('POPUPHTML-2 (3.1.335): White to move is translated by the same pass', side.textContent === de['panel.white_to_move'], side.textContent);
     }
 })();
+// RECORDCURSOR-1: think_still_ms / think_max_still_ms must count the rest from the turn start to the
+// first sample and the rest before the approach, not only the gaps between drift samples.
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/test/record-cursor.html', 'utf8');
+    const fn = (name) => {
+        const s = src.indexOf('\nfunction ' + name + '(');
+        const e = src.indexOf('\n}', s);
+        if (s < 0 || e < 0) throw new Error('could not slice ' + name);
+        return src.slice(s, e + 2);
+    };
+    const PAUSE = Number((src.match(/const PAUSE_MS = (\d+);/) || [])[1]);
+    const run = (log, nowMs) => {
+        const ctx = {log, gJourney: {startIdx: 0}, gTurnStart: 0, gThinks: [], gMoveNo: 0, PAUSE_MS: PAUSE,
+                     performance: {now: () => nowMs}, Math};
+        vm.createContext(ctx);
+        vm.runInContext(fn('gRecordThink'), ctx);
+        ctx.gRecordThink(log.length - 1);
+        return ctx.gThinks[0];
+    };
+    const mm = (t, x, y) => ({t, type: 'mousemove', x, y});
+    // rest 5 s, a 100 ms wiggle, rest 3 s, a 200 ms approach, press
+    const a = [];
+    for (let t = 5000; t <= 5100; t += 10) a.push(mm(t, 100 + (t - 5000) / 10, 100));
+    for (let t = 8100; t <= 8300; t += 10) a.push(mm(t, 110 + (t - 8100), 100));
+    a.push({t: 8320, type: 'pointerdown', x: 310, y: 100});
+    const ra = run(a, 8320);
+    ok('RECORDCURSOR-1 (3.1.335): rest-wiggle-rest think is 8100 ms', ra.think === 8100, ra.think);
+    ok('RECORDCURSOR-1 (3.1.335): rest-wiggle-rest still counts both end rests (5000 + 3000)', ra.still === 8000, ra.still);
+    ok('RECORDCURSOR-1 (3.1.335): rest-wiggle-rest longest rest is the 5 s lead-in', ra.maxStill === 5000, ra.maxStill);
+    ok('RECORDCURSOR-1 (3.1.335): bursts unchanged at 1', ra.bursts === 1, ra.bursts);
+    // still cursor for 6 s, then one unbroken approach
+    const b = [];
+    for (let t = 6000; t <= 6200; t += 10) b.push(mm(t, 100 + (t - 6000), 100));
+    b.push({t: 6210, type: 'pointerdown', x: 300, y: 100});
+    const rb = run(b, 6210);
+    ok('RECORDCURSOR-1 (3.1.335): still-then-approach think is all rest', rb.still === 6000 && rb.maxStill === 6000, rb);
+    // no mousemove at all before the press
+    const rc = run([{t: 4000, type: 'pointerdown', x: 300, y: 100}], 4000);
+    ok('RECORDCURSOR-1 (3.1.335): a think with no sample at all is all rest, not null', rc.still === 4000 && rc.maxStill === 4000, rc);
+    // a drift-only think with no end rests keeps the old between-sample arithmetic
+    const d = [];
+    d.push(mm(100, 0, 0));
+    for (let t = 1000; t <= 1100; t += 10) d.push(mm(t, t, 0));
+    for (let t = 1500; t <= 1700; t += 10) d.push(mm(t, t, 0));
+    d.push({t: 1710, type: 'pointerdown'});
+    const rd = run(d, 1710);
+    ok('RECORDCURSOR-1 (3.1.335): inner gap and trailing rest both counted, short lead-in not', rd.still === 900 + 400 && rd.maxStill === 900, rd);
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

@@ -883,8 +883,10 @@ function gRecordThink(pressIdx) {
     const slice = log.slice(gJourney ? gJourney.startIdx : 0, pressIdx + 1);
     const mv = slice.filter(e => e.type === 'mousemove');
     if (!mv.length) {
-        gThinks.push({move: gMoveNo + 1, think: performance.now() - gTurnStart, approach: 0,
-                      bursts: 0, still: null, maxStill: null, drift: 0, samples: 0});
+        // No sample at all: the whole think was a rest, so still is the think, not "unknown".
+        const think = Math.max(0, performance.now() - gTurnStart);
+        gThinks.push({move: gMoveNo + 1, think, approach: 0,
+                      bursts: 0, still: think, maxStill: think, drift: 0, samples: 0});
         return;
     }
     // the final approach is the last unbroken run of samples; everything before it is the think
@@ -901,9 +903,17 @@ function gRecordThink(pressIdx) {
         else drift += Math.hypot(pre[i].x - pre[i - 1].x, pre[i].y - pre[i - 1].y);
     }
     if (pre.length) bursts++;          // the run after the last gap is a burst too
+    // The rests at both ends of the think are inside it too: turn start to the first sample, and
+    // the last sample to the approach (over PAUSE_MS by construction, it is the gap that made the
+    // cut). Counting only the gaps between samples read a 5 s rest, wiggle, 3 s rest as still 0.
+    // With no sample before the approach the whole think is one rest.
+    const rests = pre.length
+        ? [pre[0].t - gTurnStart, mv[cut].t - pre[pre.length - 1].t]
+        : [think];
+    for (const d of rests) if (d > PAUSE_MS) { still += d; if (d > maxStill) maxStill = d; }
     const lead = cut ? mv[cut].t - gTurnStart : 0;
     gThinks.push({move: gMoveNo + 1, think: Math.max(0, think), approach: mv[mv.length - 1].t - (cut ? mv[cut].t : mv[0].t),
-                  bursts, still: pre.length ? still : 0, maxStill: pre.length ? maxStill : 0,
+                  bursts, still, maxStill,
                   drift, samples: pre.length, lead});
 }
 
