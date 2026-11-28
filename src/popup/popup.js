@@ -9549,7 +9549,11 @@ function health_rows(state) {
 // `startFen` says who made ply 0. It is White only in a game from the start position: a set-up
 // position or a puzzle with Black to move made every move land on the wrong side (measured: Black
 // blunders 0.5 -> 0.9 and BOTH sides read 100% with no blunders), and Target Accuracy steered on it.
-function live_stats(history, startFen = eval_history_game) {
+// `seen` is eval_seen for that history: a ply record_eval_history only FILLED is not a measurement,
+// so a move is graded only when the plies on both sides of it were read. Counting fillers, a panel
+// opened at ply 30 read 16 moves at 100% per side, and Target Accuracy threw moves to pull that
+// phantom mean down to its target (audit 3.1.335 POPUP3-1). No array (null) grades every pair.
+function live_stats(history, startFen = eval_history_game, seen = eval_seen) {
     const firstBlack = String(startFen || '').split(' ')[1] === 'b';
     // counts carries the FULL published scheme (brilliant .. blunder), so the strip says the same
     // words the Game Review will afterwards; the four coarse keys stay for anything still reading
@@ -9563,6 +9567,7 @@ function live_stats(history, startFen = eval_history_game) {
     for (let i = 0; i + 1 < history.length; i++) {
         const before = history[i], after = history[i + 1];
         if (typeof before !== 'number' || typeof after !== 'number') continue;
+        if (seen && (seen[i] === false || seen[i + 1] === false)) continue;
         // ply i is played BY the side to move at ply i: white on even plies, unless Black moved first
         const side = ((i % 2 === 0) !== firstBlack) ? 'white' : 'black';
         // a drop is always measured in the mover's own favour, so both sides read the same way

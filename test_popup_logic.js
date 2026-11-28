@@ -3024,7 +3024,8 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
     const fnS = (n) => { const i = psrc.indexOf(`function ${n}(`); return psrc.slice(i, psrc.indexOf('\n}\n', i) + 3); };
     const c = vm.createContext({classify_history: () => []});
-    vm.runInContext('var eval_history_game = null;' + fnS('accuracy_from_drop') + fnS('win_drop_label') + fnS('live_stats'), c);
+    // eval_seen: live_stats skips plies marked filler (POPUP3-1); an empty array marks none
+    vm.runInContext('var eval_history_game = null, eval_seen = [];' + fnS('accuracy_from_drop') + fnS('win_drop_label') + fnS('live_stats'), c);
     const blackFirst = vm.runInContext('live_stats([0.5, 0.9], "8/8/8/8/8/8/8/K1k5 b - - 0 1")', c);
     const whiteFirst = vm.runInContext('live_stats([0.5, 0.1], "startpos-ish w")', c);
     ok('live stats: Black moving first owns ply 0 (its blunder is Black\'s, White has no moves)',
@@ -21085,6 +21086,46 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const d = run((push, advance) => { push(X); advance(1000); push(X); advance(2000); push(X); advance(2600); });
     ok('POPUP2-1 (3.1.335): a re-push of the waiting position keeps the 1.5 s watchdog instead of re-arming it',
        d.log.warn.length === 1 && d.last === X, {warn: d.log.warn.length, last: d.last});
+}
+{
+    // POPUP3-1: the plies record_eval_history only FILLED (eval_seen false) are not moves. A panel
+    // opened at ply 30 must not report 16 moves at 100% per side, nor steer Target Accuracy on them.
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const fnS = (n) => { const i = psrc.indexOf(`function ${n}(`); return psrc.slice(i, psrc.indexOf('\n}\n', i) + 3); };
+    const c = vm.createContext({classify_history: () => [], our_side: () => 'white',
+        classifier_wanted: () => false, humanize_target: () => 0,
+        config: {eval_history: true}, last_eval: {}, tablebase_data: null,
+        premove_tracker: {startFen: '', moves: ''}});
+    vm.runInContext('var eval_history_game = "", eval_history = [], eval_seen = [], ply_facts = [], eval_history_side = null;'
+        + 'const HUMANIZE_TARGET_MIN_MOVES = 4;'
+        + fnS('accuracy_from_drop') + fnS('win_drop_label') + fnS('live_stats')
+        + fnS('record_eval_history') + fnS('humanize_game_run'), c);
+    // the panel opens at ply 30 and measures plies 30, 31, 32 (each move about even)
+    const mv = (n) => Array.from({length: n}, () => 'e2e4').join(' ');
+    for (const [ply, frac] of [[30, 0.55], [31, 0.54], [32, 0.55]]) {
+        c.premove_tracker.moves = mv(ply);
+        vm.runInContext(`record_eval_history(${frac})`, c);
+    }
+    const st = vm.runInContext('live_stats(eval_history)', c);
+    const shape = vm.runInContext('({len: eval_history.length, seen: eval_seen.filter(Boolean).length})', c);
+    ok('POPUP3-1 (3.1.335): the slice records 33 plies with only 3 measured', shape.len === 33 && shape.seen === 3, shape);
+    ok('POPUP3-1 (3.1.335): only the measured pairs are moves (one each side), not 16 filler moves at 100%',
+       st.white.moves === 1 && st.black.moves === 1, {w: st.white.moves, b: st.black.moves});
+    ok('POPUP3-1 (3.1.335): the first reading is not graded against the 0.5 filler (no invented inaccuracy)',
+       st.black.inaccuracy === 0 && st.black.mistake === 0 && st.black.blunder === 0
+       && st.white.inaccuracy === 0 && st.white.mistake === 0 && st.white.blunder === 0, st);
+    ok('POPUP3-1 (3.1.335): Target Accuracy has no run to steer on yet (below the move floor)',
+       vm.runInContext('humanize_game_run()', c) === null, vm.runInContext('humanize_game_run()', c));
+    // a fully measured game grades every pair, as before
+    c.premove_tracker.startFen = 'x';
+    for (let ply = 0; ply <= 4; ply++) { c.premove_tracker.moves = mv(ply); vm.runInContext(`record_eval_history(${ply === 3 ? 0.1 : 0.5})`, c); }
+    const full = vm.runInContext('live_stats(eval_history)', c);
+    ok('POPUP3-1 (3.1.335): a fully measured history still counts every move (and the blunder)',
+       full.white.moves === 2 && full.black.moves === 2 && full.black.blunder === 1, full);
+    // a history passed with no seen array (the session fold of an old game) is graded as before
+    const plain = vm.runInContext('live_stats([0.5, 0.5, 0.1], "", null)', c);
+    ok('POPUP3-1 (3.1.335): a history with no seen array grades every pair', plain.white.moves === 1 && plain.black.moves === 1, plain);
 }
 // ==== END FIX CHECKS ====
 
