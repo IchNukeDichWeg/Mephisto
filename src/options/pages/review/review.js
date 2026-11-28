@@ -4231,7 +4231,10 @@ class ReviewPage {
             if (ans !== '1' && ans !== '2') return;
             const fit = fitHumanize(report.moves, ans === '1' ? 'w' : 'b');
             const btn = $('rv_fit');
-            if (!fit) { btn.textContent = 'No gradeable moves'; setTimeout(() => btn.textContent = 'Fit Humanize to a player', 2500); return; }
+            // the label the page translated (data-i18n), not the English literal the timers used to
+            // write back, which stuck in English for the rest of the visit in any other UI language
+            const fitLabel = () => tr('rv.fit_humanize', 'Fit Humanize to a player');
+            if (!fit) { btn.textContent = 'No gradeable moves'; setTimeout(() => btn.textContent = fitLabel(), 2500); return; }
             for (const [k, v] of Object.entries(fit.pct)) MephistoConfig.set(`humanize_${k}`, String(v));
             // Play-like matching (on by default) draws at pick time and never reads these shares, and
             // a target accuracy comes before both, so without this the button reported a fit that
@@ -4239,7 +4242,7 @@ class ReviewPage {
             setCfg('humanize_target_acc', 0);
             setCfg('humanize_match', false);
             btn.textContent = `Fitted from ${fit.n} moves - Play-like matching off`;
-            setTimeout(() => btn.textContent = 'Fit Humanize to a player', 4000);
+            setTimeout(() => btn.textContent = fitLabel(), 4000);
         });
         $('rv_first').addEventListener('click', () => showPly(0));
         $('rv_prev').addEventListener('click', () => showPly(cursor - 1));

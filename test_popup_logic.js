@@ -22176,6 +22176,34 @@ print(json.dumps(out))`;
        before && c.retried === 1 && c.plied === 0 && top.includes('Alice') && bottom.includes('Bob') && /rv-p-white/.test(els.rv_player_top.className),
        [c.retried, c.plied, top, bottom]);
 }
+{
+    // The Fit Humanize button is translated by data-i18n; its timers must restore that label, not
+    // the English literal, or a translated UI shows English after one Fit.
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const nl = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/nl.json', 'utf8'));
+    const trLine = rv.slice(rv.indexOf('const tr = (key, dflt, vars)'), rv.indexOf('\n\n', rv.indexOf('const tr = (key, dflt, vars)')));
+    const a = rv.indexOf("$('rv_fit').addEventListener('click', () => {"), b = rv.indexOf('\n        });', a) + 12;
+    const run = (fit) => {
+        const els = {};
+        const timers = [];
+        const c = vm.createContext({String, Object, console,
+            MephistoI18n: {t: (k, d) => (k in nl ? nl[k] : d)}, prompt: () => '1', fitHumanize: () => fit,
+            MephistoConfig: {set() {}}, setCfg() {}, setTimeout: (f, ms) => { timers.push(f); },
+            $: (id) => (els[id] = els[id] || {id, textContent: nl['rv.fit_humanize'], on: {}, addEventListener(ev, f) { this.on[ev] = f; }})});
+        vm.runInContext(trLine + '\nvar report = {moves: [], game: {tags: {}}};\n' + rv.slice(a, b), c);
+        els.rv_fit.on.click();
+        const shown = els.rv_fit.textContent;
+        timers.forEach(f => f());
+        return [shown, els.rv_fit.textContent];
+    };
+    const want = nl['rv.fit_humanize'];
+    const none = run(null), done = run({n: 12, pct: {best: 50}});
+    ok('REVIEW2-4 (3.1.335): after "No gradeable moves" the button goes back to its translated label',
+       none[0] !== want && none[1] === want, none);
+    ok('REVIEW2-4 (3.1.335): after a fit the button goes back to its translated label',
+       /12/.test(done[0]) && done[1] === want, done);
+}
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
