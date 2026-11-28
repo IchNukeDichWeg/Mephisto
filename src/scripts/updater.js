@@ -11,8 +11,9 @@
 // nothing granted (headless Chrome 151.0.7922.72, macOS, 2026-08-06). So the permission is not what
 // makes the download possible. It is kept anyway, for two reasons that are worth the four lines:
 // it records that the extension may reach the release hosts (<all_urls> in host_permissions, which
-// chrome://extensions lists; a required grant, so the toggle cannot revoke it), and it keeps working on any build that DOES enforce CORS
-// here. What it is not is a substitute for the hasPermission() check below.
+// chrome://extensions lists; a required grant, so the toggle cannot revoke it), and it keeps working
+// on any build that DOES enforce CORS here. What it is not is a substitute for the hasPermission()
+// check below.
 //
 // WHY THIS IS NEEDED AT ALL. Chrome never auto-updates an unpacked extension -- `update_url` is
 // ignored for anything loaded through Developer mode. The only route left is to rewrite the
@@ -48,6 +49,7 @@ const MephistoUpdater = (function () {
     // the worker and the options page both load). What the user is shown is the translated message;
     // the file name or status that explains it rides along as `detail`, for the console only.
     const fail = (code, vars, detail) => MephistoI18n.fail(code, vars, detail);
+    const parseJson = (bytes) => JSON.parse(new TextDecoder().decode(bytes));
 
     // --- the picked folder, remembered ----------------------------------------------------------
     // A FileSystemDirectoryHandle is structured-cloneable, so IndexedDB can hold it across restarts.
@@ -126,7 +128,6 @@ const MephistoUpdater = (function () {
         // holds the running version, or the one an update of ours wrote and Chrome has not reloaded yet
         // (recorded, and newer than what runs: an older record is from before an update by hand). A
         // key, where the running manifest has one, pins the id and must be the same.
-        const vars = {folder: manifest.version || '?', running: running.version};
         // A different key is another copy, not another version: U19 says that; U17 would name the same
         // version twice when the versions match (audit 3.1.333 LOCALEEN-14).
         if (running.key && manifest.key !== running.key) throw fail('MPH-U19', null, 'its manifest key is not the running one');
@@ -134,6 +135,7 @@ const MephistoUpdater = (function () {
             const rec = await chrome.storage.local.get('mephisto_installed_version')
                 .then(v => v && v.mephisto_installed_version, () => null);
             if (!(rec && manifest.version === rec && isNewer(rec, running.version))) {
+                const vars = {folder: manifest.version || '?', running: running.version};
                 throw fail('MPH-U17', vars, `holds v${manifest.version}, the running extension is v${running.version}`);
             }
         }
@@ -221,14 +223,15 @@ const MephistoUpdater = (function () {
         let p = cdOff;
         for (let i = 0; i < count; i++) {
             if (dv.getUint32(p, true) !== 0x02014b50) throw fail('MPH-U10', null, 'corrupt zip central directory');
+            const nameLen = dv.getUint16(p + 28, true);
             entries.push({
                 method: dv.getUint16(p + 10, true),
                 csize: dv.getUint32(p + 20, true),
                 usize: dv.getUint32(p + 24, true),
                 lho: dv.getUint32(p + 42, true),
-                name: dec.decode(new Uint8Array(buf, p + 46, dv.getUint16(p + 28, true))),
+                name: dec.decode(new Uint8Array(buf, p + 46, nameLen)),
             });
-            p += 46 + dv.getUint16(p + 28, true) + dv.getUint16(p + 30, true) + dv.getUint16(p + 32, true);
+            p += 46 + nameLen + dv.getUint16(p + 30, true) + dv.getUint16(p + 32, true);
         }
         return entries;
     }
@@ -278,7 +281,7 @@ const MephistoUpdater = (function () {
         }
         let manifest;
         try {
-            manifest = JSON.parse(new TextDecoder().decode(out.find(f => f.path === 'manifest.json').bytes));
+            manifest = parseJson(out.find(f => f.path === 'manifest.json').bytes);
         } catch (e) {
             throw fail('MPH-U10', null, 'manifest.json in the archive is not valid JSON');
         }
@@ -297,12 +300,11 @@ const MephistoUpdater = (function () {
     // releases apart the two are. An install from before the file has nothing to compare: let through,
     // as every update was before.
     const GLUE = 'src/offscreen/engine-glue.txt';
+    const glueId = (b) => b ? new TextDecoder().decode(b).trim() : '';
     function checkGlue(installedBytes, files) {
         if (!installedBytes) return;
-        const id = (b) => new TextDecoder().decode(b).trim();
-        const want = id(installedBytes);
-        const f = files.find(x => x.path === GLUE);
-        const got = f ? id(f.bytes) : '';
+        const want = glueId(installedBytes);
+        const got = glueId(files.find(x => x.path === GLUE)?.bytes);
         if (got !== want) throw fail('MPH-U16', null, `the installed engine glue is ${want}, the update was built for ${got || 'none'}`);
     }
     // THE GLUE HAS TO BE ON DISK, NOT ONLY NAMED THERE (audit 3.1.330 NATIVEB-2). engine-glue.txt is
@@ -317,8 +319,7 @@ const MephistoUpdater = (function () {
         const f = files.find(x => x.path === GLUE_FILES);
         if (!f) return;
         for (const p of new TextDecoder().decode(f.bytes).split('\n').map(s => s.trim()).filter(Boolean)) {
-            const parts = p.split('/'), name = parts.pop();
-            const there = await dirAt(dir, parts.join('/'), false).then(d => d.getFileHandle(name)).then(() => true, () => false);
+            const there = await parentAt(dir, p, false).then(([d, name]) => d.getFileHandle(name)).then(() => true, () => false);
             if (!there) throw fail('MPH-U16', null, `the installed folder has no ${p}, which this release's engines need`);
         }
     }
@@ -350,11 +351,14 @@ const MephistoUpdater = (function () {
         for (const part of path.split('/').filter(Boolean)) d = await d.getDirectoryHandle(part, {create});
         return d;
     }
+    // [the directory holding relPath, its file name]
+    async function parentAt(root, relPath, create) {
+        const parts = relPath.split('/'), name = parts.pop();
+        return [await dirAt(root, parts.join('/'), create), name];
+    }
     async function readFileAt(root, relPath) {
         try {
-            const parts = relPath.split('/');
-            const name = parts.pop();
-            const d = await dirAt(root, parts.join('/'), false);
+            const [d, name] = await parentAt(root, relPath, false);
             const f = await (await d.getFileHandle(name)).getFile();
             return new Uint8Array(await f.arrayBuffer());
         } catch (e) {
@@ -363,9 +367,7 @@ const MephistoUpdater = (function () {
     }
     async function removeFileAt(root, relPath) {
         try {
-            const parts = relPath.split('/');
-            const name = parts.pop();
-            const d = await dirAt(root, parts.join('/'), false);
+            const [d, name] = await parentAt(root, relPath, false);
             await d.removeEntry(name);
         } catch (e) { /* already gone */ }
     }
@@ -382,9 +384,8 @@ const MephistoUpdater = (function () {
     // very last write, so an interrupted put-in-place still counts) and the same glue id as its files.
     // A backup or marker from before `to`/`from` were recorded has the glue check only, plus, for a
     // staging, "not older than what is installed".
-    const glueId = (b) => b ? new TextDecoder().decode(b).trim() : '';
     async function installedVersion(dir) {
-        try { return JSON.parse(new TextDecoder().decode(await readFileAt(dir, 'manifest.json'))).version || null; } catch (e) { return null; }
+        try { return parseJson(await readFileAt(dir, 'manifest.json')).version || null; } catch (e) { return null; }
     }
     const vparts = (v) => String(v || '').replace(/^v/, '').split('.').map(n => parseInt(n, 10) || 0);
     function isNewer(a, b) {
@@ -403,7 +404,7 @@ const MephistoUpdater = (function () {
     }
     async function stagingStale(dir, staging, raw) {
         let mk;
-        try { mk = JSON.parse(new TextDecoder().decode(raw)); } catch (e) { return 'the staging marker is not readable'; }
+        try { mk = parseJson(raw); } catch (e) { return 'the staging marker is not readable'; }
         // valid JSON that is not a marker ('null', a list with no paths) read `mk.from` off null or
         // could never be finished: unreadable too (audit 3.1.330 follow-up L29)
         if (!Array.isArray(mk?.paths)) return 'the staging marker is not readable';
@@ -459,7 +460,7 @@ const MephistoUpdater = (function () {
             const backup = await dir.getDirectoryHandle(BACKUP);
             const raw = await readFileAt(backup, 'manifest.json');
             if (!raw) return null;
-            const m = JSON.parse(new TextDecoder().decode(raw));
+            const m = parseJson(raw);
             if (await backupStale(dir, backup, m)) return null;   // SYSB-1: not for what is installed now
             return {version: m.version, files: (m.saved || []).length, at: m.at};
         } catch (e) {
@@ -486,7 +487,7 @@ const MephistoUpdater = (function () {
         // TypeError: neither carried a code. Unreadable is incomplete, and nothing is touched
         // (audit 3.1.330 follow-up L47, the rollback twin of L29).
         let m = null;
-        try { m = JSON.parse(new TextDecoder().decode(raw)); } catch (e) { /* below */ }
+        try { m = parseJson(raw); } catch (e) { /* below */ }
         if (typeof m?.version !== 'string') throw fail('MPH-U13', null, 'the backup manifest is not readable');
         const gen = await backup.getDirectoryHandle(m.version).catch(() => null);
         if (!gen) throw fail('MPH-U13', null, `the backup of v${m.version} is missing`);
@@ -525,7 +526,7 @@ const MephistoUpdater = (function () {
             const staging = await dir.getDirectoryHandle(STAGING);
             const raw = await readFileAt(staging, STAGED_MARKER);   // incomplete staging is not finishable
             if (!raw || await stagingStale(dir, staging, raw)) return null;   // SYSB-1
-            return {version: JSON.parse(new TextDecoder().decode(raw)).version};
+            return {version: parseJson(raw).version};
         } catch (e) {
             return null;
         }
@@ -610,7 +611,7 @@ const MephistoUpdater = (function () {
     // the fork ships without one -- so applying it verbatim would drop the key and change the id,
     // taking every native-messaging registration with it. Carry the installed one across.
     function carryKey(archiveManifestBytes, installed) {
-        const m = JSON.parse(new TextDecoder().decode(archiveManifestBytes));
+        const m = parseJson(archiveManifestBytes);
         if (!installed.key || m.key) return null;
         return new TextEncoder().encode(JSON.stringify({key: installed.key, ...m}, null, 2) + '\n');
     }
@@ -660,8 +661,9 @@ const MephistoUpdater = (function () {
         const files = await readUpdateArchive(buf, rel.latest);
         checkGlue(await readFileAt(dir, GLUE), files);
         await checkGlueFiles(dir, files);
-        const keyed = carryKey(files.find(f => f.path === 'manifest.json').bytes, installed);
-        if (keyed) files.find(f => f.path === 'manifest.json').bytes = keyed;
+        const mf = files.find(f => f.path === 'manifest.json');
+        const keyed = carryKey(mf.bytes, installed);
+        if (keyed) mf.bytes = keyed;
 
         // 1. STAGE. A complete copy of the new version lands on disk before anything is overwritten.
         onStatus(`Staging ${files.length} files…`);
@@ -685,7 +687,7 @@ const MephistoUpdater = (function () {
         // folder as the old version and Roll Back restored a mix. A backup of the version the folder
         // still names is kept whichever update made it, and extended by the files this one adds.
         let prev = null;
-        try { prev = JSON.parse(new TextDecoder().decode(await readFileAt(dir, `${BACKUP}/manifest.json`))); } catch (e) { /* none */ }
+        try { prev = parseJson(await readFileAt(dir, `${BACKUP}/manifest.json`)); } catch (e) { /* none */ }
         const keep = prev && prev.version === installed.version && Array.isArray(prev.saved)
             && !(await backupStale(dir, await dir.getDirectoryHandle(BACKUP), prev));
         const bk = keep
