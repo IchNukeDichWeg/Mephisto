@@ -20,8 +20,6 @@ function winPercent(cp) {
     return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * clamp(cp, -2000, 2000))) - 1);
 }
 
-// Lichess's per-move accuracy (lila, AccuracyPercent.scala), from the win% the move gave away.
-
 const BLUNDER = 20, MISTAKE = 10, INACCURACY = 5, GOOD = 2;
 // A move that gives up under 0.1 win% is as good as the engine's own and is Best even when it is not
 // the engine's first line (a transposition, an equal alternative, or the next search liking it more).
@@ -41,6 +39,10 @@ const BEST = 0.1;
 // rating changes nothing. Ratings from either site are read as they are; the two scales differ by a
 // few hundred points, which this curve barely feels.
 const RATING_SCALED = true;
+function lossScale(rating) {
+    if (!RATING_SCALED || !(rating > 0)) return 1;
+    return Math.sqrt(clamp(rating, 400, 3200) / 1500);
+}
 
 // MISS = A CHANCE THE OPPONENT GAVE, NOT TAKEN. chess.com's classifier gave about 30 Misses on 10 games
 // where the old rule (a winning position dropped to 40-55%) gave 2. Theirs follow the opponent's own
@@ -50,13 +52,8 @@ const RATING_SCALED = true;
 // the real ratings, 73.2 -> 74.2% at 1500, 62.3 -> 64.8% at 2200, 57.4 -> 59.9% at 3000, 61.9 -> 61.7% at
 // 800. Needs `prevLost`, the opponent's last loss; a caller without it (the panel) keeps the old rule.
 const MISS_ON_OPPONENT_ERROR = true;
-function lossScale(rating) {
-    if (!RATING_SCALED || !(rating > 0)) return 1;
-    return Math.sqrt(clamp(rating, 400, 3200) / 1500);
-}
 
 // Piece values for the sacrifice test. Only relative size matters here.
-
 const PIECE_VAL = {p: 1, n: 3, b: 3, r: 5, q: 9, k: 0};
 
 // Did this move GIVE UP material -- the thing that separates a brilliancy from a good move?
@@ -66,7 +63,6 @@ const PIECE_VAL = {p: 1, n: 3, b: 3, r: 5, q: 9, k: 0};
 //
 // It answers "was material offered", NOT "was the sacrifice sound" -- soundness is the engine's
 // job and is checked separately (the move must still be best-ish and must not lose).
-
 function sacrificesMaterial(Chess, variant, fenBefore, uci) {
     // Antichess and atomic do not trade by these rules: in antichess giving material away is how a
     // game is won and captures are forced, and in atomic a capture explodes both pieces and their
@@ -153,13 +149,12 @@ function onlyLegalMove(Chess, variant, fen, lines, multipv) {
 //   sacrifice   sacrificesMaterial() for this move, computed by the caller (it needs chess.js)
 //   isRecapture the move takes back on the square the opponent just captured on
 //   winBefore/winAfter are the mover's win% before and after, both already mover-relative.
-
 function classify({winBefore, winAfter, rank, onlyMove, isBook, secondWin, sacrifice, isRecapture, rating, prevLost}) {
+    if (isBook) return 'book';
+    if (onlyMove) return 'forced';                       // no credit and no blame for a forced move
     const scale = lossScale(rating);   // the mover's rating; see RATING_SCALED
     if (scale !== 1 && winAfter < winBefore) winAfter = winBefore - (winBefore - winAfter) * scale;
     const lost = Math.max(0, winBefore - winAfter);
-    if (isBook) return 'book';
-    if (onlyMove) return 'forced';                       // no credit and no blame for a forced move
 
     // BRILLIANT: material given up, the move is still (near) best, the position is not already
     // won, and it does not throw the game. A sacrifice in a position that was winning anyway is
@@ -197,12 +192,6 @@ function classify({winBefore, winAfter, rank, onlyMove, isBook, secondWin, sacri
 // Best-to-worst, which is the order the report lists them in.
 const CLASS_ORDER = ['brilliant', 'great', 'best', 'excellent', 'good', 'book', 'forced',
                      'inaccuracy', 'mistake', 'miss', 'blunder'];
-
-// ---- per-game statistics -----------------------------------------------------------------------
-// `moves` is the analysed move list review.js builds: one entry per played move, each with
-// {color, cpLoss, winBefore, winAfter, rank, klass, seconds, complexity, complexityWin, maiaMatch}.
-
-
 
 // How each verdict is SHOWN. chess.com's own palette, so a class is the same colour wherever it
 // appears, and a full word wherever there is room for one -- a strip of bare glyphs is unreadable
