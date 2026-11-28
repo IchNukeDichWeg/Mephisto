@@ -9418,11 +9418,17 @@ function fresh_timing(situation) {
 // engine, the host actually answered a ping (the real active check -- a missing host is the usual
 // "nothing happens" cause). Restores the status line after ~6s.
 const SELF_TEST_MS = 6000;   // how long the result stands, on both lines it is written to
+// The status line from BEFORE the first of overlapping runs, and the one restore timer. Each run
+// used to save the line as it found it, so a second click inside the 6 s saved the first run's
+// result (or "running..." during a native probe) and put that back for good once no game was there
+// to repaint it (audit 3.1.335 POPUP3-6).
+let self_test_saved = null;   // {prev, wasUnsupported, timer}
 
 async function run_self_test() {
     const el = PANEL_ROOT.getElementById('game-detection');
     if (!el) return;
-    const prev = el.innerText, wasUnsupported = el.classList.contains('unsupported');
+    if (!self_test_saved) self_test_saved = {prev: el.innerText, wasUnsupported: el.classList.contains('unsupported'), timer: 0};
+    const saved = self_test_saved;
     el.classList.remove('unsupported');
     el.innerText = 'Self-test: running…';
     const scrapeOK = !!last_eval.fen;
@@ -9450,9 +9456,12 @@ async function run_self_test() {
     // Diagnostics button already writes to, and nothing else overwrites it.
     idle_hold_until = Date.now() + SELF_TEST_MS;
     set_idle_reason(line);
-    setTimeout(() => {
-        el.innerText = prev;
-        el.classList.toggle('unsupported', wasUnsupported);
+    // the newest result gets its full 6 s; an earlier run's timer would cut it short
+    clearTimeout(saved.timer);
+    saved.timer = setTimeout(() => {
+        self_test_saved = null;
+        el.innerText = saved.prev;
+        el.classList.toggle('unsupported', saved.wasUnsupported);
         idle_hold_until = 0;
         set_idle_reason('');
     }, SELF_TEST_MS);

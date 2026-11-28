@@ -21216,6 +21216,56 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('POPUP3-5 (3.1.335): a style raises the floor to two lines only where it applies (the Complexity Clock still does everywhere)',
        floors.join() === '2,1,1,1,2', floors);
 }
+(() => {
+    // POPUP3-6: two Self-test clicks inside the 6 s window must put back the ORIGINAL status line,
+    // not the first run's result (which then stayed for good with no game to repaint it).
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const a = psrc.indexOf('const SELF_TEST_MS'), b = psrc.indexOf('\n}\n', psrc.indexOf('async function run_self_test(')) + 3;
+    const setIdle = psrc.slice(psrc.indexOf('function set_idle_reason('), psrc.indexOf('\n}\n', psrc.indexOf('function set_idle_reason(')) + 3);
+    const run = async (secondAt, native) => {
+        let now = 0, timers = [], tid = 0;
+        const cls = new Set();
+        const el = {innerText: 'No Chess Game Detected', classList: {contains: (k) => cls.has(k), remove: (k) => cls.delete(k),
+            toggle: (k, on) => { if (on) cls.add(k); else cls.delete(k); }}};
+        const idle = {textContent: '', hidden: true};
+        let resolveProbe = [];
+        const c = vm.createContext({
+            PANEL_ROOT: {getElementById: (id) => id === 'game-detection' ? el : id === 'idle-reason' ? idle : null},
+            last_eval: {}, config: {engine: native ? 'stockfish-native' : 'sf18'}, NATIVE_ENGINES: ['stockfish-native'],
+            native_host_probe: () => new Promise(r => resolveProbe.push(r)), native_port_name: () => 'p',
+            native_host_outdated: () => false, native_setup_hint: () => 'h', native_update_hint: () => 'h',
+            feature_rows: () => [], health_state: () => ({}), i18n: (k, d) => d,
+            Date: {now: () => now},
+            setTimeout: (f, ms) => { timers.push({at: now + ms, f, id: ++tid}); return tid; },
+            clearTimeout: (id) => { timers = timers.filter(t => t.id !== id); }});
+        vm.runInContext('let idle_hold_until = 0, idle_reason_text = "";' + setIdle + psrc.slice(a, b), c);
+        const advance = (to) => {
+            for (;;) {
+                timers.sort((x, y) => x.at - y.at);
+                const t = timers[0];
+                if (!t || t.at > to) break;
+                timers.shift(); now = t.at; t.f();
+            }
+            now = to;
+        };
+        const flush = () => new Promise(r => setImmediate(r));
+        const p1 = c.run_self_test();
+        advance(secondAt);
+        const p2 = c.run_self_test();
+        if (native) { resolveProbe.forEach(r => r({})); resolveProbe = []; }
+        await p1; await p2; await flush();
+        advance(20000);
+        return {text: el.innerText, red: cls.has('unsupported'), idle: idle.textContent, pending: timers.length};
+    };
+    return Promise.all([run(300, false), run(0, true)]).then(([twice, during]) => {
+        ok('POPUP3-6 (3.1.335): two clicks 300 ms apart: the original line comes back, not the first result',
+           twice.text === 'No Chess Game Detected' && !twice.red, twice);
+        ok('POPUP3-6 (3.1.335): ...and the idle line is cleared once both have stood', twice.idle === '' && twice.pending === 0, twice);
+        ok('POPUP3-6 (3.1.335): a click while a native probe is still running does not restore "Self-test: running..."',
+           during.text === 'No Chess Game Detected' && !during.red, during);
+    }).catch(e => { fails++; console.log('FAIL POPUP3-6 (3.1.335) threw: ' + (e && e.stack || e)); });
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
