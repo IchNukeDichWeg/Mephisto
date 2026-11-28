@@ -1951,15 +1951,16 @@ function withForce(e) {
 // the strongest features in the published automation detectors.
 //
 // Lognormal rather than uniform: key and button hold times are right-skewed, a long press being
-// far more likely than an impossibly short one. The medians here come from the published mouse
-// click-duration range (60-120 ms) and are deliberately provisional -- test/record-cursor.html
-// exists to replace them with the owner's own hand, and the constants carry their source so a
-// re-fit knows what it is overwriting.
+// far more likely than an impossibly short one. Fitted to a real hand on test/record-cursor.html
+// (28.11.2026, 82 clicks): hold p10/p50/p90 66.7/83.2/100.0 ms (log-sd 0.16), settle from the last
+// mousemove to the press 15.6/23.4/81.7 ms (log-sd ~0.95, a long right tail to 256 ms at p99). The
+// previous values were the published 60-120 ms range: a hold twice as spread as the hand's and a
+// settle half again as long. 82 clicks is a small sample; re-fit when a longer recording exists.
 const CDP_CLICK_HOLD = true;
 // Press on the path's own last point rather than the nominal target; see lastDrawn.
 const CDP_PRESS_AT_PATH_END = true;
-const HOLD_MED_MS = 85, HOLD_LOG_SD = 0.32, HOLD_MIN_MS = 40, HOLD_MAX_MS = 220;
-const DWELL_MED_MS = 35, DWELL_LOG_SD = 0.45, DWELL_MIN_MS = 8, DWELL_MAX_MS = 110;
+const HOLD_MED_MS = 83, HOLD_LOG_SD = 0.16, HOLD_MIN_MS = 50, HOLD_MAX_MS = 160;
+const DWELL_MED_MS = 23, DWELL_LOG_SD = 0.95, DWELL_MIN_MS = 8, DWELL_MAX_MS = 260;
 function logNormalMs(medianMs, logSd, lo, hi) {
     // Box-Muller: a plain Math.random() would give a flat spread, which is its own signature.
     const u = Math.max(1e-9, Math.random()), v = Math.random();
