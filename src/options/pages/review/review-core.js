@@ -48,7 +48,7 @@ function splitGames(text) {
         if (!isTag && line.trim()) sawMoves = true;
         cur.push(line);
     }
-    if (cur.join('').trim()) games.push(cur.join('\n'));
+    games.push(cur.join('\n'));
     return games.filter(g => g.trim());
 }
 
@@ -104,11 +104,10 @@ function parseGame(text) {
     for (const tok of movetext.split(/\s+/)) {
         if (!tok) continue;
         const cm = /^(\d+)$/.exec(tok);
-        if (cm) {                                          // a comment belongs to the move BEFORE it
-            const body = comments[+cm[1]];
-            if (moves.length) applyComment(moves[moves.length - 1], body);
-            continue; // a comment before the first move is the game's, not a move's -- dropped
-
+        if (cm) {
+            // a comment belongs to the move BEFORE it; one before the first move is the game's -- dropped
+            if (moves.length) applyComment(moves[moves.length - 1], comments[+cm[1]]);
+            continue;
         }
         if (/^\d+$/.test(tok)) continue;                   // a move number written without its dot
         if (/^(1-0|0-1|1\/2-1\/2|\*)$/.test(tok)) { movetextResult = tok; continue; }
@@ -288,15 +287,11 @@ function phaseOf(ply, phases) {
 const {winPercent, classify, lossScale, sacrificesMaterial, onlyLegalMove, CLASS_ORDER, isMateScore, MATE_CP, clamp,
        BLUNDER, MISTAKE, INACCURACY, GOOD, PIECE_VAL} = root.MephistoClassify;
 
-
 // A UCI line's score -> white-positive centipawns. `turn` is whose move it was in that position.
 function toWhiteCp(score, mate, turn) {
-    const stm = (mate != null && mate !== undefined)
-        ? (mate > 0 ? MATE_CP - Math.abs(mate) : -(MATE_CP - Math.abs(mate)))
-        : score;
+    const stm = mate != null ? (mate > 0 ? 1 : -1) * (MATE_CP - Math.abs(mate)) : score;
     return turn === 'w' ? stm : -stm;
 }
-
 
 // Lichess's move accuracy (lila, AccuracyPercent.scala). The panel has the same function; both are the
 // published formula rather than a house rule, and test_popup_logic.js pins the two copies together.
@@ -308,7 +303,6 @@ function moveAccuracy(before, after) {
     const acc = 103.1668 * Math.exp(-0.04354 * drop) - 3.1669 + 1;
     return clamp(acc, 0, 100);
 }
-
 
 // The bands, in win% LOST, matching the published chess.com scheme (user call 2026-08-15):
 // Best <0.1 (or the engine's own move), Excellent <2, Good <5, Inaccuracy <10, Mistake <20, Blunder 20+
@@ -325,10 +319,11 @@ function median(xs) {
     return s.length % 2 ? s[i] : (s[i - 1] + s[i]) / 2;
 }
 
-function stdev(xs) {
+// Sample standard deviation, or the population one when `population` is set (lila's game accuracy).
+function stdev(xs, population = false) {
     if (xs.length < 2) return 0;
     const m = mean(xs);
-    return Math.sqrt(xs.reduce((a, x) => a + (x - m) * (x - m), 0) / (xs.length - 1));
+    return Math.sqrt(xs.reduce((a, x) => a + (x - m) * (x - m), 0) / (xs.length - (population ? 0 : 1)));
 }
 
 // GAME ACCURACY IS LICHESS'S, number for number (lila AccuracyPercent.gameAccuracy). Each move's
@@ -351,11 +346,6 @@ function stdev(xs) {
 // can have the exact one: the local chess.com classifier (rv_ee_run) overwrites report.accuracy.
 const LILA_CP_CEILING = 1000;
 function lilaWin(cp) { return winPercent(clamp(cp, -LILA_CP_CEILING, LILA_CP_CEILING)); }
-function popStdev(xs) {
-    if (xs.length < 2) return 0;
-    const m = mean(xs);
-    return Math.sqrt(xs.reduce((a, x) => a + (x - m) * (x - m), 0) / xs.length);
-}
 // Each of `color`'s scored moves as {m, acc, weight}: the move accuracy and its volatility weight,
 // which game accuracy and the per-phase numbers both average.
 function accuracyParts(moves, color) {
@@ -363,11 +353,11 @@ function accuracyParts(moves, color) {
     const has = (m) => Number.isFinite(m.evalBefore) && Number.isFinite(m.evalAfter);
     // white's win% of every position, 0..n: before each move, and after the last one
     const whiteOf = (m, mover) => m.color === 'w' ? mover : 100 - mover;
-    const wins = moves.map(m => Number.isFinite(m.evalBefore) ? whiteOf(m, lilaWin(m.evalBefore))
-        : m.winBefore == null ? NaN : whiteOf(m, m.winBefore));
+    const winOf = (m, cp, win) => Number.isFinite(cp) ? whiteOf(m, lilaWin(cp))
+        : win == null ? NaN : whiteOf(m, win);
+    const wins = moves.map(m => winOf(m, m.evalBefore, m.winBefore));
     const last = moves[n - 1];
-    wins.push(!last ? NaN : Number.isFinite(last.evalAfter) ? whiteOf(last, lilaWin(last.evalAfter))
-        : last.winAfter == null ? NaN : whiteOf(last, last.winAfter));
+    wins.push(last ? winOf(last, last.evalAfter, last.winAfter) : NaN);
     const ws = clamp(Math.floor(n / 10), 2, 8);
     const parts = [];
     moves.forEach((m, i) => {
@@ -378,7 +368,7 @@ function accuracyParts(moves, color) {
         // spread through the weighted sum and rendered the whole game's accuracy as "NaN%".
         const start = i < ws - 2 ? 0 : i - ws + 2;
         const win = wins.slice(start, start + ws).filter(Number.isFinite);
-        parts.push({m, acc, weight: clamp(popStdev(win), 0.5, 12)});
+        parts.push({m, acc, weight: clamp(stdev(win, true), 0.5, 12)});
     });
     return parts;
 }
@@ -432,9 +422,10 @@ function indicators(moves, color, multipv, phases, tags) {
     // read Strong. This is the population that carries the signal.
     const real = rated.filter(m => !m.isBook && !m.onlyMove && !m.isRecapture && !m.isRepeat
                                    && !(m.winBefore >= 90 || m.winBefore <= 10));
-    const sharp = real.filter(m => m.complexity != null && m.complexity >= 100); // >=1 pawn between
-                                                                                // best and second
+    // at least a pawn between the best move and the second
+    const sharp = real.filter(m => m.complexity != null && m.complexity >= 100);
     const timed = mine.filter(m => Number.isFinite(m.seconds));
+    const gapped = timed.filter(m => m.complexityWin != null);
     const secs = timed.map(m => m.seconds);
     const fastCut = secs.length ? Math.max(1, median(secs) / 3) : 0;
     // The cut comes from every timed move, but only the moves that were a real choice are counted
@@ -497,14 +488,12 @@ function indicators(moves, color, multipv, phases, tags) {
         // a classical one. Low means every move took about the same time.
         secCv: secs.length > 2 && mean(secs) > 0 ? stdev(secs) / mean(secs) : null,
         fastN: fast.length,
-        fastTop1: rate(fast.filter(m => m.rank != null || m.best != null), isTop),
+        fastTop1: rate(fast, isTop),
         // Did the hard moves get more time than the easy ones? Humans slow down for complexity;
         // a relayed move takes as long as it takes to read it off another screen. Over the win%
         // gap, not the cp one: a single mate score in the lines made the cp gap ~99,500 and that one
         // move's think time decided the sign (audit 3.1.330 REVIEWB-5).
-        timeVsComplexity: correlation(
-            timed.filter(m => m.complexityWin != null).map(m => m.complexityWin),
-            timed.filter(m => m.complexityWin != null).map(m => m.seconds)),
+        timeVsComplexity: correlation(gapped.map(m => m.complexityWin), gapped.map(m => m.seconds)),
         // The human model, when one was run: where the played move sat in Maia's OWN ranking.
         maiaN: maia.length,
         maiaTop1: rate(maia, m => m.maiaRank === 1),
@@ -723,7 +712,7 @@ const NAG_FOR_CLASS = {brilliant: 3, great: 1, inaccuracy: 6, mistake: 2, miss: 
 // White-positive cp -> the `[%eval]` operand: pawns to two decimals, or `#N` / `#-N` for a mate.
 // Mate-in-0 (the mated position itself) has no operand anyone writes, so it returns null.
 function pgnEval(cp) {
-    if (cp == null || !Number.isFinite(cp)) return null;
+    if (!Number.isFinite(cp)) return null;
     if (isMateScore(cp)) {
         const n = MATE_CP - Math.abs(cp);
         return n > 0 ? (cp > 0 ? '#' : '#-') + n : null;
@@ -773,7 +762,7 @@ function annotatedPgn(game) {
         const bits = [];
         const ev = pgnEval(m.cp);
         if (ev) bits.push(`[%eval ${ev}]`);
-        if (m.clk != null && Number.isFinite(m.clk)) bits.push(`[%clk ${pgnClock(m.clk)}]`);
+        if (Number.isFinite(m.clk)) bits.push(`[%clk ${pgnClock(m.clk)}]`);
         const say = String(m.commentary || '').replace(/[{]/g, '(').replace(/[}]/g, ')').replace(/\s+/g, ' ').trim();
         // The sentence goes in word by word so the wrap below can break inside the comment, which
         // PGN allows; as one token a coach sentence made lines of 150 columns (audit 3.1.335
@@ -992,12 +981,6 @@ function reviewSide(tags, user) {
     return null;
 }
 
-// RETRY A MISTAKE: the moves worth replaying, and how an attempt from the position before one is
-// graded. Same classifier and the same win% curve as the game's own moves, so an attempt and the
-// move it replaces are judged on one scale. `lines` are the stored lines of the position before the
-// move (white-relative cp); an attempt that is one of them is graded off its own line, anything else
-// off `afterCp`, the eval of the position after it (a short search the page runs, or the game's own
-// next position when the attempt IS the game move). null = not gradable.
 // The rating the grades scale by: the PGN's WhiteElo/BlackElo for the side that moved
 // (classify-core.js, RATING_SCALED), null when absent.
 function moverRating(tags, color) {
@@ -1012,13 +995,19 @@ function prevLoss(moves, ply) {
     return p && p.winBefore != null && p.winAfter != null ? Math.max(0, p.winBefore - p.winAfter) : 0;
 }
 
+// RETRY A MISTAKE: the moves worth replaying, and how an attempt from the position before one is
+// graded. Same classifier and the same win% curve as the game's own moves, so an attempt and the
+// move it replaces are judged on one scale. `lines` are the stored lines of the position before the
+// move (white-relative cp); an attempt that is one of them is graded off its own line, anything else
+// off `afterCp`, the eval of the position after it (a short search the page runs, or the game's own
+// next position when the attempt IS the game move). null = not gradable.
 const RETRY_CLASSES = ['mistake', 'blunder', 'miss'];
 function gradeAttempt({lines, color, uci, afterCp = null, sacrifice = false, isRecapture = false, rating = null, prevLost}) {
     if (!lines || !lines.length || lines[0].cp == null) return null;
     const sign = color === 'w' ? 1 : -1;
     const idx = lines.findIndex(l => l.pv?.[0] === uci);
     const cp = idx >= 0 ? lines[idx].cp : afterCp;
-    if (cp == null || !Number.isFinite(cp)) return null;
+    if (!Number.isFinite(cp)) return null;
     const winBefore = winPercent(lines[0].cp * sign), winAfter = winPercent(cp * sign);
     const secondWin = lines.length > 1 ? winPercent(lines[1].cp * sign) : null;
     const rank = idx >= 0 ? idx + 1 : null;
