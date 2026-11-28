@@ -21663,6 +21663,50 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const c = vm.runInContext('analyse()', ctx);
     ok('RECORDCURSOR-2 (3.1.335): a targets trial keeps its own origin and band', c.shapes.length === 1 && c.shapes[0].dist === 250 && c.shapes[0].band === 240, c.shapes[0]);
 })();
+// RECORDCURSOR-3: one human move records one think, however many times an own piece is pressed.
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/test/record-cursor.html', 'utf8');
+    const fn = (name) => {
+        const s = src.indexOf('\nfunction ' + name + '(');
+        const e = src.indexOf('\n}', s);
+        if (s < 0 || e < 0) throw new Error('could not slice ' + name);
+        return src.slice(s, e + 2);
+    };
+    const hs = src.indexOf("boardEl.addEventListener('pointerdown',");
+    const handler = src.slice(hs, src.indexOf('\n});', hs) + 4);
+    const cls = () => ({add() {}, remove() {}});
+    const board = {};
+    for (const sq of ['e2', 'd2', 'e4']) board[sq] = {el: {classList: cls()}, glyph: {}};
+    const ctx = {
+        Math, Object, log: [], trials: [], gThinks: [], gMoveNo: 0, gTurnStart: 0, gThinkTaken: false,
+        PAUSE_MS: 250, MIN_DIST: 30, mode: 'game', gpos: {turn: 'w'}, gOver: null, gSide: 'w',
+        gSel: null, gDrag: null, gJourney: null, lastPos: {x: 0, y: 0},
+        pieces: {e2: 'P', d2: 'P'}, board, ghost: {style: {}}, GLYPH: {P: 'p'},
+        isW: (p) => p >= 'A' && p <= 'Z', sqAt: (x) => x, centre: () => ({x: 100, y: 100}),
+        rectOf: () => ({l: 70, t: 70, r: 130, b: 130}), nearestBand: () => 60,
+        performance: {now: () => 1000}, gTryMove: () => false, render() {},
+        boardEl: {addEventListener(t, h) { ctx.onDown = h; }},
+    };
+    vm.createContext(ctx);
+    vm.runInContext(fn('gRecordThink') + fn('gOpenJourney') + fn('gCloseJourney') + handler, ctx);
+    ctx.gOpenJourney();
+    const press = (sq) => { ctx.log.push({t: ctx.log.length, type: 'pointerdown'}); ctx.onDown({button: 0, clientX: sq, clientY: 0}); ctx.gDrag = null; };
+    press('e2');           // click to select
+    press('e2');           // press again to drag it
+    press('d2');           // change of mind: another candidate piece
+    ok('RECORDCURSOR-3 (3.1.335): one move records one think row', ctx.gThinks.length === 1, ctx.gThinks);
+    ok('RECORDCURSOR-3 (3.1.335): the re-press of the selected piece adds no pickup trial',
+       ctx.trials.filter(t => t.kind === 'pickup').length === 2, ctx.trials.map(t => t.sq));
+    ok('RECORDCURSOR-3 (3.1.335): the re-press still arms a drag of that piece', (() => {
+        ctx.log.push({t: 99, type: 'pointerdown'}); ctx.onDown({button: 0, clientX: 'd2', clientY: 0});
+        return ctx.gDrag && ctx.gDrag.from === 'd2' && ctx.gThinks.length === 1;
+    })(), ctx.gDrag);
+    // the next turn starts a fresh think
+    for (const f of ['gNewGame', 'gBotReply']) {
+        ok(`RECORDCURSOR-3 (3.1.335): ${f} re-arms the think for the new turn`, /gThinkTaken = false;/.test(fn(f)));
+    }
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

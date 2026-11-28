@@ -575,6 +575,7 @@ let gSel = null;               // click-click selection in game mode
 let gDrag = null;
 let gJourney = null;           // the open aimed journey: origin, start index, and when it opened
 let gTurnStart = 0;            // when the human last became free to act, for the think
+let gThinkTaken = false;       // the think of this turn is recorded; a re-pick must not add a second row
 let gMoveNo = 0;
 let gThinks = [];              // one record per human move: the think and what the cursor did in it
 // Banked time plus the mode that is still running. Without the running part a three minute
@@ -799,6 +800,7 @@ function gNewGame() {
     document.querySelectorAll('.sq.sel,.sq.hot').forEach(el => el.classList.remove('sel', 'hot'));
     gSync();
     gTurnStart = performance.now();
+    gThinkTaken = false;
     gOpenJourney();
     gameStatus();
 }
@@ -947,6 +949,7 @@ function gBotReply() {
     board[sqOf(m.to)].el.classList.add('hot');
     // The human becomes free to act HERE, which is where the next think starts being counted.
     gTurnStart = performance.now();
+    gThinkTaken = false;
     gOpenJourney();
     gameStatus();
     render();
@@ -981,10 +984,19 @@ boardEl.addEventListener('pointerdown', (e) => {
             return;
         }
         if (!own) return;
+        // Pressing the piece that is already selected (click to select, then press again to drag)
+        // is the same pickup: no second think row, and no zero-length 'pickup' trial.
+        if (sq === gSel) {
+            gDrag = {from: sq, piece: pieces[sq], moved: false};
+            ghost.textContent = GLYPH[pieces[sq]];
+            return;
+        }
         if (gSel) board[gSel].el.classList.remove('sel');
         // The pick-up press closes the journey that carried the think, and opens the one that
         // carries the drop. Order matters: the think is read off the journey before it is replaced.
-        gRecordThink(idx);
+        // One think per turn: switching to another piece is still the same move, and a second row
+        // would repeat the whole think from gTurnStart with only the cursor since the last pickup.
+        if (!gThinkTaken) { gRecordThink(idx); gThinkTaken = true; }
         gCloseJourney(sq, idx, 'pickup');
         gSel = sq;
         board[sq].el.classList.add('sel');
