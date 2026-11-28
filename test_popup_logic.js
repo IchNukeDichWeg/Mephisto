@@ -20979,6 +20979,39 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const err = run(null, '<img src=y>');
     ok('POPUP1-2 (3.1.335): explorer error is text, not markup', !err.includes('<img') && err.includes('Explorer unavailable (&lt;img src=y&gt;)'), err);
 })();
+// A stored Elo above the selected engine's ceiling runs UNCAPPED (every configure caps only at
+// elo <= max); the panel slider and label must say full strength, not the ceiling as a cap.
+// Runs the REAL ELO_RANGE, elo_stops, engine_elo, sync_elo_slider and paint_elo_slider.
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const cut = (from, to) => { const a = s.indexOf(from), b = s.indexOf(to, a); if (a < 0 || b < 0) throw new Error('POPUP1-3 test: no ' + from); return s.slice(a, b); };
+    const label = {textContent: ''}, slider = {value: '0', max: '1'};
+    const c = vm.createContext({PANEL_ROOT: {getElementById: (id) => id === 'qs_elo_val' ? label : id === 'qs_elo' ? slider : null},
+        config: {}});
+    vm.runInContext(cut('const ELO_RANGE = {', 'let turn = ') + cut('function engine_elo() {', 'function abandon_search() {')
+        + ';var remote_elo_refused = false;', c);
+    // the cap condition initialize_engine uses, sliced rather than retyped
+    const capSrc = cut('const eloMax = (ELO_RANGE[config.engine]', ') {\n                send_engine_uci(\'setoption name UCI_LimitStrength value true\')')
+        .replace(/\n\s*if \(/, '\n(');
+    const capped = (engine, elo) => vm.runInContext(`config.engine = ${JSON.stringify(engine)}; config.elo = ${elo}; { ${capSrc}) }`, c);
+    const show = (engine, elo) => {
+        vm.runInContext(`config.engine = ${JSON.stringify(engine)}; config.elo = ${elo}; sync_elo_slider();`, c);
+        return {idx: +slider.value, max: +slider.max, label: String(label.textContent)};
+    };
+    const sf11 = show('stockfish-11-hce', 3000);
+    ok('POPUP1-3 (3.1.335): 3000 on SF 11 (max 2850) puts the slider on the full-strength stop', sf11.idx === sf11.max, sf11);
+    ok('POPUP1-3 (3.1.335): ...and the label says full strength, not a 2850 cap', /Full strength/.test(sf11.label) && sf11.label !== '2850', sf11);
+    ok('POPUP1-3 (3.1.335): ...which is what the engine is told (no cap at 3000 on SF 11, a cap at 2850)', capped('stockfish-11-hce', 3000) === false && capped('stockfish-11-hce', 2850) === true);
+    const rod = show('rodent-native', 2900);
+    ok('POPUP1-3 (3.1.335): 2900 on Rodent (max 2800) shows full strength too', rod.idx === rod.max && /Full strength/.test(rod.label), rod);
+    const atMax = show('stockfish-11-hce', 2850);
+    ok('POPUP1-3 (3.1.335): exactly the ceiling is still a cap at that stop', atMax.idx === atMax.max - 1 && atMax.label === '2850', atMax);
+    const mid = show('stockfish-19-nnue', 1500);
+    ok('POPUP1-3 (3.1.335): an in-range cap still shows its number', mid.idx > 0 && mid.idx < mid.max - 1 && mid.label === '1500', mid);
+    const sf19 = show('stockfish-19-nnue', 3000);
+    ok('POPUP1-3 (3.1.335): 3000 on SF 19 (max 3190) stays a 3000 cap', sf19.idx < sf19.max && sf19.label === '3000', sf19);
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

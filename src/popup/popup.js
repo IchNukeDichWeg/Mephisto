@@ -2054,9 +2054,13 @@ function sync_elo_slider() {
     const eloSlider = PANEL_ROOT.getElementById('qs_elo');
     if (!eloSlider) return;
     const stops = elo_stops(config.engine);
+    // ABOVE THIS ENGINE'S CEILING IS FULL STRENGTH, as every configure treats it (`elo <= max` or no
+    // cap). A 3000 kept from Stockfish 19 used to snap to SF 11's "2850" stop and label while SF 11
+    // played uncapped (audit 3.1.335 POPUP1-3).
+    const hi = stops[stops.length - 2];
     const idxOf = (elo) => { // nearest stop to the stored Elo
         if (!(elo > 0)) return 0;                              // Off (far left)
-        if (elo >= FULL_STRENGTH_ELO) return stops.length - 1; // 3200+ (far right)
+        if (elo >= FULL_STRENGTH_ELO || elo > hi) return stops.length - 1; // 3200+ (far right)
         let best = 1, bestD = Infinity;
         stops.forEach((e, i) => { // nearest real stop; skip the full-strength sentinel
             if (i && e < FULL_STRENGTH_ELO && Math.abs(e - elo) < bestD) { bestD = Math.abs(e - elo); best = i; }
@@ -2069,7 +2073,7 @@ function sync_elo_slider() {
     // a cap typed on the Settings page need not sit on a slider stop (1500 is between 1470 and
     // 1520): the label says the number in force, not the stop the thumb snapped to
     const eloLabel = PANEL_ROOT.getElementById('qs_elo_val');
-    if (eloLabel && config.elo > 0 && config.elo < FULL_STRENGTH_ELO) {
+    if (eloLabel && config.elo > 0 && config.elo <= hi) {
         eloLabel.textContent = (config.engine === 'remote' && remote_elo_refused)
             ? i18n('panel.elo_not_applied', 'Full strength - this engine has no Elo setting') : engine_elo();
     }
