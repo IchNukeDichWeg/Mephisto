@@ -66,9 +66,9 @@
             err.code = 'MPH-B01';
             throw err;
         }
-        await idb('readwrite', s => s.put({name, bytes: buffer.byteLength,
-                                           entries: buffer.byteLength / 16, buffer}, KEY));
-        return {name, bytes: buffer.byteLength, entries: buffer.byteLength / 16};
+        const meta = {name, bytes: buffer.byteLength, entries: buffer.byteLength / 16};
+        await idb('readwrite', s => s.put({...meta, buffer}, KEY));
+        return meta;
     }
 
     function info() {
@@ -91,10 +91,7 @@
                 .catch(e => { if (cached === p) cached = undefined; throw e; });
             cached = p;
         }
-        return cached.then(buffer => {
-            if (!buffer) return null;                      // no book loaded at all
-            return self.MephistoPolyglot.bufferLookup(buffer, fen);
-        });
+        return cached.then(buffer => buffer ? self.MephistoPolyglot.bufferLookup(buffer, fen) : null);
     }
     function dropCache() { cached = undefined; }
 
