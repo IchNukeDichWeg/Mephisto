@@ -43,7 +43,7 @@ THE NUMBERS, AND WHY EACH ONE IS HERE
                     sampling jitter, which is the thing a fixed step emitter does not have.
   event_rate_per_s  mousemoves per second during a target move. Directly comparable to the
                     oracle's rate/s column.
-  idle_rate_per_s   events per second while NOT moving to a target: everything outside the
+  idle_rate_per_s   mousemoves per second while NOT moving to a target: everything outside the
                     onset-to-press window of a target trial, which includes free play and the gap
                     between a click and the next target. The between-actions rate. A synthetic
                     cursor usually emits nothing at all here, which is itself a signature.
@@ -1259,7 +1259,9 @@ function analyse() {
         for (const e of log) {
             while (g < keep.length && e.t > keep[g][1]) g++;
             if (g >= keep.length) break;
-            if (e.t >= keep[g][0]) idleN++;
+            // Mousemoves only, like event_rate_per_s: every motion also logs a pointermove (and
+            // over/out at borders), so counting all types read about 2x the in-move rate.
+            if (e.type === 'mousemove' && e.t >= keep[g][0]) idleN++;
         }
         out.idleN = idleN;
         out.idleMs = idleMs;
@@ -1477,7 +1479,7 @@ document.getElementById('dlJson').addEventListener('click', () => {
             dt_ms_in_move: 'the same gap, restricted to samples inside a target move: sampling '
                 + 'jitter rather than how often the hand stops',
             event_rate_per_s: 'mousemoves per second inside a target move, onset to press',
-            idle_rate_per_s: 'events per second outside every target move window',
+            idle_rate_per_s: 'mousemoves per second outside every target move window',
             pressure: 'modal pointerdown pressure; a mouse reports a constant',
             coalesced_n: 'modal getCoalescedEvents().length on a pointermove',
             frac_coord_share: 'share of events whose clientX or clientY is not an integer',

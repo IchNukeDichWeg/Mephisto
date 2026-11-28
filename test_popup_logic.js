@@ -21895,6 +21895,41 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('RECORDCURSOR-8 (3.1.335): dt_ms_in_move holds only the flight\'s 10 ms gaps', a.dtMove.length === 20 && a.dtMove.every(d => d === 10), a.dtMove);
     ok('RECORDCURSOR-8 (3.1.335): the think counts as idle time', a.idleMs === 5400 + 100, a.idleMs);
 })();
+// RECORDCURSOR-9: idle_rate_per_s counts mousemoves, the same unit as event_rate_per_s.
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/test/record-cursor.html', 'utf8');
+    const fn = (name) => {
+        const s = src.indexOf('\nfunction ' + name + '(');
+        const e = src.indexOf('\n}', s);
+        if (s < 0 || e < 0) throw new Error('could not slice ' + name);
+        return src.slice(s, e + 2);
+    };
+    const line = (re) => { const m = src.match(re); if (!m) throw new Error('missing ' + re); return m[0] + '\n'; };
+    const code = ['SQ', 'OVERSHOOT_PX', 'PAUSE_MS', 'MIN_MOVES', 'MIN_DIST', 'DIST_BANDS']
+        .map(n => line(new RegExp('const ' + n + ' = [^;]+;'))).join('')
+        + line(/const nearestBand = [^\n]+/)
+        + fn('shape') + fn('trimApproach') + fn('analyse');
+    // a 120 Hz hand: 1 s idle, a 0.5 s target move, 1 s idle; each motion logs a pointermove and a mousemove
+    const log = [];
+    const step = 1000 / 120;
+    const both = (t, x, y) => { log.push({t, type: 'pointermove', x, y, coal: 1}); log.push({t, type: 'mousemove', x, y}); };
+    for (let t = 0; t < 1000; t += step) both(t, 10 + t / 100, 10);
+    const start = log.length;
+    for (let t = 1000; t <= 1500; t += step) both(t, 100 + (t - 1000) * 0.4, 100);
+    log.push({t: 1505, type: 'pointerdown', x: 300, y: 100, pid: 1, btn: 0, pr: 0.5});
+    const pressIdx = log.length - 1;
+    for (let t = 1510; t <= 2500; t += step) both(t, 300 + (t - 1510) / 100, 100);
+    const trials = [{id: 1, sq: 'x', band: 180, dist: 200, ox: 100, oy: 100, scorable: true, cx: 300, cy: 100,
+                     rect: {l: 270, t: 70, r: 330, b: 130}, startIdx: start, endIdx: pressIdx + 1, pressIdx, hit: true}];
+    const ctx = {log, trials, Math, Object, Number};
+    vm.createContext(ctx);
+    vm.runInContext(code, ctx);
+    const a = vm.runInContext('analyse()', ctx);
+    const ratio = a.idleRate / a.rate[0];
+    ok('RECORDCURSOR-9 (3.1.335): idle and in-move rates agree for a hand moving at one speed', Math.abs(ratio - 1) < 0.1, {idle: a.idleRate, move: a.rate[0]});
+    ok('RECORDCURSOR-9 (3.1.335): the doc calls idle_rate a mousemove rate', /idle_rate_per_s: 'mousemoves per second/.test(src));
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
