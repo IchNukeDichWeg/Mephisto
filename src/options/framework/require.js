@@ -2,14 +2,10 @@ const moduleMap = {};
 
 export async function require(path, type = 'js') {
     switch (type) {
-        case 'js':
-            return requirejs(path);
-        case 'css':
-            return requirecss(path)
-        case 'html':
-            return requirehtml(path)
-        default:
-            return undefined;
+        case 'js': return requirejs(path);
+        case 'css': return requirecss(path);
+        case 'html': return requirehtml(path);
+        default: return undefined;
     }
 }
 
@@ -27,6 +23,10 @@ async function requirejs(path) {
         script.className = 'page-script';
         script.setAttribute('async', '');
         script.setAttribute('defer', '');
+        const fail = (message) => {
+            script.remove();
+            reject(new Error(`${path}.js ${message}`));
+        };
         // A module that throws at top level still fires 'load' (the HTML spec only reports the error),
         // so reading `latest` unchecked handed this page the PREVIOUS page's module and cached it for
         // good; a fetch failure fires only 'error', and with no handler the load hung. A module's
@@ -36,29 +36,22 @@ async function requirejs(path) {
         script.onload = () => {
             const module = moduleMap.latest;
             moduleMap.latest = undefined;
-            if (module === undefined) {
-                script.remove();
-                reject(new Error(`${path}.js ran but did not define a page module (it threw before define?)`));
-                return;
-            }
+            if (module === undefined) return fail('ran but did not define a page module (it threw before define?)');
             moduleMap[path] = module;
             resolve(module);
-        }
-        script.onerror = () => {
-            script.remove();
-            reject(new Error(`${path}.js failed to load (the file or one of its imports is missing)`));
         };
+        script.onerror = () => fail('failed to load (the file or one of its imports is missing)');
         document.body.appendChild(script);
     });
 }
 
 async function requirecss(path) {
-    const stylesheet = document.createElement('link');
-    stylesheet.id = `${path}-stylesheet`;
-    stylesheet.rel = 'stylesheet';
-    stylesheet.href = `${path}.css`;
-    stylesheet.className = 'page-stylesheet';
-    return stylesheet;
+    return Object.assign(document.createElement('link'), {
+        id: `${path}-stylesheet`,
+        rel: 'stylesheet',
+        href: `${path}.css`,
+        className: 'page-stylesheet',
+    });
 }
 
 async function requirehtml(path) {
