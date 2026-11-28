@@ -8832,10 +8832,17 @@ const HZ_THINK_MEAN = {
     classical: {o: [0.46, 0.86, 1.20, 1.54, 1.75, 3.20, 1.01, 0.58], m: [0.73, 1.42, 1.99, 2.35, 2.63, 2.28, 1.30, 0.79],
                 e: [0.42, 0.76, 0.98, 1.21, 1.23, 1.05, 0.69, 0.52]},
 };
-// The spread: log-sd of the positive spends, same data (bullet's is read through a 1-second clock
-// and comes out 0.67, an underestimate; 0.9 sits between it and blitz). A person's p90 is about 2.4x
-// their mean move in blitz -- the old Human Move Times spread (0.5) gave 1.6x.
-const HZ_THINK_SD = {ultrabullet: 0.9, bullet: 0.9, blitz: 0.94, rapid: 1.09, classical: 1.27};
+// The spread: log-sd of the positive spends, same data, read through lichess's 1-second clock, which
+// narrows it: every move under a second reads 0 and drops out, and the rest are rounded to whole
+// seconds. Chess.com's clocks carry tenths (tools/humanize-study/chesscom_think.py, October 2026,
+// 1,091 players, 1.35M bullet and 2.27M blitz moves), and the same games read both ways give the
+// size of that effect: bullet 0.585 at whole seconds against 0.801 at tenths with premoves (the
+// 0.1 s spike) left out, blitz 0.891 against 0.994. Added to lichess's own whole-second values (0.67
+// bullet, 0.94 blitz) that is 0.89 and 1.04. Bullet's 0.9, a guess between the 1-second reading and
+// blitz, is confirmed; blitz was 0.94. Rapid and classical spends run tens of seconds, where a
+// 1-second clock loses little, and chess.com was not crawled for them.
+// A person's p90 is about 2.4x their mean move in blitz; the old Human Move Times spread (0.5) gave 1.6x.
+const HZ_THINK_SD = {ultrabullet: 0.9, bullet: 0.9, blitz: 1.04, rapid: 1.09, classical: 1.27};
 // Humanize's own read of the position moves the think inside that spread, not on top of it: an
 // obvious move shorter, a tense one longer. 1.8 is how much longer people sat on the moves they got
 // wrong (blitz median, errors against the rest), standing in for "a hard position"; the residual
