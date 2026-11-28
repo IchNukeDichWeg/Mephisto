@@ -152,7 +152,9 @@
 
                 <!-- own-engine review only: the classifier and online modes always carry chess.com's commentary,
                      and only onRun reads rv_explain (audit 3.1.333 REVIEW-14). Chess only: the coach reads
-                     standard chess (audit 3.1.330 REVIEWB-6) -->
+                     standard chess (audit 3.1.330 REVIEWB-6). The download button lives in the data-mode="local"
+                     block, hidden whenever this row shows, so the tooltip names the mode select rather than a
+                     row (audit 3.1.335 REVIEWHTML-1) -->
                 <div class="set-row" data-for="own" data-chess-only>
                     <div class="set-lbl">
                         <span class="tooltipped" data-position="right"
@@ -160,9 +162,10 @@
                                             line about the game - while every number stays ours. Their explanation engine
                                             is engine-agnostic: it is fed the lines our own engine found, at our own
                                             depth, so the words describe the analysis above rather than a second one.
-                                            Needs the same 28.7 MB download as the Chess.com classifier row below; the
-                                            game never leaves this machine. Where their grade of a move differs from
-                                            ours, the report says how often.">
+                                            Needs their 28.7 MB engine, downloaded once: set Review with to chess.com's
+                                            classifier, download it there, then come back. The game never leaves this
+                                            machine. Where their grade of a move differs from ours, the report says
+                                            how often.">
                             Explain the moves <i class="material-icons info-tooltip">info</i>
                         </span>
                     </div>

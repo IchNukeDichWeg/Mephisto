@@ -3133,7 +3133,7 @@ async function onRun(all = false) {
             // (audit 3.1.330 REVIEWB-6).
             if (cfg('rv_explain') && !cancel && (rig?.opts?.variant || 'chess') === 'chess') {
                 const assets = await eeCached();
-                if (!assets) built.prose = {error: 'the explanation engine is not downloaded - get it in the Chess.com classifier row'};
+                if (!assets) built.prose = {error: 'the explanation engine is not downloaded - set Review with to chess.com\u2019s classifier and download it there'};
                 else {
                     progress(base + span * 0.97, label + 'asking chess.com\u2019s coach');
                     try {

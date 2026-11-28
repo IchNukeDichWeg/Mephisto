@@ -22319,6 +22319,26 @@ print(json.dumps(out))`;
     // a word starting with '%' at column 1 would make its line a PGN escape line, dropped by readers
     const pct = K.annotatedPgn({tags: {}, moves: [{san: 'e4', commentary: 'x'.repeat(70) + ' %' + 'y'.repeat(20) + ' tail'}]});
     ok('REVIEWCORE-2 (3.1.335): no line starts with %', !pct.split('\n').some(l => l.startsWith('%')), pct); }
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const html = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
+    const js = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    // The Explain row is own-mode only and the download row is local-mode only, so the tooltip
+    // must send the user to the mode select, not to a row that is hidden whenever it is read.
+    const row = html.slice(html.lastIndexOf('<div class="set-row"', html.indexOf('id="rv_explain"')), html.indexOf('id="rv_explain"'));
+    const tip = (row.match(/data-tooltip="([^"]*)"/) || [])[1] || '';
+    const flat = tip.replace(/\s+/g, ' ');
+    ok('REVIEWHTML-1 (3.1.335): Explain row is own-mode only', /data-for="own"/.test(row), row.slice(0, 80));
+    ok('REVIEWHTML-1 (3.1.335): Explain tooltip found', /Explain the moves/.test(row) && tip.length > 0);
+    ok('REVIEWHTML-1 (3.1.335): Explain tooltip no longer points at a row below', !/row below/i.test(flat), flat);
+    ok('REVIEWHTML-1 (3.1.335): Explain tooltip names the Review with select', /Review with/.test(flat), flat);
+    // The download button really lives only in the local-mode block.
+    const getAt = html.indexOf('id="rv_ee_get"');
+    const block = html.lastIndexOf('<div class="rv-mode', getAt);
+    ok('REVIEWHTML-1 (3.1.335): download row sits in the local-mode block', /data-mode="local"/.test(html.slice(block, block + 60)));
+    const err = (js.match(/built\.prose = \{error: '([^']*)'\}/) || [])[1] || '';
+    ok('REVIEWHTML-1 (3.1.335): not-downloaded error names the Review with select', /Review with/.test(err), err);
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
