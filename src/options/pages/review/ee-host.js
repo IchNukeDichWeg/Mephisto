@@ -15,6 +15,7 @@
 // extension page may not have 'unsafe-eval'. A sandboxed page may -- and its own default CSP has
 // `child-src 'self'`, which blocks the blob worker, so the manifest widens that too. Both blocks
 // were hit in that order; neither is optional.
+
 // The build we ship against. A newer one found by eeCheckUpdate() overrides it and is remembered,
 // so EE_VERSION is the FLOOR, not necessarily what is installed -- read eeVersion() for that.
 const EE_VERSION = '1.124.57';
@@ -132,21 +133,33 @@ const K_VER = 'installed-version';
 const kSfJs = (b = SF_BUILD) => `sfjs:${b}`;
 const kSfWasm = (b = SF_BUILD) => `sfwasm:${b}`;
 
-async function sfCached(build = SF_BUILD) {
+const pack = (js, wasm) => ({js, wasm, bytes: js.length + wasm.byteLength});
+
+// Keys are passed as makers and built inside each transaction, so eeVer is read when the store is.
+async function cachedPair(kj, kw) {
     try {
-        const js = await eeIdb('readonly', s => s.get(kSfJs(build)));
-        const wasm = await eeIdb('readonly', s => s.get(kSfWasm(build)));
-        return (js && wasm) ? {js, wasm, bytes: js.length + wasm.byteLength} : null;
+        const js = await eeIdb('readonly', s => s.get(kj()));
+        const wasm = await eeIdb('readonly', s => s.get(kw()));
+        return (js && wasm) ? pack(js, wasm) : null;
     } catch (e) { return null; }
 }
 
-async function sfDownload(onProgress, build = SF_BUILD) {
+async function forgetPair(kj, kw) {
+    try {
+        await eeIdb('readwrite', s => s.delete(kj()));
+        await eeIdb('readwrite', s => s.delete(kw()));
+    } catch (e) { /* nothing cached */ }
+}
+
+// One download, reported in bytes as it arrives -- 28.7 MB with no progress is indistinguishable
+// from a hang, which is the whole reason this is behind a button rather than automatic.
+async function downloadPair(base, name, jsKey, wasmKey, onProgress) {
     const say = (n, total) => { try { onProgress(n, total); } catch (e) { /* caller's problem */ } };
-    const jsRes = await fetch(sfUrl(build) + '.js');
-    if (!jsRes.ok) throw new Error(`${build}.js: HTTP ${jsRes.status}`);
+    const jsRes = await fetch(base + '.js');
+    if (!jsRes.ok) throw new Error(`${name}.js: HTTP ${jsRes.status}`);
     const js = await jsRes.text();
-    const res = await fetch(sfUrl(build) + '.wasm');
-    if (!res.ok) throw new Error(`${build}.wasm: HTTP ${res.status}`);
+    const res = await fetch(base + '.wasm');
+    if (!res.ok) throw new Error(`${name}.wasm: HTTP ${res.status}`);
     const total = Number(res.headers.get('content-length')) || 0;
     const chunks = [];
     let got = 0;
@@ -159,17 +172,15 @@ async function sfDownload(onProgress, build = SF_BUILD) {
         say(got, total);
     }
     const wasm = await new Blob(chunks).arrayBuffer();
-    await eeIdb('readwrite', s => s.put(js, kSfJs(build)));
-    await eeIdb('readwrite', s => s.put(wasm, kSfWasm(build)));
-    return {js, wasm, bytes: js.length + wasm.byteLength};
+    await eeIdb('readwrite', s => s.put(js, jsKey));
+    await eeIdb('readwrite', s => s.put(wasm, wasmKey));
+    return pack(js, wasm);
 }
 
-async function sfForget(build = SF_BUILD) {
-    try {
-        await eeIdb('readwrite', s => s.delete(kSfJs(build)));
-        await eeIdb('readwrite', s => s.delete(kSfWasm(build)));
-    } catch (e) { /* nothing cached */ }
-}
+const sfCached = (build = SF_BUILD) => cachedPair(() => kSfJs(build), () => kSfWasm(build));
+const sfDownload = (onProgress, build = SF_BUILD) =>
+    downloadPair(sfUrl(build), build, kSfJs(build), kSfWasm(build), onProgress);
+const sfForget = (build = SF_BUILD) => forgetPair(() => kSfJs(build), () => kSfWasm(build));
 
 // Which build is actually installed. Read once at startup: the version is stored beside the blobs
 // so an update survives a reload, and the cache keys are version-scoped so the two can never drift.
@@ -222,16 +233,17 @@ async function eeCheckUpdate(from) {
         if (++probes > EE_PROBE_MAX) throw self.MephistoI18n.fail('MPH-R13', {detail: `all ${EE_PROBE_MAX} probes answered; a proxy may be in the way`});
         return eeExists(v);
     };
-    for (let p = pat + 1, miss = 0; miss < EE_PROBE_MISSES; p++) {
-        if (await exists(`${maj}.${min}.${p}`)) { best = `${maj}.${min}.${p}`; miss = 0; } else miss++;
-    }
+    const walkPatches = async (m, p) => {
+        for (let miss = 0; miss < EE_PROBE_MISSES; p++) {
+            if (await exists(`${maj}.${m}.${p}`)) { best = `${maj}.${m}.${p}`; miss = 0; } else miss++;
+        }
+    };
+    await walkPatches(min, pat + 1);
     for (let m = min + 1, miss = 0; miss < EE_PROBE_MISSES; m++) {
         if (!await exists(`${maj}.${m}.0`)) { miss++; continue; }
         miss = 0;
         best = `${maj}.${m}.0`;
-        for (let p = 1, pm = 0; pm < EE_PROBE_MISSES; p++) {
-            if (await exists(`${maj}.${m}.${p}`)) { best = `${maj}.${m}.${p}`; pm = 0; } else pm++;
-        }
+        await walkPatches(m, 1);
     }
     return eeNewer(cur, best) ? best : cur;
 }
@@ -247,54 +259,33 @@ async function eeUpdate(v, onProgress) {
     await eeIdb('readwrite', s => s.put(v, K_VER));
     eeVer = v;
     if (old !== v) {
-        try { await eeIdb('readwrite', s => s.delete(`js:${old}`)); } catch (e) { /* nothing to drop */ }
-        try { await eeIdb('readwrite', s => s.delete(`wasm:${old}`)); } catch (e) { /* nothing to drop */ }
+        try { await eeIdb('readwrite', s => s.delete(kJs(old))); } catch (e) { /* nothing to drop */ }
+        try { await eeIdb('readwrite', s => s.delete(kWasm(old))); } catch (e) { /* nothing to drop */ }
     }
     return v;
 }
 
-async function eeCached() {
-    try {
-        const js = await eeIdb('readonly', s => s.get(kJs()));
-        const wasm = await eeIdb('readonly', s => s.get(kWasm()));
-        return (js && wasm) ? {js, wasm, bytes: js.length + wasm.byteLength} : null;
-    } catch (e) { return null; }
-}
+const eeCached = () => cachedPair(kJs, kWasm);
 
-// One download, reported in bytes as it arrives -- 28.7 MB with no progress is indistinguishable
-// from a hang, which is the whole reason this is behind a button rather than automatic.
 // `v` is fixed at the call: fetching and storing must name the same build however long it takes.
-async function eeDownload(onProgress, v = eeVer) {
-    const say = (n, total, what) => { try { onProgress(n, total, what); } catch (e) { /* caller's problem */ } };
-    const jsRes = await fetch(eeBase(v) + 'explanation-engine.js');
-    if (!jsRes.ok) throw new Error(`explanation-engine.js: HTTP ${jsRes.status}`);
-    const js = await jsRes.text();
+const eeDownload = (onProgress, v = eeVer) =>
+    downloadPair(eeBase(v) + 'explanation-engine', 'explanation-engine', kJs(v), kWasm(v),
+        (n, total) => onProgress(n, total, 'engine'));
 
-    const res = await fetch(eeBase(v) + 'explanation-engine.wasm');
-    if (!res.ok) throw new Error(`explanation-engine.wasm: HTTP ${res.status}`);
-    const total = Number(res.headers.get('content-length')) || 0;
-    const chunks = [];
-    let got = 0;
-    const reader = res.body.getReader();
-    for (;;) {
-        const {done, value} = await reader.read();
-        if (done) break;
-        chunks.push(value);
-        got += value.length;
-        say(got, total, 'engine');
-    }
-    const wasm = new Blob(chunks).arrayBuffer ? await new Blob(chunks).arrayBuffer() : null;
-    if (!wasm) throw new Error('could not assemble the engine');
-    await eeIdb('readwrite', s => s.put(js, kJs(v)));
-    await eeIdb('readwrite', s => s.put(wasm, kWasm(v)));
-    return {js, wasm, bytes: js.length + wasm.byteLength};
-}
+const eeForget = () => forgetPair(kJs, kWasm);
 
-async function eeForget() {
-    try {
-        await eeIdb('readwrite', s => s.delete(kJs()));
-        await eeIdb('readwrite', s => s.delete(kWasm()));
-    } catch (e) { /* nothing cached */ }
+// A hidden sandbox page that boots `assets` once it loads; the caller appends it.
+function sandboxFrame(assets, extra) {
+    const frame = document.createElement('iframe');
+    frame.src = chrome.runtime.getURL('src/options/ee-sandbox.html');
+    frame.style.display = 'none';
+    frame.onload = () => {
+        // The wasm is transferred, not copied: 28.7 MB through the structured clone twice per
+        // run is a visible stall on its own.
+        const copy = assets.wasm.slice(0);
+        frame.contentWindow.postMessage({cmd: 'boot', js: assets.js, wasm: copy, ...extra}, '*', [copy]);
+    };
+    return frame;
 }
 
 // Run one batch of commands and hand back the verdict. The sandbox is created and destroyed per
@@ -302,9 +293,7 @@ async function eeForget() {
 // one would analyse the previous game again with this one appended.
 function eeRun(assets, commands, {timeoutMs = 180000} = {}) {
     return new Promise((resolve, reject) => {
-        const frame = document.createElement('iframe');
-        frame.src = chrome.runtime.getURL('src/options/ee-sandbox.html');
-        frame.style.display = 'none';
+        const frame = sandboxFrame(assets);
         let settled = false;
         const finish = (err, val) => {
             if (settled) return;
@@ -331,12 +320,6 @@ function eeRun(assets, commands, {timeoutMs = 180000} = {}) {
             }
         };
         window.addEventListener('message', onMsg);
-        frame.onload = () => {
-            // The wasm is transferred, not copied: 28.7 MB through the structured clone twice per
-            // run is a visible stall on its own.
-            const copy = assets.wasm.slice(0);
-            frame.contentWindow.postMessage({cmd: 'boot', js: assets.js, wasm: copy}, '*', [copy]);
-        };
         document.body.appendChild(frame);
     });
 }
@@ -356,11 +339,9 @@ function eeRun(assets, commands, {timeoutMs = 180000} = {}) {
 // signal of its own, and a cancelled run ends the same way a completed one does.
 function sfSearchOne(assets, positions, take, done, {depth = 10, movetime = 0, multipv = 2, hash = 0, uciMoves = null, timeoutMs = 60000} = {}) {
     return new Promise((resolve, reject) => {
-        const frame = document.createElement('iframe');
-        frame.src = chrome.runtime.getURL('src/options/ee-sandbox.html');
-        frame.style.display = 'none';
+        const frame = sandboxFrame(assets, {hashSuffix: SF_HASH_SUFFIX});
         let settled = false;
-        let onLine = null;
+        let onLine = null, collect = null;
         const finish = (err, val) => {
             if (settled) return;
             settled = true;
@@ -390,7 +371,6 @@ function sfSearchOne(assets, positions, take, done, {depth = 10, movetime = 0, m
             const prev = onLine;
             onLine = (l) => { if (collect) collect(l); if (re.test(l)) { onLine = prev; res(l); } };
         });
-        let collect = null;
         async function run() {
             try {
                 send('uci'); await until(/^uciok/);
@@ -455,10 +435,6 @@ function sfSearchOne(assets, positions, take, done, {depth = 10, movetime = 0, m
             } catch (e) { finish(e instanceof Error ? e : new Error(String(e))); }
         }
         window.addEventListener('message', onMsg);
-        frame.onload = () => {
-            const copy = assets.wasm.slice(0);
-            frame.contentWindow.postMessage({cmd: 'boot', js: assets.js, wasm: copy, hashSuffix: SF_HASH_SUFFIX}, '*', [copy]);
-        };
         document.body.appendChild(frame);
     });
 }
