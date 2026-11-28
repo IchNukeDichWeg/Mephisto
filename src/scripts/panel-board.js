@@ -1,9 +1,10 @@
 // Minimal drop-in replacement for chessboard.js (N1 Phase 4a).
-// The panel uses only a tiny slice of chessboard.js: position get/set, orientation get/set, on a
-// playable board (click or drag to move; onMove decides legality). chessboard.js needs jQuery and looks its board element up via
-// `document`, so it can't live in a shadow root -- this can. It emits the SAME DOM class names
-// chessboard.js does (.board-b72b1 / .square-55d63 / .white-1e1d7 / .black-3c85d / .piece-417db /
-// .notation-322f9 / .alpha-d2270 / .numeric-fc462), so popup.css + chessboard.css style it unchanged.
+// The panel uses only a tiny slice of chessboard.js: position and orientation get/set on a playable
+// board (click or drag to move; onMove decides legality). chessboard.js needs jQuery and looks its
+// board element up via `document`, so it can't live in a shadow root -- this can. It emits the
+// SAME DOM class names chessboard.js does (.board-b72b1 / .square-55d63 / .white-1e1d7 /
+// .black-3c85d / .piece-417db / .notation-322f9 / .alpha-d2270 / .numeric-fc462), so popup.css +
+// chessboard.css style it unchanged.
 //
 // API (the subset popup.js calls):
 //   const b = MephistoBoard(elOrId, {position:'start'|fen|obj, orientation, pieceTheme, showNotation, root,
@@ -28,7 +29,7 @@
             const rank = 8 - r;
             let file = 0;
             for (const ch of rows[r]) {
-                if (ch >= '1' && ch <= '8') { file += (ch.charCodeAt(0) - 48); }
+                if (ch >= '1' && ch <= '8') { file += +ch; }
                 else { obj[FILES[file] + rank] = (ch === ch.toUpperCase() ? 'w' : 'b') + ch.toUpperCase(); file++; }
             }
         }
@@ -66,15 +67,13 @@
         // Fall back to the theme path if the inlined map is missing this piece: buildPieces only
         // records pieces whose fetch succeeded, so one failure left `src=""` -- which the browser
         // renders as a broken-image glyph on that piece alone (seen on a promoted queen).
-        const pieceUrl = (p) => {
-            if (pieceMap && pieceMap[p]) return pieceMap[p];
-            return theme ? theme.replace('{piece}', p) : '';
-        };
+        const pieceUrl = (p) => (pieceMap && pieceMap[p]) || (theme ? theme.replace('{piece}', p) : '');
+        const deselect = () => { selected = null; targets = []; };
 
-        // Click-to-move plus pointer-event drag, not HTML5 drag-and-drop: the panel lives in a closed shadow root inside an
-        // arbitrary page, where HTML5 drag events are unreliable and a page's own handlers can eat
-        // them. Two clicks (pick up, put down) work everywhere. Clicking the same square, or an
-        // empty one with nothing selected, just clears the selection.
+        // Click-to-move plus pointer-event drag, not HTML5 drag-and-drop: the panel lives in a closed
+        // shadow root inside an arbitrary page, where HTML5 drag events are unreliable and a page's own
+        // handlers can eat them. Two clicks (pick up, put down) work everywhere. Clicking the same
+        // square, or an empty one with nothing selected, just clears the selection.
         // Drag: remember where the press started, then resolve on release over whichever square is
         // under the pointer. elementFromPoint is used on the ROOT (the shadow root in-page), because
         // document.elementFromPoint would return the host element, not the square inside it.
@@ -97,14 +96,13 @@
             const move = (e) => {
                 if (!dragFrom) return;
                 if (!dragGhost && Math.hypot(e.clientX - dragX, e.clientY - dragY) > 4) {
-                    const src = pieceUrl(pos[dragFrom]);
                     dragGhost = document.createElement('img');
                     // A piece the map lacks is still in `pos`, so it can be dragged, and with no theme
                     // in-page (PAGEA-6) its src is '': without an alt the ghost drew the browser's
                     // broken-image glyph under the pointer. alt='' draws nothing, as on the board
                     // (audit 3.1.330 follow-up L20).
                     dragGhost.alt = '';
-                    dragGhost.src = src;
+                    dragGhost.src = pieceUrl(pos[dragFrom]);
                     const sz = host.clientWidth ? Math.floor(host.clientWidth / 8) : 40;
                     dragGhost.style.cssText = `position:fixed;width:${sz}px;height:${sz}px;` +
                         'pointer-events:none;z-index:2147483647;opacity:0.85';
@@ -119,23 +117,20 @@
             // A touch drag the browser takes as a pan ends in pointercancel, never pointerup: left
             // armed, the ghost stayed over the site and the next tap anywhere played a move from the
             // old square (audit 3.1.332 PANELBOARD-1). Cancel = put the piece back, submit nothing.
-            const cancel = () => {
+            // end() unhooks the drag and reports whether the piece was actually dragged.
+            const end = () => {
                 window.removeEventListener('pointermove', move, true);
                 window.removeEventListener('pointerup', up, true);
                 window.removeEventListener('pointercancel', cancel, true);
-                const dragged = !!dragGhost;
                 dragFrom = null;
-                if (dragGhost) { dragGhost.remove(); dragGhost = null; }
-                if (dragged) { selected = null; targets = []; render(); }
+                if (!dragGhost) return false;
+                dragGhost.remove(); dragGhost = null;
+                return true;
             };
+            const cancel = () => { if (end()) { deselect(); render(); } };
             const up = (e) => {
-                window.removeEventListener('pointermove', move, true);
-                window.removeEventListener('pointerup', up, true);
-                window.removeEventListener('pointercancel', cancel, true);
-                const from = dragFrom; dragFrom = null;
-                const dragged = !!dragGhost;
-                if (dragGhost) { dragGhost.remove(); dragGhost = null; }
-                if (!dragged) return; // barely moved -> it was a click; let the click handler run
+                const from = dragFrom;
+                if (!end()) return; // barely moved -> it was a click; let the click handler run
                 swallowClick = true;
                 const el = (root.elementFromPoint ? root : document).elementFromPoint(e.clientX, e.clientY);
                 const sqEl = el && el.closest && el.closest('.square-55d63');
@@ -143,7 +138,7 @@
                     .find(Boolean)?.[1];
                 // targets too, as squareClicked does: left set, the next render drew the dots of an
                 // earlier click with nothing selected (audit 3.1.331 PANELBOARD-2)
-                selected = null; targets = [];
+                deselect();
                 if (to && to !== from) { if (submitMove(from, to) === false) render(); }
                 // Released on the square it was pressed on, with another piece picked up: that is a
                 // click on a capture target that moved over 4px. It dropped the capture, while the
@@ -211,10 +206,10 @@
         function squareClicked(alg) {
             if (!onMove) return;
             if (swallowClick) { swallowClick = false; return; }
-            if (selected === alg) { selected = null; targets = []; render(); return; }
+            if (selected === alg) { deselect(); render(); return; }
             if (selected) {
                 const from = selected;
-                selected = null; targets = [];
+                deselect();
                 if (submitMove(from, alg) === false) render(); // rejected -> just drop the selection
                 return;
             }
@@ -242,6 +237,7 @@
                 for (let fi = 0; fi < 8; fi++) {
                     const f = files[fi], rk = ranks[ri], alg = f + rk;
                     const light = (FILES.indexOf(f) + rk) % 2 === 0; // a1 dark, h1 light
+                    const p = pos[alg];
                     const s = document.createElement('div');
                     s.className = `square-55d63 ${light ? 'white-1e1d7' : 'black-3c85d'} square-${alg}`;
                     s.style.cssText = `width:${sq}px;height:${sq}px;float:left;position:relative`;
@@ -252,7 +248,7 @@
                             // A dot for an empty square, a ring for a capture -- the same language
                             // every chess site uses, so it needs no explaining.
                             const dot = document.createElement('div');
-                            dot.style.cssText = pos[alg]
+                            dot.style.cssText = p
                                 ? `position:absolute;inset:0;border-radius:50%;box-sizing:border-box;` +
                                   `border:${Math.max(3, Math.round(sq * 0.08))}px solid rgba(20,184,166,0.85);pointer-events:none`
                                 : `position:absolute;left:50%;top:50%;width:${Math.round(sq * 0.28)}px;` +
@@ -262,21 +258,18 @@
                             s.appendChild(dot);
                         }
                         s.addEventListener('click', () => squareClicked(alg));
-                        // DRAG as well as click: dragging a piece is what most people reach for first.
-                        // Pointer events (not HTML5 drag-and-drop, which is unreliable inside a closed
-                        // shadow root and can be swallowed by the page). A press that travels less than
-                        // a few pixels is left to the click handler, so both gestures coexist.
+                        // Drag as well as click: dragging is what most people reach for first. A press
+                        // that travels 4px or less is left to the click handler (see dragStart).
                         s.addEventListener('pointerdown', (ev) => dragStart(ev, alg));
                         // A finger on a piece drags it rather than panning the page (without this the
                         // browser cancels the drag as a scroll, PANELBOARD-1); empty squares still pan.
-                        if (pos[alg]) s.style.touchAction = 'none';
+                        if (p) s.style.touchAction = 'none';
                     }
-                    const p = pos[alg];
                     const pUrl = p ? pieceUrl(p) : '';
                     if (p && pUrl) {
                         const img = document.createElement('img');
                         img.className = 'piece-417db';
-                        img.alt = '';           // no alt text to render if it ever fails to load
+                        img.alt = ''; // no alt text to render if it ever fails to load
                         img.src = pUrl;
                         img.style.cssText = `width:${sq}px;height:${sq}px`;
                         s.appendChild(img);
@@ -307,11 +300,11 @@
                 // The dots were worked out for the old position and the next click is submitted from
                 // `selected`, so a NEW placement (the site's move) drops both: kept, they showed stale
                 // moves and a click on one played from a square that may now be empty or hold another
-                // piece. The same placement re-rendered keeps them (audit 3.1.331 PANELBOARD-1).
+                // piece. The same placement re-rendered keeps them (audit 3.1.331 PANELBOARD-1). A new one
+                // also drops an open promotion picker: its move was made on the old position. An identical
+                // placement keeps the old object, so a caller's memo on `pos` still hits (audit 3.1.333 PROBES-6).
                 const key = (o) => Object.keys(o).sort().map(k => k + o[k]).join();
-                // an identical placement keeps the old object, so a caller's memo on `pos` still hits (audit 3.1.333 PROBES-6)
-                // A new one also drops an open promotion picker: its move was made on the old position.
-                if (key(next) !== key(pos)) { selected = null; targets = []; promo = null; pos = next; }
+                if (key(next) !== key(pos)) { deselect(); promo = null; pos = next; }
                 render();
             },
             orientation(o) { if (o === undefined) return orientation; orientation = o; render(); },
@@ -415,29 +408,23 @@
             const drawable = hl.map(h => ({h, a: centre[h.from], b: centre[h.to]}))
                                .filter(x => x.a && x.b);
             if (drawable.length) {
-                const NS = 'http://www.w3.org/2000/svg';
-                const svg = document.createElementNS(NS, 'svg');
-                svg.setAttribute('width', sq * 14);
-                svg.setAttribute('height', sq * 14);
+                const svgEl = (tag, attrs) => {
+                    const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+                    for (const k in attrs) el.setAttribute(k, attrs[k]);
+                    return el;
+                };
+                const svg = svgEl('svg', {width: sq * 14, height: sq * 14});
                 svg.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none';
                 for (const {h, a, b: b2} of drawable.slice().reverse()) {
                     const ang = Math.atan2(b2.y - a.y, b2.x - a.x);
                     const head = Math.max(6, sq * 0.42);
                     // stop the shaft short of the head so the two do not overlap into a blob
                     const tx = b2.x - Math.cos(ang) * head, ty = b2.y - Math.sin(ang) * head;
-                    const line = document.createElementNS(NS, 'line');
-                    line.setAttribute('x1', a.x); line.setAttribute('y1', a.y);
-                    line.setAttribute('x2', tx); line.setAttribute('y2', ty);
-                    line.setAttribute('stroke', h.color);
-                    line.setAttribute('stroke-width', Math.max(2, sq * h.width));
-                    line.setAttribute('stroke-linecap', 'round');
-                    line.setAttribute('opacity', '0.9');
-                    const tip = document.createElementNS(NS, 'polygon');
                     const wing = (k) => `${b2.x - Math.cos(ang - k) * head},${b2.y - Math.sin(ang - k) * head}`;
-                    tip.setAttribute('points', `${b2.x},${b2.y} ${wing(0.5)} ${wing(-0.5)}`);
-                    tip.setAttribute('fill', h.color);
-                    tip.setAttribute('opacity', '0.9');
-                    svg.appendChild(line); svg.appendChild(tip);
+                    svg.appendChild(svgEl('line', {x1: a.x, y1: a.y, x2: tx, y2: ty, stroke: h.color,
+                        'stroke-width': Math.max(2, sq * h.width), 'stroke-linecap': 'round', opacity: '0.9'}));
+                    svg.appendChild(svgEl('polygon', {points: `${b2.x},${b2.y} ${wing(0.5)} ${wing(-0.5)}`,
+                        fill: h.color, opacity: '0.9'}));
                 }
                 board.appendChild(svg);
             }
