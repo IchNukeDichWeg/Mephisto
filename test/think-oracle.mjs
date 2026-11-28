@@ -16,11 +16,14 @@
 //   lag1      lag-1 autocorrelation of consecutive log thinks. Players: 0.20 bullet, 0.17 blitz,
 //             0.23 rapid, 0.33 classical, and HZ_THINK_RHO is set to exactly those, so this column
 //             should come back AT rho and not above it.
-//   =0 =250   the share landing on EXACTLY 0 ms and EXACTLY 250 ms. No human clock produces a spike
-//   =rail     on one value; hz_clock_rail does (under 8 s nothing, under 20 s a quarter second,
-//             above that a fifteenth of what is left) and so do its duplicates in the pacing tail.
-//             `rail` is the active rail in ms and `=rail` the share sitting exactly on it. These
-//             columns are the reason this instrument exists.
+//   =0        the share landing on EXACTLY 0 ms. No human clock produces a spike on one value; the
+//             rails do: under 8 s hz_clock_rail (and its duplicate in the pacing tail) plays nothing.
+//   rail      the active rail in ms (under 20 s a quarter second, above that a fifteenth of what is
+//   ~rail     left). A think over it no longer lands ON it: hz_rail_cap draws it from the plateau
+//             [rail x (1 - HZ_RAIL_JITTER), rail], so an exact-value count cannot see a rail that
+//             binds. `~rail` is the share on that plateau (`~250` for the pacing tail's own 250 ms
+//             rail in section 3). A plateau share near 1 means the rail decides nearly every think.
+//             These columns are the reason this instrument exists.
 //   <50       share under 50 ms: a move played with no pause a watcher could see.
 //   tbl_mean  the study's own mean for that cell (HZ_THINK_MEAN x the estimated game length) and its
 //   tbl_sd    log-sd (HZ_THINK_SD): the numbers the draw is supposed to be reproducing.
@@ -166,9 +169,18 @@ function drawCell(base, inc, frac, cls = null) {
         const h = ctx.hz_think_cap(r, x.left);
         out.push(Math.round(ctx.hz_pacing_tail(ctx.hz_travel_think(h), kind).think));  // popup.js rounds at the return
     }
-    // Feeding the rail an unreachable think reports the rail itself, so the spike's position comes
-    // from hz_clock_rail rather than from a second copy of HZ_CLOCK_SHARE_MAX living here.
-    return {x, out, raw, rail: Math.round(ctx.hz_clock_rail(Number.MAX_VALUE))};
+    // Feeding the rail an unreachable think reports the rail itself, so the plateau's top comes from
+    // hz_clock_rail rather than from a second copy of HZ_CLOCK_SHARE_MAX living here. hz_rail_cap
+    // jitters anything over the cap DOWN by up to HZ_RAIL_JITTER, so the call runs with a random of
+    // 0 (the top of the plateau) -- with the seeded rnd() it printed one arbitrary draw (blitz at 15%:
+    // 1760 for an 1800 ms rail) and spent a draw of the stream doing it.
+    const seeded = sandboxMath.random;
+    sandboxMath.random = () => 0;
+    try {
+        return {x, out, raw, rail: Math.round(ctx.hz_clock_rail(Number.MAX_VALUE))};
+    } finally {
+        sandboxMath.random = seeded;
+    }
 }
 
 // --- statistics ---------------------------------------------------------------------------------
@@ -195,6 +207,9 @@ const lag1 = (a) => {
     return (vx > 0 && vy > 0) ? c / Math.sqrt(vx * vy) : NaN;
 };
 const share = (a, f) => a.filter(f).length / a.length;
+// on the rail's jitter plateau: what a binding rail emits now that it no longer emits one value
+const RAIL_JITTER = vm.runInContext('HZ_RAIL_JITTER', ctx);
+const onRail = (rail) => (v) => rail > 0 && v >= Math.floor(rail * (1 - RAIL_JITTER)) && v <= rail;
 const tableMean = (x) => {
     const key = x.tc === 'ultrabullet' ? 'bullet' : x.tc;
     return x.est * 1000 * TBL.mean[key][x.phase][ctx.hz_clock_bin(x.frac)] / 100;
@@ -208,7 +223,7 @@ console.log(`seed ${SEED}, ${DRAWS} thinks per cell, phase ${PHASE}, kind mix`
     + ` ${KIND_MIX.map(([k, p]) => `${k} ${(p * 100).toFixed(1)}%`).join('/')}, move class uncoupled,`
     + ' Simulated Move Time 0 ms');
 console.log('no pacing mode on (the shipped default), so hz_clock_rail is what bounds the think\n');
-const HEAD = '  tc           clk      n    mean    med    p10     p90 log_sd   lag1     =0   =250    <50   rail  =rail  tbl_mean tbl_sd    uncap';
+const HEAD = '  tc           clk      n    mean    med    p10     p90 log_sd   lag1     =0    <50   rail  ~rail  tbl_mean tbl_sd    uncap';
 console.log(HEAD);
 const fixedCell = {};
 for (const [name, base, inc] of TCS) {
@@ -218,8 +233,8 @@ for (const [name, base, inc] of TCS) {
         console.log(`  ${name.padEnd(11)} ${clk(frac)} ${String(out.length).padStart(6)}`
             + ` ${n0(mean(out), 0, 7)} ${n0(q(out, 0.5), 0, 6)} ${n0(q(out, 0.1), 0, 6)} ${n0(q(out, 0.9), 0, 7)}`
             + ` ${n0(logsd(out), 2, 6)} ${n0(lag1(out), 2, 6)}`
-            + ` ${pct(share(out, v => v === 0))} ${pct(share(out, v => v === 250))} ${pct(share(out, v => v < 50))}`
-            + ` ${String(rail).padStart(6)} ${pct(share(out, v => v === rail))}`
+            + ` ${pct(share(out, v => v === 0))} ${pct(share(out, v => v < 50))}`
+            + ` ${String(rail).padStart(6)} ${pct(share(out, onRail(rail)))}`
             + ` ${n0(tableMean(x), 0, 9)} ${n0(TBL.sd[x.tc], 2, 6)} ${n0(mean(raw), 0, 8)}`);
     }
 }
@@ -232,12 +247,12 @@ console.log('\n  tc check: ' + TCS.map(([n, b, i]) => `${b}+${i} -> ${ctx.hz_tc_
 TRAVEL_SLIDER = 400;
 console.log(`\nthe same draw with the shipped Simulated Move Time (${TRAVEL_SLIDER} ms slider ->`
     + ` ${TRAVEL_SLIDER * 1.5} ms taken off each think)\n`);
-console.log('  tc           clk     mean    med     =0   =250    <50  tbl_mean');
+console.log('  tc           clk     mean    med     =0  ~rail    <50  tbl_mean');
 for (const [name, base, inc] of TCS) {
     for (const frac of FRACS) {
-        const {x, out} = drawCell(base, inc, frac);
+        const {x, out, rail} = drawCell(base, inc, frac);
         console.log(`  ${name.padEnd(11)} ${clk(frac)} ${n0(mean(out), 0, 7)} ${n0(q(out, 0.5), 0, 6)}`
-            + ` ${pct(share(out, v => v === 0))} ${pct(share(out, v => v === 250))} ${pct(share(out, v => v < 50))}`
+            + ` ${pct(share(out, v => v === 0))} ${pct(share(out, onRail(rail)))} ${pct(share(out, v => v < 50))}`
             + ` ${n0(tableMean(x), 0, 9)}`);
     }
 }
@@ -245,16 +260,16 @@ TRAVEL_SLIDER = 0;
 
 // --- 3. Clock Mode on: the duplicate rails ------------------------------------------------------
 // With a pacing mode on, hz_clock_rail is never reached -- the pacing tail caps the think against the
-// T/30 budget and then applies its OWN copy of the two rails. Same spikes, a different code path, so
+// T/30 budget and then applies its OWN copy of the two rails. Same plateaus, a different code path, so
 // a fix to one of them leaves the other standing.
 ctx.config.clock_mode = true;
 console.log('\nClock Mode on: the pacing tail\'s duplicate rails instead of hz_clock_rail\n');
-console.log('  tc           clk     mean    med     =0   =250    <50');
+console.log('  tc           clk     mean    med     =0   ~250    <50');
 for (const [name, base, inc] of TCS.filter(t => t[0] === 'blitz' || t[0] === 'rapid')) {
     for (const frac of FRACS) {
         const {out} = drawCell(base, inc, frac);
         console.log(`  ${name.padEnd(11)} ${clk(frac)} ${n0(mean(out), 0, 7)} ${n0(q(out, 0.5), 0, 6)}`
-            + ` ${pct(share(out, v => v === 0))} ${pct(share(out, v => v === 250))} ${pct(share(out, v => v < 50))}`);
+            + ` ${pct(share(out, v => v === 0))} ${pct(share(out, onRail(250)))} ${pct(share(out, v => v < 50))}`);
     }
 }
 ctx.config.clock_mode = false;

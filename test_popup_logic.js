@@ -22677,6 +22677,40 @@ print(json.dumps(out))`;
         ok(T + 'and paints dark under a light system scheme', MC.themeIsDark() === true, MC.themeIsDark());
     }).catch(e => { fails++; console.log('FAIL ' + T + 'config-store run threw: ' + String(e).slice(0, 120)); });
 })();
+// THINKORACLE-1: the oracle's `rail` column must print the rail itself, not one jittered draw of
+// hz_rail_cap, and a binding rail must show up in a plateau column (an exact-value count cannot see
+// it since HZ_RAIL_JITTER). Runs the REAL test/think-oracle.mjs against the REAL popup.js at a small
+// draw count and reads its first table back.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const T = 'THINKORACLE-1 (3.1.335): ';
+    let src = fs.readFileSync(ROOT + '/test/think-oracle.mjs', 'utf8');
+    const rootLine = 'const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));';
+    ok(T + 'the oracle still derives ROOT the way this check rewrites it', src.includes(rootLine));
+    src = src.replace(rootLine, 'const ROOT = ' + JSON.stringify(ROOT) + ';')
+        .replace(/const DRAWS = \d+;/, 'const DRAWS = 2000;').replace(/const GAMES = 200,/, 'const GAMES = 10,');
+    const r = require('child_process').spawnSync(process.execPath, ['--input-type=module'], {input: src, encoding: 'utf8', timeout: 60000});
+    ok(T + 'the oracle runs to the end', r.status === 0, (r.stderr || '').slice(0, 300));
+    const lines = (r.stdout || '').split('\n');
+    const hi = lines.findIndex(l => /^\s+tc\s+clk\s+n\s+mean/.test(l));
+    const head = hi >= 0 ? lines[hi].trim().split(/\s+/) : [];
+    const rows = {};
+    for (let i = hi + 1; hi >= 0 && i < lines.length && lines[i].trim(); i++) {
+        const f = lines[i].trim().split(/\s+/);
+        rows[f[0] + ' ' + f[1]] = Object.fromEntries(head.map((h, k) => [h, f[k]]));
+    }
+    const col = (cell, c) => rows[cell] ? rows[cell][c] : undefined;
+    // T = clock-left: bullet 60 s x 15% = 9 s, rapid 600 s x 3% = 18 s, blitz 180 x 15% = 27 s
+    ok(T + 'bullet at 15% (T = 9 s) prints the 250 ms rail', col('bullet 15%', 'rail') === '250', col('bullet 15%', 'rail'));
+    ok(T + 'rapid at 3% (T = 18 s) prints the 250 ms rail', col('rapid 3%', 'rail') === '250', col('rapid 3%', 'rail'));
+    ok(T + 'blitz at 15% (T = 27 s) prints 27000/15 = 1800', col('blitz 15%', 'rail') === '1800', col('blitz 15%', 'rail'));
+    ok(T + 'classical at a full clock prints 1800000/15 = 120000', col('classical 100%', 'rail') === '120000', col('classical 100%', 'rail'));
+    ok(T + 'under 8 s the rail is 0', col('blitz 3%', 'rail') === '0', col('blitz 3%', 'rail'));
+    ok(T + 'no exact-value =rail / =250 column counts hits on a jittered value', !head.includes('=rail') && !head.includes('=250'), head);
+    // bullet at 15%: p10 193 / p90 243, nearly every think sits on the 188-250 plateau
+    ok(T + 'a binding rail shows up in the plateau column (bullet 15% ~rail > 0.9)', Number(col('bullet 15%', '~rail')) > 0.9, col('bullet 15%', '~rail'));
+    ok(T + 'a rail that barely binds stays low (classical 100% ~rail < 0.1)', Number(col('classical 100%', '~rail')) < 0.1, col('classical 100%', '~rail'));
+}
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
