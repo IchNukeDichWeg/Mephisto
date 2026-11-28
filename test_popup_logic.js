@@ -21377,6 +21377,42 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok('POPUP4-3 (3.1.335): an engine move the net plays 30% of the time is no disagreement', near === 'A 1500 plays g1f3 (45%)', near);
     })().catch(e => { fails++; console.log('FAIL POPUP4-3 threw ' + e.message); });
 })();
+// ---- POPUP4-4: the engine-advice bench never runs beside a live search ----
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const a = psrc.indexOf('function record_advice_nps('), b = psrc.indexOf('function show_engine_advice(');
+    const c = vm.createContext({console: {log() {}}, navigator: {hardwareConcurrency: 4}});
+    vm.runInContext(`var config = {engine: 'stockfish-19-nnue'}, advice_nps = [], benched = 0, shown = null, stored = {};
+        // the live state mid-search: is_calculating already flipped false by the depth-1 paint, the go still unanswered
+        var is_calculating = false, search_active = true;
+        const ENGINE_ADVICE_SAMPLES = 4, ENGINE_ADVICE_CORES = 4, ENGINE_ADVICE_DEPTH = 12;
+        const BIG_NET_WASM = ['stockfish-19-nnue', 'stockfish-18-nnue'], SMALL_NET_WASM = 'stockfish-19-small-nnue';
+        var MephistoConfig = {get: (k) => stored[k], set: (k, v) => { stored[k] = v; }};
+        function installed_native_sf() { return null; }
+        function engine_advice({engine, currentNps, candidateNps}) { return candidateNps && candidateNps > currentNps * 1.5 ? {engine: SMALL_NET_WASM, currentNps, candidateNps} : null; }
+        function bench_engine() { benched++; return Promise.resolve(900000); }
+        function show_engine_advice(x) { shown = x; }
+        ${psrc.slice(a, b)}`, c);
+    return (async () => {
+        for (let i = 0; i < 6; i++) vm.runInContext('record_advice_nps(400000)', c);
+        await new Promise(r => setTimeout(r, 5));
+        ok('POPUP4-4 (3.1.335): no bench while a search is in progress (search_active), whatever is_calculating says',
+           vm.runInContext('benched', c) === 0 && vm.runInContext('stored.engine_advised', c) === undefined,
+           [vm.runInContext('benched', c), vm.runInContext('stored.engine_advised', c)]);
+        ok('POPUP4-4 (3.1.335): ...the samples are kept, and do not grow while the search runs on',
+           vm.runInContext('Array.isArray(advice_nps) && advice_nps.length', c) === 4, vm.runInContext('advice_nps', c));
+        // the bestmove that ends the search: the panel is idle, the retry runs the bench
+        vm.runInContext('search_active = false; maybe_advise_engine();', c);
+        await new Promise(r => setTimeout(r, 5));
+        ok('POPUP4-4 (3.1.335): once idle the bench runs once and the advice is shown',
+           vm.runInContext('benched', c) === 1 && vm.runInContext('shown && shown.candidateNps', c) === 900000);
+        // the WASM bestmove branch is where that retry comes from
+        const bm = psrc.slice(psrc.indexOf("} else if (message.startsWith('bestmove')) {\n        search_active = false;"));
+        ok('POPUP4-4 (3.1.335): the bestmove branch retries a deferred bench once the panel is idle',
+           /refresh_human_error\(true\);[^]{0,900}?maybe_advise_engine\(\)/.test(bm.slice(0, 1400)));
+    })().catch(e => { fails++; console.log('FAIL POPUP4-4 threw ' + e.message); });
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

@@ -3362,6 +3362,10 @@ function on_engine_response(message) {
         flush_line_paint();   // the move decision sees exactly what it always saw: every line painted
         on_engine_best_move(best, threat, true);
         refresh_human_error(true);   // after the move decision, so display work can never delay a move
+        // an engine-advice bench deferred by a running search gets its idle panel here (POPUP4-4)
+        if (advice_nps && advice_nps.length >= ENGINE_ADVICE_SAMPLES) {
+            setTimeout(() => { if (!search_active) maybe_advise_engine(); }, 0);
+        }
     } else if (message.startsWith('info depth')) {
         const lineInfo = {};
         const tokens = message.split(' ').slice(1);
@@ -13651,7 +13655,9 @@ function send_bench_uci(line) {
 }
 
 function record_advice_nps(nps) {
-    if (advice_nps === null || !Number.isFinite(nps) || nps <= 0) return;
+    // full: a deferred bench (below) keeps its samples, and an open-ended search must not grow them
+    if (advice_nps === null || advice_nps.length >= ENGINE_ADVICE_SAMPLES
+        || !Number.isFinite(nps) || nps <= 0) return;
     advice_nps.push(nps);
     if (advice_nps.length >= ENGINE_ADVICE_SAMPLES) maybe_advise_engine();
 }
@@ -13668,8 +13674,13 @@ async function maybe_advise_engine() {
         if (!advice) {
             if (!BIG_NET_WASM.includes(config.engine) || !(cores > 0) || cores > ENGINE_ADVICE_CORES) return;
             // The bench competes for the very cores this is about, so it waits for an idle panel
-            // rather than stealing from a search in progress.
-            if (is_calculating) { advice_nps = samples; return; }   // put the samples back; try again later
+            // rather than stealing from a search in progress. search_active, not is_calculating: that
+            // one flips false on the depth-1 paint, so it was false at every depth-12 sample and the
+            // bench always ran beside the live search, measuring the small net on contended cores
+            // (audit 3.1.335 POPUP4-4). The retry comes from the WASM bestmove branch. A panel that
+            // only ever runs `go infinite` never idles, so it is never benched -- no advice beats a
+            // biased one.
+            if (search_active) { advice_nps = samples; return; }   // put the samples back; try again later
             const sorted = [...samples].sort((a, b) => a - b);
             const currentNps = sorted[Math.floor(sorted.length / 2)];
             const candidateNps = await bench_engine(SMALL_NET_WASM, ENGINE_ADVICE_DEPTH);
