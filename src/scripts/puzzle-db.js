@@ -32,19 +32,34 @@ const STORES = {li: STORE, cc: STORE_CC};
 const DB_VERSION = 2;
 const BATCH = 20000; // records per transaction -- see importCsv
 
+// One IDBRequest -> a promise of its result.
+const settle = (req) => new Promise((resolve, reject) => {
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+});
+
+// Resolves when a write transaction commits. A commit that fails after every put() succeeded (disk
+// full: QuotaExceededError) or a connection the browser force-closes fires ONLY 'abort', no 'error'.
+// Without onabort the promise never settled and an import hung with its buttons disabled (audit
+// 3.1.331 PUZZLEDB-3).
+const committed = (tx) => new Promise((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error || new DOMException('Transaction aborted', 'AbortError'));
+});
+
+const chomp = (s) => (s.endsWith('\r') ? s.slice(0, -1) : s);
+
 function open() {
-    return new Promise((resolve, reject) => {
-        const req = indexedDB.open(DB_NAME, DB_VERSION);
-        req.onupgradeneeded = () => {
-            const db = req.result;
-            // v1 had only STORE. Adding STORE_CC is purely additive: an existing Lichess import is
-            // left exactly where it is and does not need re-running.
-            if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE);
-            if (!db.objectStoreNames.contains(STORE_CC)) db.createObjectStore(STORE_CC);
-        };
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () => reject(req.error);
-    });
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    req.onupgradeneeded = () => {
+        const db = req.result;
+        // v1 had only STORE. Adding STORE_CC is purely additive: an existing Lichess import is
+        // left exactly where it is and does not need re-running.
+        if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE);
+        if (!db.objectStoreNames.contains(STORE_CC)) db.createObjectStore(STORE_CC);
+    };
+    return settle(req);
 }
 
 // --- position key -------------------------------------------------------------------------------
@@ -119,34 +134,39 @@ function applyUci(placement, uci) {
 }
 
 // --- one CSV row -> one record ------------------------------------------------------------------
-// THE THING THAT SILENTLY BREAKS THIS IF YOU GET IT WRONG: lichess's `FEN` column is the position
-// BEFORE the opponent's setup move, and `Moves[0]` IS that move. The position a solver is ever shown
-// -- and the one the panel scrapes off the page -- is the one AFTER Moves[0], and the solution starts
-// at Moves[1]. Index the FEN column as-is and every lookup misses while the code reads correctly.
-//
-// Returns [key, {s, r}] or null. `s` is the whole remaining line from that position, ours and theirs
-// alternating, starting with ours; `r` is the rating, present only when the publisher gave one.
-// One stored value. A rating is kept only when the publisher gave one (daily puzzles have none).
+// One stored value: {s, r}, where `s` is the whole remaining line from the position, ours and theirs
+// alternating, starting with ours, and `r` is the rating, kept only when the publisher gave one
+// (daily puzzles have none). {s, r} rather than a bare string so the panel can show what the puzzle
+// is rated; records written before ratings were stored ARE bare strings and still read (lookup()).
 function record(solution, rating) {
     const r = parseInt(rating, 10);
     return Number.isFinite(r) && r > 0 ? {s: solution, r} : {s: solution};
 }
 
+// Plays the opponent's setup move moves[0] and returns [key, record] for the position AFTER it, with
+// the solution starting at moves[1]; null when there is nothing left to solve or the move does not fit.
+function afterSetup(placement, stm, moves, rating) {
+    if (moves.length < 2) return null;
+    const after = applyUci(placement, moves[0]);
+    return after ? [`${after} ${stm === 'w' ? 'b' : 'w'}`, record(moves.slice(1).join(' '), rating)] : null;
+}
+
+// THE THING THAT SILENTLY BREAKS THIS IF YOU GET IT WRONG: lichess's `FEN` column is the position
+// BEFORE the opponent's setup move, and `Moves[0]` IS that move. The position a solver is ever shown
+// -- and the one the panel scrapes off the page -- is the one AFTER Moves[0], and the solution starts
+// at Moves[1]. Index the FEN column as-is and every lookup misses while the code reads correctly.
+//
+// Returns [key, {s, r}] or null.
 function rowToRecord(line) {
     // Only the first four fields are touched (cols[3] is the rating) and none of them can contain a
-    // comma or a quote (a FEN and a UCI move list are spaces and alphanumerics, a rating is a number). The columns that could -- Themes, GameUrl,
-    // OpeningTags -- are dropped, so there is no CSV quoting to honour here.
+    // comma or a quote (a FEN and a UCI move list are spaces and alphanumerics, a rating is a
+    // number). The columns that could -- Themes, GameUrl, OpeningTags -- are dropped, so there is no
+    // CSV quoting to honour here.
     const cols = line.split(',');
     if (cols.length < 3) return null;
     const [placement, stm] = cols[1].split(' ');
-    const moves = cols[2].split(' ').filter(Boolean);
-    if (!placement || !stm || moves.length < 2) return null; // a 1-move `Moves` has no solution left
-    const after = applyUci(placement, moves[0]);
-    if (!after) return null;
-    // {s, r} rather than a bare string, so the panel can show what the puzzle is rated. Records
-    // written before this change ARE bare strings and still read -- see lookup().
-    return [`${after} ${stm === 'w' ? 'b' : 'w'}`,
-            record(moves.slice(1).join(' '), cols[3])];
+    if (!placement || !stm) return null;
+    return afterSetup(placement, stm, cols[2].split(' ').filter(Boolean), cols[3]);
 }
 
 // --- chess.com puzzles ---------------------------------------------------------------------------
@@ -226,21 +246,17 @@ function ccRowToRecord(cols, sanToUci) {
     // chess.js is not loaded. The IMPORTER injects one (the options page has chess.js); without it
     // daily rows are skipped rather than guessed at.
     const raw = String(cols[CC_COLS.tcn] || '').trim();
-    const sans = id.startsWith('daily-') && sanToUci ? ccDailySans(raw) : null;
-    const moves = id.startsWith('daily-')
+    const daily = id.startsWith('daily-');
+    const sans = daily && sanToUci ? ccDailySans(raw) : null;
+    const moves = daily
         ? (sans ? sanToUci(String(cols[CC_COLS.initialFen] || fen3), sans) : null)
         : tcnToUci(raw);
     if (!moves || !moves.length) return null;
 
     const color = String(cols[CC_COLS.color] || '').trim().toLowerCase();
-    const solverIsSideToMove = !color || color[0] === stm;
     const rating = cols[CC_COLS.rating];
-    if (solverIsSideToMove) return [`${placement} ${stm}`, record(moves.join(' '), rating)];
-
-    if (moves.length < 2) return null;               // a setup move and nothing left to solve
-    const after = applyUci(placement, moves[0]);
-    if (!after) return null;
-    return [`${after} ${stm === 'w' ? 'b' : 'w'}`, record(moves.slice(1).join(' '), rating)];
+    if (!color || color[0] === stm) return [`${placement} ${stm}`, record(moves.join(' '), rating)];
+    return afterSetup(placement, stm, moves, rating);
 }
 
 // Streaming CSV reader. Feed it chunks, get back complete records. Handles quoted fields, doubled
@@ -263,8 +279,7 @@ function makeCsvReader() {
                 }
                 if (ch === '"' && field === '') { inQuotes = true; continue; }
                 if (ch === ',') { row.push(field); field = ''; continue; }
-                if (ch === '\n') { row.push(field.endsWith('\r') ? field.slice(0, -1) : field);
-                                   done.push(row); row = []; field = ''; continue; }
+                if (ch === '\n') { row.push(chomp(field)); done.push(row); row = []; field = ''; continue; }
                 field += ch;
             }
             return done;
@@ -307,21 +322,18 @@ async function importCsv(file, onProgress, opts = {}) {
             if (!batch.length) return;
             const pending = batch;
             batch = [];
-            await new Promise((resolve, reject) => {
-                // Which database this file belongs to is known by the time anything is flushed:
-                // the header decided it on the first chunk.
-                const tx = db.transaction(csv ? STORE_CC : STORE, 'readwrite');
-                const store = tx.objectStore(csv ? STORE_CC : STORE);
-                for (const [k, v] of pending) store.put(v, k);
-                tx.oncomplete = resolve;
-                tx.onerror = () => reject(tx.error);
-                // A commit that fails after every put() succeeded (disk full: QuotaExceededError) or
-                // a connection the browser force-closes fires ONLY 'abort', no 'error'. Without this
-                // the promise never settled and the import hung with its buttons disabled (audit
-                // 3.1.331 PUZZLEDB-3).
-                tx.onabort = () => reject(tx.error || new DOMException('Transaction aborted', 'AbortError'));
-            });
+            // Which database this file belongs to is known by the time anything is flushed: the
+            // header decided it on the first chunk.
+            const name = csv ? STORE_CC : STORE;
+            const tx = db.transaction(name, 'readwrite');
+            const store = tx.objectStore(name);
+            for (const [k, v] of pending) store.put(v, k);
+            await committed(tx);
             onProgress?.({rows, kept});
+        };
+        const add = (rec) => {
+            rows++;
+            if (rec) { kept++; batch.push(rec); }
         };
         const take = (line) => {
             if (!line) return;
@@ -329,15 +341,11 @@ async function importCsv(file, onProgress, opts = {}) {
                 first = false;
                 if (line.startsWith('PuzzleId')) return;
             }
-            rows++;
-            const rec = rowToRecord(line);
-            if (rec) { kept++; batch.push(rec); }
+            add(rowToRecord(line));
         };
         const takeCc = (cols) => {
             if (!cols.length || (cols.length === 1 && cols[0] === '')) return;
-            rows++;
-            const rec = ccRowToRecord(cols, opts.sanToUci);
-            if (rec) { kept++; batch.push(rec); }
+            add(ccRowToRecord(cols, opts.sanToUci));
         };
         for (;;) {
             const {value, done} = await reader.read();
@@ -347,7 +355,7 @@ async function importCsv(file, onProgress, opts = {}) {
                 const lines = (tail + value).split('\n');
                 tail = lines.pop(); // the last piece is a partial line until the next chunk arrives
                 for (let i = 0; i < lines.length; i++) {
-                    const l = lines[i].endsWith('\r') ? lines[i].slice(0, -1) : lines[i];
+                    const l = chomp(lines[i]);
                     // The header is the only place the format is stated. Once it says chess.com,
                     // everything still unread in this chunk has to be REJOINED and handed to the CSV
                     // reader -- splitting it here already destroyed nothing yet, but dropping the
@@ -366,7 +374,7 @@ async function importCsv(file, onProgress, opts = {}) {
             if (batch.length >= BATCH) await flush();
         }
         if (csv) { for (const cols of csv.end()) takeCc(cols); }
-        else take(tail.endsWith('\r') ? tail.slice(0, -1) : tail); // final line, if no trailing newline
+        else take(chomp(tail)); // final line, if no trailing newline
         await flush();
         onProgress?.({rows, kept});
         return {rows, kept, site: csv ? 'cc' : 'li'};
@@ -382,16 +390,10 @@ async function lookup(fen, site = 'li') {
     if (!store) return null;          // a site with no database of its own -- ask nothing
     const db = await open();
     try {
-        return await new Promise((resolve, reject) => {
-            const req = db.transaction(store, 'readonly').objectStore(store).get(keyOf(fen));
-            req.onsuccess = () => {
-                const v = req.result;
-                if (!v) return resolve(null);
-                // An import made before ratings were stored wrote a bare string.
-                resolve(typeof v === 'string' ? {s: v} : v);
-            };
-            req.onerror = () => reject(req.error);
-        });
+        const v = await settle(db.transaction(store, 'readonly').objectStore(store).get(keyOf(fen)));
+        if (!v) return null;
+        // An import made before ratings were stored wrote a bare string.
+        return typeof v === 'string' ? {s: v} : v;
     } finally {
         db.close();
     }
@@ -399,11 +401,7 @@ async function lookup(fen, site = 'li') {
 
 async function count(site) {
     const db = await open();
-    const one = (store) => new Promise((resolve, reject) => {
-        const req = db.transaction(store, 'readonly').objectStore(store).count();
-        req.onsuccess = () => resolve(req.result || 0);
-        req.onerror = () => reject(req.error);
-    });
+    const one = async (store) => (await settle(db.transaction(store, 'readonly').objectStore(store).count())) || 0;
     try {
         if (site) return await one(STORES[site] || STORE);
         // no site asked -> both, so the settings page can show which databases are loaded
@@ -421,13 +419,9 @@ async function clear(site) {
     // dropping a chess.com one.
     const stores = site ? [STORES[site] || STORE] : [STORE, STORE_CC];
     try {
-        await new Promise((resolve, reject) => {
-            const tx = db.transaction(stores, 'readwrite');
-            for (const st of stores) tx.objectStore(st).clear();
-            tx.oncomplete = () => resolve();
-            tx.onerror = () => reject(tx.error);
-            tx.onabort = () => reject(tx.error || new DOMException('Transaction aborted', 'AbortError'));   // see importCsv's flush
-        });
+        const tx = db.transaction(stores, 'readwrite');
+        for (const st of stores) tx.objectStore(st).clear();
+        await committed(tx);
     } finally {
         db.close();
     }
