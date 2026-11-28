@@ -1196,20 +1196,22 @@ function analyse() {
         const slice = log.slice(tr.startIdx, tr.pressIdx === null ? tr.endIdx : tr.pressIdx + 1);
         const mv = slice.filter(e => e.type === 'mousemove');
         const press = tr.pressIdx === null ? null : log[tr.pressIdx];
-        if (mv.length >= 2) windows.push([mv[0].t, mv[mv.length - 1].t]);
-        // The same gap, but only inside a move. Over the whole log the sd of dt is dominated by how
-        // often the hand stops; inside a move it is the sampling jitter, which is what the oracle's
-        // fixed step has none of.
-        for (let i = 1; i < mv.length; i++) {
-            const d = mv[i].t - mv[i - 1].t;
-            if (d > 0 && d <= PAUSE_MS) out.dtMove.push(d);
-        }
-        if (!tr.hit) continue;                   // a miss says nothing about aiming at that target
         // A game journey can open seconds before the hand sets off, so its samples are a think
         // followed by a flight. Only the flight is a movement, and tPeak over think+flight is
         // meaningless. Targets mode is deliberately NOT trimmed: its window already starts at the
         // light, and re-cutting it would silently redefine the 27-28.11 numbers it is calibrated on.
+        // The move window and dt_ms_in_move take the flight too: over the untrimmed journey the
+        // think's drift landed in the in-move jitter and its time dropped out of idle_rate.
         const mvs = tr.trimmed ? trimApproach(mv) : mv;
+        if (mvs.length >= 2) windows.push([mvs[0].t, mvs[mvs.length - 1].t]);
+        // The same gap, but only inside a move. Over the whole log the sd of dt is dominated by how
+        // often the hand stops; inside a move it is the sampling jitter, which is what the oracle's
+        // fixed step has none of.
+        for (let i = 1; i < mvs.length; i++) {
+            const d = mvs[i].t - mvs[i - 1].t;
+            if (d > 0 && d <= PAUSE_MS) out.dtMove.push(d);
+        }
+        if (!tr.hit) continue;                   // a miss says nothing about aiming at that target
         // A trimmed flight sets off from where the hand rested before it, not from where the cursor
         // was when the journey opened: a drift during the think moved it. Scoring against the open
         // point put a straight 200px flight after a 300px drift in the 360 band with dev 158px.

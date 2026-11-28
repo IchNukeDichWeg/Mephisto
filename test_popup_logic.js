@@ -21861,6 +21861,40 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     b.gBotReply();
     ok('RECORDCURSOR-7 (3.1.335): the engine pays for its delay and its search', Math.abs(b.gClock.b - (5 - 0.127)) < 1e-9 && Math.abs(b.gClock.w - 4.76) < 1e-9, b.gClock);
 })();
+// RECORDCURSOR-8: a game journey's move window and dt_ms_in_move cover the flight, not the think before it.
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/test/record-cursor.html', 'utf8');
+    const fn = (name) => {
+        const s = src.indexOf('\nfunction ' + name + '(');
+        const e = src.indexOf('\n}', s);
+        if (s < 0 || e < 0) throw new Error('could not slice ' + name);
+        return src.slice(s, e + 2);
+    };
+    const line = (re) => { const m = src.match(re); if (!m) throw new Error('missing ' + re); return m[0] + '\n'; };
+    const code = ['SQ', 'OVERSHOOT_PX', 'PAUSE_MS', 'MIN_MOVES', 'MIN_DIST', 'DIST_BANDS']
+        .map(n => line(new RegExp('const ' + n + ' = [^;]+;'))).join('')
+        + line(/const nearestBand = [^\n]+/)
+        + fn('shape') + fn('trimApproach') + fn('analyse');
+    const log = [];
+    const mm = (t, x, y) => log.push({t, type: 'mousemove', x, y});
+    log.push({t: 0, type: 'pointerup', x: 0, y: 0, pid: 1, btn: 0});      // the engine's turn starts the log
+    const open = log.length;
+    // the hand fidgets at 100 ms gaps through a 3 s think, rests 400 ms, then flies 200px at 10 ms
+    for (let t = 2100; t <= 5000; t += 100) mm(t, 100 + (t - 2100) / 100, 100);
+    for (let i = 0; i <= 20; i++) mm(5400 + i * 10, 130, 100 + i * 10);
+    log.push({t: 5610, type: 'pointerdown', x: 130, y: 300, pid: 1, btn: 0, pr: 0.5});
+    mm(5700, 130, 300);
+    const trials = [{id: 1, sq: 'x', band: 180, dist: 200, ox: 130, oy: 100, scorable: true, cx: 130, cy: 300,
+                     rect: {l: 100, t: 270, r: 160, b: 330}, startIdx: open, endIdx: log.length - 1,
+                     pressIdx: log.length - 2, hit: true, game: true, kind: 'pickup', trimmed: true}];
+    const ctx = {log, trials, Math, Object, Number};
+    vm.createContext(ctx);
+    vm.runInContext(code, ctx);
+    const a = vm.runInContext('analyse()', ctx);
+    ok('RECORDCURSOR-8 (3.1.335): dt_ms_in_move holds only the flight\'s 10 ms gaps', a.dtMove.length === 20 && a.dtMove.every(d => d === 10), a.dtMove);
+    ok('RECORDCURSOR-8 (3.1.335): the think counts as idle time', a.idleMs === 5400 + 100, a.idleMs);
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
