@@ -1,7 +1,5 @@
 import { require } from "./framework/require.js";
 
-let registerPageScript;
-
 // theme: a single class on <html>, from the Appearance Theme select (Light / Dark / System).
 // Applied before anything renders, re-applied live when the select changes
 // (window.mephistoApplyTheme) and, under System, when the OS or browser preference changes.
@@ -21,11 +19,10 @@ async function applyLanguage(lang) {
     MephistoI18n.apply(document);
     document.documentElement.lang = MephistoI18n.lang;
     // Materialize copies data-tooltip into its own element when a tooltip is created, so an already
-    // initialised tooltip keeps the old text until it is rebuilt.
-    // The SAME 250 ms as SettingsPage.decorateTooltips: the Appearance page's language select fires
-    // this while its form is filled (and on Restore Defaults), and rebuilding at 1000 put every
-    // tooltip on that page back to the one-second wait decorateTooltips exists to remove (audit
-    // 3.1.331 APPEARANCE-2).
+    // initialised tooltip keeps the old text until it is rebuilt. The SAME 250 ms as
+    // SettingsPage.decorateTooltips: the Appearance page's language select fires this while its form
+    // is filled (and on Restore Defaults), and rebuilding at 1000 put every tooltip on that page back
+    // to the one-second wait decorateTooltips exists to remove (audit 3.1.331 APPEARANCE-2).
     M.Tooltip.init(document.querySelectorAll('.tooltipped'), {enterDelay: 250});
 }
 window.mephistoApplyLanguage = applyLanguage;
@@ -37,11 +34,10 @@ document.addEventListener('DOMContentLoaded', function () {
     MephistoConfig.ready.then(() => applyLanguage()).catch(() => { /* English stays */ });
     let activeScrollspies;
 
-    // init materialize. The menu is a FLAT list since 3.1.253 -- no accordion to initialise, and
-    // nothing else on these pages uses one.
-    const mSidenav = M.Sidenav.init(document.querySelectorAll('.sidenav'), {});
+    // The menu is a FLAT list since 3.1.253 -- no accordion to initialise, and nothing else on
+    // these pages uses one.
+    M.Sidenav.init(document.querySelectorAll('.sidenav'), {});
 
-    // page injection logic
     const contentElem = document.querySelector('#content .container');
     const titleElem = document.getElementById('title');
     const headElem = document.getElementById('header');
@@ -70,10 +66,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function updateActiveTab(elem) {
         location.hash = elem.hash;
-        document.querySelectorAll('#nav-mobile li').forEach(elem => {
-            if (!elem.classList.contains('open')) {
-                elem.classList.remove('active');
-            }
+        document.querySelectorAll('#nav-mobile li').forEach(li => {
+            if (!li.classList.contains('open')) li.classList.remove('active');
         });
         while (elem.id !== 'nav-mobile') {
             if (elem.tagName === 'LI') {
@@ -113,11 +107,8 @@ document.addEventListener('DOMContentLoaded', function () {
         const gen = ++navGen, isCurrent = () => gen === navGen;
         loadingPath = pagePath;
         updateActiveTab(navEntry);
-        const title = pagePath.substring(pagePath.lastIndexOf('/') + 1);
-        const path = pagePath.substring(0, pagePath.lastIndexOf('/') + 1) + title;
-        const componentPath = `pages/${path}/${title}`;
+        const componentPath = `pages/${pagePath}/${pagePath.substring(pagePath.lastIndexOf('/') + 1)}`;
 
-        // inject html
         const pageBody = await require(componentPath, 'html');
         if (!isCurrent()) return;
         contentElem.innerHTML = pageBody.innerHTML;
@@ -125,11 +116,8 @@ document.addEventListener('DOMContentLoaded', function () {
         activeScrollspies = M.ScrollSpy.init(document.querySelectorAll('.scrollspy'), {});
         headElem.scrollIntoView(true);
 
-        // disable cached stylesheets
-        Array.from(document.getElementsByClassName('page-stylesheet'))
-            .forEach((stylesheet) => stylesheet.disabled = true);
-
-        // inject css OR re-enable cached css
+        // a page's css is injected once, then disabled while another page shows and re-enabled on return
+        for (const s of document.getElementsByClassName('page-stylesheet')) s.disabled = true;
         const pageStylesheet = document.getElementById(`${componentPath}-stylesheet`);
         if (pageStylesheet) {
             pageStylesheet.disabled = false;
@@ -139,12 +127,11 @@ document.addEventListener('DOMContentLoaded', function () {
             stylesheetsElem.appendChild(pageStyle);
         }
 
-        // inject js
         const pageModule = await require(componentPath);
         if (!isCurrent()) return;
         pageModule.page?.onInit(isCurrent);
 
-        // inject page title: the nav entry's own label, translated and re-applied with it on a live
+        // page title: the nav entry's own label, translated and re-applied with it on a live
         // language change (data-i18n), so the heading matches the sidebar (audit 3.1.333 OPTIONSPAGES-3)
         const titleKey = navEntry.dataset?.i18n;
         titleElem.innerText = titleKey ? MephistoI18n.t(titleKey, pageModule.title) : pageModule.title;
@@ -169,9 +156,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (e.target.matches?.('input[type=range]')) paintRange(e.target);
     }, true);
 
-    document.querySelectorAll('#nav-mobile a.menu-item').forEach(elem => {
-        elem.addEventListener('click', e => onClick(e));
-    });
+    document.querySelectorAll('#nav-mobile a.menu-item').forEach(a => a.addEventListener('click', onClick));
 
     // BACK AND FORWARD ROUTE TOO. Every visit sets location.hash, so every visit is a history entry,
     // but only a nav click ever loaded a page: Back changed the URL and left the old page on screen,
