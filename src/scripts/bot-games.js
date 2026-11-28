@@ -8,9 +8,10 @@
 // the chess is a fixed line, replayed.
 //
 // EVERY LINE MUST END THE GAME. A resignation stops with the bot still to move, and the bot then
-// answers for real -- there is no way to make it resign. Every entry ends the game: mate, or a draw
-// the client claims itself at the end (stalemate, threefold, fifty-move, dead position, agreed draw). That single rule is what decides which famous games can be here at all, and it
-// is pinned in the suite by replaying each line through chess.js. A PASTED PGN is not held to it:
+// answers for real -- there is no way to make it resign. So every entry ends in mate, or in a draw
+// the client claims itself (stalemate, threefold, fifty-move, dead position, agreed draw). That
+// rule alone decides which famous games can be here at all, and it is
+// pinned in the suite by replaying each line through chess.js. A PASTED PGN is not held to it:
 // popup.js bot_pgn_line plays one that stops short through its last move and then agrees a draw.
 //
 // The winner is recorded rather than derived so the page can refuse a line meant for the other
@@ -22,18 +23,16 @@ self.MephistoBotGames = [
         moves: ['e4', 'e5', 'Qf3', 'Nc6', 'Bc4', 'Nb8', 'Qxf7#']},
     {id: 'fools', name: "Fool's Mate", winner: 'black',
         moves: ['f3', 'e5', 'g4', 'Qh4#']},
-    // Légal's Mate, 1750 -- the queen sacrifice that is not a sacrifice.
+    // The queen sacrifice that is not a sacrifice.
     {id: 'legal', name: "Légal's Mate (1750)", winner: 'white',
         moves: ['e4', 'e5', 'Nf3', 'd6', 'Bc4', 'Bg4', 'Nc3', 'g6', 'Nxe5', 'Bxd1', 'Bxf7+', 'Ke7', 'Nd5#']},
-    // The Blackburne Shilling trap, black's answer to the same idea.
+    // Black's answer to the same idea.
     {id: 'blackburne', name: 'Blackburne Shilling Trap', winner: 'black',
         moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Nd4', 'Nxe5', 'Qg5', 'Nxf7', 'Qxg2', 'Rf1', 'Qxe4+', 'Be2', 'Nf3#']},
-    // The Englund Gambit trap. Black gives the e-pawn and mates on c1 by move 8 if White's queen
-    // takes the c3 bishop -- the third trap here, after Légal and Blackburne, and the second one black springs.
+    // Black gives the e-pawn and mates on c1 by move 8 if White's queen takes the c3 bishop.
     {id: 'englund', name: "Englund Gambit Trap", winner: 'black',
         moves: ['d4', 'e5', 'dxe5', 'Nc6', 'Nf3', 'Qe7', 'Bf4', 'Qb4+', 'Bd2', 'Qxb2', 'Bc3', 'Bb4', 'Qd2', 'Bxc3',
         'Qxc3', 'Qc1#']},
-    // Morphy at the opera, 1858.
     {id: 'opera', name: 'The Opera Game (Morphy, 1858)', winner: 'white',
         moves: ['e4', 'e5', 'Nf3', 'd6', 'd4', 'Bg4', 'dxe5', 'Bxf3', 'Qxf3', 'dxe5', 'Bc4', 'Nf6', 'Qb3', 'Qe7',
             'Nc3', 'c6', 'Bg5', 'b5', 'Nxb5', 'cxb5', 'Bxb5+', 'Nbd7', 'O-O-O', 'Rd8', 'Rxd7', 'Rxd7', 'Rd1', 'Qe6',
