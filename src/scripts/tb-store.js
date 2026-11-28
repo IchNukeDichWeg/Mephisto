@@ -30,8 +30,13 @@ function idb(mode, fn) {
     return openDb().then(db => new Promise((resolve, reject) => {
         const tx = db.transaction(STORE, mode);
         const out = fn(tx.objectStore(STORE));
+        // A failed commit (disk full, I/O error) fires only abort, never error: without onabort
+        // Choose folder and Forget hung forever with the row stale and the connection open
+        // (audit 3.1.335 STORES-1; book-store.js got the same fix in 3.1.331 STORES-3).
+        const fail = () => { db.close(); reject(tx.error || new Error('transaction aborted')); };
         tx.oncomplete = () => { db.close(); resolve(out.result); };
-        tx.onerror = () => { db.close(); reject(tx.error); };
+        tx.onerror = fail;
+        tx.onabort = fail;
     }));
 }
 

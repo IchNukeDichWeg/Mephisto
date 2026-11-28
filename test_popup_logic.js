@@ -22605,6 +22605,44 @@ print(json.dumps(out))`;
     ok('SMALLPAGES-4 (3.1.335): runMatch writes the clamped budget back into the field',
        /const value = kind === 'depth' \? Core\.clamp[^\n]*\n[\s\S]{0,400}\.value = String\(value\)/.test(r));
 }
+// ---- audit 3.1.335 STORES-1: a tablebase-folder save or Forget whose commit aborts (disk full) rejects instead of hanging ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // IndexedDB mock in Chrome's order: the request succeeds first, then the transaction commits or aborts.
+    // An aborted commit fires ONLY abort on the transaction, never error.
+    const committed = new Map(); let abortNext = false, closes = 0;
+    const c = vm.createContext({setTimeout, indexedDB: {open() { const req = {}; setTimeout(() => {
+        req.result = {close() { closes++; }, transaction() { const tx = {}, pending = [];
+            const finish = () => setTimeout(() => {
+                if (abortNext) { abortNext = false; tx.error = Object.assign(new Error('disk full'), {name: 'QuotaExceededError'}); tx.onabort && tx.onabort(); }
+                else { for (const f of pending) f(); tx.oncomplete && tx.oncomplete(); } });
+            tx.objectStore = () => ({
+                put(v, k) { const r = {}; pending.push(() => committed.set(k, v)); setTimeout(() => { r.result = k; r.onsuccess && r.onsuccess(); finish(); }); return r; },
+                get(k) { const r = {}; setTimeout(() => { r.result = committed.get(k); r.onsuccess && r.onsuccess(); finish(); }); return r; },
+                delete(k) { const r = {}; pending.push(() => committed.delete(k)); setTimeout(() => { r.onsuccess && r.onsuccess(); finish(); }); return r; }});
+            return tx; }};
+        req.onsuccess(); }); return req; }}});
+    c.self = c;
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/tb-store.js', 'utf8'), c);
+    const S = c.MephistoTbStore;
+    const settle = (p) => Promise.race([p.then(() => 'resolved', e => 'rejected ' + (e && e.name)),
+        new Promise(r => setTimeout(() => r('pending'), 3000))]);   // a real hang never settles; 300 ms lost a race under load
+    const handle = {name: 'syzygy', queryPermission: async () => 'granted'};
+    abortNext = true; closes = 0;
+    const r1 = await settle(S.saveHandle(handle));
+    ok('STORES-1 (3.1.335): Choose folder rejects when the commit aborts, so Settings is not left waiting forever',
+       r1 === 'rejected QuotaExceededError', r1);
+    ok('STORES-1 (3.1.335): ...and the aborted transaction closes its connection', closes === 1, closes);
+    const r2 = await settle(S.saveHandle(handle));
+    const back = await S.getHandle();
+    ok('STORES-1 (3.1.335): ...a commit that succeeds still saves and reads back', r2 === 'resolved' && back === handle, [r2, back && back.name]);
+    abortNext = true;
+    const r3 = await settle(S.remove());
+    ok('STORES-1 (3.1.335): Forget rejects when the commit aborts, and the folder is still stored',
+       r3 === 'rejected QuotaExceededError' && (await S.getHandle()) === handle, r3);
+    const r4 = await settle(S.remove());
+    ok('STORES-1 (3.1.335): ...a Forget that commits removes it', r4 === 'resolved' && (await S.getHandle()) === null, r4);
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
