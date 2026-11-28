@@ -21151,6 +21151,35 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok('POPUP3-3 (3.1.335): a missing setting searches one line', sent(undefined) === 1, sent(undefined));
     }
 }
+{
+    // POPUP3-4: at Multi Lines 1 the engine can still search several lines (Humanize, a playstyle,
+    // Suggest a Human Error). A read taken while only pv 1 of a new depth has landed must hold the
+    // last full verdict for this position, not flicker to "needs more than one line".
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const fnS = (n) => { const i = psrc.indexOf(`function ${n}(`); return psrc.slice(i, psrc.indexOf('\n}\n', i) + 3); };
+    const c = vm.createContext({config: {safety_net: true, multiple_lines: 1}, last_eval: {}, turn: 'w', Math, Number});
+    vm.runInContext('var net_last_full = null;' + fnS('win_percent') + fnS('line_cp_ours') + fnS('safety_net_set'), c);
+    // depth N: both searched lines landed -> a full verdict
+    c.last_eval = {fen: 'F', activeLines: 2, lines: [{move: 'e2e4', score: 30}, {move: 'd2d4', score: 25}]};
+    const full = vm.runInContext('safety_net_set()', c);
+    ok('POPUP3-4 (3.1.335): two searched lines give a full verdict at Multi Lines 1', full && full.total === 2 && !full.needMoreLines, full);
+    // depth N+1: the engine rebuilt the array with pv 1 alone
+    c.last_eval = {fen: 'F', activeLines: 2, lines: [{move: 'e2e4', score: 31}]};
+    const mid = vm.runInContext('safety_net_set()', c);
+    ok('POPUP3-4 (3.1.335): pv 1 of a new depth alone holds that verdict instead of "needs more than one line"',
+       mid && !mid.needMoreLines && mid.total === 2 && mid.moves.join() === full.moves.join(), mid);
+    // an engine that really searches one line still asks for more, as before
+    c.net_last_full = null;
+    c.last_eval = {fen: 'G', activeLines: 1, lines: [{move: 'e2e4', score: 31}]};
+    const one = vm.runInContext('safety_net_set()', c);
+    ok('POPUP3-4 (3.1.335): a one-line search at Multi Lines 1 still reads "needs more than one line"', one && one.needMoreLines === true, one);
+    // and a cached verdict from another position is never reused
+    c.last_eval = {fen: 'H', activeLines: 2, lines: [{move: 'e2e4', score: 31}]};
+    c.net_last_full = {fen: 'F', set: full};
+    const other = vm.runInContext('safety_net_set()', c);
+    ok('POPUP3-4 (3.1.335): a verdict for another position is not held', other && other !== full && other.total === 1, other);
+}
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

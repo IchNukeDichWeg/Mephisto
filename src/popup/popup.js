@@ -9625,7 +9625,11 @@ function safety_net_set() {
         && (typeof l.score === 'number' || typeof l.mate === 'number'));
     if (!lines.length) return null;
     if (lines.length < 2) {
-        if (Number(config.multiple_lines) > 1) {
+        // The width the engine SEARCHES, not only the one shown: at Multi Lines 1 Humanize, a
+        // playstyle or Suggest a Human Error still widen it, and pv 1 of each new depth landing
+        // alone flashed "needs more than one line" there (audit 3.1.335 POPUP3-4). activeLines is
+        // the widest multipv this position has reported, so a one-line engine still asks for more.
+        if (Math.max(Number(config.multiple_lines) || 1, last_eval.activeLines || 1) > 1) {
             // mid-iteration: the rest of this depth's lines land in a moment -- hold the last full
             // verdict for THIS position rather than flickering. No fuller verdict ever arriving is
             // what a truly forced move looks like, and that stays silent.
