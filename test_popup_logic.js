@@ -7634,9 +7634,11 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const host = fs.readFileSync(ROOT + '/native-host/uci-native-host.py', 'utf8');
     const ge = host.slice(host.indexOf('def get_engine'), host.indexOf('def _apply_variant_net'));
-    ok('NATIVE-4: get_engine reuses the cached engine only while its process is alive',
+    // UCIHOST-1 (3.1.335): the fast path also waits for the setup to finish, so a search cannot
+    // start between popen_uci and the Threads/Hash/WDL/net setoptions (each of which stopped it).
+    ok('NATIVE-4: get_engine reuses the cached engine only while its process is alive and its setup has finished',
        /def _engine_dead\(e\):[\s\S]{0,80}?e\.protocol\.returncode\.done\(\)/.test(host)
-       && /if engine is not None and not _engine_dead\(engine\):\s*return engine/.test(ge));
+       && /e = engine\s*if e is not None and _engine_ready and not _engine_dead\(e\):\s*return e/.test(ge));
     ok('...a dead one is closed and reopened under the init lock, and gets the panel\'s options back (Threads/Hash first, no 2048 MB detour)',
        /with _engine_init_lock:[\s\S]*?relaunch = engine is not None and _engine_dead\(engine\)[\s\S]*?engine = None[\s\S]*?popen_uci/.test(ge)
        && /engine_options\.get\('Threads', FULL_THREADS\)/.test(ge) && /engine_options\.get\('Hash', FULL_HASH_MB\)/.test(ge)
@@ -22745,6 +22747,24 @@ print(json.dumps(out))`;
     // measured with the raw-slider stub: 0.915 / 0.196; with the real pacing about 0.55 / 0.02
     ok(T + 'ultrabullet full clock: the travel no longer drives ~92% of thinks to 0', col('ultrabullet 100%', '=0') < 0.75, col('ultrabullet 100%', '=0'));
     ok(T + 'bullet at 15%: =0 share is small once the travel is paced', col('bullet 15%', '=0') < 0.08, col('bullet 15%', '=0'));
+}
+{
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // The race itself was run with python-chess and a fake UCI engine (a search started in the
+    // window came back at depth 6-7, unflagged; after the fix it waits and runs to its limit).
+    // This pins the shape: the lock-free fast path needs the ready flag, which goes False before a
+    // new engine is published and True only after every setoption of the open or relaunch.
+    const host = fs.readFileSync(ROOT + '/native-host/uci-native-host.py', 'utf8');
+    const ge = host.slice(host.indexOf('def get_engine'), host.indexOf('def _apply_variant_net'));
+    ok('UCIHOST-1 (3.1.335): the fast path returns the engine only once its setup has finished',
+       /^_engine_ready = False$/m.test(host)
+       && /e = engine\s*if e is not None and _engine_ready and not _engine_dead\(e\):\s*return e/.test(ge), ge.slice(0, 160));
+    const open = ge.indexOf('if engine is None:');
+    const off = ge.indexOf('_engine_ready = False', open), pub = ge.indexOf('popen_uci', open);
+    ok('UCIHOST-1 (3.1.335): ...the flag is cleared before a new engine is published', open > 0 && off > open && off < pub, [open, off, pub]);
+    const on = ge.indexOf('_engine_ready = True');
+    ok('UCIHOST-1 (3.1.335): ...and set only after the net and a relaunch\'s re-applied options',
+       on > ge.indexOf('_apply_variant_net(None)') && on > ge.indexOf('_apply_option(key, value)') && on > pub, on);
 }
 // ==== END FIX CHECKS ====
 

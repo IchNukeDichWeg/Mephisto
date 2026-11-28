@@ -171,6 +171,11 @@ def format_lines(lines, terminal, bestmove, in_check=False):
 # extension can cheaply check which native engines are installed without spawning Stockfish x N) --- #
 _ENGINE_PATH = _resolve_engine()  # cheap: reads the sibling .path, validates it exists
 engine = None
+# True only once the open (or relaunch) below has also set Threads/Hash/WDL/net and re-applied the
+# panel's options. get_engine's lock-free fast path checks it: `engine` is published before those
+# setoptions, and an analyse that started in that window had its search stopped by the next
+# configure and came back as a normal shallow answer, unflagged (audit 3.1.335 UCIHOST-1).
+_engine_ready = False
 _engine_init_lock = threading.Lock()
 engine_options = {}
 engine_lock = threading.Lock()
@@ -204,9 +209,10 @@ def _engine_dead(e):
         return False
 
 def get_engine():
-    global engine
-    if engine is not None and not _engine_dead(engine):
-        return engine
+    global engine, _engine_ready
+    e = engine
+    if e is not None and _engine_ready and not _engine_dead(e):
+        return e
     with _engine_init_lock:
         # A DEAD ENGINE IS RELAUNCHED (audit 3.1.329 NATIVE-4). Killed by the OS under memory pressure,
         # by the user, or crashed on a position, it used to stay cached: every later request answered
@@ -222,6 +228,7 @@ def get_engine():
                 pass
             engine = None
         if engine is None:
+            _engine_ready = False
             _dbg(f"opening engine: {_ENGINE_PATH}")
             # CREATE_NO_WINDOW on Windows, as tetrarch-host.py does: python-chess adds no flag of its
             # own, so a console for the engine can open in front of the game on each launch and
@@ -245,6 +252,7 @@ def get_engine():
                 for key, value in list(engine_options.items()):
                     if key not in ('Threads', 'Hash'):
                         _apply_option(key, value)
+            _engine_ready = True
     return engine
 
 def _apply_variant_net(variant):
