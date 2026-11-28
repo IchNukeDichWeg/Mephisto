@@ -51,7 +51,7 @@ try {
   chrome.storage.local.get('board', ({board}) => {
     if (chrome.runtime.lastError) return;
     let theme = null;
-    try { theme = JSON.parse(board); } catch (e) { theme = null; }
+    try { theme = JSON.parse(board); } catch (e) { /* not JSON: build the default */ }
     buildPanelAssets(theme).then(() => mark('panel-assets')).catch(() => {});
   });
 } catch (e) { /* no storage here -- the on-demand path still builds them */ }
@@ -176,7 +176,17 @@ function editPanelTabs(edit) {
   })).catch(() => {});
 }
 
+// The tab a CDP request acts on: the sender's own, or one named by our own extension page (see the
+// guard on cdpClick below).
+function askerTabId(msg, sender) {
+  const own = !sender.tab && sender.id === chrome.runtime.id
+      && typeof sender.url === 'string' && sender.url.startsWith(`chrome-extension://${chrome.runtime.id}/`);
+  return sender.tab?.id ?? ((own && Number.isInteger(msg.tabId)) ? msg.tabId : undefined);
+}
+
 chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
+  // Most handlers answer with an async result, or {error} when it rejects.
+  const reply = (p) => { p.then(sendResponse).catch(e => sendResponse({error: String(e)})); return true; };
   // the content-script asks for its own tab id so its popup iframe can talk to ONLY this tab
   // (not whatever tab is active) -- otherwise a background tab's popup drives the foreground tab.
   if (msg.getTabId) {
@@ -214,41 +224,26 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
   // if the SW just spun up). Reply when ready so the popup only sends 'init' to a live listener.
   if (msg.ensureOffscreen) {
     ensureOffscreen().then(() => sendResponse({ok: true}));
-    return true; // async sendResponse
+    return true;
   }
   // The in-page panel asks US for its markup/CSS/pieces. Fetching them HERE (extension context) and
   // shipping the bytes means the page never sees a chrome-extension:// URL -- no <link>/<img> to read
   // and, crucially, nothing recognizable in the page's Resource Timing (issue #35 §3.4).
-  if (msg.getPanelAssets) {
-    buildPanelAssets(msg.getPanelAssets?.board).then(sendResponse).catch(e => sendResponse({error: String(e)}));
-    return true;
-  }
+  if (msg.getPanelAssets) return reply(buildPanelAssets(msg.getPanelAssets?.board));
   // Opening-explorer lookup. Deliberately done HERE, in the service worker, and never in the panel:
   // the panel runs in the PAGE's isolated world, so a fetch from there is issued by the page's
   // renderer with the page's origin -- lichess/chess.com would see a request to the explorer
   // correlated with your game, exactly the footprint the toolbar-popup mode exists to avoid. From
   // the SW it is the extension's own request and the page makes none.
-  if (msg.explorerLookup) {
-    explorerLookup(msg.explorerLookup).then(sendResponse).catch(e => sendResponse({error: String(e)}));
-    return true; // async sendResponse
-  }
-  if (msg.streamerLookup) {
-    streamerLookup(msg.streamerLookup).then(sendResponse).catch(e => sendResponse({error: String(e)}));
-    return true; // async sendResponse
-  }
+  if (msg.explorerLookup) return reply(explorerLookup(msg.explorerLookup));
+  if (msg.streamerLookup) return reply(streamerLookup(msg.streamerLookup));
   // OPPONENT PREP: what this opponent actually plays. Same shape and the same reason as the
   // streamer lookup above -- the request is made HERE, in the worker, so the game tab's network log
   // never carries a call about the person you are playing. Public archives only, no key, no login.
-  if (msg.oppPrepLookup) {
-    oppPrepLookup(msg.oppPrepLookup).then(sendResponse).catch(e => sendResponse({error: String(e)}));
-    return true; // async sendResponse
-  }
+  if (msg.oppPrepLookup) return reply(oppPrepLookup(msg.oppPrepLookup));
   // THE PLAYER BOOK: the same archives, asked about whoever the user named. Here for the same
   // reason: the lookup is the worker's, not the game tab's.
-  if (msg.playerBookLookup) {
-    playerBookLookup(msg.playerBookLookup).then(sendResponse).catch(e => sendResponse({error: String(e)}));
-    return true;
-  }
+  if (msg.playerBookLookup) return reply(playerBookLookup(msg.playerBookLookup));
   // Is this a COMPLETE install? The update-only archive deliberately omits lib/engine and lib/ort,
   // so extracting it into a folder that never held a full install leaves an extension with no
   // engines -- and every failure after that is a confusing symptom (an engine that never loads, a
@@ -256,7 +251,7 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
   // directories and let the panel say so plainly. Cached: the answer cannot change while we run.
   if (msg.assetsCheck) {
     checkBundledAssets().then(sendResponse);
-    return true; // async sendResponse
+    return true;
   }
   // Can the panel offer a one-click update? Only when all three hold: the user switched it on, the
   // download permission is still granted, and a folder has been chosen. Anything less and the notice
@@ -270,7 +265,7 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
       MephistoUpdater.enabled().catch(() => false),
     ]).then(([ok, enabled]) => sendResponse({ok, enabled}))
       .catch(() => sendResponse({ok: false, enabled: false}));
-    return true; // async sendResponse
+    return true;
   }
   // Open the settings page AT the Updates section, without arming an install the way startUpdate
   // does -- this is "come and finish setting this up", not "run it now".
@@ -279,7 +274,7 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
       chrome.runtime.openOptionsPage();
       sendResponse({ok: true});
     });
-    return true; // async sendResponse
+    return true;
   }
   // The panel asking us to run it. The install lives on the settings page (only a page can hold the
   // directory handle's permission and show progress), so flag it and open that page -- it starts by
@@ -290,33 +285,21 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
       chrome.runtime.openOptionsPage();
       sendResponse({ok: true});
     });
-    return true; // async sendResponse
+    return true;
   }
-  if (msg.updateCheck) {
-    // `true` from the panel, `{force}` from the Updates settings page -- both truthy, and
-    // `true?.force` is undefined, so the panel keeps the cached path it always had.
-    updateCheck(msg.updateCheck?.force).then(sendResponse).catch(e => sendResponse({error: String(e)}));
-    return true; // async sendResponse
-  }
-  if (msg.chesscomAnalyze) {
-    chesscomAnalyze(msg.chesscomAnalyze).then(sendResponse).catch(e => sendResponse({error: String(e)}));
-    return true; // async sendResponse
-  }
+  // `true` from the panel, `{force}` from the Updates settings page -- both truthy, and
+  // `true?.force` is undefined, so the panel keeps the cached path it always had.
+  if (msg.updateCheck) return reply(updateCheck(msg.updateCheck?.force));
+  if (msg.chesscomAnalyze) return reply(chesscomAnalyze(msg.chesscomAnalyze));
   // Bot-game tricks. Runs on the sender's own tab, and only on Play Computer -- see botExploit.
   if (msg.botExploit) {
     tabOfAsker(msg, sender).then(tab => botExploit(tab, msg.botExploit)).then(sendResponse)
       .catch(e => sendResponse({ok: false, why: String(e)}));
-    return true; // async sendResponse
+    return true;
   }
-  if (msg.tablebaseLookup) {
-    tablebaseLookup(msg.tablebaseLookup).then(sendResponse).catch(e => sendResponse({error: String(e)}));
-    return true; // async sendResponse
-  }
+  if (msg.tablebaseLookup) return reply(tablebaseLookup(msg.tablebaseLookup));
   // Settings' "Check" on the local tablebase folder: inventory or a fixable error, never a probe.
-  if (msg.tbInfo) {
-    tbInfoForSettings().then(sendResponse).catch(e => sendResponse({error: String(e)}));
-    return true; // async sendResponse
-  }
+  if (msg.tbInfo) return reply(tbInfoForSettings());
   // THE CLASSIFIER, ON DEMAND. It is about 11KB, wanted only by opt-in features (Live Stats, Move
   // Classification, the board badges, the opponent alert, Refute, Game Log), so it is not in the per-page bundle -- the panel asks for
   // it the moment one of them is on, and it lands in the SAME isolated world the content scripts
@@ -329,7 +312,7 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
     chrome.scripting.executeScript({target: {tabId: injectTab}, files: ['src/scripts/classify-core.js']})
       .then(() => sendResponse({ok: true}))
       .catch(e => sendResponse({ok: false, error: String(e)}));
-    return true; // async sendResponse
+    return true;
   }
   // The options page changed the tablebase folder (chose/re-allowed/forgot): drop the caches.
   if (msg.tbChanged) {
@@ -342,7 +325,7 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
   // own board object. MAIN world only (content scripts cannot see it), one-shot injection, and
   // gated on the tab's REAL url -- the panel asking is convenience, this check is the gate.
   if (msg.ccPracticeFen) {
-    (async () => {
+    return reply((async () => {
       const tab = sender.tab;
       if (!tab || !/^https:\/\/www\.chess\.com\/practice\/custom/.test(tab.url || '')) return {error: 'not a practice tab'};
       const out = await chrome.scripting.executeScript({
@@ -356,18 +339,12 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
         },
       });
       return out?.[0]?.result || {error: 'no result'};
-    })().then(sendResponse).catch(e => sendResponse({error: String(e)}));
-    return true; // async sendResponse
+    })());
   }
   // The panel's book probe: one binary search over the stored .bin, no network. `moves: null`
   // means NO BOOK IS LOADED (the panel then never asks again this game); an empty array means
   // "loaded, nothing here" (the out-of-book latch's food).
-  if (msg.bookLookup) {
-    MephistoBooks.probe(msg.bookLookup.fen)
-      .then(moves => sendResponse({moves}))
-      .catch(e => sendResponse({error: String(e)}));
-    return true; // async sendResponse
-  }
+  if (msg.bookLookup) return reply(MephistoBooks.probe(msg.bookLookup.fen).then(moves => ({moves})));
   // The options page changed the stored book; the worker's cached buffer is stale. Every open panel
   // is told too: one that latched "no book" would otherwise never ask again (audit 3.1.330
   // ANALYSISB-6 = SWALLOW-7). Content scripts only hear tabs.sendMessage, hence the relay.
@@ -391,7 +368,7 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
     // is precisely the report where the surrounding lines were the evidence. The message body is
     // the identity -- the timestamp is not, or nothing would ever match -- and the kept line shows
     // the LATEST time it happened with a count, so a flood still reads as a flood.
-    const prev = traceRing.length ? traceRing[traceRing.length - 1] : null;
+    const prev = traceRing.at(-1);
     if (prev && prev.body === body) {
       prev.n++;
       prev.t = t;
@@ -404,22 +381,14 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
   // One clipboard-sized report of everything worth knowing when something is not working. Built
   // HERE because the worker is the only place that sees the whole picture -- it is the far end of
   // every trace, and it survives the page reloads that lose the panel's own state.
-  if (msg.diagnostics) {
-    buildDiagnostics(msg.diagnostics).then(sendResponse).catch(e => sendResponse({error: String(e)}));
-    return true; // async sendResponse
-  }
+  if (msg.diagnostics) return reply(buildDiagnostics(msg.diagnostics));
   // One local IndexedDB read. No network and no cache: it is already a disk lookup, and a puzzle
   // position is asked about once.
   if (msg.puzzleLookup) {
-    PuzzleDB.lookup(msg.puzzleLookup.fen, msg.puzzleLookup.site)
-      .then(rec => sendResponse({solution: rec?.s || null, rating: rec?.r ?? null}))
-      .catch(e => sendResponse({error: String(e)}));
-    return true; // async sendResponse
+    return reply(PuzzleDB.lookup(msg.puzzleLookup.fen, msg.puzzleLookup.site)
+      .then(rec => ({solution: rec?.s || null, rating: rec?.r ?? null})));
   }
-  if (msg.puzzleDbCount) {
-    PuzzleDB.count(msg.puzzleDbCount?.site).then(count => sendResponse({count})).catch(e => sendResponse({error: String(e)}));
-    return true; // async sendResponse
-  }
+  if (msg.puzzleDbCount) return reply(PuzzleDB.count(msg.puzzleDbCount?.site).then(count => ({count})));
   // The panel asks for its UI strings. It runs in the page's isolated world, where fetching an
   // extension URL is blocked (web_accessible_resources is deliberately empty), so the worker reads
   // the file. English rides along as the fallback, so one round trip covers both.
@@ -434,7 +403,7 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
       ]);
       sendResponse({strings, en});
     })();
-    return true; // async sendResponse
+    return true;
   }
   if (msg.cloudAnalyse) {
     (async () => {
@@ -443,6 +412,7 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
       if (!p) return sendResponse({error: `unknown cloud engine ${engine}`});
       const turn = String(fen || '').split(/\s+/)[1] === 'b' ? 'b' : 'w';
       const want = Math.max(1, Math.min(p.maxDepth, Math.round(Number(depth) || p.defaultDepth)));
+      const asked = p.sanitizeFen ? p.sanitizeFen(fen) : fen;
 
       // ONE ATTEMPT, THEN ONE RETRY. These are other people's servers: a stall or a throttle happens
       // (seen live -- one request hung past the timeout while a curl to the same endpoint answered
@@ -454,7 +424,6 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
         const ctl = new AbortController();
         const timer = setTimeout(() => ctl.abort(), CLOUD_TIMEOUT_MS);
         try {
-          const asked = p.sanitizeFen ? p.sanitizeFen(fen) : fen;
           const [url, init] = p.request(asked, want, p.takesThinkingTime ? thinkMs : null);
           const res = await fetch(url, {...init, signal: ctl.signal, cache: 'no-store'});
           if (!res.ok) {
@@ -477,7 +446,7 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
           clearTimeout(timer);
         }
       };
-      const key = `${engine}|${want}|${thinkMs || 0}|${p.sanitizeFen ? p.sanitizeFen(fen) : fen}`;
+      const key = `${engine}|${want}|${thinkMs || 0}|${asked}`;
       const now = Date.now();
       const hit = cloudCache.get(key);
       if (hit && now - hit.at < CLOUD_CACHE_MS) return sendResponse(hit.value);
@@ -509,7 +478,7 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
         cloudInFlight.delete(key);
       }
     })();
-    return true; // async sendResponse
+    return true;
   }
 
   // Panel asks to read the board off the screen. The SW is the only context that can capture a tab;
@@ -566,14 +535,10 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
         sendResponse({error: String(e)});
       }
     })();
-    return true; // async sendResponse
-  }
-  // the panel asks for its piece set separately -- only it knows the configured theme
-  if (msg.getPieces) {
-    buildPieces(msg.pieceSet, msg.pieceExt).then(pieces => sendResponse({pieces}))
-      .catch(e => sendResponse({error: String(e)}));
     return true;
   }
+  // the panel asks for its piece set separately -- only it knows the configured theme
+  if (msg.getPieces) return reply(buildPieces(msg.pieceSet, msg.pieceExt).then(pieces => ({pieces})));
   // LOCAL BACKENDS GO THROUGH HERE (audit 3.1.328 CLICK-1/PAGE-3/NATIVE-2). The panel lives in the
   // page's isolated world, so its own fetch to localhost ran under the SITE's origin and CORS: a JSON
   // POST needs a preflight that neither mephisto-clicker.py nor remote-engine.py answers, and every
@@ -614,12 +579,7 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
     // own origin, and a web page cannot forge that: Chrome sets sender.id and sender.url itself, and
     // a content script's sender.url is always the SITE's URL, never chrome-extension://. So a
     // message-supplied tab id is honoured only when the sender is genuinely one of our own pages.
-    const fromOwnExtensionPage = !sender.tab
-        && sender.id === chrome.runtime.id
-        && typeof sender.url === 'string'
-        && sender.url.startsWith(`chrome-extension://${chrome.runtime.id}/`);
-    const tabId = sender.tab?.id
-        ?? ((fromOwnExtensionPage && Number.isInteger(msg.tabId)) ? msg.tabId : undefined);
+    const tabId = askerTabId(msg, sender);
     if (!tabId) { sendResponse({error: 'no sender tab'}); return; }
     if (Number.isFinite(msg.sentAt)) {
       hopLastMs = Math.max(0, Date.now() - msg.sentAt);
@@ -637,14 +597,7 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
     return true;
   }
   if (msg.cdpDrag) {
-    // Same authentication as cdpClick above, and for the same reason: never trust a tab id from a
-    // content script, but do honour one from our own extension pages (the toolbar popup has no tab).
-    const fromOwnExtensionPage = !sender.tab
-        && sender.id === chrome.runtime.id
-        && typeof sender.url === 'string'
-        && sender.url.startsWith(`chrome-extension://${chrome.runtime.id}/`);
-    const tabId = sender.tab?.id
-        ?? ((fromOwnExtensionPage && Number.isInteger(msg.tabId)) ? msg.tabId : undefined);
+    const tabId = askerTabId(msg, sender);   // same authentication as cdpClick above
     if (!tabId) { sendResponse({error: 'no sender tab'}); return; }
     cdpDrag(tabId, msg.x1, msg.y1, msg.x2, msg.y2, msg.travelMs)
         .then(() => sendResponse({ok: true}))
@@ -654,9 +607,7 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
   // The think-time drift (cdpHover). Same tab rules as cdpClick; answered at once, since nothing
   // waits on a drift.
   if (msg.cdpHover) {
-    const own = !sender.tab && sender.id === chrome.runtime.id
-        && typeof sender.url === 'string' && sender.url.startsWith(`chrome-extension://${chrome.runtime.id}/`);
-    const tabId = sender.tab?.id ?? ((own && Number.isInteger(msg.tabId)) ? msg.tabId : undefined);
+    const tabId = askerTabId(msg, sender);
     if (!tabId) { sendResponse({error: 'no sender tab'}); return; }
     cdpHover(tabId, msg.legs, msg.rect).catch(() => {});
     sendResponse({ok: true});
@@ -676,19 +627,18 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
       .catch(e => { if (e?.attachRefused) warmRefused.set(tabId, doc); sendResponse({refused: !!e?.attachRefused, error: String(e)}); });
     return true;
   }
-  // The panel can't open the options page itself: it's a content script, so a relative URL resolves
-  // against the SITE and chrome-extension:// navigation from a page is blocked.
-  if (msg.openUrl) { // analysis board etc. -- a content script can't reliably window.open
-    // Pin to the destinations we actually open (issue #36 §1): the lichess analysis board, and this
-    // fork's releases page for the update notice. Kept as exact prefixes rather than a host check --
-    // a page-side message must never be able to steer this at an arbitrary URL.
+  // A content script can't reliably window.open. Pin to the destinations we actually open (issue #36
+  // §1): the lichess analysis board, and this fork's releases page for the update notice. Kept as
+  // exact prefixes rather than a host check -- a page-side message must never be able to steer this
+  // at an arbitrary URL.
+  if (msg.openUrl) {
     const ALLOWED = ['https://lichess.org/analysis/',
                      'https://github.com/IchNukeDichWeg/Mephisto/releases'];
-    if (ALLOWED.some(prefix => msg.openUrl.startsWith(prefix))) {
-      chrome.tabs.create({url: msg.openUrl});
-    }
+    if (ALLOWED.some(prefix => msg.openUrl.startsWith(prefix))) chrome.tabs.create({url: msg.openUrl});
     return;
   }
+  // The panel can't open the options page itself: it's a content script, so a relative URL resolves
+  // against the SITE and chrome-extension:// navigation from a page is blocked.
   if (msg.openOptions) {
     chrome.runtime.openOptionsPage();
     return;
@@ -714,12 +664,12 @@ const MIME = {svg: 'image/svg+xml', png: 'image/png', gif: 'image/gif', jpg: 'im
 let panelAssetCache = null; // {html, css} -- theme-independent parts
 
 // --- Opening explorer (lichess) --------------------------------------------------------------
-// Which database the dropdown in Settings maps to. Masters is the default: cleanest opening play,
-// and its move list is small enough that a weighted pick stays sane.
 // Two hosts, tried in order: explorer.lichess.org is what the current lichess API spec documents,
 // explorer.lichess.ovh is the older name that a lot of clients still use. Either can be the live one
 // (and either can be edge-blocked for a given network), so fall through rather than pick one.
 const EXPLORER_HOSTS = ['https://explorer.lichess.org', 'https://explorer.lichess.ovh'];
+// Which database the dropdown in Settings maps to. Masters is the default: cleanest opening play,
+// and its move list is small enough that a weighted pick stays sane.
 const EXPLORER_DB = {
   masters: {path: '/masters', params: {}},
   lichess: {path: '/lichess', params: {variant: 'standard'}},
@@ -793,9 +743,6 @@ function traceLineBody(from, args) {
     .replace(/chrome-extension:\/\/[a-p]{32}\//g, '');
 }
 
-// What goes in: enough to explain a failure, and nothing that identifies you. The extension id, the
-// full URL and the query string are all deliberately left out -- this is meant to be pasteable into
-// a public issue without a second thought.
 // The engine host's own account of itself, so a silent engine can be told apart from a missing one.
 async function offscreenStat() {
   try {
@@ -814,6 +761,9 @@ async function offscreenStat() {
   } catch (e) { return 'unavailable: ' + String(e).slice(0, 60); }
 }
 
+// What goes in: enough to explain a failure, and nothing that identifies you. The extension id, the
+// full URL and the query string are all deliberately left out -- this is meant to be pasteable into
+// a public issue without a second thought.
 async function buildDiagnostics(ctx = {}) {
   const m = chrome.runtime.getManifest();
   const assets = await checkBundledAssets();
@@ -1811,10 +1761,7 @@ async function text(path) {
 async function dataUri(path, mime) {
   const r = await fetch(chrome.runtime.getURL(path));
   if (!r.ok) return null;
-  const buf = new Uint8Array(await r.arrayBuffer());
-  let bin = '';
-  for (let i = 0; i < buf.length; i++) bin += String.fromCharCode(buf[i]);
-  return `data:${mime};base64,${btoa(bin)}`;
+  return `data:${mime};base64,${toB64(new Uint8Array(await r.arrayBuffer()))}`;
 }
 
 // `board` is the theme the panel is about to use. Only three themes have a texture (wood, marble,
@@ -1824,39 +1771,37 @@ async function dataUri(path, mime) {
 async function buildPanelAssets(board) {
   const want = TEXTURED_THEMES.includes(board) ? board : null;
   if (panelAssetCache && panelAssetCache.board === want) return panelAssetCache.assets;
-  {
-    const rawHtml = await text('src/popup/popup.html');
-    // body markup only -- the scripts in <head> already run as content scripts
-    const body = rawHtml.replace(/[\s\S]*<body[^>]*>/i, '').replace(/<\/body>[\s\S]*/i, '');
-    let css = (await Promise.all(PANEL_CSS.map(text))).join('\n');
-    // popup.css targets the popup PAGE's document: rehome those selectors onto the panel container,
-    // since a shadow root has no <html>/<body> for them to match.
-    // ORDER MATTERS, and so does SPECIFICITY. `body.mephisto-dark` (0,1,1) originally beat the
-    // `html, body` base rule (0,0,1). Rewriting the base to an ID (#..., 1,0,0) would flip that and
-    // the light background would win over dark mode -- white text on a light panel. So the dark rules
-    // must carry the id too: `#mephisto-panel-body.mephisto-dark` (1,1,0) > `#mephisto-panel-body` (1,0,0).
-    // Matches EVERY `body.mephisto-*` state class, not just dark: a rule left as a bare `body.…`
-    // would escape the rehome and style the SITE's <body> instead of our panel.
-    css = css.replace(/\bbody\.mephisto-/g, '#mephisto-panel-body.mephisto-')
-             .replace(/html,\s*body/g, '#mephisto-panel-body')
-    // `:root, :host` carries the light palette. A :host rule styles the HOST DIV itself, which sits
-    // in the site's body, so the page read all nine --mp-* values off it with getComputedStyle
-    // (audit 3.1.330 PAGEA-1). `:host > *` is every top-level node of the shadow root instead (the
-    // panel, its tooltip, the shortcut sheet), so everything inside inherits the same values and the
-    // host's own computed style carries none.
-             .replace(/:root,\s*:host\b/g, ':host > *');
-    // Inline every url() asset (the wood/marble/newspaper board textures). Injected into the page's
-    // shadow root, a path like /res/chessboards/wood.jpeg would resolve against the SITE (404), and a
-    // chrome-extension:// URL would leak our id via Resource Timing. So ship the bytes.
-    css = await inlineCssUrls(css, want);
-    panelAssetCache = {board: want, assets: {html: body, css}};
-  }
+  const rawHtml = await text('src/popup/popup.html');
+  // body markup only -- the scripts in <head> already run as content scripts
+  const body = rawHtml.replace(/[\s\S]*<body[^>]*>/i, '').replace(/<\/body>[\s\S]*/i, '');
+  let css = (await Promise.all(PANEL_CSS.map(text))).join('\n');
+  // popup.css targets the popup PAGE's document: rehome those selectors onto the panel container,
+  // since a shadow root has no <html>/<body> for them to match.
+  // ORDER MATTERS, and so does SPECIFICITY. `body.mephisto-dark` (0,1,1) originally beat the
+  // `html, body` base rule (0,0,1). Rewriting the base to an ID (#..., 1,0,0) would flip that and
+  // the light background would win over dark mode -- white text on a light panel. So the dark rules
+  // must carry the id too: `#mephisto-panel-body.mephisto-dark` (1,1,0) > `#mephisto-panel-body` (1,0,0).
+  // Matches EVERY `body.mephisto-*` state class, not just dark: a rule left as a bare `body.…`
+  // would escape the rehome and style the SITE's <body> instead of our panel.
+  css = css.replace(/\bbody\.mephisto-/g, '#mephisto-panel-body.mephisto-')
+           .replace(/html,\s*body/g, '#mephisto-panel-body')
+  // `:root, :host` carries the light palette. A :host rule styles the HOST DIV itself, which sits
+  // in the site's body, so the page read all nine --mp-* values off it with getComputedStyle
+  // (audit 3.1.330 PAGEA-1). `:host > *` is every top-level node of the shadow root instead (the
+  // panel, its tooltip, the shortcut sheet), so everything inside inherits the same values and the
+  // host's own computed style carries none.
+           .replace(/:root,\s*:host\b/g, ':host > *');
+  // Inline every url() asset (the wood/marble/newspaper board textures). Injected into the page's
+  // shadow root, a path like /res/chessboards/wood.jpeg would resolve against the SITE (404), and a
+  // chrome-extension:// URL would leak our id via Resource Timing. So ship the bytes.
+  css = await inlineCssUrls(css, want);
+  panelAssetCache = {board: want, assets: {html: body, css}};
   return panelAssetCache.assets;
 }
 
-// rewrite url(/path.ext) -> url(data:...;base64,...) for every extension-local asset in the CSS
 const TEXTURED_THEMES = ['wood', 'marble', 'newspaper'];
 
+// rewrite url(/path.ext) -> url(data:...;base64,...) for every extension-local asset in the CSS.
 // `keep` is the one board texture worth carrying. Every other /res/chessboards/*.jpeg reference is
 // left as-is: the rule it belongs to is for a theme that is not selected, so the browser never
 // resolves the url and never notices that it points at nothing reachable from the page.
@@ -2680,7 +2625,6 @@ chrome.tabs.onRemoved.addListener((tabId) => {
 // --- Offscreen engine host (N1). An offscreen document is an invisible EXTENSION-ORIGIN page, so it
 // gets cross-origin isolation (SharedArrayBuffer) from the manifest COEP/COOP -- but is NOT an
 // in-page iframe, so no browsing context is countable by the site (defeats issue #35 §3.1/§3.3).
-// Phase 1 just stands it up and runs the probe; later phases move the real engine here.
 async function hasOffscreen() {
   if (!chrome.runtime.getContexts) return false; // older Chrome: assume none, createDocument will guard
   const ctx = await chrome.runtime.getContexts({contextTypes: ['OFFSCREEN_DOCUMENT']});
@@ -2829,13 +2773,13 @@ let cdpWorstMs = 0, cdpCalls = 0, cdpTotalMs = 0;
 // dispatch is executed by the PAGE's renderer, so a hang here means the renderer stopped servicing
 // input -- nothing in this worker can be the cause OR the fix. Counted separately so it stops
 // hiding behind a healthy average.
+let cdpPending = 0, cdpHung = 0;
+const CDP_HUNG_MS = 1000;
 // Screen reading, split into the browser's encode and the model's inference (see captureAndRecognize)
 let snapCaptureMs = 0, snapRecogniseMs = 0, snapBytes = 0, snapStages = null;
 // Quality for the capture. Verified reading exact FENs down at q20 when the model was integrated,
 // so this is not near the edge; lower would shrink the frame further for no measured gain in accuracy.
 const SNAP_JPEG_QUALITY = 80;
-let cdpPending = 0, cdpHung = 0;
-const CDP_HUNG_MS = 1000;
 let nativeFramesIn = 0;       // frames received from any native host since this worker started
 let nativeFramesOut = 0;      // ...and how many panel messages they turned into
 let nativeFramesRecent = [];  // arrival times in the last second, for a live rate
@@ -2901,8 +2845,7 @@ function ensureNative(name) {
   np.onDisconnect.addListener(() => {
     const err = chrome.runtime.lastError;
     delete nativePorts[name];
-    console.warn(`[uci] ${name} native host DISCONNECTED`,
-                 chrome.runtime.lastError ? chrome.runtime.lastError.message : '(no error given)');
+    console.warn(`[uci] ${name} native host DISCONNECTED`, err ? err.message : '(no error given)');
     const why = `${label} native host unavailable` + (err ? ` (${err.message})` : '') +
       ` - ${MephistoI18n.nativeSetup()}.`;   // the setup step for this OS (audit 3.1.330 follow-up L42)
     for (const p of peers()) { try { p.postMessage({fatal: why}); } catch (e) { /* */ } }
@@ -3122,30 +3065,35 @@ async function fetchArchivePgn(site, user, max) {
     return parts.slice(-max).join('\n\n');
 }
 
-async function oppPrepLookup({site, username}) {
+async function oppPrepLookup(req) {
+    return archiveGamesLookup(req, oppPrepCache, OPP_PREP_TTL_MS, OPP_PREP_MAX_GAMES, OPP_PREP_CACHE_MAX);
+}
+
+// Opponent prep and the Player Book: somebody's last `maxGames` public games, cached per site|user.
+async function archiveGamesLookup({site, username}, cache, ttlMs, maxGames, cacheMax) {
     const user = String(username || '').trim();
     if (!user || !/^[\w.-]{2,30}$/.test(user)) return {error: 'no usable username'};
     const key = `${site}|${user.toLowerCase()}`;
-    const hit = oppPrepCache.get(key);
-    if (hit && Date.now() - hit.at < OPP_PREP_TTL_MS) return {games: hit.games, cached: true};
+    const hit = cache.get(key);
+    if (hit && Date.now() - hit.at < ttlMs) return {games: hit.games, cached: true};
     let text = '';
     try {
-        text = await fetchArchivePgn(site, user, OPP_PREP_MAX_GAMES);
+        text = await fetchArchivePgn(site, user, maxGames);
     } catch (e) {
         return {error: String(e.message || e)};
     }
-    const games = splitPgnGames(text).slice(-OPP_PREP_MAX_GAMES);
-    // NEVER CACHE AN EMPTY RESULT. Its sibling playerBookLookup has had this guard all along: an
-    // empty answer was far more likely a swallowed 429 than a player with no public games, and the
-    // TTL here is SIX HOURS -- one rate-limited moment used to report "no repertoire" for the rest
-    // of the session with no way for the user to retry.
+    const games = splitPgnGames(text).slice(-maxGames);
+    // NEVER CACHE AN EMPTY RESULT. The Player Book had this guard all along and opponent prep did
+    // not: an empty answer was far more likely a swallowed 429 than a player with no public games,
+    // and the prep TTL is SIX HOURS -- one rate-limited moment used to report "no repertoire" for the
+    // rest of the session with no way for the user to retry.
     // BUT IT IS AN ANSWER, NOT AN ERROR. fetchArchivePgn throws on every failed fetch now (SWALLOW-3),
     // so an empty list here is a player with no public games. Sent as an error, the panel could not
     // tell it from a failed fetch and downloaded the whole archive again every two minutes
     // (SWALLOW-4b's retry); `games: []` is an answer the panel latches (audit 3.1.330 follow-up L8).
     if (!games.length) return {games: []};
-    oppPrepCache.set(key, {at: Date.now(), games});
-    capMap(oppPrepCache, OPP_PREP_CACHE_MAX);
+    cache.set(key, {at: Date.now(), games});
+    capMap(cache, cacheMax);
     return {games};
 }
 
@@ -3159,23 +3107,8 @@ const PLAYER_BOOK_TTL_MS = 12 * 60 * 60 * 1000;
 const PLAYER_BOOK_CACHE_MAX = 20;                // ~40 KB an entry (200 games), so a tighter cap
 const playerBookCache = new Map();               // site|user -> {at, games}
 
-async function playerBookLookup({site, username}) {
-    const user = String(username || '').trim();
-    if (!user || !/^[\w.-]{2,30}$/.test(user)) return {error: 'no usable username'};
-    const key = `${site}|${user.toLowerCase()}`;
-    const hit = playerBookCache.get(key);
-    if (hit && Date.now() - hit.at < PLAYER_BOOK_TTL_MS) return {games: hit.games, cached: true};
-    let text = '';
-    try {
-        text = await fetchArchivePgn(site, user, PLAYER_BOOK_MAX_GAMES);
-    } catch (e) {
-        return {error: String(e.message || e)};
-    }
-    const games = splitPgnGames(text).slice(-PLAYER_BOOK_MAX_GAMES);
-    if (!games.length) return {games: []};   // an answer, not an error: see oppPrepLookup (L8)
-    playerBookCache.set(key, {at: Date.now(), games});
-    capMap(playerBookCache, PLAYER_BOOK_CACHE_MAX);
-    return {games};
+async function playerBookLookup(req) {
+    return archiveGamesLookup(req, playerBookCache, PLAYER_BOOK_TTL_MS, PLAYER_BOOK_MAX_GAMES, PLAYER_BOOK_CACHE_MAX);
 }
 
 async function streamerLookup({site, username}) {
@@ -3196,24 +3129,20 @@ async function streamerLookup({site, username}) {
                             {signal: AbortSignal.timeout(4000)});
       lichess_note_response(r, 'streamer');
       if (!r.ok) return {error: `lichess answered ${r.status}`};
-      {
-        const d = await r.json();
-        // `streaming` is the live flag; `streamer` only says a channel exists
-        out.live = !!d.streaming;
-        out.kind = d.streaming ? 'live' : (d.streamer ? 'has-channel' : null);
-        out.channel = d.streamer?.twitch?.channel || d.streamer?.youTube?.channel || null;
-      }
+      const d = await r.json();
+      // `streaming` is the live flag; `streamer` only says a channel exists
+      out.live = !!d.streaming;
+      out.kind = d.streaming ? 'live' : (d.streamer ? 'has-channel' : null);
+      out.channel = d.streamer?.twitch?.channel || d.streamer?.youTube?.channel || null;
     } else if (site === 'chesscom') {
       const r = await fetch('https://api.chess.com/pub/streamers', {signal: AbortSignal.timeout(4000)});
       if (!r.ok) return {error: `chess.com answered ${r.status}`};
-      {
-        const d = await r.json();
-        const me = (d.streamers || []).find(x => String(x.username || '').toLowerCase() === user.toLowerCase());
-        // their list carries is_live; being ON the list at all only means "is a streamer"
-        out.live = !!(me && me.is_live);
-        out.kind = me ? (me.is_live ? 'live' : 'has-channel') : null;
-        out.channel = me?.twitch_url || me?.url || null;
-      }
+      const d = await r.json();
+      const me = (d.streamers || []).find(x => String(x.username || '').toLowerCase() === user.toLowerCase());
+      // their list carries is_live; being ON the list at all only means "is a streamer"
+      out.live = !!(me && me.is_live);
+      out.kind = me ? (me.is_live ? 'live' : 'has-channel') : null;
+      out.channel = me?.twitch_url || me?.url || null;
     } else {
       return {error: `no streamer directory for ${site}`};
     }
