@@ -4195,9 +4195,11 @@ class ReviewPage {
             updateEngineOptions();
         }
 
-        // a Retry's engine and playable board belong to the old report: a new run ends it first
-        $('rv_run').addEventListener('click', () => { endRetry(false); onRun(); });
-        $('rv_run_all')?.addEventListener('click', () => { endRetry(false); onRun(true); });
+        // a Retry's engine and playable board belong to the old report: a new run ends it first.
+        // Only a run that starts: with no game parsed onRun bails before it drops the report, and a
+        // Retry ended under a report still on screen left a dead panel whose Back button threw.
+        $('rv_run').addEventListener('click', () => { if (games.length) endRetry(false); onRun(); });
+        $('rv_run_all')?.addEventListener('click', () => { if (games.length) endRetry(false); onRun(true); });
         $('rv_stop').addEventListener('click', () => {
             cancel = true;
             // An unbounded search never returns on its own, so asking the loop to stop "after this

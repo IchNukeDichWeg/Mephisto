@@ -22118,6 +22118,42 @@ print(json.dumps(out))`;
     const mid = vm.runInContext('[ccrLines({mateIn: 2}, "w")[0].cp, ccrLines({mateIn: -3}, "b")[0].cp]', c);
     ok('REVIEW2-1 (3.1.335): a non-zero mate keeps chess.com\'s own sign', mid[0] === MATE - 2 && mid[1] === -(MATE - 3), mid);
 }
+{
+    // Analyse with no game parsed: onRun bails before it drops the report, so a Retry on that report
+    // must stay alive. Ending it first left a dead Retry panel whose Back button threw on retry.ply.
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const fn = (head) => { const a = rv.indexOf(head), b = rv.indexOf('\n}\n', a) + 3; if (a < 0) throw new Error('slice ' + head); return rv.slice(a, b); };
+    const handlers = rv.split('\n').filter(l => /\$\('rv_run(_all)?'\)\??\.addEventListener\('click'/.test(l)).join('\n');
+    const mk = (games, is4pc) => {
+        const els = {};
+        const c = vm.createContext({String, console, notes: [], ran4: 0, rebuilt: 0, disposed: 0,
+            cfg: () => 'chess', note: (t) => { c.notes.push(t); }, ensureBoard: () => { c.rebuilt++; }, run4pcReview: () => { c.ran4++; },
+            $: (id) => (els[id] = els[id] || {id, disabled: false, value: '', classList: {add() {}, remove() {}}, on: {},
+                addEventListener(ev, f) { this.on[ev] = f; }})});
+        c.els = els;
+        vm.runInContext('var running = false, cancel = false, batchReports = null, retrySeq = 0;\n'
+            + `var games = ${JSON.stringify(games)}, is4pcGame = ${is4pc}, report = {old: 1};\n`
+            + 'var retry = {ply: 5}, retryEngine = {dispose() { disposed++; }};\n'
+            + 'function showPly(n) { return n; }\n'
+            + fn('function endRetry(rebuild = true) {') + '\n' + fn('async function onRun(all = false) {') + '\n' + handlers, c);
+        return c;
+    };
+    ok('REVIEW2-2 (3.1.335): both Analyse handlers were found', (handlers.match(/addEventListener/g) || []).length === 2, handlers);
+    for (const id of ['rv_run', 'rv_run_all']) {
+        const c = mk([], false);
+        c.els[id].on.click();
+        const back = (() => { try { vm.runInContext('showPly(retry.ply + 1)', c); return 'ok'; } catch (e) { return String(e); } })();
+        ok(`REVIEW2-2 (3.1.335): ${id} with no game keeps the Retry and its report, and Back still works`,
+           c.notes.includes('Paste a PGN first.') && vm.runInContext('retry !== null && report !== null', c) && c.disposed === 0 && back === 'ok',
+           [c.notes, vm.runInContext('retry', c), c.disposed, back]);
+        const d = mk([{}], true);
+        d.els[id].on.click();
+        ok(`REVIEW2-2 (3.1.335): ${id} that starts a run still ends the Retry first`,
+           vm.runInContext('retry === null && retryEngine === null && report === null', d) && d.disposed === 1 && d.ran4 === 1 && d.rebuilt === 0,
+           [vm.runInContext('retry', d), d.disposed, d.ran4]);
+    }
+}
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
@@ -23135,7 +23171,7 @@ print(json.dumps(out))`;
     ok('REVIEW-RUNALL: Analyse all games shows for 3 games beside a shown Analyse game, not for 1, not where Analyse game is hidden',
        JSON.stringify(got) === '[true,false,true]', got);
     ok('REVIEW-RUNALL: Analyse game runs one game (the click event is not the flag), the new button runs all',
-       /\$\('rv_run'\)\.addEventListener\('click', \(\) => \{ endRetry\(false\); onRun\(\); \}\);/.test(rj) && /\$\('rv_run_all'\)\?\.addEventListener\('click', \(\) => \{ endRetry\(false\); onRun\(true\); \}\);/.test(rj)
+       /\$\('rv_run'\)\.addEventListener\('click', \(\) => \{ if \(games\.length\) endRetry\(false\); onRun\(\); \}\);/.test(rj) && /\$\('rv_run_all'\)\?\.addEventListener\('click', \(\) => \{ if \(games\.length\) endRetry\(false\); onRun\(true\); \}\);/.test(rj)
        && /const batch = all === true && games\.length > 1;/.test(rj));
     ok('REVIEW-RUNALL: the stored rv_batch toggle is gone from the page, the defaults and the run',
        !/id="rv_batch"/.test(html) && !/rv_batch:/.test(ej) && !/cfg\('rv_batch'\)/.test(rj) && /id="rv_run_all" class="set-btn hidden"/.test(html));
@@ -23409,7 +23445,7 @@ print(json.dumps(out))`;
            && (c.report.opts.variant = 'chess', !run('canRetry(report.moves[5])')) && run('canRetry(report.moves[6])'));
         ok('REVIEW-RETRY: any step through the game, Escape, a new run and closing the tab all leave it',
            /function showPly\(ply\) \{\n    endRetry\(\);/.test(rj) && /e\.key === 'Escape' && retry\) \{ showPly\(retry\.ply \+ 1\)/.test(rj)
-           && /addEventListener\('click', \(\) => \{ endRetry\(false\); onRun\(\); \}\)/.test(rj) && /\{ endRetry\(false\); onRun\(true\); \}/.test(rj) && /function stopOnUnload\(\) \{\n    cancel = true;\n    endRetry\(false\);/.test(rj)
+           && /addEventListener\('click', \(\) => \{ if \(games\.length\) endRetry\(false\); onRun\(\); \}\)/.test(rj) && /\{ if \(games\.length\) endRetry\(false\); onRun\(true\); \}/.test(rj) && /function stopOnUnload\(\) \{\n    cancel = true;\n    endRetry\(false\);/.test(rj)
            && /playable \? \{onMove: retryMove, needsPromotion: retryPromotes, legalTargets: retryTargets\}/.test(rj));
         ok('REVIEW-RETRY: the move detail and the key-moment chips carry the Retry button',
            /canRetry\(played\)[\s\S]{0,300}id="rv_retry"/.test(rj) && /\$\('rv_retry'\)\?\.addEventListener\('click', \(\) => startRetry\(played\.ply\)\)/.test(rj)
