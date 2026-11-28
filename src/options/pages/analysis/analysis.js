@@ -378,44 +378,32 @@ function topEngineUci() {
     return $('an_engine_lines')?.querySelector('.an-lrow[data-uci]')?.dataset.uci || '';
 }
 
+// Every engine as an option, after `head`; a native one whose host is not installed is greyed out.
+function fillEngineSelect(sel, head = '') {
+    sel.innerHTML = head + ENGINES.map(e => `<option value="${e.id}">${e.label}</option>`).join('');
+    for (const e of ENGINES.filter(x => x.kind === 'native')) {
+        nativeHostAvailable(e.id).then(ok => {
+            const opt = [...sel.options].find(o => o.value === e.id);
+            if (opt && !ok) { opt.disabled = true; opt.text = `${e.label} (not installed)`; }
+        });
+    }
+}
+
 function fillSelects() {
     const es = $('an_engine_select');
-    if (es && !es.options.length) {
-        es.innerHTML = ENGINES.map(e => `<option value="${e.id}">${e.label}</option>`).join('');
-        for (const e of ENGINES.filter(x => x.kind === 'native')) {
-            nativeHostAvailable(e.id).then(ok => {
-                const opt = [...es.options].find(o => o.value === e.id);
-                if (opt && !ok) { opt.disabled = true; opt.text = `${e.label} (not installed)`; }
-            });
-        }
-    }
+    if (es && !es.options.length) fillEngineSelect(es);
     const vs = $('an_variant_select');
     if (vs && !vs.options.length) {
         vs.innerHTML = AN_VARIANTS.map(([id, label]) => `<option value="${id}">${label}</option>`).join('');
     }
     const e2 = $('an_engine2_select');
-    if (e2 && !e2.options.length) {
-        e2.innerHTML = '<option value="">Off</option>'
-            + ENGINES.map(e => `<option value="${e.id}">${e.label}</option>`).join('');
-        for (const e of ENGINES.filter(x => x.kind === 'native')) {
-            nativeHostAvailable(e.id).then(ok => {
-                const opt = [...e2.options].find(o => o.value === e.id);
-                if (opt && !ok) { opt.disabled = true; opt.text = `${e.label} (not installed)`; }
-            });
-        }
-    }
-    // the match offers exactly what the analysis can run; a missing native host is marked the same way
+    if (e2 && !e2.options.length) fillEngineSelect(e2, '<option value="">Off</option>');
+    // the match offers exactly what the analysis can run
     for (const [id, dflt] of [['an_match_a', cfg('an_engine')], ['an_match_b', 'stockfish-11-hce']]) {
         const ms = $(id);
         if (!ms || ms.options.length) continue;
-        ms.innerHTML = ENGINES.map(e => `<option value="${e.id}">${e.label}</option>`).join('');
+        fillEngineSelect(ms);
         ms.value = ENGINES.some(e => e.id === dflt) ? dflt : ENGINES[0].id;
-        for (const e of ENGINES.filter(x => x.kind === 'native')) {
-            nativeHostAvailable(e.id).then(ok => {
-                const opt = [...ms.options].find(o => o.value === e.id);
-                if (opt && !ok) { opt.disabled = true; opt.text = `${e.label} (not installed)`; }
-            });
-        }
     }
     const hs = $('an_human_select');
     if (hs && !hs.options.length) {
@@ -526,6 +514,7 @@ function onVariantChange(quiet) {
     // synchronously ("Position loaded.", "Loaded N moves.", or '' for the start position), so a note
     // set before it never painted and the engine swap was silent (audit 3.1.329 ANALYSIS-3).
     const notes = [];
+    const name = (id) => (AN_VARIANTS.find(x => x[0] === id) || [id, id])[1];
     // A GAME IN THE BOX TAGGED WITH ITS OWN VARIANT DECIDES THE RULES: loadFromInput below switches
     // straight back to it. Settled here, before the engine swaps: a pick it overrode swapped the
     // engine for rules that never took effect (Fairy kept on a Standard game, the user's engine gone)
@@ -534,7 +523,6 @@ function onVariantChange(quiet) {
     const tag = /\[Variant\s+"([^"]+)"\]/.exec($('an_pgn')?.value || '')?.[1];
     const forced = tag ? (PGN_VARIANTS[tag.trim().toLowerCase()] || 'chess') : null;
     if (forced && forced !== v) {
-        const name = (id) => (AN_VARIANTS.find(x => x[0] === id) || [id, id])[1];
         notes.push(`The game in the box is tagged [Variant "${tag}"], so it is analysed as ${name(forced)}; clear the box to analyse ${name(v)}.`);
         v = forced;
         setCfg('an_variant', v);
@@ -547,7 +535,7 @@ function onVariantChange(quiet) {
             const es = $('an_engine_select');
             if (es) es.value = FAIRY_ENGINE;
             // the label, not the config id ('3check' -> 'Three-check'), as the notes beside this one do (audit 3.1.333 ANALYSIS-7)
-            if (!quiet) notes.push(`Engine switched to Fairy-Stockfish: only it plays ${(AN_VARIANTS.find(x => x[0] === v) || [v, v])[1]}.`);
+            if (!quiet) notes.push(`Engine switched to Fairy-Stockfish: only it plays ${name(v)}.`);
         }
         if (cfg('an_engine2') && cfg('an_engine2') !== FAIRY_ENGINE) {
             setCfg('an_engine2', '');
@@ -1159,17 +1147,10 @@ function teardown() {
 // trailing info lines are read as the new position's (see startInfinite).
 function stopSearch() {
     if (searchTimer) { clearTimeout(searchTimer); searchTimer = null; }
+    const live = [liveSearch, liveSearch2].filter(Boolean);
+    liveSearch = liveSearch2 = null;
     const stops = [];
-    if (liveSearch) {
-        const s = liveSearch;
-        liveSearch = null;
-        try { stops.push(Promise.resolve(s.stop())); } catch (e) { /* */ }
-    }
-    if (liveSearch2) {
-        const s2 = liveSearch2;
-        liveSearch2 = null;
-        try { stops.push(Promise.resolve(s2.stop())); } catch (e) { /* */ }
-    }
+    for (const s of live) { try { stops.push(Promise.resolve(s.stop())); } catch (e) { /* */ } }
     return stops.length ? Promise.all(stops) : Promise.resolve();
 }
 
@@ -1249,6 +1230,12 @@ async function analyseNow(gen) {
     const wantDepth = String(cfg('an_limit_kind')) === 'depth'
         ? Math.max(1, Math.min(AN_DEPTH_MAX, +cfg('an_depth') || CFG.an_depth)) : 0;
     const meta1 = (res) => `depth ${res.depth}${res.nodes ? ` · ${(res.nodes / 1000).toFixed(0)}k` : ''}${res.done ? ' · done' : ''}`;
+    // a column whose engine failed stops claiming a search (col: 'engine' | 'engine2')
+    const notRunning = (col) => {
+        const m = $(`an_${col}_meta`), l = $(`an_${col}_lines`);
+        if (m) m.textContent = 'not running';
+        if (l) l.innerHTML = '<div class="an-lrow"><span></span><span class="an-lval">not running</span><span></span></div>';
+    };
     // the engine sees the node's FULL state -- crazyhouse pockets, three-check counts -- while the
     // page keeps keying its caches by the plain fen the board renders
     const search = e.startInfinite(engineFen(pos), pos.turn, (res) => {
@@ -1263,10 +1250,7 @@ async function analyseNow(gen) {
         // a native search that failed (host error, crash, host gone) says so as a failed start does,
         // instead of leaving "thinking…" up with no reason (audit 3.1.331 ENGINES-2)
         if (cursor !== at || positions[at]?.fen !== pos.fen) return;
-        const m = $('an_engine_meta');
-        if (m) m.textContent = 'not running';
-        const lines = $('an_engine_lines');
-        if (lines) lines.innerHTML = '<div class="an-lrow"><span></span><span class="an-lval">not running</span><span></span></div>';
+        notRunning('engine');
         status(String(err.message || err), 'err');
     }});
     liveSearch = search;
@@ -1285,20 +1269,14 @@ async function analyseNow(gen) {
                     if (m2) m2.textContent = meta1(res);
                 }, {depth: wantDepth, onError: (err) => {
                     if (cursor !== at || positions[at]?.fen !== pos.fen) return;
-                    const m2 = $('an_engine2_meta');
-                    if (m2) m2.textContent = 'not running';
-                    const l2 = $('an_engine2_lines');
-                    if (l2) l2.innerHTML = '<div class="an-lrow"><span></span><span class="an-lval">not running</span><span></span></div>';
+                    notRunning('engine2');
                     status(`Second engine unavailable (${err.message || err})`, 'err');
                 }});
             }
         } catch (err) {
             // a second engine that never started stops claiming a search, as the first one does
             // (3.1.321 F1; audit 3.1.333 ANALYSIS-2)
-            const m2 = $('an_engine2_meta');
-            if (m2) m2.textContent = 'not running';
-            const l2 = $('an_engine2_lines');
-            if (l2) l2.innerHTML = '<div class="an-lrow"><span></span><span class="an-lval">not running</span><span></span></div>';
+            notRunning('engine2');
             status(`Second engine unavailable (${err.message || err})`, 'err');
         }
         // The page was left while the second engine loaded: it came back null (disposed) or threw, and
@@ -1368,7 +1346,7 @@ async function humanFor(pos) {
           })
         : await h.analyse(pos.fen, pos.turn);
     if (!res) return null;
-    if (res?.cached) {
+    if (res.cached) {
         const out = res.cached.slice(0, 5);
         humanCache.set(key, out);
         return out;
@@ -1796,12 +1774,11 @@ function legalHere(fen, uci) {
     } catch (e) { return false; }
 }
 
-function renderEngineLines(pos, ev) {
-    const host = $('an_engine_lines');
-    if (!host) return;
+// One engine column's rows; `second` picks the second engine's palette.
+function engineRowsHtml(pos, ev, second) {
     const lines = (ev?.lines || []).filter(l => legalHere(pos.fen, l.pv?.[0]))
         .slice(0, Math.max(1, +cfg('an_lines')));
-    host.innerHTML = lines.length ? lines.map((l, i) => {
+    return lines.length ? lines.map((l, i) => {
         // White's perspective, always. l.cp is ALREADY white-relative -- engines.js stores
         // Core.toWhiteCp() when it parses the info line -- so multiplying by the side to move here
         // flipped it back and every eval on the page changed sign on black's turn while the bar
@@ -1809,9 +1786,15 @@ function renderEngineLines(pos, ev) {
         const cp = l.cp;
         const val = Core.isMateScore(cp) ? (cp > 0 ? '#' : '-#') : (cp / 100).toFixed(2);
         const pct = Core.clamp(Core.winPercent(cp), 2, 100);
-        return lineRow(i, RANK_COLOURS[Math.min(i, 4)], sanOf(pos.fen, l.pv?.[0]),
+        return lineRow(i, (second ? RANK_COLOURS_B : RANK_COLOURS)[Math.min(i, 4)], sanOf(pos.fen, l.pv?.[0]),
                        pvText(pos.fen, l.pv, 4), val, pct, l.pv?.[0] || '');
     }).join('') : `<div class="an-lrow"><span></span><span class="an-lval">${emptyColumnWord(pos, ev?.done)}</span><span></span></div>`;
+}
+
+function renderEngineLines(pos, ev) {
+    const host = $('an_engine_lines');
+    if (!host) return;
+    host.innerHTML = engineRowsHtml(pos, ev, false);
     wireLineClicks(host);
 }
 
@@ -1826,19 +1809,7 @@ function renderEngine2Lines(pos, ev) {
         const id = engineFor(cfg('an_engine2'));
         title.textContent = ENGINES.find(x => x.id === id)?.label || 'Second engine';
     }
-    const lines = (ev?.lines || []).filter(l => legalHere(pos.fen, l.pv?.[0]))
-        .slice(0, Math.max(1, +cfg('an_lines')));
-    host.innerHTML = lines.length ? lines.map((l, i) => {
-        // White's perspective, always. l.cp is ALREADY white-relative -- engines.js stores
-        // Core.toWhiteCp() when it parses the info line -- so multiplying by the side to move here
-        // flipped it back and every eval on the page changed sign on black's turn while the bar
-        // under the board, which never flipped, disagreed with it.
-        const cp = l.cp;
-        const val = Core.isMateScore(cp) ? (cp > 0 ? '#' : '-#') : (cp / 100).toFixed(2);
-        const pct = Core.clamp(Core.winPercent(cp), 2, 100);
-        return lineRow(i, RANK_COLOURS_B[Math.min(i, 4)], sanOf(pos.fen, l.pv?.[0]),
-                       pvText(pos.fen, l.pv, 4), val, pct, l.pv?.[0] || '');
-    }).join('') : `<div class="an-lrow"><span></span><span class="an-lval">${emptyColumnWord(pos, ev?.done)}</span><span></span></div>`;
+    host.innerHTML = engineRowsHtml(pos, ev, true);
     wireLineClicks(host);
 }
 
@@ -2485,10 +2456,9 @@ function renderMoves() {
             + `<span class="an-mcell" ${w ? `data-node="${w.id}"` : ''}>${w ? esc(w.san || '') : '...'}</span>`
             + `<span class="an-mcell" ${b ? `data-node="${b.id}"` : ''}>${esc(b?.san || '')}</span></div>`);
         for (const branchOwner of [w, b]) {
-            if (!branchOwner?.parent) continue;
+            // siblings of a MAINLINE move: the variations you could have played instead
+            if (!branchOwner?.parent || branchOwner.parent.children[0] !== branchOwner) continue;
             for (const alt of branchOwner.parent.children.slice(1)) {
-                // siblings of a MAINLINE move: the variations you could have played instead
-                if (branchOwner.parent.children[0] !== branchOwner) continue;
                 rows.push(`<div class="an-mrow an-vrow"><span class="an-mnum"></span>`
                     + `<span class="an-vline">(${varLineHtml(alt)})</span></div>`);
             }
@@ -2766,13 +2736,16 @@ function stopMatch() {
 
 // ---- helpers ------------------------------------------------------------------------------------
 
+// a drop (Fairy's 'N@f3+') is played by its SAN, anything else as from+to+promotion
+function moveUci(c, uci) {
+    return uci.includes('@') ? c.move(uci.replace(/[+#]$/, ''))
+                             : c.move({from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4]});
+}
+
 function sanOf(fen, uci) {
     if (!uci) return '';
     try {
-        const c = newChess(fen);
-        const mv = uci.includes('@') ? c.move(uci.replace(/[+#]$/, ''))
-                                     : c.move({from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4]});
-        return mv ? mv.san : uci;
+        return moveUci(newChess(fen), uci)?.san || uci;
     } catch (e) { return uci; }
 }
 
@@ -2781,8 +2754,7 @@ function pvText(fen, pv, n) {
         const c = newChess(fen);
         const out = [];
         for (const uci of (pv || []).slice(0, n)) {
-            const mv = uci.includes('@') ? c.move(uci.replace(/[+#]$/, ''))
-                                         : c.move({from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4]});
+            const mv = moveUci(c, uci);
             if (!mv) break;
             out.push(mv.san);
         }
