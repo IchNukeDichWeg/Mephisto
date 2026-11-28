@@ -3,8 +3,8 @@
 //   node test/screenshots.mjs [--out docs] [--only analysis-lines,hotkeys] [--chrome <path>] [--headless]
 //
 // puppeteer must be resolvable, the same way test/run-harness.js finds it (NODE_PATH works: it is
-// loaded through createRequire). Headed by default, which is the proven local method; CI runs it
-// under xvfb-run (.github/workflows/screenshots.yml). Output names are the README's docs/*.png.
+// loaded through createRequire). Headed by default; CI passes --headless, with no virtual display
+// (.github/workflows/screenshots.yml). Output names are the README's docs/*.png.
 // About 3-6 min: ~30 s per panel shot, and the review shot analyses a whole sample game.
 //
 // NOT automated, because each needs something a clean profile does not have: read-from-screen (a
