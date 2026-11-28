@@ -6084,17 +6084,30 @@ function on_new_pos(fen, startFen, moves) {
     // read; a search is slower, but not always, and the engine finishing first is what produced
     // moves that failed puzzles the database could have solved. Deferred, not skipped: the answer
     // re-enters this function, so a miss searches exactly as it always did.
+    //
+    // A deferral belongs to ONE position. Left armed after the board moved on, its watchdog re-entered
+    // on_new_pos for the position the page had left: the panel board flicked back to it, the new
+    // position's arrow and Help hint were cleared, and last_eval went back to it (audit 3.1.335 POPUP2-1).
+    const deferred_here = !!puzzle_deferred && puzzle_key(puzzle_deferred.fen) === puzzle_key(fen);
+    if (puzzle_deferred && !deferred_here) { puzzle_deferred = null; clearTimeout(puzzle_defer_timer); }
     if (variant_switch_pending) { abandon_search(); return; }   // wrong rules until the reload, see maybe_autodetect_variant
-    if (puzzle_db_enabled() && !puzzle_have && puzzle_answered !== puzzle_key(fen)) {
+    // NOT for a position the line in hand already owns (their turn, or where the line ends):
+    // request_puzzle_solution never asks about those, so no answer could end the wait and every
+    // opponent reply sat here until the watchdog fired. They take the in-line branch below.
+    if (puzzle_db_enabled() && !puzzle_have && puzzle_answered !== puzzle_key(fen) && !puzzle_in_line(fen)) {
         puzzle_deferred = {fen, startFen, moves};
         abandon_search();
         toggle_calculating(true);
-        clearTimeout(puzzle_defer_timer);
-        puzzle_defer_timer = setTimeout(() => {
-            console.warn('Mephisto: the puzzle database did not answer in time -- searching anyway');
-            puzzle_answered = puzzle_key(fen);   // do not wait again for this position
-            release_deferred_search(fen);
-        }, PUZZLE_LOOKUP_WAIT_MS);
+        // A re-push of the position already waiting keeps its watchdog. Re-arming it on every 1 s
+        // poll meant a 1.5 s wait never ran out, so a lookup that never answered never searched.
+        if (!deferred_here) {
+            clearTimeout(puzzle_defer_timer);
+            puzzle_defer_timer = setTimeout(() => {
+                console.warn('Mephisto: the puzzle database did not answer in time -- searching anyway');
+                puzzle_answered = puzzle_key(fen);   // do not wait again for this position
+                release_deferred_search(fen);
+            }, PUZZLE_LOOKUP_WAIT_MS);
+        }
         return;
     }
     if (puzzle_have) {

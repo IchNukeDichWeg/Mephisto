@@ -21012,6 +21012,80 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const sf19 = show('stockfish-19-nnue', 3000);
     ok('POPUP1-3 (3.1.335): 3000 on SF 19 (max 3190) stays a 3000 cap', sf19.idx < sf19.max && sf19.label === '3000', sf19);
 })();
+// ---- audit 3.1.335 POPUP2-1: an opponent-turn position inside the held line is not deferred ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const cut = (from, to) => { const a = src.indexOf(from), b = src.indexOf(to, a); if (a < 0 || b < 0) throw new Error('anchor ' + from); return src.slice(a, b); };
+    // the REAL on_new_pos, request_puzzle_solution, release_deferred_search, puzzle_in_line, puzzle_pick, puzzle_key
+    const code = [
+        cut('function puzzle_db_enabled() {', '// Walk the solution from the position'),
+        cut('function request_puzzle_solution(fen) {', '// The position we have a definitive database answer'),
+        cut('function release_deferred_search(fen) {', '// Play the known move NOW'),
+        cut('function on_new_pos(fen, startFen, moves) {', '\n// Restore the en-passant square'),
+    ].join('\n');
+    // P0 ours (e2e4), T theirs (in the line, null), O1 ours (g1f3)
+    const P0 = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+    const T  = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1';
+    const O1 = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2';
+    const key = f => f.split(' ').slice(0, 2).join(' ');
+    const run = (script) => {
+        let now = 0, seq = 0; const timers = new Map();
+        const log = {warn: [], board: [], asked: []};
+        const stub = function () { return undefined; };
+        const base = {
+            console: {log() {}, warn: (m) => log.warn.push(m), error() {}},
+            Math, Date: {now: () => now}, JSON, Map, Set, Array, String, Number, Object, RegExp, Error, Promise,
+            setTimeout: (f, ms) => { const id = ++seq; timers.set(id, {at: now + ms, f}); return id; },
+            clearTimeout: (id) => { timers.delete(id); },
+            config: {puzzle_mode: true, help_mode: true, autoplay: false, variant: 'chess', multiple_lines: 1, compute_time: 300},
+            detected_prefix: 'li', PUZZLE_DB_SITES: ['li'], PUZZLE_LOOKUP_WAIT_MS: 1500,
+            puzzle_solutions: new Map([[key(P0), 'e2e4'], [key(T), null], [key(O1), 'g1f3'], ['end b', null]]),
+            puzzle_answered: null, puzzle_deferred: null, puzzle_defer_timer: null, puzzle_asked: null,
+            puzzle_rating: null, puzzle_from_page: false, variant_switch_pending: false,
+            last_eval: {fen: null}, incoming_push_key: null, session_counted_fen: null, prev_ply_count: 0,
+            clicker_warmed: true, turn: 'w', premove_lines: 2,
+            board: {position: (f) => log.board.push(f)},
+            chrome: {runtime: {lastError: null, sendMessage: (m) => { if (m && m.puzzleLookup) log.asked.push(m.puzzleLookup.fen); }}},
+            try_puzzle_capture: () => false, puzzle_misread: () => false, puzzle_move_ready: () => null,
+            our_side: () => 'white', Chess: function () { return {}; },
+        };
+        const ctx = vm.createContext(new Proxy(base, {
+            has: () => true,
+            get: (t, k) => (k in t) ? t[k] : (typeof k === 'string' ? stub : undefined),
+        }));
+        vm.runInContext(code, ctx);
+        const push = (fen) => { base.turn = fen.split(' ')[1]; vm.runInContext(`on_new_pos(${JSON.stringify(fen)}, null, '')`, ctx); };
+        const advance = (to) => {
+            for (;;) {
+                const due = [...timers.entries()].filter(([, t]) => t.at <= to).sort((x, y) => x[1].at - y[1].at)[0];
+                if (!due) break;
+                timers.delete(due[0]); now = due[1].at; due[1].f();
+            }
+            now = to;
+        };
+        script(push, advance);
+        return {log, last: vm.runInContext('last_eval.fen', ctx), deferred: vm.runInContext('puzzle_deferred', ctx)};
+    };
+    // Help Mode: P0, their move lands at 700, our next position at 1500, nothing else until 4000
+    const a = run((push, advance) => { push(P0); advance(700); push(T); advance(1500); push(O1); advance(4000); });
+    ok('POPUP2-1 (3.1.335): the in-line opponent position is adopted at once, no false DB timeout',
+       a.log.warn.length === 0 && a.log.asked.length === 0, a.log);
+    ok('POPUP2-1 (3.1.335): the panel stays on the new position -- no stale re-entry repaints the old one',
+       a.last === O1 && a.log.board[a.log.board.length - 1] === O1 && a.log.board.length === 3 && a.deferred === null,
+       {last: a.last, board: a.log.board});
+    // their position stays on the board and is re-pushed by the 1 s poll: last_eval must follow it
+    const b = run((push, advance) => { push(P0); advance(700); push(T); advance(1700); push(T); advance(2700); push(T); advance(3000); });
+    ok('POPUP2-1 (3.1.335): a lingering opponent position in the line reaches last_eval', b.last === T, {last: b.last});
+    // a genuine wait (position NOT in the line) is dropped when the board moves on, and a re-push keeps its watchdog
+    const c = run((push, advance) => { push(P0); advance(100); push('8/8/8/8/8/8/8/K1k5 w - - 0 1'); advance(600); push(O1); advance(4000); });
+    ok('POPUP2-1 (3.1.335): a deferral is dropped once the board moves on -- its watchdog never re-enters',
+       c.log.warn.length === 0 && c.last === O1 && c.deferred === null, {warn: c.log.warn, last: c.last});
+    const X = '8/8/8/8/8/8/8/K1k5 w - - 0 1';
+    const d = run((push, advance) => { push(X); advance(1000); push(X); advance(2000); push(X); advance(2600); });
+    ok('POPUP2-1 (3.1.335): a re-push of the waiting position keeps the 1.5 s watchdog instead of re-arming it',
+       d.log.warn.length === 1 && d.last === X, {warn: d.log.warn.length, last: d.last});
+}
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
