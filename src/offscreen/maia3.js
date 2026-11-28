@@ -5,16 +5,14 @@
 // (see maia-prototype/maia3/). Same {uci, listen, terminate} interface as the other engines; uses
 // global self.Chess (repo chess.js) for legal moves.
 import * as ort from '/lib/ort/ort.wasm.bundle.min.mjs';
-
 // ort env (threads, wasm paths) is configured ONCE in ort-env.js, shared by every session
 // creator so the thread count cannot depend on which module happened to load first.
 import {readyEnv} from '/src/offscreen/ort-env.js';
-
 // weights come through the shared fetcher (bundled -> .partN -> cache -> models-v1 release), so an
 // update-only install that never shipped the 23M net can still download it.
 import { fetchModel } from '/src/offscreen/model-fetch.js';
 
-// ---- encoding (replicates maia3/dataset.py + utils.py) -----------------------------------------
+// encoding replicates maia3/dataset.py + utils.py
 const PIECE = { p: 0, n: 1, b: 2, r: 3, q: 4, k: 5 };
 const HISTORY = 8, PIECE_CH = 12, TOKEN_DIM = HISTORY * PIECE_CH + 1; // 97
 
@@ -35,19 +33,19 @@ function parseFen(fen) {
 function encode(fen) {
     const { board, turn } = parseFen(fen);
     const black = turn === 'b';
-    const tok = new Float32Array(64 * 12);
+    const tok = new Float32Array(64 * PIECE_CH);
     for (let sq = 0; sq < 64; sq++) {
         const pc = board[sq];
         if (!pc) continue;
         const sqM = black ? (sq ^ 56) : sq;
         const color = black ? (pc.color === 'w' ? 'b' : 'w') : pc.color;
-        tok[sqM * 12 + (color === 'w' ? 0 : 6) + PIECE[pc.type]] = 1.0;
+        tok[sqM * PIECE_CH + (color === 'w' ? 0 : 6) + PIECE[pc.type]] = 1.0;
     }
     const out = new Float32Array(64 * TOKEN_DIM);
     for (let sq = 0; sq < 64; sq++)
         for (let h = 0; h < HISTORY; h++)
             for (let c = 0; c < PIECE_CH; c++)
-                out[sq * TOKEN_DIM + h * PIECE_CH + c] = tok[sq * 12 + c];
+                out[sq * TOKEN_DIM + h * PIECE_CH + c] = tok[sq * PIECE_CH + c];
     return out;
 }
 
@@ -69,12 +67,11 @@ function wdlToCp(wdl) {                    // [loss, draw, win] logits (side to 
     return Math.round(-Math.log10(1 / win - 1) * 400);
 }
 
-// ---- adapter -----------------------------------------------------------------------------------
 export async function createMaia3Engine(listen, initialElo) {
     const Chess = self.Chess;
+    const note = (msg) => { try { listen(`info string ${msg}`); } catch (e) { /* no listener yet */ } };
     // 88MB, and NOT in the update archive -- so on an install that has only ever taken updates this
     // is where the weights are downloaded once and kept (see model-fetch.js).
-    const note = (msg) => { try { listen(`info string ${msg}`); } catch (e) { /* no listener yet */ } };
     const bytes = new Uint8Array(await fetchModel('/lib/engine/maia3', 'maia3-23m.onnx', note));
     await readyEnv();   // see maia.js: the thread budget must land before the FIRST session is created
     const session = await ort.InferenceSession.create(bytes);
@@ -84,7 +81,7 @@ export async function createMaia3Engine(listen, initialElo) {
 
     async function go() {
         const chess = new Chess('chess', fen || undefined);
-        for (const u of (moves || '').split(/\s+/).filter(Boolean))
+        for (const u of moves.split(/\s+/).filter(Boolean))
             chess.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] });
         const cur = chess.fen();
         const legal = chess.moves({ verbose: true }).map(mv => mv.from + mv.to + (mv.promotion || ''));
@@ -97,27 +94,24 @@ export async function createMaia3Engine(listen, initialElo) {
             oppo_elo: new ort.Tensor('int64', BigInt64Array.from([BigInt(oppoElo)]), [1]),
         });
         const logits = out.move_logits.data;
-        // gather legal-move logits, softmax, rank
         const scored = [];
         for (const u of legal) {
             const idx = MOVE_TO_IDX.get(black ? mirrorMove(u) : u);
             if (idx !== undefined) scored.push([u, logits[idx]]);
         }
-        // Not reachable today (every legal UCI, castling and both colours' promotions after
-        // mirrorMove included, is in the 4352-entry vocab, and 960 is blocked by
-        // NO_CHESS960_ENGINES) -- but the FAILURE MODE differed from its siblings: maia.js falls
-        // back to legalUcis[0] and maia2.js emits `bestmove ${legal[0]}`, while this threw on
-        // Math.max(...[]) and emitted no bestmove at all. Same fallback as maia2.js.
+        // Unreachable today (every legal UCI, castling and both colours' promotions after mirrorMove
+        // included, is in the 4352-entry vocab; 960 is blocked by NO_CHESS960_ENGINES). Without it this
+        // threw on Math.max(...[]) and emitted no bestmove at all; same fallback as maia2.js.
         if (!scored.length) { listen(`bestmove ${legal[0]}`); return; }
         const mx = Math.max(...scored.map(s => s[1]));
         let sum = 0; for (const s of scored) { s[2] = Math.exp(s[1] - mx); sum += s[2]; }
         for (const s of scored) s[2] /= sum;
         scored.sort((a, b) => b[2] - a[2]);
         const cp = wdlToCp(Array.from(out.value_logits.data));
-        const n = Math.min(multipv, scored.length);
-        for (let i = 0; i < n; i++)   // BEST-FIRST: multipv 1 resets the panel's lines array, so it
-            listen(`info depth 1 multipv ${i + 1} score cp ${cp} `                     // must precede 2..N
-                 + `maiaprob ${Math.round(scored[i][2] * 10000)} pv ${scored[i][0]}`); // ten-thousandths, before pv
+        // BEST-FIRST: multipv 1 resets the panel's lines array, so it must precede 2..N.
+        // maiaprob is in ten-thousandths and goes before pv.
+        for (let i = 0; i < Math.min(multipv, scored.length); i++)
+            listen(`info depth 1 multipv ${i + 1} score cp ${cp} maiaprob ${Math.round(scored[i][2] * 10000)} pv ${scored[i][0]}`);
         console.log(`[Maia-3] elo ${selfElo} played ${scored[0][0]} (${(scored[0][2] * 100).toFixed(1)}%) - ${(performance.now() - t0).toFixed(1)}ms`);
         listen(`bestmove ${scored[0][0]}`);
     }
@@ -149,6 +143,6 @@ export async function createMaia3Engine(listen, initialElo) {
                 listen('bestmove (none)');
             });
         },
-        terminate() { try { session.release && session.release(); } catch (e) { /* */ } },
+        terminate() { try { session.release?.(); } catch (e) { /* */ } },
     };
 }
