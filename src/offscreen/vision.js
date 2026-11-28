@@ -1,4 +1,3 @@
-import { fetchModel } from '/src/offscreen/model-fetch.js';
 // Screenshot -> FEN. Runs the two board-recognition models (see lib/engine/vision/README.md) in the
 // OFFSCREEN document, because that is where onnxruntime-web already lives for Maia and where an
 // extension-origin fetch of the .onnx bytes is allowed.
@@ -9,8 +8,8 @@ import { fetchModel } from '/src/offscreen/model-fetch.js';
 //   3. argmax per square -> FEN placement
 // A caller-supplied crop skips step 1 (that's the drag-to-select fallback), and the corner-label
 // orientation check with it: a drag is not tight to the board.
+import { fetchModel } from '/src/offscreen/model-fetch.js';
 import * as ort from '/lib/ort/ort.wasm.bundle.min.mjs';
-
 // ort env (threads, wasm paths) is configured ONCE in ort-env.js, shared by every session
 // creator so the thread count cannot depend on which module happened to load first.
 import {readyEnv} from '/src/offscreen/ort-env.js';
@@ -25,12 +24,11 @@ let bboxSession = null, posSession = null;
 // The two vision models are 12MB and 59MB and live under lib/engine, so an update-only install has
 // neither -- screen reading looked broken rather than un-downloaded. Same fetch as the Maia nets:
 // bundled first, downloaded once and cached otherwise.
-// Progress goes to the console AND to the panel that asked (set per read in recognize): a first read
-// on a slim install downloads ~75 MB, and with the notes only in this document's console the panel
-// showed nothing for all of it (audit 3.1.330 ENGINEB-3).
-// EVERY READ WAITING ON THE LOAD HEARS IT. One module-level listener sent all of it to whichever read
-// asked last, so with two tabs reading during the first download the first tab's panel went silent
-// (audit 3.1.330 follow-up L9). Each read is in the set only while it waits for the models.
+// Progress goes to the console AND to every read waiting on the load: a first read on a slim install
+// downloads ~75 MB, and with the notes only in this console the panel showed nothing for all of it
+// (audit 3.1.330 ENGINEB-3). One module-level listener for the read that asked last left the first
+// of two reading tabs silent (audit 3.1.330 follow-up L9), so each read sits in this set only while
+// it waits for the models.
 const readNotes = new Set();
 async function session(file) {
     return ort.InferenceSession.create(
@@ -155,7 +153,7 @@ function cropHash(canvas) {
 // chess.js validation still rejects the FEN, exactly as before this existed.
 function placementViolations(squares) {
     const bySym = {};
-    for (const sq of squares) if (sq.piece) (bySym[sq.piece] = bySym[sq.piece] || []).push(sq);
+    for (const sq of squares) if (sq.piece) (bySym[sq.piece] ||= []).push(sq);
     const v = [];
     for (const [K, P, side] of [['K', 'P', 'white'], ['k', 'p', 'black']]) {
         const kings = bySym[K] || [], pawns = bySym[P] || [];
@@ -165,9 +163,8 @@ function placementViolations(squares) {
         if (pawns.length > 8) v.push({rule: `${pawns.length} ${side} pawns`, offenders: pawns, excess: pawns.length - 8});
         const backRank = pawns.filter(sq => sq.square[1] === '1' || sq.square[1] === '8');
         if (backRank.length) v.push({rule: `${side} pawn on the back rank`, offenders: backRank, excess: backRank.length});
-        const total = squares.filter(sq => sq.piece && (sq.piece === sq.piece.toUpperCase()) === (K === 'K')).length;
-        if (total > 16) v.push({rule: `${total} ${side} pieces`, excess: total - 16,
-            offenders: squares.filter(sq => sq.piece && (sq.piece === sq.piece.toUpperCase()) === (K === 'K'))});
+        const mine = squares.filter(sq => sq.piece && (sq.piece === sq.piece.toUpperCase()) === (K === 'K'));
+        if (mine.length > 16) v.push({rule: `${mine.length} ${side} pieces`, excess: mine.length - 16, offenders: mine});
     }
     return v;
 }
@@ -256,34 +253,27 @@ function repairPlacement(squares) {
 // flood the background inward from the border, and anything background it could not reach is a hole.
 function countHoles(mask, w, h) {
     const seen = new Uint8Array(w * h);
-    const stack = [];
-    for (let x = 0; x < w; x++) { stack.push(x, x + (h - 1) * w); }
-    for (let y = 0; y < h; y++) { stack.push(y * w, w - 1 + y * w); }
-    while (stack.length) {
-        const i = stack.pop();
-        if (i < 0 || i >= w * h || seen[i] || mask[i]) continue;
-        seen[i] = 1;
-        const x = i % w, y = (i / w) | 0;
-        if (x > 0) stack.push(i - 1);
-        if (x < w - 1) stack.push(i + 1);
-        if (y > 0) stack.push(i - w);
-        if (y < h - 1) stack.push(i + w);
-    }
+    const fill = (stack) => {
+        while (stack.length) {
+            const i = stack.pop();
+            if (i < 0 || i >= w * h || seen[i] || mask[i]) continue;
+            seen[i] = 1;
+            const x = i % w, y = (i / w) | 0;
+            if (x > 0) stack.push(i - 1);
+            if (x < w - 1) stack.push(i + 1);
+            if (y > 0) stack.push(i - w);
+            if (y < h - 1) stack.push(i + w);
+        }
+    };
+    const border = [];
+    for (let x = 0; x < w; x++) border.push(x, x + (h - 1) * w);
+    for (let y = 0; y < h; y++) border.push(y * w, w - 1 + y * w);
+    fill(border);
     let holes = 0;
     for (let i = 0; i < w * h; i++) {
         if (mask[i] || seen[i]) continue;
         holes++;                                  // a background region the outside could not reach
-        const s = [i];
-        while (s.length) {
-            const j = s.pop();
-            if (j < 0 || j >= w * h || seen[j] || mask[j]) continue;
-            seen[j] = 1;
-            const x = j % w, y = (j / w) | 0;
-            if (x > 0) s.push(j - 1);
-            if (x < w - 1) s.push(j + 1);
-            if (y > 0) s.push(j - w);
-            if (y < h - 1) s.push(j + w);
-        }
+        fill([i]);
     }
     return holes;
 }
@@ -399,8 +389,7 @@ function orientationScore(placement) {
         const rank = 8 - r;                       // FEN rank 0 is chess rank 8
         for (const pc of row) {
             if (!pc || pc.toLowerCase() === 'p') continue;   // pawns march, so they say nothing here
-            const white = pc === pc.toUpperCase();
-            home += (white ? (rank <= 2 ? 1 : 0) : (rank >= 7 ? 1 : 0));
+            if (pc === pc.toUpperCase() ? rank <= 2 : rank >= 7) home++;
         }
     }
     return {home};
@@ -444,6 +433,7 @@ async function readBoard(bitmap, box) {
     // square usually still produces a LEGAL position, so nothing downstream can flag it -- but the
     // model itself was unsure, and saying which square it was unsure about turns "the position looks
     // wrong somewhere" into "check e4".
+    const sym = (k) => k === EMPTY ? '' : SYMS[k];
     const squares = [];
     for (let r = 0; r < 8; r++) {
         for (let f = 0; f < 8; f++) {
@@ -454,17 +444,14 @@ async function readBoard(bitmap, box) {
             // The RUNNER-UP, for the squares the model is unsure about. "e4 empty 18%" tells you
             // something is wrong and nothing about what to do; "or a black knight" is a correction
             // you can take in one click, which is the difference between a warning and a fix.
-            let second = -1;
-            for (let k = 0; k < 13; k++) {
-                if (k === best) continue;
-                if (second < 0 || logits[base + k] > logits[base + second]) second = k;
-            }
+            let second = best === 0 ? 1 : 0;
+            for (let k = 0; k < 13; k++) if (k !== best && logits[base + k] > logits[base + second]) second = k;
             squares.push({
                 square: String.fromCharCode(97 + f) + (8 - r), // r=0 is rank 8, f=0 is file a
-                piece: best === EMPTY ? '' : SYMS[best],
+                piece: sym(best),
                 prob: probs[best],
-                alt: second < 0 ? null : (second === EMPTY ? '' : SYMS[second]),
-                altProb: second < 0 ? 0 : probs[second],
+                alt: sym(second),
+                altProb: probs[second],
             });
         }
     }
@@ -481,9 +468,8 @@ async function readBoard(bitmap, box) {
         const sq = squares.find(s => s.square === fx.square);
         if (sq) low.push({...sq, repaired: fx.rule});
     }
-    // lowCount is the STALE-BOX signal: `low` is the top-3 report for the UI, so its length says
-    // nothing about how bad a read was. The re-detect below used to compare that ARRAY against 8,
-    // which is never true -- the stale-box recovery had been dead since the report was capped.
+    // lowCount, not low.length, says how bad a read was: `low` is the capped top-3 report for the UI
+    // (a re-detect that compared that ARRAY against 8 never fired once the report was capped).
     const placement = placementOf(squares);
     const result = {placement, low, fixed, unresolved, lowCount: allLow.length,
                     orientationFrom: 'pieces',
@@ -502,9 +488,8 @@ async function readBoard(bitmap, box) {
 // is where it was. So the last box is kept and REUSED while the image is the same shape, and the
 // detector only runs again when that stops being true or when a read comes back with no kings or
 // almost no pieces (which is what a wrong box looks like from here). No current caller reaches the
-// reuse path: the follow loop passes a crop and a Read Position press passes `fresh`. An explicit Read Position
-// press passes `fresh` and always re-detects (audit 3.1.331 VISION-2); the follow loop passes the
-// box it read from as a crop, so this cache is only for a caller that asks for neither.
+// reuse path: the follow loop passes the box it read from as a crop, and a Read Position press passes
+// `fresh` and always re-detects (audit 3.1.331 VISION-2).
 //
 // THE KEY IS THE CLIENT AND THE GEOMETRY, not the geometry alone. This document is ONE document for
 // every panel, and window size is per-window rather than per-tab, so two game tabs in same-sized
@@ -530,9 +515,9 @@ function boxCacheSet(key, box) {
 export function resetBoardBox(key) { if (key === undefined) boxCache.clear(); else boxCache.delete(key); }
 
 // This cache serves only crop-less reads, which today means a Read Position press: a frame that is
-// byte-identical to the last one is answered here. The follow loop always passes a crop, so it never
-// takes this path. The crop hash below skips the MODEL for repeated crops, but the image still had to be decoded first (~23ms of a ~26ms cached read, which
-// makes decoding the dominant cost once the model is skipped). A JPEG encoder given identical
+// byte-identical to the last one is answered here. The crop hash skips the MODEL for repeated crops,
+// but the image still had to be decoded first (~23ms of a ~26ms cached read, which makes decoding
+// the dominant cost once the model is skipped). A JPEG encoder given identical
 // pixels and identical settings emits identical bytes, so identical bytes mean an identical screen
 // -- and the whole read can be answered without decoding anything at all.
 //
@@ -573,9 +558,9 @@ export async function recognize({dataUri, crop, clientId, fresh}, onNote) {
     const blob = await (await fetch(dataUri)).blob();
     const bitmap = await createImageBitmap(blob);
     const tDecode = performance.now();
+    const key = boxKey(clientId, bitmap.width, bitmap.height);
     let box = crop, cached = false, tDetect = tDecode;
     if (!box) {
-        const key = boxKey(clientId, bitmap.width, bitmap.height);
         if (!fresh && boxCache.has(key)) {
             box = boxCache.get(key);
             cached = true;
@@ -600,11 +585,11 @@ export async function recognize({dataUri, crop, clientId, fresh}, onNote) {
     // king-bearing garbage no local signal catches -- the follow re-scrape is the recovery there.
     if (cached && staleRead(read)) {
         boxMisses++;
-        const fresh = await detectBoard(bitmap);
-        if (fresh) {
-            boxCacheSet(boxKey(clientId, bitmap.width, bitmap.height), fresh);
-            const second = await readBoard(bitmap, fresh);
-            if (!staleRead(second) || pieceCount(second) >= pieceCount(read)) { read = second; box = fresh; }
+        const redetected = await detectBoard(bitmap);
+        if (redetected) {
+            boxCacheSet(key, redetected);
+            const second = await readBoard(bitmap, redetected);
+            if (!staleRead(second) || pieceCount(second) >= pieceCount(read)) { read = second; box = redetected; }
         }
         tRead = performance.now();
     }
