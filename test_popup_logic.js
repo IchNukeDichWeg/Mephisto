@@ -21782,6 +21782,40 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     now = 86500; ctx.setMode('game');              // pressing Game while already in Game keeps the clock running
     ok('RECORDCURSOR-5 (3.1.335): re-selecting Game does not hand time back', Math.abs(ctx.gClock.w - 33.5) < 1e-9, ctx.gClock.w);
 })();
+// RECORDCURSOR-6: resuming a live game repaints the board from the rules position and drops the selection.
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/test/record-cursor.html', 'utf8');
+    const fn = (name) => {
+        const s = src.indexOf('\nfunction ' + name + '(');
+        const e = src.indexOf('\n}', s);
+        if (s < 0 || e < 0) throw new Error('could not slice ' + name);
+        return src.slice(s, e + 2);
+    };
+    const el = {classList: {toggle() {}, remove() {}}};
+    const b = new Array(64).fill(null);
+    const CH = 'abcdefgh';
+    const ixOf = (sq) => (8 - Number(sq[1])) * 8 + CH.indexOf(sq[0]);
+    b[ixOf('g1')] = 'N'; b[ixOf('e2')] = 'P';
+    const ctx = {
+        performance: {now: () => 1000}, Math,
+        mode: 'free', modeSince: 0, modeMs: {idle: 0, targets: 0, free: 0, game: 0},
+        gpos: {turn: 'w', b}, gOver: null, gSide: 'w', gClock: {w: 60, b: 60, base: 60, at: 0, running: true},
+        gTurnStart: 0, gSel: 'g1', gDrag: null, selected: null,
+        pieces: {e5: 'N', e2: 'P'},              // free play carried the g1 knight to e5
+        sqOf: (ix) => CH[ix & 7] + (8 - (ix >> 3)),
+        closeTrial() {}, clearHot() {}, render() {}, setStatus() {}, nextTarget() {}, gNewGame() {},
+        gOpenJourney() {}, gameStatus() {}, gCharge() {}, paint() {},
+        document: {querySelectorAll: () => [], getElementById: () => el},
+    };
+    vm.createContext(ctx);
+    vm.runInContext(fn('gSync') + fn('setMode'), ctx);
+    ctx.setMode('game');
+    const p = vm.runInContext('pieces', ctx);
+    ok('RECORDCURSOR-6 (3.1.335): the free-play knight on e5 is gone after resuming', !p.e5, p);
+    ok('RECORDCURSOR-6 (3.1.335): the game knight is back on g1', p.g1 === 'N' && p.e2 === 'P', p);
+    ok('RECORDCURSOR-6 (3.1.335): the stale selection is dropped', vm.runInContext('gSel', ctx) === null, vm.runInContext('gSel', ctx));
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
