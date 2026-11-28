@@ -563,16 +563,19 @@ function evidence(ind, opts) {
     const out = [];
     const pct = (x) => (x * 100).toFixed(0) + '%';
     const add = (key, level, text, note) => out.push({key, level, text, note});
+    // Every banded line needs the same sample as estimate(): top1, uniform and time had no floor
+    // (audit 3.1.333 REVIEWCORE-5), and real, sharp, streak, phase, effort, fast, maia and divergent
+    // count subsets of the side's moves whose own floors (4-8) an 8-11 move side still clears, so
+    // they read Strong under "too few to mean anything" (audit 3.1.335 REVIEWCORE-1). acpl has no
+    // band and stays.
+    const enough = ind.moves >= MIN_MOVES;
 
-    if (ind.realTop1 != null && ind.realN >= 8) {
+    if (ind.realTop1 != null && ind.realN >= 8 && enough) {
         add('real', band(ind.realTop1, 0.9, 0.8, 0.65),
             `Played the engine's first choice on ${pct(ind.realTop1)} of ${ind.realN} moves that were a real choice.`,
             'Book moves, forced moves and recaptures are excluded, which is what makes this different '
             + 'from the raw match rate. Strong club players land around 45-60% here; grandmasters 60-70%.');
     }
-    // top1, uniform and time had no sample floor, so an 8-move game printed "Strong" lines under an
-    // estimate that said 8 moves mean nothing (audit 3.1.333 REVIEWCORE-5). The same floor as estimate().
-    const enough = ind.moves >= MIN_MOVES;
     if (ind.top1 != null && enough) {
         add('top1', band(ind.top1, 0.92, 0.85, 0.75),
             `Raw match rate ${pct(ind.top1)} over all ${ind.moves} moves`
@@ -580,13 +583,13 @@ function evidence(ind, opts) {
             'Shown for completeness. It counts openings and forced sequences, so it flatters everyone '
             + 'and flatters short games most.');
     }
-    if (ind.sharpTop1 != null && ind.sharpN >= 4) {
+    if (ind.sharpTop1 != null && ind.sharpN >= 4 && enough) {
         add('sharp', band(ind.sharpTop1, 0.85, 0.7, 0.55),
             `Found the engine's move in ${pct(ind.sharpTop1)} of ${ind.sharpN} positions where it was at least a pawn better than the second-best.`,
             'This is the number that separates a strong player from a strong engine: these are the '
             + 'positions where a human is expected to slip.');
     }
-    if (ind.streak >= 6) {
+    if (ind.streak >= 6 && enough) {
         add('streak', band(ind.streak, 18, 12, 8),
             `A run of ${ind.streak} consecutive engine-first-choice moves, out of book and out of forced lines.`,
             'Long unbroken runs happen in one-sided or forcing positions. They are still the shape '
@@ -594,7 +597,7 @@ function evidence(ind, opts) {
     }
     for (const key of ['middlegame', 'endgame']) {
         const p = ind.byPhase?.[key];
-        if (!p || p.n < 8 || p.top1 == null) continue;
+        if (!enough || !p || p.n < 8 || p.top1 == null) continue;
         add(`phase-${key}`, band(p.top1, 0.88, 0.78, 0.65),
             `${key === 'middlegame' ? 'Middlegame' : 'Endgame'} match rate ${pct(p.top1)} over ${p.n} moves.`,
             key === 'middlegame'
@@ -614,25 +617,25 @@ function evidence(ind, opts) {
             'Humans spend very different amounts of time on easy and hard moves. A flat profile is '
             + 'what a relayed move looks like; it is also what a pre-move scramble and a bullet game look like.');
     }
-    if (ind.timeVsComplexity != null) {
+    if (ind.timeVsComplexity != null && enough) {
         // Negative or near-zero is the suspicious direction: no extra time for the hard positions.
         add('effort', band(0.5 - ind.timeVsComplexity / 2, 0.72, 0.62, 0.55),
             `Correlation between how hard a position was and how long it got: ${ind.timeVsComplexity.toFixed(2)}.`,
             'A human thinks longer when the position is sharper, which shows up as a positive number. '
             + 'Around zero means the clock was spent without reference to the board.');
     }
-    if (ind.fastTop1 != null && ind.fastN >= 4) {
+    if (ind.fastTop1 != null && ind.fastN >= 4 && enough) {
         add('fast', band(ind.fastTop1, 0.9, 0.8, 0.65),
             `Of the ${ind.fastN} quickest moves, ${pct(ind.fastTop1)} were the engine's first choice.`,
             'Fast and right together is normal in forced positions and unusual outside them.');
     }
-    if (ind.maiaTop1 != null && ind.maiaN >= 8) {
+    if (ind.maiaTop1 != null && ind.maiaN >= 8 && enough) {
         add('maia', band(1 - ind.maiaTop1, 0.85, 0.75, 0.6),
             `The human model expected ${pct(ind.maiaTop1)} of these moves as its first choice, ${pct(ind.maiaTop3)} within its top three.`,
             'Maia predicts what a human of the chosen rating plays, not what is best. A game the '
             + 'engine recognises and the human model does not is the interesting combination.');
     }
-    if (ind.engineNotHuman != null && ind.maiaN >= 8) {
+    if (ind.engineNotHuman != null && ind.maiaN >= 8 && enough) {
         add('divergent', band(ind.engineNotHuman / Math.max(1, ind.maiaN), 0.35, 0.25, 0.15),
             `${ind.engineNotHuman} move${ind.engineNotHuman === 1 ? '' : 's'} the engine ranked first and the human model did not rank in its top three.`,
             'The clearest single shape in this whole section: an engine move a player of this rating '

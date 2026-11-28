@@ -22269,6 +22269,33 @@ print(json.dumps(out))`;
            t.moves.map(m => m.teamCpAfter).join() === [-800, -300, -50].join(), t.moves.map(m => m.teamCpAfter));
     } catch (e) { fails++; console.log('FAIL REVIEW4PC-1 (3.1.335): threw ' + (e && e.stack || e)); }
 })();
+// ---- audit 3.1.335 REVIEWCORE-1: no banded evidence line under an estimate that says the sample is too small ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const c = vm.createContext({console}); c.self = c;
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
+    const K = c.MephistoReviewCore;
+    // every sub-sample at its own floor, so only the side's move count decides
+    const ind = (moves) => ({moves, realTop1: 1, realN: 8, top1: 1, top3: 1, sharpTop1: 1, sharpN: 4, streak: 18,
+        byPhase: {middlegame: {n: 8, top1: 1}, endgame: {n: 8, top1: 1}}, accStdev: 0, accMean: 99,
+        secCv: 0.01, secMedian: 1, timeVsComplexity: -1, fastTop1: 1, fastN: 4, maiaTop1: 0, maiaTop3: 0,
+        maiaN: 8, engineNotHuman: 8, acpl: 5, mcpl: 0});
+    const banded = ['real', 'top1', 'sharp', 'streak', 'phase-middlegame', 'phase-endgame', 'uniform', 'time', 'effort', 'fast', 'maia', 'divergent'];
+    const keys = (n) => K.evidence(ind(n), {}).map(e => e.key);
+    ok('REVIEWCORE-1 (3.1.335): an 11-move side gets only the acpl line, no banded one', JSON.stringify(keys(11)) === '["acpl"]', keys(11));
+    ok('REVIEWCORE-1 (3.1.335): ...and its estimate says the sample is too small', K.estimate(K.evidence(ind(11), {}), ind(11)).confidence === 'none');
+    ok('REVIEWCORE-1 (3.1.335): a 12-move side gets every banded line', banded.every(k => keys(12).includes(k)), keys(12));
+    // the auditor's case through the real indicators(): 11 out-of-book first choices, a pawn gap each
+    const moves = [];
+    for (let k = 0; k < 11; k++) {
+        moves.push({color: 'w', ply: 2 * k, best: 'x', rank: 1, isBook: false, onlyMove: false, isRecapture: false,
+                    winBefore: 55, complexity: 150, acc: 100, cpLoss: 0});
+        moves.push({color: 'b', ply: 2 * k + 1});
+    }
+    const real = K.indicators(moves, 'w', 3, {mid: 0, end: null}, {});
+    const ev = K.evidence(real, {});
+    ok('REVIEWCORE-1 (3.1.335): 11 engine first choices print no Strong or Notable flag', real.moves === 11 && !ev.some(e => e.level !== 'normal'),
+       ev.map(e => e.key + ':' + e.level)); }
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
