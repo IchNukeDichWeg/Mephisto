@@ -22491,6 +22491,56 @@ print(json.dumps(out))`;
         ok(`SMALLPAGES-1 (3.1.335): the ${id} row label is bound to its number field`,
            new RegExp(`<label class="an-f an-f-num" for="${id}">`).test(ah));
 }
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // The settings search keeps a section open while any row in it matches. A match that sits inside a
+    // `.hidden` block (Appearance's custom arrow colours under Palette = Default) is not on screen, so a
+    // section whose only matches are there showed a bare heading.
+    const sp = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8');
+    const a = sp.indexOf('    wireFilter() {'), b = sp.indexOf('\n    }\n', a);
+    const body = sp.slice(a, b + 7);
+    class CL { constructor(a) { this.s = new Set(a); } contains(c) { return this.s.has(c); } toggle(c, f) { f ? this.s.add(c) : this.s.delete(c); } }
+    const node = (cls, parent, text = '', tip = '') => {
+        const n = { nodeType: 1, classList: new CL(cls), parent, kids: [], textContent: text, style: {}, tip };
+        if (parent) parent.kids.push(n);
+        // wireFilter reads a row's words from childNodes (text nodes plus child elements)
+        Object.defineProperty(n, 'childNodes', { get: () => [{ nodeType: 3, nodeValue: text }, ...n.kids] });
+        n.all = () => n.kids.flatMap(k => [k, ...k.all()]);
+        n.querySelectorAll = (sel) => sel === '[data-tooltip]' ? n.all().filter(k => k.tip).map(k => ({ getAttribute: () => k.tip }))
+            : n.all().filter(k => sel.split(',').some(c => k.classList.contains(c.trim().slice(1))));
+        n.querySelector = (sel) => n.querySelectorAll(sel)[0] || null;
+        n.closest = (sel) => { for (let x = n; x; x = x.parent) if (x.classList.contains(sel.slice(1))) return x; return null; };
+        return n;
+    };
+    const root = node([]);
+    const board = node(['set-sec'], root);
+    node(['set-row'], board, 'Board brown');
+    const arrows = node(['set-sec'], root);
+    node(['set-row'], arrows, 'Arrow Palette Default');
+    const custom = node(['hidden'], arrows);
+    node(['set-row'], custom, 'Threat arrow colour');
+    const adv = node(['set-adv'], arrows);
+    node(['set-row'], adv, 'Arrow Opacity');
+    const selfHidden = node(['set-sec'], root);
+    node(['set-row', 'hidden'], selfHidden, 'Skill threat level');
+    let listener;
+    const box = { value: '', addEventListener: (e, f) => { listener = f; } };
+    const document = { getElementById: () => box, querySelectorAll: (sel) => root.querySelectorAll(sel) };
+    const obj = vm.runInNewContext('({' + body + '})', { document });
+    obj.wireFilter();
+    box.value = 'threat'; listener();
+    ok('SMALLPAGES-2 (3.1.335): a section whose only match is inside a hidden block folds', arrows.classList.contains('filter-hidden'));
+    ok('SMALLPAGES-2 (3.1.335): a section whose only match is a hidden row folds', selfHidden.classList.contains('filter-hidden'));
+    ok('SMALLPAGES-2 (3.1.335): an unrelated section folds as before', board.classList.contains('filter-hidden'));
+    custom.classList.toggle('hidden', false); listener();
+    ok('SMALLPAGES-2 (3.1.335): with the block shown, its match keeps the section open', !arrows.classList.contains('filter-hidden'));
+    custom.classList.toggle('hidden', true);
+    box.value = 'opacity'; listener();
+    ok('SMALLPAGES-2 (3.1.335): a visible match in an Advanced block still keeps section and block open',
+       !arrows.classList.contains('filter-hidden') && adv.classList.contains('set-adv-match'));
+    box.value = ''; listener();
+    ok('SMALLPAGES-2 (3.1.335): emptying the box unfolds every section', [board, arrows, selfHidden].every(s => !s.classList.contains('filter-hidden')));
+}
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

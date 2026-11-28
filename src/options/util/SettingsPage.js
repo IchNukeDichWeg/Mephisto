@@ -155,10 +155,15 @@ export class SettingsPage {
                     .toLowerCase();
                 row.classList.toggle('filter-hidden', !!q && !hay.includes(q) && !headHit.has(row.closest('.set-sec')));
             }
+            // A match only counts where it can be seen. A row hidden by the page itself (class `hidden`
+            // on it or on a parent, like Appearance's custom arrow colours under Palette = Default)
+            // kept its section open as a bare heading. The row's own match stays, so the hit shows
+            // up the moment the page un-hides it.
+            const seen = r => !r.classList.contains('filter-hidden') && !r.closest?.('.hidden') && r.style?.display !== 'none';
             // an Advanced block opens while it holds a match and folds away while it holds none;
             // emptying the box hands it back to the state the person left it in
             for (const adv of document.querySelectorAll('.set-adv')) {
-                const hit = !!q && [...adv.querySelectorAll(ROWS)].some(r => !r.classList.contains('filter-hidden'));
+                const hit = !!q && [...adv.querySelectorAll(ROWS)].some(seen);
                 adv.classList.toggle('set-adv-match', hit);
                 adv.classList.toggle('filter-hidden', !!q && !hit);
                 adv._render?.();
@@ -167,7 +172,7 @@ export class SettingsPage {
             // its kin) is not the filter's business
             for (const sec of document.querySelectorAll('.set-sec')) {
                 if (!sec.querySelector(ROWS)) continue;
-                const any = [...sec.querySelectorAll(ROWS)].some(r => !r.classList.contains('filter-hidden'));
+                const any = [...sec.querySelectorAll(ROWS)].some(seen);
                 sec.classList.toggle('filter-hidden', !!q && !any);
             }
         });
