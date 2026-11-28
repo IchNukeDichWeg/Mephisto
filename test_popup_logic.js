@@ -22154,6 +22154,28 @@ print(json.dumps(out))`;
            [vm.runInContext('retry', d), d.disposed, d.ran4]);
     }
 }
+{
+    // Flip during Retry: the board turns, so the player strips have to swap with it.
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const fn = (head) => { const a = rv.indexOf(head), b = rv.indexOf('\n}\n', a) + 3; if (a < 0) throw new Error('slice ' + head); return rv.slice(a, b); };
+    const a = rv.indexOf("$('rv_flip').addEventListener('click', () => {"), b = rv.indexOf('\n        });', a) + 12;
+    const handler = rv.slice(a, b);
+    const els = {};
+    const c = vm.createContext({console, String, retried: 0, plied: 0,
+        $: (id) => (els[id] = els[id] || {id, className: '', innerHTML: '', on: {}, addEventListener(ev, f) { this.on[ev] = f; }})});
+    vm.runInContext('let orient = "white"; const board = {orientation(o) { if (o) orient = o; return orient; }};\n'
+        + 'var flipped = false, cursor = 3, retry = {ply: 4}, report = {game: {tags: {White: "Alice", Black: "Bob"}}};\n'
+        + 'const esc = (s) => String(s);\n'
+        + 'function renderRetry() { retried++; }\nfunction showPly() { plied++; renderPlayers(); }\n'
+        + fn('function renderPlayers() {') + '\nrenderPlayers();\n' + handler, c);
+    const before = els.rv_player_top.innerHTML.includes('Bob');
+    els.rv_flip.on.click();
+    const top = els.rv_player_top.innerHTML, bottom = els.rv_player_bottom.innerHTML;
+    ok('REVIEW2-3 (3.1.335): flipping during Retry puts White\'s strip on top and Black\'s at the bottom',
+       before && c.retried === 1 && c.plied === 0 && top.includes('Alice') && bottom.includes('Bob') && /rv-p-white/.test(els.rv_player_top.className),
+       [c.retried, c.plied, top, bottom]);
+}
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

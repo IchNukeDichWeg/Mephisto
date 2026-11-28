@@ -4250,7 +4250,9 @@ class ReviewPage {
         $('rv_flip').addEventListener('click', () => {
             flipped = !flipped;
             board?.orientation(flipped ? 'black' : 'white');
-            if (retry) renderRetry(); else showPly(cursor);
+            // showPly redraws the name strips itself; renderRetry does not, so Retry turned the board
+            // and left each name on the wrong side of it
+            if (retry) { renderPlayers(); renderRetry(); } else showPly(cursor);
         });
         document.removeEventListener('keydown', onKey); // re-injected page: never bind twice
         document.addEventListener('keydown', onKey);
