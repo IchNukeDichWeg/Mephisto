@@ -22461,6 +22461,36 @@ print(json.dumps(out))`;
            r.alerts.length === 1 && /^Imported 2 settings\./.test(r.alerts[0]), r.alerts);
         ok('SETTINGSPAGE-4 (3.1.335): ...and the markers are still carried over', markers.every(k => r.set.includes(k)) && r.set.includes('elo'), r.set);
     })(); }
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // A <label> with no `for` activates its FIRST labelable descendant on any click on its text. If that
+    // is a stepper's '-' button, clicking the field name lowers the setting and restarts both engines.
+    const ah = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.html', 'utf8');
+    const stack = [];
+    const bad = [];
+    const re = /<(\/?)(label|button|input|select|textarea|meter|output|progress)\b([^>]*)>/gi;
+    let m;
+    while ((m = re.exec(ah))) {
+        const close = m[1] === '/', tag = m[2].toLowerCase(), attrs = m[3];
+        if (tag === 'label') {
+            if (close) stack.pop();
+            else stack.push({ hasFor: /\sfor="/.test(attrs), first: null, at: ah.slice(0, m.index).split('\n').length });
+            continue;
+        }
+        if (close) continue;
+        if (tag === 'input' && /type="hidden"/.test(attrs)) continue;
+        for (const l of stack) if (!l.first) l.first = { tag, attrs };
+        const top = stack[stack.length - 1];
+        if (top && !top.hasFor && top.first && top.first.tag === 'button' && !top.reported) {
+            top.reported = true;
+            bad.push('line ' + top.at);
+        }
+    }
+    ok('SMALLPAGES-1 (3.1.335): no Analysis label without for= has a button as its labelled control', bad.length === 0, bad);
+    for (const id of ['an_lines_input', 'an_threads_input', 'an_hash_input'])
+        ok(`SMALLPAGES-1 (3.1.335): the ${id} row label is bound to its number field`,
+           new RegExp(`<label class="an-f an-f-num" for="${id}">`).test(ah));
+}
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
