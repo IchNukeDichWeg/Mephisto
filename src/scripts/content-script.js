@@ -5,14 +5,9 @@ let moving = false; // whether the content-script is performing a move
 let mephistoTabId = null; // this tab's id, so the popup iframe talks to ONLY this tab (see below)
 let deferredWhileHidden = false; // an autoplay/premove was held because the tab wasn't focused/visible
 
-// The tab is "active" only when it's the visible tab AND the window has system focus. `hasFocus()`
-// stays true when focus is inside our floating-panel iframe (same top-level browsing context), so
-// using the panel doesn't count as tabbed-away.
 // Background-play tracing. Quiet during normal play -- it only speaks when the tab is NOT active,
 // which is exactly the situation that is hard to observe: you cannot watch the console of the tab
 // you have tabbed away from while it happens, so the trail has to be there when you come back.
-// Background-play tracing. Quiet during normal play -- it only speaks when the tab is NOT active,
-// which is exactly the situation that is hard to observe.
 //
 // It ALSO forwards to the service worker, and that is the point: the page's own console is useless
 // here, because opening DevTools on the tab disables the very background throttling being
@@ -26,8 +21,8 @@ function bgLog(...args) {
     // a switch that does not require guessing which incantation turns the trace back on.
     // Premove additionally keeps it live in the foreground, because the move-guard decisions it
     // logs (a dropped move, a superseded premove) are foreground symptoms.
-    if (config && config.verbose_log) return bgLogAlways(...args);
-    if (tabActive() && !(config && config.premove)) return;
+    if (config?.verbose_log) return bgLogAlways(...args);
+    if (tabActive() && !config?.premove) return;
     bgLogAlways(...args);
 }
 
@@ -49,6 +44,9 @@ function bgSafe(v) {
     try { return JSON.parse(JSON.stringify(v)); } catch (e) { return String(v); }
 }
 
+// The tab is "active" only when it's the visible tab AND the window has system focus. `hasFocus()`
+// stays true when focus is inside our floating-panel iframe (same top-level browsing context), so
+// using the panel doesn't count as tabbed-away.
 function tabActive() {
     return document.visibilityState === 'visible' && document.hasFocus();
 }
@@ -467,11 +465,9 @@ self.MephistoContent = {
         `observer=${positionObserver ? 'on' : 'off'}`,
         `board=${(() => { try { return getBoard() ? 'found' : 'not found'; } catch (e) { return 'threw'; } })()}`,
         `moving=${moving ? 'yes' : 'no'}`,
-        // Whether the page's own puzzle payload was ever seen. "Off" and "on but nothing captured"
-        // look identical from the outside, and the second one is the report worth having: it means
-        // the site changed its payload, not that the user forgot the toggle.
-        // whether the page-world probe was ever heard from AT ALL, which is a different failure from
-        // hearing it and finding nothing usable
+        // Whether the page-world probe was ever heard from AT ALL, and what it captured. "Off" and "on
+        // but nothing captured" look identical from the outside, and the second one is the report
+        // worth having: it means the site changed its payload, not that the user forgot the toggle.
         `puzzleProbe=${puzSid ? 'connected' : 'never announced'}`,
         `puzzleCaptures=${puzzleCaptures.size} seen=${puzzleSeen} unread=${puzzleUnread} rejected=${puzzleRejected}`,
         puzzleSample ? `puzzleLast=${puzzleSample}` : null,
@@ -489,15 +485,15 @@ self.MephistoContent = {
         `scrape=${scrapeCount} avg ${scrapeCount ? (scrapeMs / scrapeCount).toFixed(1) : 0}ms`,
     ].filter(Boolean).join('  '),
     detectVariant: () => ({variant: detectVariant(), href: location.href, stated: variantIsStated()}),
-    // popup.js's apply_compact calls this: the panel is a fixed-size scaled box, so hiding its
-    // contents can't shrink it -- see setPanelCompact. Also keeps the title-bar icon in sync when
-    // the panel boots with a compact state remembered from last time.
     // popup.js's apply_explorer calls this when the overlay is shown/hidden, so the fixed-size box
     // grows to fit the book block instead of clipping it (the overlay never scrolls).
     setPanelBook: (on) => setPanelBook(on),
     // the panel's hotkey dispatcher calls this: the title bar's minimize button lives out here, so
     // the key has to be answered out here too
     toggleMinimize: () => toggleMinimizeOverlay(),
+    // popup.js's apply_compact calls this: the panel is a fixed-size scaled box, so hiding its
+    // contents can't shrink it -- see setPanelCompact. Also keeps the title-bar icon in sync when
+    // the panel boots with a compact state remembered from last time.
     setPanelCompact: (on) => {
         setPanelCompact(on);
         const icon = overlayEl(PANEL_OVERLAY_ID)?.querySelector('.mephisto-overlay-compact');
@@ -535,10 +531,7 @@ document.addEventListener('keydown', (e) => {
     // mode:'closed', so the event is retargeted to the host DIV and composedPath() stops there. The
     // test above therefore passed for every keystroke into the panel's own FEN box, and typing a FEN
     // fired a hotkey per character. We hold the closed root, so ask it who actually has focus.
-    if (t === overlayHost) {
-        const focused = overlayRoot?.activeElement;
-        if (isTextEntry(focused)) return;
-    }
+    if (t === overlayHost && isTextEntry(overlayRoot?.activeElement)) return;
     const pressed = hotkeyString(e);
     const bindings = MephistoConfig.hotkeys();
     for (const action in bindings) {
@@ -1025,18 +1018,6 @@ window.addEventListener('pageshow', (e) => {
     toggleOverlay();
 });
 
-// Minimize = HIDE the panel without tearing it down, so the engine + autoplay/premove/help keep
-// running exactly as if it were open (closing with X, which removes the panel, is what STOPS
-// everything). opacity:0 + pointer-events:none rather than visibility:hidden/display:none. The
-// timer-throttling reason this was originally written for is GONE -- that applied to the N1
-// cross-origin iframe, and the panel is a plain div in this document now, which Chrome never
-// throttles. What still matters is pointer-events:none: it makes the box click-through so it cannot
-// sit over a destination square and eat the autoplay click.
-// Compact mode's resize half. popup.js owns the setting and the class on the panel body; hiding the
-// contents can't shrink anything by itself, because the panel is a FIXED POPUP_W x POPUP_H box that
-// we scale -- so the box and its wrapper have to be told the new height. Called by popup.js's
-// apply_compact (see MephistoContent below). No-op in the toolbar popup: no overlay there, and
-// Chrome sizes the bubble around the content anyway.
 // A FIXED height clips whatever the panel happens to be showing. Measured with five lines, the eval
 // history, live stats and the FEN row all up: 648px of content inside a 540px box, `overflow: hidden`
 // on the wrapper -- so the rows at the bottom, `next-move` among them, were not merely crowded, they
@@ -1088,6 +1069,11 @@ function watchPanelContent(frame) {
     obs.observe(body, {childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class']});
 }
 
+// Compact mode's resize half. popup.js owns the setting and the class on the panel body; hiding the
+// contents can't shrink anything by itself, because the panel is a FIXED POPUP_W x POPUP_H box that
+// we scale -- so the box and its wrapper have to be told the new height. Called by popup.js's
+// apply_compact (see MephistoContent above). No-op in the toolbar popup: no overlay there, and
+// Chrome sizes the bubble around the content anyway.
 function setPanelCompact(on) {
     panelCompact = !!on;
     resizePanelBox();
@@ -1130,6 +1116,13 @@ function toggleMinimizeOverlay() {
     return true;
 }
 
+// Minimize = HIDE the panel without tearing it down, so the engine + autoplay/premove/help keep
+// running exactly as if it were open (closing with X, which removes the panel, is what STOPS
+// everything). opacity:0 + pointer-events:none rather than visibility:hidden/display:none. The
+// timer-throttling reason this was originally written for is GONE -- that applied to the N1
+// cross-origin iframe, and the panel is a plain div in this document now, which Chrome never
+// throttles. What still matters is pointer-events:none: it makes the box click-through so it cannot
+// sit over a destination square and eat the autoplay click.
 function minimizeOverlay(wrap) {
     const frame = wrap.querySelector('.mephisto-panel-box'); // the panel is a plain div now, not an iframe
     wrap.style.opacity = '0';
@@ -1142,7 +1135,7 @@ function minimizeOverlay(wrap) {
     const badge = document.createElement('div');
     badge.id = RESTORE_BADGE_ID;
     badge.title = 'Restore Mephisto (autoplay is still running)';
-    badge.textContent = '♞'; // ♞
+    badge.textContent = '♞';
     badge.style.cssText = 'position: fixed; top: 4px; right: 4px; z-index: 2147483646; ' +
         'width: 38px; height: 38px; border-radius: 50%; display: flex; align-items: center; ' +
         'justify-content: center; cursor: pointer; background: #2d2d2d; color: #eee; ' +
@@ -1443,8 +1436,6 @@ function clearHintArrow() {
     overlayEl(HINT_OVERLAY_ID)?.remove();
 }
 
-// arrows: [{move: 'e2e4', width: 0..0.25 (in squares), color: '#rrggbb'}, ...] best line first --
-// the same set the popup draws on its mini board (multipv lines weighted by score, threat in red)
 // The page board's arrows honour the same opacity setting the panel's do. Clamped so a slider at
 // zero cannot render an invisible arrow that reads as "help mode is broken".
 function arrowAlpha() {
@@ -1454,6 +1445,12 @@ function arrowAlpha() {
     const pct = !Number.isFinite(raw) || raw <= 0 ? 75 : (raw < 1 ? raw * 100 : raw);
     return Math.max(0.05, Math.min(1, pct / 100)).toFixed(3);
 }
+
+// An 8x8 square's [column, row] counted from the board's top-left corner, as white sees it unless
+// `flipped`.
+const squareIndex8 = (coords, flipped) => !flipped
+    ? [coords.charCodeAt(0) - 'a'.charCodeAt(0), 8 - parseInt(coords[1])]
+    : ['h'.charCodeAt(0) - coords.charCodeAt(0), parseInt(coords[1]) - 1];
 
 // WHERE THE BOARD IS, AND WHERE EACH SQUARE SITS ON IT. Four different answers -- a 14x14 four-
 // player board with its four rotations, ChessBase's canvas (no element to measure at all), a board
@@ -1490,9 +1487,7 @@ function boardGeometry(fourpc, region) {
         bounds = {left: g.x, top: g.y, width: g.size, height: g.size};
         square = g.size / 8;
         squareCenter = (coords) => {
-            const [xIdx, yIdx] = !g.flipped
-                ? [coords.charCodeAt(0) - 'a'.charCodeAt(0), 8 - parseInt(coords[1])]
-                : ['h'.charCodeAt(0) - coords.charCodeAt(0), parseInt(coords[1]) - 1];
+            const [xIdx, yIdx] = squareIndex8(coords, g.flipped);
             return [(xIdx + 0.5) * square, (yIdx + 0.5) * square];
         };
     } else if (region) {
@@ -1504,9 +1499,7 @@ function boardGeometry(fourpc, region) {
         square = bounds.width / 8;
         const sqH = bounds.height / 8;
         squareCenter = (coords) => {
-            const [xIdx, yIdx] = !region.flipped
-                ? [coords.charCodeAt(0) - 'a'.charCodeAt(0), 8 - parseInt(coords[1])]
-                : ['h'.charCodeAt(0) - coords.charCodeAt(0), parseInt(coords[1]) - 1];
+            const [xIdx, yIdx] = squareIndex8(coords, region.flipped);
             return [(xIdx + 0.5) * square, (yIdx + 0.5) * sqH];
         };
     } else {
@@ -1516,9 +1509,7 @@ function boardGeometry(fourpc, region) {
         const orientation = getOrientation();
         square = bounds.width / 8;
         squareCenter = (coords) => {
-            const [xIdx, yIdx] = (orientation === 'white')
-                ? [coords.charCodeAt(0) - 'a'.charCodeAt(0), 8 - parseInt(coords[1])]
-                : ['h'.charCodeAt(0) - coords.charCodeAt(0), parseInt(coords[1]) - 1];
+            const [xIdx, yIdx] = squareIndex8(coords, orientation !== 'white');
             return [(xIdx + 0.5) * square, (yIdx + 0.5) * square];
         };
     }
@@ -1526,6 +1517,8 @@ function boardGeometry(fourpc, region) {
     return {bounds, square, squareCenter};
 }
 
+// arrows: [{move: 'e2e4', width: 0..0.25 (in squares), color: '#rrggbb'}, ...] best line first --
+// the same set the popup draws on its mini board (multipv lines weighted by score, threat in red)
 // `region`, when given, is the board the SCREEN READER is following: {x, y, w, h} in CAPTURED
 // IMAGE pixels (what the recogniser reports), plus whether that board is seen from black's side.
 // The capture is the visible tab at devicePixelRatio, so image pixels / dpr are page pixels --
@@ -1977,8 +1970,7 @@ function drawLiveStats(stats, bounds) {
         getOverlayRoot().appendChild(box);
     }
     box.style.left = `${bounds.left + window.scrollX}px`;
-    // under the graph, which is itself 8px under the board
-    // under the graph when the graph is there, directly under the board when it is not
+    // under the graph (itself 8px under the board) when the graph is there, else directly under the board
     const graph = overlayEl(EVALHIST_OVERLAY_ID);
     const below = graph ? (8 + EVALHIST_H + 4) : 8;
     box.style.top = `${bounds.top + window.scrollY + bounds.height + below}px`;
@@ -2010,7 +2002,6 @@ function drawLiveStats(stats, bounds) {
     };
     box.innerHTML = side('White', stats.white) + side('Black', stats.black);
 }
-
 
 // The eval graph: the game so far as a curve, in the shape lichess's computer-analysis graph uses.
 // White's advantage rides above the midline, black's below, the area between curve and midline is
@@ -2102,9 +2093,6 @@ function drawEvalHistory(history, bounds, flipped, phases) {
         `</svg>`;
 }
 
-// Best-effort: read the variant off lichess's game page. The variant name is a link to /variant/<key>
-// (a stable URL, unlike lichess's obfuscated CSS classes). Returns a config.variant value, or null if
-// it can't tell (standard games have no such link) so the caller keeps the current setting.
 // chess.com runs variants at www.chess.com/variants/<slug>/game/<id> with a React "TheBoard"
 // component whose DOM is nothing like the main site's -- own board, move list and piece markup.
 function isChesscomVariants() {
@@ -2117,6 +2105,9 @@ function detectVariant() {
     return null;
 }
 
+// Best-effort: read the variant off lichess's game page. The variant name is a link to /variant/<key>
+// (a stable URL, unlike lichess's obfuscated CSS classes). Returns a config.variant value, or null if
+// it can't tell (standard games have no such link) so the caller keeps the current setting.
 function detectLichessVariant() {
     if (site !== 'lichess') return null;
     // the game's own header first: a link anywhere else on the page can name some other variant
@@ -2221,8 +2212,7 @@ function variantsBoard(geo) {
         const m = /translate\(([-\d.]+)px,\s*([-\d.]+)px\)/.exec(p.getAttribute('style') || '');
         if (!m) continue;
         const cx = parseFloat(m[1]) / geo.size, cy = parseFloat(m[2]) / geo.size;
-        const col = Math.round(cx);
-        const row = Math.round(cy);
+        const col = Math.round(cx), row = Math.round(cy);
         // A settled piece sits on an integer coordinate; a fraction means mid-slide -- rounding it
         // snaps the piece to whichever square the animation is nearest, which for a short move can
         // be a square it never stopped on (audit finding #6, mirroring the 8x8 reader's guard).
@@ -2438,14 +2428,7 @@ function scrapePosition() {
     if (site === 'chessbase') return scrapePositionCB(); // FEN straight from the page's CB.* model
     if (!getBoard()) return;
 
-    let prefix = '';
-    if (site === 'chesscom') {
-        prefix += '***cc'
-    } else if (site === 'lichess') {
-        prefix += '***li'
-    } else if (site === 'blitztactics') {
-        prefix += '***bt'
-    }
+    let prefix = {chesscom: '***cc', lichess: '***li', blitztactics: '***bt'}[site] || '';
 
     let res = '';
     if (config.variant === 'chess') {
@@ -2501,17 +2484,14 @@ function scrapePosition() {
         res += (moves?.length) ? scrapePositionFen(moves) : '?';
     }
 
-    if (res != null) {
-        return prefix + res.replace(/[^\w-+=#*@&]/g, '');
-    } else {
-        return 'no';
-    }
+    return (res != null) ? prefix + res.replace(/[^\w-+=#*@&]/g, '') : 'no';
 }
 
 // Has this chess.com game ENDED? Only positive evidence counts, because a wrong "ended" in a live
 // game brings back the history-board click of 3.1.328 SCRAPE-2 and holds every Autoplay click
-// (moveHeldBack, audit 3.1.330 SCRAPEA-1), while a wrong "live" only costs history review. Two signs, neither on the repo's fixture (a game in progress): the game-over modal
-// (the class GRIND_SITES matches), or a result in the move list's text, which no SAN can contain.
+// (moveHeldBack, audit 3.1.330 SCRAPEA-1), while a wrong "live" only costs history review. Two
+// signs, neither on the repo's fixture (a game in progress): the game-over modal (the class
+// GRIND_SITES matches), or a result in the move list's text, which no SAN can contain.
 // ponytail: unmeasured markup; if neither sign shows on a finished page this stays "live", as before.
 const RESULT_IN_TEXT = /(^|\s)(1-0|0-1|1\/2-1\/2|½-½)(\s|$)/;
 function chesscomGameOver() {
@@ -2613,8 +2593,7 @@ function isPuzzlePage() {
     if (site === 'blitztactics') return true; // the whole site is puzzles
     // tactics.chessbase.com too. As `false` the panel switched an auto-enabled Puzzle Mode off there,
     // and Auto-Next's ChessBase Solve button answers only to Puzzle Mode (audit 3.1.330 SCRAPEB-3).
-    if (site === 'chessbase') return true;
-    return false;
+    return site === 'chessbase';
 }
 
 function scrapePositionPuz() {
@@ -2706,18 +2685,13 @@ function scrapePositionPuz() {
         // the board is the element isAnimating() just measured.
         const squarePx = getBoard().getBoundingClientRect().width / 8;
         for (const piece of getPieces()) {
-            let transform;
-            if (piece.classList.contains('dragging')) {
-                transform = document.querySelector('.ghost')?.style.transform ?? piece.style.transform;
-            } else {
-                transform = piece.style.transform;
-            }
+            if (piece.classList[0] === 'ghost') continue; // the drag placeholder, not a real piece
+            const transform = piece.classList.contains('dragging')
+                ? document.querySelector('.ghost')?.style.transform ?? piece.style.transform
+                : piece.style.transform;
             const xyCoords = transform.substring(transform.indexOf('(') + 1, transform.length - 1)
                 .replaceAll('px', '').replace(' ', '').split(',')
                 .map(num => Number(num) / squarePx + 1);
-            if (piece.classList[0] === 'ghost') {
-                continue; // the drag placeholder, not a real piece
-            }
             // A settled piece sits on an integer file/rank. Fractional coords mean the board
             // is mid-animation (a piece sliding, or the whole-board flip at game start).
             // chessground no longer tags animating pieces with `.anim`, so isAnimating() above
@@ -2833,9 +2807,8 @@ function getOrientation() {
         return (ttQuery()?.myColor === 'black') ? 'black' : 'white';
     }
     if (site === 'chessbase') {
-        // no site board to overlay; orient the popup's own board to the side to move so the solver
-        // sees the puzzle from the moving side's perspective
-        // orientation from the model when it says so, otherwise from the side to move
+        // no site board to overlay; orientation from the model when it says so, otherwise from the
+        // side to move, so the solver sees the puzzle from the moving side's perspective
         const geo = cbGeometry();
         if (geo) return geo.flipped ? 'black' : 'white';
         const fen = cbFen();
@@ -2845,9 +2818,8 @@ function getOrientation() {
     // the variants branch below would decode a base64 sprite per piece -- up to 64 -- on every push
     // and every poll to produce it, since 4PC's data-color 0-3 misses the fast path.
     if (is4PC()) return 'white';
-    if (isChesscomVariants()) {
-        return getChesscomVariantsOrientation();
-    } else if (site === 'chesscom') {
+    if (isChesscomVariants()) return getChesscomVariantsOrientation();
+    if (site === 'chesscom') {
         const topLeftCoord = document.querySelector('.coordinate-light')
             || document.querySelector('.coords-light');
         // The labels exist only while the player shows coordinates; without them this used to fall
@@ -3003,7 +2975,8 @@ if (/(^|\.)taketaketake\.com$/.test(location.hostname) || location.hostname === 
 const puzzleCaptures = new Map();   // "placement stm" -> {line, id, where}
 let puzSid = null;
 let puzzleReported = 0;
-// unread-shape lines logged per page, capped like puzzleReported but kept apart so they cannot suppress the summary (audit 3.1.333 CONTENT2-2)
+// unread-shape lines logged per page, capped like puzzleReported but kept apart so they cannot
+// suppress the summary (audit 3.1.333 CONTENT2-2)
 let puzzleUnreadLogged = 0;
 // Bookkeeping for the diagnostics. "Nothing was captured" has three very different causes -- the
 // probe saw no payload, it saw one in an encoding we cannot read, or it read one and the moves did
@@ -3217,9 +3190,9 @@ function acceptPuzzleCaptures(found) {
         let i = 0;
         for (const k of puzzleCaptures.keys()) { if (i++ >= drop) break; puzzleCaptures.delete(k); }
     }
-    // Say what was captured, at most 3 times per page, and say it plainly: a shape we could not read is the one
-    // thing worth reporting, because it is the difference between "this site is not supported yet"
-    // and "this site is supported and the position simply is not one of these".
+    // Say what was captured, at most 3 times per page, and say it plainly: a shape we could not read
+    // is the one thing worth reporting, because it is the difference between "this site is not
+    // supported yet" and "this site is supported and the position simply is not one of these".
     if ((kept || unknown) && puzzleReported < 3) {
         puzzleReported++;
         console.log(`puzzle capture: ${puzzleCaptures.size} position(s) with a verified line`
@@ -3256,8 +3229,6 @@ function ttQuery() {
     return ttState;
 }
 
-// scrape = the SAN move list from the probe, shipped through the same 'fen***' path lichess and
-// chess.com use (standard start + SANs; the popup rebuilds the position with chess.js)
 // ==================================================================================================
 // FOUR-PLAYER CHESS (chess.com /variants/4-player-*)
 //
@@ -3316,16 +3287,18 @@ function is4PC() {
     return site === 'chesscom' && /\/variants\/4-player/.test(location.pathname);
 }
 
-// ...but CLICKING is gated harder: only inside a real game, never on the lobby's preview board or a
-// setup page. Those render a full, perfectly scrapeable position, and autoplay would happily start
-// clicking pieces around a board that is not a game. The setup slug varies (4-player-chess,
-// 4-player-classic, ...) while the game path does not: /variants/<slug>/game/<id>.
-// Boards it is sensible to CLICK on. A real game, and the analysis board -- which is your own
-// private board, so playing a line out on it is a normal thing to want and cannot affect anyone
-// else's game. What stays excluded is the lobby and the variant setup pages, where a board is drawn
-// but there is nothing to play: clicking pieces around those is the failure this guard was written
-// for. Measured: the analysis board is /variants/4-player-chess/analysis, and autoplay silently
-// refused every move there.
+// ...but CLICKING is gated harder. Boards it is sensible to click on: a real game, and the analysis
+// board -- which is your own private board, so playing a line out on it is a normal thing to want
+// and cannot affect anyone else's game. What stays excluded is the lobby's preview board and the
+// variant setup pages: they render a full, perfectly scrapeable position, and autoplay would happily
+// click pieces around a board that is not a game. The setup slug varies (4-player-chess,
+// 4-player-classic, ...) while the game path does not: /variants/<slug>/game/<id>. Measured: the
+// analysis board is /variants/4-player-chess/analysis, and autoplay silently refused every move there.
+function is4PCGame() {
+    return site === 'chesscom'
+        && /^\/variants\/4-player[\w-]*\/(game\/\d+|analysis)/.test(location.pathname);
+}
+
 // Whose turn it is, as a pure function of what the page showed. Kept out of scrapePosition4PC so it
 // can be driven without a DOM: elimination has never been seen in a real game, so a synthetic
 // position is the only test it is ever going to get.
@@ -3348,11 +3321,6 @@ function fourPCTurnFrom(lastFilled, movedSeat, isAlive) {
     if (lastMover) return nextLiving(lastMover);
     // No move yet: Red starts, unless Red is somehow already out.
     return isAlive('R') ? 'R' : nextLiving('R');
-}
-
-function is4PCGame() {
-    return site === 'chesscom'
-        && /^\/variants\/4-player[\w-]*\/(game\/\d+|analysis)/.test(location.pathname);
 }
 
 // The board's own coordinate labels -> which screen axis carries ranks, and what sits at each index.
@@ -3439,11 +3407,6 @@ function fourPCCastling(board) {
     return {short, long};
 }
 
-// En passant, from the diff against the previous scrape. FEN4 stores BOTH squares as `M:T` -- the
-// square the pusher skipped and the square the pawn now stands on -- because fairy pawns can move
-// diagonally and one square would be ambiguous (RULES.md 5.2). SAN alone cannot give us this: the
-// move list writes a bare destination for pawns, so a single push onto the double-push rank looks
-// identical to a double push. The diff knows the origin, so it is exact.
 // The single move between two scrapes: the square that emptied and the one that gained a piece.
 // Returns null for anything that is not one quiet move (a capture leaves `lost` empty, castling
 // moves two pieces), which is exactly when the callers should fall back.
@@ -3479,6 +3442,11 @@ function fourPCDiff(board, prev) {
     return {from, to, moved, cleanPly, arrived: arrived.length, vacated: vacated.length};
 }
 
+// En passant, from the diff against the previous scrape. FEN4 stores BOTH squares as `M:T` -- the
+// square the pusher skipped and the square the pawn now stands on -- because fairy pawns can move
+// diagonally and one square would be ambiguous (RULES.md 5.2). SAN alone cannot give us this: the
+// move list writes a bare destination for pawns, so a single push onto the double-push rank looks
+// identical to a double push. The diff knows the origin, so it is exact.
 function fourPCEnPassant(board, prev, carry) {
     const d = fourPCDiff(board, prev);
     // The square belongs to the PUSHER and lives until that same seat moves again (Tetrarch RULES.md
@@ -3513,13 +3481,11 @@ function fourPCEnPassant(board, prev, carry) {
     return ep;
 }
 
-// The whole position as a canonical FEN4 -- the spelling Tetrarch itself writes, so a round trip is
-// byte-identical. Field order is turn-dead-castleK-castleQ-points-halfmove[-{extra}]-board, board
-// LAST (RULES.md 11.1), rank 14 first, empty runs as counts.
 // Teams or free-for-all? It decides the RULES (promotion rank) and, more bluntly, whether Tetrarch
 // searches under which rules -- Teams and FFA are searched differently (FFA since Tetrarch v8), so
-// guessing "teams" on an FFA board produces confident nonsense. Signals in order of trustworthiness; everything considered
-// is logged, so a mode we read wrongly can be pinned from one real game rather than guessed at twice.
+// guessing "teams" on an FFA board produces confident nonsense. Signals in order of trustworthiness;
+// everything considered is logged, so a mode we read wrongly can be pinned from one real game rather
+// than guessed at twice.
 let fourPCModeCache = null;   // {path, override, mode}
 function fourPCMode() {
     // The user's override wins outright and skips the detection entirely. Reading the mode off
@@ -3577,6 +3543,9 @@ function fourPCModeLog(mode, seen) {
     return mode;
 }
 
+// The whole position as a canonical FEN4 -- the spelling Tetrarch itself writes, so a round trip is
+// byte-identical. Field order is turn-dead-castleK-castleQ-points-halfmove[-{extra}]-board, board
+// LAST (RULES.md 11.1), rank 14 first, empty runs as counts.
 function scrapePosition4PC() {
     const geo = fourPCGeometry();
     if (!geo) return;                             // fourPCGeometry already said why
@@ -3677,7 +3646,6 @@ function fourPCSquareXY(sq, geo = fourPCGeometry()) {
     return {x: geo.rect.left + (col + 0.5) * geo.size, y: geo.rect.top + (row + 0.5) * geo.size};
 }
 
-
 // Which seat is OURS. chess.com always seats you at the bottom, but you can be any colour, so this
 // asks the coordinate map which back row lies along the bottom edge rather than trusting a position.
 function fourPCOurSeat(geo = fourPCGeometry()) {
@@ -3705,7 +3673,6 @@ function fourPCOurSeat(geo = fourPCGeometry()) {
 // arranged two-by-two. If nothing matches that description, NOTHING IS CLICKED -- the move is
 // already played, and leaving the piece to you is the same behaviour as before. A wrong guess must
 // never turn into a wrong piece.
-// Reading order of the 2x2 grid: queen and bishop on the top row, rook and knight beneath.
 // CONFIRMED FOR EVERY SEAT (2026-08-07, in real games). The open question was whether chess.com
 // ROTATES this picker the way it rotates the board itself -- it does NOT. The picker is drawn in
 // screen orientation, so index 0 is the top-left cell whichever seat is promoting, and one order
@@ -3757,7 +3724,7 @@ async function promote4PC(piece) {
     // The picker is drawn after the move lands, so poll briefly rather than looking once. A REAL
     // deadline, not a sum of the step size: Chrome clamps timers to one a second in a hidden tab, so
     // a loop that adds up what it ASKED for is out by up to 20x. Same rule as the animation wait.
-    const deadline = Date.now() + FOURPC_PROMO_WAIT_MS; // real time, not accumulated steps
+    const deadline = Date.now() + FOURPC_PROMO_WAIT_MS;
     let found = null;
     while (!found && Date.now() < deadline) {
         found = fourPCFindPromoPicker();
@@ -3845,6 +3812,8 @@ function simulateMove4PC(move, think = null, sessionGen = undefined) {
     })();
 }
 
+// scrape = the SAN move list from the probe, shipped through the same 'fen***' path lichess and
+// chess.com use (standard start + SANs; the popup rebuilds the position with chess.js)
 function scrapePositionTT() {
     const st = ttQuery();
     if (!st || !st.fen) return; // no active game on this page
@@ -3880,8 +3849,7 @@ function cbFen() {
 function cbGeometry() {
     if (!cbState || typeof cbState !== 'object') return null;
     const g = cbState.geo;
-    if (!g || !(g.size > 0)) return null;
-    return g;
+    return (g && g.size > 0) ? g : null;
 }
 
 // Square -> page pixels on the ChessBase board. The same arithmetic every other board uses, over a
@@ -3973,8 +3941,9 @@ function tcBaseSeconds(text) {
     const t = String(text || '');
     const sec = t.match(/(\d+)\s*sec/i);
     if (sec) return parseInt(sec[1]);
-    // a decimal minute count too: lichess writes a 90 s base as "1.5" (scalachess Clock limitString), and
-    // the digits-only pattern matched just its "5+", reading 1.5+1 as a 5-minute base (audit 3.1.332 CONTENT2-3)
+    // a decimal minute count too: lichess writes a 90 s base as "1.5" (scalachess Clock limitString),
+    // and the digits-only pattern matched just its "5+", reading 1.5+1 as a 5-minute base
+    // (audit 3.1.332 CONTENT2-3)
     const m = t.match(/(\d+(?:\.\d+)?)?([½¼¾]?)\s*(?:[+|]|min\b)/);
     if (!m || (!m[1] && !m[2])) return null;
     const v = (m[1] ? parseFloat(m[1]) : 0) + ({'½': 0.5, '¼': 0.25, '¾': 0.75}[m[2]] || 0);
@@ -3983,10 +3952,6 @@ function tcBaseSeconds(text) {
 
 let movingWatchdog = null;
 
-// `moving` is set/cleared explicitly, never toggled. Both the watchdog and the move's own `.finally`
-// call endMoving, and for a think longer than the watchdog BOTH fire -- a toggle flipped the second
-// call false->true and stranded `moving` true with no move in progress, freezing every scrape for a
-// further 15s (and re-arming the watchdog to do it again).
 // When `moving` began and how long it was allowed. The watchdog below is a setTimeout, and in a
 // BACKGROUND tab that is not a reliable escape: if the keep-alive tone lapses, Chrome's intensive
 // throttling pushes timers out to roughly one a minute, so a 15s watchdog may not fire for far
@@ -3999,6 +3964,10 @@ let movingBudget = 0;
 let movingSpeculative = false; // the in-flight session is a blind premove, not a real move
 let moveGen = 0;               // identifies a session, so a superseded one can't clear its successor
 
+// `moving` is set/cleared explicitly, never toggled. Both the watchdog and the move's own `.finally`
+// call endMoving, and for a think longer than the watchdog BOTH fire -- a toggle flipped the second
+// call false->true and stranded `moving` true with no move in progress, freezing every scrape for a
+// further 15s (and re-arming the watchdog to do it again).
 function beginMoving(thinkMs = null, speculative = false) {
     moving = true;
     // A BLIND PREMOVE is speculative: it is queued at the site during the OPPONENT'S turn, for a
@@ -4105,10 +4074,6 @@ function startPositionObserver() {
     });
 }
 
-// Debounce: fire one scrape 30ms after the FIRST mutation of a burst (a piece animation is dozens
-// of mutations). Later mutations in that window ride along, so a burst still ends with a scrape
-// after its last mutation (0-30ms later). During a continuous burst this samples at most ~33/s, and
-// a mid-animation sample is rejected by the scrapers ('no') without being pushed.
 // Re-push once the board has stopped moving.
 //
 // schedulePush's 30ms debounce is far shorter than a piece animation (~200ms on lichess), so a
@@ -4198,13 +4163,10 @@ function puzzleNextButton() {
     if (site !== 'chesscom') return null;
     const path = location.pathname.replace(/\/+$/, '');   // a trailing slash is the same page
     if (!PUZZLE_NEXT_PATHS.includes(path)) return null;
-    const row = document.querySelector(PUZZLE_NEXT_SEL);
-    if (!row) return null;
-    const btn = row.querySelector('button.cc-button-primary');
+    const btn = document.querySelector(PUZZLE_NEXT_SEL)?.querySelector('button.cc-button-primary');
     // Present, enabled and actually on screen. Mid-puzzle this row holds only a secondary button,
     // so finding a PRIMARY one in it is itself the end-of-puzzle signal.
-    if (!btn || btn.disabled || !(btn.offsetWidth || btn.offsetHeight)) return null;
-    return btn;
+    return shown(btn) ? btn : null;
 }
 
 // Everything that presses a button for you on the site answers to this. `config` outlives the panel,
@@ -4260,6 +4222,10 @@ function maybeAdvancePuzzle() {
     }, puzzleNextDelayMs());
 }
 
+// Debounce: fire one scrape 30ms after the FIRST mutation of a burst (a piece animation is dozens
+// of mutations). Later mutations in that window ride along, so a burst still ends with a scrape
+// after its last mutation (0-30ms later). During a continuous burst this samples at most ~33/s, and
+// a mid-animation sample is rejected by the scrapers ('no') without being pushed.
 function schedulePush() {
     if (pushDebounce) return;
     pushDebounce = setTimeout(() => {
@@ -4400,7 +4366,6 @@ function pushPosition() {
 }
 
 // -------------------------------------------------------------------------------------------
-
 // The live-game move list is an `<app>` holding <z7yx> moves. In REAL-TIME games it sits under
 // `.col1-moves`; in CORRESPONDENCE games it sits directly under `<i5d>` with NO `.col1-moves`
 // wrapper -- so `.col1-moves app` alone misses it and the scraper wrongly falls to the puzzle
@@ -4574,20 +4539,15 @@ function recoverMoveContainer() {
 // The site's own selectors, with NO structural fallback -- "is there a move list on this page at
 // all", asked separately from "what is in it". getMoveContainer adds the fallback on top.
 function knownMoveContainer() {
-    let moveContainer;
-    if (site === 'taketaketake') {
-        return getBoard(); // unused on this site (scrapePositionTT bypasses the DOM paths)
-    }
-    if (isChesscomVariants()) {
-        moveContainer = document.querySelector('.moves-moves-list');
-    } else if (site === 'chesscom') {
-        moveContainer = document.querySelector('wc-simple-move-list');
-    } else if (site === 'lichess') {
-        moveContainer = getLichessMovesApp() // live game (real-time + correspondence)
+    if (site === 'taketaketake') return getBoard(); // unused on this site (scrapePositionTT bypasses the DOM paths)
+    if (isChesscomVariants()) return document.querySelector('.moves-moves-list');
+    if (site === 'chesscom') return document.querySelector('wc-simple-move-list');
+    if (site === 'lichess') {
+        return getLichessMovesApp() // live game (real-time + correspondence)
             || document.querySelector('l4x') // live game (older lichess DOM)
             || document.querySelector('.tview2'); // analysis / puzzle / training
     }
-    return moveContainer;
+    return undefined;
 }
 
 function getMoveContainer() {
@@ -4756,28 +4716,7 @@ function chesscomUrlFenTurn() {
     } catch (e) { return null; }
 }
 
-function getRanksFiles() {
-    let fileCoords, rankCoords;
-    if (site === 'chesscom') {
-        const coords = Array.from(document.querySelectorAll('.coordinates text'));
-        fileCoords = coords.slice(8);
-        rankCoords = coords.slice(0, 8);
-        if (fileCoords.length === 0 || rankCoords.length === 0) {
-            fileCoords = Array.from(document.querySelectorAll('.letter'));
-            rankCoords = Array.from(document.querySelectorAll('.number'));
-        }
-    } else if (site === 'lichess') {
-        fileCoords = Array.from(document.querySelector('.files').children);
-        rankCoords = Array.from(document.querySelector('.ranks').children);
-    } else if (site === 'blitztactics') {
-        fileCoords = Array.from(document.querySelector('.files').children);
-        rankCoords = Array.from(document.querySelector('.ranks').children);
-    }
-    return [rankCoords, fileCoords];
-}
-
 function getBoard() {
-    let board;
     if (site === 'taketaketake') {
         // the WebGPU canvas is exactly the 8x8 board (aspect-square) -- clicks, the eval bar and
         // hint arrows all key off its bounding rect
@@ -4790,21 +4729,16 @@ function getBoard() {
         // but layers is the outer box and also hosts the banks and the player boxes; anywhere they
         // differ, clicks drift further the further across the board they go, which is what "it
         // fails to reach some squares" looks like. Fall back to layers if the inner box is missing.
-        board = document.querySelector('.TheBoard-squares') || document.querySelector('.TheBoard-layers');
-    } else if (site === 'chesscom') {
-        board = document.querySelector('.board');
-    } else if (site === 'lichess') {
-        board = document.querySelector('.main-board');
-    } else if (site === 'blitztactics') {
-        board = document.querySelector('.chessground-board');
+        return document.querySelector('.TheBoard-squares') || document.querySelector('.TheBoard-layers');
     }
-    return board;
+    if (site === 'chesscom') return document.querySelector('.board');
+    if (site === 'lichess') return document.querySelector('.main-board');
+    if (site === 'blitztactics') return document.querySelector('.chessground-board');
+    return undefined;
 }
 
 function getPieces() {
-    if (site === 'taketaketake') {
-        return []; // no DOM pieces; determineStartPosition's lichess-only cache never applies here
-    }
+    if (site === 'taketaketake') return []; // no DOM pieces; determineStartPosition's lichess-only cache never applies here
     if (site === 'chesscom') {
         // SCOPED TO THE BOARD (audit finding #11): the lichess and blitztactics selectors below have
         // always been container-scoped, and this one was a bare document-wide '.piece' -- a page
@@ -4814,15 +4748,9 @@ function getPieces() {
         const board = getBoard();
         return (board?.querySelectorAll?.('.piece')?.length ? board.querySelectorAll('.piece')
                                                             : document.querySelectorAll('.piece'));
-    } else {
-        let pieceSelector;
-        if (site === 'lichess') {
-            pieceSelector = '.main-board piece';
-        } else if (site === 'blitztactics') {
-            pieceSelector = '.board-area piece';
-        }
-        return Array.from(document.querySelectorAll(pieceSelector)).filter(piece => !!piece.classList[1]);
     }
+    const pieceSelector = {lichess: '.main-board piece', blitztactics: '.board-area piece'}[site];
+    return Array.from(document.querySelectorAll(pieceSelector)).filter(piece => !!piece.classList[1]);
 }
 
 function getPromotionSelection(promotion) {
@@ -4878,8 +4806,6 @@ function isAnimating() {
     return !!anim;
 }
 
-// -------------------------------------------------------------------------------------------
-
 function loadStartPosCache() {
     const cache = new LRU(10);
     // Older installs kept this in the site's localStorage, so anything can have been moved here. A
@@ -4897,11 +4823,6 @@ function saveStartPosCache() {
     saveSiteValue('cache', startPosCache.toJSON());
 }
 
-// Both accessors can run before determineStartPosition has loaded the cache (or after it failed):
-// an empty LRU is the right answer then, not a TypeError that kills the scrape.
-// Read-only: this used to re-serialise the cache to storage on every read (every lichess
-// `chess` scrape, every chess960 scrape) purely to persist LRU recency. A 10-entry LRU does not
-// need per-read touching; recency is persisted by the next write.
 // What a custom start is filed under. On lichess the hash follows the ply and an analysis board
 // rewrites its path as you play, and the start is only captured once per document, so a full href
 // stopped matching and the game replayed from the standard position.
@@ -5074,6 +4995,11 @@ function chess960Start(board) {
     return out;
 }
 
+// Both accessors can run before determineStartPosition has loaded the cache (or after it failed):
+// an empty LRU is the right answer then, not a TypeError that kills the scrape.
+// Read-only: this used to re-serialise the cache to storage on every read (every lichess
+// `chess` scrape, every chess960 scrape) purely to persist LRU recency. A 10-entry LRU does not
+// need per-read touching; recency is persisted by the next write.
 function readStartPos(url) {
     if (url == null) return undefined;   // a page with no key of its own (startPosKey)
     if (!startPosCache) startPosCache = new LRU(10);
@@ -5088,9 +5014,9 @@ function writeStartPos(url, startPos) {
 }
 
 // --- GRIND MODE ------------------------------------------------------------------------------
-// When a game ends on Lichess or Chess.com, click the button that starts the next one. Opt-in, and gated on
-// AUTOPLAY being on (user call): grinding games without the engine playing them is not a thing
-// anyone asked for, and it makes the mode impossible to trigger by accident.
+// When a game ends on Lichess or Chess.com, click the button that starts the next one. Opt-in, and
+// gated on AUTOPLAY being on (user call): grinding games without the engine playing them is not a
+// thing anyone asked for, and it makes the mode impossible to trigger by accident.
 //
 // Lichess renders its end-of-game controls into `.follow-up` -- captured live rather than guessed:
 // a computer game shows `button.fbt.rematch` plus an analysis link; a pool game shows the
@@ -5102,6 +5028,9 @@ function writeStartPos(url, startPos) {
 const GRIND_POLL_MS = 1000;
 let grindTimer = null;      // the countdown to the click, so it can be called off
 let grindSeenFollowUp = false;
+
+// A site control that is on screen and enabled.
+const usableControl = (e) => e && e.offsetParent !== null && !e.disabled;
 
 // WHERE A FINISHED GAME PUTS ITS CONTROLS, per site, and which one starts the next game.
 //
@@ -5126,8 +5055,7 @@ const GRIND_SITES = {
     lichess: {
         box: () => document.querySelector('.follow-up'),
         pick: (box) => {
-            const usable = (e) => e && e.offsetParent !== null && !e.disabled;
-            const named = [...box.querySelectorAll('.new-opponent')].find(usable);
+            const named = [...box.querySelectorAll('.new-opponent')].find(usableControl);
             if (named) return named;
             const cls = (e) => (e.className || '').toString().toLowerCase();
             const href = (e) => (e.getAttribute?.('href') || '').toLowerCase();
@@ -5137,7 +5065,7 @@ const GRIND_SITES = {
                 if (!h) return false;
                 return /\/analysis/.test(h) || (gameId.length >= 8 && h.includes(gameId));
             };
-            const candidates = [...box.querySelectorAll('button, a')].filter(usable)
+            const candidates = [...box.querySelectorAll('button, a')].filter(usableControl)
                 .filter(e => !/analys/.test(cls(e)) && !backIntoThisGame(e))
                 .filter(e => !/rematch/.test(cls(e)))
                 .filter(e => !/\/study|\/download|\.pgn|\/tv|\/training/.test(href(e)));
@@ -5149,7 +5077,6 @@ const GRIND_SITES = {
     chesscom: {
         box: () => document.querySelector('[class*="game-over-modal"], [class*="board-modal-container"]'),
         pick: (box) => {
-            const usable = (e) => e && e.offsetParent !== null && !e.disabled;
             // THE REAL BUTTON (markup captured from a finished online game):
             //   <button class="cc-button-component cc-button-secondary cc-button-medium cc-bg-secondary"
             //           aria-label="New 1 min">
@@ -5159,14 +5086,14 @@ const GRIND_SITES = {
             // The button's own classes are utility soup, but the LABEL SPAN carries
             // `new-game-buttons-label` -- a real hook, and language-independent. Match that first.
             const labelled = [...box.querySelectorAll('.new-game-buttons-label')]
-                .map(s => s.closest('button')).find(usable);
+                .map(s => s.closest('button')).find(usableControl);
             if (labelled) return labelled;
             // Fallback if that class ever moves: the time control in the label or the aria-label.
             // Digits and "min" survive translation where "New" does not, and Game Review, Rematch
             // and New Bot carry no time control at all.
             const text = (e) => `${e.getAttribute?.('aria-label') || ''} ${e.textContent || ''}`.trim();
             const TC = /\b\d+\s*(min|sec|hour|hr|std|min\.)\b|\b\d+\s*[|+]\s*\d+\b/i;
-            return [...box.querySelectorAll('button')].filter(usable).find(b => TC.test(text(b))) || null;
+            return [...box.querySelectorAll('button')].filter(usableControl).find(b => TC.test(text(b))) || null;
         },
     },
 };
@@ -5189,8 +5116,8 @@ function grindCancel(why) {
 // A trusted click first, the same way a move is played. Then CHECK, because a click dispatched at
 // screen coordinates can be taken by whatever happens to be over that point -- our own panel, a
 // toast, a cookie bar -- and the outcome is a click that goes nowhere quietly. If the game is still
-// sitting there a moment later, click the element itself: this is a Lichess or Chess.com button with an ordinary
-// listener, not a move on the board, so nothing here depends on the click being trusted.
+// sitting there a moment later, click the element itself: this is a Lichess or Chess.com button with
+// an ordinary listener, not a move on the board, so nothing here depends on the click being trusted.
 const GRIND_VERIFY_MS = 800;
 // Would a click at (x, y) land on `el`? A CDP click is hit-tested, and our own panel (pointer-events
 // on, top right) covers lichess's end-of-game row at common window sizes, so a trusted click sent
@@ -5234,11 +5161,10 @@ const endActionAt = {resign: 0, draw: 0};
 // chess.com hangs its in-game controls off utility classes, so the class fragment is tried first
 // (it survives translation) and the visible label second (it does not, hence the alternatives).
 function ccGameControl(labelRe, cls) {
-    const usable = (e) => e && e.offsetParent !== null && !e.disabled;
-    const byClass = [...document.querySelectorAll(`button[class*="${cls}"], [class*="${cls}"] button`)].find(usable);
+    const byClass = [...document.querySelectorAll(`button[class*="${cls}"], [class*="${cls}"] button`)].find(usableControl);
     if (byClass) return byClass;
     const text = (e) => `${e.getAttribute('aria-label') || ''} ${e.getAttribute('title') || ''} ${e.textContent || ''}`;
-    return [...document.querySelectorAll('button')].filter(usable).find((b) => labelRe.test(text(b))) || null;
+    return [...document.querySelectorAll('button')].filter(usableControl).find((b) => labelRe.test(text(b))) || null;
 }
 
 const END_ACTION_SITES = {
@@ -5448,9 +5374,8 @@ async function determineStartPosition() {
             clearInterval(intervalId);
             intervalId = setInterval(found, 1000);
         }
-    }, 100); // check every 100ms
+    }, 100);
 }
-
 
 // A "From Position" game's custom start could only ever be captured at move 0, by scraping the
 // pieces off the board. Reload such a game at move 20 and the capture was skipped entirely -- every
@@ -5496,9 +5421,6 @@ function fenToPuzString(fen) {
     return out;
 }
 
-// lichess ships the game's starting FEN in the page (the round data calls it initialFen). Read it
-// from the raw HTML rather than a DOM path, so a markup reshuffle doesn't break it -- and validate
-// hard, because a wrong start position corrupts every scrape that follows.
 // lichess states an analysis board's start position in the URL itself:
 // /analysis[/<variant>]/<FEN, underscores for spaces> (slashes and all), or ?fen=<FEN>. On an
 // analysis page that is the ONLY copy -- there is no round JSON and no editor link -- so without it
@@ -5511,6 +5433,9 @@ function lichessUrlFen() {
     return m ? m[1].replace(/_/g, ' ').trim() : null;
 }
 
+// lichess ships the game's starting FEN in the page (the round data calls it initialFen). Read it
+// from the raw HTML rather than a DOM path, so a markup reshuffle doesn't break it -- and validate
+// hard, because a wrong start position corrupts every scrape that follows.
 function readInitialFenFromPage() {
     if (site !== 'lichess') return null;
     try {
@@ -5629,40 +5554,34 @@ function onPositionLoad(retries = 10) {
         }
         return;
     }
-    // cache position, if it's a non-standard starting position
-    if (!getMoveRecords()?.length) { // is stating position?
-        // The page's initialFen carries the TURN, which a piece scrape cannot see: a From-Position
-        // game where BLACK moves first was captured as white-to-move, and the off-by-a-tempo
-        // reconstruction then failed the en-prise validator on every scrape -- the panel just said
-        // "not detected" (found 2026-08-14 driving an engineered black-to-move start vs the AI).
-        // So at move 0 the embedded FEN wins; the piece scrape stays the fallback for pages
-        // without the data.
-        const atStart = readInitialFenFromPage();
-        if (site === 'lichess' && atStart && atStart !== DEFAULT_POSITION) {
-            writeStartPos(startPosKey(), {position: atStart, timestamp: Date.now(), stated: true});   // stated: see statedStartOnBoard
-            return;
-        }
-        let position;
-        try {
-            position = scrapePositionPuz();
-        } catch (e) {
-            // board still animating in; a failed scrape here would lose the custom start
-            // position for the whole game, so retry until the pieces settle
-            if (retries > 0) setTimeout(() => onPositionLoad(retries - 1), 300);
-            return;
-        }
-        // only lichess has "From Position" games; caching elsewhere risks a wrong-turn/order
-        // scrape of the standard start being mistaken for a custom position (see scrapePosition)
-        if (site === 'lichess' && position !== DEFAULT_POSITION) { // is non-standard?
-            writeStartPos(startPosKey(), {
-                position: position,
-                timestamp: Date.now()
-            })
-        }
+    // Move 0: cache the start position if it is non-standard.
+    //
+    // The page's initialFen carries the TURN, which a piece scrape cannot see: a From-Position
+    // game where BLACK moves first was captured as white-to-move, and the off-by-a-tempo
+    // reconstruction then failed the en-prise validator on every scrape -- the panel just said
+    // "not detected" (found 2026-08-14 driving an engineered black-to-move start vs the AI).
+    // So at move 0 the embedded FEN wins; the piece scrape stays the fallback for pages
+    // without the data.
+    const atStart = readInitialFenFromPage();
+    if (site === 'lichess' && atStart && atStart !== DEFAULT_POSITION) {
+        writeStartPos(startPosKey(), {position: atStart, timestamp: Date.now(), stated: true});   // stated: see statedStartOnBoard
+        return;
+    }
+    let position;
+    try {
+        position = scrapePositionPuz();
+    } catch (e) {
+        // board still animating in; a failed scrape here would lose the custom start
+        // position for the whole game, so retry until the pieces settle
+        if (retries > 0) setTimeout(() => onPositionLoad(retries - 1), 300);
+        return;
+    }
+    // only lichess has "From Position" games; caching elsewhere risks a wrong-turn/order
+    // scrape of the standard start being mistaken for a custom position (see scrapePosition)
+    if (site === 'lichess' && position !== DEFAULT_POSITION) {
+        writeStartPos(startPosKey(), {position, timestamp: Date.now()});
     }
 }
-
-// -------------------------------------------------------------------------------------------
 
 // Resolves with the time that ACTUALLY passed, not the time that was asked for. Those are the same
 // number in a foreground tab and wildly different in a background one: Chrome clamps timers in a
@@ -5738,8 +5657,6 @@ function getRandomSampledXY(bounds, range = 0.8) {
     const y = bounds.y + (range * centered() + margin) * bounds.height;
     return toClickXY(x, y);
 }
-
-// -------------------------------------------------------------------------------------------
 
 // Ask the panel to attach the debugger now. The FIRST click of a session is what raises Chrome's
 // infobar, which shrinks the viewport and re-lays-out the board -- so the click that triggers it, and
@@ -5923,9 +5840,6 @@ let lastAimed = null;
 // clicks actually happen rather than only when the move arrived.
 let pendingForPush = null;
 let pendingManual = false;   // this move was asked for by hand, so Autoplay being off does not stop it
-// What the arrival checks ruled on can change during a think of several seconds, so the last moment
-// before the clicks asks again: the pushed config already holds the new Autoplay value, and tabbing
-// away would otherwise land a trusted click in a hidden tab (PAGE-5).
 // A superseded move's from-click can leave its piece selected. If the real move starts on that
 // square its first click deselects, the to-click does nothing, and the move costs the 1.5 s verify
 // wait, which matters in bullet. Only lichess shows the selection in the DOM, so only there is a
@@ -5952,6 +5866,9 @@ function chesscomViewingHistory() {
     return !!sel && !!last && last !== sel && !last.contains?.(sel);
 }
 
+// What the arrival checks ruled on can change during a think of several seconds, so the last moment
+// before the clicks asks again: the pushed config already holds the new Autoplay value, and tabbing
+// away would otherwise land a trusted click in a hidden tab (PAGE-5).
 function moveHeldBack() {
     if (!config.autoplay && !pendingManual) return 'autoplay';
     if (!config.background_play && !tabActive()) return 'hidden';
@@ -6106,7 +6023,6 @@ function simulateMove(move, deselect, think = null, sessionGen = undefined) {
             : ['h'.charCodeAt(0) - coords[0].charCodeAt(0), parseInt(coords[1]) - 1];
         return new DOMRect(boardBounds.x + xIdx * squareSide, boardBounds.y + yIdx * squareSide, squareSide, squareSide);
     }
-
 
     function getThinkTime() {
         // an explicit per-move think (humanize / clock mode, computed in the popup) overrides the
@@ -6470,7 +6386,7 @@ function simulatePvMoves(pv, sessionGen = undefined) {
 
     async function confirmResponse(move, lastMove) {
         let runtime = 0;
-        while (runtime < 10000) { // < 10 seconds
+        while (runtime < 10000) {
             // fixed 50ms cadence: this used to piggyback on the panel's poll interval back when that
             // was a 10ms setting; the poll is now a fixed 1 s fallback and would make puzzle
             // replies crawl (highlight checks are two getBoundingClientRect calls -- cheap).
@@ -6496,8 +6412,8 @@ function simulatePvMoves(pv, sessionGen = undefined) {
                 bgLog('puzzle line superseded: remaining plies abandoned', {left: pv.length - i});
                 return;
             }
-            let lastMove = pv[i - 1];
-            let move = pv[i];
+            const lastMove = pv[i - 1];
+            const move = pv[i];
             if (i % 2 === 0) { // even index -> my move
                 await simulateMove(move, false, null, sessionGen);
             } else { // odd index -> their move
