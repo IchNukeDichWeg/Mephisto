@@ -651,6 +651,17 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
         .catch(e => sendResponse({error: String(e), refused: !!e?.attachRefused}));
     return true;
   }
+  // The think-time drift (cdpHover). Same tab rules as cdpClick; answered at once, since nothing
+  // waits on a drift.
+  if (msg.cdpHover) {
+    const own = !sender.tab && sender.id === chrome.runtime.id
+        && typeof sender.url === 'string' && sender.url.startsWith(`chrome-extension://${chrome.runtime.id}/`);
+    const tabId = sender.tab?.id ?? ((own && Number.isInteger(msg.tabId)) ? msg.tabId : undefined);
+    if (!tabId) { sendResponse({error: 'no sender tab'}); return; }
+    cdpHover(tabId, msg.legs, msg.rect).catch(() => {});
+    sendResponse({ok: true});
+    return;
+  }
   // Same tab rules as cdpClick, but attaches only -- no input. A move calls this before it measures
   // anything, so the debugger infobar is already up and the board has stopped moving.
   if (msg.cdpWarm) {
@@ -2209,6 +2220,46 @@ async function cdpMove(target, fromX, fromY, x, y, travelMs, held = false, expir
   return true;
 }
 
+// THE THINK-TIME DRIFT. The content script plans it (planThinkDrift: when a think drifts, how far,
+// how fast) and sends its legs as displacements; this draws them from wherever the cursor is, with
+// the same cdpMove a click's path uses, kept inside `rect` (the board, half a square in). A click or
+// drag that arrives while a drift is running stops it first and starts from where it stopped, so the
+// path into the next square begins where the cursor really is.
+// Nothing is drawn on a tab Autoplay has not attached itself (the infobar is never raised for a
+// drift), on a tab that is not answering moves, or before the first click (no known cursor: a
+// drift from nowhere would be a jump onto the board, the M2 tell the paths exist to prevent).
+const hoverRuns = new Map();   // tabId -> {stop, done}
+async function stopHover(tabId) {
+  const run = hoverRuns.get(tabId);
+  if (!run) return;
+  run.stop = true;
+  await run.done.catch(() => {});
+}
+async function cdpHover(tabId, legs, rect) {
+  if (!Array.isArray(legs) || !legs.length || !rect) return false;
+  if (!attached.has(tabId) || !cdpInputTabs.has(tabId) || moveStalled.has(tabId)) return false;
+  const from = lastPos.get(tabId);
+  if (!from) return false;
+  await stopHover(tabId);
+  const clampX = (v) => Math.min(rect.x + rect.w, Math.max(rect.x, v));
+  const clampY = (v) => Math.min(rect.y + rect.h, Math.max(rect.y, v));
+  const run = {stop: false};
+  run.done = (async () => {
+    let p = from;
+    for (const leg of legs.slice(0, 12)) {
+      if (run.stop || !Number.isFinite(leg?.dx) || !Number.isFinite(leg?.dy)) break;
+      const to = {x: clampX(p.x + leg.dx), y: clampY(p.y + leg.dy)};
+      const drawn = await cdpMove({tabId}, p.x, p.y, to.x, to.y, Math.min(2000, Math.max(0, leg.ms || 0)), false, () => run.stop);
+      p = lastDrawn.get(tabId) || to;
+      lastPos.set(tabId, p);
+      if (!drawn) break;
+    }
+  })();
+  hoverRuns.set(tabId, run);
+  try { await run.done; } finally { if (hoverRuns.get(tabId) === run) hoverRuns.delete(tabId); }
+  return !run.stop;
+}
+
 // How long to let the page settle after the debugger infobar appears. Only ever paid once per tab.
 const ATTACH_SETTLE_MS = 450;
 
@@ -2219,6 +2270,7 @@ function cdpClick(tabId, x, y, travelMs = 0) {
     const target = {tabId};
     const send = async () => {
       try {
+        await stopHover(tabId);   // a think-time drift ends where the reach for this square begins
         // first click on a fresh tab: no known cursor pos -- start a short hop away so there's still travel
         const from = lastPos.get(tabId) || {x: x - 40 - Math.random() * 40, y: y - 30 - Math.random() * 30};
         const opts = {x, y, button: 'left', clickCount: 1};
@@ -2286,6 +2338,7 @@ function cdpDrag(tabId, x1, y1, x2, y2, travelMs = 0) {
     const send = async () => {
       let pressed = false, released = false;
       try {
+        await stopHover(tabId);   // as in cdpClick
         const from = lastPos.get(tabId) || {x: x1 - 40 - Math.random() * 40, y: y1 - 30 - Math.random() * 30};
         const deadline = Date.now() + Math.max(0, travelMs) + CDP_CLICK_GRACE_MS;
         const expired = () => Date.now() > deadline;

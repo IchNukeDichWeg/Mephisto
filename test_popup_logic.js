@@ -8904,6 +8904,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         const FITTS_REF_ID = 2;
         function promiseTimeout(ms) { return new Promise(r => setTimeout(r, ms)); }
         function thinkWait(ms) { return promiseTimeout(ms).then(() => false); }
+        function armThinkDrift() { return () => {}; }   // THINK DRIFT: no cursor here
         function warmClicker() { return Promise.resolve(); }
         function clickableBoardBounds() { return {x: 0, y: 0, width: 800, height: 800}; }
         function getOrientation() { return 'white'; }
@@ -19891,6 +19892,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         function startPositionObserver() {} function schedulePush() {}
         function promiseTimeout(ms) { return new Promise(r => setTimeout(r, Math.min(ms, 5))); }
         function thinkWait(ms) { return Promise.resolve(false); }
+        function armThinkDrift() { return () => {}; }   // THINK DRIFT: no cursor here
         function warmClicker() { return Promise.resolve(); }
         function clickableBoardBounds() { return {x: 0, y: 0, width: 800, height: 800}; }
         function getOrientation() { return 'white'; }
@@ -22855,6 +22857,95 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('VISION-1 (3.1.335): ...and a crop still turns round when the pieces say so',
        dragFlipped.upsideDown === true && dragFlipped.orientationFrom === 'pieces', [dragFlipped.upsideDown, dragFlipped.orientationFrom]);
 })().catch(e => { fails++; console.log('FAIL VISION-1 checks threw: ' + (e && e.stack || e)); });
+// ---- THINK DRIFT: the cursor drifts on a long think as the recorded hand did, and the next click starts where it stopped ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const plan = cs.slice(cs.indexOf('const THINK_DRIFT = true;'), cs.indexOf('// Arms the drift for one think'));
+    const mk = (src) => new Function(src + 'return planThinkDrift;')();
+    const planThinkDrift = mk(plan), planOff = mk(plan.replace('const THINK_DRIFT = true;', 'const THINK_DRIFT = false;'));
+    let s = 12345;
+    const rnd = () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    let short = 0;
+    for (let i = 0; i < 2000; i++) if (planThinkDrift(100 + i % 590, rnd)) short++;
+    ok('THINK DRIFT: a think under 700 ms never drifts (the hand: 1 of 61)', short === 0, short);
+    const plans = [];
+    for (let i = 0; i < 20000; i++) plans.push(planThinkDrift(2500, rnd));
+    const on = plans.filter(Boolean);
+    const share = on.length / plans.length;
+    const lens = on.map(p => p.legs.reduce((a, l) => a + Math.hypot(l.dx, l.dy), 0)).sort((a, b) => a - b);
+    const med = lens[lens.length >> 1];
+    ok('THINK DRIFT: a long think drifts about two times in three (the hand: 8 of 12 at 700 ms+)', Math.abs(share - 0.67) < 0.015, share);
+    ok('THINK DRIFT: the path\'s median is ~2.27 squares (136 px on the recording\'s 60 px squares)', Math.abs(med - 2.27) < 0.08, med);
+    const fits = on.every(p => p.startMs >= 300 && p.startMs + p.legs.reduce((a, l) => a + l.ms, 0) <= 2500 - 300 + p.legs.length
+                               && p.legs.every(l => l.ms <= 601) && p.legs.length >= 1);
+    ok('THINK DRIFT: every run sits between the two 300 ms rests, in legs of at most 600 ms', fits);
+    let tight = 0;
+    for (let i = 0; i < 2000; i++) { const p = planThinkDrift(760, rnd); if (p && (p.startMs < 300 || p.startMs + p.legs.reduce((a, l) => a + l.ms, 0) > 460 + p.legs.length)) tight++; }
+    ok('THINK DRIFT: on a think just over the threshold the run shrinks to fit, never runs into the approach', tight === 0, tight);
+    let offAny = 0;
+    for (let i = 0; i < 500; i++) if (planOff(3000, rnd)) offAny++;
+    ok('THINK DRIFT: THINK_DRIFT false draws no drift at all', offAny === 0, offAny);
+    ok('THINK DRIFT: only a think the panel drew arms it, and a think that ends early cancels it',
+       /const cancelDrift = think != null \? armThinkDrift\(ms, boardBounds\)/.test(cs)
+       && (cs.match(/return cancelDrift\(\);/g) || []).length === 2);
+    ok('THINK DRIFT: never on the python backend or in a hidden tab, and only with Humanize on',
+       /if \(!config\.humanize \|\| useBackend\(\) \|\| document\.hidden/.test(cs));
+    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    ok('THINK DRIFT: the panel relays a hover to the worker, CDP only',
+       /\} else if \(response\.hover\) \{\s*\/\/[^\n]*\n[^\n]*\n\s*if \(response\.backend\) return;/.test(pj) && /cdpHover: true, tabId: id/.test(pj));
+
+    // the real worker path against a fake debugger, as BACKGROUND2-1 runs it
+    const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const region = b.slice(b.indexOf('const attached = new Set();'), b.indexOf('chrome.debugger.onDetach?.addListener'))
+        .replace('CDP_MOVE_ACK_MS = 1000', 'CDP_MOVE_ACK_MS = 60')
+        .replace('CDP_CLICK_GRACE_MS = 3000', 'CDP_CLICK_GRACE_MS = 60000')
+        .replace('ATTACH_SETTLE_MS = 450', 'ATTACH_SETTLE_MS = 0');
+    ok('THINK DRIFT: a click and a drag stop a running drift before they read the cursor',
+       /await stopHover\(tabId\);   \/\/ a think-time drift ends/.test(region) && /await stopHover\(tabId\);   \/\/ as in cdpClick/.test(region));
+    const quiet = (f, ms) => { const t = setTimeout(f, ms); t.unref && t.unref(); return t; };
+    const sent = [];
+    const chromeStub = {runtime: {lastError: null}, debugger: {
+        attach: (t, v, cb) => cb(),
+        sendCommand: (t, m, p, cb) => { sent.push({type: p.type, x: p.x, y: p.y, at: Date.now()}); setTimeout(cb, 0); }}};
+    const api = new Function('chrome', 'setTimeout', 'clearTimeout',
+        'let cdpPending = 0, cdpHung = 0, cdpCalls = 0, cdpTotalMs = 0, cdpWorstMs = 0;'
+        + 'const CDP_HUNG_MS = 1e9;' + region
+        + 'return {cdpClick, cdpHover, lastPos};')(chromeStub, quiet, clearTimeout);
+    const keep = setInterval(() => {}, 1000);
+    const rect = {x: 300, y: 300, w: 400, h: 400};
+    try {
+        ok('THINK DRIFT: no drift on a tab with no click yet (no known cursor, no attach of its own)',
+           await api.cdpHover(9, [{dx: 50, dy: 0, ms: 100}], rect) === false && sent.length === 0, sent.length);
+        await api.cdpClick(9, 400, 600, 200);
+        sent.length = 0;
+        const done = await api.cdpHover(9, [{dx: 100, dy: 0, ms: 200}, {dx: 0, dy: -5000, ms: 200}], rect);
+        const mv = sent.filter(e => e.type === 'mouseMoved'), last = mv[mv.length - 1];
+        ok('THINK DRIFT: a drift draws its legs as hovers, no button', done === true && mv.length >= 4 && sent.every(e => e.type === 'mouseMoved'), sent.length);
+        ok('THINK DRIFT: ...kept inside the board: a leg aimed far off ends on the board\'s edge',
+           last && Math.hypot(last.x - 500, last.y - 300) < 4, last);
+        const end = api.lastPos.get(9);
+        ok('THINK DRIFT: ...and the cursor is remembered where the drift left it', end && Math.hypot(end.x - last.x, end.y - last.y) < 0.01, end);
+        // a click that arrives mid-drift: the drift stops, the click starts from where it stopped and presses
+        sent.length = 0;
+        const hov = api.cdpHover(9, [{dx: -150, dy: 150, ms: 1500}], rect);
+        await new Promise(r => setTimeout(r, 500));
+        const clickAt = Date.now();
+        await api.cdpClick(9, 650, 650, 200);
+        const stopped = await hov;
+        const press = sent.findIndex(e => e.type === 'mousePressed');
+        const before = sent.filter(e => e.type === 'mouseMoved' && e.at < clickAt);
+        const after = sent.filter((e, i) => e.type === 'mouseMoved' && e.at >= clickAt && i < press);
+        const firstClickMove = after[0], lastHover = before[before.length - 1];
+        ok('THINK DRIFT: a click mid-drift stops the drift (it reports stopped) and still presses and releases',
+           stopped === false && press >= 0 && sent.filter(e => e.type === 'mouseReleased').length === 1, {stopped, press});
+        ok('THINK DRIFT: ...and its path begins next to where the drift stopped, not where the last click was',
+           firstClickMove && lastHover && Math.hypot(firstClickMove.x - lastHover.x, firstClickMove.y - lastHover.y) < 40
+           && Math.hypot(lastHover.x - 500, lastHover.y - 300) > 5, {firstClickMove, lastHover});
+        ok('THINK DRIFT: ...with no drift hover sent after the press', sent.slice(press).every(e => e.type !== 'mouseMoved'));
+    } catch (e) { fails++; console.log('FAIL THINK DRIFT: the worker harness threw ' + (e && e.stack || e)); }
+    finally { clearInterval(keep); }
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
@@ -23013,7 +23104,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     });
     ok('...a push during a move wakes the think, and the woken think re-asks the click guard and sleeps on when the board still matches',
        /if \(moving\) \{\s*if \(wakeThink\) wakeThink\(\);/.test(csrc)
-       && /while \(await thinkWait\(until - Date\.now\(\)\)\) \{\s*if \(sessionGen !== undefined && sessionGen !== moveGen\) return;[^\n]*\n\s*if \(!is4PC\(\) && pendingForPush && !boardStillMatchesAnalysis\(pendingForPush\)\) return;/.test(csrc)
+       && /while \(await thinkWait\(until - Date\.now\(\)\)\) \{\s*if \(sessionGen !== undefined && sessionGen !== moveGen\) return(?: cancelDrift\(\))?;[^\n]*\n\s*if \(!is4PC\(\) && pendingForPush && !boardStillMatchesAnalysis\(pendingForPush\)\) return(?: cancelDrift\(\))?;/.test(csrc)
        && /async function performSimulatedMoveSequence\(\) \{\s*await waitOutThink\(getThinkTime\(\)\);/.test(csrc));
 }
 // ==== END THINK WAKES ON A MOVED BOARD ====

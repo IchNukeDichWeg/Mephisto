@@ -950,6 +950,13 @@ async function initPanel(root, tabId) {
             // AWAIT the click (its cursor travel paces the from->to gap -- see performSimulatedMoveClicks).
             return dispatch_click_event(response.x, response.y, sender?.tab?.id, response.travelMs, response.sentAt,
                                         response.backend);
+        } else if (response.hover) {
+            // The cursor drifting during a long think (content-script.js, THINK DRIFT). CDP only: the
+            // python backend moves the real mouse. Nobody awaits it; the next click stops it.
+            if (response.backend) return;
+            return resolve_click_tab(sender?.tab?.id)
+                .then(id => id && chrome.runtime.sendMessage({cdpHover: true, tabId: id, legs: response.legs, rect: response.rect}))
+                .catch(() => {});
         } else if (response.drag) {
             // Same tab and the same await, but press-carry-release: chess.com's variants board only
             // accepts a CAPTURE as a drag (see cdpDrag).

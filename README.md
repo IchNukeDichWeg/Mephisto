@@ -744,9 +744,11 @@ floating panel (**Settings → Panel → Panel Style**). While the floating pane
 - **Closed shadow root** under one attribute-less host node, and **no branded page globals** (MAIN-world probes talk
   over per-session random event channels).
 - **Human-shaped clicks.** A bare *from → to*, randomised timings, a center-weighted landing point and a jittered cursor
-  path, priced by **Fitts's law**, with a share of long moves overshooting and correcting. The path shape is measured,
-  not assumed: `test/cursor-oracle.mjs` records the `mousemove` stream a click emits, which is all a site can see. Its
-  numbers stay in its output, because a published table of where a path peaks is a signature to match against.
+  path, priced by **Fitts's law**, with a share of long moves overshooting and correcting. Under Humanize the cursor
+  stays still through a short think and, like a hand, usually wanders over the board once during a long one. The path
+  shape is measured, not assumed: `test/cursor-oracle.mjs` records the `mousemove` stream a click emits, which is all a
+  site can see. Its numbers stay in its output, because a published table of where a path peaks is a signature to match
+  against.
 - **Opponent lookups leave from the worker, never the tab**, so they are not attributable to the page.
 - **Nothing loads where it isn't needed**, and **nothing goes in the site's storage**: the panel's position and the
   custom-start cache live in extension storage, per site.

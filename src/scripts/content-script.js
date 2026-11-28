@@ -5987,6 +5987,76 @@ function thinkWait(ms) {   // resolves true when woken early, false when the tim
     });
 }
 
+// THE HAND MOVES WHILE IT THINKS, BUT ONLY ON A LONG THINK. Humanize sent nothing between moves:
+// the cursor sat where the last click left it for the whole think. A recorded hand (two 1+0 games on
+// test/record-cursor.html, 28.11.2026, 73 moves) does the same on short thinks and not on long ones:
+//   think under 300 ms   41 moves, 0 with any motion
+//   300-700 ms           20 moves, 1
+//   700-1000 ms           2 moves, 1
+//   over 1 s             10 moves, 7 (one run each, once two), path 64-361 px, median 153 px
+// So a think of DRIFT_MIN_THINK_MS or more drifts with DRIFT_P (8 of the 12 at 700 ms+), as one run.
+// The run's path is lognormal around 136 px (median of the 8 runs, log-sd 0.6) on that recording's
+// 60 px squares, so it is kept in squares and scales with the board. Its speed is the runs' median,
+// ~180 px/s (3 squares a second, log-sd 0.35). Where in the think it falls was not recorded (the
+// summary has no timestamps inside a think), so it starts uniformly between two DRIFT_REST_MS rests,
+// the gap the recorder counts as stillness, which keeps the final approach a separate motion as it
+// was in every recorded think. Deliberate simplification: one run per think (the hand did two once,
+// on a 3.3 s think); a second run waits for a longer recording.
+const THINK_DRIFT = true;
+const DRIFT_MIN_THINK_MS = 700, DRIFT_P = 0.67;
+const DRIFT_SQ_MED = 2.27, DRIFT_SQ_LOG_SD = 0.6, DRIFT_SQ_MIN = 0.8, DRIFT_SQ_MAX = 6.5;
+const DRIFT_SPEED_SQ_S = 3.0, DRIFT_SPEED_LOG_SD = 0.35;
+const DRIFT_REST_MS = 300, DRIFT_MIN_RUN_MS = 150;
+// A leg is one cdpMove, whose waypoints are capped at 40: past ~600 ms a single leg would thin out to
+// a sparser stream than the approach paths send, so a long run is cut into several legs.
+const DRIFT_LEG_MS = 600;
+
+// Pure. The drift for a think of `thinkMs`, or null for none: when it starts (ms into the think) and
+// its legs, each a displacement in SQUARES and a duration in ms.
+function planThinkDrift(thinkMs, rnd = Math.random) {
+    if (!THINK_DRIFT || !(thinkMs >= DRIFT_MIN_THINK_MS) || rnd() >= DRIFT_P) return null;
+    const normal = () => {
+        const u = Math.max(1e-9, rnd()), v = rnd();
+        return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+    };
+    const len = Math.min(DRIFT_SQ_MAX, Math.max(DRIFT_SQ_MIN, DRIFT_SQ_MED * Math.exp(DRIFT_SQ_LOG_SD * normal())));
+    const speed = DRIFT_SPEED_SQ_S * Math.exp(DRIFT_SPEED_LOG_SD * normal());
+    const room = thinkMs - 2 * DRIFT_REST_MS;
+    const ms = Math.min(room, len / speed * 1000);
+    if (!(ms >= DRIFT_MIN_RUN_MS)) return null;
+    const n = Math.max(1 + (rnd() < 0.5 ? 1 : 0), Math.ceil(ms / DRIFT_LEG_MS));
+    // a wander, not a beeline: each leg turns 40-140 degrees off the last, either way
+    let ang = rnd() * 2 * Math.PI;
+    const legs = [];
+    for (let i = 0; i < n; i++) {
+        if (i > 0) ang += (rnd() < 0.5 ? -1 : 1) * (0.7 + rnd() * 1.75);
+        legs.push({dx: Math.cos(ang) * len / n, dy: Math.sin(ang) * len / n, ms: Math.round(ms / n)});
+    }
+    return {startMs: Math.round(DRIFT_REST_MS + rnd() * (room - ms)), legs};
+}
+
+// Arms the drift for one think; returns a cancel for a think that ends early. Only for a think the
+// panel drew (Humanize on), only on the CDP clicker (the python backend moves the real mouse, and a
+// person's hand is already on it), never in a hidden tab (nobody is moving a mouse over a board they
+// are not looking at; see dispatchSimulateClickInner).
+function armThinkDrift(thinkMs, board) {
+    if (!config.humanize || useBackend() || document.hidden || !board || !(board.width > 0)) return () => {};
+    const plan = planThinkDrift(thinkMs);
+    if (!plan) return () => {};
+    const sq = board.width / 8;
+    const timer = setTimeout(() => {
+        if (document.hidden) return;
+        try {
+            Promise.resolve(sendToPanel({hover: true,
+                legs: plan.legs.map(l => ({dx: l.dx * sq, dy: l.dy * sq, ms: l.ms})),
+                // kept inside the board, half a square in: a hand over its own board, not over the panel
+                rect: {x: board.x + sq / 2, y: board.y + sq / 2, w: board.width - sq, h: board.height - sq}}))
+                .catch(() => {});
+        } catch (e) { /* orphaned content script: nothing to drift */ }
+    }, plan.startMs);
+    return () => clearTimeout(timer);
+}
+
 function simulateMove(move, deselect, think = null, sessionGen = undefined) {
     const isDrop = DROP_RE.test(move ?? '');
     if (!isDrop && !UCI_RE.test(move ?? '')) {
@@ -6266,9 +6336,12 @@ function simulateMove(move, deselect, think = null, sessionGen = undefined) {
 
     async function waitOutThink(ms) {
         const until = Date.now() + ms;
+        // only a think the panel drew for this move (think != null): the configured static delay is
+        // not Humanize's, and a premove's 0 never reaches DRIFT_MIN_THINK_MS
+        const cancelDrift = think != null ? armThinkDrift(ms, boardBounds) : () => {};
         while (await thinkWait(until - Date.now())) {
-            if (sessionGen !== undefined && sessionGen !== moveGen) return;           // superseded: stop now
-            if (!is4PC() && pendingForPush && !boardStillMatchesAnalysis(pendingForPush)) return; // moved on
+            if (sessionGen !== undefined && sessionGen !== moveGen) return cancelDrift();           // superseded: stop now
+            if (!is4PC() && pendingForPush && !boardStillMatchesAnalysis(pendingForPush)) return cancelDrift(); // moved on
         }
     }
 

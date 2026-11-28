@@ -230,3 +230,41 @@ for (const travelMs of [8, 120, 300, 600]) {
 console.log('\n  a hand: dwell p50 23 ms, hold p50 83 ms, press_dpx 0, on_grid ~0.90 with skip ~0.08,');
 console.log('          force 0.5. on_grid near 1.00 with skip 0.00 is a perfect grid; on_grid low');
 console.log('          with skip low is a smear, which is a different wrong shape, not a fix.');
+
+// --- BETWEEN MOVES: the think-time drift ---------------------------------------------------------
+// planThinkDrift (content-script.js) decides whether a think drifts, how far and how fast; cdpHover
+// (background-script.js) draws it with the same cdpMove. Both are lifted from source and run on the
+// stubbed clock, on a 480 px board of 60 px squares (the recording's), from the board's centre.
+// The hand (test/record-cursor.html, two 1+0 games, 28.11.2026, 73 thinks): motion on 0 of 41
+// thinks under 300 ms, 1 of 20 at 300-700, 1 of 2 at 700-1000, 7 of 10 over 1 s; a moving think
+// travelled 64-361 px, median 153, in one run of 21-210 samples.
+vm.runInContext(slice('src/scripts/content-script.js', 'const THINK_DRIFT = true;',
+                      '// Arms the drift for one think'), clickCtx);
+clickCtx.attached = new Set([1]);
+clickCtx.cdpInputTabs.add(1);
+console.log('\nthe cursor during the think (400 thinks per row, 60 px squares)\n');
+console.log('  think    moved   path_p50   samples_p50   rest_before_p50   rest_after_p50');
+for (const think of [400, 600, 850, 1200, 2000, 3000]) {
+    let moved = 0;
+    const paths = [], samples = [], before = [], after = [];
+    for (let i = 0; i < 400; i++) {
+        const plan = clickCtx.planThinkDrift(think);
+        if (!plan) continue;
+        events = []; clock = 0;
+        clickCtx.lastPos.set(1, {x: 240, y: 240});
+        await clickCtx.cdpHover(1, plan.legs.map(l => ({dx: l.dx * 60, dy: l.dy * 60, ms: l.ms})),
+                                {x: 30, y: 30, w: 420, h: 420});
+        const mv = events.filter(e => e.type === 'mouseMoved');
+        if (!mv.length) continue;
+        moved++;
+        let len = Math.hypot(mv[0].x - 240, mv[0].y - 240);
+        for (let k = 1; k < mv.length; k++) len += Math.hypot(mv[k].x - mv[k - 1].x, mv[k].y - mv[k - 1].y);
+        paths.push(len); samples.push(mv.length);
+        before.push(plan.startMs); after.push(think - plan.startMs - mv[mv.length - 1].t);
+    }
+    const p = (a) => a.length ? f(median(a), 0) : '-';
+    console.log(`  ${String(think).padStart(4)}ms   ${f(moved / 400, 2)}    ${p(paths).padStart(5)} px      ${p(samples).padStart(4)}`
+        + `             ${p(before).padStart(5)} ms           ${p(after).padStart(5)} ms`);
+}
+console.log('\n  a hand: moved 0.00 under 300 ms, 0.05 at 300-700, 0.70 over 1 s; path p50 153 px (64-361);');
+console.log('          samples 21-210 a run at ~105 events/s (this stream is ~62/s, as every path here)');
