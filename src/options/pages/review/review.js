@@ -39,8 +39,7 @@ function cfg(key) {
     const raw = MephistoConfig.get(key);
     if (raw == null || raw === '') return CFG_DEFAULTS[key];
     try {
-        const v = JSON.parse(raw);
-        return (v === null || v === undefined) ? CFG_DEFAULTS[key] : v;
+        return JSON.parse(raw) ?? CFG_DEFAULTS[key];
     } catch (e) {
         return CFG_DEFAULTS[key];
     }
@@ -110,8 +109,6 @@ function looks960(fen) {
     return black !== 'rnbqkbnr';
 }
 
-// What a pasted game says about its own rules. Returns a sentence for the parse note when it
-// changed (or could not honour) the Game type, or '' when there is nothing to say.
 // The dropdown's own name for a rules id ('kingofthehill' -> 'King of the Hill'), so messages say
 // what the page shows instead of the chess.js id (audit 3.1.333 REVIEW-16).
 function variantLabel(id) {
@@ -121,6 +118,8 @@ function variantLabel(id) {
     return opt ? opt.textContent.trim() : String(id);
 }
 
+// What a pasted game says about its own rules. Returns a sentence for the parse note when it
+// changed (or could not honour) the Game type, or '' when there is nothing to say.
 function detectVariantFrom(game) {
     if (!game) return '';
     const current = String(cfg('rv_variant') || 'chess');
@@ -198,16 +197,6 @@ function markGameRules(list) {
 
 // ---- the run ----------------------------------------------------------------------------------
 
-// Replay the game once to get every position, and reject the PGN here rather than half-way through
-// a five-minute analysis -- saying which move failed, and under WHICH rules it was read.
-// `uci` is chess.js's `lan`: for standard moves it is from+to+promotion exactly as before, for a
-// Chess960 castle it is king-takes-rook (what a UCI_Chess960 engine speaks), and for a crazyhouse
-// drop it is the drop SAN ('N@f3', Fairy's own spelling) -- so the played move always compares
-// equal to the engine's pv when they are the same move.
-// Crazyhouse pockets and three-check counts are tracked here (mirroring the analysis page's
-// nodeExtras) because this chess.js replays drops but keeps neither; `efen` is the position as the
-// ENGINE must see it -- holdings in brackets, checks left as a W+B field -- while `fen` stays the plain
-// board every cache, display and chess.js reconstruction reads.
 // Three-check counters in a FEN, in either spelling Fairy reads: "3+3" after the en-passant square is
 // the checks each side still NEEDS (X-FEN), "+0+0" at the end is the checks each side has GIVEN
 // (lichess). Returns what is left to give and the FEN without the counter, which chess.js can read.
@@ -218,6 +207,17 @@ function threeCheckCounts(fen) {
     if (m) return {left: {w: 3 - m[1], b: 3 - m[2]}, fen: fen.slice(0, m.index)};
     return {left: {w: 3, b: 3}, fen};
 }
+
+// Replay the game once to get every position, and reject the PGN here rather than half-way through
+// a five-minute analysis -- saying which move failed, and under WHICH rules it was read.
+// `uci` is chess.js's `lan`: for standard moves it is from+to+promotion exactly as before, for a
+// Chess960 castle it is king-takes-rook (what a UCI_Chess960 engine speaks), and for a crazyhouse
+// drop it is the drop SAN ('N@f3', Fairy's own spelling) -- so the played move always compares
+// equal to the engine's pv when they are the same move.
+// Crazyhouse pockets and three-check counts are tracked here (mirroring the analysis page's
+// nodeExtras) because this chess.js replays drops but keeps neither; `efen` is the position as the
+// ENGINE must see it -- holdings in brackets, checks left as a W+B field -- while `fen` stays the plain
+// board every cache, display and chess.js reconstruction reads.
 function buildPositions(game, variant = 'chess') {
     let startFen = game.startFen || undefined;
     let hold = {w: '', b: ''};
@@ -269,11 +269,7 @@ function buildPositions(game, variant = 'chess') {
     for (let i = 0; i < game.moves.length; i++) {
         const san = game.moves[i].san;
         let mv;
-        try {
-            mv = chess.move(san);
-        } catch (e) {
-            mv = null;
-        }
+        try { mv = chess.move(san); } catch (e) { mv = null; }
         if (!mv) {
             const {num, white} = Core.plyMove(positions[0].fen, i);
             const rules = variant === 'chess' ? 'standard chess' : variantLabel(variant);
@@ -668,6 +664,7 @@ function strengthEstimateOver(records, bands) {
     // no second pass, no extra engine work. It is the reading most people mean by "which rating
     // plays like this", and it sits beside the likelihood rather than replacing it: likelihood uses
     // the whole distribution, match uses only the top move, and they can disagree.
+    const n = records.length;
     for (const r of curve) {
         let h1 = 0, h2 = 0, h3 = 0;
         for (const rec of records) {
@@ -677,7 +674,6 @@ function strengthEstimateOver(records, bands) {
             if (at <= 2) h2++;
             if (at <= 3) h3++;
         }
-        const n = records.length || 1;
         r.hit = h1;  r.match = h1 / n;    // the band played the same move
         r.hit2 = h2; r.match2 = h2 / n;   // ...or had it second
         r.hit3 = h3; r.match3 = h3 / n;   // ...or third
@@ -908,10 +904,9 @@ function render4pc() {
         // FFA has no per-move accuracy while the engine prices one line -- the honest number
         // there is how often the seat played the engine's move
         const m = r.matched?.[t];
-        const headline = r.accuracy[t] != null ? r.accuracy[t] + '%'
-            : (m && r.isFfa ? `${m.hit}/${m.of}` : ' - ');
-        const subword = r.accuracy[t] != null ? 'accuracy'
-            : (m && r.isFfa ? "engine's move" : 'accuracy');
+        const byMatch = r.accuracy[t] == null && m && r.isFfa;
+        const headline = r.accuracy[t] != null ? r.accuracy[t] + '%' : (byMatch ? `${m.hit}/${m.of}` : ' - ');
+        const subword = byMatch ? "engine's move" : 'accuracy';
         return `<div class="rv4-team"><h4>${esc(name)}</h4>`
              + `<div class="rv4-acc">${headline}</div>`
              + `<div class="rv4-sub">${subword} · ${named || 'clean'}</div></div>`;
@@ -1098,11 +1093,6 @@ function countClasses(moves, color) {
 
 // ---- rendering --------------------------------------------------------------------------------
 
-// The ETA is derived, not measured twice: the bar already knows how much is done and when it
-// started, so the remaining time is elapsed * (1-frac)/frac. Held back until 3% is done (the first
-// positions are dominated by the engine load and would promise nonsense), and re-based when the
-// fraction falls a long way -- that is a NEW run, not this one going backwards. The strength pass
-// growing the total mid-run only dents the fraction slightly, below the re-base threshold.
 // The chess.com classifier build actually INSTALLED, which an update moves past the version this
 // file ships against. EE_VERSION is the FLOOR (ee-host.js says so in its own words); the report and
 // the status line must carry what searched, or a disagreement with chess.com is undiagnosable in
@@ -1137,6 +1127,11 @@ function ccrConsent() {
     });
 }
 
+// The ETA is derived, not measured twice: the bar already knows how much is done and when it
+// started, so the remaining time is elapsed * (1-frac)/frac. Held back until 3% is done (the first
+// positions are dominated by the engine load and would promise nonsense), and re-based when the
+// fraction falls a long way -- that is a NEW run, not this one going backwards. The strength pass
+// growing the total mid-run only dents the fraction slightly, below the re-base threshold.
 const eta = {t0: 0, last: 1};
 function etaText(frac) {
     if (frac < eta.last - 0.15 || !eta.t0) eta.t0 = Date.now();
@@ -1385,7 +1380,6 @@ function renderHeader() {
 }
 
 function renderCards() {
-    const t = report.game.tags;
     const card = (color) => {
         const name = playerLine(color);
         const acc = report.accuracy[color];
@@ -1686,11 +1680,14 @@ function renderGraph() {
         renderGraph.onResize = () => { clearTimeout(t); t = setTimeout(() => { if (report && $('rv_graph')) { renderGraph(); setGraphCursor(); } }, 150); };
         addEventListener('resize', renderGraph.onResize);
     }
-    el.addEventListener('click', (e) => {
-        const r = el.getBoundingClientRect();
-        showPly(Math.round(((e.clientX - r.left) / r.width) * (report.positions.length - 1)));
-    });
+    el.addEventListener('click', (e) => showPly(plyAtClick(el, e)));
     renderClock();
+}
+
+// The ply under a click on the eval graph or the clock strip, which share the x axis.
+function plyAtClick(el, e) {
+    const r = el.getBoundingClientRect();
+    return Math.round(((e.clientX - r.left) / r.width) * (report.positions.length - 1));
 }
 
 // THE CLOCK, MOVE BY MOVE, under the eval graph and on its x axis: the seconds each move took
@@ -1708,10 +1705,7 @@ function renderClock() {
     const r = host.getBoundingClientRect();
     host.innerHTML = buildClockSvg({w: r.width, h: r.height});
     const el = host.querySelector('svg');
-    el?.addEventListener('click', (e) => {
-        const b = el.getBoundingClientRect();
-        showPly(Math.round(((e.clientX - b.left) / b.width) * (report.positions.length - 1)));
-    });
+    el?.addEventListener('click', (e) => showPly(plyAtClick(el, e)));
 }
 
 function buildClockSvg(box) {
@@ -1886,12 +1880,6 @@ function renderIndicators() {
     $('rv_indicators').innerHTML = col('w') + col('b');
 }
 
-
-// ---- the human-likeness report (opt-in) ---------------------------------------------------------
-// A second reading of the same game, by a different judge. The engine asks "how good was this move";
-// Maia asks "how expected was it from a player of this rating". They disagree constantly, and that
-// is the point -- a move can be excellent and completely out of character, or awful and exactly what
-// you would expect. Off by default: it costs a whole second pass.
 // The rating that best explains what was played, with the range this game cannot see past and the
 // number of decisions it is drawn from. A peak on its own would claim a precision that twenty-odd
 // moves do not carry, so the support interval is shown as the headline's equal, not as a footnote.
@@ -2017,7 +2005,6 @@ function renderStrengthCompare(a, b) {
                     + Math.abs(Math.log(Math.max(r.prob[a] ?? 0, 1e-6)) - Math.log(Math.max(r.prob[b] ?? 0, 1e-6)));
         return {r, ta, tb, differ, score};
     }).filter(Boolean).sort((x, y) => y.score - x.score).slice(0, 8);
-    if (!rows.every(x => x.differ) || !rows.length) { /* still show what we have */ }
     const pick = (fen, t) => `${esc(uciToSan(fen, t.uci))} <span class="rv-str-pct">${(t.prob * 100).toFixed(0)}%</span>`;
     const body = rows.map(({r, ta, tb}) => {
         const fen = report.positions[r.ply].fen;
@@ -2027,6 +2014,22 @@ function renderStrengthCompare(a, b) {
     out.innerHTML = body
         ? `<table class="rv-str-cmp-tbl"><thead><tr><th>Position</th><th>${a} plays</th><th>${b} plays</th></tr></thead><tbody>${body}</tbody></table>`
         : `<p class="rv-sub">These two ratings played this game the same way.</p>`;
+}
+
+// ---- the human-likeness report (opt-in) ---------------------------------------------------------
+// A second reading of the same game, by a different judge. The engine asks "how good was this move";
+// Maia asks "how expected was it from a player of this rating". They disagree constantly, and that
+// is the point -- a move can be excellent and completely out of character, or awful and exactly what
+// you would expect. Off by default: it costs a whole second pass.
+
+// One side's moves the human model ranked, counted as its 1st, 2nd-3rd, 4th-5th, outside its list.
+function maiaBuckets(mine) {
+    const buckets = [0, 0, 0, 0];
+    for (const m of mine) {
+        const r = m.maiaRank;
+        buckets[r === 1 ? 0 : r <= 3 ? 1 : r <= 5 ? 2 : 3]++;
+    }
+    return buckets;
 }
 
 // The same four buckets as a bar per player, in the width the cards were leaving empty. The
@@ -2045,11 +2048,7 @@ function renderHumanChart() {
     const rows = ['w', 'b'].map(color => {
         const mine = report.moves.filter(m => m.color === color && m.maiaRank != null);
         if (!mine.length) return '';
-        const buckets = [0, 0, 0, 0];
-        for (const m of mine) {
-            const r = m.maiaRank;
-            buckets[r === 1 ? 0 : r <= 3 ? 1 : r <= 5 ? 2 : 3]++;
-        }
+        const buckets = maiaBuckets(mine);
         // The HEADLINE is the share the model played itself -- that is the number people compare.
         // It goes in text, at full size; the bar underneath is thin and quiet, and carries the
         // shape. Numbers inside the segments made every bar shout and the sliver ones illegible.
@@ -2082,11 +2081,7 @@ function renderHumanReport() {
     const col = (color) => {
         const mine = report.moves.filter(m => m.color === color && m.maiaRank != null);
         if (!mine.length) return '';
-        const buckets = [0, 0, 0, 0];  // its 1st, 2nd-3rd, 4th-5th, outside its list
-        for (const m of mine) {
-            const r = m.maiaRank;
-            buckets[r === 1 ? 0 : r <= 3 ? 1 : r <= 5 ? 2 : 3]++;
-        }
+        const buckets = maiaBuckets(mine);
         const LABEL = ['Exactly what it expected', 'Among its next two', 'Further down its list',
                        'Outside its list entirely'];
         const rows = buckets.map((n, i) => `<div class="rv-kv"><span>${LABEL[i]}</span>`
@@ -2249,8 +2244,7 @@ function renderEvalBar(pos) {
     // read as an unsigned magnitude and so looked like nonsense. Decoded, the bar works on this path
     // too; it only hides when a position genuinely has no line.
     const cp = pos?.lines?.[0]?.cp;
-    const bar = (fill || label)?.closest('.rv-bar');
-    if (bar) bar.classList.remove('hidden');
+    (fill || label)?.closest('.rv-bar')?.classList.remove('hidden');
     const mated = cp != null && Core.isMateScore(cp);
     // A mate fills the bar OUTRIGHT. The 2..98 clamp exists so a huge but finite eval still shows a
     // sliver of the losing side; a mate is not huge-but-finite, and leaving 2% for the mated player
@@ -2424,8 +2418,6 @@ function classIcon(klass) {
     const g = classBadge(klass, 12, 12, 11);
     return g ? `<svg class="rv-mic" viewBox="0 0 24 24" aria-hidden="true">${g}</svg>` : '';
 }
-
-
 
 // One arrow in board coordinates (0..8 on both axes). A rounded shaft that stops short of the head
 // so the two never overlap into a blob, a head with slightly concave wings so it reads as an arrow
@@ -2666,10 +2658,8 @@ async function exportHtml(btn) {
         // strength cards, and an online review the engine-only indicators (audit 3.1.328 REVIEW-1).
         // Hidden on screen means not part of this report.
         wrap.querySelectorAll('.hidden').forEach(el => el.remove());
-        wrap.querySelectorAll('.rv-nav, .rv-share, .tooltipped .info-tooltip').forEach(el => el.remove());
-        wrap.querySelector('#rv_graph_cursor')?.remove();
-        wrap.querySelector('#rv_clock_cursor')?.remove();
-        wrap.querySelector('#rv_move_detail')?.remove();
+        wrap.querySelectorAll('.rv-nav, .rv-share, .tooltipped .info-tooltip, #rv_graph_cursor, #rv_clock_cursor, #rv_move_detail')
+            .forEach(el => el.remove());
 
         // the board's pieces are extension URLs, which mean nothing outside this browser
         const imgs = [...wrap.querySelectorAll('img[src]')];
@@ -2680,7 +2670,6 @@ async function exportHtml(btn) {
             if (data) img.src = data; else img.remove();
         }
 
-        const t = report.game.tags;
         const title = `${playerName('w')} vs ${playerName('b')}`;
         const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
@@ -2779,9 +2768,7 @@ async function sendToLichess(kind, btn) {
         const studyId = Core.lichessStudyId($('rv_li_study')?.value);
         if (!studyId) return shareNote(MephistoI18n.errText('MPH-R11'), true);
         const token = await lichessToken();
-        if (!token) {
-            return shareNote(MephistoI18n.errText('MPH-R12'), true);
-        }
+        if (!token) return shareNote(MephistoI18n.errText('MPH-R12'), true);
         opts = {studyId, token, name: `${playerName('w')} - ${playerName('b')}`};
     }
     const req = Core.lichessRequest(kind, reportPgn(), opts);
@@ -3221,11 +3208,6 @@ function renderCcrReview(r, pgnText) {
     return lines.join('\n');
 }
 
-// Turn a decoded chess.com review into the SAME report shape the engine path builds, so the normal
-// board + move list + badges render it. No engine data (no evals/lines), so the eval bar, graph and
-// indicators sit out; what chess.com DOES give -- per-move classification, coach commentary, accuracy,
-// opening -- lands on exactly the widgets the engine review uses for those same things. Positions come
-// from replaying the PGN (chess.com sends from/to squares, not FENs), zipped by ply with the review.
 // One line per position, in the shape the bar, the graph and the PV list already read. Mate is
 // re-encoded the way toWhiteCp does it so isMateScore/scoreText print "M3" rather than a raw number.
 // `mover` is the side that just played: chess.com sends mate 0 on the mating move itself, and an
@@ -3240,6 +3222,11 @@ function ccrLines(rm, mover) {
     return rm.cp == null ? [] : [{cp: rm.cp, mate: null, pv: []}];
 }
 
+// Turn a decoded chess.com review into the SAME report shape the engine path builds, so the normal
+// board + move list + badges render it. No engine data (no evals/lines), so the eval bar, graph and
+// indicators sit out; what chess.com DOES give -- per-move classification, coach commentary, accuracy,
+// opening -- lands on exactly the widgets the engine review uses for those same things. Positions come
+// from replaying the PGN (chess.com sends from/to squares, not FENs), zipped by ply with the review.
 function buildCcrReport(review, pgnText) {
     const parsed = Core.parsePgn(pgnText)[0];
     if (!parsed || !parsed.moves.length) return null;
@@ -3444,8 +3431,8 @@ function buildCcrGame(pgnText) {
         }
         moves.push(m);
     }
-    const gameId = (() => { const m = /chess\.com\/game\/live\/(\d+)/.exec(t.Link || ''); return m ? Number(m[1]) : 0; })();
-    const tcBase = (() => { const m = /^(\d+)/.exec(t.TimeControl || ''); return m ? Number(m[1]) * 1000 : 0; })();
+    const gameId = Number(/chess\.com\/game\/live\/(\d+)/.exec(t.Link || '')?.[1] || 0);
+    const tcBase = Number(/^(\d+)/.exec(t.TimeControl || '')?.[1] || 0) * 1000;
     const winner = t.Result === '1-0' ? 1 : t.Result === '0-1' ? 2 : 0;
     const now = Date.now();
     return {
@@ -3700,13 +3687,11 @@ class ReviewPage {
         $('rv_game_select')?.addEventListener('change', () => { clearTimeout(pickTimer); syncPick(false); });
         $('rv_file_btn').addEventListener('click', () => $('rv_file').click());
 
-        // ---- chess.com review (DEBUG STAGE): send the loaded game, show the raw JSON ----------
-        // The game the button sends is EXACTLY the one the engine run would analyse -- the selected
-        // entry when a file/fetch produced a list, the box otherwise -- so the two reviews can never
-        // quietly disagree about which game they are looking at.
         // ---- chess.com's classifier, locally -----------------------------------------------
         // Three buttons and one rule: nothing downloads until asked. See ee-host.js.
         const eeSay = (t, bad) => statusLine('rv_ee_status', t, bad);
+        const mb = (bytes) => (bytes / 1048576).toFixed(1);
+        const downloading = (got, total) => (total ? `Downloading\u2026 ${mb(got)} MB of ${mb(total)} MB` : `Downloading\u2026 ${mb(got)} MB`);
         let eeFound = '';   // eeInstalled is at module scope -- the report stamps it too
         const eeSync = async () => {
             const have = await eeCached();
@@ -3717,7 +3702,7 @@ class ReviewPage {
             upd?.classList.toggle('hidden', !have);
             if (upd) upd.textContent = eeFound ? `Update to v${eeFound}` : 'Check for update';
             run.disabled = !have;
-            if (have) eeSay(`Engine ready (${(have.bytes / 1048576).toFixed(1)} MB, v${eeInstalled}, kept on this machine).`
+            if (have) eeSay(`Engine ready (${mb(have.bytes)} MB, v${eeInstalled}, kept on this machine).`
                 + (eeFound ? ` v${eeFound} is available.` : ''));
             return have;
         };
@@ -3739,10 +3724,8 @@ class ReviewPage {
                 // Remove mid-download deleted the old engine and the update then installed the new one
                 // anyway, against what was just asked (audit 3.1.331 EEHOST-1).
                 if (forget) forget.disabled = true;
-                await eeUpdate(target, (got, total) => {
-                    const mb = (got / 1048576).toFixed(1);
-                    eeSay(total ? `Updating to v${target}\u2026 ${mb} MB of ${(total / 1048576).toFixed(1)} MB` : `Updating\u2026 ${mb} MB`);
-                });
+                await eeUpdate(target, (got, total) =>
+                    eeSay(total ? `Updating to v${target}\u2026 ${mb(got)} MB of ${mb(total)} MB` : `Updating\u2026 ${mb(got)} MB`));
                 eeInstalled = target;
                 eeFound = '';
                 await eeSync();
@@ -3755,10 +3738,7 @@ class ReviewPage {
             btn.disabled = true;
             try {
                 eeSay('Downloading chess.com\u2019s explanation engine\u2026');
-                await eeDownload((got, total) => {
-                    const mb = (got / 1048576).toFixed(1);
-                    eeSay(total ? `Downloading\u2026 ${mb} MB of ${(total / 1048576).toFixed(1)} MB` : `Downloading\u2026 ${mb} MB`);
-                });
+                await eeDownload((got, total) => eeSay(downloading(got, total)));
                 await eeSync();
             } catch (e) {
                 eeSay(`Could not download it: ${e.message || e}`, true);
@@ -3785,7 +3765,7 @@ class ReviewPage {
             get?.classList.toggle('hidden', !!have);
             $('rv_sf_forget')?.classList.toggle('hidden', !have);
             sfSay(have
-                ? `chess.com\u2019s ${sfNiceName(build)} ready (${(have.bytes / 1048576).toFixed(1)} MB) - the review now uses their engine as well as their classifier.`
+                ? `chess.com\u2019s ${sfNiceName(build)} ready (${mb(have.bytes)} MB) - the review now uses their engine as well as their classifier.`
                 : sfBuildNow() === SF16_BUILD
                     ? `${sfNiceName(build)} is required for this budget: it IS chess.com\u2019s Game Review engine, and ours at the same seconds would be a different engine.`
                     : `Optional. Without it the classifier is fed our ${eeEngineLabel()}, which differs from theirs by a few moves a game.`);
@@ -3798,10 +3778,7 @@ class ReviewPage {
             try {
                 const build = sfBuildNow();
                 sfSay(`Downloading chess.com\u2019s ${sfNiceName(build)}\u2026`);
-                await sfDownload((got, total) => {
-                    const mb = (got / 1048576).toFixed(1);
-                    sfSay(total ? `Downloading\u2026 ${mb} MB of ${(total / 1048576).toFixed(1)} MB` : `Downloading\u2026 ${mb} MB`);
-                }, build);
+                await sfDownload((got, total) => sfSay(downloading(got, total)), build);
                 await sfSync();
             } catch (e) { sfSay(`Could not download it: ${e.message || e}`, true); }
             finally { btn.disabled = false; }
@@ -3906,10 +3883,14 @@ class ReviewPage {
             }
         });
 
+        // ---- chess.com review (DEBUG STAGE): send the loaded game, show the raw JSON ----------
+        // The game the button sends is EXACTLY the one the engine run would analyse -- the selected
+        // entry when a file/fetch produced a list, the box otherwise -- so the two reviews can never
+        // quietly disagree about which game they are looking at.
         $('rv_ccr_run')?.addEventListener('click', async () => {
             const btn = $('rv_ccr_run');
             const sel = +($('rv_game_select')?.value || 0);
-            const pgn = (games.length ? gameText(games[sel] ? games[sel] : games[0]) : '')
+            const pgn = (games.length ? gameText(games[sel] || games[0]) : '')
                 || ($('rv_pgn')?.value || '');
             // every error shows the ticket button and remembers its text; a non-error hides it again.
             // The line is found by id when said: the answer can land on another options page (L45).
@@ -3990,14 +3971,8 @@ class ReviewPage {
             catch (err) { e.target.textContent = 'Copy failed'; }
             setTimeout(() => e.target.textContent = 'Copy JSON', 1200);
         });
-        $('rv_ccr_save')?.addEventListener('click', () => {
-            const url = URL.createObjectURL(new Blob([ccrJson || ''], {type: 'application/json'}));
-            const aEl = document.createElement('a');
-            aEl.href = url;
-            aEl.download = 'chesscom-review.json';
-            aEl.click();
-            setTimeout(() => URL.revokeObjectURL(url), 5000);
-        });
+        $('rv_ccr_save')?.addEventListener('click', () =>
+            saveBlob(new Blob([ccrJson || ''], {type: 'application/json'}), 'chesscom-review.json'));
         // copy the error onto the clipboard and open a fresh issue so it can be pasted into a ticket.
         $('rv_ccr_ticket')?.addEventListener('click', (e) => {
             const body = `Mephisto chess.com review error:\n${ccrLastError || '(no message)'}\n`
