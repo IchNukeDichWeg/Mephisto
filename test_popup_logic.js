@@ -22824,6 +22824,34 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        good.ok && good.ok.version === '1.0' && await get(mine, 'src/a.js') === 'a 1.0' && !mine.kids.has('.mephisto-backup')
        && ![...mine.kids.keys()].some(k => /^mephisto-folder-probe-/.test(k)), good.ok || (good.e && [good.e.code, good.e.message]));
 })().catch(e => { fails++; console.log('FAIL UPDATER-1 (3.1.335) checks threw: ' + (e && e.stack || e)); });
+// ---- audit 3.1.335 VISION-1: the corner-label verdict only runs on a detected box, never on a drag-select crop ----
+(async () => {
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const vsrc = fs.readFileSync(ROOT + '/src/offscreen/vision.js', 'utf8').replace(/^import .*$/gm, '').replace(/^export /gm, '');
+    const START = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR';
+    let labelCalls = 0;
+    const vctx = vm.createContext({console: {log() {}}, performance: {now: () => 0},
+        fetch: async () => ({blob: async () => ({})}), createImageBitmap: async () => ({width: 1600, height: 1000})});
+    vm.runInContext(vsrc, vctx);
+    // the corners of the box hold a two-hole glyph (a rating's '8' under a loose drag): the label
+    // check says 'black'; the pieces read plainly White-at-the-bottom
+    Object.assign(vctx, {ready: async () => {},
+        cornerLabelVerdict: () => { labelCalls++; return 'black'; },
+        detectBoard: async () => ({x: 400, y: 100, w: 640, h: 640}),
+        readBoard: async () => ({placement: START, low: [], unresolved: [], lowCount: 0, upsideDown: false})});
+    const recognize = vm.runInContext('recognize', vctx);
+    const drag = await recognize({dataUri: 'data:,aa', clientId: '7', crop: {x: 400, y: 100, w: 640, h: 800}});
+    ok('VISION-1 (3.1.335): a drag-select crop is not flipped by a glyph the label check finds in its loose corners',
+       drag.upsideDown === false && drag.orientationFrom === 'none' && labelCalls === 0, [drag.upsideDown, drag.orientationFrom, labelCalls]);
+    const pressed = await recognize({dataUri: 'data:,bbb', clientId: '7', fresh: true});
+    ok('VISION-1 (3.1.335): ...a detected box still lets the board\'s own labels decide',
+       pressed.upsideDown === true && pressed.orientationFrom === 'labels' && labelCalls === 1, [pressed.upsideDown, pressed.orientationFrom, labelCalls]);
+    // a crop still takes the pieces' verdict when they are lopsided
+    vctx.readBoard = async () => ({placement: START, low: [], unresolved: [], lowCount: 0, upsideDown: true});
+    const dragFlipped = await recognize({dataUri: 'data:,cccc', clientId: '7', crop: {x: 400, y: 100, w: 640, h: 640}});
+    ok('VISION-1 (3.1.335): ...and a crop still turns round when the pieces say so',
+       dragFlipped.upsideDown === true && dragFlipped.orientationFrom === 'pieces', [dragFlipped.upsideDown, dragFlipped.orientationFrom]);
+})().catch(e => { fails++; console.log('FAIL VISION-1 checks threw: ' + (e && e.stack || e)); });
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

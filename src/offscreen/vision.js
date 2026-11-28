@@ -7,7 +7,8 @@ import { fetchModel } from '/src/offscreen/model-fetch.js';
 //   1. bbox model (512x512) -> a board mask -> the tightest box around it
 //   2. crop that box, resize to 256x256, position model -> [64,13] logits
 //   3. argmax per square -> FEN placement
-// A caller-supplied crop skips step 1 (that's the drag-to-select fallback).
+// A caller-supplied crop skips step 1 (that's the drag-to-select fallback), and the corner-label
+// orientation check with it: a drag is not tight to the board.
 import * as ort from '/lib/ort/ort.wasm.bundle.min.mjs';
 
 // ort env (threads, wasm paths) is configured ONCE in ort-env.js, shared by every session
@@ -610,7 +611,12 @@ export async function recognize({dataUri, crop, clientId, fresh}, onNote) {
     // THE BOARD'S OWN LABELS OUTRANK ANY INFERENCE FROM THE PIECES. The home-rank tendency is a
     // guess that declines in endgames; a coordinate the board drew itself is a fact. Only when the
     // corners say nothing does the guess get a turn.
-    const labelled = cornerLabelVerdict(bitmap, box);
+    // ...but only on a DETECTED box, whose bottom corners are the board's own corner squares. A crop
+    // is either the user's drag (never tightened, so those corners can hold the page under the board:
+    // a rating's '8' in chess.com's player bar read as 'black' and flipped a White-at-the-bottom board,
+    // measured from about half a square of slack on a 640 px board) or a follow tick, which ignores
+    // the orientation. So a crop leaves it to the pieces (audit 3.1.335 VISION-1).
+    const labelled = crop ? null : cornerLabelVerdict(bitmap, box);
     const upsideDown = labelled ? (labelled === 'black') : read.upsideDown;
     const answer = {
         placement: read.placement, low: read.low, lowCount: read.lowCount,
