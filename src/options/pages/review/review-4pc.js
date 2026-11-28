@@ -22,12 +22,11 @@ const SEAT_NAME = {R: 'Red', B: 'Blue', Y: 'Yellow', G: 'Green'};
 const TEAM_OF = {R: 0, Y: 0, B: 1, G: 1};
 const TEAM_NAME = ['Red & Yellow', 'Blue & Green'];
 
-// --- the native host, from an options page -----------------------------------------------------
-// Same port name as the panel ('tetrarch-native'); the worker relays it to com.tetrarch.host under
-// its own `#options<n>` key, so this host process is separate from the panel's. One port per review
-// run (run4pcReview disconnects when it ends), ids matched per request, and a disconnect rejects
-// everything in flight rather than
-// leaving a run hanging on a promise that can never settle.
+// The native host, from an options page. Same port name as the panel ('tetrarch-native'); the
+// worker relays it to com.tetrarch.host under its own `#options<n>` key, so this host process is
+// separate from the panel's. One port per review run (run4pcReview disconnects when it ends), ids
+// matched per request, and a disconnect rejects everything in flight rather than leaving a run
+// hanging on a promise that can never settle.
 let port = null, seq = 0;
 const pending = new Map();
 
@@ -82,8 +81,6 @@ function disconnect() {
     pending.clear();
 }
 
-// --- the review ---------------------------------------------------------------------------------
-
 // A PGN4 in, frames out. Errors come back as the host's own message, including the ply that broke,
 // because "invalid PGN4" with no position is not something a reader can act on.
 async function replay(pgn4Text) {
@@ -98,8 +95,7 @@ async function analyse(fen4, movetime, onInfo) {
     // the engine's fallback first legal move posing as the best (audit 3.1.331 TETRARCHHOST-3). One
     // such frame goes ungraded, as its scoreless answer did before, instead of ending the whole review.
     try {
-        const r = await send('analyse', {fen4, time: movetime}, onInfo);
-        return r || {};
+        return (await send('analyse', {fen4, time: movetime}, onInfo)) || {};
     } catch (e) {
         if (/^Tetrarch: search failed/.test(String(e && e.message))) return {};
         throw e;
@@ -198,6 +194,7 @@ async function runReview(pgn4Text, {movetime = 1000, onProgress, isCancelled} = 
             cp: lineCp(l, C.MATE_CP),
         })).filter(l => l.move !== '0000');
         let cp = lines[0]?.cp ?? null;
+        const bestmove = res.bestmove && res.bestmove !== '0000' ? res.bestmove : null;
         // A finished Teams position gets no score from the engine, so the move that ended the game
         // had nothing to be graded against. The rules say what it is worth, as the two-player
         // assemble fills it: the side to move mated loses (Teams: the first mate wins, RULES.md 7),
@@ -207,14 +204,13 @@ async function runReview(pgn4Text, {movetime = 1000, onProgress, isCancelled} = 
         // scored a won game 0.00, a draw, on the frame the report opens on (audit 3.1.332 REVIEW4PC-1).
         const f = frames[i], seatIdx = SEATS.indexOf(f.turn);
         const ended = (f.move == null && !!f.token) || (Array.isArray(f.alive) && f.alive.includes(false));
-        if (!isFfa && cp == null && !lines.length && (!res.bestmove || res.bestmove === '0000')
-            && !ended && Array.isArray(f.check) && seatIdx >= 0) {
+        if (!isFfa && cp == null && !lines.length && !bestmove && !ended && Array.isArray(f.check) && seatIdx >= 0) {
             cp = f.check[seatIdx] ? -C.MATE_CP : 0;
         }
         evals[i] = {
             // Teams: one fixed team's terms all game. FFA: the mover's own terms, unflipped.
-            teamCp: isFfa ? cp : toTeamCp(cp, frames[i].turn),
-            best: (res.bestmove && res.bestmove !== '0000' ? res.bestmove : null) || lines[0]?.move || null,
+            teamCp: isFfa ? cp : toTeamCp(cp, f.turn),
+            best: bestmove || lines[0]?.move || null,
             lines,
             mover: moverOf(f, frames[i + 1], isFfa),   // whose search this is (REVIEW4PC-2)
         };
@@ -226,13 +222,13 @@ async function runReview(pgn4Text, {movetime = 1000, onProgress, isCancelled} = 
         if (!next.move) continue;                       // a terminator, not a move
         const seat = moverOf(f, next, isFfa);
         const rank = evals[i]?.lines?.findIndex(l => l.move === next.move);
-        let winBefore = null, winAfter = null;
+        const playedCp = rank >= 0 ? evals[i].lines[rank].cp : null;
+        let winBefore, winAfter;
         if (isFfa) {
             // within one search: the best line vs the line the played move sits on
             const s1 = evals[i]?.lines?.[0]?.cp;
-            const sp = rank >= 0 ? evals[i].lines[rank].cp : null;
             winBefore = (typeof s1 === 'number') ? C.winPercent(s1) : null;
-            winAfter = (typeof sp === 'number') ? C.winPercent(sp) : null;
+            winAfter = (typeof playedCp === 'number') ? C.winPercent(playedCp) : null;
         } else {
             // across two searches, both flipped into the mover's team's favour
             const before = evals[i]?.teamCp, after = evals[i + 1]?.teamCp;
@@ -258,7 +254,7 @@ async function runReview(pgn4Text, {movetime = 1000, onProgress, isCancelled} = 
             // search, null when the engine did not price it. evals[i + 1] there is the NEXT seat's
             // paranoid view, so each row showed another player's outlook unlabelled and the list
             // changed perspective every row (audit 3.1.335 REVIEW4PC-1). Teams: one team's terms.
-            teamCpAfter: (isFfa ? (rank >= 0 ? evals[i].lines[rank].cp : null) : evals[i + 1]?.teamCp) ?? null,
+            teamCpAfter: (isFfa ? playedCp : evals[i + 1]?.teamCp) ?? null,
         });
     }
 
