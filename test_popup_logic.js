@@ -22204,6 +22204,24 @@ print(json.dumps(out))`;
     ok('REVIEW2-4 (3.1.335): after a fit the button goes back to its translated label',
        /12/.test(done[0]) && done[1] === want, done);
 }
+{
+    // The export clones the board at ply 0 with the engine arrows; rankTag puts the rank digit in a
+    // <text> inside the arrows SVG, so the export stylesheet must not hide that text.
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const i = rv.indexOf('const EXPORT_RESET = `'), j = rv.indexOf('`;', i);
+    const css = vm.runInNewContext(rv.slice(i, j + 2) + '\nEXPORT_RESET');
+    const hiders = [];
+    for (const m of css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+        if (!/display\s*:\s*none/.test(m[2])) continue;
+        for (const sel of m[1].split(',').map(x => x.trim())) if (/\.rv-arrows\b/.test(sel) && /(^|\s)(text|\*)$/.test(sel)) hiders.push(sel);
+    }
+    ok('REVIEW2-5 (3.1.335): the export stylesheet does not hide the text inside the arrows SVG', hiders.length === 0, hiders);
+    const a = rv.indexOf('function rankTag'), b = rv.indexOf('\n}\n', a) + 3;
+    const tag = vm.runInNewContext(rv.slice(a, b) + '\nrankTag({uci: "e2e4", rank: 1, color: "#3fa45b", opacity: 1})',
+        {flipped: false, Math});
+    ok('REVIEW2-5 (3.1.335): the rank disc still carries its digit as SVG text', /<circle[^>]*\/><text[^>]*>1<\/text>/.test(tag), tag);
+}
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

@@ -2568,7 +2568,9 @@ const EXPORT_RESET = `
   header, main, footer { padding-left: 0 !important; }
   main > .container { width: 100% !important; max-width: 1180px; margin: 0 auto; }
   .set-sec:first-child { margin-top: 0; }
-  .rv-nav, .rv-arrows text { display: none; }
+  /* The arrows' text stays: the only text in that SVG is rankTag's rank digit, and hiding it (a rule
+     older than the digits) exported a blank green disc on every engine arrow. */
+  .rv-nav { display: none; }
   /* The board carries its own pixel size from the page it was cloned from, so the 1:1 wrapper must
      shrink to it. Left at a 1:1 ratio on a full-width column it became a 900px-tall box with a
      350px board sitting at the top of it. */
