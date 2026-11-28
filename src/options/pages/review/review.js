@@ -1601,8 +1601,9 @@ function renderRetry() {
         html += `Find a better move than <b>${esc(moveLabel(m))}</b> for ${side}. Play it on the board.`
             + ` ${btn('rv_retry_back', 'rv.back_to_game', 'Back to the game')}`;
     } else {
-        const num = Math.floor(m.ply / 2) + 1;
-        const label = `${num}${m.color === 'w' ? '.' : '...'} ${attempt.san}`;
+        // numbered from the start FEN like the prompt above it: counting ply 0 as move 1 labelled
+        // an attempt in a game set up at move 30 "1." (audit 3.1.335 REVIEW1-3)
+        const label = moveLabel({ply: m.ply, san: attempt.san});
         const g = attempt.grade;
         const bits = [];
         if (attempt.pending) bits.push(`<b>${esc(label)}</b>`, 'the engine is checking it...');

@@ -22063,6 +22063,30 @@ print(json.dumps(out))`;
     ok('REVIEW1-2 (3.1.335): assemble stores the run\'s model, not the live dial',
        /humanKind: opts\.humanKind \?\? cfg\('rv_human'\)/.test(asm) && !/humanKind: cfg\('rv_human'\)/.test(asm));
 })().catch(e => { fails++; console.log('FAIL REVIEW1-2 threw: ' + (e && e.stack || e)); });
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const cj = fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8');
+    const fnOf = (src, head) => { const a = src.indexOf(head); return src.slice(a, src.indexOf('\n}\n', a) + 3); };
+    const els = {rv_move_detail: {innerHTML: ''}, rv_lines: {innerHTML: ''}};
+    const c = vm.createContext({String, Math, parseInt, $: (id) => els[id] || null});
+    vm.runInContext(fnOf(cj, 'function plyMove(fen, i) {') + 'const Core = {plyMove};'
+        + 'const esc = (s) => String(s); const tr = (k, d) => d; const shownLabel = (k) => k; const scoreText = String;'
+        + 'const pvToSan = () => []; const uciToSan = (f, u) => u; const drawArrows = () => {}; const renderEvalBar = () => {};'
+        + 'var report = null, retry = null;'
+        + fnOf(rj, 'function moveLabel(m) {') + fnOf(rj, 'function renderRetry() {'), c);
+    const label = (fen, m) => {
+        vm.runInContext('report = ' + JSON.stringify({opts: {multipv: 1}, positions: [{fen, lines: []}, {fen, lines: []}]}) + ';'
+            + 'retry = ' + JSON.stringify({ply: m.ply, fen, m, attempt: {san: 'Nc3', uci: 'b1c3', pending: true}}) + '; renderRetry();', c);
+        return (/<b>([^<]*)<\/b>/.exec(els.rv_move_detail.innerHTML) || [])[1];
+    };
+    const at30 = label('r1bqkbnr/pppp1ppp/2n5/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 2 30', {ply: 0, color: 'w', san: 'Nf3', uci: 'g1f3'});
+    ok('REVIEW1-3 (3.1.335): a game set up at move 30 numbers the attempt 30., as the prompt does', at30 === '30. Nc3', at30);
+    const bFirst = label('rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1', {ply: 1, color: 'w', san: 'd4', uci: 'd2d4'});
+    ok('REVIEW1-3 (3.1.335): in a Black-first game White\'s reply is move 2', bFirst === '2. Nc3', bFirst);
+    const std = label('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', {ply: 3, color: 'b', san: 'Nf6', uci: 'g8f6'});
+    ok('REVIEW1-3 (3.1.335): a game from the start still reads 2... on ply 3', std === '2... Nc3', std);
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
