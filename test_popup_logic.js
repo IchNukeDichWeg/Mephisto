@@ -22222,6 +22222,53 @@ print(json.dumps(out))`;
         {flipped: false, Math});
     ok('REVIEW2-5 (3.1.335): the rank disc still carries its digit as SVG text', /<circle[^>]*\/><text[^>]*>1<\/text>/.test(tag), tag);
 }
+// ---- audit 3.1.335 REVIEW4PC-1: an FFA move list scores each move in its mover's own terms, not the next seat's ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // the REAL review-4pc.js and classifier over a fake host port, answering as tetrarch-host.py does
+    const run = async (pgn4, analyse) => {
+        const c = vm.createContext({console, setTimeout, Promise, Error, Map, Math, Array, Object, String, Number, JSON});
+        c.self = c;
+        c.chrome = {runtime: {connect() {
+            const L = [];
+            return {onMessage: {addListener: (f) => L.push(f)}, onDisconnect: {addListener() {}}, disconnect() {},
+                postMessage(m) { setTimeout(() => {
+                    const r = m.cmd === 'pgn4' ? pgn4 : m.cmd === 'configure' ? {ok: true} : analyse[m.fen4];
+                    L.forEach(f => f({...r, id: m.id}));
+                }, 0); }};
+        }}};
+        vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
+        vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-4pc.js', 'utf8'), c);
+        return c.Mephisto4PC.runReview('x', {movetime: 50});
+    };
+    const nc = [false, false, false, false];
+    const fr = (i, turn, move) => ({ply: i, fen4: 'f' + i, turn, alive: [true, true, true, true], move, token: move, check: nc});
+    try {
+        // FFA: Red plays the engine's move r1 (its own line +0.20); Blue then reads +8.00 for Blue.
+        // Blue plays b2, not among the engine's lines; Yellow reads -3.00 for Yellow. Yellow plays y1.
+        const ffa = {variant: 'FFA', mode: '0', setup: 'classic', tags: {}, terminations: [],
+            frames: [fr(0, 'R', null), fr(1, 'B', 'r1'), fr(2, 'Y', 'b2'), fr(3, 'G', 'y1')]};
+        const fa = {f0: {bestmove: 'r1', lines: [{move: 'r1', score: 20}]},
+                    f1: {bestmove: 'b1', lines: [{move: 'b1', score: 800}]},
+                    f2: {bestmove: 'y1', lines: [{move: 'y1', score: -300}]},
+                    f3: {bestmove: 'g1', lines: [{move: 'g1', score: 50}]}};
+        const r = await run(ffa, fa);
+        const rows = r.moves.map(m => [m.seatName, m.move, m.teamCpAfter]);
+        ok('REVIEW4PC-1 (3.1.335): FFA: Red\'s row shows Red\'s own score for its move (+20), not Blue\'s +800',
+           r.moves[0].seatName === 'Red' && r.moves[0].teamCpAfter === 20, rows);
+        ok('REVIEW4PC-1 (3.1.335): ...a move the engine did not price shows no score instead of the next seat\'s -300',
+           r.moves[1].seatName === 'Blue' && r.moves[1].teamCpAfter === null, rows);
+        ok('REVIEW4PC-1 (3.1.335): ...and Yellow\'s row is Yellow\'s line (-300), not Green\'s +50',
+           r.moves[2].seatName === 'Yellow' && r.moves[2].teamCpAfter === -300, rows);
+        ok('REVIEW4PC-1 (3.1.335): ...the eval line still carries each position\'s own search',
+           r.evals[1].teamCp === 800 && r.evals[1].mover === 'B', r.evals[1]);
+        // Teams unchanged: the row is the eval after the move, in Red/Yellow's terms
+        const teams = {...ffa, variant: 'Teams', mode: '1'};
+        const t = await run(teams, fa);
+        ok('REVIEW4PC-1 (3.1.335): Teams rows keep the Red/Yellow-terms eval after the move',
+           t.moves.map(m => m.teamCpAfter).join() === [-800, -300, -50].join(), t.moves.map(m => m.teamCpAfter));
+    } catch (e) { fails++; console.log('FAIL REVIEW4PC-1 (3.1.335): threw ' + (e && e.stack || e)); }
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

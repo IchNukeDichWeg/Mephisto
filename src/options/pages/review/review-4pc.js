@@ -254,7 +254,11 @@ async function runReview(pgn4Text, {movetime = 1000, onProgress, isCancelled} = 
             group: isFfa ? SEATS.indexOf(seat) : TEAM_OF[seat],
             move: next.move, token: next.token, klass,
             winBefore, winAfter, best: evals[i]?.best || null,
-            teamCpAfter: evals[i + 1]?.teamCp ?? null,
+            // The score printed beside the mover. FFA: the played move's line from the mover's own
+            // search, null when the engine did not price it. evals[i + 1] there is the NEXT seat's
+            // paranoid view, so each row showed another player's outlook unlabelled and the list
+            // changed perspective every row (audit 3.1.335 REVIEW4PC-1). Teams: one team's terms.
+            teamCpAfter: (isFfa ? (rank >= 0 ? evals[i].lines[rank].cp : null) : evals[i + 1]?.teamCp) ?? null,
         });
     }
 
