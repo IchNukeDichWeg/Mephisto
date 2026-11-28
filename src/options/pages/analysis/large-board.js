@@ -32,12 +32,13 @@ const LARGE_GAMES = {
 function parseLargeFen(game, fen) {
     const g = LARGE_GAMES[game];
     const bad = (key, vars) => { const e = new Error(key); e.key = key; e.vars = vars || {}; throw e; };
+    const badShape = () => bad('shape', {files: g.files, ranks: g.ranks});
     const fields = String(fen || '').trim().split(/\s+/);
     const m = /^([^[\]]+)(?:\[([^\]]*)\])?$/.exec(fields[0] || '');
-    if (!m) bad('shape', {files: g.files, ranks: g.ranks});
+    if (!m) badShape();
     if (m[2] !== undefined && !g.hand && m[2] !== '') bad('hand');
     const rows = m[1].split('/');
-    if (rows.length !== g.ranks) bad('shape', {files: g.files, ranks: g.ranks});
+    if (rows.length !== g.ranks) badShape();
     const cells = [];
     const kings = {K: 0, k: 0};
     rows.forEach((row, i) => {
@@ -50,7 +51,7 @@ function parseLargeFen(game, fen) {
             if (letter === 'K' || letter === 'k') kings[letter]++;
             out.push(t);
         }
-        if (out.length !== g.files) bad('shape', {files: g.files, ranks: g.ranks});
+        if (out.length !== g.files) badShape();
         cells[g.ranks - 1 - i] = out;
     });
     if (kings.K !== 1 || kings.k !== 1) bad('kings');
@@ -73,12 +74,12 @@ function parseLargeFen(game, fen) {
 // Fairy's move notation: "h2c2", "b2h8+" (promotes), "B@e5" (a drop; the letter is uppercase for
 // both sides), xiangqi ranks run to 10 ("c10e8"). null for anything else.
 function parseLargeMove(uci) {
+    const sq = (f, r) => [f.charCodeAt(0) - 97, +r - 1];
     const drop = /^([A-Z])@([a-i])(10|[1-9])$/.exec(uci || '');
-    if (drop) return {drop: drop[1], to: [drop[2].charCodeAt(0) - 97, +drop[3] - 1]};
+    if (drop) return {drop: drop[1], to: sq(drop[2], drop[3])};
     const mv = /^([a-i])(10|[1-9])([a-i])(10|[1-9])([+=]?)$/.exec(uci || '');
     if (!mv) return null;
-    return {from: [mv[1].charCodeAt(0) - 97, +mv[2] - 1], to: [mv[3].charCodeAt(0) - 97, +mv[4] - 1],
-            promo: mv[5] === '+'};
+    return {from: sq(mv[1], mv[2]), to: sq(mv[3], mv[4]), promo: mv[5] === '+'};
 }
 const sqName = ([f, r]) => String.fromCharCode(97 + f) + (r + 1);
 
@@ -106,6 +107,9 @@ const XIANGQI_HAN = {w: {k: '帥', a: '仕', b: '相', n: '傌', r: '俥', c: '�
 const HAND_ORDER = 'rbgsnlp';
 
 const gameName = () => game === 'shogi' ? t('an.game_shogi', 'Shogi') : t('an.game_xiangqi', 'Xiangqi');
+const sideName = (side) => game === 'shogi'
+    ? (side === 'w' ? t('an.lg_sente', 'Sente') : t('an.lg_gote', 'Gote'))
+    : (side === 'w' ? t('an.lg_red', 'Red') : t('an.lg_black', 'Black'));
 
 const FEN_ERRORS = {
     shape: ['an.lg_err_shape', 'the board must be {files} x {ranks} squares'],
@@ -141,8 +145,6 @@ function status(text, kind) {
     el.textContent = text || '';
     el.className = 'an-status' + (kind ? ` an-${kind}` : '');
 }
-
-// ---- engine ---------------------------------------------------------------------------------------
 
 async function ensureEngine() {
     if (engine && engineGame === game) return engine;
@@ -267,19 +269,17 @@ async function refreshNow(want, gen) {
     }, o.secs * 1000);
 }
 
-// ---- board ----------------------------------------------------------------------------------------
-
 function xy(f, r) {
     const g = LARGE_GAMES[game];
     return flipped ? [g.files - 1 - f + 0.5, r + 0.5] : [f + 0.5, g.ranks - 1 - r + 0.5];
 }
 
-function shogiPiece(p, cx, cy, extra = '') {
-    const first = p.replace('+', '') === p.replace('+', '').toUpperCase();
+function shogiPiece(p, cx, cy) {
+    const first = p === p.toUpperCase();
     const up = first !== flipped;   // a piece points at the opponent
     const key = p.startsWith('+') ? '+' + p[1].toLowerCase() : p.toLowerCase();
     const ch = (key === 'k' && !first) ? '王' : SHOGI_KANJI[key];
-    return `<g transform="translate(${cx} ${cy}) rotate(${up ? 0 : 180})" ${extra}>
+    return `<g transform="translate(${cx} ${cy}) rotate(${up ? 0 : 180})">
         <polygon points="0,-0.43 0.3,-0.3 0.37,0.42 -0.37,0.42 -0.3,-0.3" class="an-lg-koma"/>
         <text y="0.1" class="an-lg-kanji${p.startsWith('+') ? ' an-lg-promoted' : ''}">${ch}</text></g>`;
 }
@@ -339,10 +339,8 @@ function render() {
     host.setAttribute('viewBox', `-0.45 -0.35 ${W + 0.8} ${H + 0.75}`);
     host.innerHTML = parts.join('');
     renderHands();
-    const side = game === 'shogi' ? (view.turn === 'w' ? t('an.lg_sente', 'Sente') : t('an.lg_gote', 'Gote'))
-        : (view.turn === 'w' ? t('an.lg_red', 'Red') : t('an.lg_black', 'Black'));
     const tm = $('an_lg_turn');
-    if (tm) tm.textContent = t('an.lg_to_move', '{side} to move', {side});
+    if (tm) tm.textContent = t('an.lg_to_move', '{side} to move', {side: sideName(view.turn)});
     drawArrow();
 }
 
@@ -354,7 +352,7 @@ function renderHands() {
         if (game !== 'shogi') { el.innerHTML = ''; continue; }
         const held = view.hand[side];
         const items = HAND_ORDER.split('').map(c => side === 'w' ? c.toUpperCase() : c).filter(c => held[c]);
-        el.innerHTML = `<span class="an-lg-hand-label">${esc(side === 'w' ? t('an.lg_sente', 'Sente') : t('an.lg_gote', 'Gote'))} · ${esc(t('an.lg_hand', 'In hand'))}</span>`
+        el.innerHTML = `<span class="an-lg-hand-label">${esc(sideName(side))} · ${esc(t('an.lg_hand', 'In hand'))}</span>`
             + (items.length ? items.map(c => `<button type="button" class="an-lg-handpc${selected === c.toUpperCase() && side === view.turn ? ' an-lg-on' : ''}" data-drop="${c.toUpperCase()}" data-side="${side}">
                 <svg viewBox="-0.5 -0.5 1 1">${shogiPiece(c, 0, 0)}</svg><span>${held[c] > 1 ? '×' + held[c] : ''}</span></button>`).join('')
                 : '<span class="an-lg-hand-empty">-</span>');
@@ -382,14 +380,13 @@ function drawArrow() {
 // same "not running" row since 3.1.321 F1).
 function renderLines(res, idle) {
     const host = $('an_lg_lines'), meta = $('an_lg_meta');
-    if (meta) meta.textContent = idle ? idle : res ? `depth ${res.depth}${res.nodes ? ` · ${(res.nodes / 1000).toFixed(0)}k` : ''}${res.done ? ' · done' : ''}` : '';
+    if (meta) meta.textContent = idle || (res ? `depth ${res.depth}${res.nodes ? ` · ${(res.nodes / 1000).toFixed(0)}k` : ''}${res.done ? ' · done' : ''}` : '');
     const h = $('an_lg_lines_h');
-    if (h && game) h.textContent = t('an.lg_lines', 'Engine lines, scored for {side}',
-        {side: game === 'shogi' ? t('an.lg_sente', 'Sente') : t('an.lg_red', 'Red')});
+    if (h && game) h.textContent = t('an.lg_lines', 'Engine lines, scored for {side}', {side: sideName('w')});
     if (!host) return;
     const Core = self.MephistoReviewCore;
     host.innerHTML = lastLines.length ? lastLines.map((l, i) => {
-        const val = Core.isMateScore(l.cp) ? (l.cp > 0 ? `#${Math.abs(l.mate ?? 0) || ''}` : `-#${Math.abs(l.mate ?? 0) || ''}`)
+        const val = Core.isMateScore(l.cp) ? (l.cp > 0 ? '#' : '-#') + (Math.abs(l.mate ?? 0) || '')
             : (l.cp > 0 ? '+' : '') + (l.cp / 100).toFixed(2);
         return `<div class="an-lrow${i === 0 ? ' an-top' : ''}" data-move="${esc(l.pv[0])}">
             <span class="an-lrank">${i + 1}</span>
@@ -408,7 +405,6 @@ function play(uci) {
     if (!legal.includes(uci)) return;       // the engine's list is the only authority
     moves = moves.slice(0, ply).concat(uci);
     ply = moves.length;
-    selected = null;
     refresh();
 }
 
@@ -420,14 +416,13 @@ function onBoardClick(ev) {
         const cands = largeCandidates(legal, selected, sq);
         if (cands.length) {
             // promotion is optional in shogi when both moves are legal; ask rather than guess
-            const pick = cands.length > 1
-                ? (window.confirm(t('an.lg_promote', 'Promote this piece?')) ? cands.find(u => u.endsWith('+')) : cands.find(u => !u.endsWith('+')))
-                : cands[0];
+            const promote = cands.length > 1 && window.confirm(t('an.lg_promote', 'Promote this piece?'));
+            const pick = cands.length > 1 ? cands.find(u => u.endsWith('+') === promote) : cands[0];
             return play(pick || cands[0]);
         }
     }
     const p = view.cells[sq[1]][sq[0]];
-    const mine = p && ((p.replace('+', '') === p.replace('+', '').toUpperCase()) === (view.turn === 'w'));
+    const mine = p && (p === p.toUpperCase()) === (view.turn === 'w');
     selected = mine && !(Array.isArray(selected) && selected[0] === sq[0] && selected[1] === sq[1]) ? sq : null;
     render();
 }
@@ -448,7 +443,7 @@ function loadFen(text) {
         const why = key ? t(key, dflt, e.vars) : dflt;
         return status(t('an.lg_bad_fen', 'Not a {game} FEN: {why}', {game: gameName(), why}), 'err');
     }
-    startFen = fen; moves = []; ply = 0; selected = null;
+    startFen = fen; moves = []; ply = 0;
     // Only refreshNow redrew the list, after the engine's answer (on a game switch, the whole engine
     // load, or never if it fails), so the old line stayed clickable over an empty one and a click set
     // ply past its end (audit 3.1.335 LARGEBOARD-1).
@@ -461,18 +456,18 @@ function wire() {
     const board = $('an_lg_board');
     if (board === wiredTo) return;
     wiredTo = board;
-    $('an_lg_board')?.addEventListener('click', onBoardClick);
+    board?.addEventListener('click', onBoardClick);
     $('an_lg_hand_top')?.addEventListener('click', onHandClick);
     $('an_lg_hand_bottom')?.addEventListener('click', onHandClick);
     $('an_lg_load')?.addEventListener('click', () => loadFen($('an_lg_fen')?.value));
     $('an_lg_start')?.addEventListener('click', () => loadFen(''));
     $('an_lg_flip')?.addEventListener('click', () => { flipped = !flipped; render(); });
-    $('an_lg_prev')?.addEventListener('click', () => { if (ply > 0) { ply--; selected = null; refresh(); } });
-    $('an_lg_next')?.addEventListener('click', () => { if (ply < moves.length) { ply++; selected = null; refresh(); } });
+    $('an_lg_prev')?.addEventListener('click', () => { if (ply > 0) { ply--; refresh(); } });
+    $('an_lg_next')?.addEventListener('click', () => { if (ply < moves.length) { ply++; refresh(); } });
     $('an_lg_moves')?.addEventListener('click', (ev) => {
         const s = ev.target.closest?.('[data-ply]');
         // clamped: a list drawn for an older line must not set ply past the current one
-        if (s) { ply = Math.min(+s.dataset.ply, moves.length); selected = null; refresh(); }
+        if (s) { ply = Math.min(+s.dataset.ply, moves.length); refresh(); }
     });
     $('an_lg_lines')?.addEventListener('click', (ev) => {
         const row = ev.target.closest?.('[data-move]');
@@ -496,12 +491,10 @@ function showLargeGame(g, opts) {
         // the old game's board must not stay clickable while the new engine loads: render() drew the
         // 9x9 shogi view in the 9x10 xiangqi shape and threw (audit 3.1.331 LARGEBOARD-1)
         view = null;
-        const host = $('an_lg_board');
-        if (host) host.innerHTML = '';
+        // its hands and "Sente to move" are just as stale until the new engine answers
+        for (const id of ['an_lg_board', 'an_lg_hand_top', 'an_lg_hand_bottom']) { const el = $(id); if (el) el.innerHTML = ''; }
         const box = $('an_lg_fen');
         if (box) box.value = '';
-        // the old game's hands and "Sente to move" are just as stale until the new engine answers
-        for (const id of ['an_lg_hand_top', 'an_lg_hand_bottom']) { const el = $(id); if (el) el.innerHTML = ''; }
         const tm = $('an_lg_turn');
         if (tm) tm.textContent = '';
         loadFen('');
