@@ -127,10 +127,8 @@ const CFG_DEFAULTS = {
 };
 
 // Switching between the two budgets has to move the NUMBER as well: 16 means something as a depth
-// and nothing as a millisecond count.
+// and nothing as a millisecond count. (The time budget's default is review.js TIME_DEFAULT_MS_UI.)
 const DEPTH_DEFAULT = 16;
-// Not read anywhere: review.js uses TIME_DEFAULT_MS_UI (500 ms) for the time budget.
-const TIME_DEFAULT_MS = 1000;
 
 // A famous short game, so the first thing a new user clicks does not take a minute: it finishes
 // analysing in seconds even on the small net. It has no %clk comments, so the clock-based parts of
@@ -325,20 +323,10 @@ class WasmEngine {
 
     // One position. Collects the best info line PER multipv slot at the deepest depth reached, then
     // returns when `bestmove` arrives -- which is the only reliable "the search is over" signal UCI
-    // has. A slot is overwritten only by a line at least as deep, so a shallow re-search late in the
-    // iteration cannot replace a deeper result.
+    // has.
     async analyse(fen, turn) {
-        const slots = new Map();
-        let nodes = 0, depth = 0;
-        const collect = (msg) => {
-            if (msg.kind !== 'line') return;
-            const info = Core.parseInfo(msg.line);
-            if (!info || info.bound) return;
-            nodes = Math.max(nodes, info.nodes || 0);
-            depth = Math.max(depth, info.depth);
-            const prev = slots.get(info.multipv);
-            if (!prev || info.depth >= prev.depth) slots.set(info.multipv, info);
-        };
+        const acc = {slots: new Map(), depth: 0, nodes: 0};
+        const collect = (msg) => { if (msg.kind === 'line') this.absorb(acc, msg.line); };
         // UNBOUNDED SEARCH means exactly `go infinite` (user call 2026-08-15): nothing here decides
         // it has thought long enough. It ends when something ASKS it to -- stopSearch(), which the
         // Stop button calls -- and until then the position keeps getting deeper.
@@ -353,10 +341,27 @@ class WasmEngine {
         try {
             await done;
         } finally {
-            const i = this.listeners.indexOf(collect);
-            if (i >= 0) this.listeners.splice(i, 1);
+            this.unlisten(collect);
         }
-        return this.toResult(slots, turn, depth, nodes);
+        return this.toResult(acc.slots, turn, acc.depth, acc.nodes);
+    }
+
+    // Fold one info line into `acc`; false when it is not a usable one. A slot is overwritten only
+    // by a line at least as deep, so a shallow re-search late in the iteration cannot replace a
+    // deeper result.
+    absorb(acc, line) {
+        const info = Core.parseInfo(line);
+        if (!info || info.bound) return false;
+        acc.nodes = Math.max(acc.nodes, info.nodes || 0);
+        acc.depth = Math.max(acc.depth, info.depth);
+        const prev = acc.slots.get(info.multipv);
+        if (!prev || info.depth >= prev.depth) acc.slots.set(info.multipv, info);
+        return true;
+    }
+
+    unlisten(fn) {
+        const i = this.listeners.indexOf(fn);
+        if (i >= 0) this.listeners.splice(i, 1);
     }
 
     // INFINITE ANALYSIS, the way an analysis board works everywhere: the engine keeps thinking about
@@ -367,20 +372,16 @@ class WasmEngine {
     // itself and the result carries `done: true`. Everything else -- streaming, stop(), the drain
     // discipline -- is the one search path unchanged.
     startInfinite(fen, turn, onUpdate, opts = {}) {
-        const slots = new Map();
-        let nodes = 0, depth = 0, stopped = false, timer = null, finished = false;
+        const acc = {slots: new Map(), depth: 0, nodes: 0};
+        let stopped = false, timer = null, finished = false;
+        const clearTimer = () => { if (timer) { clearTimeout(timer); timer = null; } };
         const emit = () => {
-            if (!stopped) onUpdate(Object.assign(this.toResult(slots, turn, depth, nodes), {done: finished}));
+            if (!stopped) onUpdate(Object.assign(this.toResult(acc.slots, turn, acc.depth, acc.nodes), {done: finished}));
         };
         const collect = (msg) => {
             if (msg.kind !== 'line') return;
-            if (/^bestmove\b/.test(msg.line)) { finished = true; if (timer) { clearTimeout(timer); timer = null; } emit(); return; }
-            const info = Core.parseInfo(msg.line);
-            if (!info || info.bound) return;
-            nodes = Math.max(nodes, info.nodes || 0);
-            depth = Math.max(depth, info.depth);
-            const prev = slots.get(info.multipv);
-            if (!prev || info.depth >= prev.depth) slots.set(info.multipv, info);
+            if (/^bestmove\b/.test(msg.line)) { finished = true; clearTimer(); emit(); return; }
+            if (!this.absorb(acc, msg.line)) return;
             // coalesced: an engine emits info far faster than a screen can show it, and rendering
             // every line is how an analysis page becomes unusable at high depth
             if (!timer) timer = setTimeout(() => { timer = null; emit(); }, 180);
@@ -398,11 +399,8 @@ class WasmEngine {
             stop: () => {
                 if (stopped) return Promise.resolve();
                 stopped = true;
-                if (timer) { clearTimeout(timer); timer = null; }
-                const drop = () => {
-                    const i = this.listeners.indexOf(collect);
-                    if (i >= 0) this.listeners.splice(i, 1);
-                };
+                clearTimer();
+                const drop = () => this.unlisten(collect);
                 // A depth-capped search that already sent its bestmove has nothing to stop --
                 // waiting for a second bestmove here would stall the next position for 8s.
                 if (this.isMaia() || finished) { drop(); return Promise.resolve(); }
@@ -436,7 +434,7 @@ class WasmEngine {
     toResult(slots, turn, depth, nodes) {
         const lines = [...slots.entries()].sort((a, b) => a[0] - b[0]).map(([, info]) => ({
             cp: Core.toWhiteCp(info.score, info.mate, turn),
-                wdl: info.wdl || null,   // permille, side-to-move relative
+            wdl: info.wdl || null,   // permille, side-to-move relative
             mate: info.mate ?? null,
             prob: info.prob ?? null,   // human models only; null from any search engine
             pv: info.pv,
@@ -593,7 +591,7 @@ class NativeEngine {
     // frames and the terminal `lines` array carry the same fields.
     toLine(l, turn) {
         return {
-            cp: (l.mate != null && l.mate !== undefined)
+            cp: (l.mate != null)
                 ? (l.mate > 0 ? Core.MATE_CP - Math.abs(l.mate) : -(Core.MATE_CP - Math.abs(l.mate)))
                 : (l.score || 0),
             wdl: Array.isArray(l.wdl) ? (turn === 'w' ? l.wdl : [l.wdl[2], l.wdl[1], l.wdl[0]]) : null,
@@ -641,6 +639,7 @@ class NativeEngine {
     startInfinite(fen, turn, onUpdate, opts = {}) {
         const slots = new Map();
         let depth = 0, nodes = 0, stopped = false, timer = null, settled = false;
+        const clearTimer = () => { if (timer) { clearTimeout(timer); timer = null; } };
         const emit = (done) => {
             if (stopped) return;
             const lines = [...slots.entries()].sort((a, b) => a[0] - b[0]).map(([, l]) => l);
@@ -657,15 +656,15 @@ class NativeEngine {
                 if (stopped || !info.pv || !info.pv.length || info.bound) return;
                 depth = Math.max(depth, info.depth || 0);
                 nodes = Math.max(nodes, info.nodes || 0);
-                const prev = slots.get(info.multipv || 1);
-                if (!prev || (info.depth || 0) >= prev.depth) slots.set(info.multipv || 1, this.toLine(info, turn));
+                const slot = info.multipv || 1, prev = slots.get(slot);
+                if (!prev || (info.depth || 0) >= prev.depth) slots.set(slot, this.toLine(info, turn));
                 // coalesced for the same reason as the WASM path -- a native engine emits faster still
                 if (!timer) timer = setTimeout(() => { timer = null; emit(false); }, 180);
             },
         });
         req.then((frame) => {
             settled = true;
-            if (timer) { clearTimeout(timer); timer = null; }
+            clearTimer();
             // the terminal frame is the complete answer; it replaces whatever the stream built up
             slots.clear();
             const finals = (frame.lines || []).filter(l => l.pv && l.pv.length);
@@ -675,7 +674,7 @@ class NativeEngine {
             emit(true);
         }).catch((err) => {
             settled = true;
-            if (timer) { clearTimeout(timer); timer = null; }
+            clearTimer();
             // A REAL FAILURE IS SAID. A host error frame, a {fatal} and a disconnect all land here
             // beside our own Stop, and all were dropped: the Analysis column sat on "thinking..." with
             // no reason anywhere (audit 3.1.331 ENGINES-2). After stop() there is nothing to report.
@@ -694,7 +693,7 @@ class NativeEngine {
             stop: () => {
                 if (stopped) return Promise.resolve();
                 stopped = true;
-                if (timer) { clearTimeout(timer); timer = null; }
+                clearTimer();
                 if (settled) return Promise.resolve();
                 this.request('analyse', {fen, time: 1}, {timeoutMs: 30000}).catch(() => {});
                 return Promise.race([
@@ -727,10 +726,9 @@ class NativeEngine {
     }
 }
 
-// The Maia nets are engines here too (the pages ask for them by name for the human pass), so an id
-// is "known" if this list or that one has it.
-// The human-trained nets, which makeEngine must not mistake for an unknown id and replace with
-// Stockfish. Keep in step with ONE_PASS_ENGINES in popup.js.
+// The human-trained nets are engines here too (the pages ask for them by name for the human pass),
+// which makeEngine must not mistake for an unknown id and replace with Stockfish. Keep in step with
+// ONE_PASS_ENGINES in popup.js.
 const KNOWN_HUMAN = ['maia', 'maia2', 'maia3', 'elite-leela'];
 const ONE_PASS_NETS = KNOWN_HUMAN;
 
@@ -763,7 +761,6 @@ function nativeHostAvailable(portName) {
         setTimeout(() => finish(false), 1200);
     });
 }
-
 
 self.MephistoEngines = {
     ENGINES, MAIA_BANDS, WasmEngine, NativeEngine, makeEngine, nativeHostAvailable,
