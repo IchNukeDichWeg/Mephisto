@@ -20560,7 +20560,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         h.L.showLargeGame('shogi', h.opts);
         // waits on STATE, not on a fixed sleep: under load the search can start late or the 50 ms
         // timer can fire late, and a sleep-then-read check flaked at load average 15
-        for (let i = 0; i < 300 && !(h.searches.length && h.searches[0].stopped() && /done/.test(h.el('an_lg_meta').textContent)); i++) await wait(10);
+        for (let i = 0; i < 1000 && !(h.searches.length && h.searches[0].stopped() && /done/.test(h.el('an_lg_meta').textContent)); i++) await wait(10);
         const end = h.el('an_lg_meta').textContent;
         ok('LARGEBOARD-2 (3.1.335): a time-budget search marks the meta "done" once the timer stops it',
            h.searches.length === 1 && h.searches[0].stopped() && end === 'depth 17 · 4210k · done (0.05s)', end);
@@ -20757,7 +20757,9 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     };
     ctx = vm.createContext({ document, Promise, Error });
     vm.runInContext(code + '\nthis.require = require; this.define = define;', ctx);
-    const settle = (p, ms = 50) => Promise.race([
+    // 2 s, not 50 ms: a real hang never settles at all, and 50 ms against a 0 ms timer raced and lost
+    // under a loaded full-suite run (two red runs on 28.11.2026)
+    const settle = (p, ms = 2000) => Promise.race([
         p.then(v => ({ v }), e => ({ e: String(e && e.message || e) })),
         new Promise(r => setTimeout(() => r({ hang: true }), ms)),
     ]);
