@@ -96,8 +96,7 @@ async function inventory() {
 async function readTable(filename) {
     const handle = await getHandle();
     if (!handle) throw new Error('no tablebase folder chosen');
-    const fh = await handle.getFileHandle(filename);
-    const file = await fh.getFile();
+    const file = await (await handle.getFileHandle(filename)).getFile();
     return file.arrayBuffer();
 }
 
