@@ -50,7 +50,7 @@ export function boardTensor(chess) {
         const plane = PIECE[pc.type] + (pc.color === 'w' ? 0 : 6);
         out[plane * 64 + sq] = 1;
     }
-    const fen = chess.fen(), parts = fen.split(' ');
+    const parts = chess.fen().split(' ');
     if (parts[1] === 'w') out.fill(1, 12 * 64, 13 * 64);
     const rights = parts[2] || '-';
     ['K', 'Q', 'k', 'q'].forEach((r, i) => {
@@ -67,10 +67,11 @@ export function boardTensor(chess) {
     return out;
 }
 
-// a1<->a8: the same mirror python-chess applies, in UCI
+// a1<->a8: the same mirror python-chess applies
+const flipRank = (sq) => sq[0] + (9 - Number(sq[1]));
+const swapCase = (c) => (c === c.toLowerCase() ? c.toUpperCase() : c.toLowerCase());
 export function mirrorUci(uci) {
-    const flip = (sq) => sq[0] + (9 - Number(sq[1]));
-    return flip(uci.slice(0, 2)) + flip(uci.slice(2, 4)) + (uci[4] || '');
+    return flipRank(uci.slice(0, 2)) + flipRank(uci.slice(2, 4)) + (uci[4] || '');
 }
 
 // THE OPENING IS NOT MAIA-2'S. Its training skipped every position before ply 10 (maia2/main.py
@@ -123,9 +124,9 @@ export async function createMaia2Engine(listen, initialSelf, initialOppo) {
         const board = position(fen, moves);
         if (plyOfFen(board.fen()) < MAIA2_FIRST_PLY) {
             // The promise is what is kept: two gos during the first load built two sessions, and only
-            // the last was ever released.
-            // A failed load is not kept: a rejected promise answered every later opening position
-            // with "could not answer" until the engine was rebuilt (audit 3.1.328 ENGINE-3).
+            // the last was ever released. A failed load is not kept: a rejected promise answered every
+            // later opening position with "could not answer" until the engine was rebuilt (audit
+            // 3.1.328 ENGINE-3).
             const loading = !opening;
             opening = opening || import('/src/offscreen/maia3.js').then(m => m.createMaia3Engine(listen, selfElo))
                 .catch(e => { opening = null; throw e; });
@@ -161,11 +162,9 @@ export async function createMaia2Engine(listen, initialSelf, initialOppo) {
             const i = tables.moveIdx.get(uci);
             if (i !== undefined) masked[i] = logits[i];
         }
-        let mx = -Infinity;
-        for (let i = 0; i < masked.length; i++) if (masked[i] > mx) mx = masked[i];
-        let sum = 0;
-        const exp = new Float64Array(masked.length);
-        for (let i = 0; i < masked.length; i++) { exp[i] = Math.exp(masked[i] - mx); sum += exp[i]; }
+        const mx = masked.reduce((a, v) => (v > a ? v : a), -Infinity);
+        const exp = masked.map(v => Math.exp(v - mx));
+        const sum = exp.reduce((a, v) => a + v, 0);
         const scored = [];
         for (const uci of legal) {
             const i = tables.moveIdx.get(uci);
@@ -190,11 +189,9 @@ export async function createMaia2Engine(listen, initialSelf, initialOppo) {
     // python-chess's board.mirror() in FEN terms: flip the ranks, swap the colours, swap castling.
     function mirrorFen(f) {
         const [placement, stm, castle, ep, half, full] = f.split(' ');
-        const swapped = placement.split('/').reverse().join('/')
-            .replace(/[a-zA-Z]/g, (c) => (c === c.toLowerCase() ? c.toUpperCase() : c.toLowerCase()));
-        const castleSwap = castle === '-' ? '-' : castle.split('')
-            .map(c => (c === c.toLowerCase() ? c.toUpperCase() : c.toLowerCase())).sort().join('');
-        const epSwap = ep === '-' ? '-' : ep[0] + (9 - Number(ep[1]));
+        const swapped = placement.split('/').reverse().join('/').replace(/[a-zA-Z]/g, swapCase);
+        const castleSwap = castle === '-' ? '-' : castle.split('').map(swapCase).sort().join('');
+        const epSwap = ep === '-' ? '-' : flipRank(ep);
         return [swapped, stm === 'w' ? 'b' : 'w', castleSwap, epSwap, half, full].join(' ');
     }
 
@@ -237,7 +234,7 @@ export async function createMaia2Engine(listen, initialSelf, initialOppo) {
         // absence here was a SILENT no-op: the ONNX session (and its wasm arena) leaked on every
         // switch away from Maia-2. Same body as maia.js/maia3.js.
         terminate() {
-            try { session.release && session.release(); } catch (e) { /* */ }
+            try { session.release?.(); } catch (e) { /* */ }
             opening?.then(net => net.terminate()).catch(() => {});
         },
     };
