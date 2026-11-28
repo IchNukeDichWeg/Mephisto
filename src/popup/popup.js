@@ -10369,7 +10369,11 @@ function on_new_pos_4pc(payload) {
     // per line; the host already keys them by rank and returns them in order, so the whole feature
     // was one option away. Mode and Setup reset the board when they change and MultiPV does not, and
     // the host skips values that have not changed, so sending them together is safe.
-    request_remote_configure({Mode: mode || 'teams', MultiPV: effective_multipv()}).catch(() => {});
+    // The lines SHOWN, not effective_multipv(): that is the two-player width, raised to 20 for
+    // Humanize and 2 for a playstyle, none of which runs here (autoplay plays res.bestmove and the
+    // arrows and list stop at Multi Lines). Tetrarch splits the same movetime over every line it is
+    // asked for, so the extra lines only cost the best one depth (audit 3.1.335 POPUP3-3).
+    request_remote_configure({Mode: mode || 'teams', MultiPV: Math.max(1, parseInt(config.multiple_lines) || 1)}).catch(() => {});
     toggle_calculating(true);
     native_send('analyse', {fen4, time: Math.max(200, config.compute_time || 1000)}, (info) => {
         // The host emits one frame per depth exactly like the two-player hosts, and the panel has

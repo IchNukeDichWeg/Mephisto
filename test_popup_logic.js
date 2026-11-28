@@ -21127,6 +21127,30 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const plain = vm.runInContext('live_stats([0.5, 0.5, 0.1], "", null)', c);
     ok('POPUP3-1 (3.1.335): a history with no seen array grades every pair', plain.white.moves === 1 && plain.black.moves === 1, plain);
 }
+{
+    // POPUP3-3: the 4PC lane searches only the lines it shows. effective_multipv() is the TWO-PLAYER
+    // width (20 for Humanize, 2 for a style); nothing in the 4PC lane reads lines past Multi Lines.
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const a = psrc.indexOf("set_detection_status(i18n('panel.fourpc_detected'");
+    const b = psrc.indexOf("native_send('analyse', {fen4", a);
+    const body = psrc.slice(a, b);
+    const call = body.match(/request_remote_configure\(\{Mode: mode \|\| 'teams', MultiPV: [^}]*\}\)/);
+    ok('POPUP3-3 (3.1.335): the 4PC lane configures Mode and MultiPV before its search', !!call);
+    if (call) {
+        const sent = (multiple_lines) => {
+            let got = null;
+            const c = vm.createContext({config: {engine: 'tetrarch-native', humanize: true, multiple_lines}, mode: 'teams',
+                effective_multipv: () => 20, parseInt, Math,
+                request_remote_configure: (o) => { got = o; return Promise.resolve(); }});
+            vm.runInContext(call[0], c);
+            return got && got.MultiPV;
+        };
+        ok('POPUP3-3 (3.1.335): Humanize on, Multi Lines 1: Tetrarch is asked for 1 line, not 20', sent(1) === 1, sent(1));
+        ok('POPUP3-3 (3.1.335): Multi Lines 3 still searches the 3 lines it shows', sent(3) === 3, sent(3));
+        ok('POPUP3-3 (3.1.335): a missing setting searches one line', sent(undefined) === 1, sent(undefined));
+    }
+}
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
