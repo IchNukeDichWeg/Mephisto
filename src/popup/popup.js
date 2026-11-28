@@ -8821,7 +8821,11 @@ function hz_human_error_pick(cands, opts = {}) {
 // (HZ_CLOCK_EDGES: under 5, 10, 20, 35, 50, 75, 100% left, then a full clock). People slow down in
 // the middlegame and speed up hard as the clock runs out: at 1-5% left a blitz move takes a quarter
 // of what it takes at half the clock. Cells under 300 moves (the opening on a low clock) take the
-// all-phase value; ultrabullet's 1-second clock resolution cannot be read, so it uses bullet's.
+// all-phase value. Ultrabullet uses bullet's: lichess's 1-second clock cannot read it, and chess.com's
+// tenths (15-second games, October 2026, 180 games, 10,589 moves) agree with bullet's shares within
+// 10-30% a cell (full clock, middlegame 2.64% against 2.62%), under a 250 ms rail that binds every
+// ultrabullet think above it anyway (hz_clock_rail: the whole game sits under 20 s). Ten-second games
+// spend 25-35% more of theirs, the hand's fixed cost weighing more, so the class has no single table.
 const HZ_THINK_MEAN = {
     bullet: {o: [0.67, 1.36, 1.95, 4.89, 5.24, 4.54, 2.28, 1.18], m: [1.06, 2.08, 2.77, 3.62, 3.70, 3.40, 2.62, 1.77],
              e: [0.61, 1.16, 1.58, 2.18, 2.42, 2.42, 1.97, 1.97]},
@@ -8842,7 +8846,9 @@ const HZ_THINK_MEAN = {
 // blitz, is confirmed; blitz was 0.94. Rapid and classical spends run tens of seconds, where a
 // 1-second clock loses little, and chess.com was not crawled for them.
 // A person's p90 is about 2.4x their mean move in blitz; the old Human Move Times spread (0.5) gave 1.6x.
-const HZ_THINK_SD = {ultrabullet: 0.9, bullet: 0.9, blitz: 1.04, rapid: 1.09, classical: 1.27};
+// Ultrabullet's own, measured the same way at tenths: 0.59 in 15-second games, 0.64 in 10-second
+// ones (97,000 moves), where it borrowed bullet's 0.9. Nearly half its moves are premoves (48%).
+const HZ_THINK_SD = {ultrabullet: 0.6, bullet: 0.9, blitz: 1.04, rapid: 1.09, classical: 1.27};
 // Humanize's own read of the position moves the think inside that spread, not on top of it: an
 // obvious move shorter, a tense one longer. 1.8 is how much longer people sat on the moves they got
 // wrong (blitz median, errors against the rest), standing in for "a hard position"; the residual

@@ -22946,6 +22946,24 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     } catch (e) { fails++; console.log('FAIL THINK DRIFT: the worker harness threw ' + (e && e.stack || e)); }
     finally { clearInterval(keep); }
 })();
+// ---- ULTRABULLET SPREAD: its own measured log-sd (0.6), no longer bullet's 0.9 ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const sl = (a, b) => { const i = psrc.indexOf(a); return psrc.slice(i, psrc.indexOf(b, i)); };
+    const t = vm.createContext({});
+    vm.runInContext(sl('const HZ_TCS', '// The multiplier on one class') + sl('// ==== HUMANIZE THINK ====', '// ==== END HUMANIZE THINK ===='), t);
+    // the residual spread of one cell, seeded: ultrabullet and bullet at the same inputs (a full clock, middlegame, normal kind)
+    const spread = (tc, est) => vm.runInContext(`(() => { let a = 11; const rnd = () => { a = (a * 1103515245 + 12345) % 2147483648; return a / 2147483648; };
+        const L = []; for (let i = 0; i < 6000; i++) L.push(Math.log(hz_think_ms('${tc}', 'm', 0.6, ${est}, 'normal', rnd)));
+        const m = L.reduce((x, y) => x + y, 0) / L.length; return Math.sqrt(L.reduce((x, y) => x + (y - m) ** 2, 0) / L.length); })()`, t);
+    const ub = spread('ultrabullet', 15), bu = spread('bullet', 60);
+    // the kind factors' own log variance (0.234) is taken out of the total, so a 0.6 total leaves ~0.36 in the residual, 0.9 leaves ~0.76
+    ok('ULTRABULLET SPREAD: a cell\'s draw spreads ~0.36 in log space (total 0.6 less the kind factors), bullet\'s ~0.76',
+       Math.abs(ub - 0.355) < 0.03 && Math.abs(bu - 0.759) < 0.04, {ub, bu});
+    ok('ULTRABULLET SPREAD: ...set to the measured 0.6 while its mean table still borrows bullet\'s',
+       /const HZ_THINK_SD = \{ultrabullet: 0\.6, bullet: 0\.9, blitz: 1\.04,/.test(psrc) && /const key = tc === 'ultrabullet' \? 'bullet' : tc;/.test(psrc));
+}
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
