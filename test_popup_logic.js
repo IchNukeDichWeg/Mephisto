@@ -21348,6 +21348,35 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     vm.runInContext(`premove_tracker = {startFen: F0, moves: 'h1h8'}; last_eval = {fen: F1, lines: [{move: 'c3d4', mate: -5, depth: 30}]}; record_eval_history(0.0); classify_history();`, c);
     ok('POPUP4-2 (3.1.335): a mate reaching the last ply\'s first line changes the memo key', vm.runInContext('move_class_key', c) !== k1);
 }
+// ---- POPUP4-3: Second Opinion's "almost never the engine's" is judged against the engine's current move ----
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const a = psrc.indexOf('const SECOND_OPINION_LOW'), b = psrc.indexOf('// ---- Suggest a Human Error');
+    const c = vm.createContext({});
+    vm.runInContext(`var config = {second_opinion: true, variant: 'chess'}, last_eval = {fen: 'F', lines: []};
+        function safety_human_choices() { return Promise.resolve([{uci: 'g1f3', prob: 0.45}, {uci: 'e2e4', prob: 0.30}]); }
+        function update_best_move() {} function draw_moves() {} function notate(f, u) { return u; } function threat_human_elo() { return 1500; }
+        ${psrc.slice(a, b)}`, c);
+    return (async () => {
+        // the ask latches on the depth-1 best (a2a3); the search then settles on g1f3, the net's own pick
+        vm.runInContext(`last_eval.lines = [{move: 'a2a3'}]; last_eval.bestmove = 'a2a3'; request_second_opinion('F', 'a2a3');
+            last_eval.lines = [{move: 'g1f3'}]; last_eval.bestmove = 'g1f3'; request_second_opinion('F', 'g1f3');`, c);
+        await new Promise(r => setTimeout(r, 20));
+        const settled = vm.runInContext('second_opinion_label()', c);
+        ok('POPUP4-3 (3.1.335): once the engine settles on the net\'s own pick, no "almost never the engine\'s"',
+           settled === 'A 1500 plays g1f3 (45%)', settled);
+        // the reverse: the engine moves to a move the net rarely plays, after the ask
+        vm.runInContext(`last_eval.lines = [{move: 'h2h4'}]; last_eval.bestmove = 'h2h4';`, c);
+        const off = vm.runInContext('second_opinion_label()', c);
+        ok('POPUP4-3 (3.1.335): ...and an engine move the net rarely plays gets the warning although it came after the ask',
+           /almost never the engine's/.test(off), off);
+        // control: a near-equal second choice is not a disagreement
+        vm.runInContext(`last_eval.lines = [{move: 'e2e4'}]; last_eval.bestmove = 'e2e4';`, c);
+        const near = vm.runInContext('second_opinion_label()', c);
+        ok('POPUP4-3 (3.1.335): an engine move the net plays 30% of the time is no disagreement', near === 'A 1500 plays g1f3 (45%)', near);
+    })().catch(e => { fails++; console.log('FAIL POPUP4-3 threw ' + e.message); });
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

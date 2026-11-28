@@ -12988,27 +12988,33 @@ function request_second_opinion(fen, best) {
     second_opinion_at = fen;
     safety_human_choices(fen).then((list) => {
         if (!list || !list.length || last_eval.fen !== fen) return;
-        const top = list[0];
-        const forEngine = list.find(m => m.uci === best);
-        last_eval.secondOpinion = {
-            uci: top.uci, prob: top.prob,
-            engineProb: forEngine ? forEngine.prob : 0,
-            // "Disagrees" is not "picked another move" -- two moves can be near-equal to a human
-            // net. It is the net rating the ENGINE's move as one this player would rarely find.
-            disagrees: top.uci !== best && (forEngine ? forEngine.prob : 0) < SECOND_OPINION_LOW,
-        };
+        // The net's whole answer is kept, not a verdict on `best`: the ask latches on the first
+        // (depth-1) frame, and the engine's move it would be judged against changes as the search
+        // deepens -- the label said "almost never the engine's" about the engine's own final move
+        // (audit 3.1.335 POPUP4-3). second_opinion_disagrees() judges against the move on screen.
+        last_eval.secondOpinion = {uci: list[0].uci, prob: list[0].prob, list};
         update_best_move(null);
         draw_moves();
     }).catch(() => {});
 }
 let second_opinion_at = '';
 
+// "Disagrees" is not "picked another move" -- two moves can be near-equal to a human net. It is the
+// net rating the ENGINE's CURRENT move (the same lines[0] the H arrow is checked against) as one this
+// player would rarely find.
+function second_opinion_disagrees(o) {
+    const best = last_eval.lines?.[0]?.move || last_eval.bestmove;
+    if (!o || !best || o.uci === best) return false;
+    const forEngine = (o.list || []).find(m => m.uci === best);
+    return (forEngine ? forEngine.prob : 0) < SECOND_OPINION_LOW;
+}
+
 function second_opinion_label() {
     const o = config.second_opinion ? last_eval.secondOpinion : null;
     if (!o) return '';
     const move = notate(last_eval.fen, o.uci);
     const pct = (o.prob * 100).toFixed(0);
-    return o.disagrees
+    return second_opinion_disagrees(o)
         ? i18n('panel.msg.second_opinion_off', 'A {elo} plays {move} ({pct}%) - and almost never the engine\'s',
                {elo: threat_human_elo(), move, pct})
         : i18n('panel.msg.second_opinion', 'A {elo} plays {move} ({pct}%)',
