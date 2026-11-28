@@ -21314,6 +21314,40 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('POPUP4-1 (3.1.335): the new-game branch clears eval_seen and ply_facts with the history',
        /^[^]*?eval_history = \[\]; eval_seen = \[\]; ply_facts = \[\];/.test(ng.slice(0, 600)));
 }
+// ---- POPUP4-2: a tablebase verdict that lands after the reference reading still regrades the move ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const libPath = fs.existsSync(ROOT + '/lib/chess.js') ? ROOT + '/lib/chess.js' : ROOT + '/../tree/lib/chess.js';
+    const a = psrc.indexOf('function record_eval_history('), b = psrc.indexOf('function read_panel_style(');
+    const c = vm.createContext({console: {log() {}}}); c.self = c;
+    vm.runInContext(fs.readFileSync(libPath, 'utf8') + ';' + fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
+    vm.runInContext(`var config = {variant: 'chess', live_classify: true}, premove_tracker = {startFen: '', moves: ''},
+        last_eval = {fen: '', lines: []}, turn = 'w', tablebase_data = null;
+        var eval_history = [], eval_history_game = null, eval_history_side = null;
+        function our_side() { return 'white'; }
+        ${psrc.slice(a, b)}
+        const F0 = '8/8/8/8/8/2k5/8/K6Q w - - 0 1', BD = new Chess('chess', F0); BD.move({from: 'h1', to: 'h8'}); const F1 = BD.fen();
+        function rec(moves, fen, frac, mv) {
+            premove_tracker = {startFen: F0, moves}; turn = fen.split(' ')[1];
+            last_eval = {fen, lines: [{move: mv, score: 0, depth: 12}]}; record_eval_history(frac);
+        }
+        tablebase_data = {fen: F0, category: 'win'};
+        rec('', F0, 0.95, 'h1h8');
+        tablebase_data = null;
+        rec('h1h8', F1, 0.2, 'c3d4');   // the reference reading lands before the tablebase answer`, c);
+    const before = vm.runInContext('classify_history()[0]', c);
+    ok('POPUP4-2 (3.1.335): without a tablebase answer the engine\'s number grades the move (control)',
+       ['blunder', 'miss', 'mistake'].includes(before), before);
+    vm.runInContext(`tablebase_data = {fen: F1, category: 'loss'}; rec('h1h8', F1, 0.2, 'c3d4'); rec('h1h8', F1, 0.2, 'c3d4');`, c);
+    const after = vm.runInContext('classify_history()[0]', c);
+    ok('POPUP4-2 (3.1.335): the late tablebase verdict (win held) regrades the move on screen as best',
+       after === 'best', after);
+    // a mate first seen on a later frame of the same position also invalidates the memo
+    const k1 = vm.runInContext(`classify_history(); move_class_key`, c);
+    vm.runInContext(`premove_tracker = {startFen: F0, moves: 'h1h8'}; last_eval = {fen: F1, lines: [{move: 'c3d4', mate: -5, depth: 30}]}; record_eval_history(0.0); classify_history();`, c);
+    ok('POPUP4-2 (3.1.335): a mate reaching the last ply\'s first line changes the memo key', vm.runInContext('move_class_key', c) !== k1);
+}
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

@@ -10886,8 +10886,13 @@ function classify_history() {
     if (!C) { ensure_classifier(); return []; }
     const startFen = premove_tracker.startFen || '';
     const moves = (premove_tracker.moves || '').trim().split(/\s+/).filter(Boolean);
+    // The tablebase verdicts and the mate flags belong in the key too: both arrive on a later frame
+    // than the reference (a tablebase probe takes up to 4 s, a 7-man position passes depth 10 in
+    // milliseconds), and both change the grade -- the "result held" override never reached the move
+    // on screen (audit 3.1.335 POPUP4-2).
     const key = `${startFen}|${moves.join(' ')}|${eval_history.length}|${ply_facts.length}`
-        + `|${eval_seen.filter(Boolean).length}|${ply_facts.filter(f => f && f.ref).length}`;
+        + `|${eval_seen.filter(Boolean).length}|${ply_facts.filter(f => f && f.ref).length}`
+        + `|${ply_facts.map(f => (f?.tb || '') + (typeof f?.lines?.[0]?.mate === 'number' ? '#' : '')).join(',')}`;
     if (key === move_class_key) return move_classes;
     move_class_key = key;
     move_classes = [];
