@@ -1074,7 +1074,7 @@ class GeneralSettings extends SettingsPage {
             // LABELS and no quick-settings checkbox behind it rendered a row labelled "undefined"
             // whose binding did nothing (live_classify and streamer_alert did exactly that).
             'help_mode', 'humanize', 'clock_mode', 'mirror_mode', 'eval_bar', 'eval_history', 'live_stats', 'tablebase', 'puzzle_mode',
-            'copy_fen', 'copy_pgn', 'copy_diagnostics', 'redetect', 'compact', 'minimize', 'bot_trick', 'panic',
+            'copy_fen', 'copy_pgn', 'review_game', 'copy_diagnostics', 'redetect', 'compact', 'minimize', 'bot_trick', 'panic',
             'pv_back', 'pv_forward', 'shortcuts', ...MephistoConfig.HOTKEY_CUSTOM];
         // a '+' is a separator only when a key follows it, so the '+' key itself survives (audit 3.1.333 GENERALJS-16)
         const pretty = (k) => !k ? ' - ' : k.split(/\+(?=.)/).map(p => p === ' ' ? 'Space' : (p.length === 1 ? p.toUpperCase() : p)).join(' + ');

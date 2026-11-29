@@ -164,7 +164,8 @@ build has no Duck at all (see the [roadmap](#roadmap)).
   the main analysis is untouched. **Arrow Evals From** sets whose side the numbers are written from: White (default),
   your side, or the side to move.
 - **Copy Analysis** copies the position, score, depth and every line as text. **Re-analyse** searches again from
-  scratch, and **Loaded** names the engine build and net that answered.
+  scratch, and **Loaded** names the engine build and net that answered. **Review Game** opens the game so far in
+  Game Review in a new tab and starts the review.
 - **Panel opacity and docking**, remembered per site, plus an optional **material balance** and **square-control
   heatmap**.
 
@@ -192,6 +193,7 @@ Copy FEN/PGN, the engine's lines next to what a human of a chosen rating would p
 ### Game review (offline)
 
 **Settings → Game Review.** Paste a PGN, load a `.pgn`, or fetch recent games from Chess.com's or Lichess's public API.
+The game you are playing gets there in one click: **Review Game** on the panel's Engine tab.
 **Nothing leaves your machine**: the search runs in the extension's own engine.
 
 - **Any game type** - chess, Chess960, the Fairy variants, and **4-player** PGN4 through Tetrarch.
@@ -764,7 +766,6 @@ No schedule; things get added whenever I feel like it. **Shipped work lives in t
 
 **Worth real work.**
 
-- [ ] **Review the game you just finished, in one click** - the content script is already holding the moves.
 - [ ] **Turn your own blunders into puzzles** - the review finds them and Puzzle Mode serves them; the bridge is missing.
 - [ ] **A command palette** - one key and a search box over the actions the hotkey system already names.
 - [ ] **Grind Mode, the rest of it** - stop after N games or a losing streak, respect a daily limit, pick the time

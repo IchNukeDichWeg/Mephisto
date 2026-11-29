@@ -1036,6 +1036,7 @@ async function initPanel(root, tabId) {
         on_new_pos(at, startFen, moves);
     });
     PANEL_ROOT.getElementById('copypgn')?.addEventListener('click', () => copy_to_button('copypgn', current_pgn()));
+    PANEL_ROOT.getElementById('qs_review')?.addEventListener('click', review_game);
     PANEL_ROOT.getElementById('config').addEventListener('click', () => {
         chrome.runtime.sendMessage({openOptions: true}); // the background opens it (see above)
     });
@@ -7144,6 +7145,21 @@ function current_pgn() {
     return `${tags.join('\n')}\n\n${body.trim()}`;
 }
 
+// THE GAME SO FAR, INTO GAME REVIEW. The worker parks the PGN and opens Review in a new tab, which
+// picks it up and starts the run: the panel cannot open an extension page itself (see openOptions).
+// The same PGN Copy PGN writes, so a game Copy PGN refuses (no moves, a variant chess.js cannot
+// replay) is refused here too, with a line saying so rather than an empty Review page.
+function review_game() {
+    const pgn = current_pgn();
+    if (!pgn) {
+        set_idle_reason(i18n('panel.review_nothing', 'No moves to review yet.'));
+        idle_hold_until = Date.now() + 10000;   // or the next engine frame clears it at once
+        return true;
+    }
+    chrome.runtime.sendMessage({openReview: pgn});
+    return true;
+}
+
 // The element the panel's own classes live on: the panel body in-page, <body> in the toolbar popup.
 function panel_body() {
     return (PANEL_ROOT === document) ? document.body : PANEL_ROOT.getElementById('mephisto-panel-body');
@@ -9985,6 +10001,7 @@ function do_hotkey(action) {
     if (action === 'manual_play') return manual_play();
     if (action === 'copy_fen') { copy_to_button('copyfen', last_eval.fen); return true; }
     if (action === 'copy_pgn') { copy_to_button('copypgn', current_pgn()); return true; }
+    if (action === 'review_game') return review_game();
     if (action === 'copy_diagnostics') {
         // The reason line doubles as the confirmation: there is no button left to flash a tick on,
         // and a hotkey that appears to do nothing is worse than no hotkey.

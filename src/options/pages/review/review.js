@@ -4242,6 +4242,10 @@ class ReviewPage {
         window.removeEventListener('pagehide', stopOnUnload);
         window.addEventListener('pagehide', stopOnUnload);
 
+        // A game the panel's Review Game sent here. It waits on storage, so it lands after the
+        // synchronous restore below.
+        takePanelGame(isCurrent);
+
         // Coming back to this page after visiting another one: the module survived, the DOM did not.
         const said = lastNote;   // before parsePgnBox writes "N games read." over it
         if (report) {
@@ -4285,6 +4289,23 @@ class ReviewPage {
         const ccrBtn = $('rv_ccr_run');
         if (ccrInFlight && ccrBtn) { ccrBtn.disabled = true; ccrBtn.textContent = 'Asking\u2026'; }
     }
+}
+
+// THE PANEL'S REVIEW GAME (background-script.js openReview parks the PGN and opens this page in a
+// new tab). Taken once: removed before it is used, so a reload or a second Review tab does not run
+// it again. Older than a minute means no tab took it when it was sent, and a review nobody is
+// waiting for is not started. A game this page reads but cannot run with the Analyse button (a
+// review mode without it) is left loaded, with the page's own "1 game read" line.
+async function takePanelGame(isCurrent) {
+    let got;
+    try { got = (await chrome.storage.local.get('mephisto_review_pgn')).mephisto_review_pgn; } catch (e) { return; }
+    // a page load that was replaced leaves the game for the one that replaced it
+    if (!got || !isCurrent()) return;
+    await chrome.storage.local.remove('mephisto_review_pgn');
+    if (running || typeof got.pgn !== 'string' || !(Date.now() - got.at < 60000)) return;
+    loadPgnText(got.pgn);
+    const run = $('rv_run');
+    if (games.length === 1 && run && !run.disabled && !run.classList.contains('hidden')) run.click();
 }
 
 function stopOnUnload() {

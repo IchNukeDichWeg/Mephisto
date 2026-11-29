@@ -24441,3 +24441,75 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok('CDP-JITTER: dropped beats only thin the stream (fewer points, never more)', on.sent < off.sent && on.sent > off.sent * 0.8, [on.sent, off.sent]);
     });
 })();
+
+// ---- REVIEW-GAME: the panel's Review Game hands the game to Game Review and starts the run ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const ba = bg.indexOf('  if (msg.openReview) {');
+    const ra = rj.indexOf('async function takePanelGame('), pa = pj.indexOf('function review_game() {');
+    if (ba < 0 || ra < 0 || pa < 0) return ok('REVIEW-GAME: the worker, Review page and panel halves are all there', false, [ba, ra, pa]);
+    // the worker: parks the PGN with its time, then opens Review in a new tab
+    const worker = (msg) => {
+        const log = {set: null, url: null};
+        const chrome = {storage: {local: {set: (o, cb) => { log.set = o; cb(); }}}, tabs: {create: ({url}) => { log.url = url; }},
+                        runtime: {getURL: (p) => 'chrome-extension://x/' + p}};
+        new Function('msg', 'chrome', 'Date', bg.slice(ba, bg.indexOf('\n  }\n', ba) + 4))(msg, chrome, {now: () => 5000});
+        return log;
+    };
+    const w = worker({openReview: '1. e4 e5'});
+    ok('REVIEW-GAME: the worker parks the PGN with the time it was sent',
+       w.set?.mephisto_review_pgn?.pgn === '1. e4 e5' && w.set.mephisto_review_pgn.at === 5000, w.set);
+    ok('REVIEW-GAME: ...and opens Game Review in a new tab', w.url === 'chrome-extension://x/src/options/options.html#review', w.url);
+    const bad = [worker({openReview: {pgn: 'x'}}), worker({openReview: 'x'.repeat(200001)})];
+    ok('REVIEW-GAME: a non-string or oversized PGN parks nothing and opens nothing', bad.every(l => !l.set && !l.url), bad);
+    // the Review page: takes the parked game once and presses Analyse game
+    const page = async ({at = 1000, now = 1000 + 59000, running = false, current = true, games = 1, hidden = false, pgn = '1. e4 e5'} = {}) => {
+        let store = {mephisto_review_pgn: {pgn, at}};
+        const log = {loaded: null, clicked: false};
+        const run = {disabled: false, classList: {contains: (k) => k === 'hidden' && hidden}, click() { log.clicked = true; }};
+        const c = vm.createContext({Date: {now: () => now}, running, games: [],
+            $: (id) => (id === 'rv_run' ? run : null),
+            loadPgnText(t) { log.loaded = t; c.games = Array(games).fill({}); },
+            chrome: {storage: {local: {get: async (k) => ({[k]: store[k]}), remove: async (k) => { delete store[k]; }}}}});
+        vm.runInContext(rj.slice(ra, rj.indexOf('\n}\n', ra) + 3), c);
+        await c.takePanelGame(() => current);
+        log.left = 'mephisto_review_pgn' in store;
+        return log;
+    };
+    const fresh = await page();
+    ok('REVIEW-GAME: a game sent under a minute ago is loaded and Analyse game is pressed',
+       fresh.loaded === '1. e4 e5' && fresh.clicked, fresh);
+    ok('REVIEW-GAME: ...and taken once: the parked game is gone', !fresh.left, fresh);
+    const stale = await page({now: 1000 + 61000});
+    ok('REVIEW-GAME: a game older than a minute is dropped, not reviewed', !stale.loaded && !stale.clicked && !stale.left, stale);
+    const busy = await page({running: true}), gone = await page({current: false});
+    ok('REVIEW-GAME: a run already going, or a page that was replaced, is not taken over',
+       !busy.loaded && !busy.clicked && !gone.loaded && !gone.clicked, [busy, gone]);
+    ok('REVIEW-GAME: ...and the replaced page leaves the game for the page that replaced it', gone.left, gone);
+    const two = await page({games: 2}), noBtn = await page({hidden: true});
+    ok('REVIEW-GAME: a text that reads as two games, or a mode without Analyse game, is loaded and not run',
+       two.loaded && !two.clicked && noBtn.loaded && !noBtn.clicked, [two, noBtn]);
+    const junk = await page({pgn: 42});
+    ok('REVIEW-GAME: a parked value that is not a PGN string is dropped', !junk.loaded && !junk.left, junk);
+    // the panel: the PGN Copy PGN writes, or a line saying there is nothing to review
+    const panel = (pgn) => {
+        const log = {sent: null, reason: null};
+        const c = vm.createContext({current_pgn: () => pgn, set_idle_reason: (t) => { log.reason = t; }, i18n: (k, d) => d, Date, idle_hold_until: 0,
+            chrome: {runtime: {sendMessage: (m) => { log.sent = m; }}}});
+        vm.runInContext(pj.slice(pa, pj.indexOf('\n}\n', pa) + 3), c);
+        log.ret = c.review_game();
+        log.hold = c.idle_hold_until - Date.now();
+        return log;
+    };
+    const pg = panel('[Variant "chess"]\n\n1. e4 *'), none = panel(null);
+    ok('REVIEW-GAME: the panel sends the game it would copy', pg.sent?.openReview === '[Variant "chess"]\n\n1. e4 *' && !pg.reason, pg);
+    ok('REVIEW-GAME: with no moves it sends nothing and says so, held against the next engine frame',
+       !none.sent && /No moves to review/.test(none.reason || '') && none.hold > 0, none);
+    ok('REVIEW-GAME: the hotkey reaches it, and the settings page lists it',
+       pj.includes("if (action === 'review_game') return review_game();")
+       && fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8').includes("'review_game'")
+       && /review_game: ''/.test(fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8')));
+})();

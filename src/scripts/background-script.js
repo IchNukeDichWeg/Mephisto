@@ -643,6 +643,16 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
     chrome.runtime.openOptionsPage();
     return;
   }
+  // The panel's Review Game: park the PGN, then open Game Review in a NEW tab, which takes it and
+  // starts the run. Not openOptionsPage: that only brings an open settings tab forward, on whatever
+  // page it shows, and a review already on screen there would be thrown away. Stamped, so a PGN no
+  // tab took (the tab was closed while loading) is not reviewed by the next visit days later.
+  if (msg.openReview) {
+    if (typeof msg.openReview !== 'string' || msg.openReview.length > 200000) return;
+    chrome.storage.local.set({mephisto_review_pgn: {pgn: msg.openReview, at: Date.now()}}, () =>
+      chrome.tabs.create({url: chrome.runtime.getURL('src/options/options.html#review')}));
+    return;
+  }
   // Engine output -> in-page panel. The offscreen doc emits it with runtime.sendMessage, which reaches
   // extension contexts ONLY -- never a content script, which is what the in-page panel now is. Relay it
   // to that panel's tab (clientId == tabId). The toolbar popup IS an extension page, so it already got

@@ -136,6 +136,8 @@
             clock_mode: 'c', mirror_mode: 'm', eval_bar: 'e', eval_history: 'y', live_stats: 'l', tablebase: 't', puzzle_mode: 'z',
             explorer: 'o', book_play: 'b',
             copy_fen: 'f', copy_pgn: 'g', copy_diagnostics: 'd', redetect: 'r',
+            // Review Game: unbound by default, the panel's Engine tab has the button
+            review_game: '',
             // The two title-bar buttons, which had no keys. 'm' and 'c' were long gone (Mirror Time,
             // Clock Mode), so: v for compact VIEW, i for mInImize.
             compact: 'v', minimize: 'i',
@@ -171,7 +173,7 @@
             mirror_mode: 'Toggle Mirror Time', eval_bar: 'Toggle Eval Bar',
             eval_history: 'Toggle Eval History', live_stats: 'Toggle Live Stats',
             tablebase: 'Toggle Tablebase', puzzle_mode: 'Toggle Puzzle Mode',
-            copy_fen: 'Copy FEN', copy_pgn: 'Copy PGN', copy_diagnostics: 'Copy Diagnostics',
+            copy_fen: 'Copy FEN', copy_pgn: 'Copy PGN', review_game: 'Review the game', copy_diagnostics: 'Copy Diagnostics',
             redetect: 'Re-detect game', compact: 'Compact view', minimize: 'Minimize / restore panel',
             bot_trick: 'Bot Tricks - play the chosen game at a bot',
             panic: 'Panic - hide the panel, stop the engine',
