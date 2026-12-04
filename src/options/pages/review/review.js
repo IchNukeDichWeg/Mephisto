@@ -3006,7 +3006,9 @@ function loadPgnText(text) {
     parsePgnBox();
 }
 
-function parsePgnBox() {
+// `pick`: a game index (as the select's value string) to re-select after the list is rebuilt, so
+// the type note below reads the picked game, not game 1. The input listener passes an Event, ignored.
+function parsePgnBox(pick) {
     const text = $('rv_pgn')?.value || '';
     games = text.trim() ? Core.parsePgn(text) : [];
     markGameRules(games);
@@ -3018,6 +3020,7 @@ function parsePgnBox() {
             return `<option value="${i}">${esc(`${i + 1}. ${t.White || '?'} - ${t.Black || '?'}`
                 + `  ${g.result}  ${t.Date || ''}`)}</option>`;
         }).join('');
+        if (typeof pick === 'string' && +pick < games.length) sel.value = pick;
         row.classList.remove('hidden');
     } else {
         row.classList.add('hidden');
@@ -3048,6 +3051,12 @@ function selectedGame() {
 // PGN box from the last game's report and a fetched list of forty came back as one game (audit
 // 3.1.328 REVIEW-15). Kept beside batchReports and restored with it.
 let batchInputText = '';
+// THE BOX AND THE PICK THE RUNNING JOB STARTED FROM. onRun drops `report` first, and a revisit
+// refilled the box only from a report, so coming back mid-run showed an empty box while `games`
+// still held the list, and Analyse game then re-ran game 1 of a list nobody could see; the
+// classifier lane, which keeps `report`, put the previous game back instead (audit 3.1.337
+// REVIEW2-2). Read only while `running`.
+let runInputText = '', runInputPick = '0';
 
 // `all`: the Analyse all games button. A per-click choice, not a stored toggle: the old Review every
 // game switch, left on, silently turned every later multi-game paste into N full analyses (P5).
@@ -3073,6 +3082,7 @@ async function onRun(all = false) {
     // the four-player branch too: it dropped the report but left both buttons live beside Run, and
     // a four-player report has neither, so a click did nothing (X1-4).
     report = null; batchReports = null;   // nothing left for Export, Share or the arrow keys
+    runInputText = $('rv_pgn')?.value || ''; runInputPick = $('rv_game_select')?.value || '0';
     if ($('rv_export')) $('rv_export').disabled = true;
     if ($('rv_fit')) $('rv_fit').disabled = true;
     if (is4pcGame || String(cfg('rv_variant')) === '4pc') return run4pcReview();
@@ -3824,6 +3834,7 @@ class ReviewPage {
             if (!assets) { eeSay('Download the engine first.', true); return eeSync(); }
             const btn = $('rv_ee_run');
             running = true; cancel = false;
+            runInputText = $('rv_pgn')?.value || ''; runInputPick = $('rv_game_select')?.value || '0';
             btn.disabled = true; $('rv_run').disabled = true; $('rv_stop').disabled = false;
             let rig = null;
             try {
@@ -4294,6 +4305,10 @@ class ReviewPage {
             $('rv_run').disabled = true;
             if ($('rv_run_all')) $('rv_run_all').disabled = true;
             $('rv_stop').disabled = false;
+            // ...with the box and the game the run started from (see runInputText), over whatever
+            // the report restore above wrote
+            $('rv_pgn').value = runInputText;
+            parsePgnBox(runInputPick);
         }
         // ...and the classifier's and chess.com's lines (audit 3.1.330 follow-up L45). The classifier's
         // waits for this visit's own eeSync, whose "Engine ready" would land on top of it.

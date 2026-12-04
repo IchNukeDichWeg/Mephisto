@@ -24063,6 +24063,83 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('REVIEW2-1 (3.1.337): a full [FEN] still replays from its position', fen && !fen.error && !fen.thrown && fen.moves.length === 1,
        fen && (fen.error || fen.thrown));
 }
+// ---- audit 3.1.337 REVIEW2-2: a Review page revisited mid-run shows the box and pick the run started from ----
+(async () => {
+  try {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const fn = (head) => { const a = rj.indexOf(head); if (a < 0) throw new Error('slice ' + head); return rj.slice(a, rj.indexOf('\n}\n', a) + 3); };
+    const handler = (head) => { const a = rj.indexOf(head); if (a < 0) throw new Error('slice ' + head); return rj.slice(a, rj.indexOf('\n        });\n', a) + 12); };
+    const cut = (a, b) => { const i = rj.indexOf(a), j = rj.indexOf(b, i); if (i < 0 || j < 0) throw new Error('slice ' + a); return rj.slice(i, j); };
+    const libChess = fs.existsSync(ROOT + '/lib/chess.js') ? ROOT + '/lib/chess.js' : ROOT + '/../tree/lib/chess.js';
+    const mk = () => ({value: '', disabled: false, innerHTML: '', textContent: '', scrollIntoView() {},
+        classList: {add() {}, remove() {}, toggle() {}, contains: () => false}, addEventListener(ev, f) { this.click = f; }});
+    const page = (pgn, pick) => {
+        const c = {console, crypto: globalThis.crypto};
+        c.self = c;
+        vm.createContext(c);
+        vm.runInContext(fs.readFileSync(libChess, 'utf8'), c);
+        vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
+        vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
+        c.els = {};
+        c.pending = () => new Promise(() => {});   // a run still going when the user leaves the page
+        vm.runInContext('const Core = self.MephistoReviewCore;'
+            + 'let games = [], running = false, cancel = false, report = null, batchReports = null, is4pcGame = false,'
+            + ' lastNote = null, board4pc = null, fourpcReport = null, fourpcText = "";'
+            + 'const mk = ' + mk.toString().replace(/^\(\) => /, '() => ') + ';'
+            + 'const $ = (id) => els[id] || (els[id] = mk());'
+            + 'const esc = (s) => String(s); function markGameRules() {} const detectVariantFrom = () => ""; function note() {}'
+            + 'const cfg = () => false; function progress() {} const startRig = pending; function disposeRig() {} function settleStopNote() {}'
+            + 'function renderReport() {} function renderBatch() {} function render4pc() {} function run4pcReview() {}'
+            + 'function eeSay() {} const eeCached = async () => ({}); function eeSync() {} const eeTier = () => ({movetime: 1000, build: "x", label: "Card"});'
+            + 'const sfCached = pending;\n'
+            + fn('function parsePgnBox(') + fn('function syncRunAll(') + fn('function selectedGame(')
+            + cut('let batchInputText', '// The PGN of one game as it was pasted')
+            + 'function revisit() {\n' + cut('        const said = lastNote;', "        // ...and the classifier's and chess.com's lines") + '}\n'
+            + handler("$('rv_ee_run')?.addEventListener('click', async () => {"), c);
+        vm.runInContext('$("rv_pgn")', c).value = pgn;
+        vm.runInContext('parsePgnBox()', c);
+        vm.runInContext('$("rv_game_select")', c).value = pick;
+        vm.runInContext('$("rv_ee_run"); $("rv_run"); $("rv_stop")', c);
+        return c;
+    };
+    const g = (w, b) => `[White "${w}"]\n[Black "${b}"]\n\n1. e4 e5 *\n\n`;
+    const three = g('A', 'B') + g('C', 'D') + g('E', 'F');
+    const turns = async () => { for (let i = 0; i < 20; i++) await null; };
+
+    // Analyse game on game 3 of a list of three, then away and back while the engine still runs
+    let c = page(three, '2');
+    vm.runInContext('onRun()', c);
+    await turns();
+    const live = vm.runInContext('running', c);
+    c.els = {};   // the router re-injects review.html: an empty box and an empty game list
+    vm.runInContext('revisit()', c);
+    const seen = vm.runInContext('[$("rv_pgn").value, games.length, $("rv_game_select").value, (selectedGame() || {tags: {}}).tags.White]', c);
+    ok('REVIEW2-2 (3.1.337): a revisit mid-run puts the list the run started from back in the PGN box',
+       live === true && seen[0] === three && seen[1] === 3, [live, seen[0].length, seen[1]]);
+    ok('REVIEW2-2 (3.1.337): ...with the game the run is analysing still picked', seen[2] === '2' && seen[3] === 'E', seen.slice(2));
+    ok('REVIEW2-2 (3.1.337): ...and Stop still live', c.els.rv_stop.disabled === false && c.els.rv_run.disabled === true);
+
+    // chess.com's classifier on game 2 of a new pair, with the previous report (another game) still held
+    const two = g('G', 'H') + g('I', 'J');
+    c = page(two, '1');
+    vm.runInContext('report = {pgnText: ' + JSON.stringify(g('Old', 'Game')) + '}', c);
+    c.els.rv_ee_run.click();
+    await turns();
+    const live2 = vm.runInContext('running', c);
+    c.els = {};
+    vm.runInContext('revisit()', c);
+    const seen2 = vm.runInContext('[$("rv_pgn").value, games.length, (selectedGame() || {tags: {}}).tags.White]', c);
+    ok('REVIEW2-2 (3.1.337): a classifier run revisited mid-run shows its own game, not the previous report\'s',
+       live2 === true && seen2[0] === two && seen2[1] === 2 && seen2[2] === 'I', [live2, seen2]);
+
+    // no run: the restore is the old one (nothing written into the box)
+    c = page(three, '0');
+    c.els = {};
+    vm.runInContext('revisit()', c);
+    ok('REVIEW2-2 (3.1.337): with no run and no report the revisit leaves the box alone', c.els.rv_pgn === undefined || c.els.rv_pgn.value === '');
+  } catch (e) { fails++; console.log('FAIL REVIEW2-2 (3.1.337): the block threw  (got ' + JSON.stringify(String(e)) + ')'); }
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
