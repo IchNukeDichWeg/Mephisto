@@ -1064,6 +1064,11 @@ class GeneralSettings extends SettingsPage {
     // (HOTKEY_DEFAULTS / HOTKEY_LABELS). Clicking a key captures the next keydown (Esc cancels,
     // Backspace/Delete clears). Macros ride in config.hotkey_macros beside them.
     initHotkeys() {
+        // The previous init's capture listener stays on the document. A forced re-init (options.js
+        // re-injects General when the update flag lands) fires no hashchange, so a capture left open
+        // swallowed the next key typed anywhere and saved that init's stale bindings over newer ones.
+        // Ending its capture leaves it inert: only its detached buttons could start another.
+        this.endHotkeyCapture?.();
         const container = document.getElementById('hotkey_rows');
         const resetBtn = document.getElementById('hotkey_reset_btn');
         if (!container || !resetBtn) return; // stale cached page html
@@ -1085,6 +1090,7 @@ class GeneralSettings extends SettingsPage {
         let bindings = MephistoConfig.hotkeys();
         // the action being rebound, or 'macro:<index>' for a macro's key (hotkeyOwner's format)
         let capturing = null;
+        this.endHotkeyCapture = () => { capturing = null; };
 
         // ---- Macros: one key, a sequence of the actions above (config `hotkey_macros`, sanitized by
         // MephistoConfig.hotkeyMacros). Steps are picked from ORDER only, so a macro cannot contain a

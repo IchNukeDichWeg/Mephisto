@@ -24606,6 +24606,47 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok('GENERALJS-1 (3.1.337): ...an unfocused emptied field still saves its default as before', q.snap().last.includes('0'), q.snap());
     }
 }
+// ---- GENERALJS-2: a forced re-init of General ends the earlier init's hotkey capture ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const g0 = gj.indexOf('    initHotkeys() {'), g1 = gj.indexOf('    initUiMode() {');
+    ok('GENERALJS-2 (3.1.337): initHotkeys found', g0 > 0 && g1 > g0, [g0, g1]);
+    if (!(g0 > 0 && g1 > g0)) return;
+    const el = () => ({kids: [], on: {}, className: '', textContent: '', set innerHTML(v) { this.kids = []; },
+        classList: {add() {}}, value: '',
+        appendChild(c) { this.kids.push(c); }, append(...c) { this.kids.push(...c); },
+        addEventListener(t, f) { this.on[t] = f; }, add() {}});
+    const store = {hotkeys: JSON.stringify({autoplay: 'a'}), hotkey_macros: '[]'};
+    let els = {};
+    const saves = [];
+    const hc = vm.createContext({store, keydown: [], queueMicrotask, Option: function () {},
+        MephistoI18n: {t: (k, d) => d},
+        MephistoConfig: {HOTKEY_LABELS: {}, HOTKEY_MACRO_MAX_STEPS: 8, HOTKEY_CUSTOM: [],
+            hotkeyCustom: () => [], get: (k) => store[k], set: (k, v) => { store[k] = v; saves.push([k, v]); }, remove: (k) => { delete store[k]; },
+            hotkeys: () => JSON.parse(store.hotkeys || '{}'), hotkeyMacros: () => JSON.parse(store.hotkey_macros || '[]'),
+            hotkeyString: (e) => e.key, hotkeyOwner: () => null},
+        document: {getElementById: (id) => els[id] || (els[id] = el()), createElement: el,
+                   addEventListener(t, f) { if (t === 'keydown') hc.keydown.push(f); }}});
+    vm.runInContext('class Base { formElements = []; pullConfigValues() {} }\nclass Page extends Base {\n' + gj.slice(g0, g1) + '}\n'
+                    + 'var page = new Page(); page.initHotkeys();', hc);
+    await Promise.resolve();                                        // initHotkeys renders in a microtask
+    // the button rows of the first init: ORDER starts manual_play, manual_mode, autoplay
+    els.hotkey_rows.kids[2].kids[1].on.click();                     // capture Autoplay
+    // the update flag lands: options.js injects fresh markup and re-runs init on the cached page
+    els = {};
+    vm.runInContext('page.initHotkeys();', hc);
+    await Promise.resolve();
+    const press = (key) => { let swallowed = false; for (const f of hc.keydown) f({key, preventDefault() { swallowed = true; }, stopPropagation() {}}); return swallowed; };
+    const n = saves.length;
+    const swallowed = press('k');                                   // typing in the filter box afterwards
+    const afterK = saves.slice(n);
+    els.hotkey_rows.kids[0].kids[1].on.click();                     // on the new page: rebind Play move to "m"
+    press('m');
+    ok('GENERALJS-2 (3.1.337): after a re-init the earlier capture is over: the next key is neither swallowed nor bound',
+       !swallowed && afterK.length === 0, {swallowed, saves: afterK});
+    ok('GENERALJS-2 (3.1.337): ...and the rebind made on the new page stands', JSON.parse(store.hotkeys).manual_play === 'm' && JSON.parse(store.hotkeys).autoplay === 'a', store.hotkeys);
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
