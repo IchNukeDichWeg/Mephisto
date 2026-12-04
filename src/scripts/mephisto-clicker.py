@@ -143,11 +143,30 @@ def _target(data, kx, ky):
 gesture_lock = threading.Lock()
 
 
+def _release_button(**button):
+    # NO PRESS IS LEFT OPEN. pyautogui's fail-safe (the pointer in a screen corner) can raise after the
+    # press and before the release: inside dragTo's carry, or in the PAUSE after mouseDown() and the check
+    # mouseUp() runs first. The button then stayed down at OS level and the site kept the piece picked
+    # up while the panel replayed the move by CDP (audit 3.1.337 CLICKER-1). The fail-safe is off for
+    # this one call because the pointer is usually still in that corner and would refuse the release.
+    failsafe, pyautogui.FAILSAFE = pyautogui.FAILSAFE, False
+    try:
+        pyautogui.mouseUp(**button)
+    except Exception:
+        app.logger.exception('could not release the mouse button')   # keep the gesture's own error
+    finally:
+        pyautogui.FAILSAFE = failsafe
+
+
 def perform_click(x, y):
     duration = (args.drag_variance * random() + args.drag_time) / 1000
     pyautogui.moveTo(x, y, duration=duration)
-    pyautogui.mouseDown()
-    pyautogui.mouseUp()
+    try:
+        pyautogui.mouseDown()
+        pyautogui.mouseUp()
+    except BaseException:
+        _release_button()
+        raise
 
 
 def perform_move(x0, y0, x1, y1):
@@ -166,7 +185,11 @@ def perform_drag(x0, y0, x1, y1, ms=0):
     # (DRAG_MIN_MS there: a snapped drag dropped captures), capped so a bad value cannot hold the mouse.
     pyautogui.moveTo(x0, y0, duration=(args.drag_variance * random() + args.drag_time) / 1000)
     carry = max((args.drag_variance * random() + args.drag_time) / 1000, min(max(ms, 0), 2000) / 1000)
-    pyautogui.dragTo(x1, y1, duration=carry, button='left')
+    try:
+        pyautogui.dragTo(x1, y1, duration=carry, button='left')
+    except BaseException:
+        _release_button(button='left')   # dragTo releases only when the whole carry succeeds
+        raise
 
 
 @app.route('/performClick', methods=['POST'])

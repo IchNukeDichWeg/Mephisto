@@ -26035,6 +26035,74 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const stale = quoted.filter(([n, v]) => real(n) !== v);
     ok('CURSORORACLE-2 (3.1.337): every median the oracle quotes matches background-script.js', stale.length === 0, stale.map(([n, v]) => `${n} ${v} vs ${real(n)}`));
 })();
+// ---- CLICKER-1 (audit 3.1.337): a gesture that fails after the press (pyautogui's corner fail-safe) releases the button ----
+(async () => {
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // asynchronous for the same reason as the NATIVEA-3 block: a blocking spawnSync stalls timer-raced checks
+    const pyRun = (args, opts) => new Promise(res => require('child_process').execFile('python3', args,
+        Object.assign({encoding: 'utf8', timeout: 60000}, opts),
+        (e, stdout, stderr) => res({error: e && e.code === 'ENOENT' ? e : null, status: e ? e.code : 0, stdout, stderr})));
+    // The gesture functions are lifted out of the clicker with ast and driven by a stub pyautogui that
+    // keeps the real library's order: dragTo = mouseDown, a tween that runs the fail-safe check on every
+    // step, mouseUp; mouseUp() runs the fail-safe check before it posts the release.
+    const py = `import ast, json, sys
+class FailSafeException(Exception): pass
+class G:
+    FailSafeException = FailSafeException
+    def __init__(self, corner_at): self.FAILSAFE, self.ev, self.corner, self.corner_at = True, [], False, corner_at
+    def _check(self):
+        if self.FAILSAFE and self.corner: raise FailSafeException('fail-safe triggered from mouse moving to a corner')
+    def moveTo(self, x, y, duration=0.0, **kw):
+        self._check(); self.ev.append('move')
+    def mouseDown(self, button='primary', **kw):
+        self._check(); self.ev.append('down:' + button)
+        if self.corner_at == 'after_down': self.corner = True     # the user reaches a corner in the PAUSE after the press
+    def mouseUp(self, button='primary', **kw):
+        self._check(); self.ev.append('up:' + button)
+    def dragTo(self, x, y, duration=0.0, button='primary', **kw):
+        self._check(); self.ev.append('down:' + button)
+        for step in range(3):
+            if self.corner_at == 'mid_carry' and step == 1: self.corner = True
+            self._check(); self.ev.append('drag')
+        self.mouseUp(button=button)
+    def sleep(self, s): pass
+class A: drag_time, drag_variance = 100, 20
+class L:
+    def exception(self, *a): pass
+class App: logger = L()
+src = open(sys.argv[1], encoding='utf-8').read()
+tree = ast.parse(src)
+body = [n for n in tree.body if isinstance(n, ast.FunctionDef) and (n.name.startswith('perform_') and not n.name.endswith('_api') or n.name == '_release_button')]
+out = {}
+for name, call, corner_at in (('drag_mid_carry', lambda ns: ns['perform_drag'](1, 2, 3, 4, 250), 'mid_carry'),
+                              ('click_after_down', lambda ns: ns['perform_click'](1, 2), 'after_down'),
+                              ('drag_ok', lambda ns: ns['perform_drag'](1, 2, 3, 4, 250), None),
+                              ('click_ok', lambda ns: ns['perform_click'](1, 2), None)):
+    g = G(corner_at)
+    ns = {'pyautogui': g, 'args': A(), 'random': lambda: 0.5, 'app': App()}
+    exec(compile(ast.Module(body=body, type_ignores=[]), sys.argv[1], 'exec'), ns)
+    try:
+        call(ns); raised = None
+    except Exception as e:
+        raised = type(e).__name__
+    out[name] = {'ev': g.ev, 'raised': raised, 'failsafe': g.FAILSAFE}
+print(json.dumps(out))`;
+    const r = await pyRun(['-I', '-B', '-c', py, ROOT + '/src/scripts/mephisto-clicker.py']);
+    if (r.error) { console.log('ok   CLICKER-1 (3.1.337): skipped (no python3 here)'); return; }
+    let res = {}; try { res = JSON.parse(r.stdout); } catch (e) { res = {err: (r.stderr || '').slice(-400)}; }
+    const ups = ev => (ev || []).filter(e => e.startsWith('up')).length, downs = ev => (ev || []).filter(e => e.startsWith('down')).length;
+    const last = ev => (ev || [])[(ev || []).length - 1];
+    const dm = res.drag_mid_carry || {}, ca = res.click_after_down || {}, dk = res.drag_ok || {}, ck = res.click_ok || {};
+    ok('CLICKER-1 (3.1.337): a drag stopped by the fail-safe mid-carry still releases the left button', last(dm.ev) === 'up:left' && ups(dm.ev) === 1, dm);
+    ok('CLICKER-1 (3.1.337): ...and still fails, so the panel replays the move by CDP', dm.raised === 'FailSafeException', dm);
+    ok('CLICKER-1 (3.1.337): a click whose mouseUp() trips the fail-safe still releases the button', /^up/.test(last(ca.ev) || '') && ups(ca.ev) === 1 && downs(ca.ev) === 1, ca);
+    ok('CLICKER-1 (3.1.337): ...and still fails', ca.raised === 'FailSafeException', ca);
+    ok('CLICKER-1 (3.1.337): the fail-safe is switched back on after the forced release', dm.failsafe === true && ca.failsafe === true, [dm.failsafe, ca.failsafe]);
+    ok('CLICKER-1 (3.1.337): a drag that succeeds posts exactly one press and one release',
+       JSON.stringify(dk.ev) === JSON.stringify(['move', 'down:left', 'drag', 'drag', 'drag', 'up:left']) && dk.raised === null, dk);
+    ok('CLICKER-1 (3.1.337): a click that succeeds posts exactly one press and one release',
+       JSON.stringify(ck.ev) === JSON.stringify(['move', 'down:primary', 'up:primary']) && ck.raised === null, ck);
+})().catch(e => { fails++; console.log('FAIL CLICKER-1 checks threw: ' + (e && e.stack || e)); });
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
