@@ -790,7 +790,9 @@ function closeTrial(pressIdx, hit) {
     openTrial.endIdx = log.length;
     openTrial.pressIdx = pressIdx;
     openTrial.hit = hit;
-    if (pressIdx !== null) trials.push(openTrial);   // an abandoned trial is dropped, not scored
+    // An abandoned trial is dropped, not scored. So is one closed after the event cap: its press was
+    // never logged, and pressIdx would point at the last frozen event.
+    if (pressIdx !== null && !capped) trials.push(openTrial);
     openTrial = null;
 }
 
@@ -877,6 +879,9 @@ const nearestBand = (d) => DIST_BANDS.reduce((a, b) => Math.abs(b - d) < Math.ab
 // from the square that was actually pressed. Everything downstream reads the same fields.
 function gCloseJourney(sq, pressIdx, kind) {
     if (!gJourney) return;
+    // Past the event cap the board still plays, but the journey has no samples and no logged
+    // press: pushing it raised the trial and hit counts with nothing recorded.
+    if (capped) { gJourney = null; return; }
     const c = centre(sq);
     const haveOrigin = gJourney.ox !== null;
     const dist = haveOrigin ? Math.hypot(c.x - gJourney.ox, c.y - gJourney.oy) : 0;
@@ -904,6 +909,9 @@ function gCloseJourney(sq, pressIdx, kind) {
 // the piece is cut off the front of the journey first: what is left is the think, and inside it the
 // cursor either rests or drifts. CDP_IDLE_DRIFT has nothing to imitate until this is measured.
 function gRecordThink(pressIdx) {
+    // Past the event cap the slice is empty, which read as a fully still think and pushed
+    // think_dead_share up with every move played after the 'Download now' warning.
+    if (capped) return;
     const slice = log.slice(gJourney ? gJourney.startIdx : 0, pressIdx + 1);
     const mv = slice.filter(e => e.type === 'mousemove');
     if (!mv.length) {

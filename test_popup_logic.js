@@ -21600,7 +21600,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const PAUSE = Number((src.match(/const PAUSE_MS = (\d+);/) || [])[1]);
     const run = (log, nowMs) => {
         const ctx = {log, gJourney: {startIdx: 0}, gTurnStart: 0, gThinks: [], gMoveNo: 0, PAUSE_MS: PAUSE,
-                     performance: {now: () => nowMs}, Math};
+                     capped: false, performance: {now: () => nowMs}, Math};
         vm.createContext(ctx);
         vm.runInContext(fn('gRecordThink'), ctx);
         ctx.gRecordThink(log.length - 1);
@@ -21704,7 +21704,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     for (const sq of ['e2', 'd2', 'e4']) board[sq] = {el: {classList: cls()}, glyph: {}};
     const ctx = {
         Math, Object, log: [], trials: [], gThinks: [], gMoveNo: 0, gTurnStart: 0, gThinkTaken: false,
-        PAUSE_MS: 250, MIN_DIST: 30, mode: 'game', gpos: {turn: 'w'}, gOver: null, gSide: 'w',
+        PAUSE_MS: 250, MIN_DIST: 30, capped: false, mode: 'game', gpos: {turn: 'w'}, gOver: null, gSide: 'w',
         gSel: null, gDrag: null, gJourney: null, lastPos: {x: 0, y: 0},
         pieces: {e2: 'P', d2: 'P'}, board, ghost: {style: {}}, GLYPH: {P: 'p'},
         isW: (p) => p >= 'A' && p <= 'Z', sqAt: (x) => x, centre: () => ({x: 100, y: 100}),
@@ -26200,6 +26200,47 @@ print(json.dumps(out))`;
     const draw = fn('draw');
     ok('RECORDCURSOR-2 (3.1.337): draw() uses scoredThinks()', /const T = scoredThinks\(\);/.test(draw));
     ok('RECORDCURSOR-2 (3.1.337): no think stat still filters gThinks on think > 0 alone', !/gThinks\.filter\(t => t\.think > 0\)/.test(src));
+})();
+// RECORDCURSOR-3 (audit 3.1.337): once the event cap stops the log, no trial or think row is added against the frozen log.
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/test/record-cursor.html', 'utf8');
+    const fn = (name) => {
+        const s = src.indexOf('\nfunction ' + name + '(');
+        const e = src.indexOf('\n}', s);
+        if (s < 0 || e < 0) throw new Error('could not slice ' + name);
+        return src.slice(s, e + 2);
+    };
+    const mk = () => {
+        const ctx = {
+            Math, log: [], capped: false, MAX_EVENTS: 4, openTrial: null, lastPos: null, mode: 'game',
+            trials: [], trialSeq: 0, gThinks: [], gMoveNo: 0, gTurnStart: 0, gJourney: null, PAUSE_MS: 250, MIN_DIST: 30,
+            performance: {now: () => 5000}, setStatus() {},
+            centre: () => ({x: 100, y: 0}), rectOf: () => ({}), nearestBand: () => 60,
+        };
+        vm.createContext(ctx);
+        vm.runInContext(fn('record') + fn('closeTrial') + fn('gOpenJourney') + fn('gCloseJourney') + fn('gRecordThink'), ctx);
+        return ctx;
+    };
+    const ev = (t) => ({type: 'mousemove', timeStamp: t, clientX: t, clientY: 0, isTrusted: true});
+    // before the cap a move records its think and both journeys
+    const a = mk();
+    a.gOpenJourney();
+    a.record(ev(10)); a.record(ev(20));
+    a.gRecordThink(a.log.length - 1); a.gCloseJourney('e2', a.log.length - 1, 'pickup');
+    ok('RECORDCURSOR-3 (3.1.337): before the cap the pickup records a think and a trial', a.gThinks.length === 1 && a.trials.length === 1, {thinks: a.gThinks.length, trials: a.trials.length});
+    // fill to the cap, then play on
+    a.record(ev(30)); a.record(ev(40)); a.record(ev(50));
+    ok('RECORDCURSOR-3 (3.1.337): the cap stops the log', a.capped === true && a.log.length === 4, a.log.length);
+    a.gOpenJourney();
+    a.gRecordThink(a.log.length - 1); a.gCloseJourney('e4', a.log.length - 1, 'pickup');
+    a.gOpenJourney(); a.gCloseJourney('e5', a.log.length - 1, 'drop');
+    ok('RECORDCURSOR-3 (3.1.337): after the cap no think row is added', a.gThinks.length === 1, a.gThinks);
+    ok('RECORDCURSOR-3 (3.1.337): after the cap no game trial is added', a.trials.length === 1, a.trials.length);
+    // targets mode: a click after the cap closes the trial without scoring it
+    a.openTrial = {id: 9, sq: 'b2', startIdx: a.log.length};
+    a.closeTrial(a.log.length - 1, true);
+    ok('RECORDCURSOR-3 (3.1.337): after the cap no target trial is added', a.trials.length === 1 && a.openTrial === null, a.trials.length);
 })();
 // ==== END FIX CHECKS ====
 
