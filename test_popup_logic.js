@@ -24941,6 +24941,59 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
            res && res.from === V1 && (await get(r, `.mephisto-backup/${V1}/src/a.js`)) === 'A1', [res, await get(r, `.mephisto-backup/${V1}/src/a.js`)]);
     }
 })().catch(e => { fails++; console.log('FAIL UPDATER-1 checks threw: ' + (e && e.stack || e)); });
+// ---- audit 3.1.337 VISION-1: a repaired square that is already in the unsure top 3 keeps its `repaired` tag ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const vsrc = fs.readFileSync(ROOT + '/src/offscreen/vision.js', 'utf8').replace(/^import .*$/gm, '').replace(/^export /gm, '');
+    const vctx = vm.createContext({console: {log() {}}, performance: {now: () => 0}});
+    vm.runInContext(vsrc, vctx);
+    const SYMS = ['P', 'N', 'B', 'R', 'Q', 'K', 'p', 'n', 'b', 'r', 'q', 'k'];
+    // Build [64,13] logits for a board; `misread` maps square -> [top, runnerUp, pTop, pRunner].
+    const makeLogits = (fen, misread) => {
+        const rows = fen.split('/');
+        const L = new Float32Array(64 * 13).fill(-20);
+        for (let r = 0; r < 8; r++) {
+            let f = 0;
+            for (const ch of rows[r]) {
+                if (/\d/.test(ch)) { for (let i = 0; i < +ch; i++) { L[(r * 8 + f) * 13 + 12] = 10; f++; } continue; }
+                const sq = String.fromCharCode(97 + f) + (8 - r), base = (r * 8 + f) * 13;
+                const m = misread[sq];
+                if (m) {
+                    // logits from the wanted probabilities; the remaining mass spreads over the other 11 classes
+                    const rest = (1 - m[2] - m[3]) / 11;
+                    for (let k = 0; k < 13; k++) L[base + k] = Math.log(rest);
+                    L[base + SYMS.indexOf(m[0])] = Math.log(m[2]);
+                    L[base + SYMS.indexOf(m[1])] = Math.log(m[3]);
+                } else L[base + SYMS.indexOf(ch)] = 10;
+                f++;
+            }
+        }
+        return L;
+    };
+    // the model reads the black king on e8 as a white king (K 0.55, runner-up k 0.40): two white kings, no black king
+    const logits = makeLogits('rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR', {e8: ['K', 'k', 0.55, 0.40]});
+    Object.assign(vctx, {draw: () => ({}), cropHash: () => 'h1', toTensor: () => ({})});
+    vctx.__logits = logits;
+    vm.runInContext("posSession = {inputNames: ['x'], outputNames: ['y'], run: async () => ({y: {data: __logits}})}; lastRead = null; lastCropHash = null;", vctx);
+    const readBoard = vm.runInContext('readBoard', vctx);
+    const res = await readBoard({width: 256, height: 256}, {x: 0, y: 0, w: 256, h: 256});
+    const e8 = res.low.filter(sq => sq.square === 'e8');
+    ok('VISION-1 (3.1.337): the rule fix happened (e8 now reads k, the original K is its runner-up)',
+       res.placement.startsWith('rnbqkbnr/') && res.fixed.some(fx => fx.square === 'e8') && e8.length === 1 && e8[0].piece === 'k' && e8[0].alt === 'K',
+       [res.placement, res.fixed, e8]);
+    ok('VISION-1 (3.1.337): a repaired square already in the low-confidence top 3 is listed once and carries its rule',
+       e8.length === 1 && typeof e8[0].repaired === 'string' && /white kings|black king/.test(e8[0].repaired), e8);
+    // a repaired square that is NOT in the top 3 is still appended with its tag (the existing path)
+    const logits2 = makeLogits('rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR',
+        {e8: ['K', 'k', 0.55, 0.44], a2: ['P', 'p', 0.35, 0.1], b2: ['P', 'p', 0.35, 0.1], c2: ['P', 'p', 0.35, 0.1]});
+    vctx.__logits = logits2;
+    vm.runInContext("lastRead = null; lastCropHash = null;", vctx);
+    vctx.cropHash = () => 'h2';
+    const res2 = await readBoard({width: 256, height: 256}, {x: 0, y: 0, w: 256, h: 256});
+    const e8b = res2.low.filter(sq => sq.square === 'e8');
+    ok('VISION-1 (3.1.337): ...and one outside the top 3 is still appended with its rule',
+       res2.low.length === 4 && e8b.length === 1 && typeof e8b[0].repaired === 'string', res2.low.map(sq => [sq.square, sq.prob, sq.repaired]));
+})().catch(e => { fails++; console.log('FAIL VISION-1 (3.1.337) checks threw: ' + (e && e.stack || e)); });
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

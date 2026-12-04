@@ -462,9 +462,14 @@ async function readBoard(bitmap, box) {
     const low = allLow.slice().sort((a, b) => a.prob - b.prob).slice(0, LOW_CONFIDENCE_REPORT);
     // A repaired square joins the unsure list whatever its confidence NOW reads: it was changed on
     // rule grounds, and listing it (with the original as its runner-up) makes the same one-click UI
-    // an undo. Deduped -- a repaired square may already be there on its own low confidence.
+    // an undo. Deduped -- a repaired square may already be there on its own low confidence, and
+    // often is: it now carries the runner-up's probability (at most 0.5). That entry has no tag,
+    // so it is swapped for a tagged copy; skipping it left the panel showing a rule fix as an
+    // ordinary unsure chip that offered the illegal reading back as the likelier one (audit 3.1.337
+    // VISION-1).
     for (const fx of fixed) {
-        if (low.some(sq => sq.square === fx.square)) continue;
+        const at = low.findIndex(sq => sq.square === fx.square);
+        if (at >= 0) { low[at] = {...low[at], repaired: fx.rule}; continue; }
         const sq = squares.find(s => s.square === fx.square);
         if (sq) low.push({...sq, repaired: fx.rule});
     }
