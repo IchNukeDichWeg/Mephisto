@@ -2697,7 +2697,7 @@ ${wrap.innerHTML}
 ${exportMoveTable()}
 <section class="set-sec"><h3 class="set-h">PGN</h3>
   <pre class="rv-pgn-out">${esc(report.pgnText || '')}</pre></section>
-<p class="rv-status">Generated ${esc(Core.formatDate(new Date().toISOString().slice(0, 10).replace(/-/g, '.')))}
+<p class="rv-status">Generated ${esc(Core.formatDate(localPgnDate(new Date())))}
  by the Mephisto Chess Extension. The analysis in this file was produced on the machine that wrote it;
  nothing was uploaded.</p>
 </div></main></body></html>`;
@@ -2707,6 +2707,14 @@ ${exportMoveTable()}
     } finally {
         if (btn) { btn.disabled = false; btn.textContent = label; }
     }
+}
+
+// The LOCAL day as a PGN date (YYYY.MM.DD) for formatDate. toISOString gave the UTC day, so an
+// export made just after local midnight (00:00-01:00 CET, 00:00-02:00 CEST) was dated the day
+// before (audit 3.1.337 REVIEW2-3).
+function localPgnDate(d) {
+    const two = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}.${two(d.getMonth() + 1)}.${two(d.getDate())}`;
 }
 
 // One name for every file the review writes, so the .html, .pgn and .png of one game sort together.

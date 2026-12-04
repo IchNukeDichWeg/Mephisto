@@ -24140,6 +24140,28 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('REVIEW2-2 (3.1.337): with no run and no report the revisit leaves the box alone', c.els.rv_pgn === undefined || c.els.rv_pgn.value === '');
   } catch (e) { fails++; console.log('FAIL REVIEW2-2 (3.1.337): the block threw  (got ' + JSON.stringify(String(e)) + ')'); }
 })();
+// ---- audit 3.1.337 REVIEW2-3: the exported report's "Generated" date is the local day, not UTC's ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    // the export's own statements from the start of its template to the end of the Generated expression
+    const a = rj.indexOf('<p class="rv-status">Generated ${'), b = rj.indexOf('\n by the Mephisto Chess Extension', a);
+    const expr = a > 0 && b > a ? rj.slice(a + '<p class="rv-status">Generated ${'.length, b - 1) : 'null';
+    // the expression is sliced alone, so it may only lean on a top-level helper, sliced beside it
+    const helper = /function localPgnDate\([^)]*\) \{[\s\S]*?\n\}\n/.exec(rj)?.[0] || '';
+    const c = vm.createContext({String,
+        Core: {formatDate: (s) => { const m = /^(\d{4})\.(\d{2})\.(\d{2})$/.exec(s); return m ? `${m[3]}.${m[2]}.${m[1]}` : 'bad:' + s; }},
+        esc: (s) => String(s)});
+    const at = (y, mo, d, iso) => {
+        // 00:30 local on the given day, already the previous day in UTC (Zurich, UTC+1)
+        c.Date = class { getFullYear() { return y; } getMonth() { return mo; } getDate() { return d; } toISOString() { return iso; } };
+        try { return vm.runInContext(helper + '\n(' + expr + ')', c); } catch (e) { return 'threw: ' + e; }
+    };
+    const got = at(2026, 11, 5, '2026-12-04T23:30:00.000Z');
+    ok('REVIEW2-3 (3.1.337): an export at 00:30 on 05.12 says 05.12.2026, not the UTC 04.12', got === '05.12.2026', got);
+    const pad = at(2026, 2, 7, '2026-03-06T23:30:00.000Z');
+    ok('REVIEW2-3 (3.1.337): a one-digit month and day are zero-padded for formatDate', pad === '07.03.2026', pad);
+}
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
