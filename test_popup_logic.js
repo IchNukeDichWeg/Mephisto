@@ -24994,6 +24994,70 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('VISION-1 (3.1.337): ...and one outside the top 3 is still appended with its rule',
        res2.low.length === 4 && e8b.length === 1 && typeof e8b[0].repaired === 'string', res2.low.map(sq => [sq.square, sq.prob, sq.repaired]));
 })().catch(e => { fails++; console.log('FAIL VISION-1 (3.1.337) checks threw: ' + (e && e.stack || e)); });
+// ---- audit 3.1.337 EEHOST-1: a remembered engine version below the EE_VERSION floor loses to it, and blobs below the floor are swept ----
+(async () => {
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src0 = fs.readFileSync(ROOT + '/src/options/pages/review/ee-host.js', 'utf8');
+    const anchor = /const EE_VERSION = '[\d.]+';/;
+    ok('EEHOST-1 (3.1.337): ee-host.js still declares the EE_VERSION floor', anchor.test(src0));
+    // ee-host.js as a later release would ship it (floor raised to `floor`), over an in-memory IndexedDB
+    const load = (floor, seed) => {
+        const src = src0.replace(anchor, `const EE_VERSION = '${floor}';`);
+        const store = new Map(Object.entries(seed)), later = (f) => setTimeout(f, 0);
+        const indexedDB = {open() { const rq = {}; later(() => { rq.result = {close() {}, transaction() { const tx = {objectStore() {
+            const op = (fn) => { const r = {}; later(() => { try { r.result = fn(); r.onsuccess && r.onsuccess(); later(() => tx.oncomplete && tx.oncomplete()); } catch (e) { r.error = e; tx.error = e; r.onerror && r.onerror(); tx.onerror && tx.onerror(); } }); return r; };
+            return {get: k => op(() => store.get(k)), put: (v, k) => op(() => { store.set(k, v); }), delete: k => op(() => { store.delete(k); }),
+                    getAllKeys: () => op(() => [...store.keys()])};
+        }}; return tx; }}; rq.onsuccess(); }); return rq; }};
+        const c = vm.createContext({indexedDB, fetch: async () => { throw new Error('no network in this test'); }, Blob, setTimeout, Promise, Number, Math, String, Error, TextEncoder});
+        c.self = c;
+        const ee = vm.runInContext(src.replace(/^export \{[^}]*\};?\s*$/m, '') + '\n({eeVersion, eeCached})', c);
+        return {ee, store};
+    };
+    const pair = (v) => ({[`js:${v}`]: `JS of ${v}`, [`wasm:${v}`]: new TextEncoder().encode(v).buffer});
+    try {
+        // 1) Update once installed 1.125.0; a later release raises the floor to 1.126.3
+        {
+            const {ee, store} = load('1.126.3', {'installed-version': '1.125.0', ...pair('1.125.0')});
+            const v = await ee.eeVersion();
+            ok('EEHOST-1 (3.1.337): a remembered 1.125.0 under a 1.126.3 floor reads as the floor, not the stale build', v === '1.126.3', v);
+            const cached = await ee.eeCached();
+            ok('EEHOST-1 (3.1.337): ...Classify is not served the older classifier', cached === null, cached && cached.js);
+            ok('EEHOST-1 (3.1.337): ...and the stale 1.125.0 blobs are dropped from IndexedDB',
+               !store.has('js:1.125.0') && !store.has('wasm:1.125.0'), [...store.keys()]);
+        }
+        // 2) never updated: the old floor's blobs (no installed-version) are orphaned by the bump
+        {
+            const {ee, store} = load('1.126.3', {...pair('1.124.57'), 'sfjs:stockfish-16.1-single': 'sf', 'sfwasm:stockfish-16.1-single': 'sfw'});
+            const v = await ee.eeVersion();
+            ok('EEHOST-1 (3.1.337): with nothing remembered the version is the new floor', v === '1.126.3', v);
+            ok('EEHOST-1 (3.1.337): ...the old floor\'s 28.7 MB is swept, the Stockfish builds are left alone',
+               !store.has('js:1.124.57') && !store.has('wasm:1.124.57') && store.get('sfjs:stockfish-16.1-single') === 'sf' && store.get('sfwasm:stockfish-16.1-single') === 'sfw',
+               [...store.keys()]);
+        }
+        // 3) a remembered version at or above the floor still wins, and its blobs stay
+        {
+            const {ee, store} = load('1.126.3', {'installed-version': '1.127.2', ...pair('1.127.2'), ...pair('1.124.57')});
+            const v = await ee.eeVersion();
+            const cached = await ee.eeCached();
+            ok('EEHOST-1 (3.1.337): a remembered 1.127.2 above the floor is still the installed build, and its engine is served',
+               v === '1.127.2' && cached && cached.js === 'JS of 1.127.2', [v, cached && cached.js]);
+            ok('EEHOST-1 (3.1.337): ...only the blobs below the floor go', store.has('js:1.127.2') && store.has('wasm:1.127.2') && !store.has('js:1.124.57'), [...store.keys()]);
+        }
+        {
+            const {ee, store} = load('1.126.3', {'installed-version': '1.126.3', ...pair('1.126.3')});
+            const v = await ee.eeVersion();
+            ok('EEHOST-1 (3.1.337): a remembered version equal to the floor is kept with its engine',
+               v === '1.126.3' && store.has('js:1.126.3') && store.has('wasm:1.126.3'), [v, [...store.keys()]]);
+        }
+        // 4) field-by-field, not string order: '1.126.10' is above a 1.126.3 floor
+        {
+            const {ee, store} = load('1.126.3', {'installed-version': '1.126.10', ...pair('1.126.10')});
+            const v = await ee.eeVersion();
+            ok('EEHOST-1 (3.1.337): 1.126.10 counts as newer than a 1.126.3 floor', v === '1.126.10' && store.has('js:1.126.10'), v);
+        }
+    } catch (e) { fails++; console.log('FAIL EEHOST-1 (3.1.337): threw ' + (e && e.message)); }
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

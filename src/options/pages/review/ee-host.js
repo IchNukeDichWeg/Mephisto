@@ -184,11 +184,23 @@ const sfForget = (build = SF_BUILD) => forgetPair(() => kSfJs(build), () => kSfW
 
 // Which build is actually installed. Read once at startup: the version is stored beside the blobs
 // so an update survives a reload, and the cache keys are version-scoped so the two can never drift.
+// A remembered version OLDER than the floor loses to it: a release that raises EE_VERSION does so
+// because its calibration was measured against that build, and a stale '1.125.0' from an old Update
+// kept classifying with the older engine under a floor of, say, 1.126.3 (audit 3.1.337 EEHOST-1).
+// Blobs below the floor are then unreachable -- every key read is built from eeVer, which never
+// drops under EE_VERSION -- so they are swept, or 28.7 MB per old version stays in IndexedDB forever.
 async function eeVersion() {
     try {
         const v = await eeIdb('readonly', s => s.get(K_VER));
-        if (typeof v === 'string' && /^\d+\.\d+\.\d+$/.test(v)) eeVer = v;
+        if (typeof v === 'string' && /^\d+\.\d+\.\d+$/.test(v) && !eeNewer(v, EE_VERSION)) eeVer = v;
     } catch (e) { /* first run */ }
+    try {
+        const keys = await eeIdb('readonly', s => s.getAllKeys());
+        for (const k of keys || []) {
+            const m = /^(?:js|wasm):(\d+\.\d+\.\d+)$/.exec(k);
+            if (m && eeNewer(m[1], EE_VERSION)) await eeIdb('readwrite', s => s.delete(k));
+        }
+    } catch (e) { /* nothing to sweep */ }
     return eeVer;
 }
 
