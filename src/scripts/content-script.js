@@ -5304,7 +5304,10 @@ function grindTick() {
         grindTimer = null;
         if (!panelRunning() || !config.grind_mode || !config.autoplay) return;   // switched off while we waited
         if (heldWhileAway()) { grindSeenFollowUp = false; return; }   // tabbed away while we waited
-        if (config.accept_rematch && rematchOffer()) return;   // the opponent asked first: that is the next game
+        // The opponent asked first: that is the next game. Re-armed like the line above, because an offer
+        // withdrawn before Accept Rematch's own pause ran out left grind waiting on a box nobody would
+        // click (audit 3.1.337 CONTENT3-5); a standing offer is accepted first and cancels the re-arm.
+        if (config.accept_rematch && rematchOffer()) { grindSeenFollowUp = false; return; }
         const btn = grindNewGameButton();
         if (!btn) return console.debug('Mephisto: grind found nothing to click');
         console.debug('Mephisto: grind clicking', (btn.textContent || '').trim().slice(0, 30));

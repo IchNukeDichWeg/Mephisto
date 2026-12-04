@@ -3466,7 +3466,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        && !/chesscom/.test(rm.slice(rm.indexOf('const REMATCH_SITES'))));
     ok('...the fallback click fires only while the offer still glows (a second click on an accepted rematch would be an offer of ours)',
        /if \(document\.contains\(btn\) && btn\.classList\.contains\('glowing'\)\) try \{ btn\.click\(\); \}/.test(rm));
-    ok('...and Grind Mode stands down for an offered rematch', /if \(config\.accept_rematch && rematchOffer\(\)\) return;[^\n]*\n\s*const btn = grindNewGameButton\(\);/.test(cs)
+    ok('...and Grind Mode stands down for an offered rematch', /if \(config\.accept_rematch && rematchOffer\(\)\) \{ grindSeenFollowUp = false; return; \}[^\n]*\n\s*const btn = grindNewGameButton\(\);/.test(cs)
        && /grindCancel\('the opponent offered a rematch'\);/.test(rm));
     ok('...off by default in the panel and on the Settings page',
        /accept_rematch: JSON\.parse\(MephistoConfig\.get\('accept_rematch'\)\) \|\| false,/.test(psrc)
@@ -23890,6 +23890,56 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        got.every(r => r === ''), got);
     const puz = ['/training/12345', '/training', '/streak'].map(run);
     ok('CONTENT3-4 (3.1.337): ...while a puzzle page still hands the scrape back (null)', puz.every(r => r === null), puz);
+})();
+// ---- CONTENT3-5: Grind Mode re-arms after deferring to a rematch offer that then goes away ----
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cut = (from) => { const a = s.indexOf(from); return a < 0 ? '' : s.slice(a, s.indexOf('\n}\n', a) + 3); };
+    const mk = () => {
+        const timers = [];
+        const c = vm.createContext({console: {log() {}, warn() {}, debug() {}}, Math, Number, offer: true, clicks: [],
+            setTimeout: (f, ms) => { timers.push(f); return timers.length; }, clearTimeout: (id) => { timers[id - 1] = null; }});
+        vm.runInContext(`var site = 'lichess', grindTimer = null, grindSeenFollowUp = false, rematchTimer = null;
+            var config = {grind_mode: true, autoplay: true, accept_rematch: true, grind_delay: 5, background_play: true};
+            var self = {MephistoPanel: {isBooted: () => true}};
+            var btnEl = {getAttribute: () => '', getBoundingClientRect: () => ({left: 0, top: 0, width: 10, height: 10}), classList: {contains: () => offer}};
+            var document = {visibilityState: 'visible', hasFocus: () => true, contains: () => true};
+            var chrome = {runtime: {sendMessage(m, cb) { clicks.push('rematch'); cb && cb(); }, lastError: null}};
+            const GRIND_SITES = {lichess: {box: () => ({})}};
+            const REMATCH_PAUSE_MS = [1200, 2800], REMATCH_VERIFY_MS = 1500;
+            function rematchOffer() { return offer ? btnEl : null; } function grindNewGameButton() { return btnEl; }
+            function grindClick() { clicks.push('grind'); } function clickLandsOn() { return true; }
+            function bgLogAlways() {}
+            ${cut('function tabActive() {')}
+            ${cut('function grindCancel(why) {')}
+            ${cut('function panelRunning() {')}
+            ${cut('function heldWhileAway() {')}
+            ${cut('function grindTick() {')}
+            ${cut('function rematchTick() {')}`, c);
+        return {c, timers, fire: (i) => { const f = timers[i]; timers[i] = null; f && f(); }};
+    };
+    {
+        const {c, timers, fire} = mk();
+        vm.runInContext('grindTick()', c);                 // the game ended: the grind countdown starts (timer 0)
+        vm.runInContext('rematchTick()', c);               // the opponent offers: rematch arms its pause (timer 1)
+        fire(0);                                           // grind comes due inside rematch's pause and defers to the offer
+        c.offer = false;                                   // ...and the opponent withdraws before rematch's timer fires
+        fire(1);                                           // rematch finds nothing to accept
+        vm.runInContext('grindTick(); rematchTick()', c);  // the next poll, the finished game still on screen
+        for (let i = 2; i < timers.length; i++) fire(i);
+        ok('CONTENT3-5 (3.1.337): a rematch offer withdrawn after grind deferred to it: the next poll grinds on', c.clicks.includes('grind'), c.clicks.slice());
+    }
+    {
+        const {c, timers, fire} = mk();
+        vm.runInContext('grindTick(); rematchTick()', c);
+        fire(0);                                           // grind defers, the offer still stands
+        vm.runInContext('grindTick()', c);                 // the re-armed countdown (timer 2)
+        fire(1);                                           // rematch accepts: it cancels grind
+        for (let i = 2; i < timers.length; i++) fire(i);
+        ok('CONTENT3-5 (3.1.337): ...an offer that stands is accepted and grind clicks nothing',
+           c.clicks.includes('rematch') && !c.clicks.includes('grind'), c.clicks.slice());
+    }
 })();
 // ==== END FIX CHECKS ====
 
