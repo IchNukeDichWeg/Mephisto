@@ -10,6 +10,7 @@
 # --ext-id : your Mephisto extension ID from chrome://extensions (Developer mode on). An unpacked
 #            extension's id comes from its folder path: a reload keeps it, loading it from another
 #            folder changes it -- re-run this script after a move if native engines stop working.
+#            A re-run ADDS the id: ids an earlier run registered stay allowed (the run names them).
 # --stockfish / --fairy : engine binaries. Auto-detected from PATH if omitted. Install one via:
 #            macOS: brew install stockfish fairy-stockfish   |   Linux: apt/pacman, or download from
 #            stockfishchess.org and fairy-stockfish releases. Pick the build matching your CPU.
@@ -136,6 +137,29 @@ mkdir -p "$RUNTIME_DIR/engines"
 
 pin_shebang() { local f="$1" tmp; tmp="$(mktemp)"; { printf '#!%s\n' "$PYBIN"; tail -n +2 "$f"; } > "$tmp"; cat "$tmp" > "$f"; rm -f "$tmp"; }
 
+# Merges, never replaces: an unpacked id comes from the folder path, so the same extension loaded
+# from two folders (or an unpacked copy beside a store build) has two ids, and a run for the second
+# one took every native engine away from the browser that used the first, printing only "enabled"
+# lines (audit 3.1.337 INSTALL-2). Extension ids are 32 letters a-p, so grep finds the old origins.
+KEPT_ORIGINS=""
+write_manifest() { # $1 = manifest file, $2 = its JSON, allowing only $EXT_ID
+  local f="$1" json="$2" o extra=""
+  if [ -f "$f" ]; then
+    for o in $(grep -o 'chrome-extension://[a-p]\{32\}/' "$f" 2>/dev/null || true); do
+      [ "$o" = "chrome-extension://$EXT_ID/" ] && continue
+      case " $extra " in *" $o "*) ;; *) extra="${extra:+$extra }$o" ;; esac
+    done
+  fi
+  if [ -z "$extra" ]; then printf '%s\n' "$json" > "$f"; return 0; fi
+  "${PYBIN:-$PYBIN_ANY}" -c 'import json, sys
+m = json.loads(sys.argv[2]); m["allowed_origins"] += sys.argv[3].split()
+open(sys.argv[1], "w").write(json.dumps(m, indent=2) + "\n")' "$f" "$json" "$extra" \
+    || { printf '%s\n' "$json" > "$f"; return 0; }
+  for o in $extra; do
+    case " $KEPT_ORIGINS " in *" $o "*) ;; *) KEPT_ORIGINS="${KEPT_ORIGINS:+$KEPT_ORIGINS }$o" ;; esac
+  done
+}
+
 # Rodent IV is built from its pinned upstream source by build-rodent.sh the first time (~20 s; needs
 # git and a C++ compiler), then reused. It reads personalities/ from BESIDE its own executable, so the
 # whole directory is installed, not just the binary. No compiler -> it is skipped, nothing else changes.
@@ -195,9 +219,7 @@ for spec in ${SPECS[@]+"${SPECS[@]}"}; do
     echo "$runnnue" > "$RUNTIME_DIR/$slug.nnue-dir"
   fi
   host_id="com.${slug//-/_}.host"   # host names allow only [a-z0-9._] -- no hyphens
-  for d in "${DIRS[@]}"; do
-    parent="$(dirname "$d")"; [ -d "$parent" ] || continue; mkdir -p "$d"
-    cat > "$d/$host_id.json" <<JSON
+  UCI_MANIFEST="$(cat <<JSON
 {
   "name": "$host_id",
   "description": "Mephisto native UCI engine ($slug)",
@@ -206,6 +228,10 @@ for spec in ${SPECS[@]+"${SPECS[@]}"}; do
   "allowed_origins": ["chrome-extension://$EXT_ID/"]
 }
 JSON
+)"
+  for d in "${DIRS[@]}"; do
+    parent="$(dirname "$d")"; [ -d "$parent" ] || continue; mkdir -p "$d"
+    write_manifest "$d/$host_id.json" "$UCI_MANIFEST"
   done
   echo "-> enabled native engine: $slug  (binary: $(basename "$bin"))"
   installed=$((installed + 1))
@@ -232,7 +258,7 @@ if [ -f "$TETRARCH_DIR/uci.py" ]; then
                      "$SRC_DIR/com.tetrarch.host.json.template")"
   for d in "${DIRS[@]}"; do
     parent="$(dirname "$d")"; [ -d "$parent" ] || continue; mkdir -p "$d"
-    printf '%s\n' "$TT_MANIFEST" > "$d/com.tetrarch.host.json"
+    write_manifest "$d/com.tetrarch.host.json" "$TT_MANIFEST"
   done
   echo "-> enabled four-player chess: $TETRARCH_DIR"
   installed=$((installed + 1))
@@ -243,6 +269,10 @@ fi
 xattr -cr "$RUNTIME_DIR" 2>/dev/null || true  # strip web-download quarantine (macOS) so Chrome can launch
 
 [ "$installed" -gt 0 ] || { echo "!! nothing enabled -- install stockfish/fairy-stockfish, or pass --stockfish/--fairy/--tetrarch"; exit 1; }
+if [ -n "$KEPT_ORIGINS" ]; then
+  echo "-- also still allowed, registered by an earlier run: $KEPT_ORIGINS"
+  echo "   (to drop an id, delete the com.*.host.json files in NativeMessagingHosts and re-run)"
+fi
 echo
 echo "Done. Reload the extension + the page, then pick a '(local)' engine. Chrome launches it -- no server."
 echo "If native engines stop working after moving the unpacked extension to another folder, re-run this with the new --ext-id."
