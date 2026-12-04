@@ -25432,6 +25432,68 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
            !h.searched.includes(SHOGI) && refusedMsg.test(h.el('an_lg_status').textContent), [h.searched, h.el('an_lg_status').textContent]);
     } catch (e) { fails++; console.log('FAIL LARGEBOARD-2 (3.1.337): the harness threw ' + (e && e.stack || e)); }
 })();
+// ---- audit 3.1.337 LARGEBOARD-3: the move list numbers from the FEN's side to move and move number ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // The REAL large-board.js against a stub DOM and a stub Fairy answering from a table keyed by the moves played.
+    const src = fs.readFileSync(ROOT + '/src/options/pages/analysis/large-board.js', 'utf8').replace(/^export \{[^}]*\};?\s*$/m, '');
+    const X0 = 'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w - - 0 1';
+    const XB = 'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR b - - 0 30';
+    const XW = 'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w - - 0 12';
+    const line = {'': ['h3e3', 'h8e8'], 'h3e3': ['h8e8'], 'h8e8': ['h3e3'], 'h3e3 h8e8': ['b3e3'], 'h8e8 h3e3': ['b8e8'],
+                  'h3e3 h8e8 b3e3': [], 'h8e8 h3e3 b8e8': []};
+    const harness = () => {
+        const els = {};
+        const el = (id) => els[id] || (els[id] = {id, h: {}, value: '', textContent: '', innerHTML: '', className: '',
+            classList: {toggle() {}}, setAttribute() {}, addEventListener(t, f) { (this.h[t] = this.h[t] || []).push(f); },
+            fire(t, ev) { for (const f of this.h[t] || []) f(ev || {}); }});
+        const queue = [];
+        class Eng {
+            constructor() { this.listeners = []; this.fen = ''; this.pos = ''; }
+            async start() {}
+            dispose() {}
+            emit(lines) { for (const l of lines) for (const f of this.listeners.slice()) f({kind: 'line', line: l}); }
+            once(pred) { return new Promise((res) => { const f = (m) => { if (pred(m)) { this.listeners.splice(this.listeners.indexOf(f), 1); res(m); } }; this.listeners.push(f); }); }
+            send(c) {
+                const p = /^position fen (.+?)(?: moves (.*))?$/.exec(c);
+                if (p) { this.fen = p[1]; this.pos = p[2] || ''; return; }
+                // the board itself does not matter to the numbering: the start FEN stands for every position
+                const fen = this.fen, legal = line[this.pos] || [];
+                if (c === 'd') queue.push(() => this.emit(['Fen: ' + fen, 'Checkers: ']));
+                if (c === 'go perft 1') queue.push(() => this.emit([...legal.map(m => m + ': 1'), 'Nodes searched: ' + legal.length]));
+            }
+            startInfinite() { return {stop: async () => {}}; }
+        }
+        const ctx = vm.createContext({document: {getElementById: el, activeElement: null}, window: {confirm: () => false}, setTimeout, clearTimeout, console});
+        ctx.self = ctx;
+        ctx.MephistoEngines = {WasmEngine: Eng};
+        ctx.MephistoReviewCore = {isMateScore: () => false};
+        vm.runInContext(src + '\n;this.L = {showLargeGame, hideLargeGame};', ctx);
+        const tick = () => new Promise(r => setTimeout(r, 0));
+        return {L: ctx.L, el,
+            settle: async () => { for (let idle = 0, i = 0; idle < 5 && i < 500; i++) { await tick(); if (queue.length) { queue.shift()(); idle = 0; } else idle++; } },
+            row: (mv) => el('an_lg_lines').fire('click', {target: {closest: (s) => s === '[data-move]' ? {dataset: {move: mv}} : null}}),
+            text: (id) => el(id).innerHTML.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim(),
+            opts: () => ({multipv: 2, threads: 1, hash: 16, depth: 0, secs: 0})};
+    };
+    const run = async (fen, mvs) => {
+        const h = harness();
+        h.L.showLargeGame('xiangqi', h.opts); await h.settle();
+        if (fen !== X0) { h.el('an_lg_fen').value = fen; h.el('an_lg_load').fire('click'); await h.settle(); }
+        for (const m of mvs) { h.row(m); await h.settle(); }
+        return {list: h.text('an_lg_moves'), plies: [...h.el('an_lg_moves').innerHTML.matchAll(/data-ply="(\d+)"/g)].map(x => +x[1])};
+    };
+    try {
+        const b = await run(XB, ['h8e8', 'h3e3', 'b8e8']);
+        ok('LARGEBOARD-3 (3.1.337): a FEN with Black to move at move 30 lists "30… h8e8 31. h3e3 b8e8", with the clicks still on plies 1-3',
+           b.list === '30… h8e8 31. h3e3 b8e8' && b.plies.join() === '1,2,3', b);
+        const w = await run(XW, ['h3e3', 'h8e8', 'b3e3']);
+        ok('LARGEBOARD-3 (3.1.337): ...a FEN with Red to move at move 12 starts at 12',
+           w.list === '12. h3e3 h8e8 13. b3e3', w);
+        const s = await run(X0, ['h3e3', 'h8e8']);
+        ok('LARGEBOARD-3 (3.1.337): ...and the start position still reads "1. h3e3 h8e8"', s.list === '1. h3e3 h8e8', s);
+    } catch (e) { fails++; console.log('FAIL LARGEBOARD-3 (3.1.337): the harness threw ' + (e && e.stack || e)); }
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

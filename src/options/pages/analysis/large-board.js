@@ -447,7 +447,18 @@ function renderLines(res, idle) {
 function renderMoves() {
     const el = $('an_lg_moves');
     if (!el) return;
-    el.innerHTML = moves.map((m, i) => `<span class="an-lg-mv${i === ply - 1 ? ' an-lg-cur' : ''}" data-ply="${i + 1}">${i % 2 ? '' : `<b>${i / 2 + 1}.</b> `}${esc(m)}</span>`).join(' ');
+    // Numbered from the start FEN's side to move and move number: counting from "1." on every even index
+    // paired Black's/Gote's reply with the next Red/Sente move for a FEN with b to move, and lost a FEN's
+    // real move number (audit 3.1.337 LARGEBOARD-3). The FEN already passed parseLargeFen in loadFen.
+    let first = 0, n0 = 1;
+    try { first = parseLargeFen(game, startFen).turn === 'b' ? 1 : 0; } catch (e) { /* drawn as from move 1 */ }
+    const fm = parseInt(String(startFen).trim().split(/\s+/)[5], 10);
+    if (fm >= 1) n0 = fm;
+    el.innerHTML = moves.map((m, i) => {
+        const k = i + first, no = n0 + Math.floor(k / 2);
+        const label = k % 2 === 0 ? `<b>${no}.</b> ` : i === 0 ? `<b>${no}…</b> ` : '';
+        return `<span class="an-lg-mv${i === ply - 1 ? ' an-lg-cur' : ''}" data-ply="${i + 1}">${label}${esc(m)}</span>`;
+    }).join(' ');
 }
 
 function play(uci) {
