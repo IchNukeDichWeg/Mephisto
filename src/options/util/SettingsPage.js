@@ -320,6 +320,12 @@ export class SettingsPage {
         obj = Object.fromEntries(strings);
         // Files written before these left the export still carry them: skipped, so the backup works.
         for (const k of RAW_KEYS) delete obj[k];
+        // The same things the export leaves out are this machine's, not settings: a credential, its own
+        // records, its tablebase folder. Import neither writes nor clears them. Older files still carry
+        // some (tb_path in exports from 25.08 to 02.11.2026, the session totals and player book before
+        // 12.09.2026), and writing them replaced this machine's folder with the other machine's path.
+        const KEEP = ['__cfg_migrated', 'lichess_token', 'session_totals', 'player_book_cache', 'tb_path', ...RAW_KEYS];
+        for (const k of KEEP) delete obj[k];
         // ...and every one of those strings has to BE JSON, or the panel's JSON.parse throws on it at
         // boot and takes more than that one setting down with it.
         const broken = Object.entries(obj).find(([, v]) => { try { JSON.parse(v); return false; } catch (e) { return true; } });
@@ -327,13 +333,10 @@ export class SettingsPage {
             alert(MephistoI18n.errText('MPH-S03', {key: broken[0]}));
             return;
         }
-        delete obj.__cfg_migrated;
         // IMPORT RESTORES, IT DOES NOT MERGE. A setting at its default is not stored, so it is not in
         // the file -- and merging left whatever this machine had in its place (Help Mode or Autoplay
         // stayed on after importing a file from a setup where they were off). Settings the file does
-        // not name go back to their defaults. The same things the export leaves out stay put: they
-        // are a credential and this machine's own records, not settings.
-        const KEEP = ['__cfg_migrated', 'lichess_token', 'session_totals', 'player_book_cache', 'tb_path', ...RAW_KEYS];
+        // not name go back to their defaults. KEEP (above) stays put.
         let have = {};
         try { have = await chrome.storage.local.get(null); } catch (e) { /* nothing to clear */ }
         for (const [k, v] of Object.entries(have)) {

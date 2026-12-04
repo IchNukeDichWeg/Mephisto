@@ -25836,6 +25836,35 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('SETTINGSPAGE-1 (3.1.337): the filter observes #content, and a detached box disconnects it on the next change',
        mine.length === 1 && mine[0].live === false, mine.map(o => o.live));
 }
+// ---- SETTINGSPAGE-2 (3.1.337): an older backup that still carries this machine's own keys does not overwrite them ----
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8').replace(/^import .*$/m, '').replace('export class', 'class');
+    const run = async (file, have) => { const removed = [], set = {}, alerts = [];
+        const c = vm.createContext({console, alert: (m) => alerts.push(m), chrome: {storage: {local: {get: async () => have}}},
+            MephistoConfig: {set: (k, v) => { set[k] = v; }, remove: (k) => removed.push(k)}});
+        c.self = c; vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), c);
+        vm.runInContext(src + '; class P extends SettingsPage { init() {} pullConfigValues() {} }; var page = new P();', c);
+        c.file = {text: async () => JSON.stringify(file)}; await vm.runInContext('page.onImportConfigValues(file)', c);
+        return {removed: removed.sort(), set, alerts: alerts.length, text: alerts[0]}; };
+    (async () => {
+        // an export from October 2026, made on another machine: it still names tb_path, and one from
+        // before 12.09.2026 also carries the session totals and the cached player book
+        const file = {elo: '1800', tb_path: '"/Users/other/tb"', session_totals: '{"games":3}', player_book_cache: '{"user":"x"}'};
+        const have = {elo: '2000', help_mode: 'true', tb_path: '"/Volumes/syzygy"', session_totals: '{"games":9}', player_book_cache: '{"user":"me"}', lichess_token: '"t"'};
+        const r = await run(file, have);
+        const keys = Object.keys(r.set).sort();
+        ok('SETTINGSPAGE-2 (3.1.337): importing a file that carries tb_path, session_totals, player_book_cache writes none of them',
+           JSON.stringify(keys) === '["elo"]', keys);
+        ok('SETTINGSPAGE-2 (3.1.337): ...and removes none of this machine\'s values either; settings still restore',
+           JSON.stringify(r.removed) === '["help_mode"]' && r.set.elo === '1800', r.removed);
+        ok('SETTINGSPAGE-2 (3.1.337): ...and the count names only the settings it imported', /Imported 1 settings/.test(r.text || ''), r.text);
+        // a broken value in one of these keys is not a setting, so it no longer refuses the backup
+        const b = await run({elo: '1800', tb_path: 'C:\\tb'}, {});
+        ok('SETTINGSPAGE-2 (3.1.337): a non-JSON tb_path in an old file is skipped, not a refusal of the whole backup',
+           b.set.elo === '1800' && !('tb_path' in b.set) && !/MPH-S03/.test(b.text || ''), b);
+    })();
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
