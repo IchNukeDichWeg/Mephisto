@@ -23587,6 +23587,56 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('POPUP5-2 (3.1.337): reviewing the finished game adds no phantom games', c.session.games === 1, c.session.games);
     ok('POPUP5-2 (3.1.337): ...and no extra accuracy samples', c.session.acc.length === 1, c.session.acc);
 }
+// ---- POPUP5-3: Humanize's Maia distribution is cached per Play-like rating, not per position alone ----
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const a = psrc.indexOf('const hz_maia_cache = new Map();');
+    const b = psrc.indexOf('// asked whenever the net is watching our turn', a);
+    ok('POPUP5-3 (3.1.337): anchors found', a > 0 && b > a);
+    const c = vm.createContext({});
+    // the stub net answers with the rating it was set to: its top move is 'e2e4' at 800, 'd2d4' otherwise
+    vm.runInContext(`var config = {humanize: true, human_error: false, variant: 'chess', maia3_elo: 1500}, last_eval = {fen: ''};
+        var threat_human_id = 'x:hr', threat_human_elo_loaded = 1500, passes = 0, net_elo = 1500, listeners = [];
+        function threat_human_elo() { return 1500; } function humanize_flag() { return true; } var HZ_MAIA_DEFAULT = true;
+        function ensure_threat_human() { return Promise.resolve(); } function threat_human_lost() {}
+        function refresh_human_error() {}
+        function setTimeout() { return 0; } function clearTimeout() {}   // the 15 s give-up timer never fires here
+        const inflight = new Map();
+        function human_once(key, ask) { if (inflight.has(key)) return inflight.get(key); const p = ask().finally(() => inflight.delete(key)); inflight.set(key, p); return p; }
+        function human_in_turn(f) { return f(); }
+        var chrome = {runtime: {
+            onMessage: {addListener: (f) => listeners.push(f), removeListener: (f) => { listeners = listeners.filter(g => g !== f); }},
+            sendMessage: (m) => {
+                const sel = /SelfElo value (\\d+)/.exec(m.line || ''); if (sel) net_elo = Number(sel[1]);
+                if (m.line === 'go nodes 1') {
+                    passes++;
+                    const top = net_elo === 800 ? 'e2e4' : 'd2d4';
+                    Promise.resolve().then(() => {
+                        for (const f of listeners.slice()) f({fromOffscreen: true, clientId: 'x:hr', kind: 'line', line: 'info multipv 1 maiaprob 7000 pv ' + top});
+                        for (const f of listeners.slice()) f({fromOffscreen: true, clientId: 'x:hr', kind: 'line', line: 'bestmove ' + top});
+                    });
+                }
+            }}};
+        ${psrc.slice(a, b)}`, c);
+    const settle = async () => { for (let k = 0; k < 20; k++) await new Promise(r => setImmediate(r)); };
+    const top = () => { const m = vm.runInContext(`hz_maia_probs('F')`, c); return m ? [...m.keys()][0] : null; };
+    return (async () => {
+        vm.runInContext(`request_humanize_maia('F')`, c);
+        await settle();
+        ok('POPUP5-3 (3.1.337): the 1500 distribution is cached', top() === 'd2d4', top());
+        // the Play-like rating drops to 800 for the next game
+        vm.runInContext(`config.maia3_elo = 800;`, c);
+        ok('POPUP5-3 (3.1.337): the 1500 answer is not read under the 800 rating', top() !== 'd2d4', top());
+        vm.runInContext(`request_humanize_maia('F')`, c);
+        await settle();
+        ok('POPUP5-3 (3.1.337): the position is asked again at 800', top() === 'e2e4' && vm.runInContext('passes', c) === 2, [top(), vm.runInContext('passes', c)]);
+        // back to 1500: the old answer is still good, no new pass
+        vm.runInContext(`config.maia3_elo = 1500; request_humanize_maia('F')`, c);
+        await settle();
+        ok('POPUP5-3 (3.1.337): ...and a rating already asked at is served from the cache', top() === 'd2d4' && vm.runInContext('passes', c) === 2, [top(), vm.runInContext('passes', c)]);
+    })().catch(e => { fails++; console.log('FAIL POPUP5-3 threw ' + e.message); });
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

@@ -12455,24 +12455,28 @@ async function safety_human_ask(fen) {
 // Same client and net as the two above, asked in turn with them. Its rating and list width are its
 // own: set before the pass and put back after it, so the threat reply and the safety net keep
 // reading at theirs. Asked at search start on our turn; humanize_pick reads whatever has arrived.
-const hz_maia_cache = new Map();   // fen -> Map(uci -> p)
+// Keyed by rating AND fen: keyed by fen alone, a Play-like rating change left every cached position
+// answering at the old rating, so Humanize and Suggest a Human Error read a 1500 player's moves under
+// an 800 setting (audit 3.1.337 POPUP5-3).
+const hz_maia_cache = new Map();   // `${elo}|${fen}` -> Map(uci -> p)
 let hz_think_rhythm = null;         // Think Like Your Time Control's last residual draw, see hz_think_z
 let hz_match_state = null;          // Err Like Your Rating's owed errors this game, see hz_match_settle
-function hz_maia_probs(fen) { return hz_maia_cache.get(fen) || null; }
+function hz_maia_probs(fen) { return hz_maia_cache.get(`${hz_maia_elo()}|${fen}`) || null; }
 function request_humanize_maia(fen) {
     if (!config.humanize && !config.human_error) return;
     // the natural-hang rule reads it too, but never asks for the 88 MB download on its own
     if (!humanize_flag('humanize_maia', HZ_MAIA_DEFAULT)) return;
     if (config.variant && config.variant !== 'chess') return;    // the nets know one game
-    if (hz_maia_cache.has(fen)) return;
+    const elo = hz_maia_elo();
+    if (hz_maia_cache.has(`${elo}|${fen}`)) return;
     // Suggest a Human Error waits for this answer, so tell it the moment it lands
-    human_once(`hz|${fen}`, () => humanize_maia_ask(fen))
+    human_once(`hz|${elo}|${fen}`, () => humanize_maia_ask(fen))
         .then(() => { if (last_eval.fen === fen) refresh_human_error(false); }).catch(() => {});
 }
 async function humanize_maia_ask(fen) {
     const ready = ensure_threat_human();
     await ready;
-    const elo = Math.max(600, Math.min(2600, Math.round(Number(config.maia3_elo) || 1500)));
+    const elo = hz_maia_elo();
     const answer = await human_in_turn(() => new Promise((resolve) => {
         const send = (line) => chrome.runtime.sendMessage({toOffscreen: true, clientId: threat_human_id, cmd: 'uci', line});
         const probs = new Map();
@@ -12501,10 +12505,12 @@ async function humanize_maia_ask(fen) {
     }));
     if (answer && answer.size) {
         if (hz_maia_cache.size >= 64) hz_maia_cache.clear();
-        hz_maia_cache.set(fen, answer);
+        hz_maia_cache.set(`${elo}|${fen}`, answer);
     }
     return answer;
 }
+// the Play-like rating the pass is asked at, and the cache key's first half
+function hz_maia_elo() { return Math.max(600, Math.min(2600, Math.round(Number(config.maia3_elo) || 1500))); }
 
 // asked whenever the net is watching our turn; redraws when the answer lands, because the verdict
 // can change either way (a fired warning goes quiet, a quiet position fires)
