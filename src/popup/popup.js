@@ -11607,6 +11607,7 @@ function watch_config_changes() {
                     } else {
                         update_best_move_suffix();   // toggled off: take the label out of the readout
                     }
+                    if (key === 'threat_human_elo') second_opinion_rating_changed();
                 }
                 if (key === 'language') load_language(value).then(apply_language);
                 // FOUR-PLAYER: the same keys the panel's own handlers clear fourpc_last for. The mode
@@ -13110,10 +13111,14 @@ function request_second_opinion(fen, best) {
     if (!config.second_opinion) return;
     if (config.variant && config.variant !== 'chess') return;   // the nets know one game
     if (!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(best || '')) return;
-    if (second_opinion_at === fen) return;                      // once per position
-    second_opinion_at = fen;
+    // Once per position, latched ON last_eval: a module variable outlived every rebuild of last_eval
+    // (a settings change or engine restart re-pushes the SAME fen and drops the answer), so the
+    // Second Opinion stayed gone until the next move (audit 3.1.337 POPUP5-1).
+    if (last_eval.secondOpinionAt === fen) return;
+    last_eval.secondOpinionAt = fen;
+    const elo = threat_human_elo();   // an answer asked at the old rating must not land under the new one
     safety_human_choices(fen).then((list) => {
-        if (!list || !list.length || last_eval.fen !== fen) return;
+        if (!list || !list.length || last_eval.fen !== fen || threat_human_elo() !== elo) return;
         // The net's whole answer is kept, not a verdict on `best`: the ask latches on the first
         // (depth-1) frame, and the engine's move it would be judged against changes as the search
         // deepens -- the label said "almost never the engine's" about the engine's own final move
@@ -13123,7 +13128,15 @@ function request_second_opinion(fen, best) {
         draw_moves();
     }).catch(() => {});
 }
-let second_opinion_at = '';
+// The Human Reply rating is this net's rating too: drop the answer and ask again at the new one, or
+// the label prints the new rating beside the old net's move and percentage. The per-fen choices
+// cache is cleared here because it is read before ensure_threat_human gets to retune (and clear) it.
+function second_opinion_rating_changed() {
+    last_eval.secondOpinion = null;
+    last_eval.secondOpinionAt = '';
+    safety_human_cache.clear();
+    if (last_eval.fen && last_eval.bestmove) request_second_opinion(last_eval.fen, last_eval.bestmove);
+}
 
 // "Disagrees" is not "picked another move" -- two moves can be near-equal to a human net. It is the
 // net rating the ENGINE's CURRENT move (the same lines[0] the H arrow is checked against) as one this

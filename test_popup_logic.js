@@ -23511,6 +23511,61 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok('POPUP4-3 (3.1.337): Tetrarch picked by hand in the popup goes back to the engine it replaced on a 2-player page', p.poll(false) === 'stockfish-19-nnue', p.c.config.engine);
     } catch (e) { fails++; console.log('FAIL POPUP4-3 checks threw: ' + (e && e.stack || e)); }
 })();
+// ---- POPUP5-1: Second Opinion is asked again after a same-position reset and after a Human Reply rating change ----
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const a = psrc.indexOf('const SECOND_OPINION_LOW'), b = psrc.indexOf('// ---- Suggest a Human Error');
+    const ha = psrc.indexOf("if (key === 'threat_human' || key === 'threat_human_elo') {");
+    const hb = psrc.indexOf("if (key === 'language')", ha);
+    ok('POPUP5-1 (3.1.337): anchors found', a > 0 && b > a && ha > 0 && hb > ha);
+    const c = vm.createContext({});
+    // the stub net answers by the rating it is asked at, and keeps a per-fen cache like the real one
+    vm.runInContext(`var config = {second_opinion: true, variant: 'chess', threat_human: false, threat_human_elo: 1500}, last_eval = {fen: 'F', lines: []};
+        var safety_human_cache = new Map(), threat_human_cache = new Map(), human_inflight = new Map(), asks = 0;
+        function threat_human_elo() { return config.threat_human_elo; }
+        function safety_human_choices(fen) {
+            if (safety_human_cache.has(fen)) return Promise.resolve(safety_human_cache.get(fen));
+            asks++;
+            const list = config.threat_human_elo === 1500 ? [{uci: 'g1f3', prob: 0.45}] : [{uci: 'e2e4', prob: 0.62}];
+            safety_human_cache.set(fen, list);
+            return Promise.resolve(list);
+        }
+        function request_threat_human() {} function update_best_move_suffix() {}
+        function update_best_move() {} function draw_moves() {} function notate(f, u) { return u; }
+        ${psrc.slice(a, b)}
+        function settings_changed(key) { ${psrc.slice(ha, hb)} }`, c);
+    const turn = () => new Promise(r => setImmediate(r));
+    return (async () => {
+        vm.runInContext(`last_eval.lines = [{move: 'g1f3'}]; last_eval.bestmove = 'g1f3'; request_second_opinion('F', 'g1f3');`, c);
+        await turn();
+        const first = vm.runInContext('second_opinion_label()', c);
+        ok('POPUP5-1 (3.1.337): the first ask lands', first === 'A 1500 plays g1f3 (45%)', first);
+        // a settings change re-pushes the SAME fen: on_new_pos rebuilds last_eval, the search asks again
+        vm.runInContext(`last_eval = {fen: 'F', lines: [{move: 'g1f3'}], bestmove: 'g1f3'}; request_second_opinion('F', 'g1f3');`, c);
+        await turn();
+        const again = vm.runInContext('second_opinion_label()', c);
+        ok('POPUP5-1 (3.1.337): a same-position re-push gets its Second Opinion back', again === 'A 1500 plays g1f3 (45%)', again);
+        // still once per position while last_eval holds
+        const before = vm.runInContext('asks', c);
+        vm.runInContext(`safety_human_cache.clear(); request_second_opinion('F', 'g1f3');`, c);
+        await turn();
+        ok('POPUP5-1 (3.1.337): ...and it still latches within one position', vm.runInContext('asks', c) === before, vm.runInContext('asks', c) - before);
+        // the Human Reply rating changes: the label must not show the new rating beside the old net's numbers
+        vm.runInContext(`config.threat_human_elo = 2200; settings_changed('threat_human_elo');`, c);
+        const mid = vm.runInContext('second_opinion_label()', c);
+        ok('POPUP5-1 (3.1.337): a rating change drops the old answer at once', mid === '' || /^A 2200 plays e2e4 \(62%\)/.test(mid), mid);
+        await turn();
+        const after = vm.runInContext('second_opinion_label()', c);
+        ok('POPUP5-1 (3.1.337): ...and asks again at the new rating', /^A 2200 plays e2e4 \(62%\)/.test(after), after);
+        // an answer asked at the old rating that lands after the change is dropped
+        vm.runInContext(`last_eval = {fen: 'G', lines: [{move: 'g1f3'}], bestmove: 'g1f3'}; config.threat_human_elo = 1500; safety_human_cache.clear();
+            request_second_opinion('G', 'g1f3'); config.threat_human_elo = 2200;`, c);
+        await turn();
+        const late = vm.runInContext('last_eval.secondOpinion', c);
+        ok('POPUP5-1 (3.1.337): an answer from the old rating that lands late is not shown under the new one', !late, late);
+    })().catch(e => { fails++; console.log('FAIL POPUP5-1 threw ' + e.message); });
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
