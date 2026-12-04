@@ -313,6 +313,12 @@ def do_analyse(data, mid):
         except Exception:
             pass
     with engine_lock:
+        # The engine is read again under the lock (audit 3.1.337 UCIHOST-1). The call above ran
+        # before the wait, and the search this request queued behind can lose its engine (OOM kill,
+        # crash): the dead one then answered this request with "engine event loop dead", or a
+        # relaunch still sending its setoptions stopped this search early, unflagged. get_engine
+        # never takes engine_lock, so a dead engine is relaunched here by the request that found it.
+        eng = get_engine()
         variant = engine_options.get('UCI_Variant')
         if variant in (None, 'chess', 'fischerandom'):
             board = chess.Board(data['fen'],
@@ -358,20 +364,20 @@ def do_analyse(data, mid):
             multipv = int(engine_options.get('MultiPV', 1))
         except (TypeError, ValueError):
             multipv = 1
-        if 'multipv' not in engine.options:
+        if 'multipv' not in eng.options:
             multipv = 1
         else:
             # Humanize asks for MultiPV 20; some engines declare a smaller max (python-chess
             # rejects an out-of-range value: "expected value for option 'MultiPV' to be at
             # most N"). Clamp to what this engine actually accepts.
-            opt = engine.options['MultiPV']
+            opt = eng.options['MultiPV']
             if opt.max is not None:
                 multipv = min(multipv, opt.max)
             if opt.min is not None:
                 multipv = max(multipv, opt.min)
         terminal = not any(board.legal_moves)  # game-over is a property of the POSITION
         in_check = board.is_check()            # terminal + in_check = checkmate, not stalemate
-        with engine.analysis(board, limit, multipv=multipv) as analysis:
+        with eng.analysis(board, limit, multipv=multipv) as analysis:
             with request_lock:
                 current_analysis = analysis
             bestmove = None
@@ -432,6 +438,7 @@ def do_configure(data):
         except Exception:
             pass
     with engine_lock:
+        get_engine()  # again under the lock: the engine may have died while this waited (UCIHOST-1)
         for key, value in (data.get('options') or {}).items():
             engine_options[key] = value
             _apply_option(key, value)
