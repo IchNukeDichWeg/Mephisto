@@ -11775,7 +11775,7 @@ function draw_refutation(hint_arrows, page_arrows) {
     const steps = pv_walk_moves(last_eval.fen, pv, REFUTE_PLIES);
     const col = user_color('arrow_color_refute', REFUTE_COLOR);
     for (const step of steps) {
-        draw_move(step.uci, col, PANEL_ROOT.getElementById('move-annotations'), 0.14, step.ply + 1, '');
+        draw_move(step.uci, col, PANEL_ROOT.getElementById('move-annotations'), 0.14, step.ply + 1, '', arrow_side(step.ply));
         if (page_arrows) hint_arrows.push({move: step.uci, width: 0.14, color: col, rank: step.ply + 1, label: ''});
     }
 }
@@ -11921,7 +11921,7 @@ function draw_moves() {
         const wcol = user_color('arrow_color_pv_walk', PV_WALK_COLOR);
         for (const step of pv_walk_memo) {
             if (step.ply < skip) continue;
-            draw_move(step.uci, wcol, PANEL_ROOT.getElementById('move-annotations'), 0.10, step.ply + 1, '');
+            draw_move(step.uci, wcol, PANEL_ROOT.getElementById('move-annotations'), 0.10, step.ply + 1, '', arrow_side(step.ply));
             if (config.help_mode) hint_arrows.push({move: step.uci, width: 0.10, color: wcol, rank: step.ply + 1, label: ''});
         }
     }
@@ -11936,7 +11936,7 @@ function draw_moves() {
         // skip every other shade and the two would stop looking like sequences.
         const ramp = forced_ramp(step.ours);
         const color = ramp[Math.min(Math.floor((step.ply - 1) / 2), ramp.length - 1)];
-        draw_move(step.uci, color, PANEL_ROOT.getElementById('move-annotations'), 0.12, 0, '');
+        draw_move(step.uci, color, PANEL_ROOT.getElementById('move-annotations'), 0.12, 0, '', arrow_side(step.ply));
         if (page_arrows) hint_arrows.push({move: step.uci, width: 0.12, color, rank: 0, label: ''});
     }
     // The tablebase pick leads the board too: it is the move autoplay makes, so its arrow is the
@@ -12414,7 +12414,7 @@ function draw_human_reply() {
     if (last_eval.humanReply?.uci) {
         // the human column's own colour, distinct from every engine arrow and the red threat
         draw_move(last_eval.humanReply.uci, user_color('arrow_color_human_reply', '#a8657f'),
-                  PANEL_ROOT.getElementById('response-annotations'));
+                  PANEL_ROOT.getElementById('response-annotations'), undefined, 0, '', arrow_side(1));   // the opponent's reply
     }
 }
 
@@ -13280,7 +13280,8 @@ function notate_after_best(uci) {
 
 function draw_threat() {
     if (last_eval.threat) {
-        draw_move(last_eval.threat, user_color('arrow_color_threat', '#bf0000'), PANEL_ROOT.getElementById('response-annotations'));
+        draw_move(last_eval.threat, user_color('arrow_color_threat', '#bf0000'), PANEL_ROOT.getElementById('response-annotations'),
+                  undefined, 0, '', arrow_side(1));   // the opponent's reply to our best move
     }
 }
 
@@ -13361,7 +13362,16 @@ function arrow_piece_src(id) {
     return `/res/chesspieces/${pieceSet}/${id}.${ext}`;
 }
 
-function draw_move(move, color, overlay, stroke_width = 0.225, rank = 0, label = '') {
+// The colour of the piece a promotion or drop arrow shows: the side making THAT move. `turn` is the
+// side to move in the analysed position, so it is right only for the even plies of a line walked from
+// it; the threat, the human reply and the odd plies are the opponent's, and they showed OUR piece (a
+// white queen on d1 for Black's d2d1q) (audit 3.1.337 POPUP5-4).
+function arrow_side(ply = 0) {
+    if (ply % 2 === 0 || !turn) return turn;
+    return turn === 'w' ? 'b' : 'w';
+}
+
+function draw_move(move, color, overlay, stroke_width = 0.225, rank = 0, label = '', side = turn) {
     if (!move || move === '(none)') {
         overlay.lastElementChild?.remove();
         return; // hide overlay on win/loss
@@ -13392,7 +13402,7 @@ function draw_move(move, color, overlay, stroke_width = 0.225, rank = 0, label =
         const stroke_diff = (MAX_STROKE - stroke_width) / 10;
         console.log("STROKE_DIFF:", MAX_STROKE, "-", stroke_width, "=", stroke_diff);
 
-        const pieceIdentifier = turn + move[0];
+        const pieceIdentifier = side + move[0];
         const piecePath = arrow_piece_src(pieceIdentifier);
         overlay.insertAdjacentHTML('beforeend', `
             ${piecePath ? `<img style='position: absolute; z-index: -1; left: ${imgX}px; top: ${imgY}px; opacity: 0.4;' width='43px'
@@ -13433,7 +13443,7 @@ function draw_move(move, color, overlay, stroke_width = 0.225, rank = 0, label =
         if (move.length === 5) {
             const imgX = 43 * (coords.x1 - 1);
             const imgY = 43 * (8 - coords.y1);
-            const pieceIdentifier = turn + move[4].toUpperCase();   // 'q' -> wQ, the file / asset name
+            const pieceIdentifier = side + move[4].toUpperCase();   // 'q' -> wQ, the file / asset name
             const piecePath = arrow_piece_src(pieceIdentifier);
             if (piecePath) overlay.insertAdjacentHTML('beforeend', `
                 <img style='position: absolute; z-index: -1; left: ${imgX}px; top: ${imgY}px; opacity: 0.4;' width='43px'

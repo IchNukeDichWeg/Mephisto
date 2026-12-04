@@ -13385,7 +13385,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             REFUTE_COLOR: '#d1495b', premove_tracker: {startFen, moves}, our_side: () => ourSide,
             classify_history: () => { const r = []; r[moves.split(' ').length - 1] = 'blunder'; return r; },
             last_eval: {fen, lines: [{pv: 'x'}]}, pv_walk_moves: () => [{uci: 'h1h8', ply: 0}], user_color: (k, d) => d,
-            draw_move: (uci) => out.push(uci), PANEL_ROOT: {getElementById: () => null}});
+            draw_move: (uci) => out.push(uci), arrow_side: () => 'w', PANEL_ROOT: {getElementById: () => null}});
         vm.runInContext(fn + '; draw_refutation([], false);', c);
         return out.length;
     };
@@ -23637,6 +23637,38 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok('POPUP5-3 (3.1.337): ...and a rating already asked at is served from the cache', top() === 'd2d4' && vm.runInContext('passes', c) === 2, [top(), vm.runInContext('passes', c)]);
     })().catch(e => { fails++; console.log('FAIL POPUP5-3 threw ' + e.message); });
 })();
+// ---- POPUP5-4: a promotion or drop arrow shows the piece of the side making that move ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const cut = (from, to) => { const a = psrc.indexOf(from); return a < 0 ? '' : psrc.slice(a, psrc.indexOf(to, a)); };
+    const dm = psrc.indexOf('function draw_move(');
+    const lead = psrc.indexOf('\n}\n', psrc.indexOf('function arrow_piece_src(')) + 3;   // what sits between arrow_piece_src and draw_move rides along
+    const code = psrc.slice(lead, psrc.indexOf('// The rank badge and the eval', dm))
+        + cut('function draw_human_reply() {', '\n}\n') + '\n}\n' + cut('function draw_threat() {', '\n}\n') + '\n}\n';
+    ok('POPUP5-4 (3.1.337): anchors found', dm > 0 && /function draw_threat/.test(code) && /function draw_human_reply/.test(code));
+    const c = vm.createContext({console: {log() {}}});
+    vm.runInContext(`var turn = 'w', last_eval = {}, html = [];
+        var board = {orientation: () => 'white'};
+        function arrow_piece_src(id) { return '/p/' + id + '.svg'; } function arrow_alpha(a) { return a; } function arrow_badge_svg() { return ''; }
+        function user_color(k, d) { return d; }
+        const layer = {insertAdjacentHTML: (w, h) => html.push(h), lastElementChild: null};
+        var PANEL_ROOT = {getElementById: () => layer};
+        ${code}`, c);
+    const alt = () => { const m = /alt='(\w+)'/.exec(vm.runInContext('html.join("")', c)); return m ? m[1] : null; };
+    vm.runInContext(`html = []; last_eval = {threat: 'd2d1q'}; draw_threat();`, c);
+    ok('POPUP5-4 (3.1.337): White to move, Black\'s threatened d2d1q shows a black queen', alt() === 'bQ', alt());
+    vm.runInContext(`html = []; last_eval = {humanReply: {uci: 'N@f3'}}; draw_human_reply();`, c);
+    ok('POPUP5-4 (3.1.337): the human reply\'s crazyhouse drop shows the opponent\'s knight', alt() === 'bN', alt());
+    vm.runInContext(`html = []; draw_move('e7e8q', '#000', layer);`, c);
+    ok('POPUP5-4 (3.1.337): our own promotion still shows our queen', alt() === 'wQ', alt());
+    vm.runInContext(`turn = 'b'; html = []; last_eval = {threat: 'e7e8n'}; draw_threat();`, c);
+    ok('POPUP5-4 (3.1.337): ...and with Black to move White\'s promotion shows a white piece', alt() === 'wN', alt());
+    // the walked lines (refutation, PV walk, forced chain) number plies from the analysed position:
+    // each passes the mover of its own ply
+    const calls = psrc.match(/draw_move\(step\.uci,[^\n]*\);/g) || [];
+    ok('POPUP5-4 (3.1.337): every walked-line arrow passes its ply\'s mover', calls.length === 3 && calls.every(s => /arrow_side\(step\.ply\)\);$/.test(s)), calls);
+}
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
