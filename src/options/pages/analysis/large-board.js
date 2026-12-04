@@ -133,6 +133,7 @@ let flipped = false;
 let lastLines = [];
 let engine = null, engineGame = null, live = null, budgetTimer = null;
 let chain = Promise.resolve();
+let died = '';          // the error frame that killed the engine mid-session, for the refresh it cut short
 let posGen = 0;         // bumped by every refresh(): a refreshNow whose number is not the newest is stale
 // The board element the listeners were attached to. The router re-injects the page's HTML on every
 // visit while this module stays cached, so a module-level boolean left a revisited board with no
@@ -154,23 +155,42 @@ async function ensureEngine() {
     // its own client id: the chess engines keep theirs, and the offscreen host disposes on id reuse
     const e = new E.WasmEngine(LARGE_ENGINE,
         {variant: game, multipv: o.multipv, threads: o.threads, hash: o.hash}, 'analysis-large');
-    let unsupported = false;
+    let unsupported = false, up = false;
     e.listeners.push((m) => {
+        // An error frame after the start is the WASM instance dying (an abort, out of memory). Nothing
+        // else here reads one, so a live search kept its last "depth N" and every later position waited
+        // out ask()'s 20 s on the same dead engine (audit 3.1.337 LARGEBOARD-1). One during the start
+        // is start()'s to report.
+        if (m.kind === 'error' && up && engine === e) return engineDied(m.error);
         if (m.kind !== 'line') return;
         if (/^info string mephisto-unsupported-variant/.test(m.line)) unsupported = true;
         const dl = /^info string mephisto-download (\S+) (\d+) (\d+)/.exec(m.line);
         if (dl) status(`${t('an.lg_loading', 'Loading the large-board engine…')} ${Math.round(100 * dl[2] / dl[3])}%`);
     });
     status(t('an.lg_loading', 'Loading the large-board engine…'));
-    engine = e; engineGame = game;
+    engine = e; engineGame = game; died = '';
     // a failed start must not be cached as the engine, or every later refresh reuses a dead one
     try { await e.start(); } catch (err) { disposeEngine(); throw err; }
+    up = true;
     if (unsupported) {
         disposeEngine();
         throw new Error(t('an.lg_unsupported', 'This engine build does not have {game}. Its answer would be about a different game, so none is shown.', {game: gameName()}));
     }
     status('');
     return e;
+}
+
+// Its search's bestmove will never come, so it is dropped rather than stopped (stop() waits 8 s for
+// one), and disposing rejects an ask() in flight now instead of after its 20 s.
+function engineDied(why) {
+    died = String(why || 'the engine stopped');
+    if (budgetTimer) { clearTimeout(budgetTimer); budgetTimer = null; }
+    live = null;
+    disposeEngine();
+    status(died, 'err');
+    lastLines = [];         // lines from a search that crashed are not shown as its answer
+    renderLines(null, 'not running');
+    drawArrow();
 }
 
 function disposeEngine() {
@@ -215,7 +235,9 @@ function refresh() {
     const gen = ++posGen;
     legal = []; selected = null;
     chain = chain.then(() => refreshNow(want, gen)).catch(e => {
-        status(String(e.message || e), 'err');
+        // a refresh that failed on the engine (a timeout above all) must not leave it cached for the next one
+        disposeEngine();
+        status(died || String(e.message || e), 'err');
         renderLines(null, 'not running');    // see renderLines: nothing is searching after a failure
     });
     return chain;

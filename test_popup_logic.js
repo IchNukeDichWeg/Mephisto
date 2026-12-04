@@ -25264,6 +25264,103 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('PUZPROBE-1 (3.1.337): a string solution under a solution key is still a line; a string id beside it is not',
        JSON.stringify(f2.map(f => f.line)) === '["c4d5 e6d5"]' && f2[0].rating === 1500, f2);
 }
+// ---- audit 3.1.337 LARGEBOARD-1: a large-board engine that died is replaced, not reused for every later position ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // The REAL large-board.js against a stub DOM and a stub Fairy. The stub's once() and dispose() keep
+    // WasmEngine's contract: dispose() rejects every pending once() with "engine disposed". A killed
+    // stub answers nothing, and its once() rejects at once with the timeout text instead of after 20 s,
+    // so no check waits on a clock.
+    const src = fs.readFileSync(ROOT + '/src/options/pages/analysis/large-board.js', 'utf8').replace(/^export \{[^}]*\};?\s*$/m, '');
+    const S0 = 'lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL[] w - - 0 1';
+    const harness = () => {
+        const els = {};
+        const el = (id) => els[id] || (els[id] = {id, h: {}, value: '', textContent: '', innerHTML: '', className: '',
+            classList: {toggle() {}}, setAttribute() {}, addEventListener(t, f) { (this.h[t] = this.h[t] || []).push(f); },
+            fire(t, ev) { for (const f of this.h[t] || []) f(ev || {}); }});
+        const queue = [], engines = [], stops = [];
+        class Eng {
+            constructor() { this.listeners = []; this.waiters = new Set(); this.dead = false; this.disposed = false; engines.push(this); }
+            async start() {}
+            dispose() { this.disposed = true; for (const b of [...this.waiters]) b(); this.waiters.clear(); this.listeners = []; }
+            emit(msg) { for (const f of this.listeners.slice()) f(msg); }
+            once(pred) {
+                if (this.dead) return Promise.reject(new Error('the engine stopped answering after 20s'));
+                return new Promise((res, rej) => {
+                    const off = () => { this.waiters.delete(bail); const i = this.listeners.indexOf(f); if (i >= 0) this.listeners.splice(i, 1); };
+                    const f = (m) => { if (pred(m)) { off(); res(m); } };
+                    const bail = () => { off(); rej(new Error('engine disposed')); };
+                    this.waiters.add(bail); this.listeners.push(f);
+                });
+            }
+            send(c) {
+                if (this.dead || this.disposed) return;
+                if (c === 'd') queue.push(() => this.emit({kind: 'line', line: 'Fen: ' + S0}) || this.emit({kind: 'line', line: 'Checkers: '}));
+                if (c === 'go perft 1') queue.push(() => ['c3c4: 1', 'h3h4: 1', 'Nodes searched: 2'].forEach(line => this.emit({kind: 'line', line})));
+            }
+            // the search shows one depth, then its bestmove never comes once the engine is dead
+            startInfinite(fen, turn, onUpdate) {
+                queue.push(() => onUpdate({depth: 17, nodes: 4210000, lines: [{pv: ['c3c4'], cp: 20}], done: false}));
+                return {stop: () => {
+                    stops.push(this);
+                    const done = this.once(m => m.kind === 'line' && /^bestmove/.test(m.line)).catch(() => null);
+                    if (!this.dead) queue.push(() => this.emit({kind: 'line', line: 'bestmove c3c4'}));
+                    return done;
+                }};
+            }
+            // the offscreen host's frame for an aborted WASM instance (offscreen.js engine.onError)
+            die() { this.dead = true; this.emit({kind: 'error', error: 'RuntimeError: memory access out of bounds'}); }
+        }
+        const ctx = vm.createContext({document: {getElementById: el, activeElement: null}, window: {confirm: () => false}, setTimeout, clearTimeout, console});
+        ctx.self = ctx;
+        ctx.MephistoEngines = {WasmEngine: Eng};
+        ctx.MephistoReviewCore = {isMateScore: () => false};
+        vm.runInContext(src + '\n;this.L = {showLargeGame, hideLargeGame};', ctx);
+        const tick = () => new Promise(r => setTimeout(r, 0));
+        return {L: ctx.L, el, engines, stops, queue,
+            settle: async () => { for (let idle = 0, i = 0; idle < 5 && i < 500; i++) { await tick(); if (queue.length) { queue.shift()(); idle = 0; } else idle++; } },
+            text: (id) => el(id).innerHTML.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim(),
+            opts: () => ({multipv: 2, threads: 1, hash: 16, depth: 0, secs: 0})};
+    };
+    try {
+        // 1. the engine goes silent without an error frame: the refresh times out, and the next action must build a fresh engine
+        let h = harness();
+        h.L.showLargeGame('shogi', h.opts); await h.settle();
+        h.engines[0].dead = true;
+        h.el('an_lg_next').fire('click'); h.el('an_lg_start').fire('click'); await h.settle();
+        const st1 = h.el('an_lg_status').textContent;
+        h.el('an_lg_start').fire('click'); await h.settle();
+        ok('LARGEBOARD-1 (3.1.337): after a refresh timed out on a silent engine, the next action builds a fresh engine and answers',
+           h.engines.length === 2 && h.engines[0].disposed && h.el('an_lg_fen').value === S0 && h.el('an_lg_status').textContent === ''
+           && h.el('an_lg_meta').textContent === 'depth 17 · 4210k',
+           [h.engines.length, h.engines[0].disposed, st1, h.el('an_lg_status').textContent, h.el('an_lg_meta').textContent]);
+        // 2. the WASM instance aborts during a live search: said at once, and the next action neither waits on its bestmove nor reuses it
+        h = harness();
+        h.L.showLargeGame('shogi', h.opts); await h.settle();
+        const liveMeta = h.el('an_lg_meta').textContent;
+        h.engines[0].die();
+        const st2 = h.el('an_lg_status').textContent, meta2 = h.el('an_lg_meta').textContent;
+        ok('LARGEBOARD-1 (3.1.337): an engine error frame during a live search shows the error and "not running" at once, not the last depth',
+           liveMeta === 'depth 17 · 4210k' && st2 === 'RuntimeError: memory access out of bounds' && meta2 === 'not running'
+           && h.text('an_lg_lines') === 'not running' && h.engines[0].disposed, [liveMeta, st2, meta2, h.text('an_lg_lines')]);
+        h.el('an_lg_start').fire('click'); await h.settle();
+        ok('LARGEBOARD-1 (3.1.337): ...and the next action runs on a fresh engine without stopping the dead search',
+           h.engines.length === 2 && !h.stops.includes(h.engines[0]) && h.el('an_lg_status').textContent === ''
+           && h.el('an_lg_meta').textContent === 'depth 17 · 4210k', [h.engines.length, h.stops.length, h.el('an_lg_status').textContent]);
+        // 3. the abort lands while a refresh is asking: the status keeps the real reason, not "engine disposed"
+        h = harness();
+        h.L.showLargeGame('shogi', h.opts); await h.settle();
+        h.el('an_lg_start').fire('click');
+        // deliver the old search's bestmove, then stop once the refresh has asked `d`
+        let asked = false;
+        for (let i = 0; i < 50 && !asked; i++) { await new Promise(r => setTimeout(r, 0)); if (h.queue.length) { asked = !/bestmove/.test(String(h.queue[0])); if (!asked) h.queue.shift()(); } }
+        h.engines[0].die();
+        await h.settle();
+        ok('LARGEBOARD-1 (3.1.337): an abort while a refresh is asking names the abort in the status, with "not running"',
+           asked && h.el('an_lg_status').textContent === 'RuntimeError: memory access out of bounds' && h.el('an_lg_meta').textContent === 'not running',
+           [asked, h.el('an_lg_status').textContent, h.el('an_lg_meta').textContent]);
+    } catch (e) { fails++; console.log('FAIL LARGEBOARD-1 (3.1.337): the harness threw ' + (e && e.stack || e)); }
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
