@@ -13733,6 +13733,7 @@ function maybe_suggest_calibration() {
             push_config();
             console.log(`Mephisto: search time calibrated to ${want}ms from ${(median / 1e6).toFixed(2)}M nps`);
         };
+        el.onkeydown = notice_key;
     } catch (e) { /* a suggestion is a nicety -- never let it break the panel */ }
 }
 
@@ -13888,6 +13889,15 @@ function show_engine_advice(advice) {
         sel.value = advice.engine;
         sel.dispatchEvent(new Event('change'));
     };
+    el.onkeydown = notice_key;
+}
+
+// #calibrate-notice and #engine-notice have no href (see popup.html), so an <a> no longer turns
+// Enter into a click by itself. Enter and Space do it here, as for the other role=button controls.
+function notice_key(e) {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    e.currentTarget.click();
 }
 
 function check_for_update() {

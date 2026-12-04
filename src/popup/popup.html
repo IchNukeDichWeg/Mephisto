@@ -419,8 +419,11 @@
      THAT document -- any click that misses the JS handler opened a new tab on the game the
      user was playing. The real release URL is set by check_for_update() once it knows it. -->
 <a id="update-notice" target="_blank" rel="noreferrer noopener" hidden></a>
-<a id="calibrate-notice" href="#" hidden></a>
-<a id="engine-notice" href="#" hidden></a>
+<!-- The same holds for these two: their onclick never sees a middle-click or "Open link in new tab",
+     so href="#" opened the game in a second tab and applied nothing (audit 3.1.337 POPUPHTML-2).
+     role/tabindex keep them focusable; their keydown handler in popup.js does Enter and Space. -->
+<a id="calibrate-notice" role="button" tabindex="0" hidden></a>
+<a id="engine-notice" role="button" tabindex="0" hidden></a>
 
 <div id="board"></div>
 <div id="eval-bar"><div id="eval-bar-white"></div></div>

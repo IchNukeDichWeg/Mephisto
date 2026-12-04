@@ -25609,6 +25609,60 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const twice = run('en', (c) => { c.MephistoI18n.setStrings('de', de); c.apply_language(); c.MephistoI18n.setStrings('en', en); c.apply_language(); });
     ok('POPUPHTML-1 (3.1.337): an idle line translated once follows a second language change back', twice === 'No Chess Game Detected', twice);
 })();
+(() => {
+    // POPUPHTML-2: the calibrate and engine "Tap to apply" notices live in the game page, where
+    // href="#" is the game's own URL, so a middle-click or "Open link in new tab" opened the game a
+    // second time and applied nothing. They carry no href now; Enter and Space still apply them.
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const html = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    for (const id of ['calibrate-notice', 'engine-notice', 'update-notice']) {
+        const tag = (html.match(new RegExp(`<a[^>]*id="${id}"[^>]*>`)) || [''])[0];
+        ok(`POPUPHTML-2 (3.1.337): #${id} has no href for a middle-click to open`, tag && !/\shref=/.test(tag), tag);
+    }
+    for (const id of ['calibrate-notice', 'engine-notice']) {
+        const tag = (html.match(new RegExp(`<a[^>]*id="${id}"[^>]*>`)) || [''])[0];
+        ok(`POPUPHTML-2 (3.1.337): #${id} stays a focusable button (role="button" tabindex="0")`,
+           /\srole="button"/.test(tag) && /\stabindex="0"/.test(tag), tag);
+    }
+    const fnOf = (name) => { const a = psrc.indexOf('function ' + name + '('); return a < 0 ? '' : psrc.slice(a, psrc.indexOf('\n}\n', a) + 3); };
+    const mkEl = () => { const el = {hidden: true, textContent: '', click() { el.onclick && el.onclick({preventDefault() {}}); }}; return el; };
+    const key = (el, k) => { let prevented = false; el.onkeydown && el.onkeydown({key: k, currentTarget: el, preventDefault() { prevented = true; }}); return prevented; };
+
+    // engine notice: Enter / Space drive the dropdown's change, other keys do nothing
+    {
+        const el = mkEl(), changes = [];
+        const sel = {value: 'sf18', options: [{value: 'sf18', textContent: 'Stockfish 18'}, {value: 'sf18-lite', textContent: 'Stockfish 18 Lite'}],
+            dispatchEvent: (ev) => changes.push(sel.value)};
+        const c = vm.createContext({PANEL_ROOT: {getElementById: (id) => id === 'engine-notice' ? el : id === 'qs_engine' ? sel : null},
+            config: {engine: 'sf18'}, navigator: {hardwareConcurrency: 2}, Event: class { constructor(t) { this.type = t; } }});
+        vm.runInContext(fnOf('show_engine_advice') + fnOf('notice_key'), c);
+        c.show_engine_advice({engine: 'sf18-lite', why: 'small', currentNps: 300000, candidateNps: 900000});
+        const tabbed = key(el, 'Tab');
+        ok('POPUPHTML-2 (3.1.337): Tab on the engine notice is left alone', !tabbed && changes.length === 0 && !el.hidden, {tabbed, changes});
+        const entered = key(el, 'Enter');
+        ok('POPUPHTML-2 (3.1.337): Enter on the engine notice switches the engine', entered && changes.join() === 'sf18-lite' && el.hidden, {entered, changes, hidden: el.hidden});
+    }
+    // calibrate notice: Space applies the measured search time
+    {
+        const el = mkEl(), sets = {};
+        const box = {value: 1000};
+        const flags = {calibrate_pending: 'true'};
+        const c = vm.createContext({PANEL_ROOT: {getElementById: (id) => id === 'calibrate-notice' ? el : id === 'qs_search' ? box : null},
+            config: {compute_time: 1000, search_mode: 'time'},
+            MephistoConfig: {get: (k) => flags[k], set: (k, v) => { sets[k] = v; }},
+            push_config: () => {}, console: {log() {}}});
+        const a = psrc.indexOf('const CALIBRATION_SAMPLES');
+        const consts = psrc.slice(psrc.lastIndexOf('\n', psrc.indexOf('CALIBRATION_TARGET_NODES =')) + 1, psrc.indexOf('\n', psrc.indexOf('CALIBRATION_TARGET_NODES =')) + 1);
+        vm.runInContext(consts + psrc.slice(a, psrc.indexOf('\n}\n', psrc.indexOf('function maybe_suggest_calibration(')) + 3) + fnOf('notice_key'), c);
+        for (let i = 0; i < 8; i++) c.record_nps_sample(20e6);   // fast machine: a much shorter search time
+        const shown = !el.hidden;
+        const spaced = key(el, ' ');
+        ok('POPUPHTML-2 (3.1.337): Space on the calibrate notice applies the measured search time',
+           shown && spaced && el.hidden && sets.calibrated === 'true' && sets.compute_time !== undefined && box.value !== 1000,
+           {shown, spaced, hidden: el.hidden, sets, box: box.value});
+    }
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
