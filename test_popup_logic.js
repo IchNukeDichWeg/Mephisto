@@ -23836,6 +23836,41 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('CONTENT3-2 (3.1.337): ...and that confirmed resign is not reported as refused', slow.failed === 0, slow);
     ok('CONTENT3-2 (3.1.337): a draw offer landing at 1.6 s is still confirmed, once', slowDraw.first === 1 && slowDraw.confirm === 1, slowDraw);
 })();
+// ---- CONTENT3-3: a crazyhouse drop is carried from the pocket lichess lets you use, not always the bottom one ----
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const p0 = cs.indexOf('const DROP_RE'), p1 = cs.indexOf('\n}\n', cs.indexOf('function pocketPieceBounds(')) + 3;
+    // A two-pocket lichess page as crazyView draws it: `div.pocket.pocket-<top|bottom>`, `usable` on the
+    // one you may drag from, one `piece[data-role][data-nb]` per role. A tiny selector matcher for
+    // "<pocket classes>" and "<pocket classes> piece[data-role=\"x\"]".
+    const page = (pockets) => ({querySelector: (sel) => {
+        const parts = sel.trim().split(/\s+/);
+        const cls = parts[0].split('.').filter(Boolean);
+        const pocket = pockets.find(p => cls.every(c => p.cls.includes(c)));
+        if (!pocket) return null;
+        if (parts.length === 1) return pocket;
+        const role = (parts[1].match(/data-role="(\w+)"/) || [])[1];
+        const pc = pocket.pieces[role];
+        return pc ? {dataset: {nb: String(pc)}, getBoundingClientRect: () => ({x: 0, y: pocket.y, width: 40, height: 40})} : null;
+    }});
+    const run = (pockets) => {
+        const c = vm.createContext({site: 'lichess', document: page(pockets)});
+        vm.runInContext(cs.slice(p0, p1), c);
+        const r = vm.runInContext("pocketPieceBounds('N')", c);
+        return r ? r.y : null;
+    };
+    const TOP = 10, BOTTOM = 900;
+    // flipped game: your pocket is drawn on top and is the usable one; the opponent's sits at the bottom
+    ok('CONTENT3-3 (3.1.337): a flipped board drags from your own (top, usable) pocket, not the opponent\'s at the bottom',
+       run([{cls: ['pocket', 'pocket-top', 'usable'], y: TOP, pieces: {knight: 1}}, {cls: ['pocket', 'pocket-bottom'], y: BOTTOM, pieces: {knight: 2}}]) === TOP);
+    ok('CONTENT3-3 (3.1.337): ...and finds no piece when your pocket is empty, even if the opponent\'s holds one',
+       run([{cls: ['pocket', 'pocket-top', 'usable'], y: TOP, pieces: {knight: 0}}, {cls: ['pocket', 'pocket-bottom'], y: BOTTOM, pieces: {knight: 1}}]) === null);
+    ok('CONTENT3-3 (3.1.337): an unflipped board still drags from the bottom pocket',
+       run([{cls: ['pocket', 'pocket-top'], y: TOP, pieces: {knight: 1}}, {cls: ['pocket', 'pocket-bottom', 'usable'], y: BOTTOM, pieces: {knight: 1}}]) === BOTTOM);
+    ok('CONTENT3-3 (3.1.337): a page with no usable mark falls back to the bottom pocket, as before',
+       run([{cls: ['pocket', 'pocket-top'], y: TOP, pieces: {knight: 1}}, {cls: ['pocket', 'pocket-bottom'], y: BOTTOM, pieces: {knight: 1}}]) === BOTTOM);
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

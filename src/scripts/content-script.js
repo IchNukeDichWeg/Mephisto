@@ -5807,15 +5807,22 @@ function dispatchSimulateDragInner(x1, y1, x2, y2, travelMs = 0) {
 }
 
 // CRAZYHOUSE DROPS (`N@d5`). A drop has no from-square: the piece is carried from the pocket beside
-// the board, which on lichess is `.pocket-bottom` (always the player's own side) holding one `piece`
-// per role with its count in data-nb. A trusted drag from it onto the square plays the drop (checked
-// live on an analysis board: N@d5 registered). Other sites are not wired, and the move is handed back
+// the board, which on lichess is a `.pocket` holding one `piece` per role with its count in data-nb.
+// The one to carry from is the pocket lichess marks `usable`: the bottom one only while the board is
+// not flipped. A flipped game draws your pocket on top, and an analysis board marks the side to move's
+// wherever it sits, so a fixed `.pocket-bottom` dragged the opponent's piece (or reported none) there
+// (audit 3.1.337 CONTENT3-3, from lichess's crazyView source; not yet checked on a live flipped page).
+// A page with no `usable` mark keeps the bottom pocket. A trusted drag from it onto the square plays
+// the drop (checked live on an analysis board: N@d5 registered). Other sites are not wired, and the move is handed back
 // to you with a reason rather than clicked somewhere (3.1.321 audit: autoplay flagged with a drop owed).
 const DROP_RE = /^[PNBRQ]@[a-h][1-8]$/;
 const POCKET_ROLE = {P: 'pawn', N: 'knight', B: 'bishop', R: 'rook', Q: 'queen'};
 function pocketPieceBounds(letter) {
     if (site !== 'lichess') return null;
-    const el = document.querySelector(`.pocket-bottom piece[data-role="${POCKET_ROLE[letter]}"]`);
+    const role = POCKET_ROLE[letter];
+    const el = document.querySelector('.pocket.usable')
+        ? document.querySelector(`.pocket.usable piece[data-role="${role}"]`)
+        : document.querySelector(`.pocket-bottom piece[data-role="${role}"]`);
     if (!el || !(Number(el.dataset.nb) > 0)) return null;
     const r = el.getBoundingClientRect();
     return r.width > 0 ? r : null;
