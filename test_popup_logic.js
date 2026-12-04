@@ -24194,6 +24194,14 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
            so && /&depth=12$/.test(so.url), so && so.url);
     })();
 })();
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // the action block holds only keys Chrome reads there; the options page comes from options_ui (BACKGROUND1-2)
+    const man = JSON.parse(fs.readFileSync(ROOT + '/manifest.json', 'utf8'));
+    const allowed = ['default_icon', 'default_title', 'default_popup', 'default_state'];
+    const extra = Object.keys(man.action || {}).filter(k => !allowed.includes(k));
+    ok('BACKGROUND1-2 (3.1.337): manifest "action" carries no key Chrome ignores there (options_page was dead)', extra.length === 0, extra);
+    ok('BACKGROUND1-2 (3.1.337): ...the options page is still declared by options_ui',
+       man.options_ui && man.options_ui.page === 'src/options/options.html' && man.options_ui.open_in_tab === true, man.options_ui); }
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

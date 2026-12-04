@@ -18,8 +18,7 @@
       "32": "res/icons/icon32.png",
       "48": "res/icons/icon48.png",
       "128": "res/icons/icon128.png"
-    },
-    "options_page": "src/options/options.html"
+    }
   },
   "cross_origin_embedder_policy": {
     "value": "require-corp"
