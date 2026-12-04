@@ -23082,6 +23082,44 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('POPUP1-2 (3.1.337): a full push that is adopted still hands on_new_pos its own key',
         c.adopted.length === before + 1 && last[0] === AFTER && last[1] === 'white|A', last);
 })();
+// ---- audit 3.1.337 POPUP1-3: the boot-time language load keeps a readout painted before it ----
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const isrc = fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8');
+    const html = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
+    const de = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
+    const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
+    const fn = (head) => { const a = src.indexOf(head); return a < 0 ? '' : src.slice(a, src.indexOf('\n}\n', a) + 3); };
+    // the post-locale-load block of initPanel, run as-is
+    const t0 = src.indexOf('load_language(wantLang).then(() => {'), t1 = src.indexOf('\n        });', t0);
+    const thenBody = t0 < 0 || t1 < 0 ? '' : src.slice(src.indexOf('{', t0) + 1, t1);
+    const hintKey = (/id="chess_line_1"[^>]*data-i18n-html="([^"]+)"/.exec(html) || [])[1];
+    ok('POPUP1-3 (3.1.337): the boot pass, update_best_move_suffix and the readout\'s hint key are found',
+        thenBody && fn('function update_best_move_suffix() {') && hintKey === 'panel.not_detected_hint', hintKey);
+    const mk = (painted) => {
+        const line = {dataset: {i18nHtml: hintKey}, innerHTML: 'If your chess game is not detected<br>try reloading the page'};
+        const root = {getElementById: (id) => id === 'chess_line_1' ? line : null,
+                      querySelectorAll: (s) => s === '[data-i18n-html]' ? [line] : []};
+        const c = vm.createContext({PANEL_ROOT: root, PANEL_TIP_HOST: root, last_best_move_line: painted,
+            sync_elo_slider() {}, annotate_hotkey_labels() {}, repaint_turn_switch() {}, update_snap_follow_button() {},
+            init_tooltips() {}, readout_extras: () => ''});
+        c.self = c;
+        vm.runInContext(isrc, c);
+        c.MephistoI18n.setFallback(en); c.MephistoI18n.setStrings('de', de);
+        vm.runInContext(fn('function update_best_move_suffix() {') + '\nfunction __then() {' + thenBody + '\n}', c);
+        if (painted != null) line.innerHTML = painted;   // the readout painted before the locale reply
+        vm.runInContext('__then()', c);
+        return line.innerHTML;
+    };
+    const MOVE = 'Weiß am Zug, bester Zug ist <b>e2e4</b>';
+    const got = mk(MOVE);
+    ok('POPUP1-3 (3.1.337): a German locale landing after a finished search keeps its readout, not the "not detected" hint',
+        got === MOVE, got);
+    const idle = mk(null);
+    ok('POPUP1-3 (3.1.337): ...and with nothing painted the hint is still shown, translated',
+        idle === de['panel.not_detected_hint'], idle);
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

@@ -1131,6 +1131,10 @@ async function initPanel(root, tabId) {
             annotate_hotkey_labels();
             repaint_turn_switch();       // a held position restored above painted these in English
             update_snap_follow_button();
+            // apply() wrote the "not detected" hint over #chess_line_1; a readout painted before the
+            // locale reply (a finished search, an engine error) stayed replaced by it, the same slip
+            // apply_language fixes (audit 3.1.337 POPUP1-3). A no-op while nothing was painted.
+            update_best_move_suffix();
             init_tooltips(PANEL_ROOT, PANEL_TIP_HOST);
         });
     }
