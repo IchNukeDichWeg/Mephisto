@@ -483,10 +483,13 @@
                     <div class="set-lbl">
                         <span class="tooltipped" data-position="right"
                               data-tooltip="How hard the engine looks before their classifier judges the move.
-                                            The first setting reproduces chess.com's free post-game card exactly --
-                                            their engine at their depth. The other four mirror the strength tiers
-                                            their Game Review offers, which are search depths (18/22/24/26), with
-                                            chess.com's own advertised ratings. Deeper is slower: a 40-move game at
+                                            The first setting reproduces chess.com's free post-game card: exactly,
+                                            with their engine at their depth, once their Stockfish 18 Lite is
+                                            downloaded; without it our Stockfish 19 searches at the same settings and a
+                                            few moves land in a neighbouring class. The other four mirror the strength
+                                            tiers their Game Review offers, which are search depths (18/22/24/26), with
+                                            chess.com's own advertised ratings, and run only on their Stockfish 16.1.
+                                            Deeper is slower: a 40-move game at
                                             Maximum is over an hour of searching.">
                             Search budget <i class="material-icons info-tooltip">info</i>
                         </span>
@@ -499,11 +502,13 @@
                     <div class="set-lbl">
                         <span class="tooltipped" data-position="right"
                               data-tooltip="chess.com's own move classifier -- the one behind the Book/Best/Excellent
-                                            card you get after a game -- running HERE, offline. Our engine does the
-                                            searching at their settings (depth 10, 2 lines on the post-game card; the
-                                            Search budget's depth on the other four) and their explanation
-                                            engine decides the verdicts, so the labels and the accuracy match theirs
-                                            rather than ours. Their engine is a 28.7 MB download from chess.com the
+                                            card you get after a game -- running HERE, offline. It is fed searches at
+                                            their settings (depth 10, 2 lines on the post-game card; the Search
+                                            budget's depth on the other four), made by chess.com's own Stockfish once
+                                            it is downloaded (the four Game Review tiers need their Stockfish 16.1) or,
+                                            on the post-game card only, by our Stockfish 19. Their explanation engine
+                                            decides the verdicts, so the labels and the accuracy match theirs rather
+                                            than ours. Their explanation engine is a 28.7 MB download from chess.com the
                                             first time, kept afterwards; the game itself never leaves this machine.">
                             Chess.com classifier (local) <i class="material-icons info-tooltip">info</i>
                         </span>

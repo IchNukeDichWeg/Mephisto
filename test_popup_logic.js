@@ -24826,6 +24826,35 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
            v.includes('WASM') && v.includes(NATIVE[l]), v.slice(0, 160));
     }
 }
+{
+    // REVIEWHTML-2: the classifier tooltip said OUR engine searches every tier, and the Search budget
+    // tooltip called the card tier exact unconditionally. rv_ee_run searches with chess.com's own
+    // Stockfish when cached, refuses the four SF16.1 tiers without it, and only falls back to our
+    // engine on the post-game card. Check the tooltips against that and against EE_TIERS.
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const html = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
+    const tipBefore = (label) => {
+        const at = html.indexOf(label + ' <i class="material-icons info-tooltip">');
+        const open = at >= 0 ? html.lastIndexOf('data-tooltip="', at) : -1;
+        return open >= 0 ? html.slice(open + 14, html.indexOf('"', open + 14)).replace(/\s+/g, ' ') : '';
+    };
+    const budget = tipBefore('Search budget');
+    const clf = tipBefore('Chess.com classifier (local)');
+    ok('REVIEWHTML-2 (3.1.337): both tooltips found', !!budget && !!clf);
+    const src = fs.readFileSync(ROOT + '/src/options/pages/review/ee-host.js', 'utf8');
+    const tiersSrc = /const EE_TIERS = \{[\s\S]*?\n\};/.exec(src)[0];
+    const T = vm.runInContext(tiersSrc.replace('const EE_TIERS =', '(') .replace(/;\s*$/, ')'),
+                              vm.createContext({SF_BUILD: 'sf18', SF16_BUILD: 'sf16'}));
+    const sf16Tiers = Object.values(T).filter(t => t.build === 'sf16').map(t => t.label);
+    ok('REVIEWHTML-2 (3.1.337): EE_TIERS still has the four SF16.1 tiers and one SF18 card tier',
+       sf16Tiers.length === 4 && T.card.build === 'sf18', sf16Tiers);
+    ok('REVIEWHTML-2 (3.1.337): classifier tooltip no longer says our engine searches every tier',
+       !/Our engine does the\s*searching/.test(clf), clf.slice(0, 220));
+    ok('REVIEWHTML-2 (3.1.337): classifier tooltip says the Game Review tiers need chess.com\'s Stockfish 16.1',
+       /Stockfish 16\.1/.test(clf) && /Stockfish 19/.test(clf), clf);
+    ok('REVIEWHTML-2 (3.1.337): Search budget tooltip ties "exact" to their Stockfish 18 Lite and needs 16.1 for the rest',
+       /Stockfish 18 Lite/.test(budget) && /Stockfish 16\.1/.test(budget) && !/card exactly --/.test(budget), budget);
+}
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
