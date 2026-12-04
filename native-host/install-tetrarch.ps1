@@ -134,5 +134,5 @@ Write-Host "-> engine:   $Tetrarch"
 Write-Host "-> host:     $bat"
 Write-Host "-> manifest: $manifestPath"
 Write-Host ''
-Write-Host 'Done. Reload the extension and the page, then pick "Tetrarch (4-player, Teams)".'
+Write-Host 'Done. Reload the extension and the page, then pick "Tetrarch (4-player)" in the engine dropdown.'
 Write-Host 'If you move the extension to a different folder its id changes -- re-run this with the new -ExtId.'
