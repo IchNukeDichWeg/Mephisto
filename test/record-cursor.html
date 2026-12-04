@@ -63,6 +63,9 @@ THE NUMBERS, AND WHY EACH ONE IS HERE
                                           number decides what CDP_IDLE_DRIFT should do: near 1
                                           and the right answer is to emit nothing, near 0 and a
                                           still cursor is itself the tell.
+                      A think in unbroken motion from the turn start cannot be
+                      split from its approach; it is kept in the per-move list
+                      (continuous) and left out of every think_* number.
   pressure          the modal pointerdown pressure. A physical mouse reports a constant (0.5 in
                     Chromium), so this is a reference value, not a distribution. Worth having
                     written down because a synthesised event that reports 0 or 1 stands out.
@@ -881,7 +884,9 @@ function gCloseJourney(sq, pressIdx, kind) {
         id: trials.length + 1,
         sq, band: nearestBand(dist), dist,
         ox: gJourney.ox, oy: gJourney.oy,
-        scorable: haveOrigin && dist >= MIN_DIST,
+        // A pickup whose think was unbroken motion has no separable flight: trimApproach would
+        // score the whole wander as one movement.
+        scorable: haveOrigin && dist >= MIN_DIST && !gJourney.continuous,
         cx: c.x, cy: c.y,
         rect: rectOf(sq),
         tLight: gJourney.tOpen,
@@ -913,6 +918,13 @@ function gRecordThink(pressIdx) {
     for (let i = mv.length - 1; i > 0; i--) {
         if (mv[i].t - mv[i - 1].t > PAUSE_MS) { cut = i; break; }
     }
+    // No gap over PAUSE_MS anywhere and no rest at the start either: the hand was already moving
+    // when the turn began and never stopped, so the think and the approach cannot be told apart.
+    // Read as samples 0 it counted as a dead think, the opposite of what happened, in the one
+    // number that decides CDP_IDLE_DRIFT. The row stays in thinks[] marked, and scoredThinks()
+    // leaves it out of the think stats.
+    const continuous = !cut && mv[0].t - gTurnStart <= PAUSE_MS;
+    if (continuous && gJourney) gJourney.continuous = true;
     const pre = mv.slice(0, cut);
     const think = (cut ? mv[cut].t : mv[0].t) - gTurnStart;
     let bursts = 0, still = 0, maxStill = 0, drift = 0;
@@ -933,7 +945,13 @@ function gRecordThink(pressIdx) {
     const lead = cut ? mv[cut].t - gTurnStart : 0;
     gThinks.push({move: gMoveNo + 1, think: Math.max(0, think), approach: mv[mv.length - 1].t - (cut ? mv[cut].t : mv[0].t),
                   bursts, still, maxStill,
-                  drift, samples: pre.length, lead});
+                  drift, samples: pre.length, lead, continuous});
+}
+
+// The thinks the think_* stats are computed over: a positive think that could be separated from
+// its approach.
+function scoredThinks() {
+    return gThinks.filter(t => t.think > 0 && !t.continuous);
 }
 
 function gTryMove(from, to) {
@@ -1323,15 +1341,17 @@ function draw() {
     // THE THINK, which only game mode can produce. A target task measures reaction; this measures
     // what the hand does across seconds of deciding, which is what the synthetic cursor has to fill.
     if (gThinks.length) {
-        const T = gThinks.filter(t => t.think > 0);
+        const T = scoredThinks();
         spread(sumBody, 'think_ms', T.map(t => t.think), 0, 'free to act, to setting off');
         spread(sumBody, 'think_still_ms', T.map(t => t.still), 0, 'of that, cursor not moving');
         spread(sumBody, 'think_max_still_ms', T.map(t => t.maxStill), 0, 'longest single rest');
         spread(sumBody, 'think_drift_px', T.map(t => t.drift), 1, 'path travelled while thinking');
         spread(sumBody, 'think_bursts', T.map(t => t.bursts), 1, 'separate motions in the think');
         const dead = T.filter(t => t.samples === 0).length;
+        const cont = gThinks.filter(t => t.continuous).length;
         row(sumBody, ['think_dead_share', '-', f(T.length ? dead / T.length : null, 3), '-', T.length,
-            dead + ' thinks with the cursor completely still']);
+            dead + ' thinks with the cursor completely still'
+            + (cont ? ', ' + cont + ' in unbroken motion left out' : '')]);
     }
     row(sumBody, ['idle_rate_per_s', '-', f(a.idleRate, 1), '-', a.idleN || 0,
         f(a.idleMs / 1000, 1) + 's not moving to a target']);
@@ -1449,14 +1469,15 @@ document.getElementById('dlJson').addEventListener('click', () => {
             coalesced_n: {modal: cm.value, share: cm.share, distinct: cm.distinct, n: cm.n},
             frac_coord_share: {value: a.coordN ? a.coordFrac / a.coordN : null, n: a.coordN},
             overshoot_share: {value: a.overshoot, n: a.overshootN},
-            think_ms: q(gThinks.filter(t => t.think > 0).map(t => t.think)),
-            think_still_ms: q(gThinks.filter(t => t.think > 0).map(t => t.still)),
-            think_max_still_ms: q(gThinks.filter(t => t.think > 0).map(t => t.maxStill)),
-            think_drift_px: q(gThinks.filter(t => t.think > 0).map(t => t.drift)),
-            think_bursts: q(gThinks.filter(t => t.think > 0).map(t => t.bursts)),
+            think_ms: q(scoredThinks().map(t => t.think)),
+            think_still_ms: q(scoredThinks().map(t => t.still)),
+            think_max_still_ms: q(scoredThinks().map(t => t.maxStill)),
+            think_drift_px: q(scoredThinks().map(t => t.drift)),
+            think_bursts: q(scoredThinks().map(t => t.bursts)),
             think_dead_share: (() => {
-                const T = gThinks.filter(t => t.think > 0);
-                return {value: T.length ? T.filter(t => t.samples === 0).length / T.length : null, n: T.length};
+                const T = scoredThinks();
+                return {value: T.length ? T.filter(t => t.samples === 0).length / T.length : null, n: T.length,
+                        continuous_left_out: gThinks.filter(t => t.continuous).length};
             })(),
             tPeak: q(a.shapes.map(s => s.tPeak)),
             d_at_half: q(a.shapes.map(s => s.dHalf)),
@@ -1475,7 +1496,9 @@ document.getElementById('dlJson').addEventListener('click', () => {
             think_max_still_ms: 'the longest single such gap',
             think_drift_px: 'path length travelled during the think, excluding the final approach',
             think_bursts: 'separate runs of motion inside the think',
-            think_dead_share: 'share of thinks with no cursor motion at all before the approach',
+            think_dead_share: 'share of thinks with no cursor motion at all before the approach; '
+                + 'thinks in unbroken motion from the turn start (continuous in thinks) cannot be '
+                + 'split from their approach and are left out of every think_* stat',
             dwell_ms: 'press time minus the last sampled position outside the target square; '
                 + 'drag drops, which end on a release, left out',
             dt_ms: 'gap between consecutive mousemoves, gaps over pause_ms excluded as pauses',

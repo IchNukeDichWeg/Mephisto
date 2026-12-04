@@ -26151,6 +26151,56 @@ print(json.dumps(out))`;
         ok(`RECORDCURSOR-1 (3.1.337): ${mode}: 12px of travel from the press is a drag`, db && db.moved === true, db);
     }
 })();
+// RECORDCURSOR-2 (audit 3.1.337): a think in unbroken motion is left out of the think stats, not counted as a dead think.
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/test/record-cursor.html', 'utf8');
+    const fn = (name) => {
+        const s = src.indexOf('\nfunction ' + name + '(');
+        const e = src.indexOf('\n}', s);
+        if (s < 0 || e < 0) return '';
+        return src.slice(s, e + 2);
+    };
+    const PAUSE = Number((src.match(/const PAUSE_MS = (\d+);/) || [])[1]);
+    const run = (log, turnStart) => {
+        const ctx = {log, gJourney: {startIdx: 0, ox: 0, oy: 0, tOpen: turnStart}, gTurnStart: turnStart, gThinks: [], gMoveNo: 0,
+                     PAUSE_MS: PAUSE, MIN_DIST: 30, capped: false, trialSeq: 0, trials: [], performance: {now: () => 9999}, Math,
+                     centre: () => ({x: 400, y: 0}), rectOf: () => ({}), nearestBand: () => 360};
+        vm.createContext(ctx);
+        vm.runInContext(fn('gRecordThink') + fn('gCloseJourney') + fn('scoredThinks'), ctx);
+        ctx.gRecordThink(log.length - 1);
+        ctx.gCloseJourney('e4', log.length - 1, 'pickup');
+        const scored = typeof ctx.scoredThinks === 'function' ? ctx.scoredThinks() : ctx.gThinks.filter(t => t.think > 0);
+        return {row: ctx.gThinks[0], scored, trial: ctx.trials[0]};
+    };
+    const mm = (t, x, y) => ({t, type: 'mousemove', x, y});
+    // the hand is already moving when the engine replies at t=1000 and wanders for 2 s without a 250 ms stop
+    const a = [];
+    for (let t = 1005; t <= 3000; t += 20) a.push(mm(t, (t - 1005) / 5, 0));
+    a.push({t: 3010, type: 'pointerdown', x: 400, y: 0});
+    const ra = run(a, 1000);
+    const deadA = ra.scored.filter(t => t.samples === 0).length;
+    ok('RECORDCURSOR-2 (3.1.337): a think in unbroken motion is not counted as a dead think', deadA === 0, ra.row);
+    ok('RECORDCURSOR-2 (3.1.337): the row is kept in the per-move list and marked', ra.row && ra.row.continuous === true, ra.row);
+    ok('RECORDCURSOR-2 (3.1.337): the wander+flight pickup is not scored as one flight', ra.trial && ra.trial.scorable === false, ra.trial);
+    // a first mousemove stamped before the reply (created during the search) is the same case
+    const b = [mm(995, 0, 0)];
+    for (let t = 1010; t <= 2000; t += 20) b.push(mm(t, (t - 1010) / 3, 0));
+    b.push({t: 2010, type: 'pointerdown', x: 330, y: 0});
+    const rb = run(b, 1000);
+    ok('RECORDCURSOR-2 (3.1.337): an early-stamped first sample is marked too', rb.row && rb.row.continuous === true, rb.row);
+    // a real rest then one unbroken approach is still a dead think and its flight is scorable
+    const c = [];
+    for (let t = 4000; t <= 4300; t += 10) c.push(mm(t, (t - 4000) * 1.3, 0));
+    c.push({t: 4310, type: 'pointerdown', x: 390, y: 0});
+    const rc = run(c, 1000);
+    ok('RECORDCURSOR-2 (3.1.337): rest then approach stays a dead think', rc.scored.length === 1 && rc.scored[0].samples === 0 && !rc.row.continuous, rc.row);
+    ok('RECORDCURSOR-2 (3.1.337): rest then approach keeps its flight scorable', rc.trial && rc.trial.scorable === true, rc.trial);
+    // draw() and the JSON export read the same filtered list
+    const draw = fn('draw');
+    ok('RECORDCURSOR-2 (3.1.337): draw() uses scoredThinks()', /const T = scoredThinks\(\);/.test(draw));
+    ok('RECORDCURSOR-2 (3.1.337): no think stat still filters gThinks on think > 0 alone', !/gThinks\.filter\(t => t\.think > 0\)/.test(src));
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
