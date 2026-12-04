@@ -10154,6 +10154,19 @@ function set_auto_puzzle_flag(on) {
     if (auto_puzzle_flag() === !!on) return;   // a write per poll otherwise, forever, in every game
     MephistoConfig.set('auto_puzzle_mode', on ? 'true' : 'false');
 }
+// Has Puzzle Mode already been on during THIS visit to the puzzle pages? Then it being off there now
+// is your doing, and the follow leaves it off until you leave those pages. Without this record every
+// poll (about once a second) switched it straight back on, so it could not be kept off on a puzzle
+// page at all (audit 3.1.337 POPUP4-1). Stored for the same reason as the flag above: the toolbar
+// popup starts a fresh module on every open. One record for every tab, so looking at a game tab and
+// back counts as arriving again.
+function puzzle_follow_done() {
+    return MephistoConfig.get('puzzle_follow_done') === 'true';
+}
+function set_puzzle_follow_done(on) {
+    if (puzzle_follow_done() === !!on) return;
+    MephistoConfig.set('puzzle_follow_done', on ? 'true' : 'false');
+}
 
 // `onPuzzlePage` is the content-script's `isPuzzlePage()` and nothing else -- ONE predicate decides
 // both directions, so Puzzle Mode can only be switched off outside exactly the URLs that switch it
@@ -10165,17 +10178,21 @@ function sync_puzzle_mode_to_page(onPuzzlePage) {
     // tab you are looking at gets a say. (Seen in the 3.1.319 audit as Puzzle Mode "flapping"; the
     // two-tab cause is inferred, it did not reproduce with one tab.)
     if (typeof document !== 'undefined' && document.hidden) return;
+    if (!onPuzzlePage) set_puzzle_follow_done(false);   // left the puzzle pages: the next one is followed
     if (onPuzzlePage === !!config.puzzle_mode) {   // already where it should be
         // On a puzzle page with it already on, this is either our own doing carried across a reload
         // or your manual choice -- and the stored flag is the only thing that can still tell them
         // apart, so it is left exactly as it is.
         if (!onPuzzlePage) set_auto_puzzle_flag(false);
+        else set_puzzle_follow_done(true);
         return;
     }
     if (!onPuzzlePage && !auto_puzzle_flag()) return; // you turned it on yourself -- leave it alone
+    if (onPuzzlePage && puzzle_follow_done()) return;  // you turned it off on this puzzle page -- leave it off
     const box = PANEL_ROOT.getElementById('qs_puzzle');
     if (!box) return;
     set_auto_puzzle_flag(onPuzzlePage);
+    if (onPuzzlePage) set_puzzle_follow_done(true);
     // Flip the checkbox and fire its change event rather than writing config directly: that is the
     // one path that also saves, pushes to the content-script and re-renders, and it is what the
     // hotkeys use for the same reason.
@@ -10231,8 +10248,8 @@ function sync_fourpc_engine_to_page(onFourPCPage) {
         if (fourpc_prev_engine) {
             // We switched, and you have since picked something else WHILE STILL on a 4PC page. That
             // is a deliberate choice, so stop managing the engine rather than switching back on the
-            // next poll and fighting you once a second. (Puzzle Mode's version of this does fight
-            // you; it should not, but that is its bug to fix, not one to copy.)
+            // next poll and fighting you once a second. (Puzzle Mode's follow keeps the same kind of
+            // record, puzzle_follow_done.)
             fourpc_prev_engine = null;
             fourpc_follow_off = true;
             return;

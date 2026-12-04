@@ -3451,7 +3451,8 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('Puzzle Mode: a resume (the move was never clicked) clears the sent-move record so it can be sent again',
        /if \(response\.resume\) puzzle_last_sent = \{key: null, at: 0\};\s*if \(last_eval\.fen !== fen/.test(psrc)); }
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    ok('Puzzle Mode follows the page only from the visible tab', /if \(typeof document !== 'undefined' && document\.hidden\) return;\s*if \(onPuzzlePage === !!config\.puzzle_mode\)/.test(psrc)); }
+    // the hidden-tab return comes before anything, the POPUP4-1 latch clear included: a hidden game tab must not lift it
+    ok('Puzzle Mode follows the page only from the visible tab', /if \(typeof document !== 'undefined' && document\.hidden\) return;\s*if \(!onPuzzlePage\) set_puzzle_follow_done\(false\);[^\n]*\n\s*if \(onPuzzlePage === !!config\.puzzle_mode\)/.test(psrc)); }
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const live = psrc.slice(psrc.indexOf('const LIVE_CONFIG_KEYS = ['), psrc.indexOf('];', psrc.indexOf('const LIVE_CONFIG_KEYS = [')));
     const missing = ['grind_mode', 'grind_delay', 'accept_rematch', 'streamer_alert', 'puzzle_capture', 'puzzle_capture_cdp'].filter(k => !live.includes(`'${k}'`));
@@ -23394,6 +23395,43 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('POPUP3-1 (3.1.337): the scrape handler still restores turn on its own four rejects',
        (src.slice(s1, s2).match(/turn = turn_before;/g) || []).length === 4);
 }
+// ---- audit 3.1.337 POPUP4-1: Puzzle Mode switched off by hand on a puzzle page stays off ----
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    try {
+        const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+        const a = psrc.indexOf('function auto_puzzle_flag()');
+        const b = psrc.indexOf('\n}\n', psrc.indexOf('function sync_puzzle_mode_to_page(')) + 3;
+        const store = {};   // chrome.storage, shared across panel reloads
+        // one panel = one fresh module context (a toolbar-popup reload re-runs the module)
+        const panel = () => {
+            const c = vm.createContext({console: {log() {}}, Event: function (t) { this.type = t; }, document: {hidden: false},
+                MephistoConfig: {get: (k) => (k in store ? store[k] : null), set: (k, v) => { store[k] = String(v); }}});
+            c.config = {puzzle_mode: store.puzzle_mode === 'true'};
+            const box = {checked: c.config.puzzle_mode, dispatchEvent: () => { c.config.puzzle_mode = box.checked; store.puzzle_mode = String(box.checked); }};
+            c.PANEL_ROOT = {getElementById: (id) => (id === 'qs_puzzle' ? box : null)};
+            vm.runInContext(psrc.slice(a, b), c);
+            return {poll: (on) => { vm.runInContext(`sync_puzzle_mode_to_page(${on})`, c); return c.config.puzzle_mode; },
+                    untick: () => { box.checked = false; box.dispatchEvent(); }, tick: () => { box.checked = true; box.dispatchEvent(); }};
+        };
+        let p = panel();
+        ok('POPUP4-1 (3.1.337): control: arriving at a puzzle page switches Puzzle Mode on', p.poll(true) === true);
+        p.untick();
+        const polls = [p.poll(true), p.poll(true), p.poll(true)];
+        ok('POPUP4-1 (3.1.337): ...switched off by hand there, it stays off over the next polls', polls.every(v => v === false), polls);
+        p = panel();   // toolbar popup reopened / panel rebuilt on the same puzzle page
+        ok('POPUP4-1 (3.1.337): ...and still stays off after the panel is rebuilt', p.poll(true) === false && p.poll(true) === false);
+        ok('POPUP4-1 (3.1.337): leaving the puzzle pages leaves it off and forgets the auto switch', p.poll(false) === false && store.auto_puzzle_mode !== 'true', store);
+        ok('POPUP4-1 (3.1.337): ...and the next puzzle page is followed again', p.poll(true) === true);
+        ok('POPUP4-1 (3.1.337): ...and leaving that one switches it back off', p.poll(false) === false);
+        // switched on by hand on a puzzle page, then off by hand: also respected
+        p = panel(); p.poll(false); p.tick(); p.poll(true); p.untick();
+        ok('POPUP4-1 (3.1.337): turned on and then off by hand on a puzzle page, it stays off', p.poll(true) === false && p.poll(true) === false);
+        // turned on by hand off-page is still left on when leaving (manual choice), unchanged
+        p = panel(); p.poll(false); p.tick();
+        ok('POPUP4-1 (3.1.337): control: turned on by hand off the puzzle pages, it is left on', p.poll(false) === true);
+    } catch (e) { fails++; console.log('FAIL POPUP4-1 checks threw: ' + (e && e.stack || e)); }
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
