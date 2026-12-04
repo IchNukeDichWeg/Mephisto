@@ -5743,7 +5743,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
     const i = s.indexOf('function session_note_game('), j = s.indexOf('\n}\n', i) + 3;
-    const c = vm.createContext({session: {day: 1, games: 0, acc: [], open: []}, session_day: () => 1, session_fresh: () => ({}), session_save() {},
+    // the game is open (moved in from this page): only an open game is folded (audit 3.1.337 POPUP5-2)
+    const c = vm.createContext({session: {day: 1, games: 0, acc: [], open: [{id: 'g', acc: null}]}, session_day: () => 1, session_fresh: () => ({}), session_save() {},
         session_restore() {}, session_game_id: () => 'g', session_my_game: null,
         our_side: () => 'black', live_stats: () => ({white: {accuracy: 91}, black: {accuracy: 40}})});
     vm.runInContext(s.slice(i, j), c);
@@ -23566,6 +23567,26 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok('POPUP5-1 (3.1.337): an answer from the old rating that lands late is not shown under the new one', !late, late);
     })().catch(e => { fails++; console.log('FAIL POPUP5-1 threw ' + e.message); });
 })();
+// ---- POPUP5-2: a ply-count drop folds a game only when one was open, so reviewing a game counts nothing ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const i = s.indexOf('function session_note_game('), j = s.indexOf('\n}\n', i) + 3;
+    ok('POPUP5-2 (3.1.337): anchor found', i > 0 && j > i);
+    const c = vm.createContext({session: {day: 1, games: 0, acc: [], open: [{id: 'page|start', acc: 80}, {id: 'other|start', acc: 60}]},
+        session_day: () => 1, session_fresh: () => ({}), saves: 0, session_save() { this.saves++; },
+        session_restore() {}, session_game_id: () => 'page|start', session_my_game: 'page|start',
+        our_side: () => 'white', live_stats: () => ({white: {accuracy: 91}, black: {accuracy: 40}})});
+    vm.runInContext(s.slice(i, j), c);
+    // the game this panel played ends: counted once, with its accuracy, and only it leaves the open list
+    vm.runInContext(`session_note_game([0.5], 'start', 'white')`, c);
+    ok('POPUP5-2 (3.1.337): the game that was open is folded', c.session.games === 1 && c.session.acc.length === 1, [c.session.games, c.session.acc]);
+    ok('POPUP5-2 (3.1.337): ...and another tab\'s game stays open', c.session.open.length === 1 && c.session.open[0].id === 'other|start', c.session.open);
+    // stepping back through the finished game: four more drops (5->4, 4->3, 3->2, 2->1)
+    for (let k = 0; k < 4; k++) vm.runInContext(`session_note_game([0.5], 'start', 'white')`, c);
+    ok('POPUP5-2 (3.1.337): reviewing the finished game adds no phantom games', c.session.games === 1, c.session.games);
+    ok('POPUP5-2 (3.1.337): ...and no extra accuracy samples', c.session.acc.length === 1, c.session.acc);
+}
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

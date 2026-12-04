@@ -12785,6 +12785,13 @@ function session_note_move(think_ms) {
 function session_note_game(history, gameKey, side = our_side()) {
     session_restore();
     if (session.day !== session_day()) session = session_fresh();
+    // ONLY A GAME THAT WAS OPEN ENDS. Every ply-count drop to the start lands here, and stepping back
+    // through a finished game (lichess /analysis, chess.com history review) is a run of such drops:
+    // each one counted another game and another copy of its accuracy, for the rest of the day
+    // (audit 3.1.337 POPUP5-2). A game already folded at the open-list cap is not open either, so it
+    // is not counted twice.
+    const mine = session_game_id();
+    if (!session.open.some(g => g.id === session_my_game || g.id === mine)) return;
     session.games++;
     try {
         const acc = live_stats(history, gameKey)[side]?.accuracy;
@@ -12793,7 +12800,6 @@ function session_note_game(history, gameKey, side = our_side()) {
     // that WAS this panel's remembered game: counted here, not again later. Only this panel's --
     // another tab's game is still being played. The page's own id covers a reload mid-game, where
     // nothing has been moved from this panel yet.
-    const mine = session_game_id();
     session.open = session.open.filter(g => g.id !== session_my_game && g.id !== mine);
     session_save();
 }
