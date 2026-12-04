@@ -177,6 +177,8 @@
     // Pairing is deliberately GENEROUS rather than clever. A wrong pairing cannot survive the other
     // side of the bridge, where the moves are replayed and only an interpretation that is legal all
     // the way through is kept, so guessing wide costs nothing and guessing narrow loses real pages.
+    // The one exception is a ONE-MOVE line, which only has to be legal for that move: so a lone string
+    // counts as a line only under a solution-like key (see sanLine), never an id or a name.
     // Pawn moves are the ones worth being careful about: `e4` is a file and a rank, NOT two files,
     // and a version of this that required two rejected every real game outright.
     const SAN_RE = /^(?:O-O(?:-O)?|[KQRBN][a-h]?[1-8]?x?[a-h][1-8]|[a-h](?:x[a-h])?[1-8](?:=[QRBN])?)[+#]?$/;
@@ -186,6 +188,13 @@
         if (parts.length < 2 || parts.length > 400) return null;
         return parts.every(t => SAN_RE.test(t)) ? parts.join(' ') : null;
     };
+
+    // Arrays stay keyless (lichess ships `solution` as one). A STRING needs a solution-like key: any
+    // UCI-shaped string used to count, so a lichess user named "e2e4" (ids are lowercased names) became
+    // a one-move line, replayed legally, overwrote the real solution, and pulled the user's own rating
+    // to the front as the puzzle's. Same key test harvest() uses for `raw`.
+    const sanLine = (k, v) => Array.isArray(v) ? asLine(v)
+        : (typeof v === 'string' && /sol|line|move/i.test(k)) ? asLine(v) : null;
 
     function harvestSan(node, sans, lines, plies, ratings, depth) {
         if (!node || depth > 8) return;
@@ -204,7 +213,7 @@
         let nodeRating = null, nodeHasLine = false;
         for (const [k, v] of Object.entries(node)) {
             if (isRating(k, v)) nodeRating = v;
-            if (asLine(v)) nodeHasLine = true;
+            if (sanLine(k, v)) nodeHasLine = true;
         }
         if (nodeRating != null) {
             if (nodeHasLine) ratings.unshift(nodeRating); else ratings.push(nodeRating);
@@ -213,7 +222,7 @@
             if (typeof v === 'string' || Array.isArray(v)) {
                 const s = asSan(v);
                 if (s && sans.length < 20) sans.push(s);
-                const l = asLine(v);
+                const l = sanLine(k, v);
                 if (l && lines.length < 20) lines.push(l);
             } else if (typeof v === 'number' && /ply/i.test(k) && v >= 0 && v < 1000) {
                 plies.push(v);

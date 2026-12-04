@@ -25211,6 +25211,59 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok('CONFIG-1 (3.1.337): nothing stored stays Default and the flag is set', fresh.pal === null && fresh.flag === '1', fresh);
     });
 }
+// ---- audit 3.1.337 PUZPROBE-1: a lichess user id shaped like a move is not taken as the puzzle's solution ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const pz = fs.readFileSync(ROOT + '/src/scripts/puz-probe.js', 'utf8');
+    // the baseline copy carries no lib/, so chess.js falls back to the working tree's
+    const libPath = fs.existsSync(ROOT + '/lib/chess.js') ? ROOT + '/lib/chess.js' : ROOT.replace(/\/snap$/, '/tree') + '/lib/chess.js';
+    const i = cs.indexOf('const puzzleCaptures = new Map();'), j = cs.indexOf('\n});\n', cs.indexOf('self.puzzleCaptureDebug')) + 5;
+    // the real probe, in its own world, turns a payload into the `found` array the content side receives
+    const probe = (payload) => {
+        const ls = {}, ev = [];
+        const doc = {addEventListener: (t, f) => (ls[t] = ls[t] || []).push(f), querySelectorAll: () => [],
+            dispatchEvent: (e) => { ev.push(e); for (const f of ls[e.type] || []) f(e); return true; }};
+        const w = vm.createContext({document: doc, JSON, CustomEvent: function (t, o) { this.type = t; this.detail = o && o.detail; },
+            MutationObserver: class { observe() {} }, setInterval: () => 0, clearInterval() {}, XMLHttpRequest: function () {}});
+        w.window = w; w.addEventListener = () => {}; w.XMLHttpRequest.prototype = {open() {}};
+        vm.runInContext(pz, w);
+        const sid = JSON.parse(ev[0].detail).s, n = ev.length;
+        doc.dispatchEvent({type: sid + 'c', detail: JSON.stringify(payload)});
+        return ev.slice(n).filter(e => e.type === sid + 'p').flatMap(e => JSON.parse(e.detail).found);
+    };
+    const accept = (found) => {
+        const c = vm.createContext({console: {log() {}}}); c.self = c;
+        vm.runInContext(fs.readFileSync(libPath, 'utf8'), c);
+        vm.runInContext('var config = null;\n' + cs.slice(i, j).replace(/^let puzSid = null;$/m, 'var puzSid = null;'), c);
+        c.acceptPuzzleCaptures(found);
+        return c;
+    };
+    // lichess /training shape: game moves + puzzle.solution, no fen, and the logged-in user AFTER the puzzle.
+    // After this pgn White is to move with the e-pawn unmoved, so a user id of 'e2e4' is a legal one-move "line".
+    const pgn = 'd4 d5 c4 e6 Nc3 Nf6 Bg5 Be7 Nf3 O-O';
+    const payload = {
+        game: {id: 'abcd1234', pgn, players: [{userId: 'p1', rating: 2015, color: 'white'}, {userId: 'p2', rating: 1990, color: 'black'}]},
+        puzzle: {id: 'K69di', rating: 1321, plays: 4000, solution: ['c4d5', 'e6d5'], themes: ['short'], initialPly: 10},
+        user: {id: 'e2e4', rating: 1700}
+    };
+    const found = probe(payload);
+    const lines = found.map(f => f.line);
+    ok('PUZPROBE-1 (3.1.337): only the solution array becomes a line; the user id e2e4 does not',
+       JSON.stringify(lines) === '["c4d5 e6d5"]', lines);
+    ok('PUZPROBE-1 (3.1.337): the record carries the puzzle\'s rating, not the logged-in user\'s',
+       found.length === 1 && found[0].rating === 1321, found.map(f => f.rating));
+    const c = accept(found);
+    const start = (() => { const g = new c.Chess('chess'); for (const m of pgn.split(' ')) g.move(m); return g.fen(); })();
+    const got = c.puzzleCaptureFor(start);
+    ok('PUZPROBE-1 (3.1.337): the stored answer for the puzzle position is the real solution',
+       got && got.line === 'c4d5 e6d5' && got.rating === 1321, got);
+    // a solution shipped as one STRING under a solution-like key is still read, and a string id under a key
+    // that is not one is not, even when the id sits in the same object as the pgn
+    const f2 = probe({game: {pgn, id: 'g1f3'}, puzzle: {solution: 'c4d5 e6d5', rating: 1500}});
+    ok('PUZPROBE-1 (3.1.337): a string solution under a solution key is still a line; a string id beside it is not',
+       JSON.stringify(f2.map(f => f.line)) === '["c4d5 e6d5"]' && f2[0].rating === 1500, f2);
+}
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
