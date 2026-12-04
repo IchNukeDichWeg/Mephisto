@@ -24390,6 +24390,53 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     await done;
     ok('ANALYSIS-1 (3.1.337): ...a board still on the position gets its column and chart', c.calls.join() === 'render,bands:P', c.calls);
 })().catch(e => { fails++; console.log('FAIL ANALYSIS-1 (3.1.337) checks threw: ' + (e && e.stack || e)); });
+// ---- audit 3.1.337 ANALYSIS-2: the time-budget stop goes through the analysis queue, so the next search waits for the drain ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const fn = (head) => { const a = aj.indexOf(head); if (a < 0) throw new Error('slice ' + head); return aj.slice(a, aj.indexOf('\n}\n', a) + 3); };
+    const els = {}, $ = (id) => (els[id] = els[id] || {id, textContent: '', innerHTML: '', classList: {toggle() {}}});
+    const log = [], timers = [], drains = [];
+    let busy = 0;
+    // a WASM-like engine: stop() resolves only when the old search's bestmove arrives (drain())
+    const fake = {startInfinite: (fen) => {
+        log.push((busy ? 'OVERLAP ' : '') + 'start:' + fen); busy++;
+        let stopped = null;
+        return {stop: () => stopped || (stopped = new Promise(r => drains.push(() => { busy--; log.push('drained:' + fen); r(); })))};
+    }};
+    const store = {an_time: 5, an_limit_kind: 'time', an_depth: 20, an_engine2: ''};
+    const c = vm.createContext({Math, String, Promise, Error, $, store, fake, timers,
+        setTimeout: (f) => { timers.push(f); return timers.length; }, clearTimeout: () => {}});
+    vm.runInContext(`let pageGen = 0, match = null, cursor = 0, liveSearch = null, liveSearch2 = null, searchTimer = null;
+        const positions = [{fen: 'p0', turn: 'w'}, {fen: 'p1', turn: 'b'}];
+        const cfg = (k) => store[k], CFG = {an_depth: 20}, AN_DEPTH_MAX = 99, AN_INFINITE = 61;
+        const largeGame = () => false, ensureEngine = async () => fake, ensureEngine2 = async () => null, status = () => {}, engineFen = (p) => p.fen;
+        const evalCache = new Map(), evalCache2 = new Map(), humanCache = new Map(), humanCacheKey = (f) => f;
+        function renderEval() {} function renderEngineLines() {} function renderEngine2Lines() {} function renderArrows() {} function render() {}
+        function humanFor() { return Promise.resolve(); } function renderBands() {} function renderBook() {} function humanUnavailable() {}
+        ${fn('function stopSearch()')}
+        let analyseChain = Promise.resolve();
+        ${fn('function analyseCurrent()')}
+        ${fn('async function analyseNow(gen) {')}`, c);
+    const settle = async () => { for (let k = 0; k < 50; k++) await null; };
+    vm.runInContext('analyseCurrent()', c); await settle();
+    const fire = timers.pop();
+    ok('ANALYSIS-2 (3.1.337): a 5 s budget arms the stop timer', typeof fire === 'function', timers.length);
+    if (typeof fire !== 'function') return;
+    fire();                                              // the budget runs out: `stop` is sent
+    vm.runInContext('cursor = 1; analyseCurrent();', c);  // the user steps before the bestmove has drained
+    await settle();
+    ok('ANALYSIS-2 (3.1.337): a step inside the drain window does not start the next search on a busy engine',
+       !log.some(x => /^OVERLAP/.test(x)) && !log.includes('start:p1'), log);
+    drains.splice(0).forEach(d => d()); await settle();
+    ok('ANALYSIS-2 (3.1.337): ...the next search starts once the old one has drained', log.join() === 'start:p0,drained:p0,start:p1', log);
+    // control: no step, the budget stop still marks the row done
+    els.an_engine_meta.textContent = 'depth 18';
+    timers.pop()();
+    await settle();
+    drains.splice(0).forEach(d => d()); await settle();
+    ok('ANALYSIS-2 (3.1.337): ...with no step, the budget stop still marks the meta "done (5s)"', /depth 18 · done \(5s\)$/.test(els.an_engine_meta.textContent), els.an_engine_meta.textContent);
+})().catch(e => { fails++; console.log('FAIL ANALYSIS-2 (3.1.337) checks threw: ' + (e && e.stack || e)); });
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

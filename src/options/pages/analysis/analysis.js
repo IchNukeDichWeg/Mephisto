@@ -1299,14 +1299,20 @@ async function analyseNow(gen) {
         searchTimer = setTimeout(() => {
             searchTimer = null;
             if (liveSearch !== search) return;
-            stopSearch().then(() => {
-                if (cursor !== at || positions[at]?.fen !== pos.fen) return;
+            // THROUGH THE QUEUE, like every other planned stop. stopSearch nulls liveSearch at once but
+            // the WASM search drains only at its bestmove; a step landing in that window found nothing
+            // live, started on the still-busy engine and read the old search's bestmove as its own
+            // done, so its own stop() never sent `stop` (audit 3.1.337 ANALYSIS-2).
+            const stop = () => (liveSearch === search ? stopSearch().then(() => true) : false);
+            analyseChain = analyseChain.then(stop, stop);
+            analyseChain.then((stopped) => {
+                if (!stopped || cursor !== at || positions[at]?.fen !== pos.fen) return;
                 const m = $('an_engine_meta');
                 if (m && !/done/.test(m.textContent)) m.textContent += ` · done (${secs}s)`;
                 // stop() sets stopped=true, so the second engine's own done frame never arrives; mark its row here (audit 3.1.333 ANALYSIS-8)
                 const m2 = $('an_engine2_meta');
                 if (m2 && /^depth /.test(m2.textContent) && !/done/.test(m2.textContent)) m2.textContent += ` · done (${secs}s)`;
-            });
+            }, () => {});
         }, secs * 1000);
     }
     humanFor(pos).then(() => { if (cursor === at) render(); })
