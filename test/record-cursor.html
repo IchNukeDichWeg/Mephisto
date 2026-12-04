@@ -1008,7 +1008,7 @@ boardEl.addEventListener('pointerdown', (e) => {
         // Pressing the piece that is already selected (click to select, then press again to drag)
         // is the same pickup: no second think row, and no zero-length 'pickup' trial.
         if (sq === gSel) {
-            gDrag = {from: sq, piece: pieces[sq], moved: false};
+            gDrag = {from: sq, piece: pieces[sq], moved: false, px: e.clientX, py: e.clientY};
             ghost.textContent = GLYPH[pieces[sq]];
             return;
         }
@@ -1021,22 +1021,24 @@ boardEl.addEventListener('pointerdown', (e) => {
         gCloseJourney(sq, idx, 'pickup');
         gSel = sq;
         board[sq].el.classList.add('sel');
-        gDrag = {from: sq, piece: pieces[sq], moved: false};
+        gDrag = {from: sq, piece: pieces[sq], moved: false, px: e.clientX, py: e.clientY};
         ghost.textContent = GLYPH[pieces[sq]];
         gOpenJourney();
         return;
     }
     if (mode === 'free' && pieces[sq]) {
-        drag = {from: sq, piece: pieces[sq], moved: false};
+        drag = {from: sq, piece: pieces[sq], moved: false, px: e.clientX, py: e.clientY};
         ghost.textContent = GLYPH[pieces[sq]];
     }
 });
 
 boardEl.addEventListener('pointermove', (e) => {
+    // Travel is measured from the press point, with the same HOLD_DRAG_PX analyse() uses for
+    // press-to-release. Measured from the square centre, any press over 8px off centre (about 94%
+    // of a 60px square) turned a 1px wobble into a drag and lost the click-click pick.
     if (gDrag && mode === 'game') {
         if (!gDrag.moved) {
-            const c = centre(gDrag.from);
-            if (Math.hypot(e.clientX - c.x, e.clientY - c.y) < 8) return;
+            if (Math.hypot(e.clientX - gDrag.px, e.clientY - gDrag.py) <= HOLD_DRAG_PX) return;
             gDrag.moved = true;
             board[gDrag.from].glyph.textContent = '';
             ghost.style.display = 'block';
@@ -1049,8 +1051,7 @@ boardEl.addEventListener('pointermove', (e) => {
     // The ghost only appears once the hand has actually travelled, so a click-click move does not
     // flash a dragged piece and confuse what the hand was doing.
     if (!drag.moved) {
-        const c = centre(drag.from);
-        if (Math.hypot(e.clientX - c.x, e.clientY - c.y) < 8) return;
+        if (Math.hypot(e.clientX - drag.px, e.clientY - drag.py) <= HOLD_DRAG_PX) return;
         drag.moved = true;
         board[drag.from].glyph.textContent = '';
         ghost.style.display = 'block';

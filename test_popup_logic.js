@@ -26103,6 +26103,54 @@ print(json.dumps(out))`;
     ok('CLICKER-1 (3.1.337): a click that succeeds posts exactly one press and one release',
        JSON.stringify(ck.ev) === JSON.stringify(['move', 'down:primary', 'up:primary']) && ck.raised === null, ck);
 })().catch(e => { fails++; console.log('FAIL CLICKER-1 checks threw: ' + (e && e.stack || e)); });
+// RECORDCURSOR-1 (audit 3.1.337): the board's drag threshold is travel from the press, not offset from the square centre.
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/test/record-cursor.html', 'utf8');
+    const fn = (name) => {
+        const s = src.indexOf('\nfunction ' + name + '(');
+        const e = src.indexOf('\n}', s);
+        if (s < 0 || e < 0) throw new Error('could not slice ' + name);
+        return src.slice(s, e + 2);
+    };
+    const handler = (type) => {
+        const s = src.indexOf("boardEl.addEventListener('" + type + "',");
+        if (s < 0) throw new Error('missing ' + type + ' handler');
+        return src.slice(s, src.indexOf('\n});', s) + 4) + '\n';
+    };
+    const hold = (src.match(/const HOLD_DRAG_PX = [^;]+;/) || [''])[0] + '\n';
+    const mk = (mode) => {
+        const cls = () => ({add() {}, remove() {}});
+        const board = {};
+        for (const sq of ['e2', 'e4']) board[sq] = {el: {classList: cls()}, glyph: {textContent: 'p'}};
+        const ctx = {
+            Math, Object, log: [{t: 0, type: 'pointerdown'}], trials: [], gThinks: [], gMoveNo: 0, gTurnStart: 0,
+            gThinkTaken: true, mode, gpos: {turn: 'w'}, gOver: null, gSide: 'w', gSel: null, gDrag: null, drag: null,
+            pieces: {e2: 'P'}, board, ghost: {style: {}}, GLYPH: {P: 'p'}, openTrial: null,
+            isW: (p) => p >= 'A' && p <= 'Z', sqAt: () => 'e2', centre: () => ({x: 100, y: 100}),
+            gCloseJourney() {}, gOpenJourney() {}, gRecordThink() {}, render() {},
+            boardEl: {addEventListener(t, h) { ctx['on_' + t] = h; }},
+        };
+        vm.createContext(ctx);
+        vm.runInContext(hold + handler('pointerdown') + handler('pointermove'), ctx);
+        return ctx;
+    };
+    for (const [mode, key] of [['game', 'gDrag'], ['free', 'drag']]) {
+        // press 15px left of the centre, then a 1px wobble: a click, not a drag
+        const a = mk(mode);
+        a.on_pointerdown({button: 0, clientX: 85, clientY: 100});
+        a.on_pointermove({clientX: 86, clientY: 100});
+        const da = vm.runInContext(key, a);
+        ok(`RECORDCURSOR-1 (3.1.337): ${mode}: an off-centre press with a 1px wobble stays a click`, da && da.moved === false, da);
+        ok(`RECORDCURSOR-1 (3.1.337): ${mode}: the ghost stays hidden`, a.ghost.style.display !== 'block', a.ghost.style);
+        // a press on the centre that travels 12px is a drag
+        const b = mk(mode);
+        b.on_pointerdown({button: 0, clientX: 100, clientY: 100});
+        b.on_pointermove({clientX: 112, clientY: 100});
+        const db = vm.runInContext(key, b);
+        ok(`RECORDCURSOR-1 (3.1.337): ${mode}: 12px of travel from the press is a drag`, db && db.moved === true, db);
+    }
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
