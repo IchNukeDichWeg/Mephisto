@@ -177,6 +177,13 @@ const $ = (id) => document.getElementById(id);
 // parse as a tab id on purpose: the service worker relays engine output to `parseInt(clientId)` and
 // must not try to deliver ours to a tab (see background-script.js).
 class WasmEngine {
+    // ONE TAG PER PAGE. The slot names ('review', 'analysis-human', ...) are fixed strings, and every
+    // options tab shares the one offscreen host, so a second Review or Analysis tab's init disposed
+    // the first tab's engine and both tabs then read one engine's lines; when either tab disposed,
+    // the other's next search waited forever (audit 3.1.337 ENGINES-2). The slot name stays in front,
+    // so the id still never parses as a tab id.
+    static PAGE_TAG = Math.random().toString(36).slice(2, 8);
+
     constructor(name, opts, clientId) {
         this.name = name;
         this.opts = opts;
@@ -187,7 +194,7 @@ class WasmEngine {
         // point Maia's init silently killed Stockfish and answered in its place. Every eval after
         // that was a depth-1 human-likelihood score, which reads as a sawtooth on the graph and as
         // a perfect game in the numbers.
-        this.clientId = clientId || 'review';
+        this.clientId = `${clientId || 'review'}@${WasmEngine.PAGE_TAG}`;
         this.listeners = [];
         this.waiters = new Set();   // the reject halves of pending once() promises -- see dispose()
         this.onMessage = (msg) => {

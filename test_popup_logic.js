@@ -24727,6 +24727,38 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('ENGINES-1 (3.1.337): dispose() rejects the running AND the queued analyse(), and the queued one sends nothing',
        r[0] === 'engine disposed' && r[1] === 'engine disposed' && !sent.includes('position fen F6'), [r, sent]);
 })().catch(e => { fails++; console.log('FAIL ENGINES-1 (3.1.337) threw: ' + (e && e.stack || e)); });
+// ---- ENGINES-2 (3.1.337): two options tabs asking for the same engine slot get different offscreen clients ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const ej = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
+    // each tab is its own JS realm: load the REAL class twice, once per "tab"
+    const tab = () => {
+        const sent = [];
+        const c = vm.createContext({console, setTimeout, clearTimeout, clearInterval, Math, Promise, Error, Map, String,
+            chrome: {runtime: {sendMessage: (m) => { sent.push(m); }}}});
+        vm.runInContext(ej.slice(ej.indexOf('class WasmEngine {'), ej.indexOf('class NativeEngine {'))
+            + ';this.A = new WasmEngine("stockfish-18-nnue", {}, "analysis"); this.B = new WasmEngine("stockfish-18-nnue", {}, "analysis-b");'
+            + 'this.R = new WasmEngine("stockfish-18-nnue", {});', c);
+        return {c, sent};
+    };
+    const t1 = tab(), t2 = tab();
+    ok('ENGINES-2 (3.1.337): the same slot in two tabs is two offscreen clients',
+       t1.c.A.clientId !== t2.c.A.clientId && t1.c.R.clientId !== t2.c.R.clientId, [t1.c.A.clientId, t2.c.A.clientId]);
+    ok('ENGINES-2 (3.1.337): two slots in one tab stay two clients (one id per engine)',
+       t1.c.A.clientId !== t1.c.B.clientId, [t1.c.A.clientId, t1.c.B.clientId]);
+    ok('ENGINES-2 (3.1.337): the id keeps its slot name and never parses as a tab id (the worker relays numeric ids to tabs)',
+       [t1.c.A, t1.c.B, t1.c.R].every(e => Number.isNaN(parseInt(e.clientId, 10)))
+       && t1.c.A.clientId.startsWith('analysis') && t1.c.B.clientId.startsWith('analysis-b') && t1.c.R.clientId.startsWith('review'),
+       [t1.c.A.clientId, t1.c.B.clientId, t1.c.R.clientId]);
+    // tab 2's lines must not reach tab 1's listener, and tab 1's dispose must not name tab 2's client
+    let heard = 0;
+    t1.c.A.listeners.push(() => { heard++; });
+    t1.c.A.onMessage({fromOffscreen: true, clientId: t2.c.A.clientId, kind: 'line', line: 'bestmove e2e4'});
+    t1.c.A.dispose();
+    const disp = t1.sent.filter(m => m.cmd === 'dispose').map(m => m.clientId);
+    ok('ENGINES-2 (3.1.337): one tab neither hears nor disposes the other tab\'s engine',
+       heard === 0 && disp.length === 1 && disp[0] !== t2.c.A.clientId, [heard, disp]);
+}
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
@@ -25579,7 +25611,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     vm.runInContext(ej.slice(ej.indexOf('class WasmEngine {'), ej.indexOf('class NativeEngine {')) + ';this.E = new WasmEngine("sf", {}, "r1");', c);
     const done = vm.runInContext('E.newGame().then(() => "resolved")', c);
     const before = sent.slice();
-    c.E.onMessage({fromOffscreen: true, clientId: 'r1', kind: 'line', line: 'readyok'});
+    c.E.onMessage({fromOffscreen: true, clientId: c.E.clientId, kind: 'line', line: 'readyok'});   // the id carries a per-page tag (ENGINES-2)
     done.then((v) => {
         ok('REVIEW-NEWGAME: newGame sends ucinewgame then isready, and resolves on readyok', JSON.stringify(before) === '["ucinewgame","isready"]' && v === 'resolved', [before, v]);
     }).catch(e => { fails++; console.log('FAIL REVIEW-NEWGAME threw: ' + e); });

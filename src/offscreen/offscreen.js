@@ -117,13 +117,14 @@ function stopOrphanedSearches(now = Date.now()) {
 }
 setInterval(stopOrphanedSearches, LEASE_SWEEP_MS);
 
-// A CLOSED OPTIONS PAGE SAYS NOTHING. Analysis and Game Review hold their engines here under fixed
-// client ids, and a tab close sends no dispose, so an Analysis "No limit" search kept every thread it
-// was given busy until the 60 s lease above stopped it, and the engine itself stayed for the 5 minute
-// abandon sweep. Each such engine holds a port (engines.js, WasmEngine.start) that the browser closes
-// with its page: an unannounced close is the page going away, so its engine goes at once. Only the
-// NEWEST port of a client id counts: a second Analysis tab re-inits the same ids, and closing the
-// first must not take the second's engines. An engine disposed on purpose says `release` first.
+// A CLOSED OPTIONS PAGE SAYS NOTHING. Analysis and Game Review hold their engines here under
+// per-page client ids (slot name + page tag, engines.js), and a tab close sends no dispose, so an
+// Analysis "No limit" search kept every thread it was given busy until the 60 s lease above stopped
+// it, and the engine itself stayed for the 5 minute abandon sweep. Each such engine holds a port
+// (engines.js, WasmEngine.start) that the browser closes with its page: an unannounced close is the
+// page going away, so its engine goes at once. Only the NEWEST port of a client id counts: a page
+// that rebuilds an engine re-inits the same id, and the old port closing must not take the new
+// engine. An engine disposed on purpose says `release` first.
 const LEASE_PORT = 'mephisto-engine-lease:';
 const leaseOwner = {};   // clientId -> the port of the page holding it now
 chrome.runtime.onConnect?.addListener(port => {
