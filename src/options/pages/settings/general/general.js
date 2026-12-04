@@ -973,6 +973,9 @@ class GeneralSettings extends SettingsPage {
         const sel = document.getElementById(viewId);
         if (!sel || elems.some(e => !e || e.missing)) return;
         const show = () => {
+            // An emptied number field mid-edit reads as its default; for the Error Model that is
+            // target 0, which hid the Target Accuracy row under the cursor. Wait for the commit.
+            if (elems.some(e => e.elem?.type === 'number' && e.elem.value === '' && document.activeElement === e.elem)) return;
             const want = read();
             if (sel.value !== want) {
                 sel.value = want;

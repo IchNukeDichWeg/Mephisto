@@ -24550,6 +24550,62 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('ANALYSIS-6 (3.1.337): ...Chess960 on a native host is still refused', !!vm.runInContext("matchRefusal('n1', 'n1', 'fischerandom', ENG)", c));
     ok('ANALYSIS-6 (3.1.337): ...no comment still claims one process per engine name', !/ONE process per (host|engine) name/.test(aj));
 }
+// ---- GENERALJS-1: emptying Target Accuracy mid-edit neither hides its row nor saves target 0 ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const sp = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8');
+    const fsrc = fs.readFileSync(ROOT + '/src/options/util/FormElement.js', 'utf8').replace('export class', 'class');
+    const cut = (src, a, b) => { const i = src.indexOf(a); return i < 0 ? '' : src.slice(i, src.indexOf(b, i) + b.length); };
+    const bind = cut(gj, '    bindViewSelect(viewId, elems, read, write, onShow) {', '\n    }\n');
+    const reg = cut(sp, '    serializeValue(formElement) {', '\n    }\n') + ',\n' + cut(sp, '    registerFormElement(name, description, type, defaultValue) {', '\n    }\n');
+    const wiring = cut(gj, '        let last_target = 90;', '\n            });\n');
+    const mk = (props) => { const ls = {}; return Object.assign({min: '', max: '', step: '', value: '',
+        addEventListener(t, f) { (ls[t] = ls[t] || []).push(f); }, dispatchEvent(ev) { (ls[ev.type] || []).forEach(f => f(ev)); }}, props); };
+    const run = () => {
+        const stored = [], hidden = {};
+        const els = {
+            humanize_target_acc_input: mk({type: 'number', min: '0', max: '99', step: '1', value: '90'}),
+            humanize_match_checkbox: mk({type: 'checkbox', checked: true}),
+            humanize_model_view: mk({value: '', parentElement: null, selectedOptions: []}),
+        };
+        const document = {activeElement: null, getElementById: (id) => els[id] || {classList: {toggle: (c, on) => { hidden[id] = on; }}}};
+        const c = vm.createContext({document, console, Number, String, JSON, Math,
+            Event: class { constructor(t) { this.type = t; } },
+            MephistoConfig: {set: (k, v) => stored.push([k, v])}});
+        vm.runInContext(`${fsrc}\nvar page = {populating: false, formElements: [], ${reg}, ${bind}};
+            (function () { const humanize_target = this.registerFormElement('humanize_target_acc', 'T:', 'input', 0);
+              const humanize_match = this.registerFormElement('humanize_match', 'M:', 'checkbox', true);
+              ${wiring} }).call(page);`, c);
+        const t = els.humanize_target_acc_input;
+        const type = (v) => { t.value = v; t.dispatchEvent({type: 'input'}); };
+        const snap = () => ({sel: els.humanize_model_view.value, rowHidden: hidden.humanize_target_row, last: stored.filter(s => s[0] === 'humanize_target_acc').map(s => s[1])});
+        return {t, type, snap, document, stored};
+    };
+    if (!bind || !reg.includes('registerFormElement') || !wiring) ok('GENERALJS-1 (3.1.337): anchors found', false);
+    else {
+        const r = run();
+        const s0 = r.snap();
+        r.document.activeElement = r.t;
+        r.type('9'); r.type('');
+        const s1 = r.snap();
+        r.type('8'); r.type('85');
+        const s2 = r.snap();
+        ok('GENERALJS-1 (3.1.337): Backspacing Target Accuracy to empty keeps the Error Model on Target and its row shown',
+           s0.sel === 'target' && s0.rowHidden === false && s1.sel === 'target' && s1.rowHidden === false, {s0, s1});
+        ok('GENERALJS-1 (3.1.337): ...and saves no target of 0 mid-edit; the typed 85 is what is stored',
+           !s1.last.includes('0') && s2.last[s2.last.length - 1] === '85' && !s2.last.includes('0') && s2.sel === 'target' && s2.rowHidden === false, {s1, s2});
+        // leaving the field empty commits it: FormElement's change writes the default 0 back
+        r.type('');
+        r.t.dispatchEvent({type: 'change'});
+        const s3 = r.snap();
+        ok('GENERALJS-1 (3.1.337): ...an empty field that is left commits 0 = off: stored, and the select moves to Like your rating',
+           r.t.value === '0' && s3.last[s3.last.length - 1] === '0' && s3.sel === 'rating' && s3.rowHidden === true, s3);
+        // a number field nobody is typing in still saves its default when emptied (a programmatic write)
+        const q = run(); q.type('');
+        ok('GENERALJS-1 (3.1.337): ...an unfocused emptied field still saves its default as before', q.snap().last.includes('0'), q.snap());
+    }
+}
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

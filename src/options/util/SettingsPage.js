@@ -223,6 +223,11 @@ export class SettingsPage {
         const formElement = new FormElement(name, description, type, defaultValue);
         formElement.registerChangeListener(() => {
             if (this.populating) return; // a form being filled from storage must not write back
+            // A number field being typed into passes through '' (Backspace over "90" before "85", or
+            // a partial like "9e" that the browser reports as ''), which reads as the default. Saving
+            // that pushed a target accuracy of 0 (= off) to the panel mid-edit. Leaving the field
+            // fires FormElement's 'change', which writes the default back and saves it then.
+            if (formElement.elem?.type === 'number' && formElement.elem.value === '' && document.activeElement === formElement.elem) return;
             MephistoConfig.set(formElement.name, this.serializeValue(formElement));
         });
         this.formElements.push(formElement);
