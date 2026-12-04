@@ -4674,7 +4674,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         vm.runInContext(`var site = 'x', endActionAt = 0, lastPushKey = 'k', lastDisplayKey = 'k', resumePush = false; const END_ACTION_GAP_MS = 0;
             const END_ACTION_SITES = {x: {resign: () => rule(), draw: () => rule(), confirm: () => null}};
             function sendToPanel(m) { sent.push(m); } function schedulePush() { pushes++; } function bgLogAlways() {}
-            function pressControl() { globalThis.pressed = true; }` + csrc.slice(i, j), c);
+            function pressControl(b, landed) { globalThis.pressed = true; if (landed) landed(); }` + csrc.slice(i, j), c);
         vm.runInContext(`doGameAction('resign')`, c);
         presses = 1; later.forEach(f => f());
         return {sent: c.sent.length, pushes: c.pushes, resume: c.resumePush};
@@ -23788,6 +23788,53 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     for (let i = 0; i < 6000; i++) { const p = planThinkDrift(2500, rnd); if (p) lens.push(p.legs.reduce((a, l) => a + Math.hypot(l.dx, l.dy), 0)); }
     lens.sort((a, b) => a - b);
     ok('CONTENT3-1 (3.1.337): a long think keeps the ~2.27 square median path', Math.abs(lens[lens.length >> 1] - 2.27) < 0.1, lens[lens.length >> 1]);
+})();
+// ---- CONTENT3-2: the resign/draw confirm is looked for after the first press lands, not once at 900 ms ----
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const p0 = cs.indexOf('\nfunction pressControl('), p1 = cs.indexOf('\n}\n', p0) + 3;
+    const i = cs.indexOf('const RESIGN_CHECK_MS'), j = cs.indexOf('\n}\n', cs.indexOf('function doGameAction(kind)')) + 3;
+    // workerMs: how long the worker takes to land a trusted click (1.4-1.6 s measured under load)
+    const run = (kind, workerMs) => {
+        const q = []; let now = 0;
+        const at = (ms, f) => q.push({t: now + ms, f});
+        const st = {resignShown: true, confirmShown: false, over: false, confirmPresses: 0, firstPresses: 0};
+        const mkEl = (name) => ({name, getBoundingClientRect: () => ({left: 0, top: 0, width: 10, height: 10}), click() {}, contains: (n) => n === this});
+        const btn = mkEl(kind), yes = mkEl('yes');
+        const c = vm.createContext({sent: [], console: {}, setTimeout: (f, ms) => at(ms || 0, f)});
+        c.Date = {now: () => 1e6 + now};
+        c.document = {contains: () => true, elementFromPoint: () => c.__target};
+        c.chrome = {runtime: {lastError: undefined, sendMessage: (m, cb) => {
+            const target = c.__target;
+            at(workerMs, () => {
+                if (target === btn) { st.firstPresses++; if (!st.over) { st.confirmShown = true; at(3000, () => { st.confirmShown = false; }); } }
+                if (target === yes && st.confirmShown) { st.confirmPresses++; st.confirmShown = false; st.over = true; st.resignShown = false; }
+                cb({ok: true});
+            });
+        }}};
+        c.__btn = btn; c.__yes = yes;
+        vm.runInContext(`var site = 'x', lastPushKey = 'k', lastDisplayKey = 'k', resumePush = false; const END_ACTION_GAP_MS = 0;
+            const endActionAt = {resign: 0, draw: 0};
+            function sendToPanel(m) { sent.push(m); } function schedulePush() {} function bgLogAlways() {}` + cs.slice(p0, p1) + cs.slice(i, j), c);
+        c.END_ACTION_SITES = {x: {
+            resign: () => (st.resignShown && !st.confirmShown) ? (c.__target = btn) : null,
+            draw: () => (c.__target = btn),
+            confirm: () => st.confirmShown ? (c.__target = yes) : null,
+        }};
+        vm.runInContext(`END_ACTION_SITES = globalThis.END_ACTION_SITES;`, c);
+        vm.runInContext(`doGameAction(${JSON.stringify(kind)})`, c);
+        for (let n = 0; n < 500 && q.length; n++) {
+            q.sort((a, b) => a.t - b.t);
+            const e = q.shift(); now = e.t; e.f();
+        }
+        return {first: st.firstPresses, confirm: st.confirmPresses, failed: c.sent.length};
+    };
+    const fast = run('resign', 50), slow = run('resign', 1400), slowDraw = run('draw', 1600);
+    ok('CONTENT3-2 (3.1.337): a fast worker: the resign is pressed and confirmed once', fast.first === 1 && fast.confirm === 1 && fast.failed === 0, fast);
+    ok('CONTENT3-2 (3.1.337): a worker that lands the press at 1.4 s still confirms the resign', slow.first === 1 && slow.confirm === 1, slow);
+    ok('CONTENT3-2 (3.1.337): ...and that confirmed resign is not reported as refused', slow.failed === 0, slow);
+    ok('CONTENT3-2 (3.1.337): a draw offer landing at 1.6 s is still confirmed, once', slowDraw.first === 1 && slowDraw.confirm === 1, slowDraw);
 })();
 // ==== END FIX CHECKS ====
 

@@ -5203,7 +5203,9 @@ const END_ACTION_SITES = {
 // click is the only one, and the element is clicked directly only when the worker reports that click
 // failed; anywhere else (our panel over the row) the coordinate click would hit the wrong thing, so
 // the element gets the one click direct.
-function pressControl(el) {
+// `landed` runs once the press has happened (the worker's reply, or the direct click), so a caller can
+// look for what the press opens from when it opened, not from when it was sent.
+function pressControl(el, landed = () => {}) {
     const r = el.getBoundingClientRect();
     const x = r.left + r.width / 2, y = r.top + r.height / 2;
     const direct = () => {
@@ -5212,13 +5214,14 @@ function pressControl(el) {
     };
     let hit = null;
     try { if (r.width && r.height) hit = document.elementFromPoint(x, y); } catch (e) { /* treated as covered */ }
-    if (!hit || !(hit === el || el.contains(hit))) { direct(); return; }
+    if (!hit || !(hit === el || el.contains(hit))) { direct(); landed(); return; }
     try {
         chrome.runtime.sendMessage({cdpClick: true, x, y, travelMs: 0}, (res) => {
             void chrome.runtime.lastError;
             if (!res?.ok) direct();                  // refused, failed, or no worker: the click never happened
+            landed();
         });
-    } catch (e) { direct(); }
+    } catch (e) { direct(); landed(); }
 }
 
 // The panel withholds the move once it resigns, so a resign that did not happen left the game sitting
@@ -5226,6 +5229,12 @@ function pressControl(el) {
 // panel is told, and the same position is pushed again so the move it held back gets played. A draw
 // offer withholds nothing and needs none of this.
 const RESIGN_CHECK_MS = 4000;
+// The confirm is looked for every CONFIRM_POLL_MS for CONFIRM_TRIES tries (1.5 s) after the first press
+// LANDS. One look 900 ms after the press was SENT missed it whenever the worker took longer than that
+// to click (1.4-1.6 s measured under load, plus 450 ms on a first attach): the resign or draw was
+// never confirmed (audit 3.1.337 CONTENT3-2). The confirm press is then sent by 1.5 s, which leaves
+// its own worker time inside RESIGN_CHECK_MS.
+const CONFIRM_POLL_MS = 150, CONFIRM_TRIES = 10;
 // reason: 'not-found' (no rules or no control) or 'no-effect' (pressed, the game went on). One text
 // for both said "could not find the resign button" after pressing it (audit 3.1.333 CONTENT3-3).
 function resignFailed(reason = 'not-found') {
@@ -5248,15 +5257,20 @@ function doGameAction(kind) {
         return;
     }
     bgLogAlways(`game action: ${kind}`, {site});
-    pressControl(btn);
-    // The confirm only exists after the first click, so it is looked for a moment later and never
-    // assumed: a site that does not ask simply has nothing here to find.
-    setTimeout(() => {
-        const yes = rules.confirm();
-        if (yes) pressControl(yes);
-    }, 900);
-    // A finished game has no resign button any more, so one still there means nothing happened.
-    if (kind === 'resign') setTimeout(() => { if (rules.resign()) resignFailed('no-effect'); }, RESIGN_CHECK_MS);
+    pressControl(btn, () => {
+        // The confirm only exists after the first click, so it is looked for once that click has landed
+        // and never assumed: a site that does not ask simply has nothing here to find. Pressed once.
+        let tries = 0;
+        const look = () => {
+            const yes = rules.confirm();
+            if (yes) pressControl(yes);
+            else if (++tries < CONFIRM_TRIES) setTimeout(look, CONFIRM_POLL_MS);
+        };
+        setTimeout(look, CONFIRM_POLL_MS);
+        // A finished game has no resign button any more, so one still there means nothing happened.
+        // Timed from the landed press, so a slow worker is not read as a refusal.
+        if (kind === 'resign') setTimeout(() => { if (rules.resign()) resignFailed('no-effect'); }, RESIGN_CHECK_MS);
+    });
 }
 
 function grindTick() {
