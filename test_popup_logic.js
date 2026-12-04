@@ -23325,6 +23325,75 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const st = vm.runInContext('({latched: explorer_out_of_book, streak: explorer_empty_streak, fen: setup_fen})', c);
     ok('POPUP2-4 (3.1.337): a typed FEN after a game that left book does not latch Out of book on its first empty answer',
        st.fen === FEN && st.latched === false && st.streak === 1, st); }
+// ---- audit 3.1.337 POPUP3-1: a puzzle misread puts `turn` and the header switch back ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const cut = (from, to) => { const a = src.indexOf(from), b = src.indexOf(to, a); if (a < 0 || b < 0) throw new Error('anchor ' + from); return src.slice(a, b); };
+    // the REAL on_new_pos, puzzle_misread, expand_placement and the puzzle helpers
+    const code = [
+        cut('function puzzle_db_enabled() {', '// Walk the solution from the position'),
+        cut('function request_puzzle_solution(fen) {', '// The position we have a definitive database answer'),
+        cut('function release_deferred_search(fen) {', '// Play the known move NOW'),
+        cut('const MISREAD_TOLERANCE_MS', '// Everything the panel SHOWS for a database answer'),
+        cut('function on_new_pos(fen, startFen, moves) {', '\n// Restore the en-passant square'),
+    ].join('\n');
+    const key = f => f.split(' ').slice(0, 2).join(' ');
+    // P: the line's position, White (us) to move. Q: an unrelated position the panel holds.
+    const P = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+    const P_flipped = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1';
+    const Q = '8/8/8/8/8/8/8/K1k5 w - - 0 1';
+    const D = '8/8/8/8/8/8/8/K1k4r w - - 0 1';
+    const Qb = '8/8/8/8/8/8/8/K1k5 b - - 0 1';
+    const run = (held, deferred) => {
+        const badge = [], board = [];
+        const stub = function () { return undefined; };
+        const base = {
+            console: {log() {}, warn() {}, error() {}},
+            Math, Date: {now: () => 0}, JSON, Map, Set, Array, String, Number, Object, RegExp, Error, Promise,
+            setTimeout: () => 1, clearTimeout: () => {},
+            config: {puzzle_mode: true, help_mode: false, autoplay: true, variant: 'chess', multiple_lines: 1, compute_time: 300},
+            detected_prefix: 'li', PUZZLE_DB_SITES: ['li'], PUZZLE_LOOKUP_WAIT_MS: 1500,
+            puzzle_solutions: new Map([[key(P), 'e2e4']]),
+            puzzle_answered: null, puzzle_deferred: deferred, puzzle_defer_timer: null, puzzle_asked: null,
+            puzzle_rating: null, puzzle_from_page: false, variant_switch_pending: false,
+            last_eval: {fen: held}, incoming_push_key: 'k', session_counted_fen: null, prev_ply_count: 0,
+            clicker_warmed: true, turn: 'w',
+            board: {position: (f) => board.push(f)},
+            update_turn_badge: (f) => badge.push(f),
+            chrome: {runtime: {lastError: null, sendMessage: () => {}}},
+            try_puzzle_capture: () => false, puzzle_move_ready: () => null,
+            our_side: () => 'white', Chess: function () { return {}; },
+        };
+        const ctx = vm.createContext(new Proxy(base, {
+            has: () => true,
+            get: (t, k) => (k in t) ? t[k] : (typeof k === 'string' ? stub : undefined),
+        }));
+        vm.runInContext(code, ctx);
+        // the scrape path: the parse writes `turn` from the read, then hands the read to on_new_pos
+        base.turn = 'b';
+        vm.runInContext(`on_new_pos(${JSON.stringify(P_flipped)}, null, '')`, ctx);
+        return {turn: base.turn, badge, board, last: vm.runInContext('last_eval.fen', ctx)};
+    };
+    const a = run(Q, null);
+    ok('POPUP3-1 (3.1.337): the misread is still ignored (panel stays on the held position)',
+       a.last === Q && a.board.length === 0, a);
+    ok('POPUP3-1 (3.1.337): a misread with the side flipped leaves `turn` on the held position\'s side',
+       a.turn === 'w', a.turn);
+    ok('POPUP3-1 (3.1.337): ...and the header switch repainted back to it',
+       a.badge.length > 0 && a.badge[a.badge.length - 1] === Q, a.badge);
+    // a deferred lookup is newer than last_eval: its side wins (last_eval says Black, the deferral White)
+    const b = run(Qb, {fen: D, startFen: D, moves: ''});
+    ok('POPUP3-1 (3.1.337): with a deferral pending, `turn` follows the deferred position',
+       b.turn === 'w' && b.badge[b.badge.length - 1] === D, b);
+    // nothing held at all: nothing truer to restore, and nothing invented
+    const c = run('', null);
+    ok('POPUP3-1 (3.1.337): with no held position the read side is left alone', c.turn === 'b' && c.badge.length === 0, c);
+    // the four ENGINE-5 restores in the scrape handler are untouched
+    const s1 = src.indexOf('const turn_before = turn;'), s2 = src.indexOf('// Manual turn override (header king switch)', s1);
+    ok('POPUP3-1 (3.1.337): the scrape handler still restores turn on its own four rejects',
+       (src.slice(s1, s2).match(/turn = turn_before;/g) || []).length === 4);
+}
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

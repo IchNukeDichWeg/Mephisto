@@ -5917,6 +5917,15 @@ function on_new_pos(fen, startFen, moves) {
     // exactly as it was, and both of those are visible changes.
     if (puzzle_misread(fen)) {
         bgTrace('puzzle misread -- ignoring this poll', {fen: String(fen).split(' ')[0]});
+        // ...and that includes `turn` and the header switch, which the scrape path wrote from THIS
+        // read before calling us. A misread with the side flipped left them naming the other side:
+        // a bestmove for the held position then went unplayed, and a deferral released for it was
+        // abandoned as "their turn" (audit 3.1.337 POPUP3-1, ENGINE-5's rule on one more return).
+        // The held position is the deferred one when a lookup is pending (it is newer than
+        // last_eval), else last_eval; with neither, there is nothing truer to restore.
+        const held = puzzle_deferred?.fen || last_eval.fen;
+        const held_turn = String(held || '').split(' ')[1];
+        if (held_turn === 'w' || held_turn === 'b') { turn = held_turn; update_turn_badge(held); }
         return;   // deliberately WITHOUT promoting incoming_push_key: we are still on the old position
     }
     // against the counted position itself, not last_eval: a setting that re-analyses (Play-like rating,
