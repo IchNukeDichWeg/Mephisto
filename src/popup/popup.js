@@ -807,9 +807,12 @@ async function initPanel(root, tabId) {
                 console.warn('Mephisto: skipping unparseable scrape:', e.message);
                 return; // transient scrape garbage - the next fallback poll (FEN_POLL_MS) retries
             }
-            // stamped before anything can reject this push; promoted to `analysed_push_key` only
-            // once the position is actually accepted (see on_new_pos)
-            incoming_push_key = `${response.orient}|${response.dom}`;
+            // This push's key, held in a LOCAL and handed to on_new_pos only on the path that calls it.
+            // Stamped into incoming_push_key here, the empty, illegal, display-only and same-position
+            // returns below left it behind, and the next push-less on_new_pos (Re-analyse, the held
+            // re-drive) adopted it: a display-only key for the position after our move then let a
+            // search of the position before it pass the board check (audit 3.1.337 POPUP1-2).
+            const push_key = `${response.orient}|${response.dom}`;
             let {fen, startFen, moves} = parsed;
             // AN EMPTY FEN IS NOT A POSITION. A scrape can parse "successfully" into nothing -- a
             // board element that exists with its pieces not yet rendered, a move list the replay
@@ -909,6 +912,7 @@ async function initPanel(root, tabId) {
                 }
                 // check BEFORE on_new_pos: the tracker belongs to the position we were analysing
                 const instant = premove_instant_reply(fen, moves);
+                incoming_push_key = push_key;   // promoted to analysed_push_key once on_new_pos accepts it
                 on_new_pos(fen, startFen, moves);
                 if (instant) {
                     // SAFETY: a certified reply is only played if it moves OUR piece and (on our

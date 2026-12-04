@@ -23039,6 +23039,49 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             made.length === 1 && made[0].state === 'running', made.map(x => x.state));
     }
 })();
+// ---- audit 3.1.337 POPUP1-2: a push that is not adopted leaves no key for the next push-less on_new_pos ----
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    // the real push handler, from the turn save to the end of its adopt block
+    const a = src.indexOf('const turn_before = turn;'), b = src.indexOf('\n        } else if (response.pullConfig) {', a);
+    const body = a < 0 || b < 0 ? '' : src.slice(a, b);
+    // the real consume at the top of on_new_pos
+    const n0 = src.indexOf('const pushKeyForThisPosition = incoming_push_key;'), n1 = src.indexOf('incoming_push_key = null;', n0);
+    ok('POPUP1-2 (3.1.337): the push handler and on_new_pos\'s key consume are found', body && n0 > 0 && n1 > n0 && n1 - n0 < 80);
+    const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+    const AFTER = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1';
+    const c = vm.createContext({console: {log() {}, warn() {}}, Date});
+    vm.runInContext(`var turn = 'w', incoming_push_key = null, adopted = [], parsed_fen = {},
+        config = {autoplay: true}, last_eval = {fen: ${JSON.stringify(START)}}, puzzle_last_sent = null,
+        turn_override = null, turn_detected_prev = 'w', opp_spend = null, opp_clock_mark = null, last_clocks = null,
+        opp_turn_at = 0, our_turn_at = 0, instant_reply_fen = null;
+        var board = {position() {}};
+        function parse_position_from_response(dom) { return {fen: parsed_fen[dom], startFen: null, moves: ''}; }
+        function bgTrace() {} function cross_check_position() {} function set_idle_reason() {} function illegal_scrape_reason() { return ''; }
+        function is_legal_position(f) { return f !== 'ILLEGAL'; } function flip_fen_turn(f) { return f; } function update_turn_badge() {}
+        function our_side() { return 'white'; } function premove_instant_reply() { return null; }
+        function on_new_pos(fen) { const pushKeyForThisPosition = incoming_push_key; incoming_push_key = null;
+            adopted.push([fen, pushKeyForThisPosition]); last_eval = {fen}; }
+        function handle(response) {${body}\n}
+        parsed_fen = {S: ${JSON.stringify(START)}, A: ${JSON.stringify(AFTER)}, E: '', I: 'ILLEGAL'};`, c);
+    const reanalyse = (fen) => { vm.runInContext(`on_new_pos(${JSON.stringify(fen)})`, c); return c.adopted[c.adopted.length - 1][1]; };
+    // our move in flight: the mirror push for the position after it, then a Re-analyse of the one before
+    vm.runInContext(`handle({orient: 'white', dom: 'A', displayOnly: true})`, c);
+    ok('POPUP1-2 (3.1.337): a Re-analyse after a display-only push does not take that push\'s key',
+        reanalyse(START) === null, c.adopted);
+    vm.runInContext(`handle({orient: 'white', dom: 'I'})`, c);
+    ok('POPUP1-2 (3.1.337): ...nor after an illegal scrape', reanalyse(START) === null, c.adopted);
+    vm.runInContext(`handle({orient: 'white', dom: 'E'})`, c);
+    ok('POPUP1-2 (3.1.337): ...nor after an empty one', reanalyse(START) === null, c.adopted);
+    vm.runInContext(`handle({orient: 'white', dom: 'S'})`, c);   // the same position again: deduped
+    ok('POPUP1-2 (3.1.337): ...nor after a same-position push that was deduped', reanalyse(START) === null, c.adopted);
+    const before = c.adopted.length;
+    vm.runInContext(`handle({orient: 'white', dom: 'A'})`, c);
+    const last = c.adopted[c.adopted.length - 1];
+    ok('POPUP1-2 (3.1.337): a full push that is adopted still hands on_new_pos its own key',
+        c.adopted.length === before + 1 && last[0] === AFTER && last[1] === 'white|A', last);
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
