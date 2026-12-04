@@ -423,6 +423,7 @@ async function initPanel(root, tabId) {
     // ...and the readout cache: the reopened markup shows the hint, so a language change must not
     // repaint the previous panel's move into it (apply_language repaints from this).
     last_best_move_line = null;
+    last_eval_string = null;   // same for the evaluation row: a mode change must not paint the old panel's score
     await MephistoConfig.init(); // load config from chrome.storage.local into the sync cache first
     const computeTime = JSON.parse(MephistoConfig.get('compute_time'));
     const thinkTime = JSON.parse(MephistoConfig.get('think_time'));
@@ -1606,7 +1607,8 @@ function init_quick_settings() {
             config.tablebase_show = v;
             save('tablebase_show', v);
             draw_moves();
-            update_best_move(null);   // re-render the readout and its extras under the new mode
+            // only the evaluation row depends on the mode; update_best_move(null) repainted nothing
+            update_evaluation(last_eval_string);
             push_config();
         });
     }
@@ -6656,6 +6658,11 @@ function parse_position_from_response(txt) {
     }
 }
 
+// The last engine line the evaluation row was given. The row combines it with the tablebase verdict
+// under the Tablebase Display mode, and a mode change has to rebuild it from this: once a search has
+// ended no new frame comes to do it, and the row kept the old mode (audit 3.1.337 POPUP1-4).
+let last_eval_string = null;
+
 // BOTH READINGS, ON ONE LINE, each named: `Score: 2.31 at depth 24 / Tablebase: winning, DTZ 27`.
 // The engine's number and the tablebase's verdict do not measure the same thing -- one is an
 // estimate and the other is the result -- so they are printed side by side rather than one
@@ -6663,6 +6670,7 @@ function parse_position_from_response(txt) {
 // tablebase owning the line but having no answer for this position, the engine's number stands
 // rather than leaving the row blank.
 function update_evaluation(eval_string) {
+    if (eval_string != null) last_eval_string = eval_string;
     if (eval_string != null && config.computer_evaluation) {
         const tb = tb_show_tb() ? tablebase_label() : '';
         const engine = tb_show_engine() ? eval_string : '';
@@ -11452,7 +11460,7 @@ function watch_config_changes() {
                 // Display-only: nothing is re-searched, but the board and the evaluation line
                 // are both drawn from what is already in hand and have to be repainted now rather
                 // than at the next engine frame -- with Autoplay off there may not be another one.
-                if (key === 'tablebase' || key === 'tablebase_show') { draw_moves(); update_best_move(null); }
+                if (key === 'tablebase' || key === 'tablebase_show') { draw_moves(); update_evaluation(last_eval_string); }
                 if (key === 'refute' || key === 'second_opinion' || key === 'human_error') {
                     draw_moves(); update_best_move(null);
                 }

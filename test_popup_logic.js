@@ -9982,6 +9982,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         function request_tablebase(f) { asked.push('tablebase ' + f); } function request_explorer(f) { asked.push('explorer ' + f); }
         function request_own_book(f) { asked.push('own_book ' + f); } function render_explorer() {}
         function update_tb_show_row() {} function draw_moves() {} function update_best_move() {}
+        var last_eval_string = null; function update_evaluation() {}   // a tablebase change repaints the eval row (audit 3.1.337 POPUP1-4)
         function sync_quick_settings() {} function keep_alive() {} function keep_alive_wanted() {} function push_config() {}
         function request_fen() {} function on_new_pos() {}
         ${keys} ${wfn} watch_config_changes();`, c);
@@ -23119,6 +23120,57 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const idle = mk(null);
     ok('POPUP1-3 (3.1.337): ...and with nothing painted the hint is still shown, translated',
         idle === de['panel.not_detected_hint'], idle);
+})();
+// ---- audit 3.1.337 POPUP1-4: changing Tablebase Display repaints the evaluation row at once ----
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const fn = (head) => { const a = src.indexOf(head); return a < 0 ? '' : src.slice(a, src.indexOf('\n}\n', a) + 3); };
+    const line = (head) => { const a = src.indexOf(head); return a < 0 ? '' : src.slice(a, src.indexOf('\n', a)); };
+    // the panel's select handler, from its lookup to the next control
+    const q0 = src.indexOf("const tbSel = PANEL_ROOT.getElementById('qs_tb_show');"), q1 = src.indexOf("const styleSel = PANEL_ROOT.getElementById('qs_playstyle');", q0);
+    const quick = q0 < 0 || q1 < 0 ? '' : src.slice(q0, q1);
+    // the settings-page path's repaint for the same keys
+    const watch = line("if (key === 'tablebase' || key === 'tablebase_show') {");
+    const code = [line('const TB_SHOW_MODES ='), fn('function tb_show() {'), line('function tb_show_tb()'), line('function tb_show_engine('),
+                  fn('function update_evaluation(')].join('\n');
+    ok('POPUP1-4 (3.1.337): the select handler, the settings repaint and update_evaluation are found', quick && watch && fn('function update_evaluation('));
+    const mk = () => {
+        const evalEl = {innerHTML: ''}, saved = {};
+        let onChange = null;
+        const sel = {value: 'both', addEventListener: (t, f) => { onChange = f; }};
+        const root = {getElementById: (id) => id === 'evaluation' ? evalEl : id === 'qs_tb_show' ? sel : null};
+        const c = vm.createContext({PANEL_ROOT: root, saved});
+        // a finished search on a 6-man position the tablebase answered
+        vm.runInContext(`var config = {computer_evaluation: true, tablebase_show: 'both'}, last_eval = {fen: 'K'};
+            var last_eval_string = null;
+            function tablebase_label() { return 'Tablebase: winning'; } function tablebase_pick() { return 'a1a2'; }
+            function save(k, v) { saved[k] = v; } function draw_moves() {} function update_best_move() {} function push_config() {}
+            function update_tb_show_row() {}
+            ${code}
+            function wire() {${quick}\n}
+            function settings_change(key) {${watch}\n}`, c);
+        vm.runInContext("update_evaluation('Score: 2.31 at depth 24'); wire();", c);
+        return {c, evalEl, sel, fire: () => onChange()};
+    };
+    {
+        const {evalEl, sel, fire} = mk();
+        const before = evalEl.innerHTML;
+        sel.value = 'engine'; fire();
+        ok('POPUP1-4 (3.1.337): after the search ended, Engine only drops the tablebase verdict from the row',
+            before === 'Score: 2.31 at depth 24 / Tablebase: winning' && evalEl.innerHTML === 'Score: 2.31 at depth 24', [before, evalEl.innerHTML]);
+        sel.value = 'tablebase'; fire();
+        ok('POPUP1-4 (3.1.337): ...and Tablebase only shows just the verdict', evalEl.innerHTML === 'Tablebase: winning', evalEl.innerHTML);
+    }
+    {
+        const {c, evalEl} = mk();
+        vm.runInContext("config.tablebase_show = 'engine'; settings_change('tablebase_show');", c);
+        ok('POPUP1-4 (3.1.337): the same change made on the settings page repaints the row too',
+            evalEl.innerHTML === 'Score: 2.31 at depth 24', evalEl.innerHTML);
+    }
+    const ip = fn('async function initPanel(');
+    ok('POPUP1-4 (3.1.337): a reopened panel forgets the previous panel\'s evaluation line before it can be repainted',
+        /\blast_eval_string = null;/.test(ip.slice(0, ip.indexOf('await MephistoConfig.init();'))));
 })();
 // ==== END FIX CHECKS ====
 
