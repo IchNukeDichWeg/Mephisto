@@ -23713,6 +23713,49 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('CONTENT1-1 (3.1.337): no board still clears the bar and drops the toast',
         calls.clear === 1 && !placed.bar && !placed.opp, {clear: calls.clear, keys: Object.keys(placed)});
 }
+// ---- audit 3.1.337 CONTENT2-1: the 400-entry puzzle-capture cap evicts the least recently captured, so a re-served puzzle survives ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const libChess = fs.existsSync(ROOT + '/lib/chess.js') ? ROOT + '/lib/chess.js' : ROOT + '/../tree/lib/chess.js';
+    const i = cs.indexOf('const puzzleCaptures = new Map();'), j = cs.indexOf('\n});\n', cs.indexOf('self.puzzleCaptureDebug')) + 5;
+    const c = vm.createContext({console: {log() {}}}); c.self = c;
+    vm.runInContext(fs.readFileSync(libChess, 'utf8'), c);
+    vm.runInContext('var config = null;\n' + cs.slice(i, j).replace(/^let puzSid = null;$/m, 'var puzSid = null;'), c);
+    // 450 distinct legal positions, each with a one-move solution, so each payload stores exactly one key
+    const items = vm.runInContext(`(() => {
+        const seen = new Set(), out = [];
+        const root = new Chess('chess');
+        for (const a of root.moves({verbose: true})) {
+            const c1 = new Chess('chess', root.fen()); c1.move(a);
+            for (const b of c1.moves({verbose: true})) {
+                const c2 = new Chess('chess', c1.fen()); c2.move(b);
+                for (const d of c2.moves({verbose: true})) {
+                    const c3 = new Chess('chess', c2.fen()); c3.move(d);
+                    const k = puzzleCaptureKey(c3.fen());
+                    if (seen.has(k)) continue;
+                    const r = c3.moves({verbose: true})[0];
+                    if (!r) continue;
+                    seen.add(k);
+                    out.push({fen: c3.fen(), line: r.from + r.to + (r.promotion || '')});
+                    if (out.length >= 450) return out;
+                }
+            }
+        }
+        return out;
+    })()`, c);
+    // run 1: 300 puzzles; run 2 re-serves the first 50 of them and brings 150 new ones (450 distinct > 400)
+    c.acceptPuzzleCaptures(items.slice(0, 300));
+    const run2 = items.slice(0, 50).concat(items.slice(300, 450));
+    c.acceptPuzzleCaptures(run2);
+    const hit = (it) => !!c.puzzleCaptureFor(it.fen);
+    const run2Hits = run2.filter(hit).length;
+    const staleHits = items.slice(50, 100).filter(hit).length;
+    ok('CONTENT2-1 (3.1.337): the fixture is 450 distinct positions and the map is capped at 400', items.length === 450 && c.puzzleCaptureDebug().size === 400,
+       [items.length, c.puzzleCaptureDebug().size]);
+    ok('CONTENT2-1 (3.1.337): every puzzle of the current run is still captured after the cap (re-served ones included)', run2Hits === 200, run2Hits);
+    ok('CONTENT2-1 (3.1.337): the 50 evicted are run 1 puzzles that run 2 did not re-serve', staleHits === 0, staleHits);
+}
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

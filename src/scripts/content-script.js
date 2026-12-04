@@ -3174,6 +3174,9 @@ function acceptPuzzleCaptures(found) {
             if (!line.length) return;
             const key = puzzleCaptureKey(fen);
             if (!puzzleCaptures.has(key)) kept++;
+            // delete first: Map.set on an existing key keeps its FIRST insertion slot, so a puzzle
+            // served again in a later run would stay at the front and be the first one the cap evicts
+            puzzleCaptures.delete(key);
             puzzleCaptures.set(key, {line: line.join(' '), id: f.id || null, where: f.where || null, rating});
         };
         store(start, moves);
@@ -3188,7 +3191,7 @@ function acceptPuzzleCaptures(found) {
         }
     }
     if (puzzleCaptures.size > 400) {
-        // a Storm run is ~137 and a long session can stack several; keep the newest
+        // a Storm run is ~137 and a long session can stack several; keep the most recently captured
         const drop = puzzleCaptures.size - 400;
         let i = 0;
         for (const k of puzzleCaptures.keys()) { if (i++ >= drop) break; puzzleCaptures.delete(k); }
