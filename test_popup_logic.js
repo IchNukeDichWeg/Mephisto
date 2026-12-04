@@ -24855,6 +24855,92 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('REVIEWHTML-2 (3.1.337): Search budget tooltip ties "exact" to their Stockfish 18 Lite and needs 16.1 for the rest',
        /Stockfish 18 Lite/.test(budget) && /Stockfish 16\.1/.test(budget) && !/card exactly --/.test(budget), budget);
 }
+// ---- audit 3.1.337 UPDATER-1: Finish Interrupted Update backs up the version it goes over, not any older kept backup ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const upSrc = fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8');
+    const enc = (s) => new TextEncoder().encode(s), dec = (b) => new TextDecoder().decode(b);
+    // An in-memory FileSystemDirectoryHandle: enough of the API for the updater's read/write/remove.
+    const mkdir = () => {
+        const kids = new Map();
+        return {kind: 'directory', kids,
+            getDirectoryHandle: async (n, o = {}) => { let k = kids.get(n); if (!k && o.create) kids.set(n, k = mkdir()); if (!k || k.kind !== 'directory') throw new Error('NotFoundError'); return k; },
+            getFileHandle: async (n, o = {}) => { let k = kids.get(n); if (!k && o.create) kids.set(n, k = {kind: 'file', bytes: new Uint8Array()}); if (!k || k.kind !== 'file') throw new Error('NotFoundError'); const f = k;
+                return {getFile: async () => ({size: f.bytes.length, arrayBuffer: async () => f.bytes.slice().buffer, text: async () => dec(f.bytes)}),
+                        createWritable: async () => { let buf; return {write: async (b) => { buf = b; }, close: async () => { f.bytes = new Uint8Array(buf); }}; }}; },
+            removeEntry: async (n) => { if (!kids.delete(n)) throw new Error('NotFoundError'); },
+            queryPermission: async () => 'granted', requestPermission: async () => 'granted', name: 'Mephisto'};
+    };
+    const put = async (root, path, text) => { const parts = path.split('/'), n = parts.pop(); let d = root; for (const p of parts) d = await d.getDirectoryHandle(p, {create: true}); const w = await (await d.getFileHandle(n, {create: true})).createWritable(); await w.write(enc(text)); await w.close(); };
+    const get = async (root, path) => { try { const parts = path.split('/'), n = parts.pop(); let d = root; for (const p of parts) d = await d.getDirectoryHandle(p); return dec(new Uint8Array(await (await (await d.getFileHandle(n)).getFile()).arrayBuffer())); } catch (e) { return null; } };
+    // The running version is fixed at load: Chrome has not reloaded while the folder is rewritten.
+    const load = (root, running) => {
+        const idbReq = (val) => { const q = {}; setTimeout(() => { q.result = val; q.onsuccess && q.onsuccess(); }); return q; };
+        const indexedDB = {open: () => idbReq({transaction: () => ({objectStore: () => ({get: () => idbReq(root), put: () => idbReq(), delete: () => idbReq()})}), close() {}})};
+        const c = vm.createContext({console, TextDecoder, TextEncoder, DataView, Uint8Array, Blob, Response, Set, JSON, Promise, setTimeout, indexedDB,
+            chrome: {runtime: {getManifest: () => ({name: 'Mephisto Chess Extension', version: running}), sendMessage: (m, cb) => cb({latest: '9.9.9', newer: false})},
+                     permissions: {contains: async () => true}, storage: {local: {get: async () => ({auto_update: true}), set: async () => {}}}}});
+        c.self = c;
+        c.chrome.runtime.getURL = (p) => 'probe:' + p;
+        c.fetch = async (u) => { const k = root.kids.get(String(u).slice(6)); if (!/^probe:/.test(u) || !k || k.kind !== 'file') throw new TypeError('Failed to fetch'); const t = dec(k.bytes); return {ok: true, text: async () => t}; };
+        vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), c);
+        vm.runInContext(upSrc.replace('const MephistoUpdater =', 'var MephistoUpdater =').replace(/\nif \(typeof module[\s\S]*$/, ''), c);
+        return vm.runInContext('MephistoUpdater', c);
+    };
+    const GLUE = 'src/offscreen/engine-glue.txt';
+    const man = (v) => JSON.stringify({name: 'Mephisto Chess Extension', version: v});
+    const V0 = '3.1.330', V1 = '3.1.331', V2 = '3.1.332';
+    const paths = ['manifest.json', GLUE, 'src/a.js', 'src/b.js'];
+    // The folder holds v1 untouched (src/a.js A1, src/b.js B1); v2 is fully staged with its marker.
+    const base = async (backup) => {
+        const r = mkdir();
+        await put(r, 'manifest.json', man(V1)); await put(r, GLUE, 'g1\n'); await put(r, 'src/a.js', 'A1'); await put(r, 'src/b.js', 'B1');
+        await put(r, '.mephisto-backup/manifest.json', JSON.stringify(backup.m));
+        for (const [p, t] of Object.entries(backup.files)) await put(r, `.mephisto-backup/${backup.m.version}/${p}`, t);
+        await put(r, '.mephisto-staging/manifest.json', man(V2)); await put(r, '.mephisto-staging/' + GLUE, 'g1\n');
+        await put(r, '.mephisto-staging/src/a.js', 'A2'); await put(r, '.mephisto-staging/src/b.js', 'B2');
+        await put(r, '.mephisto-staging/.mephisto-staged.json', JSON.stringify({version: V2, from: V1, paths}));
+        return r;
+    };
+    const run = async (p) => { try { return await p; } catch (e) { return {threw: e.code || e.message}; } };
+
+    // (a) v0 -> v1 went in and kept its backup {v0, to v1}; the v2 install was cut off before its own backup.
+    {
+        const r = await base({m: {version: V0, to: V1, saved: ['src/a.js', GLUE], added: ['src/b.js']}, files: {'src/a.js': 'A0', [GLUE]: 'g1\n'}});
+        const U = load(r, V1);
+        const res = await run(U.finishStaged());
+        ok('UPDATER-1 (3.1.337): finishing v2 over v1 reports "over v1", not "over vundefined"', res && res.from === V1 && res.backedUp > 0 && res.installed === V2, res);
+        const bm = JSON.parse(await get(r, '.mephisto-backup/manifest.json') || 'null');
+        ok('UPDATER-1 (3.1.337): ...the older v0 backup is replaced by a backup of v1, the version written over',
+           bm && bm.version === V1 && bm.to === V2 && (await get(r, `.mephisto-backup/${V1}/src/a.js`)) === 'A1' && (await get(r, `.mephisto-backup/${V1}/src/b.js`)) === 'B1', bm);
+        ok('UPDATER-1 (3.1.337): ...v2 is in place', (await get(r, 'src/a.js')) === 'A2' && (await get(r, 'manifest.json')) === man(V2));
+        const info = await run(U.rollbackInfo());
+        ok('UPDATER-1 (3.1.337): ...and Settings offers Roll Back to v1', info && info.version === V1, info);
+        await run(U.rollback());
+        ok('UPDATER-1 (3.1.337): ...which restores the working v1', (await get(r, 'src/a.js')) === 'A1' && (await get(r, 'src/b.js')) === 'B1' && (await get(r, 'manifest.json')) === man(V1));
+    }
+    // (b) the v2 install kept a backup of v1 made for an earlier release, and its extendBackup was cut off
+    //     before the new manifest: src/b.js (new in v2) is not in it yet.
+    {
+        const r = await base({m: {version: V1, to: '3.1.331.1', saved: ['manifest.json', 'src/a.js', GLUE], added: []}, files: {'manifest.json': man(V1), 'src/a.js': 'A1', [GLUE]: 'g1\n'}});
+        const U = load(r, V1);
+        const res = await run(U.finishStaged());
+        const bm = JSON.parse(await get(r, '.mephisto-backup/manifest.json') || 'null');
+        ok('UPDATER-1 (3.1.337): a kept backup of v1 whose extend was cut off is kept and extended by the staged paths',
+           res && res.from === V1 && bm && bm.version === V1 && bm.to === V2 && bm.saved.includes('src/b.js') && (await get(r, `.mephisto-backup/${V1}/src/b.js`)) === 'B1', [res, bm]);
+        await run(U.rollback());
+        ok('UPDATER-1 (3.1.337): ...so Roll Back restores every file v2 replaced', (await get(r, 'src/a.js')) === 'A1' && (await get(r, 'src/b.js')) === 'B1');
+    }
+    // (c) unchanged: cut off while putting files in place, the backup of v1 is the only good copy and is kept.
+    {
+        const r = await base({m: {version: V1, to: V2, saved: paths, added: []}, files: {'manifest.json': man(V1), [GLUE]: 'g1\n', 'src/a.js': 'A1', 'src/b.js': 'B1'}});
+        await put(r, 'src/a.js', 'A2');   // half written; the manifest (last) still says v1
+        const U = load(r, V1);
+        const res = await run(U.finishStaged());
+        ok('UPDATER-1 (3.1.337): a run cut off mid-write still keeps its backup instead of backing up the mix',
+           res && res.from === V1 && (await get(r, `.mephisto-backup/${V1}/src/a.js`)) === 'A1', [res, await get(r, `.mephisto-backup/${V1}/src/a.js`)]);
+    }
+})().catch(e => { fails++; console.log('FAIL UPDATER-1 checks threw: ' + (e && e.stack || e)); });
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

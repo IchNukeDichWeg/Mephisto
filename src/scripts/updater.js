@@ -566,9 +566,30 @@ const MephistoUpdater = (function () {
         // An interrupted install already took a backup. Only take one if it did not get that far,
         // and never overwrite a good backup with a half-updated folder -- that would destroy the
         // only copy of the version being restored to.
-        if (!(await rollbackInfo())) {
+        // ...BUT ONLY A BACKUP OF THE VERSION THIS UPDATE WENT OVER (audit 3.1.337 UPDATER-1). A good
+        // install keeps its backup, so v0 -> v1 left {version v0, to v1}, and that passes backupStale
+        // on a v1 folder. An install of v2 cut off before its own backup replaced it came back here,
+        // kept the v0 one and wrote v2 over v1 with no copy of v1: "over vundefined", no Roll Back,
+        // and a second cut-off offered v0 over a v1/v2 mix. Same test install() uses: the marker's
+        // `from`. A marker from before `from` existed keeps the old any-valid-backup rule.
+        const wentOver = parseJson(raw).from;
+        let prev = null;
+        try { prev = parseJson(await readFileAt(dir, `${BACKUP}/manifest.json`)); } catch (e) { /* none */ }
+        const ours = prev && typeof prev.version === 'string' && Array.isArray(prev.saved)
+            && (!wentOver || prev.version === wentOver)
+            && !(await backupStale(dir, await dir.getDirectoryHandle(BACKUP), prev));
+        let from;
+        if (ours) {
+            // install() writes nothing before its backup covers every path, so a backup of `from`
+            // that lacks some was an extendBackup cut off before its manifest: those files are
+            // still the old version's and are added now.
+            const known = new Set([...prev.saved, ...(prev.added || [])]);
+            if (wentOver && paths.some(p => !known.has(p))) await extendBackup(dir, prev, paths, version);
+            from = prev.version;
+        } else {
             const installed = await verifyFolder(dir);
             await backupCurrent(dir, installed.version, paths, onStatus, version);
+            from = installed.version;
         }
         let n = 0;
         for (const f of manifestLast(files)) {
@@ -576,8 +597,9 @@ const MephistoUpdater = (function () {
             if (++n % 40 === 0 || n === files.length) onStatus(`Installing… ${n}/${files.length}`);
         }
         await removeEntry(dir, STAGING);
-        const from = (await rollbackInfo())?.version;
-        return {installed: version, from, files: files.length, backedUp: from ? paths.length : 0, added: 0, headline: ''};
+        // `from` is the backup's version, read before the writes: asked afterwards, a backup whose
+        // `to` is not the version just written already counts as stale.
+        return {installed: version, from, files: files.length, backedUp: paths.length, added: 0, headline: ''};
     }
 
     // manifest.json goes in last: a new one naming a file not yet on disk stops Chrome loading the
