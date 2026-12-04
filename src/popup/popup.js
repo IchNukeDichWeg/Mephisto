@@ -3789,12 +3789,15 @@ let pv_walk_key = null, pv_walk_memo = [];
 // Kept per (position, line, depth) for the same reason as biggest_hanging: redrawn on every engine
 // line, and the same line arrives many times as the search deepens (320 ms of a 45 s game with
 // Forced Lines on). Callers only read the result.
-function forced_chain(fen, pv, maxPlies) {
-    return chess_memoized(`fc|${config.variant}|${fen}|${Array.isArray(pv) ? pv.join(' ') : pv}|${maxPlies}`,
-                          () => forced_chain_now(fen, pv, maxPlies));
+// usFirst: is the side to move in fen OURS? The panel also analyses the opponent's turn (Autoplay
+// off, pondering), and there the parity flips: assuming ply 0 was ours took THEIR engine-predicted
+// moves as our choices and drew our forced replies in their colour (audit 3.1.337 POPUP2-1).
+function forced_chain(fen, pv, maxPlies, usFirst = true) {
+    return chess_memoized(`fc|${config.variant}|${fen}|${Array.isArray(pv) ? pv.join(' ') : pv}|${maxPlies}|${usFirst ? 1 : 0}`,
+                          () => forced_chain_now(fen, pv, maxPlies, usFirst));
 }
 
-function forced_chain_now(fen, pv, maxPlies) {
+function forced_chain_now(fen, pv, maxPlies, usFirst = true) {
     const out = [];
     if (!Number.isFinite(maxPlies) || maxPlies <= 0) return out;
     // STANDARD CHESS ONLY, for a harder reason: in drop variants the
@@ -3808,7 +3811,7 @@ function forced_chain_now(fen, pv, maxPlies) {
         for (let i = 0; i < maxPlies; i++) {
             const legal = c.moves({verbose: true});
             if (!legal.length) break;
-            const ours = (i % 2) === 0;   // ply 0 is our side to move in the analysed position
+            const ours = ((i % 2) === 0) === usFirst;   // ply 0 belongs to whoever is to move in fen
             let uci;
             if (legal.length === 1) {
                 const m = legal[0];
@@ -3824,7 +3827,7 @@ function forced_chain_now(fen, pv, maxPlies) {
             let rec = null;
             try { rec = c.move({from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4]}); } catch (e) { /* pv/board disagree */ }
             if (!rec) break;
-            out.push({uci, forced: legal.length === 1, ply: i});
+            out.push({uci, forced: legal.length === 1, ply: i, ours});
         }
     } catch (e) {
         return out; // variant chess.js cannot play -- whatever we already have is still true
@@ -11818,10 +11821,13 @@ function draw_moves() {
     let chain = [];
     if (config.forced_lines) {
         const pvKey = pv_moves(last_eval.lines[0]?.pv).slice(0, config.forced_lines + 1).join(' ');
-        const key = `${last_eval.fen}|${pvKey}|${config.forced_lines}`;
+        // Ours unless the FEN clearly names the opponent as the side to move: our_side() can change
+        // for the same FEN (Flip board on a live game), so it is part of the key.
+        const usFirst = String(last_eval.fen || '').split(' ')[1] !== (our_side() === 'white' ? 'b' : 'w');
+        const key = `${last_eval.fen}|${pvKey}|${config.forced_lines}|${usFirst}`;
         if (key !== forced_chain_key) {
             forced_chain_key = key;
-            forced_chain_memo = forced_chain(last_eval.fen, last_eval.lines[0]?.pv, config.forced_lines + 1);
+            forced_chain_memo = forced_chain(last_eval.fen, last_eval.lines[0]?.pv, config.forced_lines + 1, usFirst);
         }
         chain = forced_chain_memo;
     }
@@ -11851,11 +11857,11 @@ function draw_moves() {
         // OUR unforced moves are the point now -- they are the premoves the forced replies make
         // safe -- so nothing is skipped: every ply that survived the walk is certain by construction
         // (ours because we choose it, theirs because the rules do).
-        // ply 0 is the side to move in the analysed position -- us -- so even plies are ours.
+        // Whose ply it is comes from the walk (step.ours), not from ply parity: on the opponent's
+        // turn ply 0 is theirs, and parity painted our forced reply in their ramp.
         // Each side's ramp advances on its OWN moves, not on the shared depth, or one side would
         // skip every other shade and the two would stop looking like sequences.
-        const ours = (step.ply % 2) === 0;
-        const ramp = forced_ramp(ours);
+        const ramp = forced_ramp(step.ours);
         const color = ramp[Math.min(Math.floor((step.ply - 1) / 2), ramp.length - 1)];
         draw_move(step.uci, color, PANEL_ROOT.getElementById('move-annotations'), 0.12, 0, '');
         if (page_arrows) hint_arrows.push({move: step.uci, width: 0.12, color, rank: 0, label: ''});

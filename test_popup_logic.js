@@ -23172,6 +23172,32 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('POPUP1-4 (3.1.337): a reopened panel forgets the previous panel\'s evaluation line before it can be repainted',
         /\blast_eval_string = null;/.test(ip.slice(0, ip.indexOf('await MephistoConfig.init();'))));
 })();
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    // Forced Lines on the OPPONENT's turn, run against the real chess.js: ply 0 is theirs, so it must be forced
+    const fn = (name) => { const i = psrc.indexOf(`function ${name}(`); return psrc.slice(i, psrc.indexOf('\n}\n', i) + 3); };
+    const lib = (f) => { try { return fs.readFileSync(ROOT + '/lib/' + f, 'utf8'); } catch (e) { return fs.readFileSync(ROOT + '/../tree/lib/' + f, 'utf8'); } };
+    const c = vm.createContext({console}); c.self = c;
+    vm.runInContext(lib('lru.min.js') + ';' + lib('chess.js'), c);
+    vm.runInContext(`var config = {variant: 'chess'}; const chess_memo = new LRU(512);
+        ${fn('chess_memoized')} ${fn('pv_moves')} ${fn('forced_chain')} ${fn('forced_chain_now')}`, c);
+    // Black (the opponent) to move: Ra1+ leaves White (us) exactly one reply, Kh2; then Black has a free choice.
+    const opp = vm.runInContext(`forced_chain(${JSON.stringify('r5k1/5ppp/8/8/8/7P/6P1/7K b - - 0 1')}, 'a8a1 h1h2 g8f8', 3, false)`, c);
+    ok('POPUP2-1 (3.1.337): on the opponent\'s turn their unforced engine move does not start a forced chain', Array.isArray(opp) && opp.length === 0, opp);
+    const f3 = '7k/8/5Q2/8/8/8/8/K6R b - - 0 1'; // Rh1+ : Kg8 is the only move (g7 covered by Qf6, h7 on the h-file)
+    const legal3 = vm.runInContext(`new Chess('chess', ${JSON.stringify(f3)}).moves()`, c);
+    const steps = vm.runInContext(`forced_chain(${JSON.stringify(f3)}, 'h8g8 f6f7 g8h8', 3, false)`, c);
+    ok('POPUP2-1 (3.1.337): their forced ply is marked theirs and our reply after it is marked ours, so the board picks the right colour ramp',
+       legal3.length === 1 && steps.length >= 2 && steps[0].ours === false && steps[0].forced === true && steps[1].ours === true && steps[1].uci === 'f6f7', {legal3, steps});
+    // Our turn: Ra8+ leaves Black only Kh7.
+    const mine = vm.runInContext(`forced_chain('7k/6p1/7p/8/8/8/5PPP/R5K1 w - - 0 1', 'a1a8 h8h7 g1f1', 3)`, c);
+    ok('POPUP2-1 (3.1.337): on our own turn the chain is unchanged (ply 0 ours from the pv, their forced reply theirs)',
+       mine.length >= 2 && mine[0].ours === true && mine[1].ours === false && mine[1].forced === true, mine);
+    // draw_moves: the side comes from the FEN vs our_side(), and the colour ramp from the step, not from ply parity
+    const d = psrc.indexOf('if (config.forced_lines) {'), dm = psrc.slice(d, psrc.indexOf('const tb_pick = tablebase_pick(last_eval.fen);', d));
+    ok('POPUP2-1 (3.1.337): draw_moves passes whose turn it is into the chain and colours each ply by step.ours',
+       /const usFirst = String\(last_eval\.fen \|\| ''\)\.split\(' '\)\[1\] !== \(our_side\(\) === 'white' \? 'b' : 'w'\);/.test(dm)
+       && /forced_chain\(last_eval\.fen, last_eval\.lines\[0\]\?\.pv, config\.forced_lines \+ 1, usFirst\)/.test(dm)
+       && /\|\$\{usFirst\}`/.test(dm) && /forced_ramp\(step\.ours\)/.test(dm) && !/step\.ply % 2/.test(dm)); }
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
