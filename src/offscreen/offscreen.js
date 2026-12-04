@@ -114,6 +114,15 @@ function stopOrphanedSearches(now = Date.now()) {
         delete pending[id];   // lines meant for the engine just thrown away; a respawn starts clean
         delete lastSeen[id];
     }
+    // A client whose download failed holds only a parked instance and is not in clients[], so the
+    // sweep above never reached it: a tab that navigated away mid-retry kept that instance for as long
+    // as another tab held the document open (audit 3.1.337 OFFSCREEN-1). Its initArgs stay, so a panel
+    // that does come back respawns as any abandoned client does.
+    for (const id of Object.keys(spare)) {
+        if (clients[id] || loading.has(id) || now - (lastSeen[id] || 0) <= ABANDON_MS) continue;
+        freeEngine(spare[id].engine);
+        delete spare[id];
+    }
 }
 setInterval(stopOrphanedSearches, LEASE_SWEEP_MS);
 
@@ -355,6 +364,11 @@ async function loadEngine(clientId, engineName, variant, maiaLevel, elos) {
         else freeEngine(engine);
         maybeGoIdle();
     };
+    // A parked instance of ANOTHER engine is never taken back: the reuse below matches by name. Only a
+    // dispose freed it, and the toolbar popup re-inits under the same id with no dispose between (an
+    // engine changed on the Settings page), so a failed SF 18 download kept its workers and 64 MB+
+    // heap beside the new engine for the life of this document (audit 3.1.337 OFFSCREEN-1).
+    if (spare[clientId] && spare[clientId].name !== engineName) { freeEngine(spare[clientId].engine); delete spare[clientId]; }
     // Maia: not a Stockfish WASM build -- a UCI adapter running one onnxruntime forward pass of the
     // selected lc0 Maia net (no search). Same interface, so the panel drives it like any engine.
     if (['maia', 'maia2', 'maia3', 'elite-leela'].includes(engineName)) {
