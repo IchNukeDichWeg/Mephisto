@@ -24674,6 +24674,59 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('REVIEWCORE-1 (3.1.337): the exported PGN of an X-FEN three-check game opens with 20...',
        /\n20\.\.\. e5 21\. Nf3 Nc6 \*\n$/.test(pgn), pgn);
 })();
+// ---- ENGINES-1 (3.1.337): overlapping WasmEngine.analyse() calls each get their OWN position's answer ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const ej = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
+    // A stub offscreen host shaped like maia.js: each `go` reads the position current at that moment and
+    // answers it later with its own info line and its own bestmove, in order.
+    const sent = [];
+    let cur = null, hold = false;
+    const jobs = [];
+    let c;
+    const answer = (fen) => {
+        const mv = 'mv-' + fen;
+        sent.push('answered ' + fen);
+        for (const line of [`info depth 1 multipv 1 score cp 10 pv ${mv}`, `bestmove ${mv}`]) {
+            c.E.onMessage({fromOffscreen: true, clientId: c.E.clientId, kind: 'line', line});
+        }
+    };
+    const pump = () => { while (!hold && jobs.length) { const f = jobs.shift(); Promise.resolve().then(() => answer(f)); } };
+    c = vm.createContext({console, setTimeout, clearTimeout, clearInterval, Promise, Error, Map, Math, Number,
+        LIMIT_INFINITE: 1e9, ONE_PASS_NETS: ['maia'],
+        Core: {
+            parseInfo: (l) => { const m = /^info depth (\d+) multipv (\d+) score cp (-?\d+) pv (\S+)/.exec(l); return m ? {depth: +m[1], multipv: +m[2], score: +m[3], pv: [m[4]], nodes: 0} : null; },
+            toWhiteCp: (s) => s,
+        },
+        chrome: {runtime: {sendMessage: (m) => {
+            sent.push(m.line || m.cmd);
+            if (m.cmd !== 'uci') return;
+            if (/^position fen /.test(m.line)) cur = m.line.slice(13);
+            else if (m.line === 'go') { jobs.push(cur); pump(); }
+        }}}});
+    vm.runInContext(ej.slice(ej.indexOf('class WasmEngine {'), ej.indexOf('class NativeEngine {'))
+        + ';this.E = new WasmEngine("maia", {multipv: 1}, "analysis-human"); this.E.disposed = false;', c);
+    // the burst after ensureHuman(): three positions asked back to back, none awaited before the next
+    const ps = ['F1', 'F2', 'F3'].map(f => c.E.analyse(f, 'w'));
+    const got = (await Promise.all(ps)).map(r => r.lines.map(l => l.pv[0]).join());
+    ok('ENGINES-1 (3.1.337): each of three overlapping analyse() calls returns its own position\'s move',
+       JSON.stringify(got) === '["mv-F1","mv-F2","mv-F3"]', got);
+    ok('ENGINES-1 (3.1.337): the next position is sent only after the previous search\'s bestmove',
+       JSON.stringify(sent) === '["position fen F1","go","answered F1","position fen F2","go","answered F2","position fen F3","go","answered F3"]', sent);
+    // a single call still sends at once (Review and the match loop await each search, nothing queues)
+    sent.length = 0;
+    const one = c.E.analyse('F4', 'w');
+    ok('ENGINES-1 (3.1.337): a lone analyse() sends its position synchronously', sent[0] === 'position fen F4', sent);
+    await one;
+    // a call queued behind a search that never ends must not hang when the engine is disposed
+    hold = true; sent.length = 0;
+    const a = c.E.analyse('F5', 'w').then(() => 'resolved', e => String(e && e.message));
+    const b = c.E.analyse('F6', 'w').then(() => 'resolved', e => String(e && e.message));
+    c.E.dispose();
+    const r = await Promise.all([a, b]);
+    ok('ENGINES-1 (3.1.337): dispose() rejects the running AND the queued analyse(), and the queued one sends nothing',
+       r[0] === 'engine disposed' && r[1] === 'engine disposed' && !sent.includes('position fen F6'), [r, sent]);
+})().catch(e => { fails++; console.log('FAIL ENGINES-1 (3.1.337) threw: ' + (e && e.stack || e)); });
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

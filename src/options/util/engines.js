@@ -324,7 +324,25 @@ class WasmEngine {
     // One position. Collects the best info line PER multipv slot at the deepest depth reached, then
     // returns when `bestmove` arrives -- which is the only reliable "the search is over" signal UCI
     // has.
-    async analyse(fen, turn) {
+    // ONE SEARCH AT A TIME. Nothing in a UCI reply says which `go` it answers, so two overlapping
+    // calls both collected the first search's lines and both resolved on its bestmove: the Analysis
+    // page's human column, whose lookups park on the net load and then fire together, cached one
+    // position's moves under the others (audit 3.1.337 ENGINES-1). A call that arrives while one is
+    // running waits for it; a lone call still sends at once.
+    analyse(fen, turn) {
+        const run = this.searching
+            ? this.searching.then(() => {
+                if (this.disposed) throw new Error('engine disposed');   // dispose() cleared nothing for a call not yet started
+                return this.analyseOne(fen, turn);
+            })
+            : this.analyseOne(fen, turn);
+        const tail = run.catch(() => {});
+        this.searching = tail;
+        tail.then(() => { if (this.searching === tail) this.searching = null; });
+        return run;
+    }
+
+    async analyseOne(fen, turn) {
         const acc = {slots: new Map(), depth: 0, nodes: 0};
         const collect = (msg) => { if (msg.kind === 'line') this.absorb(acc, msg.line); };
         // UNBOUNDED SEARCH means exactly `go infinite` (user call 2026-08-15): nothing here decides
