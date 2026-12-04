@@ -25865,6 +25865,39 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
            b.set.elo === '1800' && !('tb_path' in b.set) && !/MPH-S03/.test(b.text || ''), b);
     })();
 })();
+// ---- SETTINGSPAGE-3 (3.1.337): the one-time calibration and engine-advice flags describe this machine ----
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8').replace(/^import .*$/m, '').replace('export class', 'class');
+    const FLAGS = ['calibrate_pending', 'calibrated', 'engine_advised'];
+    const mk = (have, extra = {}) => { const removed = [], set = {}, alerts = [];
+        const c = vm.createContext({console, alert: (m) => alerts.push(m), chrome: {storage: {local: {get: async () => ({...have})}}},
+            MephistoConfig: {set: (k, v) => { set[k] = v; }, remove: (k) => removed.push(k)}, ...extra});
+        c.self = c; vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), c);
+        vm.runInContext(src + '; class P extends SettingsPage { init() {} pullConfigValues() {} }; var page = new P();', c);
+        return {c, removed, set, alerts}; };
+    (async () => {
+        // export on machine A, where the notice was spent and the advice given
+        let blobText = null;
+        const A = {elo: '1800', compute_time: '500', calibrate_pending: 'false', calibrated: 'true', engine_advised: 'true'};
+        const ex = mk(A, {Blob: class { constructor(parts) { blobText = parts.join(''); } },
+            URL: {createObjectURL: () => 'blob:x', revokeObjectURL: () => {}}, document: {createElement: () => ({click() {}})}});
+        await vm.runInContext('page.onExportConfigValues()', ex.c);
+        const out = blobText ? JSON.parse(blobText) : {};
+        ok('SETTINGSPAGE-3 (3.1.337): the export leaves out calibrate_pending, calibrated and engine_advised, settings stay',
+           FLAGS.every(k => !(k in out)) && out.elo === '1800' && out.compute_time === '500', Object.keys(out));
+        // import on a fresh machine B before its first panel: the worker armed the notice
+        const B = {calibrate_pending: 'true', help_mode: 'true'};
+        const withFlags = mk(B); withFlags.c.file = {text: async () => JSON.stringify(A)};
+        await vm.runInContext('page.onImportConfigValues(file)', withFlags.c);
+        ok('SETTINGSPAGE-3 (3.1.337): importing an older file that carries the flags writes none of them',
+           FLAGS.every(k => !(k in withFlags.set)) && withFlags.set.elo === '1800', Object.keys(withFlags.set));
+        const without = mk(B); without.c.file = {text: async () => JSON.stringify({elo: '1800'})};
+        await vm.runInContext('page.onImportConfigValues(file)', without.c);
+        ok('SETTINGSPAGE-3 (3.1.337): a file without them does not clear this machine\'s armed calibration offer',
+           !without.removed.includes('calibrate_pending') && without.removed.includes('help_mode'), without.removed);
+    })();
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

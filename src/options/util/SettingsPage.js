@@ -287,6 +287,12 @@ export class SettingsPage {
         // A folder path names the OS account, and this file gets pasted into issues. It also means
         // nothing on another machine.
         delete all.tb_path;
+        // The one-time calibration offer and engine advice measure THIS machine's speed. Carried over,
+        // a fast desktop's spent flags cancelled both on a slow laptop, the case they exist for.
+        // Raw 'true'/'false' strings, so the filter above keeps them.
+        delete all.calibrate_pending;
+        delete all.calibrated;
+        delete all.engine_advised;
         // These two are stored raw, not as JSON, so a file carrying one was refused by its own import
         // (MPH-S03). The installed version would also suppress the update offer on another machine.
         for (const k of RAW_KEYS) delete all[k];
@@ -321,10 +327,11 @@ export class SettingsPage {
         // Files written before these left the export still carry them: skipped, so the backup works.
         for (const k of RAW_KEYS) delete obj[k];
         // The same things the export leaves out are this machine's, not settings: a credential, its own
-        // records, its tablebase folder. Import neither writes nor clears them. Older files still carry
-        // some (tb_path in exports from 25.08 to 02.11.2026, the session totals and player book before
-        // 12.09.2026), and writing them replaced this machine's folder with the other machine's path.
-        const KEEP = ['__cfg_migrated', 'lichess_token', 'session_totals', 'player_book_cache', 'tb_path', ...RAW_KEYS];
+        // records, its tablebase folder, its one-time calibration and engine-advice flags. Import
+        // neither writes nor clears them. Older files still carry some (tb_path in exports from 25.08
+        // to 02.11.2026, the session totals and player book before 12.09.2026, the flags until
+        // 3.1.337), and writing them replaced this machine's folder with the other machine's path.
+        const KEEP = ['__cfg_migrated', 'lichess_token', 'calibrate_pending', 'calibrated', 'engine_advised', 'session_totals', 'player_book_cache', 'tb_path', ...RAW_KEYS];
         for (const k of KEEP) delete obj[k];
         // ...and every one of those strings has to BE JSON, or the panel's JSON.parse throws on it at
         // boot and takes more than that one setting down with it.
