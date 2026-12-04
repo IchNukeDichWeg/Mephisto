@@ -2933,7 +2933,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('LEASE-PORT: unrelated port names are ignored', (port('stockfish-18-native').close(), true) && (await stat()).clients.includes('analysis-b'));
     const esrc = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
     ok('LEASE-PORT: options-page engines open the port after the document exists and release it on dispose',
-       /ensureOffscreen: true\}\);[\s\S]{0,500}chrome\.runtime\.connect\(\{name: `mephisto-engine-lease:\$\{this\.clientId\}`\}\)/.test(esrc)
+       /ensureOffscreen: true\}\);[\s\S]{0,900}chrome\.runtime\.connect\(\{name: `mephisto-engine-lease:\$\{this\.clientId\}`\}\)/.test(esrc)   // 900: room for the disposed check (ENGINES-3)
        && /this\.leasePort\?\.postMessage\(\{release: true\}\); this\.leasePort\?\.disconnect\(\);/.test(esrc));
 })().catch(e => { fails++; console.log('FAIL lease port checks threw: ' + (e && e.stack || e)); });
 {
@@ -24759,6 +24759,49 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('ENGINES-2 (3.1.337): one tab neither hears nor disposes the other tab\'s engine',
        heard === 0 && disp.length === 1 && disp[0] !== t2.c.A.clientId, [heard, disp]);
 }
+// ---- ENGINES-3 (3.1.337): a dispose() while start() waits for the offscreen document leaves nothing running ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
+    const intervals = new Set(); let nextId = 1;
+    const listeners = new Set(); const ports = []; const cmds = [];
+    let openDoc = null;   // resolves the ensureOffscreen round trip (the slow one: the document has to be created)
+    const chrome = {runtime: {
+        sendMessage: (m) => {
+            if (m && m.ensureOffscreen) return new Promise(r => { openDoc = r; });
+            if (m && m.toOffscreen) {
+                cmds.push(m.cmd);
+                // a live host: init answers ready, isready answers readyok
+                const reply = m.cmd === 'init' ? {kind: 'ready'} : (m.cmd === 'uci' && m.line === 'isready') ? {kind: 'line', line: 'readyok'} : null;
+                if (reply) Promise.resolve().then(() => [...listeners].forEach(f => f({fromOffscreen: true, clientId: m.clientId, ...reply})));
+            }
+            return Promise.resolve();
+        },
+        onMessage: {addListener: (f) => listeners.add(f), removeListener: (f) => listeners.delete(f)},
+        connect: ({name}) => { const p = {name, open: true, postMessage() {}, disconnect() { p.open = false; }}; ports.push(p); return p; },
+    }};
+    const ctx = {console: {log() {}, warn() {}}, chrome,
+        setInterval: () => { const id = nextId++; intervals.add(id); return id; },
+        clearInterval: (id) => intervals.delete(id),
+        setTimeout: () => 0, clearTimeout() {}};
+    ctx.self = ctx;
+    ctx.self.MephistoReviewCore = {parseInfo: () => null};
+    vm.createContext(ctx);
+    vm.runInContext(src, ctx);
+    const e = ctx.self.MephistoEngines.makeEngine('stockfish-18-nnue', {variant: 'chess', threads: 1, hash: 16, multipv: 1}, 'review-retry');
+    const started = e.start().then(() => 'resolved', err => String(err && err.message));
+    for (let i = 0; i < 3; i++) await Promise.resolve();
+    ok('ENGINES-3 (3.1.337): the start is parked on ensureOffscreen', typeof openDoc === 'function' && cmds.length === 0, cmds);
+    e.dispose();   // Try again / Back while the offscreen document is still being created
+    const disposesBefore = cmds.filter(c => c === 'dispose').length;
+    openDoc();
+    const res = await started;
+    ok('ENGINES-3 (3.1.337): a start cancelled before the document existed rejects as disposed', res === 'engine disposed', res);
+    ok('ENGINES-3 (3.1.337): ...and arms no listener, lease port or ping, and sends no init',
+       listeners.size === 0 && intervals.size === 0 && ports.filter(p => p.open).length === 0 && !cmds.includes('init'),
+       {listeners: listeners.size, intervals: intervals.size, ports: ports.filter(p => p.open).length, cmds});
+    ok('ENGINES-3 (3.1.337): ...and sends no second dispose', cmds.filter(c => c === 'dispose').length === disposesBefore, cmds);
+})().catch(e => { fails++; console.log('FAIL ENGINES-3 (3.1.337) threw: ' + (e && e.stack || e)); });
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

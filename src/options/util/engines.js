@@ -219,6 +219,10 @@ class WasmEngine {
 
     async boot() {
         await chrome.runtime.sendMessage({ensureOffscreen: true});
+        // A dispose() while the document was being created had no waiter to reject, so without this
+        // the start went on to arm the listener, lease port and ping and to init an engine nobody
+        // would ever dispose (Game Review's Try again during a retry's start; audit 3.1.337 ENGINES-3).
+        if (this.disposed) throw new Error('engine disposed');
         chrome.runtime.onMessage.addListener(this.onMessage);
         // THE PAGE'S HANDLE. A closed tab sends no dispose; the browser closes this port with the
         // page, and the host frees the engine on that (offscreen.js, LEASE_PORT). Opened after the
