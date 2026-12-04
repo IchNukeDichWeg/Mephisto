@@ -25720,6 +25720,122 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const call = popup.match(/const cls = played \? hz_drop_class\([^\n]*\) : (\w+);/);
     ok('THINKORACLE-2 (3.1.337): humanize_pick passes a class, never null', call && call[1] === '0', call && call[0]);
 }
+// ---- SETTINGSPAGE-1 (3.1.337): a row the page un-hides while a search is active unfolds its block and section ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const sp = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8');
+    // the real wireAdvanced + wireFilter, run together as the page runs them
+    const advFn = sp.slice(sp.indexOf('    wireAdvanced() {'), sp.indexOf('    // A SEARCH BOX OVER THE ROWS'));
+    const filterFn = sp.slice(sp.indexOf('    wireFilter() {'), sp.indexOf('    // `keep`: registered names'));
+    // A small DOM whose class changes queue MutationRecords the way a browser does: only a real change
+    // makes a record, and a callback runs later (flush), not inside the change.
+    const queue = [];
+    const observers = [];
+    class MO {
+        constructor(cb) { this.cb = cb; this.pending = []; this.root = null; this.live = true; observers.push(this); }
+        observe(root, opts) { this.root = root; this.opts = opts; }
+        takeRecords() { const r = this.pending; this.pending = []; return r; }
+        disconnect() { this.live = false; this.pending = []; }
+    }
+    const record = (target, attributeName) => {
+        for (const o of observers) {
+            if (!o.live || !o.root) continue;
+            if (o.opts.attributeFilter && !o.opts.attributeFilter.includes(attributeName)) continue;
+            for (let e = target; e; e = e.parent) if (e === o.root) { o.pending.push({type: 'attributes', target, attributeName}); break; }
+        }
+    };
+    const flush = () => { let rounds = 0;
+        while (observers.some(o => o.live && o.pending.length) && rounds < 50) { rounds++;
+            for (const o of observers) if (o.live && o.pending.length) { const r = o.takeRecords(); o.cb(r, o); } }
+        return rounds; };
+    class El {
+        constructor(tag, cls = '', attrs = {}, kids = []) {
+            this.tag = tag; this.cls = new Set(cls.split(' ').filter(Boolean)); this.attrs = attrs; this.parent = null; this.childNodes = [];
+            this.style = {}; this.dataset = {}; this._hidden = false;
+            const self = this;
+            this.classList = {
+                contains: c => self.cls.has(c),
+                add: c => { if (!self.cls.has(c)) { self.cls.add(c); record(self, 'class'); } },
+                remove: c => { if (self.cls.has(c)) { self.cls.delete(c); record(self, 'class'); } },
+                toggle: (c, on) => { if (on === undefined) on = !self.cls.has(c); if (on !== self.cls.has(c)) { on ? self.cls.add(c) : self.cls.delete(c); record(self, 'class'); } return on; },
+            };
+            for (const k of kids) this.append(k);
+        }
+        get hidden() { return this._hidden; }
+        set hidden(v) { if (!!v !== this._hidden) { this._hidden = !!v; record(this, 'hidden'); } }
+        append(k) { if (typeof k === 'string') k = {nodeType: 3, nodeValue: k, parent: this}; else k.parent = this; this.childNodes.push(k); }
+        get nodeType() { return 1; }
+        get textContent() { return this.childNodes.map(n => n.nodeType === 3 ? n.nodeValue : n.textContent).join(''); }
+        getAttribute(a) { return a in this.attrs ? this.attrs[a] : null; }
+        setAttribute(a, v) { this.attrs[a] = String(v); record(this, a); }
+        addEventListener(t, f) { (this.ls ||= {})[t] = f; }
+        matches(sel) { return sel.split(',').some(one => { one = one.trim();
+            const m = one.match(/^([a-z0-9]*)((?:\.[\w-]+)*)(?:\[([\w-]+)\])?$/); if (!m) throw new Error('selector ' + one);
+            return (!m[1] || m[1] === this.tag) && m[2].split('.').filter(Boolean).every(c => this.cls.has(c)) && (!m[3] || m[3] in this.attrs); }); }
+        querySelectorAll(sel) {
+            if (sel.startsWith(':scope > ')) { const s = sel.slice(9); return this.childNodes.filter(n => n.nodeType === 1 && n.matches(s)); }
+            const out = []; const walk = (e) => { for (const n of e.childNodes) if (n.nodeType === 1) { if (n.matches(sel)) out.push(n); walk(n); } }; walk(this); return out; }
+        querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+        closest(sel) { for (let e = this; e && e.nodeType === 1; e = e.parent) if (e.matches(sel)) return e; return null; }
+    }
+    const E = (tag, cls, attrs, ...kids) => new El(tag, cls, attrs, kids);
+    const tip = (t) => E('span', 'tooltipped', {'data-tooltip': t}, E('i', 'material-icons info-tooltip', {}, 'info'));
+    const row = (label, t, cls = '') => E('div', 'set-row ' + cls, {}, E('div', 'set-lbl', {}, E('span', '', {}, label), ...(t ? [tip(t)] : [])));
+    // General's Autoplay section: After the Game sits outside the Advanced block and its tooltip names
+    // the Grind Delay; Grind Delay sits inside it, hidden while After the Game = Stop.
+    const afterGame = row('After the Game', 'What happens after the game. A new game starts after the Grind Delay.');
+    const grindDelay = row('Grind Delay (s)', 'Seconds before the next game.', 'hidden');
+    const advBody = E('div', 'set-adv-body', {}, grindDelay, row('Autoplay Speed', 'How fast it moves.'));
+    const adv = E('div', 'set-adv', {}, E('button', 'set-adv-btn', {}), advBody); adv.dataset.adv = 'autoplay';
+    const auto = E('section', 'set-sec', {}, E('h3', 'set-h', {}, 'Autoplay'), row('Autoplay', 'Plays the move for you.'), afterGame, adv);
+    // a section whose only match is a row the page hides
+    const lonely = row('Threat colour', 'Colour of the threat arrow.', 'hidden');
+    const arrows = E('section', 'set-sec', {}, E('h3', 'set-h', {}, 'Arrows'), row('Arrow Opacity', 'How see-through the arrows are.'), lonely);
+    const content = E('main', '', {}, auto, arrows);
+    const box = E('input', '', {}); box.value = '';
+    const document = {getElementById: id => id === 'settings_filter' ? box : id === 'content' ? content : null,
+        querySelectorAll: s => content.querySelectorAll(s), body: content};
+    const c = vm.createContext({document, MutationObserver: MO, console});
+    vm.runInContext('var page = {' + advFn.trim() + ',\n' + filterFn.trim() + '};', c);
+    c.page.wireAdvanced(); c.page.wireFilter();
+    flush();
+    const type = (q) => { box.value = q; box.ls.input(); return flush(); };
+
+    const r1 = type('grind delay');
+    ok('SETTINGSPAGE-1 (3.1.337): "grind delay" with Grind Delay hidden keeps Autoplay (tooltip hit) and folds its Advanced block',
+       !auto.cls.has('filter-hidden') && adv.cls.has('filter-hidden') && !afterGame.cls.has('filter-hidden'), {sec: [...auto.cls], adv: [...adv.cls]});
+    ok('SETTINGSPAGE-1 (3.1.337): the filter\'s own folds do not re-trigger it (settles in at most one extra round)', r1 <= 1, r1);
+    // After the Game -> New game: sync_grind_row takes `hidden` off the row
+    grindDelay.classList.toggle('hidden', false);
+    const r2 = flush();
+    ok('SETTINGSPAGE-1 (3.1.337): once the page un-hides Grind Delay, its Advanced block unfolds and opens on the match',
+       !adv.cls.has('filter-hidden') && adv.cls.has('set-adv-match') && advBody.hidden === false, {adv: [...adv.cls], bodyHidden: advBody.hidden});
+    ok('SETTINGSPAGE-1 (3.1.337): ...and the observers settle', r2 < 5, r2);
+    grindDelay.classList.toggle('hidden', true); flush();
+    ok('SETTINGSPAGE-1 (3.1.337): hidden again, the block folds again', adv.cls.has('filter-hidden'), [...adv.cls]);
+
+    type('threat');
+    ok('SETTINGSPAGE-1 (3.1.337): a section whose only match is a hidden row folds', arrows.cls.has('filter-hidden'));
+    lonely.classList.toggle('hidden', false); flush();
+    ok('SETTINGSPAGE-1 (3.1.337): ...and unfolds once the page shows that row', !arrows.cls.has('filter-hidden'), [...arrows.cls]);
+
+    // an animating dropdown holds no row: no re-run
+    const dd = E('ul', 'dropdown-content', {}); content.append(dd);
+    const runs = []; const realQSA = document.querySelectorAll; document.querySelectorAll = (s) => { runs.push(s); return realQSA(s); };
+    dd.style.opacity = '0.5'; dd.classList.toggle('active', true); flush();
+    ok('SETTINGSPAGE-1 (3.1.337): a class change on an element that holds no row does not re-run the filter', runs.length === 0, runs);
+    // an empty box leaves the page alone
+    type(''); runs.length = 0;
+    grindDelay.classList.toggle('hidden', false); flush();
+    ok('SETTINGSPAGE-1 (3.1.337): with the box empty a page change runs no filter pass', runs.length === 0 && !adv.cls.has('filter-hidden'), runs);
+    document.querySelectorAll = realQSA;
+    // a route change leaves #content in place: a box that left the page disconnects its observer
+    type('opacity'); box.isConnected = false;
+    lonely.classList.toggle('hidden', true); flush();
+    const mine = observers.filter(o => o.opts && o.opts.attributeFilter && o.root === content);
+    ok('SETTINGSPAGE-1 (3.1.337): the filter observes #content, and a detached box disconnects it on the next change',
+       mine.length === 1 && mine[0].live === false, mine.map(o => o.live));
+}
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

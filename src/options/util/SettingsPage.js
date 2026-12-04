@@ -135,11 +135,12 @@ export class SettingsPage {
         // out. Kept, the "info" on every tooltipped label made "info" match 56 rows on General alone.
         const words = (el) => [...el.childNodes].map(n => n.nodeType === 3 ? n.nodeValue
             : (n.nodeType === 1 && !n.classList.contains('material-icons')) ? words(n) : '').join('');
-        box.addEventListener('input', () => {
+        // A hotkey binding is a row too: general.js builds each one as a .set-key, and a filter
+        // that skipped them folded the Hotkeys section away on "flip" or "copy fen".
+        const ROWS = '.set-row, .set-key';
+        let mo = null;
+        const apply = () => {
             const q = box.value.trim().toLowerCase();
-            // A hotkey binding is a row too: general.js builds each one as a .set-key, and a filter
-            // that skipped them folded the Hotkeys section away on "flip" or "copy fen".
-            const ROWS = '.set-row, .set-key';
             const headHit = new Set();
             if (q) for (const sec of document.querySelectorAll('.set-sec')) {
                 const h = sec.querySelector('.set-h');
@@ -156,8 +157,8 @@ export class SettingsPage {
             }
             // A match only counts where it can be seen. A row hidden by the page itself (class `hidden`
             // on it or on a parent, like Appearance's custom arrow colours under Palette = Default)
-            // kept its section open as a bare heading. The row's own match stays, so the hit shows
-            // up the moment the page un-hides it.
+            // kept its section open as a bare heading. The row's own match stays, and the observer
+            // below re-runs this when the page un-hides it, so its Advanced block and section unfold.
             const seen = r => !r.classList.contains('filter-hidden') && !r.closest?.('.hidden') && r.style?.display !== 'none';
             // an Advanced block opens while it holds a match and folds away while it holds none;
             // emptying the box hands it back to the state the person left it in
@@ -173,7 +174,24 @@ export class SettingsPage {
                 const rows = [...sec.querySelectorAll(ROWS)];
                 if (rows.length) sec.classList.toggle('filter-hidden', !!q && !rows.some(seen));
             }
-        });
+            mo?.takeRecords(); // the folds just written are this filter's own, not the page's
+        };
+        box.addEventListener('input', apply);
+        // The fold state above is a snapshot. When the page later shows a row it had hidden (After the
+        // Game = New game un-hides Grind Delay inside the Autoplay Advanced block), the block or
+        // section that folded around it stayed display:none until the query was edited. So a class
+        // or style change on a row, or on anything holding one, re-runs the filter while it is in use.
+        // A dropdown or tooltip animating holds no row and is ignored. The observer outlives a route
+        // change (#content keeps its node), so a box that left the page disconnects it.
+        if (typeof MutationObserver === 'function') {
+            mo = new MutationObserver((records) => {
+                if (box.isConnected === false) { mo.disconnect(); return; }
+                if (!box.value.trim()) return;
+                if (records.some(r => r.target.matches?.(ROWS) || r.target.querySelector?.(ROWS))) apply();
+            });
+            mo.observe(document.getElementById('content') || document.body,
+                {subtree: true, attributes: true, attributeFilter: ['class', 'style']});
+        }
     }
 
     // `keep`: registered names that are not settings to reset but things the user supplied (see
