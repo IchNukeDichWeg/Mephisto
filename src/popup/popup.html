@@ -412,7 +412,9 @@
     </div>
 </div>
 
-<div data-i18n="panel.no_chess_game_detected" id="game-detection">No Chess Game Detected</div>
+<!-- NO data-i18n here. This is the live status line: MephistoI18n.apply() would write the idle text over
+     a detected game on every language load. paint_idle_detection() translates it while it is idle. -->
+<div id="game-detection">No Chess Game Detected</div>
 <!-- NO href here. This panel is injected into the game page, so href="#" resolves against
      THAT document -- any click that misses the JS handler opened a new tab on the game the
      user was playing. The real release URL is set by check_for_update() once it knows it. -->

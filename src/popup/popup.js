@@ -147,6 +147,7 @@ function apply_language() {
     annotate_hotkey_labels(); // the "(A)" suffixes are appended to label text -- redo them after
     repaint_turn_switch();    // these two are written in code, so they follow the language only when repainted
     update_snap_follow_button();
+    paint_idle_detection();
     // apply() just wrote the "not detected" hint (#chess_line_1 carries its data-i18n-html) over the
     // readout. update_best_move(null) was a no-op, so a finished or held search kept saying detection
     // had failed after a language change (audit 3.1.335 POPUPHTML-1). This repaints the cached move
@@ -1137,6 +1138,7 @@ async function initPanel(root, tabId) {
             // locale reply (a finished search, an engine error) stayed replaced by it, the same slip
             // apply_language fixes (audit 3.1.337 POPUP1-3). A no-op while nothing was painted.
             update_best_move_suffix();
+            paint_idle_detection();
             init_tooltips(PANEL_ROOT, PANEL_TIP_HOST);
         });
     }
@@ -7282,6 +7284,20 @@ function set_detection_status(text) {
     }
     el.classList.remove('unsupported');
     el.innerText = text;
+}
+
+// #game-detection carried data-i18n, so every language load put "No Chess Game Detected" over a live
+// status, and in a 4-player game or on a held position nothing repainted it until the next ply
+// (audit 3.1.337 POPUPHTML-1). The idle text is now translated here, and only while the line still
+// shows it: the English markup text, or the translation this painted last (a panel rebuilt in the
+// same context starts from English markup again).
+const IDLE_DETECTION_EN = 'No Chess Game Detected';
+function paint_idle_detection() {
+    const el = PANEL_ROOT.getElementById('game-detection');
+    if (!el) return;
+    const shown = el.textContent.trim();
+    if (shown !== IDLE_DETECTION_EN && shown !== el.dataset.idle) return;   // a live status: leave it
+    el.textContent = el.dataset.idle = i18n('panel.no_chess_game_detected', IDLE_DETECTION_EN);
 }
 
 function panel_reload() {

@@ -21492,7 +21492,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         const root = {getElementById: (id) => id === 'chess_line_1' ? line : null,
                       querySelectorAll: (s) => s === '[data-i18n-html]' ? [line] : []};
         const c = vm.createContext({navigator: {platform: 'MacIntel'}, PANEL_ROOT: root, readout_extras: () => '',
-            sync_elo_slider() {}, annotate_hotkey_labels() {}, repaint_turn_switch() {}, update_snap_follow_button() {}, set_turn_switch() {}});
+            sync_elo_slider() {}, annotate_hotkey_labels() {}, repaint_turn_switch() {}, update_snap_follow_button() {}, set_turn_switch() {},
+            paint_idle_detection() {}});   // the status line has its own check (audit 3.1.337 POPUPHTML-1)
         c.self = c;
         vm.runInContext(isrc, c);
         c.MephistoI18n.setFallback(en); c.MephistoI18n.setStrings('de', de);
@@ -21550,6 +21551,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
                       querySelectorAll: (s) => s === '[data-i18n]' ? [side, follow].filter(n => n.dataset.i18n) : []};
         const c = vm.createContext({navigator: {platform: 'MacIntel'}, PANEL_ROOT: root, PANEL_TIP_HOST: root,
             sync_elo_slider() {}, annotate_hotkey_labels() {}, update_best_move_suffix() {}, update_best_move() {}, init_tooltips() {},
+            paint_idle_detection() {},   // the status line has its own check (audit 3.1.337 POPUPHTML-1)
             snap_crop: {x: 1}, snap_following: () => true});
         c.self = c;
         vm.runInContext(isrc, c);
@@ -23108,7 +23110,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
                       querySelectorAll: (s) => s === '[data-i18n-html]' ? [line] : []};
         const c = vm.createContext({PANEL_ROOT: root, PANEL_TIP_HOST: root, last_best_move_line: painted,
             sync_elo_slider() {}, annotate_hotkey_labels() {}, repaint_turn_switch() {}, update_snap_follow_button() {},
-            init_tooltips() {}, readout_extras: () => ''});
+            paint_idle_detection() {}, init_tooltips() {}, readout_extras: () => ''});
         c.self = c;
         vm.runInContext(isrc, c);
         c.MephistoI18n.setFallback(en); c.MephistoI18n.setStrings('de', de);
@@ -25553,6 +25555,60 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     fire('pointerup', {pointerId: 1, clientX: 225, clientY: 250});
     ok('PANELBOARD-1 (3.1.337): ...and its new drag plays e2e4', log.join() === 'e2e4', log);
 }
+(() => {
+    // POPUPHTML-1: a language load must not write "No Chess Game Detected" over a live status line,
+    // and the idle line must still follow the language. Runs the real i18n.js apply() against the
+    // real #game-detection markup, and the real apply_language() / set_detection_status().
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const html = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const de = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
+    const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
+    const tag = (html.match(/<div[^>]*id="game-detection"[^>]*>/) || [''])[0];
+    const markupKey = (tag.match(/data-i18n="([^"]+)"/) || [])[1];
+    const fnOf = (name) => { const a = psrc.indexOf('function ' + name + '('); return a < 0 ? '' : psrc.slice(a, psrc.indexOf('\n}\n', a) + 3); };
+    const idleA = psrc.indexOf('const IDLE_DETECTION_EN');
+    const idleSrc = idleA < 0 ? 'function paint_idle_detection() {}' : psrc.slice(idleA, psrc.indexOf('\n}\n', idleA) + 3);
+    // A minimal DOM: one element whose data-i18n comes from the real markup, a single text node
+    // (what an innerText write leaves behind).
+    const mk = () => {
+        const text = {nodeType: 3, textContent: 'No Chess Game Detected'};
+        const cls = new Set();
+        const el = {dataset: markupKey ? {i18n: markupKey} : {}, firstElementChild: null,
+            classList: {add: (k) => cls.add(k), remove: (k) => cls.delete(k), contains: (k) => cls.has(k)},
+            get childNodes() { return [text]; },
+            get textContent() { return text.textContent; }, set textContent(v) { text.textContent = String(v); },
+            get innerText() { return text.textContent; }, set innerText(v) { text.textContent = String(v); }};
+        return el;
+    };
+    const run = (lang, steps) => {
+        const el = mk();
+        const root = {getElementById: (id) => id === 'game-detection' ? el : null,
+            querySelectorAll: (sel) => (sel === '[data-i18n]' && el.dataset.i18n) ? [el] : []};
+        const c = vm.createContext({});
+        c.self = c;
+        vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), c);
+        c.MephistoI18n.setFallback(en);
+        c.MephistoI18n.setStrings(lang, lang === 'de' ? de : en);
+        Object.assign(c, {PANEL_ROOT: root, config: {variant: 'chess'}, CHESSJS_VARIANTS: ['chess']});
+        vm.runInContext(`const i18n = (k, d, v) => MephistoI18n.t(k, d, v);
+            function sync_elo_slider() {} function annotate_hotkey_labels() {} function repaint_turn_switch() {}
+            function update_snap_follow_button() {} function update_best_move_suffix() {}
+            ${idleSrc}${fnOf('apply_language')}${fnOf('set_detection_status')}`, c);
+        steps(c);
+        return el.textContent;
+    };
+    const live = 'Game detected on lichess.org';
+    const afterSwitch = run('de', (c) => { c.set_detection_status(live); c.apply_language(); });
+    ok('POPUPHTML-1 (3.1.337): a language change keeps a live status line instead of writing "No Chess Game Detected" over it',
+       afterSwitch === live, afterSwitch);
+    const afterEn = run('en', (c) => { c.set_detection_status(live); c.apply_language(); });
+    ok('POPUPHTML-1 (3.1.337): the same holds when the loaded language is English', afterEn === live, afterEn);
+    const idle = run('de', (c) => { c.apply_language(); });
+    ok('POPUPHTML-1 (3.1.337): an idle status line still follows the language', idle === de['panel.no_chess_game_detected'], idle);
+    const twice = run('en', (c) => { c.MephistoI18n.setStrings('de', de); c.apply_language(); c.MephistoI18n.setStrings('en', en); c.apply_language(); });
+    ok('POPUPHTML-1 (3.1.337): an idle line translated once follows a second language change back', twice === 'No Chess Game Detected', twice);
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
