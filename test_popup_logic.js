@@ -24471,6 +24471,35 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const r = await outcome(vm.runInContext("humanFor({fen: 'g', turn: 'w'})", c));
     ok('ANALYSIS-3 (3.1.337): ...a real failure of the current net still throws', r.err === 'maia1 weights missing', r);
 })().catch(e => { fails++; console.log('FAIL ANALYSIS-3 (3.1.337) checks threw: ' + (e && e.stack || e)); });
+// ---- audit 3.1.337 ANALYSIS-4: a human net that finishes loading after a switch to a chess variant is freed, not kept ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const fn = (sig) => { const i = aj.indexOf(sig); if (i < 0) throw new Error('slice ' + sig); let d = 0, j = aj.indexOf('{', i);
+        for (; j < aj.length; j++) { if (aj[j] === '{') d++; else if (aj[j] === '}' && !--d) break; } return aj.slice(i, j + 1); };
+    const store = {an_variant: '"chess"', an_human: '"maia3"', an_band: '"1500"', an_game: ''};
+    const c = vm.createContext({store, log: [], land: null});
+    vm.runInContext(`const MephistoConfig = {get: (k) => store[k]}; const CFG = {an_band: '1500', an_variant: 'chess'};
+        ${fn('function cfg(key)')}
+        let pageGen = 0, human = null, humanKey = null, humanChain = Promise.resolve();
+        function engineOpts() { return {}; }
+        ${fn('function leftDuringLoad(')}
+        function makeEngine(kind) { const id = log.length; log.push('make'); return {id, start: () => new Promise(r => { land = r; }), dispose() { log.push('dispose'); }}; }
+        ${['function anVariant()', 'function largeGame()', 'function ensureHuman(', 'async function buildHuman('].map(fn).join('\n')}`, c);
+    const settle = async () => { for (let k = 0; k < 30; k++) await null; };
+    // Maia 3 saved on chess: the 92MB net starts loading; a pasted [Variant "Crazyhouse"] lands meanwhile
+    let p = vm.runInContext('ensureHuman()', c); await settle();
+    store.an_variant = '"crazyhouse"';
+    c.land(); const got = await p;
+    ok('ANALYSIS-4 (3.1.337): a net that lands after a switch to Crazyhouse is disposed and not kept',
+       got === null && vm.runInContext('human', c) === null && c.log.join() === 'make,dispose', [got === null, c.log]);
+    // control: switched back to chess before it landed, the net is kept
+    c.log.length = 0; store.an_variant = '"chess"'; vm.runInContext('human = null; humanKey = null;', c);
+    p = vm.runInContext('ensureHuman()', c); await settle();
+    store.an_variant = '"atomic"'; store.an_variant = '"chess"';
+    c.land(); await p;
+    ok('ANALYSIS-4 (3.1.337): ...a net that lands on chess is kept', vm.runInContext('human !== null && humanKey === "maia3|1500"', c) && c.log.join() === 'make', c.log);
+})().catch(e => { fails++; console.log('FAIL ANALYSIS-4 (3.1.337) checks threw: ' + (e && e.stack || e)); });
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

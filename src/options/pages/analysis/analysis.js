@@ -1039,6 +1039,11 @@ async function buildHuman(askedGen = pageGen) {
     const h = makeEngine(kind, {...engineOpts(), multipv: 5, maiaLevel: band}, 'analysis-human');
     await h.start();
     if (leftDuringLoad(gen, h)) return null;
+    // Switched to a chess variant while it loaded: onVariantChange found no net to free yet, and
+    // humanFor never asks for one under a variant, so it stayed loaded for the visit, unused (audit
+    // 3.1.337 ANALYSIS-4; the same leak as 3.1.332 ANALYSIS-4 through the load race). Back on chess,
+    // humanFor builds it again.
+    if (anVariant() !== 'chess') { try { h.dispose?.(); } catch (e) { /* */ } return null; }
     human = h;
     humanKey = key;
     return human;
