@@ -25494,6 +25494,65 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok('LARGEBOARD-3 (3.1.337): ...and the start position still reads "1. h3e3 h8e8"', s.list === '1. h3e3 h8e8', s);
     } catch (e) { fails++; console.log('FAIL LARGEBOARD-3 (3.1.337): the harness threw ' + (e && e.stack || e)); }
 })();
+// ---- audit 3.1.337 PANELBOARD-1: a second finger cannot take over a running drag; only the pointer that pressed moves or drops it ----
+{
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const pb = fs.readFileSync(ROOT + '/src/scripts/panel-board.js', 'utf8');
+    const el = (tag) => ({tag, style: {}, classList: [], children: [], on: {}, className: '',
+        appendChild(c) { this.children.push(c); return c; }, addEventListener(t, f) { this.on[t] = f; }, remove() { this.gone = true; }});
+    const host = el('div'); host.clientWidth = 400;
+    Object.defineProperty(host, 'innerHTML', {set() { host.children = []; }});
+    const win = {};
+    const body = el('body');
+    let under = null;
+    const c = vm.createContext({Math, requestAnimationFrame() {},
+        window: {addEventListener: (t, f) => { (win[t] = win[t] || []).push(f); }, removeEventListener: (t, f) => { win[t] = (win[t] || []).filter(x => x !== f); }},
+        document: {createElement: el, body,
+                   elementFromPoint: () => under && {closest: () => ({classList: ['square-55d63', 'square-' + under]})}}});
+    c.self = c;
+    vm.runInContext(pb, c);
+    const log = [];
+    c.MephistoBoard(host, {position: 'start', onMove: (f, t) => { log.push(f + t); return true; }});
+    const sq = (alg) => host.children[0].children[8 - +alg[1]].children['abcdefgh'.indexOf(alg[0])];   // white at the bottom
+    const fire = (t, e) => { for (const f of [...(win[t] || [])]) f(e); };
+    const down = (alg, id, x, y) => sq(alg).on.pointerdown({button: 0, pointerId: id, clientX: x, clientY: y, preventDefault() {}});
+    const n = (t) => (win[t] || []).length;
+    // finger 1 on the g1 knight, finger 2 rests on the f1 bishop a square away
+    down('g1', 1, 300, 380);
+    down('f1', 2, 250, 380);
+    ok('PANELBOARD-1 (3.1.337): a second finger pressing a piece mid-drag adds no second set of window listeners',
+       n('pointermove') === 1 && n('pointerup') === 1 && n('pointercancel') === 1, [n('pointermove'), n('pointerup'), n('pointercancel')]);
+    fire('pointermove', {pointerId: 2, clientX: 250, clientY: 300});
+    ok('PANELBOARD-1 (3.1.337): the other finger moving draws no ghost', !body.children.some(x => x.tag === 'img'), body.children.length);
+    fire('pointermove', {pointerId: 1, clientX: 270, clientY: 300});
+    under = 'f3';
+    fire('pointerup', {pointerId: 2, clientX: 250, clientY: 300});
+    ok('PANELBOARD-1 (3.1.337): the other finger lifting plays nothing and leaves the drag armed', log.length === 0 && n('pointerup') === 1, [log, n('pointerup')]);
+    fire('pointerup', {pointerId: 1, clientX: 270, clientY: 300});
+    ok('PANELBOARD-1 (3.1.337): lifting the dragging finger over f3 plays the knight it dragged, g1f3 (was f1f3)', log.join() === 'g1f3', log);
+    ok('PANELBOARD-1 (3.1.337): ...and the drag is fully unhooked afterwards', !n('pointermove') && !n('pointerup') && !n('pointercancel'),
+       [n('pointermove'), n('pointerup'), n('pointercancel')]);
+    // a pointercancel from another finger does not abort the running drag
+    log.length = 0;
+    down('b1', 5, 75, 380);
+    fire('pointermove', {pointerId: 5, clientX: 125, clientY: 300});
+    fire('pointercancel', {pointerId: 6, clientX: 0, clientY: 0});
+    under = 'c3';
+    fire('pointerup', {pointerId: 5, clientX: 125, clientY: 300});
+    ok('PANELBOARD-1 (3.1.337): another finger\'s pointercancel leaves the drag alone, b1c3 still plays', log.join() === 'b1c3', log);
+    // the same pointer pressing again (its release was lost) restarts cleanly instead of being locked out
+    log.length = 0;
+    down('d2', 1, 175, 330);
+    fire('pointermove', {pointerId: 1, clientX: 175, clientY: 250});
+    const ghost1 = body.children.filter(x => x.tag === 'img' && !x.gone)[0];
+    down('e2', 1, 225, 330);
+    ok('PANELBOARD-1 (3.1.337): the same pointer pressing again drops the stale drag and its ghost, one listener set left',
+       ghost1 && ghost1.gone && n('pointerup') === 1, [!!ghost1, ghost1 && ghost1.gone, n('pointerup')]);
+    fire('pointermove', {pointerId: 1, clientX: 225, clientY: 250});
+    under = 'e4';
+    fire('pointerup', {pointerId: 1, clientX: 225, clientY: 250});
+    ok('PANELBOARD-1 (3.1.337): ...and its new drag plays e2e4', log.join() === 'e2e4', log);
+}
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

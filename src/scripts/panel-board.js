@@ -85,16 +85,24 @@
         // Set by a dragged release, eaten by the click; the next press clears it, so a click that
         // never came cannot swallow a later one.
         let swallowClick = false;
+        // One drag at a time, owned by the pointer that pressed. Every finger reports button 0, so a
+        // second finger on another piece overwrote dragFrom and added its own window listeners: the
+        // first finger's release then played the SECOND finger's piece to where the first one
+        // lifted (audit 3.1.337 PANELBOARD-1). A press by another pointer mid-drag is ignored; a
+        // press by the same pointer means its release was lost, so that stale drag is dropped.
+        let dragPointer = null, dragEnd = null;
 
         function dragStart(ev, alg) {
+            if (dragFrom && ev.pointerId !== dragPointer) return;
+            if (dragEnd) dragEnd();
             swallowClick = false;
             if (!pos[alg] || ev.button !== 0) return; // only a real piece, only the left button
-            dragFrom = alg; dragX = ev.clientX; dragY = ev.clientY;
+            dragFrom = alg; dragX = ev.clientX; dragY = ev.clientY; dragPointer = ev.pointerId;
             const selectedBefore = selected; // a press on a capture target is a click that may wobble
             ev.preventDefault();
             const root = cfg.root || document;
             const move = (e) => {
-                if (!dragFrom) return;
+                if (!dragFrom || e.pointerId !== dragPointer) return;
                 if (!dragGhost && Math.hypot(e.clientX - dragX, e.clientY - dragY) > 4) {
                     dragGhost = document.createElement('img');
                     // A piece the map lacks is still in `pos`, so it can be dragged, and with no theme
@@ -122,13 +130,14 @@
                 window.removeEventListener('pointermove', move, true);
                 window.removeEventListener('pointerup', up, true);
                 window.removeEventListener('pointercancel', cancel, true);
-                dragFrom = null;
+                dragFrom = null; dragEnd = null;
                 if (!dragGhost) return false;
                 dragGhost.remove(); dragGhost = null;
                 return true;
             };
-            const cancel = () => { if (end()) { deselect(); render(); } };
+            const cancel = (e) => { if (e.pointerId === dragPointer && end()) { deselect(); render(); } };
             const up = (e) => {
+                if (e.pointerId !== dragPointer) return;
                 const from = dragFrom;
                 if (!end()) return; // barely moved -> it was a click; let the click handler run
                 swallowClick = true;
@@ -151,6 +160,7 @@
             window.addEventListener('pointermove', move, true);
             window.addEventListener('pointerup', up, true);
             window.addEventListener('pointercancel', cancel, true);
+            dragEnd = end;
         }
 
         // Underpromotion. The caller decides whether a move promotes (it owns the rules); the board
