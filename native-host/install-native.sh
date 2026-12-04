@@ -57,6 +57,14 @@ for cand in "$(command -v python3 || true)" /opt/homebrew/bin/python3 /usr/local
   [ -n "$cand" ] && [ -x "$cand" ] || continue
   if "$cand" -c "import chess.engine" 2>/dev/null; then PYBIN="$cand"; break; fi
 done
+# A pyenv/asdf shim passes both checks above but is itself a script, and macOS will not run a script
+# as another script's shebang interpreter (ENOEXEC): every host pinned to it died with "Native host
+# has exited" (audit 3.1.337 INSTALL-1). Pin the interpreter the shim runs instead, as TT_PY does below.
+# Only a script is resolved, so a Homebrew/system binary keeps its stable unversioned path.
+if [ -n "$PYBIN" ] && [ "$(head -c 2 "$PYBIN" 2>/dev/null)" = '#!' ]; then
+  REAL_PY="$("$PYBIN" -c 'import sys; print(sys.executable)' 2>/dev/null || true)"
+  [ -n "$REAL_PY" ] && [ -x "$REAL_PY" ] && PYBIN="$REAL_PY"
+fi
 PYBIN_ANY="$(command -v python3 2>/dev/null || true)"
 # python-chess is a 64-square library, so the four-player host deliberately does not use it. A
 # Tetrarch-only install must therefore not be blocked by a dependency it never needed.
