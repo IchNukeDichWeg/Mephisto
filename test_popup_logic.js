@@ -24647,6 +24647,33 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        !swallowed && afterK.length === 0, {swallowed, saves: afterK});
     ok('GENERALJS-2 (3.1.337): ...and the rebind made on the new page stands', JSON.parse(store.hotkeys).manual_play === 'm' && JSON.parse(store.hotkeys).autoplay === 'a', store.hotkeys);
 })();
+(() => {
+    // An X-FEN three-check start ("W+B" checks left after the en-passant square) shifts the halfmove
+    // clock and fullmove number one field right. plyMove read the halfmove clock as the move number,
+    // so the exported PGN numbered from 4 where the page numbered from 20.
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cj = fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8');
+    const fnOf = (src, head) => { const a = src.indexOf(head); if (a < 0) throw new Error('slice ' + head); return src.slice(a, src.indexOf('\n}\n', a) + 3); };
+    const c = vm.createContext({String, Math, parseInt, Object, Number});
+    vm.runInContext('const NAG_FOR_CLASS = {}; const pgnEval = () => null;'
+        + fnOf(cj, 'function pgnClock(sec) {') + fnOf(cj, 'function plyMove(fen, i) {')
+        + fnOf(cj, 'function pgnTag(k, v) {') + fnOf(cj, 'function annotatedPgn(game) {'), c);
+    const X = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 2+3 4 20';
+    const L = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 4 20 +1+0';
+    const P = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 4 20';
+    const got = (f) => vm.runInContext(`[plyMove(${JSON.stringify(f)}, 0), plyMove(${JSON.stringify(f)}, 1)]`, c);
+    const want = JSON.stringify([{num: 20, white: false}, {num: 21, white: true}]);
+    ok('REVIEWCORE-1 (3.1.337): plyMove numbers an X-FEN three-check start from its fullmove field',
+       JSON.stringify(got(X)) === want, got(X));
+    ok('REVIEWCORE-1 (3.1.337): the lichess "+W+B" form and a plain FEN still number from move 20',
+       JSON.stringify(got(L)) === want && JSON.stringify(got(P)) === want, [got(L), got(P)]);
+    ok('REVIEWCORE-1 (3.1.337): a bare FEN without counters still starts at move 1',
+       JSON.stringify(vm.runInContext('plyMove("8/8/8/8/8/8/8/K6k w - -", 0)', c)) === JSON.stringify({num: 1, white: true}));
+    const pgn = vm.runInContext(`annotatedPgn({tags: {FEN: ${JSON.stringify(X)}}, startFen: ${JSON.stringify(X)},
+        moves: [{san: 'e5'}, {san: 'Nf3'}, {san: 'Nc6'}]})`, c);
+    ok('REVIEWCORE-1 (3.1.337): the exported PGN of an X-FEN three-check game opens with 20...',
+       /\n20\.\.\. e5 21\. Nf3 Nc6 \*\n$/.test(pgn), pgn);
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

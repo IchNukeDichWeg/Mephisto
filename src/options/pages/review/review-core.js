@@ -733,6 +733,10 @@ function pgnClock(sec) {
 // move list and labels, and the analysis page's PGN all number through this one function.
 function plyMove(fen, i) {
     const f = String(fen || '').split(' ');
+    // An X-FEN three-check counter ("2+3", checks left) sits after the en-passant square and pushes
+    // the move number to field 7; the export gets the raw tag FEN, so it numbered from the halfmove
+    // clock (audit 3.1.337 REVIEWCORE-1). The lichess "+W+B" form sits at the end and needs nothing.
+    if (/^[0-3]\+[0-3]$/.test(f[4] || '')) f.splice(4, 1);
     const k = i + (f[1] === 'b' ? 1 : 0);          // plies since white's move of the first number
     return {num: (parseInt(f[5], 10) || 1) + Math.floor(k / 2), white: k % 2 === 0};
 }
