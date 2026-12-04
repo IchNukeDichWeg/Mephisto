@@ -23941,6 +23941,51 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
            c.clicks.includes('rematch') && !c.clicks.includes('grind'), c.clicks.slice());
     }
 })();
+// ---- REVIEW1-1 (3.1.337): leaving 4-player chess still honours the pasted game's own Variant tag ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const fn = (head) => { const a = rj.indexOf(head); return a < 0 ? '' : rj.slice(a, rj.indexOf('\n}\n', a) + 3); };
+    const el = () => ({disabled: false, value: '', classList: {add() {}, remove() {}, toggle() {}}, scrollIntoView() {}});
+    // the REAL game-type code (detectVariantFrom, rvChessVariant, looks960, the PGN maps) and the REAL
+    // onRun; startRig stands in with the variant the real one resolves for a single game
+    const run = async (tag, startFen, dropdown) => {
+        const store = {rv_variant: dropdown, rv_variant_which: 'crazyhouse'};
+        const seen = [], els = {};
+        let syncs = 0;
+        const c = vm.createContext({console, Promise, setTimeout, Error, String, Object, Math, JSON,
+            $: (id) => (els[id] = els[id] || el()), cfg: (k) => store[k], setCfg: (k, v) => { store[k] = v; },
+            note() {}, progress() {}, renderReport() {}, renderBatch() {}, gameText: () => '', run4pcReview() { seen.push('4pc'); },
+            disposeRig() {}, settleStopNote() {}, eeCached: async () => null,
+            runReview: async (g, rig) => { seen.push(rig.opts.variant); return {positions: [], moves: [], opts: rig.opts}; }});
+        vm.runInContext('var running = false, cancel = false, report = null, batchReports = null, batchInputText = "", games = [];\n'
+            + rj.slice(rj.indexOf('const RV_FAIRY_ONLY ='), rj.indexOf('// ---- the run ----'))
+            + fn('function selectedGame() {') + fn('async function onRun(all = false) {')
+            + 'var startRig = async (o, rules) => ({opts: {variant: o ? "chess" : (rules || rvChessVariant())}});', c);
+        c.syncGameTypeUi = () => { syncs++; };
+        vm.runInContext('syncGameTypeUi = this.syncGameTypeUi;', c);
+        c.games = [{tags: tag ? {Variant: tag} : {}, moves: [], startFen}];
+        const said = vm.runInContext('games = this.games; markGameRules(games); selIdx = 0; detectVariantFrom(selectedGame());', c);
+        await c.onRun(false);
+        return {seen, store, said, syncs};
+    };
+    let r = await run('Three-check', undefined, '4pc');
+    ok('REVIEW1-1 (3.1.337): a three-check paste right after a 4-player review is reviewed as three-check',
+       r.seen.join() === '3check' && r.store.rv_variant === 'variant' && r.store.rv_variant_which === '3check', [r.seen, r.store]);
+    ok('REVIEW1-1 (3.1.337): ...and the note names the type it set', /Game type set to/.test(r.said), r.said);
+    r = await run('Crazyhouse', undefined, '4pc');
+    ok('REVIEW1-1 (3.1.337): a crazyhouse paste after 4-player chess keeps its drops', r.seen.join() === 'crazyhouse', r.seen);
+    r = await run('', 'nrbkqbrn/pppppppp/8/8/8/8/PPPPPPPP/NRBKQBRN w KQkq - 0 1', '4pc');
+    ok('REVIEW1-1 (3.1.337): an untagged 960 start after 4-player chess is reviewed as Chess960',
+       r.seen.join() === 'fischerandom' && r.store.rv_variant === 'chess960', [r.seen, r.store]);
+    r = await run('', undefined, '4pc');
+    ok('REVIEW1-1 (3.1.337): a plain standard paste still switches back with the same note',
+       r.seen.join() === 'chess' && r.store.rv_variant === 'chess' && /switched Game type back from 4-player chess/.test(r.said) && r.syncs >= 1,
+       [r.seen, r.store, r.said, r.syncs]);
+    r = await run('Bughouse', undefined, '4pc');
+    ok('REVIEW1-1 (3.1.337): an unsupported tag after 4-player chess still leaves the 4-player lane and says why',
+       r.store.rv_variant === 'chess' && /cannot review/.test(r.said), [r.store, r.said]);
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

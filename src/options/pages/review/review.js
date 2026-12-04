@@ -122,7 +122,7 @@ function variantLabel(id) {
 // changed (or could not honour) the Game type, or '' when there is nothing to say.
 function detectVariantFrom(game) {
     if (!game) return '';
-    const current = String(cfg('rv_variant') || 'chess');
+    let current = String(cfg('rv_variant') || 'chess');
     const rawTag = game.tags?.Variant ? String(game.tags.Variant).trim() : '';
     const mapped = rawTag ? RV_PGN_VARIANTS[rawTag.toLowerCase()] : null;
     const fourpc = rawTag ? RV_PGN4_VARIANTS[rawTag.toLowerCase()] : null;
@@ -143,13 +143,19 @@ function detectVariantFrom(game) {
     // parser read is not a PGN4, and running it down the 4-player lane fails with "no moves to
     // review". Found by the audit sweep: the previous 4PC run left the type set, and every later
     // standard paste died in the wrong lane.
+    // No early return: a Three-check, crazyhouse or 960 paste straight after a 4-player review
+    // must still reach the tag and 960-start mapping below, or it ran under standard rules with no
+    // warning (audit 3.1.337 REVIEW1-1). The switched-back sentence stands only when nothing
+    // below sets a type of its own.
+    let leftFourPc = '';
     if (current === '4pc') {
         setCfg('rv_variant', 'chess');
+        current = 'chess';
         syncGameTypeUi();
-        return ' Standard PGN - switched Game type back from 4-player chess.';
+        leftFourPc = ' Standard PGN - switched Game type back from 4-player chess.';
     }
     if (rawTag && !mapped) {
-        return ` The PGN says Variant "${rawTag}", which this page cannot review.`;
+        return leftFourPc + ` The PGN says Variant "${rawTag}", which this page cannot review.`;
     }
     let want = null, which = null;
     if (mapped === 'chess') want = 'chess';
@@ -168,9 +174,9 @@ function detectVariantFrom(game) {
         // unusual rules is never a surprise
         return current !== 'chess' && current !== '4pc'
             ? ` Reviewing under the ${current === 'chess960' ? 'Chess960' : variantLabel(String(cfg('rv_variant_which')))} rules set above.`
-            : '';
+            : leftFourPc;
     }
-    if (current === want && (!which || String(cfg('rv_variant_which')) === which)) return '';
+    if (current === want && (!which || String(cfg('rv_variant_which')) === which)) return leftFourPc;
     setCfg('rv_variant', want);
     if (which) setCfg('rv_variant_which', which);
     syncGameTypeUi();
