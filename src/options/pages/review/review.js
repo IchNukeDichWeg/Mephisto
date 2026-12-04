@@ -3429,7 +3429,13 @@ function buildCcrGame(pgnText) {
     const t = parsed.tags || {};
     const idx = (sq) => (sq.charCodeAt(0) - 96) + (Number(sq[1]) - 1) * 8;
     const PROMO = {n: 1, b: 2, r: 3, q: 4};   // n, r, q each verified from a capture; b bracketed between
-    const chess = new Chess('chess', parsed.startFen || undefined);
+    // Guarded as in buildCcrReport: a board-only [FEN] makes lib/chess.js throw (it pads only 2-5
+    // fields), and the click handler has already said "Sent" and disabled its button by the time it
+    // calls this, so a throw left the button stuck on "Asking…" (audit 3.1.337 REVIEW2-1).
+    let chess;
+    try { chess = new Chess('chess', parsed.startFen || undefined); } catch (e) {
+        return {error: 'could not read the start position ([FEN] tag) - is it a full FEN?'};
+    }
     const moves = [];
     for (const rec of parsed.moves) {
         const san = typeof rec === 'string' ? rec : rec.san;

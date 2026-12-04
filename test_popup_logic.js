@@ -24038,6 +24038,31 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     h = await run(true);
     ok('REVIEW1-2 (3.1.337): ...while a human pass that worked still lends its engine', h.swept === h.human, h.swept);
 })().catch(e => { fails++; console.log('FAIL REVIEW1-2 (3.1.337) threw: ' + (e && e.stack || e)); });
+// ---- audit 3.1.337 REVIEW2-1: a one-field [FEN] makes buildCcrGame return an error, never throw ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const fn = (head) => { const a = rj.indexOf(head); return a < 0 ? '' : rj.slice(a, rj.indexOf('\n}\n', a) + 3); };
+    // snap has no lib/: fall back to the tree's chess.js (the bug is in review.js, not the lib)
+    const libChess = fs.existsSync(ROOT + '/lib/chess.js') ? ROOT + '/lib/chess.js' : ROOT + '/../tree/lib/chess.js';
+    const c = {console, crypto: globalThis.crypto};
+    c.self = c;
+    vm.createContext(c);
+    vm.runInContext(fs.readFileSync(libChess, 'utf8'), c);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
+    vm.runInContext('const Core = self.MephistoReviewCore; const CCR_TIER = {Standard: 2}; const CCR_TIER_SENT = "Standard";\n' + fn('function buildCcrGame('), c);
+    const call = (pgn) => { c.pgn = pgn; try { return vm.runInContext('buildCcrGame(pgn)', c); } catch (e) { return {thrown: String(e)}; } };
+    const bad = call('[SetUp "1"]\n[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR"]\n\n1... e5 *');
+    ok('REVIEW2-1 (3.1.337): a board-only [FEN] gives an error the handler can show, not a TypeError',
+       bad && !bad.thrown && typeof bad.error === 'string' && bad.error.length > 0, bad);
+    const good = call('[White "A"]\n[Black "B"]\n\n1. e4 e5 2. Nf3 Nc6 *');
+    ok('REVIEW2-1 (3.1.337): a normal game still builds its four moves', good && !good.error && !good.thrown && good.moves.length === 4,
+       good && (good.error || good.thrown || good.moves.length));
+    const fen = call('[SetUp "1"]\n[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]\n\n1... e5 *');
+    ok('REVIEW2-1 (3.1.337): a full [FEN] still replays from its position', fen && !fen.error && !fen.thrown && fen.moves.length === 1,
+       fen && (fen.error || fen.thrown));
+}
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
