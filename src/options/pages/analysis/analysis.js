@@ -1349,14 +1349,23 @@ async function humanFor(pos) {
     // queue also means a sweep may finish first and leave the answer in its cache; take it and skip
     // the pass. Maia 1 keeps its own per-band engines, and skips the queue rather than waiting
     // behind a sweep it cannot collide with.
-    const res = takesRating(kind)
-        ? await queueSweep(() => {
-              const again = bandCache.get(bandKey(pos.fen, kind))?.[cfg('an_band')];
-              if (again?.length) return {cached: again};
-              // disposed while this waited its turn: asking it would hold the queue for 180 s
-              return h === human ? h.analyse(pos.fen, pos.turn) : null;
-          })
-        : await h.analyse(pos.fen, pos.turn);
+    let res;
+    try {
+        res = takesRating(kind)
+            ? await queueSweep(() => {
+                  const again = bandCache.get(bandKey(pos.fen, kind))?.[cfg('an_band')];
+                  if (again?.length) return {cached: again};
+                  // disposed while this waited its turn: asking it would hold the queue for 180 s
+                  return h === human ? h.analyse(pos.fen, pos.turn) : null;
+              })
+            : await h.analyse(pos.fen, pos.turn);
+    } catch (err) {
+        // A NET REPLACED ON PURPOSE (a band or model change) rejects its pending pass with 'engine
+        // disposed'. That is not a failure: the red "Human model unavailable" line stayed up after the
+        // new net had filled the column (audit 3.1.337 ANALYSIS-3). Its replacement answers instead.
+        if (h !== human) return null;
+        throw err;
+    }
     if (!res) return null;
     if (res.cached) {
         const out = res.cached.slice(0, 5);

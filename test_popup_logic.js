@@ -24437,6 +24437,40 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     drains.splice(0).forEach(d => d()); await settle();
     ok('ANALYSIS-2 (3.1.337): ...with no step, the budget stop still marks the meta "done (5s)"', /depth 18 · done \(5s\)$/.test(els.an_engine_meta.textContent), els.an_engine_meta.textContent);
 })().catch(e => { fails++; console.log('FAIL ANALYSIS-2 (3.1.337) checks threw: ' + (e && e.stack || e)); });
+// ---- audit 3.1.337 ANALYSIS-3: a human net disposed on purpose mid-pass is not reported as "Human model unavailable" ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const fn = (head) => { const a = aj.indexOf(head); if (a < 0) throw new Error('slice ' + head); return aj.slice(a, aj.indexOf('\n}\n', a) + 3); };
+    const c = vm.createContext({Promise, Error, Math, kind: 'maia1'});
+    // a WasmEngine-like net: dispose() rejects every pending analyse with 'engine disposed' (engines.js once/bail)
+    vm.runInContext(`let human = null, humanKey = null, pending = [], failNext = null;
+        const makeNet = () => ({analyse: () => new Promise((res, rej) => { if (failNext) { const e = failNext; failNext = null; return rej(e); } pending.push(rej); }),
+            dispose() { pending.splice(0).forEach(r => r(new Error('engine disposed'))); }});
+        const humanCache = new Map(), bandCache = new Map();
+        const cfg = (k) => (k === 'an_human' ? kind : '1500'), anVariant = () => 'chess', largeGame = () => false;
+        const bandKey = (f, k) => f + '|' + k, takesRating = (k) => k === 'maia3', queueSweep = (f) => Promise.resolve().then(f);
+        function ensureHuman() { return Promise.resolve(human); }
+        ${fn('function humanCacheKey(fen)')}
+        ${fn('async function humanFor(pos) {')}`, c);
+    const settle = async () => { for (let k = 0; k < 30; k++) await null; };
+    const outcome = (p) => p.then((v) => ({v}), (e) => ({err: String(e && e.message || e)}));
+    for (const k of ['maia1', 'maia3']) {
+        c.kind = k;
+        vm.runInContext('human = makeNet(); humanCache.clear(); bandCache.clear();', c);
+        const p = outcome(vm.runInContext(`humanFor({fen: 'f-${k}', turn: 'w'})`, c));
+        await settle();
+        // reloadHuman / buildHuman replace the net: human is cleared, the old one disposed
+        vm.runInContext('{ const old = human; human = null; old.dispose(); }', c);
+        const r = await p;
+        ok(`ANALYSIS-3 (3.1.337): ${k}: a pass whose net is disposed on purpose answers null, not an "engine disposed" error`, !r.err && r.v === null, r);
+    }
+    // control: a net that is still current and really fails still reports the failure
+    c.kind = 'maia1';
+    vm.runInContext("human = makeNet(); humanCache.clear(); failNext = new Error('maia1 weights missing');", c);
+    const r = await outcome(vm.runInContext("humanFor({fen: 'g', turn: 'w'})", c));
+    ok('ANALYSIS-3 (3.1.337): ...a real failure of the current net still throws', r.err === 'maia1 weights missing', r);
+})().catch(e => { fails++; console.log('FAIL ANALYSIS-3 (3.1.337) checks threw: ' + (e && e.stack || e)); });
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
