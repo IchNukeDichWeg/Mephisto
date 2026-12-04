@@ -5744,7 +5744,10 @@ function apply_setup_fen(keep_follow = false) {
     // treat it as a brand-new game so no stale pacing/premove/book state carries over
     last_eval.fen = ''; prev_ply_count = 0;
     opp_spend = opp_clock_mark = last_our_eval = null; opp_turn_at = 0;
-    explorer_out_of_book = false; explorer_data = null;
+    // The streak too: prev_ply_count = 0 above hides this from on_new_pos's new-game reset, so a
+    // streak left at 3 by a game that left book latched "Out of book" on the typed position's first
+    // empty answer (audit 3.1.337 POPUP2-4).
+    explorer_out_of_book = false; explorer_data = null; explorer_empty_streak = 0;
     abandon_search();
     turn = parsed.split(' ')[1];
     // The view is sticky once chosen (Flip board), and only DERIVED from the turn when it has never

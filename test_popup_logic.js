@@ -23301,6 +23301,30 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('POPUP2-3 (3.1.337): an uncancelled read still sets and stashes the position',
        vm.runInContext('setup_fen', c) === P1 + ' w - - 0 1' && c.pos.length === 1 && c.stash[c.stash.length - 1] === P1 + ' w - - 0 1', [vm.runInContext('setup_fen', c), c.pos, c.stash]);
 })().catch(e => { fails++; console.log('FAIL POPUP2-3 checks threw: ' + (e && e.stack || e)); });
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // A typed FEN after a game that left book: the REAL apply_setup_fen, then the REAL request_explorer
+    // getting one empty answer for it. One empty answer must not latch Out of book.
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const fn = (name) => { const i = psrc.search(new RegExp('^function ' + name + '\\(', 'm')); return psrc.slice(i, psrc.indexOf('\n}\n', i) + 3); };
+    const lib = (f) => { try { return fs.readFileSync(ROOT + '/lib/' + f, 'utf8'); } catch (e) { return fs.readFileSync(ROOT + '/../tree/lib/' + f, 'utf8'); } };
+    const FEN = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2';
+    const c = vm.createContext({console: {log() {}, warn() {}}});
+    c.self = c;
+    vm.runInContext(lib('chess.js'), c);
+    vm.runInContext(`var config = {variant: 'chess', explorer: true}, setup_fen = null, snap_crop = null, setup_view = null,
+            last_eval = {}, prev_ply_count = 40, opp_spend, opp_clock_mark, last_our_eval, opp_turn_at, turn,
+            explorer_out_of_book = true, explorer_data = null, explorer_empty_streak = 3, explorer_wanted = 'old', explorer_error = null;
+        var input = {value: ${JSON.stringify(FEN)}}, PANEL_ROOT = {getElementById: (id) => id === 'setup_fen_input' ? input : null};
+        var board = {orientation() {}}, document = {hidden: false};
+        var setup_fen_msg = () => {}, is_legal_position = () => true, snap_follow_stop = () => {}, stash_setup_state = () => {},
+            panel_line_reset = () => {}, abandon_search = () => {}, clear_setup_fen = () => {}, render_explorer = () => {},
+            explorer_enabled = () => true, on_new_pos = (f) => request_explorer(f);
+        var chrome = {runtime: {lastError: null, sendMessage: (m, cb) => cb({moves: []})}};
+        ` + fn('apply_setup_fen') + fn('request_explorer'), c);
+    vm.runInContext('apply_setup_fen()', c);
+    const st = vm.runInContext('({latched: explorer_out_of_book, streak: explorer_empty_streak, fen: setup_fen})', c);
+    ok('POPUP2-4 (3.1.337): a typed FEN after a game that left book does not latch Out of book on its first empty answer',
+       st.fen === FEN && st.latched === false && st.streak === 1, st); }
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
