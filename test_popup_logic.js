@@ -2483,7 +2483,8 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
         {white: 'A', result: '1/2-1/2'}, {white: 'B', result: '*'}])`), {a: 1.5, b: 1.5, w: 1, d: 1, l: 1});
     const ENG = JSON.stringify([{id: 'w1', kind: 'wasm'}, {id: 'n1', kind: 'native'}, {id: 'n2', kind: 'native'}]);
     ok('match: the same WASM engine may play itself (two client ids, two instances)', run(`matchRefusal('w1', 'w1', 'chess', ${ENG})`) === null);
-    ok('match: ...a native engine against itself is refused with the reason', /one process/.test(run(`matchRefusal('n1', 'n1', 'chess', ${ENG})`) || ''));
+    // audit 3.1.337 ANALYSIS-6: every options-page port is its own host process, so the two sides are two processes
+    ok('match: ...a native engine may play itself too (one port, one host process per side)', run(`matchRefusal('n1', 'n1', 'chess', ${ENG})`) === null);
     ok('match: ...two different native engines are fine', run(`matchRefusal('n1', 'n2', 'chess', ${ENG})`) === null);
     ok('match: a variant chess.js cannot end is refused', !!run(`matchRefusal('w1', 'w1', 'crazyhouse', ${ENG})`));
     ok('match: Chess960 on a native host is refused', !!run(`matchRefusal('w1', 'n1', 'fischerandom', ${ENG})`));
@@ -24531,6 +24532,24 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('ANALYSIS-5 (3.1.337): ...a run on the open page still loads all four nets and draws',
        c.log.filter(x => /^analyse:/.test(x)).length === 4 && c.log[c.log.length - 1] === 'render', c.log);
 })().catch(e => { fails++; console.log('FAIL ANALYSIS-5 (3.1.337) checks threw: ' + (e && e.stack || e)); });
+// ---- audit 3.1.337 ANALYSIS-6: a native engine may play itself in a match (each side is its own host process) ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const fn = (head) => { const a = aj.indexOf(head); if (a < 0) throw new Error('slice ' + head); return aj.slice(a, aj.indexOf('\n}\n', a) + 3); };
+    const c = vm.createContext({});
+    vm.runInContext(`const MATCH_VARIANTS = ['chess', 'fischerandom'];\n${fn('function matchRefusal(')}`, c);
+    const ENG = [{id: 'n1', kind: 'native'}, {id: 'n2', kind: 'native'}, {id: 'w1', kind: 'wasm'}];
+    c.ENG = ENG;
+    // the premise: the worker keys every options-page port on its own, so each side gets its own process
+    ok('ANALYSIS-6 (3.1.337): the service worker still gives each options-page port its own relay key',
+       /const name = fromOptions \? `\$\{port\.name\}#options\$\{\+\+optionsPortSeq\}` : port\.name;/.test(bg));
+    ok('ANALYSIS-6 (3.1.337): the same native engine on both sides is not refused', vm.runInContext("matchRefusal('n1', 'n1', 'chess', ENG)", c) === null,
+       vm.runInContext("matchRefusal('n1', 'n1', 'chess', ENG)", c));
+    ok('ANALYSIS-6 (3.1.337): ...Chess960 on a native host is still refused', !!vm.runInContext("matchRefusal('n1', 'n1', 'fischerandom', ENG)", c));
+    ok('ANALYSIS-6 (3.1.337): ...no comment still claims one process per engine name', !/ONE process per (host|engine) name/.test(aj));
+}
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

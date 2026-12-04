@@ -2516,9 +2516,11 @@ function highlightMove() {
 //
 // SAME ENGINE AGAINST ITSELF. The offscreen host keys an engine on its CLIENT ID (engines.js, "ONE ID
 // PER ENGINE") and builds a fresh WASM instance per init, so the two sides get two ids and are two
-// separate engines with separate hash tables, even when both are the same build. The native hosts
-// are different: the service worker runs ONE process per host name for every port that asks, so a
-// native engine against itself would be one process, one hash table, playing both sides. Refused.
+// separate engines with separate hash tables, even when both are the same build. A native engine
+// is the same now: the service worker gives every options-page port its own host process
+// (background-script.js, "ONE PROCESS PER OPTIONS-PAGE PORT"), and each side opens its own port. The
+// old refusal said both sides would share one process and one hash table, which stopped being true
+// with that change (audit 3.1.337 ANALYSIS-6).
 //
 // Standard chess and Chess960 only. chess.js's game-over methods know nothing of a variant's own
 // ending (the hill, the third check, an exploded king), so a match in a variant would play on past
@@ -2537,8 +2539,6 @@ function matchRefusal(a, b, variant, engines) {
     if (!kind(a) || !kind(b)) return 'Pick an engine for both sides.';
     if (!MATCH_VARIANTS.includes(variant))
         return 'A match needs to know when a game is over, and this page can only tell that for standard chess and Chess960.';
-    if (a === b && kind(a) === 'native')
-        return 'A native engine cannot play itself: both sides would be one process sharing one hash table. Pick the WASM build for one side.';
     if (variant === 'fischerandom' && (kind(a) === 'native' || kind(b) === 'native'))
         return 'The native hosts are set up for standard chess only; use WASM engines for Chess960.';
     return null;
@@ -2745,16 +2745,13 @@ async function runMatch() {
         match.running = false;
         syncMatchUi();
         renderMatch();
-        // A native host is ONE process per engine name, shared with this page's own analysis: the
-        // match configured it for one thread and one line, so the page's engine is rebuilt to put
-        // its own settings back. WASM engines had their own instances and need nothing.
+        // The page's own analysis resumes. Its engines were never touched: each match side had its
+        // own port and so its own host process, native or WASM, and the match's one-thread, one-line
+        // settings went to those processes only. The native rebuild that used to run here assumed one
+        // process per engine name, shared with the page (audit 3.1.337 ANALYSIS-6).
         // ...unless the page has been left: teardown() already freed its engines, and resuming here
         // would build a fresh one behind a page nobody is looking at
-        if (location.hash.startsWith('#analysis')) {
-            const nat = [a, b].filter(id => ENGINES.find(e => e.id === id)?.kind === 'native');
-            if (nat.includes(cfg('an_engine'))) reloadEngine(); else go(cursor);
-            if (nat.includes(cfg('an_engine2'))) reloadEngine2();
-        }
+        if (location.hash.startsWith('#analysis')) go(cursor);
     }
 }
 
