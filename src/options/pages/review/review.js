@@ -452,6 +452,8 @@ async function runReview(game, rig, onProgress) {
     // unavailable (engine disposed)". `cancel` cannot tell it, the finally has reset it by then; and
     // the loop could go on to ask the disposed engine (audit 3.1.328 REVIEW-9).
     let engineFailed = false;
+    // A human engine that failed here is not lent to the strength sweep below (audit 3.1.337 REVIEW1-2).
+    let humanFailed = false;
     const humanPass = (async () => {
         if (!rig.human) return;
         try {
@@ -472,6 +474,7 @@ async function runReview(game, rig, onProgress) {
             }
         } catch (e) {
             if (cancel || engineFailed) return;   // the run's own note stands (see engineFailed)
+            humanFailed = true;
             // A missing Maia net must not throw the whole review away: the engine pass is the report.
             note(`Human model unavailable (${e.message}) -- the rest of the report is unaffected.`, true);
         }
@@ -501,7 +504,10 @@ async function runReview(game, rig, onProgress) {
         plan: (n) => { total += n - sweepMax; },
         tick: (what) => { done++; onProgress(done / total, what); },
     };
-    built.strength = await strengthPass(positions, moves, sprog, rig);
+    // A failed human engine is not lent to the sweep: one that went silent cost a full analyse
+    // timeout per band per move (21 bands x 40 moves x 30 s, about 7 hours). Without it the sweep
+    // starts its own engine, which recreates a dead offscreen document or fails fast at start().
+    built.strength = await strengthPass(positions, moves, sprog, humanFailed ? {...rig, human: null} : rig);
     // A Stop inside the sweep is not "no estimate": onRun says so, or the report read as finished
     // with the status left on "Stopping after this position..." (audit 3.1.330 REVIEWA-5).
     if (sprog.stopped) built.strengthStopped = true;
@@ -616,9 +622,13 @@ async function strengthPass(positions, moves, prog, rig) {
                 if (cancel) { if (!shared) e.dispose?.(); prog.stopped = true; return null; }
                 const {m, i} = usable[k];
                 prog.tick(`rating ${band}: move ${k + 1} of ${usable.length}`);
-                let lines = [];
+                // THE FIRST FAILURE ENDS THE SWEEP. An analyse rejects only after its full silence
+                // timeout (30 s at a short budget, 180 s at a depth one) or on dispose, and Stop cannot
+                // cut a borrowed engine short; going on to the next move paid that wait once per band
+                // per move (audit 3.1.337 REVIEW1-2). The catch below returns no estimate.
+                let lines;
                 try { lines = (await e.analyse(positions[i].fen, positions[i].turn)).lines || []; }
-                catch (err) { lines = []; }
+                catch (err) { if (!shared) { try { e.dispose?.(); } catch (e2) { /* */ } } throw err; }
                 rec[k].prob[band] = lines.find(l => l.pv?.[0] === m.uci)?.prob ?? 0;
                 const top = lines.reduce((a, l) => ((l.prob ?? 0) > (a?.prob ?? -1) ? l : a), null);
                 rec[k].top[band] = top?.pv?.[0] ? {uci: top.pv[0], prob: top.prob ?? 0} : null;

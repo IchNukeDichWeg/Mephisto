@@ -10694,7 +10694,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     await sc.strengthPass(positions, moves, prog2, {opts: {variant: 'chess'}, human});
     ok('REVIEWA-5: ...and a sweep that ran to the end is not', !prog2.stopped && asked > -100 + 20, asked);
     ok('REVIEWA-5: runReview carries the stop onto the built report',
-       /built\.strength = await strengthPass\(positions, moves, sprog, rig\);[\s\S]{0,300}?if \(sprog\.stopped\) built\.strengthStopped = true;/.test(rj));
+       /built\.strength = await strengthPass\(positions, moves, sprog, humanFailed \? \{\.\.\.rig, human: null\} : rig\);[\s\S]{0,300}?if \(sprog\.stopped\) built\.strengthStopped = true;/.test(rj));
     // the real onRun: single game and the last game of a batch end with a note that says so
     const a = rj.indexOf('async function onRun(all = false) {'), b = rj.indexOf('\n}\n', a) + 3;
     const run = (batch) => {
@@ -23986,6 +23986,58 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('REVIEW1-1 (3.1.337): an unsupported tag after 4-player chess still leaves the 4-player lane and says why',
        r.store.rv_variant === 'chess' && /cannot review/.test(r.said), [r.store, r.said]);
 })();
+// ---- REVIEW1-2 (3.1.337): the strength sweep stops at the first engine failure and never borrows a failed human engine ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const fn = (head) => { const a = rj.indexOf(head); return a < 0 ? '' : rj.slice(a, rj.indexOf('\n}\n', a) + 3); };
+    const moves = Array.from({length: 8}, (_, i) => ({uci: 'e2e4', ply: i, color: i % 2 ? 'b' : 'w'}));
+    const positions = moves.map(() => ({fen: 'x', turn: 'w'}));
+    // the REAL strengthPass; every analyse rejects at once, standing in for a silence timeout
+    const sweep = async (kind) => {
+        let asked = 0;
+        const made = [];
+        const dead = {send() {}, analyse: async () => { asked++; throw new Error('engine did not answer in time'); }};
+        const sc = vm.createContext({Math, Number, String, cfg: (k) => (k === 'rv_human' ? kind : k === 'rv_strength' ? true : 1500),
+            takesRating: (k) => k === 'maia3', ratingSteps: () => [1100, 1500, 1900], ratingFor: () => 1500,
+            MAIA_BANDS: ['1100', '1500', '1900'], STRENGTH_MULTIPV: 64,
+            strengthBands: (k) => (k === 'maia3' ? [1100, 1500, 1900] : ['1100', '1500', '1900']),
+            strengthUsable: (m) => !!m.uci, Core: {gamePhases: () => []}, strengthForSide: () => ({best: 1}), strengthModel: (k) => k,
+            makeEngine() { const e = {disposed: false, start: async () => {}, send() {}, dispose() { e.disposed = true; },
+                analyse: async () => { asked++; throw new Error('engine did not answer in time'); }}; made.push(e); return e; }});
+        vm.runInContext('var cancel = false;' + fn('function strengthKind(rig)') + fn('async function strengthPass('), sc);
+        const res = await sc.strengthPass(positions, moves, {plan() {}, tick() {}},
+            {opts: {variant: 'chess', humanKind: kind, humanLevel: 1500}, human: kind === 'maia3' ? dead : null});
+        return {res, asked, made};
+    };
+    let r = await sweep('maia3');
+    ok('REVIEW1-2 (3.1.337): a borrowed Maia 3 that stops answering ends the sweep at the first failure (was bands x moves calls)',
+       r.res === null && r.asked === 1, r.asked);
+    r = await sweep('maia');
+    ok('REVIEW1-2 (3.1.337): a Maia 1 band engine that fails ends the sweep too, and is disposed',
+       r.res === null && r.asked === 1 && r.made.length === 1 && r.made[0].disposed, [r.asked, r.made.map(e => e.disposed)]);
+    // the REAL runReview: a human pass that failed must not hand its engine to the sweep
+    const run = async (humanOk) => {
+        let swept = 'not called';
+        const c = vm.createContext({console, Promise, Error, Object, Math, String,
+            cfg: () => false, note() {}, cancel: false,
+            buildPositions: () => ({positions: [{fen: 'a', turn: 'w'}, {fen: 'b', turn: 'b'}],
+                                    moves: [{uci: 'e2e4'}, {uci: 'e7e5'}]}),
+            fillThinkTime() {}, incrementFromTimeControl: () => 0,
+            lookupOpening: async () => ({name: null, plies: 0}), strengthBands: () => [1100],
+            assemble: () => ({}), strengthKind: () => 'maia3',
+            strengthPass: async (p, m, prog, rig) => { swept = rig.human; return null; }});
+        vm.runInContext(fn('async function runReview(game, rig, onProgress) {'), c);
+        const human = {analyse: async () => { if (!humanOk) throw new Error('engine did not answer in time'); return {lines: []}; }};
+        const e = {analyse: async () => ({lines: [], depth: 1})};
+        await c.runReview({tags: {}}, {opts: {variant: 'chess'}, engine: e, human}, () => {});
+        return {swept, human};
+    };
+    let h = await run(false);
+    ok('REVIEW1-2 (3.1.337): after a failed human pass the sweep gets no engine to borrow', h.swept === null, h.swept === h.human ? 'the failed engine' : h.swept);
+    h = await run(true);
+    ok('REVIEW1-2 (3.1.337): ...while a human pass that worked still lends its engine', h.swept === h.human, h.swept);
+})().catch(e => { fails++; console.log('FAIL REVIEW1-2 (3.1.337) threw: ' + (e && e.stack || e)); });
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
