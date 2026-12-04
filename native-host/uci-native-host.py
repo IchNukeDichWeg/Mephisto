@@ -600,7 +600,10 @@ def handle(msg):
         else:
             send_message({'id': mid, 'error': f"unknown cmd {msg.get('cmd')!r}"})
     except Exception as e:  # never let one bad request kill the host
-        send_message({'id': mid, 'error': str(e)})
+        # Never an empty error (audit 3.1.337 UCIHOST-2): python-chess's 10 s timeouts (uciok, the
+        # first search's readyok) and a cancelled search have no message, and the panel and Game
+        # Review test the field for truth, so '' was taken as a finished search with no move.
+        send_message({'id': mid, 'error': str(e) or type(e).__name__})
 
 def main():
     # reader loop that never blocks on a search: each message runs on its own thread,
