@@ -1426,6 +1426,9 @@ function nearestMaia1Band(rating) {
 
 async function compareNets() {
     const pos = positions[cursor], atPly = cursor;
+    // Left mid-run, the loop went on loading Maia-3 and Elite Leela behind Settings: teardown cannot
+    // reach a net held in a local (audit 3.1.337 ANALYSIS-5). It stops at the next await instead.
+    const gen = pageGen;
     const out = $('an_cmp_out'), meta = $('an_cmp_meta'), btn = $('an_cmp');
     if (!pos || !out) return;
     if (anVariant() !== 'chess') { out.innerHTML = '<div class="an-note">The human nets know standard chess only.</div>'; return; }
@@ -1434,6 +1437,7 @@ async function compareNets() {
     const cols = [];
     try {
         for (const net of CMP_NETS) {
+            if (gen !== pageGen) return;
             meta.textContent = `loading ${net.label}...`;
             // MAIA-1 HAS ONLY ITS BANDS. The rating comes from a dial that reaches 2600, and a band
             // with no net behind it came back as a raw "maia-2600.onnx is not in this build" in the
@@ -1452,7 +1456,9 @@ async function compareNets() {
                                           elos: [netBand, netBand]}, `analysis-cmp-${net.id}`);
             try {
                 await h.start();
+                if (gen !== pageGen) return;   // the finally below disposes it
                 const res = await h.analyse(pos.fen, pos.turn);
+                if (gen !== pageGen) return;
                 const raw = (res.lines || []).filter(l => l.pv?.[0]);
                 cols.push({label, moves: raw.map(l => ({uci: l.pv[0], prob: l.prob}))});
             } catch (e) {

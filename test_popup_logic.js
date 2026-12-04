@@ -18400,7 +18400,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const i = aj.indexOf('async function compareNets()'), j = aj.indexOf('function renderCmp(', i);
     const els = {an_cmp_out: {innerHTML: ''}, an_cmp_meta: {textContent: ''}, an_cmp: {disabled: false}};
     const c = vm.createContext({els, drawn: [], step: null});
-    vm.runInContext(`var positions = [], cursor = 0; const $ = (id) => els[id];
+    vm.runInContext(`var positions = [], cursor = 0, pageGen = 0; const $ = (id) => els[id];
         const CMP_NETS = [{id: 'maia3', label: 'Maia-3'}]; const CFG = {an_band: '1500'}; const MAIA2_FIRST_PLY = 0;
         const anVariant = () => 'chess', cfg = () => '1500', nearestMaia1Band = (b) => b, fenPly = () => 9, engineOpts = () => ({});
         const makeEngine = () => ({start: async () => {}, dispose() {}, analyse: async () => { if (step) step(); return {lines: [{pv: ['e2e4'], prob: 0.5}]}; }});
@@ -24500,6 +24500,37 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     c.land(); await p;
     ok('ANALYSIS-4 (3.1.337): ...a net that lands on chess is kept', vm.runInContext('human !== null && humanKey === "maia3|1500"', c) && c.log.join() === 'make', c.log);
 })().catch(e => { fails++; console.log('FAIL ANALYSIS-4 (3.1.337) checks threw: ' + (e && e.stack || e)); });
+// ---- audit 3.1.337 ANALYSIS-5: Compare nets stops loading nets once the page is left ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const i = aj.indexOf('async function compareNets()'), j = aj.indexOf('function renderCmp(', i);
+    if (i < 0 || j < 0) { ok('ANALYSIS-5 (3.1.337): compareNets slices out of analysis.js', false); return; }
+    const els = {an_cmp_out: {innerHTML: ''}, an_cmp_meta: {textContent: ''}, an_cmp: {disabled: false}};
+    const c = vm.createContext({els, log: [], onStart: null});
+    vm.runInContext(`let pageGen = 0; var positions = [{ply: 0, fen: 'f0', turn: 'w'}], cursor = 0; const $ = (id) => els[id];
+        const CMP_NETS = [{id: 'maia', label: 'Maia-1'}, {id: 'maia2', label: 'Maia-2'}, {id: 'maia3', label: 'Maia-3'}, {id: 'elite-leela', label: 'Elite Leela'}];
+        const CFG = {an_band: '1500'}; const MAIA2_FIRST_PLY = 0;
+        const anVariant = () => 'chess', cfg = () => '1500', nearestMaia1Band = (b) => b, ratingFor = (k, b) => b, fenPly = () => 9, engineOpts = () => ({});
+        const makeEngine = (id) => { log.push('make:' + id); return {start: async () => { log.push('start:' + id); if (onStart) onStart(id); },
+            dispose() { log.push('dispose:' + id); }, analyse: async () => { log.push('analyse:' + id); return {lines: [{pv: ['e2e4'], prob: 0.5}]}; }}; };
+        function renderCmp() { log.push('render'); }
+        ${aj.slice(i, j)}`, c);
+    // the user leaves for Settings while Maia-2 loads (teardown bumps pageGen)
+    c.onStart = (id) => { if (id === 'maia2') vm.runInContext('pageGen++', c); };
+    await vm.runInContext('compareNets()', c);
+    const left = c.log.slice();
+    ok('ANALYSIS-5 (3.1.337): leaving the page mid-run loads no further net (no Maia-3, no Elite Leela)',
+       !left.some(x => /maia3|elite/.test(x)), left);
+    ok('ANALYSIS-5 (3.1.337): ...the net that was loading is disposed and nothing is drawn',
+       left.includes('dispose:maia2') && !left.includes('analyse:maia2') && !left.includes('render'), left);
+    ok('ANALYSIS-5 (3.1.337): ...and the button is released', els.an_cmp.disabled === false);
+    // control: a run on a page still open loads all four and draws the table
+    c.log.length = 0; c.onStart = null;
+    await vm.runInContext('compareNets()', c);
+    ok('ANALYSIS-5 (3.1.337): ...a run on the open page still loads all four nets and draws',
+       c.log.filter(x => /^analyse:/.test(x)).length === 4 && c.log[c.log.length - 1] === 'render', c.log);
+})().catch(e => { fails++; console.log('FAIL ANALYSIS-5 (3.1.337) checks threw: ' + (e && e.stack || e)); });
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
