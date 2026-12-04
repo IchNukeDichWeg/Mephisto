@@ -1092,6 +1092,10 @@ async function reloadHuman() {
         renderHumanLines(pos, null);
         try {
             await humanFor(pos);
+            // STEPPED AWAY MEANWHILE: analyseNow has drawn the new position and queued its sweep, and
+            // renderBands(pos) here would bump bandRun, cancel that sweep and leave the old chart up
+            // under the new board (audit 3.1.337 ANALYSIS-1).
+            if (positions[cursor]?.fen !== pos.fen) return;
             render();
             renderBands(pos);
         } catch (e) { humanUnavailable(pos, e); }
@@ -1103,6 +1107,7 @@ async function reloadHuman() {
     renderHumanLines(pos, null);
     try {
         const h = await ensureHuman();
+        if (positions[cursor]?.fen !== pos.fen) return;   // stepped away during the load (ANALYSIS-1 above)
         if (!h) {
             renderHumanLines(pos, null);
             // Turned Off: the old model's rating chart and its pink arrow stayed up until the next
@@ -1113,6 +1118,7 @@ async function reloadHuman() {
             return;
         }
         await humanFor(pos);
+        if (positions[cursor]?.fen !== pos.fen) return;
         render();
         renderBands(pos);
     } catch (e) { humanUnavailable(pos, e); }

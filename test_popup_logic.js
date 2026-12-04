@@ -24329,6 +24329,67 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     } catch (e) { fails++; console.log('FAIL BACKGROUND2-2 (3.1.337): drift harness threw: ' + (e && e.stack || e)); }
     finally { clearInterval(keep); }
 })();
+// ---- audit 3.1.337 ANALYSIS-1: reloadHuman does not redraw a position the board has already left ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const fn = (head) => { const a = an.indexOf(head), b = an.indexOf('\n}\n', a) + 3; if (a < 0) throw new Error('slice ' + head); return an.slice(a, b); };
+    const c = vm.createContext({Promise, kind: 'maia3', calls: [], gate: null});
+    vm.runInContext(`let bandRun = 0, human = null, humanKey = null, humanChain = Promise.resolve(), cursor = 0;
+        const P = {fen: 'P', turn: 'w'}, Q = {fen: 'Q', turn: 'b'}, positions = [P, Q];
+        const humanCache = new Map(), bandCache = new Map(), CFG = {an_band: 1500}, evalCache = new Map();
+        const cfg = (k) => (k === 'an_human' ? kind : 1600); const anVariant = () => 'chess';
+        function syncBandRow() {} function largeGame() { return false; } function takesRating(k) { return k === 'maia3'; } function ratingFor(k, b) { return b; }
+        function renderHumanLines() {} function render() { calls.push('render'); } function status() {} function humanUnavailable() { calls.push('unavailable'); }
+        function ensureHuman() { return new Promise(r => { gate = () => r(kind ? human || {send() {}, dispose() {}} : null); }); }
+        function humanFor() { return new Promise(r => { gate = () => r([]); }); }
+        function renderArrows(pos) { calls.push('arrows:' + pos.fen); }
+        function renderBands(pos) { calls.push('bands:' + pos.fen); }
+        ${fn('async function reloadHuman()')}`, c);
+    const stepDuring = async (setup) => {
+        c.calls.length = 0; c.gate = null;
+        vm.runInContext(`cursor = 0; ${setup}`, c);
+        const done = vm.runInContext('reloadHuman()', c);
+        for (let k = 0; k < 20 && !c.gate; k++) await null;
+        vm.runInContext('cursor = 1', c);   // the user steps to Q while P's pass is in flight
+        c.gate();
+        for (let k = 0; k < 20 && !c.gate; k++) await null;
+        await done;
+        return c.calls.slice();
+    };
+    // Maia 3 dial: human pass in flight for P, user steps to Q
+    const dial = await stepDuring(`kind = 'maia3'; human = {send() {}, dispose() {}}; humanKey = 'maia3|1500';`);
+    ok('ANALYSIS-1 (3.1.337): a Maia 3 dial change whose pass lands after a step draws nothing for the old position',
+       !dial.some(x => /:P$/.test(x)) && !dial.includes('render'), dial);
+    // net change (Maia 1 band): the new net lands after the step
+    c.calls.length = 0; c.gate = null;
+    vm.runInContext(`cursor = 0; kind = 'maia1'; human = null; humanKey = null;`, c);
+    let done = vm.runInContext('reloadHuman()', c);
+    for (let k = 0; k < 20 && !c.gate; k++) await null;
+    vm.runInContext('cursor = 1', c);
+    c.gate(); c.gate = null;
+    for (let k = 0; k < 20 && !c.gate; k++) await null;
+    if (c.gate) c.gate();
+    await done;
+    ok('ANALYSIS-1 (3.1.337): ...a new net that lands after a step draws nothing for the old position', !c.calls.some(x => /:P$/.test(x)), c.calls);
+    // turned Off while the old load is still queued: no old-position arrows on the new board
+    c.calls.length = 0; c.gate = null;
+    vm.runInContext(`cursor = 0; kind = ''; human = null; humanKey = null;`, c);
+    done = vm.runInContext('reloadHuman()', c);
+    for (let k = 0; k < 20 && !c.gate; k++) await null;
+    vm.runInContext('cursor = 1', c);
+    c.gate();
+    await done;
+    ok('ANALYSIS-1 (3.1.337): ...Off landing after a step draws no arrows for the old position', !c.calls.some(x => /:P$/.test(x)), c.calls);
+    // still on P: everything is drawn as before
+    c.calls.length = 0; c.gate = null;
+    vm.runInContext(`cursor = 0; kind = 'maia3'; human = {send() {}, dispose() {}}; humanKey = 'maia3|1500';`, c);
+    done = vm.runInContext('reloadHuman()', c);
+    for (let k = 0; k < 20 && !c.gate; k++) await null;
+    c.gate();
+    await done;
+    ok('ANALYSIS-1 (3.1.337): ...a board still on the position gets its column and chart', c.calls.join() === 'render,bands:P', c.calls);
+})().catch(e => { fails++; console.log('FAIL ANALYSIS-1 (3.1.337) checks threw: ' + (e && e.stack || e)); });
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
