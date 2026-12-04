@@ -25361,6 +25361,77 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
            [asked, h.el('an_lg_status').textContent, h.el('an_lg_meta').textContent]);
     } catch (e) { fails++; console.log('FAIL LARGEBOARD-1 (3.1.337): the harness threw ' + (e && e.stack || e)); }
 })();
+// ---- audit 3.1.337 LARGEBOARD-2: a position where the side not to move is in check is refused, never searched ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // The REAL large-board.js against a stub DOM and a stub Fairy that answers `d` and `go perft 1` from a
+    // table. The page knows no rules, so the table's perft lists stand in for the engine's: with the wrong
+    // turn letter the side to move can take the king, which Fairy lists like any other capture.
+    const src = fs.readFileSync(ROOT + '/src/options/pages/analysis/large-board.js', 'utf8').replace(/^export \{[^}]*\};?\s*$/m, '');
+    const X0 = 'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w - - 0 1';
+    const WRONG = '4k4/9/9/9/9/4R4/9/9/9/3K5 w - - 0 1';      // Red to move, its chariot already checks Black's king on e10
+    const FACING = '4k4/9/9/9/9/9/9/9/9/4K4 w - - 0 1';       // the two generals face each other on an open file
+    const SHOGI = '4k4/9/9/9/9/9/9/4R4/4K4[] w - - 0 1';      // Sente to move, its rook already checks Gote's king
+    const table = {[X0]: ['h3e3', 'b3e3'], [WRONG]: ['e5e10', 'e5e6', 'd1d2'], [FACING]: ['e1d1', 'e1f1'],
+                   [SHOGI]: ['e2e9', 'e2e3', 'e1d1']};
+    const harness = () => {
+        const els = {};
+        const el = (id) => els[id] || (els[id] = {id, h: {}, value: '', textContent: '', innerHTML: '', className: '',
+            classList: {toggle() {}}, setAttribute() {}, addEventListener(t, f) { (this.h[t] = this.h[t] || []).push(f); },
+            fire(t, ev) { for (const f of this.h[t] || []) f(ev || {}); }});
+        const queue = [], searched = [];
+        class Eng {
+            constructor() { this.listeners = []; this.fen = ''; }
+            async start() {}
+            dispose() {}
+            emit(lines) { for (const line of lines) for (const f of this.listeners.slice()) f({kind: 'line', line}); }
+            once(pred) { return new Promise((res) => { const f = (m) => { if (pred(m)) { this.listeners.splice(this.listeners.indexOf(f), 1); res(m); } }; this.listeners.push(f); }); }
+            send(c) {
+                const p = /^position fen (.+?)(?: moves .*)?$/.exec(c);
+                if (p) { this.fen = p[1]; return; }
+                const fen = this.fen, legal = table[fen] || [];
+                if (c === 'd') queue.push(() => this.emit(['Fen: ' + fen, 'Checkers: ']));
+                if (c === 'go perft 1') queue.push(() => this.emit([...legal.map(m => m + ': 1'), 'Nodes searched: ' + legal.length]));
+            }
+            startInfinite(fen) { searched.push(fen); return {stop: async () => {}}; }
+        }
+        const ctx = vm.createContext({document: {getElementById: el, activeElement: null}, window: {confirm: () => false}, setTimeout, clearTimeout, console});
+        ctx.self = ctx;
+        ctx.MephistoEngines = {WasmEngine: Eng};
+        ctx.MephistoReviewCore = {isMateScore: () => false};
+        vm.runInContext(src + '\n;this.L = {showLargeGame, hideLargeGame};', ctx);
+        const tick = () => new Promise(r => setTimeout(r, 0));
+        return {L: ctx.L, el, searched,
+            settle: async () => { for (let idle = 0, i = 0; idle < 5 && i < 500; i++) { await tick(); if (queue.length) { queue.shift()(); idle = 0; } else idle++; } },
+            sq: (f, r) => el('an_lg_board').fire('click', {target: {closest: (s) => s === '.an-lg-hit' ? {dataset: {f: String(f), r: String(r)}} : null}}),
+            text: (id) => el(id).innerHTML.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim(),
+            opts: () => ({multipv: 2, threads: 1, hash: 16, depth: 0, secs: 0})};
+    };
+    const load = async (h, fen) => { h.el('an_lg_fen').value = fen; h.el('an_lg_load').fire('click'); await h.settle(); };
+    const refusedMsg = /^Not a (Xiangqi|Shogi) FEN: the side not to move is in check/;
+    try {
+        let h = harness();
+        h.L.showLargeGame('xiangqi', h.opts); await h.settle();
+        const okStart = h.searched.length === 1 && h.searched[0] === X0;
+        await load(h, WRONG);
+        const st = h.el('an_lg_status').textContent;
+        h.sq(4, 4); h.sq(4, 9); await h.settle();           // the king capture the engine listed
+        ok('LARGEBOARD-2 (3.1.337): a xiangqi FEN with the wrong turn letter (Red can take the king) is refused: no search, no move off its list',
+           okStart && h.searched.length === 1 && refusedMsg.test(st) && h.el('an_lg_meta').textContent === 'not running'
+           && h.text('an_lg_moves') === '' && h.el('an_lg_fen').value === WRONG, [h.searched, st, h.el('an_lg_meta').textContent, h.text('an_lg_moves')]);
+        await load(h, FACING);
+        ok('LARGEBOARD-2 (3.1.337): ...so are two generals facing on an open file',
+           h.searched.length === 1 && refusedMsg.test(h.el('an_lg_status').textContent), [h.searched, h.el('an_lg_status').textContent]);
+        await load(h, X0);
+        ok('LARGEBOARD-2 (3.1.337): ...and a legal position loaded after them is searched again with no error left up',
+           h.searched.length === 2 && h.searched[1] === X0 && h.el('an_lg_status').textContent === '', [h.searched, h.el('an_lg_status').textContent]);
+        h = harness();
+        h.L.showLargeGame('shogi', h.opts); await h.settle();
+        await load(h, SHOGI);
+        ok('LARGEBOARD-2 (3.1.337): ...and the same holds in shogi (Sente to move with Gote\'s king already in check)',
+           !h.searched.includes(SHOGI) && refusedMsg.test(h.el('an_lg_status').textContent), [h.searched, h.el('an_lg_status').textContent]);
+    } catch (e) { fails++; console.log('FAIL LARGEBOARD-2 (3.1.337): the harness threw ' + (e && e.stack || e)); }
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

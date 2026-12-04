@@ -11,7 +11,9 @@
 // What IS checked here is only what keeps garbage away from the engine, which does no FEN validation
 // of its own (Fairy's uci.cpp position() hands the string straight to Position::set): the board shape,
 // the piece letters, one king per side, the side to move. A FEN that passes that is sent as-is and may
-// still be an illegal position; the engine's lines are then what the engine makes of it.
+// still be an illegal position; the engine's lines are then what the engine makes of it. The one kind
+// refused after the engine's answer is the side NOT to move standing in check (a move on the perft
+// list takes its king, or xiangqi generals face each other): see kingEnPrise.
 //
 // ponytail: no move tree, no PGN/KIF/PXF import, no clocks. A move played off the middle of the line
 // truncates it. Add a tree when someone studies variations here.
@@ -82,6 +84,23 @@ function parseLargeMove(uci) {
     return {from: sq(mv[1], mv[2]), to: sq(mv[3], mv[4]), promo: mv[5] === '+'};
 }
 const sqName = ([f, r]) => String.fromCharCode(97 + f) + (r + 1);
+
+// True when the side NOT to move stands in check in `view` (a parseLargeFen result) with `legal` the
+// engine's perft list for it. The chess board refuses that position because the Stockfish wasm build
+// crashed out of bounds on it (analysis.js checkStartPos). Whether this Fairy build crashes too is
+// unmeasured, but the position cannot happen either way, and a crash would wedge the column. The perft list keeps the engine the
+// authority: it lists a capture of that king like any other. Xiangqi's facing generals are not a
+// generated capture, so that one rule is read off the board.
+function kingEnPrise(game, view, legal) {
+    const find = (k) => { for (let r = 0; r < view.cells.length; r++) { const f = view.cells[r].indexOf(k); if (f >= 0) return [f, r]; } return null; };
+    const theirs = find(view.turn === 'w' ? 'k' : 'K'), ours = find(view.turn === 'w' ? 'K' : 'k');
+    if (!theirs || !ours) return false;
+    if (legal.some(u => { const to = parseLargeMove(u)?.to; return to && to[0] === theirs[0] && to[1] === theirs[1]; })) return true;
+    if (game !== 'xiangqi' || ours[0] !== theirs[0]) return false;
+    const [lo, hi] = ours[1] < theirs[1] ? [ours[1], theirs[1]] : [theirs[1], ours[1]];
+    for (let r = lo + 1; r < hi; r++) if (view.cells[r][ours[0]]) return false;
+    return true;
+}
 
 // The engine's moves that a click from `from` (a square [f, r] or a drop letter) to `to` could mean.
 // Two of them only in shogi, when promoting is optional: "x+" and "x".
@@ -263,10 +282,18 @@ async function refreshNow(want, gen) {
     curFen = (d.find(l => /^Fen: /.test(l)) || '').slice(5).trim() || startFen;
     view = parseLargeFen(game, curFen);
     legal = perft.map(l => /^(\S+): \d+$/.exec(l)?.[1]).filter(Boolean);
+    // drawn so the paste can be checked, but nothing is played or searched on it (audit 3.1.337 LARGEBOARD-2)
+    const impossible = kingEnPrise(game, view, legal);
+    if (impossible) legal = [];
     const fenBox = $('an_lg_fen');
     if (fenBox && document.activeElement !== fenBox) fenBox.value = curFen;
     render();
     renderMoves();
+    if (impossible) {
+        renderLines(null, 'not running');
+        const why = t('an.err_king_en_prise', 'the side not to move is in check, so this position cannot happen -- check whose turn it is');
+        return status(t('an.lg_bad_fen', 'Not a {game} FEN: {why}', {game: gameName(), why}), 'err');
+    }
     if (!legal.length) {
         renderLines(null, 'not running');
         return status(t('an.lg_no_moves', 'No legal moves: the side to move has lost.'));
