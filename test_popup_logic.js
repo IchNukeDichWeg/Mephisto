@@ -25058,6 +25058,47 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         }
     } catch (e) { fails++; console.log('FAIL EEHOST-1 (3.1.337): threw ' + (e && e.message)); }
 })();
+// ---- REMOTE-1 (audit 3.1.337): remote-engine.py's startup NOTE names every option the panel overwrites, Premove included ----
+// (the real remote_engine_options() from popup.js gives the keys; the real PANEL_SETS + panel_owned() from remote-engine.py judge them)
+(async () => {
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const pyRun = (args, opts) => new Promise(res => require('child_process').execFile('python3', args,
+        Object.assign({encoding: 'utf8', timeout: 60000}, opts),
+        (e, stdout, stderr) => res({error: e && e.code === 'ENOENT' ? e : null, status: e ? e.code : 0, stdout, stderr})));
+    const popup = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const start = popup.indexOf('function remote_engine_options() {');
+    const end = popup.indexOf('\n}\n', start) + 3;
+    const keys = new Set();
+    // the Remote engine is neither a Skill nor a Rodent engine, so those keys never ride along; both Elo states are walked
+    for (const elo of [0, 1800]) {
+        const ctx = {config: {memory: 64, threads: 2, premove: false, variant: 'chess', engine: 'remote', elo},
+            effective_multipv: () => 3, NO_ELO_ENGINES: [], ELO_RANGE: {}, engine_elo: () => elo, SKILL_ENGINES: [], RODENT_ENGINES: []};
+        vm.createContext(ctx);
+        vm.runInContext(popup.slice(start, end) + '\nthis.out = remote_engine_options();', ctx);
+        Object.keys(ctx.out).forEach(k => keys.add(k));
+    }
+    ok('REMOTE-1 (3.1.337): the panel always sends Premove to the remote engine', keys.has('Premove'), [...keys]);
+    const py = `import ast, json, sys
+tree = ast.parse(open(sys.argv[1], encoding='utf-8-sig').read())
+body = [n for n in tree.body if (isinstance(n, ast.FunctionDef) and n.name == 'panel_owned')
+        or (isinstance(n, ast.Assign) and any(getattr(t, 'id', None) == 'PANEL_SETS' for t in n.targets))]
+ns = {}
+exec(compile(ast.Module(body=body, type_ignores=[]), sys.argv[1], 'exec'), ns)
+print(json.dumps(ns['panel_owned'](json.loads(sys.argv[2]))))`;
+    const cli = [...keys].map(k => k + ':1').concat(['SyzygyPath:C:\\syzygy', 'premove:true']);
+    const r = await pyRun(['-I', '-B', '-c', py, ROOT + '/src/scripts/remote-engine.py', JSON.stringify(cli)]);
+    if (r.error) console.log('ok   REMOTE-1 (3.1.337): skipped (no python3 here)');
+    else {
+        let res = null; try { res = JSON.parse(r.stdout); } catch (e) { res = [(r.stderr || '').slice(-300)]; }
+        const missing = [...keys].filter(k => !(res || []).includes(k));
+        ok('REMOTE-1 (3.1.337): every key remote_engine_options() sends is named in the startup NOTE (Premove included)', missing.length === 0, {missing, res});
+        ok('REMOTE-1 (3.1.337): ...matched case-insensitively as typed, and an engine-only option like SyzygyPath is not',
+           Array.isArray(res) && res.includes('premove') && !res.includes('SyzygyPath'), res);
+    }
+    const src = fs.readFileSync(ROOT + '/src/scripts/remote-engine.py', 'utf8');
+    const header = src.slice(0, src.indexOf('\nimport '));
+    ok('REMOTE-1 (3.1.337): the file header names Premove as one the extension sets itself', /Premove/.test(header), header.slice(-400));
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

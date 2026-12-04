@@ -7,8 +7,9 @@
 # Examples:
 #   python remote-engine.py /usr/bin/stockfish -o "Skill Level":15 -o SyzygyPath:/path/to/syzygy -p 9090
 #
-# The extension sets the variant (Standard or Chess960), the Elo cap, Hash, Threads and the line count
-# itself, from its own settings, with every search: -o for those lasts only until it connects. A
+# The extension sets the variant (Standard or Chess960), the Elo cap, Hash, Threads, the line count
+# and Premove itself, from its own settings, with every search: -o for those lasts only until it
+# connects (Premove follows the panel's toggle, off by default; audit 3.1.337 REMOTE-1). A
 # UCI_Variant given here, as an earlier example did with crazyhouse, was replaced by the panel's
 # "chess" at once (audit 3.1.331 REMOTEENGINE-3).
 
@@ -164,7 +165,8 @@ def relaunch_if_dead():
 
 # The options the panel sends with every search (popup.js remote_engine_options), so a -o for one is
 # replaced as soon as it connects; said at startup.
-PANEL_SETS = ('Hash', 'Threads', 'MultiPV', 'UCI_Variant', 'UCI_Chess960', 'UCI_LimitStrength', 'UCI_Elo')
+PANEL_SETS = ('Hash', 'Threads', 'MultiPV', 'Premove', 'UCI_Variant', 'UCI_Chess960', 'UCI_LimitStrength',
+              'UCI_Elo')
 
 
 def panel_owned(cli_options):
