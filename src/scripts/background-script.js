@@ -2180,8 +2180,9 @@ async function cdpMove(target, fromX, fromY, x, y, travelMs, held = false, expir
     my += (Math.random() - 0.5) * 1.5;
     last = {x: mx, y: my};
     if (target && target.tabId) lastDrawn.set(target.tabId, last);
+    // A drift passes `retried` so cdpDispatch never attaches the debugger for it; see driftTargets.
     const r = await cdpDispatch(target, held ? {type: 'mouseMoved', x: mx, y: my, button: 'left', buttons: 1}
-                                             : {type: 'mouseMoved', x: mx, y: my, button: 'none'}, true);
+                                             : {type: 'mouseMoved', x: mx, y: my, button: 'none'}, true, driftTargets.has(target));
     if (r === 'stalled') return false;   // not rendering: drawing more of the path only queues more
   }
   return last || true;   // the last step is never skipped, so a drawn path always has its point
@@ -2196,6 +2197,13 @@ async function cdpMove(target, fromX, fromY, x, y, travelMs, held = false, expir
 // drift), on a tab that is not answering moves, or before the first click (no known cursor: a
 // drift from nowhere would be a jump onto the board, the M2 tell the paths exist to prevent).
 const hoverRuns = new Map();   // tabId -> {stop, done}
+// THE DRIFT NEVER ATTACHES. It checked the attachment only when it started, so a detach mid-drift
+// (the user cancelling the infobar, or puzzleNetDetach when a puzzle tab navigates away) let its
+// next mouseMoved fail "not attached", and cdpDispatch's retry attached again: the bar came back,
+// on a non-puzzle page that nothing would detach again (audit 3.1.337 BACKGROUND2-2). A drift's
+// debuggee objects are kept here so cdpMove sends their moves without that retry, and each leg
+// stops once the tab is no longer in `attached`.
+const driftTargets = new WeakSet();
 async function stopHover(tabId) {
   const run = hoverRuns.get(tabId);
   if (!run) return;
@@ -2211,12 +2219,16 @@ async function cdpHover(tabId, legs, rect) {
   const clampX = (v) => Math.min(rect.x + rect.w, Math.max(rect.x, v));
   const clampY = (v) => Math.min(rect.y + rect.h, Math.max(rect.y, v));
   const run = {stop: false};
+  const target = {tabId};
+  driftTargets.add(target);
+  const gone = () => run.stop || !attached.has(tabId);
   run.done = (async () => {
     let p = from;
     for (const leg of legs.slice(0, 12)) {
-      if (run.stop || !Number.isFinite(leg?.dx) || !Number.isFinite(leg?.dy)) break;
+      if (gone() || !Number.isFinite(leg?.dx) || !Number.isFinite(leg?.dy)) break;
       const to = {x: clampX(p.x + leg.dx), y: clampY(p.y + leg.dy)};
-      const drawn = await cdpMove({tabId}, p.x, p.y, to.x, to.y, Math.min(2000, Math.max(0, leg.ms || 0)), false, () => run.stop);
+      const drawn = await cdpMove(target, p.x, p.y, to.x, to.y, Math.min(2000, Math.max(0, leg.ms || 0)), false, gone);
+      if (!attached.has(tabId)) break;   // detached: leave no cursor behind for a later click to start from
       p = lastDrawn.get(tabId) || to;
       lastPos.set(tabId, p);
       if (!drawn) break;

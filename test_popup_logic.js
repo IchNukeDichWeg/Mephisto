@@ -24249,6 +24249,86 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     } catch (e) { fails++; console.log('FAIL BACKGROUND2-1 (3.1.337): click path threw: ' + (e && e.stack || e)); }
     finally { clearInterval(keep); }
 })();
+(async () => {
+    // A think-time drift checked the attachment only when it started. The user cancelling the
+    // "being debugged" bar, or a puzzle tab navigating away (puzzleNetDetach), detached the tab
+    // mid-drift; the drift's next mouseMoved got "not attached", cdpDispatch's retry attached the
+    // debugger again and the bar came straight back. A drift must stop on a detach and never attach
+    // the debugger itself. The real worker path is run against a fake debugger.
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const det = b.indexOf('chrome.debugger.onDetach?.addListener');
+    const pnd = b.indexOf('function puzzleNetDetach(tabId) {');
+    const region = b.slice(b.indexOf('const attached = new Set();'), b.indexOf('\n});\n', det) + 5)
+        .replace('CDP_MOVE_ACK_MS = 1000', 'CDP_MOVE_ACK_MS = 60000')
+        .replace('CDP_CLICK_GRACE_MS = 3000', 'CDP_CLICK_GRACE_MS = 60000')
+        .replace('ATTACH_SETTLE_MS = 450', 'ATTACH_SETTLE_MS = 0')
+        + b.slice(pnd, b.indexOf('\n}\n', pnd) + 3);
+    ok('BACKGROUND2-2 (3.1.337): the slice holds the drift, the click, the detach listener and puzzleNetDetach',
+       /async function cdpHover\(/.test(region) && /function cdpClick\(/.test(region)
+       && /chrome\.debugger\.onDetach\?\.addListener/.test(region) && /function puzzleNetDetach\(tabId\) \{/.test(region));
+    const quiet = (f, ms) => { const t = setTimeout(f, ms); t.unref && t.unref(); return t; };
+    const st = {on: false, attaches: 0, sent: [], watch: null};
+    let onDetach = null;
+    const chromeStub = {runtime: {lastError: null}, debugger: {
+        onDetach: {addListener: (fn) => { onDetach = fn; }},
+        // lastError is scoped to each callback in Chrome, so an attach nested in a failed command's
+        // callback sees none (as the cdp reattach check stubs it)
+        attach: (t, v, cb) => { const prev = chromeStub.runtime.lastError; chromeStub.runtime.lastError = null; st.on = true; st.attaches++; cb(); chromeStub.runtime.lastError = prev; },
+        // async, as Chrome's is: the hover already in flight is still answered, so the drift has to
+        // see the detach in `attached` rather than learn of it from a failed command
+        detach: (t, cb) => { setTimeout(() => { st.on = false; cb && cb(); }, 0); },
+        sendCommand: (t, m, p, cb) => {
+            st.sent.push(p.type);
+            if (st.watch && p.type === 'mouseMoved' && --st.watch.n === 0) { const w = st.watch; st.watch = null; w.resolve(); }
+            // the answer reflects the attachment when it arrives: a move in flight across a detach fails
+            setTimeout(() => {
+                chromeStub.runtime.lastError = st.on ? null : {message: 'Debugger is not attached to the tab with id: 9.'};
+                cb(); chromeStub.runtime.lastError = null;
+            }, 0);
+        }}};
+    const api = new Function('chrome', 'setTimeout', 'clearTimeout',
+        'let cdpPending = 0, cdpHung = 0, cdpCalls = 0, cdpTotalMs = 0, cdpWorstMs = 0;'
+        + 'const CDP_HUNG_MS = 1e9; const puzzleNetTabs = new Set();' + region
+        + 'return {cdpClick, cdpHover, puzzleNetDetach, lastPos, attached};')(chromeStub, quiet, clearTimeout);
+    const keep = setInterval(() => {}, 1000);
+    const rect = {x: 300, y: 300, w: 400, h: 400};
+    // start a long drift and resolve once it has sent `n` hovers: counted, not timed
+    const driftUntil = (n) => {
+        const seen = new Promise(r => { st.watch = {n, resolve: r}; });
+        const run = api.cdpHover(9, [{dx: -200, dy: -200, ms: 1800}, {dx: 200, dy: 200, ms: 1800}], rect).catch(() => 'rejected');
+        return {seen, run};
+    };
+    try {
+        await api.cdpClick(9, 600, 600, 200);
+        ok('BACKGROUND2-2 (3.1.337): the click attached the tab once', st.attaches === 1 && api.attached.has(9), st.attaches);
+        // 1. the user cancels the infobar mid-drift: Chrome detaches and fires onDetach
+        let d = driftUntil(3);
+        await d.seen;
+        st.on = false; onDetach({tabId: 9});
+        const at1 = st.sent.length;
+        await d.run;
+        ok('BACKGROUND2-2 (3.1.337): a drift cut by the user\'s detach does not attach the debugger again',
+           st.attaches === 1 && !api.attached.has(9), st.attaches);
+        ok('BACKGROUND2-2 (3.1.337): ...sends no hover after the detach', st.sent.slice(at1).every(t => t !== 'mouseMoved'), st.sent.slice(at1).length);
+        ok('BACKGROUND2-2 (3.1.337): ...and leaves no cursor behind on the detached tab', !api.lastPos.has(9), api.lastPos.get(9));
+        // the next real click still attaches and plays
+        st.sent.length = 0;
+        await api.cdpClick(9, 500, 500, 200);
+        ok('BACKGROUND2-2 (3.1.337): a click after the detach still attaches and presses',
+           st.attaches === 2 && st.sent.includes('mousePressed') && st.sent.includes('mouseReleased'), {attaches: st.attaches, sent: st.sent});
+        // 2. a puzzle tab navigates away mid-drift: our own detach, no onDetach event
+        d = driftUntil(3);
+        await d.seen;
+        api.puzzleNetDetach(9);
+        const at2 = st.sent.length;
+        await d.run;
+        ok('BACKGROUND2-2 (3.1.337): a drift cut by puzzleNetDetach does not attach the debugger again',
+           st.attaches === 2 && !api.attached.has(9), st.attaches);
+        ok('BACKGROUND2-2 (3.1.337): ...and sends no hover after it', st.sent.slice(at2).every(t => t !== 'mouseMoved'), st.sent.slice(at2).length);
+    } catch (e) { fails++; console.log('FAIL BACKGROUND2-2 (3.1.337): drift harness threw: ' + (e && e.stack || e)); }
+    finally { clearInterval(keep); }
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
