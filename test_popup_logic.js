@@ -23669,6 +23669,50 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const calls = psrc.match(/draw_move\(step\.uci,[^\n]*\);/g) || [];
     ok('POPUP5-4 (3.1.337): every walked-line arrow passes its ply\'s mover', calls.length === 3 && calls.every(s => /arrow_side\(step\.ply\)\);$/.test(s)), calls);
 }
+// ---- audit 3.1.337 CONTENT1-1: eval bar, graph, Live Stats and the opponent toast draw on ChessBase ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const fn = (head) => { const i = s.indexOf(head); const j = s.indexOf('\n}\n', i) + 3; return i < 0 ? '' : s.slice(i, j); };
+    const mkEl = () => {
+        const kids = [];
+        const el = {style: {}, id: '', className: '', textContent: '', innerHTML: '', kids,
+            append: (...k) => kids.push(...k), remove: () => { delete placed[el.id]; },
+            querySelector: (sel) => kids.find(k => '.' + k.className === sel) || null};
+        return el;
+    };
+    let placed = {};
+    const calls = {clear: 0, hist: 0, stats: 0};
+    // ChessBase: no board element, only the canvas geometry through clickableBoardBounds
+    const c = vm.createContext({site: 'chessbase', window: {scrollX: 0, scrollY: 100}, Math, Number,
+        getBoard: () => undefined, getOrientation: () => 'white',
+        clickableBoardBounds: () => ({left: 200, top: 50, width: 480, height: 480}),
+        clearEvalBar: () => { calls.clear++; }, drawEvalHistory: () => { calls.hist++; }, drawLiveStats: () => { calls.stats++; },
+        overlayEl: (id) => placed[id] || null,
+        getOverlayRoot: () => ({appendChild: (el) => { placed[el.id] = el; }}),
+        document: {createElement: mkEl}, requestAnimationFrame: () => {}, setTimeout: () => 0, clearTimeout: () => {},
+        EVALBAR_OVERLAY_ID: 'bar', OPP_ALERT_ID: 'opp', BOARD_OVERLAY_Z: 9, oppAlertTimer: null,
+        OPP_ALERT_STYLE: {blunder: {text: 'Blunder', bg: '#c0392b'}}});
+    vm.runInContext(fn('function drawEvalBar(') + fn('function showOppAlert('), c);
+    vm.runInContext("drawEvalBar({frac: 0.6, text: '0.4', winningWhite: true, history: [1], stats: {}})", c);
+    const bar = placed.bar;
+    ok('CONTENT1-1 (3.1.337): drawEvalBar on ChessBase draws the bar instead of clearing it',
+        !!bar && calls.clear === 0, {bar: !!bar, clear: calls.clear});
+    ok('CONTENT1-1 (3.1.337): the bar sits left of the canvas board in document coordinates',
+        !!bar && bar.style.left === '164px' && bar.style.top === '150px' && bar.style.height === '480px', bar && bar.style);
+    ok('CONTENT1-1 (3.1.337): the eval graph and Live Stats are drawn from the same frame',
+        calls.hist === 1 && calls.stats === 1, calls);
+    vm.runInContext("showOppAlert('blunder', 12, 'Nf6', 'g8f6')", c);
+    ok('CONTENT1-1 (3.1.337): the opponent-mistake toast is placed over the ChessBase board',
+        !!placed.opp && placed.opp.style.cssText.includes('left: 440px') && placed.opp.style.cssText.includes('top: 60px'),
+        placed.opp && placed.opp.style.cssText);
+    // no board at all still clears (and the toast still bails)
+    c.clickableBoardBounds = () => null; placed = {}; calls.clear = 0;
+    vm.runInContext("drawEvalBar({frac: 0.6, text: '0.4', winningWhite: true})", c);
+    vm.runInContext("showOppAlert('blunder', 12, 'Nf6', 'g8f6')", c);
+    ok('CONTENT1-1 (3.1.337): no board still clears the bar and drops the toast',
+        calls.clear === 1 && !placed.bar && !placed.opp, {clear: calls.clear, keys: Object.keys(placed)});
+}
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

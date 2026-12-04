@@ -1776,10 +1776,12 @@ let oppAlertTimer = null;
 
 function showOppAlert(label, drop, san, uci) {
     const style = OPP_ALERT_STYLE[label];
-    const board = getBoard();
-    if (!style || !board) return;
+    // clickableBoardBounds, not getBoard: ChessBase paints on a canvas and has no board element, so
+    // the toast was dropped there (audit 3.1.337 CONTENT1-1)
+    if (!style) return;
+    const bounds = clickableBoardBounds();
+    if (!bounds) return;
     overlayEl(OPP_ALERT_ID)?.remove();
-    const bounds = board.getBoundingClientRect();
     const el = document.createElement('div');
     el.id = OPP_ALERT_ID;
     const title = `⚠ Opponent ${style.text}${Number.isFinite(drop) ? ` (−${drop}%)` : ''}`;
@@ -1890,10 +1892,11 @@ function clearEvalBar() {
 // decides which end the number sits at and its colour. Repositioned every update (like the hint
 // arrows) so it tracks the board; pointer-events:none so it never eats a click.
 function drawEvalBar({frac, text, winningWhite, history, phases, stats, bar: wantBar = true}) {
-    const board = getBoard();
-    if (!board || typeof frac !== 'number') { clearEvalBar(); return; }
-    const bounds = board.getBoundingClientRect();
-    if (!bounds.width) { clearEvalBar(); return; }
+    // clickableBoardBounds, not getBoard: ChessBase paints on a canvas and has no board element, so
+    // every frame cleared the bar, the graph and Live Stats there (audit 3.1.337 CONTENT1-1). It
+    // returns viewport pixels like getBoundingClientRect, so the scroll offsets below still hold.
+    const bounds = clickableBoardBounds();
+    if (!bounds || !bounds.width || typeof frac !== 'number') { clearEvalBar(); return; }
     const flipped = getOrientation() === 'black';
     const BAR_W = 28, GAP = 8;
 
