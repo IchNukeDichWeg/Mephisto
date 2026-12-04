@@ -134,13 +134,42 @@ function lineCp(l, MATE_CP) {
 // searched for `turn` (audit 3.1.332 REVIEW4PC-2). Except an FFA `#`/`S`: Tetrarch takes the stuck
 // seat out when it loads the position, so the engine searched for the NEXT live seat, and the scan
 // below is what names it (audit 3.1.333 REVIEW4PC-1).
-function moverOf(f, next, isFfa) {
+// The LAST frame has no `next` to read: replay applies an implied elimination only when it reads the
+// next token, so an FFA game that ends on a mate or stalemate keeps the stuck seat alive with the
+// turn, while the engine resolves it out on load and searches for the next live seat. There the
+// engine's own best move says whose search it was: the seat whose piece stands on its from-square
+// (audit 3.1.337 REVIEW4PC-1). No move, or no live piece there, leaves `turn`.
+function moverOf(f, next, isFfa, best) {
+    if (!next && isFfa) {
+        const s = seatOfMove(f.fen4, best);
+        return s && Array.isArray(f.alive) && f.alive[SEATS.indexOf(s)] ? s : f.turn;
+    }
     if (next && next.move == null && !(isFfa && (next.token === '#' || next.token === 'S'))) return f.turn;
     const alive = next && next.alive;
     let k = SEATS.indexOf(f.turn);
     if (!Array.isArray(alive) || k < 0) return f.turn;
     for (let n = 0; n < SEATS.length; n++, k = (k + 1) % SEATS.length) if (alive[k]) return SEATS[k];
     return f.turn;
+}
+
+// The seat ('R'/'B'/'Y'/'G') whose live piece stands on the from-square of `move` in `fen4`, or null.
+// FEN4's board is the last '-' field, rank 14 first, cells comma-separated: a number is a run of
+// empties, a piece is its seat's lower-case letter plus its type, and a 'd' first marks dead material.
+function seatOfMove(fen4, move) {
+    const m = /^([a-n])(1[0-4]|[1-9])/.exec(String(move || ''));
+    if (!m || typeof fen4 !== 'string') return null;
+    const rows = fen4.slice(fen4.lastIndexOf('-') + 1).split('/');
+    const row = rows[14 - Number(m[2])];
+    if (row == null) return null;
+    let file = 0;
+    const want = 'abcdefghijklmn'.indexOf(m[1]);
+    for (const cell of row.split(',')) {
+        if (/^\d+$/.test(cell)) { file += parseInt(cell, 10); continue; }
+        if (file === want) { const s = cell[0] ? cell[0].toUpperCase() : ''; return SEATS.includes(s) ? s : null; }
+        if (file > want) return null;
+        file++;
+    }
+    return null;
 }
 
 // What the page prints for a score from this file: `#N` / `#-N` for a mate, pawns otherwise.
@@ -212,7 +241,7 @@ async function runReview(pgn4Text, {movetime = 1000, onProgress, isCancelled} = 
             teamCp: isFfa ? cp : toTeamCp(cp, f.turn),
             best: bestmove || lines[0]?.move || null,
             lines,
-            mover: moverOf(f, frames[i + 1], isFfa),   // whose search this is (REVIEW4PC-2)
+            mover: moverOf(f, frames[i + 1], isFfa, bestmove || lines[0]?.move),   // whose search this is (REVIEW4PC-2)
         };
     }
 

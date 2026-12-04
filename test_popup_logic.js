@@ -25898,6 +25898,89 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
            !without.removed.includes('calibrate_pending') && without.removed.includes('help_mode'), without.removed);
     })();
 })();
+// ---- audit 3.1.337 REVIEW4PC-1: FFA, the LAST frame names the seat the engine searched for, not a seat it took out on load ----
+(async () => {
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // the REAL review-4pc.js over a fake host. Frames shaped like Tetrarch's pgn4.replay of a chess.com
+    // FFA export that ends on Yellow mating Red, with no `#` token: the last frame still says Red to move
+    // and Red alive (replay only applies an implied elimination when it reads the NEXT token), while the
+    // engine resolves Red out on `position fen4` and searches for Blue.
+    const fen4 = (turn, alive, pieces) => {
+        const rows = [];
+        for (let rank = 14; rank >= 1; rank--) {
+            const cells = []; let e = 0;
+            for (const file of 'abcdefghijklmn') {
+                const p = pieces[file + rank];
+                if (!p) { e++; continue; }
+                if (e) { cells.push(String(e)); e = 0; }
+                cells.push(p);
+            }
+            if (e) cells.push(String(e));
+            rows.push(cells.join(','));
+        }
+        return `${turn}-${alive.map(a => a ? 0 : 1).join(',')}-0,0,0,0-0,0,0,0-0,0,0,0-0-` + rows.join('/');
+    };
+    const A3 = [true, true, true, false], nc = [false, false, false, false];
+    const board = {h1: 'rK', a7: 'bK', g14: 'yK', h14: 'yQ', n8: 'dgK', i2: 'bQ'};
+    const fr = (i, turn, move, check, fenOverride) => ({ply: i, fen4: fenOverride || ('f' + i), turn, alive: A3, move, token: move,
+                                                       check: check || nc});
+    const run = async (bestLast) => {
+        const last = fen4('R', A3, board);
+        const game = {variant: 'FFA', mode: '0', setup: 'classic', tags: {}, terminations: [],
+            frames: [fr(0, 'R', null), fr(1, 'B', 'r1'), fr(2, 'Y', 'b1'), fr(3, 'R', 'y1'),
+                     fr(4, 'B', 'r2'), fr(5, 'Y', 'b2'), fr(6, 'R', 'y2', [true, false, false, false], last)]};
+        const best = {f0: 'r1', f1: 'b1', f2: 'y1', f3: 'r2', f4: 'b2', f5: 'y2'};
+        best[last] = bestLast;
+        const c = vm.createContext({console, setTimeout, Promise, Error, Map, Math, Array, Object, String, Number, JSON});
+        c.self = c;
+        c.chrome = {runtime: {connect() {
+            const L = [];
+            return {onMessage: {addListener: (f) => L.push(f)}, onDisconnect: {addListener() {}}, disconnect() {},
+                postMessage(m) { setTimeout(() => {
+                    const b = best[m.fen4];
+                    const r = m.cmd === 'pgn4' ? game : m.cmd === 'configure' ? {ok: true}
+                        : b ? {bestmove: b, lines: [{move: b, mate: 1}]} : {};
+                    L.forEach(f => f({...r, id: m.id}));
+                }, 0); }};
+        }}};
+        vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
+        vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-4pc.js', 'utf8'), c);
+        return c.Mephisto4PC.runReview('x', {movetime: 50});
+    };
+    try {
+        let r = await run('i2i5');
+        ok('REVIEW4PC-1 (3.1.337): the last FFA frame\'s eval is for the seat the engine searched (Blue), not the mated Red',
+           r.evals[6].mover === 'B', r.evals.map(e => e.mover));
+        ok('REVIEW4PC-1 (3.1.337): ...and every earlier frame keeps its own mover',
+           ['R', 'B', 'Y', 'R', 'B', 'Y'].every((s, i) => r.evals[i].mover === s), r.evals.map(e => e.mover));
+        r = await run('h1h2');
+        ok('REVIEW4PC-1 (3.1.337): a last frame whose seat still moves (the engine plays Red\'s king) stays Red\'s',
+           r.evals[6].mover === 'R', r.evals[6].mover);
+        r = await run(null);
+        ok('REVIEW4PC-1 (3.1.337): no best move from the engine falls back to the frame\'s turn',
+           r.evals[6].mover === 'R', r.evals[6].mover);
+        r = await run('n8n7');
+        ok('REVIEW4PC-1 (3.1.337): a dead seat\'s piece on the from-square never names a mover',
+           r.evals[6].mover === 'R', r.evals[6].mover);
+    } catch (e) { fails++; console.log('FAIL REVIEW4PC-1 (3.1.337): threw ' + e.message); }
+    // the from-square reader, sliced out of the real file, on Tetrarch's classic start (RULES.md 3.4,
+    // newlines dropped as pgn4.replay's frames drop them): kings rK h1, bK a8, yK g14, gK n7
+    try {
+        const src = fs.readFileSync(ROOT + '/src/options/pages/review/review-4pc.js', 'utf8');
+        const at = src.indexOf('function seatOfMove(');
+        ok('REVIEW4PC-1 (3.1.337): review-4pc.js has the from-square reader', at >= 0);
+        if (at >= 0) {
+            const c = vm.createContext({});
+            vm.runInContext("const SEATS = ['R', 'B', 'Y', 'G'];\n" + src.slice(at, src.indexOf('\n}\n', at) + 2), c);
+            const START = 'R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-0-3,yR,yN,yB,yK,yQ,yB,yN,yR,3/3,yP,yP,yP,yP,yP,yP,yP,yP,3/14/' +
+                'bR,bP,10,gP,gR/bN,bP,10,gP,gN/bB,bP,10,gP,gB/bK,bP,10,gP,gQ/bQ,bP,10,gP,gK/bB,bP,10,gP,gB/' +
+                'bN,bP,10,gP,gN/bR,bP,10,gP,gR/14/3,rP,rP,rP,rP,rP,rP,rP,rP,3/3,rR,rN,rB,rQ,rK,rB,rN,rR,3';
+            const got = ['h1h2', 'a8a9', 'g14g13', 'n7m7', 'b10c10', 'm4l4', 'k13k11', 'e2e4', 'h7h8', 'a1a2', 'z1z2', ''].map(mv => c.seatOfMove(START, mv));
+            ok('REVIEW4PC-1 (3.1.337): ...reads each seat\'s piece off a real FEN4, and null for an empty, corner or bad square',
+               JSON.stringify(got) === JSON.stringify(['R', 'B', 'Y', 'G', 'B', 'G', 'Y', 'R', null, null, null, null]), got);
+        }
+    } catch (e) { fails++; console.log('FAIL REVIEW4PC-1 (3.1.337): reader threw ' + e.message); }
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
