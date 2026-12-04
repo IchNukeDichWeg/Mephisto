@@ -22983,6 +22983,62 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('ULTRABULLET SPREAD: ...set to the measured 0.6 while its mean table still borrows bullet\'s',
        /const HZ_THINK_SD = \{ultrabullet: 0\.6, bullet: 0\.9, blitz: 1\.04,/.test(psrc) && /const key = tc === 'ultrabullet' \? 'bullet' : tc;/.test(psrc));
 }
+// ---- audit 3.1.337 POPUP1-1: closing the panel silences the keep-alive tone, and page clicks do not re-arm it ----
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const fn = (head) => { const a = src.indexOf(head); return a < 0 ? '' : src.slice(a, src.indexOf('\n}\n', a) + 3); };
+    const g0 = src.indexOf('const on_gesture = () =>'), gesture = g0 < 0 ? '' : src.slice(g0, src.indexOf('\n', g0));
+    const s0 = src.indexOf('    suspend: () => {'), s1 = src.indexOf('\n    },\n', s0);
+    const suspendBody = s0 < 0 || s1 < 0 ? '' : src.slice(src.indexOf('{', s0) + 1, s1);
+    ok('POPUP1-1 (3.1.337): the keep-alive code, the gesture handler and suspend() are all found',
+        fn('function keep_alive_wanted() {') && fn('function keep_alive(') && gesture && suspendBody);
+    const mk = () => {
+        const made = [];
+        class FakeCtx {
+            constructor() { this.state = 'running'; made.push(this); }
+            createOscillator() { return {connect: (x) => x, start() {}}; }
+            createGain() { return {gain: {value: 0}, connect: (x) => x}; }
+            get destination() { return {}; }
+            resume() { this.state = 'running'; return Promise.resolve(); }
+            suspend() { this.state = 'suspended'; return Promise.resolve(); }
+        }
+        const c = vm.createContext({window: {AudioContext: FakeCtx}, clearInterval() {}, clearTimeout() {}, setTimeout() {}});
+        vm.runInContext(`var PANEL_BOOTED = true, config = {autoplay: true, background_play: true}, keep_alive_ctx = null,
+            user_has_gestured = false, fen_poll_timer = null, panel_rebuild_pending = false, puzzle_move_timer = null,
+            puzzle_retry_timer = null, puzzle_last_sent = null, user_arrows = [], ua_last_sent = '', engine_hint_arrows = [],
+            setup_fen = null, snap_crop = null, setup_view = null, turn_override = null, turn_detected_prev = null;
+            ${fn('function keep_alive_wanted() {')}
+            ${fn('function keep_alive(')}
+            ${gesture.replace('const on_gesture', 'var on_gesture')}
+            function suspend() {${suspendBody}\n}`, c);
+        return {c, made};
+    };
+    {   // clicked while open (tone running), then closed with X, then clicked on the board again
+        const {c, made} = mk();
+        c.on_gesture();
+        ok('POPUP1-1 (3.1.337): with Autoplay + Background Play on, a click in the open panel starts the tone',
+            made.length === 1 && made[0].state === 'running', made.map(x => x.state));
+        c.suspend();
+        ok('POPUP1-1 (3.1.337): ...closing the panel suspends it, so the tab stops counting as audible',
+            made[0].state === 'suspended', made[0].state);
+        c.on_gesture();
+        vm.runInContext('keep_alive(keep_alive_wanted());', c);   // the visibilitychange listener's call
+        ok('POPUP1-1 (3.1.337): ...and a later click, key or tab switch on the page does not resume it',
+            made.length === 1 && made[0].state === 'suspended', made.map(x => x.state));
+    }
+    {   // opened and closed without a click, then the board is clicked
+        const {c, made} = mk();
+        c.suspend();
+        c.on_gesture();
+        ok('POPUP1-1 (3.1.337): a click after a panel closed untouched creates no tone',
+            made.length === 0, made.length);
+        vm.runInContext('PANEL_BOOTED = true;', c);
+        c.on_gesture();
+        ok('POPUP1-1 (3.1.337): ...and a reopened panel still arms it on the next click',
+            made.length === 1 && made[0].state === 'running', made.map(x => x.state));
+    }
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

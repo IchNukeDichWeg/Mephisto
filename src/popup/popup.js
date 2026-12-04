@@ -345,8 +345,11 @@ let user_has_gestured = false;
 // without one logs Chrome's "AudioContext was not allowed to start" warning, so non-gesture callers
 // (page load, visibilitychange) only resume an already-created context (sticky activation permits that).
 // The tone is only worth its cost when moves are actually meant to fire while the tab is hidden.
+// PANEL_BOOTED too: the page's click/key/visibility listeners outlive a closed panel (popup.js is a
+// content script), and with config still saying autoplay+background they re-armed the tone after X,
+// leaving the tab marked audible while nothing could move (audit 3.1.337 POPUP1-1).
 function keep_alive_wanted() {
-    return !!(config.autoplay && config.background_play);
+    return !!(PANEL_BOOTED && config.autoplay && config.background_play);
 }
 
 function keep_alive(active, allowCreate = false) {
@@ -14327,6 +14330,7 @@ self.MephistoPanel = {
     // is a different thing and was a real bug when it lost your board -- that behaviour stays.
     suspend: () => {
         clearInterval(fen_poll_timer); fen_poll_timer = null;
+        try { keep_alive(false); } catch (e) { /* ignore */ }   // a closed panel moves nothing, so it must not keep the tab audible (audit 3.1.337 POPUP1-1)
         const rebuild = panel_rebuild_pending;   // a panel_reload, not a close (audit 3.1.331 POPUP1-2)
         panel_rebuild_pending = false;
         // A puzzle move waiting out its pre-move pause, and its retry watchdog, die with the panel. The
