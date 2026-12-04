@@ -25697,6 +25697,29 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('THINKORACLE-1 (3.1.337): the emitted, rail-shaved ratio is still printed beside it',
         rows.length === 5 && rows.every((l, i) => l.includes((Math.round(FACT[i] * 850) / 1000).toFixed(3))), rows);
 }
+{
+    // think-oracle's header points to "the report at the bottom of this header" for the inputs it
+    // supplies (phase, kind mix, move class, slider). The report must exist there, and it must say
+    // that the panel never passes a null class, the caveat sections 1-4 depend on.
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/test/think-oracle.mjs', 'utf8');
+    const end = src.indexOf('\nimport ');
+    const header = src.slice(0, end);
+    const pointer = /see the report/.test(header);
+    const at = header.indexOf('THE REPORT');
+    const report = at >= 0 ? header.slice(at) : '';
+    ok('THINKORACLE-2 (3.1.337): the header holds the report its pointer promises', !pointer || at >= 0, header.split('\n').slice(-4));
+    ok('THINKORACLE-2 (3.1.337): the report sits at the bottom of the header, after the Run lines',
+        at > header.indexOf('// Run:'), at);
+    ok('THINKORACLE-2 (3.1.337): the report covers phase, kind, class and the slider',
+        ['phase', 'kind', 'class', 'slider'].every(w => new RegExp('^//\\s+' + w + '\\s', 'm').test(report)), report.slice(0, 200));
+    ok('THINKORACLE-2 (3.1.337): the report says the panel never passes a null class',
+        /NEVER passes null/.test(report) && /hz_drop_class/.test(report));
+    // and the claim it makes is true of the shipped caller
+    const popup = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const call = popup.match(/const cls = played \? hz_drop_class\([^\n]*\) : (\w+);/);
+    ok('THINKORACLE-2 (3.1.337): humanize_pick passes a class, never null', call && call[1] === '0', call && call[0]);
+}
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

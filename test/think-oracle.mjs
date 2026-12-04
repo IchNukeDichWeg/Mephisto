@@ -37,6 +37,21 @@
 //
 // Run:    node test/think-oracle.mjs          (single-threaded, a few seconds, no network)
 // Reseed: edit SEED below. Two runs at the same seed agree exactly.
+//
+// THE REPORT: why those four inputs are supplied, and what each is set to. Each comes from the board
+// or the engine lines in the panel, and the oracle has neither, so it is held fixed or mixed here.
+//   phase   'm', the middlegame row, in sections 1-3 and 5; section 4 walks o/m/e over a game. In the
+//           panel hz_phase_of reads it off the move list or the material.
+//   kind    drawn per think from KIND_MIX below (a measured game mix). In the panel humanize_pick picks
+//           it from the engine lines (the gap to the second line, the swing, the opening reel-off).
+//           'instant' never reaches the think tables, so it is not in the mix.
+//   class   null in sections 1-4, which hz_think_ms reads as a factor of 1, so those sections show the
+//           table mean. The panel NEVER passes null: humanize_pick always passes hz_drop_class 0-4,
+//           and a good move (class 0, most moves) is 0.90 in blitz, 0.88 rapid, 0.89 classical and
+//           1.00 bullet (HZ_THINK_CLASS). So the panel's usual blitz to classical think runs about 10%
+//           under sections 1-4. Section 5 prints what each class costs.
+//   slider  Simulated Move Time 0 ms, which isolates the think, everywhere but section 2; section 2
+//           uses the shipped 400 ms.
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
@@ -339,8 +354,8 @@ console.log('  ultrabullet borrows bullet\'s rho; chess.com\'s tenths measure 0.
 // the table value if the real class mix averages to 1. Blitz starts at 0.90 for a good move, which is
 // most moves: this prints what each class actually costs against the table.
 // The rail DOES bite here: a full 3+0 clock puts hz_clock_rail at 12 s, and the longer classes reach
-// it (at seed 20261128 the emitted x tbl read 0.826 for good and 1.200 for blunder, against 0.877 and
-// 1.370 on the draw). So the class factor is read off `raw x tbl`, the draw out of hz_think_ms before
+// it (a section-5-only run at seed 20261128 read an emitted x tbl of 0.826 for good and 1.200 for
+// blunder, against 0.877 and 1.370 on the draw). So the class factor is read off `raw x tbl`, the draw out of hz_think_ms before
 // the cap and the rails; that one still carries the HZ_THINK_MAX_K draw cap, a few percent under the
 // factor. `x tbl` is what the panel waits, and `~rail` is the share the rail's plateau decided.
 console.log('\nthe move-class multiplier (blitz, full clock, kind mix; the 12 s clock rail bites the emitted columns)\n');
