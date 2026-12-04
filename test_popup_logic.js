@@ -25170,6 +25170,47 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
            h.engines[1].terminated === false && vm.runInContext("clients['5']", h.c) === h.engines[1]);
     } catch (e) { ok('OFFSCREEN-1 (3.1.337): ran', false, e && e.stack || String(e)); }
 })().catch(e => { fails++; console.log('FAIL OFFSCREEN-1 (3.1.337) checks threw: ' + (e && e.stack || e)); });
+// ---- CONFIG-1: a colour-blind set from an older version (pre-3.1.332 table, or 14 keys from before Human Error) is the Colour-blind palette ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8');
+    const boot = async (stored) => {
+        const c = vm.createContext({console, location: {protocol: 'https:'}, chrome: {storage: {local: {get: async () => ({...stored}), set() {}, remove() {}},
+                                                       onChanged: {addListener() {}}}}});
+        c.self = c; c.window = c;
+        vm.runInContext(cs, c);
+        await c.MephistoConfig.ready;
+        const g = (k) => c.MephistoConfig.get(k);
+        return {pal: g('arrow_palette'), flag: g('__arrow_palette'), tb: g('arrow_color_tb'), CB: c.MephistoConfig.ARROW_COLORBLIND};
+    };
+    const enc = (t) => Object.fromEntries(Object.entries(t).map(([k, v]) => [k, JSON.stringify(v)]));
+    boot({}).then(async (fresh) => {
+        const CB = fresh.CB;
+        // The tables the old 'Colour-blind safe' button wrote (fork appearance.js at 436f6757 and 9de09cfa).
+        const old15 = {...CB, arrow_color_forced_theirs: '#8c8c8c', arrow_color_tb: '#e69f00', arrow_color_refute: '#d55e00'};
+        const old14 = {...old15}; delete old14.arrow_color_human_error;
+        const upper = Object.fromEntries(Object.entries(old15).map(([k, v]) => [k, v.toUpperCase()]));
+        const migrated = {__arrow_palette: '1', arrow_palette: '"custom"'};
+        const [a, b, u, cur] = await Promise.all([boot(enc(old15)), boot(enc(old14)), boot(enc(upper)), boot(enc(CB))]);
+        ok('CONFIG-1 (3.1.337): a stored pre-3.1.332 colour-blind set (15 keys, 14 keys, any case) becomes Colour-blind safe on first load, and the current table still does',
+           [a, b, u, cur].every(r => r.pal === '"colorblind"'), [a.pal, b.pal, u.pal, cur.pal]);
+        ok('CONFIG-1 (3.1.337): ...the stored colours are kept for Custom', a.tb === '"#e69f00"', a.tb);
+        const [m15, m14] = await Promise.all([boot({...migrated, ...enc(old15)}), boot({...migrated, ...enc(old14)})]);
+        ok('CONFIG-1 (3.1.337): an install already filed as Custom by the old migration is re-checked once and moves to Colour-blind safe',
+           m15.pal === '"colorblind"' && m14.pal === '"colorblind"', [m15.pal, m14.pal]);
+        const tweaked = {...old15, arrow_color_line1: '#123456'};
+        const [t1, t2, t3, t4, t5] = await Promise.all([
+            boot(enc(tweaked)),                                                    // one colour of its own
+            boot({...enc(old14), arrow_color_human_error: '"#123456"'}),           // 14-key table plus an own colour
+            boot({...migrated, ...enc(CB)}),                                       // Custom picked over the current table
+            boot({__arrow_palette: '1', arrow_palette: '"default"', ...enc(old15)}), // a palette picked by hand
+            boot({...migrated, ...enc(tweaked)})]);
+        ok('CONFIG-1 (3.1.337): a set with any colour of its own stays Custom, and a palette already picked (Default, or Custom over the current table) is left alone',
+           t1.pal === '"custom"' && t2.pal === '"custom"' && t3.pal === '"custom"' && t4.pal === '"default"' && t5.pal === '"custom"',
+           [t1.pal, t2.pal, t3.pal, t4.pal, t5.pal]);
+        ok('CONFIG-1 (3.1.337): nothing stored stays Default and the flag is set', fresh.pal === null && fresh.flag === '1', fresh);
+    });
+}
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

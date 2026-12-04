@@ -449,14 +449,25 @@
             // fifteen arrow_color_* keys, so a stored set is read once, here: all fifteen equal to the
             // colour-blind table is that palette, any other stored colour is Custom (every value kept),
             // nothing stored is the default and needs no key.
+            // The button wrote the table of the version it was clicked in, and that table changed: before
+            // 3.1.332 tablebase, refutation and forced-theirs had other colours, and before Human Error
+            // existed it wrote 14 keys. Those older sets are the colour-blind palette too (the panel then
+            // draws the current table, the stored colours stay for Custom). The first version of this
+            // migration knew only the current table and filed them as Custom, so __arrow_palette2
+            // re-checks once an install it already set to Custom (audit 3.1.337 CONFIG-1).
             try {
-                if (loaded && !CACHE.__arrow_palette) {
-                    const write = {__arrow_palette: '1'};
-                    if (!('arrow_palette' in CACHE)) {
-                        const keys = Object.keys(api.ARROW_COLORBLIND);
-                        const val = (k) => String(cached(k, '') || '').toLowerCase();
-                        if (keys.every(k => val(k) === api.ARROW_COLORBLIND[k])) write.arrow_palette = JSON.stringify('colorblind');
+                if (loaded && !CACHE.__arrow_palette2) {
+                    const write = {__arrow_palette: '1', __arrow_palette2: '1'};
+                    const CB = api.ARROW_COLORBLIND, keys = Object.keys(CB);
+                    const OLD15 = {...CB, arrow_color_forced_theirs: '#8c8c8c', arrow_color_tb: '#e69f00', arrow_color_refute: '#d55e00'};
+                    const OLD14 = {...OLD15, arrow_color_human_error: ''};
+                    const val = (k) => String(cached(k, '') || '').toLowerCase();
+                    const is = (table) => keys.every(k => val(k) === table[k]);
+                    if (!CACHE.__arrow_palette && !('arrow_palette' in CACHE)) {
+                        if ([CB, OLD15, OLD14].some(is)) write.arrow_palette = JSON.stringify('colorblind');
                         else if (keys.some(k => val(k))) write.arrow_palette = JSON.stringify('custom');
+                    } else if (CACHE.__arrow_palette && cached('arrow_palette', null) === 'custom' && [OLD15, OLD14].some(is)) {
+                        write.arrow_palette = JSON.stringify('colorblind');
                     }
                     commit(write);
                 }
