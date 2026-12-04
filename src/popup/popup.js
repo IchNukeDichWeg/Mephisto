@@ -1054,6 +1054,7 @@ async function initPanel(root, tabId) {
         // Re-detect always returns to the live game: clear any manually set position first, or the
         // scrape guard would swallow the very response this button just asked for. Set directly
         // rather than via clear_setup_fen(), which clicks THIS button (and would recurse).
+        snap_gen++;   // and a screen read still in flight must not re-seed it
         setup_fen = null;
         snap_crop = null;
         snap_follow_stop();
@@ -3993,6 +3994,11 @@ let explorer_error = null;   // last lookup failure, shown in the overlay instea
 const INITIAL_PLACEMENT = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR'; // standard start array
 let setup_fen = null;        // a manually set position: while held, page scrapes are IGNORED
 let snap_crop = null;        // the screen rect the last capture came from, for re-scanning it
+// Bumped by every screen read and by whatever cancels one (close, Re-detect, back to the live game).
+// A read takes ~0.5 s, many seconds on first use while the recogniser downloads; one that lands after
+// it was cancelled re-seeded setup_fen and the stash, so a closed panel reopened on the held position
+// and Re-detect was undone (audit 3.1.337 POPUP2-3). snap_follow_tick has its own guard.
+let snap_gen = 0;
 
 // A panel reload rebuilds this whole script, so every module variable goes with it -- including a
 // position you had just captured off the screen. Changing Engine or Variant would silently throw
@@ -5584,6 +5590,7 @@ function apply_square_fix(square, piece) {
 }
 
 async function snap_position(crop) {
+    const gen = ++snap_gen;
     setup_fen_msg('');
     const row = PANEL_ROOT.getElementById('setup-fen-row');
     if (row) row.style.display = '';
@@ -5618,6 +5625,7 @@ async function snap_position(crop) {
     } finally {
         chrome.runtime.onMessage.removeListener(on_snap_msg);
     }
+    if (!PANEL_BOOTED || gen !== snap_gen) return;   // closed, sent back to the live game, or a newer read
     if (!res || res.error) {
         // No board found -> offer the manual path rather than dead-ending. This is the documented
         // fallback: the detector is the flakiest step on a busy page or a video frame.
@@ -5747,6 +5755,7 @@ function apply_setup_fen(keep_follow = false) {
 }
 
 function clear_setup_fen() {
+    snap_gen++;           // a screen read still in flight must not bring the held position back
     panel_line_reset(''); // back to the live game -- the walked line is finished with
     setup_view = null;    // the page decides the orientation again
     snap_crop = null;
@@ -14373,6 +14382,7 @@ self.MephistoPanel = {
         try { ua_dispose(); user_arrows = []; ua_last_sent = ''; } catch (e) { /* ignore */ }
         engine_hint_arrows = [];   // a reopen must not re-send the closed panel's engine arrows (audit 3.1.330 CLICKB-3)
         setup_fen = null; snap_crop = null; setup_view = null;
+        snap_gen++;   // a screen read still in flight lands on a closed panel and is dropped
         try { snap_follow_stop(); } catch (e) { /* ignore */ }
         // setup_fen is null -> clears the stash; a rebuild keeps it for restore_setup_state
         if (!rebuild) { try { stash_setup_state(); } catch (e) { /* ignore */ } }

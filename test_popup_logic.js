@@ -9170,7 +9170,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         + fn('function download_progress_text(', '\n}\n') + '\n}\n'
         + fn('async function snap_position(', '\n    // The recogniser reports placement only') + '\n}\n';
     const wrap = {style: {opacity: '0.9'}}, msgs = [], listeners = new Set(), seen = {};
-    const c = vm.createContext({console, Promise, Date, Math, String, setImmediate, ENGINE_CLIENT: '7',
+    const c = vm.createContext({console, Promise, Date, Math, String, setImmediate, ENGINE_CLIENT: '7', PANEL_BOOTED: true, snap_gen: 0,
         PANEL_ROOT: {getElementById: (id) => id === 'mephisto-overlay' ? wrap : id === 'setup-fen-row' ? {style: {}} : null},
         requestAnimationFrame: (f) => setImmediate(f),
         setup_fen_msg: (t) => msgs.push(t), i18n: (k, d, v) => d.replace(/\{(\w+)\}/g, (_, x) => v[x]),
@@ -12114,7 +12114,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         vm.runInContext(`var PANEL_BOOTED = false, ENGINE_CLIENT = 'toolbar', fen_poll_timer = null, maia2 = null, native_bg_port = null,
             native_bg_port_name = null, engine_ready = false, last_init_fp = null, engine_hint_arrows = [], user_arrows = [], ua_last_sent = '',
             setup_fen = null, snap_crop = null, setup_view = null, turn_override = null, turn_detected_prev = null, panel_rebuild_pending = false,
-            puzzle_move_timer = null, puzzle_retry_timer = null;
+            puzzle_move_timer = null, puzzle_retry_timer = null, snap_gen = 0;
             function abandon_search() {} function dispose_threat_human() {} function ua_dispose() {} function snap_follow_stop() {} function stash_setup_state() {}
             ${stop}\n${m2}\nvar P = {${sus}};`, c);
         vm.runInContext('P.suspend()', c);
@@ -12209,7 +12209,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         + fn('async function snap_position(', '\n    // The recogniser reports placement only') + '\n}\n';
     const read = async (inPage) => {
         const wrap = {style: {opacity: '1'}}, sent = [];
-        const c = vm.createContext({console, Promise, Date, Math, String, setImmediate, ENGINE_CLIENT: 'toolbar',
+        const c = vm.createContext({console, Promise, Date, Math, String, setImmediate, ENGINE_CLIENT: 'toolbar', PANEL_BOOTED: true, snap_gen: 0,
             PANEL_ROOT: {getElementById: (id) => id === 'mephisto-overlay' ? (inPage ? wrap : null) : id === 'setup-fen-row' ? {style: {}} : null},
             requestAnimationFrame: (f) => setImmediate(f), setup_fen_msg() {}, err_line: (code) => code, err_code_line: () => null,
             request_drag_select() {}, resolve_click_tab: async () => 7,
@@ -13023,7 +13023,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         const susp = sl('    suspend: () => {', '    // Header king-switch tap').replace(/^    suspend: /, 'var suspend = ').replace(/},\s*$/, '};');
         vm.runInContext(`var MephistoConfig = {set: (k, v) => { store[k] = v; }, get: (k) => store[k]};
             var setup_fen = null, snap_crop = null, setup_view = null, snap_flipped = false, PANEL_BOOTED = true, fen_poll_timer = null,
-                puzzle_move_timer = null, puzzle_retry_timer = null, puzzle_last_sent = {key: null, at: 0};
+                puzzle_move_timer = null, puzzle_retry_timer = null, puzzle_last_sent = {key: null, at: 0}, snap_gen = 0;
             var user_arrows = [], ua_last_sent = '', engine_hint_arrows = [], turn_override = null, turn_detected_prev = null;
             var abandon_search = () => {}, dispose_threat_human = () => {}, ua_dispose = () => {}, snap_follow_stop = () => {}, stop_current_engine = () => {};
             var IS_CONTENT_SCRIPT = true, location = {reload() {}};
@@ -13163,6 +13163,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     try {
         vm.runInContext(`var config = {variant: 'chess'}, setup_fen = '', snap_crop = null, last_eval = {}, prev_ply_count, opp_spend, opp_clock_mark,
             last_our_eval, opp_turn_at, explorer_out_of_book, explorer_data, explorer_empty_streak, turn, setup_view, snap_flipped;
+            var PANEL_BOOTED = true, snap_gen = 0;
             var ENGINE_CLIENT = 'x', PANEL_ROOT = {getElementById: () => null}, board = {orientation() {}}, chips = null;
             var setup_fen_msg = () => {}, request_drag_select = () => {}, stash_setup_state = () => {}, update_snap_follow_button = () => {},
                 panel_line_reset = () => {}, abandon_search = () => {}, on_new_pos = () => {}, is_legal_position = () => true,
@@ -13336,7 +13337,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             bgTrace() {}, our_side: () => 'white', safe_deselect_square: () => null, fresh_timing: () => ({think_time: 0}),
             move_situation: () => null, our_turn_at: 0, session_counted_fen: null, session_note_move() {}, analysed_push_key: 'k',
             send_to_active_tab: (m) => sent.push(m), search_active: false, pending_stops: 0, stop_charged_at: 0, remote_gen: 0,
-            native_inflight: null, send_engine_uci() {}, PANEL_BOOTED: true, fen_poll_timer: null,
+            native_inflight: null, send_engine_uci() {}, PANEL_BOOTED: true, snap_gen: 0, fen_poll_timer: null,
             dispose_threat_human() {}, ua_dispose() {}, user_arrows: [], ua_last_sent: '', engine_hint_arrows: [],
             snap_crop: null, setup_view: null, snap_follow_stop() {}, stash_setup_state() {}, stop_current_engine() {},
             turn_override: null, turn_detected_prev: null, panel_rebuild_pending: false});
@@ -16454,7 +16455,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         + fn('async function snap_position(', '\n    // The recogniser reports placement only') + '\n}\n';
     const sent = async (inPage) => {
         const wrap = {style: {opacity: '1'}}, out = [];
-        const pc = vm.createContext({console, Promise, Date, Math, String, setImmediate, ENGINE_CLIENT: '7',
+        const pc = vm.createContext({console, Promise, Date, Math, String, setImmediate, ENGINE_CLIENT: '7', PANEL_BOOTED: true, snap_gen: 0,
             PANEL_ROOT: {getElementById: (id) => id === 'mephisto-overlay' ? (inPage ? wrap : null) : id === 'setup-fen-row' ? {style: {}} : null},
             requestAnimationFrame: (f) => setImmediate(f), setup_fen_msg() {}, err_line: (x) => x, err_code_line: () => null,
             request_drag_select() {}, resolve_click_tab: async () => 7,
@@ -23008,7 +23009,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         vm.runInContext(`var PANEL_BOOTED = true, config = {autoplay: true, background_play: true}, keep_alive_ctx = null,
             user_has_gestured = false, fen_poll_timer = null, panel_rebuild_pending = false, puzzle_move_timer = null,
             puzzle_retry_timer = null, puzzle_last_sent = null, user_arrows = [], ua_last_sent = '', engine_hint_arrows = [],
-            setup_fen = null, snap_crop = null, setup_view = null, turn_override = null, turn_detected_prev = null;
+            setup_fen = null, snap_crop = null, setup_view = null, turn_override = null, turn_detected_prev = null, snap_gen = 0;
             ${fn('function keep_alive_wanted() {')}
             ${fn('function keep_alive(')}
             ${gesture.replace('const on_gesture', 'var on_gesture')}
@@ -23223,6 +23224,83 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const plain = run({fen: 'f', moves: [{san: 'Nf3', white: 1200, draws: 500, black: 300}]});
     ok('POPUP2-2 (3.1.337): ordinary integer counts render unchanged', plain.includes('<b>Nf3</b> <span class="bk-pct">60/25/15%</span> <span class="bk-pct">(' + (2000).toLocaleString() + ')</span>'), plain);
 })();
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // A screen read that lands after it was cancelled must not bring the held position back. Runs the REAL
+    // snap_position, suspend, clear_setup_fen and Re-detect handler; the read is a promise the test resolves.
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const sl = (a, b) => { const s = psrc.indexOf(a), e = psrc.indexOf(b, s); if (s < 0 || e < 0) throw new Error('slice ' + a); return psrc.slice(s, e); };
+    const fn = (name) => { const i = psrc.search(new RegExp('^(async )?function ' + name + '\\(', 'm')); return psrc.slice(i, psrc.indexOf('\n}\n', i) + 3); };
+    const P1 = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR', P2 = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR';
+    const make = () => {
+        const reads = [], stash = [], pos = [];
+        const c = vm.createContext({console: {log() {}, warn() {}}, Promise, String, Math, Date, clearInterval() {}, clearTimeout() {}});
+        c.self = c; c.reads = reads; c.stash = stash; c.pos = pos;
+        const susp = sl('    suspend: () => {', '    // Header king-switch tap').replace(/^    suspend: /, 'var suspend = ').replace(/},\s*$/, '};');
+        const recheck = sl("PANEL_ROOT.getElementById('recheck')?.addEventListener('click', () => {", "\n    PANEL_ROOT.getElementById('selftest')")
+            .replace("PANEL_ROOT.getElementById('recheck')?.addEventListener('click', ", 'var recheck = (').replace(/\);\s*$/, ');');
+        vm.runInContext(`var config = {variant: 'chess', help_mode: false}, setup_fen = null, snap_crop = null, setup_view = null, snap_flipped = false,
+                PANEL_BOOTED = true, snap_gen = 0, fen_poll_timer = null, puzzle_move_timer = null, puzzle_retry_timer = null,
+                puzzle_last_sent = {key: null, at: 0}, panel_rebuild_pending = false, user_arrows = [], ua_last_sent = '', engine_hint_arrows = [],
+                turn_override = null, turn_detected_prev = null, last_eval = {}, prev_ply_count = 0, opp_spend, opp_clock_mark, last_our_eval,
+                opp_turn_at, explorer_out_of_book, explorer_data, explorer_empty_streak, turn, fen_request_inflight = false;
+            var ENGINE_CLIENT = 'x', PANEL_ROOT = {getElementById: () => null}, board = {orientation() {}};
+            var setup_fen_msg = () => {}, request_drag_select = () => {}, stash_setup_state = () => { stash.push(setup_fen); },
+                update_snap_follow_button = () => {}, panel_line_reset = () => {}, abandon_search = () => {}, is_legal_position = () => true,
+                on_new_pos = (f) => { pos.push(f); }, resolve_click_tab = async () => 1, err_line = (k) => k, err_code_line = () => '',
+                download_progress_text = () => '', render_unsure = () => {}, rotate_fen_180 = (f) => f, rotate_square_180 = (s) => s,
+                dispose_threat_human = () => {}, ua_dispose = () => {}, snap_follow_stop = () => {}, stop_current_engine = () => {},
+                request_clear_hint = () => {}, push_config = () => {}, request_fen = () => {};
+            var chrome = {runtime: {onMessage: {addListener() {}, removeListener() {}},
+                sendMessage: () => new Promise(r => reads.push(r))}};
+            ` + fn('snap_position') + fn('clear_setup_fen') + susp + '\n' + recheck, c);
+        return c;
+    };
+    const turns = async (n = 5) => { for (let i = 0; i < n; i++) await Promise.resolve(); };
+    const land = async (c, i, placement) => { c.reads[i]({placement, box: {x: 0, y: 0, w: 8, h: 8}}); await turns(); };
+    // (a) closing the panel during the read
+    let c = make();
+    let p = vm.runInContext('snap_position({x: 0, y: 0, w: 8, h: 8})', c);
+    await turns();
+    vm.runInContext('suspend()', c);
+    await land(c, 0, P1); await p;
+    ok('POPUP2-3 (3.1.337): a read that lands after the panel closed does not set the held position',
+       vm.runInContext('setup_fen', c) === null && c.pos.length === 0, [vm.runInContext('setup_fen', c), c.pos]);
+    ok('POPUP2-3 (3.1.337): ...and does not write it back into the stash the next open restores from',
+       c.stash.every(f => f === null), c.stash);
+    // (b) Re-detect during the read
+    c = make();
+    p = vm.runInContext('snap_position({x: 0, y: 0, w: 8, h: 8})', c);
+    await turns();
+    vm.runInContext('recheck()', c);
+    await land(c, 0, P1); await p;
+    ok('POPUP2-3 (3.1.337): Re-detect pressed during a read stays on the live game',
+       vm.runInContext('setup_fen', c) === null && c.pos.length === 0 && c.stash.every(f => f === null), [vm.runInContext('setup_fen', c), c.pos, c.stash]);
+    // (c) closing the read row (back to the live game) before anything was set
+    c = make();
+    p = vm.runInContext('snap_position({x: 0, y: 0, w: 8, h: 8})', c);
+    await turns();
+    vm.runInContext('clear_setup_fen()', c);
+    await land(c, 0, P1); await p;
+    ok('POPUP2-3 (3.1.337): leaving the read for the live game before it lands keeps the live game',
+       vm.runInContext('setup_fen', c) === null && c.pos.length === 0, [vm.runInContext('setup_fen', c), c.pos]);
+    // (d) two reads: the newer one wins even when the older one lands last
+    c = make();
+    const p1 = vm.runInContext('snap_position({x: 0, y: 0, w: 8, h: 8})', c);
+    await turns();
+    const p2 = vm.runInContext('snap_position({x: 0, y: 0, w: 8, h: 8})', c);
+    await turns();
+    await land(c, 1, P2); await land(c, 0, P1); await Promise.all([p1, p2]);
+    ok('POPUP2-3 (3.1.337): an older read landing after a newer one does not replace it',
+       vm.runInContext('setup_fen', c) === P2 + ' w - - 0 1' && c.pos.length === 1, [vm.runInContext('setup_fen', c), c.pos]);
+    // (e) an ordinary read still lands
+    c = make();
+    p = vm.runInContext('snap_position({x: 0, y: 0, w: 8, h: 8})', c);
+    await turns();
+    await land(c, 0, P1); await p;
+    ok('POPUP2-3 (3.1.337): an uncancelled read still sets and stashes the position',
+       vm.runInContext('setup_fen', c) === P1 + ' w - - 0 1' && c.pos.length === 1 && c.stash[c.stash.length - 1] === P1 + ' w - - 0 1', [vm.runInContext('setup_fen', c), c.pos, c.stash]);
+})().catch(e => { fails++; console.log('FAIL POPUP2-3 checks threw: ' + (e && e.stack || e)); });
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
