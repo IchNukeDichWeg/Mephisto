@@ -24802,6 +24802,30 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        {listeners: listeners.size, intervals: intervals.size, ports: ports.filter(p => p.open).length, cmds});
     ok('ENGINES-3 (3.1.337): ...and sends no second dispose', cmds.filter(c => c === 'dispose').length === disposesBefore, cmds);
 })().catch(e => { fails++; console.log('FAIL ENGINES-3 (3.1.337) threw: ' + (e && e.stack || e)); });
+{
+    // REVIEWHTML-1: the Budget tooltip promised a depth review is reproducible at every CPU use level,
+    // but a native engine's newGame is a no-op, so its hash carries over between positions. The claim
+    // must be limited to the WASM engines in the HTML fallback and in every locale.
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const html = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
+    const at = html.indexOf('data-i18n-tip="rv.tip.budget"');
+    const m = at >= 0 && /data-tooltip="([^"]*)"/.exec(html.slice(at, at + 3000));
+    const tip = m ? m[1].replace(/\s+/g, ' ') : '';
+    ok('REVIEWHTML-1 (3.1.337): Budget HTML tooltip found', !!tip);
+    ok('REVIEWHTML-1 (3.1.337): Budget HTML tooltip limits reproducibility to WASM and names the native exception',
+       /WASM/.test(tip) && /native engines can still vary/.test(tip), tip.slice(0, 200));
+    // The native-engines word each locale already uses in rv.tip.cpu.
+    const NATIVE = {en: 'native', de: 'native', es: 'nativos', fr: 'natifs', hi: 'नेटिव', it: 'nativi', ja: 'ネイティブ',
+                    ko: '네이티브', nl: 'native', pl: 'natywn', pt: 'nativos', ru: 'нативн', tr: 'yerel', zh: '本地'};
+    const dir = ROOT + '/src/i18n/locales/';
+    const langs = fs.readdirSync(dir).filter(f => f.endsWith('.json')).map(f => f.slice(0, -5)).sort();
+    ok('REVIEWHTML-1 (3.1.337): 14 locales', langs.length === 14, langs);
+    for (const l of langs) {
+        const v = JSON.parse(fs.readFileSync(dir + l + '.json', 'utf8'))['rv.tip.budget'] || '';
+        ok(`REVIEWHTML-1 (3.1.337): ${l} rv.tip.budget limits reproducibility to WASM and names native engines`,
+           v.includes('WASM') && v.includes(NATIVE[l]), v.slice(0, 160));
+    }
+}
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
