@@ -23756,6 +23756,39 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('CONTENT2-1 (3.1.337): every puzzle of the current run is still captured after the cap (re-served ones included)', run2Hits === 200, run2Hits);
     ok('CONTENT2-1 (3.1.337): the 50 evicted are run 1 puzzles that run 2 did not re-serve', staleHits === 0, staleHits);
 }
+// ---- CONTENT3-1: a think drift squeezed into a short think keeps its drawn speed, not its length ----
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const plan = cs.slice(cs.indexOf('const THINK_DRIFT = true;'), cs.indexOf('// Arms the drift for one think'));
+    const planThinkDrift = new Function(plan + 'return planThinkDrift;')();
+    let s = 4242;
+    const rnd = () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    // speed of each run in squares per second; the drawn speed is lognormal around 3 sq/s, log-sd 0.35,
+    // so 3 sd up is ~8.6 sq/s. A run squeezed by a short think must stay inside that.
+    const speeds = (thinkMs) => {
+        const out = [];
+        for (let i = 0; i < 3000; i++) {
+            const p = planThinkDrift(thinkMs, rnd);
+            if (!p) continue;
+            const len = p.legs.reduce((a, l) => a + Math.hypot(l.dx, l.dy), 0);
+            const ms = p.legs.reduce((a, l) => a + l.ms, 0);
+            out.push(len / ms * 1000);
+        }
+        return out.sort((a, b) => a - b);
+    };
+    for (const t of [760, 900, 1200]) {
+        const sp = speeds(t);
+        const med = sp[sp.length >> 1], top = sp[Math.floor(sp.length * 0.99)];
+        ok(`CONTENT3-1 (3.1.337): a ${t} ms think drifts at the drawn speed (median near 3 sq/s)`, sp.length > 0 && med > 2.4 && med < 3.6, med);
+        ok(`CONTENT3-1 (3.1.337): ...and no squeezed run flicks past 9 sq/s at ${t} ms`, top < 9, top);
+    }
+    // a long think is untouched: the path still has its ~2.27 square median
+    const lens = [];
+    for (let i = 0; i < 6000; i++) { const p = planThinkDrift(2500, rnd); if (p) lens.push(p.legs.reduce((a, l) => a + Math.hypot(l.dx, l.dy), 0)); }
+    lens.sort((a, b) => a - b);
+    ok('CONTENT3-1 (3.1.337): a long think keeps the ~2.27 square median path', Math.abs(lens[lens.length >> 1] - 2.27) < 0.1, lens[lens.length >> 1]);
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

@@ -5942,11 +5942,15 @@ function planThinkDrift(thinkMs, rnd = Math.random) {
         const u = Math.max(1e-9, rnd()), v = rnd();
         return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
     };
-    const len = Math.min(DRIFT_SQ_MAX, Math.max(DRIFT_SQ_MIN, DRIFT_SQ_MED * Math.exp(DRIFT_SQ_LOG_SD * normal())));
+    const drawn = Math.min(DRIFT_SQ_MAX, Math.max(DRIFT_SQ_MIN, DRIFT_SQ_MED * Math.exp(DRIFT_SQ_LOG_SD * normal())));
     const speed = DRIFT_SPEED_SQ_S * Math.exp(DRIFT_SPEED_LOG_SD * normal());
     const room = thinkMs - 2 * DRIFT_REST_MS;
-    const ms = Math.min(room, len / speed * 1000);
+    const ms = Math.min(room, drawn / speed * 1000);
     if (!(ms >= DRIFT_MIN_RUN_MS)) return null;
+    // A run cut short by the think covers less ground at the drawn speed. Squeezing the whole path into
+    // the shorter time flicked it at up to 5x the recorded speed (a median path in a 750 ms think:
+    // 15 sq/s against the hand's 3), which is a reach, not a drift.
+    const len = speed * ms / 1000;
     const n = Math.max(1 + (rnd() < 0.5 ? 1 : 0), Math.ceil(ms / DRIFT_LEG_MS));
     // a wander, not a beeline: each leg turns 40-140 degrees off the last, either way
     let ang = rnd() * 2 * Math.PI;
