@@ -25663,6 +25663,40 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
            {shown, spaced, hidden: el.hidden, sets, box: box.value});
     }
 })();
+{
+    // think-oracle section 5 (the move-class multiplier) must not claim "no rail bite" and must
+    // report the class factor off the draw BEFORE the rails. Runs the real statistics helpers and
+    // the real section 5 against a stubbed drawCell whose emitted thinks are shaved 15% by a rail,
+    // as hz_clock_rail's 12 s cap at a full 3+0 clock does to the longer classes.
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/test/think-oracle.mjs', 'utf8');
+    const cut = (from, to) => { const a = src.indexOf(from), b = src.indexOf(to, a); if (a < 0 || b < 0) throw new Error('think-oracle anchor moved: ' + (a < 0 ? from : to)); return src.slice(a, b); };
+    const stats = cut('// --- statistics', '// --- 1. the emitted think');
+    const sec5 = cut('// --- 5. the move-class multiplier', '// --- 6. the other think path');
+    const FACT = [0.90, 1.14, 1.28, 1.39, 1.41];
+    const lines = [];
+    const box = vm.createContext({
+        console: {log: (s) => lines.push(String(s))},
+        vm: {runInContext: () => 0.25}, ctx: {hz_clock_bin: () => 0},
+        TBL: {cls: {blitz: FACT}, mean: {blitz: {m: [1]}}},
+        TCS: [['blitz', 180, 0]],
+        drawCell: (base, inc, frac, cls) => {
+            // table mean is 1000 ms (est 100 x 1 / 100 x 1000); raw sits AT the factor, out 15% under it
+            const raw = [], out = [];
+            for (let i = 0; i < 100; i++) { raw.push(FACT[cls] * 1000); out.push(Math.round(FACT[cls] * 850)); }
+            return {x: {tc: 'blitz', est: 100, phase: 'm', frac: 1}, out, raw, rail: 12000, travel: 0};
+        },
+    });
+    vm.runInContext(stats + '\n' + sec5, box);
+    const text = lines.join('\n');
+    ok('THINKORACLE-1 (3.1.337): section 5 no longer labels itself "no rail bite"', !/no rail bite/.test(text), lines[0]);
+    const rows = lines.filter(l => /^\s+(good|2-5%|inaccuracy|mistake|blunder)\s/.test(l));
+    ok('THINKORACLE-1 (3.1.337): section 5 prints one row per class', rows.length === 5, rows.length);
+    ok('THINKORACLE-1 (3.1.337): each row reports the pre-rail draw against the table (raw x tbl = factor)',
+        rows.length === 5 && rows.every((l, i) => l.includes(FACT[i].toFixed(3))), rows);
+    ok('THINKORACLE-1 (3.1.337): the emitted, rail-shaved ratio is still printed beside it',
+        rows.length === 5 && rows.every((l, i) => l.includes((Math.round(FACT[i] * 850) / 1000).toFixed(3))), rows);
+}
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

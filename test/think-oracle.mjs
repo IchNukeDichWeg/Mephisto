@@ -338,15 +338,20 @@ console.log('  ultrabullet borrows bullet\'s rho; chess.com\'s tenths measure 0.
 // HZ_THINK_CLASS is a flat multiplier on the cell mean, so it only leaves the game's average move at
 // the table value if the real class mix averages to 1. Blitz starts at 0.90 for a good move, which is
 // most moves: this prints what each class actually costs against the table.
-console.log('\nthe move-class multiplier (blitz, full clock, kind mix, no rail bite)\n');
-console.log('  class         factor     mean    x tbl');
+// The rail DOES bite here: a full 3+0 clock puts hz_clock_rail at 12 s, and the longer classes reach
+// it (at seed 20261128 the emitted x tbl read 0.826 for good and 1.200 for blunder, against 0.877 and
+// 1.370 on the draw). So the class factor is read off `raw x tbl`, the draw out of hz_think_ms before
+// the cap and the rails; that one still carries the HZ_THINK_MAX_K draw cap, a few percent under the
+// factor. `x tbl` is what the panel waits, and `~rail` is the share the rail's plateau decided.
+console.log('\nthe move-class multiplier (blitz, full clock, kind mix; the 12 s clock rail bites the emitted columns)\n');
+console.log('  class         factor  raw x tbl     mean    x tbl  ~rail');
 {
     const [, base, inc] = TCS.find(t => t[0] === 'blitz');
     const names = ['good', '2-5%', 'inaccuracy', 'mistake', 'blunder'];
     for (let cls = 0; cls < 5; cls++) {
-        const {x, out} = drawCell(base, inc, 1.0, cls);
-        console.log(`  ${names[cls].padEnd(12)} ${n0(TBL.cls.blitz[cls], 2, 6)} ${n0(mean(out), 0, 8)}`
-            + ` ${n0(mean(out) / tableMean(x), 3, 8)}`);
+        const {x, out, raw, rail} = drawCell(base, inc, 1.0, cls);
+        console.log(`  ${names[cls].padEnd(12)} ${n0(TBL.cls.blitz[cls], 2, 6)} ${n0(mean(raw) / tableMean(x), 3, 10)}`
+            + ` ${n0(mean(out), 0, 8)} ${n0(mean(out) / tableMean(x), 3, 8)} ${pct(share(out, onRail(rail)))}`);
     }
 }
 
