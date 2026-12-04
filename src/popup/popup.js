@@ -3153,13 +3153,15 @@ function render_explorer() {
     }
     // The opening name and SAN are the explorer's JSON as it came off the wire, and this panel sits
     // in the site's page: escaped, so the server's text can only ever be text (audit 3.1.335 POPUP1-2).
+    // The game counts too, as numbers: `m.white || 0` kept a string, `+` concatenated it and
+    // String.toLocaleString returned it as written, straight into innerHTML (audit 3.1.337 POPUP2-2).
     const rows = [];
     if (explorer_data.opening?.name) {
         const eco = explorer_data.opening.eco ? `${esc_html(explorer_data.opening.eco)} ` : '';
         rows.push(`<div class="bk-opening">${eco}${esc_html(explorer_data.opening.name)}</div>`);
     }
     for (const m of explorer_data.moves.slice(0, 5)) {
-        const w = m.white || 0, d = m.draws || 0, b = m.black || 0, n = w + d + b;
+        const w = Number(m.white) || 0, d = Number(m.draws) || 0, b = Number(m.black) || 0, n = w + d + b;
         if (!n) continue;
         const pct = v => Math.round(100 * v / n);
         // W/D/L is always White's side of it, matching how the database reports it

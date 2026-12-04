@@ -23198,6 +23198,31 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        /const usFirst = String\(last_eval\.fen \|\| ''\)\.split\(' '\)\[1\] !== \(our_side\(\) === 'white' \? 'b' : 'w'\);/.test(dm)
        && /forced_chain\(last_eval\.fen, last_eval\.lines\[0\]\?\.pv, config\.forced_lines \+ 1, usFirst\)/.test(dm)
        && /\|\$\{usFirst\}`/.test(dm) && /forced_ramp\(step\.ours\)/.test(dm) && !/step\.ply % 2/.test(dm)); }
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // the explorer's game counts are numbers by the time they reach innerHTML. Runs the REAL render_explorer.
+    const src = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const fn = (head) => { const s = src.indexOf(head); return src.slice(s, src.indexOf('\n}\n', s) + 3); };
+    const escAt = src.indexOf('const esc_html = ');
+    const esc = src.slice(escAt, src.indexOf(');\n', escAt) + 3);
+    const run = (data) => {
+        const panel = {style: {}, innerHTML: ''};
+        const c = vm.createContext({
+            PANEL_ROOT: {getElementById: () => panel}, config: {explorer: true},
+            explorer_data: data, explorer_error: null, explorer_out_of_book: false, explorer_wanted: null,
+            apply_explorer: () => {}, draw_book_moves: () => {},
+        });
+        vm.runInContext(esc + fn('function render_explorer() {') + 'render_explorer();', c);
+        return panel.innerHTML;
+    };
+    const html = run({fen: 'f', moves: [{san: 'e4', white: '<img src=x onerror=alert(1)>', draws: 1, black: 1},
+        {san: 'd4', white: ['<svg onload=alert(2)>'], draws: 2, black: 2}, {san: 'c4', white: '6', draws: 3, black: 1}]});
+    ok('POPUP2-2 (3.1.337): a string game count never reaches the panel as markup', !html.includes('<img') && !html.includes('<svg') && !html.includes('onerror'), html);
+    ok('POPUP2-2 (3.1.337): non-numeric counts are dropped as zero and the row still adds up', html.includes('<b>e4</b> <span class="bk-pct">0/50/50%</span> <span class="bk-pct">(2)</span>'), html);
+    ok('POPUP2-2 (3.1.337): a numeric string count is read as its number, not concatenated', html.includes('<b>c4</b> <span class="bk-pct">60/30/10%</span> <span class="bk-pct">(10)</span>'), html);
+    const plain = run({fen: 'f', moves: [{san: 'Nf3', white: 1200, draws: 500, black: 300}]});
+    ok('POPUP2-2 (3.1.337): ordinary integer counts render unchanged', plain.includes('<b>Nf3</b> <span class="bk-pct">60/25/15%</span> <span class="bk-pct">(' + (2000).toLocaleString() + ')</span>'), plain);
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
