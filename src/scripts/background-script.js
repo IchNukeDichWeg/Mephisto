@@ -92,7 +92,8 @@ const CLOUD_PROVIDERS = {
     defaultDepth: 12,
     // The ONE thing this provider takes beyond fen+depth, and it is the real limiter: measured
     // 50ms -> depth 12, 500ms -> 14, 1000ms -> 17, 3000ms -> 17 (it plateaus). Depth stays the
-    // ceiling. Capped at 10s so a request cannot outlive CLOUD_TIMEOUT_MS.
+    // ceiling, so a time-mode request (no depth from the panel) is sent maxDepth. Capped at 10s so
+    // a request cannot outlive CLOUD_TIMEOUT_MS.
     takesThinkingTime: true,
     // IT REFUSES ANY FEN WITH AN EN-PASSANT SQUARE. Measured against the live API: the ordinary
     // French position after 1.e4 e6 2.d4 d5 ("... w KQkq d6 0 3") comes back "Cannot evaluate
@@ -411,7 +412,11 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
       const p = CLOUD_PROVIDERS[engine];
       if (!p) return sendResponse({error: `unknown cloud engine ${engine}`});
       const turn = String(fen || '').split(/\s+/)[1] === 'b' ? 'b' : 'w';
-      const want = Math.max(1, Math.min(p.maxDepth, Math.round(Number(depth) || p.defaultDepth)));
+      // Searching by TIME the panel sends no depth. Filling in defaultDepth (12) here capped every
+      // Search Time at what ~50ms already reaches, so the slider changed nothing; the provider's own
+      // ceiling lets the time be the limiter (audit 3.1.337 BACKGROUND1-1).
+      const fallback = p.takesThinkingTime && thinkMs ? p.maxDepth : p.defaultDepth;
+      const want = Math.max(1, Math.min(p.maxDepth, Math.round(Number(depth) || fallback)));
       const asked = p.sanitizeFen ? p.sanitizeFen(fen) : fen;
 
       // ONE ATTEMPT, THEN ONE RETRY. These are other people's servers: a stall or a throttle happens

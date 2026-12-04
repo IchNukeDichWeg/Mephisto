@@ -24162,6 +24162,38 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const pad = at(2026, 2, 7, '2026-03-06T23:30:00.000Z');
     ok('REVIEW2-3 (3.1.337): a one-digit month and day are zero-padded for formatDate', pad === '07.03.2026', pad);
 }
+(() => { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // chess-api.com in Search Time mode: the panel sends depth null + thinkMs; the depth sent must not cap the time (BACKGROUND1-1)
+    const bsrc = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const pa = bsrc.indexOf('const CLOUD_PROVIDERS = {'), pb = bsrc.indexOf('\n};\n', pa) + 4;
+    const ha = bsrc.indexOf('  if (msg.cloudAnalyse) {'), hb = bsrc.indexOf('\n    return true;\n  }\n', ha) + '\n    return true;\n  }\n'.length;
+    const bodies = [];
+    const c = vm.createContext({Math, Number, String, JSON, Map, Promise, Date, Array, AbortController, setTimeout, clearTimeout, console,
+        fetch: async (url, init) => { bodies.push({url, body: init.body ? JSON.parse(init.body) : null});
+            return {ok: true, status: 200, text: async () => JSON.stringify(url.includes('chess-api') ? {move: 'e2e4', eval: 0.3, depth: 14}
+                : {success: true, bestmove: 'bestmove e2e4', evaluation: 0.3, continuation: 'e2e4'})}; }});
+    vm.runInContext(`const CLOUD_TIMEOUT_MS = 20000, CLOUD_CACHE_MS = 15000, CLOUD_RETRY_PAUSE_MS = 0, CLOUD_429_PAUSE_MS = 0;
+        const cloudCache = new Map(), cloudInFlight = new Map();
+        function cloudEnvelope(pv, m, cp, depth) { return {pv, depth}; }
+        ${bsrc.slice(pa, pb)}
+        function ask(q) { return new Promise(res => { (function (msg, sender, sendResponse) { ${bsrc.slice(ha, hb)} })({cloudAnalyse: q}, {}, res); }); }`, c);
+    const fen = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1';
+    return (async () => {
+        await c.ask({engine: 'cloud-chessapi', fen, depth: null, thinkMs: 3000});
+        await c.ask({engine: 'cloud-chessapi', fen, depth: 10, thinkMs: null});
+        await c.ask({engine: 'cloud-chessapi', fen: fen.replace(' 0 1', ' 0 2'), depth: null, thinkMs: null});
+        await c.ask({engine: 'cloud-stockfish-online', fen, depth: null, thinkMs: 3000});
+        const [t, d, n, so] = bodies;
+        ok('BACKGROUND1-1 (3.1.337): chess-api.com in Search Time mode is sent its ceiling depth 18 with the time, so the time limits the search',
+           t && t.body.depth === 18 && t.body.maxThinkingTime === 3000, t && t.body);
+        ok('BACKGROUND1-1 (3.1.337): ...a depth the panel asks for is still sent as is, with no time',
+           d && d.body.depth === 10 && !('maxThinkingTime' in d.body), d && d.body);
+        ok('BACKGROUND1-1 (3.1.337): ...no depth and no time still falls back to the default depth 12',
+           n && n.body.depth === 12 && !('maxThinkingTime' in n.body), n && n.body);
+        ok('BACKGROUND1-1 (3.1.337): ...stockfish.online, which takes no time, keeps its default depth 12 in time mode',
+           so && /&depth=12$/.test(so.url), so && so.url);
+    })();
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
