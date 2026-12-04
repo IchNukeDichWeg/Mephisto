@@ -1501,10 +1501,12 @@ function init_quick_settings() {
             // does when it switches for you -- so leaving (or never being on) a 4-player board goes
             // back to that engine, not to the fallback. Seen with SF 19 selected: Tetrarch picked on
             // a 2-player page came back as SF 18. (The in-page panel keeps this across its reload;
-            // the toolbar popup reloads its page, and there the fallback still applies.)
+            // the toolbar popup keeps it in storage, see FOURPC_FOLLOW_STORED.)
+            if (key === 'engine') fourpc_follow_load();
             if (key === 'engine' && FOURPC_ENGINES.includes(parse(elem.value))
                     && !FOURPC_ENGINES.includes(config.engine) && !fourpc_prev_engine) {
                 fourpc_prev_engine = config.engine;
+                fourpc_follow_save();
             }
             if (key === 'engine') stop_current_engine(); // free the old process before switching
             save(key, parse(elem.value));
@@ -10243,11 +10245,31 @@ let fourpc_prev_engine = null;
 // 3.1.331 POPUP3-4). This latch is that record, and only leaving the 4PC pages lifts it.
 let fourpc_follow_off = false;
 let fourpc_switch_pending = false;   // a deferred switch is queued; a second poll must not queue another
+// THE TOOLBAR POPUP FORGETS. It is a fresh page on every open and reloads itself on every engine
+// change, so both values above were lost at once: a pick on a 4PC page was switched straight back
+// to Tetrarch on the next poll, and leaving went to the fallback instead of your engine (audit
+// 3.1.337 POPUP4-3). There they live in storage. The in-page panel keeps them in module state, which
+// survives its reopenPanel and stays per tab: shared, a hidden game tab's poll would lift the latch
+// of the 4PC tab you are looking at.
+const FOURPC_FOLLOW_STORED = !IS_CONTENT_SCRIPT;
+function fourpc_follow_load() {
+    if (!FOURPC_FOLLOW_STORED) return;
+    let s = null;
+    try { s = JSON.parse(MephistoConfig.get('fourpc_follow')); } catch (e) { /* never stored */ }
+    fourpc_prev_engine = (s && s.prev) || null;
+    fourpc_follow_off = !!(s && s.off);
+}
+function fourpc_follow_save() {
+    if (!FOURPC_FOLLOW_STORED) return;
+    const v = JSON.stringify({prev: fourpc_prev_engine, off: fourpc_follow_off});
+    if (MephistoConfig.get('fourpc_follow') !== v) MephistoConfig.set('fourpc_follow', v);   // not a write per poll
+}
 
 function sync_fourpc_engine_to_page(onFourPCPage) {
     if (onFourPCPage == null || fourpc_switch_pending) return;   // unclassified site / switch already queued
     const sel = PANEL_ROOT.getElementById('qs_engine');
     if (!sel) return;
+    fourpc_follow_load();
     const isFourPC = is_fourpc_engine();
     if (onFourPCPage) {
         if (isFourPC) return;                         // already on a four-player engine
@@ -10259,9 +10281,11 @@ function sync_fourpc_engine_to_page(onFourPCPage) {
             // record, puzzle_follow_done.)
             fourpc_prev_engine = null;
             fourpc_follow_off = true;
+            fourpc_follow_save();
             return;
         }
         fourpc_prev_engine = config.engine;            // remember what to restore
+        fourpc_follow_save();
         sel.value = FOURPC_ENGINES[0];
         fourpc_switch_pending = true;
         setTimeout(() => { fourpc_switch_pending = false; sel.dispatchEvent(new Event('change')); }, 0);   // saves, pushes, reloads; deferred, see below
@@ -10272,11 +10296,12 @@ function sync_fourpc_engine_to_page(onFourPCPage) {
     // 14x14 four-player chess and nothing else, so leaving it selected on a normal game is simply a
     // broken panel. Switch away whether we chose it or you did.
     fourpc_follow_off = false;   // the next 4PC page is followed again
-    if (!isFourPC) { fourpc_prev_engine = null; return; }  // already on something else
+    if (!isFourPC) { fourpc_prev_engine = null; fourpc_follow_save(); return; }  // already on something else
     // back to what you had, unless that was also a 4PC engine (or there was nothing to remember)
     const back = (fourpc_prev_engine && !FOURPC_ENGINES.includes(fourpc_prev_engine))
         ? fourpc_prev_engine : FOURPC_FALLBACK_ENGINE;
     fourpc_prev_engine = null;
+    fourpc_follow_save();
     sel.value = back;
     // OUT OF THE CALLER'S STACK. In the in-page panel the content script answers initPanel's first
     // request_fen() synchronously, so this used to run INSIDE initPanel: the change reloads the panel

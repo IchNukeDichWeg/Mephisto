@@ -3920,7 +3920,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     // the 4PC engine follow switches OUTSIDE the caller's stack, once (F6)
     const a = psrc.indexOf('let fourpc_prev_engine = null;'), b = psrc.indexOf('\n}\n', psrc.indexOf('function sync_fourpc_engine_to_page(')) + 3;
     const timers = [], c = vm.createContext({console: {log() {}}, Event: class {}, setTimeout: (f) => timers.push(f)});
-    vm.runInContext(`var FOURPC_ENGINES = ['tetrarch-native'], FOURPC_FALLBACK_ENGINE = 'stockfish-18-nnue', config = {engine: 'tetrarch-native'}, fired = 0;
+    vm.runInContext(`var IS_CONTENT_SCRIPT = true, FOURPC_ENGINES = ['tetrarch-native'], FOURPC_FALLBACK_ENGINE = 'stockfish-18-nnue', config = {engine: 'tetrarch-native'}, fired = 0;
         function is_fourpc_engine() { return FOURPC_ENGINES.includes(config.engine); }
         var sel = {value: 'tetrarch-native', dispatchEvent() { fired++; config.engine = sel.value; }};
         var PANEL_ROOT = {getElementById: () => sel}; ${psrc.slice(a, b)}`, c);
@@ -4026,7 +4026,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        z < panelZ && stray.length === 0 && (csrc.match(/z-index: \$\{BOARD_OVERLAY_Z\}; pointer-events: none/g) || []).length === 7, {z, panelZ, stray}); }
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
     ok('picking the 4-player engine by hand remembers the engine it replaced, so the switch back restores it',
-       /if \(key === 'engine' && FOURPC_ENGINES\.includes\(parse\(elem\.value\)\)\s*&& !FOURPC_ENGINES\.includes\(config\.engine\) && !fourpc_prev_engine\) \{\s*fourpc_prev_engine = config\.engine;\s*\}\s*if \(key === 'engine'\) stop_current_engine\(\);/.test(psrc)); }
+       /if \(key === 'engine'\) fourpc_follow_load\(\);\s*if \(key === 'engine' && FOURPC_ENGINES\.includes\(parse\(elem\.value\)\)\s*&& !FOURPC_ENGINES\.includes\(config\.engine\) && !fourpc_prev_engine\) \{\s*fourpc_prev_engine = config\.engine;\s*fourpc_follow_save\(\);\s*\}\s*if \(key === 'engine'\) stop_current_engine\(\);/.test(psrc)); }
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     // a promotion choice is clicked only once it is on screen (BlitzTactics mounts its picker at 0x0)
     const a = csrc.indexOf('async function simulatePromotionClicks('), b = csrc.indexOf('\n}\n', a) + 3;
@@ -13445,7 +13445,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const changes = [];
     const sel = {value: 'stockfish-19-nnue', dispatchEvent: () => { changes.push(sel.value); c.config.engine = sel.value; }};
     const c = vm.createContext({Event: function () {}, console: {log() {}}, setTimeout: (f) => f(), config: {engine: 'stockfish-19-nnue'},
-        FOURPC_ENGINES: ['tetrarch-native'], FOURPC_FALLBACK_ENGINE: 'stockfish-18', PANEL_ROOT: {getElementById: () => sel}});
+        IS_CONTENT_SCRIPT: true, FOURPC_ENGINES: ['tetrarch-native'], FOURPC_FALLBACK_ENGINE: 'stockfish-18', PANEL_ROOT: {getElementById: () => sel}});
     c.is_fourpc_engine = () => c.FOURPC_ENGINES.includes(c.config.engine);
     vm.runInContext(psrc.slice(a, b), c);
     const poll = (on) => { vm.runInContext(`sync_fourpc_engine_to_page(${on})`, c); return c.config.engine; };
@@ -23461,6 +23461,55 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         const oracle = fs.readFileSync(ROOT + '/test/think-oracle.mjs', 'utf8').slice(0, 600);
         ok('POPUP4-2 (3.1.337): ...and the think oracle\'s header no longer lists it as a stage that shapes the think', /a cap at half the clock left \(a backstop/.test(oracle));
     } catch (e) { fails++; console.log('FAIL POPUP4-2 checks threw: ' + (e && e.stack || e)); }
+})();
+// ---- audit 3.1.337 POPUP4-3: the toolbar popup keeps the 4-player engine follow across its reloads ----
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    try {
+        const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+        const a = psrc.indexOf('let fourpc_prev_engine = null;'), b = psrc.indexOf('// 4PC does NOT go through request_automove');
+        if (a < 0 || b < 0) throw new Error('anchor moved');
+        const store = {engine: JSON.stringify('stockfish-19-nnue')};   // chrome.storage, outlives the page
+        // one popup page = one fresh module (an engine change reloads it, closing it drops it)
+        const page = (inPage) => {
+            const c = vm.createContext({Event: function () {}, console: {log() {}}, setTimeout: (f) => f(),
+                IS_CONTENT_SCRIPT: inPage, FOURPC_ENGINES: ['tetrarch-native'], FOURPC_FALLBACK_ENGINE: 'stockfish-18',
+                MephistoConfig: {get: (k) => (k in store ? store[k] : null), set: (k, v) => { store[k] = String(v); }}});
+            c.config = {engine: JSON.parse(store.engine)};
+            const sel = {value: c.config.engine, dispatchEvent: () => { store.engine = JSON.stringify(sel.value); c.config.engine = sel.value; c.reloaded = true; }};
+            c.PANEL_ROOT = {getElementById: () => sel};
+            c.is_fourpc_engine = () => c.FOURPC_ENGINES.includes(c.config.engine);
+            vm.runInContext(psrc.slice(a, b), c);
+            return {c, poll: (on) => { vm.runInContext(`sync_fourpc_engine_to_page(${on})`, c); return c.config.engine; }};
+        };
+        let p = page(false);
+        ok('POPUP4-3 (3.1.337): control: a 4-player page switches the popup onto Tetrarch', p.poll(true) === 'tetrarch-native' && p.c.reloaded);
+        store.engine = JSON.stringify('stockfish-19-nnue');   // the user picks Stockfish there; the popup reloads
+        p = page(false);
+        const picks = [p.poll(true), p.poll(true)];
+        p = page(false);   // closed and reopened on the same 4PC page
+        picks.push(p.poll(true));
+        ok('POPUP4-3 (3.1.337): ...an engine picked by hand on that page stays picked across the popup\'s reloads', picks.every(e => e === 'stockfish-19-nnue') && !p.c.reloaded, picks);
+        ok('POPUP4-3 (3.1.337): leaving the 4PC pages with that engine leaves it alone', p.poll(false) === 'stockfish-19-nnue');
+        ok('POPUP4-3 (3.1.337): ...the next 4PC page is followed again', p.poll(true) === 'tetrarch-native');
+        p = page(false);   // the engine change reloaded the popup
+        ok('POPUP4-3 (3.1.337): ...and leaving it in a fresh popup restores the engine you had, not the fallback', p.poll(false) === 'stockfish-19-nnue', p.c.config.engine);
+        // the in-page panel keeps the latch per tab: a hidden game tab's poll must not lift the 4PC tab's
+        const before = JSON.stringify(Object.keys(store).sort());
+        const q = page(true); q.poll(true); q.c.config.engine = 'stockfish-19-nnue'; q.poll(true); q.poll(false);
+        ok('POPUP4-3 (3.1.337): the in-page panel keeps the follow in its own module state, nothing shared in storage',
+           JSON.stringify(Object.keys(store).filter(k => k !== 'engine').sort()) === JSON.stringify(JSON.parse(before).filter(k => k !== 'engine')), Object.keys(store));
+        // picking Tetrarch BY HAND in the popup remembers what it replaced, also across the reload
+        const h = psrc.indexOf("if (key === 'engine') fourpc_follow_load();");
+        if (h < 0) throw new Error('engine handler: the follow is not loaded before the hand-pick record');
+        const hsrc = psrc.slice(h, psrc.indexOf("if (key === 'engine') stop_current_engine();", h));
+        store.engine = JSON.stringify('stockfish-19-nnue'); delete store.fourpc_follow;
+        p = page(false);
+        vm.runInContext(`var key = 'engine', elem = {value: '"tetrarch-native"'}; function parse(v) { return JSON.parse(v); }\n${hsrc}`, p.c);
+        store.engine = JSON.stringify('tetrarch-native');   // saved, popup reloads, on a 2-player page
+        p = page(false);
+        ok('POPUP4-3 (3.1.337): Tetrarch picked by hand in the popup goes back to the engine it replaced on a 2-player page', p.poll(false) === 'stockfish-19-nnue', p.c.config.engine);
+    } catch (e) { fails++; console.log('FAIL POPUP4-3 checks threw: ' + (e && e.stack || e)); }
 })();
 // ==== END FIX CHECKS ====
 
