@@ -3406,8 +3406,8 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
         const mk = (san, p) => ({textContent: san, p, getAttribute: () => p});
         const nodes = [mk('e4', '/?'), mk('e5', '/?WG'), mk('1...c5', '/?UE'), mk('Nf3', '/?WG)8')];
         const tree = {querySelectorAll: () => nodes, querySelector: () => nodes.find(n => n.p === active) || null};
-        const c = vm.createContext({document: {querySelector: () => tree}, location: {pathname}});
-        vm.runInContext(fnSrc('hasSanText') + fnSrc('lichessTreePath'), c);
+        const c = vm.createContext({document: {querySelector: () => tree}, location: {pathname}, site: 'lichess'});
+        vm.runInContext(fnSrc('isPuzzlePage') + fnSrc('hasSanText') + fnSrc('lichessTreePath'), c);
         const r = vm.runInContext('lichessTreePath()', c); return r && r.map(n => n.textContent).join(' ');
     };
     ok('lichess analysis: the moves scraped are the path to the active node (mainline, sideline, root), never document order',
@@ -23870,6 +23870,26 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        run([{cls: ['pocket', 'pocket-top'], y: TOP, pieces: {knight: 1}}, {cls: ['pocket', 'pocket-bottom', 'usable'], y: BOTTOM, pieces: {knight: 1}}]) === BOTTOM);
     ok('CONTENT3-3 (3.1.337): a page with no usable mark falls back to the bottom pocket, as before',
        run([{cls: ['pocket', 'pocket-top'], y: TOP, pieces: {knight: 1}}, {cls: ['pocket', 'pocket-bottom'], y: BOTTOM, pieces: {knight: 1}}]) === BOTTOM);
+})();
+// ---- CONTENT3-4: a lichess analyse tree at its root reads as the start on study, broadcast and game-analysis pages too ----
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const fnSrc = (name) => { const i = cs.indexOf(`function ${name}(`); return cs.slice(i, cs.indexOf('\n}\n', i) + 3); };
+    // the tree from the 3.1.319 check: 1.e4 e5 2.Nf3 with the sideline 1...c5, and no active node (the root)
+    const run = (pathname) => {
+        const mk = (san, p) => ({textContent: san, p, getAttribute: () => p});
+        const nodes = [mk('e4', '/?'), mk('e5', '/?WG'), mk('1...c5', '/?UE'), mk('Nf3', '/?WG)8')];
+        const tree = {querySelectorAll: () => nodes, querySelector: () => null};
+        const c = vm.createContext({document: {querySelector: () => tree}, location: {pathname}, site: 'lichess'});
+        vm.runInContext(fnSrc('isPuzzlePage') + fnSrc('hasSanText') + fnSrc('lichessTreePath'), c);
+        const r = vm.runInContext('lichessTreePath()', c); return r && r.map(n => n.textContent).join(' ');
+    };
+    const got = ['/study/abcd1234/efgh5678', '/broadcast/some-event/round-1/AbCdEfGh', '/AbCdEfGh/white', '/AbCdEfGh', '/analysis'].map(run);
+    ok('CONTENT3-4 (3.1.337): at the root a study, a broadcast, a finished game\'s analysis and /analysis all read the start position',
+       got.every(r => r === ''), got);
+    const puz = ['/training/12345', '/training', '/streak'].map(run);
+    ok('CONTENT3-4 (3.1.337): ...while a puzzle page still hands the scrape back (null)', puz.every(r => r === null), puz);
 })();
 // ==== END FIX CHECKS ====
 

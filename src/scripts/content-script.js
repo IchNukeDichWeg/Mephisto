@@ -4411,16 +4411,19 @@ function hasSanText(el) {
 // it reads "e4 e5 c5 Nf3", which either fails to replay ("Invalid move: 1c5", on every poll, with
 // Re-detect no help) or replays into a position that is not on the board. Lichess stamps every
 // node with its path -- `p`, two characters per ply -- so the moves that lead to the ACTIVE node are
-// exactly the nodes whose path is a prefix of its path. Returns them in order, [] at the root of an
-// analysis board (no active move: the start position, which used to read as the END of the line),
-// or null when the page has no such tree and the caller should scrape as before.
+// exactly the nodes whose path is a prefix of its path. Returns them in order, [] at the root of the
+// tree (no active move: the start position, which used to read as the END of the line), or null when
+// the page has no such tree and the caller should scrape as before. The root is the start on every
+// analyse page, /analysis, a study, a broadcast or a finished game's analysis; only /analysis had the
+// [] answer and the others still replayed every node, sidelines included (audit 3.1.337 CONTENT3-4).
+// A puzzle's tree keeps null: its root is not the position the puzzle is played from.
 function lichessTreePath() {
     const tree = document.querySelector('.tview2');
     if (!tree) return null;
     const nodes = Array.from(tree.querySelectorAll('move[p]')).filter(hasSanText);
     if (!nodes.length) return null;
     const active = tree.querySelector('move.active[p]');
-    if (!active) return /^\/analysis(\/|$)/.test(location.pathname) ? [] : null;
+    if (!active) return isPuzzlePage() ? null : [];
     const byPath = new Map(nodes.map(m => [m.getAttribute('p'), m]));
     const path = active.getAttribute('p'), out = [];
     for (let i = 2; i <= path.length; i += 2) {
