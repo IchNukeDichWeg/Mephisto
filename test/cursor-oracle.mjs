@@ -69,9 +69,13 @@ function shape(pts, dist) {
         if (off > dev) { dev = off; devAt = pts[i].x / dist; }
     }
     const half = pts.reduce((best, p) => Math.abs(p.t - T / 2) < Math.abs(best.t - T / 2) ? p : best, pts[0]);
-    // T runs from the first point (t=0) to the last, so it spans n-1 gaps: n/T read 70/s on the
-    // 80px row against a true 65/s. test/record-cursor.html uses the same (n-1)/T, keep them paired.
-    return {n: pts.length, T, rate: (pts.length - 1) / (T / 1000), tPeak, dHalf: half.x / dist, dev, devAt};
+    // T runs from clock 0, when the move is commanded, so tPeak and d@half include the lead-in (the
+    // deliberate difference record-cursor.html documents). The rate must not: cdpMove waits for each
+    // point before sending it, so the first mousemove lands a slot after clock 0, and (n-1)/T read
+    // the 80px row ~7.7% low. Its n-1 gaps span first point to last, exactly as the recorder's
+    // event_rate_per_s does; keep the two paired.
+    const span = pts[pts.length - 1].t - pts[0].t || 1;
+    return {n: pts.length, T, rate: (pts.length - 1) / (span / 1000), tPeak, dHalf: half.x / dist, dev, devAt};
 }
 
 const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
@@ -267,4 +271,4 @@ for (const think of [400, 600, 850, 1200, 2000, 3000]) {
         + `             ${p(before).padStart(5)} ms           ${p(after).padStart(5)} ms`);
 }
 console.log('\n  a hand: moved 0.00 under 300 ms, 0.05 at 300-700, 0.70 over 1 s; path p50 153 px (64-361);');
-console.log('          samples 21-210 a run at ~105 events/s (this stream is ~62/s, as every path here)');
+console.log('          samples 21-210 a run at ~105 events/s (this stream is ~54-65/s, as every path here)');

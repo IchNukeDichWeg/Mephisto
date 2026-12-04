@@ -25981,6 +25981,47 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         }
     } catch (e) { fails++; console.log('FAIL REVIEW4PC-1 (3.1.337): reader threw ' + e.message); }
 })();
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // cdpMove waits for each point before sending it, so the first mousemove lands one slot after the
+    // oracle's clock 0. The rate must be the cadence of the points themselves, (n-1) gaps over the
+    // span from the first point to the last, as test/record-cursor.html measures it. Dividing by a
+    // span that included the lead-in read the 80px row ~7.7% low.
+    const cut = (file, from, to) => { const s = fs.readFileSync(ROOT + '/' + file, 'utf8'); const a = s.indexOf(from), b = s.indexOf(to, a); if (a < 0 || b < 0) throw new Error(file + ' anchor ' + (a < 0 ? from : to)); return s.slice(a, b); };
+    // a canned stream with a 14 ms lead-in: 13 points 14 ms apart, from t=14 to t=182
+    const pts = Array.from({length: 13}, (_, i) => ({t: 14 + i * 14, x: i * 10, y: 0}));
+    const oc = vm.createContext({Math});
+    vm.runInContext(cut('test/cursor-oracle.mjs', 'function shape(pts, dist)', '\nconst mean = '), oc);
+    const o = oc.shape(pts, 120);
+    ok('CURSORORACLE-1 (3.1.337): oracle rate/s ignores the lead-in before the first mousemove', Math.abs(o.rate - 12 / 0.168) < 1e-9, o.rate);
+    const rc = vm.createContext({Math, MIN_MOVES: 5, MIN_DIST: 30, OVERSHOOT_PX: 3});
+    vm.runInContext(cut('test/record-cursor.html', 'function shape(moves, tr)', '\n// The last unbroken run'), rc);
+    const r = rc.shape(pts, {ox: 0, oy: 0, cx: 120, cy: 0, dist: 120});
+    ok('CURSORORACLE-1 (3.1.337): oracle and recorder rate agree on the same samples', r && Math.abs(o.rate - r.rate) < 1e-9, [o.rate, r && r.rate]);
+
+    // The same, on the REAL cdpMove with the oracle's stubs: the 80px/200ms row.
+    const points = [];
+    let clock = 0;
+    const ctx = vm.createContext({
+        Math, Date: {now: () => clock}, console: {log() {}, warn() {}},
+        cdpDispatch: async (_t, e) => { points.push({t: clock, x: e.x, y: e.y}); },
+        cdpSleep: async (ms) => { clock += ms; },
+        pacedCalls: 0, pacedTotalMs: 0, stepCostMs: () => 16,
+        moveStalled: new Map(), lastDrawn: new Map(),
+    });
+    vm.runInContext(cut('src/scripts/background-script.js', 'function pathSteps(travelMs)', '// How long to let the page settle'), ctx);
+    let worst = 0, lead = 0;
+    for (let i = 0; i < 30; i++) {
+        points.length = 0; clock = 0;
+        await ctx.cdpMove({tabId: 1}, 0, 0, 80, 0, 200);
+        const p = points.slice(), n = p.length;
+        const truth = (n - 1) / ((p[n - 1].t - p[0].t) / 1000);
+        lead = Math.max(lead, p[0].t);
+        worst = Math.max(worst, Math.abs(oc.shape(p, 80).rate - truth) / truth);
+    }
+    ok('CURSORORACLE-1 (3.1.337): the real path has a lead-in (precondition)', lead > 0, lead);
+    ok('CURSORORACLE-1 (3.1.337): oracle rate on the real 80px path is the points\' own cadence', worst < 1e-9, worst);
+})().catch((e) => { fails++; console.log('FAIL CURSORORACLE-1 (3.1.337): block threw  (got ' + JSON.stringify(String(e)) + ')'); });
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
