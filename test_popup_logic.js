@@ -23432,6 +23432,36 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok('POPUP4-1 (3.1.337): control: turned on by hand off the puzzle pages, it is left on', p.poll(false) === true);
     } catch (e) { fails++; console.log('FAIL POPUP4-1 checks threw: ' + (e && e.stack || e)); }
 })();
+// ---- audit 3.1.337 POPUP4-2: the half-the-clock think cap is a backstop the later rails always undercut ----
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    try {
+        const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+        const cut = (from, fn) => { const i = psrc.indexOf(from); if (i < 0) throw new Error('anchor moved: ' + from); return psrc.slice(i, psrc.indexOf('\n}\n', psrc.indexOf(fn, i)) + 3); };
+        const c = vm.createContext({Date: {now: () => 1e6}});
+        vm.runInContext('Math.random = () => 0; var last_clocks = null;\n'
+            + cut('const HZ_CLOCK_SHARE_MAX', 'function hz_clock_rail') + cut('const HZ_THINK_LEFT_MAX', 'function hz_think_cap')
+            + cut('function clock_move_budget_ms()', 'function clock_move_budget_ms()'), c);
+        // every clock from 0 to an hour, and increments up to 60 s for Clock Mode's budget
+        const bad = [];
+        for (let T = 0; T <= 3600; T += (T < 30 ? 0.25 : 5)) {
+            vm.runInContext(`last_clocks = {mine: ${T}, at: 1e6, increment: 0}`, c);
+            const capped = vm.runInContext(`hz_clock_rail(hz_think_cap(1e9, ${T}))`, c), bare = vm.runInContext('hz_clock_rail(1e9)', c);
+            if (capped !== bare) bad.push({rail: T, capped, bare});
+            if (T >= 8) for (const inc of [0, 2, 10, 60]) {
+                vm.runInContext(`last_clocks.increment = ${inc}`, c);
+                const clockCap = 2.5 * vm.runInContext('clock_move_budget_ms()', c), half = vm.runInContext(`hz_think_cap(1e9, ${T})`, c);
+                if (!(clockCap <= half && T * 1000 / 8 <= half)) bad.push({pacing: T, inc, clockCap, half});
+            }
+        }
+        ok('POPUP4-2 (3.1.337): at every clock the no-pacing rail, Clock Mode\'s 2.5 x budget and Mirror\'s T/8 all cut below half the clock left', bad.length === 0, bad.slice(0, 3));
+        const note = psrc.slice(psrc.indexOf('// THE CLOCK LEFT CAPS ONE THINK.'), psrc.indexOf('const HZ_THINK_LEFT_MAX'));
+        ok('POPUP4-2 (3.1.337): ...and the comment on HZ_THINK_LEFT_MAX says it is a backstop that does not bind',
+           /BACKSTOP THAT DOES NOT BIND/.test(note) && /POPUP4-2/.test(note));
+        const oracle = fs.readFileSync(ROOT + '/test/think-oracle.mjs', 'utf8').slice(0, 600);
+        ok('POPUP4-2 (3.1.337): ...and the think oracle\'s header no longer lists it as a stage that shapes the think', /a cap at half the clock left \(a backstop/.test(oracle));
+    } catch (e) { fails++; console.log('FAIL POPUP4-2 checks threw: ' + (e && e.stack || e)); }
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

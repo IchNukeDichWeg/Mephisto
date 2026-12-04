@@ -1,7 +1,8 @@
 // WHAT THE THINK CLOCK ACTUALLY EMITS. "Think Like People at This Time Control" starts from a table
 // of MEASURED human move times, but between that table and the click sit a log-normal draw, an AR(1)
-// rhythm, a kind and a class multiplier, a cap at half the clock left, a subtracted cursor travel and
-// two hard rails -- so what the panel waits is not what the study measured. This draws it and counts.
+// rhythm, a kind and a class multiplier, a cap at half the clock left (a backstop: the rails after it
+// always cut harder, so it never binds), a subtracted cursor travel and two hard rails -- so what the
+// panel waits is not what the study measured. This draws it and counts.
 // The REAL hz_think_ms, hz_think_z, hz_think_cap, hz_clock_rail, humanize_tc_inputs, clock_budget_ms,
 // clock_pace_timing, lognormal_ms and the pacing tail of humanize_pick are lifted out of src/popup/popup.js with
 // node:vm, the way test/cursor-oracle.mjs lifts the real cdpMove. Nothing is reimplemented: a rewrite

@@ -8925,6 +8925,13 @@ function hz_think_ms(tc, phase, frac, est, kind, rnd = Math.random, cls = null, 
 // the p99 is 43-50% (rapid alike). People do burn their clock, but nothing tied the draw to it, and
 // a live 3+0 game drew 2.9 s with 3.6 s left. Half of the clock left is the players' p99 above 5% of
 // the clock and their p90 below it.
+//
+// A BACKSTOP THAT DOES NOT BIND TODAY. Every path after it in humanize_pick cuts harder at every clock:
+// hz_clock_rail with no pacing mode (nothing under 8 s, 250 ms under 20 s, a fifteenth above), Clock
+// Mode at most 2.5 x a budget of at most T/8, Mirror Time at T/8. So the played think never sees this
+// cap, and the study's tail above a fifteenth of the clock is cut on purpose by the PLAY-1 rail. The
+// 2.9 s above is the draw, which the log line still prints; the rail played nothing there. It stays so
+// the think remains tied to the clock if a rail is ever loosened (audit 3.1.337 POPUP4-2).
 const HZ_THINK_LEFT_MAX = 0.5;
 
 // Pure. The think in ms, capped by the seconds left on our clock (null left: no cap).
