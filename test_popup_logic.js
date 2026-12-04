@@ -26022,6 +26022,19 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('CURSORORACLE-1 (3.1.337): the real path has a lead-in (precondition)', lead > 0, lead);
     ok('CURSORORACLE-1 (3.1.337): oracle rate on the real 80px path is the points\' own cadence', worst < 1e-9, worst);
 })().catch((e) => { fails++; console.log('FAIL CURSORORACLE-1 (3.1.337): block threw  (got ' + JSON.stringify(String(e)) + ')'); });
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // The oracle's click-table comment quotes the hold and dwell medians. It said HOLD_MED_MS 85 after
+    // the refit to 83, so a reader checking hold_p50 against it saw a drift that did not exist. Every
+    // "<NAME>_MED_MS <n>" the oracle quotes must equal the constant in background-script.js.
+    const oracle = fs.readFileSync(ROOT + '/test/cursor-oracle.mjs', 'utf8');
+    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const quoted = [...oracle.matchAll(/\b(HOLD_MED_MS|DWELL_MED_MS) (\d+)\b/g)].map(m => [m[1], Number(m[2])]);
+    const real = (name) => { const m = new RegExp(`\\b${name} = (\\d+)`).exec(bg); return m ? Number(m[1]) : NaN; };
+    ok('CURSORORACLE-2 (3.1.337): the oracle still quotes the hold median', quoted.some(([n]) => n === 'HOLD_MED_MS'), quoted);
+    const stale = quoted.filter(([n, v]) => real(n) !== v);
+    ok('CURSORORACLE-2 (3.1.337): every median the oracle quotes matches background-script.js', stale.length === 0, stale.map(([n, v]) => `${n} ${v} vs ${real(n)}`));
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

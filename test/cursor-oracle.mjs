@@ -211,8 +211,9 @@ function dtShape(all) {
 
 console.log('\nthe click at the end of the path (30 clicks per row)\n');
 // dwell and hold are p50s because the hand line below quotes p50s. Both are drawn lognormal, so a
-// mean sits above the median by exp(sd^2/2): hold read ~89-90 ms against HOLD_MED_MS 85 and the
-// hand's 83, a ~6 ms gap that the p50 (84-87 ms over 1000 clicks per row) does not have.
+// mean sits above the median by exp(sd^2/2). Over 200,000 draws of the real draw functions: dwell
+// (DWELL_MED_MS 23, log-sd 0.95) has a mean of 35.9 ms against its p50 23, the hand's 23; hold
+// (HOLD_MED_MS 83, log-sd 0.16) only 84.1 against 83, but the column is a p50 for the same reason.
 console.log('  travel   moves  dwell_p50  hold_p50   press_dpx   dt_ms   dt_sd   on_grid   skip   force');
 for (const travelMs of [8, 120, 300, 600]) {
     const runs = [];
