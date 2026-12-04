@@ -1871,6 +1871,10 @@ const lastPos = new Map(); // tabId -> {x, y}: where the synthetic cursor was le
 // a hand cannot produce because the hand IS where it last was. Only clicks had it: a drag already
 // lands a final mouseMoved on the destination before releasing.
 const lastDrawn = new Map(); // tabId -> {x, y}: the last point cdpMove actually dispatched
+// A click presses on the point its OWN cdpMove returns, never on this map: two clicks can be in
+// flight on one tab (the panel gives up after 3 s and sends the next click while the worker's is
+// still inside CDP_CLICK_GRACE_MS), and every waypoint of either path writes here, so the first
+// click pressed on a waypoint of the second's path (audit 3.1.337 BACKGROUND2-1).
 const cdpSleep = (ms) => new Promise(r => setTimeout(r, ms));
 // A mouseMoved IS NOT ACKED UNTIL THE PAGE PAINTS A FRAME. Blink hands pointer-move events to the
 // page in step with its rendering, so a tab that is not rendering (hidden, minimised, or covered by
@@ -1928,7 +1932,7 @@ function withForce(e) {
 // previous values were the published 60-120 ms range: a hold twice as spread as the hand's and a
 // settle half again as long. 82 clicks is a small sample; re-fit when a longer recording exists.
 const CDP_CLICK_HOLD = true;
-// Press on the path's own last point rather than the nominal target; see lastDrawn.
+// Press on the path's own last point (cdpMove's return) rather than the nominal target; see lastDrawn.
 const CDP_PRESS_AT_PATH_END = true;
 const HOLD_MED_MS = 83, HOLD_LOG_SD = 0.16, HOLD_MIN_MS = 50, HOLD_MAX_MS = 160;
 const DWELL_MED_MS = 23, DWELL_LOG_SD = 0.95, DWELL_MIN_MS = 8, DWELL_MAX_MS = 260;
@@ -2061,9 +2065,10 @@ function bezPoint(u, p0, c1, c2, p3) {
     return v * v * v * p0 + 3 * v * v * u * c1 + 3 * v * u * u * c2 + u * u * u * p3;
 }
 
-// Returns true when the whole path was drawn, false when it was cut short (the tab stopped
-// answering moves, or `expired()` says the click is stale). The caller presses regardless: a click
-// without its cursor path is the old hidden-tab behaviour, a click that never happens is the bug.
+// Returns the last point it dispatched ({x, y}, truthy) when the whole path was drawn, `true` when
+// travelMs asked for no path, and false when it was cut short (the tab stopped answering moves, or
+// `expired()` says the click is stale). The caller presses regardless: a click without its cursor
+// path is the old hidden-tab behaviour, a click that never happens is the bug.
 async function cdpMove(target, fromX, fromY, x, y, travelMs, held = false, expired = () => false) {
   // `held` = the left button is already down and this is the middle of a DRAG. Chrome only treats a
   // move as part of a drag when the event says the button is down (button + the buttons bitmask);
@@ -2128,6 +2133,7 @@ async function cdpMove(target, fromX, fromY, x, y, travelMs, held = false, expir
   // more -- and when the worker is idle the motion is spread exactly as before.
   const startedAt = Date.now();
   const span = Math.max(travelMs * 0.5, travelMs - stepCostMs());
+  let last = null;   // this path's own last point: lastDrawn is shared by every path on the tab
   for (let i = 1; i <= steps; i++) {
     if (expired()) return false;
     const t = i / steps;
@@ -2172,12 +2178,13 @@ async function cdpMove(target, fromX, fromY, x, y, travelMs, held = false, expir
     }
     mx += (Math.random() - 0.5) * 1.5;
     my += (Math.random() - 0.5) * 1.5;
-    if (target && target.tabId) lastDrawn.set(target.tabId, {x: mx, y: my});
+    last = {x: mx, y: my};
+    if (target && target.tabId) lastDrawn.set(target.tabId, last);
     const r = await cdpDispatch(target, held ? {type: 'mouseMoved', x: mx, y: my, button: 'left', buttons: 1}
                                              : {type: 'mouseMoved', x: mx, y: my, button: 'none'}, true);
     if (r === 'stalled') return false;   // not rendering: drawing more of the path only queues more
   }
-  return true;
+  return last || true;   // the last step is never skipped, so a drawn path always has its point
 }
 
 // THE THINK-TIME DRIFT. The content script plans it (planThinkDrift: when a think drifts, how far,
@@ -2270,10 +2277,11 @@ function cdpClick(tabId, x, y, travelMs = 0) {
         // between the last mousemove and the press. Still inside the square either way -- this is
         // about the two events agreeing, not about where the click lands.
         // ONLY WHEN THE PATH RAN TO ITS END. A path cut short (the tab stopped answering moves, or
-        // moveStalled already held it so nothing was drawn) leaves lastDrawn on the waypoint that
-        // stalled, which sits next to the PREVIOUS click's square: pressing there selected the piece
-        // moved last turn. Such a click presses on its nominal target, as cdpMove's header promises.
-        const end = (CDP_PRESS_AT_PATH_END && drawn) ? (lastDrawn.get(tabId) || {x, y}) : {x, y};
+        // moveStalled already held it so nothing was drawn) stopped on a waypoint next to the PREVIOUS
+        // click's square: pressing there selected the piece moved last turn. Such a click presses on
+        // its nominal target, as cdpMove's header promises.
+        // ITS OWN PATH'S END, not lastDrawn: a second click in flight on this tab writes lastDrawn too.
+        const end = (CDP_PRESS_AT_PATH_END && drawn && drawn !== true) ? drawn : {x, y};
         const press = {...opts, x: end.x, y: end.y};
         await cdpDispatch(target, {...press, type: 'mousePressed'});
         await cdpSleep(hold);

@@ -24202,6 +24202,53 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('BACKGROUND1-2 (3.1.337): manifest "action" carries no key Chrome ignores there (options_page was dead)', extra.length === 0, extra);
     ok('BACKGROUND1-2 (3.1.337): ...the options page is still declared by options_ui',
        man.options_ui && man.options_ui.page === 'src/options/options.html' && man.options_ui.open_in_tab === true, man.options_ui); }
+(async () => {
+    // Two clicks in flight on one tab (the panel gave up on a slow from-click after 3 s and the
+    // to-click went out at once, while the worker's from-click was still inside its own grace).
+    // The press read the per-tab lastDrawn, which every waypoint of EITHER path writes, so the
+    // from-click pressed on a waypoint of the to-click's path. Each click must press on the last
+    // point of its OWN path. The real click path is run against a fake debugger.
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const DWELL = /const clickDwellMs = \(\) => [^\n]*;/;
+    const region = b.slice(b.indexOf('const attached = new Set();'), b.indexOf('chrome.debugger.onDetach?.addListener'))
+        .replace('CDP_MOVE_ACK_MS = 1000', 'CDP_MOVE_ACK_MS = 60000')
+        .replace('CDP_CLICK_GRACE_MS = 3000', 'CDP_CLICK_GRACE_MS = 60000')
+        .replace('ATTACH_SETTLE_MS = 450', 'ATTACH_SETTLE_MS = 0')
+        // a long settle, so the other click's path is certainly drawing while this one waits to press
+        .replace(DWELL, 'const clickDwellMs = () => 200;');
+    ok('BACKGROUND2-1 (3.1.337): the slice holds the click path, the press-at-path-end toggle and the dwell',
+       /function cdpClick\(/.test(region) && /async function cdpMove\(/.test(region)
+       && /const CDP_PRESS_AT_PATH_END = true;/.test(region) && /const clickDwellMs = \(\) => 200;/.test(region));
+    const quiet = (f, ms) => { const t = setTimeout(f, ms); t.unref && t.unref(); return t; };
+    const sent = [];
+    const chromeStub = {runtime: {lastError: null}, debugger: {
+        attach: (t, v, cb) => cb(),
+        sendCommand: (t, m, p, cb) => { sent.push({type: p.type, x: p.x, y: p.y}); setTimeout(cb, 0); }}};
+    const api = new Function('chrome', 'setTimeout', 'clearTimeout',
+        'let cdpPending = 0, cdpHung = 0, cdpCalls = 0, cdpTotalMs = 0, cdpWorstMs = 0;'
+        + 'const CDP_HUNG_MS = 1e9;' + region
+        + 'return {cdpClick};')(chromeStub, quiet, clearTimeout);
+    const keep = setInterval(() => {}, 1000);
+    try {
+        // the to-click's long path (to 100,100) is drawing while the from-click (to 400,600) lands and settles
+        const slow = api.cdpClick(5, 100, 100, 1200);
+        const fast = api.cdpClick(5, 400, 600, 200);
+        await Promise.all([slow, fast]);
+        const moves = sent.filter(e => e.type === 'mouseMoved');
+        const presses = sent.filter(e => e.type === 'mousePressed' || e.type === 'mouseReleased');
+        const near = (p, x, y, r) => p && Math.hypot(p.x - x, p.y - y) <= r;
+        const own = (p, x, y) => near(p, x, y, 2) && moves.some(m => near(m, p.x, p.y, 0.01));
+        const atFast = presses.filter(p => own(p, 400, 600)), atSlow = presses.filter(p => own(p, 100, 100));
+        ok('BACKGROUND2-1 (3.1.337): the two paths really overlapped (moves of both were interleaved)',
+           moves.length >= 10, moves.length);
+        ok('BACKGROUND2-1 (3.1.337): a click that settles while another click\'s path draws presses on its own path\'s end',
+           atFast.length === 2, presses);
+        ok('BACKGROUND2-1 (3.1.337): ...and the other click presses on its own path\'s end too',
+           atSlow.length === 2 && presses.length === 4, presses);
+    } catch (e) { fails++; console.log('FAIL BACKGROUND2-1 (3.1.337): click path threw: ' + (e && e.stack || e)); }
+    finally { clearInterval(keep); }
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
@@ -25603,16 +25650,19 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     // mouseMoved on the destination before releasing.
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    // audit 3.1.337 BACKGROUND2-1: the point is the path's OWN return value, not the per-tab
+    // lastDrawn, which a second click in flight on the same tab also writes.
     ok('CDP-PRESS-END: the path reports the point it actually dispatched',
        /const lastDrawn = new Map\(\)/.test(b)
-       && /if \(target && target\.tabId\) lastDrawn\.set\(target\.tabId, \{x: mx, y: my\}\);/.test(b));
+       && /last = \{x: mx, y: my\};\s*if \(target && target\.tabId\) lastDrawn\.set\(target\.tabId, last\);/.test(b)
+       && /return last \|\| true;/.test(b));
     ok('CDP-PRESS-END: the click presses and releases on that point, not on the nominal target',
-       /const end = \(CDP_PRESS_AT_PATH_END && drawn\) \? \(lastDrawn\.get\(tabId\) \|\| \{x, y\}\) : \{x, y\};/.test(b)
+       /const end = \(CDP_PRESS_AT_PATH_END && drawn && drawn !== true\) \? drawn : \{x, y\};/.test(b)
        && /const drawn = await cdpMove\(/.test(b)
        && /const press = \{\.\.\.opts, x: end\.x, y: end\.y\};/.test(b)
        && /\{\.\.\.press, type: 'mousePressed'\}/.test(b) && /\{\.\.\.press, type: 'mouseReleased'\}/.test(b));
     ok('CDP-PRESS-END: a tab whose path never ran falls back to the nominal target',
-       /lastDrawn\.get\(tabId\) \|\| \{x, y\}/.test(b));
+       /drawn !== true\) \? drawn : \{x, y\}/.test(b));
     ok('CDP-PRESS-END: the toggle is a visible in-file constant', /const CDP_PRESS_AT_PATH_END = true;/.test(b));
 })();
 
