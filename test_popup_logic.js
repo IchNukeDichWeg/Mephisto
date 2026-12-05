@@ -23901,9 +23901,13 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         vm.runInContext(fnSrc('isPuzzlePage') + fnSrc('hasSanText') + fnSrc('lichessTreePath'), c);
         const r = vm.runInContext('lichessTreePath()', c); return r && r.map(n => n.textContent).join(' ');
     };
-    const got = ['/study/abcd1234/efgh5678', '/broadcast/some-event/round-1/AbCdEfGh', '/AbCdEfGh/white', '/AbCdEfGh', '/analysis'].map(run);
-    ok('CONTENT3-4 (3.1.337): at the root a study, a broadcast, a finished game\'s analysis and /analysis all read the start position',
+    const got = ['/study/abcd1234/efgh5678', '/broadcast/some-event/round-1/AbCdEfGh', '/analysis', '/analysis/standard'].map(run);
+    ok('CONTENT3-4 (3.1.337): at the root a study, a broadcast and /analysis read the start position',
        got.every(r => r === ''), got);
+    // A finished game's page shows its LAST move with no node marked active (the harness's lichess game
+    // fixture): [] there read every finished game as its start position, so it scrapes as before.
+    const game = ['/AbCdEfGh/white', '/AbCdEfGh'].map(run);
+    ok('CONTENT3-4 (3.1.337): ...a finished game\'s page with no active node still hands the scrape back (null)', game.every(r => r === null), game);
     const puz = ['/training/12345', '/training', '/streak'].map(run);
     ok('CONTENT3-4 (3.1.337): ...while a puzzle page still hands the scrape back (null)', puz.every(r => r === null), puz);
 })();
