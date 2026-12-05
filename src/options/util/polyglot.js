@@ -32,21 +32,16 @@ function polyglotKey(fen) {
     for (const ch of placement) {
         if (ch === '/') { rank--; file = 0; continue; }
         if (ch >= '1' && ch <= '8') { file += ch.charCodeAt(0) - 48; continue; }
-        const lower = ch.toLowerCase();
-        const kind = KIND[lower];
+        const kind = KIND[ch.toLowerCase()];
         if (kind === undefined) continue;
-        const isWhite = ch !== lower;
+        const isWhite = ch !== ch.toLowerCase();
         // the format numbers squares a1=0..h8=63, and the WHITE plane is the odd one
-        const square = rank * 8 + file;
-        key ^= R[RANDOM_PIECE + (kind + (isWhite ? 1 : 0)) * 64 + square];
+        key ^= R[RANDOM_PIECE + (kind + (isWhite ? 1 : 0)) * 64 + rank * 8 + file];
         file++;
     }
-    if (castling && castling !== '-') {
-        if (castling.includes('K')) key ^= R[RANDOM_CASTLE + 0];
-        if (castling.includes('Q')) key ^= R[RANDOM_CASTLE + 1];
-        if (castling.includes('k')) key ^= R[RANDOM_CASTLE + 2];
-        if (castling.includes('q')) key ^= R[RANDOM_CASTLE + 3];
-    }
+    [...'KQkq'].forEach((right, i) => {
+        if (castling?.includes(right)) key ^= R[RANDOM_CASTLE + i];
+    });
     // AN EN PASSANT SQUARE ONLY COUNTS IF A PAWN CAN ACTUALLY TAKE IT. Hashing it whenever the FEN
     // names one is the classic way to build a key that matches no book: most FENs after a double
     // step name the square even when nothing can capture there.
@@ -73,10 +68,9 @@ function decodeMove(raw) {
     return sq(fromFile, fromRank) + sq(toFile, toRank) + (promo ? ' nbrq'[promo] : '');
 }
 
-// KING-TAKES-ROOK BECOMES CASTLING ONLY WHEN A KING IS MOVING. Translated with no position, every
-// e1h1/e1a1/e8h8/e8a8 became castling, so a rook lift back to the corner read Rg1 instead of Rh1:
-// always legal, because the corner move needs those squares empty, so the panel played it as a
-// book move in a live game (audit 3.1.328 ANALYSIS-5).
+// KING-TAKES-ROOK BECOMES CASTLING ONLY WHEN A KING IS MOVING. A rook going back to the corner is
+// also e1h1/e1a1/e8h8/e8a8, and reading it as castling plays Rg1 for Rh1: always legal (the corner
+// move needs those squares empty), so the panel would play it as a book move in a live game.
 const CASTLES = {e1h1: 'e1g1', e1a1: 'e1c1', e8h8: 'e8g8', e8a8: 'e8c8'};
 function pieceAt(fen, square) {
     const rows = String(fen).trim().split(/\s+/)[0].split('/');

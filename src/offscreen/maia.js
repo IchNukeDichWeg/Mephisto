@@ -16,8 +16,8 @@ async function loadTable(note) {
     if (moveToIdx) return;
     const arr = JSON.parse(new TextDecoder().decode(
         await fetchModel('/lib/engine/maia', 'lc0_policy_index.json', note)));
-    // The harvested table reads 'b7b8n' at 1428, where lc0 has plain b7b8: as shipped, Rb7-b8 (Rb2-b1
-    // for Black) had no slot and was never scored, even as the net's top move (audit 3.1.331 MAIA-2).
+    // The harvested table reads 'b7b8n' at 1428, where lc0 has plain b7b8: without the fix-up Rb7-b8
+    // (Rb2-b1 for Black) has no slot and is never scored, even as the net's top move.
     moveToIdx = new Map(arr.map((m, i) => [m === 'b7b8n' ? 'b7b8' : m, i]).filter(([m]) => m));
 }
 
@@ -58,12 +58,12 @@ function encode(positions) {
             out[base + planeNo * PLANE + persp(sqi)] = 1.0;
         }
         // plane +12: this position occurred before, as lc0's encoder fills it. Left 0, the nets
-        // played a different move than lc0 near a repetition (audit 3.1.333 MAIA-1).
+        // play a different move than lc0 near a repetition.
         if (pos.rep) out.fill(1.0, base + 12 * PLANE, base + 13 * PLANE);
     }
     const { K, Q, k, q } = cur.castle;   // planes 0-3: our O-O-O, our O-O, their O-O-O, their O-O
-    if (black ? q : Q) fillPlane(out, 0, 1); if (black ? k : K) fillPlane(out, 1, 1);
-    if (black ? Q : q) fillPlane(out, 2, 1); if (black ? K : k) fillPlane(out, 3, 1);
+    const rights = black ? [q, k, Q, K] : [Q, K, q, k];
+    rights.forEach((has, n) => { if (has) fillPlane(out, n, 1); });
     if (black) fillPlane(out, 4, 1);
     fillPlane(out, 5, cur.rule50);
     fillPlane(out, 7, 1);
@@ -73,14 +73,13 @@ function encode(positions) {
 // ---- decoding (verified) -----------------------------------------------------------------------
 const CASTLE = { e1g1: 'e1h1', e1c1: 'e1a1', e8g8: 'e8h8', e8c8: 'e8a8' }; // lc0 = king-to-rook
 // ONLY THE KING'S CASTLING is written king-to-rook in lc0. A rook or queen going e1-c1 keeps its own
-// e1c1 slot, and mapping it by its squares alone read the e1a1 rook slot instead: Maia-1500 played
-// a3a4 (29.0%) where the net gave Re1-c1 46.1% (audit 3.1.331 MAIA-1). `castles` holds the UCIs
-// chess.js flagged k/q; the map runs before the flip so a black castle lands on e1h1/e1a1.
+// e1c1 slot; mapped by its squares alone it reads the e1a1 rook slot instead (Maia-1500 played a3a4
+// at 29.0% where the net gave Re1-c1 46.1%). `castle` says chess.js flagged the move k/q; the map
+// runs before the flip so a black castle lands on e1h1/e1a1.
 function toPerspUci(uci, black, castle) {
     if (castle) uci = CASTLE[uci] || uci;
     const flip = (s) => black ? s[0] + (9 - +s[1]) : s;
-    // lc0 writes a knight promotion as the plain from-to move (only q/r/b carry a letter), so a7a8n
-    // had no slot and was never a candidate (audit 3.1.331 MAIA-2)
+    // lc0 writes a knight promotion as the plain from-to move (only q/r/b carry a letter)
     return flip(uci.slice(0, 2)) + flip(uci.slice(2, 4)) + (uci[4] && uci[4] !== 'n' ? uci[4] : '');
 }
 // Rank every legal move by the net's policy (softmax over the legal subset). Returns
@@ -118,11 +117,8 @@ export async function createMaiaEngine(level, listen, net = null) {
     const dir = net ? net.dir : '/lib/engine/maia';
     const file = net ? net.file : `maia-${level}.onnx`;
     const bytes = new Uint8Array(await fetchModel(dir, file, note));
-    // ort-env.js:42 states the contract: EVERY session creator must await this first, because
-    // onnxruntime fixes its thread count at the FIRST InferenceSession.create in the document. Without
-    // it, a Maia engine opened before the first screen read pinned the recogniser at the default
-    // two threads for the life of the document, silently -- the exact failure ort-env.js was
-    // written to close (measured 1109ms -> 620ms).
+    // EVERY session creator awaits this first: onnxruntime fixes its thread count at the FIRST
+    // InferenceSession.create in the document (see ort-env.js).
     await readyEnv();
     const session = await ort.InferenceSession.create(bytes);
     console.log(`[lc0 net] ${file} loaded (${bytes.length} bytes), onnxruntime ready`);
@@ -132,9 +128,9 @@ export async function createMaiaEngine(level, listen, net = null) {
     function setPosition(fen, moves) {
         const chess = new Chess('chess', fen || undefined);
         // chess.js prints the en-passant square after EVERY double push, capturable or not, so 1.e4
-        // keyed as '... b KQkq e3' and the same position after 1.e4 Nf6 2.Nf3 Ng8 3.Ng1 as '... -':
-        // the repeat went unmarked. The key keeps the square only when an ep capture is legal, the
-        // rule maia2.js applies for its ep plane (audit 3.1.337 MAIA-1).
+        // would key as '... b KQkq e3' and the same position after 1.e4 Nf6 2.Nf3 Ng8 3.Ng1 as '... -',
+        // and the repeat would go unmarked. The key keeps the square only when an ep capture is
+        // legal, the rule maia2.js applies for its ep plane.
         const repKey = () => {
             const p = chess.fen().split(' ').slice(0, 4);
             if (p[3] !== '-' && !chess.moves({ verbose: true }).some(m => m.flags.includes('e'))) p[3] = '-';
@@ -146,11 +142,11 @@ export async function createMaiaEngine(level, listen, net = null) {
             fens.push(chess.fen()); keys.push(repKey());
         }
         // A GAME THAT STARTS FROM A POSITION HAS NO PAST, and an lc0-format net reads an empty past as
-        // "this is the first move of a game": seven of the eight history slots stayed zero, and a
-        // quiet middlegame came out as g4 at -6.31 (Maia-1 2200) where the same position reached by
-        // moves gave Bf4 at +0.03. lc0's own answer is to fill the missing past with the oldest
-        // position it has, so do that -- but only for a game that did not begin at the start array,
-        // because real games DO begin with an empty past and the nets were trained on that.
+        // "this is the first move of a game": with seven of the eight history slots zero, a quiet
+        // middlegame came out as g4 at -6.31 (Maia-1 2200) where the same position reached by moves
+        // gave Bf4 at +0.03. lc0 fills the missing past with the oldest position it has, and so does
+        // this -- but only for a game that did not begin at the start array, because real games DO
+        // begin with an empty past and the nets were trained on that.
         // Repetitions over the whole game, compared as lc0 does: placement, side to move, castling
         // and a capturable en-passant square (repKey above). The copies padded in below are not repetitions.
         const seen = new Map();
@@ -170,9 +166,9 @@ export async function createMaiaEngine(level, listen, net = null) {
 
     async function go() {
         // THE POSITION IS READ ONCE, before the await. A `position` handled while session.run is
-        // pending (the load flush sends [position X, go, stop, position Y, go] in one loop) replaced
-        // legalUcis/black/castles, so go#1 ranked Y's legal moves with X's logits: startpos answered
-        // `bestmove e7e5`, a move legal in Y that no re-sync check can catch (audit 3.1.335 MAIA-1).
+        // pending (the load flush sends [position X, go, stop, position Y, go] in one loop) replaces
+        // legalUcis/black/castles, and go#1 would rank Y's legal moves with X's logits: a move legal
+        // in Y that no re-sync check can catch.
         const legal = legalUcis, blk = black, cs = castles, lines = multipv;
         if (!legal.length) { listen('bestmove (none)'); return; }
         const t0 = performance.now();
@@ -182,10 +178,9 @@ export async function createMaiaEngine(level, listen, net = null) {
         // Emit one info line per requested line, ranked by human-likelihood. The multipv field is
         // REQUIRED: without it the panel's activeLines goes NaN and no arrows draw. BEST-FIRST
         // (multipv 1 first): the panel resets last_eval.lines when it sees multipv 1, so it must
-        // arrive before lines 2..N or they get wiped (which left only one arrow/line showing).
-        // THE PROBABILITY IS THE ANSWER, and it used to be thrown away here: every line carried the
-        // same position eval, so only the ORDER of the moves survived and anything downstream had to
-        // invent numbers from the rank. `maiaprob` is in ten-thousandths, and it goes BEFORE `pv`
+        // arrive before lines 2..N or they get wiped (leaving only one arrow/line showing).
+        // THE PROBABILITY IS THE ANSWER: every line carries the same position eval, so without it only
+        // the ORDER of the moves survives. `maiaprob` is in ten-thousandths, and it goes BEFORE `pv`
         // because parseInfo takes everything after `pv` as the line.
         const n = Math.min(lines, scored.length);
         for (let i = 0; i < n; i++)
@@ -212,8 +207,8 @@ export async function createMaiaEngine(level, listen, net = null) {
             }
             // A FAILED PASS STILL OWES THE PANEL A TERMINAL FRAME. Without the `bestmove`, the
             // panel's owed-frame accounting never closes and it sits on "calculating" for the life
-            // of the tab -- and the silence watchdog stands down, because `isready` is answered from
-            // a local `if` whether or not the ONNX session is usable.
+            // of the tab -- and the silence watchdog stands down, because `isready` is answered
+            // locally whether or not the ONNX session is usable.
             else if (line.startsWith('go')) go().catch((e) => {
                 listen(`info string maia error ${e}`);   // `${e}` not `e.message`: a non-Error throw reads "undefined"
                 listen('bestmove (none)');

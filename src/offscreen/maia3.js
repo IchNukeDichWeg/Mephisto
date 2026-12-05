@@ -58,7 +58,8 @@ function buildVocab() {
     return m;
 }
 const MOVE_TO_IDX = new Map(buildVocab().map((m, i) => [m, i]));
-const mirrorMove = (u) => { const fl = (s) => s[0] + (9 - +s[1]); return fl(u.slice(0, 2)) + fl(u.slice(2, 4)) + (u[4] || ''); };
+const flipRank = (sq) => sq[0] + (9 - +sq[1]);
+const mirrorMove = (u) => flipRank(u.slice(0, 2)) + flipRank(u.slice(2, 4)) + (u[4] || '');
 
 function wdlToCp(wdl) {                    // [loss, draw, win] logits (side to move) -> centipawns
     const m = Math.max(...wdl), e = wdl.map(v => Math.exp(v - m)), s = e[0] + e[1] + e[2];
@@ -100,8 +101,8 @@ export async function createMaia3Engine(listen, initialElo) {
             if (idx !== undefined) scored.push([u, logits[idx]]);
         }
         // Unreachable today (every legal UCI, castling and both colours' promotions after mirrorMove
-        // included, is in the 4352-entry vocab; 960 is blocked by NO_CHESS960_ENGINES). Without it this
-        // threw on Math.max(...[]) and emitted no bestmove at all; same fallback as maia2.js.
+        // included, is in the 4352-entry vocab; 960 is blocked by NO_CHESS960_ENGINES). Without it an
+        // empty list would emit no bestmove at all; same fallback as maia2.js.
         if (!scored.length) { listen(`bestmove ${legal[0]}`); return; }
         const mx = Math.max(...scored.map(s => s[1]));
         let sum = 0; for (const s of scored) { s[2] = Math.exp(s[1] - mx); sum += s[2]; }
