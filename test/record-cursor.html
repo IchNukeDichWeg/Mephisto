@@ -590,7 +590,7 @@ let gThinks = [];              // one record per human move: the think and what 
 // Banked time plus the mode that is still running. Without the running part a three minute
 // recording reads 0s right up to the moment the mode is switched, including in the download.
 function msIn(m) { return modeMs[m] + (m === mode ? performance.now() - modeSince : 0); }
-const t0Wall = new Date();
+let t0Wall = new Date();       // the session start written as recorded_at; Clear log restarts it
 
 // ---- board --------------------------------------------------------------------------------------
 const boardEl = document.getElementById('board');
@@ -853,7 +853,7 @@ function fmtClock(s) {
 }
 
 function gameStatus() {
-    if (!gpos) { gameLineEl().textContent = 'No game. Press New game.'; return; }
+    if (!gpos) { gameLineEl().textContent = 'No game. Press New game.'; gameLineEl().className = 'note'; return; }
     gCharge();
     const ms = gOver ? [] : legalMoves(gpos, gpos.turn);
     if (!gOver && !ms.length) gOver = inCheck(gpos, gpos.turn)
@@ -1559,8 +1559,12 @@ document.getElementById('reset').addEventListener('click', () => {
     modeMs.idle = modeMs.targets = modeMs.free = 0; modeMs.game = 0;
     gThinks = []; gpos = null; gOver = null; gSel = null; gDrag = null; gJourney = null;
     modeSince = performance.now();
+    // A cleared log is a new session: the page-load time would date it wrong in the JSON, and the
+    // game line only refreshes in game mode, so it kept the dropped game's move and clocks.
+    t0Wall = new Date();
     buildBoard();
     setMode('idle');
+    gameStatus();
 });
 
 document.getElementById('mGame').addEventListener('click', () => setMode('game'));

@@ -26348,6 +26348,37 @@ print(json.dumps(out))`;
     ok('RECORDCURSOR-6 (3.1.337): game journeys are counted on their own', a.gameJourneys === 6, a.gameJourneys);
     ok('RECORDCURSOR-6 (3.1.337): the JSON session reports game journeys separately', /game_journeys: a\.gameJourneys/.test(src));
 })();
+// RECORDCURSOR-7 (audit 3.1.337): Clear log restarts recorded_at and clears the old game line.
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/test/record-cursor.html', 'utf8');
+    const fn = (name) => {
+        const s = src.indexOf('\nfunction ' + name + '(');
+        const e = src.indexOf('\n}', s);
+        if (s < 0 || e < 0) throw new Error('could not slice ' + name);
+        return src.slice(s, e + 2);
+    };
+    const hs = src.indexOf("document.getElementById('reset').addEventListener(");
+    const handler = src.slice(hs, src.indexOf('\n});', hs) + 4);
+    const gameLine = {textContent: 'move 14  your turn   you 0:41.2   engine 0:50.0', className: 'warn'};
+    let onReset = null;
+    const ctx = {
+        Math, Date, log: [1, 2, 3], trials: [1], openTrial: null, capped: false, trialSeq: 3,
+        modeMs: {idle: 5, targets: 5, free: 5, game: 5}, modeSince: 0, gThinks: [1], gpos: {turn: 'w'}, gOver: null,
+        gSel: null, gDrag: null, gJourney: null, t0Wall: new Date(0),
+        performance: {now: () => 0}, confirm: () => true, buildBoard() {}, setMode() {},
+        gameLineEl: () => gameLine,
+        document: {getElementById: () => ({addEventListener(t, h) { onReset = h; }})},
+    };
+    vm.createContext(ctx);
+    vm.runInContext(fn('gameStatus') + handler, ctx);
+    onReset();
+    const t0 = vm.runInContext('t0Wall', ctx);
+    ok('RECORDCURSOR-7 (3.1.337): Clear log restarts recorded_at', t0 instanceof ctx.Date && t0.getTime() > 0, t0);
+    ok('RECORDCURSOR-7 (3.1.337): Clear log clears the old game line', gameLine.textContent === 'No game. Press New game.', gameLine.textContent);
+    ok('RECORDCURSOR-7 (3.1.337): a cleared Game over line drops its warn style', gameLine.className === 'note', gameLine.className);
+    ok('RECORDCURSOR-7 (3.1.337): t0Wall is reassignable', /\nlet t0Wall = new Date\(\);/.test(src));
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
