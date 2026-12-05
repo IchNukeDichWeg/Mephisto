@@ -2784,8 +2784,10 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
     const pgn = '[White "a"]\n[Black "b"]\n[Result "1-0"]\n\n1. e4 {book} e5 2. Nf3 $1 (2. d4) Nc6 1-0\n\n[White "c"]\n[Black "d"]\n[Variant "Chess960"]\n\n1. e4 *\n\n'
         + '[White "e"]\n[Black "f"]\n[SetUp "1"]\n[FEN "x"]\n\n1. d4 *\n\n[White "g"]\n[Black "h"]\n\n1... e5 *';
     const games = c.splitPgnGames(pgn);
-    ok('G5: splitPgnGames keeps standard games only and strips comments, NAGs, variations, move numbers and a 1-0 result (a bare * is left in the SAN)',
-       JSON.stringify(games) === JSON.stringify([{white: 'a', black: 'b', result: '1-0', san: 'e4 e5 Nf3 Nc6'}, {white: 'g', black: 'h', result: '*', san: 'e5 *'}]), games);
+    ok('G5: splitPgnGames keeps standard games only and strips comments, NAGs, variations, move numbers and the result, a bare * included',
+       JSON.stringify(games) === JSON.stringify([{white: 'a', black: 'b', result: '1-0', san: 'e4 e5 Nf3 Nc6'}, {white: 'g', black: 'h', result: '*', san: 'e5'}]), games);
+    const res = c.splitPgnGames('[White "a"]\n\n1. e4 e5 1/2-1/2\n\n[White "b"]\n\n1. d4 0-1\n\n[White "c"]\n\n1. c4 *');
+    ok('PGN-STAR: no result token (1-0, 0-1, 1/2-1/2, *) is kept as a move', JSON.stringify(res.map(g => g.san)) === '["e4 e5","d4","c4"]', res);
     ok('G5: splitPgnGames caps a game at 60 tokens and skips a chunk with no players',
        c.splitPgnGames('[White "x"]\n\n' + Array(70).fill('e4').join(' ')).at(0).san.split(' ').length === 60 && c.splitPgnGames('[Event "x"]\n\n1. e4').length === 0);
     const m = new Map([[1, 'a'], [2, 'b'], [3, 'c']]);

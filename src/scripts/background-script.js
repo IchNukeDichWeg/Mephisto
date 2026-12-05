@@ -2990,8 +2990,9 @@ function splitPgnGames(text) {
             .replace(/\([^)]*\)/g, ' ')
             .replace(/\$\d+/g, ' ')
             .replace(/\d+\.(\.\.)?/g, ' ')
-            .replace(/\b(1-0|0-1|1\/2-1\/2|\*)\b/g, ' ')
-            .trim().split(/\s+/).filter(Boolean);
+            // the result is dropped as a whole token: \b cannot sit next to '*', so a regex with
+            // word boundaries left an unfinished game's '*' in as a move
+            .trim().split(/\s+/).filter(tok => tok && !/^(1-0|0-1|1\/2-1\/2|\*)$/.test(tok));
         // The RESULT comes along now: a book built from the games somebody WON needs to know which
         // those were, and the tag block is the only place that says so. '*' for an unfinished game.
         const result = /\[Result\s+"([^"]*)"/.exec(chunk)?.[1] || '*';
