@@ -12,7 +12,7 @@
 
                 <div class="set-row">
                     <div class="set-lbl">
-                        <span data-i18n="panel.engine" data-i18n-tip="set.tip.mephisto_communicates_with_a_chess" id="engine-label-tooltiped" class="hidden tooltipped" data-position="right"
+                        <span data-i18n="panel.engine" data-i18n-tip="set.tip.mephisto_communicates_with_a_chess" class="tooltipped" data-position="right"
                               data-tooltip="Which engine evaluates positions. WASM engines run inside this browser;
                                             the local ones need their native host installed; Remote Engine needs
                                             remote-engine.py (in &quot;src/scripts&quot;) running. The two Cloud entries
@@ -24,7 +24,6 @@
                                             chess-api.com and 15 on stockfish.online) and returns one line.">
                             Engine <i class="material-icons info-tooltip">info</i>
                         </span>
-                        <span data-i18n="panel.engine" id="engine-label-untooltiped">Engine</span>
                     </div>
                     <div class="set-ctl">
                         <select name="engine" id="engine_select">
@@ -37,7 +36,6 @@
                             <option value="fairy-native">Fairy-Stockfish (local, full power - setup required)</option>
                             <option value="rodent-native">Rodent IV (local, personalities - setup required)</option>
                             <option value="maia3">Maia (plays like a rating)</option>
-                            <!-- not pickable: set by the panel's "use opponent's rating" -->
                             <option value="maia2" hidden>Maia (rating vs opponent)</option>
                             <option value="elite-leela">Elite Leela (human 2200+)</option>
                             <option value="tetrarch-native">Tetrarch (4-player chess)</option>
@@ -47,9 +45,7 @@
                         </select>
                     </div>
                 </div>
-                <!-- Rodent IV only. The values are the engine's own `Personality` combo entries, copied
-                     from its `uci` output (Bosboom's alias really is "Bosboom.txt" upstream); a value the
-                     engine does not list would be refused by the host. '---' is the engine's default. -->
+                <!-- the engine's own `Personality` combo entries, from its `uci` output (Bosboom really is "Bosboom.txt") -->
                 <div class="set-row section hidden" id="rodent_personality_section">
                     <div class="set-lbl">
                         <span data-i18n-tip="set.tip.rodent_personality" class="tooltipped" data-position="right"
@@ -137,9 +133,6 @@
                     </div>
                 </div>
 
-                <!-- ONE ROW for the budget, like the panel's: the unit, then the number for that unit. Both
-                     steppers stay in the markup with their own ids and keys; general.js shows the one the
-                     select names (sync_budget_rows). -->
                 <div class="set-row" id="search_budget_row">
                     <div class="set-lbl">
                         <span data-i18n-tip="set.tip.search_budget" class="tooltipped" data-position="right"
@@ -181,7 +174,6 @@
                         </label>
                     </div>
                 </div>
-                <!-- ADVANCED: rows set once or never, behind a closed disclosure (SettingsPage.wireAdvanced) -->
                 <div class="set-adv" data-adv="engine">
                     <button type="button" class="set-adv-btn" aria-expanded="false" aria-controls="engine_adv"><i class="material-icons" aria-hidden="true">chevron_right</i><span data-i18n="set.advanced">Advanced</span></button>
                     <div class="set-adv-body" id="engine_adv" hidden>
@@ -227,10 +219,6 @@
                     </div>
                 </div>
 
-                <!-- Four-player mode override. Its own row rather than options on Variant: which
-                     RULES a four-player board plays by is a different question from which chess
-                     variant this is, and `variant` is read by the whole 8x8 lane. Shown only for
-                     Tetrarch, where the Variant row above is hidden anyway. -->
                 <div class="set-row section hidden" id="fourpc_mode_section">
                     <div class="set-lbl">
                         <span data-i18n="set.four_player_mode" data-i18n-tip="set.tip.four_player_mode" class="tooltipped" data-position="right"
@@ -275,7 +263,6 @@
                 </div>
             </section>
 
-            <!-- ============================ PANEL ============================ -->
             <section id="panel" class="set-sec scrollspy">
                 <h3 data-i18n="set.sec.panel" class="set-h">Panel</h3>
 
@@ -312,8 +299,6 @@
                     to return to the live game. An invalid or illegal FEN is refused with a reason.
                 </p>
 
-                <!-- ONE PRESET over the four display-only switches (general.js PANEL_DETAIL). It writes the
-                     existing keys, which keep their own rows under Advanced; any other mix reads Custom. -->
                 <div class="set-row" id="panel_detail_row">
                     <div class="set-lbl"><span data-i18n-tip="set.tip.panel_detail" class="tooltipped" data-position="right" data-tooltip="How much the panel prints under the moves. Minimal: the evaluation line only. Standard: also the material balance. Full: also the square-control heatmap on the panel board and a line naming the tactic behind the engine's move. Display only, nothing is searched differently. The four switches are under Advanced; any other mix of them shows here as Custom."><span data-i18n="set.panel_detail">Panel Detail</span></span></div>
                     <div class="set-ctl">
@@ -326,8 +311,6 @@
                     </div>
                 </div>
 
-                <!-- ONE SELECT over Show Threat Analysis and Human Reply (general.js bindViewSelect). Both keys stay
-                     here as hidden inputs, so the panel and custom hotkeys see no change. -->
                 <div class="set-row" id="threat_row">
                     <div class="set-lbl"><span data-i18n-tip="set.tip.threat_view" class="tooltipped" data-position="right" data-tooltip="Also calculate what the opponent is threatening and draw it as a red arrow. Arrow + human reply adds, beside the engine's best answer to your move, what a HUMAN of the Human Reply Rating would most likely reply: Maia-3's prediction about the opponent you are actually facing, not the strongest reply on the board (standard chess only)."><span data-i18n="set.threat_view">Threat Analysis</span></span></div>
                     <div class="set-ctl">
@@ -341,8 +324,6 @@
                     </div>
                 </div>
 
-                <!-- ONE SELECT over Playing with a Net and its mode (general.js bindViewSelect). Both keys stay
-                     here as hidden controls, so the panel and custom hotkeys see no change. -->
                 <div class="set-row" id="safety_net_row">
                     <div class="set-lbl"><span data-i18n-tip="set.tip.safety_net_view" class="tooltipped" data-position="right" data-tooltip="For when the moves are yours. Instead of telling you the best move, it reports the SET of moves that keep the result -- and in its quiet mode it says nothing at all until that set gets small enough to be a warning. Needs Multi Lines above 1, since the set is drawn from the lines the engine was asked for. Quiet: silent while the move a HUMAN of the Human Reply Rating would likely play here still holds -- it speaks only when your likely move drops the game (and, until Maia has answered, when only a few moves are left). It never nags about a position that is already lost, and a forced move is no warning. Live: always shows the moves that keep the result while it is your turn. The set is ordered by how likely a human is to play each move. How much a move may cost and still count as holding is under Advanced."><span data-i18n="set.safety_net">Playing with a Net</span></span></div>
                     <div class="set-ctl">
@@ -423,8 +404,6 @@
                     </div>
                 </div>
 
-                <!-- ONE SELECT over the two badge switches (general.js bindPairSelect). It writes live_classify
-                     and class_on_board, which stay here as hidden inputs, so the panel and hotkeys see no change. -->
                 <div class="set-row" id="live_classify_row">
                     <div class="set-lbl">
                         <span data-i18n-tip="set.tip.live_classify" class="tooltipped" data-position="right"
@@ -481,8 +460,6 @@
                     </div>
                 </div>
 
-                <!-- ONE SELECT over the two label switches (general.js bindPairSelect). It writes arrow_rank and
-                     arrow_labels, which stay here as hidden inputs, so the panel sees no change. -->
                 <div class="set-row" id="arrow_label_row">
                     <div class="set-lbl">
                         <span data-i18n-tip="set.tip.arrow_label_mode" class="tooltipped" data-position="right"
@@ -500,8 +477,6 @@
                     </div>
                 </div>
 
-                <!-- "0 = off" stepper over the pv_walk switch and its pv_walk_limit (general.js bindOffStepper):
-                     both stored controls stay here, hidden, and keep their keys -->
                 <div class="set-row" id="pv_walk_row">
                     <div class="set-lbl">
                         <span data-i18n-tip="set.tip.pv_walk" class="tooltipped" data-position="right"
@@ -559,7 +534,6 @@
                     </div>
                 </div>
 
-                <!-- ADVANCED: rows set once or never, behind a closed disclosure (SettingsPage.wireAdvanced) -->
                 <div class="set-adv" data-adv="panel">
                     <button type="button" class="set-adv-btn" aria-expanded="false" aria-controls="panel_adv"><i class="material-icons" aria-hidden="true">chevron_right</i><span data-i18n="set.advanced">Advanced</span></button>
                     <div class="set-adv-body" id="panel_adv" hidden>
@@ -619,9 +593,6 @@
                     </div>
                 </div>
 
-                <!-- WHICH verdicts get drawn. Shown only while Move Classification or Classification On
-                     The Board is on (it filters both), because a row of eleven switches for something
-                     switched off is noise. -->
                 <div class="set-row" id="live_classify_which_row">
                     <div class="set-lbl">
                         <span data-i18n-tip="set.tip.live_classify_which" class="tooltipped" data-position="right"
@@ -676,14 +647,9 @@
                 </div>
             </section>
 
-            <!-- ======================= AUTOMATED PLAY ======================= -->
             <section id="autoplay" class="set-sec scrollspy">
                 <h3 data-i18n="set.sec.automated_play" class="set-h">Automated play</h3>
 
-                <!-- MOVES: one select over Autoplay, Help Mode, Manual Mode and Hand & Brain, the four switches
-                     that each decide who makes the move (general.js bindViewSelect). It writes exactly one of
-                     them on; the panel's toggles and hotkeys turn the others off the same way (popup.js
-                     move_owners_off). The four keys stay here as hidden inputs, named for the custom-hotkey picker. -->
                 <div class="set-row" id="moves_row">
                     <div class="set-lbl">
                         <span data-i18n-tip="set.tip.moves" class="tooltipped" data-position="right"
@@ -757,8 +723,6 @@
                     </div>
                 </div>
 
-                <!-- "0 = off" stepper over the auto_resign switch and its auto_resign_cp (general.js bindOffStepper):
-                     both stored controls stay here, hidden, and keep their keys -->
                 <div class="set-row" id="auto_resign_row">
                     <div class="set-lbl">
                         <span data-i18n-tip="set.tip.auto_resign" class="tooltipped" data-position="right"
@@ -799,7 +763,6 @@
                     </div>
                 </div>
 
-                <!-- ADVANCED: rows set once or never, behind a closed disclosure (SettingsPage.wireAdvanced) -->
                 <div class="set-adv" data-adv="autoplay">
                     <button type="button" class="set-adv-btn" aria-expanded="false" aria-controls="autoplay_adv"><i class="material-icons" aria-hidden="true">chevron_right</i><span data-i18n="set.advanced">Advanced</span></button>
                     <div class="set-adv-body" id="autoplay_adv" hidden>
@@ -955,12 +918,9 @@
                 </div>
             </section>
 
-            <!-- ===================== BEYOND THE ENGINE ===================== -->
             <section id="beyond" class="set-sec scrollspy">
                 <h3 data-i18n="set.sec.beyond_the_engine" class="set-h">Beyond the engine</h3>
 
-                <!-- ONE SELECT over Explorer (show) and Book Moves (play), general.js bindPairSelect. Both keys stay
-                     here as hidden inputs, so the panel's two quick toggles and their hotkeys see no change. -->
                 <div class="set-row" id="opening_book_row">
                     <div class="set-lbl"><span data-i18n-tip="set.tip.opening_book" class="tooltipped" data-position="right" data-tooltip="Show puts the opening explorer under the analysis lines; Show + play also plays the opening from it; Play silently plays from it without showing it. Show how humans actually played this opening (lichess database): the opening name plus the most-played replies and their win/draw/loss split, in a block under the analysis lines. Read-out only -- it never changes which move you play. Standard chess only, and it stops once the game leaves book. Play the opening from the database instead of the engine&#39;s pick: a WEIGHTED-RANDOM choice among the popular replies, so you don&#39;t repeat the same line every game -- an engine that always plays the same first move is itself a tell. A candidate must appear in at least 20 games AND rate within 40cp of the engine&#39;s own best, so the variety never costs you a worse move. If the lookup hasn&#39;t arrived by the time the move is due, the engine move is played instead -- it never delays a move. Priority -- Move: Book &gt; Humanize &gt; engine best. Needs Autoplay."><span data-i18n="set.opening_book">Opening Book</span></span></div>
                     <div class="set-ctl">
@@ -1103,7 +1063,6 @@
                     </div>
                 </div>
 
-                <!-- ADVANCED: rows set once or never, behind a closed disclosure (SettingsPage.wireAdvanced) -->
                 <div class="set-adv" data-adv="beyond">
                     <button type="button" class="set-adv-btn" aria-expanded="false" aria-controls="beyond_adv"><i class="material-icons" aria-hidden="true">chevron_right</i><span data-i18n="set.advanced">Advanced</span></button>
                     <div class="set-adv-body" id="beyond_adv" hidden>
@@ -1254,7 +1213,6 @@
                 </div>
             </section>
 
-            <!-- ============================ PUZZLES ============================ -->
             <section id="puzzles" class="set-sec scrollspy">
                 <h3 data-i18n="set.sec.puzzles" class="set-h">Puzzles</h3>
 
@@ -1289,9 +1247,6 @@
                     </div>
                 </div>
 
-                <!-- ONE SELECT over Read Solutions From The Page and Use The Debugger (general.js bindViewSelect). Both keys stay
-                     here as hidden inputs: the service worker and the content script read them raw from storage. The
-                     debugger only ever worked on top of the page read, so there are three states, not four. -->
                 <div class="set-row" id="puzzle_source_row">
                     <div class="set-lbl">
                         <span data-i18n="set.puzzle_solution_source" data-i18n-tip="set.tip.puzzle_solution_source" class="tooltipped" data-position="right"
@@ -1310,8 +1265,6 @@
                     </div>
                 </div>
 
-                <!-- Puzzle database. Not a setting (nothing to toggle): importing the file IS
-                     turning it on, and with no file imported nothing below changes at all. -->
                 <div class="set-row set-block">
                     <div class="set-lbl">
                         <span data-i18n="set.puzzle_database" data-i18n-tip="set.tip.load_lichess_s_puzzle_database" class="tooltipped" data-position="right"
@@ -1347,7 +1300,6 @@
                 </div>
                 <p id="puzzle_db_status" class="set-status"></p>
 
-                <!-- ADVANCED: rows set once or never, behind a closed disclosure (SettingsPage.wireAdvanced) -->
                 <div class="set-adv" data-adv="puzzles">
                     <button type="button" class="set-adv-btn" aria-expanded="false" aria-controls="puzzles_adv"><i class="material-icons" aria-hidden="true">chevron_right</i><span data-i18n="set.advanced">Advanced</span></button>
                     <div class="set-adv-body" id="puzzles_adv" hidden>
@@ -1364,7 +1316,6 @@
                 </div>
             </section>
 
-            <!-- ============================ TIMING ============================ -->
             <section id="timing" class="set-sec scrollspy">
                 <h3 data-i18n="set.sec.timing" class="set-h">Timing</h3>
 
@@ -1387,8 +1338,6 @@
                     </div>
                 </div>
 
-                <!-- CLOCK PACING: one select over Clock Mode and Mirror Time (general.js bindViewSelect). Both
-                     keys stay here as hidden inputs. -->
                 <div class="set-row" id="clock_pacing_row">
                     <div class="set-lbl">
                         <span data-i18n-tip="set.tip.clock_pacing" class="tooltipped" data-position="right"
@@ -1446,8 +1395,6 @@
                     </div>
                 </div>
 
-                <!-- "0 = off" stepper over the time_trouble switch and its time_trouble_at (general.js bindOffStepper):
-                     both stored controls stay here, hidden, and keep their keys -->
                 <div class="set-row" id="time_trouble_row">
                     <div class="set-lbl">
                         <span data-i18n-tip="set.tip.time_trouble" class="tooltipped" data-position="right"
@@ -1517,7 +1464,6 @@
                     Priority - Time: Mirror ▸ Clock ▸ Humanize ▸ Search Time. Move: Book ▸ Humanize ▸ engine best.
                 </p>
 
-                <!-- ADVANCED: rows set once or never, behind a closed disclosure (SettingsPage.wireAdvanced) -->
                 <div class="set-adv" data-adv="timing">
                     <button type="button" class="set-adv-btn" aria-expanded="false" aria-controls="timing_adv"><i class="material-icons" aria-hidden="true">chevron_right</i><span data-i18n="set.advanced">Advanced</span></button>
                     <div class="set-adv-body" id="timing_adv" hidden>
@@ -1568,9 +1514,6 @@
                 </div>
             </section>
 
-            <!-- ====================== HUMANIZE MOVE MIX ====================== -->
-            <!-- One table: a share and its threshold belong to the same category. general.js binds the
-                 number inputs by id. -->
             <section id="humanize" class="set-sec scrollspy">
                 <h3 data-i18n="set.sec.humanize_move_mix" class="set-h">Humanize - move mix</h3>
 
@@ -1584,9 +1527,6 @@
                     </div>
                 </div>
 
-                <!-- ERROR MODEL: one select over Err Like Your Rating and Target Accuracy (general.js
-                     bindViewSelect). The stored switch stays here as a hidden input; the target keeps its own
-                     row, shown under Target accuracy. -->
                 <div class="set-row" id="humanize_model_row">
                     <div class="set-lbl">
                         <span data-i18n-tip="set.tip.humanize_model" class="tooltipped" data-position="right"
@@ -1622,8 +1562,6 @@
                     </div>
                 </div>
 
-                <!-- CUSTOM MIX: shown only while the Error Model is Custom mix (the only model that plays
-                     these shares; Scale Errors to the Clock scales them and nothing else) -->
                 <div id="humanize_custom_block">
                     <p data-i18n="set.note.how_often_each_quality_of" class="set-note">
                         How often each quality of move is played. The seven shares must total 100. Each threshold is how
@@ -1716,8 +1654,6 @@
                                 <td><input id="humanize_cp_blunder_num" type="number" min="0" max="800" step="1"></td>
                                 <td class="set-readout" id="humanize_cp_blunder_readout"></td>
                             </tr>
-                            <!-- The Accuracy cell of this row is the whole mix in one number: every
-                                 category's accuracy weighted by the share it is actually played. -->
                             <tr class="set-mix-total">
                                 <td data-i18n="set.total">Total</td>
                                 <td id="humanize_mix_total"></td>
@@ -1771,7 +1707,6 @@
                     </div>
                 </div>
 
-                <!-- ADVANCED: rows set once or never, behind a closed disclosure (SettingsPage.wireAdvanced) -->
                 <div class="set-adv" data-adv="humanize">
                     <button type="button" class="set-adv-btn" aria-expanded="false" aria-controls="humanize_adv"><i class="material-icons" aria-hidden="true">chevron_right</i><span data-i18n="set.advanced">Advanced</span></button>
                     <div class="set-adv-body" id="humanize_adv" hidden>
@@ -1805,11 +1740,9 @@
                 </div>
             </section>
 
-            <!-- ============================ HOTKEYS ============================ -->
             <section id="hotkeys" class="set-sec scrollspy">
                 <h3 data-i18n="set.hotkeys" class="set-h">Hotkeys</h3>
 
-                <!-- ADVANCED: rows set once or never, behind a closed disclosure (SettingsPage.wireAdvanced) -->
                 <div class="set-adv" data-adv="hotkeys">
                     <button type="button" class="set-adv-btn" aria-expanded="false" aria-controls="hotkeys_adv"><i class="material-icons" aria-hidden="true">chevron_right</i><span data-i18n="set.advanced">Advanced</span></button>
                     <div class="set-adv-body" id="hotkeys_adv" hidden>
@@ -1857,7 +1790,6 @@
                 </div>
             </section>
 
-            <!-- ========================== DIAGNOSTICS ========================== -->
             <section id="diagnostics" class="set-sec scrollspy">
                 <h3 data-i18n="set.sec.diagnostics" class="set-h">Diagnostics</h3>
 
@@ -1873,7 +1805,6 @@
                     query string, no extension id.
                 </p>
 
-                <!-- ADVANCED: rows set once or never, behind a closed disclosure (SettingsPage.wireAdvanced) -->
                 <div class="set-adv" data-adv="diagnostics">
                     <button type="button" class="set-adv-btn" aria-expanded="false" aria-controls="diagnostics_adv"><i class="material-icons" aria-hidden="true">chevron_right</i><span data-i18n="set.advanced">Advanced</span></button>
                     <div class="set-adv-body" id="diagnostics_adv" hidden>
@@ -1900,10 +1831,7 @@
                 </div>
             </section>
 
-            <!-- ============================ UPDATES ============================ -->
-            <!-- Off by default and deliberately three steps the first time: the switch asks Chrome
-                 for the two hosts, the folder is picked once, and installing is its own button. None
-                 of it happens on its own. -->
+            <!-- off by default and three explicit steps: the switch asks for the hosts, the folder is picked, Install -->
             <section id="updates" class="set-sec scrollspy">
                 <h3 data-i18n="set.sec.updates" class="set-h">Updates</h3>
 
@@ -1952,8 +1880,6 @@
                 <button data-i18n="set.restore_defaults" id="reset_btn" type="button" class="set-btn">Restore Defaults</button>
                 <button data-i18n="set.export_settings" id="export_btn" type="button" class="set-btn">Export Settings</button>
                 <button data-i18n="set.import_settings" id="import_btn" type="button" class="set-btn">Import Settings</button>
-                <!-- the real file picker; the visible button clicks it (a bare file input can't be
-                     styled to match, and Materialize's file field needs its JS) -->
                 <input id="import_file" type="file" accept="application/json,.json" style="display: none">
             </div>
         </div>

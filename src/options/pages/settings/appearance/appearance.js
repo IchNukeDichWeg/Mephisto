@@ -3,8 +3,6 @@ import { SettingsPage } from "../../../util/SettingsPage.js";
 
 class AppearanceSettings extends SettingsPage {
     init() {
-        // Built from MephistoI18n.LANGUAGES, the ONE place a language exists; each is named in its own
-        // language, since a list written in English does not help someone looking for theirs.
         const langSelect = document.getElementById('language_select');
         if (langSelect && !langSelect.options.length) {
             for (const {code, name} of MephistoI18n.LANGUAGES) {
@@ -18,16 +16,12 @@ class AppearanceSettings extends SettingsPage {
         this.registerFormElement('coordinates', 'Coordinates:', 'checkbox', false);
         const theme = this.registerFormElement('theme', 'Theme:', 'select', 'system');
         theme.registerChangeListener(() => window.mephistoApplyTheme?.());
-        // Re-translated on change, not on the next reload. Materialize copied the option text into its
-        // dropdowns at FormSelect.init and re-translation only rewrites the hidden <option>s, so the
-        // two selects with translated options are rebuilt.
+        // Materialize copied the option text at init, so the selects with translated options are rebuilt
         const lang = this.registerFormElement('language', 'Language:', 'select', MephistoI18n.DEFAULT_LANG);
         lang.registerChangeListener(() => Promise.resolve(window.mephistoApplyLanguage?.(lang.getValue()))
             .then(() => M.FormSelect.init(document.querySelectorAll('#theme_select, #arrow_palette_select'), {}))
             .catch(() => { /* the old language stays */ }));
-        // Arrow colours: the hex field is the SETTING; the native colour picker beside it shows the same
-        // value, synced both ways. An empty field means the shipped default; the panel validates at
-        // use, so junk cannot break drawing.
+        // the hex field is the SETTING (empty = shipped default); the colour picker mirrors it
         const ARROW_COLORS = [
             ['arrow_color_line1', '#0a5bd3'], ['arrow_color_line2', '#0f9d58'],
             ['arrow_color_line3', '#e0a400'], ['arrow_color_line4', '#e8710a'],
@@ -38,16 +32,13 @@ class AppearanceSettings extends SettingsPage {
             ['arrow_color_tb', '#f59e0b'], ['arrow_color_refute', '#d1495b'],
             ['arrow_color_human_error', '#a0522d'],
         ];
-        // ARROW PALETTE: Default, Colour-blind safe (MephistoConfig.ARROW_COLORBLIND) or Custom. The
-        // pickers set Custom's colours and show only under it, but stay stored whatever is picked. The
-        // panel applies the palette (palette_color in popup.js), so nothing here rewrites colour keys.
+        // the pickers show only under Custom but stay stored; the panel applies the palette
         const palette = this.registerFormElement('arrow_palette', 'Arrow Palette:', 'select', 'default');
         const sync_palette = () => {
             document.getElementById('arrow_custom_block')?.classList.toggle('hidden', palette.getValue() !== 'custom');
         };
         palette.registerChangeListener(sync_palette);
         sync_palette();
-        // a percentage (the panel's read_arrow_opacity); the readout is the `.set-val` in its own row
         const opacity = this.registerFormElement('arrow_opacity', 'Arrow Opacity:', 'range', 75);
         opacity.registerChangeListener(() => {
             const out = opacity.elem?.closest?.('.set-row')?.querySelector('.set-val');
@@ -63,7 +54,7 @@ class AppearanceSettings extends SettingsPage {
             field.registerChangeListener(sync);
             picker.addEventListener('input', () => {
                 text.value = picker.value;
-                text.dispatchEvent(new Event('input', {bubbles: true})); // the event FormElement saves on
+                text.dispatchEvent(new Event('input', {bubbles: true}));
             });
         }
     }

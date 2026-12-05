@@ -1,10 +1,2 @@
-/* The settings UI (rows, toggles, steppers, the mix table, the hotkey grid) lives in options.css,
-   not here: options.js disables the previous page's stylesheet on every route change, so anything
-   General and Appearance share has to sit in a sheet that is always loaded.
-
-   This file is kept because require() fetches `<page>.css` for every page and a 404 would show up
-   in the console on each visit. General-page-only rules belong here. */
-
-/* a one-line status under a settings row (the book import says what it holds), same voice as the
-   review page's status lines */
+/* General-only rules; the shared settings UI is in options.css. require() fetches every page's css. */
 .set-status { margin: 2px 0 8px; color: var(--mp-dim); font-size: 12.5px; min-height: 18px; }

@@ -1,5 +1,3 @@
-<!-- Appearance settings. Same row/section language as General; the shared styling lives in
-     options.css (each settings page's own stylesheet is switched on by the router). -->
 <div class="row">
     <div class="col s12 m9 xl9">
         <div id="form-container" class="big-section">
@@ -83,8 +81,6 @@
             <section id="arrow_colours" class="set-sec scrollspy">
                 <h3 data-i18n="set.arrow_colours" class="set-h">Arrow colours</h3>
 
-                <!-- ONE PALETTE SELECT (appearance.js). The fifteen per-family colours show only under Custom;
-                     they stay stored whichever palette is picked, so Custom brings them back. -->
                 <div class="set-row" id="arrow_palette_row">
                     <div class="set-lbl"><span data-i18n-tip="set.tip.arrow_palette" class="tooltipped" data-position="right" data-tooltip="Which colours the arrows wear. Default is the shipped set. Colour-blind safe is the Okabe-Ito palette, chosen to stay distinguishable under the common forms of colour blindness; the shipped colours separate lines by red against green, the one pair that collapses. Custom lets you pick each arrow family's colour, and your picks are kept when you switch to another palette and back."><span data-i18n="set.arrow_palette">Arrow Palette</span></span></div>
                     <div class="set-ctl">
@@ -249,7 +245,6 @@
 
                 </div>
 
-                <!-- ADVANCED: rows set once or never, behind one closed disclosure (SettingsPage.wireAdvanced). -->
                 <div class="set-adv" data-adv="arrow_colours">
                     <button type="button" class="set-adv-btn" aria-expanded="false" aria-controls="arrow_colours_adv"><i class="material-icons" aria-hidden="true">chevron_right</i><span data-i18n="set.advanced">Advanced</span></button>
                     <div class="set-adv-body" id="arrow_colours_adv" hidden>

@@ -13,13 +13,11 @@ export function wirePgnDrop(zone, highlightEl, onText) {
         if (!hasFile(e)) return;
         e.preventDefault();
         highlightEl?.classList.remove('drop-ready');
-        // Only a PGN-looking file is read: a polyglot .bin dropped on Analysis (its Load book button
-        // is in the same zone) would replace the game with mojibake. The drop is still swallowed so the
-        // browser does not open the file.
+        // only a PGN-looking file: a polyglot .bin would replace the game with mojibake (still swallowed)
         const file = [...e.dataTransfer.files].find(x => /\.(pgn|txt)$/i.test(x.name) || x.type.startsWith('text/'));
         if (!file) return;
         let text;
-        try { text = await file.text(); } catch (err) {   // unreadable (a folder, a revoked file)
+        try { text = await file.text(); } catch (err) {
             console.warn('PGN drop: could not read', file.name, err);
             return;
         }

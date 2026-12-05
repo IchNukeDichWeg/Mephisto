@@ -1359,7 +1359,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        JSON.stringify(pr) === JSON.stringify(gr) && pr && pr.includes('rodent-native'), [pr, gr]);
     ok('the row starts hidden and is toggled on that list',
        /class="set-row section hidden" id="rodent_personality_section"/.test(gh)
-       && /getElementById\('rodent_personality_section'\)\s*\?\.classList\.toggle\('hidden', !RODENT\.includes\(engine_select\.getValue\(\)\)\)/.test(gj));
+       && /hideRow\('rodent_personality_section', !RODENT\.includes\(engine_select\.getValue\(\)\)\)/.test(gj));
     ok('the setting defaults to the engine\'s own default',
        /registerFormElement\('rodent_personality', [^)]*'select', '---'\)/.test(gj)
        && /rodent_personality: JSON\.parse\(MephistoConfig\.get\('rodent_personality'\)\) \|\| '---'/.test(pj));

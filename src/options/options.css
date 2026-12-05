@@ -1,14 +1,6 @@
-/* Options page: the shell (sidebar, header, footer) AND the shared settings UI.
-
-   The settings rows, toggles, steppers and tables live here rather than in a per-page stylesheet
-   because options.js DISABLES the previous page's stylesheet on every route change -- anything
-   shared by General and Appearance has to sit in a sheet that is always on.
-
-   Visual language, same as the panel: monochrome plus ONE colour, green = "on / acting for you".
-   4px radii, 1px hairlines, native controls, system font. No blur, no gradients, no shadows.
-
-   This sheet loads AFTER materialize.min.css (see options.html), so on equal specificity it wins on
-   source order. The remaining !importants are where materialize is more specific, not decoration. */
+/* The shell AND the shared settings UI: options.js DISABLES the previous page's stylesheet on every
+   route change, so anything General and Appearance share sits here. Loads after materialize, so it
+   wins on source order; the !importants are where materialize is more specific. */
 
 :root {
     --mp-bg:      #ffffff;
@@ -44,8 +36,7 @@ body {
     -webkit-font-smoothing: antialiased;
 }
 
-/* The sidebar is 210px, not Materialize's 300, in BOTH places: the nav's own width and the content's
-   inset (moving only the content just moves the gap inside the nav). */
+/* the 210px sidebar in BOTH places: the nav's width and the content's inset */
 header, main, footer { padding-left: 210px; }
 ul.sidenav.sidenav-fixed { width: 210px; }
 header .container, main .container, footer .container, nav .container {
@@ -53,37 +44,25 @@ header .container, main .container, footer .container, nav .container {
     max-width: none !important;
     margin-left: 0 !important;
     margin-right: 0 !important;
-    /* The inset for the whole page, on the container so the header title, the content column and
-       the footer share one left edge (.mp-page wraps only the header title and the footer). */
+    /* on the container, so the title, the content and the footer share one left edge */
     padding-left: 30px;
     padding-right: 4px;
 }
 
-/* Air between the last control and the section nav, or a select and the nav's first entry read as
-   one column. */
 .sticky-top { padding-left: 34px; }
-/* Pinned to 250px and floated to the right edge rather than taking a twelfth-based 25%: a quarter
-   of a wide row was mostly empty air to the right of the labels, and that air came out of the
-   content column -- which on Analysis and Review is the board. float:right also puts the nav hard
-   against the window edge on the prose pages, whose narrower reading column leaves a gap. */
+/* the section nav pinned to 250px at the right edge, not a 25% column that took room from the board */
 @media (min-width: 992px) {
-    /* .col.sticky-top, not .sticky-top: Materialize's own width is `.row .col.xl3`, three classes,
-       which outranks a two-class selector -- float and margin applied while the width silently
-       lost, leaving the nav overlapping the content column by 67px. */
+    /* .col.sticky-top: Materialize's `.row .col.xl3` outranks two classes, and the nav overlapped by 67px */
     main .row > .col.sticky-top { width: 250px; float: right; margin-left: 0; }
     main .row > .col.m9 { width: calc(100% - 250px); }
 }
 .sticky-top ul.table-of-contents { max-width: none; }
-
-
 
 #content { min-height: calc(100vh - 171px); }
 
 .sticky-top { position: sticky; top: 0; }
 .big-section { padding-bottom: 2rem !important; background: transparent !important; box-shadow: none !important; }
 .hidden { display: none !important; }
-
-/* ------------------------------------------------------------------- side nav */
 
 .sidenav.sidenav-fixed { transform: none !important; }
 
@@ -97,7 +76,6 @@ ul.sidenav.sidenav-fixed:hover { overflow-y: auto; }
 ul.sidenav.sidenav-fixed > li:last-child { margin-bottom: 160px; }
 ul.sidenav.sidenav-fixed li { line-height: 40px; }
 
-/* brand: a small mark, not a 200px banner -- the sidebar is navigation, not a splash screen */
 #logo-container { padding: 18px 24px 14px; }
 ul.sidenav.sidenav-fixed li#logo-container {
     text-align: left;
@@ -117,32 +95,13 @@ ul.sidenav.sidenav-fixed li a {
     color: var(--mp-dim) !important;
     font-weight: 400;
 }
-/* materialize paints .collapsible-body solid white; in dark mode that showed as a white slab behind
-   whichever settings sub-item wasn't the active one. All three surfaces inherit the sidebar instead. */
-ul.sidenav.sidenav-fixed ul.collapsible-accordion,
-ul.sidenav.sidenav-fixed ul.collapsible-accordion a.collapsible-header,
-ul.sidenav.sidenav-fixed .collapsible-body {
-    background-color: transparent;
-    border: none;
-}
-ul.sidenav.sidenav-fixed .collapsible li { border: none; }
-ul.sidenav.sidenav-fixed ul.collapsible-accordion a.collapsible-header { padding: 0 24px; }
-ul.sidenav.sidenav-fixed ul.collapsible-accordion .collapsible-body li a {
-    font-weight: 400;
-    padding: 0 24px 0 38px;
-}
 .sidenav li { transition: background-color .12s ease-in-out; }
 .sidenav li > a:hover { background-color: var(--mp-hair); }
 
-/* active page: the same green wash an "on" toggle gets */
 .sidenav li.active { background-color: var(--mp-on-soft) !important; }
 .sidenav li.active > .menu-item { color: var(--mp-text) !important; font-weight: 500; }
-.sidenav li.active.open { background-color: transparent !important; }
 
-/* materialize's pink ripple is the last of the old palette */
 .waves-effect.waves-pink .waves-ripple { background-color: rgba(47, 125, 65, .35); }
-
-/* --------------------------------------------------------------------- header */
 
 nav.top-nav {
     height: auto;
@@ -159,13 +118,10 @@ nav.top-nav h1.header {
 }
 #title { padding-bottom: 0; }
 
-/* prose pages (Getting Started / About / Disclaimers) still use materialize's h3, which is 48px --
-   far louder than anything on the settings pages. Same restraint, one rule. */
+/* the prose pages' materialize h3 is 48px */
 #content h3.header { font-size: 19px; font-weight: 600; line-height: 1.3; margin: 30px 0 8px; color: var(--mp-text); }
 #content h4.header, #content h4 { font-size: 15.5px; font-weight: 600; line-height: 1.4; margin: 20px 0 6px; color: var(--mp-text); }
 #content h5 { font-size: 14px; font-weight: 600; margin: 16px 0 4px; }
-
-/* ------------------------------------------------------------ table of contents */
 
 ul.table-of-contents { margin-top: 0; padding-top: 44px; }
 ul.table-of-contents a {
@@ -175,9 +131,7 @@ ul.table-of-contents a {
     font-weight: 400;
     border-left: 2px solid transparent;
     padding-left: 10px;
-    /* Materialize hard-codes `height: 1.5rem` on these links, so any entry that wraps to a second
-       line drew ON TOP of the next one -- "Across games" over "Human likeness" over "Fair-play
-       indicators" in the Game Review nav (user report 2026-08-15). Height comes from the content. */
+    /* Materialize's fixed `height: 1.5rem` drew a wrapped entry ON TOP of the next one */
     display: block;
     height: auto;
     padding-top: 3px;
@@ -190,9 +144,6 @@ ul.table-of-contents a.active {
     font-weight: 500;
 }
 .toc-wrapper { position: relative; margin-top: 42px; }
-.toc-wrapper.pin-bottom { margin-top: 84px; }
-
-/* --------------------------------------------------------------------- footer */
 
 footer { font-size: 12.5px; }
 .docs-footer { border-top: 1px solid var(--mp-line); background-color: transparent; }
@@ -204,15 +155,8 @@ footer { font-size: 12.5px; }
     width: 100%;
 }
 
-/* ==============================================================================
-   SETTINGS UI -- shared by General and Appearance
-   ============================================================================ */
-
-/* A section is a heading over a rule, then rows. No cards, no boxes inside boxes. */
+/* SETTINGS UI: a section is a heading over a rule, then rows */
 .set-sec { margin: 0 0 34px; }
-/* The page title sits directly above the first section and `#title { padding-bottom: 0 }` left the
-   two touching -- "General Settings" with "Engine" and its rule immediately beneath. Every later
-   section gets 34px of air from the one before it; the first had none from the title. */
 .set-sec:first-child { margin-top: 18px; }
 
 h3.set-h {
@@ -241,8 +185,6 @@ h3.set-h {
 }
 .set-note a { color: var(--mp-on); }
 
-/* ------------------------------------------------------------------------ rows */
-/* label on the left, control on the right, on one shared axis */
 .set-row {
     display: flex;
     align-items: center;
@@ -250,13 +192,8 @@ h3.set-h {
     padding: 9px 2px;
     border-bottom: 1px solid var(--mp-hair);
     min-height: 46px;
-    /* NO CAP: the row uses the whole column; the fixed right-aligned control block keeps a control
-       near its label. */
 }
-/* the wide blocks -- the humanize table, the puzzle-database prose -- are not label/control rows and
-   keep the full column */
-/* ONE CONTROL COLUMN, every settings section on every page. Fixed width and right-aligned, so the
-   controls line up down the page and a wide row does not stretch a select to arm's length. */
+/* ONE CONTROL COLUMN, fixed width and right-aligned, so controls line up down the page */
 .set-sec .set-ctl:not(.rv-oneline):not(:has(> .set-btn)):not(:has(> .set-ta)) {
     flex: 0 0 234px;
     justify-content: flex-end;
@@ -266,7 +203,7 @@ h3.set-h {
 .set-sec .set-ctl:not(.rv-oneline):not(:has(> .set-btn)) > .set-step,
 .set-sec .set-ctl:not(.rv-oneline):not(:has(> .set-btn)) > label.set-tgl { flex: 1 1 auto; min-width: 0; }
 .set-row.set-wide, .set-row.set-mix { max-width: none; }
-/* the Search Budget row holds the unit select AND its stepper, so its control block is wider */
+/* the Search Budget row holds the unit select AND its stepper */
 .set-sec .set-ctl.set-budget:not(.rv-oneline):not(:has(> .set-btn)):not(:has(> .set-ta)) { flex-basis: 330px; }
 .set-row:last-of-type { border-bottom: 0; }
 
@@ -283,16 +220,12 @@ h3.set-h {
 }
 .set-lbl > span { display: inline-flex; align-items: center; gap: 5px; color: var(--mp-text); }
 
-/* position: relative contains M.Range's absolutely-positioned thumb, which has no .range-field
-   wrapper to anchor to here. The thumb itself is hidden: the value is already on the row, and its
-   teal teardrop is the last of the old palette. */
+/* position: relative contains M.Range's thumb (no .range-field here), hidden: the value is on the row */
 .set-ctl { flex: 0 0 auto; display: flex; align-items: center; gap: 9px; position: relative; }
 .set-ctl .thumb { display: none !important; }
 
-/* a row whose content continues underneath it (the puzzle-db block) */
 .set-block { border-bottom: 0; padding-bottom: 0; min-height: 0; }
 
-/* the info "i": present, but quiet until you look for it */
 .info-tooltip {
     font-size: 14px !important;
     line-height: 1;
@@ -304,10 +237,8 @@ h3.set-h {
 .set-tip:hover .info-tooltip, .tooltipped:hover .info-tooltip { color: var(--mp-on); }
 .tooltip-content { max-width: 250px; }
 
-/* --------------------------------------------------------------------- toggles */
-/* The panel's toggle, exactly: a button that fills green when on. The checkbox stays the real
-   control (FormElement and the hotkeys both drive it) -- moved off-screen rather than hidden, so
-   it keeps keyboard focus. */
+/* The panel's toggle. The checkbox stays the real control, off-screen rather than hidden so it keeps
+   keyboard focus. */
 .set-cb {
     position: absolute !important;
     opacity: 0;
@@ -359,7 +290,6 @@ label.set-tgl .set-off { display: inline; }
 .set-cb:checked + label.set-tgl .set-on  { display: inline; }
 .set-cb:checked + label.set-tgl .set-off { display: none; }
 
-/* ---------------------------------------------------------------------- inputs */
 .set-ctl input[type=number],
 .set-mix input[type=number] {
     height: 30px !important;
@@ -378,8 +308,6 @@ label.set-tgl .set-off { display: inline; }
 .set-ctl input[type=number]:focus,
 .set-mix input[type=number]:focus { border-color: var(--mp-on) !important; outline: none; }
 
-/* stepper: [-] value [+], the buttons exactly as tall as the field */
-/* a secret or a path: same shape as the number fields, wide enough to see what is in it */
 input.set-secret,
 input.set-path {
     width: 230px;
@@ -394,6 +322,7 @@ input.set-path {
 }
 input.set-secret:focus, input.set-path:focus { outline: none; border-color: var(--mp-on); }
 
+/* stepper: [-] value [+], the buttons exactly as tall as the field */
 .set-step { display: inline-flex; align-items: stretch; gap: 4px; }
 .set-step input[type=number] {
     text-align: center;
@@ -431,13 +360,10 @@ input.set-secret:focus, input.set-path:focus { outline: none; border-color: var(
     font-variant-numeric: tabular-nums;
     font-weight: 400 !important;
 }
-/* A readout whose text changes WIDTH as it changes value -- "12s" one notch, "1.0B nodes" the next.
-   Reserving the widest string's room keeps the slider's right edge still while it is dragged; the
-   row is the same shape at every value, exactly like the plain numeric readouts beside it. */
+/* room for the widest readout ("1.0B nodes"), so the slider's edge stays still while dragged */
 .set-val-wide { min-width: 92px; }
 .set-unit { font-size: 12px; color: var(--mp-mute); }
 
-/* materialize replaces <select> with .select-wrapper + a text input -- style that, not the select */
 .set-ctl .select-wrapper { margin: 0; }
 .set-ctl .select-wrapper input.select-dropdown {
     height: 30px !important;
@@ -453,15 +379,13 @@ input.set-secret:focus, input.set-path:focus { outline: none; border-color: var(
     box-shadow: none !important;
 }
 .set-ctl .select-wrapper input.select-dropdown:focus { border-color: var(--mp-on) !important; }
-/* z-index: the arrow sat BEHIND the dropdown's own filled text box, so these read as text fields */
+/* z-index: the arrow sat BEHIND the dropdown's filled text box */
 .set-ctl .select-wrapper .caret { fill: var(--mp-mute); right: 8px; z-index: 1; pointer-events: none; }
 
-/* --------------------------------------------------------------------- buttons */
 .set-btnrow { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; }
 .set-btnrow-end { margin-top: 26px; padding-top: 18px; border-top: 1px solid var(--mp-line); }
 
-/* A select that sits in a button row -- same height and palette as the buttons beside it, so the
-   Syzygy set chooser reads as part of the control rather than as a stray form field. */
+/* a select in a button row (the Syzygy set chooser), shaped like the buttons beside it */
 select.set-mini-select {
     height: 30px;
     margin: 0 6px 0 0;
@@ -496,7 +420,6 @@ button.set-btn:disabled { opacity: .5; cursor: default; }
 
 .set-status { color: var(--mp-mute); font-size: 12.5px; margin: 8px 0 0; }
 
-/* -------------------------------------------------------------- move mix table */
 table.set-mix { width: 100%; border-collapse: collapse; margin: 6px 0 0; font-size: 13px; }
 table.set-mix th {
     text-align: right;
@@ -531,8 +454,7 @@ tr.set-mix-total td { border-bottom: 0; font-weight: 600; padding-top: 8px; }
 #humanize_mix_total.ok  { color: var(--mp-on); }
 #humanize_mix_total.off { color: #c25b5b; }
 
-/* --------------------------------------------------------------------- hotkeys */
-/* 17 bindings: two columns, one line each, instead of 17 full-width rows */
+/* hotkeys: two columns, one line each */
 .set-keys { display: grid; grid-template-columns: 1fr 1fr; gap: 0 26px; }
 .set-keys .set-key {
     display: flex;
@@ -565,12 +487,13 @@ tr.set-mix-total td { border-bottom: 0; font-weight: 600; padding-top: 8px; }
     background: var(--mp-on-soft);
     color: var(--mp-text);
 }
-/* macros: one per line, since a row carries a key, up to 8 step pickers and a Remove button */
+/* macros and custom toggles: one per line */
 .set-keys.set-macros { grid-template-columns: 1fr; }
 .set-keys .set-macro > span:first-child { flex: none; }
 .set-macro-steps { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
 .set-macro-steps > select,
-.set-macro-steps > button {
+.set-macro-steps > button,
+.set-keys .set-key > select.set-custom-pick {
     width: auto;
     height: 26px;
     padding: 0 6px;
@@ -582,22 +505,9 @@ tr.set-mix-total td { border-bottom: 0; font-weight: 600; padding-top: 8px; }
     cursor: pointer;
 }
 .set-macro-steps > button { color: var(--mp-dim); }
-/* custom toggles: a key AND a setting picker, so a whole line each */
 .set-keys .set-key.set-custom { grid-column: 1 / -1; }
 .set-keys .set-key.set-custom > span { flex: none; }
-.set-keys .set-key > select.set-custom-pick {
-    flex: 1 1 auto;
-    min-width: 0;
-    width: auto;
-    height: 26px;
-    padding: 0 6px;
-    border: 1px solid var(--mp-line);
-    border-radius: 3px;
-    background: var(--mp-bg);
-    color: var(--mp-text);
-    font-size: 12.5px;
-    cursor: pointer;
-}
+.set-keys .set-key > select.set-custom-pick { flex: 1 1 auto; min-width: 0; }
 .set-macro-steps > button:hover { border-color: var(--mp-on); color: var(--mp-on); }
 
 @media (max-width: 992px) {
@@ -605,9 +515,7 @@ tr.set-mix-total td { border-bottom: 0; font-weight: 600; padding-top: 8px; }
     .set-ctl .select-wrapper input.select-dropdown { width: 180px; }
 }
 
-/* ============================================================================ */
-/* Dark mode: everything above is already var-driven; these are the leftovers    */
-/* materialize paints directly.                                                 */
+/* Dark mode: the leftovers materialize paints directly */
 html.dark, html.dark body { background-color: var(--mp-bg); color: var(--mp-text); }
 html.dark h1, html.dark h2, html.dark h3, html.dark h4, html.dark h5, html.dark h6 { color: var(--mp-text); }
 html.dark a { color: var(--mp-on); }
@@ -618,13 +526,9 @@ html.dark input:not([type]), html.dark input[type=text], html.dark input[type=nu
 html.dark textarea.materialize-textarea, html.dark .select-wrapper input.select-dropdown {
     color: var(--mp-text);
 }
-html.dark .card, html.dark .card-panel { background-color: var(--mp-raised); border: none; box-shadow: none; }
 
-/* Slider, both themes: a green fill up to the thumb, a flat remainder after it. Materialize paints
-   the ELEMENT with a 1px solid border and its own teal thumb (its ::track pseudo is transparent, so
-   overriding that alone does nothing), so the whole control is reset and the ELEMENT background
-   painted. `--fill` (0-100%) is set by options.js from each range's value, on render and live while
-   dragging. accent-color can't do this: it loses to materialize's explicit thumb rule. */
+/* Slider: green up to the thumb. Materialize paints the ELEMENT (its ::track is transparent), so the
+   element background is painted from `--fill` (options.js); accent-color loses to its thumb rule. */
 input[type=range] {
     -webkit-appearance: none;
     appearance: none;
@@ -660,14 +564,9 @@ input[type=range]::-moz-range-thumb {
     cursor: pointer;
 }
 
-/* ---- ONE CONTROL LOOK ACROSS THE WHOLE EXTENSION ------------------------------------------------
-   The input and select rules live HERE, once, for the settings rows and the plain (browser-default)
-   controls of Game Review and Analysis. Page stylesheets keep only their own widths and layout. */
-/* !important and the type selectors are not decoration: Materialize ships a bare
-   `input[type=number] { height: 3rem }` that loads after this file and wins otherwise -- which is
-   exactly how the Analysis toolbar ended up 45px tall next to 30px fields on the other pages. */
+/* ONE CONTROL LOOK for the settings rows and the plain controls of Game Review and Analysis.
+   !important: Materialize's bare `input[type=number] { height: 3rem }` wins otherwise. */
 .rv-input, .rv-select,
-.an-tb input, .an-tb input[type=number], .an-tb select, .an-tb select.browser-default,
 .set-ctl input[type=text], .set-ctl select.browser-default {
     height: 30px !important;
     margin: 0 !important;
@@ -679,14 +578,13 @@ input[type=range]::-moz-range-thumb {
     font-size: 13px;
     box-shadow: none !important;
 }
-.rv-select, .an-tb select, .set-ctl select.browser-default { padding-right: 22px; }
-.rv-input:focus, .rv-select:focus, .an-tb input:focus, .an-tb select:focus,
+.rv-select, .set-ctl select.browser-default { padding-right: 22px; }
+.rv-input:focus, .rv-select:focus,
 .set-ctl input[type=text]:focus, .set-ctl select.browser-default:focus {
     outline: none;
     border-color: var(--mp-on);
 }
-/* the multi-line inputs (a PGN box, a FEN box) follow the same frame, monospace because they hold
-   notation rather than prose */
+/* the multi-line inputs hold notation, so monospace */
 .rv-pgn, .set-ta, textarea.set-ta {
     width: 100%;
     min-height: 96px;
@@ -700,23 +598,16 @@ input[type=range]::-moz-range-thumb {
     resize: vertical;
 }
 .rv-pgn:focus, .set-ta:focus { outline: none; border-color: var(--mp-on); }
-/* a row whose control is one of those boxes: .set-ctl is flex:0 0 auto for the narrow rail every
-   other control sits in, which would size a 100%-wide textarea to nothing. */
+/* .set-ctl's flex:0 0 auto would size a 100%-wide textarea to nothing */
 .set-row .set-ctl:has(> .set-ta) { flex: 1 1 auto; min-width: 0; }
 
-/* a file is over the page and this box is where it lands -- same accent green as every focus ring */
 textarea.drop-ready { border-color: var(--mp-on) !important; box-shadow: 0 0 0 2px var(--mp-on-soft, rgba(63, 164, 91, .25)) !important; }
 
-/* one amber sentence when a thread or hash number is bigger than this machine -- the inaccuracy
-   amber, because that is exactly what the setting is */
 .limit-warn { margin: 6px 0 0; font-size: 12.5px; color: #b8860b; }
 .limit-warn:empty { margin: 0; }
 html.dark .limit-warn { color: #d8a628; }
 
-/* the settings filter: one quiet box over the rows, in the same frame every control wears. The
-   glyph sits INSIDE it (dim, like the info icons) so the box says what it is without a label, and
-   the bottom margin keeps it off the first section heading -- it sat hard against "Engine" and the
-   two read as one crowded block (user report 2026-08-16). */
+/* the settings filter, its glyph inside the box */
 .set-filter { position: relative; margin: 20px 0 18px; max-width: 420px; }
 .set-filter .material-icons {
     position: absolute;
@@ -742,10 +633,7 @@ html.dark .limit-warn { color: #d8a628; }
 .set-filter input:focus { border-color: var(--mp-on) !important; outline: none; box-shadow: none !important; }
 .filter-hidden { display: none !important; }
 
-/* ADVANCED, one per section (SettingsPage.wireAdvanced): a quiet disclosure under the section's own
-   rows, closed by default. The button is a full-width row in the mute colour with a chevron that
-   turns when open, so it reads as "more of this section" and not as an action. The rows inside are
-   ordinary rows. */
+/* ADVANCED, one per section (SettingsPage.wireAdvanced): a quiet disclosure, not an action */
 .set-adv { border-bottom: 1px solid var(--mp-hair); }
 .set-adv-empty { display: none; }
 .set-adv-btn {
@@ -769,14 +657,8 @@ html.dark .limit-warn { color: #d8a628; }
 .set-adv-body { padding-left: 14px; border-left: 2px solid var(--mp-hair); margin-bottom: 6px; }
 .set-adv-body > .set-row:last-child { border-bottom: 0; }
 
-/* ---------------------------------------------------------------- narrow windows
-   The layout is three bands -- sidebar, content, section nav -- and each one gives way in turn as
-   the window shrinks, rather than everything staying put and something falling off the edge.  */
-
-/* The sidebar stays pinned at every width (see .sidenav-fixed above, which overrides Materialize
-   un-pinning it below 992), so the 210px inset that makes room for it stays too. It used to be
-   zeroed here, and the sidebar then covered the left 104-120px of every page -- labels and the page
-   title -- with no horizontal scroll to reach them. Only the inner gutters tighten. */
+/* Narrow windows. The sidebar stays pinned at every width, so its 210px inset stays too (zeroed, the
+   sidebar covered the labels); only the gutters tighten. */
 @media (max-width: 992px) {
     header .container, main .container, footer .container, nav .container {
         padding-left: 14px;
@@ -784,13 +666,11 @@ html.dark .limit-warn { color: #d8a628; }
     }
 }
 
-/* The control block is 234px because that is what fits a select and a stepper. On a narrow window
-   that is most of the row, so it gives ground before the label does. */
+/* the 234px control block gives ground before the label does */
 @media (max-width: 1100px) {
     .set-sec .set-ctl:not(.rv-oneline):not(:has(> .set-btn)):not(:has(> .set-ta)) { flex-basis: 200px; }
 }
-/* Past this there is no room for two columns at all: the control drops under its own label rather
-   than squeezing both into something neither can use. */
+/* no room for two columns: the control drops under its label */
 @media (max-width: 760px) {
     .set-row { flex-wrap: wrap; gap: 4px 16px; }
     .set-sec .set-ctl:not(.rv-oneline):not(:has(> .set-btn)):not(:has(> .set-ta)) {
@@ -800,7 +680,6 @@ html.dark .limit-warn { color: #d8a628; }
     .set-lbl { flex: 1 1 100%; }
 }
 
-/* a row of small on/off chips: eleven switches would be a wall, and these are read as a set */
 .set-chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; max-width: 420px; }
 .set-chip { border: 1px solid var(--mp-line); background: var(--mp-raised); color: var(--mp-mute);
             border-radius: 999px; padding: 3px 10px; font: 12px/1.4 -apple-system, Roboto, system-ui, sans-serif;
@@ -809,10 +688,7 @@ html.dark .limit-warn { color: #d8a628; }
 .set-chip.on { color: var(--mp-text); border-color: var(--mp-on); }
 .set-chip.on i { opacity: 1; }
 
-/* ------------------------------------------------------------------- keyboard focus
-   Tabbing through a page showed no focus on the sidebar links, the plain buttons, the Review
-   selects, the sliders or the colour fields: Materialize resets the outline and nothing put one
-   back. One ring, the same green as "on", only for keyboard focus. */
+/* keyboard focus: Materialize resets the outline and nothing put one back */
 a.menu-item:focus-visible,
 .sidenav a:focus-visible,
 .set-btn:focus-visible,
@@ -821,18 +697,14 @@ main select:focus-visible,
 main textarea:focus-visible,
 main input:focus-visible,
 .table-of-contents a:focus-visible {
-    /* !important: Materialize's own input and select rules reset the outline at higher specificity */
     outline: 2px solid var(--mp-on) !important;
     outline-offset: 2px;
 }
 
-/* Local Tablebases carries five controls in one row. They took the whole line, the label was
-   squeezed to zero width, and its second word and info icon ended up under the first button. The
-   label keeps its room and the controls wrap onto a second line when they have to. */
+/* Local Tablebases' five controls wrap rather than squeeze the label to zero width */
 .set-row:has(#tb_choose) { flex-wrap: wrap; row-gap: 6px; }
 .set-row:has(#tb_choose) > .set-lbl { flex: 1 0 170px; }
 .set-row:has(#tb_choose) > .set-ctl { flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; }
 
-/* Number fields on the Analysis toolbar take the same monospace figures as every other stepper
-   field (the toolbar's own input rule is declared later and had replaced the font). */
+/* the Analysis toolbar's own input rule is declared later and had replaced the font */
 .an-f input[type=number] { font-family: ui-monospace, Menlo, monospace !important; }

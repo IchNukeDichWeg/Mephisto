@@ -1,19 +1,10 @@
-// Mephisto UI translation. Plain script, no module: the options page loads it with a <script> tag,
-// the service worker with importScripts(), and the panel gets it injected as a content script -- so
-// all three share ONE language list and one lookup, and none of them can drift from the others.
-//
-// NOT chrome.i18n. Chrome's own i18n picks the BROWSER's UI locale and offers no way to override it
-// at runtime, and the whole point here is a Language setting you choose yourself. `_locales/` stays
-// for what it is actually for (the extension name in the Chrome UI).
-//
-// One JSON per language in locales/, flat key -> text. English is the fallback for every key, so a
-// locale that is missing a string shows English rather than a blank or a raw key, and adding a string
-// to the UI never breaks a translation that has not caught up yet.
+// Mephisto UI translation: a plain script, so the options page, the service worker and the panel share
+// ONE language list and lookup. NOT chrome.i18n, which follows the browser's locale with no runtime
+// override. One flat JSON per language in locales/, English the fallback for every key.
 (function (root) {
 'use strict';
 
-// code == the locales/<code>.json filename. `name` is each language IN THAT LANGUAGE -- someone
-// looking for their own language is not helped by a list written in English.
+// `name` is each language IN THAT LANGUAGE
 const LANGUAGES = [
     {code: 'en', name: 'English'},
     {code: 'de', name: 'Deutsch'},
@@ -37,23 +28,18 @@ let strings = {};          // the active locale
 let fallback = {};         // English, always
 let current = DEFAULT_LANG;
 
-// {name} placeholders, so a translator can move the value to wherever the sentence needs it rather
-// than being stuck with English word order -- which is the usual reason string concatenation makes
-// translations read badly.
+// {name} placeholders, so a translator is not stuck with English word order
 function format(text, vars) {
     if (!vars) return text;
     return text.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
 }
 
-// The English text is passed in at every call site as `dflt`, so the source stays readable and a key
-// that is missing everywhere still renders something sensible.
 function t(key, dflt, vars) {
     return format(strings[key] ?? fallback[key] ?? dflt ?? key, vars);
 }
 
-// apply()'s lookup: null when NEITHER table holds the key, so the markup keeps its own English. t()
-// cannot serve here: with dflt null it falls through to the key itself, and a missing table would
-// write 'set.autoplay' over every label, tooltip and placeholder.
+// apply()'s lookup: null when NEITHER table holds the key, so the markup keeps its English (t() would
+// write the raw key over every label)
 function lookup(key) {
     return strings[key] ?? fallback[key] ?? null;
 }
@@ -66,10 +52,8 @@ function setStrings(lang, obj) {
 
 function setFallback(obj) { fallback = obj || {}; }
 
-// Extension-origin contexts only (options page, service worker). The panel runs in the page's
-// isolated world, where a fetch of a chrome-extension:// URL is blocked unless the file is listed in
-// web_accessible_resources -- and that list was deliberately emptied, because an extension URL the
-// page can reach is an extension the page can detect. The panel asks the worker instead.
+// Extension-origin contexts only: web_accessible_resources is deliberately empty (a reachable extension
+// URL is a detectable extension), so the panel asks the worker.
 async function fetchLocale(lang) {
     if (!LANG_CODES.includes(lang)) return null; // also the path-traversal guard: `lang` is a setting
     const url = (root.chrome?.runtime?.getURL)
@@ -79,29 +63,18 @@ async function fetchLocale(lang) {
     return res.ok ? res.json() : null;
 }
 
-// Load `lang` plus English underneath it, and make both active.
 async function use(lang) {
     const en = (lang === DEFAULT_LANG) ? null : await fetchLocale(DEFAULT_LANG).catch(() => null);
     const obj = await fetchLocale(lang).catch(() => null);
-    // Nothing loaded (an in-place update swapped the files mid-fetch, say): keep what is active rather
-    // than emptying both tables, and report only a language that actually loaded, since the options
-    // page writes `lang` into documentElement.lang.
+    // nothing loaded (an update swapped the files mid-fetch): keep what is active
     if (!obj && !en) return strings;
     setFallback(en || obj);
     setStrings(obj ? lang : DEFAULT_LANG, obj || en);
     return strings;
 }
 
-// --- applying a locale to markup ----------------------------------------------------------------
-//   data-i18n        -> the element's text
-//   data-i18n-ph     -> its placeholder
-//   data-i18n-tip    -> its data-tooltip (Materialize reads that attribute)
-//   data-i18n-title  -> its title attribute
-//   data-i18n-html   -> its innerHTML (see below)
-//
-// The text case replaces the element's FIRST TEXT NODE, not its textContent. Several labels here are
-// `<label>Some Setting <i class="material-icons">info</i></label>` -- an icon element, or a <span>
-// holding a live value, sitting inside the same label. Assigning textContent would delete it.
+// data-i18n replaces the FIRST TEXT NODE, not textContent, which would delete an icon or a live value
+// beside it; -ph, -tip, -title set attributes; -html the innerHTML.
 function apply(scope) {
     const el = scope || root.document;
     if (!el || !el.querySelectorAll) return;
@@ -118,40 +91,18 @@ function apply(scope) {
             if (text != null) node.setAttribute(attr, text);
         }
     }
-    // A few explanatory paragraphs are a sentence with <b> and <a> woven through it. Splitting those
-    // into fragments would force every translator into English word order, so the whole paragraph
-    // (markup and all) is one string. The value comes from our own bundled locale files, never from
-    // the page or the network, so there is nothing here a site could inject into.
+    // a paragraph with <b> and <a> woven through is one string; it comes only from our bundled locales
     for (const node of el.querySelectorAll('[data-i18n-html]')) {
         const text = lookup(node.dataset.i18nHtml);
         if (text != null) node.innerHTML = text;
     }
 }
 
-// --- error codes ------------------------------------------------------------------------------------
-// Every failure the USER started (a pick that was wrong, a download that did not arrive, a file that
-// would not import) carries a short stable code, so a bug report can say "MPH-U02" instead of pasting
-// a paragraph, and the README can say what to do about it. The code is shown in front of the
-// translated message: "MPH-U02: That isn't Mephisto's folder. ...".
-//
-// STABLE, AND NEVER REUSED. A code that was retired stays retired -- an old report or README line that
-// names it must keep meaning what it meant, so a removed failure leaves a gap, not a free number.
-// Letter = area: U self-update, P puzzle database, S settings import, B opening book, T tablebase,
-// E engines and hosts, N model/net download, R review (chess.com, lichess), V reading the screen.
-//
-// `key` is the locale key of the message and `en` the English default (kept identical to
-// locales/en.json by the test suite). Where a message already existed as a panel string it keeps that
-// key rather than getting a second, so the two cannot be translated apart.
-//
-// Errors that cross a message channel as plain text (the offscreen document's model downloads reach
-// the panel as String(error)) carry just the code at the front of their message; the panel looks the
-// code up here, so those messages take no {placeholders} -- the technical detail stays in the console.
-//
-// THE NATIVE-HOST SETUP STEP DEPENDS ON THE OS. macOS and Linux run an installer script; Windows has
-// none for the engine hosts (the README's Windows steps are done by hand), so text naming the script
-// would send a Windows user to a file that is not there. The script's name stays out of these
-// strings: the README names it. Read once at load, in the panel, the options pages and the worker
-// alike (each has a navigator).
+// ERROR CODES for failures the USER started, shown in front of the message ("MPH-U02: ..."). STABLE,
+// AND NEVER REUSED: a retired code leaves a gap, so old reports keep their meaning. Letter = area: U
+// update, P puzzles, S settings import, B book, T tablebase, E engines, N model download, R review,
+// V screen reading. Codes crossing a channel as plain text take no {placeholders}.
+// Windows has no native-host installer script, so the setup text depends on the OS.
 const ON_WINDOWS = (() => {
     try { const n = root.navigator; return /^win/i.test(n?.userAgentData?.platform || n?.platform || ''); }
     catch { return false; }
@@ -237,16 +188,13 @@ const ERRORS = Object.freeze(Object.fromEntries([
 
 const ERROR_CODE_RE = /\bMPH-[A-Z]\d{2}\b/;
 
-// "MPH-U02: <translated message>". `vars` fills the {placeholders}; an unknown code is returned bare so
-// a typo at a call site shows up as a bare code rather than as nothing.
+// an unknown code is returned bare, so a typo shows up rather than nothing
 function errText(code, vars) {
     const e = ERRORS[code];
     return e ? `${code}: ${t(e.key, e.en, vars)}` : String(code);
 }
 
-// A throwable that carries its code. `message` is the English line (this is what the console and a
-// stack trace show); `detail` is the technical part that must not reach the user -- a file name, an
-// HTTP status, the browser's own text -- and is appended to the message for the log only.
+// A throwable carrying its code; `detail` (a file name, an HTTP status) is for the log only.
 function fail(code, vars, detail) {
     const e = ERRORS[code];
     const err = new Error(e ? `${code}: ${format(e.en, vars)}` + (detail ? ` [${detail}]` : '') : String(code));
@@ -256,8 +204,7 @@ function fail(code, vars, detail) {
     return err;
 }
 
-// What the user is shown for a failure of unknown origin: the translated, coded line when the error
-// carries a registered code (thrown here, or crossed a channel as text), otherwise its own message.
+// a failure of unknown origin: the coded line when it carries a registered code, else its message
 function errMsg(e) {
     if (e?.code && ERRORS[e.code]) return errText(e.code, e.vars || undefined);
     const raw = String(e?.message || e || '');
@@ -266,14 +213,12 @@ function errMsg(e) {
     return raw;
 }
 
-// The setup step for this OS, as a phrase to follow a dash ("... - <step>"): first install, and
-// bringing an installed host up to date (see ON_WINDOWS).
+// the setup step for this OS, as a phrase to follow a dash ("... - <step>")
 function nativeSetup() {
     return ON_WINDOWS ? t('native.setup_win', 'set it up once with the README\'s Windows steps')
         : t('native.setup', 'run the native-host installer once (see the README)');
 }
 function nativeUpdate() {
-    // generic on Windows: the engine hosts are copied again by hand, Tetrarch's installer is re-run
     return ON_WINDOWS ? t('native.update_win', 'update it with the README\'s Windows steps')
         : t('native.update', 're-run the native-host installer');
 }

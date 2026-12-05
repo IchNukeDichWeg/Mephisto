@@ -15,8 +15,7 @@ export function define(module) {
 
 async function requirejs(path) {
     if (moduleMap[path]) return moduleMap[path];
-    // The cache holds the in-flight promise: the browser evaluates a module URL once, so a second
-    // script for a page still loading (A -> B -> A) would fire 'load' with no define() and reject.
+    // cache the in-flight promise: a module URL evaluates once, so A -> B -> A would load with no define()
     const pending = new Promise((resolve, reject) => {
         const script = document.createElement('script');
         script.id = `${path}-script`;
@@ -29,10 +28,8 @@ async function requirejs(path) {
             script.remove();
             reject(new Error(`${path}.js ${message}`));
         };
-        // A module that throws at top level still fires 'load' (the spec only reports the error), so
-        // an unchecked `latest` would be the previous page's module; a fetch failure fires only
-        // 'error'. A module's define() and its 'load' run in the same task, so clearing `latest` here
-        // cannot eat another page's define.
+        // A module that throws at top level still fires 'load', so an unchecked `latest` would be the
+        // previous page's. define() and 'load' run in one task, so clearing here eats no other define.
         moduleMap.latest = undefined;
         script.onload = () => {
             const module = moduleMap.latest;
@@ -44,7 +41,6 @@ async function requirejs(path) {
         document.body.appendChild(script);
     });
     moduleMap[path] = pending;
-    // a failed load must not stay cached, so the next visit tries again
     pending.catch(() => { if (moduleMap[path] === pending) delete moduleMap[path]; });
     return pending;
 }

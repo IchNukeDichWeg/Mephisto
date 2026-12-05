@@ -1441,7 +1441,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     // pv_walk_limit_row left this list when PV Arrows and its length became one "0 = off" stepper (SIMP-OFF)
     for (const id of ['grind_delay_row', 'user_arrow_replies_row', 'mirror_ratio_row', 'arrow_eval_side_row']) {
         const row = new RegExp(`<div class="set-row" id="${id}">`).test(ghtml);
-        const synced = new RegExp(`getElementById\\('${id}'\\)\\?\\.classList\\.toggle\\('hidden'`).test(gjs);
+        const synced = new RegExp(`getElementById\\('${id}'\\)\\?\\.classList\\.toggle\\('hidden'|hideRow\\('${id}'`).test(gjs);
         if (row && synced) console.log('ok   ROWS-1: ' + id + ' has an id and is hidden with its parent');
         else { fails++; console.log(`FAIL ROWS-1: ${id} (row id ${row}, sync ${synced})`); }
     }
@@ -1681,7 +1681,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
-    const i = gj.indexOf('    bindPairSelect(viewId, a, b, values) {'), body = i < 0 ? '' : gj.slice(i, gj.indexOf('\n    }\n', i) + 7);
+    const i = gj.indexOf('    bindPairSelect(viewId, a, b, values) {'), body = i < 0 ? '' : gj.slice(i, gj.indexOf('\n    }\n', gj.indexOf('    bindViewSelect(viewId', i)) + 7).replace('\n    }\n', '\n    },\n');
     const a = gj.indexOf("        const grind_mode = this.registerFormElement('grind_mode',"), b = gj.indexOf('        sync_grind_row();\n', a) + 26;
     const wiring = a < 0 ? '' : gj.slice(a, b);
     const fe = (v) => { const ls = []; const o = {missing: false, v, getValue: () => o.v, setValue: (x) => { o.v = x; ls.forEach(f => f()); }, registerChangeListener: (f) => ls.push(f)}; return o; };
@@ -1741,7 +1741,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
-    const i = gj.indexOf('    bindPairSelect(viewId, a, b, values) {'), body = i < 0 ? '' : gj.slice(i, gj.indexOf('\n    }\n', i) + 7);
+    const i = gj.indexOf('    bindPairSelect(viewId, a, b, values) {'), body = i < 0 ? '' : gj.slice(i, gj.indexOf('\n    }\n', gj.indexOf('    bindViewSelect(viewId', i)) + 7).replace('\n    }\n', '\n    },\n');
     const fe = (v) => { const ls = []; const o = {missing: false, v, getValue: () => o.v, setValue: (x) => { o.v = x; ls.forEach(f => f()); }, registerChangeListener: (f) => ls.push(f)}; return o; };
     const VALUES = {off: [false, false], panel: [true, false], board: [false, true], both: [true, true]};
     const run = (a0, b0, pick) => {
@@ -4108,7 +4108,7 @@ const G7 = (() => {
        JSON.stringify(st) === JSON.stringify([['off', F, 'live', T], ['quiet', T, 'quiet', F], ['live', T, 'live', F], ['off', F, 'live', T], ['live', T, 'live', F]]), st);
     ok('SIMP-NET: one row holds the hidden switch, a hidden browser-default mode select and the view; the tolerance row sits under Panel Advanced',
        /<div class="set-row" id="safety_net_row">[\s\S]*?<input id="safety_net_checkbox" type="checkbox" hidden title="Playing with a Net" data-i18n-title="set\.safety_net">\s*<select name="safety_net_mode" id="safety_net_mode_select" class="browser-default hidden" hidden>[\s\S]*?<select id="safety_net_view">/.test(gh)
-       && /<div class="set-adv-body" id="panel_adv" hidden>[\s\S]*<div class="set-row" id="safety_net_drop_row">[\s\S]*<\/section>\s*<!-- =+ AUTOMATED PLAY/.test(gh) && !/safety_net_mode_row/.test(gh + gj));
+       && /<div class="set-adv-body" id="panel_adv" hidden>[\s\S]*<div class="set-row" id="safety_net_drop_row">[\s\S]*<\/section>\s*<section id="autoplay"/.test(gh) && !/safety_net_mode_row/.test(gh + gj));
     const all = gj + gh + psrc + fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8');
     ok('SIMP-NET: Warn When At Most is no setting any more; quiet mode falls back on SAFETY_NET_MAX = 3',
        !/safety_net_max/.test(all) && /const SAFETY_NET_MAX = 3;/.test(psrc) && /const critical = SAFETY_NET_MAX;/.test(psrc));
@@ -4123,7 +4123,7 @@ const G7 = (() => {
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const ph = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
-    const i = gj.indexOf('    bindPairSelect(viewId, a, b, values) {'), body = i < 0 ? '' : gj.slice(i, gj.indexOf('\n    }\n', i) + 7);
+    const i = gj.indexOf('    bindPairSelect(viewId, a, b, values) {'), body = i < 0 ? '' : gj.slice(i, gj.indexOf('\n    }\n', gj.indexOf('    bindViewSelect(viewId', i)) + 7).replace('\n    }\n', '\n    },\n');
     const a = gj.indexOf("        this.bindPairSelect('opening_book_view',"), wiring = a < 0 ? '' : gj.slice(a, gj.indexOf('        sync_explorer_db_row();\n', a) + 32);
     const fe = (v) => { const ls = []; const o = {missing: false, v, getValue: () => o.v, setValue: (x) => { o.v = x; ls.forEach(f => f()); }, registerChangeListener: (f) => ls.push(f)}; return o; };
     const run = (st, steps = []) => {
