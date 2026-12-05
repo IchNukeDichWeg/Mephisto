@@ -1063,8 +1063,9 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     // file meant to be pasted into an issue must not carry a username, somebody's whole repertoire,
     // or this machine's running totals.
     const sp = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8');
-    ok('the cached book is not exported with the settings', /delete all\.player_book_cache;/.test(sp));
-    ok('...nor are the session totals', /delete all\.session_totals;/.test(sp));
+    const exportsDrop = (k) => new RegExp(`const MACHINE_KEYS = \\[[^\\]]*'${k}'`).test(sp) && /for \(const k of MACHINE_KEYS\) delete all\[k\];/.test(sp);
+    ok('the cached book is not exported with the settings', exportsDrop('player_book_cache'));
+    ok('...nor are the session totals', exportsDrop('session_totals'));
 
     const s2 = {console, Date, JSON, Number, Array, Math};
     s2.self = s2;
@@ -4895,14 +4896,14 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const s = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8');
     ok('the raw keys leave the export, are skipped on import and are kept on this machine',
-       /for \(const k of RAW_KEYS\) delete all\[k\];/.test(s) && /for \(const k of RAW_KEYS\) delete obj\[k\];/.test(s) && /\.\.\.RAW_KEYS\];/.test(s));
+       /const MACHINE_KEYS = \[[^\]]*\.\.\.RAW_KEYS\];/.test(s) && /for \(const k of MACHINE_KEYS\) delete all\[k\];/.test(s) && /for \(const k of MACHINE_KEYS\) delete obj\[k\];/.test(s) && /\.\.\.RAW_KEYS\];/.test(s));
     ok('...skipped before the JSON check that refused them', s.indexOf('delete obj[k]') < s.indexOf('const broken = Object.entries(obj)'));
 }
 // ---- SYS-15: the tablebase path stays on this machine ----
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const s = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8');
-    ok('not exported, not cleared by an import', /delete all\.tb_path;/.test(s) && /'player_book_cache', 'tb_path', \.\.\.RAW_KEYS\]/.test(s));
+    ok('not exported, not cleared by an import', /for \(const k of MACHINE_KEYS\) delete all\[k\];/.test(s) && /'player_book_cache', 'tb_path', \.\.\.RAW_KEYS\]/.test(s));
 }
 // ---- SYS-10 / SYS-11: finishing an update ----
 {
