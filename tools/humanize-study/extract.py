@@ -483,12 +483,16 @@ class Source:
         """Stream the URL; on a dropped connection, re-request from the byte reached (Range), up to
         10 times in a row. The month is ~30 GB: one reset must not throw away an hour."""
         pos, fails = 0, 0
+        expect = None      # the whole file's size, from the first response's Content-Length
         while True:
             req = urllib.request.Request(url, headers={'User-Agent': 'mephisto-humanize-study/1'})
             if pos:
                 req.add_header('Range', f'bytes={pos}-')
             try:
                 with urllib.request.urlopen(req, timeout=60) as r:
+                    if not pos and expect is None:
+                        cl = r.headers.get('Content-Length')
+                        expect = int(cl) if cl else None
                     if self.total is None:
                         cl = r.headers.get('Content-Length')
                         self.total = int(cl) if cl else None
@@ -499,6 +503,11 @@ class Source:
                     while True:
                         b = r.read(1 << 20)
                         if not b:
+                            # http.client returns b'' instead of raising IncompleteRead when the
+                            # server closes early (a FIN, or a TLS ragged EOF): without this check a
+                            # dropped month ended as if complete and the sample kept only its start.
+                            if expect is not None and pos < expect:
+                                raise IOError(f'connection closed at byte {pos:,} of {expect:,}')
                             return
                         pos += len(b)
                         fails = 0
