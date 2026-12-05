@@ -12,10 +12,9 @@
     <script src="/src/scripts/panel-board.js"></script>
     <script src="/src/scripts/config-store.js"></script>
     <!-- MUST match the manifest's content-script list. The floating panel gets i18n.js from
-         there; the toolbar popup is a normal page and only gets what is listed HERE, so
-         leaving it out made MephistoI18n undefined -- i18n() threw on its first call, took
-         initPanel down with it, and every scrape response after that threw too. The popup
-         looked like a broken scraper; it was a missing script tag. -->
+         there; the toolbar popup is a normal page and only gets what is listed HERE. Without
+         it MephistoI18n is undefined and i18n() throws on its first call, taking initPanel and
+         every later scrape response down with it. -->
     <script src="/src/i18n/i18n.js"></script>
     <!-- classic (not a module) so the same file also loads as a content script -->
     <script src="/src/scripts/bot-games.js"></script>
@@ -52,8 +51,8 @@
 </button>
 <button data-i18n-tip="panel.tip.self_test_check_scraping_the" id="selftest" class="waves-effect waves-light btn tooltipped" data-position="left"
         data-tooltip="Self-test: check scraping, the engine, and the native host">
-    <!-- inline SVG (not a font glyph): a heartbeat/pulse line renders identically everywhere, unlike
-         the emoji it replaced which showed as a tofu box in many panel fonts -->
+    <!-- inline SVG (not a font glyph or emoji): a heartbeat/pulse line renders identically
+         everywhere, where an emoji shows as a tofu box in many panel fonts -->
     <svg class="mp-svg-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
          stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h4l2-6 3 12 2-6h5"/></svg>
 </button>
@@ -119,9 +118,8 @@
     </div>
     </div>
 
-    <!-- Two tabs, not three: Assist was a grab-bag. What is on screen while you play went to Play;
-         the engine's extra move sources and puzzles went to Engine, beside the search settings
-         they interact with. -->
+    <!-- Two tabs: what is on screen while you play is under Play; the engine's extra move sources
+         and puzzles are under Engine, beside the search settings they interact with. -->
     <div class="qs-tabs" role="tablist">
         <button class="qs-tab" role="tab" data-panel="qsp_play"   aria-selected="true"  data-i18n="panel.tab_play">Play</button>
         <button class="qs-tab" role="tab" data-panel="qsp_engine" aria-selected="false" data-i18n="panel.tab_engine">Engine</button>
@@ -420,7 +418,7 @@
      user was playing. The real release URL is set by check_for_update() once it knows it. -->
 <a id="update-notice" target="_blank" rel="noreferrer noopener" hidden></a>
 <!-- The same holds for these two: their onclick never sees a middle-click or "Open link in new tab",
-     so href="#" opened the game in a second tab and applied nothing (audit 3.1.337 POPUPHTML-2).
+     so href="#" opened the game in a second tab and applied nothing.
      role/tabindex keep them focusable; their keydown handler in popup.js does Enter and Space. -->
 <a id="calibrate-notice" role="button" tabindex="0" hidden></a>
 <a id="engine-notice" role="button" tabindex="0" hidden></a>
