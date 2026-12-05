@@ -72,7 +72,8 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
     }
     // Maia must be told how many lines to answer with, or the human column shows one move at 100%
     const eng = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
-    const maiaMulti = /isMaia\(\)\)[\s\S]{0,900}?setoption name MultiPV value \$\{this\.opts\.multipv\}[\s\S]{0,900}?\}\s*else\s*\{[\s\S]{0,700}?setoption name MultiPV/.test(eng);
+    // MultiPV is sent outside (after) the non-Maia block, so every engine, Maia included, gets it
+    const maiaMulti = /if \(!this\.isMaia\(\)\) \{\n(?:[^\n]*\n){0,4}?\s*\}\n(?:\s*\/\/[^\n]*\n)*\s*this\.send\(`setoption name MultiPV value \$\{this\.opts\.multipv\}`\);/.test(eng);
     if (maiaMulti) console.log('ok   the human model is told how many lines to answer with');
     else { fails++; console.log('FAIL Maia never receives MultiPV -- the human column will show one move'); }
 }

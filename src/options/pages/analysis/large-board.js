@@ -1,26 +1,17 @@
-// Shogi and xiangqi on the Analysis page: their own board, analysed by the large-board Fairy-Stockfish
-// build (lib/engine/fairy-stockfish-14-large). The 8x8 build cannot play them at all: it does not
-// declare either variant and answers `UCI_Variant shogi` by staying on chess (measured: e2e4).
-//
-// WHAT THIS PAGE KNOWS ABOUT THE RULES: NOTHING. chess.js cannot represent a 9x9 or 9x10 board, and a
-// second rules engine written here would be a second source of truth that drifts from the one doing
-// the analysis. So the engine is the authority for everything that is a rule:
+// Shogi and xiangqi on the Analysis page, analysed by the large-board Fairy-Stockfish build. The 8x8
+// build answers `UCI_Variant shogi` by staying on chess (measured: e2e4).
+// THE ENGINE IS THE RULES AUTHORITY; a second rules engine here would drift from it:
 //   - legal moves       = the engine's `go perft 1` list (a click can only play a move on it)
 //   - the next position = the engine's own `d` output (its "Fen:" line), never computed here
 //   - game over         = an empty perft list (in both games the side with no move has lost)
-// What IS checked here is only what keeps garbage away from the engine, which does no FEN validation
-// of its own (Fairy's uci.cpp position() hands the string straight to Position::set): the board shape,
-// the piece letters, one king per side, the side to move. A FEN that passes that is sent as-is and may
-// still be an illegal position; the engine's lines are then what the engine makes of it. The one kind
-// refused after the engine's answer is the side NOT to move standing in check (a move on the perft
-// list takes its king, or xiangqi generals face each other): see kingEnPrise.
-//
+// Only what keeps garbage away from Fairy (which validates no FEN) is checked here: board shape,
+// piece letters, one king per side, side to move; and, after the engine answers, kingEnPrise.
 // ponytail: no move tree, no PGN/KIF/PXF import, no clocks. A move played off the middle of the line
 // truncates it. Add a tree when someone studies variations here.
 
 const LARGE_ENGINE = 'fairy-stockfish-14-large-nnue';
 
-// ---- PURE (sliced into test_popup_logic.js; no DOM, no engine) ------------------------------------
+// ---- PURE (sliced into test_popup_logic.js; no DOM, no engine)
 // The start positions exactly as the engine's own `d` prints them for `position startpos`.
 const LARGE_GAMES = {
     shogi: {files: 9, ranks: 9, pieces: 'plnsgbrk', promotable: 'plnsbr', hand: true,
@@ -66,9 +57,8 @@ function parseLargeFen(game, fen) {
     }
     const turn = fields[1];
     if (turn !== 'w' && turn !== 'b') bad('turn');
-    // Six fields at most and no `moves`: loadFen sends the whole text as `position fen <text> moves …`,
-    // so a pasted "… 0 1 moves c3c4" would have Fairy play c3c4 and then stop at the page's own second
-    // `moves` token, dropping every move played on the board.
+    // Six fields at most and no `moves`: a pasted "… moves c3c4" makes Fairy stop at the page's own
+    // second `moves` token, dropping every move played on the board.
     if (fields.length > 6 || fields.includes('moves')) bad('extra');
     return {cells, hand, turn};
 }
@@ -85,12 +75,9 @@ function parseLargeMove(uci) {
 }
 const sqName = ([f, r]) => String.fromCharCode(97 + f) + (r + 1);
 
-// True when the side NOT to move stands in check in `view` (a parseLargeFen result) with `legal` the
-// engine's perft list for it. The chess board refuses that position because the Stockfish wasm build
-// crashed out of bounds on it (analysis.js checkStartPos). Whether this Fairy build crashes too is
-// unmeasured, but the position cannot happen either way, and a crash would wedge the column. The perft list keeps the engine the
-// authority: it lists a capture of that king like any other. Xiangqi's facing generals are not a
-// generated capture, so that one rule is read off the board.
+// True when the side NOT to move stands in check in `view` (`legal` = the engine's perft list): the
+// position cannot happen, and Stockfish wasm crashed on it (analysis.js checkStartPos). Xiangqi's
+// facing generals are not a generated capture, so that one rule is read off the board.
 function kingEnPrise(game, view, legal) {
     const find = (k) => { for (let r = 0; r < view.cells.length; r++) { const f = view.cells[r].indexOf(k); if (f >= 0) return [f, r]; } return null; };
     const theirs = find(view.turn === 'w' ? 'k' : 'K'), ours = find(view.turn === 'w' ? 'K' : 'k');
@@ -110,7 +97,7 @@ function largeCandidates(legal, from, to) {
         ? u === `${from}@${dst}`
         : u.replace(/[+=]$/, '') === sqName(from) + dst);
 }
-// ---- END PURE -------------------------------------------------------------------------------------
+// ---- END PURE
 
 const $ = (id) => document.getElementById(id);
 const t = (key, dflt, vars) => (self.MephistoI18n?.t ? self.MephistoI18n.t(key, dflt, vars)
@@ -154,9 +141,7 @@ let engine = null, engineGame = null, live = null, budgetTimer = null;
 let chain = Promise.resolve();
 let died = '';          // the error frame that killed the engine mid-session, for the refresh it cut short
 let posGen = 0;         // bumped by every refresh(): a refreshNow whose number is not the newest is stale
-// The board element the listeners were attached to. The router re-injects the page's HTML on every
-// visit while this module stays cached, so a module-level boolean left a revisited board with no
-// listeners at all; keying on the element rewires each fresh copy of the DOM exactly once.
+// The router re-injects the HTML on every visit while this module stays cached: wire each copy once.
 let wiredTo = null;
 
 function status(text, kind) {
@@ -171,14 +156,12 @@ async function ensureEngine() {
     disposeEngine();
     const o = getOpts();
     const E = self.MephistoEngines;
-    // its own client id: the chess engines keep theirs, and the offscreen host disposes on id reuse
+    // its own client id: the offscreen host disposes on id reuse
     const e = new E.WasmEngine(LARGE_ENGINE,
         {variant: game, multipv: o.multipv, threads: o.threads, hash: o.hash}, 'analysis-large');
     let unsupported = false, up = false;
     e.listeners.push((m) => {
-        // An error frame after the start is the WASM instance dying (an abort, out of memory). Nothing
-        // else here reads one, so a live search would keep its last "depth N" and every later position
-        // wait out ask()'s 20 s on the same dead engine. One during the start is start()'s to report.
+        // an error frame after the start is the WASM instance dying (abort, out of memory)
         if (m.kind === 'error' && up && engine === e) return engineDied(m.error);
         if (m.kind !== 'line') return;
         if (/^info string mephisto-unsupported-variant/.test(m.line)) unsupported = true;
@@ -198,8 +181,7 @@ async function ensureEngine() {
     return e;
 }
 
-// Its search's bestmove will never come, so it is dropped rather than stopped (stop() waits 8 s for
-// one), and disposing rejects an ask() in flight now instead of after its 20 s.
+// Its bestmove will never come, so it is dropped rather than stopped (stop() waits 8 s for one).
 function engineDied(why) {
     died = String(why || 'the engine stopped');
     if (budgetTimer) { clearTimeout(budgetTimer); budgetTimer = null; }
@@ -217,8 +199,7 @@ function disposeEngine() {
     engine = null; engineGame = null;
 }
 
-// Collect every line up to one matching `end`, after sending `cmds`. The engine is idle when this
-// runs (the chain stops the search first), so nothing else is talking on this client id.
+// Every line up to one matching `end`, after sending `cmds`; the chain stops the search first.
 async function ask(e, cmds, end, timeoutMs = 20000) {
     const got = [];
     const collect = (m) => { if (m.kind === 'line') got.push(m.line); };
@@ -246,15 +227,12 @@ async function stopSearch() {
 // Serialised: a second click while the first is still asking must not interleave its commands.
 function refresh() {
     const want = game;
-    // The board on screen is no longer the position being asked about, so until the engine's answer
-    // for THIS one is in, nothing may be played off the old perft list. A move taken from it is
-    // illegal here, Fairy stops parsing `position ... moves` at the first move it rejects, and that
-    // move and every later one would be listed but never played.
+    // nothing may be played off the old perft list: Fairy stops parsing `position ... moves` at the
+    // first move it rejects, and that move and every later one would be listed but never played
     const gen = ++posGen;
     legal = []; selected = null;
     chain = chain.then(() => refreshNow(want, gen)).catch(e => {
-        // a refresh that failed on the engine (a timeout above all) must not leave it cached for the next one
-        disposeEngine();
+        disposeEngine();   // never cache an engine a refresh failed on
         status(died || String(e.message || e), 'err');
         renderLines(null, 'not running');    // see renderLines: nothing is searching after a failure
     });
@@ -265,15 +243,12 @@ async function refreshNow(want, gen) {
     // a newer change is queued behind this one: its answer would describe a position already gone
     const stale = () => !game || game !== want || gen !== posGen;
     if (stale()) return;
-    // A status describes the position it was set for: the game-over line or an error (a refused
-    // Load, a failed refresh) must not stay up after stepping back to a live position.
-    status('');
+    status('');   // a status describes the position it was set for
     await stopSearch();
     lastLines = [];
     renderLines(null);
     const e = await ensureEngine();
     if (stale()) return;
-    // The engine's own board, not ours: `d` prints the FEN it now holds after the moves.
     const d = await ask(e, [positionCmd(), 'd'], /^Checkers:/);
     const perft = await ask(e, [positionCmd(), 'go perft 1'], /^Nodes searched/);
     if (stale()) return;
@@ -304,9 +279,7 @@ async function refreshNow(want, gen) {
         renderLines(res);
         drawArrow();
     }, {depth: o.depth});
-    // stop() sets stopped=true before the bestmove lands, so the engine's own done frame never reaches
-    // renderLines and a budget-ended search would look live for good; mark it here, as analysis.js
-    // does for the chess board. Not after a newer refresh: its meta is its own.
+    // stop() swallows the engine's own done frame, so a budget-ended search is marked done here
     if (!o.depth && o.secs) budgetTimer = setTimeout(() => {
         stopSearch().then(() => {
             if (gen !== posGen || live) return;
@@ -421,9 +394,7 @@ function drawArrow() {
     g.innerHTML = `<line x1="${fx}" y1="${fy}" x2="${fx + (tx - fx) * k}" y2="${fy + (ty - fy) * k}" class="an-lg-best" marker-end="url(#an-lg-head)"/>`;
 }
 
-// `idle` names an end state (no search will run) for the empty column: renderLines(null) alone says
-// "thinking…", which would stay up for good on a game-over position and after the engine failed to
-// start, while the status line already said why (analysis.js has the same "not running" row).
+// `idle` names an end state (no search will run); renderLines(null) alone says "thinking…".
 function renderLines(res, idle) {
     const host = $('an_lg_lines'), meta = $('an_lg_meta');
     if (meta) meta.textContent = idle || (res ? `depth ${res.depth}${res.nodes ? ` · ${(res.nodes / 1000).toFixed(0)}k` : ''}${res.done ? ' · done' : ''}` : '');
@@ -444,9 +415,7 @@ function renderLines(res, idle) {
 function renderMoves() {
     const el = $('an_lg_moves');
     if (!el) return;
-    // Numbered from the start FEN's side to move and move number: counting from "1." on every even index
-    // would pair Black's/Gote's reply with the next Red/Sente move for a FEN with b to move, and lose a
-    // FEN's real move number. The FEN already passed parseLargeFen in loadFen.
+    // numbered from the start FEN's side to move and move number
     let first = 0, n0 = 1;
     try { first = parseLargeFen(game, startFen).turn === 'b' ? 1 : 0; } catch (e) { /* drawn as from move 1 */ }
     const fm = parseInt(String(startFen).trim().split(/\s+/)[5], 10);
@@ -501,9 +470,7 @@ function loadFen(text) {
         return status(t('an.lg_bad_fen', 'Not a {game} FEN: {why}', {game: gameName(), why}), 'err');
     }
     startFen = fen; moves = []; ply = 0;
-    // Redrawn now, not after the engine's answer (on a game switch, the whole engine load, or never
-    // if it fails): the old line would stay clickable over an empty one and a click set ply past its end.
-    renderMoves();
+    renderMoves();   // now: the old line must not stay clickable while the engine loads
     status('');
     refresh();
 }
@@ -529,8 +496,7 @@ function wire() {
         const row = ev.target.closest?.('[data-move]');
         if (row) play(row.dataset.move);
     });
-    // Lines / Threads / Hash / budget are the page's shared controls: a new MultiPV or thread count
-    // needs a fresh engine, a new budget only a fresh search
+    // the page's shared controls: MultiPV/threads/hash need a fresh engine, a budget only a fresh search
     for (const id of ['an_lines_input', 'an_threads_input', 'an_hash_input'])
         $(id)?.addEventListener('change', () => { if (game) { chain = chain.then(stopSearch).then(disposeEngine); refresh(); } });
     for (const id of ['an_time_range', 'an_depth_range', 'an_limit_kind_select'])
@@ -544,10 +510,8 @@ function showLargeGame(g, opts) {
     wire();
     if (game !== g) {
         game = g;
-        // the old game's board must not stay clickable while the new engine loads: render() would draw
-        // the 9x9 shogi view in the 9x10 xiangqi shape and throw
+        // the old game's board, hands and turn must go: render() would draw 9x9 in the 9x10 shape and throw
         view = null;
-        // its hands and "Sente to move" are just as stale until the new engine answers
         for (const id of ['an_lg_board', 'an_lg_hand_top', 'an_lg_hand_bottom']) { const el = $(id); if (el) el.innerHTML = ''; }
         const box = $('an_lg_fen');
         if (box) box.value = '';

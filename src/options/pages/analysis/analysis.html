@@ -1,6 +1,4 @@
-<!-- The Analysis page: a board you can play on, with both engines beside it. The controls that
-     shape the analysis sit ABOVE the board (user call 2026-08-15) so nothing has to be scrolled
-     past to reach them, and the board itself is the largest thing on the page. -->
+<!-- The Analysis page: the controls sit ABOVE the board, and the board is the largest thing on the page. -->
 <div class="row">
     <div class="col s12 m9 xl9">
         <div id="an-form" class="big-section">
@@ -28,8 +26,7 @@
                         <select id="an_human_select" class="browser-default"></select></label>
                     <label class="an-f an-f-band" id="an_band_row"><span data-i18n-tip="an.tip.band" class="tooltipped" data-position="top" data-tooltip="Which rating the human model plays at. Maia 1 has a net per band; Maia 3 is one net with a dial."><span data-i18n="an.band">Rating</span></span>
                         <select id="an_band_select" class="browser-default"></select></label>
-                    <!-- for= on the three number rows: a label without it labels its first labelable child, the
-                         stepper's minus button, so a click on the field name lowered the value and restarted both engines -->
+                    <!-- for= on the number rows, or a click on the name presses the stepper's minus button -->
                     <label class="an-f an-f-num" for="an_lines_input"><span data-i18n-tip="an.tip.lines" class="tooltipped" data-position="top" data-tooltip="How many engine lines to list and draw on the board."><span data-i18n="an.lines">Multi Lines</span></span>
                         <span class="set-step"><button type="button" class="set-step-btn" data-step="-1">&minus;</button><input id="an_lines_input" type="number" min="1" max="5" step="1"><button type="button" class="set-step-btn" data-step="1">+</button></span></label>
                     <label class="an-f an-f-num" for="an_threads_input"><span data-i18n-tip="an.tip.threads" class="tooltipped" data-position="top" data-tooltip="CPU threads the analysis engine may use."><span data-i18n="an.threads">Threads</span></span>
@@ -49,7 +46,7 @@
                 </div>
 
                 <div class="an-grid an-grid-budget">
-                    <label class="an-f an-f-budget"><span data-i18n-tip="an.tip.time" class="tooltipped" data-position="top" data-tooltip="How hard the engine works on each position. Time: it thinks that many seconds, and the last notch is no limit at all -- it keeps thinking until you move on. Depth: it searches exactly that many plies deep and stops, the same answer on any machine."><span data-i18n="rv.budget">Budget</span></span>
+                    <label class="an-f"><span data-i18n-tip="an.tip.time" class="tooltipped" data-position="top" data-tooltip="How hard the engine works on each position. Time: it thinks that many seconds, and the last notch is no limit at all -- it keeps thinking until you move on. Depth: it searches exactly that many plies deep and stops, the same answer on any machine."><span data-i18n="rv.budget">Budget</span></span>
                         <div class="an-budget-row">
                             <select id="an_limit_kind_select" class="browser-default an-kind">
                                 <option value="time" data-i18n="rv.time_per_move">Time per move</option>
@@ -82,8 +79,6 @@
 
                 <div class="an-main">
                     <div class="an-left">
-                        <!-- Above the board, not below it: the whole board and the engine columns
-                             under it then fit on one screen without this strip between them. -->
                         <div class="an-topbar">
                             <div class="an-topbar-info">
                                 <div id="an_wdl_line" class="an-wdl"></div>
@@ -135,7 +130,7 @@
                             <div class="an-col-h"><span data-i18n="an.by_rating">Moves by rating</span><span id="an_bands_meta" class="an-col-sub"></span></div>
                             <div id="an_bands"></div>
                         </div>
-                        <div id="an_cmp_wrap" class="an-book">
+                        <div class="an-book">
                             <div class="an-col-h"><span data-i18n="an.cmp_nets">Compare nets</span><span id="an_cmp_meta" class="an-col-sub"></span>
                                 <button id="an_cmp" class="set-btn" type="button" data-i18n="an.cmp_run">Run</button></div>
                             <div id="an_cmp_out" class="an-lines"></div>
@@ -148,8 +143,7 @@
                 </div>
             </section>
 
-            <!-- Shogi / xiangqi. Shown instead of the chess board and the match when the Game is not
-                 chess (large-board.js). The engine is the rules authority here; see that file. -->
+            <!-- Shogi / xiangqi, instead of the chess board and the match (large-board.js) -->
             <section id="an-large" class="set-sec">
                 <h3 data-i18n="an.board" class="set-h">Board</h3>
                 <div class="an-grid-load">
@@ -183,9 +177,7 @@
                 </div>
             </section>
 
-            <!-- Engine against engine, played out on the board above. Its own section rather than
-                 more Setup rows: it borrows the board but not the analysis, which stands down for
-                 the length of the match. -->
+            <!-- Engine against engine, played out on the board above; the analysis stands down meanwhile -->
             <section id="an-match" class="set-sec scrollspy">
                 <h3 data-i18n="an.match" class="set-h">Engine match</h3>
                 <div class="an-grid">

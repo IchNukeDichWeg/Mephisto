@@ -108,7 +108,7 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
     console.log('\nengine vs engine match:');
     const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s0 = aj.indexOf('// ---- ENGINE VS ENGINE'), s1 = aj.indexOf('function matchStatus(');
+    const s0 = aj.indexOf('// ENGINE VS ENGINE'), s1 = aj.indexOf('function matchStatus(');
     ok('the match block can be sliced', s0 > 0 && s1 > s0);
     const mctx = {console};
     mctx.self = mctx;
@@ -428,7 +428,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const c = vm.createContext({anVariant: () => variant, AN_VARIANTS: [['crazyhouse', 'Crazyhouse'], ['3check', 'Three-check']],
         newChess: () => ({fen: () => START}), Core: {plyMove: () => ({num: 1, white: true})}, positions: []});
     vm.runInContext(cut('function threeCheckCounts(', 'function newChess(') + cut('function engineFen(pos)', 'let engine = null;')
-        + cut('// THE FULL FEN EVERYWHERE IT LEAVES THE PAGE.', 'async function copyOut('), c);
+        + cut('const variantName', 'const engineLabel') + cut('function fullFen(', 'async function copyOut('), c);
     const zh = {fen: 'rnbqkb1r/pppppppp/8/8/8/8/PPPPPPPP/RNBQKB1R w KQkq - 0 4', holdings: {w: 'n', b: 'n'}, checksLeft: {w: 3, b: 3}};
     ok('crazyhouse: the copied FEN carries both pockets', c.fullFen(zh) === 'rnbqkb1r/pppppppp/8/8/8/8/PPPPPPPP/RNBQKB1R[Nn] w KQkq - 0 4', c.fullFen(zh));
     c.positions = [zh];
@@ -457,7 +457,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        ids.filter(x => x.kind === 'native').every(x => wasm.has(c.engineFor(x.id))) && c.engineFor('fairy-native') === 'fairy-stockfish-14-nnue' && c.engineFor('stockfish-19-nnue') === 'stockfish-19-nnue');
     v = 'chess';
     ok('standard chess keeps the native pick, and nothing is saved', c.engineFor('sf19-native') === 'sf19-native' && !/setCfg\('an_engine', NATIVE_960_WASM|setCfg\('an_engine', engineFor/.test(an));
-    ok('both builders resolve through engineFor', /makeEngine\(engineFor\(cfg\('an_engine'\)\)/.test(an) && /makeEngine\(engineFor\(cfg\('an_engine2'\)\)/.test(an));
+    ok('both builders resolve through engineFor', /makeEngine\(engineFor\(id\)/.test(an) && /startEngine\(cfg\('an_engine'\)/.test(an) && /startEngine\(cfg\('an_engine2'\)/.test(an));
 }
 // ---- audit 3.1.328 ANALYSIS-6: a failed tablebase lookup is asked again ----
 {
@@ -513,6 +513,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             function setCfg() {} function onVariantChange() {} const PGN_VARIANTS = {crazyhouse: 'crazyhouse'};
             ${cut('function threeCheckCounts', '// crazyhouse only')}
             ${cut('function mkNode', '// the flat view')}
+            ${cut('const variantName', '// Three-check counters')}
             ${cut('function loadFromInput', '// The line as it stands')}`, c);
         const fen = 'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R[Nq] w KQkq - 0 1';
         const load = (text) => { c.box.value = text; vm.runInContext('loadFromInput()', c); return vm.runInContext('treeRoot', c); };
@@ -559,6 +560,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ${cut('function status(', '\n}\n')}
         }
         ${cut('const NATIVE_960_WASM', 'let engineChain')}
+        ${cut('const variantName', '// Three-check counters')}
         ${cut('function onVariantChange(', '// One box takes either')}`, c);
     Object.assign(conf, {an_variant: 'fischerandom', an_engine: 'sf18-native', an_engine2: ''});
     c.onVariantChange(false);
@@ -662,6 +664,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ${cut('function status(', '\n}\n')}
         }
         ${cut('const NATIVE_960_WASM', 'let engineChain')}
+        ${cut('const variantName', '// Three-check counters')}
         ${cut('function onVariantChange(', '// One box takes either')}`, c);
     Object.assign(conf, {an_variant: 'fischerandom', an_engine: 'sf18-native', an_engine2: ''});
     c.onVariantChange(true);
@@ -694,6 +697,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             function setCfg() {} function onVariantChange() {} const PGN_VARIANTS = {crazyhouse: 'crazyhouse'};
             ${cut('function threeCheckCounts', '// crazyhouse only')}
             ${cut('function mkNode', '// the flat view')}
+            ${cut('const variantName', '// Three-check counters')}
             ${cut('function loadFromInput', '// The line as it stands')}`, c);
         const fen = 'r1bqkbnr/pppp1ppp/2n1p3/3Q~4/8/8/PPPP1PPP/RNB1KBNR[Nn] b KQkq - 0 1';
         const load = (text) => { c.st.length = 0; c.box.value = text; vm.runInContext('treeRoot = null; loadFromInput()', c); return vm.runInContext('treeRoot', c); };
@@ -729,6 +733,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             function setCfg() {} function onVariantChange() {} const PGN_VARIANTS = {crazyhouse: 'crazyhouse'};
             ${cut('function threeCheckCounts', '// crazyhouse only')}
             ${cut('function mkNode', '// the flat view')}
+            ${cut('const variantName', '// Three-check counters')}
             ${cut('function loadFromInput', '// The line as it stands')}`, c);
         // a promoted queen on d5, taken by the e6 pawn; then the pawn that took it moves on to d4
         c.box.value = '[Variant "Crazyhouse"]\n[SetUp "1"]\n[FEN "r1bqkbnr/pppp1ppp/2n1p3/3Q~4/8/8/PPPP1PPP/RNB1KBNR[Nn] b KQkq - 0 1"]\n\n1... exd5 2. N@c3 d4 *';
@@ -761,6 +766,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             ${cut('function threeCheckCounts', '// crazyhouse only')}
             ${cut('function mkNode', '// the flat view')}
             ${cut('function engineFen', 'let engine = null')}
+            ${cut('const variantName', '// Three-check counters')}
             ${cut('function loadFromInput', '// The line as it stands')}`, c);
         // b7xa8=Q: Fairy-Stockfish 14.0.1 itself answers "Q~6k/8/8/8/8/8/8/K7[R] b - - 0 1" for this line
         c.box.value = '[Variant "Crazyhouse"]\n[SetUp "1"]\n[FEN "r6k/1P6/8/8/8/8/8/K7[] w - - 0 1"]\n\n1. bxa8=Q *';
@@ -804,6 +810,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 };
             ${cut('function threeCheckCounts', '// crazyhouse only')}
             ${cut('function mkNode', '// the flat view')}
+            ${cut('const variantName', '// Three-check counters')}
             ${cut('function loadFromInput', '// The line as it stands')}`, c);
         const load = (from, text) => { c.conf.an_variant = from; c.st.length = 0; c.box.value = text; vm.runInContext('loadFromInput()', c);
             return {variant: c.conf.an_variant, last: c.st[c.st.length - 1]}; };
@@ -912,6 +919,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             ${cut('const NATIVE_960_WASM', 'let engineChain')}
             ${cut('function threeCheckCounts', '// crazyhouse only')}
             ${cut('function mkNode', '// the flat view')}
+            ${cut('const variantName', '// Three-check counters')}
             ${cut('function onVariantChange(', '// One box takes either')}
             ${cut('function loadFromInput', '// The line as it stands')}`, c);
         const pick = (variant, engine, text) => {
@@ -951,6 +959,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             function status(t, k) { said.push([t, k]); } function reloadEngine() { reloads++; }
             const ENGINES = [{id: 'sf18-native', label: 'Stockfish 18 (native)', kind: 'native'}, {id: 'stockfish-18-nnue', label: 'Stockfish 18', kind: 'wasm'}];
             ${cut('const NATIVE_960_WASM', 'let engineChain')}
+            ${cut('const variantName', '// Three-check counters')}
             ${aj.includes('function swapNote(') ? cut('function swapNote(', '// One box takes either') : ''}
             const FAIRY_ENGINE = 'fairy-stockfish-14-nnue', FAIRY_ONLY = ['crazyhouse'];
             ${aj.includes('function refuseFairyOnly(') ? cut('function refuseFairyOnly(', '// The line for an engine engineFor()') : ''}
@@ -988,7 +997,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         .map(([f, u, w]) => ({k: P.polyglotKey(f), m: enc(u), w})).sort((a, b) => (a.k < b.k ? -1 : a.k > b.k ? 1 : b.w - a.w));
     const buf = new ArrayBuffer(16 * rows.length), v = new DataView(buf);
     rows.forEach((r, i) => { v.setBigUint64(i * 16, r.k); v.setUint16(i * 16 + 8, r.m); v.setUint16(i * 16 + 10, r.w); });
-    try { vm.runInContext('var bookMoves = null;\n' + cut('// polyglot.js is a classic script now', 'import {wirePgnDrop}')
+    try { vm.runInContext('var bookMoves = null;\n' + cut('const {bufferLookup', 'import {wirePgnDrop}')
         + cut('async function onBookFile(e)', '// ---- move list'), c); } catch (e) { console.log('slice threw: ' + e.message); }
     (async () => {
         try { await c.onBookFile({target: {files: [{name: 'big.bin', arrayBuffer: async () => buf}], value: 'x'}}); } catch (e) { c.said = 'threw ' + e.message; }
@@ -1141,6 +1150,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             ${cut('function newChess', '\n')}
             ${cut('function threeCheckCounts', '// crazyhouse only')}
             ${cut('function mkNode', '// the flat view')}
+            ${cut('const variantName', '// Three-check counters')}
             ${cut('function loadFromInput', '// The line as it stands')}`, c);
         const load = (text) => { c.st.length = 0; c.box.value = text; vm.runInContext('loadFromInput()', c); return vm.runInContext('[treeRoot, treeNode]', c); };
         const [good] = load('1. e4 e5 2. Nf3 Nc6 3. Bb5 a6');
@@ -1178,6 +1188,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             function newChess(fen) { return fen === undefined ? new Chess(anVariant()) : new Chess(anVariant(), fen); }
             ${cut('function threeCheckCounts', '// crazyhouse only')}
             ${cut('function mkNode', '// the flat view')}
+            ${cut('const variantName', '// Three-check counters')}
             ${cut('function loadFromInput', '// The line as it stands')}`, c);
         const enPrise = '4k3/8/8/8/8/8/8/4R1K1 w - - 0 1';   // white to move with the black king in check from e1
         res = {fen: load('chess', enPrise), pgn: load('chess', `[SetUp "1"]\n[FEN "${enPrise}"]\n\n1. Kf2 *`),
@@ -1220,6 +1231,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             function newChess(fen) { return fen === undefined ? new Chess(anVariant()) : new Chess(anVariant(), fen); }
             ${cut('function threeCheckCounts', '// crazyhouse only')}
             ${cut('function mkNode', '// the flat view')}
+            ${cut('const variantName', '// Three-check counters')}
             ${cut('function loadFromInput', '// The line as it stands')}
             ${cut('function playMove(', 'function panelPromotes(')}
             ${cut('function legalHere(', 'function renderEngineLines(')}`, c);

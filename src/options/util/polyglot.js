@@ -1,16 +1,8 @@
-// Polyglot .bin opening books: the position key, the entry format, and the move decoding.
-//
-// A .bin is a flat array of 16-byte entries, big-endian, SORTED BY KEY:
+// Polyglot .bin opening books. A .bin is a flat array of 16-byte big-endian entries SORTED BY KEY:
 //     key u64 | move u16 | weight u16 | learn u32
-// so a lookup is a binary search rather than a scan -- which is what makes a 200MB book usable in
-// a browser tab.
-//
-// The key is Zobrist over the position with the format's own fixed constants (lib/polyglot-random.js).
-// Getting it wrong produces a book that simply never matches, which is indistinguishable from "this
-// book has nothing here" -- so this file is verified against the FORMAT'S OWN published keys
-// (test_popup_logic.js runs them), not against itself.
-//
-// Everything is BigInt: a key is a full 64 bits and a JS number is not.
+// The key is Zobrist with the format's constants (lib/polyglot-random.js). A wrong key never matches,
+// which looks like "nothing in the book", so it is tested against the format's published keys.
+// BigInt throughout: a key is a full 64 bits.
 
 const R = self.POLYGLOT_RANDOM;
 const MASK64 = (1n << 64n) - 1n;
@@ -24,7 +16,6 @@ const RANDOM_TURN = 780;       // 1, added when WHITE is to move
 // Polyglot's piece order is black-first within each type: bp, wp, bn, wn, bb, wb, br, wr, bq, wq, bk, wk
 const KIND = {p: 0, n: 2, b: 4, r: 6, q: 8, k: 10};
 
-// `fen` is a FEN string: placement, turn, castling and en passant are read from it directly.
 function polyglotKey(fen) {
     const [placement, turn, castling, ep] = String(fen).trim().split(/\s+/);
     let key = 0n;
@@ -42,9 +33,7 @@ function polyglotKey(fen) {
     [...'KQkq'].forEach((right, i) => {
         if (castling?.includes(right)) key ^= R[RANDOM_CASTLE + i];
     });
-    // AN EN PASSANT SQUARE ONLY COUNTS IF A PAWN CAN ACTUALLY TAKE IT. Hashing it whenever the FEN
-    // names one is the classic way to build a key that matches no book: most FENs after a double
-    // step name the square even when nothing can capture there.
+    // AN EN PASSANT SQUARE ONLY COUNTS IF A PAWN CAN ACTUALLY TAKE IT; most FENs name it anyway
     if (ep && ep !== '-') {
         const epFile = ep.charCodeAt(0) - 97;
         const fromRank = turn === 'w' ? +ep[1] - 1 : +ep[1] + 1;
@@ -57,9 +46,8 @@ function polyglotKey(fen) {
     return key & MASK64;
 }
 
-// A book move is packed into 16 bits: to-file, to-rank, from-file, from-rank, promotion. The raw
-// squares, nothing translated: castling is stored as the KING TAKING ITS OWN ROOK (e1h1), and only
-// the position can say whether e1h1 is that or a rook or queen moving to the corner.
+// 16 bits: to-file, to-rank, from-file, from-rank, promotion. Castling is stored as the KING TAKING
+// ITS OWN ROOK (e1h1); only the position can tell that from a rook moving to the corner.
 function decodeMove(raw) {
     const toFile = raw & 0x7, toRank = (raw >> 3) & 0x7;
     const fromFile = (raw >> 6) & 0x7, fromRank = (raw >> 9) & 0x7;
@@ -68,9 +56,8 @@ function decodeMove(raw) {
     return sq(fromFile, fromRank) + sq(toFile, toRank) + (promo ? ' nbrq'[promo] : '');
 }
 
-// KING-TAKES-ROOK BECOMES CASTLING ONLY WHEN A KING IS MOVING. A rook going back to the corner is
-// also e1h1/e1a1/e8h8/e8a8, and reading it as castling plays Rg1 for Rh1: always legal (the corner
-// move needs those squares empty), so the panel would play it as a book move in a live game.
+// KING-TAKES-ROOK BECOMES CASTLING ONLY WHEN A KING IS MOVING: read as castling, a rook's Rh1 is
+// played as Rg1, always legal, so the panel would play it as a book move in a live game.
 const CASTLES = {e1h1: 'e1g1', e1a1: 'e1c1', e8h8: 'e8g8', e8a8: 'e8c8'};
 function pieceAt(fen, square) {
     const rows = String(fen).trim().split(/\s+/)[0].split('/');
@@ -88,10 +75,7 @@ function castleFor(uci, fen) {
     return to && /^[Kk]$/.test(pieceAt(fen, uci.slice(0, 2))) ? to : uci;
 }
 
-// The whole file as a lookup table. A book is read ONCE and kept as a Map, because a browser tab
-// cannot seek a file it was handed as bytes anyway, and the alternative is a binary search per
-// position over an ArrayBuffer -- which is what a bigger book would want, and is why the entries
-// stay sorted here.
+// The whole file as a Map; bufferLookup below is the form for a big book.
 function readBook(buffer) {
     const view = new DataView(buffer);
     const entries = new Map();   // key (string, base 16) -> [{uci, weight}]
@@ -110,9 +94,8 @@ function lookup(entries, fen) {
     return (entries.get(polyglotKey(fen).toString(16)) || []).map(e => ({...e, uci: castleFor(e.uci, fen)}));
 }
 
-// A LOOKUP WITHOUT A PARSE: the entries are sorted by key, so a book of any size answers one
-// position in O(log n) straight off the raw bytes. This is the form the service worker uses for
-// the panel's book -- a 200MB book stored as-is in IndexedDB, never expanded into a Map.
+// A LOOKUP WITHOUT A PARSE: binary search on the sorted raw bytes, so a 200MB book stored as-is in
+// IndexedDB answers in O(log n) (the service worker's panel book).
 function bufferLookup(buffer, fen) {
     const view = new DataView(buffer);
     const count = Math.floor(buffer.byteLength / 16);
@@ -135,7 +118,5 @@ function bufferLookup(buffer, fen) {
     return out;
 }
 
-// A classic script on purpose: the service worker can only importScripts, and the options pages
-// read the same global -- ONE implementation of the format, verified once against its published
-// test keys, consumed everywhere.
+// A classic script: the service worker can only importScripts, and the options pages read the same global.
 self.MephistoPolyglot = {polyglotKey, decodeMove, readBook, lookup, bufferLookup};
