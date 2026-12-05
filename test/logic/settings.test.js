@@ -3440,6 +3440,13 @@ const G7 = (() => {
     ok('G7: pullConfigValues parses stored JSON and fills the default where nothing (or an empty string) is stored',
        JSON.stringify(got) === JSON.stringify([['a', 'x'], ['b', 0], ['c', 'dc'], ['missing', true]]), got);
     ok('G7: ...with populating set while filling and cleared after', during.every(Boolean) && p.page.populating === false, during);
+    const bad = page({store: {a: 'not json', b: '7'}});
+    const filled = [];
+    bad.page.formElements = [{name: 'a', default: 'da', setValue: (v) => filled.push(['a', v])}, {name: 'b', default: 1, setValue: (v) => filled.push(['b', v])}];
+    let badThrew = null;
+    try { bad.page.pullConfigValues(); } catch (e) { badThrew = e.message; }
+    ok('PULL-BADJSON: a stored value that is not JSON shows its default and the fields after it still load',
+       badThrew === null && JSON.stringify(filled) === JSON.stringify([['a', 'da'], ['b', 7]]), {badThrew, filled});
     p.page.formElements = [{name: 'boom', default: 1, setValue: () => { throw new Error('x'); }}];
     let threw = false;
     try { p.page.pullConfigValues(); } catch (e) { threw = true; }

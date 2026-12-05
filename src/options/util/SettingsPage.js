@@ -193,8 +193,12 @@ export class SettingsPage {
         this.populating = true;
         try {
             for (const formElement of this.formElements) {
+                // A stored value that is not JSON (written by something else) shows the default, and
+                // the fields after it still load.
+                let value = formElement.default;
                 const stored = MephistoConfig.get(formElement.name);
-                formElement.setValue(stored ? JSON.parse(stored) : formElement.default);
+                if (stored) try { value = JSON.parse(stored); } catch { /* keep the default */ }
+                formElement.setValue(value);
             }
         } finally {
             this.populating = false;
