@@ -583,7 +583,7 @@ async function initPanel(root, tabId) {
         // The open-ended search's budget (Autoplay off / Help / Manual / ponder). The default is the
         // far right of the slider, which is infinite -- exactly what this search has always been.
         analysis_limit_mode: ANALYSIS_LIMIT_MODES.includes(analysisLimitMode) ? analysisLimitMode : 'time',
-        analysis_limit: JSON.parse(MephistoConfig.get('analysis_limit')) || 61,
+        analysis_limit: JSON.parse(MephistoConfig.get('analysis_limit')) ?? 61,
         tablebase: JSON.parse(MephistoConfig.get('tablebase')) || false,
         move_reason: JSON.parse(MephistoConfig.get('move_reason')) || false,
         eval_history: JSON.parse(MephistoConfig.get('eval_history')) || false,
@@ -2906,7 +2906,10 @@ function searching_by_depth() {
 const ANALYSIS_LIMIT_MAX = 61;                 // the position that means "no limit"
 const ANALYSIS_LIMIT_MODES = ['time', 'depth', 'nodes'];
 function analysis_limit_value(mode, pos) {
-    const p = Math.max(1, Math.min(ANALYSIS_LIMIT_MAX, Math.round(Number(pos) || ANALYSIS_LIMIT_MAX)));
+    // Only a missing or non-numeric value is No Limit. A stored 0 (an import, a hand edit) clamps to 1 like
+    // the slider thumb does; `|| MAX` used to read it as No Limit while the slider showed 1.
+    const n = pos == null || pos === '' ? NaN : Number(pos);
+    const p = Math.max(1, Math.min(ANALYSIS_LIMIT_MAX, Math.round(Number.isNaN(n) ? ANALYSIS_LIMIT_MAX : n)));
     if (p >= ANALYSIS_LIMIT_MAX) return null;  // infinite
     if (mode === 'depth') return p;                       // plies, 1-60
     if (mode === 'nodes') {                               // 1e6 .. 1e9, log-spaced over 1-60

@@ -7956,8 +7956,10 @@ const G1 = (() => {
         `var config = {analysis_limit_mode: 'time', analysis_limit: 61, search_mode: 'time', compute_depth: 16};`);
     ok('G1: position 61 (and junk) is no limit in every mode',
         run(c, `[analysis_limit_value('time', 61), analysis_limit_value('depth', 99), analysis_limit_value('nodes', 'x')].map(String).join()`) === 'null,null,null');
-    ok('G1: time is whole seconds in ms, depth is plies, clamped at 1; 0 reads as no limit',
-        run(c, `[analysis_limit_value('time', 5), analysis_limit_value('depth', -3), analysis_limit_value('time', 1.4), String(analysis_limit_value('depth', 0))].join()`) === '5000,1,1000,null');
+    ok('G1: time is whole seconds in ms, depth is plies, clamped at 1; 0 clamps to 1 like the slider',
+        run(c, `[analysis_limit_value('time', 5), analysis_limit_value('depth', -3), analysis_limit_value('time', 1.4), String(analysis_limit_value('depth', 0))].join()`) === '5000,1,1000,1');
+    ok('LIMIT-ZERO: only a missing or non-numeric position is no limit; a stored 0 is position 1 in every mode',
+        run(c, `[analysis_limit_value('time', 0), analysis_limit_value('depth', '0'), analysis_limit_value('nodes', 0), analysis_limit_value('time', null), analysis_limit_value('time', undefined), analysis_limit_value('time', ''), analysis_limit_value('time', -Infinity), analysis_limit_value('time', Infinity)].map(String).join()`) === '1000,1,1000000,null,null,null,1000,null');
     ok('G1: nodes are log-spaced 1M..1B',
         run(c, `[analysis_limit_value('nodes', 1), analysis_limit_value('nodes', 60), analysis_limit_value('nodes', 30)].join()`) === '1000000,1000000000,' + Math.round(1e6 * Math.pow(1000, 29 / 59)));
     ok('G1: analysis_go_args: infinite is null, else the unit of the mode',
@@ -9289,4 +9291,11 @@ const G1 = (() => {
     const tags = svg.match(/<[a-z]+\b[^>]*>/g) || [];
     const unquoted = tags.filter(t => /\s[\w-]+=(?!['"])/.test(t));
     ok('DRAWMOVE-1: every attribute of the arrow markup is quoted', unquoted.length === 0, unquoted);
+}
+// ---- LIMIT-ZERO: the panel's config read keeps a stored 0 (`|| 61` turned it into No Limit before analysis_limit_value saw it) ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const line = (src.match(/^\s*analysis_limit: .*$/m) || [''])[0].trim();
+    ok('LIMIT-ZERO: the panel config defaults analysis_limit with ?? (a stored 0 stays 0), not ||', line === "analysis_limit: JSON.parse(MephistoConfig.get('analysis_limit')) ?? 61,", line);
 }

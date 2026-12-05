@@ -144,7 +144,10 @@ class GeneralSettings extends SettingsPage {
         const analysis_limit_range = this.registerFormElement('analysis_limit', 'Limit Amount:', 'range', 61);
         const ANALYSIS_LIMIT_MAX = 61;
         const analysis_limit_value = (mode, pos) => {
-            const p = Math.max(1, Math.min(ANALYSIS_LIMIT_MAX, Math.round(Number(pos) || ANALYSIS_LIMIT_MAX)));
+            // Only a missing or non-numeric value is No Limit. A stored 0 (an import, a hand edit) clamps to 1 like
+            // the slider thumb does; `|| MAX` used to read it as No Limit while the slider showed 1.
+            const n = pos == null || pos === '' ? NaN : Number(pos);
+            const p = Math.max(1, Math.min(ANALYSIS_LIMIT_MAX, Math.round(Number.isNaN(n) ? ANALYSIS_LIMIT_MAX : n)));
             if (p >= ANALYSIS_LIMIT_MAX) return null;                   // infinite
             if (mode === 'depth') return p;
             if (mode === 'nodes') return Math.round(1e6 * Math.pow(1000, (p - 1) / 59));

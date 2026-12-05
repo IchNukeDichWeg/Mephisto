@@ -3696,8 +3696,8 @@ const G7 = (() => {
     ok('G7: General analysis_limit_value: position 61 (and above, and junk) is no limit; time is seconds, depth is plies',
        c.v('time', 61) === null && c.v('time', 99) === null && c.v('time', 'x') === null && c.v('time', 1) === 1000 && c.v('time', 30) === 30000 && c.v('depth', 20) === 20,
        [c.v('time', 1), c.v('depth', 20)]);
-    ok('G7: General analysis_limit_value: 0 and negatives clamp (0 reads as the max, a negative as position 1)',
-       c.v('time', 0) === null && c.v('depth', -5) === 1 && c.v('depth', 2.6) === 3);
+    ok('G7: General analysis_limit_value: 0 and negatives clamp to position 1, as the slider thumb does',
+       c.v('time', 0) === 1000 && c.v('time', '0') === 1000 && c.v('depth', -5) === 1 && c.v('depth', 2.6) === 3 && c.v('time', '') === null);
     ok('G7: General analysis_limit_value: nodes run 1M to 1B on a log scale', c.v('nodes', 1) === 1e6 && c.v('nodes', 60) === 1e9 && c.v('nodes', 31) === 33529241, c.v('nodes', 31));
     ok('G7: General analysis_limit_label: No Limit, Depth n, seconds, and nodes as M/B with one decimal under 10M',
        c.l('time', 61) === 'No Limit' && c.l('depth', 12) === 'Depth 12' && c.l('time', 5) === '5s' && c.l('nodes', 1) === '1.0M nodes'
