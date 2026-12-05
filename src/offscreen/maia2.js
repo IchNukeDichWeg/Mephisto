@@ -170,7 +170,9 @@ export async function createMaia2Engine(listen, initialSelf, initialOppo) {
             const i = tables.moveIdx.get(uci);
             if (i !== undefined) scored.push([black ? mirrorUci(uci) : uci, exp[i] / sum]);
         }
-        if (!scored.length) { listen(`bestmove ${legal[0]}`); return; }
+        // `legal` is in the mirrored frame for Black, like every scored move above: unmirrored it named
+        // a2a3 for Black (audit 3.1.337 MAIA-2). maia3.js needs no mirror, its `legal` is the real board's.
+        if (!scored.length) { listen(`bestmove ${black ? mirrorUci(legal[0]) : legal[0]}`); return; }
         scored.sort((a, b) => b[1] - a[1]);
         // the value head is the net's own win probability for the side to move (the board it saw is
         // mirrored for Black). That is what UCI wants: `score cp` is from the side to move and every

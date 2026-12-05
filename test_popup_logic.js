@@ -26424,6 +26424,38 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
            capt.every(v => v === 0), capt);
     } catch (e) { fails++; console.log('FAIL MAIA-1 (3.1.337): threw ' + (e && e.stack || e)); }
 })();
+// ---- audit 3.1.337 MAIA-2: Maia-2's no-vocabulary fallback names a move of the real board for Black ----
+(async () => {
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const libRoot = fs.existsSync(ROOT + '/lib/chess.js') ? ROOT : ROOT.replace(/\/snap$/, '/tree');
+    // the real maia2.js, imports stubbed; a vocabulary with no legal move in it forces the fallback
+    const m2 = fs.readFileSync(ROOT + '/src/offscreen/maia2.js', 'utf8')
+        .replace(/^import [^\n]*\n/gm, '').replace(/^export /gm, '').replace("import('/src/offscreen/maia3.js')", 'Promise.reject(new Error("no opening net"))');
+    const c = vm.createContext({console: {log() {}}, Promise, TextDecoder, Float32Array, Float64Array, BigInt64Array, BigInt, Math,
+        fetchModel: async (dir, file) => new TextEncoder().encode(file.endsWith('.json') ? JSON.stringify({moves: ['a1a1'], elo_dict: {}}) : 'x'),
+        readyEnv: async () => {},
+        ort: {Tensor: function () {},
+              InferenceSession: {create: async () => ({run: async () => ({logits_maia: {data: new Float32Array(1)}, logits_value: {data: [0]}})})}}});
+    c.self = c;
+    vm.runInContext(fs.readFileSync(libRoot + '/lib/chess.js', 'utf8'), c);
+    vm.runInContext(m2, c);
+    try {
+        let done = null;
+        const eng = await vm.runInContext('createMaia2Engine', c)((l) => { if (l.startsWith('bestmove') && done) done(l.split(' ')[1]); }, 1500, 1500);
+        const best = async (fen) => {
+            const fin = new Promise(r => { done = r; });
+            eng.uci(`position fen ${fen}`); eng.uci('go');
+            return fin;
+        };
+        const legalIn = (fen, uci) => new c.Chess('chess', fen).moves({verbose: true}).some(m => m.from + m.to + (m.promotion || '') === uci);
+        const bFen = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 10';
+        const wFen = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 10';
+        const b = await best(bFen), w = await best(wFen);
+        ok('MAIA-2 (3.1.337): with no legal move in the vocabulary, Black still gets a legal move of the real board',
+           legalIn(bFen, b), b);
+        ok('MAIA-2 (3.1.337): ...and White\'s fallback is unchanged', legalIn(wFen, w), w);
+    } catch (e) { fails++; console.log('FAIL MAIA-2 (3.1.337): threw ' + (e && e.stack || e)); }
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
