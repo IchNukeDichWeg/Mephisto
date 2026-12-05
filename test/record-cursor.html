@@ -1312,8 +1312,12 @@ function analyse() {
     out.coordFrac = coordFrac;
     out.overshootN = out.shapes.length;
     out.overshoot = out.shapes.length ? out.shapes.filter(s => s.over).length / out.shapes.length : null;
-    out.trials = trials.length;
-    out.hits = trials.filter(t => t.hit).length;
+    // Game journeys share the trials array for the shape scoring but are always hits, so they stay
+    // out of the target counts: a 30-move game alone read 'target trials 60, 60 hit, 0 missed'.
+    const targetTrials = trials.filter(t => !t.game);
+    out.trials = targetTrials.length;
+    out.hits = targetTrials.filter(t => t.hit).length;
+    out.gameJourneys = trials.length - targetTrials.length;
     return out;
 }
 
@@ -1479,7 +1483,7 @@ document.getElementById('dlJson').addEventListener('click', () => {
         clock: {performance_now_resolution_ms: CLOCK_MS,
             note: 'browsers clamp this for privacy; a dt sd near zero may be the clamp, not the hand'},
         agent: navigator.userAgent,
-        session: {events: log.length, capped: capped, trials: a.trials, hits: a.hits,
+        session: {events: log.length, capped: capped, trials: a.trials, hits: a.hits, game_journeys: a.gameJourneys,
             scored_moves: a.shapes.length, ms_targets: msIn('targets'), ms_free: msIn('free'),
             ms_game: msIn('game'), game_moves: gThinks.length,
             game: gpos ? {level: Number((document.getElementById('gLevel') || {}).value) || null,

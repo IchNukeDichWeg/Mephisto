@@ -26317,6 +26317,37 @@ print(json.dumps(out))`;
     ok('RECORDCURSOR-5 (3.1.337): spread percentiles unchanged', JSON.stringify(sctx.cells.slice(1, 5)) === JSON.stringify(['100.50', '500.50', '900.50', 1001]), sctx.cells);
     ok('RECORDCURSOR-5 (3.1.337): pct still interpolates', sctx.pct([4, 1, 3, 2], 0.5) === 2.5 && sctx.pct([], 0.5) === null, sctx.pct([4, 1, 3, 2], 0.5));
 })();
+// RECORDCURSOR-6 (audit 3.1.337): 'target trials' and its hit/miss tally count target trials only, not game journeys.
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/test/record-cursor.html', 'utf8');
+    const fn = (name) => {
+        const s = src.indexOf('\nfunction ' + name + '(');
+        const e = src.indexOf('\n}', s);
+        if (s < 0 || e < 0) throw new Error('could not slice ' + name);
+        return src.slice(s, e + 2);
+    };
+    const line = (re) => { const m = src.match(re); if (!m) throw new Error('missing ' + re); return m[0] + '\n'; };
+    const code = ['SQ', 'OVERSHOOT_PX', 'PAUSE_MS', 'MIN_MOVES', 'MIN_DIST', 'DIST_BANDS', 'HOLD_DRAG_PX']
+        .map(n => line(new RegExp('const ' + n + ' = [^;]+;'))).join('')
+        + line(/const nearestBand = [^\n]+/)
+        + fn('shape') + fn('trimApproach') + fn('analyse');
+    const log = [{t: 0, type: 'pointerdown', x: 0, y: 0, pid: 1, btn: 0, pr: 0.5}];
+    const base = {sq: 'x', band: 60, dist: 60, ox: 0, oy: 0, scorable: false, cx: 60, cy: 0, rect: {l: 30, t: -30, r: 90, b: 30},
+                  startIdx: 0, endIdx: 1, pressIdx: 0};
+    const trials = [
+        Object.assign({id: 1, hit: true}, base), Object.assign({id: 2, hit: false}, base), Object.assign({id: 3, hit: true}, base),
+    ];
+    for (let i = 0; i < 6; i++) trials.push(Object.assign({id: 4 + i, hit: true, game: true, kind: i % 2 ? 'drop' : 'pickup', trimmed: true}, base));
+    const ctx = {log, trials, Math, Object, Number};
+    vm.createContext(ctx);
+    vm.runInContext(code, ctx);
+    const a = vm.runInContext('analyse()', ctx);
+    ok('RECORDCURSOR-6 (3.1.337): target trials leave game journeys out', a.trials === 3, a.trials);
+    ok('RECORDCURSOR-6 (3.1.337): target hits leave game journeys out', a.hits === 2, a.hits);
+    ok('RECORDCURSOR-6 (3.1.337): game journeys are counted on their own', a.gameJourneys === 6, a.gameJourneys);
+    ok('RECORDCURSOR-6 (3.1.337): the JSON session reports game journeys separately', /game_journeys: a\.gameJourneys/.test(src));
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
