@@ -1,11 +1,5 @@
-/* Game Review. Same visual language as the rest of the options page -- monochrome plus one green,
-   4px radii, 1px hairlines, no shadows -- so this reads as part of the extension rather than as a
-   second app bolted on. Every colour comes from the variables in options.css, which is what makes
-   dark mode work here without a single override of its own.
-
-   The move-quality colours are the ONE exception: a classification needs to be readable at a glance
-   in a list of eighty rows, and green-only cannot carry eight categories. They are declared once,
-   here, and used by the move list, the graph markers and the summary cards alike. */
+/* Game Review. Every colour comes from options.css variables (so dark mode needs no override), except
+   the move-quality colours: eleven categories need more than one green to read at a glance. */
 
 .rv-c-brilliant   { --rv-c: #1aada6; }
 .rv-c-great       { --rv-c: #5c8bb0; }
@@ -32,18 +26,13 @@ html.dark .rv-c-inaccuracy { --rv-c: #d8a628; }
 html.dark .rv-c-mistake    { --rv-c: #e08a3c; }
 html.dark .rv-c-blunder    { --rv-c: #d15050; }
 
-/* The page title sits in the header above; the first section heading needs room to breathe under it
-   or the two read as one block. Same fix the settings pages got, applied to this page's own first
-   section, which is not `:first-child` of anything options.css can see. */
+/* room under the page title: this first section is not `:first-child` of anything options.css sees */
 #rv-game.set-sec { margin-top: 26px; }
 
-/* ------------------------------------------------------------------- inputs */
 
 .rv-stack { align-items: flex-start; }
 .rv-wide { flex: 1 1 auto; min-width: 0; }
 
-/* the frame, the font and the focus ring live in options.css so every page's controls match;
-   what stays here is only how wide THIS page wants them */
 .rv-pgn { min-height: 120px; }
 .rv-select { max-width: 100%; }
 .rv-wide .rv-select { width: 100%; }
@@ -58,7 +47,6 @@ button.set-btn-go { border-color: var(--mp-on); color: var(--mp-on); font-weight
 .rv-status.rv-bad { color: #b03030; }
 html.dark .rv-status.rv-bad { color: #d15050; }
 
-/* ------------------------------------------------------------------- progress */
 
 .rv-progress-wrap { margin-top: 14px; }
 .rv-progress {
@@ -74,7 +62,6 @@ html.dark .rv-status.rv-bad { color: #d15050; }
     transition: width .15s linear;
 }
 
-/* ------------------------------------------------------------------- report header + cards */
 
 .rv-header {
     display: flex;
@@ -86,8 +73,7 @@ html.dark .rv-status.rv-bad { color: #d15050; }
 }
 .rv-header .rv-vs { font-weight: 600; font-size: 16px; }
 .rv-header .rv-meta { color: var(--mp-mute); font-size: 12.5px; }
-/* the classifier's sentence about the GAME: under the names, quiet enough to stay subordinate to
-   them, but full-size and wrapping -- it is prose, not a stat */
+/* the classifier's sentence about the game: prose, so full-size and wrapping */
 .rv-header .rv-gamenote {
     color: var(--mp-dim);
     font-size: 13px;
@@ -98,9 +84,6 @@ html.dark .rv-status.rv-bad { color: #d15050; }
 
 .rv-cards {
     display: grid;
-    /* Narrower and no longer full-bleed: these two cards were taking a screen's width and a third
-       of the height for eleven numbers, and pushing the board -- the thing you actually read -- off
-       the fold. */
     grid-template-columns: repeat(auto-fit, minmax(190px, 260px));
     gap: 10px;
     margin-bottom: 14px;
@@ -121,13 +104,7 @@ html.dark .rv-status.rv-bad { color: #d15050; }
 }
 .rv-big { font-size: 26px; font-weight: 600; line-height: 1.1; }
 
-/* The two accuracy cards, tightened. They were 302px tall for eleven numbers and pushed the board
-   -- the thing being read -- under the fold on a 1200px window. Scoped to #rv_cards so the strength
-   and human-likeness cards, which carry a curve and a table, keep their spacing. */
-/* Cards and the eval graph share one band. The cards take what they need and the graph takes the
-   rest, so the row is full and the summary is one band tall instead of two. */
-/* The paste box and the Load row underneath it are one control in two halves, so they get the same
-   width -- the box was a narrow column with a much wider row of buttons beneath it. */
+/* the paste box and the Load row under it are one control: same width */
 #rv-game .set-ctl.rv-wide, #rv-game .set-ctl.rv-btns { flex: 0 0 440px; }
 #rv-game .set-ctl.rv-wide > #rv_pgn { width: 100%; }
 #rv-game .set-ctl.rv-btns { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -135,22 +112,16 @@ html.dark .rv-status.rv-bad { color: #d15050; }
 
 .rv-summary {
     display: grid;
-    /* An explicit track, not `auto`: against the graph's 1fr the auto column collapsed to a sliver
-       and the card labels were clipped down to their numbers. */
+    /* an explicit track: `auto` against the graph's 1fr collapsed to a sliver */
     grid-template-columns: minmax(300px, 430px) minmax(280px, 1fr);
     gap: 12px;
     align-items: stretch;
     margin-bottom: 14px;
 }
 .rv-summary #rv_cards { margin-bottom: 0; grid-template-columns: repeat(2, minmax(150px, 205px)); }
-/* The graph is taken out of flow so the row is sized by the CARDS alone. In flow it fed back on
-   itself: the viewBox now tracks the panel, an SVG with only a viewBox takes its intrinsic height
-   from that ratio, and that height then sized the row -- so a wide window blew the summary up to
-   395px (and further on each resize) with the cards stretched into empty space beneath their text.
-   Out of flow the row is the cards' own height and the graph fills exactly that. */
+/* The graph is out of flow so the CARDS size the row. In flow, the SVG's viewBox ratio fed its
+   height back into the row and a wide window grew the summary on every resize. */
 .rv-summary .rv-graph-wrap { margin: 0; min-width: 0; position: relative; display: flex; flex-direction: column; gap: 8px; }
-/* The graph takes whatever height the cards leave after the strips under it (key moments, clock).
-   The SVG stays out of flow inside it, which is what breaks the feedback loop described above. */
 .rv-summary #rv_graph { position: relative; flex: 1 1 0; min-height: 140px; }
 .rv-summary #rv_graph svg { position: absolute; inset: 0; display: block; height: 100%; width: 100%; }
 @media (max-width: 1000px) { .rv-summary { grid-template-columns: 1fr; } }
@@ -167,8 +138,7 @@ html.dark .rv-status.rv-bad { color: #d15050; }
 .rv-phases b { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .rv-sub { color: var(--mp-dim); font-size: 12.5px; margin-top: 2px; }
 
-/* the likelihood curve behind the strength estimate: a sharp peak and a flat line are very different
-   claims, and the headline number looks identical either way */
+/* the likelihood curve: a sharp peak and a flat line are different claims behind the same number */
 .rv-str-curve { display: flex; align-items: flex-end; gap: 2px; height: 34px; margin-top: 10px; }
 .rv-str-bar { flex: 1 1 0; height: 100%; display: flex; align-items: flex-end; }
 .rv-str-bar i { display: block; width: 100%; background: var(--mp-on, #3fa45b); border-radius: 1px; opacity: .75; }
@@ -176,12 +146,10 @@ html.dark .rv-status.rv-bad { color: #d15050; }
 .rv-kv span:last-child { color: var(--mp-dim); font-variant-numeric: tabular-nums; }
 .rv-kv b { font-weight: 600; color: var(--rv-c, var(--mp-text)); }
 
-/* per-phase ratings, sitting under the curve in each card */
 .rv-str-phase { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 10px;
     padding-top: 9px; border-top: 1px solid var(--mp-line); font-size: 12.5px; color: var(--mp-dim); }
 .rv-str-phase b { font-weight: 600; color: var(--mp-mute); margin-right: 3px; }
 
-/* the moves the estimate is built on, and the compare-two-ratings table */
 .rv-str-ev { margin-bottom: 14px; }
 .rv-str-ev h4 { margin: 0 0 6px; font-size: 12.5px; font-weight: 600; color: var(--mp-mute); }
 .rv-str-ev ol { margin: 0; padding-left: 20px; }
@@ -203,12 +171,10 @@ html.dark .rv-status.rv-bad { color: #d15050; }
     border-bottom: 1px solid var(--mp-line); font-size: 12px; }
 .rv-str-cmp-tbl td { padding: 4px 10px 4px 0; border-bottom: 1px solid var(--mp-line); vertical-align: baseline; }
 
-/* the clock strip: same width and x axis as the graph above it, a fixed short height */
 .rv-clock { position: relative; flex: 0 0 56px; height: 56px; border: 1px solid var(--mp-line); border-radius: 3px; overflow: hidden; }
 .rv-clock svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; cursor: pointer; }
 
-/* the key moments under the graph: one chip per big swing, wearing its move's classification colour
-   like every other verdict; the turning point gets its outline in that colour */
+/* key moments: one chip per big swing, in its move's class colour; the turning point is outlined */
 .rv-turning { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 6px; font-size: 12.5px; color: var(--mp-dim); }
 .rv-keys-h { font-weight: 600; color: var(--mp-mute); margin-right: 2px; }
 .rv-key { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px 1px 4px; border: 1px solid var(--mp-line);
@@ -218,19 +184,16 @@ html.dark .rv-status.rv-bad { color: #d15050; }
 .rv-key b { font-weight: 600; color: var(--rv-c, var(--mp-text)); }
 .rv-key-sw { color: var(--mp-dim); font-variant-numeric: tabular-nums; }
 .rv-key-turn { border-color: var(--rv-c, var(--mp-line)); box-shadow: inset 0 0 0 1px var(--rv-c, transparent); }
-/* a Mistake / Miss / Blunder chip with its Retry attached on the right */
 .rv-key-g { display: inline-flex; }
 .rv-key-g .rv-key { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .rv-key-retry { padding: 1px 7px; border: 1px solid var(--mp-line); border-left: 0; border-radius: 0 12px 12px 0;
     background: var(--mp-raised); color: var(--rv-c, var(--mp-text)); font: inherit; line-height: 20px; cursor: pointer; }
 .rv-key-retry:hover { border-color: var(--mp-mute); }
 
-/* bucket labels under the think-time bars */
 .rv-time-labels { display: flex; gap: 2px; margin-top: 3px; }
 .rv-time-labels span { flex: 1 1 0; text-align: center; font-size: 9.5px; color: var(--mp-dim); }
 
-/* the chess.com review's raw-JSON pane (debug stage): the PGN box's frame, monospace, scrolling
-   in place so a 2MB answer cannot stretch the page */
+/* the chess.com review's raw pane: scrolls in place so a 2MB answer cannot stretch the page */
 .rv-ccr-out {
     margin: 10px 0 0;
     padding: 10px 12px;
@@ -244,42 +207,10 @@ html.dark .rv-status.rv-bad { color: #d15050; }
     white-space: pre;
 }
 
-/* ------------------------------------------------------------------- eval graph */
+#rv_graph svg { cursor: pointer; }
 
-.rv-graph-wrap { margin-bottom: 22px; }
-#rv_graph { position: relative; }
-#rv_graph svg { display: block; width: 100%; height: 150px; cursor: pointer; }
-.rv-legend {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 14px;
-    margin-top: 8px;
-    font-size: 12px;
-    color: var(--mp-dim);
-}
-.rv-legend span::before {
-    content: '';
-    display: inline-block;
-    width: 8px; height: 8px;
-    margin-right: 5px;
-    border-radius: 2px;
-    background: var(--rv-c);
-    vertical-align: 1px;
-}
-
-/* ------------------------------------------------------------------- board + moves */
-
-/* THE PAGE LEADS WITH THE BOARD. An even split with the move list makes the board the smaller half
-   of a page whose subject is the board, so the board column takes what it can up to 620px and the
-   move list narrows down the side. */
-/* The report column lives inside the board grid, not beside it, so it can share the board's ROW.
-   As a sibling column it started at the top player strip and ran past the board's bottom edge.
-   Its narrow-window override lives at the END of this file: a media query adds no specificity, so
-   the base .rv-right placement further down was winning over it. */
-
-/* board + eval bar. The bar is on the LEFT and is wide
-   enough to read the number inside it; white fills from the bottom, the way every eval bar is read.
-   It spans the board ONLY, not the player strips, so its midpoint lines up with the board's. */
+/* The board leads: its column takes up to what it can, the move list narrows down the side. The
+   eval bar spans the board's row only, so its midpoint is the board's. */
 .rv-boardrow {
     display: grid;
     grid-template-columns: 34px minmax(300px, 1fr) 290px;
@@ -287,22 +218,16 @@ html.dark .rv-status.rv-bad { color: #d15050; }
     gap: 6px 10px;
     align-items: stretch;
 }
-/* The bar sits in the BOARD's row, so its middle is the board's middle and not the whole block's --
-   it read as off-centre against the position otherwise. */
 #rv_player_top    { grid-column: 2; grid-row: 1; }
 .rv-bar           { grid-column: 1; grid-row: 2; }
 .rv-board-wrap    { grid-column: 2; grid-row: 2; }
 #rv_player_bottom { grid-column: 2; grid-row: 3; }
-/* Same row as the board, so its top edge IS the board's top edge. The column is absolutely
-   positioned inside an empty grid cell rather than being the grid item itself: as a normal item its
-   content sized the row, and a 22-move list stretched the row to 874px against a 660px board --
-   which stretched the board wrapper with it and left a slab of dead space under the position.
-   Out of flow it contributes no height, so the row stays the board's own aspect-ratio height and
-   the move list scrolls inside it. */
+/* The right column is absolutely positioned inside its grid cell: as a normal item a long move list
+   sized the row and stretched the board wrapper; out of flow it scrolls inside the board's height. */
 .rv-rightcell     { grid-column: 3; grid-row: 2; position: relative; }
-.rv-right         { position: absolute; inset: 0; }
+/* min-height:0, or the flex item refuses to shrink below its content and scrolls nothing */
+.rv-right         { position: absolute; inset: 0; display: flex; flex-direction: column; min-height: 0; }
 
-/* Black on top, white at the bottom -- name, title and rating, the caption every board has. */
 .rv-player {
     display: flex;
     align-items: center;
@@ -343,7 +268,6 @@ html.dark .rv-status.rv-bad { color: #d15050; }
     pointer-events: none;
     overflow: visible;
 }
-/* the notation chessboard.css positions absolutely -- readable on both square colours */
 .rv-board .notation-322f9 { font-size: 11px; opacity: .8; }
 .rv-board img { display: block; }
 
@@ -351,9 +275,7 @@ html.dark .rv-status.rv-bad { color: #d15050; }
 .rv-nav .set-btn { min-width: 42px; }
 
 .rv-detail {
-    /* Never shrink: as a flex item in a column that is exactly the board's height it was squeezed
-       below its own text, and the border cut through the last line of the commentary. The move
-       list below it takes the shrink instead. */
+    /* never shrink: squeezed in the board-height column, the border cut through the commentary */
     flex: 0 0 auto;
     margin-top: 12px;
     padding: 10px 12px;
@@ -389,13 +311,9 @@ html.dark .rv-status.rv-bad { color: #d15050; }
     white-space: nowrap;
 }
 
-/* The move list takes whatever the detail card and its lines leave of the board's height.
-   min-height:0 on both, or the flex item refuses to shrink below its content and scrolls nothing. */
-.rv-right { display: flex; flex-direction: column; min-height: 0; }
 .rv-right #rv_moves { flex: 1 1 auto; min-height: 0; }
 
 .rv-moves {
-    max-height: none;
     font-size: 12.5px;
     overflow-y: auto;
     overflow-x: hidden;
@@ -428,7 +346,6 @@ html.dark .rv-status.rv-bad { color: #d15050; }
 .rv-mcell:hover { background: var(--mp-hair); }
 .rv-mcell.rv-sel { background: var(--mp-on-soft); }
 .rv-mcell .rv-san { font-weight: 600; min-width: 52px; }
-/* the classification icon, inline before the notation (move list) and the label (cards) */
 .rv-mic { width: 15px; height: 15px; flex: 0 0 auto; vertical-align: -3px; }
 .rv-kv .rv-mic { margin-right: 5px; }
 .rv-mcell .rv-loss {
@@ -438,7 +355,6 @@ html.dark .rv-status.rv-bad { color: #d15050; }
     font-variant-numeric: tabular-nums;
 }
 
-/* ------------------------------------------------------------------- indicators */
 
 .rv-caveat {
     margin: 0 0 16px;
@@ -463,8 +379,7 @@ html.dark .rv-status.rv-bad { color: #d15050; }
     border-top: 1px solid var(--mp-hair);
     font-size: 13px;
 }
-/* not :first-of-type: that counts divs, and the estimate box (.rv-est) is always the column's first
-   div, so it never matched and the first evidence row kept its hairline under the box */
+/* not :first-of-type: the estimate box is always the column's first div */
 .rv-est + .rv-ev { border-top: none; }
 .rv-ev .rv-ev-note { display: block; margin-top: 3px; color: var(--mp-mute); font-size: 12px; }
 .rv-ev-flag {
@@ -486,7 +401,6 @@ html.dark .rv-ev-notable { color: #d8a628; }
 html.dark .rv-ev-high    { color: #e08a3c; }
 html.dark .rv-ev-strong  { color: #d15050; }
 
-/* the key: what the four levels on the lines below actually mean */
 .rv-levels {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
@@ -497,7 +411,6 @@ html.dark .rv-ev-strong  { color: #d15050; }
 .rv-lvl { display: flex; gap: 8px; align-items: baseline; font-size: 12.5px; color: var(--mp-dim); }
 .rv-lvl .rv-ev-flag { flex: 0 0 auto; }
 
-/* the overall estimate, above the lines it is drawn from */
 .rv-est {
     padding: 10px 12px;
     margin: 0 0 12px;
@@ -521,7 +434,7 @@ html.dark .rv-ev-strong  { color: #d15050; }
     font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
-/* the full move table, export only -- the page shows this one move at a time */
+/* the full move table, export only */
 .rv-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .rv-table th, .rv-table td {
     padding: 4px 9px;
@@ -538,25 +451,14 @@ html.dark .rv-ev-strong  { color: #d15050; }
 .rv-table td.n { text-align: right; font-variant-numeric: tabular-nums; }
 .rv-table td b { color: var(--rv-c, var(--mp-text)); }
 
-/* the budget slider: 1..60 seconds, and one notch past 60 for an unbounded search */
-/* THE BUDGET IS ONE LINE (user report 2026-08-16): select, slider, readout, side by side. The
-   slider SHRINKS when the row runs out of room -- wrapping is what put the readout underneath the
-   select and read as broken. No min-width on the readout: reserving 130px is exactly what pushed
-   it off the line. */
-/* BUDGET IS THE ONLY ROW WITH THREE CONTROLS, and every row shares one fixed 234px control column
-   (options.css). `nowrap` inside it does not overlap -- it CRUSHES: measured 2026-09-17 at 1400px,
-   kind 86 + the -/+ box 47 + the depth rung 86, so the number box the stepper exists to show was
-   down to a digit and a half. Sized for this row alone; the label beside it is one word and has the
-   width to give. The number box is the last thing that should shrink: it holds 2 digits in Depth and
-   4 characters in Time. */
+/* the only row with three controls: sized for itself, or the fixed control column (options.css)
+   crushed the number box to a digit and a half (measured at 1400px) */
 .rv-budget { flex-wrap: nowrap; }
 #rv-analysis .set-ctl.rv-budget { flex: 0 0 auto; gap: 6px; }
 #rv-analysis .set-ctl.rv-budget > #rv_limit_kind { flex: 0 0 auto; width: 110px; max-width: 110px; }
 #rv-analysis .set-ctl.rv-budget > .set-step { flex: 0 0 auto; }
 #rv-analysis .set-ctl.rv-budget .set-step input[type=number] { width: 58px; }
-.rv-unit { font-size: 12px; color: var(--mp-dim); white-space: nowrap; }
 
-/* the one-time chess.com caution gate (10s before Accept goes live) */
 .ccr-modal { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.55); }
 .ccr-modal-box { background: var(--mp-raised, #1c1e20); color: var(--mp-text); border: 1px solid var(--mp-hair); border-radius: 10px; max-width: 440px; margin: 16px; padding: 20px 22px; box-shadow: 0 12px 44px rgba(0, 0, 0, 0.5); }
 .ccr-modal-box h4 { margin: 0 0 10px; color: #e0a53f; font-size: 16px; font-weight: 700; }
@@ -564,55 +466,32 @@ html.dark .rv-ev-strong  { color: #d15050; }
 .ccr-modal-btns { display: flex; gap: 10px; justify-content: flex-end; }
 .ccr-modal-btns .set-btn[disabled] { opacity: 0.45; cursor: not-allowed; }
 
-/* a control row that must never stack its children (the chess.com review's select + button) */
+/* a control row that never stacks its buttons */
 .rv-oneline { flex-wrap: nowrap; }
-.rv-oneline .rv-select { width: 130px; flex: 0 0 auto; }
 .rv-oneline .set-btn { flex: 0 0 auto; }
 
-/* ANALYSIS ROWS: one uniform control column, not a ragged right edge with a desert of empty space
-   next to each label. Every simple control (a select, a
-   -/+ stepper, or a toggle) fills the same fixed block, so their edges line up and read as the same
-   size; the row is capped tighter so the control sits next to its label, not a screen away. The
-   button rows (Run, the chess.com review) are excluded - they carry several buttons of their own. */
-/* ONE RIGHT EDGE FOR THE WHOLE PAGE. A 560px cap here under the Game section's standard 720px and
-   the headings' full 988px gives three different right edges stacked down one page. The rows
-   inherit the same 720px cap every .set-row on every settings page has, and the section furniture
-   is capped WITH them so a rule never overhangs the rows beneath it. Measured, not eyeballed.
-
-   What is NOT reverted is the uniform control column below: the controls staying one fixed block
-   wide, right-aligned, is the thing that fixed the ragged right edge in the first place. */
-/* No section cap any more: the rows fill the column, so there is nothing beside them to leave a
-   strip. The report keeps the same column, which is where the board is. */
-/* every control row EXCEPT the ones carrying their own buttons (Run, chess.com review) */
-/* the uniform control block lives in options.css now, for every page and every width */
+/* every simple control fills the uniform control column, except rows carrying their own buttons */
 #rv-analysis .set-ctl:not(.rv-oneline):not(:has(> .set-btn)) > select { flex: 1 1 auto; min-width: 0; max-width: 100%; }
 #rv-analysis .set-ctl:not(.rv-oneline):not(:has(> .set-btn)) > .set-step { flex: 1 1 auto; }
 #rv-analysis .set-ctl:not(.rv-oneline):not(:has(> .set-btn)) > label.set-tgl { flex: 1 1 auto; min-width: 0; justify-content: center; }
 
-/* Every cell clips rather than widening the row. `min-width: 0` matters: a grid item defaults to
-   min-content, which is exactly what let one long move push the whole column past its container. */
+/* cells clip rather than widen the row: a grid item defaults to min-content */
 .rv-mrow > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* Too narrow for three columns: the report drops below the board and the move list goes wide
-   rather than tall. At the END of the file on purpose -- a media query carries no extra
-   specificity, so placed above the base rules these would simply lose to them. */
+/* Narrow: the move list drops below the board. At the END on purpose: a media query adds no
+   specificity, so placed above the base rules it would lose to them. */
 @media (max-width: 1100px) {
     .rv-boardrow { grid-template-columns: 26px 1fr; }
     .rv-rightcell { grid-column: 1 / -1; grid-row: 4; position: static; }
     .rv-right { position: static; }
-    /* single column, not two: multicol under a max-height spills into columns the container has
-       to scroll sideways to reach, and overflow-x:hidden then simply CUTS the tail of the game. */
+    /* one column: multicol under a max-height spilled sideways and overflow-x:hidden cut the game */
     .rv-moves { max-height: 420px; }
 }
 
-/* The three ratings whose own first choice matched most often, under the likelihood curve. */
 .rv-str-top3 { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--mp-hair); }
 .rv-str-top3-h { display: block; font-size: 11px; color: var(--mp-dim); margin-bottom: 3px; }
 
-/* Human likeness: the cards were using a third of the width and leaving the rest empty, so the
-   same four numbers also render per player -- headline share in text, and one THIN bar carrying
-   the shape. The first cut stamped percentages inside 26px blocks: every bar shouted, and the
-   small segments could not be read at all. */
+/* human likeness: headline share in text, one thin bar carrying the shape */
 .rv-human-row { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
 .rv-human-row #rv_human_cards { flex: 0 0 auto; margin-bottom: 0; }
 .rv-hchart { flex: 1 1 340px; min-width: 300px; padding: 14px 16px; }
@@ -620,7 +499,6 @@ html.dark .rv-ev-strong  { color: #d15050; }
 .rv-hhead { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; color: var(--mp-text); font-size: 13px; }
 .rv-hnum { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .rv-hsub { color: var(--mp-mute); font-size: 11.5px; }
-/* thin marks, 2px surface gaps, rounded ends only at the extremes */
 .rv-hbar { display: flex; gap: 2px; height: 10px; }
 .rv-hseg { border-radius: 1px; }
 .rv-hseg:first-child { border-radius: 4px 1px 1px 4px; }
@@ -629,14 +507,8 @@ html.dark .rv-ev-strong  { color: #d15050; }
 .rv-hlegend span { display: inline-flex; align-items: center; gap: 5px; }
 .rv-hlegend i { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
 
-/* Strength estimate: the cards state the number, the evidence lists argue for it -- so they read
-   as one thing and belong side by side. Stacked, the lists sat below the fold while two thirds of
-   the row stood empty. Wraps back to stacked when there is no room for both. */
-/* Cards left, the evidence for their numbers RIGHT NEXT TO THEM. As a flex row the cards took
-   their max-content width -- two ~500px cards -- and pushed the evidence onto its own line below,
-   which is how a reader ended up scrolling between a rating and the moves it was built from. A
-   grid pins the card column instead: it gets what it needs up to 560px, the evidence takes the
-   rest, and the whole thing folds to one column only when there is genuinely no room. */
+/* strength: cards and their evidence side by side; a grid, as a flex row the cards' max-content
+   width pushed the evidence below the fold */
 .rv-strength-row {
     display: grid;
     grid-template-columns: minmax(320px, 560px) minmax(320px, 1fr);
@@ -647,9 +519,7 @@ html.dark .rv-ev-strong  { color: #d15050; }
 .rv-strength-row .rv-str-evidence { min-width: 0; }
 @media (max-width: 1000px) { .rv-strength-row { grid-template-columns: 1fr; } }
 
-/* --- four-player review ------------------------------------------------------------------------
-   Its own block, like its lane: a 14x14 board next to the move list, and team rows instead of the
-   two player cards. Nothing here is shared with the 8x8 report's grid. */
+/* four-player review: its own block, nothing shared with the 8x8 report's grid */
 .rv4-row { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
 .rv4-boardwrap { flex: 0 0 auto; }
 .rv4-board { width: 448px; height: 448px; }
@@ -672,10 +542,7 @@ html.dark .rv-ev-strong  { color: #d15050; }
 .rv4-klass { font-size: 11px; padding: 1px 7px; border-radius: 999px; color: #12210a; font-weight: 600; }
 .rv4-cp { color: var(--mp-mute); font-variant-numeric: tabular-nums; min-width: 56px; text-align: right; }
 
-/* ------------------------------------------------------------------- second opinion + share */
-
-/* chess.com's coach graded this move differently: a small dot after the notation, muted so our own
-   grade (the icon and its colour) stays the one the eye lands on. The title says what it means. */
+/* chess.com's coach graded this move differently: a small muted dot, so our own grade stays primary */
 .rv-mcell.rv-alt .rv-san::after {
     content: '';
     display: inline-block;
@@ -694,7 +561,6 @@ html.dark .rv-ev-strong  { color: #d15050; }
 .rv-share-h { display: inline-flex; align-items: center; gap: 5px; margin-bottom: 8px; font-weight: 600; }
 .rv-share .rv-study-url { width: 240px; }
 
-/* "Review with" holds the longest option text on the page ("Mephisto's engine - offline,
-   configurable", 245px); at the shared select width it read "...offline, conf". */
+/* "Review with" holds the page's longest option text (245px) */
 #rv_mode { width: 290px; max-width: none; }
 .set-ctl:has(> #rv_mode) { flex-basis: auto !important; }

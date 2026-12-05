@@ -512,7 +512,8 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
         + 'for (const f of ["renderHeader", "renderCards", "renderGraph", "renderTurning", "renderTimeCards", "renderMoves",'
         + ' "renderIndicators", "renderHumanReport", "renderStrength", "ensureBoard", "showPly"]) this[f] = () => calls.push(f);\n'
         + cut('const FIT_ORDER', 'function renderReport') + cut('function renderReport', '// "GM Carlsen')
-        + cut('const CCR_CLASS', '// ---- chess.com\'s classifier, run locally') + cut('function renderCcrReport', 'function buildCcrGame'), c);
+        + cut('const CCR_CLASS', '// ---- chess.com\'s classifier, run locally') + cut('function renderCcrReport', 'function buildCcrGame')
+        + cut('function countClasses(moves, color) {', '// ---- rendering'), c);
     const pgn = '[White "A"]\n[Black "B"]\n\n1. e4 e5 2. Nf3 Nc6 *';
     const review = {moves: [{classification: 1, cp: 30}, {classification: 1, cp: 25}, {classification: 1, cp: 30}, {classification: 1, cp: 20}]};
     c.review = review; c.pgn = pgn;
@@ -714,7 +715,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const a = rv.indexOf('async function onRun(all = false) {'), b = rv.indexOf('// The PGN of one game as it was pasted', a);
+    const a = rv.indexOf('async function onRun(all = false) {'), b = rv.indexOf('// ---- chess.com online review', a);
     const el = () => ({disabled: false, value: '', classList: {add() {}, remove() {}}, scrollIntoView() {}});
     const run = (bad) => {
         const c = vm.createContext({notes: [], rendered: 0, String, Error, console,
@@ -754,7 +755,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const a = rv.indexOf('async function onRun(all = false) {'), b = rv.indexOf('// The PGN of one game as it was pasted', a);
+    const a = rv.indexOf('async function onRun(all = false) {'), b = rv.indexOf('// ---- chess.com online review', a);
     const hidden = new Set();
     const c = vm.createContext({String, $: (id) => ({classList: {add: (k) => hidden.add(id)}}), cfg: () => 'chess', note() {}, ran4: 0});
     vm.runInContext('var running = false, cancel = false, is4pcGame = true, batchReports = [1], report = {old: 1}; var games = [{}];\n'
@@ -888,7 +889,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const run = rv.slice(rv.indexOf('async function onRun(all = false) {'), rv.indexOf('// The PGN of one game as it was pasted'));
+    const run = rv.slice(rv.indexOf('async function onRun(all = false) {'), rv.indexOf('// ---- chess.com online review'));
     ok('a batch run keeps the box text it started from', /if \(batch\) batchInputText = \$\('rv_pgn'\)\?\.value \|\| '';/.test(run));
     const line = /\$\('rv_pgn'\)\.value = (\(batchReports\?\.length && batchInputText\) \|\| report\.pgnText \|\| '');/.exec(rv)?.[1];
     const pick = (batchReports, batchInputText, report) => vm.runInNewContext(line, {batchReports, batchInputText, report});
@@ -2702,7 +2703,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
     vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
     vm.runInContext('const Core = self.MephistoReviewCore;\n'
-        + cut('const CCR_CLASS', '\n\n') + '\n' + cut('function ccrLines', 'function buildCcrGame'), c);
+        + cut('const CCR_CLASS', '\n\n') + '\n' + cut('function ccrLines', 'function buildCcrGame')
+        + cut('function countClasses(moves, color) {', '// ---- rendering'), c);
     const lastCp = (pgn, moves) => {
         c.pgn = pgn; c.review = {moves};
         const r = vm.runInContext('buildCcrReport(review, pgn)', c);
@@ -3092,7 +3094,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             + 'function eeSay() {} const eeCached = async () => ({}); function eeSync() {} const eeTier = () => ({movetime: 1000, build: "x", label: "Card"});'
             + 'const sfCached = pending;\n'
             + fn('function parsePgnBox(') + fn('function syncRunAll(') + fn('function selectedGame(')
-            + cut('let batchInputText', '// The PGN of one game as it was pasted')
+            + cut('let batchInputText', '// ---- chess.com online review')
             + 'function revisit() {\n' + cut('        const said = lastNote;', "        // ...and the classifier's and chess.com's lines") + '}\n'
             + handler("$('rv_ee_run')?.addEventListener('click', async () => {"), c);
         vm.runInContext('$("rv_pgn")', c).value = pgn;

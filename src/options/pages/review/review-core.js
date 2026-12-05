@@ -1,22 +1,10 @@
-// Game Review: the parts with no DOM in them.
-//
-// Split out from review.js so every rule in here can be run under node -- PGN parsing, the eval
-// bookkeeping, the accuracy maths and the cheat indicators are all pure functions of their input,
-// and those are exactly the parts where a quiet mistake would be invisible on screen. review.js
-// owns the page; this file owns the arithmetic. Loaded as a plain script (it assigns to `self`),
-// the same way panel-board.js and chess.js are, so node can `eval` it with a `self` of its own.
+// Game Review: the parts with no DOM, so node can run every rule (PGN, eval bookkeeping, accuracy,
+// the fair-play indicators). Plain script assigning to `self`, like chess.js.
 (function (root) {
 'use strict';
 
-// ---- PGN --------------------------------------------------------------------------------------
-// Not a general PGN library: what chess.com and lichess export, which is a tag pair block, SAN with
-// move numbers, `{...}` comments (chess.com puts the clock in one as `[%clk 0:02:31.4]`), NAGs, and
-// recursive variations in parentheses. Variations are SKIPPED rather than parsed -- a review is of
-// the game that was played. `lib/chess.js` here has no PGN loader (it was stripped for the panel),
-// so the review reads its own PGN. Other PGN readers exist for other features: popup.js pgn_san_tokens
-// (full tokenizer, '%' escape lines) and background-script.js splitPgnGames (archive PGNs for Opponent Prep).
+// ---- PGN: what chess.com and lichess export. Variations are SKIPPED: a review is of the game played.
 
-// One `[Tag "value"]` per line, quotes escaped with a backslash.
 function parseTags(block) {
     const tags = {};
     const re = /\[\s*(\w+)\s*"((?:[^"\\]|\\.)*)"\s*\]/g;
@@ -33,8 +21,7 @@ function clockToSeconds(text) {
     return parts.reduce((acc, n) => acc * 60 + n, 0);
 }
 
-// Split a multi-game PGN into per-game text. A blank line inside a game is legal (between the tag
-// block and the moves), so games are split on a tag block that FOLLOWS movetext, not on blank lines.
+// Games split on a tag block that FOLLOWS movetext: a blank line inside a game is legal.
 function splitGames(text) {
     const lines = String(text).replace(/\r\n?/g, '\n').split('\n');
     const games = [];
@@ -52,8 +39,7 @@ function splitGames(text) {
     return games.filter(g => g.trim());
 }
 
-// Strip variations, keeping the mainline. Parentheses nest; a `)` at depth 0 is a malformed file
-// rather than something to guess about, so it is simply dropped.
+// Strip variations; a `)` at depth 0 is malformed and dropped.
 function stripVariations(movetext) {
     let out = '', depth = 0;
     for (const ch of movetext) {
@@ -64,19 +50,15 @@ function stripVariations(movetext) {
     return out;
 }
 
-// One game: {tags, startFen, moves: [{san, clk, comment}], result}. Returns a LIST: tagless games
-// pasted one after another have no tag line for splitGames to cut on, so a move after a result token
-// starts the next game here; otherwise two games would merge into one that was never played, with
-// every move legal and nothing said.
+// One game -> a LIST: tagless games pasted back to back have no tag line to split on, so a move after
+// a result token starts the next game instead of merging two into one never played.
 function parseGame(text) {
     const firstMove = text.search(/^\s*(?!\[)\S/m);
     const tagBlock = firstMove < 0 ? text : text.slice(0, firstMove);
     const tags = parseTags(tagBlock);
     let movetext = firstMove < 0 ? '' : text.slice(firstMove);
 
-    // comments are pulled out BEFORE variations are stripped: a `(` inside a comment is text.
-    // Brace and `;` rest-of-line comments go in ONE left-to-right pass, whichever opens first: a `(`
-    // in a `;` comment must not open a variation, nor a `{` in one swallow the moves up to the next `}`.
+    // comments out BEFORE variations, braces and `;` in one pass: a `(` in a comment is text
     const comments = [];
     movetext = movetext.replace(/\{([^}]*)\}|;[^\n]*/g, (m, body) => {
         if (body === undefined) return ' ';                // rest-of-line comment: dropped
@@ -85,10 +67,7 @@ function parseGame(text) {
     });
     movetext = stripVariations(movetext);
     movetext = movetext.replace(/\$\d+/g, ' ');            // NAGs
-    // Books, web pages and ChessBase text write black's move number with the typographic ellipsis
-    // ("1… e5", "12…Nf6"), a draw as "½-½" and a result with an en or em dash ("1\u20130",
-    // "\u00bd\u2013\u00bd"). Normalised to ASCII here, or the token is read as a SAN and the whole
-    // game rejected as illegal. Done after the comments are pulled out, so their text keeps its own spelling.
+    // "1… e5", "½-½" and dashed results, as books and web pages write them, normalised to ASCII
     movetext = movetext.replace(/\u2026/g, '...')
         .replace(/(^|\s)(1[\u2010-\u2015]0|0[\u2010-\u2015]1|\u00bd[-\u2010-\u2015]\u00bd)(?=\s|$)/g,
                  (_, pre, r) => pre + (r[0] === '1' ? '1-0' : r[0] === '0' ? '0-1' : '1/2-1/2'));
@@ -96,23 +75,20 @@ function parseGame(text) {
 
     const games = [];
     let moves = [];
-    let movetextResult = null;   // a game with no tag block still ends in "1-0": that is its result
+    let movetextResult = null;
     for (const tok of movetext.split(/\s+/)) {
         if (!tok) continue;
         const cm = /^(\d+)$/.exec(tok);
         if (cm) {
-            // a comment belongs to the move BEFORE it; one before the first move is the game's -- dropped
+            // a comment belongs to the move before it; one before the first move is dropped
             if (moves.length) applyComment(moves[moves.length - 1], comments[+cm[1]]);
             continue;
         }
         if (/^\d+$/.test(tok)) continue;                   // a move number written without its dot
         if (/^(1-0|0-1|1\/2-1\/2|\*)$/.test(tok)) { movetextResult = tok; continue; }
         if (/^\.+$/.test(tok) || /^e\.?p\.?$/i.test(tok)) continue;   // stray dots, an "e.p." suffix
-        // An annotation glyph written as its own token ("e4 !", "Nf3 +-", "?!", "=", "±", "∞") is not
-        // a move. A token of dashes only ("--", a null move) is left alone: skipping it would hand
-        // every later move to the other side.
+        // an annotation glyph as its own token is not a move; "--" (a null move) is kept
         if (/^(?!-+$)[?!+\-=/±∓⩱⩲∞□]+$/.test(tok)) continue;
-        // castling written with zeros is the FIDE spelling and common in hand-typed PGNs
         const san = tok.replace(/[?!]+$/, '').replace(/^0-0-0/, 'O-O-O').replace(/^0-0/, 'O-O');
         if (movetextResult && moves.length) {              // the game ended: this move opens the next
             games.push({moves, result: movetextResult});
@@ -121,10 +97,8 @@ function parseGame(text) {
         moves.push({san, clk: null, eval: null, comment: ''});
     }
     games.push({moves, result: movetextResult});
-    // the tag block belongs to the first game; the ones after it had none of their own
     return games.map((g, i) => i ? {tags: {}, startFen: null, result: g.result || '*', moves: g.moves} : {
         tags,
-        // Chess960 and set-up positions: SetUp/FEN is the game's real start
         startFen: tags.FEN || null,
         result: tags.Result || g.result || '*',
         moves: g.moves,
@@ -132,8 +106,7 @@ function parseGame(text) {
 }
 
 function applyComment(move, body) {
-    // [%clk] is the clock LEFT after the move; [%emt] is the time SPENT on it. Reading emt as clk
-    // made the think-time pass subtract one move's spend from the previous one's.
+    // [%clk] is the clock LEFT after the move; [%emt] is the time SPENT on it
     const clk = /\[%clk\s+([0-9:.]+)]/.exec(body);
     if (clk) move.clk = clockToSeconds(clk[1]);
     const emt = /\[%emt\s+([0-9:.]+)]/.exec(body);
@@ -148,8 +121,7 @@ function parsePgn(text) {
     return splitGames(text).flatMap(parseGame).filter(g => g.moves.length);
 }
 
-// PGN dates are YYYY.MM.DD (and use `??` for the parts nobody recorded). Shown as DD.MM.YYYY, with
-// whatever is actually known: a date of "2026.??.??" is a year, not a broken string.
+// PGN YYYY.MM.DD (with `??` for unknown parts) -> DD.MM.YYYY, with whatever is known
 function formatDate(pgnDate) {
     const m = /^(\d{4}|\?{4})[.\-](\d{2}|\?{2})[.\-](\d{2}|\?{2})/.exec(String(pgnDate || '').trim());
     if (!m) return String(pgnDate || '');
@@ -160,19 +132,14 @@ function formatDate(pgnDate) {
     return known(y) ? y : '';
 }
 
-// ---- game phases (lichess's Divider, ported) -----------------------------------------------------
-// The same boundaries the panel's eval-history graph uses, so opening/middlegame/endgame land where
-// a lichess user expects. Ported from scalachess Divider.scala; the panel has its own copy that
-// walks chess.js, this one reads the FEN placement directly so the core stays dependency-free.
-//
-//   midgame = first position with  majorsAndMinors <= 10  OR  backrankSparse  OR  mixedness > 150
-//   endgame = first position with  majorsAndMinors <= 6   (only looked for once a midgame exists)
-//   a midgame marker that does not precede the endgame one is dropped
+// ---- game phases: lichess's Divider (scalachess Divider.scala), read straight off the FEN.
+//   midgame = first position with majorsAndMinors <= 10 OR backrankSparse OR mixedness > 150
+//   endgame = first position with majorsAndMinors <= 6 (only once a midgame exists)
 const PHASE_MIXEDNESS_THRESHOLD = 150;
 const PHASE_MIDGAME_PIECES = 10;
 const PHASE_ENDGAME_PIECES = 6;
 
-// score(y, white, black) verbatim from Divider.scala. y is the region's rank index, 1..7.
+// score(y, white, black) verbatim from Divider.scala; y is the region's rank index, 1..7
 function phaseRegionScore(y, white, black) {
     switch (white) {
         case 0: switch (black) {
@@ -205,7 +172,6 @@ function phaseRegionScore(y, white, black) {
     }
 }
 
-// grid[file][rank] -> 'w' | 'b' | null, straight off the FEN's placement field
 function fenGrid(fen) {
     const grid = Array.from({length: 8}, () => new Array(8).fill(null));
     const rows = String(fen || '').split(' ')[0].split('/');
@@ -249,7 +215,7 @@ function phaseMetrics(fen) {
     return {majorsMinors, backrankSparse: whiteFirstRank < 4 || blackLastRank < 4, mixedness};
 }
 
-// {mid, end} as ply indices into the position list, either possibly null.
+// {mid, end} as position indices, either possibly null
 function gamePhases(fens) {
     const out = {mid: null, end: null};
     for (let i = 0; i < fens.length; i++) {
@@ -264,34 +230,24 @@ function gamePhases(fens) {
     return out;
 }
 
-// which phase a ply sits in
 function phaseOf(ply, phases) {
     if (phases.end != null && ply >= phases.end) return 'endgame';
     if (phases.mid != null && ply >= phases.mid) return 'middlegame';
     return 'opening';
 }
 
-// ---- eval bookkeeping --------------------------------------------------------------------------
-// Every score below is WHITE-POSITIVE centipawns unless it says otherwise. UCI reports from the side
-// to move, which is the single easiest thing in this whole file to get backwards, so it is converted
-// once, here, and never again.
+// ---- eval bookkeeping. Scores are WHITE-POSITIVE cp unless said otherwise. The classifier lives
+// in classify-core.js, shared with the panel.
+const {winPercent, classify, lossScale, sacrificesMaterial, onlyLegalMove, CLASS_ORDER, isMateScore, MATE_CP, clamp} = root.MephistoClassify;
 
-// The classifier itself lives in src/scripts/classify-core.js, which the panel loads too: the
-// published scheme has ONE implementation, or the strip and the report grade the same move
-// differently the first time either is tuned. This file keeps the review's arithmetic around it.
-const {winPercent, classify, lossScale, sacrificesMaterial, onlyLegalMove, CLASS_ORDER, isMateScore, MATE_CP, clamp,
-       BLUNDER, MISTAKE, INACCURACY, GOOD, PIECE_VAL} = root.MephistoClassify;
-
-// A UCI line's score -> white-positive centipawns. `turn` is whose move it was in that position.
+// a UCI score -> white-positive cp; `turn` is whose move it was
 function toWhiteCp(score, mate, turn) {
     const stm = mate != null ? (mate > 0 ? 1 : -1) * (MATE_CP - Math.abs(mate)) : score;
     return turn === 'w' ? stm : -stm;
 }
 
-// Lichess's move accuracy (lila, AccuracyPercent.scala). The panel has the same function; both are the
-// published formula rather than a house rule, and test_popup_logic.js pins the two copies together.
-// The +1 is lila's own "uncertainty bonus" for imperfect analysis: without it every non-perfect move
-// scores a point under lichess and under the Settings page's readout.
+// lila's move accuracy (AccuracyPercent.scala), +1 being its "uncertainty bonus". The panel's copy
+// is pinned to this one by the suite.
 function moveAccuracy(before, after) {
     const drop = Math.max(0, before - after);
     if (drop <= 0) return 100;
@@ -299,10 +255,7 @@ function moveAccuracy(before, after) {
     return clamp(acc, 0, 100);
 }
 
-// The bands, in win% LOST, match the published chess.com scheme: Best <0.1 (or the engine's own
-// move), Excellent <2, Good <5, Inaccuracy <10, Mistake <20, Blunder 20+ (classify-core.js holds
-// them and the calibration behind Best).
-// ---- per-game statistics ----------------------------------------------------------------------
+// ---- per-game statistics
 function mean(xs) { return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0; }
 
 function median(xs) {
@@ -319,32 +272,17 @@ function stdev(xs, population = false) {
     return Math.sqrt(xs.reduce((a, x) => a + (x - m) * (x - m), 0) / (xs.length - (population ? 0 : 1)));
 }
 
-// GAME ACCURACY IS LICHESS'S, number for number (lila AccuracyPercent.gameAccuracy). Each move's
-// accuracy is weighted by how much was at stake around it (a volatility window), so a dead-drawn
-// shuffle cannot inflate the number, then averaged with the harmonic mean, which stops one 100% streak
-// from hiding a blunder. Three details are lila's and all three matter:
-//   - win% from the cp CEILED at +-1000 (a mate counts as the ceiling). The grades and the graph keep
-//     the wider +-2000 window (classify-core winPercent); only this number uses lila's;
-//   - a TRAILING window of ws = clamp(floor(moves / 10), 2, 8) positions over WHITE's win%, the first
-//     ws - 2 moves reusing the first window, and move i taking window i;
-//   - the POPULATION standard deviation, clamped to 0.5..12.
-// The old centred, uncapped, sample-stdev window read 2.54 points above lichess on lichess's own evals
-// (32 analysed games, 64 player scores: mean |gap| 2.65, max 8.4); this one reads mean |gap| 0.25,
-// max 0.5 on the same games (24.11.2026). The remaining gap is lila's eval rounding.
-// A move without evals (a hand-built or partial table) falls back to its winBefore / acc.
-//
-// THIS IS NOT CHESS.COM'S NUMBER, AND IT IS NOT SUPPOSED TO BE. Measured 2026-09-12 against the real
-// Game Review service, the gap was per-position disagreement between two engines (slope 1.0, a shift
-// of -1.6 that left mean |gap| at 2.9), so no correction term fits it. Anyone who wants their number
-// can have the exact one: the local chess.com classifier (rv_ee_run) overwrites report.accuracy.
+// GAME ACCURACY IS LICHESS'S (lila gameAccuracy): volatility-weighted mean and harmonic mean, averaged.
+// lila's details: win% from cp CEILED at +-1000; a TRAILING window of clamp(floor(moves/10), 2, 8)
+// positions of white's win%; the POPULATION stdev clamped to 0.5..12. The old centred window read
+// 2.54 points above lichess on 32 games (64 scores, max gap 8.4); this one reads mean |gap| 0.25,
+// max 0.5 (24.11.2026). Not chess.com's number: rv_ee_run gives that one exactly.
 const LILA_CP_CEILING = 1000;
 function lilaWin(cp) { return winPercent(clamp(cp, -LILA_CP_CEILING, LILA_CP_CEILING)); }
-// Each of `color`'s scored moves as {m, acc, weight}: the move accuracy and its volatility weight,
-// which game accuracy and the per-phase numbers both average.
+// {m, acc, weight} per scored move of `color`, for game and per-phase accuracy
 function accuracyParts(moves, color) {
     const n = moves.length;
     const has = (m) => Number.isFinite(m.evalBefore) && Number.isFinite(m.evalAfter);
-    // white's win% of every position, 0..n: before each move, and after the last one
     const whiteOf = (m, mover) => m.color === 'w' ? mover : 100 - mover;
     const winOf = (m, cp, win) => Number.isFinite(cp) ? whiteOf(m, lilaWin(cp))
         : win == null ? NaN : whiteOf(m, win);
@@ -357,8 +295,7 @@ function accuracyParts(moves, color) {
         if (m.color !== color) return;
         const acc = has(m) ? moveAccuracy(lilaWin(m.evalBefore), lilaWin(m.evalAfter)) : m.acc;
         if (acc == null) return;
-        // Only analysed positions in the window: one with no score made stdev NaN, which then
-        // spread through the weighted sum and rendered the whole game's accuracy as "NaN%".
+        // analysed positions only: one without a score made the stdev, and the game accuracy, NaN
         const start = i < ws - 2 ? 0 : i - ws + 2;
         const win = wins.slice(start, start + ws).filter(Number.isFinite);
         parts.push({m, acc, weight: clamp(stdev(win, true), 0.5, 12)});
@@ -366,7 +303,6 @@ function accuracyParts(moves, color) {
     return parts;
 }
 
-// lila's two halves: the volatility-weighted mean and the harmonic mean, averaged.
 function accuracyOf(parts) {
     if (!parts.length) return null;
     const total = parts.reduce((a, p) => a + p.weight, 0);
@@ -378,12 +314,8 @@ function accuracyOf(parts) {
 
 function accuracyFor(moves, color) { return accuracyOf(accuracyParts(moves, color)); }
 
-// ACCURACY PER PHASE: the same formula over the moves played IN that phase, each keeping the weight
-// its window had in the whole game (a phase's own window would start every phase as calm). The split
-// is the one the eval graph draws (gamePhases, lichess's Divider): middlegame from the first position
-// with at most 10 majors and minors, a back rank down to three pieces, or mixed pieces; endgame from
-// at most 6. A move belongs to the phase of the position it was played from. A phase this player made
-// no scored move in is null; a short phase is still shown, with its move count beside it.
+// Accuracy per phase: each move keeps the weight its window had in the whole game, else every phase
+// starts calm. A move belongs to the phase it was played from; no scored move -> null.
 function phaseAccuracy(moves, color, phases) {
     const parts = accuracyParts(moves, color);
     const out = {};
@@ -394,36 +326,23 @@ function phaseAccuracy(moves, color, phases) {
     return out;
 }
 
-// The measurements the "is this engine-assisted?" question actually rests on. Every field is a
-// COUNT or a RATE that anyone can re-derive from the move table; nothing here decides anything.
-//
-// Two rules the whole section obeys. First, book moves and forced moves are excluded from the
-// engine-match numbers wherever it matters: memorising an opening and finding the only legal recapture
-// are not evidence of anything, and leaving them in is what makes a naive match rate useless. Second,
-// nothing is reported from a sample too small to mean anything -- an 8-move game does not get a
-// verdict-shaped number attached to it.
+// The measurements an "engine-assisted?" question rests on: counts and rates, nothing decides. Book
+// and forced moves are left out of the match numbers, and small samples get no number.
 function indicators(moves, color, multipv, phases, tags) {
     const mine = moves.filter(m => m.color === color);
-    // The denominator is every move the engine had an opinion about -- NOT only the moves that
-    // made its list. A move outside the top N is emphatically not the engine's first choice, and
-    // dropping those was reporting 100% for a player who had just been told they hung a queen.
+    // every move the engine had an opinion on: a move outside its top N is not its first choice
     const rated = mine.filter(m => m.best != null);
-    // The moves where being right is a CHOICE: out of book, more than one legal move, not a
-    // recapture that any club player finds, not a repetition shuffle, and not played in a decided
-    // position (90/10 either way), where most moves win or lose alike and the engine's pick is
-    // easy. With those two left in, a Berlin draw by repetition read High and an odds game pooled
-    // read Strong. This is the population that carries the signal.
+    // where being right is a CHOICE: no book, forced, recapture, repetition, or decided (90/10)
+    // position. Left in, a Berlin draw by repetition read High.
     const real = rated.filter(m => !m.isBook && !m.onlyMove && !m.isRecapture && !m.isRepeat
                                    && !(m.winBefore >= 90 || m.winBefore <= 10));
-    // at least a pawn between the best move and the second
     const sharp = real.filter(m => m.complexity != null && m.complexity >= 100);
     const timed = mine.filter(m => Number.isFinite(m.seconds));
     const gapped = timed.filter(m => m.complexityWin != null);
     const secs = timed.map(m => m.seconds);
     const fastCut = secs.length ? Math.max(1, median(secs) / 3) : 0;
-    // The cut comes from every timed move, but only the moves that were a real choice are counted
-    // under it: a premoved opening is fast AND the engine's choice by construction, and counting
-    // it would put "90% of the quickest moves" at Strong in an otherwise ordinary game.
+    // the cut comes from every timed move, but only real choices count: a premoved opening is fast
+    // and the engine's choice by construction
     const fast = real.filter(m => Number.isFinite(m.seconds) && m.seconds <= fastCut);
     const maia = mine.filter(m => m.maiaRank != null);
     const cpls = mine.filter(m => m.cpLoss != null).map(m => m.cpLoss);
@@ -431,12 +350,10 @@ function indicators(moves, color, multipv, phases, tags) {
     const rate = (list, pred) => list.length ? list.filter(pred).length / list.length : null;
     const isTop = (m) => m.rank === 1;
 
-    // Longest unbroken run of engine-first-choice moves, over the moves that were a real choice.
     let streak = 0, run = 0;
     for (const m of real) { run = isTop(m) ? run + 1 : 0; if (run > streak) streak = run; }
 
-    // Per phase. The middlegame is where the question lives: the opening is memory and the endgame
-    // is technique, and both inflate a match rate on their own.
+    // the middlegame is where the question lives: the opening is memory, the endgame technique
     const byPhase = {};
     if (phases) {
         for (const key of ['opening', 'middlegame', 'endgame']) {
@@ -445,61 +362,45 @@ function indicators(moves, color, multipv, phases, tags) {
         }
     }
 
-    // Elo the tags claim, so accuracy can be read against something rather than in a vacuum.
     const eloTag = color === 'w' ? tags?.WhiteElo : tags?.BlackElo;
     const elo = /^\d{3,4}$/.test(String(eloTag || '').trim()) ? +eloTag : null;
 
     return {
         moves: mine.length,
         acpl: cpls.length ? Math.round(mean(cpls)) : null,
-        // Median as well: one blunder in an otherwise perfect game moves the mean a long way, and
-        // which of the two is the more honest summary depends on the game.
+        // the median too: one blunder moves the mean a long way
         mcpl: cpls.length ? Math.round(median(cpls)) : null,
         elo,
         top1: rate(rated, isTop),
-        // Only meaningful once the engine was asked for at least three lines: with fewer, a move
-        // that is not the first choice has no rank at all and "in the top 3" cannot be answered.
+        // top 3 needs at least three lines asked for
         top3: (rated.length && multipv >= 3) ? rate(rated, m => m.rank != null && m.rank <= 3) : null,
-        // The same rate over the moves that were actually a choice. This is the headline number.
         realN: real.length,
         realTop1: rate(real, isTop),
-        // Where it is HARD to be right: the engine's move was at least a pawn better than its
-        // second choice, so finding it is a real result rather than an obvious recapture.
         sharpN: sharp.length,
         sharpTop1: rate(sharp, isTop),
         streak,
         byPhase,
-        // Consistency. A strong human is streaky -- brilliant, then human. An engine is uniform, so
-        // a LOW spread of per-move accuracy across a long game is its own kind of odd.
+        // an engine is uniform; a low spread over a long game is its own kind of odd
         accMean: accs.length ? mean(accs) : null,
         accStdev: accs.length > 6 ? stdev(accs) : null,
-        // Time. A human's think time varies with the position; a relayed engine move often does not.
         secMean: secs.length ? mean(secs) : null,
         secMedian: secs.length ? median(secs) : null,
-        // Coefficient of variation: stdev over mean, so it can be compared between a bullet game and
-        // a classical one. Low means every move took about the same time.
+        // coefficient of variation, comparable between bullet and classical
         secCv: secs.length > 2 && mean(secs) > 0 ? stdev(secs) / mean(secs) : null,
         fastN: fast.length,
         fastTop1: rate(fast, isTop),
-        // Did the hard moves get more time than the easy ones? Humans slow down for complexity;
-        // a relayed move takes as long as it takes to read it off another screen. Over the win%
-        // gap, not the cp one: a single mate score in the lines makes the cp gap ~99,500 and that one
-        // move's think time decides the sign.
+        // over the win% gap, not cp: one mate score made the cp gap ~99,500 and decided the sign
         timeVsComplexity: correlation(gapped.map(m => m.complexityWin), gapped.map(m => m.seconds)),
-        // The human model, when one was run: where the played move sat in Maia's OWN ranking.
         maiaN: maia.length,
         maiaTop1: rate(maia, m => m.maiaRank === 1),
         maiaTop3: rate(maia, m => m.maiaRank <= 3),
-        // The combination that is actually interesting: the engine loves it, the human model did
-        // not see it coming.
         engineNotHuman: maia.length
             ? maia.filter(m => m.rank === 1 && m.maiaRank > 3 && !m.isBook && !m.onlyMove).length
             : null,
     };
 }
 
-// Pearson's r. Used for one question only -- did longer thinks go to harder positions -- and
-// returns null rather than a number when there is not enough to say.
+// Pearson's r, or null under 6 points
 function correlation(xs, ys) {
     const n = Math.min(xs.length, ys.length);
     if (n < 6) return null;
@@ -513,8 +414,7 @@ function correlation(xs, ys) {
     return d > 0 ? sxy / d : null;
 }
 
-// The four levels, in order. Named here once because the page prints a key from this list and the
-// evidence lines below assign from it -- a key that disagrees with the labels is worse than no key.
+// The four levels, named once: the page prints its key from this list.
 const LEVELS = [
     {key: 'normal', label: 'Normal',
      what: 'Within what ordinary play produces. Most lines in most games sit here.'},
@@ -526,7 +426,6 @@ const LEVELS = [
      what: 'What engine assistance looks like. It is also what a memorised line, a blitz scramble or a tiny sample looks like.'},
 ];
 
-// A threshold ladder: the first band the value clears, walking down from the strongest.
 function band(value, strong, high, notable) {
     if (value == null) return 'normal';
     if (value >= strong) return 'strong';
@@ -535,19 +434,14 @@ function band(value, strong, high, notable) {
     return 'normal';
 }
 
-// Turn the indicators into short evidence lines. Deliberately NOT a score: a number between 0 and
-// 100 reads as a probability and this cannot produce one. Each line says what was measured and what
-// it is worth, and the caller shows them under a heading that says so too.
-// Below this many of a side's moves no evidence line is worth a band, and estimate() says so.
+// Evidence lines: what was measured and what it is worth. Deliberately NOT a score.
 const MIN_MOVES = 12;
 function evidence(ind, opts) {
     const out = [];
     const pct = (x) => (x * 100).toFixed(0) + '%';
     const add = (key, level, text, note) => out.push({key, level, text, note});
-    // Every banded line needs the same sample as estimate(): real, sharp, streak, phase, effort,
-    // fast, maia and divergent count subsets of the side's moves whose own floors (4-8) an 8-11 move
-    // side still clears, and would read Strong under "too few to mean anything". acpl has no band
-    // and stays.
+    // every banded line needs the estimate's sample: its own floors (4-8) let an 8-11 move side read
+    // Strong. acpl has no band and stays.
     const enough = ind.moves >= MIN_MOVES;
 
     if (ind.realTop1 != null && ind.realN >= 8 && enough) {
@@ -585,7 +479,6 @@ function evidence(ind, opts) {
                 : 'Endgames are technique and tablebase-like knowledge, so a high rate here is much weaker evidence.');
     }
     if (ind.accStdev != null && enough) {
-        // INVERTED: uniformity is the odd thing here, so the band is built from its complement.
         add('uniform', band(1 - Math.min(1, ind.accStdev / 30), 0.9, 0.82, 0.72),
             `Per-move accuracy varies by ±${ind.accStdev.toFixed(1)} points around ${ind.accMean.toFixed(0)}%.`,
             'Humans are streaky: brilliant, then ordinary, then careless. A very even game is what a '
@@ -598,7 +491,7 @@ function evidence(ind, opts) {
             + 'what a relayed move looks like; it is also what a pre-move scramble and a bullet game look like.');
     }
     if (ind.timeVsComplexity != null && enough) {
-        // Negative or near-zero is the suspicious direction: no extra time for the hard positions.
+        // negative or near zero is the suspicious direction
         add('effort', band(0.5 - ind.timeVsComplexity / 2, 0.72, 0.62, 0.55),
             `Correlation between how hard a position was and how long it got: ${ind.timeVsComplexity.toFixed(2)}.`,
             'A human thinks longer when the position is sharper, which shows up as a positive number. '
@@ -631,13 +524,8 @@ function evidence(ind, opts) {
     return out;
 }
 
-// One overall estimate per player, because "here are eleven numbers, you decide" is not actually
-// more honest than a summary -- it just moves the summarising to someone with less information.
-//
-// It is a WEIGHTED VOTE over the evidence lines, not a probability, and it says so wherever it is
-// shown. The weights are the difference between a line that is hard to fake and one that is easy:
-// finding the engine's move in sharp positions and diverging from the human model are worth several
-// times a raw match rate, which a short game inflates on its own.
+// One overall estimate per player: a WEIGHTED VOTE over the evidence, not a probability. Lines that
+// are hard to fake (sharp positions, diverging from the human model) weigh several times a raw match.
 const ESTIMATE_WEIGHT = {
     real: 3, sharp: 3, divergent: 3, 'phase-middlegame': 2, maia: 2, streak: 1.5,
     uniform: 1, effort: 1, time: 1, fast: 1, top1: 0.5, 'phase-endgame': 0.5, acpl: 0,
@@ -645,7 +533,6 @@ const ESTIMATE_WEIGHT = {
 const LEVEL_SCORE = {normal: 0, notable: 1, high: 2, strong: 3};
 
 function estimate(evidenceLines, ind) {
-    // Too little to say anything at all. A ten-move game has no opinion worth having.
     if (!ind || ind.moves < MIN_MOVES) {
         return {level: 'normal', confidence: 'none', score: 0,
                 text: `Only ${ind ? ind.moves : 0} move${ind && ind.moves === 1 ? '' : 's'}. That is too few for any of this to mean anything.`};
@@ -659,9 +546,7 @@ function estimate(evidenceLines, ind) {
     }
     const score = max > 0 ? got / max : 0;
     const level = score >= 0.55 ? 'strong' : score >= 0.35 ? 'high' : score >= 0.18 ? 'notable' : 'normal';
-    // How much the estimate is worth, which is a different question from what it says. Both are
-    // shown: a "strong" reading over 14 moves with no clock is not the same finding as one over 60
-    // moves with times and a human model.
+    // how much it is worth, separate from what it says
     const depth = (ind.moves >= 30 ? 1 : 0) + (ind.secCv != null ? 1 : 0)
         + (ind.maiaN >= 8 ? 1 : 0) + (ind.sharpN >= 6 ? 1 : 0);
     const confidence = depth >= 3 ? 'reasonable' : depth >= 2 ? 'limited' : 'weak';
@@ -671,7 +556,7 @@ function estimate(evidenceLines, ind) {
         high: 'Several numbers sit well above the usual range at once, which is less easily explained.',
         strong: 'Most of the numbers that are hard to reach by playing well are at their top band together.',
     };
-    // Names only what is actually missing, never "no clock times" for a game that has them.
+    // names only what is actually missing
     const missing = [];
     if (ind.moves < 30) missing.push('more moves');
     if (ind.secCv == null) missing.push('the clock times');
@@ -684,23 +569,11 @@ function estimate(evidenceLines, ind) {
     return {level, score, confidence, text: `${TEXT[level]} ${why}`};
 }
 
-// ---- annotated PGN ------------------------------------------------------------------------------
-// The review written back INTO the game, in the notation every chess site already reads: a NAG per
-// move for its grade, `[%eval]` in the comment for the score (lichess's own export format, which
-// chess.com and ChessBase read too), and the coach sentence when there is one.
-//
-// NAG MAPPING. PGN's standard glyphs are move-quality marks, and only the marked end of our scale
-// has one. Best/Excellent/Good/Book/Forced are the unremarkable middle and get NO glyph -- an `!`
-// on every engine move would drown the ones that earned it, and lichess marks nothing there either.
-//   brilliant  -> $3 !!      great     -> $1 !
-//   inaccuracy -> $6 ?!      mistake   -> $2 ?      miss -> $2 ?      blunder -> $4 ??
-// Miss is `?`: it is a WON position let go (see classify), which is a mistake in size or worse, but
-// it is not the one-move collapse `??` means. $5 !? ("interesting") is deliberately unused: nothing
-// we measure says "speculative", and a glyph we cannot justify is noise in someone else's file.
+// ---- annotated PGN: a NAG per graded move, [%eval] and [%clk] in the comment (lichess's format).
+// Only the marked ends of the scale get a glyph; Miss is `?`, not the one-move collapse `??`.
 const NAG_FOR_CLASS = {brilliant: 3, great: 1, inaccuracy: 6, mistake: 2, miss: 2, blunder: 4};
 
-// White-positive cp -> the `[%eval]` operand: pawns to two decimals, or `#N` / `#-N` for a mate.
-// Mate-in-0 (the mated position itself) has no operand anyone writes, so it returns null.
+// white-positive cp -> `[%eval]` operand; mate-in-0 has no operand anyone writes (null)
 function pgnEval(cp) {
     if (!Number.isFinite(cp)) return null;
     if (isMateScore(cp)) {
@@ -711,33 +584,27 @@ function pgnEval(cp) {
 }
 
 function pgnClock(sec) {
-    // Rounded to the tenth BEFORE it is split: rounding only the seconds writes 59.96 s as
-    // "0:00:60.0", which is not h:mm:ss.
+    // rounded BEFORE the split: 59.96 s must not write "0:00:60.0"
     const t = Math.round(sec * 10) / 10;
     const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = (t % 60).toFixed(1);
     return `${h}:${String(m).padStart(2, '0')}:${s.padStart(4, '0')}`;
 }
 
-// Move number and colour of ply `i` (0-based) of a game that starts at `fen`. Numbering comes from
-// the start FEN: a set-up position can start on move 30, with black to move. The export, the review's
-// move list and labels, and the analysis page's PGN all number through this one function.
+// Move number and colour of ply `i` from the start FEN (a set-up game can start on move 30, Black to
+// move). The export, the move list and the analysis page's PGN all number through this.
 function plyMove(fen, i) {
     const f = String(fen || '').split(' ');
-    // An X-FEN three-check counter ("2+3", checks left) sits after the en-passant square and pushes
-    // the move number to field 7; the export gets the raw tag FEN, so without this it would number
-    // from the halfmove clock. The lichess "+W+B" form sits at the end and needs nothing.
+    // an X-FEN three-check counter ("2+3") after the ep square pushes the move number to field 7
     if (/^[0-3]\+[0-3]$/.test(f[4] || '')) f.splice(4, 1);
     const k = i + (f[1] === 'b' ? 1 : 0);          // plies since white's move of the first number
     return {num: (parseInt(f[5], 10) || 1) + Math.floor(k / 2), white: k % 2 === 0};
 }
 
-// A PGN tag pair. `"` and `\` inside a value are escaped, or the tag ends early on a quote.
 function pgnTag(k, v) {
     return `[${k} "${String(v ?? '').replace(/[\\"]/g, c => '\\' + c)}"]`;
 }
 
-// {tags, result, startFen, moves: [{san, klass, cp (white-positive, AFTER the move), clk, commentary}]}
-// -> one PGN game. Comment text cannot hold `}` (it ends the comment), so braces become parentheses.
+// {tags, result, startFen, moves: [{san, klass, cp (white-positive, after), clk, commentary}]} -> PGN
 function annotatedPgn(game) {
     const tags = {...(game.tags || {})};
     const result = game.result || tags.Result || '*';
@@ -758,18 +625,13 @@ function annotatedPgn(game) {
         if (ev) bits.push(`[%eval ${ev}]`);
         if (Number.isFinite(m.clk)) bits.push(`[%clk ${pgnClock(m.clk)}]`);
         const say = String(m.commentary || '').replace(/[{]/g, '(').replace(/[}]/g, ')').replace(/\s+/g, ' ').trim();
-        // The sentence goes in word by word so the wrap below can break inside the comment, which
-        // PGN allows; as one token a coach sentence makes lines of 150 columns. [%eval] and [%clk]
-        // stay whole: readers match them as one bracket.
+        // word by word so the wrap can break inside the comment; [%eval]/[%clk] stay whole
         if (say) bits.push(...say.split(' '));
-        needNum = !!bits.length;          // after a comment, black's move carries its own number again
+        needNum = !!bits.length;          // after a comment, black's move carries its number again
         if (bits.length) out.push('{', ...bits, '}');
     }
     out.push(result);
-    // Lines under 80 columns (79 at most), the export format's limit (PGN standard 8.2.3); a token is
-    // never split. A comment word starting
-    // with '%' never opens a line: a '%' in column 1 makes the whole line an escape line that readers
-    // skip (PGN standard 6), so that one line may run long instead.
+    // under 80 columns (PGN 8.2.3); a '%' word never opens a line, which would make it an escape line
     const lines = [];
     let line = '';
     for (const tok of out) {
@@ -780,17 +642,13 @@ function annotatedPgn(game) {
     return `${tagText}\n\n${lines.join('\n')}\n`;
 }
 
-// ---- lichess ------------------------------------------------------------------------------------
-// The two ways into lichess, as the REQUESTS they are, so the page and the test agree on exactly what
-// leaves the machine (lichess API spec, lichess-org/api):
-//   POST /api/import                       anonymous; form field `pgn`; answers {id, url}. 100/hour.
-//   POST /api/study/{id}/import-pgn        needs a token with `study:write`; fields `pgn`, `name`
-//                                          (1-100 chars); answers {chapters: [{id, name}], error}.
-// The anonymous import carries NO token even when one is set: it does not need one, and a request
-// that does not carry the token cannot leak it.
+// ---- lichess, as the REQUESTS that leave the machine (lichess-org/api):
+//   POST /api/import                anonymous, field `pgn`, answers {id, url}. 100/hour.
+//   POST /api/study/{id}/import-pgn token with `study:write`; `pgn`, `name` (1-100 chars).
+// The anonymous import never carries the token.
 const LICHESS = 'https://lichess.org';
 
-// A study URL (lichess.org/study/AbCd1234 or .../AbCd1234/chapterId) or the bare 8-character id.
+// a study URL or its bare 8-character id
 function lichessStudyId(text) {
     const s = String(text || '').trim();
     const m = /lichess\.org\/study\/([A-Za-z0-9]{8})(?:[/?#]|$)/.exec(s) || /^([A-Za-z0-9]{8})$/.exec(s);
@@ -812,8 +670,7 @@ function lichessRequest(kind, pgn, opts = {}) {
     throw new Error('unknown lichess request ' + kind);
 }
 
-// Where to send the user after a success. Only a lichess.org address is ever opened: the link comes
-// out of a network answer, and a tab this page opens should not be steerable by one.
+// Only a lichess.org address is ever opened: the link comes from a network answer.
 function lichessResultUrl(kind, body, studyId) {
     if (kind === 'study') {
         const ch = body?.chapters?.[0]?.id;
@@ -824,10 +681,8 @@ function lichessResultUrl(kind, body, studyId) {
     return url.startsWith(LICHESS + '/') ? url : null;
 }
 
-// A failed answer -> the registry code (src/i18n/i18n.js) of the sentence that tells the user what to
-// change, which the page translates. lichess answers a token that lacks the scope with 403, an
-// unknown/expired token with 401, and a study that is not yours (or does not exist) with 404 -- the
-// last two read the same from outside, so the text for 404 names both.
+// A failed answer -> the i18n registry code of the sentence to show. 401 = bad token, 403 = no scope,
+// 404 = not your study or none (indistinguishable from outside).
 function lichessFailure(status, kind, body) {
     if (status === 429) return {code: 'MPH-R05'};
     if (kind === 'study') {
@@ -839,7 +694,7 @@ function lichessFailure(status, kind, body) {
     return {code: 'MPH-R09', vars: {detail: `${status}${said ? ': ' + (typeof said === 'string' ? said : JSON.stringify(said)) : ''}`}};
 }
 
-// ---- UCI line reading ---------------------------------------------------------------------------
+// ---- UCI line reading
 // `info depth 20 seldepth 27 multipv 1 score cp 34 nodes ... pv e2e4 e7e5`
 function parseInfo(line) {
     if (!/^info /.test(line)) return null;
@@ -855,31 +710,21 @@ function parseInfo(line) {
     if (mate) out.mate = +mate[1];
     const pv = /\bpv (.+)$/.exec(line);
     out.pv = pv ? pv[1].trim().split(/\s+/) : [];
-    // A `lowerbound`/`upperbound` score is a partial result of an aspiration re-search: the real
-    // score is only known to be beyond it. Reading one as a score makes an eval graph jump.
+    // a bound score is a partial aspiration result: read as a score, the graph jumps
     out.bound = /\b(lowerbound|upperbound)\b/.test(line);
-    // `wdl W D L` in permille, side-to-move relative, when UCI_ShowWDL is on. Kept raw here; the
-    // caller decides whose side it is looking from.
+    // `wdl W D L` permille, side-to-move relative
     const wdl = /\bwdl (\d+) (\d+) (\d+)/.exec(line);
     if (wdl) out.wdl = [+wdl[1], +wdl[2], +wdl[3]];
-    // `maiaprob N` in ten-thousandths: how likely a human of the chosen rating is to play THIS move.
-    // Only the human models emit it -- a search engine has no such number -- and it is the real
-    // output of the net rather than something derived from the move's rank.
+    // `maiaprob N` in ten-thousandths: the human model's own probability for THIS move
     const prob = /\bmaiaprob (\d+)/.exec(line);
     if (prob) out.prob = +prob[1] / 10000;
     if (out.depth == null || (!cp && !mate) || !out.pv.length) return null;
     return out;
 }
 
-// ---- crazyhouse promoted pieces ---------------------------------------------------------------
-// Fairy-Stockfish (and lichess) write a promoted piece with a "~" after its letter (Q~). This
-// chess.js reads the "~" as a placement character and shifts the rest of the rank, and keeps no
-// promoted flag of its own, so the pages track promoted SQUARES themselves: liftPromoted takes the
-// marks off a loaded FEN (pockets in brackets may follow the placement), markPromoted writes them
-// back onto the placement the engine is sent. Without the mark Fairy takes a promoted queen for a
-// real one and pockets it as a queen when captured, not the pawn it was (measured on
-// Fairy-Stockfish 14.0.1: [Nnp] with the mark, [Nqn] without). Analysis and Game Review both call
-// these, so the two pages cannot drift apart.
+// ---- crazyhouse promoted pieces. Fairy and lichess write "Q~"; this chess.js would read the "~" as
+// placement, so the pages track promoted SQUARES. Without the mark Fairy pockets a captured promoted
+// queen as a queen (Fairy-Stockfish 14.0.1: [Nnp] with it, [Nqn] without). Analysis and Review share these.
 function liftPromoted(fen) {
     const placement = /^\S+/.exec(fen)?.[0] || '';
     if (!placement.includes('~')) return {promoted: [], fen};
@@ -907,17 +752,13 @@ function markPromoted(placement, squares) {
     }).join('/');
 }
 
-// THE MOVE THAT LEFT THEORY: the first move after the last position the opening table names
-// (lookupOpening's `plies`, a position index, so the move played from it is moves[plies]). null when
-// no position was named or the game ended in book.
+// The first move after the last named position (lookupOpening's `plies`), or null.
 function bookExit(moves, book) {
     if (!book || !book.name || !(book.plies > 0)) return null;
     return moves.find(m => m.ply === book.plies) || null;
 }
 
-// ---- key moments and mistake stops -------------------------------------------------------------
-// Every graded move's swing in WHITE's win% (what the eval graph draws), so "crossed 50" means what
-// it says on the graph and a swing is the same size whichever side moved.
+// ---- key moments. Swings in WHITE's win%, as the graph draws them.
 function whiteSwings(moves) {
     return moves.filter(m => m.winBefore != null && m.winAfter != null).map(m => {
         const wBefore = m.color === 'w' ? m.winBefore : 100 - m.winBefore;
@@ -927,9 +768,7 @@ function whiteSwings(moves) {
     });
 }
 
-// THE MOMENT THE GAME TURNED: the biggest swing that moved the advantage across 50%, because "it
-// was equal and then it was lost" is what "turned" means; when nothing crossed, the biggest swing
-// stands in. Below a 15-point swing a quiet game has no turning point.
+// The turning point: the biggest swing across 50%, else the biggest; under 15 points, none.
 const TURN_MIN = 15;
 function turningPoint(swings) {
     const big = swings.filter(x => x.swing >= TURN_MIN);
@@ -937,9 +776,7 @@ function turningPoint(swings) {
     return (crossers.length ? crossers : big).slice().sort((a, b) => b.swing - a.swing)[0] || null;
 }
 
-// THE KEY MOMENTS: the n biggest swings, either player, in game order, the turning point always
-// among them and flagged. KEY_MIN = 10 is the Mistake band's floor: a smaller swing did not change
-// what the game was about.
+// The n biggest swings in game order, the turning point always among them. KEY_MIN = the Mistake floor.
 const KEY_MIN = 10;
 function keyMoments(moves, n = 5) {
     const swings = whiteSwings(moves);
@@ -949,24 +786,20 @@ function keyMoments(moves, n = 5) {
     return top.sort((a, b) => a.ply - b.ply).map(x => ({...x, turning: x === turn}));
 }
 
-// The moves the previous / next buttons stop at: an Inaccuracy or worse (a Miss counts), by one side
-// when the page knows whose game this is, else both.
+// The plies the previous / next mistake buttons stop at: Inaccuracy or worse, one side or both.
 const STOP_CLASSES = ['inaccuracy', 'mistake', 'blunder', 'miss'];
 function mistakeStops(moves, side) {
     return moves.filter(m => STOP_CLASSES.includes(m.klass) && (!side || m.color === side)).map(m => m.ply);
 }
 
-// The board position to jump to from `cursor` (a position index: the move shown is ply cursor - 1),
-// dir +1 or -1. A stop is shown AFTER its move, where its badge is, so stop ply p lives at p + 1.
-// null when there is none that way.
+// The position to jump to from `cursor`, dir +1/-1: a stop at ply p is shown at p + 1. null if none.
 function stepToStop(stops, cursor, dir) {
     const at = stops.map(p => p + 1);
     if (dir > 0) return at.find(x => x > cursor) ?? null;
     return at.filter(x => x < cursor).pop() ?? null;
 }
 
-// Whose game this is, when the page knows: the username games were fetched for, matched against the
-// PGN's player tags (case-insensitive, as both sites treat names). null = both sides.
+// Whose game it is: the fetched username against the player tags, case-insensitive. null = both.
 function reviewSide(tags, user) {
     const u = String(user || '').trim().toLowerCase();
     if (!u || !tags) return null;
@@ -975,26 +808,20 @@ function reviewSide(tags, user) {
     return null;
 }
 
-// The rating the grades scale by: the PGN's WhiteElo/BlackElo for the side that moved
-// (classify-core.js, RATING_SCALED), null when absent.
+// the mover's PGN rating for the grade scale (RATING_SCALED), or null
 function moverRating(tags, color) {
     const r = Number(tags?.[color === 'w' ? 'WhiteElo' : 'BlackElo']);
     return r > 0 ? r : null;
 }
 
-// The win% the opponent's previous move gave away (0 when there is none or it was not graded), for Miss
-// (classify-core.js, MISS_ON_OPPONENT_ERROR). Moves are found by ply, so a game from a FEN works too.
+// the win% the opponent's previous move gave away (0 if none), for Miss; found by ply
 function prevLoss(moves, ply) {
     const p = moves.find(x => x.ply === ply - 1);
     return p && p.winBefore != null && p.winAfter != null ? Math.max(0, p.winBefore - p.winAfter) : 0;
 }
 
-// RETRY A MISTAKE: the moves worth replaying, and how an attempt from the position before one is
-// graded. Same classifier and the same win% curve as the game's own moves, so an attempt and the
-// move it replaces are judged on one scale. `lines` are the stored lines of the position before the
-// move (white-relative cp); an attempt that is one of them is graded off its own line, anything else
-// off `afterCp`, the eval of the position after it (a short search the page runs, or the game's own
-// next position when the attempt IS the game move). null = not gradable.
+// RETRY: grade an attempt from the position before a mistake on the game's own scale. An attempt that
+// is one of the stored lines is graded off it, anything else off `afterCp`. null = not gradable.
 const RETRY_CLASSES = ['mistake', 'blunder', 'miss'];
 function gradeAttempt({lines, color, uci, afterCp = null, sacrifice = false, isRecapture = false, rating = null, prevLost}) {
     if (!lines || !lines.length || lines[0].cp == null) return null;
@@ -1010,9 +837,7 @@ function gradeAttempt({lines, color, uci, afterCp = null, sacrifice = false, isR
     return {klass, rank, cp, winBefore, winAfter, lost: Math.max(0, winBefore - winAfter), best: lines[0].pv?.[0] || null};
 }
 
-// What the page and the test ladder actually call. parseGame/splitGames/parseTags/stripVariations
-// and the three statistics helpers stay internal: they are steps of the functions below, and an
-// export with no caller is surface that has to keep working for nobody.
+// What the page and the tests call; the parse and statistics steps stay internal.
 root.MephistoReviewCore = {
     parsePgn, clockToSeconds, formatDate, gamePhases, phaseOf, LEVELS,
     toWhiteCp, isMateScore, winPercent, moveAccuracy, classify, lossScale, sacrificesMaterial, onlyLegalMove, CLASS_ORDER, MATE_CP,

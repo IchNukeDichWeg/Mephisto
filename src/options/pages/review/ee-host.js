@@ -1,84 +1,39 @@
-// Chess.com's OWN post-game classifier, run locally.
-//
-// WHAT THIS IS. When a game ends on chess.com, the free post-game card (Book / Best / Excellent /
-// Blunder, accuracy, the coach's sentence) is produced entirely in your browser -- measured: zero
-// worker messages before the game ends, 1,275 immediately after, and not one server request carries
-// any analysis. Five workers do it: four `stockfish-18-lite-single` at `go depth 10` with MultiPV 2,
-// one position each, and one `explanation-engine` WASM that turns those evals into the verdict.
-//
-// WHY IT IS NOT BUNDLED. explanation-engine.wasm is 28.7 MB and is Chess.com's commercial Torch
-// engine (its own strings say TORCH_LICENSE_OWNER / KOMODO_TEP), so shipping a copy in a public
-// release would be redistributing a licensed binary. It is fetched from chess.com's own CDN on
-// request, behind a button, and cached here afterwards. Exactly the bytes their page loads.
-//
-// WHY A SANDBOXED PAGE. The engine is an Emscripten build whose glue calls eval(), and an MV3
-// extension page may not have 'unsafe-eval'. A sandboxed page may -- and its own default CSP has
-// `child-src 'self'`, which blocks the blob worker, so the manifest widens that too. Both blocks
-// were hit in that order; neither is optional.
+// Chess.com's OWN post-game classifier, run locally. On chess.com the post-game card is computed in the
+// browser (measured: 0 worker messages before the game ends, 1,275 after, no server request carries
+// analysis): four `stockfish-18-lite-single` at `go depth 10` MultiPV 2 and one `explanation-engine`
+// WASM that turns those evals into the verdict. The 28.7 MB engine is chess.com's licensed Torch build
+// (TORCH_LICENSE_OWNER / KOMODO_TEP), so it is fetched from their CDN on request, never shipped. It runs
+// in a sandboxed page: its glue calls eval(), and the sandbox CSP is widened for its blob worker.
 
-// The build we ship against. A newer one found by eeCheckUpdate() overrides it and is remembered,
-// so EE_VERSION is the FLOOR, not necessarily what is installed -- read eeVersion() for that.
+// The FLOOR: a newer build found by eeCheckUpdate() overrides it and is remembered (eeVersion()).
 const EE_VERSION = '1.124.57';
 let eeVer = EE_VERSION;
 const eeBase = (v = eeVer) => `https://www.chess.com/r2/assets-chess-engine/explanation-engine/${v}/default/`;
 const EE_DB = 'mephisto-ee';
 const EE_STORE = 'assets';
 
-// CHESS.COM'S OWN STOCKFISH, optional and downloaded the same way. Their classifier is only as
-// faithful as the evals it is fed, and ours are not theirs: our closest build still disagrees on a
-// few moves per game because a 30-60cp difference at depth 10 moves a move across a class boundary.
-// This is the engine that removes that variable -- "Stockfish 18 Lite WASM", official Stockfish 18,
-// small net, single-threaded, GPLv3 (so unlike the classifier it COULD be shipped; it is fetched
-// anyway, to keep the two halves of this feature on one rule and the download opt-in).
+// CHESS.COM'S OWN STOCKFISH, optional, downloaded the same way: their classifier is only as faithful as
+// its evals, and our closest build differs by 30-60cp here and there at depth 10. GPLv3, fetched anyway
+// to keep the feature on one opt-in rule.
 const SF_BUILD = 'stockfish-18-lite-single-a7c6773';
-// The engine chess.com's GAME REVIEW runs, as opposed to the post-game card's. Their settings page
-// calls it "Stockfish 16"; the asset on their own CDN is 16.1, and they serve four of them --
-// lite/full x single/threaded. FOUND by probing their CDN, not guessed.
-//
-// THE FULL NET, not the lite one, and that is the single biggest accuracy lever here. The table below
-// is from the EARLIER book-heavy campaign (see "An earlier campaign" under EE_TIERS). Its FULL depth 22
-// cell (97.40%) fits no k/320 count of its stated 320 plies and its source data is not in the repo, so
-// do not quote that cell. The 337-ply re-measurement put the full net about three points above lite.
-// Measured over ten games x 16 moves a side against chess.com's own Game Review:
+// Their GAME REVIEW engine ("Stockfish 16" in their settings, 16.1 on the CDN, found by probing it).
+// The FULL net is the biggest accuracy lever, ten games x 16 moves a side vs their Game Review
+// (earlier, book-heavy campaign; do not quote FULL 22, it fits no k/320 count):
 //     lite  depth 18  92.19%      lite  depth 24  93.44%
 //     lite  depth 22  93.44%      lite  depth 26  94.06%
 //     FULL  depth 18  95.31%      FULL  depth 22  97.40%
-// The full net at depth 18 beats the lite net at depth 26 while running six times faster, so the
-// net was the ceiling all along, not the depth. It costs 69 MB instead of 7 MB; it is an opt-in
-// download behind a button, and the accuracy is why.
+// Full at 18 beats lite at 26 and runs six times faster; it costs 69 MB instead of 7 MB.
 const SF16_BUILD = 'stockfish-16.1-single';
-const SF16_LITE = 'stockfish-16.1-lite-single';   // their smaller build, kept for the record
 const SF_BASE = 'https://www.chess.com/r2/assets-chess-engine/Stockfish/';
-// chess.com serves more than Stockfish from the same root -- Torch 4 lives under /Torch/. A build
-// id containing a slash is taken as a path from the assets root; a bare one keeps the Stockfish
-// folder, so the ids already cached stay valid and nobody re-downloads.
+// a build id with a slash is a path from the assets root (Torch lives under /Torch/)
 const sfUrl = (build) => build.includes('/')
     ? SF_BASE.replace(/Stockfish\/$/, '') + build
     : SF_BASE + build;
 
-// The five ways to run the classifier. The first reproduces chess.com's free post-game card exactly
-// -- their engine, their depth, their line count. The other four are chess.com's own Game Review
-// strength tiers, and they are DEPTHS, not times.
-//
-// That is chess.com's own word, not an inference from the numbers looking depth-shaped. Their
-// settings select carries 18/22/24/26, and their analysis bundle maps exactly those four:
-//     function t9e(e){switch(e){case 18:return Gz.Strength.Fast;case 22:return Gz.Strength.Standard;
-//                              case 24:return Gz.Strength.Deep;case 26:return Gz.Strength.Maximum;}}
-// and carries the value throughout as `analysisDepth`, including in what they post to their own
-// metrics endpoint: `{analysisDepth: Number(d.analysisDepth), engineType: ...Stockfish16}`.
-// The DOM id is `settings-analysis-time`, which is misleading -- the property is the depth.
-// No `go depth 22` is ever seen in the browser because the Game Review search runs on their server.
-//
-// Depth is also the better unit for us: the same depth is the same answer on any machine, which a
-// seconds budget is not.
-// `match` is the measured agreement over NINE DIVERSE GAMES (337 plies: wins, losses, draws, 14 to
-// 47 moves, ratings 1080-2812), against the chess.com product each tier imitates -- `matchOf` names
-// it. Both sides read the ratings and result from the SAME pgn text, or the classifier is judging
-// two different games.
-//
-// An earlier campaign put these at 95-96%. That set was ten quiet opening lines and 83% of its
-// plies were BOOK -- free agreement both sides get from the same opening book, measuring nothing.
-// On plies that need a judgement the honest figures are lower and are in the README.
+// The card reproduces chess.com's post-game card; the other four are their Game Review tiers, which
+// are DEPTHS by their own bundle (t9e maps 18/22/24/26 to Fast/Standard/Deep/Maximum and posts
+// `analysisDepth`). `match` is agreement over nine diverse games (337 plies, ratings 1080-2812)
+// against `matchOf`; an earlier 95-96% was 83% book plies and measured nothing.
 const EE_TIERS = {
     card:     {label: 'Post-game review', build: SF_BUILD,   depth: 10, movetime: 0, rating: null,
                match: 96.2, matchOf: 'their post-game card'},
@@ -92,9 +47,7 @@ const EE_TIERS = {
                match: 84.9, matchOf: 'their Game Review'},
 };
 const eeTier = (k) => EE_TIERS[k] || EE_TIERS.card;
-// Their WASM finds its binary through location.hash and splits it on a comma; the second field is a
-// MODE it must not misread. A bare wasm URL works, `#wasm,` works, and `#wasm,worker` silently
-// produces an engine that never answers `uci` -- measured all three.
+// their WASM reads `#<wasm>,<mode>`: `#wasm,` works, `#wasm,worker` never answers `uci` (measured)
 const SF_HASH_SUFFIX = ',';
 
 function eeOpenDb() {
@@ -110,10 +63,8 @@ function eeIdb(mode, fn) {
     return eeOpenDb().then(db => new Promise((resolve, reject) => {
         const tx = db.transaction(EE_STORE, mode);
         const rq = fn(tx.objectStore(EE_STORE));
-        // Settled by the TRANSACTION, not the request: a put's success fires before the commit, and
-        // the commit of a 7-69 MB value (written out as a blob file) can still abort on a full disk.
-        // Resolving on the request lets eeUpdate drop the old engine for a new one that never landed,
-        // leaving neither (book-store.js settles the same way).
+        // settled by the TRANSACTION: the commit of a 7-69 MB value can still abort on a full disk,
+        // and resolving on the request let eeUpdate drop the old engine for one that never landed
         const fail = () => { reject(tx.error || rq.error || new Error('transaction aborted')); db.close(); };
         tx.oncomplete = () => { resolve(rq.result); db.close(); };
         tx.onerror = fail;
@@ -121,20 +72,16 @@ function eeIdb(mode, fn) {
     }));
 }
 
-// Keyed by version: a newer engine on chess.com is a different classifier, and quietly reusing the
-// old one would make our answer disagree with theirs for a reason nobody could see.
+// keyed by version: a newer engine is a different classifier
 const kJs = (v = eeVer) => `js:${v}`;
 const kWasm = (v = eeVer) => `wasm:${v}`;
 const K_VER = 'installed-version';
 
-// Keyed by BUILD, so the card's engine and the Game Review's engine can both be kept and neither
-// is ever silently served in place of the other.
 const kSfJs = (b = SF_BUILD) => `sfjs:${b}`;
 const kSfWasm = (b = SF_BUILD) => `sfwasm:${b}`;
 
 const pack = (js, wasm) => ({js, wasm, bytes: js.length + wasm.byteLength});
 
-// Keys are passed as makers and built inside each transaction, so eeVer is read when the store is.
 async function cachedPair(kj, kw) {
     try {
         const js = await eeIdb('readonly', s => s.get(kj()));
@@ -150,8 +97,7 @@ async function forgetPair(kj, kw) {
     } catch (e) { /* nothing cached */ }
 }
 
-// One download, reported in bytes as it arrives -- 28.7 MB with no progress is indistinguishable
-// from a hang, which is the whole reason this is behind a button rather than automatic.
+// reported in bytes as it arrives: 28.7 MB with no progress looks like a hang
 async function downloadPair(base, name, jsKey, wasmKey, onProgress) {
     const say = (n, total) => { try { onProgress(n, total); } catch (e) { /* caller's problem */ } };
     const jsRes = await fetch(base + '.js');
@@ -181,13 +127,9 @@ const sfDownload = (onProgress, build = SF_BUILD) =>
     downloadPair(sfUrl(build), build, kSfJs(build), kSfWasm(build), onProgress);
 const sfForget = (build = SF_BUILD) => forgetPair(() => kSfJs(build), () => kSfWasm(build));
 
-// Which build is actually installed. Read once at startup: the version is stored beside the blobs
-// so an update survives a reload, and the cache keys are version-scoped so the two can never drift.
-// A remembered version OLDER than the floor loses to it: a release that raises EE_VERSION does so
-// because its calibration was measured against that build, and a stale '1.125.0' from an old Update
-// would keep classifying with the older engine under a floor of, say, 1.126.3.
-// Blobs below the floor are then unreachable -- every key read is built from eeVer, which never
-// drops under EE_VERSION -- so they are swept, or 28.7 MB per old version stays in IndexedDB forever.
+// The installed build, stored beside the blobs. A remembered version below the floor loses to it (a
+// floor is raised because calibration was measured on that build), and blobs below it are swept,
+// or 28.7 MB per old version stays in IndexedDB forever.
 async function eeVersion() {
     try {
         const v = await eeIdb('readonly', s => s.get(K_VER));
@@ -203,16 +145,15 @@ async function eeVersion() {
     return eeVer;
 }
 
-// Is `b` newer than `a`? Field by field -- '1.124.100' string-compares BELOW '1.124.57'.
+// is `b` newer than `a`, field by field ('1.124.100' string-compares below '1.124.57')
 function eeNewer(a, b) {
     const pa = a.split('.').map(Number), pb = b.split('.').map(Number);
     for (let i = 0; i < 3; i++) { if ((pb[i] || 0) !== (pa[i] || 0)) return (pb[i] || 0) > (pa[i] || 0); }
     return false;
 }
 
-// true = served, false = a 404 (how the CDN says a build does not exist, measured below). Anything
-// else -- offline, a bot wall's 403, a 5xx -- says nothing about the build and throws: read as
-// "absent", six failed probes would claim "v<installed> is the newest build".
+// true = served, false = 404. Anything else throws: read as "absent", failed probes would claim the
+// installed build is the newest.
 async function eeExists(v) {
     let res;
     try { res = await fetch(eeBase(v) + 'explanation-engine.js', {method: 'HEAD'}); }
@@ -222,17 +163,10 @@ async function eeExists(v) {
     throw self.MephistoI18n.fail('MPH-R13', {detail: `HTTP ${res.status}`});
 }
 
-// Look for a newer build. chess.com publishes no directory listing and no `latest` alias -- both
-// 404 -- so the only way to learn about one is to ask for it by name. MEASURED 2026-08-24 against
-// the live CDN: 1.124.57 is up, 1.124.58 and 1.124.60 are 404, and 1.125.0 IS up. So they roll the
-// MINOR and walk the patch inside it, which is exactly what this probes: a few more patches of the
-// installed minor, then newer minors and the patch run inside each live newer minor. Ten HEAD
-// requests on the CDN as measured, EE_PROBE_MAX at worst, and only when the user presses the button.
+// No directory listing and no `latest` alias exist, so builds are asked for by name. Measured
+// 24.08.2026: 1.124.57 up, .58 and .60 404, 1.125.0 up: they roll the MINOR and walk the patch.
 const EE_PROBE_MISSES = 3;
-// Only a 404 ends a walk, so a middlebox that answers 200 to every HEAD (a TLS-inspecting proxy's
-// block page, a soft-404 CDN) would keep the loop probing forever with the button disabled.
-// 200 leaves room for a patch run several times longer than the 57 measured above; past it
-// the answers say nothing about the builds, so it is the same "no answer" error as a 403.
+// a proxy answering 200 to every HEAD would probe forever; past this the answers mean nothing
 const EE_PROBE_MAX = 200;
 
 async function eeCheckUpdate(from) {
@@ -259,11 +193,8 @@ async function eeCheckUpdate(from) {
     return eeNewer(cur, best) ? best : cur;
 }
 
-// Switch to `v` and fetch it. The OLD blobs are dropped only after the new ones are safely stored,
-// so a failed update leaves the working engine in place rather than no engine at all.
-// eeVer moves only once `v` is stored: during the 28.7 MB download eeCached() must keep reading the
-// installed build, or Classify says "Download the engine first" and a Download pressed meanwhile
-// writes `v`'s bytes under the old version's keys.
+// The old blobs go only after the new ones are stored, and eeVer moves only then: during the
+// download eeCached() must keep reading the installed build.
 async function eeUpdate(v, onProgress) {
     const old = eeVer;
     await eeDownload(onProgress, v);
@@ -279,30 +210,26 @@ async function eeUpdate(v, onProgress) {
 
 const eeCached = () => cachedPair(kJs, kWasm);
 
-// `v` is fixed at the call: fetching and storing must name the same build however long it takes.
 const eeDownload = (onProgress, v = eeVer) =>
     downloadPair(eeBase(v) + 'explanation-engine', 'explanation-engine', kJs(v), kWasm(v),
         (n, total) => onProgress(n, total, 'engine'));
 
 const eeForget = () => forgetPair(kJs, kWasm);
 
-// A hidden sandbox page that boots `assets` once it loads; the caller appends it.
 function sandboxFrame(assets, extra) {
     const frame = document.createElement('iframe');
     frame.src = chrome.runtime.getURL('src/options/ee-sandbox.html');
     frame.style.display = 'none';
     frame.onload = () => {
-        // The wasm is transferred, not copied: 28.7 MB through the structured clone twice per
-        // run is a visible stall on its own.
+        // transferred, not copied: 28.7 MB through the structured clone is a visible stall
         const copy = assets.wasm.slice(0);
         frame.contentWindow.postMessage({cmd: 'boot', js: assets.js, wasm: copy, ...extra}, '*', [copy]);
     };
     return frame;
 }
 
-// Run one batch of commands and hand back the verdict. The sandbox is created and destroyed per
-// run: the engine holds the whole game internally and there is no command to reset it, so reusing
-// one would analyse the previous game again with this one appended.
+// One batch of commands -> the verdict. A sandbox per run: the engine accumulates the game and has
+// no reset.
 function eeRun(assets, commands, {timeoutMs = 180000} = {}) {
     return new Promise((resolve, reject) => {
         const frame = sandboxFrame(assets);
@@ -324,7 +251,6 @@ function eeRun(assets, commands, {timeoutMs = 180000} = {}) {
                 for (const line of commands) frame.contentWindow.postMessage({cmd: 'send', line}, '*');
                 return;
             }
-            // Its answers are one line each; the verdict is the one that opens with the game header.
             if (m.type === 'line' && /^json \{"whiteElo"/.test(m.line)) {
                 let out = null;
                 try { out = JSON.parse(m.line.slice(5)); } catch (e) { return finish(new Error('unreadable verdict')); }
@@ -336,19 +262,9 @@ function eeRun(assets, commands, {timeoutMs = 180000} = {}) {
     });
 }
 
-// Search every position with chess.com's own Stockfish, in the sandbox, at their budget. One
-// sandbox per worker for the whole run: Stockfish is stateless between `position` commands, unlike the
-// classifier, which accumulates the game and has no reset.
-//
-// `positions` is filled IN PLACE with {lines, depth} in the same shape our own engine transport
-// produces -- white-relative cp, pv as an array of UCI moves -- so everything downstream (assemble,
-// eeCommands, the renderer) cannot tell which engine searched.
-// `movetime` (ms) OR `depth`. A time budget cannot filter on a known final depth the way `go depth`
-// can, so the collector keeps the DEEPEST line seen per multipv slot, which is correct for both.
-// ONE sandboxed engine, driving the positions handed to it. `take()` yields the next index to
-// search or -1 when the run is finished, so several of these can share one queue -- see sfSearch.
-// Cancellation rides on `take()` as well (opts.isCancelled, checked there): this function needs no
-// signal of its own, and a cancelled run ends the same way a completed one does.
+// ONE sandboxed Stockfish working through the shared queue: `take()` yields the next index or -1
+// (Stop and a failed sibling ride on it). `positions` is filled IN PLACE with {lines, depth} in our
+// own transport's shape. With `movetime` the deepest line per slot is kept; with `depth`, that depth.
 function sfSearchOne(assets, positions, take, done, {depth = 10, movetime = 0, multipv = 2, hash = 0, uciMoves = null, timeoutMs = 60000} = {}) {
     return new Promise((resolve, reject) => {
         const frame = sandboxFrame(assets, {hashSuffix: SF_HASH_SUFFIX});
@@ -372,9 +288,7 @@ function sfSearchOne(assets, positions, take, done, {depth = 10, movetime = 0, m
             if (m.type === 'error') return finish(new Error(m.error || 'Stockfish error'));
             if (m.type === 'booted') return run();
             if (m.type === 'line') {
-                // ANY line proves the engine is alive. Bumped on bestmove alone, the silence timer
-                // is a hard 60 s cap per position, and depth 24 or 26 on a slow machine dies with
-                // "stopped answering" while the engine is working.
+                // ANY line re-arms the silence timer: on bestmove alone it capped depth 26 at 60 s
                 bump();
                 if (onLine) onLine(String(m.line));
             }
@@ -386,16 +300,13 @@ function sfSearchOne(assets, positions, take, done, {depth = 10, movetime = 0, m
         async function run() {
             try {
                 send('uci'); await until(/^uciok/);
-                // The options they set, in their order. Skill Level 20 is full strength (their
-                // way of saying "not limited") and Contempt is rejected by this build as "No such
-                // option" -- sent anyway, because matching their stream exactly costs nothing and
-                // guessing which of their commands mattered is how a difference gets introduced.
+                // their options in their order; Contempt is rejected by this build but sent anyway,
+                // since matching their stream costs nothing
                 send('setoption name Skill Level value 20');
                 send('setoption name Contempt value 0');
                 send(`setoption name MultiPV value ${multipv}`);
                 send('setoption name Threads value 1');
-                // Only when asked. chess.com's post-game card never sets Hash, so the card tier must
-                // not either -- it would stop being a reproduction of their run.
+                // the card never sets Hash, so it must not either
                 if (hash) send(`setoption name Hash value ${hash}`);
                 send('isready'); await until(/^readyok/);
                 for (;;) {
@@ -403,9 +314,6 @@ function sfSearchOne(assets, positions, take, done, {depth = 10, movetime = 0, m
                     if (i < 0) break;
                     const p = positions[i];
                     const best = {};
-                    // Deepest line per slot. The search reports every depth on the way up, and a
-                    // shallower one would be an early answer wearing the same shape -- but with a
-                    // time budget the final depth is not known in advance, so it cannot be a filter.
                     collect = (l) => {
                         const mp = l.match(/multipv (\d+)/), dp = l.match(/depth (\d+)/);
                         const sc = l.match(/score (cp|mate) (-?\d+)/), pv = l.match(/ pv (.*)$/);
@@ -419,22 +327,14 @@ function sfSearchOne(assets, positions, take, done, {depth = 10, movetime = 0, m
                             pv: pv[1].split(' '),
                         };
                     };
-                    // THE FULL HISTORY, not a bare FEN -- chess.com sends `position fen <start>
-                    // moves e2e4 e7e5 ...` for every position, and so must we. A bare FEN gives the
-                    // engine the same board with no past: repetition detection sees nothing to
-                    // repeat, and a position it should score as a draw it scores on the material.
-                    // Costs nothing and is exactly what their command line says.
+                    // the full history, as chess.com sends it: a bare FEN hides repetitions
                     if (uciMoves) send(`position fen ${positions[0].fen} moves ${uciMoves.slice(0, i).join(' ')}`.trimEnd());
                     else send(`position fen ${p.fen}`);
                     send(movetime ? `go movetime ${movetime}` : `go depth ${depth}`);
                     await until(/^bestmove/);
                     collect = null;
                     bump();
-                    // Their scores are side-to-move relative, as raw UCI always is. Everything
-                    // downstream expects white-relative, which is what our own transport stores --
-                    // and toWhiteCp is the same encoding, so a mate keeps its DISTANCE here instead
-                    // of being flattened to the wire cap (eeScore), which would print "300." on the
-                    // eval bar where it should read M3.
+                    // side-to-move scores -> white-relative, keeping a mate's distance (toWhiteCp)
                     const Core = self.MephistoReviewCore;
                     p.lines = [1, 2].filter(k => best[k]).slice(0, multipv)
                         .map(k => ({cp: Core.toWhiteCp(best[k].cp, best[k].mate, p.turn),
@@ -450,34 +350,21 @@ function sfSearchOne(assets, positions, take, done, {depth = 10, movetime = 0, m
     });
 }
 
-// N sandboxed engines over ONE queue. The positions of a game are independent, so this is the same
-// trick the main review uses -- and it is why the chess.com classifier run went from "quite some
-// time" to about 1/N of it. Their protocol is per-engine, so nothing about the verdicts changes:
-// each engine sets their options, searches the positions it draws, and writes into the same array.
-//
-// uciMoves (their "position ... moves" form, used by every tier so repetition is visible)
-// makes a position depend on the game so far, not on the engine that searched it -- so it is safe
-// to split, but each engine must be handed the WHOLE move list, which it already is.
+// N sandboxed engines over ONE queue, each handed the whole move list.
 function sfSearch(assets, positions, opts = {}) {
     const workers = Math.max(1, Math.min(4, opts.workers || 1));
     const {onProgress} = opts;
     let next = 0, finished = 0;
     let aborted = false;
-    // THE ONE CHOKE POINT. Every worker asks `take()` for its next position, so a cancel checked
-    // here covers the 1-worker and the N-worker paths alike: the engine finishes the position it is
-    // on, sees -1, and leaves through its own finish() -- which removes the iframe and posts `quit`.
-    // Two things stop the queue early: the caller's Stop (opts.isCancelled; at `go depth 26` a
-    // position this path is long), and a sibling that failed, which would otherwise leave up to three
-    // hidden iframes searching for the rest of the page's life.
+    // THE ONE CHOKE POINT: Stop and a failed sibling both end the queue here, and each engine leaves
+    // through its own finish() (iframe removed, `quit` posted).
     const take = () => ((aborted || opts.isCancelled?.() || next >= positions.length) ? -1 : next++);
     const done = () => {
         finished++;
         if (onProgress) { try { onProgress(finished / positions.length, finished, positions.length); } catch (e) { /* */ } }
     };
     if (workers === 1) return sfSearchOne(assets, positions, take, done, opts);
-    // allSettled, not all: `all` reports the first failure and abandons the rest unobserved. Here the
-    // rest are live WASM engines, so they are aborted through the flag and waited for; the first
-    // failure is still what the caller sees.
+    // allSettled: the rest are live WASM engines, aborted through the flag and waited for
     const started = Array.from({length: workers},
         () => sfSearchOne(assets, positions, take, done, opts).catch((e) => { aborted = true; throw e; }));
     return Promise.allSettled(started).then((rs) => {
@@ -487,30 +374,12 @@ function sfSearch(assets, positions, opts = {}) {
     });
 }
 
-// THE PROTOCOL, exactly as chess.com drives it -- captured from a real game and replayed back into
-// this engine, which reproduced their verdict field for field (see the suite).
-//
-// SCORES GO IN WHITE-POSITIVE, and this function does NOT convert them -- `positions[].lines[].cp`
-// is ALREADY white-relative, because engines.js stores `Core.toWhiteCp(...)` when it parses the
-// engine's info lines. Raw UCI is side-to-move relative and would need flipping; ours does not, and
-// flipping it again is a double negation that only shows on black's moves.
-//
-// A double flip errors nowhere: every black reply is scored as its own mirror image, the classifier
-// sees the evaluation lurch every half move, and accuracy reads 73% against chess.com's 97% on the
-// same game. The white-POV requirement itself is measured: 33 of 33 positions in a captured real
-// game matched white-POV and only 17 matched side-to-move.
-// MEASURED CEILING: the engine takes cp 30000 and ABORTS at 31000 --
-// `Aborted(Assertion failed: good_score_or_none(v.score), at: ../../src/node.cpp,447,extend)`,
-// which kills the whole run with no verdict. Our own mate scores are +/-(100000 - distance), so any
-// game containing a mate crashed it. Binary-searched against the real engine rather than guessed.
-//
-// The 30000 clamp is applied HERE, on the wire, by eeScore() -- not upstream in the search. The
-// stored line keeps the real +/-(100000 - distance), because the eval bar and the PV list read the
-// same field and need the distance to print M3 (flattened at the source, every mate shows as "300."
-// on the bar). What the classifier sees is unchanged: it only reads the gap between the
-// best move and the played one, and both ends are decisive at the cap.
-//
-// Known limit: the classifier cannot tell mate-in-1 from mate-in-9 -- both arrive as 30000.
+// THE PROTOCOL, as chess.com drives it (replayed from a capture, verdict reproduced field for field).
+// Scores go in WHITE-POSITIVE and are not converted here: ours already are. A double flip read 73%
+// against chess.com's 97%; 33 of 33 captured positions matched white-POV, 17 side-to-move.
+// The engine takes cp 30000 and ABORTS at 31000 (good_score_or_none, binary-searched), so the wire
+// is clamped here; the stored line keeps the mate distance for the bar. The classifier cannot tell
+// mate-in-1 from mate-in-9.
 const EE_SCORE_CAP = 30000;
 
 function eeScore(cp) {
@@ -544,18 +413,16 @@ function eeCommands({positions, moves, whiteElo, blackElo, result, userColor}) {
         describe(positions[i]);
         cmd.push(`push ${moves[i].uci}`);
     }
-    // The final position gets its lines too: the last move is classified against them.
     if (positions[moves.length]) describe(positions[moves.length]);
     cmd.push('fetch analysis', 'quit');
     return cmd;
 }
 
-// Their vocabulary -> ours. `greatFind` is our `great`; everything else already matches, and an
-// unknown name becomes `good` rather than throwing a whole review away over one word.
+// theirs -> ours; an unknown name becomes `good` rather than losing the review
 const EE_CLASS = {
     brilliant: 'brilliant', greatFind: 'great', great: 'great', best: 'best',
     excellent: 'excellent', good: 'good', book: 'book', forced: 'forced',
     inaccuracy: 'inaccuracy', mistake: 'mistake', miss: 'miss', blunder: 'blunder',
 };
 
-export {EE_VERSION, eeBase, eeVersion, eeNewer, eeCheckUpdate, eeUpdate, EE_CLASS, EE_SCORE_CAP, eeScore, SF_BUILD, SF16_BUILD, SF16_LITE, EE_TIERS, eeTier, sfCached, sfDownload, sfForget, sfSearch, eeCached, eeDownload, eeForget, eeRun, eeCommands};
+export {EE_VERSION, eeVersion, eeNewer, eeCheckUpdate, eeUpdate, EE_CLASS, SF16_BUILD, EE_TIERS, eeTier, sfCached, sfDownload, sfForget, sfSearch, eeCached, eeDownload, eeForget, eeRun, eeCommands};

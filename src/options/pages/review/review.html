@@ -1,22 +1,9 @@
-<!-- Game Review.
-
-     Runs entirely on this page: the PGN never leaves the browser, and the analysis runs in the
-     extension's own offscreen engine (or a native host) rather than on anyone's server.
-
-     Layout follows the settings pages -- one column of "label ....... control" rows under a plain
-     heading over a hairline -- for the options block, and then its own grid for the results, which
-     are not settings and do not read as a form.
-
-     Structural contracts, all id- or class-based:
-       - every control id is read by review.js by id and nothing else
-       - `.scrollspy` ids match the table-of-contents hrefs
-       - data-i18n / data-i18n-tip: 14 languages read these. Long explanatory paragraphs are
-         deliberately English-only and fall back through i18n's English default. -->
+<!-- Game Review. Runs on this page: the PGN never leaves the browser. Every control id is read by
+     review.js; `.scrollspy` ids match the table of contents; long tooltips are English-only. -->
 <div class="row">
     <div class="col s12 m9 xl9">
         <div class="big-section">
 
-            <!-- ============================== GAME =============================== -->
             <section id="rv-game" class="set-sec scrollspy">
                 <h3 data-i18n="rv.game" class="set-h">Game</h3>
 
@@ -77,17 +64,11 @@
                 <div id="rv_pgn_status" class="rv-status"></div>
             </section>
 
-            <!-- ============================ ANALYSIS ============================== -->
             <section id="rv-analysis" class="set-sec scrollspy">
                 <h3 data-i18n="rv.analysis" class="set-h">Analysis</h3>
 
-                <!-- GAME TYPE: its row lives in Advanced while the game is Chess (a pasted PGN sets it), and
-                     rvModeSync moves it here for any other type, where it explains why the chess.com modes
-                     are greyed out. -->
+                <!-- the Game type row lives in Advanced on Chess; rvModeSync moves it here for other types -->
                 <div id="rv_variant_slot"></div>
-                <!-- 4-player: paste a PGN4 and it is replayed by the ENGINE's own rules (the host asks
-                     Tetrarch's package, which parses chess.com's PGN4), then every position is searched.
-                     No human model and no strength estimate here: Maia knows one game and it is not this one. -->
                 <!-- the host's setup is pointed at, not spelled: the installer differs by OS and by build -->
                 <div id="rv_4pc_note" class="rv-status hidden" data-i18n="rv.note_4pc">4-player chess: paste a chess.com PGN4 above and press
                     Analyse game. Positions are replayed and searched by the Tetrarch engine over its native host, so the
@@ -96,9 +77,6 @@
                     each seat played the engine's move -- the engine prices one line in FFA today. No human model
                     or strength estimate for 4-player.</div>
 
-                <!-- Three ways to review, one at a time: stacked as three rows of buttons with three
-                     status lines, they read as one dense block of unrelated controls; the selector
-                     shows only the one in use. -->
                 <div class="set-row">
                     <div class="set-lbl">
                         <span class="tooltipped" data-position="right"
@@ -120,13 +98,9 @@
                     </div>
                 </div>
 
-                <!-- THE BUDGET MOST PEOPLE NEED, as three depths. Standard is the default depth 16, so a
-                     fresh page names its preset rather than reading Custom. Deep is 18, the deepest that
-                     finishes a 44-move game in about two minutes on WASM Stockfish 18 with two engines
-                     (M5 Pro, 25.11.2026: depth 12 4.6 s, 16 28-41 s, 18 70 s, 20 199 s, 22 over 400 s).
-                     chess.com's depth 22 stays reachable as a Budget under Advanced. Picking one switches the
-                     Budget to Depth and fills its box, which stays the single source of truth; Custom is
-                     listed only while the box holds a time or another depth. -->
+                <!-- Deep is 18, the deepest that finishes a 44-move game in about two minutes on WASM
+                     Stockfish 18 with two engines (M5 Pro, 25.11.2026: depth 12 4.6 s, 16 28-41 s, 18 70 s,
+                     20 199 s, 22 over 400 s). -->
                 <div class="set-row" data-for="own">
                     <div class="set-lbl">
                         <span data-i18n="rv.preset" data-i18n-tip="rv.tip.depth_preset" class="tooltipped" data-position="right"
@@ -149,10 +123,7 @@
                     </div>
                 </div>
 
-                <!-- own-engine review only: the classifier and online modes always carry chess.com's commentary,
-                     and only onRun reads rv_explain. Chess only: the coach reads standard chess. The
-                     download button lives in the data-mode="local" block, hidden whenever this row shows,
-                     so the tooltip names the mode select rather than a row -->
+                <!-- only onRun reads rv_explain; the classifier and online modes always carry the commentary -->
                 <div class="set-row" data-for="own" data-chess-only>
                     <div class="set-lbl">
                         <span class="tooltipped" data-position="right"
@@ -175,16 +146,10 @@
                     </div>
                 </div>
 
-                <!-- ADVANCED (P5 settings review): a fresh page shows the review mode, the preset, the coach
-                     and the Run button; everything set once or never sits here, closed by default and
-                     remembered per profile (SettingsPage.wireAdvanced, the Settings pages' pattern). -->
+                <!-- ADVANCED: closed by default, remembered per profile (SettingsPage.wireAdvanced) -->
                 <div class="set-adv" data-adv="review">
                     <button type="button" class="set-adv-btn" aria-expanded="false" aria-controls="review_adv"><i class="material-icons" aria-hidden="true">chevron_right</i><span data-i18n="set.advanced">Advanced</span></button>
                     <div class="set-adv-body" id="review_adv" hidden>
-                        <!-- THE GAME TYPE, above everything: it decides the rules every control below plays
-                             by. Chess is exactly the old behaviour; the others swap only what must change
-                             (engine, replay rules) and hide what cannot apply, so no control sits there
-                             doing nothing. Pasting a PGN with a [Variant] tag sets this for you. -->
                         <div id="rv_variant_row" class="set-row">
                             <div class="set-lbl">
                                 <span class="tooltipped" data-position="right"
@@ -257,14 +222,11 @@
                                     <option value="depth" data-i18n="rv.depth">Depth</option>
                                     <option value="time" data-i18n="rv.time_per_move">Time per move</option>
                                 </select>
-                                <!-- a plain -/+ box: the buttons step by the input's
-                                     own step -- 1 ply in Depth, 0.5s in Time -- and any value can be typed. -->
                                 <span class="set-step">
                                     <button type="button" class="set-step-btn" data-step="-1">&minus;</button>
                                     <input id="rv_limit_num" type="number" min="0.1" step="0.5">
                                     <button type="button" class="set-step-btn" data-step="1">+</button>
                                 </span>
-                                <!-- the active budget the run reads: plies in Depth, ms in Time -->
                                 <input id="rv_limit_value" type="hidden">
                             </div>
                         </div>
@@ -289,8 +251,7 @@
                             </div>
                         </div>
 
-                        <!-- CPU USE: engines, threads and memory were three boxes for one decision. A level
-                             writes all three keys (cpuLevels in review.js); each engine gets one thread. -->
+                        <!-- a CPU level writes rv_workers, rv_threads and rv_hash (cpuLevels in review.js) -->
                         <div class="set-row" data-for="own">
                             <div class="set-lbl">
                                 <span data-i18n="rv.cpu" data-i18n-tip="rv.tip.cpu" class="tooltipped" data-position="right"
@@ -310,8 +271,7 @@
                             <div class="set-ctl">
                                 <select id="rv_cpu" class="rv-select browser-default">
                                     <option value="low" data-i18n="rv.cpu_low">Low - 1 engine</option>
-                                    <!-- Normal and High name their engine count, which depends on the cores:
-                                         wireCpuUse writes these two labels -->
+                                    <!-- wireCpuUse writes these labels: the engine count depends on the cores -->
                                     <option value="normal">Normal</option>
                                     <option value="high">High</option>
                                     <option value="" data-i18n="rv.custom" hidden>Custom</option>
@@ -339,16 +299,6 @@
                                     <option value="maia3">Maia 3 (rating)</option>
                                 </select>
                                 <select id="rv_maia_band" class="rv-select rv-narrow browser-default hidden">
-                                    <option value="1100">1100</option>
-                                    <option value="1200">1200</option>
-                                    <option value="1300">1300</option>
-                                    <option value="1400">1400</option>
-                                    <option value="1500">1500</option>
-                                    <option value="1600">1600</option>
-                                    <option value="1700">1700</option>
-                                    <option value="1800">1800</option>
-                                    <option value="1900">1900</option>
-                                    <option value="2200">2200</option>
                                 </select>
                                 <span id="rv_maia3_wrap" class="set-step hidden">
                                     <button type="button" class="set-step-btn" data-step="-100">&minus;</button>
@@ -418,15 +368,12 @@
                     </div>
                 </div>
 
-                <!-- `own local`: the classifier run is stopped with this Stop too; review.js hides
-                     Analyse game outside `own`. -->
+                <!-- `own local`: the classifier run is stopped with this Stop too -->
                 <div class="rv-mode" data-mode="own local">
                 <div class="set-row">
                     <div class="set-lbl"><span data-i18n="rv.run">Run</span></div>
                     <div class="set-ctl rv-btns">
                         <button id="rv_run" class="set-btn set-btn-go" type="button" data-i18n="rv.analyse">Analyse game</button>
-                        <!-- shown when the box holds more than one game: reviews each and pools every
-                             player's numbers across them (renderBatch) -->
                         <button id="rv_run_all" class="set-btn hidden" type="button" data-i18n="rv.analyse_all" data-i18n-title="rv.tip.batch"
                                 title="Analyse EVERY game in the box rather than the one picked above, and add a summary that pools each player's numbers across all of them. One game cannot answer a fair-play question; a season of them starts to. The engine is loaded once for the whole batch, so it is much cheaper than running them one at a time.">Analyse all games</button>
                         <button id="rv_stop" class="set-btn" type="button" disabled data-i18n="rv.stop">Stop</button>
@@ -437,17 +384,14 @@
 
                 </div>
 
-                <!-- Outside the mode blocks: every path searches and every path needs to show it.
-                     Wrapped in `own` it vanished for the classifier, which is the SLOWEST path. -->
+                <!-- outside the mode blocks: every path searches, the classifier slowest of all -->
                 <div id="rv_progress_wrap" class="rv-progress-wrap hidden">
                     <div class="rv-progress"><div id="rv_progress_bar"></div></div>
                     <div id="rv_progress_text" class="rv-status"></div>
                 </div>
 
                 <div class="rv-mode hidden" data-mode="online">
-                <!-- chess.com's own review of the loaded game: runs in a chess.com tab (borrowed or
-                     opened in the background) so it uses your own session, and renders on the board
-                     below. Copy/Save keep the raw protobuf. Strings here are not data-i18n'd yet. -->
+                <!-- chess.com's own review, run in a chess.com tab on your session. Not data-i18n'd yet. -->
                 <div class="set-row">
                     <div class="set-lbl">
                         <span class="tooltipped" data-position="right"
@@ -473,10 +417,7 @@
                 </div>
 
                 <div class="rv-mode hidden" data-mode="local">
-                <!-- The third way to review: chess.com's OWN classifier, run on this machine. Their
-                     explanation engine is 28.7 MB and is their commercial Torch build, so it is not
-                     shipped with the extension -- it is downloaded from chess.com on request and
-                     cached. Nothing about the game leaves the machine either way. -->
+                <!-- chess.com's own classifier, downloaded on request (their licensed Torch build) -->
                 <div class="set-row">
                     <div class="set-lbl">
                         <span class="tooltipped" data-position="right"
@@ -520,9 +461,6 @@
                 </div>
                 <div id="rv_ee_status" class="rv-status"></div>
 
-                <!-- Their SEARCH engine, separate and separately optional. Without it we search with
-                     our own closest build and a few moves a game land in a neighbouring class;
-                     with it, every input to the classifier is chess.com's own. -->
                 <div class="set-row">
                     <div class="set-lbl">
                         <span class="tooltipped" data-position="right"
@@ -543,7 +481,6 @@
                     <pre id="rv_ccr_out" class="rv-ccr-out hidden"></pre>
                 </div>
 
-                <!-- one-time caution gate before the first chess.com review: 10s before Accept is live -->
                 <div id="rv_ccr_consent" class="ccr-modal hidden">
                     <div class="ccr-modal-box">
                         <h4>Heads up</h4>
@@ -559,7 +496,6 @@
                 </div>
             </section>
 
-            <!-- ============================= REPORT =============================== -->
             <section id="rv-report" class="set-sec scrollspy hidden">
                 <h3 data-i18n="rv.report" class="set-h">Report</h3>
 
@@ -569,7 +505,6 @@
                     <div id="rv_cards" class="rv-cards"></div>
                     <div class="rv-graph-wrap">
                         <div id="rv_graph"></div>
-                        <!-- seconds per move from the PGN's clocks, on the graph's x axis; hidden without clocks -->
                         <div id="rv_clock" class="rv-clock hidden"></div>
                         <div id="rv_turning" class="rv-turning hidden"></div>
                     </div>
@@ -605,8 +540,7 @@
                             <button id="rv_prev" class="set-btn" type="button" title="Previous">&lsaquo;</button>
                             <button id="rv_next" class="set-btn" type="button" title="Next">&rsaquo;</button>
                             <button id="rv_last" class="set-btn" type="button" title="End">&raquo;</button>
-                            <!-- the previous / next Inaccuracy or worse; only the fetched player's moves when
-                                 the game is theirs. Shift+Left / Shift+Right do the same. -->
+                            <!-- Shift+Left / Shift+Right do the same -->
                             <button id="rv_prev_mistake" class="set-btn" type="button" data-i18n="rv.prev_mistake"
                                     data-i18n-title="rv.tip.mistake_nav"
                                     title="Jumps between the Inaccuracies, Mistakes, Misses and Blunders (Shift+Left / Shift+Right). Only your moves when you fetched the game by your username.">&lsaquo; Mistake</button>
@@ -618,9 +552,7 @@
                     </div>
                 </div>
 
-                <!-- Taking the review somewhere else. Everything here but the two lichess buttons stays
-                     on this machine; those two publish the game on lichess and ask first. The export
-                     leaves this block out (.rv-share): it has nothing to click in a file. -->
+                <!-- the two lichess buttons publish and ask first; the export leaves this block out -->
                 <div id="rv_share" class="rv-share">
                     <span data-i18n="rv.share" data-i18n-tip="rv.tip.share" class="tooltipped rv-share-h" data-position="right"
                           data-tooltip="The review outside this page. The annotated PGN is the game with a glyph per graded
@@ -648,26 +580,21 @@
                 </div>
             </section>
 
-            <!-- ============================= BATCH ================================ -->
             <section id="rv-batch" class="set-sec scrollspy hidden">
                 <h3 data-i18n="rv.across_games" class="set-h">Across games</h3>
                 <div id="rv_batch_players" class="rv-cards"></div>
                 <div id="rv_batch_games" class="rv-batch-games"></div>
             </section>
 
-            <!-- ========================== HUMAN MODEL ============================= -->
             <section id="rv-human" class="set-sec scrollspy hidden">
                 <h3 data-i18n="rv.human_likeness" class="set-h">Human likeness</h3>
                 <div id="rv_human_note" class="rv-status"></div>
-                <!-- cards left, the distribution chart in the width they were leaving empty -->
                 <div class="rv-human-row">
                     <div id="rv_human_cards" class="rv-cards"></div>
                     <div id="rv_human_chart" class="rv-hchart"></div>
                 </div>
             </section>
 
-            <!-- =========================== INDICATORS ============================= -->
-            <!-- ========================= STRENGTH ================================ -->
             <section id="rv-strength" class="set-sec scrollspy hidden">
                 <h3 data-i18n="rv.strength_h" class="set-h">Strength estimate</h3>
                 <div id="rv_strength_note" class="rv-status"></div>
@@ -678,7 +605,6 @@
                 <div id="rv_strength_compare" class="rv-str-compare"></div>
             </section>
 
-            <!-- ========================= 4-PLAYER REPORT ========================= -->
             <section id="rv-4pc" class="set-sec hidden">
                 <h3 class="set-h">4-player review</h3>
                 <div id="rv4_head" class="rv-status"></div>

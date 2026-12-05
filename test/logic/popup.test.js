@@ -5283,7 +5283,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     vm.runInContext(body(psrc, 'accuracy_from_drop') + body(gsrc, 'moveQuality'), c);
     // the 4-player report's own copy, as the expression it evaluates per move
     const q = fs.readFileSync(ROOT + '/src/options/pages/review/review-4pc.js', 'utf8');
-    const m4 = /:\s*(Math\.max\(0, Math\.min\(100, 103\.1668 [^\n]*\))\);\s*$/m.exec(q);   // the line ends ")));": the last ")" closes the map
+    const m4 = /=>\s*(Math\.max\(0, Math\.min\(100, 103\.1668 [^\n]*\))\);\s*$/m.exec(q);   // the line ends ")));": the last ")" closes the map
     const fpc = (before, after) => vm.runInContext(`(m => ${m4 ? m4[1] : 'NaN'})({winBefore: ${before}, winAfter: ${after}})`, c);
     // Settings' readout is driven by a cp loss from equal; take its own win-drop and score it everywhere
     const rows = [30, 110, 230, 600].map(cp => {

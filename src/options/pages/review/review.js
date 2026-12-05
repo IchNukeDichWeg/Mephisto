@@ -2,37 +2,23 @@ import {define} from "../../framework/require.js";
 import {wirePgnDrop} from "../../util/dragdrop.js";
 import {SettingsPage} from "../../util/SettingsPage.js";
 import {refreshLimitWarnings} from "../../util/limits.js";
-import {EE_VERSION, EE_CLASS, eeCached, eeDownload, eeForget, eeRun, eeCommands, eeVersion, eeNewer, eeCheckUpdate, eeUpdate, SF_BUILD, SF16_BUILD, EE_TIERS, eeTier, sfCached, sfDownload, sfForget, sfSearch} from "./ee-host.js";
+import {EE_VERSION, EE_CLASS, eeCached, eeDownload, eeForget, eeRun, eeCommands, eeVersion, eeNewer, eeCheckUpdate, eeUpdate, SF16_BUILD, EE_TIERS, eeTier, sfCached, sfDownload, sfForget, sfSearch} from "./ee-host.js";
 
-// Game Review: analyse a finished game on THIS page, in the background, with the extension's own
-// engines. Nothing is uploaded -- the PGN stays in the tab, the engine runs in the offscreen
-// document (or a native host on this machine), and the report is built here.
-//
-// The arithmetic lives in review-core.js so it can be run under node (test_popup_logic.js drives it
-// directly). This file is the page: engine plumbing, rendering, and the export.
-//
-// HOW A REVIEW IS COMPUTED. Every position of the game is analysed once, from the start position to
-// the final one -- N+1 searches for N moves, not 2N. The score BEFORE a move is that position's own
-// evaluation; the score AFTER it is the NEXT position's evaluation, which is already being computed
-// for the next move anyway. That is also what makes the played move comparable with the engine's:
-// both are measured by the same search at the same budget, rather than one of them by a search that
-// happened to be looking for it.
+// Game Review: analyse a finished game on this page with the extension's own engines; nothing is
+// uploaded. The arithmetic lives in review-core.js so the tests can run it under node.
+// Every position is searched once (N+1 searches for N moves): a move's score after is the next
+// position's own score, so the played and the engine's moves are measured by the same search.
 
 const Core = self.MephistoReviewCore;
 
-// The engines, the human-model bands and both drivers live in src/options/util/engines.js, shared
-// with the Analysis page.
-const {ENGINES, MAIA_BANDS, WasmEngine, NativeEngine, makeEngine, nativeHostAvailable,
+const {ENGINES, MAIA_BANDS, makeEngine, nativeHostAvailable,
        takesRating, ratingSteps, ratingFor, humanLabel, reviewEngines,
        LIMIT_INFINITE} = self.MephistoEngines;
 
-// New UI text goes through the locale files; the English is the fallback when no table is loaded.
 const tr = (key, dflt, vars) => (typeof MephistoI18n !== 'undefined' ? MephistoI18n.t(key, dflt, vars)
     : String(dflt).replace(/\{(\w+)\}/g, (m, k) => (vars && k in vars ? String(vars[k]) : m)));
 
-// ---- config -----------------------------------------------------------------------------------
-// Its own keys rather than the panel's: a review runs at a depth and a thread count that would be
-// absurd for live play, and inheriting the panel's numbers would silently make one of them wrong.
+// Own keys, not the panel's: a review's depth and thread count would be absurd for live play.
 
 function cfg(key) {
     const raw = MephistoConfig.get(key);
@@ -46,14 +32,10 @@ function cfg(key) {
 
 function setCfg(key, value) { MephistoConfig.set(key, JSON.stringify(value)); }
 
-// ---- the game type ----------------------------------------------------------------------------
-// One dropdown at the top decides the rules everything below plays by. `rv_variant` is the coarse
-// pick (chess | chess960 | variant | 4pc); `rvChessVariant()` resolves it to the id this chess.js
-// and the engines speak. The chess.com paths (classifier, Game Review) are standard chess only, so
-// any other game type forces the own-engine review.
+// The chess.com paths (classifier, Game Review) are standard chess only; any other game type forces
+// the own-engine review.
 const RV_FAIRY_ONLY = ['crazyhouse', '3check', 'kingofthehill', 'antichess', 'atomic', 'horde', 'racingkings'];
 const RV_FAIRY_ENGINE = 'fairy-stockfish-14-nnue';
-// lichess/PGN variant names -> this chess.js's ids (the analysis page's map, same spellings)
 const RV_PGN_VARIANTS = {
     'standard': 'chess', 'chess960': 'fischerandom', 'fischerandom': 'fischerandom',
     'fischerrandom': 'fischerandom', 'crazyhouse': 'crazyhouse', 'three-check': '3check',
@@ -66,9 +48,7 @@ const RV_PGN_VARIANTS = {
     'chess': 'chess', '3check': '3check',
 };
 
-// chess.com's 4-player games carry their MODE in the Variant tag ("Teams", "FFA"), not the words
-// "4-player". Free-for-all is reviewed too: Tetrarch searches it with its own net, and the lane reads
-// the mode off the game (see PROTOCOL.md).
+// chess.com puts the MODE in the Variant tag ("Teams", "FFA"); FFA is reviewed too (PROTOCOL.md).
 const RV_PGN4_VARIANTS = {'teams': 'teams', 'ffa': 'ffa', 'free-for-all': 'ffa', 'solo': 'ffa'};
 let is4pcGame = false;   // set by the parse when the pasted game is four-player (Teams or FFA)
 
@@ -82,17 +62,14 @@ function rvChessVariant() {
     return 'chess';   // 'chess' and '4pc' (which never reaches a replay) both land here
 }
 
-// A rendered report keeps ITS OWN rules: flipping the dropdown after a run must not re-read the
-// finished report's moves under different rules.
+// A finished report keeps its own rules, whatever the dropdown says now.
 function reportVariant() { return report?.opts?.variant || 'chess'; }
 
-// init() owns the real sync (it closes over the DOM wiring); parsePgnBox needs to call it when a
-// pasted PGN decides the game type, so it is parked here for both to reach.
+// Set by init() (it closes over the DOM wiring); parsePgnBox calls it when a PGN decides the type.
 let syncGameTypeUi = () => {};
 
-// A start position that IS a Chess960 start: full home ranks both sides, full pawn ranks, castling
-// rights present, and a back-rank arrangement that is not standard chess. Deliberately tight -- a
-// from-position standard game must never trip it, and a tagged 960 PGN never needs it.
+// Full home and pawn ranks, castling rights, a non-standard back rank. Tight on purpose: a
+// from-position standard game must never trip it.
 function looks960(fen) {
     const parts = String(fen || '').split(/\s+/);
     if ((parts[2] || '-') === '-') return false;
@@ -105,8 +82,7 @@ function looks960(fen) {
     return black !== 'rnbqkbnr';
 }
 
-// The dropdown's own name for a rules id ('kingofthehill' -> 'King of the Hill'), so messages say
-// what the page shows instead of the chess.js id.
+// The dropdown's name for a rules id, so messages say what the page shows.
 function variantLabel(id) {
     if (id === 'chess') return 'Chess';
     if (id === 'chess960' || id === 'fischerandom') return 'Chess960';
@@ -114,8 +90,7 @@ function variantLabel(id) {
     return opt ? opt.textContent.trim() : String(id);
 }
 
-// What a pasted game says about its own rules. Returns a sentence for the parse note when it
-// changed (or could not honour) the Game type, or '' when there is nothing to say.
+// A parse-note sentence when the game changed (or could not honour) the Game type, else ''.
 function detectVariantFrom(game) {
     if (!game) return '';
     let current = String(cfg('rv_variant') || 'chess');
@@ -123,21 +98,15 @@ function detectVariantFrom(game) {
     const mapped = rawTag ? RV_PGN_VARIANTS[rawTag.toLowerCase()] : null;
     const fourpc = rawTag ? RV_PGN4_VARIANTS[rawTag.toLowerCase()] : null;
     if (fourpc) {
-        // The PARSE decides the lane. Reading it back from the config at click time depends on a
-        // cache write landing first, which it does not reliably do.
+        // The parse decides the lane: a config read at click time races the cache write.
         is4pcGame = true;
         if (current === '4pc') return '';
         setCfg('rv_variant', '4pc'); syncGameTypeUi();
         return ' Four-player game - switched Game type to 4-player chess.';
     }
     is4pcGame = false;
-    // Leaving 4-player is as automatic as entering it. The other game types are legitimate rules
-    // choices for a tagless PGN, so they only get the reminder below -- but a game the two-player
-    // parser read is not a PGN4, and running it down the 4-player lane fails with "no moves to
-    // review".
-    // No early return: a Three-check, crazyhouse or 960 paste straight after a 4-player review
-    // must still reach the tag and 960-start mapping below, or it runs under standard rules with no
-    // warning. The switched-back sentence stands only when nothing below sets a type of its own.
+    // A game the two-player parser read is not a PGN4, so 4-player is left automatically. No early
+    // return: the tag and 960-start mapping below must still run after a 4-player review.
     let leftFourPc = '';
     if (current === '4pc') {
         setCfg('rv_variant', 'chess');
@@ -154,14 +123,12 @@ function detectVariantFrom(game) {
     else if (mapped) { want = 'variant'; which = mapped; }
     else if (!rawTag && game.startFen && looks960(game.startFen)) want = 'chess960';
     else if (!rawTag && game.rules === 'chess') want = 'chess';   // untagged among tagged (markGameRules)
-    // An untagged game from the standard start is not a Chess960 game: a 960 game always carries
-    // its own start, and chess.com writes no Variant tag for standard games. The Fairy variants keep
-    // the reminder below: a hand-typed tagless crazyhouse game is a real case.
+    // A 960 game always carries its own start, so an untagged standard start is plain chess. Fairy
+    // variants keep the reminder: a hand-typed tagless crazyhouse game is real.
     else if (!rawTag && current === 'chess960'
              && (!game.startFen || game.startFen.split(/\s+/)[0] === 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR')) want = 'chess';
     if (!want) {
-        // nothing decisive in the PGN: remind when a non-chess type is in force, so a run under
-        // unusual rules is never a surprise
+        // nothing decisive: remind when a non-chess type is in force
         return current !== 'chess' && current !== '4pc'
             ? ` Reviewing under the ${current === 'chess960' ? 'Chess960' : variantLabel(String(cfg('rv_variant_which')))} rules set above.`
             : leftFourPc;
@@ -174,13 +141,9 @@ function detectVariantFrom(game) {
     return ` Game type set to ${label} from the PGN.`;
 }
 
-// EVERY GAME OF A LIST KEEPS ITS OWN RULES. The Game type is set from one game, and a standard game
-// is legal under crazyhouse and Chess960 rules, so a batch replayed under game 1's type would
-// search it as one, with pockets in the FEN or no book and no human pass, and say nothing. `rules`
-// is the chess.js id a game's own Variant tag or 960 start decides. An untagged game in a list
-// where other games are tagged is standard chess (the exports tag every variant game, chess.com
-// none of its standard ones); in a list where nothing decides, `rules` stays null and the dropdown
-// decides, as for a single pasted game.
+// Every game of a list keeps its own rules: a standard game is legal under crazyhouse and 960, so a
+// batch under game 1's type would silently mis-search it. Untagged among tagged = standard chess;
+// with nothing decisive `rules` stays null and the dropdown decides.
 function markGameRules(list) {
     const own = list.map(g => {
         const tag = g.tags?.Variant ? String(g.tags.Variant).trim() : '';
@@ -193,9 +156,8 @@ function markGameRules(list) {
 
 // ---- the run ----------------------------------------------------------------------------------
 
-// Three-check counters in a FEN, in either spelling Fairy reads: "3+3" after the en-passant square is
-// the checks each side still NEEDS (X-FEN), "+0+0" at the end is the checks each side has GIVEN
-// (lichess). Returns what is left to give and the FEN without the counter, which chess.js can read.
+// Three-check counters in a FEN, either spelling Fairy reads: "3+3" after the ep square = checks still
+// NEEDED (X-FEN), "+0+0" at the end = checks GIVEN (lichess). Returns checks left and the plain FEN.
 function threeCheckCounts(fen) {
     let m = /^(\S+ \S+ \S+ \S+) ([0-3])\+([0-3])(?=\s|$)/.exec(fen);
     if (m) return {left: {w: +m[2], b: +m[3]}, fen: fen.replace(` ${m[2]}+${m[3]}`, '')};
@@ -204,24 +166,17 @@ function threeCheckCounts(fen) {
     return {left: {w: 3, b: 3}, fen};
 }
 
-// Replay the game once to get every position, and reject the PGN here rather than half-way through
-// a five-minute analysis -- saying which move failed, and under WHICH rules it was read.
-// `uci` is chess.js's `lan`: for standard moves it is from+to+promotion exactly as before, for a
-// Chess960 castle it is king-takes-rook (what a UCI_Chess960 engine speaks), and for a crazyhouse
-// drop it is the drop SAN ('N@f3', Fairy's own spelling) -- so the played move always compares
-// equal to the engine's pv when they are the same move.
-// Crazyhouse pockets and three-check counts are tracked here (mirroring the analysis page's
-// nodeExtras) because this chess.js replays drops but keeps neither; `efen` is the position as the
-// ENGINE must see it -- holdings in brackets, checks left as a W+B field -- while `fen` stays the plain
-// board every cache, display and chess.js reconstruction reads.
+// Replay once for every position; a bad PGN is rejected here, naming the move and the rules.
+// `uci` is chess.js's `lan` (king-takes-rook for a 960 castle, 'N@f3' for a drop), so it compares
+// equal to the engine's pv. `efen` is the position as the ENGINE sees it (pockets, checks left);
+// `fen` stays the plain board every cache and display reads.
 function buildPositions(game, variant = 'chess') {
     let startFen = game.startFen || undefined;
     let hold = {w: '', b: ''};
     const checks = {w: 3, b: 3};
     let promoted = [];
     if (startFen && variant === 'crazyhouse') {
-        // a "Q~" promoted mark in the start FEN: lifted onto the promoted squares, since chess.js
-        // reads the "~" as a placement character and shifts the rest of the rank
+        // lift a "Q~" promoted mark: chess.js reads "~" as a placement character and shifts the rank
         ({promoted, fen: startFen} = Core.liftPromoted(startFen));
         const held = /\[([a-zA-Z]*)\]/.exec(startFen);
         if (held) {
@@ -231,8 +186,6 @@ function buildPositions(game, variant = 'chess') {
         }
     }
     if (startFen && variant === '3check') {
-        // the counter is checks LEFT to give; a lichess "+W+B" counts checks GIVEN
-        // (threeCheckCounts converts)
         const t = threeCheckCounts(startFen);
         checks.w = t.left.w; checks.b = t.left.b; startFen = t.fen;
     }
@@ -241,16 +194,13 @@ function buildPositions(game, variant = 'chess') {
     const efenOf = () => {
         if (variant === 'crazyhouse') {
             const parts = chess.fen().split(' ');
-            // promoted pieces carry Fairy's "~" mark, or a capture of one is searched as pocketing
-            // the piece instead of a pawn (the Analysis page does the same)
+            // "~" marks promoted pieces, or capturing one pockets a piece instead of a pawn
             parts[0] = Core.markPromoted(parts[0], promoted) + `[${hold.w.toUpperCase()}${hold.b}]`;
             return parts.join(' ');
         }
         if (variant === '3check') {
-            // "W+B" = checks still needed, after the en-passant square. NOT "+W+B": Fairy reads a
-            // leading plus there as the counter with the halfmove and fullmove fields shifted onto
-            // it -- the start position comes out as one check to go each, move 3, mate in 6
-            // (native Fairy-Stockfish 14.0.1).
+            // "W+B" (checks needed) after the ep square, NOT "+W+B": Fairy shifts the move counters onto it
+            // (start = one check to go each, move 3, mate in 6; native Fairy-Stockfish 14.0.1).
             const parts = chess.fen().split(' ');
             parts.splice(4, 0, `${checks.w}+${checks.b}`);
             return parts.join(' ');
@@ -273,8 +223,7 @@ function buildPositions(game, variant = 'chess') {
                 + `(ply ${i + 1}) under ${rules}. Check the Game type at the top of Analysis.`);
         }
         if (variant === 'crazyhouse') {
-            // captures feed the capturer's pocket (a captured promoted piece reverts to a pawn),
-            // drops spend one -- the same accounting the analysis page verified live
+            // captures feed the capturer's pocket (a promoted piece reverts to a pawn), drops spend one
             if (mv.san.includes('@')) {
                 const type = mv.san[1] === '@' ? mv.san[0].toLowerCase() : 'p';
                 if (mv.color === 'w') hold.w = hold.w.replace(type, '');
@@ -305,42 +254,30 @@ function buildPositions(game, variant = 'chess') {
             clk: game.moves[i].clk,
             emt: game.moves[i].emt,
             to: mv.to,
-            // A recapture on the square the opponent just took on. Excluded from the engine-match
-            // numbers: finding it is not a result, and counting it is what makes a naive match rate
-            // read 80% for everyone.
+            // Excluded from the engine-match numbers, or every naive match rate reads 80%.
             isRecapture: !!(mv.captured && i > 0 && moves[i - 1] && moves[i - 1].to === mv.to
                 && moves[i - 1].captured),
-            // Back to a position already on the board: a repetition shuffle, which an engine and a
-            // human both play by rote. Excluded from the engine-match numbers like a recapture.
+            // A repetition shuffle, played by rote: excluded like a recapture.
             isRepeat: seen.has(posKey()),
             captured: mv.captured || null,
         });
         seen.add(posKey());
-        // A finished position gets NO info lines from any engine -- there is nothing to search -- so
-        // the score has to come from the rules. Without this the last move of every decisive game
-        // was left unclassified, which is the one move a review is most often opened to look at.
-        // The Fairy variants END by rules this chess.js does not know (a third check, the hill, a
-        // king exploded), so no terminal claim is made for them -- the engine is asked instead, and
-        // a truly finished final position may stay unclassified rather than be scored by rules that
-        // are not this game's.
+        // A finished position gets no engine lines, so its score comes from the rules. Fairy variants end
+        // by rules chess.js does not know, so no terminal claim is made for them.
         positions.push({
             fen: chess.fen(), turn: chess.turn(),
             over: fairy ? null : (chess.isCheckmate() ? 'mate' : (chess.isGameOver() ? 'draw' : null)),
             efen: efenOf(),
         });
     }
-    // A DRAW IS TERMINAL ONLY WHERE THE GAME ENDED. isGameOver() includes threefold and the 50-move
-    // rule, which are claims: scored as a dead 0, an unclaimed repetition the game played on past
-    // would cost the move reaching it the mover's whole advantage (a Miss or Blunder). Mid-game,
-    // the engine scores it like any other.
+    // Threefold and 50-move are claims: mid-game an unclaimed repetition scored as a dead 0 would cost
+    // the move reaching it the whole advantage. Only the final position may be a terminal draw.
     for (let i = 0; i < positions.length - 1; i++) if (positions[i].over === 'draw') positions[i].over = null;
     return {positions, moves};
 }
 
-// Seconds spent on each move, from the clock left after it. The first move of each side has no
-// previous clock to subtract from, so it is unknown rather than guessed; an increment is added back
-// because the clock shown after a move already includes it. A move with [%emt] needs none of this:
-// that tag IS the time spent, first move included.
+// Seconds spent on each move, from the clock after it (+ increment, which that clock includes). A
+// side's first move is unknown, not guessed; [%emt] IS the time spent, first move included.
 function fillThinkTime(moves, incrementSec) {
     const prev = {w: null, b: null};
     for (const m of moves) {
@@ -357,45 +294,32 @@ function incrementFromTimeControl(tc) {
     return m && m[2] ? +m[2] : 0;
 }
 
-// Analyse one game. `rig` holds engines that are ALREADY started; a batch run starts them once and
-// hands the same pair to every game, which is most of what makes a batch cheaper than N single runs.
+// `rig` is ALREADY started: a batch reuses it for every game, which is most of its saving.
 async function runReview(game, rig, onProgress) {
     const opts = rig.opts;
-    // A REPLAY FAILURE IS MARKED AS ONE: it is the only error a batch may skip and go on from, since
-    // no engine has been asked anything yet (see onRun).
+    // A replay failure is marked: the only error a batch may skip, since no engine was asked yet.
     let replayed;
     try { replayed = buildPositions(game, opts.variant || 'chess'); }
     catch (e) { throw Object.assign(e instanceof Error ? e : new Error(String(e)), {replayFailed: true}); }
     const {positions, moves} = replayed;
     fillThinkTime(moves, incrementFromTimeControl(game.tags.TimeControl));
 
-    // THE STRENGTH SWEEP IS IN THE TOTAL FROM THE START, at its largest (every move, every band).
-    // Added only when the sweep begins, it would take the bar from ~99% back to ~12%. Its exact size is
-    // known after assemble (book and forced moves drop out), and swapping it in can only shrink
-    // the total, so the bar jumps forward, never back.
+    // The strength sweep is in the total from the start, at its largest: added later, the bar would
+    // jump from ~99% back to ~12%. Its real size can only shrink the total.
     const sweepKind = strengthKind(rig);
     const sweepMax = sweepKind ? strengthBands(sweepKind).length * moves.length : 0;
     let total = positions.length + (rig.human ? moves.length : 0) + sweepMax;
     let done = 0;
     const tick = (what) => { done++; onProgress(done / total, what); };
 
-    // The two passes are INDEPENDENT: both read `positions`, which is built before either starts,
-    // and neither looks at the other's answers. They are also two separate engines with two separate
-    // offscreen clients, so they can run at the same time -- which is the whole reason the human
-    // model is started alongside the analysis engine rather than after it. Measured on a 25-position
-    // game at 400ms per position, Maia 1500, one thread: 25.4s serial -> 12.8s overlapped, and the
-    // reports are identical.
-    // N engines, one queue. Each worker takes the next unsearched position, so a slow position
-    // holds up nothing but its own worker, and the pass finishes in about 1/N of the time.
-    // The count reported is COMPLETED positions, not an index: with workers running out of order
-    // "position 7 of 103" would jump around and read like a bug.
+    // The passes are independent (both read `positions` only) on separate engines, so they overlap:
+    // 25 positions at 400 ms, Maia 1500, one thread: 25.4 s serial -> 12.8 s, identical reports.
+    // N engines share one queue; progress counts COMPLETED positions, which never jump around.
     const pool = rig.engines?.length ? rig.engines : [rig.engine];
     // every engine of the rig starts this game clean (a batch reuses the rig across games)
     await Promise.all([...pool, rig.human].filter(e => e && e.newGame).map(e => e.newGame()));
     let nextPos = 0;
-    // ONE WORKER FAILED, SO THE PASS HAS: the others take no further position, or the surviving
-    // worker of a failed game goes on searching that game's positions on the shared engines while the
-    // run moves on.
+    // One worker failed, so the pass has: the others take no further position.
     let poolFailed = false;
     const enginePass = (async () => {
         let searched = 0;
@@ -406,17 +330,11 @@ async function runReview(game, rig, onProgress) {
                 if (i >= positions.length) return;
                 if (cancel) throw new Error('stopped');
                 const p = positions[i];
-                // Say something BEFORE the first search returns: a long budget would otherwise leave the
-                // run on "starting the engine" for the whole first position.
+                // say something before the first search returns, or a long budget sits on "starting the engine"
                 onProgress(done / total, `position ${searched + 1} of ${positions.length}`);
-                // efen: the engine's dialect of the position (crazyhouse pockets, 3check counts)
-                // EVERY POSITION FROM AN EMPTY HASH (ucinewgame + isready). With several engines, which
-                // positions an engine had searched before, and so what its hash held, depended on
-                // timing: depth 12 on one 44-move game gave 54.6 / 56.6 / 54.6% with different grades.
-                // Measured at Standard (depth 16), Normal (4 x Stockfish 18, one thread each), Apple M5
-                // Pro, 25.11.2026: three runs 14.0 / 14.0 / 14.3 s with 24 plies graded differently
-                // between them, and with the reset 14.3 / 14.8 / 15.1 s (+5%) with identical grades and
-                // losses. A native engine's newGame is a no-op (no host command), so it still varies.
+                // Every position from an empty hash, or grades depend on timing (depth 12, one 44-move game:
+                // 54.6 / 56.6 / 54.6%). Depth 16, 4 x SF18, M5 Pro, 25.11.2026: 14.0 / 14.0 / 14.3 s with 24 plies
+                // graded differently -> 14.3 / 14.8 / 15.1 s (+5%), identical. A native newGame is a no-op.
                 let r;
                 try { if (e.newGame) await e.newGame(); r = await e.analyse(p.efen || p.fen, p.turn); }
                 catch (err) { poolFailed = true; throw err; }
@@ -426,21 +344,16 @@ async function runReview(game, rig, onProgress) {
                 tick(`position ${searched} of ${positions.length}`);
             }
         };
-        // ONE CONSUMER PER WORKER. `Promise.all` reports the first rejection and abandons the
-        // rest, so when Stop makes worker 0 throw and disposeRig then bails the others' waiters
-        // (engines.js `dispose`), each remaining worker would reject with nobody listening -- an
-        // "Uncaught (in promise) Error: engine disposed" apiece. The pass still reports the first.
+        // One consumer per worker: Promise.all abandons the rest, and each disposed worker would log an
+        // "Uncaught (in promise) Error: engine disposed".
         const runningWorkers = pool.map(worker);
         const firstFailure = Promise.all(runningWorkers);
         runningWorkers.forEach(p => p.catch(() => {}));
         await firstFailure;
     })();
 
-    // SET WHEN THE ENGINE PASS FAILS OR IS STOPPED. The review is over then, but the human pass is
-    // not awaited: disposeRig in onRun's finally rejects its pending analyse with "engine disposed",
-    // and its catch must not replace "Stopped." or the real error with a red "Human model
-    // unavailable (engine disposed)", nor the loop go on to ask the disposed engine. `cancel` cannot
-    // tell it: the finally has reset it by then.
+    // Set when the engine pass fails or stops: the human pass's catch must then not replace the status
+    // with "Human model unavailable (engine disposed)". `cancel` is already reset by then.
     let engineFailed = false;
     // A human engine that failed here is not lent to the strength sweep below.
     let humanFailed = false;
@@ -454,8 +367,7 @@ async function runReview(game, rig, onProgress) {
                 moves[i].maiaMove = order[0] || null;
                 moves[i].maiaOrder = order;
                 const at = order.indexOf(moves[i].uci);
-                // Outside the list is not "unknown", it is "further down than we looked". Recorded
-                // as one past the end so it counts against the match rate rather than vanishing.
+                // not in the list = further down than we looked: one past the end, so it counts as a miss
                 moves[i].maiaRank = order.length ? (at >= 0 ? at + 1 : order.length + 1) : null;
                 moves[i].maiaMatch = moves[i].maiaRank === 1;
                 // the total counts these moves too, so the bar and the ETA must see them
@@ -469,57 +381,37 @@ async function runReview(game, rig, onProgress) {
         }
     })();
 
-    // The engine pass owns the verdict: if it throws (or is stopped), the review is over. The human
-    // pass is already swallowed above, and is awaited so a half-filled `moves` never reaches assemble.
+    // The engine pass owns the verdict; the human pass is awaited so a half-filled `moves` never
+    // reaches assemble.
     await Promise.all([enginePass.catch(e => { engineFailed = true; throw e; }), humanPass]);
-    // A STOP DURING THE LAST POSITIONS IS STILL A STOP. The workers check `cancel` only before taking
-    // a position, so with the queue empty they just return; Stop has already made the searches in
-    // flight answer with what they had, and those cut-short lines must not grade the game's last
-    // moves in a report shown as finished. Same throw as a Stop mid-game.
+    // A Stop during the last positions is still a stop: cut-short lines must not grade the last moves
+    // of a report shown as finished.
     if (cancel) throw new Error('stopped');
 
-    // The opening table is standard chess. Crazyhouse, three-check, the hill and atomic start from
-    // the standard position and their FENs key the same way, so they would hit it and grade every
-    // move up to the last hit Book. Chess960, whose starts the table does not know, goes the same way.
+    // The opening table is standard chess; variant and 960 FENs would hit it and grade moves Book.
     const book = cfg('rv_book') && (opts.variant || 'chess') === 'chess'
         ? await lookupOpening(positions) : {name: null, plies: 0};
-    // AFTER assemble, not before: the estimate skips book and forced moves, and those flags are set
-    // BY assemble. Run earlier and `!m.isBook` reads `!undefined` -- true for everything -- so the
-    // exclusions silently did nothing and every move counted, which is a different measurement than
-    // the one the page describes.
+    // After assemble: it sets the book and forced-move flags the estimate skips.
     const built = assemble(game, positions, moves, book, opts);
     const sprog = {
         plan: (n) => { total += n - sweepMax; },
         tick: (what) => { done++; onProgress(done / total, what); },
     };
-    // A failed human engine is not lent to the sweep: one that went silent cost a full analyse
-    // timeout per band per move (21 bands x 40 moves x 30 s, about 7 hours). Without it the sweep
-    // starts its own engine, which recreates a dead offscreen document or fails fast at start().
+    // A failed human engine is not lent: a silent one cost 30 s per band per move (21 x 40 x 30 s ~ 7 h).
     built.strength = await strengthPass(positions, moves, sprog, humanFailed ? {...rig, human: null} : rig);
-    // A Stop inside the sweep is not "no estimate": onRun says so, or the report reads as finished
-    // with the status left on "Stopping after this position...".
+    // a Stop inside the sweep is not "no estimate"
     if (sprog.stopped) built.strengthStopped = true;
     return built;
 }
 
 // ---- strength estimate ------------------------------------------------------------------------
-// WHICH RATING BEST EXPLAINS THIS GAME. The human model gives, for every legal move, the chance a
-// player of a given rating plays it. Run that at each rating over the moves someone actually played
-// and one rating fits better than the others: the one whose predictions were least surprised. That
-// is a maximum-likelihood estimate, and it is cheap for a reason worth writing down -- Maia costs ONE
-// forward pass whatever MultiPV is set to, so asking for the whole distribution costs nothing over
-// asking for five lines. The bill is bands x positions passes, and nothing else -- run on the human
-// pass's own engine when it is Maia 3, so the estimate loads no net of its own either.
-//
-// What it is NOT: a fair-play measurement. A player using an engine reads as STRONGER here, which is
-// the opposite of an accusation, and one game is a small sample however it is counted. Both are said
-// on the page rather than left for the reader to work out.
+// Which rating best explains this game: a maximum-likelihood fit of the human model's move
+// probabilities. Maia costs one forward pass whatever MultiPV is, so the bill is bands x positions.
+// Not a fair-play measure: engine help reads as STRONGER.
 
 const STRENGTH_MULTIPV = 64;   // every legal move, near enough; one forward pass either way
 
-// The model a strength sweep really runs: one with a rating dial sweeps itself, anything else
-// (Elite Leela has no rating at all) sweeps Maia 1's bands, and the report must say so rather than
-// name the model the human pass used.
+// A model with a rating dial sweeps itself; anything else (Elite Leela) sweeps Maia 1's bands.
 function strengthModel(kind) { return takesRating(kind) ? kind : 'maia'; }
 
 // The human card's sentence: the model that ran, with a rating only where the model has one.
@@ -531,27 +423,20 @@ function humanJudgedBy(kind, band) {
 }
 
 function strengthBands(kind) {
-    // Maia 3 is one net on a dial, so it can be asked anywhere. Walked in 100s: 21 bands instead of
-    // 11 doubles this pass, but the estimate is the point of the pass and a 100-point grid is the
-    // resolution people read it at.
+    // Maia 3 walks its dial in 100s (21 bands): the resolution people read the estimate at.
     return takesRating(kind) ? ratingSteps(kind) : MAIA_BANDS.slice();
 }
 
-// A move only says something about strength if there was a choice to make. Book moves are memory,
-// forced moves are arithmetic, and both are played the same way by everyone.
+// Book and forced moves are played the same by everyone: no strength signal.
 function strengthUsable(m) { return !m.isBook && !m.onlyMove && m.uci; }
 
 // The human model the strength sweep will ask, or null when no sweep runs for this rig.
 function strengthKind(rig) {
-    // The chess.com-classifier mode has no human pass and no strength estimate: neither is part of
-    // their verdict, and this reads the SETTING rather than the rig, so without this guard it would
-    // start a Maia of its own and then look for a human engine that was never created.
+    // classifier mode has no human pass; this reads the setting, so it would start a Maia of its own
     if (rig?.noStrength) return null;
     // Maia knows one game: no strength estimate for any other rules
     if ((rig?.opts?.variant || 'chess') !== 'chess') return null;
-    // the model the RUN started, not the dial now: the dropdown stays live during a run, and a move
-    // from Maia 1 to Maia 3 would send SelfElo to the borrowed Maia 1 (which ignores it), so every
-    // band would score alike
+    // the model the RUN started: a dial move mid-run would send SelfElo to a borrowed Maia 1
     const kind = rig?.opts?.humanKind ?? cfg('rv_human');
     return (cfg('rv_strength') && kind) ? kind : null;
 }
@@ -563,23 +448,17 @@ async function strengthPass(positions, moves, prog, rig) {
     if (usable.length < 6) return null;   // too few decisions to say anything at all
     const bands = strengthBands(kind);
     prog.plan(bands.length * usable.length);   // so the bar keeps climbing instead of restarting
-    // One record per usable move. The three read-outs below (per-phase rating, the moves behind the
-    // number, comparing two ratings) are all arithmetic over THIS -- the played move's probability
-    // under each band, and each band's own most-likely move -- so none of them costs a second pass.
+    // One record per usable move; every read-out below is arithmetic over it, no second pass.
     const rec = usable.map(({m, i}) => ({
         ply: m.ply, color: m.color === 'w' ? 'w' : 'b', san: m.san, uci: m.uci,
-        prob: {}, top: {}, rank: {},   // band -> played-move probability ; band -> {uci, prob} the
-                                       // band would play ; band -> where the played move sat in the
-                                       // band's own ordering (1 = it played it), null if not listed
+        prob: {}, top: {}, rank: {},   // per band: played-move prob; its own {uci, prob}; played move's rank (null if unlisted)
     }));
     let shared = null;
     let borrowed = false;
     try {
         if (takesRating(kind)) {
-            // The human pass's engine is the SAME net this sweep was loading a second copy of,
-            // and by the time this runs that pass is finished (both passes are awaited before
-            // assemble). Borrow it and sweep it across its rating dial instead: the second net load
-            // -- most of the estimate's wait, and all of its extra memory -- disappears.
+            // Borrow the human pass's engine (finished by now) and sweep its dial: no second net load, which
+            // was most of the wait and all of the extra memory.
             if (rig?.human) {
                 shared = rig.human;
                 borrowed = true;
@@ -598,8 +477,7 @@ async function strengthPass(positions, moves, prog, rig) {
                 e = makeEngine('maia', {variant: 'chess', multipv: STRENGTH_MULTIPV, maiaLevel: band,
                                         limitKind: 'depth', limitValue: 1, threads: 1, hash: 16},
                                `review-strength-${band}`);
-                // Disposed here or nowhere: a failed start lands in the catch below and the finally
-                // disposes only `shared`, so its 15 s lease ping and listener would outlive the run.
+                // a failed start disposes here, or its 15 s lease ping outlives the run
                 try { await e.start(); } catch (err) { try { e.dispose(); } catch (e2) { /* */ } throw err; }
             } else {
                 e.send(`setoption name SelfElo value ${band}`);   // NOT UCI_Elo -- see maia3.js
@@ -609,18 +487,15 @@ async function strengthPass(positions, moves, prog, rig) {
                 if (cancel) { if (!shared) e.dispose?.(); prog.stopped = true; return null; }
                 const {m, i} = usable[k];
                 prog.tick(`rating ${band}: move ${k + 1} of ${usable.length}`);
-                // THE FIRST FAILURE ENDS THE SWEEP. An analyse rejects only after its full silence
-                // timeout (30 s at a short budget, 180 s at a depth one) or on dispose, and Stop cannot
-                // cut a borrowed engine short; going on to the next move would pay that wait once per
-                // band per move. The catch below returns no estimate.
+                // The first failure ends the sweep: an analyse rejects only after its full silence timeout (30 s,
+                // 180 s at a depth budget), which would be paid per band per move.
                 let lines;
                 try { lines = (await e.analyse(positions[i].fen, positions[i].turn)).lines || []; }
                 catch (err) { if (!shared) { try { e.dispose?.(); } catch (e2) { /* */ } } throw err; }
                 rec[k].prob[band] = lines.find(l => l.pv?.[0] === m.uci)?.prob ?? 0;
                 const top = lines.reduce((a, l) => ((l.prob ?? 0) > (a?.prob ?? -1) ? l : a), null);
                 rec[k].top[band] = top?.pv?.[0] ? {uci: top.pv[0], prob: top.prob ?? 0} : null;
-                // MultiPV is 64 -- every legal move -- so this rank is exact, and "was it in the
-                // band's top 2 / top 3" costs a sort we were already paying for in effect.
+                // MultiPV 64 = every legal move, so this rank is exact
                 const order = lines.slice().sort((a, b) => (b.prob ?? 0) - (a.prob ?? 0));
                 const at = order.findIndex(l => l.pv?.[0] === m.uci);
                 rec[k].rank[band] = at >= 0 ? at + 1 : null;
@@ -631,11 +506,9 @@ async function strengthPass(positions, moves, prog, rig) {
         return null;   // the estimate is an extra; it never costs the report
     } finally {
         if (borrowed) {
-            // Hand the engine back exactly as the human pass runs it: a batch review reuses this rig
-            // for the next game, and its human pass assumes five lines at the configured rating.
+            // hand the engine back as the human pass runs it: a batch reuses the rig
             shared.send('setoption name MultiPV value 5');
-            // the rating the RUN started with, not the dial now: a batch's next game must not change
-            // level halfway through because the dial moved
+            // the run's own rating, not the dial now
             const back = rig?.opts?.humanLevel ?? ratingFor(cfg('rv_human'), cfg('rv_maia3_elo'));
             shared.send(`setoption name SelfElo value ${back}`);
             shared.send(`setoption name OppoElo value ${back}`);
@@ -646,27 +519,21 @@ async function strengthPass(positions, moves, prog, rig) {
     const w = strengthForSide(rec, 'w', bands, phases);
     const b = strengthForSide(rec, 'b', bands, phases);
     if (!w && !b) return null;
-    // `moves` (the per-move matrix) and `bands` ride along so the compare-two-ratings view can be
-    // recomputed for any pair the reader picks without touching the engine again.
+    // moves and bands ride along so any two ratings can be compared without the engine
     return {kind: strengthModel(kind), asked: kind, bands: bands.map(Number), phases, moves: rec, w, b};
 }
 
-// A maximum-likelihood rating over a SET of decisions: sum log P(played | band) for each band, and
-// the band that was least surprised wins. Reused as-is for the whole game and for one phase of it.
+// A maximum-likelihood rating over a SET of decisions: the band least surprised by the played moves.
 function strengthEstimateOver(records, bands) {
     if (!records.length) return null;
-    // A move the model gives no weight at all would be -Infinity and erase the band. Floored: "this
-    // rating essentially never plays that" is information, not a disqualification.
+    // floored, not -Infinity: "essentially never plays that" is information, not a disqualification
     const curve = bands.map(band => {
         let ll = 0;
         for (const r of records) ll += Math.log(Math.max(r.prob[band] ?? 0, 1e-6));
         return {band: +band, ll};
     });
-    // How often the band would have played the move that was actually played. The sweep already
-    // recorded each band's own first choice per position, so this is arithmetic over data we have --
-    // no second pass, no extra engine work. It is the reading most people mean by "which rating
-    // plays like this", and it sits beside the likelihood rather than replacing it: likelihood uses
-    // the whole distribution, match uses only the top move, and they can disagree.
+    // Top-move match per band, from data already recorded. Likelihood uses the whole distribution,
+    // match only the top move; they can disagree.
     const n = records.length;
     for (const r of curve) {
         let h1 = 0, h2 = 0, h3 = 0;
@@ -682,13 +549,9 @@ function strengthEstimateOver(records, bands) {
         r.hit3 = h3; r.match3 = h3 / n;   // ...or third
     }
     const best = curve.reduce((a, c) => (c.ll > a.ll ? c : a));
-    // Everything within 2 log-likelihood units of the peak is the standard support interval: the
-    // ratings this game cannot tell apart. The peak alone claims a precision the moves cannot carry.
+    // within 2 log-likelihood units of the peak: the standard support interval
     const near = curve.filter(r => best.ll - r.ll <= 2).map(r => r.band);
-    // The three closest bands, ranked three ways: by how often the band would have played the move,
-    // how often it had it in its top two, and its top three. A player who is never the engine's
-    // first choice but is usually in its top three is a different reading from one who is neither,
-    // and the single list could not show that. Ties break toward the better likelihood.
+    // the three closest bands by top-1, top-2 and top-3 match; ties break toward the better likelihood
     const rank = (key) => curve.slice().sort((a, b) => (b[key] - a[key]) || (b.ll - a.ll)).slice(0, 3);
     const top3 = rank('match');
     return {best: best.band, n: records.length, low: Math.min(...near), high: Math.max(...near),
@@ -702,17 +565,15 @@ function strengthForSide(rec, side, bands, phases) {
     const overall = strengthEstimateOver(mine, bands);
     if (!overall) return null;
 
-    // (1) Same estimate over each phase separately -- the dividers already exist, so "opens like 1800,
-    //     finishes like 1300" is free. A phase with too few real choices to say anything stays null.
+    // (1) The same estimate per phase ("opens like 1800, finishes like 1300"); too few choices = null.
     const phase = {};
     for (const key of ['opening', 'middlegame', 'endgame']) {
         const set = mine.filter(r => Core.phaseOf(r.ply, phases) === key);
         phase[key] = set.length >= 3 ? strengthEstimateOver(set, bands) : null;
     }
 
-    // (2) The evidence for the number: the moves that pushed the winning band past its nearest rival.
-    //     Contribution is log P(move | winner) - log P(move | rival); the biggest ones are the moves
-    //     the field explained worst and the winner explained best -- the ones that MOVED the estimate.
+    // (2) The evidence: the moves with the largest log P(move | winner) - log P(move | rival), the
+    //     ones that moved the estimate past the nearest rival.
     const winner = overall.best;
     const others = overall.curve.filter(r => r.band !== winner);
     const rival = others.length ? others.reduce((a, c) => (c.ll > a.ll ? c : a)).band : winner;
@@ -726,35 +587,24 @@ function strengthForSide(rec, side, bands, phases) {
     return {...overall, phases: phase, winner, rival, evidence};
 }
 
-// Start whatever the settings ask for, once. The caller owns the teardown, which is what lets a
-// batch of forty games pay for one engine load instead of forty.
-// `override` exists for the chess.com-classifier mode, which reproduces THEIR search rather than
-// the one configured on this page -- their explanation engine is fed the evals it is given, so
-// agreeing with their verdict means agreeing with their evals. That is the engine, the depth, the
-// line count AND the thread count: they run four single-threaded workers, one position each, so a
-// position is searched by one thread. Ours runs several positions at once across the rv_workers
-// engines, each position on one thread, and a multi-threaded search is not bit-reproducible, so one
-// thread is both closer to theirs and steadier run to run. Hash
-// stays the user's: it changes how fast the same search runs, not what it finds. No human pass
-// either -- not part of their verdict, and it would double the wait for nothing.
+// Start whatever the settings ask for, once; the caller owns the teardown, so a batch pays one load.
+// `override` is the chess.com-classifier mode, which reproduces THEIR search (engine, depth, lines,
+// one thread per position: closer to theirs and steadier run to run). Hash stays the user's: it
+// changes speed, not results. No human pass: not part of their verdict, and it doubles the wait.
 async function startRig(override, rules) {
-    // the classifier override is chess-only by construction; a batch game's own rules (markGameRules)
-    // come next; everything else follows the dropdown
+    // classifier = chess; then a batch game's own rules; else the dropdown
     const variant = override ? 'chess' : (rules || rvChessVariant());
     const opts = {
         variant,
         limitKind: override?.depth ? 'depth' : cfg('rv_limit_kind'),
         limitValue: override?.depth || +cfg('rv_limit_value'),
-        // two at least: a Great move is measured against the second line, and one line left every
-        // move ungradable as Great without saying so (P5 settings review)
+        // at least two: a Great move is measured against the second line
         multipv: override?.multipv || Math.max(2, +cfg('rv_multipv') || 2),
         threads: override?.threads || Math.max(1, +cfg('rv_threads')),
         hash: Math.max(16, +cfg('rv_hash')),
     };
-    // WHICH ENGINE CAN PLAY THESE RULES. The Fairy variants run on Fairy-Stockfish (the one bundled
-    // engine that declares them); Chess960 runs on any WASM Stockfish via UCI_Chess960, but the
-    // native hosts have no 960 plumbing, so a native pick falls back to the WASM default. Said in
-    // the run status rather than done silently.
+    // Fairy variants need Fairy-Stockfish; 960 runs on any WASM Stockfish, but the native hosts have no
+    // 960 plumbing, so a native pick falls back to the WASM default (said in the status).
     let engineId = override?.engineId || cfg('rv_engine');
     if (!override && RV_FAIRY_ONLY.includes(variant) && engineId !== RV_FAIRY_ENGINE) {
         note(`Engine switched to Fairy-Stockfish for this run: only it plays ${variantLabel(variant)}.`);
@@ -766,19 +616,14 @@ async function startRig(override, rules) {
         engineId = 'stockfish-18-nnue';
     }
     opts.engineId = engineId;   // the engine that actually ran, for the report header
-    // A POOL, not one engine: the positions of a game are independent, so the pass runs them N at
-    // a time (chess.com's review does the same). The configured threads are SPLIT across the pool
-    // -- two engines on all cores each would just fight over them and search shallower for it.
-    // NEVER MORE ENGINES THAN THREADS: each engine needs at least one, so 4 workers on 2 threads ran
-    // 4 threads, twice what the Threads setting allows. The classifier lane's override sets one
-    // thread PER engine, so the cap reads the setting, which is the total either way.
-    // At most 8: High's ceiling (reviewEngines in engines.js), the most that was measured.
+    // A pool: positions are independent, so N run at once (chess.com does the same), with the threads
+    // SPLIT across it. Never more engines than threads (4 workers on 2 threads ran 4). At most 8: High's
+    // ceiling, the most that was measured.
     const wantWorkers = Math.max(1, Math.min(8, override?.workers || +cfg('rv_workers') || 1,
                                              Math.max(1, +cfg('rv_threads') || 1)));
     const per = Math.max(1, Math.floor(opts.threads / wantWorkers));
-    // ALL AT ONCE. Started one after another, each engine's net load (~0.9 s for Stockfish 18 here)
-    // queued behind the last: 8 engines spent 7.2 s before the first position came back, which ate
-    // the whole gain over 4 at depth 16 (M5 Pro, 25.11.2026).
+    // All at once: started in turn, 8 engines spent 7.2 s (~0.9 s each, SF18) before the first position,
+    // eating the whole gain over 4 at depth 16 (M5 Pro, 25.11.2026).
     const pending = [];
     for (let w = 0; w < wantWorkers; w++) pending.push(makeEngine(engineId, {...opts, threads: per}, w ? `review-${w}` : 'review'));
     const started = await Promise.allSettled(pending.map(e => e.start()));
@@ -786,9 +631,7 @@ async function startRig(override, rules) {
     let firstErr = null, failed = 0;
     started.forEach((r, w) => {
         if (r.status === 'fulfilled') { engines.push(pending[w]); return; }
-        // Disposed here or nowhere: it is in neither `engines` nor a rig, so its 15 s lease ping
-        // (or a native host port) would outlive the run and keep the offscreen document from ever
-        // idling closed.
+        // disposed here or nowhere: in no rig, its lease ping would keep the offscreen document alive
         try { pending[w].dispose(); } catch (e2) { /* */ }
         firstErr = firstErr || r.reason;
         failed++;
@@ -805,13 +648,11 @@ async function startRig(override, rules) {
     const humanKind = (override || variant !== 'chess') ? '' : cfg('rv_human');
     opts.humanKind = humanKind;   // the model this run judges with, as humanLevel is its rating
     if (humanKind) {
-        // Maia-2 asks "you at X against an opponent at Y"; a review has one dial, so both sides are
-        // the same rating -- an even game, which is what the report is describing anyway.
+        // Maia-2's two ratings are both this one: an even game
         const level = takesRating(humanKind) ? ratingFor(humanKind, cfg('rv_maia3_elo'))
                                              : String(cfg('rv_maia_band'));
         opts.humanLevel = level;
-        // Five of Maia's own choices: its RANK of the played move says far more than a yes/no.
-        // Its own client id: it runs ALONGSIDE the analysis engine now, not after it.
+        // five choices: the RANK of the played move says far more than a yes/no
         human = makeEngine(humanKind, {...opts, multipv: 5, maiaLevel: level}, 'review-human');
         try {
             await human.start();
@@ -824,9 +665,8 @@ async function startRig(override, rules) {
     return {opts, engine, engines, human, noStrength: !!override};
 }
 
-// The 4-player review, end to end: the PGN4 goes to the host (which replays it with the engine's
-// own rules), every position is searched, and the moves are graded with the SHARED classifier so a
-// blunder here is a blunder in the two-player report and in the panel's live strip.
+// 4-player review: the host replays the PGN4 with the engine's rules, and the SHARED classifier grades
+// it, so a blunder here is one in the two-player report and the live strip.
 let fourpcReport = null, fourpcPly = 0;
 let fourpcText = '';   // the PGN4 that report came from, for the PGN box on a revisit
 
@@ -836,23 +676,18 @@ async function run4pcReview() {
     const text = ($('rv_pgn')?.value || '').trim();
     if (!text) return note('Paste a chess.com PGN4 first.', true);
     running = true; cancel = false;
-    // A NEW RUN IS A NEW GAME'S REPORT, as in onRun: a stopped or failed run B must not leave game
-    // A's report under the "Replaying..." header, nor a revisit put game A and its PGN4 back over B.
+    // a new run is a new game's report: a failed run B must not leave game A's report under it
     fourpcReport = null; fourpcText = '';
     $('rv_run').disabled = true;
     if ($('rv_stop')) $('rv_stop').disabled = false;
     $('rv_progress_wrap')?.classList.remove('hidden');
     note('');
-    // Show the section the moment the run starts, not when it finishes: a four-player review
-    // searches every position over a native host, and a page that looks inert for a minute is
-    // indistinguishable from one that ignored the button.
+    // show the section at once: a minute-long native search otherwise looks like an ignored click
     $('rv-4pc')?.classList.remove('hidden');
     if ($('rv4_head')) $('rv4_head').textContent = 'Replaying the game with the Tetrarch engine\u2026';
     try {
-        // The budget the page already offers. Tetrarch takes a movetime; a depth limit means
-        // something different in its search, so the time row is what is honoured here. A Depth
-        // budget (the row is put on Time for 4-player, syncBudgetFor4pc) searches the Time budget
-        // the row would show.
+        // Tetrarch takes a movetime (its depth means something else), so a Depth budget searches the
+        // Time budget the row would show.
         const movetime = cfg('rv_limit_kind') === 'depth' ? Math.max(50, storedFor('time'))
                                                           : Math.max(50, +cfg('rv_limit_value') || 1000);
         fourpcReport = await M.runReview(text, {
@@ -872,8 +707,7 @@ async function run4pcReview() {
         running = false; cancel = false;
         settleStopNote();
         M.disconnect();   // the host is single-threaded and idle now; do not hold its port open
-        // The page can be gone (another options page): an unguarded line would throw here before the
-        // disconnect and keep the Tetrarch host connected for the life of the tab.
+        // the page can be gone; an unguarded line would throw before the disconnect and hold the host port
         if ($('rv_run')) $('rv_run').disabled = false;
         if ($('rv_stop')) $('rv_stop').disabled = true;
         $('rv_progress_wrap')?.classList.add('hidden');
@@ -885,8 +719,7 @@ let board4pc = null;
 function render4pc() {
     const r = fourpcReport;
     if (!r) return;
-    // A run that ends on another options page keeps its report for the revisit, which renders it
-    // then; drawing into the missing section would throw.
+    // ended on another options page: the revisit renders it
     if (!$('rv4_head')) return;
     $('rv-4pc')?.classList.remove('hidden');
     const C = self.MephistoClassify || {};
@@ -896,14 +729,12 @@ function render4pc() {
         + (who ? ` · ${who}` : '')
         + (r.terminations?.length ? ` · ${r.terminations.map(t => `${t.seat} ${t.reason}`).join(', ')}` : '');
 
-    // the groups -- two teams, or in free-for-all the four seats -- with the accuracy each
-    // played to and what the classifier counted
+    // the groups (two teams, or four FFA seats) with each one's accuracy and classifier counts
     $('rv4_teams').innerHTML = (r.groupNames || r.teamNames).map((name, t) => {
         const counts = r.counts[t] || {};
         const named = (C.CLASS_NOTABLE || []).filter(k => counts[k])
             .map(k => `<span style="color:${(C.CLASS_COLOR || {})[k]}">${counts[k]} ${k}</span>`).join(' · ');
-        // FFA has no per-move accuracy while the engine prices one line -- the honest number
-        // there is how often the seat played the engine's move
+        // FFA has no per-move accuracy: the honest number is how often the seat played the engine's move
         const m = r.matched?.[t];
         const byMatch = r.accuracy[t] == null && m && r.isFfa;
         const headline = r.accuracy[t] != null ? r.accuracy[t] + '%' : (byMatch ? `${m.hit}/${m.of}` : ' - ');
@@ -933,17 +764,14 @@ function show4pcPly(ply) {
     if (!r) return;
     fourpcPly = Math.max(0, Math.min(r.frames.length - 1, ply));
     const f = r.frames[fourpcPly];
-    // The panel's own 14x14 renderer -- the one the live lane draws with, so a review board and a
-    // live board are the same board. Seated at Red: a review has no "our seat" to rotate to.
+    // the panel's own 14x14 renderer, seated at Red: a review has no own seat
     if (!board4pc && self.MephistoBoard4PC) board4pc = new self.MephistoBoard4PC('rv4_board', {seat: 'r'});
     board4pc?.position(f.fen4);
     const ev = r.evals[fourpcPly] || {};
     const cp = self.Mephisto4PC.scoreText(ev.teamCp);
     $('rv4_ply').textContent = `ply ${fourpcPly} of ${r.frames.length - 1}`;
-    // FFA scores are the mover's own outlook (paranoid search, not zero-sum); Teams scores are
-    // normalised to one fixed team, so the label says which reading applies.
-    // The seat the review resolved as moving here: after an implied elimination `f.turn` is the
-    // stuck seat, not the one searched for.
+    // FFA scores are the mover's own (paranoid search); Teams scores are one fixed team's. `ev.mover`:
+    // after an implied elimination `f.turn` is the stuck seat.
     const side = ev.mover || f.turn;
     $('rv4_evalline').textContent = `${r.seatName[side] || side} to move`
         + (cp == null ? '' : (r.isFfa ? ` · ${cp} for ${r.seatName[side] || side}`
@@ -961,13 +789,8 @@ function disposeRig(rig) {
     activeEngines = [];
 }
 
-// The opening, from a table that ships WITH the extension, not the Lichess opening explorer (it
-// answers 401 at its proxy). Naming an opening never needs a server: the answer is a property of
-// the position.
-//
-// The table is lichess-org/chess-openings (CC0, a collection of facts in the public domain), 3,810
-// named lines replayed once at build time and keyed on the position rather than the move order --
-// so a transposition is named correctly, which a move-list lookup cannot do.
+// The opening comes from a bundled table, not the Lichess explorer (401 at its proxy): 3,810
+// lichess-org/chess-openings lines (CC0), keyed on the position, so transpositions are named right.
 let openingBook = null;
 
 async function loadOpeningBook() {
@@ -981,13 +804,11 @@ async function loadOpeningBook() {
     return openingBook;
 }
 
-// The last named position the game passed through, and the ply it stopped being theory at. Both
-// come out of the same walk: a game is "in book" up to the last position the table knows.
+// The last named position of the game and the ply it left theory, from one walk.
 async function lookupOpening(positions) {
     const book = await loadOpeningBook();
     let name = null, plies = 0;
     for (let i = 0; i < positions.length; i++) {
-        // the FEN without its move counters, which is how the table is keyed
         const key = positions[i].fen.split(' ').slice(0, 4).join(' ');
         const hit = book[key];
         if (hit) { name = hit; plies = i; }
@@ -995,13 +816,9 @@ async function lookupOpening(positions) {
     return {name, plies};
 }
 
-// Fold the raw searches into the move table the whole report is drawn from.
 function assemble(game, positions, moves, book, opts) {
-    // A finished position gets no engine line -- there is nothing to search -- so the eval bar and
-    // the score readout sat empty on the very last position of every decisive game, which is the
-    // one a review is most often opened to look at. The rules already say what it is worth, and
-    // chess.com's own review reports it the same way (mate 0 on the mating move). No `mate` field:
-    // scoreText reads the distance out of the cp, so the sign survives and a black mate prints #-0.
+    // A finished position gets no engine line: score it by the rules, as chess.com does (mate 0 on the
+    // mating move). No `mate` field: scoreText reads the distance from the cp, so black's mate is #-0.
     for (const p of positions) {
         if (p.lines?.length) continue;
         if (p.over === 'mate') p.lines = [{cp: p.turn === 'w' ? -Core.MATE_CP : Core.MATE_CP, mate: null, pv: []}];
@@ -1011,15 +828,12 @@ function assemble(game, positions, moves, book, opts) {
         const before = positions[m.ply];
         const after = positions[m.ply + 1];
         const bestCp = before.lines?.[0]?.cp;
-        // `after` is terminal: checkmate is a win for whoever just moved, anything else is a draw.
         const afterCp = after.over === 'mate' ? (m.color === 'w' ? Core.MATE_CP : -Core.MATE_CP)
             : after.over === 'draw' ? 0
             : after.lines?.[0]?.cp;
         if (bestCp == null || afterCp == null) continue;
 
-        // Everything from the MOVER's point of view: a white-positive score is good for white, so
-        // black's numbers are the negation. Getting this backwards makes every black move look like
-        // a blunder, which is at least a loud failure.
+        // Mover-relative: getting the sign wrong makes every black move a blunder.
         const sign = m.color === 'w' ? 1 : -1;
         m.evalBefore = bestCp * sign;
         m.evalAfter = afterCp * sign;
@@ -1033,28 +847,20 @@ function assemble(game, positions, moves, book, opts) {
 
         const idx = before.lines.findIndex(l => l.pv[0] === m.uci);
         m.rank = idx >= 0 ? idx + 1 : null;
-        // How much better the engine's move was than its second choice. A big gap is a position
-        // where being right is a real achievement, which is the only kind worth counting as evidence.
+        // Engine's best vs its second choice: a big gap is where being right is real evidence.
         m.complexity = before.lines.length > 1
             ? Math.abs(before.lines[0].cp - before.lines[1].cp) : null;
-        // The same gap in win% points, for the time-vs-difficulty correlation. A mate line scores
-        // +/-(100000 - distance), so one mating position's cp gap was ~99,500 against tens elsewhere
-        // and decided the whole correlation on its own; win% is bounded, a mate is 100.
-        // winPercent is symmetric, so no mover sign is needed.
+        // In win% too, for the time-vs-difficulty correlation: a mate's cp gap (~99,500) alone decided it.
         m.complexityWin = before.lines.length > 1
             ? Math.abs(Core.winPercent(before.lines[0].cp) - Core.winPercent(before.lines[1].cp)) : null;
-        // chess.js cannot count moves under the Fairy rules (drops, explosions, the hill), so those
-        // variants hand the question to the engine's line count instead
+        // chess.js cannot count Fairy moves, so those variants use the engine's line count
         m.onlyMove = Core.onlyLegalMove(RV_FAIRY_ONLY.includes(opts.variant) ? null : Chess,
                                         opts.variant, before.fen, before.lines, opts.multipv);
         m.isBook = m.ply < book.plies;
-        // The engine's SECOND choice, mover-relative: what the position was worth if this move had
-        // not been found. That gap is what makes a move Great rather than merely best.
+        // the engine's second choice: the gap that makes a move Great rather than merely best
         m.secondWin = before.lines.length > 1 ? Core.winPercent(before.lines[1].cp * sign) : null;
-        // Only ask the sacrifice question when the answer can matter -- it replays an exchange on
-        // the board, and most moves cannot be brilliant anyway.
-        // The mover's rating from the PGN: the classifier judges a weaker player more gently, as
-        // chess.com's does (classify-core.js, RATING_SCALED). The sacrifice gate uses the same scaled loss.
+        // The PGN rating: weaker players are judged more gently (classify-core.js, RATING_SCALED), the
+        // sacrifice gate too. The sacrifice replay runs only where a move could be brilliant.
         const rating = Core.moverRating(game.tags, m.color);
         const lostScaled = Math.max(0, m.winBefore - m.winAfter) * Core.lossScale(rating);
         m.sacrifice = (!m.isBook && !m.onlyMove && m.winBefore - lostScaled >= 50 && m.winBefore < 90 && lostScaled < 2)
@@ -1063,7 +869,7 @@ function assemble(game, positions, moves, book, opts) {
             winBefore: m.winBefore, winAfter: m.winAfter, rank: m.rank,
             onlyMove: m.onlyMove, isBook: m.isBook, secondWin: m.secondWin, sacrifice: m.sacrifice,
             isRecapture: m.isRecapture, rating,
-            // the opponent's last loss, for Miss (classify-core.js, MISS_ON_OPPONENT_ERROR); 0 at the first move
+            // for Miss (MISS_ON_OPPONENT_ERROR); 0 at the first move
             prevLost: Core.prevLoss(moves, m.ply),
         });
     }
@@ -1078,7 +884,7 @@ function assemble(game, positions, moves, book, opts) {
         counts: {w: countClasses(moves, 'w'), b: countClasses(moves, 'b')},
         engineId: opts.engineId || cfg('rv_engine'),
         humanKind: opts.humanKind ?? cfg('rv_human'),   // the run's model and rating: the dial can move after
-        humanLevel: opts.humanLevel,                    // them
+        humanLevel: opts.humanLevel,
         at: new Date().toISOString(),
     };
 }
@@ -1092,20 +898,16 @@ function countClasses(moves, color) {
 
 // ---- rendering --------------------------------------------------------------------------------
 
-// The chess.com classifier build actually INSTALLED, which an update moves past the version this
-// file ships against. EE_VERSION is the FLOOR (ee-host.js says so in its own words); the report and
-// the status line must carry what searched, or a disagreement with chess.com is undiagnosable in
-// exactly the case the feature exists for. Module scope so applyEeVerdict can read it too; seeded
-// with the floor and replaced by eeVersion() at page init.
+// The chess.com classifier build actually INSTALLED; EE_VERSION is only the floor. The report must
+// name what searched, or a disagreement with chess.com is undiagnosable.
 let eeInstalled = EE_VERSION;
 let ccrJson = '';           // the chess.com review's last raw answer
 let ccrLastError = '';      // the last chess.com error text, for the "copy error & open ticket" button
 let ccrLastDetail = '';     // ...and the technical detail the coded line leaves out, which the ticket needs
 let ccrInFlight = false;    // a chess.com review is out: a revisited page's button stays off until it ends
 
-// A one-time caution gate before the FIRST chess.com review: the game leaves the machine on the user's
-// own chess.com session, so this spells out the risk and forces a 10s wait before Accept goes live.
-// Accepting is REMEMBERED (ccr_consent); declining is not, so a declined attempt is asked again next time.
+// One-time caution gate before the first chess.com review (the game leaves on the user's own
+// session): 10 s before Accept goes live. Accept is remembered (ccr_consent), decline is not.
 function ccrConsent() {
     return new Promise((resolve) => {
         if (cfg('ccr_consent')) return resolve(true);
@@ -1126,11 +928,8 @@ function ccrConsent() {
     });
 }
 
-// The ETA is derived, not measured twice: the bar already knows how much is done and when it
-// started, so the remaining time is elapsed * (1-frac)/frac. Held back until 3% is done (the first
-// positions are dominated by the engine load and would promise nonsense), and re-based when the
-// fraction falls a long way -- that is a NEW run, not this one going backwards. The strength pass
-// growing the total mid-run only dents the fraction slightly, below the re-base threshold.
+// ETA = elapsed * (1-frac)/frac, held back until 3% (engine load dominates) and re-based when the
+// fraction drops a long way (a NEW run).
 const eta = {t0: 0, last: 1};
 function etaText(frac) {
     if (frac < eta.last - 0.15 || !eta.t0) eta.t0 = Date.now();
@@ -1142,10 +941,8 @@ function etaText(frac) {
 }
 
 function progress(frac, text) {
-    // AN EMPTY LINE ENDS THE RUN, AND ITS CLOCK WITH IT. etaText re-bases only on a drop of more
-    // than 0.15, and this reset never reached it, so a run stopped at 8% handed its start time to
-    // the next one: at 5%, 20 s into a run after a 10-minute gap, the bar read ~203m left for ~6m.
-    // Every stopped or failed run ends here; a finished one ends at 1.
+    // An empty line ends the run and its clock: otherwise a run stopped at 8% handed its start to the
+    // next (5% in, 20 s after a 10-minute gap: ~203m left for ~6m).
     if (!text) { eta.t0 = 0; eta.last = 1; }
     $('rv_progress_wrap')?.classList.remove('hidden');
     const bar = $('rv_progress_bar');
@@ -1154,16 +951,12 @@ function progress(frac, text) {
     if (t) t.textContent = text ? `${Math.round(frac * 100)}% - ${text}${etaText(frac)}` : '';
 }
 
-// THE STATUS LINE OUTLIVES THE PAGE. A run is module state and can end while another options page
-// is on screen; its note then had no element to land in, and a revisit showed the report under "N
-// games read." with nothing about the engine failure or the skipped games. A note nobody could see
-// is kept with the report it belongs to, and init shows it once on the revisit; one that was shown
-// is not replayed.
+// A run can end while another options page is up: its unseen note is kept with the report and
+// shown once on the revisit.
 let lastNote = null;
 
-// A run that ends without writing its own outcome to the Game line leaves "Stopping after this
-// position..." there for good: the classifier lane reports only to its own status, and Stop during the
-// own-engine run's Explain step has no note of its own. Every run's finally settles it.
+// A run that ends without its own outcome would leave this on the Game line for good: every run's
+// finally settles it.
 const STOPPING_NOTE = 'Stopping after this position...';
 function settleStopNote() {
     if ($('rv_pgn_status')?.textContent === STOPPING_NOTE) note('Stopped.');
@@ -1177,11 +970,8 @@ function note(text, bad) {
     el.classList.toggle('rv-bad', !!bad);
 }
 
-// ...AND SO DO THE OTHER TWO. The classifier (rv_ee_status) and chess.com online (rv_ccr_status)
-// runs end on another options page too; their outcome went to an element that was gone, so the
-// revisit showed the classifier's idle "Engine ready" line, or chess.com's line from before the
-// run. Same rule as note(), by element id. chess.com's line comes back with its raw-answer pane and
-// buttons, which its text points at ("Base64 below - save it").
+// ...and so do the classifier's (rv_ee_status) and chess.com's (rv_ccr_status) lines, by element id.
+// chess.com's comes back with its raw-answer pane and buttons, which its text points at.
 const awayStatus = {};
 function statusLine(id, text, bad) {
     const el = $(id);
@@ -1204,27 +994,23 @@ function ccrPane(outText, copy, save) {
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
     ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 
-// The eval bar's one-decimal label. A score between -0.05 and 0 rounded to "-0.0", a sign with no
-// number behind it; it reads 0.0.
+// -0.05..0 reads 0.0, not "-0.0".
 function evalLabel(cp) {
     const v = Math.round(cp / 10) / 10;
     return (v === 0 ? 0 : v).toFixed(1);
 }
 
 function scoreText(cp, mate) {
-    // >= 0, not > 0: chess.com reports mate 0 on the mating move itself, and `mate > 0` sent that
-    // through the losing branch as "#-0".
+    // >= 0: chess.com reports mate 0 on the mating move itself
     if (mate != null) return (mate >= 0 ? '#' : '#-') + Math.abs(mate);
-    // No mate field to hand (the move table keeps one number per move): the distance is still in
-    // there, because that is exactly how toWhiteCp encodes it. `#` with no number reads as a bug.
+    // no mate field here, but toWhiteCp encodes the distance in the cp
     if (Core.isMateScore(cp)) {
         return (cp > 0 ? '#' : '#-') + (Core.MATE_CP - Math.abs(cp));
     }
     return (cp >= 0 ? '+' : '') + (cp / 100).toFixed(2);
 }
 
-// The same eleven colours review.css declares, as literals -- the export carries no stylesheet of
-// ours.
+// The same eleven colours review.css declares, as literals: the export carries no stylesheet.
 const CLASS_COLOUR = {
     brilliant: '#1aada6', great: '#5c8bb0', miss: '#d06c6c', best: '#2f7d41', excellent: '#4c9a5e', good: '#7d8a91', book: '#8a6d3b', forced: '#5b6b8a',
     inaccuracy: '#b8860b', mistake: '#cc7722', blunder: '#b03030', ungraded: '#9aa0a6',
@@ -1235,26 +1021,18 @@ const CLASS_LABEL = {
     book: 'Book', forced: 'Forced', inaccuracy: 'Inaccuracy', mistake: 'Mistake', miss: 'Miss',
     blunder: 'Blunder',
 };
-// A move with no grade (no eval on one side of it) says so in neutral grey with no badge. It wore
-// Good's label and colour, which reads as a verdict nobody made. Not a class: it is never counted.
+// A move with no eval on one side: neutral grey, no badge, never counted.
 const UNGRADED = 'ungraded';
 const shownClass = (m) => m.klass || UNGRADED;
 const shownLabel = (k) => (k === UNGRADED ? 'Not graded' : CLASS_LABEL[k]);
 
 // ---- FIT HUMANIZE TO A REAL PLAYER --------------------------------------------------------------
-// The Humanize move mix is seven percentages, and until now they were guessed at: you moved sliders
-// until the panel "felt" right. This measures them instead. Every move the chosen player made in
-// this review already has its centipawn loss against the engine's best, and the mix's own bands are
-// defined in exactly those units -- so counting the moves that fall in each band IS the mix that
-// reproduces this player.
-//
-// Deliberately NOT a strength estimate and not a rating: it describes how often this player found
-// the best move and how badly they missed when they did not. Book and forced moves are excluded --
-// everybody plays those the same way, and leaving them in inflates the top share for free.
+// Counting this player's moves per cp-loss band IS the Humanize mix that reproduces them: the
+// mix's bands are in the same units. Not a rating. Book and forced moves are excluded: everybody
+// plays those, and they inflate the top share for free.
 const FIT_ORDER = ['second', 'third', 'fourth', 'inaccuracy', 'mistake', 'blunder'];
 function fitHumanize(moves, colour) {
-    // The SAME band edges the panel uses (humanize_thresholds defaults), so a fitted mix means the
-    // same thing to the code that will play it. Read from storage where the user has changed them.
+    // the panel's own band edges, so a fitted mix means the same to the code that plays it
     const num = (k, d) => { const v = parseFloat(MephistoConfig.get(k)); return Number.isFinite(v) ? v : d; };
     const edges = {second: num('humanize_cp_second', 40), third: num('humanize_cp_third', 75),
                    fourth: num('humanize_cp_fourth', 110), inaccuracy: num('humanize_cp_inaccuracy', 230),
@@ -1266,10 +1044,8 @@ function fitHumanize(moves, colour) {
         if (m.klass === 'book' || m.klass === 'forced') continue;
         if (m.cpLoss == null) continue;
         n++;
-        // THE ENGINE'S MOVE IS TOP whatever its cpLoss says. cpLoss is evalBefore minus evalAfter from
-        // two separate searches, so a rank-1 move usually drifts a few cp positive and was counted in
-        // the 0-40 "second" band: the fitted top share came out below how often the player really
-        // played the best move, and second inflated by the same amount.
+        // The engine's move is top whatever its cpLoss says: two separate searches drift a rank-1 move a few
+        // cp positive, which deflated top and inflated second.
         if (m.rank === 1 || m.cpLoss <= 0) { counts.top++; continue; }
         let placed = false;
         let lo = 0;
@@ -1277,8 +1053,7 @@ function fitHumanize(moves, colour) {
             if (m.cpLoss > lo && m.cpLoss <= edges[k]) { counts[k]++; placed = true; break; }
             lo = edges[k];
         }
-        // Worse than the blunder band is still a blunder -- the mix has nowhere else to put it, and
-        // dropping it would quietly make the player look better than they played.
+        // worse than the blunder band is still a blunder; dropping it flatters the player
         if (!placed) counts.blunder++;
     }
     if (!n) return null;
@@ -1288,15 +1063,12 @@ function fitHumanize(moves, colour) {
 }
 
 function renderReport() {
-    // No Review DOM (the run ended on another options page): the revisit renders it. Drawing here
-    // threw, and the TypeError skipped the run's own notes.
+    // no Review DOM (ended on another options page): the revisit renders it
     if (!report || !$('rv-report')) return;
-    // A chess.com online review comes back through here when the page is revisited; drawn as an
-    // engine report it re-enabled Export and Fit and showed the engine-only blocks over stub data.
+    // a chess.com online review revisited: not an engine report
     if (report.ccr) return renderCcrReport(report.ccrStrength);
     $('rv-report').classList.remove('hidden');
     $('rv-indicators').classList.remove('hidden');
-    // a preceding chess.com review hides these engine-only blocks; restore them for an engine run.
     document.querySelector('.rv-graph-wrap')?.classList.remove('hidden');
     $('rv_export').disabled = false;
     // Fit reads cp losses; a report with none would write a 100%-best mix into the panel
@@ -1314,8 +1086,7 @@ function renderReport() {
     showPly(report.moves.length);
 }
 
-// "GM Carlsen (2839)". The title comes from the PGN's own tag, which chess.com and lichess both
-// write; a game without one just renders the name.
+// "GM Carlsen (2839)", the title from the PGN's own tag.
 function playerName(color) {
     const t = report.game.tags;
     const title = color === 'w' ? t.WhiteTitle : t.BlackTitle;
@@ -1335,8 +1106,7 @@ function renderHeader() {
     if (t.Event) bits.push(esc(t.Event));
     if (t.Date) bits.push(esc(Core.formatDate(t.Date)));
     if (t.TimeControl) bits.push(esc(t.TimeControl));
-    // the opening's ECO code and name, and the move that left theory: the game's first move past the
-    // last position the bundled table names
+    // ECO, name, and the first move past the last position the table names
     if (report.book.name) {
         const exit = Core.bookExit(report.moves, report.book);
         bits.push(esc(report.book.name) + (exit ? `, left theory with ${esc(moveLabel(exit))}` : ''));
@@ -1344,9 +1114,7 @@ function renderHeader() {
     if (report.ccr) {
         bits.push(`chess.com Game Review${report.ccrStrength ? ` - ${esc(report.ccrStrength)}` : ''}`);
     } else {
-        // engineName is set when something OTHER than the configured engine did the searching --
-        // chess.com's own Stockfish on the classifier path. Without it the header named our engine
-        // for a search theirs had run, which is the one line a reader would take at face value.
+        // engineName is set when chess.com's own Stockfish searched, not ours
         const eng = ENGINES.find(e => e.id === report.engineId);
         const budget = report.opts.limitKind === 'depth'
             ? `depth ${report.opts.limitValue}` : `${report.opts.limitValue}ms/move`;
@@ -1354,17 +1122,14 @@ function renderHeader() {
         const pool = report.opts.workers > 1 ? `, ${report.opts.workers} engines` : '';
         bits.push(`${esc(name)}, ${budget}, ${report.opts.multipv} line(s)${pool}`);
     }
-    // the classifier's one-sentence verdict on the GAME reads as part of the header, right under
-    // the names it is about, not trailing the run's status line, where it scrolls away
+    // the classifier's verdict on the game sits under the names, not in the scrolling status
     const summary = report.ee?.summary || report.ccrSummary || report.prose?.summary || '';
     $('rv_header').innerHTML =
         `<div class="rv-vs">${esc(playerLine('w'))} &ndash; ${esc(playerLine('b'))}`
         + ` &nbsp;${esc(report.game.result)}</div>`
         + `<div class="rv-meta">${bits.join(' · ')}</div>`
         + (summary ? `<div class="rv-gamenote">\u201c${esc(summary)}\u201d</div>` : '')
-        // WHOSE WORDS THESE ARE. The prose is chess.com's coach; every number above it is ours. Say
-        // so, and say how often their label disagreed with ours, rather than letting a borrowed
-        // sentence read as the report's own verdict.
+        // The prose is chess.com's coach and every number is ours: say so, with how often they disagreed.
         + (report.prose
             ? `<div class="rv-meta">${report.prose.error
                 ? `No commentary: ${esc(report.prose.error)}`
@@ -1386,7 +1151,6 @@ function renderCards() {
             .filter(k => counts[k])
             .map(k => `<div class="rv-kv rv-c-${k}"><span>${classIcon(k)}<b>${CLASS_LABEL[k]}</b></span><span>${counts[k]}</span></div>`)
             .join('');
-        // the same accuracy per phase of the game (Core.phaseAccuracy: the graph's own dividers)
         const ph = Core.phaseAccuracy(report.moves, color, report.phases);
         const phases = Object.values(ph).some(x => x.acc != null)
             ? `<div class="rv-phases">${[['opening', 'Opening'], ['middlegame', 'Middlegame'], ['endgame', 'Endgame']].map(([k, lab]) =>
@@ -1407,11 +1171,8 @@ function renderCards() {
     $('rv_cards').innerHTML = card('w') + card('b');
 }
 
-// THE KEY MOMENTS, named instead of left for the reader to find on the graph: the five biggest
-// win% swings of the game, either player, in game order (Core.keyMoments). The turning point -- the
-// biggest swing across 50%, else the biggest -- is always among them and outlined. A quiet game with
-// no swing of 10 points says nothing. Each chip jumps the board to its move. Nothing goes UNDER the
-// absolutely positioned graph, where nobody sees it.
+// The five biggest win% swings, in game order (Core.keyMoments), the turning point outlined. A quiet
+// game with no 10-point swing says nothing. Each chip jumps the board to its move.
 function renderTurning() {
     const el = $('rv_turning');
     if (!el) return;
@@ -1425,17 +1186,14 @@ function renderTurning() {
         const chip = `<button type="button" class="rv-key rv-c-${kl}${k.turning ? ' rv-key-turn' : ''}" data-ply="${k.ply}" title="${esc(tip)}">`
             + `${classIcon(kl)}<b>${esc(moveLabel(k.m))}</b>`
             + `<span class="rv-key-sw">${Math.round(k.wBefore)}\u2192${Math.round(k.wAfter)}%</span></button>`;
-        // a Mistake, Miss or Blunder carries its own Retry, attached to the chip
         return !canRetry(k.m) ? chip : `<span class="rv-key-g">${chip}<button type="button" class="rv-key-retry rv-c-${kl}" `
             + `data-ply="${k.ply}" title="${esc(tr('rv.tip.retry', 'Go back to the position before this move and play your own'))}">\u21bb</button></span>`;
     }).join('');
-    // the container is redrawn per report, so per-chip listeners go with it
     el.querySelectorAll('.rv-key').forEach(btn => btn.addEventListener('click', () => showPly(+btn.dataset.ply + 1)));
     el.querySelectorAll('.rv-key-retry').forEach(btn => btn.addEventListener('click', () => startRetry(+btn.dataset.ply)));
 }
 
-// THE MISTAKE STOPS: previous / next Inaccuracy or worse. Only the fetched player's moves when the
-// game is theirs (the username typed for Fetch games matches a player tag), else both sides.
+// Previous / next Inaccuracy or worse: only the fetched player's moves when the game is theirs.
 function mistakeSide() {
     return report?.game ? Core.reviewSide(report.game.tags, $('rv_user')?.value) : null;
 }
@@ -1453,12 +1211,9 @@ function syncMistakeNav() {
 }
 
 // ---- retry a mistake -----------------------------------------------------------------------------
-// From a Mistake, Miss or Blunder the board goes back to the position before it and takes a move.
-// The attempt is graded by Core.gradeAttempt on the same classifier as the game: off its own stored
-// line when it is one of the engine's choices, else off one short search of the position after it
-// with the review's engine at the review's budget (the game's moves were judged the same way), so
-// "Best" here and "Best" in the move list mean the same thing. Nothing is revealed before the move:
-// no engine arrows, no lines. Any navigation leaves it.
+// From a Mistake, Miss or Blunder the board goes back and takes a move, graded by Core.gradeAttempt
+// off the stored line, else one search at the review's budget, so "Best" means the same as in the
+// move list. Nothing is revealed before the move; any navigation leaves it.
 let retry = null;        // {ply, m, fen, attempt: null | {uci, san, fenAfter, grade, pending}}
 let retryEngine = null;  // started on the first attempt that needs a search, reused until Retry ends
 let retrySeq = 0;        // a stale search's answer (Try again, Back, a new run) is dropped by this
@@ -1498,7 +1253,6 @@ function startRetry(ply) {
     document.querySelector(`.rv-mcell[data-ply="${ply}"]`)?.classList.add('rv-sel');
 }
 
-// Back to the plain board. The caller shows a position afterwards (showPly does this itself).
 function endRetry(rebuild = true) {
     if (!retry && !retryEngine) return;
     retrySeq++;
@@ -1533,7 +1287,7 @@ function retryMove(from, to, promotion) {
         const lines = before.lines, idx = lines.findIndex(l => l.pv?.[0] === uci);
         const cp = idx >= 0 ? lines[idx].cp : afterCp;
         const winBefore = Core.winPercent(lines[0].cp * sign), winAfter = cp == null ? null : Core.winPercent(cp * sign);
-        // the brilliant test replays an exchange; asked only when it can change the answer, as in assemble
+        // the brilliant test replays an exchange: asked only when it can change the answer
         const rating = Core.moverRating(report.game?.tags, m.color);
         const lostScaled = winAfter == null ? null : Math.max(0, winBefore - winAfter) * Core.lossScale(rating);
         const sacrifice = winAfter != null && winBefore - lostScaled >= 50 && winBefore < 90 && lostScaled < 2
@@ -1578,8 +1332,7 @@ function retryMove(from, to, promotion) {
     return true;
 }
 
-// The detail line, the lines box, the arrows and the eval bar while Retry is on. English prose like
-// the rest of the report; the buttons are controls and go through the locale files.
+// English prose like the rest of the report; the buttons go through the locale files.
 function renderRetry() {
     if (!retry) return;
     const {m, attempt} = retry;
@@ -1592,8 +1345,7 @@ function renderRetry() {
         html += `Find a better move than <b>${esc(moveLabel(m))}</b> for ${side}. Play it on the board.`
             + ` ${btn('rv_retry_back', 'rv.back_to_game', 'Back to the game')}`;
     } else {
-        // numbered from the start FEN like the prompt above it: counting ply 0 as move 1 labelled
-        // an attempt in a game set up at move 30 "1."
+        // numbered from the start FEN: a game set up at move 30 must not label the attempt "1."
         const label = moveLabel({ply: m.ply, san: attempt.san});
         const g = attempt.grade;
         const bits = [];
@@ -1622,13 +1374,9 @@ function renderRetry() {
     renderEvalBar(reveal && attempt.grade ? {lines: [{cp: attempt.grade.cp}]} : before);
 }
 
-// HOW THE CLOCK WAS SPENT, per player, when the PGN carried clocks at all. The shape is the point:
-// steady, spiky, or the same two seconds every move say very different things about a game, and the
-// median already on the summary card cannot show any of them. Same bars the strength curve uses.
-// TEN buckets, not five. Five was coarse enough that most blitz games piled into the first two and
-// the card read as two bars and three empty ones (reported: the width was doing nothing). The
-// boundaries are roughly logarithmic, because that is how think time actually distributes: a lot of
-// moves under a second, a long tail past a minute.
+// How the clock was spent per player: steady, spiky or flat say different things, and the median
+// cannot. Ten roughly logarithmic buckets (five piled blitz into the first two): think time is many
+// moves under a second and a long tail past a minute.
 const TIME_BUCKETS = [[1, '≤1s'], [2, '1–2s'], [3, '2–3s'], [5, '3–5s'], [8, '5–8s'],
                       [15, '8–15s'], [30, '15–30s'], [60, '30–60s'], [120, '1–2m'], [Infinity, '>2m']];
 function renderTimeCards() {
@@ -1645,8 +1393,7 @@ function renderTimeCards() {
         const top = Math.max(...counts) || 1;
         const bars = counts.map((n, i) => `<span class="rv-str-bar" title="${TIME_BUCKETS[i][1]}: ${n} move${n === 1 ? '' : 's'}">`
             + `<i style="height:${Math.max(3, Math.round(n / top * 100))}%"></i></span>`).join('');
-        // ten labels do not fit under a card: label alternate buckets and let the hover title
-        // (already on every bar) carry the rest
+        // ten labels do not fit: label alternate buckets, the hover title carries the rest
         const labels = TIME_BUCKETS.map(([, lab], i) =>
             `<span>${i % 2 === 0 ? lab : ''}</span>`).join('');
         const longest = Math.max(...secs);
@@ -1660,8 +1407,7 @@ function renderTimeCards() {
     host.innerHTML = card('w') + card('b');
 }
 
-// The eval graph: white's advantage over the game, clamped so one mate score cannot flatten
-// everything else into a straight line. Clicking it jumps the board to that move.
+// The eval graph, clamped so one mate cannot flatten the rest; a click jumps the board there.
 function renderGraph() {
     const host = $('rv_graph');
     const r = host.getBoundingClientRect();
@@ -1669,11 +1415,9 @@ function renderGraph() {
     if (!svg) return;
     host.innerHTML = svg;
     const el = host.querySelector('svg');
-    // The viewBox tracks the panel, so a resize has to rebuild it or the picture distorts again.
     if (!renderGraph.onResize) {
         let t;
-        // ONLY WHILE THE REVIEW PAGE IS SHOWN. Bound once on `window` and never removed on a route
-        // change, so every resize on Settings threw on the missing graph.
+        // only while the review page is shown: bound once on `window`, it threw on other routes
         renderGraph.onResize = () => { clearTimeout(t); t = setTimeout(() => { if (report && $('rv_graph')) { renderGraph(); setGraphCursor(); } }, 150); };
         addEventListener('resize', renderGraph.onResize);
     }
@@ -1681,18 +1425,14 @@ function renderGraph() {
     renderClock();
 }
 
-// The ply under a click on the eval graph or the clock strip, which share the x axis.
 function plyAtClick(el, e) {
     const r = el.getBoundingClientRect();
     return Math.round(((e.clientX - r.left) / r.width) * (report.positions.length - 1));
 }
 
-// THE CLOCK, MOVE BY MOVE, under the eval graph and on its x axis: the seconds each move took
-// (fillThinkTime: the previous clock minus this one plus the TimeControl increment, or [%emt] when
-// the PGN has it; a side's first move has no previous clock and no bar). White's bars rise, Black's
-// hang, on a square-root scale so one long think does not flatten every other bar. An Inaccuracy or
-// worse wears its colour, so time trouble and the errors it caused line up with the graph above.
-// No clocks in the PGN, no strip.
+// The seconds each move took (fillThinkTime), on the eval graph's x axis: White's bars rise, Black's
+// hang, square-root scaled so one long think does not flatten the rest. Inaccuracy or worse wears its
+// colour, so time trouble lines up with the errors. No clocks, no strip.
 function renderClock() {
     const host = $('rv_clock');
     if (!host) return;
@@ -1732,23 +1472,17 @@ function buildClockSvg(box) {
     </svg>`;
 }
 
-// The eval graph. `live` uses the page's CSS variables (so it follows dark mode and the cursor line
-// is there to move); the export needs the same picture with literal colours and no cursor, since it
-// carries no stylesheet of ours and runs no script.
+// `live` uses the page's CSS variables and a cursor; the export needs literal colours, no cursor.
 function buildGraphSvg(live, box) {
-    // Sized 1:1 with its panel on the live page. preserveAspectRatio="none" means every mismatch
-    // between the viewBox and the box IS a distortion: a fixed 1000x150 viewBox squeezed into the
-    // 510x210 summary panel crushed the x axis to half its width and stretched y by 1.4.
-    // The export has no panel and keeps the old fixed canvas.
+    // 1:1 with its panel: with preserveAspectRatio="none" any viewBox mismatch IS a distortion (1000x150
+    // in the 510x210 panel halved x and stretched y 1.4). The export keeps the fixed canvas.
     const W = Math.round(box?.w) || 1000, H = Math.round(box?.h) || 150, MID = H / 2;
     const pts = report.positions.map(p => p.lines?.[0]?.cp ?? 0);
     if (!pts.length) return '';
     const col = live
         ? {up: 'var(--mp-hair)', down: 'var(--mp-line)', ink: 'var(--mp-text)', mid: 'var(--mp-mute)', bg: 'var(--mp-bg)'}
         : {up: '#eceef0', down: '#dcdfe3', ink: '#14171a', mid: '#8b9198', bg: '#ffffff'};
-    // A logistic squash rather than a linear scale: the difference between +1 and +2 pawns matters
-    // and the difference between +8 and +9 does not, and a linear axis spends all its room on the
-    // second one.
+    // logistic: +1 vs +2 pawns matters, +8 vs +9 does not
     const y = (cp) => MID - MID * 0.94 * Math.tanh(Core.clamp(cp, -2500, 2500) / 400);
     const x = (i) => (pts.length === 1) ? 0 : (i / (pts.length - 1)) * W;
     const line = pts.map((cp, i) => `${x(i).toFixed(1)},${y(cp).toFixed(1)}`).join(' ');
@@ -1759,9 +1493,7 @@ function buildGraphSvg(live, box) {
                     r="5" fill="${live ? 'var(--rv-c)' : CLASS_COLOUR[m.klass]}" stroke="${col.bg}" stroke-width="1.5"
                     ${live ? `class="rv-c-${m.klass}"` : ''}><title>${esc(moveLabel(m))} ${CLASS_LABEL[m.klass]}</title></circle>`)
         .join('');
-    // Opening / middlegame / endgame, on lichess's own divider so the boundaries land where a
-    // lichess user expects them. Drawn as a line and a label rather than a tinted band: the graph
-    // already uses fill to mean "who is better", and a second meaning for fill would fight it.
+    // phases on lichess's own divider, as lines: fill already means "who is better"
     const ph = report.phases || {};
     const marks = [];
     if (ph.mid != null) marks.push([ph.mid, 'middlegame']);
@@ -1786,10 +1518,9 @@ function buildGraphSvg(live, box) {
     </svg>`;
 }
 
-// Read the width back off the viewBox: it is the panel's pixel width now, not a fixed 1000.
+// The width comes off the viewBox: the panel's pixel width, not a fixed 1000.
 function setGraphCursor() {
     if (!report) return;
-    // the eval graph and the clock strip under it share the x axis, so both cursors move together
     for (const id of ['rv_graph_cursor', 'rv_clock_cursor']) {
         const line = $(id);
         if (!line) continue;
@@ -1799,8 +1530,8 @@ function setGraphCursor() {
     }
 }
 
-// Numbered from the game's start FEN (Core.plyMove), not from ply 0 = 1. White, which would put
-// Black's first move in the White column for a game set up with Black to move, or from move 30.
+// Numbered from the game's start FEN (Core.plyMove), not ply 0 = 1. White: Black-first or move-30
+// starts would land in the wrong column.
 function moveLabel(m) {
     const {num, white} = Core.plyMove(report.positions[0]?.fen, m.ply);
     return `${num}${white ? '.' : '...'} ${m.san}`;
@@ -1816,8 +1547,7 @@ function renderMoves() {
     }
     const el = $('rv_moves');
     el.innerHTML = rows.join('');
-    // Delegated, and bound ONCE per page render: innerHTML replaces the rows but not the container,
-    // so a listener added here on every re-render would fire N times per click.
+    // delegated and bound once: innerHTML replaces the rows, not the container
     if (!el.dataset.bound) {
         el.dataset.bound = '1';
         el.addEventListener('click', (e) => {
@@ -1827,10 +1557,8 @@ function renderMoves() {
     }
 }
 
-// chess.com's coach grade for a move, when it differs from ours. Only shown when Explain the moves
-// actually ran on THIS report (report.prose, without an error): classAlt is only ever written by
-// applyEeProse, but the guard keeps a stale field from surfacing as if their coach had spoken.
-// Ours stays the primary grade everywhere; theirs is a second opinion beside it, never a replacement.
+// chess.com's coach grade for a move, when it differs from ours, and only when Explain the moves ran
+// on THIS report. Ours stays the primary grade everywhere.
 function coachGrade(m) {
     if (!m || !m.classAlt || m.classAlt === m.klass || !CLASS_LABEL[m.classAlt]) return null;
     return (report?.prose && !report.prose.error) ? m.classAlt : null;
@@ -1840,9 +1568,7 @@ function moveCell(m) {
     if (!m) return '<div class="rv-mcell"></div>';
     const k = shownClass(m);
     const alt = coachGrade(m);
-    // White's perspective, like every other number on the page: cpLoss is stored as a magnitude for
-    // whoever moved, so a black mistake is white GAINING and reads +N. A -N for both colours would
-    // say "someone lost something" without saying who.
+    // White's perspective like every number on the page: a black mistake reads +N.
     const swing = (m.cpLoss == null || m.cpLoss < 1) ? null : Math.round(m.cpLoss) * (m.color === 'w' ? -1 : 1);
     const loss = swing == null ? '' : (swing > 0 ? `+${swing}` : `−${Math.abs(swing)}`);
     const title = shownLabel(k) + (alt ? ` - chess.com's coach: ${CLASS_LABEL[alt]}` : '');
@@ -1852,8 +1578,7 @@ function moveCell(m) {
 }
 
 function renderIndicators() {
-    // The key. Printed from the same list the levels are assigned from, so a caption that disagrees
-    // with the labels underneath it is not possible.
+    // printed from the list the levels come from, so caption and labels cannot disagree
     $('rv_levels').innerHTML = Core.LEVELS.map(l =>
         `<div class="rv-lvl"><span class="rv-ev-flag rv-ev-${l.key}">${esc(l.label)}</span>`
         + `<span>${esc(l.what)}</span></div>`).join('');
@@ -1865,8 +1590,7 @@ function renderIndicators() {
         const items = evid.map(e => `<div class="rv-ev">
             <span class="rv-ev-flag rv-ev-${e.level}">${e.level}</span>${esc(e.text)}
             <span class="rv-ev-note">${esc(e.note)}</span></div>`).join('');
-        // The estimate first, because a column of eleven numbers with no summary is not more honest
-        // than a summary -- it just moves the summarising to someone with less information.
+        // the estimate first: eleven numbers with no summary just move the summarising to the reader
         const head = `<div class="rv-est rv-ev-${est.level}">
             <span class="rv-ev-flag rv-ev-${est.level}">${esc(est.level)}</span>
             <b>Overall estimate</b>
@@ -1877,9 +1601,8 @@ function renderIndicators() {
     $('rv_indicators').innerHTML = col('w') + col('b');
 }
 
-// The rating that best explains what was played, with the range this game cannot see past and the
-// number of decisions it is drawn from. A peak on its own would claim a precision that twenty-odd
-// moves do not carry, so the support interval is shown as the headline's equal, not as a footnote.
+// The best-fitting rating with its support interval as the headline's equal: a peak alone claims
+// a precision twenty-odd moves do not carry.
 function renderStrength() {
     const sec = $('rv-strength');
     if (!sec) return;
@@ -1902,8 +1625,7 @@ function renderStrength() {
     const card = (color, s) => {
         if (!s) return '';
         const spread = s.low === s.high ? `${s.low}` : `${s.low}–${s.high}`;
-        // the curve, so the shape behind the number is visible: a sharp peak and a flat line are very
-        // different claims and the headline number looks identical either way
+        // the curve: a sharp peak and a flat line give the same headline
         const max = Math.max(...s.curve.map(r => r.ll));
         const min = Math.min(...s.curve.map(r => r.ll));
         const bars = s.curve.map(r => {
@@ -1911,7 +1633,6 @@ function renderStrength() {
             return `<span class="rv-str-bar" title="${r.band}: ${r.ll.toFixed(1)}">`
                  + `<i style="height:${Math.max(3, h)}%"></i></span>`;
         }).join('');
-        // per-phase read-out: the same estimate over each phase's own decisions
         const ph = ['opening', 'middlegame', 'endgame']
             .filter(k => s.phases[k])
             .map(k => `<span><b>${PHASE_LBL[k]}</b> ${s.phases[k].best}</span>`).join('');
@@ -1937,8 +1658,7 @@ function renderStrength() {
     };
     $('rv_strength_cards').innerHTML = card('w', st.w) + card('b', st.b);
 
-    // the moves the number is built on: for each side, the handful that pushed the winning band past
-    // its nearest rival, so the estimate can be argued with instead of just read
+    // the moves that pushed the winner past its nearest rival, so the estimate can be argued with
     const evidence = (color, s) => {
         if (!s || !s.evidence.length) return '';
         const rows = s.evidence.map(e => {
@@ -1956,8 +1676,7 @@ function renderStrength() {
     };
     $('rv_strength_evidence').innerHTML = evidence('w', st.w) + evidence('b', st.b);
 
-    // compare-two-ratings control: the sweep already holds every band's answer for every position, so
-    // picking two and listing where they disagree most is arithmetic over data that is already here
+    // compare two ratings: arithmetic over the stored sweep
     const opt = (sel) => st.bands.map(b => `<option value="${b}"${b === sel ? ' selected' : ''}>${b}</option>`).join('');
     const a0 = st.bands[0], b0 = st.bands[st.bands.length - 1];
     $('rv_strength_compare').innerHTML = `
@@ -1973,7 +1692,6 @@ function renderStrength() {
     $('rv_cmp_b').addEventListener('change', reRun);
     reRun();
 
-    // one delegated jump-to-board for every move link the section draws (evidence + compare)
     if (!sec.dataset.plyBound) {
         sec.dataset.plyBound = '1';
         sec.addEventListener('click', (e) => {
@@ -1985,8 +1703,7 @@ function renderStrength() {
     }
 }
 
-// The two picked ratings, side by side, over the positions where they most disagree about what to
-// play. Pure arithmetic over the stored sweep -- no engine, so it is instant on every dropdown change.
+// Two ratings side by side where they disagree most. No engine, so instant on every change.
 function renderStrengthCompare(a, b) {
     const out = $('rv_cmp_out');
     const st = report?.strength;
@@ -1995,8 +1712,7 @@ function renderStrengthCompare(a, b) {
     const rows = st.moves.map(r => {
         const ta = r.top[a], tb = r.top[b];
         if (!ta || !tb) return null;
-        // rank disagreements: a different top move first (weighted by how sure each side is), then by
-        // how far apart the two ratings are on the move that was actually played
+        // a different top move first (weighted by confidence), then the gap on the played move
         const differ = ta.uci !== tb.uci;
         const score = (differ ? 100 : 0) + ta.prob + tb.prob
                     + Math.abs(Math.log(Math.max(r.prob[a] ?? 0, 1e-6)) - Math.log(Math.max(r.prob[b] ?? 0, 1e-6)));
@@ -2014,12 +1730,9 @@ function renderStrengthCompare(a, b) {
 }
 
 // ---- the human-likeness report (opt-in) ---------------------------------------------------------
-// A second reading of the same game, by a different judge. The engine asks "how good was this move";
-// Maia asks "how expected was it from a player of this rating". They disagree constantly, and that
-// is the point -- a move can be excellent and completely out of character, or awful and exactly what
-// you would expect. Off by default: it costs a whole second pass.
+// A second judge: Maia asks how expected a move was at a rating, the engine how good it was; they
+// disagree constantly, which is the point. Off by default: it costs a second pass.
 
-// One side's moves the human model ranked, counted as its 1st, 2nd-3rd, 4th-5th, outside its list.
 function maiaBuckets(mine) {
     const buckets = [0, 0, 0, 0];
     for (const m of mine) {
@@ -2029,13 +1742,9 @@ function maiaBuckets(mine) {
     return buckets;
 }
 
-// The same four buckets as a bar per player, in the width the cards were leaving empty. The
-// buckets are ORDERED (its first choice -> outside its list entirely), so the colour job is
-// SEQUENTIAL: one hue, light to dark, never a categorical rainbow. The ramp was checked with the
-// palette validator on this page's dark surface -- adjacent steps separate at ΔE 15.5 normal /
-// 14.1 protan and every step clears 3:1 against the surface. (Its categorical lightness-band and
-// chroma checks fail by design here: a sequential ramp is meant to span lightness and to end near
-// neutral.) Every segment is also direct-labelled and legended, so identity is never colour alone.
+// Ordered buckets, so one sequential hue. Checked with the palette validator on the dark surface:
+// adjacent steps ΔE 15.5 normal / 14.1 protan, every step 3:1 against it. Direct-labelled and legended,
+// so identity is never colour alone.
 const HUMAN_RAMP = ['#f2fae6', '#a9d977', '#5fae4a', '#2f7d41'];
 const HUMAN_LABEL = ['Its first choice', 'Its next two', 'Further down', 'Outside its list'];
 
@@ -2046,9 +1755,7 @@ function renderHumanChart() {
         const mine = report.moves.filter(m => m.color === color && m.maiaRank != null);
         if (!mine.length) return '';
         const buckets = maiaBuckets(mine);
-        // The HEADLINE is the share the model played itself -- that is the number people compare.
-        // It goes in text, at full size; the bar underneath is thin and quiet, and carries the
-        // shape. Numbers inside the segments made every bar shout and the sliver ones illegible.
+        // the headline is the share the model played itself, in text; the thin bar carries the shape
         const matched = Math.round(buckets[0] / mine.length * 100);
         const segs = buckets.map((n, i) => n
             ? `<div class="rv-hseg" style="flex: 0 0 ${n / mine.length * 100}%; background: ${HUMAN_RAMP[i]}"`
@@ -2083,7 +1790,7 @@ function renderHumanReport() {
                        'Outside its list entirely'];
         const rows = buckets.map((n, i) => `<div class="rv-kv"><span>${LABEL[i]}</span>`
             + `<span>${n} (${Math.round(n / mine.length * 100)}%)</span></div>`).join('');
-        // The moves worth looking at: the engine's first choice, and nowhere near the human model's.
+        // the engine's first choice, nowhere near the human model's
         const odd = report.moves.filter(m => m.color === color && m.rank === 1 && m.maiaRank > 3
             && !m.isBook && !m.onlyMove).slice(0, 8);
         const oddList = odd.length
@@ -2105,16 +1812,14 @@ function renderHumanReport() {
 }
 
 // ---- the batch summary --------------------------------------------------------------------------
-// One game cannot answer a fair-play question, which is the whole reason this exists: the same
-// player's numbers ACROSS games is the only version of the question with an answer worth having.
+// One game cannot answer a fair-play question; the same player's numbers across games can.
 function renderBatch() {
     const sec = $('rv-batch');
     if (!sec) return;
     sec.classList.toggle('hidden', !batchReports || batchReports.length < 2);
     if (!batchReports || batchReports.length < 2) return;
 
-    // Per player name, pooled over every game they appear in. Pooled, not averaged: a 20-move game
-    // and a 90-move game are not one vote each.
+    // pooled per player name, not averaged: a 20-move and a 90-move game are not one vote each
     const players = new Map();
     for (const r of batchReports) {
         for (const c of ['w', 'b']) {
@@ -2131,8 +1836,7 @@ function renderBatch() {
     const pooled = [...players.values()].map(p => {
         const asOne = (list) => list.map((m, i) => ({...m, ply: i, color: 'w'}));
         const ind = Core.indicators(asOne(p.moves), 'w', report.opts.multipv, null, {});
-        // A run of engine moves ends with its game: over the pooled list the last moves of one game
-        // and the first of the next joined into one streak.
+        // streaks end with their game
         ind.streak = Math.max(0, ...p.perGame.map(g => Core.indicators(asOne(g), 'w', report.opts.multipv, null, {}).streak));
         const ev = Core.evidence(ind, {});
         return {...p, ind, ev, est: Core.estimate(ev, ind),
@@ -2171,9 +1875,6 @@ function renderBatch() {
         + '</tbody></table>';
 }
 
-// ---- board ------------------------------------------------------------------------------------
-
-// `playable` only while Retry is on: the board's move handlers are fixed when it is built.
 function ensureBoard(playable = false) {
     const host = $('rv_board');
     if (!host) return;
@@ -2187,8 +1888,7 @@ function ensureBoard(playable = false) {
     });
 }
 
-// Black on top, white at the bottom -- unless the board is flipped, in which case they swap with it.
-// Title, name and rating, which playerName/playerLine already assemble from the PGN tags.
+// Black on top unless flipped; title, name and rating from the PGN tags.
 function renderPlayers() {
     const top = $('rv_player_top'), bottom = $('rv_player_bottom');
     if (!top || !bottom) return;
@@ -2203,7 +1903,6 @@ function renderPlayers() {
             + `<span class="rv-p-name">${esc(name)}</span>`
             + (elo ? `<span class="rv-p-elo">${esc(String(elo))}</span>` : '');
     };
-    // The strip above the board belongs to whoever is playing from the far side.
     const topColor = flipped ? 'w' : 'b';
     top.className = 'rv-player rv-p-' + (topColor === 'w' ? 'white' : 'black');
     bottom.className = 'rv-player rv-p-' + (topColor === 'w' ? 'black' : 'white');
@@ -2232,20 +1931,14 @@ function showPly(ply) {
     }
 }
 
-// The eval beside the board, on the same white-relative centipawns the graph is drawn from and the
-// same logistic squash, so the bar and the graph can never disagree about who is better.
+// Same cp and squash as the graph, so bar and graph never disagree.
 function renderEvalBar(pos) {
     const fill = $('rv_evalfill'), label = $('rv_evallabel');
     if (!fill && !label) return;
-    // chess.com's reviews DO carry a centipawn eval -- it is a zigzag varint in the protobuf, which
-    // read as an unsigned magnitude and so looked like nonsense. Decoded, the bar works on this path
-    // too; it only hides when a position genuinely has no line.
     const cp = pos?.lines?.[0]?.cp;
     (fill || label)?.closest('.rv-bar')?.classList.remove('hidden');
     const mated = cp != null && Core.isMateScore(cp);
-    // A mate fills the bar OUTRIGHT. The 2..98 clamp exists so a huge but finite eval still shows a
-    // sliver of the losing side; a mate is not huge-but-finite, and leaving 2% for the mated player
-    // reads as "still something there".
+    // a mate fills the bar outright; the 2..98 clamp is for huge but finite evals
     const pct = cp == null ? 50 : mated ? (cp > 0 ? 100 : 0)
         : Core.clamp(50 + 50 * Math.tanh(cp / 400), 2, 98);
     if (fill) fill.style.height = `${pct}%`;
@@ -2255,21 +1948,15 @@ function renderEvalBar(pos) {
     }
 }
 
-// The move that was played, in its classification colour, plus the engine's alternatives for the
-// position now on the board. Drawn back to front so the best line sits on top of the rest.
+// The played move in its class colour plus the engine's lines, best drawn last on top.
 function drawArrows(pos, played) {
     const svg = $('rv_arrows');
     if (!svg) return;
-    // The renderer floors the square size and draws a 2px border, so the board is never exactly the
-    // wrapper's box. Take the overlay's geometry from the board element itself rather than from the
-    // wrapper, or every arrow lands a few pixels off its square.
+    // the renderer floors the square size and adds a 2px border: measure the board element itself
     const inner = $('rv_board')?.querySelector('.board-b72b1');
     if (inner?.clientWidth) {
-        // Measured against the WRAPPER, not via offsetTop. offsetTop resolves against the nearest
-        // POSITIONED ancestor, and on a return visit the page's stylesheet has not been applied yet
-        // -- .rv-board-wrap is still `static`, so the offset came back in document coordinates
-        // (7847px) and the overlay parked itself two screens below the board. That stale box also
-        // set the document height, which is the "long empty page with a floating arrow" bug.
+        // Against the wrapper, not offsetTop: on a revisit before the stylesheet applies, offsetTop came
+        // back in document coordinates (7847px) and parked the overlay two screens down.
         const wb = svg.parentElement.getBoundingClientRect(), ib = inner.getBoundingClientRect();
         svg.style.left = `${ib.left - wb.left + 2}px`;
         svg.style.top = `${ib.top - wb.top + 2}px`;
@@ -2277,8 +1964,7 @@ function drawArrows(pos, played) {
         svg.style.height = `${inner.clientHeight}px`;
     }
     const specs = [];
-    // The engine's lines first, thinning and fading down the list, so #1 reads as the recommendation
-    // and the rest as context.
+    // thinning and fading down the list, so #1 reads as the recommendation
     (pos.lines || []).slice(0, report.opts.multipv).forEach((l, i) => {
         if (!l.pv?.[0]) return;
         specs.push({
@@ -2289,7 +1975,7 @@ function drawArrows(pos, played) {
             rank: i + 1,
         });
     });
-    // The played move last, so it is drawn on top of everything: it is the thing being judged.
+    // the played move last, on top: it is the thing being judged
     if (played) {
         specs.push({
             uci: played.uci,
@@ -2300,10 +1986,8 @@ function drawArrows(pos, played) {
         });
     }
     let html = specs.map(arrow).filter(Boolean).join('');
-    // The engine's rank sits ON its arrow -- "1" over the move it actually likes, which is the
-    // whole point of drawing more than one line. Numbers go above the arrows, badge above those.
+    // the engine's rank sits ON its arrow, the badge above
     html += specs.filter(s => s.rank).map(s => rankTag(s)).join('');
-    // The verdict badge on the destination square, the way a review is read everywhere else.
     if (played?.klass) {
         const to = played.uci.slice(2, 4);
         const f = to.charCodeAt(0) - 97, r = +to[1];
@@ -2316,10 +2000,7 @@ function drawArrows(pos, played) {
 
 const ENGINE_ARROW = '#2f7d41';
 
-// The engine's rank, drawn at the END of its arrow -- by the arrowhead, offset to the side. Placing
-// it there (not partway along the shaft) keeps the numbers apart even when several lines run up the
-// same file: each number sits at its own destination square. Only the engine lines carry one; the
-// played move is identified by its badge.
+// The engine's rank at its arrow's END, beside the head: colinear lines up one file stay apart.
 function rankTag(spec) {
     const m = /^([a-h][1-8])([a-h][1-8])/.exec(spec.uci || '');
     if (!m) return '';
@@ -2330,8 +2011,6 @@ function rankTag(spec) {
     const a = sq(m[1]), b = sq(m[2]);
     const dx = b.x - a.x, dy = b.y - a.y;
     const len = Math.hypot(dx, dy) || 1;
-    // pulled back a touch from the arrowhead and offset to the side, so the number rides beside the
-    // tip rather than under it -- at the line's end, where two colinear arrows no longer collide.
     const px = b.x - dx / len * 0.24 - dy / len * 0.26;
     const py = b.y - dy / len * 0.24 + dx / len * 0.26;
     return `<g opacity="${Math.max(0.55, spec.opacity)}">`
@@ -2341,13 +2020,8 @@ function rankTag(spec) {
 }
 
 // ---- classification badges ---------------------------------------------------------------------
-// The little circle that sits on the move's destination square, the way every review UI shows a
-// verdict: colour carries the judgement, the glyph carries the name. DRAWN HERE rather than
-// imported: the well-known set belongs to chess.com, and shipping their artwork in a public repo
-// would be copying it. These are our own glyphs in the same visual language, so the meaning reads
-// instantly to anyone who has seen a review before without lifting a single file.
-//
-// Each entry is {fill, glyph} where glyph is SVG drawn in a 24x24 box centred on the circle.
+// The verdict circle on the destination square. Our own glyphs in the familiar visual language:
+// shipping chess.com's artwork in a public repo would be copying it. {fill, glyph} in a 24x24 box.
 const CLASS_BADGE = {
     brilliant: {fill: '#1aada6', text: '!!'},
     great:     {fill: '#5c8bb0', text: '!'},
@@ -2370,7 +2044,6 @@ function classBadge(klass, cx, cy, r) {
     const at = (x, y) => `${cx + (x - 12) * s},${cy + (y - 12) * s}`;
     let glyph = '';
     if (b.text) {
-        // the text sizes itself down for the two-character verdicts so both fit the circle
         const fs = (b.text.length > 1 ? 13 : 16) * s;
         glyph = `<text x="${cx}" y="${cy + fs * 0.35}" font-size="${fs}" font-weight="700" `
               + `text-anchor="middle" fill="#fff" font-family="system-ui,sans-serif">${b.text}</text>`;
@@ -2386,7 +2059,7 @@ function classBadge(klass, cx, cy, r) {
         }
         glyph = `<polygon points="${pts.join(' ')}" fill="#fff"/>`;
     } else if (b.thumb) {
-        // a thumbs-up reduced to its two readable parts: the fist and the raised thumb
+        // a thumbs-up reduced to the fist and the raised thumb
         glyph = `<path d="M ${at(8, 11)} L ${at(8, 17.5)} L ${at(15.5, 17.5)} `
               + `C ${at(16.8, 17.5)} ${at(17.4, 16.6)} ${at(17.4, 15.6)} `
               + `L ${at(17.4, 12.6)} C ${at(17.4, 11.7)} ${at(16.7, 11)} ${at(15.8, 11)} `
@@ -2409,18 +2082,14 @@ function classBadge(klass, cx, cy, r) {
          + `stroke="#00000033" stroke-width="${r * 0.08}"/>${glyph}</g>`;
 }
 
-// The same classification badge as an inline icon (a self-contained 24x24 SVG), for the move list and
-// the summary cards -- the coloured dot said "there is a verdict"; the icon says which.
+// The same badge as a self-contained 24x24 SVG icon, for the move list and the cards.
 function classIcon(klass) {
     const g = classBadge(klass, 12, 12, 11);
     return g ? `<svg class="rv-mic" viewBox="0 0 24 24" aria-hidden="true">${g}</svg>` : '';
 }
 
-// One arrow in board coordinates (0..8 on both axes). A rounded shaft that stops short of the head
-// so the two never overlap into a blob, a head with slightly concave wings so it reads as an arrow
-// rather than a triangle stuck on a stick, and a soft outline underneath so a light arrow is still
-// visible on a light square. The played move gets a dashed centre line, which is what distinguishes
-// it from an engine arrow of the same colour when the two agree.
+// One arrow in board coordinates (0..8). The shaft stops short of a concave head, a soft outline
+// keeps light arrows visible on light squares, and the played move gets a dashed centre line.
 function arrow(spec) {
     const m = /^([a-h][1-8])([a-h][1-8])/.exec(spec.uci || '');
     if (!m) return '';
@@ -2435,12 +2104,11 @@ function arrow(spec) {
     const ux = dx / len, uy = dy / len;
     const w = spec.width;
     const head = Math.min(0.34, len * 0.45);      // never longer than the move itself
-    // start a little off the origin square's centre, so the piece under it stays readable
+    // start off the origin square's centre so the piece stays readable
     const sx = a.x + ux * 0.16, sy = a.y + uy * 0.16;
     const ex = b.x - ux * head, ey = b.y - uy * head;
     const wing = head * 0.52;
     const nx = -uy, ny = ux;
-    // concave back edge: the wings pull slightly toward the tip
     const notch = head * 0.22;
     const pts = [
         `${b.x},${b.y}`,
@@ -2448,8 +2116,7 @@ function arrow(spec) {
         `${ex + ux * notch},${ey + uy * notch}`,
         `${ex - nx * wing},${ey - ny * wing}`,
     ].join(' ');
-    // The outline is a STROKE on the same two shapes rather than a scaled copy underneath: a scaled
-    // polygon drifts off its own tip, which is exactly where an arrow is read.
+    // a stroke on the same shapes, not a scaled copy: that drifts off the tip
     const edge = 0.022;
     return `<g opacity="${spec.opacity}" stroke-linejoin="round">`
         + `<line x1="${sx}" y1="${sy}" x2="${ex}" y2="${ey}" stroke="#0000004d" `
@@ -2481,7 +2148,6 @@ function renderDetail(pos, played) {
                 ? 'the human model expected this'
                 : `the human model expected ${esc(uciToSan(report.positions[played.ply].fen, played.maiaMove))}`);
         }
-        // chess.com's coach line, when this is a chess.com review (engine reviews have none).
         if (played.commentary) bits.push(`<span class="rv-ccr-say">${esc(played.commentary)}</span>`);
         el.innerHTML = bits.join(' · ') + (canRetry(played)
             ? ` <button type="button" class="set-btn rv-retry-btn" id="rv_retry" title="${esc(tr('rv.tip.retry', 'Go back to the position before this move and play your own'))}">${esc(tr('rv.retry', 'Retry'))}</button>` : '');
@@ -2489,23 +2155,15 @@ function renderDetail(pos, played) {
     }
     const lines = (pos.lines || []).slice(0, report.opts.multipv);
     $('rv_lines').innerHTML = lines.map((l, i) => {
-        // White's perspective, always, matching the eval bar and the graph. Flipped to the side to
-        // move "like every engine UI", the same position would read +0.4 on the bar and -0.39 in
-        // the line list. The score comes from cp alone: `mate`
-        // arrives side-to-move relative from WASM but already white-relative from a native host
-        // (python-chess `.white()`), so flipping it by turn printed native mates backwards with
-        // Black to move. cp is white-relative on every path with the distance encoded in it
-        // (toWhiteCp / NativeEngine.toLine / ccrLines), and scoreText reads "#-3" out of it.
+        // White's perspective, matching the bar and graph. From cp alone: `mate` is side-to-move relative
+        // from WASM but white-relative from a native host; cp is white-relative everywhere.
         return `<div class="rv-line"><span class="rv-score">${esc(scoreText(l.cp))}</span>
             <span class="rv-pv">${esc(pvToSan(pos.fen, l.pv).join(' '))}</span></div>`;
     }).join('');
 }
 
-// UCI -> SAN for display, under the RENDERED REPORT's rules. A pv that goes illegal (it can, at
-// the tail of a truncated line) stops there rather than throwing the whole panel away.
-// Two variant spellings need translating: a drop ('N@f3') is its own SAN, and a Chess960 castle
-// arrives king-takes-rook -- when the target square holds the mover's own rook, that is O-O or
-// O-O-O by which side of the king the rook stands.
+// UCI -> SAN under the rendered report's rules; an illegal pv tail stops rather than throws. A drop
+// is its own SAN; a 960 king-takes-own-rook is O-O or O-O-O by the rook's side.
 function pvToSan(fen, pv) {
     const out = [];
     const variant = reportVariant();
@@ -2536,21 +2194,13 @@ function uciToSan(fen, uci) {
 }
 
 // ---- export -----------------------------------------------------------------------------------
-// The report exactly as it looks on this page, minus the page: same markup, same stylesheets, same
-// board. Rebuilding it as a second, simpler document was the first version and it drifted from the
-// real one within a day -- two renderers for one report is one too many. This clones what is on
-// screen instead, so the file cannot disagree with the page it came from.
-//
-// Everything it needs is inlined, because the file has to still open in five years on a machine
-// that has never heard of this extension: the three stylesheets, the twelve piece images, and no
-// script at all.
+// The report as it looks on this page, cloned rather than re-rendered (a second renderer drifted
+// within a day). Everything is inlined (stylesheets, piece images, no script) so it opens anywhere.
 
 const EXPORT_CSS = ['/src/options/options.css', '/src/options/pages/review/review.css',
                     '/lib/chessboard/chessboard.min.css'];
 
-// options.css styles the whole options SHELL, so the parts that assume a sidebar have to be undone.
-// Kept as an explicit override block rather than by editing that sheet: it is the shell's stylesheet
-// and it is right about the shell.
+// options.css styles the whole options shell; undo its sidebar assumptions here, not in that sheet.
 const EXPORT_RESET = `
   html, body { margin: 0; padding: 0; }
   body { padding: 28px 22px 40px; }
@@ -2608,10 +2258,7 @@ async function inlineImage(url) {
     }
 }
 
-// The full move table, which the page does not show: on screen the detail is a click away, in a
-// file there is nothing to click.
-// The Eval column is WHITE's view, like every number on the page. It printed m.evalBefore, which is
-// mover-relative, so +2.00 on White's row read -2.00 on Black's.
+// The full move table, a click away on the page but not in a file. Eval is White's view.
 function exportMoveTable() {
     const whiteCp = (m) => report.positions[m.ply]?.lines?.[0]?.cp;
     const rows = report.moves.map(m => `<tr>
@@ -2638,8 +2285,7 @@ async function exportHtml(btn) {
     const label = btn && btn.textContent;
     if (btn) { btn.disabled = true; btn.textContent = 'Building…'; }
     try {
-        // Show the start position, so the exported board is the game's own opening rather than
-        // whatever move happened to be selected when the button was pressed.
+        // export from the start position, not whatever move was selected
         const wasAt = cursor;
         showPly(0);
 
@@ -2649,11 +2295,7 @@ async function exportHtml(btn) {
         wrap.innerHTML = `<div class="row"><div class="col s12"><div class="big-section">`
             + $('rv-report').outerHTML + ($('rv-strength')?.outerHTML || '') + $('rv-indicators').outerHTML
             + `</div></div></div>`;
-        // WHAT IS HIDDEN STAYS OUT. The strength, clock-card and turning-point renderers only hide
-        // a block that has nothing to show and leave the last review's markup inside it, so an
-        // un-hidden clone would carry game A's clocks, turning point and strength cards into game
-        // B's export, and the engine-only indicators into an online review's.
-        // Hidden on screen means not part of this report.
+        // Hidden on screen means not part of this report: hidden blocks still hold the last review's markup.
         wrap.querySelectorAll('.hidden').forEach(el => el.remove());
         wrap.querySelectorAll('.rv-nav, .rv-share, .tooltipped .info-tooltip, #rv_graph_cursor, #rv_clock_cursor, #rv_move_detail')
             .forEach(el => el.remove());
@@ -2690,15 +2332,13 @@ ${exportMoveTable()}
     }
 }
 
-// The LOCAL day as a PGN date (YYYY.MM.DD) for formatDate. toISOString gave the UTC day, so an
-// export made just after local midnight (00:00-01:00 CET, 00:00-02:00 CEST) was dated the day
-// before.
+// The LOCAL day as a PGN date: toISOString's UTC day misdated exports just after midnight.
 function localPgnDate(d) {
     const two = (n) => String(n).padStart(2, '0');
     return `${d.getFullYear()}.${two(d.getMonth() + 1)}.${two(d.getDate())}`;
 }
 
-// One name for every file the review writes, so the .html, .pgn and .png of one game sort together.
+// one stem for every file of a game, so the .html, .pgn and .png sort together
 function fileStem() {
     const t = report.game.tags || {};
     return `review-${(t.White || 'white').replace(/\W+/g, '_')}-vs-${(t.Black || 'black').replace(/\W+/g, '_')}`;
@@ -2713,17 +2353,10 @@ function saveBlob(blob, name) {
     setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
-// ---- share: annotated PGN, lichess, image ------------------------------------------------------
-function shareNote(text, bad) {
-    const el = $('rv_share_status');
-    if (!el) return;
-    el.textContent = text || '';
-    el.classList.toggle('rv-bad', !!bad);
-}
+function shareNote(text, bad) { statusLine('rv_share_status', text, bad); }
 
-// The rendered report as an annotated PGN (see Core.annotatedPgn for the glyph mapping). The eval is
-// the position AFTER the move, white-positive, which is what `[%eval]` means in lichess's own export.
-// Clocks come from the parsed game; the chess.com-review path has none and simply writes no [%clk].
+// The report as annotated PGN (Core.annotatedPgn). [%eval] is the position AFTER the move,
+// white-positive, as in lichess's own export.
 function reportPgn() {
     const g = report.game;
     return Core.annotatedPgn({
@@ -2750,8 +2383,7 @@ function savePgn() {
     shareNote('');
 }
 
-// The token the Settings page stores (a JSON string, like every setting). Read here, per click, and
-// only for the study request -- the anonymous import never touches it.
+// Read per click, only for the study request; the anonymous import never touches it.
 async function lichessToken() {
     try {
         const {lichess_token: raw} = await chrome.storage.local.get('lichess_token');
@@ -2764,8 +2396,7 @@ function openTab(url) {
     else window.open(url, '_blank', 'noopener');
 }
 
-// PUBLISHES THE GAME, so it only ever runs from its own button, names the destination in a confirm
-// first, and sends exactly the request Core.lichessRequest builds (the suite pins that request).
+// PUBLISHES THE GAME: own button only, destination named in a confirm, exactly Core.lichessRequest.
 async function sendToLichess(kind, btn) {
     if (!report) return;
     let opts = {};
@@ -2807,10 +2438,8 @@ async function sendToLichess(kind, btn) {
     }
 }
 
-// THE SHARE CARD. 1200x630 is the size link previews are cut to (Open Graph's recommendation, which
-// X, Discord and Slack all follow), and every font is sized to survive being shown at ~40% of that:
-// nothing under 24px except the footer. The colours are the PAGE'S OWN tokens, read at click time,
-// so the card is light or dark with the page and there is no second palette to drift.
+// 1200x630 is the link-preview cut (Open Graph); fonts survive ~40% scale (nothing under 24px but
+// the footer). The page's own colour tokens, so there is no second palette to drift.
 const CARD_W = 1200, CARD_H = 630;
 
 function cardPalette() {
@@ -2839,13 +2468,12 @@ function cardData() {
     };
 }
 
-// Pure drawing: a 2D context, the numbers, the palette. No DOM, so the suite runs it on a recording
-// context and checks every string lands inside the card.
+// Pure drawing, no DOM, so the suite runs it on a recording context.
 function drawShareCard(ctx, d, pal) {
     const W = 1200, H = 630, P = 56;
     const FONT = '-apple-system, system-ui, "Segoe UI", Roboto, sans-serif';
     const font = (px, weight) => { ctx.font = `${weight || 400} ${px}px ${FONT}`; };
-    // shorten with an ellipsis until it fits: a long opening or a titled name must not run off the card
+    // ellipsis until it fits
     const fit = (text, max) => {
         let s = String(text || '');
         if (ctx.measureText(s).width <= max) return s;
@@ -2858,7 +2486,6 @@ function drawShareCard(ctx, d, pal) {
     ctx.fillRect(0, 0, W, H);
     ctx.textBaseline = 'alphabetic';
 
-    // top line: the opening, then the date / event, whatever is known
     font(26, 400);
     const top = [d.opening, d.date || d.event].filter(Boolean).join('  ·  ') || 'Game review';
     text(fit(top, W - 2 * P), P, 76, pal.mute);
@@ -2878,7 +2505,7 @@ function drawShareCard(ctx, d, pal) {
         text(a == null ? 'n/a' : `${a.toFixed(1)}%`, col.x0, 252, pal.text);
         font(24, 400);
         text('accuracy', col.x0, 286, pal.mute);
-        // the classes this side actually played, in the report's order, two short columns of up to six
+        // the classes this side played, two columns of up to six
         const rows = d.order.filter(k => d.counts[col.c]?.[k]);
         const sub = (w - 24) / 2;
         rows.slice(0, 12).forEach((k, i) => {
@@ -2894,7 +2521,7 @@ function drawShareCard(ctx, d, pal) {
         });
     }
 
-    // the eval graph, the same squash and the same two-tone fill as the page's own graph
+    // the same squash and two-tone fill as the page's graph
     const gx = P, gy = 530, gw = W - 2 * P, gh = 60, mid = gy + gh / 2;
     ctx.fillStyle = pal.hair; ctx.fillRect(gx, gy, gw, gh / 2);
     ctx.fillStyle = pal.line; ctx.fillRect(gx, mid, gw, gh / 2);
@@ -2926,8 +2553,7 @@ function shareCanvas() {
 async function copyCard() {
     if (!report) return;
     try {
-        // ClipboardItem accepts the promise itself, which keeps the click's user activation alive
-        // while the PNG encodes -- awaiting the blob first can lose it and the write is refused.
+        // the promise itself keeps the click's user activation alive while the PNG encodes
         await navigator.clipboard.write([new ClipboardItem({'image/png': shareCanvas()})]);
         shareNote('Image copied.');
     } catch (e) { shareNote(`Could not copy the image: ${e.message || e}`, true); }
@@ -2942,16 +2568,14 @@ async function saveCard() {
 }
 
 // ---- chess.com import -------------------------------------------------------------------------
-// The public archive API: no key, no login, public games only. Reachable from here because an
-// EXTENSION PAGE is not subject to the page CORS rules a content script would be -- and doing it
-// here rather than in the game tab means chess.com never sees the request alongside a live game.
+// Public archive API, no key. An extension page is free of the page CORS rules, and chess.com never
+// sees the request beside a live game.
 
 async function fetchChesscom(user) {
     const clean = String(user || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
     if (!clean) throw new Error('Type a chess.com username first.');
     const arch = await fetch(`https://api.chess.com/pub/player/${clean}/games/archives`)
         .then(r => r.ok ? r.json() : Promise.reject(new Error(
-            // the same sentences as the Lichess fetch, not a bare status code
             r.status === 404 ? `No chess.com player called "${clean}".`
             : r.status === 429 ? 'chess.com is rate-limiting; wait a minute and try again.'
             : `chess.com answered ${r.status}`)));
@@ -2960,8 +2584,7 @@ async function fetchChesscom(user) {
     const out = [];
     for (const u of urls) {
         const month = await fetch(u).then(r => r.ok ? r.json() : null).catch(() => null);
-        // A month runs oldest first. Reversed whole at the end, the older month landed on top and
-        // the 40 limit cut the newest games from this month.
+        // a month runs oldest first: newest first here, or the 40 cap cut this month's newest
         for (const g of [...(month?.games || [])].reverse()) if (g.pgn) out.push(g.pgn);
         if (out.length >= 40) break;
     }
@@ -2969,10 +2592,8 @@ async function fetchChesscom(user) {
     return out.slice(0, 40).join('\n\n');
 }
 
-// Lichess, same shape: the export API is public, takes a username, and answers PGN directly -- with
-// the same [%clk] comments the think-time cards already read. Standard chess only (perfType): the
-// review's board, openings and phases are all standard, so a crazyhouse game would only come back as
-// a broken review with no hint of why.
+// Lichess's public export answers PGN with [%clk]. Standard chess only (perfType): the board,
+// openings and phases are standard.
 async function fetchLichess(user) {
     const clean = String(user || '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
     if (!clean) throw new Error('Type a Lichess username first.');
@@ -2987,16 +2608,13 @@ async function fetchLichess(user) {
     return text;
 }
 
-// ---- page wiring ------------------------------------------------------------------------------
-
 function loadPgnText(text) {
     const el = $('rv_pgn');
     if (el) el.value = text;
     parsePgnBox();
 }
 
-// `pick`: a game index (as the select's value string) to re-select after the list is rebuilt, so
-// the type note below reads the picked game, not game 1. The input listener passes an Event, ignored.
+// `pick`: the game index to re-select after the rebuild (the input listener's Event is ignored).
 function parsePgnBox(pick) {
     const text = $('rv_pgn')?.value || '';
     games = text.trim() ? Core.parsePgn(text) : [];
@@ -3022,8 +2640,7 @@ function parsePgnBox(pick) {
     syncRunAll();
 }
 
-// ANALYSE ALL GAMES shows beside Analyse game when the box holds more than one game, and only where
-// Analyse game itself shows (the own-engine review), so it is read off that button after every sync.
+// shown only with more than one game and only where Analyse game shows
 function syncRunAll() {
     const all = $('rv_run_all');
     if (!all) return;
@@ -3036,39 +2653,20 @@ function selectedGame() {
     return games[i] || games[0];
 }
 
-// THE BOX AS A BATCH FOUND IT. Each report keeps only its own game's text, so a revisit refilled
-// the PGN box from the last game's report and a fetched list of forty came back as one game. Kept
-// beside batchReports and restored with it.
+// The box as a batch found it: each report keeps only its own game, so a revisit showed one of 40.
 let batchInputText = '';
-// THE BOX AND THE PICK THE RUNNING JOB STARTED FROM. onRun drops `report` first, and a revisit
-// refilled the box only from a report, so coming back mid-run showed an empty box while `games`
-// still held the list, and Analyse game then re-ran game 1 of a list nobody could see; the
-// classifier lane, which keeps `report`, put the previous game back instead. Read only while `running`.
+// The box and pick the running job started from: onRun drops `report`, so a mid-run revisit had
+// an empty box (Analyse game re-ran a list nobody could see). Read only while `running`.
 let runInputText = '', runInputPick = '0';
 
-// `all`: the Analyse all games button. A per-click choice, not a stored toggle: the old Review every
-// game switch, left on, silently turned every later multi-game paste into N full analyses (P5).
+// `all`: a per-click choice; a stored toggle silently turned later pastes into N analyses.
 async function onRun(all = false) {
     if (running) return;
     if (!games.length) return note('Paste a PGN first.', true);
-    // FOUR-PLAYER TAKES ITS OWN LANE. Not a widening of this function: the two-player path builds
-    // chess.js positions, an 8x8 board and a human pass, none of which exist for a 14x14 four-seat
-    // game. review-4pc.js drives Tetrarch's host instead and renders its own report.
-    // The GAME decides, not just the stored type: setCfg writes through the config cache, and a
-    // click landing in the same tick as the parse note still read the pre-switch value -- so a
-    // PGN4 went down the two-player path and silently sat there.
-    // A NEW RUN IS A NEW GAME'S REPORT. The last one stayed on screen under it, so pressing Stop on
-    // game B left game A's header, accuracy cards, move list and graph below a PGN box holding B,
-    // with nothing to say they belonged to a different game. Before the four-player branch too: it
-    // returned above this and left the old two-player report around the new 4-player section, with
-    // Export, Share and the arrow keys still acting on it.
+    // Four-player takes its own lane (review-4pc.js): no chess.js positions, 8x8 board or human pass.
+    // The GAME decides: setCfg's cache write can land after the click. A new run is a new game's report,
+    // so the old one goes first, before the four-player branch too.
     for (const id of ['rv-report', 'rv-indicators', 'rv-human', 'rv-strength', 'rv-batch']) $(id)?.classList.add('hidden');
-    // ...AND THE OLD REPORT GOES WITH IT. The two-player lane kept it: Export stayed enabled and
-    // exported game A as an empty shell (its hidden sections are left out of the clone), and a run
-    // that ended with no result brought game A back on a revisit beside the new run's PGN text.
-    // renderReport turns Export and Fit back on for a new result. Before
-    // the four-player branch too: it dropped the report but left both buttons live beside Run, and
-    // a four-player report has neither, so a click did nothing (X1-4).
     report = null; batchReports = null;   // nothing left for Export, Share or the arrow keys
     runInputText = $('rv_pgn')?.value || ''; runInputPick = $('rv_game_select')?.value || '0';
     if ($('rv_export')) $('rv_export').disabled = true;
@@ -3091,8 +2689,7 @@ async function onRun(all = false) {
         let engineFailure = null;
         for (let g = 0; g < list.length; g++) {
             if (cancel) break;
-            // A batch game whose own rules differ from the engines' gets engines for its rules.
-            // One that will not start ends the batch like an engine failure.
+            // a batch game with other rules gets engines for them; one that will not start ends the batch
             const rules = batch ? list[g].rules : null;
             if (rules && rig.opts?.variant !== rules) {
                 disposeRig(rig);
@@ -3104,33 +2701,25 @@ async function onRun(all = false) {
                 }
             }
             const label = batch ? `game ${g + 1} of ${list.length} - ` : '';
-            // Each game gets its own slice of the bar, so a batch of forty does not sit at 2%.
+            // each game gets its own slice of the bar, so forty games do not sit at 2%
             const base = g / list.length, span = 1 / list.length;
             let built;
             try {
                 built = await runReview(list[g], rig,
                     (frac, what) => progress(base + frac * span, label + what));
             } catch (e) {
-                // Stop lands inside a game, so it throws from here. The finished games are still
-                // a result; thrown on, they were lost with a bare "Stopped.".
+                // a Stop throws from inside a game; the finished games are still a result
                 if (cancel && done.length) break;
-                // ONE GAME THAT WILL NOT REPLAY IS SKIPPED, NOT FATAL. A Chess960 or crazyhouse game
-                // among forty fetched standard ones threw here and took every finished game with it,
-                // under a message that did not say which game failed.
-                // ONLY A REPLAY. An engine that fails inside a game (a silent WASM worker, a native
-                // timeout) fails every game after it the same way, each after its full backstop, with
-                // a bar that looks stuck; so an engine failure ends the batch, as it did before the
-                // skip, and keeps the games already finished.
+                // One game that will not replay is skipped, not fatal. Only a replay: a failed engine fails every
+                // later game the same way after its full backstop, so it ends the batch and keeps the finished games.
                 const what = `game ${g + 1} (${String(e.message || e)})`;
                 if (batch && !cancel && e.replayFailed) { skipped.push(what); continue; }
                 if (batch && !cancel && done.length) { engineFailure = what; break; }
                 throw e;
             }
             built.pgnText = gameText(list[g]);
-            // ...and, if asked, their coach's words over our numbers (see applyEeProse). Standard
-            // chess only: eeCommands sets UCI_Variant chess and Chess960 off, so a variant or 960
-            // game handed it a board and moves (drops, king-takes-rook castles) that are not the
-            // game's, and came back as commentary about another game or a 180 s timeout per game.
+            // ...and, if asked, their coach's words (applyEeProse). Standard chess only: eeCommands sets
+            // UCI_Variant chess, so a variant game came back about another game or as a 180 s timeout.
             if (cfg('rv_explain') && !cancel && (rig?.opts?.variant || 'chess') === 'chess') {
                 const assets = await eeCached();
                 if (!assets) built.prose = {error: 'the explanation engine is not downloaded - set Review with to chess.com\u2019s classifier and download it there'};
@@ -3172,28 +2761,17 @@ async function onRun(all = false) {
         running = false;
         cancel = false;
         settleStopNote();
-        // The page is re-injected on every route change, so these can be gone by the time a long
-        // run ends -- the run itself is module state and outlives the DOM it started from.
+        // the page is re-injected per route; the run is module state and outlives its DOM
         if ($('rv_run')) $('rv_run').disabled = false;
         if ($('rv_run_all')) $('rv_run_all').disabled = false;
         if ($('rv_stop')) $('rv_stop').disabled = true;
     }
 }
 
-// The PGN of one game as it was pasted, so the export can carry it. Rebuilt from the parse rather
-// than re-split from the textarea: a batch needs one game's text, not all forty.
-// Build the struct chess.com's v2 review wants, from a PGN. The MOVES are the load-bearing part --
-// from/to squares chess.js gives us, converted to chess.com's 1-based index (a1=1..h8=64); the rest
-// is metadata off the PGN tags. Player UUIDs are not in a PGN and are omitted (the worker notes the
-// consequence). Castling and promotion are encoded too: a castle as its rook pair, a promotion as its piece.
-// The decoded review as readable text (the pane is a <pre>). SAN is merged in from the PGN we sent,
-// since the response gives from/to squares, not SAN. The classification enum was mapped from a full
-// capture (futzmutz111 vs dgango66): all 76 moves + the site's per-side counts + ten named moves
-// (Qf2=brilliant .. Qb7=blunder) agree. 11=forced is the only-legal-move tier the collapsed panel folds away.
-// chess.com's own Strength select -> the ordinal their request carries. Measured, not guessed.
-// Every request asks for Standard: their server returned a byte-identical review for all four tiers
-// (Diamond account, cache defeated), so the page's tier select was a choice that did nothing and is
-// gone (P5 settings review). The map stays as the record of the wire values.
+// ---- chess.com online review -----------------------------------------------------------------
+// All four Strength tiers returned a byte-identical review (Diamond account, cache defeated), so every
+// request asks for Standard. CCR_CLASS was mapped from a full capture (76 moves, both sides' counts,
+// ten named moves agree); 11 = forced, the only-legal-move tier.
 const CCR_TIER = {Fast: 1, Standard: 2, Deep: 3, Maximum: 4};
 const CCR_TIER_SENT = 'Standard';
 
@@ -3205,7 +2783,6 @@ function renderCcrReview(r, pgnText) {
     const lines = [];
     if (r.opening?.name) lines.push(`${r.opening.name}${r.opening.eco ? ` (${r.opening.eco})` : ''}`);
     if (r.accuracy) lines.push(`Accuracy   White ${(+r.accuracy.white).toFixed(1)}   Black ${(+r.accuracy.black).toFixed(1)}`);
-    // chess.com only returns a game rating when the PGN header carried one; hide the row otherwise.
     if (r.ratings && r.ratings.white != null && r.ratings.black != null)
         lines.push(`Rating     White ${r.ratings.white}   Black ${r.ratings.black}`);
     if (r.summaryLine) lines.push(r.summaryLine);
@@ -3221,10 +2798,8 @@ function renderCcrReview(r, pgnText) {
     return lines.join('\n');
 }
 
-// One line per position, in the shape the bar, the graph and the PV list already read. Mate is
-// re-encoded the way toWhiteCp does it so isMateScore/scoreText print "M3" rather than a raw number.
-// `mover` is the side that just played: chess.com sends mate 0 on the mating move itself, and an
-// integer 0 carries no sign on the wire, so a Black mate arrived as White winning outright.
+// Mate re-encoded as toWhiteCp does, so scoreText prints it. `mover`: mate 0 on the mating move
+// carries no sign on the wire, so a Black mate arrived as White winning.
 function ccrLines(rm, mover) {
     if (!rm) return [];
     if (rm.mateIn != null) {
@@ -3235,19 +2810,15 @@ function ccrLines(rm, mover) {
     return rm.cp == null ? [] : [{cp: rm.cp, mate: null, pv: []}];
 }
 
-// Turn a decoded chess.com review into the SAME report shape the engine path builds, so the normal
-// board + move list + badges render it. No engine data (no evals/lines), so the eval bar, graph and
-// indicators sit out; what chess.com DOES give -- per-move classification, coach commentary, accuracy,
-// opening -- lands on exactly the widgets the engine review uses for those same things. Positions come
-// from replaying the PGN (chess.com sends from/to squares, not FENs), zipped by ply with the review.
+// A decoded chess.com review in the engine path's report shape, so the same widgets draw it.
+// Positions come from replaying the PGN (they send squares, not FENs), zipped by ply.
 function buildCcrReport(review, pgnText) {
     const parsed = Core.parsePgn(pgnText)[0];
     if (!parsed || !parsed.moves.length) return null;
     const t = parsed.tags || {};
     let chess;
     try { chess = new Chess('chess', parsed.startFen || undefined); } catch (e) { return null; }
-    // chess.com scores each move, never the start: review.moves[0] is the position AFTER move 1, so
-    // the start position gets no line (not measured) rather than that later score.
+    // review.moves[0] is the position AFTER move 1, so the start gets no line
     const positions = [{fen: chess.fen(), lines: []}];
     const moves = [];
     parsed.moves.forEach((rec, i) => {
@@ -3263,22 +2834,13 @@ function buildCcrReport(review, pgnText) {
             uci: mv.from + mv.to + (mv.promotion || ''),
             klass: CCR_CLASS[rm.classification] || 'good',
             commentary: rm.commentary || '',
-            // chess.com's answer carries no cp loss. Not 0, which Fit Humanize reads as "found the
-            // best move" on every move; null is "not measured".
+            // null, not 0: Fit Humanize reads 0 as "found the best move"
             cpLoss: null,
         });
-        // chess.com's score for the move it just played IS the evaluation of the position that move
-        // leads to, white-relative, so it lands on the position we are about to push. That gives the
-        // eval bar and the graph real numbers on this path instead of a flat line.
+        // their score for a move is the eval of the position it leads to, white-relative
         positions.push({fen: chess.fen(), lines: ccrLines(rm, mv.color)});
     });
     if (!moves.length) return null;
-    const counts = (color) => {
-        const o = {};
-        for (const k of Core.CLASS_ORDER) o[k] = 0;
-        for (const m of moves) if (m.color === color) o[m.klass] = (o[m.klass] || 0) + 1;
-        return o;
-    };
     const stub = (color) => ({moves: moves.filter(m => m.color === color).length, acpl: null, top1: null, secMedian: null});
     return {
         game: {tags: t, result: parsed.result || t.Result || '*', moves},
@@ -3288,7 +2850,7 @@ function buildCcrReport(review, pgnText) {
         phases: {},
         accuracy: {w: review.accuracy ? +review.accuracy.white : null,
                    b: review.accuracy ? +review.accuracy.black : null},
-        counts: {w: counts('w'), b: counts('b')},
+        counts: {w: countClasses(moves, 'w'), b: countClasses(moves, 'b')},
         indicators: {w: stub('w'), b: stub('b')},
         ccr: true, ccrStrength: null,
         pgnText,   // so a revisit refills the PGN box instead of emptying it
@@ -3297,56 +2859,29 @@ function buildCcrReport(review, pgnText) {
 }
 
 // ---- chess.com's classifier, run locally --------------------------------------------------------
-// The THIRD way to review a game, and the only one that is both offline and chess.com's own verdict:
-// our engine produces the evals, their explanation engine turns them into the classifications. See
-// ee-host.js for what it is and why it is downloaded rather than shipped.
-//
-// This keeps the full report -- eval graph, arrows, indicators -- because unlike the `ccr` path we
-// still have every line we searched. Only the judgements are theirs.
+// The offline way to get chess.com's own verdict: our engine's evals, their explanation engine's
+// classes (ee-host.js). The full report stays, since we have every line we searched.
 const EE_DEPTH = 10;      // chess.com's own budget, measured: `go depth 10`
 const EE_MULTIPV = 2;     // ...with MultiPV 2, which is what the classifier is fed
 const EE_THREADS = 1;     // ...on one thread, as their four single-threaded workers each do
 
-// WHICH ENGINE DOES THE FALLBACK SEARCH -- and first, what "matching" even means here.
-//
-// THERE IS A CEILING, and it is not ours. chess.com's four Stockfish workers pull positions off a
-// shared queue as they finish, so which positions share a transposition table changes with the
-// timing of the run. Their own review is therefore not reproducible: reviewing the same game twice
-// on chess.com agrees with itself only 94.1% of the time.
-//
-// MEASURED over TEN games against their bots, 16 moves each side, 320 scored plies. Every game was
-// reviewed by chess.com TWICE (for the ceiling) and by this mode once, with their engine:
-//
-//     ours vs chess.com        308/320 = 96.2%
-//     chess.com vs ITSELF      301/320 = 94.1%   <- the ceiling
-//     accuracy (CAPS) apart    mean 0.32 points, median 0.17, worst 1.94
-//
-// We agree with them MORE than they agree with themselves, which is not a boast: our run is
-// deterministic (one thread per position, and the positions are independent) so it has no race to lose, while two of their runs
-// each land somewhere slightly different. There is nothing left to chase here.
-//
-// The fallback engine, for when their Stockfish has not been downloaded, is the full-net Stockfish:
-// over three earlier captured games it totalled 91/104 against Stockfish 18 Small's 88/104 --
-// despite Small being the same net class as their Lite build, which is the intuition that
-// measurement overrides. With their engine present the question is moot.
-//
-// That 91/104 was measured on stockfish-dev, which this build retired for Stockfish 19 (upstream
-// dropped the dev target the day 19 released). The number is NOT re-measured: it says a full net
-// beats a small one at this job, which is the reason the pin exists, and 19 is the full net now.
+// chess.com's own review is not reproducible (four workers share a TT by timing). Ten games vs
+// their bots, 320 plies, each reviewed by them twice: ours vs theirs 308/320 = 96.2%, theirs vs
+// itself 301/320 = 94.1% (the ceiling), CAPS apart mean 0.32 / median 0.17 / worst 1.94. Ours is
+// deterministic, so nothing is left to chase.
+// Without their Stockfish, the full net: 91/104 vs Stockfish 18 Small's 88/104 over three games
+// (measured on stockfish-dev, not re-measured on 19, which is the full net now).
 const EE_ENGINE = 'stockfish-19-nnue';
-// Named from the table, so the status line and the Stockfish row say what actually searched: both
-// said "Stockfish 18 Small" after EE_ENGINE moved to 19, while the report header named 19.
+// named from the table, so the status and the Stockfish row say what actually searched
 const eeEngineLabel = () => ENGINES.find(e => e.id === EE_ENGINE)?.label || EE_ENGINE;
 
 function eeElo(tags, color) {
     const raw = Number(tags?.[color === 'w' ? 'WhiteElo' : 'BlackElo']);
-    // Their default when a game carries no rating. A wrong Elo is not cosmetic: the engine is
-    // Elo-sensitive and the same game classifies differently at 600 and at 2000.
+    // their default with no rating; the engine is Elo-sensitive (600 and 2000 classify differently)
     return Number.isFinite(raw) && raw > 0 ? raw : 1500;
 }
 
-// Overwrite our own judgements with theirs. The engine numbers stay exactly as searched -- this
-// replaces the verdicts, not the analysis.
+// Their judgements over ours; the engine numbers stay exactly as searched.
 function applyEeVerdict(built, verdict) {
     const pos = verdict.positions || [];
     built.moves.forEach((m, i) => {
@@ -3368,19 +2903,9 @@ function applyEeVerdict(built, verdict) {
     return built;
 }
 
-// THEIR WORDS OVER OUR NUMBERS. applyEeVerdict above replaces the whole judgement -- classes,
-// per-move accuracy, CAPS -- because "classify like chess.com" is the point of that button. This one
-// takes ONLY the prose: the coach sentence per move and the game summary. Every number in the report
-// stays ours, from our engine at our depth.
-//
-// It works because the classifier is engine-agnostic: eeCommands feeds it `variation <pv> cp <n>
-// depth <d>` built from whatever searched (see the note above sfSearchOne), so handing it our own
-// review's positions is the same shape it always gets -- just deeper, since our default depth is 16
-// against their 10.
-//
-// `disagreed` is kept and shown rather than hidden: their sentence is written about their own label,
-// so when their label differs from ours the prose can describe a move we graded differently. Their
-// classifier sees OUR evals here, so this should be rare -- the count says whether it was.
+// Their words over our numbers: only the coach sentences and the summary; every number stays ours.
+// The classifier is engine-agnostic (eeCommands feeds it `variation <pv> cp <n> depth <d>`).
+// `disagreed` is shown: their sentence is about their label, which can differ from ours.
 function applyEeProse(built, verdict) {
     const pos = verdict.positions || [];
     let got = 0, disagreed = 0;
@@ -3397,12 +2922,10 @@ function applyEeProse(built, verdict) {
     return built;
 }
 
-// Render a chess.com report through the shared board/move-list, hiding the engine-only blocks.
 function renderCcrReport(strengthLabel) {
     if (!report) return;
     report.ccrStrength = strengthLabel || null;
-    // the label is kept above; the drawing waits for the revisit, whose renderReport comes back here
-    // (no Review DOM: the answer landed on another options page)
+    // no Review DOM: the revisit's renderReport comes back here
     if (!$('rv-report')) return;
     $('rv-report').classList.remove('hidden');
     $('rv_export').disabled = true;                                    // no engine export
@@ -3427,9 +2950,8 @@ function buildCcrGame(pgnText) {
     const t = parsed.tags || {};
     const idx = (sq) => (sq.charCodeAt(0) - 96) + (Number(sq[1]) - 1) * 8;
     const PROMO = {n: 1, b: 2, r: 3, q: 4};   // n, r, q each verified from a capture; b bracketed between
-    // Guarded as in buildCcrReport: a board-only [FEN] makes lib/chess.js throw (it pads only 2-5
-    // fields), and the click handler has already said "Sent" and disabled its button by the time it
-    // calls this, so a throw left the button stuck on "Asking…".
+    // guarded as in buildCcrReport: a board-only [FEN] throws in chess.js, which left the button
+    // stuck on "Asking…"
     let chess;
     try { chess = new Chess('chess', parsed.startFen || undefined); } catch (e) {
         return {error: 'could not read the start position ([FEN] tag) - is it a full FEN?'};
@@ -3443,7 +2965,6 @@ function buildCcrGame(pgnText) {
         const clk = (rec && rec.clk != null) ? Math.round(rec.clk * 1000) : 0;
         const m = {from: idx(mv.from), to: idx(mv.to), clockMs: clk};
         if (mv.promotion) m.promo = PROMO[mv.promotion] || PROMO.q;
-        // castling: king from/to are mv.from/mv.to; the rook slides h->f (kingside) or a->d (queenside)
         if (mv.flags && (mv.flags.includes('k') || mv.flags.includes('q'))) {
             const rank = mv.from[1];
             const king = mv.flags.includes('k');
@@ -3465,30 +2986,24 @@ function buildCcrGame(pgnText) {
         reqUuid: (crypto.randomUUID ? crypto.randomUUID() : `${now}-${Math.random()}`),
         ts: Math.floor(now / 1000),
         ns: (now % 1000) * 1e6,
-        // f3 in the wire format; a constant in every capture of theirs, tier or not.
+        // f3 on the wire; a constant in every capture of theirs
         strength: 10,
-        // The real strength tier, an ordinal 1-4 -- see ccrEncodeGameReview for how it was mapped.
         tier: CCR_TIER[CCR_TIER_SENT],
         coach: 'Botez_coach',
         locale: 'en-US',
     };
 }
 
-// A parsed game back to PGN text. The export's writer, so numbering follows the start FEN and tag
-// values are escaped.
+// A parsed game back to PGN text: numbering follows the start FEN, tag values are escaped.
 function gameText(game) {
     return Core.annotatedPgn({tags: game.tags, result: game.result, startFen: game.startFen,
                               moves: game.moves.map(m => ({san: m.san, clk: m.clk}))});
 }
 
-// The budget is a -/+ BOX, not a slider. The box shows the
-// number in each mode's natural units -- plies in Depth, seconds in Time -- and the -/+ buttons step
-// by the input's own step (1 ply, 0.5s); any value can be typed. Time defaults to 0.5s. There is no
-// infinite option any more: it was a slider notch with nowhere to live on a plain number box.
+// The budget is a -/+ BOX in each mode's natural units (plies, seconds), stepping by the input's step.
 
-// EACH MODE REMEMBERS ITS OWN NUMBER (user report 2026-08-15: "budget for time and depth is weird").
-// `rv_limit_value` stays the ACTIVE budget the run reads -- plies in Depth, MS in Time -- so nothing
-// downstream changes; the box just edits it in friendlier units.
+// Each mode remembers its own number; `rv_limit_value` stays the ACTIVE budget the run reads (plies
+// or ms).
 const PER_KIND_KEY = {depth: 'rv_limit_depth', time: 'rv_limit_time'};
 const TIME_DEFAULT_MS_UI = 500;      // 0.5s, the review's default time budget
 
@@ -3499,14 +3014,8 @@ function storedFor(kind) {
     return kind === 'depth' ? DEPTH_DEFAULT : TIME_DEFAULT_MS_UI;
 }
 
-// `fromInput` says the box is the truth this time (a keystroke or a -/+ step); otherwise the MODE is,
-// so the box is loaded with the number this mode was last left on rather than reinterpreting the other
-// mode's number in these units. Internal value is plies (Depth) or ms (Time).
-// The preset select follows the box rather than driving it: a depth someone typed that happens to be
-// a preset shows as that preset, anything else (a time, or another depth) shows Custom. It is the
-// page's main budget control, so it stays on screen in Time mode too, reading Custom. Custom is
-// listed only while it is the truth: a fresh page reads Standard, and the list never offers a choice
-// that does nothing.
+// The preset select follows the box: a typed depth that is a preset shows as it, anything else as
+// Custom, which is listed only while it is the truth.
 function syncDepthPreset() {
     const sel = document.getElementById('rv_depth_preset');
     if (!sel) return;
@@ -3516,12 +3025,9 @@ function syncDepthPreset() {
     for (const o of sel.options) if (o.value === '') o.hidden = sel.value !== '';
 }
 
-// TETRARCH SEARCHES BY TIME. run4pcReview sends a movetime: a depth means something else in a
-// four-player search, chess.com's rungs (18-26) would run for hours there, and the host cannot stop a
-// search once it is sent. The Budget row still said "Depth 24" in 4-player while every position got a
-// fixed 1 s, so in 4-player the row is put on Time, the budget the run
-// really sends, and Depth is greyed out. Back on another game type a Depth this replaced returns (this
-// page visit only; rv_limit_depth keeps the number either way). A Time picked by hand stays Time.
+// Tetrarch searches by time (a depth means something else there, and a sent search cannot be
+// stopped), so 4-player puts the row on Time and greys Depth. A replaced Depth returns afterwards
+// (this visit only); a hand-picked Time stays.
 let budgetKindBefore4pc = null;
 function syncBudgetFor4pc(fourPc) {
     const sel = document.getElementById('rv_limit_kind');
@@ -3538,10 +3044,8 @@ function syncBudgetFor4pc(fourPc) {
     syncDepthPreset();
 }
 
-// `typing`: an `input` event mid-entry. The value is stored but NOT written back: clamping and
-// rounding the half-typed number in place turned a typed `0` into `0.1` at once and `1.5` into 15 or
-// 0.6 depending on how Chrome reports `1.`. An unparseable partial stores
-// nothing. `change` (commit or blur) clamps and writes back as before.
+// `typing`: stored but not written back: clamping a half-typed number turned `0` into `0.1` and
+// `1.5` into 15 or 0.6. `change` clamps and writes back.
 function syncLimitUi(fromInput, typing = false) {
     const kind = $('rv_limit_kind').value;
     const num = $('rv_limit_num');
@@ -3563,15 +3067,12 @@ function syncLimitUi(fromInput, typing = false) {
     updateEngineOptions();
 }
 
-// A native engine is disabled for ONE reason only: its host is not installed. Depth mode is fine:
-// the host takes a depth, and an old host that does not understand the field falls back to the
-// time cap, so no combination cannot run.
+// A native engine is disabled for ONE reason only: its host is not installed (an old host falls
+// back to the time cap in Depth mode).
 function updateEngineOptions() {
     const sel = $('rv_engine');
     if (!sel) return;
-    // The select starts empty on every page open. Reading '' as the choice picked the first engine
-    // and stored it, so the choice never survived a reload: this writes only when a stored engine
-    // has really become unavailable.
+    // the select starts empty: write only when a stored engine has really become unavailable
     const current = sel.value || cfg('rv_engine');
     sel.innerHTML = ENGINES.map(e => {
         const missing = e.kind === 'native' && nativeAvailable && !nativeAvailable[e.id];
@@ -3594,15 +3095,9 @@ function bindNumber(id, key) {
     });
 }
 
-// CPU USE (P5 settings review): engines x threads x memory was three boxes for one decision. Each level
-// runs N engines of ONE thread each: the positions of a game are independent, so more engines finish
-// sooner, though a game's hardest position caps it (timings in engines.js, reviewEngines). The level
-// itself is not stored; it is read back from rv_workers, rv_threads and rv_hash, which the run already
-// uses, so values set by hand in an older version show as Custom and stay in use until a level is
-// picked. Normal and High scale with the cores (reviewEngines); Low stays one engine.
-// EVERY LEVEL IS REPRODUCIBLE at a depth budget: each position is searched from an empty hash (see
-// runReview), so which engine draws it no longer matters. Before that only Low was: depth 12 on one
-// 44-move game read 54.6 / 56.6 / 54.6% on four engines with different grades (25.11.2026).
+// CPU use: each level runs N one-thread engines (positions are independent; timings in engines.js).
+// Not stored: read back from rv_workers / rv_threads / rv_hash, so hand-set values show as Custom.
+// Every level is reproducible at a depth budget, since each position starts from an empty hash.
 function cpuLevels(cores = navigator.hardwareConcurrency || 4) {
     const {normal, high} = reviewEngines(cores);
     return {
@@ -3620,18 +3115,17 @@ function wireCpuUse() {
     const sel = $('rv_cpu');
     if (!sel) return;
     const levels = cpuLevels();
-    // the counts depend on this machine, so the labels are written here rather than in the markup
+    // the counts depend on this machine, so the labels are written here
     for (const o of sel.options) {
         if (o.value === 'normal') o.textContent = tr('rv.cpu_normal', 'Normal - {n} engines', {n: levels.normal.rv_workers});
         if (o.value === 'high') o.textContent = tr('rv.cpu_high', 'High - {n} engines', {n: levels.high.rv_workers});
     }
-    // on a machine where High would start the same engines as Normal, there is no third level
+    // no third level where High would start the same engines as Normal
     const high = [...sel.options].find(o => o.value === 'high');
     if (high) high.hidden = levels.high.rv_workers === levels.normal.rv_workers;
     const sync = () => {
         sel.value = cpuLevelOf(cfg, levels);
         for (const o of sel.options) if (o.value === '') o.hidden = sel.value !== '';
-        // a hand-set Custom can still ask for more threads or memory than the machine has
         refreshLimitWarnings($('rv_limits_warn'), cfg('rv_threads'), cfg('rv_hash'));
     };
     sel.addEventListener('change', () => {
@@ -3658,14 +3152,12 @@ function bindSteppers() {
 
 function bindHumanUi() {
     const sel = $('rv_human');
-    // The bands come from ONE list. The markup carries them too so the row renders before this runs,
-    // but this is the authority -- a net added to the build should only have to be named once.
+    // the bands come from ONE list, so a new net is named once
     const band0 = $('rv_maia_band');
     band0.innerHTML = MAIA_BANDS.map(b => `<option value="${b}">${b}</option>`).join('');
     const sync = () => {
         $('rv_maia_band').classList.toggle('hidden', sel.value !== 'maia');
-        // The rating box is shared by every dial model; its id keeps Maia-3's name because that is
-        // the stored key, and renaming it would cost a migration to say the same thing.
+        // shared by every dial model; the id keeps Maia-3's name because it is the stored key
         $('rv_maia3_wrap').classList.toggle('hidden', !takesRating(sel.value));
         const steps = ratingSteps(sel.value);
         const box = $('rv_maia3_elo');
@@ -3683,17 +3175,13 @@ class ReviewPage {
     async onInit(isCurrent = () => true) {
         await MephistoConfig.ready;
         await window.mephistoApplyLanguage?.();
-        // a newer page load took over while this one waited: its markup, its listeners
+        // a newer page load took over while this one waited
         if (!isCurrent()) return;
         M.Tooltip.init(document.querySelectorAll('.tooltipped'), {enterDelay: 1000});
 
         $('rv_pgn').addEventListener('input', parsePgnBox);
-        // the game picked from a list sets the Game type as the first one did when the list was read;
-        // not parsePgnBox, which rebuilds the list and loses the pick.
-        // A pick made during a run waits for the run to end: the run has already read its type, and
-        // skipping the sync left the next single-game Analyse on the earlier game's rules, a standard
-        // game searched with pockets in its FEN. Its sentence then joins the
-        // run's own outcome line instead of replacing it.
+        // A picked game sets the Game type (not parsePgnBox, which loses the pick). During a run it waits
+        // for the end, or the next Analyse ran on the earlier game's rules.
         let pickTimer = null;
         const syncPick = (late) => {
             pickTimer = null;
@@ -3707,11 +3195,11 @@ class ReviewPage {
         $('rv_file_btn').addEventListener('click', () => $('rv_file').click());
 
         // ---- chess.com's classifier, locally -----------------------------------------------
-        // Three buttons and one rule: nothing downloads until asked. See ee-host.js.
+        // nothing downloads until asked (ee-host.js)
         const eeSay = (t, bad) => statusLine('rv_ee_status', t, bad);
         const mb = (bytes) => (bytes / 1048576).toFixed(1);
         const downloading = (got, total) => (total ? `Downloading\u2026 ${mb(got)} MB of ${mb(total)} MB` : `Downloading\u2026 ${mb(got)} MB`);
-        let eeFound = '';   // eeInstalled is at module scope -- the report stamps it too
+        let eeFound = '';
         const eeSync = async () => {
             const have = await eeCached();
             const get = $('rv_ee_get'), run = $('rv_ee_run'), forget = $('rv_ee_forget'), upd = $('rv_ee_update');
@@ -3726,7 +3214,6 @@ class ReviewPage {
             return have;
         };
         const eeReady = eeVersion().then(v => { eeInstalled = v; return eeSync(); });
-        // Two jobs, one button: check first, then download what the check found.
         $('rv_ee_update')?.addEventListener('click', async () => {
             const btn = $('rv_ee_update'), forget = $('rv_ee_forget');
             btn.disabled = true;
@@ -3740,8 +3227,7 @@ class ReviewPage {
                     return;
                 }
                 const target = eeFound;
-                // Remove mid-download deleted the old engine and the update then installed the new one
-                // anyway, against what was just asked.
+                // Remove mid-download: the update must not install the new engine anyway
                 if (forget) forget.disabled = true;
                 await eeUpdate(target, (got, total) =>
                     eeSay(total ? `Updating to v${target}\u2026 ${mb(got)} MB of ${mb(total)} MB` : `Updating\u2026 ${mb(got)} MB`));
@@ -3768,11 +3254,8 @@ class ReviewPage {
             eeSay('Engine removed. Download it again whenever you want this mode.');
             await eeSync();
         });
-        // Their Stockfish: the same one-rule download, its own button, entirely optional.
-        const sfSay = (t, bad) => { const el = $('rv_sf_status'); if (el) { el.textContent = t; el.classList.toggle('rv-bad', !!bad); } };
-        // Which engine this row is about follows the TIER: the post-game card is their Stockfish 18
-        // Lite, the four Game Review budgets are their Stockfish 16.1 Lite. One row, so the button
-        // always refers to the engine the selected budget actually needs.
+        const sfSay = (t, bad) => statusLine('rv_sf_status', t, bad);
+        // the row follows the TIER: the post-game card needs SF 18 Lite, the Game Review budgets SF 16.1 Lite
         const sfBuildNow = () => eeTier(cfg('rv_ee_tier')).build;
         const sfNiceName = (b) => b === SF16_BUILD ? 'Stockfish 16.1' : 'Stockfish 18 Lite';
         const sfSize = (b) => b === SF16_BUILD ? '69 MB' : '7 MB';
@@ -3808,7 +3291,6 @@ class ReviewPage {
             await sfSync();
         });
 
-        // 4-player board navigation
         $('rv4_first')?.addEventListener('click', () => show4pcPly(0));
         $('rv4_prev')?.addEventListener('click', () => show4pcPly(fourpcPly - 1));
         $('rv4_next')?.addEventListener('click', () => show4pcPly(fourpcPly + 1));
@@ -3826,11 +3308,8 @@ class ReviewPage {
             let rig = null;
             try {
                 const game = selectedGame();
-                // WHICH ENGINE DOES THE SEARCHING. If chess.com's own Stockfish has been downloaded
-                // it is used, and then every input to the classifier is theirs -- same engine, same
-                // depth, same line count -- which is the only way to remove the eval difference
-                // entirely. Without it we search with our own closest build and say so, because the
-                // handful of moves that then disagree are worth knowing about rather than hiding.
+                // Their downloaded Stockfish makes every classifier input theirs (engine, depth, lines); without
+                // it our closest build searches, and the status says so.
                 const tier = eeTier(cfg('rv_ee_tier'));
                 const budget = tier.movetime ? `${tier.movetime / 1000}s a position` : `depth ${tier.depth}`;
                 const sf = await sfCached(tier.build);
@@ -3838,18 +3317,14 @@ class ReviewPage {
                 if (sf) {
                     eeSay(`Searching with chess.com\u2019s own Stockfish (${budget}, ${EE_MULTIPV} lines)\u2026`);
                     const {positions, moves} = buildPositions(game);
-                    // `cancel` is what the Stop button sets. Without it Stop was enabled, pressed,
-                    // and inert on this path -- at the max tier that is `go depth 26` on every
-                    // position of the game, across up to four sandboxed engines.
+                    // without `cancel`, Stop was inert here (up to `go depth 26` per position on four engines)
                     await sfSearch(sf, positions, {isCancelled: () => cancel,
                                                    workers: Math.max(1, Math.min(4, +cfg('rv_workers') || 1, +cfg('rv_threads') || 1)),
                                                    depth: tier.depth || EE_DEPTH, movetime: tier.movetime,
                         multipv: EE_MULTIPV,
                         uciMoves: moves.map(m => m.uci),
                         onProgress: (frac, i, n) => progress(frac * 0.9, `position ${i} of ${n}`)});
-                    // A cancelled sfSearch resolves like a finished one (ee-host.js), so without this
-                    // Stop fed the half-searched positions to the classifier and rendered a fake
-                    // complete report. Throwing lands in the catch below, which says "Stopped.".
+                    // a cancelled sfSearch resolves like a finished one: fed on, it rendered a fake complete report
                     if (cancel) throw new Error('stopped');
                     const book = cfg('rv_book') ? await lookupOpening(positions) : {name: null, plies: 0};
                     built = assemble(game, positions, moves, book, {variant: 'chess', multipv: EE_MULTIPV,
@@ -3857,9 +3332,7 @@ class ReviewPage {
                         limitValue: tier.movetime || tier.depth,
                         engineName: `chess.com's ${sfNiceName(tier.build)}`});
                 } else if (tier.build === SF16_BUILD) {
-                    // The Game Review tiers are chess.com's ENGINE at a fixed depth. Without it there
-                    // is nothing to imitate -- our own build at the same depth is a different
-                    // engine, and saying "Deep" over it would be a claim we have not measured.
+                    // the Game Review tiers ARE their engine at a fixed depth; ours at that depth is unmeasured
                     eeSay(`${tier.label} needs chess.com\u2019s Stockfish 16.1 \u2014 press Download Stockfish 16.1 first.`, true);
                     return;
                 } else {
@@ -3885,8 +3358,7 @@ class ReviewPage {
                 const how = sf ? 'their engine and their classifier'
                     : `their classifier, our engine (${eeEngineLabel()})`;
                 eeSay(`Classified by ${how}, v${eeInstalled}.`);   // the game's sentence renders in the header
-                // optional: a run that ends while another options page is open has no report to scroll
-                // to, and the TypeError would send a finished classification into the catch as an error
+                // optional: ended on another options page, there is no report to scroll to
                 $('rv-report')?.scrollIntoView({behavior: 'smooth', block: 'start'});
             } catch (e) {
                 eeSay(cancel ? 'Stopped.' : String(e.message || e), !cancel);
@@ -3902,17 +3374,13 @@ class ReviewPage {
             }
         });
 
-        // ---- chess.com review (DEBUG STAGE): send the loaded game, show the raw JSON ----------
-        // The game the button sends is EXACTLY the one the engine run would analyse -- the selected
-        // entry when a file/fetch produced a list, the box otherwise -- so the two reviews can never
-        // quietly disagree about which game they are looking at.
+        // ---- chess.com review: sends EXACTLY the game the engine run would analyse ----
         $('rv_ccr_run')?.addEventListener('click', async () => {
             const btn = $('rv_ccr_run');
             const sel = +($('rv_game_select')?.value || 0);
             const pgn = (games.length ? gameText(games[sel] || games[0]) : '')
                 || ($('rv_pgn')?.value || '');
-            // every error shows the ticket button and remembers its text; a non-error hides it again.
-            // The line is found by id when said: the answer can land on another options page.
+            // errors show the ticket button; the line is found by id (the answer can land on another page)
             const say = (t, bad, detail) => {
                 statusLine('rv_ccr_status', t, bad);
                 ccrLastError = bad ? t : '';
@@ -3924,8 +3392,7 @@ class ReviewPage {
             btn.disabled = true;
             const was = btn.textContent;
             btn.textContent = 'Asking…';
-            // the tier the request carries, named in the report header: a constant, so it cannot
-            // vanish during the round trip the way a select on a closed page could
+            // a constant, so it cannot vanish in the round trip like a select on a closed page
             const tier = CCR_TIER_SENT;
             say(`Sent to chess.com (${tier}). The game leaves this machine now; waiting on their answer…`);
             ccrPane(null, false, false);
@@ -3937,31 +3404,24 @@ class ReviewPage {
                 res = await chrome.runtime.sendMessage({chesscomAnalyze: {game}});
             } catch (e) { res = {error: String(e.message || e)}; }
             ccrInFlight = false;
-            // By id, not `btn`: the user may be on a new Review page by now, whose button the revisit
-            // turned off, and re-enabling the old one left that one off for good.
+            // by id: the user may be on a new Review page, whose button the revisit turned off
             const btnNow = $('rv_ccr_run');
             if (btnNow) { btnNow.disabled = false; btnNow.textContent = was; }
             if (!res || res.error) {
-                // A coded failure shows its translated line; the worker's own text goes to the console
-                // and the ticket. An uncoded one (encode failed, nothing to send) keeps its text.
+                // a coded failure shows its translated line; the raw text goes to the console and the ticket
                 if (res) console.warn('Mephisto chess.com review:', res.error);
                 say(res ? (res.code ? MephistoI18n.errText(res.code) : res.error) : MephistoI18n.errText('MPH-R03'),
                     true, res?.error);
                 if (res?.sentB64) { ccrJson = JSON.stringify(res, null, 2); ccrPane(ccrJson, false, true); } return; }
-            // v2 answers in PROTOBUF frames, not JSON: dump them as base64 so the shape can be
-            // decoded offline. A clean close with no frames is the Origin/auth signal.
+            // v2 answers in protobuf frames, dumped as base64; a clean close with no frames = Origin/auth
             const n = res.frames?.length || 0;
             ccrJson = JSON.stringify(res, null, 2);
-            // if the built-in decoder got a review, show it READABLY (raw JSON stays behind Save)
             const review = res.decoded && res.decoded.review;
             if (review?.moves?.length) {
-                // Drive the shared board/move-list from chess.com's answer; fall back to the readable
-                // text pane only if the PGN cannot be replayed into positions.
+                // the readable text pane only if the PGN cannot be replayed
                 const built = buildCcrReport(review, pgn);
                 if (built) {
-                    // one game's report, so no batch around it: the "Across games" table from an
-                    // earlier batch stayed under it and came back on every revisit; the local
-                    // classifier path already did this
+                    // one game's report: an earlier batch's table must not stay under it
                     batchReports = null;
                     report = built;
                     renderBatch();
@@ -3991,7 +3451,6 @@ class ReviewPage {
         });
         $('rv_ccr_save')?.addEventListener('click', () =>
             saveBlob(new Blob([ccrJson || ''], {type: 'application/json'}), 'chesscom-review.json'));
-        // copy the error onto the clipboard and open a fresh issue so it can be pasted into a ticket.
         $('rv_ccr_ticket')?.addEventListener('click', (e) => {
             const body = `Mephisto chess.com review error:\n${ccrLastError || '(no message)'}\n`
                 + (ccrLastDetail ? `Detail: ${ccrLastDetail}\n` : '') + `\nWhat I did:\n`;
@@ -4000,9 +3459,7 @@ class ReviewPage {
             setTimeout(() => { e.target.textContent = 'Copy error & open ticket'; }, 1500);
             window.open('https://github.com/IchNukeDichWeg/Mephisto/issues/new', '_blank', 'noopener');
         });
-        // DROP A PGN ANYWHERE ON THE PAGE -- a button and a paste box are two steps for what should
-        // be one. The whole section is the target (aiming at the one textarea is fiddly); the box
-        // lights up so the drop has somewhere visible to land, and a non-file drag is left alone.
+        // drop a PGN anywhere on the section; a non-file drag is left alone
         wirePgnDrop(document.querySelector('.big-section'), $('rv_pgn'), (text) => loadPgnText(text));
         $('rv_file').addEventListener('change', async () => {
             const f = $('rv_file').files[0];
@@ -4025,19 +3482,16 @@ class ReviewPage {
             finally { btn.disabled = false; }
         });
 
-        // The box is the truth on a keystroke; the -/+ buttons fire 'change' through bindSteppers.
         $('rv_limit_num')?.addEventListener('input', () => syncLimitUi(true, true));
         $('rv_limit_num')?.addEventListener('change', () => syncLimitUi(true));
         $('rv_limit_kind').value = cfg('rv_limit_kind');
         $('rv_limit_kind').addEventListener('change', () => {
             setCfg('rv_limit_kind', $('rv_limit_kind').value);
-            // AFTER the box holds this kind's number: before, the preset read the old seconds and
-            // showed Custom over a stored rung
+            // after the box holds this kind's number, or a stored rung showed as Custom
             syncLimitUi();
             syncDepthPreset();
         });
-        // THE PRESET. Picking one switches the budget to Depth and fills the box; it stores nothing of
-        // its own, so the box stays the single source of truth and a typed value reads back as Custom.
+        // the preset stores nothing of its own: the box stays the single source of truth
         $('rv_depth_preset')?.addEventListener('change', () => {
             const v = $('rv_depth_preset').value;
             if (!v) return;                                   // Custom: leave whatever is there
@@ -4051,8 +3505,7 @@ class ReviewPage {
         });
         $('rv_limit_num')?.addEventListener('change', syncDepthPreset);
         $('rv_limit_num')?.addEventListener('input', syncDepthPreset);
-        // a Lines of 1 stored before the floor of 2 is raised once, so the box never shows a value
-        // the run would not use
+        // raise a stored Lines of 1 to the floor of 2 the run uses
         if (+cfg('rv_multipv') < 2) setCfg('rv_multipv', 2);
         bindNumber('rv_multipv', 'rv_multipv');
         wireCpuUse();
@@ -4060,13 +3513,11 @@ class ReviewPage {
         bindSteppers();
         bindHumanUi();
 
-        // Which of the three reviews is on screen. Registered here like every other setting -- a
-        // control that renders but is never wired reads as working and silently forgets itself.
+        // which of the three reviews is on screen
         const rvModeSync = () => {
             const variant = String(cfg('rv_variant') || 'chess');
-            // the chess.com paths speak standard chess only: any other game type forces 'own'
-            // ...on SCREEN, never saved. Writing it lost the user's classifier for good after one
-            // Chess960 or variant paste (the same rule as the engine select's). No run reads rv_mode: each mode has its own button, hidden with its block.
+            // Non-chess types force 'own' on SCREEN, never saved: saving lost the user's classifier after one
+            // variant paste. No run reads rv_mode; each mode has its own button.
             let m = cfg('rv_mode') || 'own';
             if (variant !== 'chess') m = 'own';
             const sel = $('rv_mode');
@@ -4076,10 +3527,8 @@ class ReviewPage {
             }
             const vsel = $('rv_variant');
             if (vsel && vsel.value !== variant) vsel.value = variant;
-            // THE GAME TYPE ROW HAS TWO HOMES (P5 settings review). On Chess it sits in Advanced: a
-            // pasted PGN sets it, so it is rarely touched. Any other type puts it on the page above
-            // the mode select it constrains, so the greyed-out chess.com modes have their reason in
-            // plain sight, and so does the way back to Chess.
+            // On Chess the Game type row sits in Advanced (a paste sets it); any other type puts it above the
+            // mode select it constrains, so the greyed-out modes have their reason in sight.
             const vrow = $('rv_variant_row');
             const home = variant === 'chess' ? $('review_adv') : $('rv_variant_slot');
             if (vrow && home && typeof home.insertBefore === 'function' && vrow.parentElement !== home)
@@ -4090,11 +3539,8 @@ class ReviewPage {
                 const w = String(cfg('rv_variant_which') || 'crazyhouse');
                 if (wsel.value !== w) wsel.value = w;
             }
-            // a fairy variant is Fairy-Stockfish's game: flip the visible engine too, the way the
-            // Analysis page does, so the select never shows an engine the run would not use ...but
-            // SHOWN, never saved. Writing rv_engine overwrote the user's pick for good, so after one
-            // crazyhouse game every standard review ran on Fairy-Stockfish. startRig already swaps for
-            // the run; back on Chess the select shows the stored engine again.
+            // Fairy variants SHOW Fairy-Stockfish, never saved: saving made every later standard review run on
+            // it. startRig swaps for the run itself.
             const esel = $('rv_engine');
             if (esel) {
                 const shown = RV_FAIRY_ONLY.includes(rvChessVariant()) ? RV_FAIRY_ENGINE : String(cfg('rv_engine'));
@@ -4104,24 +3550,14 @@ class ReviewPage {
             $('rv_4pc_note')?.classList.toggle('hidden', !fourPc);
             syncBudgetFor4pc(fourPc);   // the Budget row says what a 4-player run searches
             if (!fourPc) $('rv-4pc')?.classList.add('hidden');
-            // Run stays ENABLED for 4pc -- it has a review (run4pcReview). A disabled button
-            // swallows the click before onRun ever runs, making the whole lane unreachable.
-            // ...and VISIBLE: the Run row (Analyse, Stop) sits in the `own` block, and m is already
-            // forced to 'own' for every non-chess type, so the 4pc lane runs through it. Hiding every
-            // block for 4pc left the note saying to press a button the page no longer showed, with
-            // no way to start or stop a four-player review.
-            // A block can serve several modes: the Run row's Stop, Export and Fit also belong to the
-            // local classifier run, which enables Stop and renders an engine report, but had no Stop
-            // on screen while it searched. Analyse game is `own` only.
+            // Run stays enabled and visible for 4pc (its row is in the `own` block, and m is 'own' for every
+            // non-chess type). Stop, Export and Fit also serve the local classifier; Analyse game is `own` only.
             document.querySelectorAll('.rv-mode').forEach(el =>
                 el.classList.toggle('hidden', !el.dataset.mode.split(' ').includes(m)));
             $('rv_run')?.classList.toggle('hidden', m !== 'own');
             if (typeof syncRunAll === 'function') syncRunAll();
-            // ...and the settings themselves: a control that cannot affect the selected review is
-            // worse than absent, because changing it looks like it did something. Rows marked
-            // data-chess-only (the Maia passes) stand down for every other game type; in 4pc, which
-            // has no replay at all, every row does except the ones marked data-4pc (the Budget row,
-            // whose time run4pcReview sends as the movetime).
+            // Settings that cannot affect the selected review stand down: data-chess-only rows for non-chess
+            // types, and in 4pc everything but data-4pc rows (the Budget row).
             document.querySelectorAll('[data-for]').forEach(el =>
                 el.classList.toggle('hidden', fourPc ? !el.hasAttribute('data-4pc')
                     : (!el.dataset.for.split(' ').includes(m)
@@ -4140,8 +3576,7 @@ class ReviewPage {
         syncGameTypeUi = rvModeSync;   // parsePgnBox re-syncs through this when a PGN decides the type
         rvModeSync();
 
-        // The tier list is BUILT from EE_TIERS, so a label can never claim a budget the code does
-        // not run, and a measured match percentage appears only where one has actually been measured.
+        // built from EE_TIERS, so a label never claims an unrun budget or an unmeasured match %
         const tierSel = $('rv_ee_tier');
         if (tierSel) {
             tierSel.innerHTML = Object.entries(EE_TIERS).map(([k, t]) => {
@@ -4162,19 +3597,14 @@ class ReviewPage {
             el.addEventListener('change', () => setCfg(key, el.checked));
         }
 
-        // Probing three native hosts takes up to a second; do it once and re-render the list when it
-        // lands rather than making the page wait for it.
+        // probing three native hosts takes up to a second: re-render when it lands
         updateEngineOptions();
-        // THE DISPLAY RULE AGAIN, now that the select has options: rvModeSync above ran while it was
-        // still empty, so its Fairy-Stockfish for a fairy Game type was dropped and the stored engine
-        // showed instead. It shows the stored engine for every other type.
+        // again, now that the select has options: the first sync dropped the fairy display rule
         rvModeSync();
         $('rv_engine').addEventListener('change', () => setCfg('rv_engine', $('rv_engine').value));
         syncLimitUi();
-        // ...and the preset from what that just wrote: synced while the box was still empty, a stored
-        // Deep (24) showed as Custom on every page open
+        // ...and the preset: synced on an empty box, a stored Deep (24) showed as Custom
         syncDepthPreset();
-        // the Advanced block, by the Settings pages' own code: it reads no page state of its own
         SettingsPage.prototype.wireAdvanced.call(null);
         if (!nativeAvailable) {
             const ids = ENGINES.filter(e => e.kind === 'native').map(e => e.id);
@@ -4187,21 +3617,14 @@ class ReviewPage {
             updateEngineOptions();
         }
 
-        // a Retry's engine and playable board belong to the old report: a new run ends it first.
-        // Only a run that starts: with no game parsed onRun bails before it drops the report, and a
-        // Retry ended under a report still on screen left a dead panel whose Back button threw.
+        // a new run ends Retry first, but only a run that starts (no game = the report stays)
         $('rv_run').addEventListener('click', () => { if (games.length) endRetry(false); onRun(); });
         $('rv_run_all')?.addEventListener('click', () => { if (games.length) endRetry(false); onRun(true); });
         $('rv_stop').addEventListener('click', () => {
             cancel = true;
-            // An unbounded search never returns on its own, so asking the loop to stop "after this
-            // position" would wait for ever. Interrupt the search itself; the engine answers with
-            // bestmove, this position is scored with what it found, and the loop then sees `cancel`.
-            // EVERY engine in the pool. Stopping engines[0] alone left the other N-1 searching
-            // their current position out at full budget after the page said "Stopped.".
-            for (const e of (activeEngines.length ? activeEngines : [activeEngine])) {
-                try { e?.stopSearch?.(); } catch (err) { /* already gone */ }
-            }
+            // An unbounded search never returns on its own: interrupt it on EVERY engine of the pool, or N-1
+            // keep searching after "Stopped.".
+            for (const e of (activeEngines.length ? activeEngines : [activeEngine])) try { e?.stopSearch?.(); } catch (err) { /* already gone */ }
             note(STOPPING_NOTE);
         });
         $('rv_export').addEventListener('click', () => exportHtml($('rv_export')));
@@ -4211,9 +3634,8 @@ class ReviewPage {
         $('rv_card_save')?.addEventListener('click', saveCard);
         $('rv_li_import')?.addEventListener('click', () => sendToLichess('import', $('rv_li_import')));
         $('rv_li_study_btn')?.addEventListener('click', () => sendToLichess('study', $('rv_li_study_btn')));
-        // Which player? The one whose numbers you are looking at -- so it asks, once, with the two
-        // names from the game rather than making you type one. Writing the mix is a real change to
-        // how the panel will play, so it says what it measured and how many moves it is drawn from.
+        // Asks which player, with the game's two names; it writes a real change to the panel, so it says
+        // what it measured and from how many moves.
         $('rv_fit').addEventListener('click', () => {
             if (!report || !report.moves) return;
             const tags = report.game?.tags || {};
@@ -4223,14 +3645,12 @@ class ReviewPage {
             if (ans !== '1' && ans !== '2') return;
             const fit = fitHumanize(report.moves, ans === '1' ? 'w' : 'b');
             const btn = $('rv_fit');
-            // the label the page translated (data-i18n), not an English literal, which would stick
-            // in English for the rest of the visit in any other UI language
+            // the translated label (data-i18n), not an English literal
             const fitLabel = () => tr('rv.fit_humanize', 'Fit Humanize to a player');
             if (!fit) { btn.textContent = 'No gradeable moves'; setTimeout(() => btn.textContent = fitLabel(), 2500); return; }
             for (const [k, v] of Object.entries(fit.pct)) MephistoConfig.set(`humanize_${k}`, String(v));
-            // Play-like matching (on by default) draws at pick time and never reads these shares, and
-            // a target accuracy comes before both, so without this the button reported a fit that
-            // changed nothing. The pair is the settings page's Error Model "Custom mix".
+            // Play-like matching and a target accuracy both override these shares, so without this the fit
+            // changed nothing. The pair is the Error Model "Custom mix".
             setCfg('humanize_target_acc', 0);
             setCfg('humanize_match', false);
             btn.textContent = `Fitted from ${fit.n} moves - Play-like matching off`;
@@ -4245,20 +3665,17 @@ class ReviewPage {
         $('rv_flip').addEventListener('click', () => {
             flipped = !flipped;
             board?.orientation(flipped ? 'black' : 'white');
-            // showPly redraws the name strips itself; renderRetry does not, so Retry turned the board
-            // and left each name on the wrong side of it
+            // renderRetry does not redraw the name strips
             if (retry) { renderPlayers(); renderRetry(); } else showPly(cursor);
         });
         document.removeEventListener('keydown', onKey); // re-injected page: never bind twice
         document.addEventListener('keydown', onKey);
 
-        // Closing or reloading the tab has to stop a search, not orphan it. pagehide rather than
-        // beforeunload: it also fires when the tab is discarded or navigated by the browser.
+        // pagehide, not beforeunload: it also fires on discard and browser navigation
         window.removeEventListener('pagehide', stopOnUnload);
         window.addEventListener('pagehide', stopOnUnload);
 
-        // A game the panel's Review Game sent here. It waits on storage, so it lands after the
-        // synchronous restore below.
+        // the panel's Review Game; it waits on storage, so it lands after the restore below
         takePanelGame(isCurrent);
 
         // Coming back to this page after visiting another one: the module survived, the DOM did not.
@@ -4269,31 +3686,25 @@ class ReviewPage {
             renderReport();
             renderBatch();
         }
-        // ...and the 4-player report, which the block above never brought back: the section ships
-        // hidden, and the board object still pointed at the replaced page's element, so even a new
-        // run drew into a detached node.
+        // ...and the 4-player report: the old board object pointed at the replaced page's element
         board4pc = null;
         if (!running && !report && fourpcReport && String(cfg('rv_variant')) === '4pc') {
             $('rv_pgn').value = fourpcText;
             parsePgnBox();
             render4pc();
         }
-        // ...and what a run that ended while away said about it (an engine failure, skipped games,
-        // an error), which had no page to say it on
+        // ...and what a run that ended while away said
         if (!running && said?.text && said.report === report) note(said.text, said.bad);
-        // ...and a run the module is still driving. review.html ships rv_stop disabled, so a page
-        // revisited mid-run showed an enabled Analyse and a dead Stop with the engines still going.
+        // ...and a run the module is still driving. review.html ships rv_stop disabled.
         if (running) {
             $('rv_run').disabled = true;
             if ($('rv_run_all')) $('rv_run_all').disabled = true;
             $('rv_stop').disabled = false;
-            // ...with the box and the game the run started from (see runInputText), over whatever
-            // the report restore above wrote
+            // ...with the box and game the run started from
             $('rv_pgn').value = runInputText;
             parsePgnBox(runInputPick);
         }
-        // ...and the classifier's and chess.com's lines. The classifier's
-        // waits for this visit's own eeSync, whose "Engine ready" would land on top of it.
+        // ...and the classifier's and chess.com's lines. The classifier's waits for this visit's eeSync.
         const ccrSaid = awayStatus.rv_ccr_status, ccrSaidPane = ccrPaneAway;
         if (ccrSaid?.text && ccrSaid.report === report) {
             statusLine('rv_ccr_status', ccrSaid.text, ccrSaid.bad);
@@ -4303,22 +3714,17 @@ class ReviewPage {
         const eeSaid = awayStatus.rv_ee_status;
         if (!running && eeSaid?.text && eeSaid.report === report)
             eeReady.finally(() => { if (!running) statusLine('rv_ee_status', eeSaid.text, eeSaid.bad); });
-        // ...and a chess.com review still out: this page's button would send a second game beside it,
-        // and nothing turned it back on when the answer landed
+        // ...and a chess.com review still out: this button would send a second game
         const ccrBtn = $('rv_ccr_run');
         if (ccrInFlight && ccrBtn) { ccrBtn.disabled = true; ccrBtn.textContent = 'Asking\u2026'; }
     }
 }
 
-// THE PANEL'S REVIEW GAME (background-script.js openReview parks the PGN and opens this page in a
-// new tab). Taken once: removed before it is used, so a reload or a second Review tab does not run
-// it again. Older than a minute means no tab took it when it was sent, and a review nobody is
-// waiting for is not started. A game this page reads but cannot run with the Analyse button (a
-// review mode without it) is left loaded, with the page's own "1 game read" line.
+// The panel's Review Game (background-script.js openReview), taken once so a reload does not rerun
+// it; older than a minute = nobody waiting. A game the current mode cannot run stays loaded.
 async function takePanelGame(isCurrent) {
     let got;
     try { got = (await chrome.storage.local.get('mephisto_review_pgn')).mephisto_review_pgn; } catch (e) { return; }
-    // a page load that was replaced leaves the game for the one that replaced it
     if (!got || !isCurrent()) return;
     await chrome.storage.local.remove('mephisto_review_pgn');
     if (running || typeof got.pgn !== 'string' || !(Date.now() - got.at < 60000)) return;
@@ -4330,22 +3736,18 @@ async function takePanelGame(isCurrent) {
 function stopOnUnload() {
     cancel = true;
     endRetry(false);   // a Retry search is an engine too
-    // The whole pool, or a closed tab orphans workers 1..N-1, each still burning its threads.
-    for (const e of (activeEngines.length ? activeEngines : [activeEngine])) {
-        try { e?.dispose(); } catch (err) { /* already gone */ }
-    }
+    // the whole pool, or a closed tab orphans workers 1..N-1
+    for (const e of (activeEngines.length ? activeEngines : [activeEngine])) try { e?.dispose(); } catch (err) { /* already gone */ }
     activeEngine = null;
     activeEngines = [];
 }
 
 function onKey(e) {
-    // ...and the same for the keys: on another options page Home/End stepped a detached board and
-    // preventDefault() kept them from scrolling that page.
+    // ...and the keys: on another options page they stepped a detached board
     if (!report || !$('rv_board')) return;
-    // optional call: the target is not always an Element (a key dispatched at the document is not)
+    // optional call: a key dispatched at the document has no matches()
     if (e.target.matches?.('input, textarea, select')) return;
     if (e.key === 'Escape' && retry) { showPly(retry.ply + 1); e.preventDefault(); return; }
-    // Shift jumps to the previous / next mistake, the two buttons under the board
     if (e.key === 'ArrowLeft' && e.shiftKey) { stepMistake(-1); e.preventDefault(); return; }
     if (e.key === 'ArrowRight' && e.shiftKey) { stepMistake(1); e.preventDefault(); return; }
     if (e.key === 'ArrowLeft') { showPly(cursor - 1); e.preventDefault(); }
