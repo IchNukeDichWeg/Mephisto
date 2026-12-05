@@ -26590,6 +26590,22 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        !!plain && !!fol && !!dfol && gt(spec('#snap_follow.following'), spec('#snap_follow'), fol.at > plain.at)
        && gt(spec('body.mephisto-dark #snap_follow.following'), spec('#snap_follow'), dfol.at > plain.at));
 })();
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rules = (css) => { css = css.replace(/\/\*[\s\S]*?\*\//g, ''); const out = []; const re = /([^{}]+)\{([^{}]*)\}/g; let m;
+        while ((m = re.exec(css))) out.push({ sels: m[1].trim().replace(/^@[^{]*$/, '').split(',').map(s => s.trim()), body: m[2], at: m.index }); return out; };
+    const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
+    const rs = rules(css);
+    // every arrow overlay popup.html stacks over the board's box
+    const html = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
+    const layers = [...new Set([...html.matchAll(/id="([\w-]+-annotations)"/g)].map(m => '#' + m[1]))];
+    ok('CSS-2 (3.1.337): the board arrow layers are found', layers.length >= 4 && layers.includes('#book-annotations'), layers);
+    const hide = rs.find(r => r.sels.includes('body.mephisto-compact #board') && /display:\s*none\s*!important/.test(r.body));
+    ok('CSS-2 (3.1.337): the compact hide list is found', !!hide);
+    if (!hide) return;
+    const missing = layers.filter(l => !hide.sels.includes('body.mephisto-compact ' + l));
+    ok('CSS-2 (3.1.337): compact hides every arrow layer, Explorer book arrows included', missing.length === 0, missing);
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

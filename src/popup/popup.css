@@ -1187,7 +1187,9 @@ body.mephisto-compact #nps,
 /* compact budgets no room for the Explorer rows, so they ran under the buttons (audit 3.1.333 POPUPHTML-5) */
 body.mephisto-compact #book-lines,
 /* the move/threat arrows are SVG overlays positioned where the board is; the board is hidden in
-   compact but these are separate layers, so they'd float over the collapsed panel -- hide them too */
+   compact but these are separate layers, so they'd float over the collapsed panel -- hide them too.
+   All four: the Explorer's book arrows keep drawing in compact (nothing in popup.js gates them). */
+body.mephisto-compact #book-annotations,
 body.mephisto-compact #move-annotations,
 body.mephisto-compact #response-annotations,
 body.mephisto-compact #net-annotations,
