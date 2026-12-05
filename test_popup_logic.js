@@ -26551,6 +26551,45 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('STORES-1 (3.1.337): the guard stops a trusted textInput from the host before the page, keeps its insertion, and does not throw',
        !threw && e.stopped && !e.defaultPrevented && got.length === 0, {threw, stopped: e.stopped, got: got.length});
 }
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // Specificity per Selectors 4 (same helper as the 3.1.335 CSS checks).
+    const spec = (sel) => {
+        let a = 0, b = 0, c = 0, i = 0;
+        const arg = () => { let d = 1, s = ++i; while (d) { i++; if (sel[i] === '(') d++; else if (sel[i] === ')') d--; } const t = sel.slice(s, i); i++; return t; };
+        const max = (list) => list.split(',').map(spec).reduce((m, x) => (x[0] - m[0] || x[1] - m[1] || x[2] - m[2]) > 0 ? x : m, [0, 0, 0]);
+        while (i < sel.length) {
+            const ch = sel[i];
+            if (ch === '#') { a++; i++; while (/[\w-]/.test(sel[i] || '')) i++; }
+            else if (ch === '.') { b++; i++; while (/[\w-]/.test(sel[i] || '')) i++; }
+            else if (ch === '[') { b++; while (sel[i] !== ']') i++; i++; }
+            else if (ch === ':' && sel[i + 1] === ':') { c++; i += 2; while (/[\w-]/.test(sel[i] || '')) i++; }
+            else if (ch === ':') { i++; let n = ''; while (/[\w-]/.test(sel[i] || '')) n += sel[i++];
+                if (sel[i] === '(') { const t = arg(); if (/^(is|not|has|matches)$/.test(n)) { const m = max(t); a += m[0]; b += m[1]; c += m[2]; } else if (n !== 'where') b++; }
+                else b++; }
+            else if (/[a-zA-Z]/.test(ch)) { c++; while (/[\w-]/.test(sel[i] || '')) i++; }
+            else i++;
+        }
+        return [a, b, c];
+    };
+    const rules = (css) => { css = css.replace(/\/\*[\s\S]*?\*\//g, ''); const out = []; const re = /([^{}]+)\{([^{}]*)\}/g; let m;
+        while ((m = re.exec(css))) out.push({ sels: m[1].trim().replace(/^@[^{]*$/, '').split(',').map(s => s.trim()), body: m[2], at: m.index }); return out; };
+    const gt = (x, y, later) => (x[0] - y[0] || x[1] - y[1] || x[2] - y[2] || (later ? 1 : -1)) > 0;
+    const rs = rules(fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8'));
+    // Materialize loads after popup.css and sets .btn-flat { color: #343434 } on the element, so each
+    // button needs its own colour rule that outranks (0,1,0); an inherited body colour does not count.
+    const btnFlat = spec('.btn-flat');
+    for (const id of ['#setup_fen_flip', '#snap_follow']) {
+        const r = rs.find(x => x.sels.includes(id) && /(^|;|\s)color:\s*var\(--mp-(dim|text)\)/.test(x.body));
+        ok(`CSS-1 (3.1.337): ${id} has a theme-token colour that beats Materialize's .btn-flat #343434`, !!r && gt(spec(id), btnFlat, true), r && r.body.trim());
+    }
+    const plain = rs.find(x => x.sels.includes('#snap_follow') && /color:/.test(x.body));
+    const fol = rs.find(x => x.sels.includes('#snap_follow.following'));
+    const dfol = rs.find(x => x.sels.includes('body.mephisto-dark #snap_follow.following'));
+    ok('CSS-1 (3.1.337): the following state still outranks the plain colour (light and dark)',
+       !!plain && !!fol && !!dfol && gt(spec('#snap_follow.following'), spec('#snap_follow'), fol.at > plain.at)
+       && gt(spec('body.mephisto-dark #snap_follow.following'), spec('#snap_follow'), dfol.at > plain.at));
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

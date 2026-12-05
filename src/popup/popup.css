@@ -1151,6 +1151,10 @@ body.mephisto-dark #alt-lines::-webkit-scrollbar-thumb { background: #34353d; bo
     height: 26px;        /* the FEN box's height, on its line */
     line-height: 26px;
     padding: 0 8px;
+    /* Materialize (loaded after this file) sets .btn-flat { color: #343434 } on the element itself,
+       which beats the dark body's inherited white: the labels were #343434 on #16171b, about 1.5:1.
+       The id outranks .btn-flat and the token follows the theme; .following (an extra class) still wins. */
+    color: var(--mp-dim);
 }
 #setup_fen_msg { order: 2; flex-basis: 100%; }
 
