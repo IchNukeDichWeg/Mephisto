@@ -3328,7 +3328,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('a scrape with no move list is not "the opening" just because its FEN says move 1', noList === false);
     ok('a measured opponent spend still decides the pace in the opening after move 1 (Mirror Time)', mirrored === 2700, mirrored);
     ok('move 1 with Humanize or a clock mode: a FIRST_MOVE_SEARCH_MS search on our turn, no Humanize deviation, the reflex think',
-       /if \(config\.autoplay && \(config\.humanize \|\| clock_aware\(\)\) && \(\(turn === 'w'\) \? 'white' : 'black'\) === our_side\(\)\s*&& first_move\(fen\)\) movetime = Math\.min\(movetime, FIRST_MOVE_SEARCH_MS\);/.test(psrc)
+       /const our_turn = \(\(turn === 'w'\) \? 'white' : 'black'\) === our_side\(\);\s*(?:\/\/.*\s*)?if \(config\.autoplay && \(config\.humanize \|\| clock_aware\(\)\) && our_turn\s*&& first_move\(fen\)\) movetime = Math\.min\(movetime, FIRST_MOVE_SEARCH_MS\);/.test(psrc)
        && /const firstMove = !\(recapture \|\| forced\) && first_move\(fen\);\s*if \(config\.humanize && !recapture && !forced && !firstMove && /.test(psrc)
        && /if \(recapture \|\| forced \|\| firstMove\) kind = 'instant';/.test(psrc)
        && /if \(first_move\(fen\)\) return FIRST_MOVE_PACE_MS;/.test(psrc));
@@ -3758,7 +3758,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('the hanging-piece and forced-line helpers give the same answers cached as uncached, and 150 repeat calls build no board at all', same && sameFc && cost === 0, {same, sameFc, cost}); }
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     // the once-per-frame painter, executed on a fake clock: a burst paints once, a bestmove flushes first, a new position drops the stale paint
-    const a = psrc.indexOf('const LINE_PAINT_MS = 16;'), code = psrc.slice(a, psrc.indexOf('// What the two branches of the', a));
+    const a = psrc.indexOf('const LINE_PAINT_MS = 16;'), code = psrc.slice(a, psrc.indexOf('// The painting half of the', a));
     const timers = []; const c = vm.createContext({setTimeout: (f) => { const t = {f, on: true}; timers.push(t); return t; }, clearTimeout: (t) => { if (t) t.on = false; }});
     vm.runInContext(`var last_eval = {fen: 'A', lines: []}, paints = 0; function paint_lines() { paints++; } ${code}`, c);
     const fire = () => { for (const t of timers.splice(0)) if (t.on) { t.on = false; t.f(); } };
@@ -13053,8 +13053,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             var offscreen_engine = {uci: (l) => uci.push(l)}; var ENGINE_CLIENT = 'toolbar';
             var NO_ELO_ENGINES = [], ELO_RANGE = {}, SKILL_ENGINES = [], RODENT_ENGINES = [];
             var is_remote = () => false, effective_multipv = () => 1, engine_elo = () => 0, update_engine_id = () => {}, on_engine_error = (e) => { throw new Error(e); };`
-            + sl('const WASM_ENGINES =', 'const offscreen_engine =') + sl('async function ensure_offscreen_engine', 'async function fetch_nnue')
-            + sl('function send_engine_uci(', '// Abandon the search in flight.') + sl('function abandon_search()', '// Claim the current generation') + `
+            + sl('const WASM_ENGINES =', 'const offscreen_engine =') + sl('async function ensure_offscreen_engine', 'function send_engine_uci(')
+            + sl('function send_engine_uci(', '// Engine options that can only be set') + sl('function abandon_search()', '// Claim the current generation') + `
             // on_new_pos reduced to its held branch and its last_eval assignment
             function on_new_pos(fen) {
                 calls.push(fen);
@@ -17158,7 +17158,7 @@ print(json.dumps([m.panel_owned(['UCI_Variant:crazyhouse', 'Hash:128', 'Skill Le
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
-    const s = psrc.indexOf('function init_quick_settings()'), e = psrc.indexOf('// N1: the WASM engine now lives', s);
+    const s = psrc.indexOf('function init_quick_settings()'), e = psrc.indexOf('// The WASM engine lives in the offscreen document', s);
     // runs the REAL init_quick_settings; every name it does not find here is a recording no-op
     const drive = (ids, engine, held, act) => {
         const calls = [], els = {};
@@ -21054,7 +21054,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         cut('function puzzle_db_enabled() {', '// Walk the solution from the position'),
         cut('function request_puzzle_solution(fen) {', '// The position we have a definitive database answer'),
         cut('function release_deferred_search(fen) {', '// Play the known move NOW'),
-        cut('function on_new_pos(fen, startFen, moves) {', '\n// Restore the en-passant square'),
+        cut('function on_new_pos(fen, startFen, moves) {', '\n// THE PAGE\'S OWN WORD'),
     ].join('\n');
     // P0 ours (e2e4), T theirs (in the line, null), O1 ours (g1f3)
     const P0 = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -23354,7 +23354,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         cut('function request_puzzle_solution(fen) {', '// The position we have a definitive database answer'),
         cut('function release_deferred_search(fen) {', '// Play the known move NOW'),
         cut('const MISREAD_TOLERANCE_MS', '// Everything the panel SHOWS for a database answer'),
-        cut('function on_new_pos(fen, startFen, moves) {', '\n// Restore the en-passant square'),
+        cut('function on_new_pos(fen, startFen, moves) {', '\n// THE PAGE\'S OWN WORD'),
     ].join('\n');
     const key = f => f.split(' ').slice(0, 2).join(' ');
     // P: the line's position, White (us) to move. Q: an unrelated position the panel holds.
