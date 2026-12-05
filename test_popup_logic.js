@@ -29746,6 +29746,685 @@ print(json.dumps(out))`;
        && R(`playDrop(new Chess('crazyhouse', '4k3/8/8/8/8/8/8/4K2r w - - 0 1'), 'N@f1')?.san`) === 'N@f1');
 }
 
+// G7: shared fakes for the options-page checks below: a tiny element with real event dispatch and a
+// classList, an Event class, and loaders that run the real FormElement / SettingsPage / general.js
+// sources in a vm context with their imports stubbed out.
+const G7 = (() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    class Event { constructor(type, o) { this.type = type; this.bubbles = !!(o && o.bubbles); } }
+    const el = (props = {}) => {
+        const cls = new Set(), handlers = {};
+        const e = {
+            value: '', textContent: '', innerText: '', innerHTML: '', hidden: false, disabled: false, checked: false,
+            dataset: {}, attrs: {}, children: [], parentElement: null, handlers,
+            style: {setProperty(k, v) { this[k] = v; }},
+            addEventListener(t, f) { (handlers[t] = handlers[t] || []).push(f); },
+            dispatchEvent(ev) { (handlers[ev.type] || []).forEach(f => f(ev)); return true; },
+            fire(t, extra) { this.dispatchEvent(Object.assign({type: t, target: this}, extra)); },
+            setAttribute(k, v) { this.attrs[k] = String(v); },
+            getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; },
+            appendChild(c) { this.children.push(c); c.parentElement = this; return c; },
+            querySelector() { return null; },
+            querySelectorAll() { return []; },
+            closest() { return null; },
+            classList: {
+                add: (...k) => k.forEach(x => cls.add(x)), remove: (...k) => k.forEach(x => cls.delete(x)),
+                contains: (k) => cls.has(k),
+                toggle: (k, on) => { on = on === undefined ? !cls.has(k) : !!on; if (on) cls.add(k); else cls.delete(k); return on; },
+            },
+        };
+        return Object.assign(e, props);
+    };
+    const i18n = {t: (k, d, v) => String(d ?? k).replace(/\{(\w+)\}/g, (m, n) => (v && n in v) ? String(v[n]) : m),
+        errText: (code, v) => `ERR ${code}${v && v.key ? ' ' + v.key : ''}`, errMsg: (e) => `MSG ${e.code}`, apply() {}};
+    const formSrc = fs.readFileSync(ROOT + '/src/options/util/FormElement.js', 'utf8').replace(/^export /m, '');
+    const pageSrc = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8').replace(/^import .*$/m, '').replace('export class', 'class');
+    const generalSrc = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    // a FormElement over one element; `extra` lands in the context (document.activeElement, ...)
+    const form = (elem, name, type, dflt, extra = {}) => {
+        const warns = [];
+        const c = vm.createContext(Object.assign({console: {warn: (m) => warns.push(m), log() {}}, Event,
+            document: {getElementById: (id) => id === `${name}_${type}` ? elem : null}}, extra));
+        c.args = [name, name + ':', type, dflt];
+        vm.runInContext(formSrc + '; var fe = new FormElement(...args);', c);
+        return {fe: c.fe, warns, c};
+    };
+    // a SettingsPage subclass with the given store; `els` answers getElementById
+    const page = (opts = {}) => {
+        const store = Object.assign({}, opts.store), sets = [], removes = [], alerts = [], log = [];
+        const els = opts.els || {};
+        const doc = Object.assign({getElementById: (id) => els[id] || null, querySelectorAll: () => [], activeElement: null,
+            createElement: (t) => el({tagName: t.toUpperCase(), click() { log.push('click ' + this.download); }})}, opts.doc);
+        const c = vm.createContext(Object.assign({console, Event, Promise, JSON, alert: (m) => alerts.push(m),
+            document: doc, MephistoI18n: i18n, M: {Tooltip: {init: (els2, o) => log.push('tooltip ' + o.enterDelay)}},
+            MephistoConfig: {ready: Promise.resolve(), get: (k) => store[k], set: (k, v) => { store[k] = v; sets.push([k, v]); }, remove: (k) => { delete store[k]; removes.push(k); }},
+        }, opts.ctx));
+        c.window = c;
+        vm.runInContext(formSrc + '\n' + pageSrc + '; class P extends SettingsPage { init() {} }; var page = new P();', c);
+        return {c, page: c.page, store, sets, removes, alerts, log, doc};
+    };
+    // the whole real general.js, imports stubbed; `doc` is the document it sees
+    const general = (doc = {}, extra = {}) => {
+        const c = vm.createContext(Object.assign({console: {warn() {}, log() {}}, Event, Promise, JSON, Math, setTimeout: () => 0,
+            MephistoI18n: i18n, document: Object.assign({getElementById: () => null, querySelectorAll: () => [], addEventListener() {}}, doc)}, extra));
+        c.self = c;
+        const body = generalSrc.replace(/^import .*$/mg, '');
+        vm.runInContext('var __mod; const define = (m) => { __mod = m; }; const refreshLimitWarnings = () => {};'
+            + ' class SettingsPage { constructor() { this.formElements = []; } pullConfigValues() {} };\n' + body, c);
+        return {c, page: vm.runInContext('__mod.page', c), mod: vm.runInContext('__mod', c)};
+    };
+    // a slice of general.js between two exact anchors (the start anchor included)
+    const cut = (from, to) => { const a = generalSrc.indexOf(from), b = generalSrc.indexOf(to, a); return a < 0 || b < 0 ? '' : generalSrc.slice(a, b); };
+    return {ok, Event, el, i18n, form, page, general, cut, generalSrc};
+})();
+
+// ---- G7: FormElement ----
+{
+    const {ok, el, form} = G7;
+    const miss = form(null, 'gone', 'input', 7);
+    ok('G7: a FormElement with no control warns once, naming the id, and is marked missing',
+       miss.warns.length === 1 && /gone_input/.test(miss.warns[0]) && miss.fe.missing === true, miss.warns);
+    let threw = null;
+    try { miss.fe.setValue(3); miss.fe.registerChangeListener(() => {}); } catch (e) { threw = String(e); }
+    ok('G7: ...reads as its default, and setValue / registerChangeListener do nothing instead of throwing',
+       miss.fe.getValue() === 7 && threw === null, threw);
+    const t = form(el({type: 'text', value: 'abc'}), 'name', 'input', 'x');
+    ok('G7: FormElement keeps name, description, type, default and the default\'s type',
+       t.fe.name === 'name' && t.fe.desc === 'name:' && t.fe.type === 'input' && t.fe.default === 'x' && t.fe.valueType === 'string' && t.fe.missing === false);
+    ok('G7: a text input reads its raw value, unclamped', t.fe.getValue() === 'abc');
+    const seen = [];
+    t.fe.elem.addEventListener('input', () => seen.push(t.fe.elem.value));
+    t.fe.setValue('new');
+    ok('G7: setValue on an input writes the value and fires a (non-bubbling) input event', seen.join() === 'new' && t.fe.elem.value === 'new', seen);
+    const r = form(el({type: 'range', value: '400', min: '0', max: '100'}), 'r', 'range', 5);
+    ok('G7: a range reads its own value: only number fields are clamped', r.fe.getValue() === '400');
+    const cb = form(el({type: 'checkbox', checked: true}), 'cb', 'checkbox', false);
+    const cbEv = [];
+    cb.fe.elem.addEventListener('change', () => cbEv.push(cb.fe.elem.checked));
+    ok('G7: a checkbox reads .checked', cb.fe.getValue() === true);
+    cb.fe.setValue(false);
+    ok('G7: setValue on a checkbox sets .checked and fires change', cbEv.join() === 'false' && cb.fe.getValue() === false, cbEv);
+    // which DOM event each type persists on
+    const wired = {};
+    for (const type of ['input', 'range', 'checkbox', 'select', 'other']) {
+        const e = el({type: 'text'});
+        form(e, 'k', type, '').fe.registerChangeListener(() => {});
+        wired[type] = Object.keys(e.handlers).join();
+    }
+    ok('G7: registerChangeListener listens to input for input/range, change for checkbox/select, nothing for an unknown type',
+       wired.input === 'input' && wired.range === 'input' && wired.checkbox === 'change' && wired.select === 'change' && wired.other === '', wired);
+}
+{
+    const {ok, el, form} = G7;
+    const n = form(el({type: 'number', min: '0', max: '100', step: '1', value: ''}), 'n', 'input', 50).fe;
+    const clamp = (raw) => n.clampNumber(raw);
+    ok('G7: clampNumber: empty, null, undefined and junk read as the default, as a string',
+       clamp('') === '50' && clamp(null) === '50' && clamp(undefined) === '50' && clamp('abc') === '50' && clamp('Infinity') === '50',
+       [clamp(''), clamp(null), clamp('abc'), clamp('Infinity')]);
+    ok('G7: clampNumber: inside min/max, rounded on a whole step', clamp('150') === '100' && clamp('-3') === '0' && clamp('12.5') === '13' && clamp('7') === '7',
+       [clamp('150'), clamp('-3'), clamp('12.5'), clamp('7')]);
+    n.elem.step = '';
+    ok('G7: clampNumber: an empty step counts as whole', clamp('2.4') === '2');
+    n.elem.step = '0.5'; n.elem.min = ''; n.elem.max = '';
+    ok('G7: clampNumber: a decimal step keeps decimals, and an empty min/max is no bound', clamp('2.25') === '2.25' && clamp('-1e6') === '-1000000' && clamp('1e9') === '1000000000',
+       [clamp('2.25'), clamp('-1e6')]);
+    // the 'change' write-back on a number field
+    const e = el({type: 'number', min: '1', max: '10', step: '1', value: '99'});
+    const fe = form(e, 'w', 'input', 5).fe;
+    const inputs = [];
+    e.addEventListener('input', () => inputs.push(e.value));
+    e.fire('change');
+    const after = e.value;
+    e.fire('change');
+    ok('G7: leaving a number field writes the clamped value back and fires input once; an in-range value fires nothing',
+       after === '10' && inputs.join() === '10' && fe.getValue() === '10', {after, inputs});
+    const t = el({type: 'text', value: '99'});
+    form(t, 't', 'input', '');
+    ok('G7: a text field gets no clamp listener', !t.handlers.change);
+}
+{
+    const {ok, el, form} = G7;
+    const mkSel = (vals, wrap) => {
+        const shown = {value: ''};
+        const parent = {classList: {contains: (k) => wrap && k === 'select-wrapper'}, querySelector: (q) => q === 'input.select-dropdown' ? shown : null};
+        const s = el({type: 'select-one', options: vals.map(v => ({value: v, innerText: 'T:' + v})), value: vals[0], parentElement: parent});
+        return {s, shown};
+    };
+    const {s, shown} = mkSel(['a', 'b', 'q"x'], true);
+    const fe = form(s, 'sel', 'select', 'b').fe;
+    const changes = [];
+    s.addEventListener('change', () => changes.push(s.value));
+    fe.setValue('q"x');
+    ok('G7: select setValue finds a value holding a quote and shows its text in the Materialize box', s.value === 'q"x' && shown.value === 'T:q"x', [s.value, shown.value]);
+    fe.setValue('gone');
+    ok('G7: a stored value with no option falls back to the default option', s.value === 'b' && shown.value === 'T:b');
+    fe.setValue(3);
+    ok('G7: ...a number is compared as a string (no option "3": default again)', s.value === 'b');
+    const bad = mkSel(['a'], false);
+    const fe2 = form(bad.s, 'sel2', 'select', 'zz').fe;
+    const ch2 = [];
+    bad.s.addEventListener('change', () => ch2.push(1));
+    fe2.setValue('nope');
+    ok('G7: no stored option and no default option keeps the markup\'s value and fires no change', bad.s.value === 'a' && ch2.length === 0);
+    ok('G7: setValue on a select fires change once per successful write', changes.length === 3, changes);
+    ok('G7: a select reads its value as is', fe.getValue() === 'b');
+}
+
+// ---- G7: SettingsPage ----
+{
+    const {ok, page} = G7;
+    const p = page();
+    let abs = null, initErr = null;
+    try { vm.runInContext('new SettingsPage()', p.c); } catch (e) { abs = e.message; }
+    try { vm.runInContext('new (class Q extends SettingsPage {})().init()', p.c); } catch (e) { initErr = e.message; }
+    ok('G7: SettingsPage is abstract, and a subclass without init() says so', abs === "Can't instantiate abstract class!" && initErr === 'init() must be implemented!', [abs, initErr]);
+    const ser = (valueType, raw, dflt) => p.page.serializeValue({valueType, default: dflt, getValue: () => raw});
+    ok('G7: serializeValue: a number field that is empty or junk stores its default',
+       ser('number', '', 7) === '7' && ser('number', 'abc', 7) === '7' && ser('number', 'NaN', 3) === '3');
+    ok('G7: serializeValue: a number string stores as a JSON number', ser('number', '12', 7) === '12' && ser('number', '1e3', 7) === '1000' && ser('number', '-2.5', 0) === '-2.5');
+    ok('G7: serializeValue: a string is JSON-quoted, quotes and backslashes escaped', ser('string', 'a"b\\c', '') === JSON.stringify('a"b\\c') && ser('string', 5, '') === '"5"');
+    ok('G7: serializeValue: a checkbox stores true/false', ser('boolean', true, false) === 'true' && ser('boolean', false, true) === 'false');
+}
+{
+    const {ok, page} = G7;
+    const p = page({store: {a: '"x"', b: '0', c: ''}});
+    const got = [], during = [];
+    const fe = (name, dflt) => ({name, default: dflt, setValue: (v) => { got.push([name, v]); during.push(p.page.populating); }});
+    p.page.formElements = [fe('a', 'd'), fe('b', 5), fe('c', 'dc'), fe('missing', true)];
+    p.page.pullConfigValues();
+    ok('G7: pullConfigValues parses stored JSON and fills the default where nothing (or an empty string) is stored',
+       JSON.stringify(got) === JSON.stringify([['a', 'x'], ['b', 0], ['c', 'dc'], ['missing', true]]), got);
+    ok('G7: ...with populating set while filling and cleared after', during.every(Boolean) && p.page.populating === false, during);
+    p.page.formElements = [{name: 'boom', default: 1, setValue: () => { throw new Error('x'); }}];
+    let threw = false;
+    try { p.page.pullConfigValues(); } catch (e) { threw = true; }
+    ok('G7: ...and cleared even when a setValue throws', threw && p.page.populating === false);
+    const q = page({store: {a: '1', b: '2', c: '3'}});
+    q.page.formElements = ['a', 'b', 'c'].map(name => ({name}));
+    q.page.clearConfigValues(['b']);
+    ok('G7: clearConfigValues removes every registered key except the kept ones', q.removes.join() === 'a,c', q.removes);
+    const order = [];
+    q.page.clearConfigValues = () => order.push('clear');
+    q.page.pullConfigValues = () => order.push('pull');
+    q.page.onResetConfigValues();
+    ok('G7: Restore Defaults on a plain settings page clears, then re-reads', order.join() === 'clear,pull', order);
+}
+{
+    const {ok, el, page} = G7;
+    const num = el({type: 'number', value: '', min: '', max: '', step: '1'});
+    const box = el({type: 'checkbox', checked: false});
+    const p = page({els: {elo_input: num, flag_checkbox: box}});
+    const elo = p.page.registerFormElement('elo', 'Elo:', 'input', 1500);
+    const flag = p.page.registerFormElement('flag', 'Flag:', 'checkbox', false);
+    ok('G7: registerFormElement returns the FormElement and keeps it in formElements', p.page.formElements.length === 2 && p.page.formElements[0] === elo && flag.elem === box);
+    box.checked = true; box.fire('change');
+    ok('G7: an edit is saved as the serialized value', JSON.stringify(p.sets) === JSON.stringify([['flag', 'true']]), p.sets);
+    p.page.populating = true; box.fire('change'); p.page.populating = false;
+    ok('G7: ...but not while the form is being filled from storage', p.sets.length === 1, p.sets);
+    p.doc.activeElement = num; num.value = ''; num.fire('input');
+    ok('G7: an emptied number field still being typed into saves nothing', p.sets.length === 1, p.sets);
+    p.doc.activeElement = null; num.fire('input');
+    num.value = '1800'; p.doc.activeElement = num; num.fire('input');
+    ok('G7: ...an empty one that lost focus saves its default, and a typed number saves as typed',
+       JSON.stringify(p.sets.slice(1)) === JSON.stringify([['elo', '1500'], ['elo', '1800']]), p.sets);
+}
+(async () => {
+    const {ok, el, page} = G7;
+    const btns = {reset_btn: el(), export_btn: el(), import_btn: el(), import_file: el({files: [], click() { this.clicked = true; }})};
+    const p = page({els: btns});
+    const order = [];
+    p.page.init = () => order.push('init');
+    p.page.decorateTooltips = () => order.push('tooltips');
+    p.page.wireAdvanced = () => order.push('advanced');
+    p.page.wireFilter = () => order.push('filter');
+    p.page.pullConfigValues = () => order.push('pull');
+    p.c.mephistoApplyLanguage = async () => order.push('language');
+    p.page.formElements = ['stale'];
+    await p.page.onInit();
+    ok('G7: onInit translates, builds, then decorates, wires Advanced and the filter, then fills the form',
+       order.join() === 'language,init,tooltips,advanced,filter,pull' && p.page.formElements.length === 0, order);
+    btns.import_btn.fire('click');
+    ok('G7: the Import button opens the hidden file input', btns.import_file.clicked === true);
+    let imported = null;
+    p.page.onImportConfigValues = async (f) => { imported = f; };
+    btns.import_file.files = [{name: 'x.json'}]; btns.import_file.value = 'C:/x.json';
+    for (const f of btns.import_file.handlers.change) await f();
+    ok('G7: picking a file imports it and clears the input so the same file can be picked again', imported && imported.name === 'x.json' && btns.import_file.value === '', btns.import_file.value);
+    let reset = 0;
+    p.page.onResetConfigValues = () => reset++;
+    btns.reset_btn.fire('click');
+    ok('G7: Restore Defaults is wired to onResetConfigValues', reset === 1);
+})();
+{
+    const {ok, el, page} = G7;
+    const legacy = el({querySelector: (q) => q === '.info-tooltip' ? {} : null});
+    const plain = el({querySelector: () => null});
+    const p = page({doc: {querySelectorAll: (q) => q === '.tooltipped[data-tooltip]' ? [legacy, plain] : []}});
+    p.page.decorateTooltips();
+    ok('G7: decorateTooltips adds one info icon to a tooltipped label that has none, and none to one that has its own',
+       legacy.children.length === 0 && plain.children.length === 1 && plain.children[0].className === 'material-icons info-tooltip' && plain.children[0].textContent === 'info');
+    ok('G7: ...and initialises every tooltip at the 250 ms delay', p.log.includes('tooltip 250'), p.log);
+}
+{
+    const {ok, el, page} = G7;
+    // one Advanced block: button, body and two rows; the storage key comes from data-adv, else the section id, else 'page'
+    const mk = (dataAdv, secId) => {
+        const rows = [el(), el()];
+        const btn = el(), body = el({querySelectorAll: (q) => q === '.set-row' ? rows : []});
+        const adv = el({dataset: dataAdv ? {adv: dataAdv} : {},
+            querySelector: (q) => q === ':scope > .set-adv-btn' ? btn : q === ':scope > .set-adv-body' ? body : null,
+            closest: (q) => q === '.set-sec' && secId ? {id: secId} : null});
+        return {adv, btn, body, rows};
+    };
+    const blocks = [mk('engine'), mk(null, 'timing'), mk(null, null)];
+    const stored = {'mephisto.set_adv.engine': '1'}, writes = [];
+    const observers = [];
+    const p = page({doc: {querySelectorAll: (q) => q === '.set-adv' ? blocks.map(b => b.adv) : []},
+        ctx: {localStorage: {getItem: (k) => stored[k] ?? null, setItem: (k, v) => writes.push(k + '=' + v)},
+              MutationObserver: class { constructor(f) { this.f = f; observers.push(this); } observe() {} }}});
+    p.page.wireAdvanced();
+    ok('G7: wireAdvanced opens a block remembered as open and leaves the others closed',
+       blocks[0].body.hidden === false && blocks[0].btn.getAttribute('aria-expanded') === 'true'
+       && blocks[1].body.hidden === true && blocks[2].body.hidden === true && blocks[1].btn.getAttribute('aria-expanded') === 'false');
+    blocks[1].btn.fire('click'); blocks[0].btn.fire('click');
+    ok('G7: a click flips the block and remembers it under data-adv, else the section id',
+       writes.join() === 'mephisto.set_adv.timing=1,mephisto.set_adv.engine=0' && blocks[1].body.hidden === false && blocks[0].body.hidden === true, writes);
+    blocks[2].btn.fire('click');
+    ok('G7: ...else under "page"', writes[2] === 'mephisto.set_adv.page=1', writes);
+    blocks[2].adv.classList.add('set-adv-match'); blocks[2].btn.fire('click');
+    ok('G7: a click on a block opened by a search match closes it and drops the match', !blocks[2].adv.classList.contains('set-adv-match') && blocks[2].body.hidden === true);
+    blocks[0].rows[0].classList.add('hidden'); blocks[0].rows[1].style.display = 'none';
+    observers[0].f();
+    ok('G7: a block whose rows are all hidden (class or inline style) marks itself empty, and un-marks when one shows',
+       blocks[0].adv.classList.contains('set-adv-empty') && (blocks[0].rows[1].style.display = '', observers[0].f(), !blocks[0].adv.classList.contains('set-adv-empty')));
+    const q = page({doc: {querySelectorAll: (s) => s === '.set-adv' ? [mk('x').adv] : []},
+        ctx: {localStorage: {getItem() { throw new Error('denied'); }, setItem() { throw new Error('denied'); }}, MutationObserver: class { observe() {} }}});
+    let threw = null;
+    try { q.page.wireAdvanced(); } catch (e) { threw = e.message; }
+    ok('G7: a profile that refuses localStorage just starts closed', threw === null, threw);
+    ok('G7: wireAdvanced needs no instance (Game Review calls it with this = null)', !/this\./.test(vm.runInContext('SettingsPage.prototype.wireAdvanced.toString()', p.c)));
+}
+(async () => {
+    const {ok, page} = G7;
+    // the real export over a store holding every kind of key the worker leaves beside the settings
+    const store = {elo: '1800', theme: '"dark"', __cfg_migrated: '1', timings: [1, 2], last_check: {a: 1}, flag: true,
+        lichess_token: '"tok"', session_totals: '{}', player_book_cache: '{}', tb_path: '"/x"', calibrate_pending: 'true',
+        calibrated: 'true', engine_advised: 'true', ui_mode: 'popup', mephisto_installed_version: '3.1.0'};
+    const blobs = [], revoked = [];
+    const run = async (get) => {
+        const p = page({ctx: {chrome: {storage: {local: {get}}},
+            Blob: class { constructor(parts, o) { this.text = parts.join(''); this.type = o.type; blobs.push(this); } },
+            URL: {createObjectURL: (b) => 'blob:' + blobs.indexOf(b), revokeObjectURL: (u) => revoked.push(u)}}});
+        await p.page.onExportConfigValues();
+        return p;
+    };
+    const p = await run(async () => Object.assign({}, store));
+    const out = JSON.parse(blobs[0].text);
+    ok('G7: Export keeps only string settings that belong to no machine: no token, records, folder, calibration flags, raw keys or migration marker',
+       Object.keys(out).sort().join() === 'elo,theme', Object.keys(out));
+    ok('G7: ...pretty-printed JSON, downloaded as mephisto-settings.json, and the object URL is released',
+       blobs[0].type === 'application/json' && blobs[0].text.includes('\n  "elo": "1800"') && p.log.includes('click mephisto-settings.json') && revoked.join() === 'blob:0', p.log);
+    await run(async () => { throw new Error('no storage'); });
+    ok('G7: a storage read that fails still exports (an empty object)', blobs[1] && blobs[1].text === '{}', blobs[1] && blobs[1].text);
+})();
+(async () => {
+    const {ok, page} = G7;
+    const run = async (text, have = {}) => {
+        let reloaded = 0;
+        const p = page({ctx: {chrome: {storage: {local: {get: async () => have}}}, location: {reload: () => reloaded++}}});
+        let pulled = 0;
+        p.page.pullConfigValues = () => pulled++;
+        await p.page.onImportConfigValues({text: async () => text});
+        return {sets: p.sets, removes: p.removes, alerts: p.alerts, pulled, reloaded};
+    };
+    const badJson = await run('{not json');
+    ok('G7: Import of a file that is not JSON is refused as MPH-S01 and writes nothing', badJson.alerts.join() === 'ERR MPH-S01' && !badJson.sets.length && !badJson.removes.length, badJson);
+    const arr = await run('[1,2]'), nul = await run('null'), str = await run('"x"'), nonStr = await run('{"a": 1, "b": [2]}');
+    ok('G7: an array, null, a bare string or an object with no string value is refused as MPH-S02',
+       [arr, nul, str, nonStr].every(r => r.alerts.join() === 'ERR MPH-S02' && !r.sets.length), [arr.alerts, nul.alerts, str.alerts, nonStr.alerts]);
+    const empty = await run('{}', {elo: '1'});
+    ok('G7: an empty object is a valid (empty) backup: every stored setting goes back to default',
+       empty.alerts.length === 1 && /Imported 0 settings/.test(empty.alerts[0]) && empty.removes.join() === 'elo' && empty.reloaded === 1, empty);
+    const mixed = await run(JSON.stringify({elo: '1800', timings: [1], __marker: '1', lichess_token: '"x"', tb_path: '"/y"', ui_mode: 'popup',
+        calibrated: 'true', session_totals: '{}'}), {elo: '1500', tb_path: '"/mine"', lichess_token: '"mine"', other: 'true', counter: 5});
+    ok('G7: Import writes only the file\'s settings: non-strings, the token, folder, records, flags and raw keys are skipped',
+       mixed.sets.map(s => s[0]).sort().join() === '__marker,elo', mixed.sets);
+    ok('G7: ...a stored string setting the file does not name is removed; machine-local keys and non-strings are not',
+       mixed.removes.join() === 'other', mixed.removes);
+    ok('G7: ...the count leaves out __ markers, the form is re-read and the page reloads',
+       /Imported 1 settings/.test(mixed.alerts[0]) && mixed.pulled === 1 && mixed.reloaded === 1, mixed.alerts);
+    const broken = await run(JSON.stringify({elo: '1800', theme: 'dark'}));
+    ok('G7: one value that is not JSON refuses the whole file as MPH-S03 naming the key', broken.alerts.join() === 'ERR MPH-S03 theme' && !broken.sets.length, broken.alerts);
+    const noRead = await (async () => {
+        const p = page({ctx: {chrome: {storage: {local: {get: async () => { throw new Error('x'); }}}}}});
+        p.page.pullConfigValues = () => {};
+        await p.page.onImportConfigValues({text: async () => '{"elo": "1"}'});
+        return p;
+    })();
+    ok('G7: a storage read that fails during Import still applies the file (nothing to clear), and no location means no reload',
+       noRead.sets.length === 1 && noRead.removes.length === 0 && noRead.alerts.length === 1, noRead.sets);
+})();
+
+// ---- G7: general.js, module scope ----
+{
+    const {ok, general} = G7;
+    const {c} = general();
+    const q = (cp) => vm.runInContext(`moveQuality(${cp})`, c);
+    ok('G7: moveQuality(0) is a perfect move: 100% accuracy, no win drop', q(0).acc === 100 && q(0).drop === 0, q(0));
+    const d = [110, 230, 377].map(cp => q(cp).drop);
+    ok('G7: moveQuality: the default thresholds 110/230/377 cp sit at a 10/20/30% win drop from equal',
+       Math.abs(d[0] - 10) < 0.5 && Math.abs(d[1] - 20) < 0.5 && Math.abs(d[2] - 30) < 0.5, d);
+    const accs = [0, 40, 110, 230, 377, 600, 800].map(cp => q(cp).acc);
+    ok('G7: moveQuality: accuracy falls as the loss grows and stays inside 0..100',
+       accs.every((a, i) => i === 0 || a < accs[i - 1]) && accs.every(a => a >= 0 && a <= 100) && q(1e6).acc >= 0, accs);
+    const bands = vm.runInContext('HUMANIZE_BANDS', c);
+    ok('G7: HUMANIZE_BANDS pairs the seven mix shares with a threshold each, none for the top move',
+       bands.length === 7 && bands[0][0] === 'humanize_top' && bands[0][1] === null && bands.slice(1).every(([m, cp]) => cp === m.replace('humanize_', 'humanize_cp_')), bands);
+}
+{
+    const {ok, general} = G7;
+    const {c} = general();
+    const b = (s) => JSON.stringify(vm.runInContext('updater_buttons(' + JSON.stringify(s) + ')', c));
+    const none = JSON.stringify({check: false, folder: false, install: false, rollback: false, resume: false});
+    ok('G7: updater_buttons: updates off, or on without the permission, shows no button at all',
+       b({}) === none && b({on: true, dir: 'd', newer: true, asset: true, back: 1, pending: 1}) === none && b({granted: true, dir: 'd', back: 1}) === none);
+    ok('G7: updater_buttons: on with no folder offers Check and Choose Folder only',
+       b({on: true, granted: true}) === JSON.stringify({check: true, folder: true, install: false, rollback: false, resume: false}));
+    ok('G7: updater_buttons: a folder and a newer release with an archive offer Install, no folder button',
+       b({on: true, granted: true, dir: 'd', newer: true, asset: 'a'}) === JSON.stringify({check: true, folder: false, install: true, rollback: false, resume: false}));
+    ok('G7: updater_buttons: no archive, or an interrupted install pending, hides Install; pending offers Finish',
+       !JSON.parse(b({on: 1, granted: 1, dir: 'd', newer: 1})).install && JSON.parse(b({on: 1, granted: 1, dir: 'd', newer: 1, asset: 1, pending: 1})).install === false
+       && JSON.parse(b({on: 1, granted: 1, dir: 'd', pending: 1})).resume === true);
+    ok('G7: updater_buttons: a failed write brings Choose Folder back beside a set folder; a backup offers Roll Back',
+       JSON.parse(b({on: 1, granted: 1, dir: 'd', forceFolder: 1})).folder === true && JSON.parse(b({on: 1, granted: 1, dir: 'd', back: {}})).rollback === true);
+    const pd = (v) => vm.runInContext('panel_detail_of(' + JSON.stringify(v) + ')', c);
+    ok('G7: panel_detail_of names each preset and calls any other mix Custom',
+       pd([true, false, false, false]) === 'minimal' && pd([true, true, false, false]) === 'standard' && pd([true, true, true, true]) === 'full'
+       && pd([false, false, false, false]) === 'custom' && pd([true, false, true, false]) === 'custom' && pd([]) === 'custom');
+    ok('G7: the long-job state objects start idle', JSON.stringify(vm.runInContext('[tbDownload, puzzleImport]', c)) === JSON.stringify([{run: null}, {running: false, line: ''}]));
+}
+{
+    const {ok, el, general} = G7;
+    const opts = [];
+    const sel = el({options: opts, appendChild(o) { opts.push(o); }});
+    const {c} = general({getElementById: (id) => id === 'bot_trick_game_select' ? sel : null, createElement: () => ({})},
+        {MephistoBotGames: [{id: 'g1', name: 'Opera', winner: 'white', moves: new Array(33)},
+                            {id: 'g2', name: 'Loss', winner: 'black', moves: new Array(4)},
+                            {id: 'g3', name: 'Draw', winner: null, moves: []}]});
+    vm.runInContext('fill_bot_games()', c);
+    ok('G7: fill_bot_games lists Auto, every library game with its move count and result, then the pasted game',
+       opts.map(o => o.value).join() === 'auto,g1,g2,g3,pgn'
+       && opts.map(o => o.textContent).join('|') === 'Auto (fits your colour)|Opera - 17 (1-0)|Loss - 2 (0-1)|Draw - 0 (\u00bd-\u00bd)|Your pasted game',
+       opts.map(o => o.textContent));
+    vm.runInContext('fill_bot_games()', c);
+    ok('G7: ...and does nothing on a select that already has options', opts.length === 5);
+    const bare = general({getElementById: () => null});
+    let threw = null;
+    try { vm.runInContext('fill_bot_games()', bare.c); } catch (e) { threw = e.message; }
+    ok('G7: ...or on a page without the select', threw === null, threw);
+    const opts2 = [];
+    const sel2 = el({options: opts2, appendChild(o) { opts2.push(o); }});
+    const noLib = general({getElementById: () => sel2, createElement: () => ({})}, {MephistoI18n: undefined});
+    vm.runInContext('fill_bot_games()', noLib.c);
+    ok('G7: ...without the game library or the i18n layer it still offers Auto and the pasted game, in English',
+       opts2.map(o => o.value).join() === 'auto,pgn' && opts2[0].textContent === 'Auto (fits your colour)', opts2.map(o => o.value));
+}
+{
+    const {ok, cut, i18n} = G7;
+    const code = cut('        const ANALYSIS_LIMIT_MAX = 61;', '        const sync_analysis_limit = ');
+    const c = vm.createContext({MephistoI18n: i18n, Math, Number});
+    vm.runInContext(code + '\nthis.v = analysis_limit_value; this.l = analysis_limit_label;', c);
+    ok('G7: General analysis_limit_value: position 61 (and above, and junk) is no limit; time is seconds, depth is plies',
+       c.v('time', 61) === null && c.v('time', 99) === null && c.v('time', 'x') === null && c.v('time', 1) === 1000 && c.v('time', 30) === 30000 && c.v('depth', 20) === 20,
+       [c.v('time', 1), c.v('depth', 20)]);
+    ok('G7: General analysis_limit_value: 0 and negatives clamp (0 reads as the max, a negative as position 1)',
+       c.v('time', 0) === null && c.v('depth', -5) === 1 && c.v('depth', 2.6) === 3);
+    ok('G7: General analysis_limit_value: nodes run 1M to 1B on a log scale', c.v('nodes', 1) === 1e6 && c.v('nodes', 60) === 1e9 && c.v('nodes', 31) === 33529241, c.v('nodes', 31));
+    ok('G7: General analysis_limit_label: No Limit, Depth n, seconds, and nodes as M/B with one decimal under 10M',
+       c.l('time', 61) === 'No Limit' && c.l('depth', 12) === 'Depth 12' && c.l('time', 5) === '5s' && c.l('nodes', 1) === '1.0M nodes'
+       && c.l('nodes', 60) === '1.0B nodes' && /^\d\dM nodes$/.test(c.l('nodes', 30)), [c.l('nodes', 30), c.l('nodes', 60)]);
+}
+{
+    const {ok, cut} = G7;
+    const code = cut('        const TB_DIRS = {', '        const tbBtn = ');
+    const vals = {};
+    const c = vm.createContext({$: (id) => (id in vals ? {value: vals[id]} : null)});
+    vm.runInContext(code + '\nthis.dirs = tbChosenDirs; this.par = tbParallel; this.eta = tbEta; this.parse = tbParseIndex;', c);
+    ok('G7: tbChosenDirs defaults to the 3-4-5 WDL+DTZ pair when the selects are missing', JSON.stringify(c.dirs()) === JSON.stringify(['3-4-5-wdl', '3-4-5-dtz']));
+    Object.assign(vals, {tb_download_men: 'both', tb_download_kind: 'wdl'});
+    const both = JSON.stringify(c.dirs());
+    Object.assign(vals, {tb_download_men: '6', tb_download_kind: 'dtz'});
+    ok('G7: tbChosenDirs crosses the men and kind choices', both === JSON.stringify(['3-4-5-wdl', '6-wdl']) && JSON.stringify(c.dirs()) === JSON.stringify(['6-dtz']), both);
+    ok('G7: tbParallel runs four fetches, two while a six-man directory is in the run', c.par(['3-4-5-wdl']) === 4 && c.par(['3-4-5-wdl', '6-dtz']) === 2);
+    const MB = 1048576;
+    const e1 = c.eta(100 * MB, 300 * MB, 900 * MB, 10);
+    ok('G7: tbEta takes skipped bytes off the total and measures the rate on downloaded bytes only',
+       e1.mb === 100 && e1.totalMb === 600 && e1.rate === 10 && e1.eta === 50, e1);
+    const e2 = c.eta(0, 0, 50 * MB, 0), e3 = c.eta(0, 50 * MB, 50 * MB, 0), e4 = c.eta(10 * MB, 50 * MB, 40 * MB, 2);
+    ok('G7: tbEta: no rate with bytes left is no ETA (null); nothing left is 0; skipped over total never goes negative',
+       e2.eta === null && e3.eta === 0 && e4.totalMb === 0 && e4.eta === 0, [e2, e3, e4]);
+    const files = c.parse('<a href="KQvK.rtbw">KQvK.rtbw</a>   07-Dec-2013 02:14   12345\n<a href="../">../</a>\n<a href="KRvK.rtbz">KRvK.rtbz</a>  01-Jan-2014 00:00  678\n<a href="README.txt">README.txt</a> 01-Jan-2014 00:00 9');
+    ok('G7: tbParseIndex reads name and size of each .rtbw/.rtbz entry and nothing else',
+       JSON.stringify(files) === JSON.stringify([{name: 'KQvK.rtbw', size: 12345}, {name: 'KRvK.rtbz', size: 678}]), files);
+}
+
+// ---- G7: general.js, the hand-drawn rows ----
+{
+    const {ok, el, general} = G7;
+    const els = {}, set = [];
+    const mix = {humanize_top: 50, humanize_second: 40, humanize_third: 4, humanize_fourth: 0, humanize_inaccuracy: 0, humanize_mistake: 5, humanize_blunder: 1};
+    for (const k of Object.keys(mix)) els[`${k}_mixnum`] = el({type: 'number'});
+    els.humanize_mix_total = el();
+    els.humanize_mix_summary = el();
+    const store = {humanize_second: '30', humanize_third: 'junk'};
+    const {page} = general({getElementById: (id) => els[id] || null},
+        {MephistoConfig: {get: (k) => store[k], set: (k, v) => set.push([k, v])}});
+    page.initHumanizeMix();
+    ok('G7: Humanize mix: stored shares fill the table, junk falls back to the default, and opening writes nothing',
+       els.humanize_second_mixnum.value === 30 && els.humanize_third_mixnum.value === 4 && els.humanize_top_mixnum.value === 50 && set.length === 0,
+       [els.humanize_second_mixnum.value, els.humanize_third_mixnum.value]);
+    ok('G7: Humanize mix: the total shows the sum and what is off ("90 (-10)")', els.humanize_mix_total.textContent === '90 (-10)'
+       && els.humanize_mix_total.classList.contains('off') && !els.humanize_mix_total.classList.contains('ok'), els.humanize_mix_total.textContent);
+    els.humanize_second_mixnum.value = '40.4'; els.humanize_second_mixnum.fire('change');
+    ok('G7: Humanize mix: an edit is rounded, saved as a number, and a 100 total reads "100 ✓"',
+       JSON.stringify(set) === JSON.stringify([['humanize_second', 40]]) && els.humanize_mix_total.textContent === '100 ✓' && els.humanize_mix_total.classList.contains('ok'), [set, els.humanize_mix_total.textContent]);
+    els.humanize_top_mixnum.value = '250'; els.humanize_top_mixnum.fire('change');
+    els.humanize_blunder_mixnum.value = '-4'; els.humanize_blunder_mixnum.fire('change');
+    ok('G7: Humanize mix: a share is clamped to 0..100', els.humanize_top_mixnum.value === 100 && els.humanize_blunder_mixnum.value === 0 && els.humanize_mix_total.textContent === '149 (+49)',
+       els.humanize_mix_total.textContent);
+    const missing = general({getElementById: (id) => id === 'humanize_mix_total' ? null : els[id] || null}, {MephistoConfig: {get: () => null, set: () => set.push('x')}});
+    let threw = null;
+    try { missing.page.initHumanizeMix(); } catch (e) { threw = e.message; }
+    ok('G7: Humanize mix: a stale page without the total row builds nothing', threw === null && !set.includes('x'), threw);
+}
+{
+    const {ok, el, general} = G7;
+    const els = {}, set = [];
+    const CP = ['humanize_cp_second', 'humanize_cp_third', 'humanize_cp_fourth', 'humanize_cp_inaccuracy', 'humanize_cp_mistake', 'humanize_cp_blunder'];
+    for (const k of CP) { els[`${k}_num`] = el({type: 'number'}); els[`${k}_readout`] = el(); }
+    els.humanize_top_mixnum = el({value: '100'});
+    els.humanize_mix_summary = el();
+    const {page} = general({getElementById: (id) => els[id] || null},
+        {MephistoConfig: {get: (k) => (k === 'humanize_cp_blunder' ? '9999' : null), set: (k, v) => set.push([k, v])}});
+    page.initHumanizeThresholds();
+    ok('G7: Humanize thresholds: defaults fill in, a stored value over 800 is clamped, and opening writes nothing',
+       els.humanize_cp_second_num.value === 40 && els.humanize_cp_mistake_num.value === 377 && els.humanize_cp_blunder_num.value === 800 && set.length === 0,
+       [els.humanize_cp_second_num.value, els.humanize_cp_blunder_num.value]);
+    ok('G7: Humanize thresholds: each row reads out its accuracy and win drop', els.humanize_cp_inaccuracy_readout.textContent === '41% acc · 20% drop'
+       && /^\d+% acc · \d+% drop$/.test(els.humanize_cp_second_readout.textContent), els.humanize_cp_inaccuracy_readout.textContent);
+    els.humanize_cp_third_num.value = '-20'; els.humanize_cp_third_num.fire('change');
+    ok('G7: Humanize thresholds: an edit is clamped at 0 and saved', JSON.stringify(set) === JSON.stringify([['humanize_cp_third', 0]]) && els.humanize_cp_third_readout.textContent === '100% acc · 0% drop', set);
+    ok('G7: Humanize summary: a mix of only top moves reads 100% acc, 0% drop', els.humanize_mix_summary.textContent === '100% acc · 0% drop', els.humanize_mix_summary.textContent);
+    els.humanize_top_mixnum.value = '0';
+    page.updateHumanizeSummary();
+    ok('G7: Humanize summary: a mix whose shares are all 0 reads " - "', els.humanize_mix_summary.textContent === ' - ', els.humanize_mix_summary.textContent);
+    els.humanize_top_mixnum.value = '50'; els.humanize_mistake_mixnum = el({value: '50'});
+    page.updateHumanizeSummary();
+    ok('G7: Humanize summary: shares are weighted by the actual sum (half top, half 377 cp mistakes: 30/2 = 15% drop)',
+       / 15% drop$/.test(els.humanize_mix_summary.textContent), els.humanize_mix_summary.textContent);
+}
+{
+    const {ok, el, general} = G7;
+    const els = {live_classify_which: el(), live_classify_which_row: el(), live_classify_checkbox: el({checked: false}), class_on_board_checkbox: el({checked: false})};
+    const store = {}, set = [];
+    const {page} = general({getElementById: (id) => els[id] || null}, {MephistoConfig: {get: (k) => store[k], set: (k, v) => { store[k] = v; set.push(k); }}});
+    page.initClassifyChips();
+    const chips = () => [...els.live_classify_which.innerHTML.matchAll(/class="set-chip( on)?" data-k="(\w+)"/g)].map(m => (m[1] ? '+' : '-') + m[2]);
+    ok('G7: classification chips: all eleven verdicts, all on by default, in order', chips().join() === '+brilliant,+great,+best,+excellent,+good,+book,+forced,+inaccuracy,+mistake,+miss,+blunder', chips());
+    ok('G7: classification chips: the row is hidden while both classification switches are off', els.live_classify_which_row.style.display === 'none');
+    els.class_on_board_checkbox.checked = true; els.class_on_board_checkbox.fire('change');
+    ok('G7: ...and shows when classification on the board is on', els.live_classify_which_row.style.display === '');
+    const click = (k) => els.live_classify_which.fire('click', {target: {closest: () => ({dataset: {k}})}});
+    click('book'); click('miss'); click('book');
+    ok('G7: a chip click toggles that verdict and saves the list as JSON (a re-enabled one goes to the end)',
+       JSON.parse(store.live_classify_which).join() === 'brilliant,great,best,excellent,good,forced,inaccuracy,mistake,blunder,book' && set.length === 3, store.live_classify_which);
+    els.live_classify_which.fire('click', {target: {closest: () => null}});
+    ok('G7: a click beside the chips changes nothing', set.length === 3);
+    const els2 = {live_classify_which: el(), live_classify_which_row: el()};
+    const g2 = general({getElementById: (id) => els2[id] || null}, {MephistoConfig: {get: () => '{"not": "a list"}', set() {}}});
+    g2.page.initClassifyChips();
+    ok('G7: a stored value that is not a list reads as all verdicts on', (els2.live_classify_which.innerHTML.match(/set-chip on/g) || []).length === 11);
+}
+{
+    const {ok, el, general} = G7;
+    const sel = el({value: ''});
+    const writes = [];
+    let reply = {};
+    const {page} = general({getElementById: (id) => id === 'ui_mode_select' ? sel : null},
+        {M: {FormSelect: {init: () => { throw new Error('browser-default'); }}},
+         chrome: {storage: {local: {get: (k, cb) => cb(reply), set: (o) => writes.push(o)}}}});
+    page.initUiMode();
+    ok('G7: Panel Style reads Floating when nothing is stored, even when Materialize refuses the select', sel.value === 'floating');
+    reply = {ui_mode: 'popup'};
+    page.initUiMode();
+    ok('G7: Panel Style shows a stored Toolbar popup', sel.value === 'popup');
+    sel.value = 'floating'; sel.fire('change');
+    ok('G7: Panel Style writes the raw key on change', JSON.stringify(writes[0]) === JSON.stringify({ui_mode: 'floating'}), writes);
+}
+{
+    const {ok, general} = G7;
+    const removed = [];
+    let rawRemoved = null, reloaded = 0;
+    const {page} = general({}, {MephistoConfig: {remove: (k) => removed.push(k), BUDGET_MEMO_KEY: 'memo_key'},
+        chrome: {storage: {local: {remove: (k, cb) => { rawRemoved = k; cb(); }}}}, location: {reload: () => reloaded++}});
+    let kept = null;
+    page.clearConfigValues = (keep) => { kept = keep; };
+    page.onResetConfigValues();
+    ok('G7: General Restore Defaults keeps the lichess token and the tablebase folder', JSON.stringify(kept) === JSON.stringify(['lichess_token', 'tb_path']), kept);
+    ok('G7: ...clears the mix, thresholds, chips, hotkeys, macros, custom toggles and the budget memo',
+       removed.length === 18 && removed.includes('humanize_top') && removed.includes('humanize_cp_blunder') && removed.includes('hotkey_custom') && removed.at(-1) === 'memo_key', removed);
+    ok('G7: ...then removes the raw Panel Style key and reloads', rawRemoved === 'ui_mode' && reloaded === 1);
+    let refreshed = 0;
+    page.refreshHotkeys = () => refreshed++;
+    page.pullConfigValues();
+    ok('G7: General pullConfigValues also re-reads the hotkey editor', refreshed === 1);
+}
+(async () => {
+    const {ok, el, general} = G7;
+    const btn = el(), status = el();
+    let answer = null, clip = null, lastError = null;
+    const {page} = general({getElementById: (id) => ({copy_diag_btn: btn, copy_diag_status: status})[id] || null},
+        {navigator: {clipboard: {writeText: async (t) => { if (clip === 'refuse') throw new Error('denied'); clip = t; }}},
+         chrome: {runtime: {get lastError() { return lastError; }, sendMessage: (msg, cb) => { page._msg = msg; cb(answer); }}}});
+    page.initCopyDiagnostics();
+    answer = {report: 'a\nb\nc'};
+    btn.fire('click'); await new Promise(r => setTimeout(r, 0));
+    ok('G7: Copy Diagnostics asks the worker for the settings-page report and copies it, counting its lines',
+       page._msg.diagnostics.site === 'settings page' && clip === 'a\nb\nc' && status.textContent === 'Copied - 3 lines. Paste it into your report.', status.textContent);
+    answer = null; lastError = {message: 'gone'};
+    btn.fire('click'); await new Promise(r => setTimeout(r, 0));
+    ok('G7: Copy Diagnostics: no answer says why', status.textContent === 'Could not collect diagnostics: gone', status.textContent);
+    lastError = null; answer = {error: 'busy'};
+    btn.fire('click'); await new Promise(r => setTimeout(r, 0));
+    const e2 = status.textContent;
+    answer = {report: 'x'}; clip = 'refuse';
+    btn.fire('click'); await new Promise(r => setTimeout(r, 0));
+    ok('G7: Copy Diagnostics: a worker error and a refused clipboard are each reported',
+       e2 === 'Could not collect diagnostics: busy' && status.textContent === 'Collected, but the clipboard refused: denied', [e2, status.textContent]);
+})();
+(async () => {
+    const {ok, el, general} = G7;
+    const els = {own_book_status: el(), own_book_remove: el()};
+    let info = null;
+    const {page} = general({getElementById: (id) => els[id] || null}, {MephistoBooks: {info: async () => { if (info === 'throw') throw new Error('x'); return info; }}});
+    page.initOwnBook();
+    await new Promise(r => setTimeout(r, 0));
+    ok('G7: own book: no book says the online database is used, and hides Remove',
+       els.own_book_status.textContent === 'No book loaded - Book Moves uses the online database.' && els.own_book_remove.classList.contains('hidden'), els.own_book_status.textContent);
+    info = {name: 'gm.bin', entries: 123456, bytes: 2 * 1048576};
+    page.initOwnBook();
+    await new Promise(r => setTimeout(r, 0));
+    ok('G7: own book: a loaded book names itself, its size and move count, and shows Remove',
+       els.own_book_status.textContent === `gm.bin - ${(123456).toLocaleString()} book moves (2.0 MB). Book Moves uses this book.` && !els.own_book_remove.classList.contains('hidden'), els.own_book_status.textContent);
+    info = 'throw';
+    page.initOwnBook();
+    await new Promise(r => setTimeout(r, 0));
+    ok('G7: own book: a store that cannot be read counts as no book', /^No book loaded/.test(els.own_book_status.textContent));
+})();
+
+// ---- G7: options.js, require.js, dragdrop.js ----
+{
+    const {ok} = G7;
+    const osrc = fs.readFileSync(ROOT + '/src/options/options.js', 'utf8');
+    const i = osrc.indexOf('    function paintRange(r) {'), code = i < 0 ? '' : osrc.slice(i, osrc.indexOf('\n    }\n', i) + 6);
+    const c = vm.createContext({});
+    vm.runInContext(code + '\nthis.paint = paintRange;', c);
+    const r = (min, max, value) => { const props = {}; c.paint({min, max, value, style: {setProperty: (k, v) => { props[k] = v; }}}); return props['--fill']; };
+    ok('G7: options paintRange sets --fill to the value\'s share of min..max', r('0', '200', '50') === '25%' && r('10', '20', '20') === '100%', [r('0', '200', '50')]);
+    ok('G7: ...an empty min reads 0 and an empty max reads 100', r('', '', '30') === '30%');
+    const theme = osrc.slice(osrc.indexOf('function applyTheme() {'), osrc.indexOf('\n}\n', osrc.indexOf('function applyTheme() {')) + 3);
+    const cls = {};
+    let dark = true;
+    const t = vm.createContext({document: {documentElement: {classList: {toggle: (k, on) => { cls[k] = on; }}}}, MephistoConfig: {themeIsDark: () => dark}});
+    vm.runInContext(theme + '\nthis.apply = applyTheme;', t);
+    t.apply(); const a = cls.dark; dark = false; t.apply();
+    ok('G7: options applyTheme sets the dark class from MephistoConfig.themeIsDark', a === true && cls.dark === false);
+}
+(async () => {
+    const {ok} = G7;
+    const code = fs.readFileSync(ROOT + '/src/options/framework/require.js', 'utf8').replace(/^export\s+/gm, '');
+    const made = [];
+    const c = vm.createContext({Promise, Error, Object,
+        document: {createElement: (t) => { const e = {tag: t, attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }}; made.push(e); return e; }, body: {appendChild() {}}},
+        fetch: async (url) => ({text: async () => '<p>' + url + '</p>'})});
+    vm.runInContext(code + '\nthis.require = require;', c);
+    const css = await c.require('pages/about/about', 'css');
+    ok('G7: require(path, "css") builds a page stylesheet link',
+       css.tag === 'link' && css.id === 'pages/about/about-stylesheet' && css.rel === 'stylesheet' && css.href === 'pages/about/about.css' && css.className === 'page-stylesheet', css);
+    const html = await c.require('pages/about/about', 'html');
+    ok('G7: require(path, "html") fetches the page markup into a page-body div',
+       html.tag === 'div' && html.id === 'pages/about/about-body' && html.className === 'page-body' && html.innerHTML === '<p>pages/about/about.html</p>', html);
+    ok('G7: require with an unknown type answers undefined', (await c.require('x', 'png')) === undefined);
+    c.require('pages/x/x');
+    const s = made.at(-1);
+    ok('G7: require(path) inserts one async module script for the page',
+       s.tag === 'script' && s.id === 'pages/x/x-script' && s.src === 'pages/x/x.js' && s.type === 'module' && s.className === 'page-script' && 'async' in s.attrs && 'defer' in s.attrs, s);
+})();
+{
+    const {ok, el} = G7;
+    const code = fs.readFileSync(ROOT + '/src/options/util/dragdrop.js', 'utf8').replace(/^export\s+/m, '');
+    const c = vm.createContext({console: {warn() {}}});
+    vm.runInContext(code + '\nthis.wire = wirePgnDrop;', c);
+    let threw = null;
+    try { c.wire(null, null, () => {}); } catch (e) { threw = e.message; }
+    ok('G7: wirePgnDrop with no zone does nothing', threw === null, threw);
+    const zone = el(), box = el();
+    c.wire(zone, box, () => {});
+    let prevented = 0;
+    const ev = (types) => ({dataTransfer: {types}, preventDefault: () => prevented++});
+    zone.handlers.dragover[0](ev(['text/plain']));
+    ok('G7: a drag without files is left to the browser and lights nothing', prevented === 0 && !box.classList.contains('drop-ready'));
+    zone.handlers.dragover[0](ev(['Files']));
+    ok('G7: a file drag is accepted and lights the box', prevented === 1 && box.classList.contains('drop-ready'));
+    zone.handlers.dragleave[0]({});
+    ok('G7: leaving the zone puts the box back', !box.classList.contains('drop-ready'));
+    let threw2 = null;
+    const z2 = el();
+    c.wire(z2, null, () => {});
+    try { z2.handlers.dragover[0]({dataTransfer: null, preventDefault() {}}); z2.handlers.dragleave[0]({}); } catch (e) { threw2 = e.message; }
+    ok('G7: no highlight element and no dataTransfer are both fine', threw2 === null, threw2);
+}
+
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
