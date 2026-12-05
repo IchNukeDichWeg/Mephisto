@@ -30425,6 +30425,644 @@ const G7 = (() => {
     ok('G7: no highlight element and no dataTransfer are both fine', threw2 === null, threw2);
 }
 
+// ---- G8: the native hosts' pure helpers, lifted with ast and run on real python-chess objects ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const pyRun = (args, opts) => new Promise(res => require('child_process').execFile('python3', args,
+        Object.assign({encoding: 'utf8', timeout: 60000}, opts),
+        (e, stdout, stderr) => res({error: e && e.code === 'ENOENT' ? e : null, status: e ? e.code : 0, stdout, stderr})));
+    const py = String.raw`import ast, contextlib, glob, io, json, os, shutil, struct, sys, tempfile, threading, types, importlib.util
+try:
+    import chess, chess.engine
+except ImportError:
+    print(json.dumps({'skip': 'no python-chess'})); sys.exit(0)
+def lift(path, names, ns):
+    tree = ast.parse(open(path, encoding='utf-8-sig').read())
+    body = [n for n in tree.body if (isinstance(n, ast.FunctionDef) and n.name in names)
+            or (isinstance(n, ast.Assign) and any(getattr(t, 'id', '') in names for t in n.targets))]
+    exec(compile(ast.Module(body=body, type_ignores=[]), path, 'exec'), ns)
+    return ns
+UCI, TET, FETCH = sys.argv[1], sys.argv[2], sys.argv[3]
+out = {}
+E = chess.engine
+M = chess.Move.from_uci
+u = lift(UCI, {'format_line', 'format_lines'}, {'chess': chess})
+full = {'pv': [M('e2e4'), M('e7e5')], 'score': E.PovScore(E.Cp(35), chess.BLACK), 'depth': 12, 'seldepth': 15,
+        'multipv': 1, 'nodes': 1000, 'nps': 5000, 'hashfull': 3, 'tbhits': 0, 'time': 0.25,
+        'wdl': E.PovWdl(E.Wdl(100, 800, 100), chess.BLACK), 'lowerbound': True}
+mate = {'pv': [M('d1h5')], 'score': E.PovScore(E.Mate(3), chess.WHITE), 'depth': 9}
+out['fl_full'] = u['format_line'](full, False, None)
+out['fl_mate'] = u['format_line'](mate, False, None)
+out['fl_term_mate'] = u['format_line']({'score': E.PovScore(E.Mate(0), chess.BLACK), 'depth': 0}, True, None)
+out['fl_term_check'] = u['format_line']({}, True, None, True)
+out['fl_term_stale'] = u['format_line']({'depth': 3}, True, None, False)
+out['fl_term_cp'] = u['format_line']({'score': E.PovScore(E.Cp(0), chess.WHITE)}, True, None)
+out['fl_best'] = u['format_line']({'depth': 4}, False, M('g1f3'))
+out['fl_null'] = u['format_line']({}, False, chess.Move.null())
+out['fls_threat'] = u['format_lines']([full, mate], False, M('e2e4'))
+out['fls_override'] = u['format_lines']([full], False, M('d2d4'))
+out['fls_empty'] = u['format_lines'](None, True, None, True)
+out['fls_single'] = u['format_lines']([mate], False, None)
+# _setup_hint per OS
+out['hint'] = {}
+for plat in ('win32', 'darwin', 'linux'):
+    ns = lift(UCI, {'_setup_hint'}, {'sys': types.SimpleNamespace(platform=plat), '_SLUG': 'sf18-native'})
+    out['hint'][plat] = [ns['_setup_hint']('path'), ns['_setup_hint']('nets')]
+# framing, both hosts
+def frame(o):
+    b = json.dumps(o).encode()
+    return struct.pack('<I', len(b)) + b
+for name, path in (('uci', UCI), ('tet', TET)):
+    res = []
+    for raw in (frame({'id': 1, 'cmd': 'ping'}) + frame({'id': 2}), b'\x05\x00', struct.pack('<I', 9 * 1024 * 1024) + b'{}'):
+        sio = types.SimpleNamespace(stdin=types.SimpleNamespace(buffer=io.BytesIO(raw)))
+        ns = lift(path, {'read_message', '_MAX_MESSAGE_BYTES'}, {'sys': sio, 'struct': struct, 'json': json})
+        res.append([ns['read_message'](), ns['read_message']()])
+    out['read_' + name] = res
+buf = io.BytesIO()
+ns = lift(UCI, {'send_message', '_stdout_lock'}, {'sys': types.SimpleNamespace(stdout=types.SimpleNamespace(buffer=buf)),
+                                                   'struct': struct, 'json': json, 'threading': threading})
+ns['send_message']({'id': 3, 'ok': True})
+ns['send_message']({'x': 'é'})
+out['send_uci'] = buf.getvalue().hex()
+import queue
+buf = io.BytesIO()
+ns = lift(TET, {'_sender_loop', '_send_q', 'send_message'}, {'sys': types.SimpleNamespace(stdout=types.SimpleNamespace(buffer=buf)),
+                                                             'struct': struct, 'json': json, 'queue': queue})
+ns['send_message']({'id': 3, 'ok': True}); ns['send_message'](object())
+ns['_sender_loop']()
+out['send_tet'] = buf.getvalue().hex()
+# _apply_variant_net picks the first sorted net of the variant's prefix
+d = tempfile.mkdtemp()
+for f in ('nn-b.nnue', 'nn-a.nnue', 'atomic-x.nnue', 'atomic-y.txt'):
+    open(os.path.join(d, f), 'w').close()
+calls, logs = [], []
+ns = lift(UCI, {'_apply_variant_net'}, {'_NNUE_DIR': d, 'glob': glob, 'os': os, '_dbg': logs.append,
+                                        '_set_if_declared': lambda k, v: calls.append([k, os.path.basename(v) if k == 'EvalFile' else v]),
+                                        '_setup_hint': lambda w: 'HINT-' + w})
+for v in (None, 'chess', 'fischerandom', 'atomic', 'crazyhouse'):
+    calls.clear(); logs.clear()
+    ns['_apply_variant_net'](v)
+    out.setdefault('net', {})[str(v)] = [list(calls), [l.replace(d, 'D') for l in logs if 'no net' in l]]
+ns['_NNUE_DIR'] = None; calls.clear(); ns['_apply_variant_net']('atomic'); out['net_nodir'] = list(calls)
+shutil.rmtree(d, ignore_errors=True)
+# _apply_option: managed and undeclared options are skipped, UCI_Variant also switches the net
+spin = types.SimpleNamespace(type='spin', min=0, max=20)
+sent, nets = [], []
+ns = lift(UCI, {'_apply_option'}, {'engine': types.SimpleNamespace(options={'Skill Level': spin, 'Threads': types.SimpleNamespace(type='spin', min=1, max=8), 'UCI_Variant': spin},
+                                                                    configure=lambda o: sent.append(list(o.items())[0])),
+                                   'MANAGED_OPTIONS': ['uci_variant', 'multipv'], '_apply_variant_net': nets.append, '_dbg': lambda m: None})
+for k, v in (('UCI_Variant', 'chess'), ('UCI_Variant', 'atomic'), ('MultiPV', 3), ('Nope', 1), ('Skill Level', -4), ('Threads', True)):
+    ns['_apply_option'](k, v)
+out['apply_option'] = [sent, nets]
+# handle dispatch
+sent = []
+ns = lift(UCI, {'handle'}, {'send_message': sent.append, 'HOST_PROTOCOL': 2,
+                            'do_analyse': lambda m, mid: {'bestmove': 'e2e4'}, 'do_configure': lambda m: {'ok': True},
+                            'do_tbprobe': lambda m: {'category': 'win'}, 'do_tbinfo': lambda m: {'tables': 0}})
+for m in ({'id': 1, 'cmd': 'ping'}, {'id': 2, 'cmd': 'analyse'}, {'id': 3, 'cmd': 'configure'}, {'id': 4, 'cmd': 'tbprobe'},
+          {'id': 5, 'cmd': 'tbinfo'}, {'id': 6, 'cmd': 'zz'}, {'id': 7}):
+    ns['handle'](m)
+out['handle_uci'] = sent
+# ---- tetrarch-host.py
+t = lift(TET, {'parse_info', '_uci_value'}, {})
+out['parse_info'] = [t['parse_info'](l) for l in (
+    'info depth 9 seldepth 12 multipv 2 score cp 363 nodes 305328 nps 1278456 hashfull 7 time 238 pv h2h3 b8c8',
+    'info depth 4 score mate -2 pv a1a2', 'info string error handling go', 'bestmove h2h3', '',
+    'info depth x score cp y pv', 'info currmove h2h3', 'info depth 3 score')]
+out['uci_value'] = [t['_uci_value'](v) for v in (True, False, 5, 'teams')]
+d = tempfile.mkdtemp()
+fake_os = lambda env: types.SimpleNamespace(environ=env, path=os.path)
+r = []
+ns = lift(TET, {'_resolve_repo'}, {'os': fake_os({'TETRARCH_DIR': '/env/T'}), '_DIR': d, '_dbg': lambda m: None})
+r.append(ns['_resolve_repo']())
+ns = lift(TET, {'_resolve_repo'}, {'os': fake_os({}), '_DIR': d, '_dbg': lambda m: None})
+r.append(ns['_resolve_repo']() == os.path.abspath(os.path.join(d, '..', '..', 'Tetrarch')))
+open(os.path.join(d, 'tetrarch-path'), 'w').write("  '/q/T'  \n")
+r.append(ns['_resolve_repo']())
+open(os.path.join(d, 'tetrarch-path'), 'w').write('""\n')
+r.append(ns['_resolve_repo']() == os.path.abspath(os.path.join(d, '..', '..', 'Tetrarch')))
+shutil.rmtree(d, ignore_errors=True)
+out['resolve_repo'] = r
+ns = lift(TET, {'_number_request'}, {'_request_lock': threading.Lock(), '_request_counter': 0})
+out['number'] = [ns['_number_request'](), ns['_number_request'](), ns['_request_counter']]
+ns = lift(TET, {'do_analyse'}, {'_request_counter': 5, 'engine_lock': threading.Lock(),
+                                '_start_engine': lambda: (_ for _ in ()).throw(AssertionError('engine started'))})
+out['tet_superseded'] = ns['do_analyse']({'_request': 4}, 1)
+sent = []
+ns = lift(TET, {'handle'}, {'send_message': sent.append, 'HOST_PROTOCOL': 2, '_dbg': lambda m: None, 'traceback': __import__('traceback'),
+                            'do_analyse': lambda m, mid: {'bestmove': 'a1a2'}, 'do_configure': lambda m: {'ok': True},
+                            'do_pgn4': lambda m: {'frames': []}})
+for m in ({'id': 1, 'cmd': 'ping'}, {'id': 2, 'cmd': 'analyse'}, {'id': 3, 'cmd': 'pgn4'}, {'id': 4, 'cmd': 'configure'}, {'id': 5, 'cmd': 'zz'}):
+    ns['handle'](m)
+ns['do_analyse'] = lambda m, mid: (_ for _ in ()).throw(RuntimeError('Tetrarch: boom'))
+ns['handle']({'id': 6, 'cmd': 'analyse'})
+out['handle_tet'] = sent
+# ---- fetch-fairy-nets.py
+spec = importlib.util.spec_from_file_location('ffn', FETCH); f = importlib.util.module_from_spec(spec); spec.loader.exec_module(f)
+out['usable'] = [f.native_usable(n) for n in ('nn-1.nnue', 'atomic-2.nnue', 'duck-3.nnue', 'seirawan-4.nnue', '3check-5.nnue')]
+saved = f.chess; f.chess = None; out['usable_nochess'] = f.native_usable('duck-3.nnue'); f.chess = saved
+import time as _t
+real_time = f.time.time; f.time.time = lambda: 110.0
+out['bar'] = [f.bar(50e6, 200e6, 100.0, '   net 1/2'), f.bar(0, 1e6, 110.0, 'x')]
+f.time.time = real_time
+import ssl, urllib.error
+out['cert'] = [f.cert_failure(ssl.SSLCertVerificationError('x')), f.cert_failure(urllib.error.URLError(ssl.SSLCertVerificationError('x'))),
+               f.cert_failure(urllib.error.URLError('timed out')), f.cert_failure(ValueError('x'))]
+d = tempfile.mkdtemp()
+man = os.path.join(d, 'm', 'engine-assets.json'); os.makedirs(os.path.dirname(man))
+dest = os.path.join(d, 'nets'); os.makedirs(dest)
+FD = 'lib/engine/fairy-stockfish-14/nnue'
+json.dump({'repo': 'x/y', 'files': {'nn-a.nnue': {'dir': FD, 'size': 3, 'sha256': '0', 'tag': 'e-v1'},
+                                     'atomic-b.nnue': {'dir': FD, 'size': 2, 'sha256': '0', 'tag': 'e-v1'},
+                                     'duck-c.nnue': {'dir': FD, 'size': 1, 'sha256': '0', 'tag': 'e-v1'},
+                                     'elite.nnue': {'dir': 'lib/engine/elite', 'size': 9, 'sha256': '0', 'tag': 'e-v1'}}}, open(man, 'w'))
+for n, b in (('nn-a.nnue', b'abc'), ('atomic-b.nnue', b'ab'), ('duck-c.nnue', b'a'), ('old-z.nnue', b'z'), ('notes.txt', b'k')):
+    open(os.path.join(dest, n), 'wb').write(b)
+so = io.StringIO()
+sys.argv = ['fetch-fairy-nets.py', man, dest]
+with contextlib.redirect_stdout(so):
+    rc = f.main()
+out['fetch_main'] = [rc, so.getvalue().splitlines(), sorted(os.listdir(dest))]
+own = os.path.join(d, 'r', *FD.split('/')); os.makedirs(own)
+man2 = os.path.join(d, 'r', 'src', 'offscreen', 'engine-assets.json'); os.makedirs(os.path.dirname(man2)); shutil.copy(man, man2)
+sys.argv = ['fetch-fairy-nets.py', man2, own]
+so = io.StringIO()
+with contextlib.redirect_stdout(so):
+    rc = f.main()
+out['fetch_own'] = [rc, 'own net folder' in so.getvalue()]
+shutil.rmtree(d, ignore_errors=True)
+print(json.dumps(out))
+`;
+    const r = await pyRun(['-I', '-B', '-c', py, ROOT + '/native-host/uci-native-host.py', ROOT + '/native-host/tetrarch-host.py',
+        ROOT + '/native-host/fetch-fairy-nets.py']);
+    let o = {}; try { o = JSON.parse(r.stdout); } catch (e) { o = {err: (r.stderr || '').slice(-600)}; }
+    if (r.error || o.skip) { console.log('ok   G8: native host helpers skipped (' + (r.error ? 'no python3' : o.skip) + ')'); return; }
+    const J = JSON.stringify;
+    ok('G8: format_line reports a pv line from White\'s side (black to move, +35 for it = -35) with every UCI field, the bound flag and WDL',
+       J(o.fl_full) === J({depth: 12, seldepth: 15, multipv: 1, nodes: 1000, nps: 5000, hashfull: 3, tbhits: 0, time: 0.25,
+           move: 'e2e4', pv: ['e2e4', 'e7e5'], rawScore: 'cp +35', score: -35, bound: true, wdl: [100, 800, 100]}), o.fl_full);
+    ok('G8: ...a mate line carries mate, not score, and no bound or wdl key when the engine sent none',
+       o.fl_mate && o.fl_mate.mate === 3 && !('score' in o.fl_mate) && !('bound' in o.fl_mate) && !('wdl' in o.fl_mate) && o.fl_mate.rawScore === 'mate #+3', o.fl_mate);
+    ok('G8: a terminal position with a mate score answers move (none) with that mate',
+       J(o.fl_term_mate) === J({move: '(none)', depth: 0, rawScore: 'mate #-0', mate: 0}), o.fl_term_mate);
+    ok('G8: ...a terminal position with no score but in check is mate 0 (checkmate, not a draw)',
+       J(o.fl_term_check) === J({move: '(none)', depth: 0, rawScore: 'mate 0', mate: 0}), o.fl_term_check);
+    ok('G8: ...and without check it is cp 0 (stalemate), keeping the depth it was given',
+       J(o.fl_term_stale) === J({move: '(none)', depth: 3, rawScore: 'cp 0', score: 0}) && J(o.fl_term_cp) === J({move: '(none)', depth: 0, rawScore: 'cp 0', score: 0}), [o.fl_term_stale, o.fl_term_cp]);
+    ok('G8: a line with no pv falls back to the bestmove, and to (none) for a null move',
+       J(o.fl_best) === J({move: 'g1f3', depth: 4, pv: ['g1f3'], rawScore: 'cp 0', score: 0}) && J(o.fl_null) === J({move: '(none)', depth: 0, rawScore: 'cp 0', score: 0}), [o.fl_best, o.fl_null]);
+    ok('G8: format_lines takes the threat from the first line\'s second move',
+       o.fls_threat && o.fls_threat.bestmove === 'e2e4' && o.fls_threat.threat === 'e7e5' && o.fls_threat.lines.length === 2, o.fls_threat);
+    ok('G8: ...a final bestmove that differs from the first pv wins, and then there is no threat',
+       o.fls_override && o.fls_override.bestmove === 'd2d4' && o.fls_override.threat === '(none)', o.fls_override);
+    ok('G8: ...no lines at all is one formatted empty line, and a one-move pv has no threat',
+       J(o.fls_empty) === J({bestmove: '(none)', threat: '(none)', lines: [{move: '(none)', depth: 0, rawScore: 'mate 0', mate: 0}]})
+       && o.fls_single.bestmove === 'd1h5' && o.fls_single.threat === '(none)', [o.fls_empty, o.fls_single]);
+    ok('G8: _setup_hint names the hand-written Windows steps on win32 and the installer elsewhere',
+       /sf18-native\.path beside this host/.test(o.hint.win32[0]) && /fetch-fairy-nets\.py/.test(o.hint.win32[1])
+       && J(o.hint.darwin) === J(['re-run the native installer (see the README)', 're-run the installer to fetch the nets']) && J(o.hint.linux) === J(o.hint.darwin), o.hint);
+    for (const h of ['uci', 'tet']) {
+        const rd = o['read_' + h] || [];
+        ok(`G8: ${h} read_message reads consecutive length-prefixed frames, then None at the end of input`,
+           J(rd[0]) === J([{id: 1, cmd: 'ping'}, {id: 2}]), rd[0]);
+        ok(`G8: ...a short prefix and a prefix over the 8 MB cap both read as a closed port (None)`, J(rd[1]) === '[null,null]' && J(rd[2]) === '[null,null]', rd.slice(1));
+    }
+    ok('G8: uci send_message writes a 4-byte little-endian length and the json.dumps bytes (non-ASCII escaped)',
+       o.send_uci === '15000000' + Buffer.from('{"id": 3, "ok": true}').toString('hex') + '0f000000' + Buffer.from('{"x": "\\u00e9"}').toString('hex'), o.send_uci);
+    ok('G8: the tetrarch sender loop writes the same frame and stops at the first one it cannot write',
+       o.send_tet === '15000000' + Buffer.from('{"id": 3, "ok": true}').toString('hex'), o.send_tet);
+    const net = o.net || {};
+    ok('G8: _apply_variant_net gives standard chess, None and Chess960 the first sorted nn-* net',
+       ['None', 'chess', 'fischerandom'].every(k => J(net[k]) === J([[['EvalFile', 'nn-a.nnue'], ['Use NNUE', true]], []])), net);
+    ok('G8: ...a variant gets its own <variant>-*.nnue, and one with no net is logged with the setup hint',
+       J(net.atomic) === J([[['EvalFile', 'atomic-x.nnue'], ['Use NNUE', true]], []])
+       && J(net.crazyhouse) === J([[], ['no net for crazyhouse in D -- classical eval (HINT-nets)']]) && J(o.net_nodir) === '[]', [net.atomic, net.crazyhouse, o.net_nodir]);
+    ok('G8: _apply_option skips managed and undeclared options, clamps a spin, passes a bool through, and switches the net on UCI_Variant',
+       J(o.apply_option) === J([[['Skill Level', 0], ['Threads', true]], [null, 'atomic']]), o.apply_option);
+    ok('G8: uci handle answers ping with the protocol and never an engine, and tags every reply with its id',
+       J(o.handle_uci) === J([{id: 1, ok: true, protocol: 2}, {id: 2, bestmove: 'e2e4', done: true}, {id: 3, ok: true},
+           {id: 4, category: 'win'}, {id: 5, tables: 0}, {id: 6, error: "unknown cmd 'zz'"}, {id: 7, error: 'unknown cmd None'}]), o.handle_uci);
+    const pi = o.parse_info || [];
+    ok('G8: tetrarch parse_info reads every numeric field, the score and the pv',
+       J(pi[0]) === J({depth: 9, seldepth: 12, multipv: 2, rawScore: 'cp 363', score: 363, nodes: 305328, nps: 1278456, hashfull: 7, time: 238, pv: ['h2h3', 'b8c8'], move: 'h2h3'}), pi[0]);
+    ok('G8: ...a mate score is mate, and info string / non-info / empty lines are not lines',
+       J(pi[1]) === J({depth: 4, rawScore: 'mate -2', mate: -2, pv: ['a1a2'], move: 'a1a2'}) && pi[2] === null && pi[3] === null && pi[4] === null, pi.slice(1, 5));
+    ok('G8: ...unparsable numbers are dropped, an empty pv has no move, and a cut-off score is ignored',
+       J(pi[5]) === J({rawScore: 'cp y', pv: [], move: null}) && pi[6] === null && J(pi[7]) === J({depth: 3}), pi.slice(5));
+    ok('G8: tetrarch _uci_value spells booleans the UCI way and leaves other values alone', J(o.uci_value) === J(['true', 'false', 5, 'teams']), o.uci_value);
+    ok('G8: tetrarch _resolve_repo: $TETRARCH_DIR first, a quoted tetrarch-path next, ../../Tetrarch when neither (or an empty file)',
+       J(o.resolve_repo) === J(['/env/T', true, '/q/T', true]), o.resolve_repo);
+    ok('G8: tetrarch numbers requests 1, 2, ... as they arrive', J(o.number) === '[1,2,2]', o.number);
+    ok('G8: ...and an analyse whose number is no longer the newest answers superseded without starting the engine',
+       J(o.tet_superseded) === J({superseded: true}), o.tet_superseded);
+    ok('G8: tetrarch handle: ping, analyse and pgn4 (done), configure, unknown, and an engine error with its own words',
+       J(o.handle_tet) === J([{id: 1, ok: true, protocol: 2}, {id: 2, bestmove: 'a1a2', done: true}, {id: 3, frames: [], done: true},
+           {id: 4, ok: true}, {id: 5, error: "unknown cmd 'zz'"}, {id: 6, error: 'Tetrarch: boom'}]), o.handle_tet);
+    ok('G8: fetch-fairy-nets keeps standard and python-chess variants, drops duck and seirawan, and keeps all without python-chess',
+       J(o.usable) === J([true, true, false, false, true]) && o.usable_nochess === true, [o.usable, o.usable_nochess]);
+    ok('G8: ...its progress line has count, percentage, rate, elapsed and ETA',
+       J(o.bar) === J(['   net 1/2   50.0/200.0 MB  25.0%   5.0 MB/s elapsed   10s ETA   30s', 'x    0.0/1.0 MB   0.0%   0.0 MB/s elapsed    0s ETA    0s']), o.bar);
+    ok('G8: ...a certificate failure is recognised bare or wrapped in a URLError, nothing else is', J(o.cert) === J([true, true, false, false]), o.cert);
+    const fm = o.fetch_main || [];
+    ok('G8: ...a re-run with every usable net present fetches nothing and prunes stale and unusable nets only',
+       fm[0] === 0 && J(fm[2]) === J(['atomic-b.nnue', 'nn-a.nnue', 'notes.txt'])
+       && J((fm[1] || []).slice().sort()) === J(['   Fairy nets: all 2 present', '   Fairy nets: removed duck-c.nnue (a variant the native Fairy cannot play)',
+           '   Fairy nets: removed old-z.nnue (no longer in the manifest)', '   Fairy nets: skipping duck (the native Fairy cannot play those variants)']), fm);
+    ok('G8: ...and the extension\'s own net folder is refused with exit code 1', J(o.fetch_own) === '[1,true]', o.fetch_own);
+})().catch(e => { fails++; console.log('FAIL G8: native host helper checks threw: ' + (e && e.stack || e)); });
+// ---- G8: the humanize study's shared definitions and helpers (tools/humanize-study), against the JS they port ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const pyRun = (args, opts) => new Promise(res => require('child_process').execFile('python3', args,
+        Object.assign({encoding: 'utf8', timeout: 60000}, opts),
+        (e, stdout, stderr) => res({error: e && e.code === 'ENOENT' ? e : null, status: e ? e.code : 0, stdout, stderr})));
+    const py = String.raw`import hashlib, io, json, math, os, sys, tempfile, shutil
+sys.path.insert(0, sys.argv[1])
+try:
+    import chess
+except ImportError:
+    print(json.dumps({'skip': 'no python-chess'})); sys.exit(0)
+import study_core as sc, accounts, aggregate, tables, extract
+out = {}
+CPS = (-100000, -99990, -3000, -2000, -500, -100, -1, 0, 1, 37, 100, 500, 1999, 2000, 2500, 99001, 100000)
+out['win'] = [round(sc.win_percent(c), 9) for c in CPS]
+out['region'] = [[[sc.phase_region_score(y, w, b) for b in range(6)] for w in range(6)] for y in range(1, 9)]
+out['severity'] = [sc.severity(d) for d in (0, 4.99, 5, 9.99, 10, 19.99, 20, 80)]
+out['panel'] = [sc.panel_class(*a) for a in ((50, 49, False), (50, 44, False), (50, 39, False), (50, 29, False), (50, 10, True),
+                                             (80, 54, False), (80, 56, False), (75, 54.9, False), (74.9, 30, False), (90, 85, False))]
+out['tc'] = [sc.tc_class(*a) for a in ((15, 0), (29, 0), (30, 0), (0, 1), (60, 0), (179, 0), (180, 0), (120, 2), (479, 0),
+                                       (480, 0), (600, 0), (1499, 0), (1500, 0), (1800, 0), (0, 540), (86400, 0))]
+out['band'] = [sc.rating_band(e) for e in (100, 599, 600, 799, 1500, 1799, 2799, 2800, 2999, 3500, 1999.9)]
+out['winbin'] = [sc.win_bin(c) for c in (-99999, 99999, -1000, -300, -100, 0, 100, 300, 1000)]
+out['clock'] = [sc.clock_bin(f) for f in (None, 0, 0.049, 0.05, 0.1, 0.2, 0.349, 0.5, 0.74, 0.99, 1.0, 2.5)]
+out['dur'] = [sc.duration_bucket(e) for e in (0, 1, 2, 15, 180, 300, 1800)]
+out['mate'] = [sc.mate_bucket(n) for n in (0, 1, -1, 2, -3, 4, 6, 7, -30)]
+out['opp'] = [sc.opp_error_bucket(d) for d in (None, 0, 1.99, 2, 4.99, 5, 9.99, 10, 19.99, 20, 70)]
+out['fmt'] = [sc.fmt_dur(s) for s in (None, float('nan'), float('inf'), -5, 0, 59.9, 61, 3661, 86399, 90061)]
+out['phases'] = [list(sc.game_phases(m)) for m in (
+    [(14, False, 0), (12, False, 0), (10, False, 0), (8, False, 0), (6, False, 0)],
+    [(14, False, 0), (14, True, 0), (14, False, 0)],
+    [(14, False, 0), (14, False, 151), (14, False, 0)],
+    [(14, False, 0), (6, False, 0)],
+    [(14, False, 0), (14, False, 150)],
+    [])]
+out['phase_of'] = [sc.phase_of(p, m, e) for p, m, e in ((0, 3, 9), (3, 3, 9), (8, 3, 9), (9, 3, 9), (20, None, None), (5, None, 5), (5, 6, None))]
+# phase_metrics: the start position is no midgame marker, and mixedness is skipped on request
+b = chess.Board()
+mm = (b.occupied & ~b.pawns & ~b.kings).bit_count()
+out['metrics'] = [list(sc.phase_metrics(b.occupied_co[chess.WHITE], b.occupied_co[chess.BLACK], mm)),
+                  list(sc.phase_metrics(b.occupied_co[chess.WHITE], b.occupied_co[chess.BLACK], mm, False)),
+                  list(sc.phase_metrics(chess.BB_E1 | chess.BB_D2, chess.BB_E8, 0))]
+class FakeStream:
+    def __init__(s, tty): s.tty, s.buf = tty, []
+    def isatty(s): return s.tty
+    def write(s, x): s.buf.append(x)
+    def flush(s): pass
+clock = [1000.0]
+real_time = sc.time
+sc.time = type('T', (), {'time': staticmethod(lambda: clock[0])})
+p = sc.Progress('stage', total=200, unit='games', stream=FakeStream(False))
+clock[0] = 1010.0
+lines = [p.line(50, 'x=1'), p.line(0), sc.Progress('s', stream=FakeStream(False)).line(7)]
+p.update(60); p.update(61)          # the first prints, the second is inside plain_every
+clock[0] = 1050.0; p.update(80); p.done(200, 'end')
+tp = sc.Progress('t', total=10, stream=FakeStream(True))
+tp.update(5, 'long extra text'); clock[0] = 1051.0; tp.update(6); tp.done(10)
+sc.time = real_time
+out['progress'] = [lines, p.stream.buf, tp.stream.buf]
+# accounts.py
+log = [100.0, 200.0, 700.0, 86400.0 + 50.0]
+out['acc_window'] = [list(accounts.window_counts(log, 86400.0 + 100.0)), list(accounts.window_counts([], 5.0))]
+out['acc_wait'] = [accounts.wait_needed([0.0] * 5, 10.0, 1, 5, 100), accounts.wait_needed([0.0, 1.0, 2.0], 10.0, 2, 3, 100),
+                   accounts.wait_needed([], 0.0, 300, 8000, 120000), accounts.wait_needed([5.0] * 4, 10.0, 1, 100, 4)]
+out['acc_eta'] = [accounts.eta_seconds([], 0.0, 0, 300, 1000, 22.5), accounts.eta_seconds([], 0.0, 600, 300, 1000, 22.5),
+                  accounts.eta_seconds([0.0] * 900, 100.0, 600, 300, 1000, 22.5)]
+out['acc_verdict'] = [accounts.verdict(u) for u in ({}, {'tosViolation': True}, {'disabled': True}, {'tosViolation': True, 'disabled': True})]
+out['acc_id'] = [bool(accounts.ID_RE.match(n)) for n in ('magnus', '_old', '-x', 'a' * 30, 'a' * 31, 'Upper', 'sp ace', '')]
+d = tempfile.mkdtemp()
+st = os.path.join(d, 'st.tsv')
+open(st, 'w').write('bob\tok\t300\nann\ttos\t100\n!!\tinvalid\t50\ncut\tok\n')
+done, lg = accounts.load_state(st)
+out['acc_state'] = [done, lg, list(accounts.load_state(os.path.join(d, 'none.tsv')))]
+# aggregate.py
+out['agg_abs'] = [aggregate.abs_clock_bin(s) for s in (0, 9.9, 10, 29, 30, 59, 60, 179, 180, 599, 600, 5000)]
+out['agg_move'] = [aggregate.move_bin(m) for m in (1, 10, 11, 20, 40, 41, 60, 61, 200)]
+out['agg_type'] = [aggregate.type_key(*a) for a in (('hung', '3'), ('hung', '1'), ('mfree', 9), ('mfree', ''), ('quiet', ''), ('amate', 2))]
+out['agg_se'] = [round(aggregate.se(k, n), 9) if n > 0 else str(aggregate.se(k, n)) for k, n in ((0, 20), (5, 100), (0, 0), (3, -1))]
+a = aggregate.Acc(); a.add(0); a.add(2); a.add(3, 0.5); a.add(1, 2.0)
+out['agg_acc'] = [a.n, a.e]
+open(st, 'w').write('bob\tok\t1\nann\ttos\t2\nshort\tok\n')
+out['agg_verdicts'] = [aggregate.load_verdicts(st), aggregate.load_verdicts(''), aggregate.load_verdicts(os.path.join(d, 'none'))]
+shutil.rmtree(d, ignore_errors=True)
+# tables.py: IPF fit + the shipped tables on a small deterministic grid
+rows = []
+for band in (1200, 1600):
+    for i, tc in enumerate(tables.TCS):
+        for ph in tables.PHASES:
+            for win in (0, 2, 4):
+                for clk in range(8):
+                    n = 1000 + 37 * ((band // 100 + i * 7 + clk * 3 + win) % 11)
+                    base = 0.02 + 0.01 * i + 0.004 * clk + 0.003 * win + (0.01 if ph == 'e' else 0)
+                    rows.append(dict(band=band, tc=tc, ph=ph, win=win, clk=clk, n=float(n),
+                                     e1=round(n * base * 3, 3), e2=round(n * base * 1.5, 3), e3=round(n * base, 3)))
+fits = {k: tables.fit(rows, k, iters=20) for k in tables.CLASSES}
+t = tables.tables(rows, fits)
+blob = json.dumps(t, sort_keys=True)
+out['tables_hash'] = hashlib.sha256(blob.encode()).hexdigest()
+out['tables_blitz_level'] = [t[k]['level'][b]['blitz'] for k in tables.CLASSES for b in (1200, 1600)]
+out['tables_e3_1200'] = t['e3']['level'][1200]
+out['tables_phase_blitz'] = t['e1']['phase']['blitz']
+# extract.py
+out['ex_tc'] = [extract.parse_tc(s) for s in ('180+2', '60+0', '-', None, '1/2', 'a+b')]
+tg, end = extract.parse_tags('[Event "Rated"]\n[White "A b"]\n\n1. e4 1-0')
+out['ex_tags'] = [tg, end, list(extract.parse_tags('[Event "x"]'))]
+see_cases = (('4k3/8/8/3p4/4P3/8/8/4K3 w - - 0 1', 'e4d5'), ('4k3/2p5/3p4/4P3/8/8/8/4K3 w - - 0 1', 'e5d6'),
+             ('4k3/8/2n5/3q4/4P3/8/8/4K3 w - - 0 1', 'e4d5'), ('4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1', 'e5d6'),
+             ('4k3/8/2n5/3q4/8/8/8/3QK3 w - - 0 1', 'd1d5'))
+out['ex_see'] = [extract.see(chess.Board(f), chess.Move.from_uci(m)) for f, m in see_cases]
+out['ex_best_see'] = [extract.best_capture_see(chess.Board(f)) for f, _ in see_cases] + [extract.best_capture_see(chess.Board())]
+PGN = ('[Event "Rated Blitz tournament"]\n[Site "https://lichess.org/abcd1234"]\n[White "Alice"]\n[Black "Bob"]\n'
+       '[Result "0-1"]\n[WhiteElo "1500"]\n[BlackElo "1620"]\n[TimeControl "180+2"]\n[Termination "Normal"]\n\n'
+       '1. e4 { [%eval 0.3] [%clk 0:03:00] } 1... e5 { [%eval 0.3] [%clk 0:03:00] } '
+       '2. Nf3 { [%eval 0.25] [%clk 0:02:58] } 2... Nc6 { [%eval 0.3] [%clk 0:02:57] } '
+       '3. Bc4 { [%eval 0.2] [%clk 0:02:55] } 3... Nd4?! { [%eval 0.8] [%clk 0:02:50] } '
+       '4. Nxe5? { [%eval -1.5] [%clk 0:02:40] } 4... Qg5 { [%eval -1.4] [%clk 0:02:45] } '
+       '5. Nxf7?? { [%eval -6.0] [%clk 0:02:30] } 5... Qxg2 { [%eval -6.0] [%clk 0:02:44] } '
+       '6. Rf1 { [%eval -7.0] [%clk 0:02:20] } 6... Qxe4+ { [%eval #-2] [%clk 0:02:43] } '
+       '7. Be2 { [%eval #-1] [%clk 0:02:10] } 7... Nf3# { [%clk 0:02:42] } 0-1\n')
+r = extract.analyse_game('abcd1234', PGN)
+out['ex_game'] = [r[0], r[2], r[3].split('\n'), r[4], hashlib.sha256(r[3].encode()).hexdigest()]
+out['ex_drops'] = [extract.analyse_game('g1', PGN.replace(' 0-1\n', '\n'))[2], extract.analyse_game('g2', PGN[:PGN.index('4. Nxe5')] + ' 0-1')[2],
+                   extract.analyse_game('g3', '[Event "x"]'), extract.analyse_game('g4', PGN.replace('2. Nf3', '2. Nf6'))[2]]
+stats = {'bytes': 0, 'truncated_tail': 0}
+games = b'[Event "a"]\n\n1. e4 1-0\n\n[Event "b"]\n\n1. d4 *\n\n[Event "c"]\n\n1. c4 c5'
+extract.CHUNK, real_chunk = 9, extract.CHUNK
+out['ex_iter'] = [[g.decode() for g in extract.iter_games(io.BytesIO(games), stats)], stats]
+extract.CHUNK = real_chunk
+H = {b'TimeControl': b'180+0', b'WhiteElo': b'1500', b'BlackElo': b'1600'}
+def w(**kw):
+    h = dict(H)
+    h.update({k.encode(): v for k, v in kw.items()})
+    return h
+out['ex_filter'] = [list(extract.header_filter(h)) for h in (
+    H, w(WhiteTitle=b'BOT'), w(Termination=b'Abandoned'), w(FEN=b'x'), w(Variant=b'Atomic'), w(TimeControl=b'-'),
+    w(TimeControl=b'0+600'), {b'TimeControl': b'60+0', b'WhiteElo': b'?', b'BlackElo': b'1'},
+    w(Variant=b'Standard', Termination=b'Time forfeit'))]
+print(json.dumps(out))
+`;
+    const r = await pyRun(['-I', '-B', '-c', py, ROOT + '/tools/humanize-study']);
+    let o = {}; try { o = JSON.parse(r.stdout); } catch (e) { o = {err: (r.stderr || '').slice(-600)}; }
+    if (r.error || o.skip) { console.log('ok   G8: humanize study checks skipped (' + (r.error ? 'no python3' : o.skip) + ')'); return; }
+    const J = JSON.stringify;
+    // the JS originals the study ports: classify-core.js winPercent and review-core.js phaseRegionScore
+    const cc = fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8');
+    const rc = fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8');
+    const js = vm.createContext({});
+    js.self = js;
+    vm.runInContext(cc, js);
+    const pr = rc.indexOf('function phaseRegionScore(');
+    vm.runInContext(rc.slice(pr, rc.indexOf('\n}\n', pr) + 3), js);
+    js.winPercent = js.MephistoClassify.winPercent;
+    const CPS = [-100000, -99990, -3000, -2000, -500, -100, -1, 0, 1, 37, 100, 500, 1999, 2000, 2500, 99001, 100000];
+    const jsWin = CPS.map(c => Math.round(js.winPercent(c) * 1e9) / 1e9);
+    ok('G8: study_core.win_percent equals classify-core.js winPercent (clamp, mate, every sign)', J(o.win) === J(jsWin), [o.win, jsWin]);
+    const jsRegion = [1, 2, 3, 4, 5, 6, 7, 8].map(y => [0, 1, 2, 3, 4, 5].map(w => [0, 1, 2, 3, 4, 5].map(b => js.phaseRegionScore(y, w, b))));
+    ok('G8: study_core.phase_region_score equals review-core.js phaseRegionScore for every y, white and black count', J(o.region) === J(jsRegion));
+    ok('G8: severity bands are 5 / 10 / 20 win% lost', J(o.severity) === J([0, 0, 1, 1, 2, 2, 3, 3]), o.severity);
+    ok('G8: panel_class: drop bands, forced first, and a won position let go is a miss',
+       J(o.panel) === J(['-', 'i', 'm', 'b', 'f', 'x', 'b', 'x', 'b', 'i']), o.panel);
+    ok('G8: tc_class uses base + 40 x increment with the lichess bounds',
+       J(o.tc) === J(['ultrabullet', 'ultrabullet', 'bullet', 'bullet', 'bullet', 'bullet', 'blitz', 'blitz', 'blitz', 'rapid', 'rapid', 'rapid',
+           'classical', 'classical', 'correspondence', 'correspondence']), o.tc);
+    ok('G8: rating_band floors to 200 with one band under 600 and one from 2800', J(o.band) === J([400, 400, 600, 600, 1400, 1600, 2600, 2800, 2800, 2800, 1800]), o.band);
+    ok('G8: win_bin bins the mover\'s win% and gives mate its own M+ / M- bin', J(o.winbin) === J(['M-', 'M+', '0', '1', '2', '2', '2', '3', '4']), o.winbin);
+    ok('G8: clock_bin: -1 with no clock, then the edge bins, 7 at or past a full clock', J(o.clock) === J([-1, 0, 0, 1, 2, 3, 3, 5, 5, 6, 7, 7]), o.clock);
+    ok('G8: duration_bucket and mate_bucket', J(o.dur) === J([0, 0, 2, 8, 15, 16, 22]) && J(o.mate) === J(['1', '1', '1', '2', '3', '4-6', '4-6', '7+', '7+']), [o.dur, o.mate]);
+    ok('G8: opp_error_bucket on the panel bands', J(o.opp) === J(['none', '<2', '<2', '2-5', '2-5', '5-10', '5-10', '10-20', '10-20', '20+', '20+']), o.opp);
+    ok('G8: fmt_dur: placeholder for none / nan / inf, days only when there are any',
+       J(o.fmt) === J(['--:--:--', '--:--:--', '--:--:--', '0:00:00', '0:00:00', '0:00:59', '0:01:01', '1:01:01', '23:59:59', '1d 1:01:01']), o.fmt);
+    ok('G8: game_phases finds the midgame and endgame, and drops a midgame that does not come first',
+       J(o.phases) === J([[2, 4], [1, null], [1, null], [null, 1], [null, null], [null, null]]), o.phases);
+    ok('G8: phase_of', J(o.phase_of) === J(['o', 'm', 'm', 'e', 'o', 'e', 'o']), o.phase_of);
+    ok('G8: phase_metrics on the start position, with mixedness skipped on request, and a sparse back rank',
+       J(o.metrics) === J([[14, false, 0], [14, false, 0], [0, true, 46]]), o.metrics);
+    const pg = o.progress || [];
+    ok('G8: Progress.line: stage, %, count/total, rate, elapsed, ETA, extra; n/a ETA with no total',
+       J(pg[0]) === J(['[stage]  25.0% 50/200 games | 5.0/s | elapsed 0:00:10 | ETA 0:00:30 | x=1',
+           '[stage]   0.0% 0/200 games | 0.0/s | elapsed 0:00:10 | ETA --:--:--', '[s] 7 items | 0.0/s | elapsed 0:00:00 | ETA n/a']), pg[0]);
+    ok('G8: ...piped output is one plain line per interval (the second update inside it prints nothing) and done always prints',
+       J(pg[1]) === J(['[stage]  30.0% 60/200 games | 6.0/s | elapsed 0:00:10 | ETA 0:00:23\n', '[stage]  40.0% 80/200 games | 1.6/s | elapsed 0:00:50 | ETA 0:01:15\n',
+           '[stage] 100.0% 200/200 games | 4.0/s | elapsed 0:00:50 | ETA 0:00:00 | end\n']), pg[1]);
+    ok('G8: ...a TTY gets \\r lines padded over the longer previous one, and a newline at done',
+       J(pg[2]) === J(['\r[t]  50.0% 5/10 items | 0.0/s | elapsed 0:00:00 | ETA 0:00:00 | long extra text',
+           '\r[t]  60.0% 6/10 items | 6.0/s | elapsed 0:00:01 | ETA 0:00:00                  ', '\r[t] 100.0% 10/10 items | 10.0/s | elapsed 0:00:01 | ETA 0:00:00', '\n']), pg[2]);
+    ok('G8: accounts window_counts counts the 24 h and 10 min windows', J(o.acc_window) === J([[4, 1], [0, 0]]), o.acc_window);
+    ok('G8: accounts wait_needed waits for the oldest entries to age out of whichever window is full',
+       J(o.acc_wait) === J([590, 591, 0, 86395]), o.acc_wait);
+    ok('G8: accounts eta_seconds: paced within today\'s allowance, a day per further allowance past it', J(o.acc_eta) === J([0, 45, 86337.5]), o.acc_eta);
+    ok('G8: accounts verdict and the lichess id rule (old ids may start with _ or -)',
+       J(o.acc_verdict) === J(['ok', 'tos', 'closed', 'closed_tos']) && J(o.acc_id) === J([true, true, true, true, false, false, false, false]), [o.acc_verdict, o.acc_id]);
+    ok('G8: accounts load_state skips invalid and cut lines and sorts the request log',
+       J(o.acc_state) === J([{bob: 'ok', ann: 'tos'}, [100, 300], [{}, []]]), o.acc_state);
+    ok('G8: aggregate abs_clock_bin and move_bin',
+       J(o.agg_abs) === J(['<10', '<10', '10-30', '10-30', '30-60', '30-60', '60-180', '60-180', '180-600', '180-600', '600+', '600+'])
+       && J(o.agg_move) === J(['1-10', '1-10', '11-20', '11-20', '31-40', '41-60', '41-60', '61+', '61+']), [o.agg_abs, o.agg_move]);
+    ok('G8: aggregate type_key splits hung / missed material at a minor piece',
+       J(o.agg_type) === J(['hung3+', 'hung1-2', 'mfree3+', 'mfree1-2', 'quiet', 'amate']), o.agg_type);
+    ok('G8: aggregate se is never 0 for an empty cell, nan with no moves; Acc counts each severity cumulatively',
+       J(o.agg_se) === J([0.03409005, 0.022691419, 'nan', 'nan']) && J(o.agg_acc) === J([4.5, [0, 3.5, 1.5, 0.5]]), [o.agg_se, o.agg_acc]);
+    ok('G8: aggregate load_verdicts reads name -> status and tolerates a missing file', J(o.agg_verdicts) === J([{bob: 'ok', ann: 'tos'}, {}, {}]), o.agg_verdicts);
+    ok('G8: tables.py: the blitz level is 1 at every band, by construction', J(o.tables_blitz_level) === J([1, 1, 1, 1, 1, 1]), o.tables_blitz_level);
+    ok('G8: tables.py: the fitted tables on a fixed grid are unchanged (level, clock and phase for all three classes)',
+       o.tables_hash === 'c24cd63b8d742fdecf67a0203ba8914b39411ef7d3a3ec54399f688b8644897b'
+       && J(o.tables_e3_1200) === J({ultrabullet: 0.685, bullet: 0.843, blitz: 1, rapid: 1.159, classical: 1.319}) && J(o.tables_phase_blitz) === J([0.9473, 0.9473, 1.1054]),
+       [o.tables_hash, o.tables_e3_1200, o.tables_phase_blitz]);
+    ok('G8: extract parse_tc and parse_tags', J(o.ex_tc) === J([[180, 2], [60, 0], null, null, null, null])
+       && J(o.ex_tags) === J([{Event: 'Rated', White: 'A b'}, 29, [{Event: 'x'}, -1]]), [o.ex_tc, o.ex_tags]);
+    ok('G8: extract see: pawn takes pawn, a defended pawn, a queen behind a defender, en passant gains its pawn',
+       J(o.ex_see) === J([1, 0, 9, 1, 9]) && J(o.ex_best_see) === J([1, 0, 9, 1, 9, 0]), [o.ex_see, o.ex_best_see]);
+    const g = o.ex_game || [];
+    ok('G8: extract analyse_game: the game row (players lowercased, berserk off, arena, cell)',
+       g[0] === 'ok' && g[1] === 'abcd1234,alice,bob,1500,1620,180,2,blitz,0,0,0-1,Normal,14,13,1400|blitz,arena', g[1]);
+    ok('G8: ...one row per graded move, with the errors typed (5 hung, 6 and 8 blunders) and the closing mate filled in',
+       g[3] === 13 && (g[2] || [])[4] === 'abcd1234,5,1620,1500,blitz,260,0,o,-20,-80,5.47,0.92,i,177.0,0.983,9.0,hung,1,'
+       && (g[2] || [])[5] === 'abcd1234,6,1500,1620,blitz,260,0,o,80,-150,20.78,5.47,b,175.0,0.972,17.0,quiet,,'
+       && (g[2] || [])[12] === 'abcd1234,13,1620,1500,blitz,260,0,o,99999,100000,0.00,0.00,-,163.0,0.906,3.0,,,', g[2]);
+    ok('G8: ...and the whole move table is byte-identical', g[4] === '266f6c0fccaf4a919aae22f2bd9407af9fffe911c813f91cc66bb163567b3c92', g[4]);
+    ok('G8: extract drops a game with no result, too few plies, no movetext or an illegal move',
+       J(o.ex_drops) === J(['truncated', 'short', ['drop', 'g3', 'truncated'], 'illegal']), o.ex_drops);
+    ok('G8: extract iter_games splits on the blank line before [Event across chunk edges and counts a cut-off tail',
+       J(o.ex_iter) === J([['"a"]\n\n1. e4 1-0', '"b"]\n\n1. d4 *'], {bytes: 67, truncated_tail: 1}]), o.ex_iter);
+    ok('G8: extract header_filter: bot, termination, variant/FEN, no clock, correspondence, no rating, and a plain game passes',
+       J(o.ex_filter) === J([[null, 180, 0, 1500, 1600], ['bot', 0, 0, 0, 0], ['termination', 0, 0, 0, 0], ['variant', 0, 0, 0, 0], ['variant', 0, 0, 0, 0],
+           ['no_clock', 0, 0, 0, 0], ['no_clock', 0, 0, 0, 0], ['no_rating', 0, 0, 0, 0], [null, 180, 0, 1500, 1600]]), o.ex_filter);
+})().catch(e => { fails++; console.log('FAIL G8: humanize study checks threw: ' + (e && e.stack || e)); });
+// ---- G8: tools/changelog.mjs pure half: version parsing, ordering, release-note line breaks ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cl = fs.readFileSync(ROOT + '/tools/changelog.mjs', 'utf8'), c = vm.createContext({});
+    vm.runInContext(cl.slice(cl.indexOf('// ==== pure'), cl.indexOf('// ==== end pure ====')), c);
+    const J = JSON.stringify;
+    const vo = vm.runInContext('versionOf', c), rb = vm.runInContext('releaseBreaks', c), render = vm.runInContext('renderChangelog', c);
+    ok('G8: versionOf reads v-tags and release names, never asset tags or a version glued to a word',
+       J(['v3.1.315', 'Mephisto 3.1.57 - x', 'models-v1', 'engines-v2', 'x1.2.3', '1.2.3.4', null, '(v10.0.1)', 'v3.1.2-beta'].map(vo))
+       === J([[3, 1, 315], [3, 1, 57], null, null, null, [1, 2, 3], null, [10, 0, 1], [3, 1, 2]]));
+    const sorted = [[3, 1, 2], [3, 1, 10], [2, 9, 99], [3, 0, 500]].map(v => ({v})).sort(vm.runInContext('byVersionDesc', c)).map(e => e.v.join('.'));
+    ok('G8: byVersionDesc sorts numerically, newest first', J(sorted) === J(['3.1.10', '3.1.2', '3.0.500', '2.9.99']), sorted);
+    ok('G8: releaseBreaks demotes h1/h2, normalises CRLF, adds hard breaks between text lines but never inside a code fence',
+       rb('# Title\r\nline a\nline b\n\n```\ncode 1\ncode 2\n```\n## Sub\nlast') === '### Title  \nline a  \nline b\n\n```\ncode 1\ncode 2\n```\n### Sub  \nlast');
+    ok('G8: renderChangelog names an unversioned title after its tag and marks a pre-release',
+       render([{tag_name: 'v1.0.0', name: '', body: 'b', published_at: '2026-01-02T03:04:05Z', prerelease: true},
+               {tag_name: 'v1.0.1', name: 'Hotfix', body: '', published_at: null}], '')
+       === '# Changelog\n\nNewest first: 2 releases from the Releases page. Generated by `tools/changelog.mjs`; do not edit by hand.\n\n'
+         + '## v1.0.1 - Hotfix\n\n*Released .*\n\n\n\n## v1.0.0\n\n*Released 2026-01-02, pre-release.*\n\nb\n');
+}
+// ---- G8: tools/release/build-engines-manifest.mjs end to end with the GitHub reads stubbed ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const path = require('path'), os = require('os'), crypto = require('crypto');
+    const bm = fs.readFileSync(ROOT + '/tools/release/build-engines-manifest.mjs', 'utf8');
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'g8bm-'));
+    const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
+    // api: url suffix -> JSON body (null = 404); the builder only ever GETs
+    const run = (api, argv) => {
+        const file = path.join(tmp, 'bm-' + Math.random().toString(36).slice(2) + '.mjs');
+        fs.writeFileSync(file, bm.replace(/^#!.*\n/, `const __API = ${JSON.stringify(api)};\nglobalThis.fetch = async (u) => { const k = Object.keys(__API).find(s => u.endsWith(s)); `
+            + `const v = k === undefined ? null : __API[k]; return {status: v ? 200 : 404, ok: !!v, json: async () => v}; };\n`));
+        return new Promise(res => require('child_process').execFile(process.execPath, [file, ...argv], {encoding: 'utf8', timeout: 30000},
+            (e, stdout, stderr) => res({status: e ? e.code : 0, stdout, stderr})));
+    };
+    const root = path.join(tmp, 'root');
+    fs.mkdirSync(path.join(root, 'lib/engine/x'), {recursive: true}); fs.mkdirSync(path.join(root, 'src/offscreen'), {recursive: true});
+    fs.writeFileSync(path.join(root, 'lib/engine/x/a.nnue'), 'abc');
+    fs.writeFileSync(path.join(root, 'lib/engine/x/glue.js'), 'not remote');
+    const manifest = path.join(root, 'src/offscreen/engine-assets.json');
+    const good = {files: {'a.nnue': {dir: 'lib/engine/x', size: 3, sha256: sha('abc'), tag: 'e-v1'}}};
+    const published = {'/releases/tags/e-v1': {assets: [{name: 'a.nnue', digest: 'sha256:' + sha('abc')}]}, '/releases/latest': {tag_name: 'v3.1.1'}};
+    try {
+        const errs = await Promise.all([['--tag', 'Bad'], ['--bogus'], ['--tag'], ['--out', path.join(root, 'stage')]].map(a => run({}, ['--root', root, ...a])));
+        ok('G8: build-engines-manifest refuses a bad --tag, an unknown option, a missing value and an --out inside the tree',
+           errs.every(e => e.status === 1) && /--tag must look like engines-v1, got Bad/.test(errs[0].stderr) && /unknown option --bogus/.test(errs[1].stderr)
+           && /--tag needs a value/.test(errs[2].stderr) && /--out must be outside the extension tree/.test(errs[3].stderr), errs.map(e => e.stderr));
+        fs.writeFileSync(manifest, JSON.stringify(good));
+        const pass = await run(published, ['--check', '--root', root]);
+        ok('G8: --check passes when the manifest matches the disk, the tag holds the bytes and Latest is a version',
+           pass.status === 0 && /matches lib\/engine \(1 files\) and e-v1 hold every one; Latest is v3.1.1/.test(pass.stdout), pass);
+        const latest = await run({...published, '/releases/latest': {tag_name: 'engines-v2'}}, ['--check', '--root', root]);
+        ok('G8: ...and fails when Latest is an assets release', latest.status === 1 && /"Latest" release is engines-v2/.test(latest.stderr), latest.stderr);
+        const wrong = await run({...published, '/releases/tags/e-v1': {assets: [{name: 'a.nnue', digest: 'sha256:' + sha('old')}]}}, ['--check', '--root', root]);
+        ok('G8: ...when the tag holds other bytes under that name', wrong.status === 1 && /a\.nnue: release e-v1 has no asset of that name with this sha256/.test(wrong.stderr), wrong.stderr);
+        const unpub = await run({'/releases/latest': {tag_name: 'v3.1.1'}}, ['--check', '--root', root]);
+        ok('G8: ...when the tag is not published', unpub.status === 1 && /a\.nnue: release e-v1 is not published/.test(unpub.stderr), unpub.stderr);
+        fs.writeFileSync(manifest, JSON.stringify({files: {'gone.nnue': good.files['a.nnue']}}));
+        const stale = await run(published, ['--check', '--root', root]);
+        ok('G8: ...and when the manifest and the disk disagree (both directions, nothing about .js glue)',
+           stale.status === 1 && /a\.nnue: on disk, not in the manifest/.test(stale.stderr) && /gone\.nnue: in the manifest, not on disk/.test(stale.stderr) && !/glue/.test(stale.stderr), stale.stderr);
+        const taken = await run({'/releases/tags/e-v1': {assets: []}}, ['--root', root, '--tag', 'e-v1']);
+        ok('G8: a rewrite refuses a published tag that lacks the bytes and names the next tag',
+           taken.status === 1 && /--tag e-v1 is already published and does not hold 1 of these files \(a\.nnue\) -- pass a new --tag, e\.g\. e-v2/.test(taken.stderr), taken.stderr);
+        const reuse = await run({'/releases/tags/m-v1': {assets: [{name: 'a.nnue', digest: 'sha256:' + sha('abc')}]}}, ['--root', root, '--tag', 'e-v2', '--reuse', 'm-v1']);
+        const man = JSON.parse(fs.readFileSync(manifest, 'utf8'));
+        ok('G8: a rewrite keeps the --reuse tag for bytes already published there, and lists only *.nnue / *.onnx',
+           reuse.status === 0 && man.repo === 'IchNukeDichWeg/Mephisto' && JSON.stringify(man.files) === JSON.stringify({'a.nnue': {dir: 'lib/engine/x', size: 3, sha256: sha('abc'), tag: 'm-v1'}}), [reuse, man]);
+    } finally { fs.rmSync(tmp, {recursive: true, force: true}); }
+})().catch(e => { fails++; console.log('FAIL G8: build-engines-manifest checks threw: ' + (e && e.stack || e)); });
+// ---- G8: test/screenshots.mjs helpers: the closed-shadow-root walk, the clip box, the wait loop, the CLI ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/test/screenshots.mjs', 'utf8');
+    const cut = (from, to) => { const a = src.indexOf(from), b = src.indexOf(to, a); if (a < 0 || b < 0) throw new Error('screenshots anchor moved: ' + (a < 0 ? from : to)); return src.slice(a, b); };
+    const c = vm.createContext({setTimeout, Date, Math, fs: {readFileSync: (f) => 'tok-' + f + '\n'}, path: require('path'), ROOT: '/R'});
+    vm.runInContext(cut('function args(argv)', '// id -> nodeId') + cut('async function findNode(cdp, id)', 'async function panelText(cdp)')
+        + '\nthis.args = args; this.until = until; this.findNode = findNode; this.boxOf = boxOf;', c);
+    const tree = {nodeId: 1, children: [
+        {nodeId: 2, attributes: ['class', 'x', 'id', 'top'], children: [{nodeId: 3, attributes: ['id', 'mephisto-panel-body']}]},
+        {nodeId: 4, shadowRoots: [{nodeId: 5, children: [{nodeId: 6, attributes: ['data-id', 'mephisto-overlay', 'id', 'mephisto-overlay']}]}]},
+        {nodeId: 7, contentDocument: {nodeId: 8, children: [{nodeId: 9, attributes: ['id', 'in-frame']}]}}]};
+    const cdp = {send: async (m, p) => m === 'DOM.getDocument' ? {root: tree}
+        : {model: {border: p.nodeId === 6 ? [30, 10, 130, 20, 120, 220, 20, 210] : [0, 0, 0, 0, 0, 0, 0, 0]}}};
+    const ids = await Promise.all(['top', 'mephisto-panel-body', 'mephisto-overlay', 'in-frame', 'missing', 'x'].map(id => c.findNode(cdp, id)));
+    ok('G8: screenshots findNode walks children, closed shadow roots and frames, by id only', JSON.stringify(ids) === JSON.stringify([2, 3, 6, 9, null, null]), ids);
+    ok('G8: ...boxOf turns the border quad into its bounding box, and null for a missing node',
+       JSON.stringify(await c.boxOf(cdp, 'mephisto-overlay')) === JSON.stringify({x: 20, y: 10, x2: 130, y2: 220}) && (await c.boxOf(cdp, 'missing')) === null);
+    let n = 0;
+    const got = await c.until('x', async () => (++n >= 3 ? 'ready' : (n === 2 ? Promise.reject(new Error('flaky')) : null)), 5000, 0);
+    const late = await c.until('the panel', async () => null, 0, 0).then(() => 'resolved', e => e.message);
+    ok('G8: ...until retries through falsy values and rejections, then times out naming what it waited for',
+       got === 'ready' && n === 3 && late === 'timed out waiting for the panel', [got, n, late]);
+    const a = c.args(['--out', '/tmp/o', '--only', 'hotkeys,maia3', '--chrome', '/c', '--headless', '--lichess-token-file', '/t']);
+    ok('G8: ...args reads --out, --only, --chrome, --headless and the token FILE', a.out === '/tmp/o' && JSON.stringify(a.only) === '["hotkeys","maia3"]'
+       && a.chrome === '/c' && a.headless === true && a.token === 'tok-/t' && c.args([]).out === '/R/docs' && c.args([]).only === null, a);
+    let threw = ''; try { c.args(['--nope']); } catch (e) { threw = e.message; }
+    ok('G8: ...and refuses an unknown option', threw === 'unknown option --nope', threw);
+})().catch(e => { fails++; console.log('FAIL G8: screenshots checks threw: ' + (e && e.stack || e)); });
+// ---- G8: test/think-oracle.mjs: the seeded generator, the kind mix and the statistics it prints ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/test/think-oracle.mjs', 'utf8');
+    const cut = (from, to) => { const a = src.indexOf(from), b = src.indexOf(to, a); if (a < 0 || b < 0) throw new Error('think-oracle anchor moved: ' + (a < 0 ? from : to)); return src.slice(a, b); };
+    const c = vm.createContext({Math, Number, vm: {runInContext: () => 0.25}, ctx: {hz_clock_bin: (f) => (f < 0.5 ? 0 : 1)},
+        TBL: {mean: {bullet: {m: [100, 50]}, blitz: {m: [200, 80]}}}, rnd: null});
+    vm.runInContext(cut('function rngFrom(seed)', 'let rnd = rngFrom') + cut('const KIND_MIX = ', 'function setClock(')
+        + cut('// --- statistics', '// --- 1. the emitted think') + '\nthis.S = {rngFrom, pickKind, mean, q, logsd, lag1, share, onRail, tableMean, n0, pct, clk};', c);
+    const S = c.S, r = S.rngFrom(20261128);
+    ok('G8: think-oracle rngFrom is the same mulberry32 stream on every run', JSON.stringify([r(), r(), r()]) === JSON.stringify([0.9627261769492179, 0.18837198405526578, 0.3504589442163706]));
+    const kinds = [0, 0.085, 0.087, 0.748, 0.75, 0.9999, 1].map(u => { c.rnd = () => u; return S.pickKind(); });
+    ok('G8: ...pickKind walks the quick / normal / long mix in order (its shares sum to 1.001, so u = 1 is still long)',
+       JSON.stringify(kinds) === JSON.stringify(['quick', 'quick', 'normal', 'normal', 'long', 'long', 'long']), kinds);
+    ok('G8: ...mean, q (floor index) and share', S.mean([1, 2, 3, 6]) === 3 && S.q([5, 1, 4, 2, 3], 0.5) === 3 && S.q([5, 1, 4, 2, 3], 1) === 5
+       && S.q([5, 1, 4, 2, 3], 0) === 1 && S.share([0, 1, 0, 2], v => v === 0) === 0.5);
+    ok('G8: ...logsd is over the positive values only, NaN under two of them',
+       Math.abs(S.logsd([0, Math.E, Math.E ** 3]) - 1) < 1e-12 && Number.isNaN(S.logsd([0, 0, 5])));
+    ok('G8: ...lag1 skips pairs with a zero and reports NaN for a flat or too-short series',
+       Math.abs(S.lag1([1, 2, 4, 8, 16]) - 1) < 1e-12 && Number.isNaN(S.lag1([5, 5, 5, 5])) && Number.isNaN(S.lag1([1, 0, 2]))
+       && Math.abs(S.lag1([1, 0, 2, 4, 2, 4, 2]) + 1) < 1e-12);
+    ok('G8: ...onRail is the jitter plateau [floor(rail x 0.75), rail], never for a 0 rail',
+       [186, 187, 250, 251].map(S.onRail(250)).join() === 'false,true,true,false' && S.onRail(0)(0) === false);
+    ok('G8: ...tableMean reads ultrabullet off the bullet row, in ms of the estimated game',
+       S.tableMean({tc: 'ultrabullet', est: 15, phase: 'm', frac: 0.2}) === 15000 && S.tableMean({tc: 'blitz', est: 180, phase: 'm', frac: 0.9}) === 144000);
+    ok('G8: ...the column formatters pad, and print - for a non-number',
+       S.n0(3.14159, 2, 6) === '  3.14' && S.n0(NaN, 2, 3) === '  -' && S.pct(0.5) === ' 0.500' && S.clk(0.03) === '  3%' && S.clk(1) === '100%');
+}
+// ---- G8: test/cursor-oracle.mjs statistics and the gap-shape histogram ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/test/cursor-oracle.mjs', 'utf8');
+    const cut = (from, to) => { const a = src.indexOf(from), b = src.indexOf(to, a); if (a < 0 || b < 0) throw new Error('cursor-oracle anchor moved: ' + (a < 0 ? from : to)); return src.slice(a, b); };
+    const c = vm.createContext({Math});
+    vm.runInContext(cut('const mean = (a)', '// The clock is stubbed') + cut('function dtShape(all)', "console.log('\\nthe click at the end")
+        + '\nthis.S = {mean, sd, median, f, dtShape};', c);
+    const S = c.S;
+    ok('G8: cursor-oracle sd is the population standard deviation', S.sd([2, 4, 4, 4, 5, 5, 7, 9]) === 2 && S.sd([3]) === 0);
+    ok('G8: ...median of odd and even lists, without sorting the input in place', (() => { const a = [5, 1, 3]; return S.median(a) === 3 && a.join() === '5,1,3'; })() && S.median([4, 1, 3, 2]) === 2.5);
+    ok('G8: ...f is fixed-point with 2 decimals by default', S.f(1.005) === (1.005).toFixed(2) && S.f(2, 1) === '2.0');
+    const g = S.dtShape([8, 8, 8.2, 7.9, 16.4, 30, 8, 8.1, 16, 9]);
+    ok('G8: ...dtShape: p50 is the upper median, on_grid within 10% of it, skip at 1.7-2.3x',
+       g.p50 === 8.2 && g.onGrid === 0.7 && g.skip === 0.2, g);
+    const none = S.dtShape([12]);
+    ok('G8: ...and under two gaps every share is NaN', Number.isNaN(none.p50) && Number.isNaN(none.onGrid) && Number.isNaN(none.skip), none);
+}
+// ---- G8: test/harness.html check / finish (the verdict run-harness.js reads) ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const html = fs.readFileSync(ROOT + '/test/harness.html', 'utf8');
+    const a = html.indexOf('const results = [];'), b = html.indexOf('\n// Everything the content-script touches', a);
+    const els = {results: {kids: [], appendChild(li) { this.kids.push(li); }}, summary: {textContent: ''}};
+    const doc = {title: '', getElementById: (id) => els[id], createElement: () => ({className: '', textContent: ''})};
+    const c = vm.createContext({document: doc, String});
+    vm.runInContext(html.slice(a, b) + '\nthis.check = check; this.finish = finish; this.results = results;', c);
+    c.check('one', true); c.check('two', 0, 7); c.check('three', false);
+    c.finish();
+    const lis = els.results.kids.map(li => li.className + ':' + li.textContent);
+    ok('G8: harness check renders pass / fail rows with what the failing check got',
+       JSON.stringify(lis) === JSON.stringify(['pass:one', 'fail:two   -- got: 7', 'fail:three   -- got: undefined']), lis);
+    ok('G8: ...and finish writes the machine-readable summary and the title run-harness.js waits on',
+       els.summary.textContent === 'HARNESS FAIL: 1/3 ok' && doc.title === 'FAIL 2' && c.results.map(r => r.detail).join('|') === '|7|', [els.summary.textContent, doc.title]);
+    els.results.kids.length = 0; c.results.length = 0; c.check('only', 1); c.finish();
+    ok('G8: ...an all-green run reads HARNESS PASS', els.summary.textContent === 'HARNESS PASS: 1/1 ok' && doc.title === 'PASS', [els.summary.textContent, doc.title]);
+}
+
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
