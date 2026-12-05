@@ -987,8 +987,10 @@ body.mephisto-dark #quick-settings #qs_variant_detect {
     border-color: #34353d;
 }
 body.mephisto-dark #quick-settings #qs_variant_detect:hover { background: #202127; }
+/* :not([type=range]) here too: a range has no border to colour, and this rule's outline:none outranks
+   the slider focus ring further down, so keyboard focus on a slider showed nothing in dark mode. */
 body.mephisto-dark #quick-settings select.browser-default:not(.qs-inline-select):focus,
-body.mephisto-dark #quick-settings input.browser-default:focus {
+body.mephisto-dark #quick-settings input.browser-default:not([type=range]):focus {
     border-color: var(--mp-on); /* accent on focus */
     outline: none;
 }

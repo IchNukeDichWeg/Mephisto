@@ -26606,6 +26606,51 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const missing = layers.filter(l => !hide.sels.includes('body.mephisto-compact ' + l));
     ok('CSS-2 (3.1.337): compact hides every arrow layer, Explorer book arrows included', missing.length === 0, missing);
 })();
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // Specificity per Selectors 4 (same helper as the 3.1.335 CSS checks).
+    const spec = (sel) => {
+        let a = 0, b = 0, c = 0, i = 0;
+        const arg = () => { let d = 1, s = ++i; while (d) { i++; if (sel[i] === '(') d++; else if (sel[i] === ')') d--; } const t = sel.slice(s, i); i++; return t; };
+        const max = (list) => list.split(',').map(spec).reduce((m, x) => (x[0] - m[0] || x[1] - m[1] || x[2] - m[2]) > 0 ? x : m, [0, 0, 0]);
+        while (i < sel.length) {
+            const ch = sel[i];
+            if (ch === '#') { a++; i++; while (/[\w-]/.test(sel[i] || '')) i++; }
+            else if (ch === '.') { b++; i++; while (/[\w-]/.test(sel[i] || '')) i++; }
+            else if (ch === '[') { b++; while (sel[i] !== ']') i++; i++; }
+            else if (ch === ':' && sel[i + 1] === ':') { c++; i += 2; while (/[\w-]/.test(sel[i] || '')) i++; }
+            else if (ch === ':') { i++; let n = ''; while (/[\w-]/.test(sel[i] || '')) n += sel[i++];
+                if (sel[i] === '(') { const t = arg(); if (/^(is|not|has|matches)$/.test(n)) { const m = max(t); a += m[0]; b += m[1]; c += m[2]; } else if (n !== 'where') b++; }
+                else b++; }
+            else if (/[a-zA-Z]/.test(ch)) { c++; while (/[\w-]/.test(sel[i] || '')) i++; }
+            else i++;
+        }
+        return [a, b, c];
+    };
+    const rules = (css) => { css = css.replace(/\/\*[\s\S]*?\*\//g, ''); const out = []; const re = /([^{}]+)\{([^{}]*)\}/g; let m;
+        while ((m = re.exec(css))) out.push({ sels: m[1].trim().replace(/^@[^{]*$/, '').split(',').map(s => s.trim()), body: m[2], at: m.index }); return out; };
+    const gt = (x, y, later) => (x[0] - y[0] || x[1] - y[1] || x[2] - y[2] || (later ? 1 : -1)) > 0;
+    const rs = rules(fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8'));
+    const ring = rs.find(r => r.sels.includes('#quick-settings input[type="range"]:focus-visible') && /outline:\s*1px solid/.test(r.body));
+    ok('CSS-3 (3.1.337): the slider focus ring rule is found', !!ring);
+    if (!ring) return;
+    const rsp = spec('#quick-settings input[type="range"]:focus-visible');
+    // The sliders are input.browser-default[type=range]; in dark mode body carries .mephisto-dark.
+    // A focus rule that matches them (no :not([type=range])) and removes the outline must not outrank the ring.
+    const killers = [];
+    for (const r of rs) {
+        if (r === ring || !/outline:\s*(none|0)\b/.test(r.body)) continue;
+        for (const s of r.sels) {
+            if (!/#quick-settings/.test(s) || !/:focus/.test(s) || !/\binput\b/.test(s)) continue;
+            if (/:not\(\[type=["']?range["']?\]\)/.test(s) || /type=["']?(number|text)/.test(s)) continue;
+            if (gt(spec(s), rsp, r.at > ring.at)) killers.push(s);
+        }
+    }
+    ok('CSS-3 (3.1.337): no focus rule matching the sliders removes their ring (dark mode included)', killers.length === 0, killers);
+    const dark = rs.find(r => r.sels.some(s => /^body\.mephisto-dark #quick-settings input\.browser-default.*:focus$/.test(s)));
+    ok('CSS-3 (3.1.337): number fields still get the accent border on focus in dark mode',
+       !!dark && /border-color:\s*var\(--mp-on\)/.test(dark.body), dark && dark.sels);
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
