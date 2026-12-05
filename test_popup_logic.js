@@ -3188,7 +3188,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        stagedLoop > 0 && marker > stagedLoop && marker < inst.indexOf('backupCurrent('));
     ok('updater: finishing and "interrupted update" both require the marker, and install exactly the files it lists',
        /pendingInstall\(\) \{[\s\S]{0,300}readFileAt\(staging, STAGED_MARKER\)/.test(u)
-       && /finishStaged\([\s\S]{0,500}readFileAt\(staging, STAGED_MARKER\)[\s\S]{0,700}const \{version, paths\} = JSON\.parse/.test(u));
+       && /finishStaged\([\s\S]{0,500}readFileAt\(staging, STAGED_MARKER\)[\s\S]{0,700}const \{version, paths, from: wentOver\} = parseJson\(raw\)/.test(u));
 }
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
@@ -4911,7 +4911,9 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const i = u.indexOf('function manifestLast(files)'), c = vm.createContext({});
     vm.runInContext(u.slice(i, u.indexOf('\n    }\n', i) + 7), c);
     ok('manifest.json is written last', vm.runInContext(`manifestLast([{path: 'lib/a'}, {path: 'manifest.json'}, {path: 'src/b'}]).map(f => f.path).join()`, c) === 'lib/a,src/b,manifest.json');
-    ok('both write loops use that order', (u.match(/for \(const f of manifestLast\(files\)\)/g) || []).length === 2);
+    ok('both write loops use that order', (u.match(/for \(const f of manifestLast\(files\)\)/g) || []).length === 1
+       && /async function putInPlace\(dir, files, onStatus\) \{\s*let n = 0;\s*for \(const f of manifestLast\(files\)\)/.test(u)
+       && (u.match(/await putInPlace\(dir, files, onStatus\);/g) || []).length === 2);
     ok('finishing a staged update answers in install()\'s shape', /return \{installed: version, from, files: files\.length, backedUp:/.test(u));
 }
 // ---- SYS-7: a lapsed folder grant asks for a click ----

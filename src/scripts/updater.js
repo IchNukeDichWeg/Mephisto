@@ -2,7 +2,7 @@
 //
 // STRICT OPT-IN, and the gate is OURS. Nothing here runs until the Updates section is switched on,
 // which is also when the extension asks Chrome for the two release hosts (no prompt shows: <all_urls>
-// already covers them, audit 3.1.333 SMALLSCRIPTS-3). install() refuses outright
+// already covers them). install() refuses outright
 // while that grant is missing, and the buttons stay disabled -- that check is the enforcement.
 //
 // MEASURED, because the obvious assumption is wrong: in Chrome 151 an extension PAGE can fetch and
@@ -28,7 +28,7 @@
 //
 // ONLY THE UPDATE ARCHIVE IS EVER APPLIED. mephisto-<v>-update.zip is about seven megabytes. The full
 // one is refused: it carries lib/engine, which an update must not touch. Since the slim split it is
-// ~12 MB, so it passes the size checks and is caught on its contents (audit 3.1.330 SYSB-4); the
+// ~12 MB, so it passes the size checks and is caught on its contents; the
 // Content-Length check is only a cap on whatever else might be attached under the update's name.
 const MephistoUpdater = (function () {
     const REPO = 'IchNukeDichWeg/Mephisto';
@@ -121,15 +121,15 @@ const MephistoUpdater = (function () {
         if (manifest.name !== want) {
             throw fail('MPH-U02', null, `holds "${manifest.name || 'something else'}", not ${want}`);
         }
-        // THE NAME SAYS MEPHISTO, NOT WHICH COPY (audit 3.1.331 UPDATER-1). Every release zip extracts to
-        // its own Mephisto-<v>/, so a picker reopened in Downloads offered an older copy that passed the
-        // name check: it was updated, the real folder was reloaded unchanged, and the panel stopped
-        // offering the release because mephisto_installed_version already named it. The loaded folder
+        // THE NAME SAYS MEPHISTO, NOT WHICH COPY. Every release zip extracts to its own Mephisto-<v>/, so a
+        // picker reopened in Downloads can offer an older copy that passes the name check: updating it
+        // would reload the real folder unchanged, and the panel would stop offering the release because
+        // mephisto_installed_version already names it. The loaded folder
         // holds the running version, or the one an update of ours wrote and Chrome has not reloaded yet
         // (recorded, and newer than what runs: an older record is from before an update by hand). A
         // key, where the running manifest has one, pins the id and must be the same.
         // A different key is another copy, not another version: U19 says that; U17 would name the same
-        // version twice when the versions match (audit 3.1.333 LOCALEEN-14).
+        // version twice when the versions match.
         if (running.key && manifest.key !== running.key) throw fail('MPH-U19', null, 'its manifest key is not the running one');
         if (manifest.version !== running.version) {
             const rec = await chrome.storage.local.get('mephisto_installed_version')
@@ -143,11 +143,10 @@ const MephistoUpdater = (function () {
         return manifest;
     }
 
-    // ...AND NOT WHICH COPY OF THAT VERSION EITHER (audit 3.1.332 UPDATER-1). Two extractions of one
-    // release, or the stale copy the 3.1.331 bug had already updated next to a hand-installed real
-    // folder, carry the same name, version and key. Install then wrote that copy, the record named the
-    // new version, and every later press answered "already in the folder" and reloaded the unchanged
-    // real one. Only the folder Chrome loaded serves its files at chrome-extension://<id>/, read from
+    // ...AND NOT WHICH COPY OF THAT VERSION EITHER. Two extractions of one release, or a stale copy
+    // already updated next to a hand-installed real folder, carry the same name, version and key.
+    // Install would write that copy, the record would name the new version, and every later press
+    // would answer "already in the folder" and reload the unchanged real one. Only the folder Chrome loaded serves its files at chrome-extension://<id>/, read from
     // disk per request for an unpacked extension, so a file written into the picked folder comes back
     // under getURL only when that IS the loaded folder. Not a dot-name, and removed again either way.
     async function servedHere(handle) {
@@ -163,7 +162,7 @@ const MephistoUpdater = (function () {
         try {
             const res = await fetch(chrome.runtime.getURL(name), {cache: 'no-store'});
             if (res.ok) back = await res.text();
-        } catch (e) { /* not served: another folder */ }
+        } catch { /* not served: another folder */ }
         await removeEntry(handle, name);
         if (back !== nonce) throw fail('MPH-U19', null, 'a file written into it is not served by the running extension');
     }
@@ -282,7 +281,7 @@ const MephistoUpdater = (function () {
         let manifest;
         try {
             manifest = parseJson(out.find(f => f.path === 'manifest.json').bytes);
-        } catch (e) {
+        } catch {
             throw fail('MPH-U10', null, 'manifest.json in the archive is not valid JSON');
         }
         if (manifest.version !== version) {
@@ -291,7 +290,7 @@ const MephistoUpdater = (function () {
         return out;
     }
 
-    // THE ENGINE GLUE AN UPDATE NEEDS (audit 3.1.329 NATIVE-3). The update zip leaves lib/engine and
+    // THE ENGINE GLUE AN UPDATE NEEDS. The update zip leaves lib/engine and
     // lib/ort out, so it is only safe over an install that already has the glue its code was built
     // against. The release script checked that only against the PREVIOUS release, so an install that
     // skipped a glue-changing release got new code on old glue, which fails like missing glue
@@ -307,7 +306,7 @@ const MephistoUpdater = (function () {
         const got = glueId(files.find(x => x.path === GLUE)?.bytes);
         if (got !== want) throw fail('MPH-U16', null, `the installed engine glue is ${want}, the update was built for ${got || 'none'}`);
     }
-    // THE GLUE HAS TO BE ON DISK, NOT ONLY NAMED THERE (audit 3.1.330 NATIVEB-2). engine-glue.txt is
+    // THE GLUE HAS TO BE ON DISK, NOT ONLY NAMED THERE. engine-glue.txt is
     // written by the same update zip that cannot carry the glue, so an install that started from a
     // full zip older than a glue change and has only updated in place since had the new id stamped
     // over its old glue, and the id check above waved every later update through. The archive also
@@ -361,7 +360,7 @@ const MephistoUpdater = (function () {
             const [d, name] = await parentAt(root, relPath, false);
             const f = await (await d.getFileHandle(name)).getFile();
             return new Uint8Array(await f.arrayBuffer());
-        } catch (e) {
+        } catch {
             return null; // absent is a normal answer here, not a failure
         }
     }
@@ -369,13 +368,13 @@ const MephistoUpdater = (function () {
         try {
             const [d, name] = await parentAt(root, relPath, false);
             await d.removeEntry(name);
-        } catch (e) { /* already gone */ }
+        } catch { /* already gone */ }
     }
     async function removeEntry(root, name) {
-        try { await root.removeEntry(name, {recursive: true}); } catch (e) { /* not there */ }
+        try { await root.removeEntry(name, {recursive: true}); } catch { /* not there */ }
     }
 
-    // DOES THE FOLDER STILL HOLD WHAT A BACKUP OR A STAGING WAS MADE FOR? (audit 3.1.330 SYSB-1) Both
+    // DOES THE FOLDER STILL HOLD WHAT A BACKUP OR A STAGING WAS MADE FOR? (SYSB-1) Both
     // only ever touch the code; lib/engine and lib/ort stay as they are. MPH-U16 sends users to extract
     // the full zip by hand, which leaves .mephisto-backup and .mephisto-staging behind, and a later
     // Roll Back or Finish then wrote old code over the new engine glue (the U16 mismatch run the other
@@ -385,7 +384,7 @@ const MephistoUpdater = (function () {
     // A backup or marker from before `to`/`from` were recorded has the glue check only, plus, for a
     // staging, "not older than what is installed".
     async function installedVersion(dir) {
-        try { return parseJson(await readFileAt(dir, 'manifest.json')).version || null; } catch (e) { return null; }
+        try { return parseJson(await readFileAt(dir, 'manifest.json')).version || null; } catch { return null; }
     }
     const vparts = (v) => String(v || '').replace(/^v/, '').split('.').map(n => parseInt(n, 10) || 0);
     function isNewer(a, b) {
@@ -404,9 +403,9 @@ const MephistoUpdater = (function () {
     }
     async function stagingStale(dir, staging, raw) {
         let mk;
-        try { mk = parseJson(raw); } catch (e) { return 'the staging marker is not readable'; }
-        // valid JSON that is not a marker ('null', a list with no paths) read `mk.from` off null or
-        // could never be finished: unreadable too (audit 3.1.330 follow-up L29)
+        try { mk = parseJson(raw); } catch { return 'the staging marker is not readable'; }
+        // valid JSON that is not a marker ('null', a list with no paths) would read `mk.from` off
+        // null or could never be finished: unreadable too
         if (!Array.isArray(mk?.paths)) return 'the staging marker is not readable';
         const now = await installedVersion(dir);
         if (now && (mk.from ? now !== mk.from && now !== mk.version : isNewer(now, mk.version))) {
@@ -434,8 +433,7 @@ const MephistoUpdater = (function () {
             JSON.stringify({version, to, saved, added, at: new Date().toISOString()}, null, 2)));
         return {saved: saved.length, added: added.length};
     }
-    // The kept backup of an update that was cut off, made to cover another release's files (audit
-    // 3.1.331 UPDATER-3). A path the backup does not list was not in any update that wrote here since
+    // The kept backup of an update that was cut off, made to cover another release's files. A path the backup does not list was not in any update that wrote here since
     // it was taken, so the folder still holds the old version's copy (or none) and is safe to add.
     async function extendBackup(dir, m, paths, to) {
         const backup = await dir.getDirectoryHandle(BACKUP);
@@ -463,7 +461,7 @@ const MephistoUpdater = (function () {
             const m = parseJson(raw);
             if (await backupStale(dir, backup, m)) return null;   // SYSB-1: not for what is installed now
             return {version: m.version, files: (m.saved || []).length, at: m.at};
-        } catch (e) {
+        } catch {
             return null;
         }
     }
@@ -477,17 +475,16 @@ const MephistoUpdater = (function () {
         // Roll Back writes too: into a copy Chrome does not run it restored that copy, reported
         // success and recorded the old version against the unchanged running one. The probe only, not
         // verifyFolder(): a folder an update stopped part-way in can fail its version check and still
-        // be the one to roll back (audit 3.1.335 UPDATER-1).
+        // be the one to roll back.
         await servedHere(dir);
         const backup = await dir.getDirectoryHandle(BACKUP).catch(() => null);
         if (!backup) throw fail('MPH-U12');
         const raw = await readFileAt(backup, 'manifest.json');
         if (!raw) throw fail('MPH-U13', null, 'the backup is missing its manifest');
         // A manifest cut off mid-write threw a bare SyntaxError here, and one that parsed to null a
-        // TypeError: neither carried a code. Unreadable is incomplete, and nothing is touched
-        // (audit 3.1.330 follow-up L47, the rollback twin of L29).
+        // TypeError: neither carried a code. Unreadable is incomplete, and nothing is touched.
         let m = null;
-        try { m = parseJson(raw); } catch (e) { /* below */ }
+        try { m = parseJson(raw); } catch { /* below */ }
         if (typeof m?.version !== 'string') throw fail('MPH-U13', null, 'the backup manifest is not readable');
         const gen = await backup.getDirectoryHandle(m.version).catch(() => null);
         if (!gen) throw fail('MPH-U13', null, `the backup of v${m.version} is missing`);
@@ -511,7 +508,7 @@ const MephistoUpdater = (function () {
         for (const p of (m.added || [])) await removeFileAt(dir, p);
         // A staging left by the interrupted update being rolled back is not an update to finish any
         // more: kept, Settings went on calling it interrupted and the next Install put it straight
-        // back, the build just rolled back, without looking for a newer release (audit 3.1.331 UPDATER-2).
+        // back, the build just rolled back, without looking for a newer release.
         await removeEntry(dir, STAGING);
         await removeEntry(dir, BACKUP);
         return {version: m.version, files: restore.length, removed: (m.added || []).length};
@@ -527,7 +524,7 @@ const MephistoUpdater = (function () {
             const raw = await readFileAt(staging, STAGED_MARKER);   // incomplete staging is not finishable
             if (!raw || await stagingStale(dir, staging, raw)) return null;   // SYSB-1
             return {version: parseJson(raw).version};
-        } catch (e) {
+        } catch {
             return null;
         }
     }
@@ -539,18 +536,17 @@ const MephistoUpdater = (function () {
     async function finishStaged(onStatus = () => {}) {
         const dir = await folder({prompt: true});
         if (!dir) throw fail('MPH-U05');
-        await servedHere(dir);   // the Finish button writes too (audit 3.1.332 UPDATER-1)
+        await servedHere(dir);   // the Finish button writes too
         const staging = await dir.getDirectoryHandle(STAGING).catch(() => null);
         if (!staging) throw fail('MPH-U14');
         const raw = await readFileAt(staging, STAGED_MARKER);
         if (!raw) throw fail('MPH-U15', null, 'no staging marker');
         // SYSB-1: a staging the folder has moved past is not an interrupted update any more, it is
         // old code. Dropped, so the next Install starts clean. Checked BEFORE the marker is unpacked:
-        // a corrupt marker threw an uncoded SyntaxError here, and stagingStale already answers it
-        // (audit 3.1.330 follow-up L29).
+        // a corrupt marker would throw an uncoded SyntaxError here, and stagingStale already answers it.
         const stale = await stagingStale(dir, staging, raw);
         if (stale) { await removeEntry(dir, STAGING); throw fail('MPH-U14', null, stale); }
-        const {version, paths} = JSON.parse(new TextDecoder().decode(raw));
+        const {version, paths, from: wentOver} = parseJson(raw);
 
         onStatus(`Reading the staged v${version}…`);
         const files = [];
@@ -558,7 +554,7 @@ const MephistoUpdater = (function () {
             const bytes = await readFileAt(staging, p);
             // A marked staging that lost a file (deleted, quarantined, a sync placeholder) can never
             // be finished, and while its marker stands every Install came back here and repeated
-            // this error, so "download it again" never downloaded (audit 3.1.330 SYSB-2). Drop it
+            // this error, so "download it again" never downloaded (SYSB-2). Drop it
             // first: the next Install then really downloads.
             if (!bytes) { await removeEntry(dir, STAGING); throw fail('MPH-U15', null, `the staged update is missing ${p}`); }
             files.push({path: p, bytes});
@@ -566,15 +562,13 @@ const MephistoUpdater = (function () {
         // An interrupted install already took a backup. Only take one if it did not get that far,
         // and never overwrite a good backup with a half-updated folder -- that would destroy the
         // only copy of the version being restored to.
-        // ...BUT ONLY A BACKUP OF THE VERSION THIS UPDATE WENT OVER (audit 3.1.337 UPDATER-1). A good
+        // ...BUT ONLY A BACKUP OF THE VERSION THIS UPDATE WENT OVER. A good
         // install keeps its backup, so v0 -> v1 left {version v0, to v1}, and that passes backupStale
         // on a v1 folder. An install of v2 cut off before its own backup replaced it came back here,
         // kept the v0 one and wrote v2 over v1 with no copy of v1: "over vundefined", no Roll Back,
         // and a second cut-off offered v0 over a v1/v2 mix. Same test install() uses: the marker's
-        // `from`. A marker from before `from` existed keeps the old any-valid-backup rule.
-        const wentOver = parseJson(raw).from;
-        let prev = null;
-        try { prev = parseJson(await readFileAt(dir, `${BACKUP}/manifest.json`)); } catch (e) { /* none */ }
+        // `from` (wentOver). A marker from before `from` existed keeps the old any-valid-backup rule.
+        const prev = await readBackupManifest(dir);
         const ours = prev && typeof prev.version === 'string' && Array.isArray(prev.saved)
             && (!wentOver || prev.version === wentOver)
             && !(await backupStale(dir, await dir.getDirectoryHandle(BACKUP), prev));
@@ -593,11 +587,7 @@ const MephistoUpdater = (function () {
             await backupCurrent(dir, installed.version, paths, onStatus, version);
             from = installed.version;
         }
-        let n = 0;
-        for (const f of manifestLast(files)) {
-            await writeFile(dir, f.path, f.bytes).catch(e => { throw stoppedPartWay(e, n); });
-            if (++n % 40 === 0 || n === files.length) onStatus(`Installing… ${n}/${files.length}`);
-        }
+        await putInPlace(dir, files, onStatus);
         await removeEntry(dir, STAGING);
         // `from` is the backup's version, read before the writes: asked afterwards, a backup whose
         // `to` is not the version just written already counts as stale.
@@ -609,11 +599,22 @@ const MephistoUpdater = (function () {
     function manifestLast(files) {
         return [...files].sort((a, b) => (a.path === 'manifest.json') - (b.path === 'manifest.json'));
     }
+    async function putInPlace(dir, files, onStatus) {
+        let n = 0;
+        for (const f of manifestLast(files)) {
+            await writeFile(dir, f.path, f.bytes).catch(e => { throw stoppedPartWay(e, n); });
+            if (++n % 40 === 0 || n === files.length) onStatus(`Installing… ${n}/${files.length}`);
+        }
+    }
+    // The kept backup's manifest, or null when there is none or it is unreadable.
+    async function readBackupManifest(dir) {
+        try { return parseJson(await readFileAt(dir, `${BACKUP}/manifest.json`)); } catch { return null; }
+    }
 
     // --- writing --------------------------------------------------------------------------------
-    // A WRITE THAT FAILS PART-WAY THROUGH PUTTING FILES IN PLACE (audit 3.1.331 UPDATER-6) leaves the
-    // folder holding parts of two builds, which the extension loads at its next start. Settings said
-    // "nothing was changed" for every uncoded error, the browser's write failures included. Once a
+    // A WRITE THAT FAILS PART-WAY THROUGH PUTTING FILES IN PLACE leaves the folder holding parts of
+    // two builds, which the extension loads at its next start, so it must not read as "nothing was
+    // changed" like other uncoded errors. Once a
     // file has gone in it is MPH-U18, marked `partial`; before the first one the folder is as it was.
     function stoppedPartWay(e, written) {
         if (!written || (e && e.partial)) return e;
@@ -646,7 +647,7 @@ const MephistoUpdater = (function () {
         if (!(await hasPermission())) throw fail('MPH-U04');
         const dir = await folder({prompt: true});
         if (!dir) throw fail('MPH-U05');
-        // A stored handle on another copy is neither finished nor cleaned (audit 3.1.332 UPDATER-1).
+        // A stored handle on another copy is neither finished nor cleaned.
         await servedHere(dir);
         // AN INTERRUPTED UPDATE IS FINISHED, NEVER STARTED OVER. If the last run died while putting
         // files in place, this folder is a mix of two versions and its manifest may already be the
@@ -669,7 +670,7 @@ const MephistoUpdater = (function () {
         // `newer` is against the RUNNING build. An update of ours written but not yet reloaded (the
         // page closed inside the reload delay, a second profile on the same folder) was applied again
         // over itself, and its backup of the old version was replaced by one of the new: Roll Back
-        // offered a no-op. The folder already has it; it only needs loading (audit 3.1.331 UPDATER-4).
+        // offered a no-op. The folder already has it; it only needs loading.
         if (!isNewer(rel.latest, installed.version)) return {already: true, version: installed.version, reload: true};
         if (!rel.asset) throw fail('MPH-U07', null, `release v${rel.latest} has no update archive`);
 
@@ -706,12 +707,11 @@ const MephistoUpdater = (function () {
         // off: its backup is the good copy of the old version, while the folder may already be half
         // written by it. Backing that up again would replace the only copy Roll Back has.
         onStatus(`Backing up v${installed.version}…`);
-        // ...WHATEVER RELEASE IT WAS FOR (audit 3.1.331 UPDATER-3). Reused only when it was also for
+        // ...WHATEVER RELEASE IT WAS FOR. Reused only when it was also for
         // the same release, so a newer release out before the re-download backed up the half-written
         // folder as the old version and Roll Back restored a mix. A backup of the version the folder
         // still names is kept whichever update made it, and extended by the files this one adds.
-        let prev = null;
-        try { prev = parseJson(await readFileAt(dir, `${BACKUP}/manifest.json`)); } catch (e) { /* none */ }
+        const prev = await readBackupManifest(dir);
         const keep = prev && prev.version === installed.version && Array.isArray(prev.saved)
             && !(await backupStale(dir, await dir.getDirectoryHandle(BACKUP), prev));
         const bk = keep
@@ -721,11 +721,7 @@ const MephistoUpdater = (function () {
         // 3. PUT IN PLACE. Written from memory rather than re-read from staging -- same bytes, half
         // the I/O. Staging still earns its keep: it is the on-disk proof that the whole version
         // arrived, and it is what finishes the job if this loop is interrupted.
-        n = 0;
-        for (const f of manifestLast(files)) {
-            await writeFile(dir, f.path, f.bytes).catch(e => { throw stoppedPartWay(e, n); });
-            if (++n % 40 === 0 || n === files.length) onStatus(`Installing… ${n}/${files.length}`);
-        }
+        await putInPlace(dir, files, onStatus);
         await removeEntry(dir, STAGING);
         return {installed: rel.latest, from: installed.version, files: files.length,
                 backedUp: bk.saved, added: bk.added, headline: rel.headline || ''};
