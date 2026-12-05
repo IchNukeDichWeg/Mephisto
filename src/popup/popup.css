@@ -37,9 +37,8 @@ body.mephisto-dark {
 
 html, body {
     width: 568px; /* 378px left column (14px eval bar + 4px gap + 350px board + margins) + 190px quick settings */
-    height: 646px; /* 26px shorter than it was: the status line moved into the title bar, taking a
-                      whole row off the top of the left column. The taller column is still the left
-                      one -- board + score/WDL + alt-lines, with the button row below it. */
+    height: 646px; /* fits the taller left column: board + score/WDL + alt-lines, the button row
+                      below it (the status line lives in the title bar) */
     overflow: hidden;
     background-color: rgb(240, 240, 240);
     color: #000; /* stark: pure black in light mode (user: "no grey") */
@@ -341,8 +340,7 @@ html, body {
 }
 
 #moves {
-    height: auto; /* was a fixed 46px for a second line that no longer exists (the threat readout
-                     was removed) -- the reserved empty row showed as a gap before NPS. */
+    height: auto;
     font: 17px 'Roboto', sans-serif;
     line-height: 23px;
     z-index: 5;
@@ -994,11 +992,8 @@ body.mephisto-dark #quick-settings input.browser-default:not([type=range]):focus
     border-color: var(--mp-on); /* accent on focus */
     outline: none;
 }
-/* NO dark-mode background override for the range input. It used to be cleared to transparent here,
-   because back then the slider was a bare accent-color control that only needed the white field
-   background off it. The track is now painted ON the element as a gradient, and this rule -- one
-   class more specific -- silently erased it, leaving a lone green thumb floating on nothing in dark
-   mode. Both themes read the same --mp-track/--mp-on vars, so there is nothing left to override. */
+/* NO dark-mode background override for the range input: its track is painted ON the element as a
+   gradient, and a more specific background rule erases it. Both themes read --mp-track/--mp-on. */
 /* dark, slim scrollbar for the settings panel (default is a bright light bar) */
 body.mephisto-dark #quick-settings .qs-panels::-webkit-scrollbar {
     width: 8px;
@@ -1186,7 +1181,7 @@ body.mephisto-compact #board,
 body.mephisto-compact #eval-bar,
 body.mephisto-compact #wdl,
 body.mephisto-compact #nps,
-/* compact budgets no room for the Explorer rows, so they ran under the buttons (audit 3.1.333 POPUPHTML-5) */
+/* compact budgets no room for the Explorer rows, which would run under the buttons */
 body.mephisto-compact #book-lines,
 /* the move/threat arrows are SVG overlays positioned where the board is; the board is hidden in
    compact but these are separate layers, so they'd float over the collapsed panel -- hide them too.
@@ -1195,9 +1190,7 @@ body.mephisto-compact #book-annotations,
 body.mephisto-compact #move-annotations,
 body.mephisto-compact #response-annotations,
 body.mephisto-compact #net-annotations,
-/* Quick Settings STAYS in compact, trimmed to what gets flipped mid-game. That used to be the
-   .qs-compact rows; it is now exactly the pinned block -- the same idea expressed by the structure
-   rather than by a class sprinkled across the markup. */
+/* Quick Settings STAYS in compact, trimmed to what gets flipped mid-game: exactly the pinned block. */
 body.mephisto-compact #quick-settings .qs-title,
 body.mephisto-compact #quick-settings .qs-tabs,
 body.mephisto-compact #quick-settings .qs-panels {
@@ -1208,8 +1201,8 @@ body.mephisto-compact #quick-settings .qs-pinned { border-bottom: 0; }
 /* Alternative lines survive compact (they're the point of Multi Lines), capped to 3 rows: the
    panel is short, and render_alt_lines already hides the whole block when Multi Lines is 1. */
 body.mephisto-compact #alt-lines {
-    /* the 14px EVAL header + 3 x the 21px line-height. 84px showed a 7px sliver of a 4th line
-       (audit 3.1.333 POPUPHTML-4); #alt-lines already clips the overflow */
+    /* the 14px EVAL header + 3 x the 21px line-height (84px showed a 7px sliver of a 4th line);
+       #alt-lines already clips the overflow */
     max-height: 77px;
 }
 
@@ -1240,17 +1233,10 @@ body.mephisto-compact #alt-lines {
 
 /* Update notice: hidden unless a newer release exists, so it costs nothing in the normal case. */
 #update-notice {
-    /* Absolutely positioned ON PURPOSE. These used to sit in the flow between #game-detection and
-       #board, so showing one pushed the board down -- and the panel board's arrow overlay is
-       positioned against the board, so it silently went out of alignment. A notice must never move
-       the thing it is a notice about. Pinned above the button row, where nothing is laid out below
-       it, and allowed to WRAP (body sets white-space: nowrap, which made the text run off the
-       panel).
-
-       `right` clears the quick-settings column (190px) rather than the panel edge. Spanning the full
-       568px centred the text over the WHOLE panel, so it read as off-centre above the board and ran
-       underneath the settings on the right. The notice belongs to the left column; it should be
-       centred on that. */
+    /* Absolutely positioned ON PURPOSE: in the flow, showing a notice pushed the board down and
+       left the board's arrow overlay out of alignment. Pinned above the button row, where nothing is
+       laid out below it, and allowed to WRAP (body sets white-space: nowrap). `right` clears the
+       quick-settings column, so the text is centred on the left column it belongs to. */
     position: absolute;
     left: 6px;
     right: 196px; /* 190px quick-settings column + the same 6px gutter as the left */
@@ -1262,35 +1248,21 @@ body.mephisto-compact #alt-lines {
     white-space: normal;
     padding: 4px 6px;
     border-radius: 3px;
-    /* OPAQUE. This is an absolutely positioned strip and the flow underneath it is not always
-       empty, so a translucent tint painted the notice ON TOP of whatever was there -- reported from
-       a real panel with the alt-lines list showing through it. The yield rules below keep them from
-       sharing the slot at all; this is what makes the failure legible rather than a mess if a new
-       block ever lands there. */
+    /* OPAQUE: the flow underneath this strip is not always empty. The yield rules below keep the
+       slot clear; this keeps a failure legible if a new block ever lands there. */
     background: #e7f4f7;
     color: #0b7285;
     text-decoration: none;
     cursor: pointer;
 }
-/* `[hidden]` only. `:hover` was grouped in here, which meant the notice vanished the instant the
-   pointer touched it -- so the one thing it exists for, being clicked, was impossible. */
+/* `[hidden]` only: grouped with `:hover`, the notice would vanish the instant the pointer reached it */
 #update-notice[hidden] { display: none; }
 #update-notice:hover { text-decoration: underline; }
 
 /* Same treatment as the update notice: hidden unless there is something worth saying. */
 #calibrate-notice,
 #engine-notice {
-    /* Absolutely positioned ON PURPOSE. These used to sit in the flow between #game-detection and
-       #board, so showing one pushed the board down -- and the panel board's arrow overlay is
-       positioned against the board, so it silently went out of alignment. A notice must never move
-       the thing it is a notice about. Pinned above the button row, where nothing is laid out below
-       it, and allowed to WRAP (body sets white-space: nowrap, which made the text run off the
-       panel).
-
-       `right` clears the quick-settings column (190px) rather than the panel edge. Spanning the full
-       568px centred the text over the WHOLE panel, so it read as off-centre above the board and ran
-       underneath the settings on the right. The notice belongs to the left column; it should be
-       centred on that. */
+    /* absolutely positioned and wrapping, for the same reasons as #update-notice */
     position: absolute;
     left: 6px;
     right: 196px; /* 190px quick-settings column + the same 6px gutter as the left */
@@ -1362,8 +1334,7 @@ body.mephisto-dark #game-detection.unsupported { color: #ff7a70; }
     border: 1px solid var(--mp-line);
     border-radius: 3px;
     box-shadow: none !important;
-    height: 28px;        /* ONE height for the whole row -- FEN/PGN used to be 28 while the five
-                            icon buttons were 26, on a different baseline to boot */
+    height: 28px;        /* ONE height (and baseline) for the whole row */
     line-height: 26px;
     transition: background .09s, color .09s;
 }

@@ -44,9 +44,8 @@ body {
     -webkit-font-smoothing: antialiased;
 }
 
-/* The sidebar was Materialize's own 300px, which is most of a hand's width of empty space beside
-   seven short words. Narrowed to 210 in BOTH places -- the nav's own width and the content's inset
-   -- because leaving the nav at 300 and only moving the content just moves the gap inside the nav. */
+/* The sidebar is 210px, not Materialize's 300, in BOTH places: the nav's own width and the content's
+   inset (moving only the content just moves the gap inside the nav). */
 header, main, footer { padding-left: 210px; }
 ul.sidenav.sidenav-fixed { width: 210px; }
 header .container, main .container, footer .container, nav .container {
@@ -54,21 +53,14 @@ header .container, main .container, footer .container, nav .container {
     max-width: none !important;
     margin-left: 0 !important;
     margin-right: 0 !important;
-    /* The inset for the whole page, put on the container so the header title, the content column
-       and the footer all share one left edge. It does NOT belong on .mp-page: that class only
-       wraps the header title and the footer copyright, never the page content, so padding there
-       moved two lines of chrome and left the actual sections where they were. */
+    /* The inset for the whole page, on the container so the header title, the content column and
+       the footer share one left edge (.mp-page wraps only the header title and the footer). */
     padding-left: 30px;
     padding-right: 4px;
 }
 
-/* The page column is full width. It used to be a 10-of-12 Materialize column with a 1-column
-   offset, which left a twelfth of the window empty to the RIGHT of the section nav -- dead space
-   that grew with the window. */
-
-/* Air between the last control and the section nav. They were flush, so a select and the nav's
-   first entry read as one column. The nav also stops wasting the tail of the window: it is pinned
-   to a readable width instead of taking a full quarter of a wide one. */
+/* Air between the last control and the section nav, or a select and the nav's first entry read as
+   one column. */
 .sticky-top { padding-left: 34px; }
 /* Pinned to 250px and floated to the right edge rather than taking a twelfth-based 25%: a quarter
    of a wide row was mostly empty air to the right of the labels, and that air came out of the
@@ -258,9 +250,8 @@ h3.set-h {
     padding: 9px 2px;
     border-bottom: 1px solid var(--mp-hair);
     min-height: 46px;
-    /* NO CAP. The row uses the whole column between the sidebar and the section nav. The gap this
-       used to guard against -- a control a screen's width from its label -- is handled by the
-       uniform control column instead, which keeps every control in one fixed right-aligned block. */
+    /* NO CAP: the row uses the whole column; the fixed right-aligned control block keeps a control
+       near its label. */
 }
 /* the wide blocks -- the humanize table, the puzzle-database prose -- are not label/control rows and
    keep the full column */
@@ -669,11 +660,9 @@ input[type=range]::-moz-range-thumb {
     cursor: pointer;
 }
 
-/* ---- ONE CONTROL LOOK ACROSS THE WHOLE EXTENSION (3.1.254, user call) ---------------------------
-   Game Review and Analysis used to bring their own input and select rules, so the same control was
-   a slightly different height, font and background depending on which page you were on. The rules
-   live HERE now, once, and cover the plain (browser-default) controls those pages use as well as
-   the settings rows. Page stylesheets keep only their own widths and layout. */
+/* ---- ONE CONTROL LOOK ACROSS THE WHOLE EXTENSION ------------------------------------------------
+   The input and select rules live HERE, once, for the settings rows and the plain (browser-default)
+   controls of Game Review and Analysis. Page stylesheets keep only their own widths and layout. */
 /* !important and the type selectors are not decoration: Materialize ships a bare
    `input[type=number] { height: 3rem }` that loads after this file and wins otherwise -- which is
    exactly how the Analysis toolbar ended up 45px tall next to 30px fields on the other pages. */
