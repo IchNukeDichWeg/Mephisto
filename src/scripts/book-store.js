@@ -29,9 +29,9 @@
             const tx = db.transaction(STORE, mode);
             const rq = fn(tx.objectStore(STORE));
             // Settled by the TRANSACTION, not the request: a put can succeed and its commit still
-            // abort (QuotaExceededError on a big book, disk full). Resolving on the request said
-            // "saved", Settings then showed the old book or none and no error (audit 3.1.331 STORES-3).
-            // A failed request bubbles to tx.onerror; a failed commit only fires abort.
+            // abort (QuotaExceededError on a big book, disk full), and resolving on the request would
+            // report "saved" for a book that is not there. A failed request bubbles to tx.onerror; a
+            // failed commit only fires abort.
             const fail = () => { reject(tx.error || rq.error || new Error('transaction aborted')); db.close(); };
             tx.oncomplete = () => { resolve(rq.result); db.close(); };
             tx.onerror = fail;
@@ -82,10 +82,9 @@
     // lifetime -- a worker that just woke re-reads it once, which is the price of being killable.
     let cached;         // Promise<ArrayBuffer|null>
     function probe(fen) {
-        // A FAILED read is not cached: kept, it answered every later probe with the same error until
-        // the worker restarted, and the panel's per-move asks keep it alive, so one transient
-        // IndexedDB failure ended book play for the session (audit 3.1.331 STORES-4). The identity
-        // check keeps a dropCache() + re-read that raced this one.
+        // A FAILED read is not cached: the panel's per-move asks keep the worker alive, so a cached
+        // failure would end book play for the session after one transient IndexedDB error. The
+        // identity check keeps a dropCache() + re-read that raced this one.
         if (!cached) {
             const p = idb('readonly', s => s.get(KEY)).then(rec => rec ? rec.buffer : null)
                 .catch(e => { if (cached === p) cached = undefined; throw e; });

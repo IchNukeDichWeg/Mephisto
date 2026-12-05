@@ -196,7 +196,7 @@ function recalcKey(pieces, mirror = false) {
 class MissingTableError extends Error {}
 // A DTZ table the caller has said the set does NOT hold (a "WDL only" download). Deliberately not a
 // MissingTableError: that one means "load this file and retry", this one means "answer without a
-// distance" (audit 3.1.330 ANALYSISB-1).
+// distance".
 class DtzAbsentError extends Error {}
 
 /* === table files ============================================================================== */
@@ -852,7 +852,7 @@ class Tablebase {
         this.wdl = {};   // normalized name -> WdlTable (registered under key AND mirrored key)
         this.dtz = {};
         // normalized names of DTZ tables the set lacks: a WDL-only folder still answers the verdict,
-        // with dtz null, instead of the whole probe failing over to lichess (audit 3.1.330 ANALYSISB-1)
+        // with dtz null, instead of the whole probe failing over to lichess
         this.absentDtz = new Set();
     }
 
@@ -1064,7 +1064,7 @@ class Tablebase {
         if (board.castlingRights()) throw new Error('castling rights: syzygy cannot represent them');
 
         // A set without some DTZ table still knows the verdict: the distance is null, which every
-        // reader shows as "no count" rather than as a count of zero (audit 3.1.330 ANALYSISB-1).
+        // reader shows as "no count" rather than as a count of zero.
         const dtzOrNull = (b) => {
             try { return this.probeDtz(b); } catch (e) { if (e instanceof DtzAbsentError) return null; throw e; }
         };
@@ -1101,12 +1101,12 @@ class Tablebase {
 // the clock is a 50-move draw, as lila-tablebase reports it: cursed-win / blessed-loss. Each move is
 // judged at its child's clock (0 after a capture or pawn move, clock + 1 otherwise), so a losing
 // side is no longer steered into a zeroing move that gives up the save, and the auto-resign veto
-// sees the saved position (audit 3.1.331 SYZYGY-1). With no distance (a WDL-only set) the clock
+// sees the saved position. With no distance (a WDL-only set) the clock
 // cannot apply and the pure WDL verdict stands. dtz can read one ply short (python-chess's
 // rounding), so a position exactly on the edge may still read win/loss. A checkmated position is a
 // loss at any clock: mate takes precedence over the 50-move rule, and lila reports it as 'loss'.
 // Its dtz of -1 at clock 100 read blessed-loss, so at halfmove 99 a zeroing capture outranked
-// mate in 1 (audit 3.1.332 SYZYGY-1).
+// mate in 1.
 function halfmoveCategory(category, dtz, clock, mate) {
     if (mate || typeof dtz !== 'number' || !(clock > 0) || clock + Math.abs(dtz) <= 100) return category;
     return category === 'win' ? 'cursed-win' : category === 'loss' ? 'blessed-loss' : category;
@@ -1124,7 +1124,7 @@ function sortMovesLikeLichess(moves) {
     // zeroing is preferred for loss/blessed-loss/draw children and avoided when we are losing
     const preferZeroing = (m) => m.category !== 'win' && m.category !== 'cursed-win';
     const allDtm = moves.length > 0 && moves.every(m => typeof m.dtm === 'number');
-    // A WDL-only set leaves dtz null on most moves (audit 3.1.330 ANALYSISB-1). null read as 0, and
+    // A WDL-only set leaves dtz null on most moves. null read as 0, and
     // the few moves that do carry a count are the immediate captures, so either way a partial list
     // ranked a losing side's rook-hanging move first. dtz ranks only when every move has one.
     const allDtz = moves.every(m => typeof m.dtz === 'number');

@@ -31,8 +31,7 @@ function idb(mode, fn) {
         const tx = db.transaction(STORE, mode);
         const out = fn(tx.objectStore(STORE));
         // A failed commit (disk full, I/O error) fires only abort, never error: without onabort
-        // Choose folder and Forget hung forever with the row stale and the connection open
-        // (audit 3.1.335 STORES-1; book-store.js got the same fix in 3.1.331 STORES-3).
+        // Choose folder and Forget would hang forever with the row stale and the connection open.
         const fail = () => { db.close(); reject(tx.error || new Error('transaction aborted')); };
         tx.oncomplete = () => { db.close(); resolve(out.result); };
         tx.onerror = fail;
@@ -45,7 +44,7 @@ async function saveHandle(handle) {
 }
 
 async function getHandle() {
-    try { return (await idb('readonly', s => s.get(KEY))) || null; } catch (e) { return null; }
+    try { return (await idb('readonly', s => s.get(KEY))) || null; } catch { return null; }
 }
 
 async function remove() {
@@ -59,10 +58,9 @@ async function permission() {
     const handle = await getHandle();
     if (!handle) return 'missing';
     try {
-        // queryPermission also answers 'denied' (a refused Re-allow). Passed through, every caller
-        // read it as granted: Settings said "no .rtbw files" with Re-allow hidden, Check said "no
-        // folder set" and the worker went online with no localNeedsAllow (audit 3.1.331 STORES-1).
-        // Not usable without a gesture is 'prompt'; Choose folder stays offered beside Re-allow.
+        // queryPermission also answers 'denied' (a refused Re-allow). Every caller reads anything
+        // but 'prompt' as usable, so 'denied' is reported as 'prompt': not usable without a gesture,
+        // with Choose folder still offered beside Re-allow.
         if (handle.queryPermission) return (await handle.queryPermission({mode: 'read'})) === 'granted' ? 'granted' : 'prompt';
         await handle.keys().next();
         return 'granted';
@@ -81,8 +79,8 @@ async function inventory() {
         if (entry.kind !== 'file') continue;
         names.add(entry.name);
         // Only real table names: a folder copied from a Mac onto exFAT/FAT/SMB holds a '._KQvK.rtbw'
-        // AppleDouble twin per file, which doubled the count and, read as 5-7 men, invented 6- and
-        // 7-man tables and the too-large warning (audit 3.1.331 STORES-2). Same rule as the host.
+        // AppleDouble twin per file, which would double the count and, read as 5-7 men, invent 6- and
+        // 7-man tables and the too-large warning. Same rule as the host's tbinfo.
         if (/^K[KQRBNP]*vK[KQRBNP]*\.rtbw$/.test(entry.name)) {
             const n = entry.name.slice(0, -5).replace('v', '').length;
             men[n] = (men[n] || 0) + 1;

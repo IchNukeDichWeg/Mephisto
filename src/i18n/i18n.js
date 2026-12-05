@@ -52,8 +52,8 @@ function t(key, dflt, vars) {
 }
 
 // apply()'s lookup: null when NEITHER table holds the key, so the markup keeps its own English. t()
-// cannot serve here -- with dflt null it falls through to the key itself, so a missing table wrote
-// 'set.autoplay' over every label, tooltip and placeholder (audit 3.1.331 I18N-1).
+// cannot serve here: with dflt null it falls through to the key itself, and a missing table would
+// write 'set.autoplay' over every label, tooltip and placeholder.
 function lookup(key) {
     return strings[key] ?? fallback[key] ?? null;
 }
@@ -85,7 +85,7 @@ async function use(lang) {
     const obj = await fetchLocale(lang).catch(() => null);
     // Nothing loaded (an in-place update swapped the files mid-fetch, say): keep what is active rather
     // than emptying both tables, and report only a language that actually loaded, since the options
-    // page writes `lang` into documentElement.lang (audit 3.1.331 I18N-1).
+    // page writes `lang` into documentElement.lang.
     if (!obj && !en) return strings;
     setFallback(en || obj);
     setStrings(obj ? lang : DEFAULT_LANG, obj || en);
@@ -147,14 +147,14 @@ function apply(scope) {
 // the panel as String(error)) carry just the code at the front of their message; the panel looks the
 // code up here, so those messages take no {placeholders} -- the technical detail stays in the console.
 //
-// THE NATIVE-HOST SETUP STEP DEPENDS ON THE OS (audit 3.1.330 follow-up L42). macOS and Linux run an
-// installer script; Windows has none for the engine hosts (the README's Windows steps are done by
-// hand), so text naming the script sent a Windows user to a file that is not there. The script's name
-// stays out of these strings: the README names it. Read once at load, in the panel, the options pages
-// and the worker alike (each has a navigator).
+// THE NATIVE-HOST SETUP STEP DEPENDS ON THE OS. macOS and Linux run an installer script; Windows has
+// none for the engine hosts (the README's Windows steps are done by hand), so text naming the script
+// would send a Windows user to a file that is not there. The script's name stays out of these
+// strings: the README names it. Read once at load, in the panel, the options pages and the worker
+// alike (each has a navigator).
 const ON_WINDOWS = (() => {
     try { const n = root.navigator; return /^win/i.test(n?.userAgentData?.platform || n?.platform || ''); }
-    catch (e) { return false; }
+    catch { return false; }
 })();
 
 const ERRORS = Object.freeze(Object.fromEntries([
@@ -259,15 +259,15 @@ function fail(code, vars, detail) {
 // What the user is shown for a failure of unknown origin: the translated, coded line when the error
 // carries a registered code (thrown here, or crossed a channel as text), otherwise its own message.
 function errMsg(e) {
-    if (e && e.code && ERRORS[e.code]) return errText(e.code, e.vars || undefined);
-    const raw = String((e && e.message) || e || '');
+    if (e?.code && ERRORS[e.code]) return errText(e.code, e.vars || undefined);
+    const raw = String(e?.message || e || '');
     const m = ERROR_CODE_RE.exec(raw);
     if (m && ERRORS[m[0]]) return errText(m[0]);
     return raw;
 }
 
 // The setup step for this OS, as a phrase to follow a dash ("... - <step>"): first install, and
-// bringing an installed host up to date (follow-up L42, see ON_WINDOWS).
+// bringing an installed host up to date (see ON_WINDOWS).
 function nativeSetup() {
     return ON_WINDOWS ? t('native.setup_win', 'set it up once with the README\'s Windows steps')
         : t('native.setup', 'run the native-host installer once (see the README)');
