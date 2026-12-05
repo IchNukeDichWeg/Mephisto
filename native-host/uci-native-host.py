@@ -39,26 +39,24 @@ except Exception:
 
 def _read_sibling(name):
     p = os.path.join(_DIR, name)
-    if os.path.isfile(p):
-        # The README's Windows recipe has the user write these by hand (audit 3.1.330 NATIVEA-3 /
-        # NATIVEB-5). Windows PowerShell 5.1's `>` writes UTF-16 with a BOM, which utf-8-sig cannot
-        # decode: the host died at import, before its first message. Explorer's "Copy as path" wraps
-        # the path in double quotes, which isfile() and the net glob then failed on.
-        try:
-            raw = open(p, 'rb').read()
-            text = raw.decode('utf-16' if raw[:2] in (b'\xff\xfe', b'\xfe\xff') else 'utf-8-sig')
-        except Exception as e:
-            _dbg(f"cannot read {name}: {e!r} -- save it as plain UTF-8 text")
-            return None
-        text = text.strip()
-        if len(text) >= 2 and text[0] == text[-1] and text[0] in '"\'':
-            text = text[1:-1].strip()
-        return text or None
-    return None
+    if not os.path.isfile(p):
+        return None
+    # The README's Windows recipe has the user write these by hand. Windows PowerShell 5.1's `>`
+    # writes UTF-16 with a BOM, which utf-8-sig cannot decode (the host would die at import), and
+    # Explorer's "Copy as path" wraps the path in double quotes.
+    try:
+        raw = open(p, 'rb').read()
+        text = raw.decode('utf-16' if raw[:2] in (b'\xff\xfe', b'\xfe\xff') else 'utf-8-sig')
+    except Exception as e:
+        _dbg(f"cannot read {name}: {e!r} -- save it as plain UTF-8 text")
+        return None
+    text = text.strip()
+    if len(text) >= 2 and text[0] == text[-1] and text[0] in '"\'':
+        text = text[1:-1].strip()
+    return text or None
 
-# What to do about a broken setup differs by OS (audit 3.1.330 follow-up L37). Only macOS and Linux
-# have an installer for this host; on Windows the README's native-engine steps are done by hand, so
-# "re-run the native installer" named nothing there.
+# What to do about a broken setup differs by OS: only macOS and Linux have an installer for this
+# host; on Windows the README's native-engine steps are done by hand.
 def _setup_hint(what):
     if sys.platform == 'win32':
         return {'path': f"write the engine's full path into {_SLUG}.path beside this host (README, native engines, Windows step 1)",
@@ -77,8 +75,7 @@ _NNUE_DIR = _read_sibling(f'{_SLUG}.nnue-dir')
 
 # WINDOWS: stdio MUST be binary, as in tetrarch-host.py -- the CRT turns \n into \r\n on a text-mode
 # handle, inside the length prefix as readily as the JSON, and Chrome just reports the host as
-# unavailable. This host had no such line because only the Unix installer ever ran it; the README's
-# Windows recipe does. No-op everywhere else.
+# unavailable. No-op everywhere else.
 if sys.platform == 'win32':
     import msvcrt
     for _f in (sys.stdin, sys.stdout):
@@ -89,9 +86,10 @@ if sys.platform == 'win32':
 
 # --- native messaging framing (4-byte LE length prefix + UTF-8 JSON) --------- #
 _stdout_lock = threading.Lock()
-_MAX_MESSAGE_BYTES = 8 * 1024 * 1024  # S9: a few MB is plenty for any real UCI/tbprobe frame; a
-# length this large only comes from a corrupt prefix (four stray bytes), and reading that many
-# bytes off stdin is itself the hang -- exit cleanly (like a closed port) instead of trying.
+# A few MB is plenty for any real UCI/tbprobe frame; a length this large only comes from a corrupt
+# prefix (four stray bytes), and reading that many bytes off stdin is itself the hang -- exit cleanly
+# (like a closed port) instead of trying.
+_MAX_MESSAGE_BYTES = 8 * 1024 * 1024
 def read_message():
     raw = sys.stdin.buffer.read(4)
     if len(raw) < 4:
@@ -111,61 +109,62 @@ def send_message(obj):
 # --- response formatting (kept identical to remote-engine.py) --------------- #
 def format_line(line, terminal, bestmove, in_check=False):
     if line.get('pv'):
-        pv = list(map(str, line.get('pv')))
-        score_prefix = 'mate' if line.get('score').is_mate() else 'cp'
+        pv = [str(m) for m in line.get('pv')]
+        pov = line.get('score')
+        is_mate = pov.is_mate()
         formatted = {
             'depth': line.get('depth'), 'seldepth': line.get('seldepth'),
             'multipv': line.get('multipv'), 'nodes': line.get('nodes'),
             'nps': line.get('nps'), 'hashfull': line.get('hashfull'),
             'tbhits': line.get('tbhits'), 'time': line.get('time'),
             'move': pv[0], 'pv': pv,
-            'rawScore': f"{score_prefix} {line.get('score').relative}",
+            'rawScore': f"{'mate' if is_mate else 'cp'} {pov.relative}",
         }
-        score = line.get('score').white()
-        if line.get('score').is_mate():
-            formatted['mate'] = score.mate()
+        white = pov.white()
+        if is_mate:
+            formatted['mate'] = white.mate()
         else:
-            formatted['score'] = score.score()
+            formatted['score'] = white.score()
         # an aspiration re-search: shown, but never certified against (see on_native_info)
         if line.get('lowerbound') or line.get('upperbound'):
             formatted['bound'] = True
         wdl = line.get('wdl')  # present only when the engine declares UCI_ShowWDL
         if wdl is not None:
             try:
-                w = wdl.white()  # -> Wdl(wins, draws, losses) from White's perspective, permille
-                formatted['wdl'] = [w.wins, w.draws, w.losses]  # [white, draw, black]
+                w = wdl.white()  # permille from White's side
+                formatted['wdl'] = [w.wins, w.draws, w.losses]
             except Exception:
-                pass  # unexpected wdl shape (old python-chess) -- just omit it, never crash analyse
+                pass  # unexpected wdl shape (old python-chess) -- omit it, never crash analyse
         return formatted
+    depth = line.get('depth', 0)
     if terminal:
         score = line.get('score')
         if score is not None and score.is_mate():
-            return {'move': '(none)', 'depth': line.get('depth', 0),
+            return {'move': '(none)', 'depth': depth,
                     'rawScore': f'mate {score.relative}', 'mate': score.white().mate()}
         if score is None and in_check:
             # a mated position gets NO info lines (score None); without this the popup falls
             # into the cp branch and shows "Stalemate!"/"Draw" for a checkmate
-            return {'move': '(none)', 'depth': line.get('depth', 0),
-                    'rawScore': 'mate 0', 'mate': 0}
-        return {'move': '(none)', 'depth': line.get('depth', 0),
+            return {'move': '(none)', 'depth': depth, 'rawScore': 'mate 0', 'mate': 0}
+        return {'move': '(none)', 'depth': depth,
                 'rawScore': f'cp {score.relative if score is not None else 0}',
                 'score': score.white().score() if score is not None else 0}
     if bestmove is not None and bestmove != chess.Move.null():
-        return {'move': bestmove.uci(), 'depth': line.get('depth', 0),
+        return {'move': bestmove.uci(), 'depth': depth,
                 'pv': [bestmove.uci()], 'rawScore': 'cp 0', 'score': 0}
-    return {'move': '(none)', 'depth': line.get('depth', 0), 'rawScore': 'cp 0', 'score': 0}
+    return {'move': '(none)', 'depth': depth, 'rawScore': 'cp 0', 'score': 0}
 
 def format_lines(lines, terminal, bestmove, in_check=False):
     lines = [format_line(l, terminal, bestmove, in_check) for l in (lines or [{}])]
-    if 'pv' in lines[0]:
-        pv0 = lines[0].get('pv')
-        best, threat = pv0[0], pv0[1] if len(pv0) > 1 else '(none)'
-        # a partial deeper iteration can change the engine's FINAL bestmove after the last
-        # completed info line -- the true bestmove wins
-        if bestmove is not None and bestmove != chess.Move.null() and bestmove.uci() != best:
-            best, threat = bestmove.uci(), '(none)'
-        return {'bestmove': best, 'threat': threat, 'lines': lines}
-    return {'bestmove': '(none)', 'threat': '(none)', 'lines': lines}
+    if 'pv' not in lines[0]:
+        return {'bestmove': '(none)', 'threat': '(none)', 'lines': lines}
+    pv0 = lines[0]['pv']
+    best, threat = pv0[0], pv0[1] if len(pv0) > 1 else '(none)'
+    # a partial deeper iteration can change the engine's FINAL bestmove after the last
+    # completed info line -- the true bestmove wins
+    if bestmove is not None and bestmove != chess.Move.null() and bestmove.uci() != best:
+        best, threat = bestmove.uci(), '(none)'
+    return {'bestmove': best, 'threat': threat, 'lines': lines}
 
 # --- engine state (opened LAZILY: a `ping` availability probe must NOT launch the engine, so the
 # extension can cheaply check which native engines are installed without spawning Stockfish x N) --- #
@@ -173,26 +172,25 @@ _ENGINE_PATH = _resolve_engine()  # cheap: reads the sibling .path, validates it
 engine = None
 # True only once the open (or relaunch) below has also set Threads/Hash/WDL/net and re-applied the
 # panel's options. get_engine's lock-free fast path checks it: `engine` is published before those
-# setoptions, and an analyse that started in that window had its search stopped by the next
-# configure and came back as a normal shallow answer, unflagged (audit 3.1.335 UCIHOST-1).
+# setoptions, and an analyse started in that window would have its search stopped by the next
+# configure and come back as a normal shallow answer, unflagged.
 _engine_ready = False
 _engine_init_lock = threading.Lock()
 engine_options = {}
 engine_lock = threading.Lock()
 request_lock = threading.Lock()
 request_counter = 0
-# The analysis a search is streaming from, so a NEWER request can cut it short. Superseding used to
-# be noticed only on the old search's next `info` frame -- and at depth those are hundreds of ms
-# apart, all of it spent with the panel's progress bar on screen and no move under it. MEASURED with
-# one analyse superseded mid-search (1 thread, SF18, 8s budget): first frame of the new position
-# after 443 / 220 / 645ms. Stopping the old search instead makes the wait the engine's own stop
-# latency. Best effort: an engine that ignores `stop` still ends on its own time limit, and the
-# request_counter check below is what actually decides whose result is used.
+# The analysis a search is streaming from, so a NEWER request can cut it short. Noticing the
+# supersession only on the old search's next `info` frame costs hundreds of ms at depth, with the
+# panel's progress bar on screen and no move under it. MEASURED with one analyse superseded
+# mid-search (1 thread, SF18, 8s budget): first frame of the new position after 443 / 220 / 645ms
+# that way; stopping the old search makes the wait the engine's own stop latency. Best effort: an
+# engine that ignores `stop` still ends on its own time limit, and the request_counter check below
+# is what actually decides whose result is used.
 current_analysis = None
-# The search a configure cut short. A configure marks THAT search only: it used to bump the global
-# request_counter, which also killed an analyse already numbered but not yet recorded in
-# current_analysis -- the panel sends its MultiPV configure and the analyse back to back, so the new
-# search came back superseded with no search run and the panel re-searched after its retry pause.
+# The search a configure cut short. A configure marks THAT search only, never the global
+# request_counter: that would also kill an analyse already numbered but not yet recorded in
+# current_analysis, and the panel sends its MultiPV configure and the analyse back to back.
 configure_cut = None
 
 def _set_if_declared(key, value):
@@ -214,11 +212,11 @@ def get_engine():
     if e is not None and _engine_ready and not _engine_dead(e):
         return e
     with _engine_init_lock:
-        # A DEAD ENGINE IS RELAUNCHED (audit 3.1.329 NATIVE-4). Killed by the OS under memory pressure,
-        # by the user, or crashed on a position, it used to stay cached: every later request answered
-        # "engine event loop dead" until every tab on this host closed, since the background restarts
-        # a host only when its last port goes. The new process gets the options the panel set on the
-        # old one (Threads, Hash, MultiPV, Elo, variant + net), as tetrarch-host.py does on a relaunch.
+        # A DEAD ENGINE IS RELAUNCHED. Killed by the OS under memory pressure, by the user, or crashed
+        # on a position, a cached dead engine would answer "engine event loop dead" until every tab on
+        # this host closed, since the background restarts a host only when its last port goes. The new
+        # process gets the options the panel set on the old one (Threads, Hash, MultiPV, Elo, variant
+        # + net), as tetrarch-host.py does on a relaunch.
         relaunch = engine is not None and _engine_dead(engine)
         if relaunch:
             _dbg(f"engine died (exit code {engine.protocol.returncode.result()}); relaunching")
@@ -232,7 +230,7 @@ def get_engine():
             _dbg(f"opening engine: {_ENGINE_PATH}")
             # CREATE_NO_WINDOW on Windows, as tetrarch-host.py does: python-chess adds no flag of its
             # own, so a console for the engine can open in front of the game on each launch and
-            # relaunch (audit 3.1.330 NATIVEA-4). POSIX refuses any creationflags, hence the gate.
+            # relaunch. POSIX refuses any creationflags, hence the gate.
             popen_args = {}
             if sys.platform == 'win32':
                 import subprocess
@@ -245,7 +243,7 @@ def get_engine():
             hash_mb = engine_options.get('Hash', FULL_HASH_MB)
             _set_if_declared('Threads', threads)
             _set_if_declared('Hash', hash_mb)
-            _set_if_declared('UCI_ShowWDL', True)  # so info lines carry `wdl W D L` for the panel
+            _set_if_declared('UCI_ShowWDL', True)
             _apply_variant_net(None)
             _dbg(f"engine ready: Threads={threads} Hash={hash_mb}")
             if relaunch:
@@ -282,8 +280,8 @@ def _over_promotion_budget(board):
     # Stockfish 19's FEN parser also refuses a side whose pieces beyond the starting set (a 2nd queen,
     # a 3rd rook, bishop or knight) outnumber its missing pawns: "Unsupported position. Too many
     # pieces for WHITE" and exit 1, on boards python-chess rates status 0 (8 pawns plus a 2nd queen,
-    # a scraped h1 rook read as a queen). Same formula as its Position::set (audit 3.1.332
-    # UCINATIVEHOST-1). Only the base FEN needs it: a legal promotion spends a pawn for its piece.
+    # a scraped h1 rook read as a queen). Same formula as its Position::set. Only the base FEN needs
+    # it: a legal promotion spends a pawn for its piece.
     for color in chess.COLORS:
         extra = sum(max(0, len(board.pieces(pt, color)) - base)
                     for pt, base in ((chess.KNIGHT, 2), (chess.BISHOP, 2), (chess.ROOK, 2), (chess.QUEEN, 1)))
@@ -313,23 +311,23 @@ def do_analyse(data, mid):
         except Exception:
             pass
     with engine_lock:
-        # The engine is read again under the lock (audit 3.1.337 UCIHOST-1). The call above ran
-        # before the wait, and the search this request queued behind can lose its engine (OOM kill,
-        # crash): the dead one then answered this request with "engine event loop dead", or a
-        # relaunch still sending its setoptions stopped this search early, unflagged. get_engine
-        # never takes engine_lock, so a dead engine is relaunched here by the request that found it.
+        # The engine is read again under the lock. The call above ran before the wait, and the search
+        # this request queued behind can lose its engine (OOM kill, crash): the dead one would answer
+        # "engine event loop dead", or a relaunch still sending its setoptions would stop this search
+        # early, unflagged. get_engine never takes engine_lock, so a dead engine is relaunched here by
+        # the request that found it.
         eng = get_engine()
         variant = engine_options.get('UCI_Variant')
         if variant in (None, 'chess', 'fischerandom'):
             board = chess.Board(data['fen'],
                                 chess960=(variant == 'fischerandom'
                                           or bool(engine_options.get('UCI_Chess960'))))
-            # Refused here, before the engine sees it (audit 3.1.331 UCINATIVEHOST-1): Stockfish 19
-            # answers each of these with "CRITICAL ERROR ... Unsupported position" and exits (18
-            # segfaults on a missing king), so the reply was only "engine event loop dead" and the
-            # next request paid an engine relaunch. An en-passant square no double push could have
-            # left ("w ... e3") kills it the same way and python-chess sends it as given, so it is
-            # dropped: it cannot enable any capture. Variant boards define their own status rules.
+            # Refused here, before the engine sees it: Stockfish 19 answers each of these with
+            # "CRITICAL ERROR ... Unsupported position" and exits (18 segfaults on a missing king), so
+            # the reply would be only "engine event loop dead" and the next request would pay an
+            # engine relaunch. An en-passant square no double push could have left ("w ... e3") kills
+            # it the same way and python-chess sends it as given, so it is dropped: it cannot enable
+            # any capture. Variant boards define their own status rules.
             status = board.status()
             if status & chess.STATUS_INVALID_EP_SQUARE:
                 board.ep_square = None
@@ -344,14 +342,11 @@ def do_analyse(data, mid):
             board = chess.variant.find_variant(variant)(data['fen'])
         if data.get('moves'):
             for mv in data['moves'].split():
-                board.push_uci(mv)   # raises on an illegal move; push() took it and the engine died
-        # A DEPTH budget when the caller asks for one, time otherwise. Depth is what makes two
-        # reviews of the same game comparable across machines, which a wall-clock budget can never
-        # be. `time` is still sent alongside it and is used as the cap, so a caller that predates
-        # this and a host that predates it both keep working unchanged.
-        # NODES is the third unit the panel's Analysis Limit can ask for, and it is the only one of
-        # the three that means the same thing on every machine -- the same search, not the same
-        # wall clock. Like depth it travels with the time, which stays the ceiling.
+                board.push_uci(mv)   # raises on an illegal move (push() would take it and kill the engine)
+        # A NODES or DEPTH budget when the caller asks for one, time otherwise. Nodes and depth make
+        # two reviews of the same game comparable across machines, which a wall-clock budget never
+        # is. `time` travels with them and stays the ceiling, so an older caller or host keeps
+        # working unchanged.
         depth = data.get('depth')
         nodes = data.get('nodes')
         if isinstance(nodes, int) and nodes > 0:
@@ -390,9 +385,9 @@ def do_analyse(data, mid):
                     # STREAM per-depth updates (live depth UI + JS premove certification).
                     # Aspiration re-searches (`lowerbound`/`upperbound`) carry an unresolved pv, so
                     # they must not feed premove certification -- but they are FORWARDED anyway,
-                    # flagged, and the popup skips only the certification. Dropping them outright was
-                    # worse: during a long search those windows are frequent, and with nothing sent
-                    # the panel had no depth/eval/nps updates at all and sat on its progress bar.
+                    # flagged, and the popup skips only the certification: during a long search those
+                    # windows are frequent, and dropping them leaves the panel with no depth/eval/nps
+                    # updates, sitting on its progress bar.
                     if info.get('pv') and info.get('score') is not None:
                         try:
                             send_message({'id': mid, 'info': format_line(info, False, None)})
@@ -411,9 +406,9 @@ def do_analyse(data, mid):
 def do_configure(data):
     global configure_cut
     options = data.get('options') or {}
-    # The FIRST open takes this configure's Threads/Hash, not all cores and 2048 MB (audit 3.1.330
-    # REGRESS-2): each options-page port has its own host, so a 4-worker review opened four engines at
-    # about 8 GB before shrinking them. Never seeded once open: nothing would apply the value.
+    # The FIRST open takes this configure's Threads/Hash, not all cores and 2048 MB: each options-page
+    # port has its own host, so a 4-worker review would open four engines at about 8 GB before
+    # shrinking them. Never seeded once open: nothing would apply the value.
     with _engine_init_lock:
         if engine is None:
             for key in ('Threads', 'Hash'):
@@ -421,7 +416,7 @@ def do_configure(data):
                 if isinstance(value, int) and not isinstance(value, bool) and value > 0:
                     engine_options.setdefault(key, value)
     get_engine()  # a configure is a real use -> open the engine (a ping never gets here)
-    # S4: stop the outstanding search BEFORE taking engine_lock, mirroring do_analyse's pre-lock
+    # Stop the outstanding search BEFORE taking engine_lock, mirroring do_analyse's pre-lock
     # stale.stop() -- without this a Threads/Hash change queues behind whatever search is running.
     # The search it stops was not answered: configure_cut marks its frame superseded, and the panel
     # searches the position again.
@@ -438,24 +433,24 @@ def do_configure(data):
         except Exception:
             pass
     with engine_lock:
-        get_engine()  # again under the lock: the engine may have died while this waited (UCIHOST-1)
-        for key, value in (data.get('options') or {}).items():
+        get_engine()  # again under the lock: the engine may have died while this waited
+        for key, value in options.items():
             engine_options[key] = value
             _apply_option(key, value)
         return {'ok': True}
 
 def _apply_option(key, value):
-    # One option onto the running engine; also what a relaunch re-applies (NATIVE-4).
+    # One option onto the running engine; also what a relaunch re-applies.
     if key == 'UCI_Variant':
         _apply_variant_net(value if value != 'chess' else None)
     if key.lower() in MANAGED_OPTIONS:
         return
     if key not in engine.options:
         return
-    # A spin outside the engine's own range is clamped to it, as do_analyse does for MultiPV
-    # (audit 3.1.330 BOUNDARY-1). python-chess refuses it outright, and for the Elo cap that was the
-    # worst outcome: UCI_LimitStrength, sent just before it, was already on, so a distro Stockfish
-    # 14/15 (UCI_Elo 1350-2850) asked for 3000 played at its default 1350 while the panel showed 3000.
+    # A spin outside the engine's own range is clamped to it, as do_analyse does for MultiPV.
+    # python-chess refuses it outright, and for the Elo cap that is the worst outcome: with
+    # UCI_LimitStrength, sent just before it, already on, a distro Stockfish 14/15 (UCI_Elo
+    # 1350-2850) asked for 3000 would play at its default 1350 while the panel showed 3000.
     # engine_options keeps the value the panel sent, so its repeat is still recognised as no change.
     opt = engine.options[key]
     if getattr(opt, 'type', None) == 'spin' and isinstance(value, int) and not isinstance(value, bool):
@@ -497,8 +492,8 @@ def do_tbinfo(data):
     import re
     men = {}
     for f in os.listdir(path):
-        # table names only: macOS '._KQvK.rtbw' AppleDouble twins on exFAT/FAT/SMB doubled the
-        # count and read as 6-7 man tables (audit 3.1.331 STORES-2); same rule as tb-store.js
+        # table names only: macOS '._KQvK.rtbw' AppleDouble twins on exFAT/FAT/SMB would double the
+        # count and read as 6-7 man tables; same rule as tb-store.js
         if re.match(r'K[KQRBNP]*vK[KQRBNP]*\.rtbw\Z', f):
             n = len(f[:-5].replace('v', ''))
             men[n] = men.get(n, 0) + 1
@@ -516,9 +511,9 @@ def do_tbprobe(data):
     tb = _tb_open(data.get('path'))
 
     # A set without some DTZ table still knows the verdict (Settings offers a "WDL only" download):
-    # the distance is None, as the in-browser route answers it. The whole probe failing sent every
-    # position of a WDL-only folder online (audit 3.1.330 follow-up L30, the ANALYSISB-1 shape).
-    # A missing WDL table still fails the probe: then there is no verdict to give.
+    # the distance is None, as the in-browser route answers it, instead of the whole probe failing
+    # and sending every position of a WDL-only folder online. A missing WDL table still fails the
+    # probe: then there is no verdict to give.
     def dtz_or_none(b):
         try:
             return tb.probe_dtz(b)
@@ -529,9 +524,9 @@ def do_tbprobe(data):
 
     # The tables answer for a position reached by a zeroing move (clock 0); the board's own halfmove
     # clock decides the 50-move rule. A win whose zeroing move lies more than 100 plies past the
-    # clock is a 50-move draw, as lila-tablebase reports it (audit 3.1.331 SYZYGY-1; syzygy.js
-    # halfmoveCategory is the in-browser twin). No distance (WDL-only set): the WDL verdict stands.
-    # A checkmate is a loss at any clock (mate beats the 50-move rule; audit 3.1.332 SYZYGY-1).
+    # clock is a 50-move draw, as lila-tablebase reports it (syzygy.js halfmoveCategory is the
+    # in-browser twin). No distance (WDL-only set): the WDL verdict stands. A checkmate is a loss at
+    # any clock (mate beats the 50-move rule).
     def _tb_halfmove_category(category, dtz, clock, mate=False):
         if mate or dtz is None or clock <= 0 or clock + abs(dtz) <= 100:
             return category
@@ -559,12 +554,12 @@ def do_tbprobe(data):
                           'checkmate': mate, 'stalemate': stale, 'zeroing': zeroing})
         # lila-tablebase's MoveInfo::sort_key: category, a mating move, a stalemating move, then
         # ZEROING preferred unless they are winning, then dtz (fastest win / longest defense).
-        # Plain (rank, -dtz) shuffled a won game into a repetition draw: after a capture the child
-        # dtz restarts the NEXT phase, so the capture sorted behind the check that merely kept it
-        # available (found live, 2026-08-25).
+        # Plain (rank, -dtz) shuffles a won game into a repetition draw: after a capture the child
+        # dtz restarts the NEXT phase, so the capture sorts behind the check that merely keeps it
+        # available.
         rank = {'loss': 0, 'blessed-loss': 1, 'draw': 2, 'cursed-win': 3, 'win': 4, 'unknown': 5}
         # dtz ranks only when every move has one (syzygy.js sortMovesLikeLichess): a WDL-only set
-        # counts just the zeroing moves, and a partial list put a hung rook first (ANALYSISB-1).
+        # counts just the zeroing moves, and a partial list puts a hung rook first.
         all_dtz = all(m['dtz'] is not None for m in moves)
         moves.sort(key=lambda m: (
             rank[m['category']],
@@ -578,31 +573,32 @@ def do_tbprobe(data):
     except (_s.MissingTableError, KeyError) as e:
         return {'error': f'missing table: {e}'}
 
-# THE HOST'S PROTOCOL REVISION (audit 3.1.330 BOUNDARY-2). The installer COPIES this file out of the
-# extension, so updating the extension never updates the host Chrome runs. `ping` reports this
-# number; the panel calls a host below its NATIVE_HOST_PROTOCOL (or one that reports none) out of date
-# and says to re-run the installer. Bump it in every native-host/*-host.py and in popup.js together.
+# THE HOST'S PROTOCOL REVISION. The installer COPIES this file out of the extension, so updating the
+# extension never updates the host Chrome runs. `ping` reports this number; the panel calls a host
+# below its NATIVE_HOST_PROTOCOL (or one that reports none) out of date and says to re-run the
+# installer. Bump it in every native-host/*-host.py and in popup.js together.
 HOST_PROTOCOL = 2
 
 def handle(msg):
     mid = msg.get('id')
+    cmd = msg.get('cmd')
     try:
-        if msg.get('cmd') == 'ping':
+        if cmd == 'ping':
             send_message({'id': mid, 'ok': True, 'protocol': HOST_PROTOCOL})  # installed & alive; does NOT open the engine
-        elif msg.get('cmd') == 'analyse':
+        elif cmd == 'analyse':
             send_message({'id': mid, **do_analyse(msg, mid), 'done': True})
-        elif msg.get('cmd') == 'configure':
+        elif cmd == 'configure':
             send_message({'id': mid, **do_configure(msg)})
-        elif msg.get('cmd') == 'tbprobe':
+        elif cmd == 'tbprobe':
             send_message({'id': mid, **do_tbprobe(msg)})   # no engine opened: a pure file probe
-        elif msg.get('cmd') == 'tbinfo':
+        elif cmd == 'tbinfo':
             send_message({'id': mid, **do_tbinfo(msg)})
         else:
-            send_message({'id': mid, 'error': f"unknown cmd {msg.get('cmd')!r}"})
+            send_message({'id': mid, 'error': f"unknown cmd {cmd!r}"})
     except Exception as e:  # never let one bad request kill the host
-        # Never an empty error (audit 3.1.337 UCIHOST-2): python-chess's 10 s timeouts (uciok, the
-        # first search's readyok) and a cancelled search have no message, and the panel and Game
-        # Review test the field for truth, so '' was taken as a finished search with no move.
+        # Never an empty error: python-chess's 10 s timeouts (uciok, the first search's readyok) and
+        # a cancelled search have no message, and the panel and Game Review test the field for
+        # truth, so '' would read as a finished search with no move.
         send_message({'id': mid, 'error': str(e) or type(e).__name__})
 
 def main():

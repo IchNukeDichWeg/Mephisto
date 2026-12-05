@@ -35,8 +35,8 @@ def _resolve_repo():
     sibling = os.path.join(_DIR, 'tetrarch-path')
     if os.path.isfile(sibling):
         # utf-8-sig: Notepad writes a UTF-8 BOM, which strip() keeps. Windows PowerShell 5.1's `>`
-        # writes UTF-16 and Explorer's "Copy as path" adds quotes: the first killed the host at
-        # import, the second pointed it at no checkout (audit 3.1.330 NATIVEA-3).
+        # writes UTF-16 (which would kill the host at import) and Explorer's "Copy as path" adds
+        # quotes (which would point it at no checkout).
         try:
             raw = open(sibling, 'rb').read()
             text = raw.decode('utf-16' if raw[:2] in (b'\xff\xfe', b'\xfe\xff') else 'utf-8-sig').strip()
@@ -50,12 +50,12 @@ def _resolve_repo():
     return os.path.abspath(os.path.join(_DIR, '..', '..', 'Tetrarch'))
 
 def _resolve_python():
-    # THIS host's own interpreter first (audit 3.1.330 BOUNDARY-3): the installer pins the host's
-    # shebang to the python3 on PATH, the one Tetrarch's setup.sh installs numpy into, and on Windows
-    # it is the one the .bat shim chose. The fixed paths came first before, so a pyenv/conda/venv
-    # Python, or python.org's beside a Homebrew one, ran uci.py under an interpreter without numpy and
-    # every search ended in "Engine error". They stay as a fallback for an embedding with no
-    # sys.executable; `python3` is not a command on Windows.
+    # THIS host's own interpreter first: the installer pins the host's shebang to the python3 on
+    # PATH, the one Tetrarch's setup.sh installs numpy into, and on Windows it is the one the .bat
+    # shim chose. Trying the fixed paths first would run uci.py under a pyenv/conda/venv user's (or
+    # python.org-beside-Homebrew user's) other interpreter, without numpy, and every search would end
+    # in "Engine error". They stay as a fallback for an embedding with no sys.executable; `python3` is
+    # not a command on Windows.
     for cand in (sys.executable, '/opt/homebrew/bin/python3', '/usr/local/bin/python3', '/usr/bin/python3'):
         if cand and os.path.isfile(cand):
             return cand
@@ -74,9 +74,10 @@ if sys.platform == 'win32':
             pass
 
 # --- native messaging framing (4-byte LE length prefix + UTF-8 JSON) --------- #
-_MAX_MESSAGE_BYTES = 8 * 1024 * 1024  # S9: a few MB is plenty for any real frame; a length this
-# large only comes from a corrupt prefix (four stray bytes), and reading that many bytes off
-# stdin is itself the hang -- exit cleanly (like a closed port) instead of trying.
+# A few MB is plenty for any real frame; a length this large only comes from a corrupt prefix (four
+# stray bytes), and reading that many bytes off stdin is itself the hang -- exit cleanly (like a
+# closed port) instead of trying.
+_MAX_MESSAGE_BYTES = 8 * 1024 * 1024
 def read_message():
     raw = sys.stdin.buffer.read(4)
     if len(raw) < 4:
@@ -124,8 +125,7 @@ def _stderr_why():
 
 def _start_engine():
     """Launch `python3 uci.py` with cwd = the repo root. The engine resolves its Net
-    option from its own folder (nets/bundle.txt), so the cwd no longer decides which
-    net loads."""
+    option from its own folder (nets/bundle.txt), so the cwd does not decide which net loads."""
     global _proc, _stderr_tail, _stderr_drain
     if _proc and _proc.poll() is None:
         return _proc
@@ -137,9 +137,9 @@ def _start_engine():
     flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0) if sys.platform == 'win32' else 0
     python = _resolve_python()
     # stderr is KEPT (its last lines), not discarded: an engine that dies at start -- numpy missing, a
-    # Python below Tetrarch's minimum -- said why only there, and the host reported a bare
-    # "Broken pipe" on its next write (audit 3.1.330 BOUNDARY-3). Drained on a thread so a chatty
-    # engine can never block on a full pipe.
+    # Python below Tetrarch's minimum -- says why only there, and the host would otherwise report a
+    # bare "Broken pipe" on its next write. Drained on a thread so a chatty engine can never block on
+    # a full pipe.
     _proc = subprocess.Popen([python, uci], cwd=_repo,
                              stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                              stderr=subprocess.PIPE, text=True, bufsize=1,
@@ -154,14 +154,14 @@ def _start_engine():
         up = None
     why = _stderr_why() if up is None else ''   # stdout closed: a dying engine is reaped first
     if up is None and _proc.poll() is None:
-        _dbg("no uciok within 30 s; carrying on")   # merely slow, as before: not a dead engine
+        _dbg("no uciok within 30 s; carrying on")   # merely slow: not a dead engine
     elif up is None:
         why = why or 'no output'
         _dbg(f"engine did not start under {python}: {why}")
         raise RuntimeError(f"Tetrarch did not start under {python}: {why}")
     # A RELAUNCH (crash, kill) starts from the engine's defaults, while _OPTIONS still holds what the
-    # old process was sent and do_configure skips an unchanged value -- so the panel's Mode before
-    # every analyse never arrived, and a free-for-all game was searched under Teams rules with one
+    # old process was sent and do_configure skips an unchanged value -- so without this the panel's
+    # Mode would never arrive, and a free-for-all game would be searched under Teams rules with one
     # line for the rest of the host's life. Re-send everything the old process had.
     for key, value in _OPTIONS.items():
         _send(f"setoption name {key} value {_uci_value(value)}")
@@ -173,10 +173,10 @@ def _discard_engine(why):
     (_start_engine re-sends every option). A search the host gives up on still has output on its way:
     after `info string error handling 'position'` Tetrarch reads the host's own `go` next and
     searches the OLD board to a bestmove, and a search past its deadline is still running. Left in
-    the pipe, that bestmove answered the NEXT request, whose own search answered the one after, for
-    the rest of the host's life (audit 3.1.331 TETRARCHHOST-1). A relaunch measured 0.05 s to uciok
-    on an M5 Pro, inside the next request's own 300 ms search; nothing else resyncs the pipe, because
-    Tetrarch answers `isready` at once even mid-search."""
+    the pipe, that bestmove would answer the NEXT request, whose own search would answer the one
+    after, for the rest of the host's life. A relaunch measured 0.05 s to uciok on an M5 Pro, inside
+    the next request's own 300 ms search; nothing else resyncs the pipe, because Tetrarch answers
+    `isready` at once even mid-search."""
     _dbg(f"engine discarded: {why}")
     try:
         _proc.kill()
@@ -264,10 +264,9 @@ def do_configure(data):
         except OSError:
             ready = None   # the pipe broke: the engine is gone
         if ready is None:
-            # An engine that died here answered {'ok': True} all the same, so the caller went on as if
-            # its options were set (audit 3.1.330 follow-up L43). Say so, with its own words; the next
-            # analyse relaunches it and re-sends every option. One merely slow to answer isready
-            # carries on, as at startup.
+            # An engine that died here is reported, with its own words, not answered {'ok': True} as if
+            # its options were set; the next analyse relaunches it and re-sends every option. One
+            # merely slow to answer isready carries on, as at startup.
             why = _stderr_why()
             if _proc.poll() is not None:
                 _dbg(f"engine died during configure: {why or 'no output'}")
@@ -299,10 +298,7 @@ def do_analyse(data, mid):
         fen4 = (data.get('fen4') or '').strip()
         setup = data.get('setup') or 'classic'
         moves = (data.get('moves') or '').strip()
-        if fen4:
-            pos = f"position fen4 {fen4}"
-        else:
-            pos = f"position startpos {setup}"
+        pos = f"position fen4 {fen4}" if fen4 else f"position startpos {setup}"
         if moves:
             pos += f" moves {moves}"
         _send(pos)
@@ -313,19 +309,19 @@ def do_analyse(data, mid):
             if not l.startswith('info'):
                 return
             # The engine reports a command it could not handle as `info string error ...`. After a
-            # failed `go` no bestmove follows, so waiting for one cost the WHOLE bestmove timeout
-            # (60s+) to learn nothing (2026-08-26: an FFA `go` with MultiPV died this way in Tetrarch
+            # failed `go` no bestmove follows, so waiting for one would cost the WHOLE bestmove
+            # timeout (60s+) to learn nothing (an FFA `go` with MultiPV dies this way in Tetrarch
             # v8); after a failed `position` the `go` still runs, on the old board. Either way the
             # answer is this line, at once and in the engine's own words, and the engine is
-            # discarded below rather than read on (audit 3.1.331 TETRARCHHOST-1).
+            # discarded below rather than read on.
             if l.startswith('info string error'):
                 engine_error.append(l[len('info string '):])
                 return
             # A search Tetrarch refuses (a Teams FEN4 with a dead seat, say) is caught in its own
             # `go`, which says `info string search failed: ...` and then answers bestmove with the
-            # FIRST LEGAL MOVE. Dropped like any `info string`, that arbitrary move went back as the
-            # engine's best, shown, drawn and autoplayed (audit 3.1.331 TETRARCHHOST-3). The bestmove
-            # still follows, so the pipe is read on to it and stays in step; the answer is the error.
+            # FIRST LEGAL MOVE. Dropped like any `info string`, that arbitrary move would go back as
+            # the engine's best, shown, drawn and autoplayed. The bestmove still follows, so the pipe
+            # is read on to it and stays in step; the answer is the error.
             if l.startswith('info string search failed'):
                 search_failed.append(l[len('info string '):])
                 return
@@ -338,9 +334,8 @@ def do_analyse(data, mid):
 
         ms = int(data.get('time') or 1000)
         _send(f"go movetime {ms}")
-        # This host never sends `stop`, so a search ends with its own bestmove. Give
-        # it the move budget plus a
-        # generous margin rather than a fixed timeout: a slow machine must not have
+        # This host never sends `stop`, so a search ends with its own bestmove. Give it the move
+        # budget plus a generous margin rather than a fixed timeout: a slow machine must not have
         # its answer declared missing while the engine is still working on it.
         bm = _read_until(lambda l: l.startswith('bestmove') or engine_error,
                          timeout=ms / 1000.0 + 60, on_line=on_line)
@@ -349,8 +344,7 @@ def do_analyse(data, mid):
             raise RuntimeError(f'Tetrarch: {engine_error[0]}')
         if bm is None:
             # with the engine's own words when it left any: a crash mid-game ends in a traceback on
-            # stderr, which the bare message dropped (audit 3.1.330 follow-up L36, as BOUNDARY-3 did
-            # for startup)
+            # stderr
             why = _stderr_why()
             _discard_engine('no bestmove before the deadline')   # one still searching would answer the next request
             raise RuntimeError('Tetrarch stopped responding' + (f': {why}' if why else ''))
@@ -391,10 +385,10 @@ def do_pgn4(data):
     return {'tags': game.tags, 'mode': str(game.mode), 'setup': game.setup,
             'variant': game.variant, 'frames': frames, 'terminations': terminations}
 
-# THE HOST'S PROTOCOL REVISION (audit 3.1.330 BOUNDARY-2). The installer COPIES this file out of the
-# extension, so updating the extension never updates the host Chrome runs. `ping` reports this
-# number; the panel calls a host below its NATIVE_HOST_PROTOCOL (or one that reports none) out of date
-# and says to re-run the installer. Bump it in every native-host/*-host.py and in popup.js together.
+# THE HOST'S PROTOCOL REVISION. The installer COPIES this file out of the extension, so updating the
+# extension never updates the host Chrome runs. `ping` reports this number; the panel calls a host
+# below its NATIVE_HOST_PROTOCOL (or one that reports none) out of date and says to re-run the
+# installer. Bump it in every native-host/*-host.py and in popup.js together.
 HOST_PROTOCOL = 2
 
 def handle(msg):
@@ -419,12 +413,12 @@ def handle(msg):
         _dbg(f"FAIL id={mid} {e!r}\n{traceback.format_exc()}")
         send_message({'id': mid, 'error': str(e)})
 
-# configure and analyse run on ONE worker, in the order they arrived. One thread per message raced
-# for engine_lock in whatever order the threads reached it, and the panel sends its Mode/MultiPV
-# configure and the analyse after it back to back: about 1 search in 9 (35 of 300 in the audit's
-# run) reached the engine first and was searched under the OLD Mode and line count (audit 3.1.331
-# TETRARCHHOST-2). ping and pgn4 never touch the engine and keep their own threads, so a running
-# search cannot hold up the panel's health probe.
+# configure and analyse run on ONE worker, in the order they arrived. With one thread per message
+# they race for engine_lock in whatever order the threads reach it, and the panel sends its
+# Mode/MultiPV configure and the analyse after it back to back: about 1 search in 9 (35 of 300
+# measured) reached the engine first and was searched under the OLD Mode and line count. ping and
+# pgn4 never touch the engine and keep their own threads, so a running search cannot hold up the
+# panel's health probe.
 _ENGINE_CMDS = ('analyse', 'configure')
 _engine_q = queue.Queue()
 def _engine_loop():

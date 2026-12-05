@@ -3,10 +3,10 @@
 #
 #   fetch-fairy-nets.py <engine-assets.json> <net-dir>
 #
-# The slim zip (3.1.316 on) carries no nets: the extension downloads them into the Cache API, where a
-# native host cannot see them. Without this the native Fairy got an empty folder, found no EvalFile
-# for any variant and ran on its classical eval, much weaker than the WASM Fairy it replaced, with
-# nothing saying so. Each net comes from the assets release the manifest names and must match the
+# The slim zip carries no nets: the extension downloads them into the Cache API, where a native host
+# cannot see them. Without this the native Fairy gets an empty folder, finds no EvalFile for any
+# variant and runs on its classical eval, much weaker than the WASM Fairy it replaces, with nothing
+# saying so. Each net comes from the assets release the manifest names and must match the
 # manifest's size and SHA-256, the same check the extension makes. Nets already in <net-dir> with the
 # right size are kept, so a re-run (or a full-zip install, where install copied them) fetches nothing.
 # A net the manifest no longer names is deleted: the host takes the first <variant>-*.nnue, and an old
@@ -15,7 +15,7 @@ import hashlib, json, os, ssl, sys, time, urllib.request
 
 FAIRY_DIR = 'lib/engine/fairy-stockfish-14/nnue'
 
-# ONLY THE NETS THE NATIVE FAIRY CAN USE (audit 3.1.329 NATIVE-7). The host builds each position with
+# ONLY THE NETS THE NATIVE FAIRY CAN USE. The host builds each position with
 # chess.variant.find_variant(<variant>), and python-chess has no board for duck, chaturanga, minihouse
 # or seirawan, so the panel refuses those four for the native Fairy before any request (MPH-E08,
 # NATIVE_BOARDLESS_VARIANTS in popup.js mirrors this). Their nets were 195 MB of the 494 MB fetch.
@@ -43,13 +43,12 @@ def bar(done, total, start, label):
     return (f'{label} {done / 1e6:6.1f}/{total / 1e6:.1f} MB {100 * done / total:5.1f}% '
             f'{rate / 1e6:5.1f} MB/s elapsed {el:4.0f}s ETA {eta:4.0f}s')
 
-# A PYTHON WITH NO CA CERTIFICATES (audit 3.1.329 NATIVE-8). The python.org installer for macOS links
-# its own OpenSSL, which trusts only <framework>/etc/openssl/cert.pem, and that file exists only after
-# its "Install Certificates.command" has been run (it links certifi's bundle there). Without it every
-# net failed CERTIFICATE_VERIFY_FAILED, the installer said only that some nets were missing, and a
-# re-run changed nothing. An EMPTY default store is filled from certifi when it is importable (a store
-# that has certificates is left alone, so a CA a company adds to it keeps working); otherwise the
-# failure names the remedy.
+# A PYTHON WITH NO CA CERTIFICATES. The python.org installer for macOS links its own OpenSSL, which
+# trusts only <framework>/etc/openssl/cert.pem, and that file exists only after its "Install
+# Certificates.command" has been run (it links certifi's bundle there). Without it every net fails
+# CERTIFICATE_VERIFY_FAILED, and a re-run changes nothing. An EMPTY default store is filled from
+# certifi when it is importable (a store that has certificates is left alone, so a CA a company adds
+# to it keeps working); otherwise the failure names the remedy.
 CERT_HINT = ('!! certificate verification failed: this Python has no CA certificates. On macOS with a '
              'python.org Python, run "Install Certificates.command" in its Applications folder '
              '(or: python3 -m pip install certifi), then re-run the installer.')
@@ -74,9 +73,9 @@ def cert_failure(ex):
 
 def main():
     manifest, dest = sys.argv[1], sys.argv[2]
-    # Run by hand on Windows (the README recipe, audit 3.1.329 NATIVE-6), so the folder may not exist
-    # yet -- and it must not be the extension's own net folder, whose nets this would prune: the WASM
-    # Fairy needs the ones the native one cannot use.
+    # Run by hand on Windows (the README recipe), so the folder may not exist yet -- and it must not be
+    # the extension's own net folder, whose nets this would prune: the WASM Fairy needs the ones the
+    # native one cannot use.
     own = os.path.join(os.path.dirname(os.path.abspath(manifest)), '..', '..', *FAIRY_DIR.split('/'))
     if os.path.isdir(dest) and os.path.isdir(own) and os.path.samefile(dest, own):
         print(f'!! {dest} is the extension\'s own net folder -- pick a folder of its own for the native Fairy')
