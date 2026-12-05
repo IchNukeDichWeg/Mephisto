@@ -28749,6 +28749,568 @@ const G1 = (() => {
     ok('G4: the sandbox page loads only its own script', /<script src="ee-sandbox\.js"><\/script>/.test(html) && (html.match(/<script/g) || []).length === 1);
 }
 
+// G5: puzzle-db.js pure helpers (the real file, whole, in a vm)
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const c = vm.createContext({});
+    c.self = c;
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/puzzle-db.js', 'utf8'), c);
+    const P = c.PuzzleDB;
+    const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR';
+    ok('G5: keyOf keeps placement and side to move, drops castling, ep and counters',
+       P.keyOf(START + ' b KQkq e3 0 1') === START + ' b' && P.keyOf(START) === START + ' w', [P.keyOf(START + ' b KQkq e3 0 1'), P.keyOf(START)]);
+    ok('G5: applyUci plays a plain pawn push', P.applyUci(START, 'e2e4') === 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR', P.applyUci(START, 'e2e4'));
+    ok('G5: applyUci castles white short, the rook comes along', P.applyUci('r3k2r/8/8/8/8/8/8/R3K2R', 'e1g1') === 'r3k2r/8/8/8/8/8/8/R4RK1', P.applyUci('r3k2r/8/8/8/8/8/8/R3K2R', 'e1g1'));
+    ok('G5: applyUci castles black long', P.applyUci('r3k2r/8/8/8/8/8/8/R3K2R', 'e8c8') === '2kr3r/8/8/8/8/8/8/R3K2R', P.applyUci('r3k2r/8/8/8/8/8/8/R3K2R', 'e8c8'));
+    ok('G5: applyUci takes en passant: the pawn beside the capturer goes',
+       P.applyUci('4k3/8/8/3pP3/8/8/8/4K3', 'e5d6') === '4k3/8/3P4/8/8/8/8/4K3', P.applyUci('4k3/8/8/3pP3/8/8/8/4K3', 'e5d6'));
+    ok('G5: applyUci promotes in the mover\'s case whatever case the move uses',
+       P.applyUci('4k3/1P6/8/8/8/8/8/4K3', 'b7b8q') === '1Q2k3/8/8/8/8/8/8/4K3' && P.applyUci('4k3/8/8/8/8/8/1p6/4K3', 'b2b1Q') === '4k3/8/8/8/8/8/8/1q2K3',
+       [P.applyUci('4k3/1P6/8/8/8/8/8/4K3', 'b7b8q'), P.applyUci('4k3/8/8/8/8/8/1p6/4K3', 'b2b1Q')]);
+    ok('G5: applyUci answers null for a malformed move, an empty from-square or a short placement',
+       P.applyUci(START, 'e2e9') === null && P.applyUci(START, '') === null && P.applyUci(START, 'e4e5') === null && P.applyUci('8/8/8', 'e2e4') === null);
+    const row = '00008,r6k/pp2r2p/4Rp1Q/3p4/8/1N1P2R1/PqP2bPP/7K b - - 0 24,f2g3 e6e7 b2b1 b3c1 b1c1 h6c1,1784,77,95,9822,crushing,https://lichess.org/787zsVup/black#48';
+    const rec = P.rowToRecord(row);
+    ok('G5: rowToRecord keys the position AFTER the setup move, with the other side to move, and keeps the rating',
+       JSON.stringify(rec) === JSON.stringify(['r6k/pp2r2p/4Rp1Q/3p4/8/1N1P2b1/PqP3PP/7K w', {s: 'e6e7 b2b1 b3c1 b1c1 h6c1', r: 1784}]), rec);
+    ok('G5: rowToRecord drops a rating of 0 or none, and refuses a row with no solution left or too few columns',
+       JSON.stringify(P.rowToRecord('x,8/8/8/8/8/8/4P3/4K2k w - - 0 1,e2e4 h1g1,0')[1]) === '{"s":"h1g1"}'
+       && JSON.stringify(P.rowToRecord('x,8/8/8/8/8/8/4P3/4K2k w - - 0 1,e2e4 h1g1')[1]) === '{"s":"h1g1"}'
+       && P.rowToRecord('x,8/8/8/8/8/8/4P3/4K2k w - - 0 1,e2e4,1500') === null && P.rowToRecord('x,y') === null);
+    ok('G5: tcnToUci reads two characters per move from a1 = "a"', JSON.stringify(P.tcnToUci('mC')) === '["e2e4"]', P.tcnToUci('mC'));
+    ok('G5: tcnToUci promotions carry piece and file shift (straight, capture left, knight right, Black)',
+       JSON.stringify([P.tcnToUci('X~'), P.tcnToUci('X{'), P.tcnToUci('X)'), P.tcnToUci('j~')]) === JSON.stringify([['b7b8q'], ['b7a8q'], ['b7c8n'], ['b2b1q']]),
+       [P.tcnToUci('X~'), P.tcnToUci('X{'), P.tcnToUci('X)'), P.tcnToUci('j~')]);
+    ok('G5: tcnToUci refuses odd lengths, unknown characters, a piece drop and a non-string',
+       P.tcnToUci('mCa') === null && P.tcnToUci('m|') === null && P.tcnToUci('~m') === null && P.tcnToUci('') === null && P.tcnToUci(7) === null);
+    const ccRated = ['r6k/pp2r2p/4Rp1Q/3p4/8/1N1P2R1/PqP2bPP/7K b - - 0 24', 'id1', '1500', '', 'mC', 'white'];
+    ok('G5: ccRowToRecord with the solver to move keeps the line from the first move',
+       JSON.stringify(P.ccRowToRecord(['4k3/8/8/8/8/8/4P3/4K3 w - - 0 1', 'id2', '900', '', 'mC', 'white'])) === JSON.stringify(['4k3/8/8/8/8/8/4P3/4K3 w', {s: 'e2e4', r: 900}]),
+       P.ccRowToRecord(['4k3/8/8/8/8/8/4P3/4K3 w - - 0 1', 'id2', '900', '', 'mC', 'white']));
+    ok('G5: ccRowToRecord with the opponent to move plays the setup move first (one move only: nothing to solve)', P.ccRowToRecord(ccRated) === null, P.ccRowToRecord(ccRated));
+    ok('G5: ccRowToRecord refuses a row without fen3 or with a bad side to move',
+       P.ccRowToRecord(['', 'id', '1', '', 'mC', 'white']) === null && P.ccRowToRecord(['8/8/8/8/8/8/8/8 x', 'id', '1', '', 'mC', '']) === null);
+    const seen = [];
+    const daily = P.ccRowToRecord(['4k3/8/8/8/8/8/4P3/4K3 w - - 0 1', 'daily-1', '', '', '1. e4 Kd7 0-0 1-0', ''], (fen, sans) => { seen.push(sans); return ['e2e4', 'e8d7']; });
+    ok('G5: a daily row strips move numbers and the result, turns 0-0 into O-O, and starts with the side to move',
+       JSON.stringify(seen) === JSON.stringify([['e4', 'Kd7', 'O-O']]) && JSON.stringify(daily) === JSON.stringify(['4k3/8/8/8/8/8/4P3/4K3 w', {s: 'e2e4 e8d7'}]), [seen, daily]);
+    ok('G5: a daily row with a variation, or with no SAN reader, is skipped',
+       P.ccRowToRecord(['4k3/8/8/8/8/8/4P3/4K3 w - - 0 1', 'daily-2', '', '', 'e4 (d4) Kd7', ''], () => ['e2e4']) === null
+       && P.ccRowToRecord(['4k3/8/8/8/8/8/4P3/4K3 w - - 0 1', 'daily-3', '', '', 'e4 Kd7', '']) === null);
+    const r = P.makeCsvReader();
+    const rows = [...r.push('a,"b,1",c\r\nd,"say ""hi"""'), ...r.push(',"multi\nline"\n'), ...r.push('tail,x'), ...r.end()];
+    ok('G5: the CSV reader keeps quoted commas, doubled quotes, embedded newlines and a chunk split mid-row, and drops a CR',
+       JSON.stringify(rows) === JSON.stringify([['a', 'b,1', 'c'], ['d', 'say "hi"', 'multi\nline'], ['tail', 'x']]), rows);
+    const r2 = P.makeCsvReader();
+    ok('G5: the CSV reader flushes nothing on end() after a closing newline', r2.push('a,b\n').length === 1 && r2.end().length === 0);
+}
+// G5: puzzle-db.js import, lookup, count and clear over an in-memory IndexedDB
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const stores = {p: new Map(), c: new Map()};
+    const req = (fn) => { const r = {}; setTimeout(() => { r.result = fn(); r.onsuccess && r.onsuccess(); }); return r; };
+    const db = {objectStoreNames: {contains: () => true}, close() {},
+        transaction(names) { const tx = {}; tx.objectStore = (n) => ({
+                put(v, k) { stores[n].set(k, v); }, clear() { stores[n].clear(); },
+                get(k) { return req(() => stores[n].get(k)); }, count() { return req(() => stores[n].size); }});
+            setTimeout(() => tx.oncomplete && tx.oncomplete()); return tx; }};
+    const c = vm.createContext({setTimeout, DOMException, TextDecoderStream: class {},
+        indexedDB: {open() { const r = {result: db}; setTimeout(() => r.onsuccess && r.onsuccess()); return r; }}});
+    c.self = c;
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/puzzle-db.js', 'utf8'), c);
+    const P = c.PuzzleDB;
+    const fileOf = (chunks) => ({stream: () => ({pipeThrough: () => ({getReader() { let i = 0;
+        return {read: async () => (i < chunks.length ? {value: chunks[i++], done: false} : {done: true})}; }})})});
+    const li = 'PuzzleId,FEN,Moves,Rating\r\nA,8/8/8/8/8/8/4P3/4K2k w - - 0 1,e2e4 h1g1,1500\r\nB,8/8/8/8/8/8/3P4/4K2k w - - 0 1,d2d4\nC,8/8/8/8/8/8/2P5/4K2k w - - 0 1,c2c4 h1h2,1200';
+    const progress = [];
+    const res = await P.importCsv(fileOf([li.slice(0, 50), li.slice(50)]), (p) => progress.push(p));
+    ok('G5: a lichess import skips the header, counts every row, keeps the solvable ones and reports the site',
+       JSON.stringify(res) === JSON.stringify({rows: 3, kept: 2, site: 'li'}) && stores.p.size === 2 && stores.c.size === 0, [res, stores.p.size]);
+    ok('G5: ...and reports progress once per batch and once at the end', progress.length === 2 && progress[1].kept === 2, progress);
+    const cc = 'fen3,id,rating,initialFen,tcnMoveList,colorOfUser,pgn\n4k3/8/8/8/8/8/4P3/4K3 w - - 0 1,x1,900,,mC,white,"[Event ""x""]\n1. e4"\n';
+    const res2 = await P.importCsv(fileOf([cc]), null);
+    ok('G5: a chess.com import is read with the CSV reader (a newline inside the pgn column) into its own store',
+       JSON.stringify(res2) === JSON.stringify({rows: 1, kept: 1, site: 'cc'}) && stores.c.size === 1, [res2, stores.c.size]);
+    const hit = await P.lookup('8/8/8/8/4P3/8/8/4K2k b KQkq e3 0 1', 'li');
+    stores.p.set('8/8/8/8/8/8/8/K6k w', 'a1b1');
+    const bare = await P.lookup('8/8/8/8/8/8/8/K6k w - - 0 1');
+    ok('G5: lookup finds a record by placement + side to move, and wraps an older bare-string record',
+       JSON.stringify(hit) === JSON.stringify({s: 'h1g1', r: 1500}) && JSON.stringify(bare) === '{"s":"a1b1"}', [hit, bare]);
+    ok('G5: lookup asks nothing for a site with no store, and misses with null', (await P.lookup('x w', 'zz')) === null && (await P.lookup('8/8/8/8/8/8/8/8 b')) === null);
+    const both = await P.count(), one = await P.count('cc');
+    ok('G5: count with no site answers both stores and their total', JSON.stringify(both) === JSON.stringify({li: 3, cc: 1, total: 4}) && one === 1, [both, one]);
+    await P.clear('cc');
+    const afterOne = await P.count();
+    await P.clear();
+    const afterAll = await P.count();
+    ok('G5: clear(site) empties that store only; clear() empties both', afterOne.cc === 0 && afterOne.li === 3 && afterAll.total === 0, [afterOne, afterAll]);
+})().catch(e => { fails++; console.log('FAIL G5: puzzle-db import checks threw: ' + (e && e.stack || e)); });
+// G5: i18n.js lookup, formatting, error registry (the real file, whole)
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const load = (extra = {}) => { const c = vm.createContext({...extra}); c.self = c; vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), c); return c.MephistoI18n; };
+    const I = load({navigator: {platform: 'MacIntel'}});
+    ok('G5: format fills known placeholders, leaves unknown ones, and passes text through with no vars',
+       I.format('{a} and {b}', {a: 1}) === '1 and {b}' && I.format('{a}', null) === '{a}' && I.format('{n}', {n: 0}) === '0');
+    I.setFallback({k: 'EN', only_en: 'EN only'});
+    I.setStrings('de', {k: 'DE'});
+    ok('G5: t prefers the active locale, then English, then the default, then the key',
+       I.t('k', 'dflt') === 'DE' && I.t('only_en', 'dflt') === 'EN only' && I.t('nope', 'dflt {x}', {x: 2}) === 'dflt 2' && I.t('nope') === 'nope');
+    ok('G5: the active language is the one set', I.lang === 'de');
+    I.setStrings('xx', {k: 'XX'});
+    ok('G5: an unknown language code is stored as English, and English also becomes the fallback', I.lang === 'en' && I.t('only_en', 'd') === 'd' && I.t('k') === 'XX');
+    ok('G5: errText prefixes the code and fills placeholders; an unknown code comes back bare',
+       I.errText('MPH-U08', {status: 503}) === 'MPH-U08: The download failed (HTTP 503). Try again in a minute.' && I.errText('MPH-Z99') === 'MPH-Z99');
+    const e = I.fail('MPH-U08', {status: 404}, 'GET x');
+    ok('G5: fail builds an Error with the English line, the code, the vars and the log-only detail',
+       typeof e.stack === 'string' && e.message === 'MPH-U08: The download failed (HTTP 404). Try again in a minute. [GET x]' && e.code === 'MPH-U08' && e.vars.status === 404 && e.detail === 'GET x', e.message);
+    const bare = I.fail('MPH-Q00');
+    ok('G5: fail with an unregistered code keeps the code as the message, with empty vars and detail', bare.message === 'MPH-Q00' && bare.vars === null && bare.detail === '', [bare.message, bare.vars, bare.detail]);
+    ok('G5: errMsg reads a coded error, a code carried in a plain message, and falls back to the message',
+       I.errMsg(e) === I.errText('MPH-U08', {status: 404}) && I.errMsg(new Error('boom MPH-U12 here')) === 'MPH-U12: There is nothing to roll back to.'
+       && I.errMsg(new Error('plain')) === 'plain' && I.errMsg('str') === 'str' && I.errMsg(null) === '', [I.errMsg(new Error('boom MPH-U12 here'))]);
+    ok('G5: every registry entry carries its own code, a key and English text', Object.entries(I.ERRORS).every(([k, v]) => v.code === k && v.key && v.en && Object.isFrozen(v)));
+    const W = load({navigator: {userAgentData: {platform: 'Windows'}}});
+    ok('G5: on Windows the host setup error and the setup phrases are the Windows ones',
+       W.ERRORS['MPH-E01'].key === 'err.E01_win' && /Windows steps/.test(W.nativeSetup()) && /Windows steps/.test(W.nativeUpdate())
+       && I.ERRORS['MPH-E01'].key === 'err.E01' && /installer/.test(I.nativeSetup()) && /re-run/.test(I.nativeUpdate()));
+    const fetched = [];
+    let missing = new Set();
+    const N = load({navigator: {}, fetch: async (u) => { fetched.push(u); return missing.has(u) ? {ok: false} : {ok: true, json: async () => ({k: u})}; }});
+    const out = await N.use('fr');
+    ok('G5: use(lang) loads English underneath the language and makes both active', N.lang === 'fr' && out.k === 'locales/fr.json' && N.t('k') === 'locales/fr.json'
+       && fetched.join() === 'locales/en.json,locales/fr.json', [N.lang, fetched]);
+    ok('G5: fetchLocale refuses a code not on the list (the path guard) without fetching', (await N.fetchLocale('../x')) === null && fetched.length === 2);
+    missing = new Set(['locales/de.json']);
+    await N.use('de');
+    ok('G5: a language that fails to load falls back to English as the active table', N.lang === 'en' && N.t('k') === 'locales/en.json', N.lang);
+    missing = new Set(['locales/en.json', 'locales/it.json']);
+    const kept = await N.use('it');
+    ok('G5: when nothing loads, the tables already active are kept', N.lang === 'en' && kept.k === 'locales/en.json', N.lang);
+})().catch(e => { fails++; console.log('FAIL G5: i18n checks threw: ' + (e && e.stack || e)); });
+// G5: config-store.js accessors (the real file, whole, over stubbed storage)
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const mk = (stored = {}, extra = {}) => {
+        const area = {...stored}, writes = [];
+        const c = vm.createContext({console, location: {protocol: 'https:'}, navigator: extra.navigator || {},
+            matchMedia: extra.matchMedia,
+            chrome: {storage: {local: {get: async () => ({...area}), set: (o) => { writes.push(o); Object.assign(area, o); }, remove: (k) => { delete area[k]; }},
+                               onChanged: {addListener() {}}}}});
+        c.self = c; c.globalThis = c;
+        vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8'), c);
+        return {C: c.MephistoConfig, area, writes};
+    };
+    const {C} = mk();
+    await C.ready;
+    ok('G5: canonHotkey drops Shift for a symbol (also behind Meta), keeps it for letters and Space, and maps a non-string to ""',
+       C.canonHotkey('Shift+?') === '?' && C.canonHotkey('Shift+Meta+!') === 'Meta+!' && C.canonHotkey('Shift+a') === 'Shift+a'
+       && C.canonHotkey('Shift+ ') === 'Shift+ ' && C.canonHotkey(null) === '' && C.canonHotkey('ArrowUp') === 'ArrowUp');
+    ok('G5: hotkeyString orders the modifiers Ctrl, Alt, Shift, Meta and keeps named keys whole',
+       C.hotkeyString({ctrlKey: true, altKey: true, shiftKey: true, metaKey: true, key: 'K'}) === 'Ctrl+Alt+Shift+Meta+k'
+       && C.hotkeyString({key: 'ArrowLeft'}) === 'ArrowLeft');
+    C.set('hotkeys', JSON.stringify({panic: 'w'}));
+    C.set('hotkey_macros', JSON.stringify([{key: 'e', steps: ['autoplay']}]));
+    const hk = C.hotkeys();
+    ok('G5: an action you did not save gives up a default letter you use elsewhere (saved key or macro key)',
+       hk.panic === 'w' && hk.bot_trick === '' && hk.eval_bar === '' && hk.autoplay === 'a', [hk.panic, hk.bot_trick, hk.eval_bar]);
+    C.set('hotkey_macros', JSON.stringify([{key: 'Shift+?', steps: ['autoplay', 'nope', 'premove', 'autoplay', 'autoplay', 'autoplay', 'autoplay', 'autoplay', 'autoplay', 'autoplay']},
+        null, {key: 'q'}, {key: 'j', steps: []}]));
+    const ms = C.hotkeyMacros();
+    ok('G5: hotkeyMacros drops entries with no step list, unknown steps and steps past 8, and canonicalises the key',
+       ms.length === 2 && ms[0].key === '?' && ms[0].steps.length === 8 && !ms[0].steps.includes('nope') && ms[1].key === 'j', ms);
+    C.set('hotkey_macros', '{"not": "a list"}');
+    ok('G5: hotkeyMacros on a non-list is empty', JSON.stringify(C.hotkeyMacros()) === '[]');
+    C.set('hotkey_macros', JSON.stringify([{key: 'k', steps: ['autoplay']}, {key: 'k', steps: ['premove']}]));
+    ok('G5: hotkeyOwner names an action, a macro by index, skips the macro being rebound, and knows no owner for ""',
+       C.hotkeyOwner('a') === 'autoplay' && C.hotkeyOwner('k') === 'macro:0' && C.hotkeyOwner('k', 0) === 'macro:1' && C.hotkeyOwner('') === null && C.hotkeyOwner('F9') === null,
+       [C.hotkeyOwner('k'), C.hotkeyOwner('k', 0)]);
+    C.set('hotkey_custom', JSON.stringify([{setting: 'autoplay', label: 'x'.repeat(100), def: 'yes'}, {setting: 'hotkeys'}]));
+    let cu = C.hotkeyCustom();
+    ok('G5: hotkeyCustom keeps a valid slot (label cut to 80, def only when true) and unassigns a reserved one',
+       cu.length === 2 && cu[0].setting === 'autoplay' && cu[0].label.length === 80 && cu[0].def === false && cu[1].setting === '' && cu[1].label === '', cu);
+    C.set('hotkey_custom', JSON.stringify([{setting: 'dark_mode', def: true}, {setting: 'Bad-Name'}]));
+    cu = C.hotkeyCustom();
+    ok('G5: hotkeyCustom unassigns a retired setting and a name that is not a setting key', cu.every(s => s.setting === ''), cu);
+    C.set('hotkey_custom', JSON.stringify([{setting: 'eval_bar', def: true}]));
+    cu = C.hotkeyCustom();
+    ok('G5: hotkeyCustom pads a short list and labels a slot with its setting when no label was saved',
+       cu.length === 2 && cu[0].label === 'eval_bar' && cu[0].def === true && cu[1].setting === '', cu);
+    ok('G5: liveEngine maps a retired engine and passes anything else through, falsy included',
+       C.liveEngine('stockfish-dev-nnue') === 'stockfish-19-nnue' && C.liveEngine('stockfish-19-nnue') === 'stockfish-19-nnue' && C.liveEngine(undefined) === undefined);
+    ok('G5: defaultThreads is half the cores, clamped 1..24, and 4 when the count is unknown',
+       mk({}, {navigator: {hardwareConcurrency: 8}}).C.defaultThreads() === 4 && mk({}, {navigator: {hardwareConcurrency: 1}}).C.defaultThreads() === 1
+       && mk({}, {navigator: {hardwareConcurrency: 64}}).C.defaultThreads() === 24 && C.defaultThreads() === 4);
+    const T = mk({}, {matchMedia: (q) => ({matches: q === '(prefers-color-scheme: dark)'})}).C;
+    await T.ready;
+    T.set('theme', '"light"');
+    const light = [T.theme(), T.themeIsDark()];
+    T.set('theme', 'not json'); T.set('dark_mode', 'true');
+    const fromDark = T.theme();
+    T.remove('dark_mode');
+    ok('G5: theme reads the stored theme, falls back to an old dark_mode, then System; System follows the OS',
+       light[0] === 'light' && light[1] === false && fromDark === 'dark' && T.theme() === 'system' && T.themeIsDark() === true && T.themeIsDark('dark') && !C.themeIsDark('system'),
+       [light, fromDark, T.theme()]);
+    const B = mk({search_mode: '"time"'}).C;
+    await B.ready;
+    const toDepth = B.applyEngineBudgetRule('cloud-stockfish-online');
+    const memo = B.get(B.BUDGET_MEMO_KEY);
+    const again = B.applyEngineBudgetRule('cloud-stockfish-online');
+    const back = B.applyEngineBudgetRule('stockfish-19-nnue');
+    ok('G5: a depth-only engine moves the budget to Depth and remembers Time once; leaving it restores Time and drops the memo',
+       toDepth === 'depth' && memo === '"time"' && again === 'depth' && B.get(B.BUDGET_MEMO_KEY) === null && back === 'time' && B.get('search_mode') === '"time"',
+       [toDepth, memo, again, back]);
+    B.applyEngineBudgetRule('cloud-stockfish-online');
+    B.set('search_mode', '"nodes"');
+    const chosen = B.applyEngineBudgetRule('stockfish-19-nnue');
+    ok('G5: a budget chosen while on the depth-only engine stays, and the memo goes', chosen === 'nodes' && B.get(B.BUDGET_MEMO_KEY) === null && B.get('search_mode') === '"nodes"', chosen);
+    ok('G5: with no memo the stored budget is left alone', B.applyEngineBudgetRule('stockfish-19-nnue') === 'nodes');
+})().catch(e => { fails++; console.log('FAIL G5: config-store checks threw: ' + (e && e.stack || e)); });
+// G5: config-store.js one-time migrations in loadOnce
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const boot = async (stored) => {
+        const area = {...stored};
+        const c = vm.createContext({console, location: {protocol: 'https:'}, navigator: {},
+            chrome: {storage: {local: {get: async () => ({...area}), set: (o) => { Object.assign(area, o); }, remove: (k) => { delete area[k]; }},
+                               onChanged: {addListener() {}}}}});
+        c.self = c;
+        vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8'), c);
+        await c.MephistoConfig.ready;
+        return area;
+    };
+    const m1 = await boot({engine: '"maia"', maia_level: '"1700"'}), m2 = await boot({engine: '"maia2"', maia2_self_elo: '1900'});
+    ok('G5: a Maia-1 selection moves to Maia-3 at its band; a Maia-2 one keeps its own rating', m1.engine === '"maia3"' && m1.maia3_elo === '1700'
+       && m2.engine === '"maia2"' && m2.maia3_elo === '1900' && m1.__maia_merged === '1', [m1, m2]);
+    const v = await boot({think_time: '300', think_variance: '600', move_time: '100'});
+    ok('G5: the variances fold into their times at the same average ((300 + 600/2) / 1.5 = 400; move 100 + 400/2 -> 200) and are removed',
+       v.think_time === '400' && v.move_time === '200' && !('think_variance' in v) && v.__variance_folded === '1', v);
+    const none = await boot({});
+    ok('G5: an install with no stored times gets the flag and no time keys', none.__variance_folded === '1' && !('think_time' in none) && !('move_time' in none), none);
+    const pc = await boot({arrow_color_line1: '"#123456"'}), pcb = await boot(Object.fromEntries(Object.entries({
+        arrow_color_line1: '#0072b2', arrow_color_line2: '#009e73', arrow_color_line3: '#e69f00', arrow_color_line4: '#56b4e9', arrow_color_line5: '#cc79a7',
+        arrow_color_forced_ours: '#f0e442', arrow_color_forced_theirs: '#bbbbbb', arrow_color_pv_walk: '#5a5a5a', arrow_color_threat: '#d55e00',
+        arrow_color_book: '#000000', arrow_color_human_reply: '#7f7f7f', arrow_color_safety_net: '#004c6d', arrow_color_tb: '#9900ff',
+        arrow_color_refute: '#772200', arrow_color_human_error: '#332288'}).map(([k, x]) => [k, JSON.stringify(x.toUpperCase())])));
+    ok('G5: stored arrow colours read as Custom, the full colour-blind table (any case) as Colorblind, none as no key',
+       pc.arrow_palette === '"custom"' && pcb.arrow_palette === '"colorblind"' && !('arrow_palette' in none) && none.__arrow_palette2 === '1', [pc.arrow_palette, pcb.arrow_palette]);
+    const f1 = await boot({contempt: 'true', contempt_cp: '40', hotkey_custom: JSON.stringify([{setting: 'contempt'}, {setting: 'autoplay'}])});
+    const f2 = await boot({contempt: 'true', playstyle: '"solid"'});
+    ok('G5: Play for the Win on Balanced becomes Fighter, beside another style the style stays; both keys and a custom slot on it go',
+       f1.playstyle === '"fighter"' && !('contempt' in f1) && !('contempt_cp' in f1) && JSON.parse(f1.hotkey_custom)[0].setting === '' && JSON.parse(f1.hotkey_custom)[1].setting === 'autoplay'
+       && f2.playstyle === '"solid"', [f1, f2.playstyle]);
+    const t1 = await boot({dark_mode: 'true'}), t2 = await boot({dark_mode: 'false', theme: '"system"'});
+    ok('G5: dark_mode true becomes the Dark theme; a theme already stored is kept; the old key goes',
+       t1.theme === '"dark"' && !('dark_mode' in t1) && t2.theme === '"system"' && !('dark_mode' in t2) && none.theme === '"light"', [t1.theme, t2.theme, none.theme]);
+    const pv1 = await boot({pv_keys: 'true'}), pv0 = await boot({pv_keys: 'false', hotkeys: JSON.stringify({pv_back: 'ArrowLeft', autoplay: 'a'})});
+    ok('G5: Walk With Arrow Keys on binds the arrows; off clears the saved ones',
+       JSON.parse(pv1.hotkeys).pv_back === 'ArrowLeft' && JSON.parse(pv1.hotkeys).pv_forward === 'ArrowRight'
+       && JSON.parse(pv0.hotkeys).pv_back === '' && JSON.parse(pv0.hotkeys).autoplay === 'a', [pv1.hotkeys, pv0.hotkeys]);
+    const cp = await boot({hotkeys: JSON.stringify({clock_pace: 'k', autoplay: 'a'})});
+    ok('G5: a saved clock_pace binding is dropped', JSON.parse(cp.hotkeys).clock_pace === undefined && JSON.parse(cp.hotkeys).autoplay === 'a', cp.hotkeys);
+})().catch(e => { fails++; console.log('FAIL G5: config-store migration checks threw: ' + (e && e.stack || e)); });
+// G5: book-store.js validate and the stored record, tb-store.js inventory and permission fallbacks
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const mem = new Map();
+    const idb = {open() { const req = {}; setTimeout(() => {
+        req.result = {close() {}, transaction() { const tx = {}; tx.objectStore = () => ({
+            put(v, k) { mem.set(k, v); return {result: k}; }, get(k) { return {result: mem.get(k)}; },
+            delete(k) { mem.delete(k); return {result: undefined}; }});
+            setTimeout(() => tx.oncomplete && tx.oncomplete()); return tx; }};
+        req.onsuccess(); }); return req; }};
+    const bc = vm.createContext({setTimeout, indexedDB: idb});
+    bc.self = bc;
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/book-store.js', 'utf8'), bc);
+    const B = bc.MephistoBooks;
+    const book = (...keys) => { const b = new ArrayBuffer(16 * keys.length); keys.forEach((k, i) => new DataView(b).setBigUint64(16 * i, k)); return b; };
+    ok('G5: book validate refuses an empty file, a length off the 16-byte grid and unsorted keys',
+       B.validate(new ArrayBuffer(0)) === 'the file is empty' && /16-byte/.test(B.validate(new ArrayBuffer(20))) && /not sorted/.test(B.validate(book(5n, 3n))) && B.validate(null) === 'the file is empty');
+    ok('G5: book validate passes sorted keys, equal neighbours included', B.validate(book(1n, 1n, 9n)) === null);
+    let err = null;
+    try { await B.save('x.bin', new ArrayBuffer(17)); } catch (e) { err = e; }
+    ok('G5: saving junk throws MPH-B01 carrying the reason', err && err.code === 'MPH-B01' && /16-byte/.test(err.message), err && err.message);
+    const meta = await B.save('b.bin', book(1n, 2n));
+    const info = await B.info();
+    ok('G5: save returns the metadata and info reads it back without the buffer',
+       JSON.stringify(meta) === '{"name":"b.bin","bytes":32,"entries":2}' && JSON.stringify(info) === JSON.stringify(meta) && mem.get('active').buffer.byteLength === 32, [meta, info]);
+    await B.remove();
+    ok('G5: after remove there is no book', (await B.info()) === null);
+
+    const tmem = new Map();
+    const tidb = {open() { const req = {}; setTimeout(() => {
+        req.result = {close() {}, transaction() { const tx = {}; tx.objectStore = () => ({
+            put(v, k) { tmem.set(k, v); return {result: k}; }, get(k) { return {result: tmem.get(k)}; },
+            delete(k) { tmem.delete(k); return {result: undefined}; }});
+            setTimeout(() => tx.oncomplete && tx.oncomplete()); return tx; }};
+        req.onsuccess(); }); return req; }};
+    const tc = vm.createContext({setTimeout, indexedDB: tidb});
+    tc.self = tc;
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/tb-store.js', 'utf8'), tc);
+    const S = tc.MephistoTbStore;
+    ok('G5: with no folder chosen inventory is null and getHandle null', (await S.inventory()) === null && (await S.getHandle()) === null);
+    let terr = null;
+    try { await S.readTable('KQvK.rtbw'); } catch (e) { terr = e; }
+    ok('G5: readTable with no folder throws', terr && /no tablebase folder/.test(terr.message));
+    await S.saveHandle({async *values() { yield {kind: 'directory', name: 'KQvK.rtbw'}; yield {kind: 'file', name: 'KQvK.rtbw'}; yield {kind: 'file', name: 'KQvKR.rtbz'}; yield {kind: 'file', name: 'readme.txt'}; },
+        keys() { return {next: async () => ({done: true})}; },
+        async getFileHandle(n) { return {getFile: async () => ({arrayBuffer: async () => new TextEncoder().encode(n).buffer})}; }});
+    const inv = await S.inventory();
+    ok('G5: inventory counts .rtbw files only, skips directories, and lists every file name',
+       inv.tables === 1 && JSON.stringify(inv.men) === '{"3":1}' && inv.names.size === 3 && !inv.names.has('KQvK.rtbw') === false, [inv.tables, inv.men, [...inv.names]]);
+    ok('G5: a handle with no queryPermission that reads is granted', (await S.permission()) === 'granted');
+    const buf = await S.readTable('KQvK.rtbw');
+    ok('G5: readTable answers the file bytes', new TextDecoder().decode(buf) === 'KQvK.rtbw');
+    await S.saveHandle({keys() { return {next: async () => { throw Object.assign(new Error('x'), {name: 'NotFoundError'}); }}; }});
+    ok('G5: a handle whose read fails for another reason is missing', (await S.permission()) === 'missing');
+})().catch(e => { fails++; console.log('FAIL G5: store checks threw: ' + (e && e.stack || e)); });
+// G5: syzygy.js table names, dependency closure, the 50-move verdict and lichess ordering
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const c = vm.createContext({});
+    c.self = c;
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/syzygy.js', 'utf8'), c);
+    const S = c.MephistoSyzygy;
+    ok('G5: normalizeTablename puts the stronger side first and sorts each side K Q R B N P',
+       S.normalizeTablename('KvKQ') === 'KQvK' && S.normalizeTablename('KNQvKR') === 'KQNvKR' && S.normalizeTablename('KQvK', true) === 'KvKQ',
+       [S.normalizeTablename('KvKQ'), S.normalizeTablename('KNQvKR'), S.normalizeTablename('KQvK', true)]);
+    ok('G5: normalizeTablename keeps the crossed comparison: the side with fewer men but stronger pieces stays first in KRvKPP',
+       S.normalizeTablename('KPPvKR') === S.normalizeTablename('KRvKPP'), [S.normalizeTablename('KPPvKR'), S.normalizeTablename('KRvKPP')]);
+    ok('G5: isTablename takes only normalized names up to 7 men, never KvK',
+       S.isTablename('KQvK') && S.isTablename('KRPvKR') && !S.isTablename('KvKQ') && !S.isTablename('KvK') && !S.isTablename('KQQQQQQvK') && !S.isTablename('KQvk'));
+    const deps = S.tableDependencies('KRPvK');
+    ok('G5: tableDependencies holds the root, its promotions and its captures, never KvK',
+       deps[0] === 'KRPvK' && deps.includes('KQRvK') && deps.includes('KRvK') && deps.includes('KPvK') && deps.includes('KQvK') && !deps.includes('KvK') && new Set(deps).size === deps.length, deps);
+    ok('G5: halfmoveCategory turns a win past the 50-move edge into a cursed win and a loss into a blessed loss',
+       S.halfmoveCategory('win', 60, 50) === 'cursed-win' && S.halfmoveCategory('loss', -60, 50) === 'blessed-loss' && S.halfmoveCategory('draw', 0, 99) === 'draw');
+    ok('G5: halfmoveCategory leaves the verdict at clock 0, inside the edge, with no dtz, and on a mate',
+       S.halfmoveCategory('win', 120, 0) === 'win' && S.halfmoveCategory('win', 50, 50) === 'win' && S.halfmoveCategory('win', null, 90) === 'win' && S.halfmoveCategory('loss', -1, 100, true) === 'loss');
+    const sorted = S.sortMovesLikeLichess([
+        {uci: 'draw', category: 'draw', dtz: 0}, {uci: 'slow', category: 'loss', dtz: -30, zeroing: false},
+        {uci: 'fast', category: 'loss', dtz: -3, zeroing: false}, {uci: 'zero', category: 'loss', dtz: -40, zeroing: true},
+        {uci: 'mate', category: 'loss', dtz: -1, checkmate: true}, {uci: 'bad', category: 'win', dtz: 5}, {uci: 'unk', category: 'unknown', dtz: 0}]).map(m => m.uci);
+    ok('G5: sortMovesLikeLichess ranks by category, then mate, then a zeroing move while winning, then the fastest win (dtz closest to zero)',
+       sorted.join() === 'mate,zero,fast,slow,draw,bad,unk', sorted);
+    const dtm = S.sortMovesLikeLichess([{uci: 'a', category: 'loss', dtz: -3, dtm: -9}, {uci: 'b', category: 'loss', dtz: -5, dtm: -3}]).map(m => m.uci);
+    ok('G5: when every move has a mate distance it outranks dtz', dtm.join() === 'b,a', dtm);
+}
+// G5: updater.js archive helpers (the real file in a vm)
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const enc = (s) => new TextEncoder().encode(s);
+    const zipOf = (entries) => {
+        const parts = [], cds = []; let off = 0;
+        for (const [name, text] of entries) {
+            const n = enc(name), d = enc(text), lh = new DataView(new ArrayBuffer(30));
+            lh.setUint32(0, 0x04034b50, true); lh.setUint32(18, d.length, true); lh.setUint32(22, d.length, true); lh.setUint16(26, n.length, true);
+            const cd = new DataView(new ArrayBuffer(46));
+            cd.setUint32(0, 0x02014b50, true); cd.setUint32(20, d.length, true); cd.setUint32(24, d.length, true); cd.setUint16(28, n.length, true); cd.setUint32(42, off, true);
+            parts.push(new Uint8Array(lh.buffer), n, d); cds.push(new Uint8Array(cd.buffer), n); off += 30 + n.length + d.length;
+        }
+        const cdLen = cds.reduce((a, b) => a + b.length, 0), end = new DataView(new ArrayBuffer(22));
+        end.setUint32(0, 0x06054b50, true); end.setUint16(8, entries.length, true); end.setUint16(10, entries.length, true); end.setUint32(12, cdLen, true); end.setUint32(16, off, true);
+        const all = [...parts, ...cds, new Uint8Array(end.buffer)], out = new Uint8Array(all.reduce((a, b) => a + b.length, 0));
+        let p = 0; for (const a of all) { out.set(a, p); p += a.length; }
+        return out.buffer;
+    };
+    const upSrc = fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8');
+    const c = vm.createContext({console, TextDecoder, TextEncoder, DataView, Uint8Array, Blob, Response, Set, JSON, Promise,
+        chrome: {runtime: {getManifest: () => ({name: 'Mephisto', version: '1.0.0'})}, storage: {local: {get: async () => ({}), set: async () => {}}}}});
+    c.self = c;
+    vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), c);
+    vm.runInContext(upSrc.replace('const MephistoUpdater =', 'var MephistoUpdater =').replace(/\nif \(typeof module[\s\S]*$/, ''), c);
+    const U = vm.runInContext('MephistoUpdater', c);
+    const thrown = async (f) => { try { await f(); return null; } catch (e) { return e; } };
+    const P = 'Mephisto-2.0.0/', need = [[P + 'manifest.json', JSON.stringify({version: '2.0.0'})], [P + 'src/popup/popup.js', 'p'], [P + 'src/scripts/content-script.js', 'c'], [P + 'lib/chess.js', 'l']];
+    const ents = U._readZip(zipOf([[P, ''], ...need]));
+    ok('G5: readZip lists every central-directory entry with its method, sizes and name',
+       ents.length === 5 && ents[0].name === P && ents[1].name === P + 'manifest.json' && ents[2].usize === 1 && ents[2].method === 0, ents.map(e => e.name));
+    const files = await U._readUpdateArchive(zipOf([[P, ''], ...need, [P + 'src/x.js', 'hello']]), '2.0.0');
+    ok('G5: readUpdateArchive strips the release folder, skips directory records and inflates stored files',
+       files.map(f => f.path).join() === 'manifest.json,src/popup/popup.js,src/scripts/content-script.js,lib/chess.js,src/x.js'
+       && new TextDecoder().decode(files[4].bytes) === 'hello', files.map(f => f.path));
+    const bad = async (entries, ver = '2.0.0') => { const e = await thrown(() => U._readUpdateArchive(zipOf(entries), ver)); return e && e.code; };
+    ok('G5: readUpdateArchive refuses a path outside the release folder, a parent hop, a backslash and a missing core file (MPH-U11)',
+       (await bad([...need, ['other/x', '1']])) === 'MPH-U11' && (await bad([...need, [P + 'a/../b', '1']])) === 'MPH-U11'
+       && (await bad([...need, [P + 'a\\b', '1']])) === 'MPH-U11' && (await bad(need.slice(0, 3))) === 'MPH-U11');
+    ok('G5: readUpdateArchive refuses a version mismatch (MPH-U11) and a manifest that is not JSON (MPH-U10)',
+       (await bad(need, '2.0.1')) === 'MPH-U11' && (await bad([[P + 'manifest.json', '{'], ...need.slice(1)])) === 'MPH-U10');
+    const key = U._carryKey(enc(JSON.stringify({name: 'M', version: '2.0.0'})), {key: 'K'});
+    ok('G5: carryKey writes the installed key in front of the archive manifest',
+       key && new TextDecoder().decode(key) === JSON.stringify({key: 'K', name: 'M', version: '2.0.0'}, null, 2) + '\n');
+    ok('G5: carryKey leaves an archive with its own key, or an install with none, alone',
+       U._carryKey(enc('{"key": "A"}'), {key: 'K'}) === null && U._carryKey(enc('{}'), {}) === null);
+    ok('G5: the backup and staging folders are dot-directories Chrome does not load',
+       [U._STAGING, U._BACKUP, U._STAGED_MARKER].every(n => n.startsWith('.')));
+})().catch(e => { fails++; console.log('FAIL G5: updater checks threw: ' + (e && e.stack || e)); });
+// G5: background-script.js pure helpers, sliced by name
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const fn = (name) => { let i = bg.indexOf('function ' + name + '('); if (i < 0) throw new Error('no ' + name); if (bg.slice(i - 6, i) === 'async ') i -= 6; return bg.slice(i, bg.indexOf('\n}\n', i) + 3); };
+    const between = (a, b) => { const i = bg.indexOf(a), j = bg.indexOf(b, i); if (i < 0 || j < 0) throw new Error('no ' + a); return bg.slice(i, j); };
+    const c = vm.createContext({console: {warn() {}, log() {}}, Date, TextEncoder, TextDecoder, Map, Set,
+        chrome: {runtime: {id: 'abcdefghijklmnopabcdefghijklmnop'}, tabs: {get: async (id) => ({id})}}});
+    vm.runInContext(['cloudEnvelope', 'versionParts', 'isNewer', 'traceLineBody', 'lichess_blocked', 'lichess_note_response', 'splitPgnGames', 'capMap', 'askerTabId', 'tabOfAsker', 'archiveGamesLookup']
+        .map(fn).join('\n') + between('const CLOUD_PROVIDERS = {', '\n};\n') + '\n};\nvar LICHESS_COOLDOWN_MS = 60000, lichess_blocked_until = 0;\n'
+        + between('// >>> CCR_PROTO_BEGIN', '// <<< CCR_PROTO_END') + between('// >>> CCR_DECODE_BEGIN', '// <<< CCR_DECODE_END')
+        + '\nthis.CP = CLOUD_PROVIDERS; this.zig = ccrZig; this.signed = ccrSigned; this.alg = ccrAlg; this.blockedUntil = () => lichess_blocked_until;', c);
+    const env = c.cloudEnvelope(['e2e4', 'e7e5'], null, 35, 15, 'b');
+    ok('G5: cloudEnvelope keeps a white-relative cp and flips the side-to-move rawScore for Black',
+       env.bestmove === 'e2e4' && env.threat === 'e7e5' && env.lines[0].score === 35 && env.lines[0].rawScore === 'cp -35' && env.lines[0].depth === 15, env);
+    const mate = c.cloudEnvelope(['h5f7'], -2, null, 9, 'w');
+    ok('G5: cloudEnvelope reports a mate as mate, threat "(none)" without a second move, and a NaN mate as cp 0',
+       mate.lines[0].mate === -2 && mate.lines[0].rawScore === 'mate -2' && mate.threat === '(none)' && !('score' in mate.lines[0])
+       && c.cloudEnvelope(['a2a3'], NaN, NaN, 1, 'w').lines[0].rawScore === 'cp 0');
+    const api = c.CP['cloud-chessapi'];
+    ok('G5: chess-api.com gets the en-passant field blanked and everything else as given',
+       api.sanitizeFen('rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2') === 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2'
+       && api.sanitizeFen('8/8/8/8 w') === '8/8/8/8 w');
+    const [, init] = api.request('F', 12, 99999);
+    ok('G5: chess-api.com think time is capped at 10 s and left out when none is given',
+       JSON.parse(init.body).maxThinkingTime === 10000 && !('maxThinkingTime' in JSON.parse(api.request('F', 12, null)[1].body)));
+    const pa = api.parse({move: 'e2e4', continuationArr: ['e7e5'], mate: '1', depth: '14'}, 'w');
+    ok('G5: chess-api.com parse reads a string mate, and an error or missing move as an error',
+       pa.lines[0].mate === 1 && pa.lines[0].depth === 14 && pa.lines[0].pv.join() === 'e2e4,e7e5'
+       && api.parse({type: 'error', text: 'wrong FEN'}, 'w').error === 'wrong FEN' && /no move/.test(api.parse({}, 'w').error));
+    const so = c.CP['cloud-stockfish-online'];
+    const sp = so.parse({success: true, bestmove: 'bestmove g1f3 ponder d7d5', continuation: 'g1f3 d7d5', evaluation: '0.42', mate: null}, 'w', 12);
+    ok('G5: stockfish.online parse takes the move after "bestmove", keeps a pv that starts with it, and scores in cp',
+       sp.bestmove === 'g1f3' && sp.lines[0].pv.join() === 'g1f3,d7d5' && sp.lines[0].score === 42 && sp.lines[0].depth === 12, sp);
+    const sp2 = so.parse({success: true, bestmove: 'bestmove g1f3', continuation: 'b1c3 d7d5', mate: 3}, 'b', 10);
+    ok('G5: stockfish.online parse puts the best move in front of a pv that does not start with it, and refuses an unsuccessful answer',
+       sp2.lines[0].pv.join() === 'g1f3,b1c3,d7d5' && sp2.lines[0].rawScore === 'mate -3' && so.parse({success: false, data: 'nope'}).error === 'nope');
+    ok('G5: isNewer compares versions numerically, with a leading v and uneven lengths',
+       c.isNewer('v3.1.10', '3.1.9') && !c.isNewer('3.1.9', '3.1.10') && !c.isNewer('3.1', '3.1.0') && c.isNewer('3.1.0.1', '3.1') && !c.isNewer(null, '1.0') && !c.isNewer('1.0', '1.0'));
+    ok('G5: versionParts reads junk parts as 0', JSON.stringify(c.versionParts('v2.x.7')) === '[2,0,7]');
+    ok('G5: traceLineBody joins strings and JSON and strips extension URLs',
+       c.traceLineBody('panel', ['at chrome-extension://abcdefghijklmnopabcdefghijklmnop/src/popup/popup.js:1', {a: 1}, 5]) === 'panel | at src/popup/popup.js:1 {"a":1} 5');
+    ok('G5: lichess_note_response ignores a 200 and an absent response', c.lichess_note_response({status: 200}, 'x') === false && c.lichess_note_response(null, 'x') === false && !c.lichess_blocked());
+    const t0 = Date.now();
+    ok('G5: a 429 with Retry-After blocks lichess for that many seconds', c.lichess_note_response({status: 429, headers: {get: () => '30'}}, 'x') === true
+       && c.lichess_blocked() && Math.abs(c.blockedUntil() - t0 - 30000) < 1000);
+    c.lichess_note_response({status: 503, headers: {get: () => null}}, 'x');
+    ok('G5: a 503 with no Retry-After blocks for the default minute', Math.abs(c.blockedUntil() - Date.now() - 60000) < 1000);
+    const pgn = '[White "a"]\n[Black "b"]\n[Result "1-0"]\n\n1. e4 {book} e5 2. Nf3 $1 (2. d4) Nc6 1-0\n\n[White "c"]\n[Black "d"]\n[Variant "Chess960"]\n\n1. e4 *\n\n'
+        + '[White "e"]\n[Black "f"]\n[SetUp "1"]\n[FEN "x"]\n\n1. d4 *\n\n[White "g"]\n[Black "h"]\n\n1... e5 *';
+    const games = c.splitPgnGames(pgn);
+    ok('G5: splitPgnGames keeps standard games only and strips comments, NAGs, variations, move numbers and a 1-0 result (a bare * is left in the SAN)',
+       JSON.stringify(games) === JSON.stringify([{white: 'a', black: 'b', result: '1-0', san: 'e4 e5 Nf3 Nc6'}, {white: 'g', black: 'h', result: '*', san: 'e5 *'}]), games);
+    ok('G5: splitPgnGames caps a game at 60 tokens and skips a chunk with no players',
+       c.splitPgnGames('[White "x"]\n\n' + Array(70).fill('e4').join(' ')).at(0).san.split(' ').length === 60 && c.splitPgnGames('[Event "x"]\n\n1. e4').length === 0);
+    const m = new Map([[1, 'a'], [2, 'b'], [3, 'c']]);
+    c.capMap(m, 2);
+    ok('G5: capMap drops the oldest entries down to the cap', [...m.keys()].join() === '2,3');
+    const own = {id: 'abcdefghijklmnopabcdefghijklmnop', url: 'chrome-extension://abcdefghijklmnopabcdefghijklmnop/src/popup/popup.html'};
+    ok('G5: askerTabId takes the sender\'s own tab, a tab named by our own page, and nothing a page names',
+       c.askerTabId({tabId: 9}, {tab: {id: 4}}) === 4 && c.askerTabId({tabId: 9}, own) === 9 && c.askerTabId({tabId: 9}, {id: own.id, url: 'https://x/'}) === undefined
+       && c.askerTabId({tabId: '9'}, own) === undefined);
+    ok('G5: tabOfAsker resolves the named tab only for our own page', (await c.tabOfAsker({tabId: 3}, own))?.id === 3 && (await c.tabOfAsker({tabId: 3}, {id: 'other', url: own.url})) === undefined);
+    ok('G5: chess.com zigzag scores, signed mates and square numbers decode',
+       c.zig(109) === -55 && c.zig(110) === 55 && c.zig(null) === null && c.signed(0xffffffff) === -1 && c.signed(3) === 3 && c.alg(1) === 'a1' && c.alg(64) === 'h8' && c.alg(0) === null);
+    ok('G5: chess.com square indices are 1-based from a1, and a varint over 127 takes two bytes',
+       c.ccrSquare('a1') === 1 && c.ccrSquare('h8') === 64 && c.ccrSquare('e2') === 13 && JSON.stringify(c.ccrVarint(300)) === '[172,2]' && JSON.stringify(c.ccrVarint(5)) === '[5]');
+    ok('G5: ccrWalk reads a ten-byte varint as a negative number', c.ccrWalk(new Uint8Array([8, 255, 255, 255, 255, 255, 255, 255, 255, 255, 1]))[0].v === -1);
+    const cache = new Map();
+    let calls = 0, answer = '';
+    vm.runInContext('var fetchArchivePgn = async () => { calls(); return answer(); };', Object.assign(c, {calls: () => calls++, answer: () => answer}));
+    ok('G5: archiveGamesLookup refuses a missing or odd username without fetching',
+       (await c.archiveGamesLookup({site: 'lichess', username: ' '}, cache, 1000, 5, 2)).error === 'no usable username'
+       && (await c.archiveGamesLookup({site: 'lichess', username: 'a b'}, cache, 1000, 5, 2)).error === 'no usable username' && calls === 0);
+    const empty = await c.archiveGamesLookup({site: 'lichess', username: 'Bob'}, cache, 1000, 5, 2);
+    ok('G5: an empty archive is an answer, not cached', JSON.stringify(empty) === '{"games":[]}' && cache.size === 0);
+    answer = '[White "Bob"]\n[Black "x"]\n\n1. e4 e5';
+    const first = await c.archiveGamesLookup({site: 'lichess', username: 'Bob'}, cache, 1000, 5, 2);
+    const second = await c.archiveGamesLookup({site: 'lichess', username: 'BOB'}, cache, 1000, 5, 2);
+    ok('G5: games are cached per site and lower-cased name, and the second ask is served from the cache',
+       first.games.length === 1 && !first.cached && second.cached === true && calls === 2 && cache.has('lichess|bob'), [first, second, calls]);
+})().catch(e => { fails++; console.log('FAIL G5: background-script helper checks threw: ' + (e && e.stack || e)); });
+// G5: the cdpWarm handler finds its tab through askerTabId's own rules
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const s = b.indexOf('  if (msg.cdpWarm) {'), e = b.indexOf('\n  }\n', s) + 4;
+    const ai = b.indexOf('function askerTabId('), ae = b.indexOf('\n}\n', ai) + 3;
+    const c = vm.createContext({Promise});
+    vm.runInContext(`const chrome = {runtime: {id: 'x'}}; const attached = new Set(), cdpInputTabs = new Set(), warmRefused = new Map();
+        function cdpAttach(t) { return Promise.resolve(); }
+        ${b.slice(ai, ae)}
+        function onWarm(msg, sender, sendResponse) {\n${b.slice(s, e)}}`, c);
+    const warm = (msg, sender) => new Promise(r => { vm.runInContext('onWarm', c)(msg, sender, r); });
+    const page = await warm({cdpWarm: true, tabId: 7}, {id: 'x', url: 'https://evil.example/'});
+    const mine = await warm({cdpWarm: true, tabId: 7}, {id: 'x', url: 'chrome-extension://x/src/popup/popup.html'});
+    const tab = await warm({cdpWarm: true, tabId: 7}, {tab: {id: 3}, documentId: 'D'});
+    ok('G5: cdpWarm refuses a tab id a web page names, takes one our own page names, and uses a content script\'s own tab',
+       page.error === 'no sender tab' && mine.ok === true && tab.ok === true && vm.runInContext('[...cdpInputTabs].join()', c) === '7,3', [page, mine, tab]);
+})().catch(e => { fails++; console.log('FAIL G5: cdpWarm checks threw: ' + (e && e.stack || e)); });
+// G5: remote-engine.py response shaping and option clamping, run under python3 with python-chess
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const pyRun = (args) => new Promise(res => require('child_process').execFile('python3', args, {encoding: 'utf8', timeout: 60000},
+        (e, stdout, stderr) => res({error: e && e.code === 'ENOENT' ? e : null, stdout, stderr})));
+    const py = `import ast, json, sys, types
+try:
+    import chess, chess.engine
+except ImportError:
+    print('null'); sys.exit(0)
+tree = ast.parse(open(sys.argv[1], encoding='utf-8-sig').read())
+keep = {'format_line', 'format_lines', 'format_score', 'apply_option', 'set_option', 'panel_owned', 'PANEL_SETS'}
+body = [n for n in tree.body if (isinstance(n, ast.FunctionDef) and n.name in keep)
+        or (isinstance(n, ast.Assign) and any(getattr(t, 'id', '') in keep for t in n.targets))]
+sent = []
+spin = lambda lo, hi: types.SimpleNamespace(type='spin', min=lo, max=hi)
+opts = {'Hash': spin(1, 1024), 'Threads': spin(1, None), 'Style': types.SimpleNamespace(type='combo', min=None, max=None)}
+ns = {'chess': chess, 'engine_options': {}, 'print': lambda *a: None, 'MANAGED_OPTIONS': ['multipv', 'uci_variant'],
+      'engine': types.SimpleNamespace(options=opts, configure=lambda d: sent.append(list(d.items())[0]))}
+exec(compile(ast.Module(body=body, type_ignores=[]), sys.argv[1], 'exec'), ns)
+S = chess.engine.PovScore
+def info(**k): return k
+out = {}
+line = info(pv=[chess.Move.from_uci('e2e4'), chess.Move.from_uci('e7e5')], score=S(chess.engine.Cp(-30), chess.BLACK), depth=12, multipv=1, lowerbound=True,
+            wdl=chess.engine.PovWdl(chess.engine.Wdl(100, 800, 100), chess.WHITE))
+out['line'] = ns['format_line'](line, False, None)
+out['mate'] = ns['format_line'](info(pv=[chess.Move.from_uci('h5f7')], score=S(chess.engine.Mate(1), chess.WHITE)), False, None)
+out['terminal_mate'] = ns['format_line'](info(score=S(chess.engine.Mate(0), chess.BLACK), depth=0), True, None)
+out['stalemate'] = ns['format_line'](info(), True, None)
+out['book'] = ns['format_line'](info(depth=3), False, chess.Move.from_uci('g1f3'))
+out['none'] = ns['format_line'](info(), False, chess.Move.null())
+out['lines'] = ns['format_lines']([line], False, chess.Move.from_uci('d2d4'))
+out['lines_same'] = ns['format_lines']([line], False, chess.Move.from_uci('e2e4'))
+out['lines_empty'] = ns['format_lines'](None, True, None)
+out['score'] = [ns['format_score'](chess.engine.Mate(-2), 5), ns['format_score'](chess.engine.Cp(15), 7)]
+for k, v in (('Hash', 4096), ('Hash', '0'), ('Threads', 99), ('Style', 'x'), ('MultiPV', 3), ('Nope', 1), (' ', 1)):
+    ns['set_option'](k, v)
+for o in ('Hash:64', 'bad', None, 'SyzygyPath:C:\\\\tb'):
+    ns['apply_option'](o)
+out['sent'] = sent
+out['options'] = ns['engine_options']
+out['owned'] = ns['panel_owned'](['hash:1', 'UCI_Elo : 1500', 'Contempt:0', 'nocolon'])
+print(json.dumps(out))`;
+    const r = await pyRun(['-I', '-B', '-c', py, ROOT + '/src/scripts/remote-engine.py']);
+    if (r.error) { console.log('ok   G5: remote-engine.py checks skipped (no python3 here)'); return; }
+    let o = null; try { o = JSON.parse(r.stdout); } catch (e) { o = {err: (r.stderr || '').slice(-400)}; }
+    if (o === null) { console.log('ok   G5: remote-engine.py checks skipped (no python-chess here)'); return; }
+    const L = o.line || {};
+    ok('G5: format_line reports a pv line white-relative with a side-to-move rawScore, the bound flag and the WDL triple',
+       L.move === 'e2e4' && L.pv?.join() === 'e2e4,e7e5' && L.score === 30 && L.rawScore === 'cp -30' && L.bound === true && L.wdl?.join() === '100,800,100' && L.depth === 12 && !('mate' in L), o);
+    ok('G5: format_line reports a mate line with mate and no score', o.mate?.mate === 1 && o.mate?.rawScore === 'mate #+1' && !('score' in o.mate), o.mate);
+    ok('G5: format_line on a terminal position: checkmate reads mate, stalemate cp 0',
+       o.terminal_mate?.move === '(none)' && o.terminal_mate?.rawScore === 'mate #-0' && o.stalemate?.rawScore === 'cp 0' && o.stalemate?.score === 0, [o.terminal_mate, o.stalemate]);
+    ok('G5: format_line plays a book move given with no info line, and gives a placeholder for a superseded request',
+       o.book?.move === 'g1f3' && o.book?.pv?.join() === 'g1f3' && o.book?.depth === 3 && o.none?.move === '(none)' && o.none?.rawScore === 'cp 0', [o.book, o.none]);
+    ok('G5: format_lines lets the final bestmove win over the first pv move, and keeps the pv threat when they agree',
+       o.lines?.bestmove === 'd2d4' && o.lines?.threat === '(none)' && o.lines_same?.bestmove === 'e2e4' && o.lines_same?.threat === 'e7e5', [o.lines?.bestmove, o.lines_same?.threat]);
+    ok('G5: format_lines with no lines answers "(none)" with one placeholder line',
+       o.lines_empty?.bestmove === '(none)' && o.lines_empty?.lines?.length === 1 && o.lines_empty.lines[0].move === '(none)', o.lines_empty);
+    ok('G5: format_score reads a mate as is_mate with the distance, and a cp score as its value',
+       JSON.stringify(o.score) === JSON.stringify([{is_mate: true, value: -2, depth: 5}, {is_mate: false, value: 15, depth: 7}]), o.score);
+    ok('G5: set_option clamps a spin to its range (an open end unclamped), passes a combo through, and skips an unknown or empty key',
+       JSON.stringify(o.sent) === JSON.stringify([['Hash', 1024], ['Hash', 1], ['Threads', 99], ['Style', 'x'], ['Hash', '64']]), o.sent);
+    ok('G5: engine_options holds what was taken (clamped), the managed MultiPV as sent, and nothing refused',
+       o.options?.Hash === '64' && o.options?.Threads === 99 && o.options?.MultiPV === 3 && !('Nope' in (o.options || {})) && !('SyzygyPath' in (o.options || {})), o.options);
+    ok('G5: panel_owned names the -o keys the panel replaces, as typed', JSON.stringify(o.owned) === '["hash","UCI_Elo"]', o.owned);
+})().catch(e => { fails++; console.log('FAIL G5: remote-engine checks threw: ' + (e && e.stack || e)); });
+
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
