@@ -5741,6 +5741,7 @@ function apply_setup_fen(keep_follow = false) {
         snap_follow_stop();
         snap_crop = null;
     }
+    snap_gen++;   // a screen read still in flight must not land over the position typed or flipped here
     setup_fen = parsed;
     stash_setup_state();
     panel_line_reset(parsed);   // the old line's moves do not belong to this position, nor its FENs to a flip

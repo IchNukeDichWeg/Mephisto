@@ -17749,7 +17749,7 @@ print(json.dumps([m.panel_owned(['UCI_Variant:crazyhouse', 'Hash:128', 'Skill Le
     let err = null;
     try {
         vm.runInContext(`var config = {variant: 'chess'}, setup_fen = null, last_eval = {fen: ''}, panel_line = [], panel_line_base = '', panel_line_idx = -1,
-                snap_follow_timer = null, snap_crop = {x: 1}, setup_view = null, turn = 'w', prev_ply_count = 0, msg = '';
+                snap_follow_timer = null, snap_crop = {x: 1}, setup_view = null, turn = 'w', prev_ply_count = 0, msg = '', snap_gen = 0;
             var PANEL_ROOT = {getElementById: () => null}, board = {position() {}, orientation() {}};
             var setup_fen_msg = (m) => { msg = m; }, abandon_search = () => {}, update_turn_badge = () => {}, render_panel_line = () => {},
                 update_snap_follow_button = () => {}, is_legal_position = () => true, on_new_pos = () => {}, stash_setup_state = () => {},
@@ -23305,6 +23305,19 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     await land(c, 0, P1); await p;
     ok('POPUP2-3 (3.1.337): an uncancelled read still sets and stashes the position',
        vm.runInContext('setup_fen', c) === P1 + ' w - - 0 1' && c.pos.length === 1 && c.stash[c.stash.length - 1] === P1 + ' w - - 0 1', [vm.runInContext('setup_fen', c), c.pos, c.stash]);
+    // (f) follow-up FU-6: a FEN typed (Enter) while a read is in flight wins over the read landing later
+    c = make();
+    {
+        const lib = (f) => { try { return fs.readFileSync(ROOT + '/lib/' + f, 'utf8'); } catch (e) { return fs.readFileSync(ROOT + '/../tree/lib/' + f, 'utf8'); } };
+        vm.runInContext(lib('chess.js'), c);
+        vm.runInContext(fn('apply_setup_fen'), c);
+    }
+    p = vm.runInContext('snap_position({x: 0, y: 0, w: 8, h: 8})', c);
+    await turns();
+    vm.runInContext(`var typed = {value: '${P2} b KQkq - 0 2'}; PANEL_ROOT = {getElementById: (id) => id === 'setup_fen_input' ? typed : null}; apply_setup_fen()`, c);
+    await land(c, 0, P1); await p;
+    ok('FU-6 (3.1.337): a FEN typed while a screen read is in flight is not overwritten when the read lands',
+       vm.runInContext('setup_fen', c) === P2 + ' b KQkq - 0 2' && c.pos.length === 1, [vm.runInContext('setup_fen', c), c.pos]);
 })().catch(e => { fails++; console.log('FAIL POPUP2-3 checks threw: ' + (e && e.stack || e)); });
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // A typed FEN after a game that left book: the REAL apply_setup_fen, then the REAL request_explorer
@@ -23318,7 +23331,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     vm.runInContext(lib('chess.js'), c);
     vm.runInContext(`var config = {variant: 'chess', explorer: true}, setup_fen = null, snap_crop = null, setup_view = null,
             last_eval = {}, prev_ply_count = 40, opp_spend, opp_clock_mark, last_our_eval, opp_turn_at, turn,
-            explorer_out_of_book = true, explorer_data = null, explorer_empty_streak = 3, explorer_wanted = 'old', explorer_error = null;
+            explorer_out_of_book = true, explorer_data = null, explorer_empty_streak = 3, explorer_wanted = 'old', explorer_error = null, snap_gen = 0;
         var input = {value: ${JSON.stringify(FEN)}}, PANEL_ROOT = {getElementById: (id) => id === 'setup_fen_input' ? input : null};
         var board = {orientation() {}}, document = {hidden: false};
         var setup_fen_msg = () => {}, is_legal_position = () => true, snap_follow_stop = () => {}, stash_setup_state = () => {},
