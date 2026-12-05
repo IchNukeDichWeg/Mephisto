@@ -459,6 +459,7 @@
   "set.advanced": "Gelişmiş",
   "set.storage": "Depolama: {used} kullanımda{idb} - bu tarayıcı profiline açık {quota} içinden.",
   "set.imported_n": "{n} ayar içe aktarıldı. Açık paneller bunları bir sonraki hamlede alır; bir motor değişikliğini hemen uygulamak için oyun sekmesini yeniden yükleyin.",
+  "set.import_empty": "Bu dosyada hiç ayar yok. İçe aktarmak tüm ayarları varsayılan değerlerine döndürür. Devam edilsin mi?",
   "set.warn_threads": "Bu makinede {cores} çekirdek var - {n} iş parçacığı birbiriyle çekişir ve daha hızlı değil, daha yavaş arar.",
   "set.warn_hash": "Bu makine {gb}GB bellek bildiriyor - {mb}MB'lık bir hash onu takasa (swap) iter.",
   "hk.manual_play": "Hamleyi oyna (Elle mod)",

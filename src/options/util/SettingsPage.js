@@ -276,6 +276,10 @@ export class SettingsPage {
             alert(MephistoI18n.errText('MPH-S03', {key: broken[0]}));
             return;
         }
+        // A file with no settings is the export of an all-default profile: importing it puts every
+        // setting back to its default, so that is asked first rather than done on a stray {}.
+        if (!Object.keys(obj).some(k => !k.startsWith('__')) && !confirm(MephistoI18n.t('set.import_empty',
+            'This file holds no settings. Importing it puts every setting back to its default. Continue?'))) return;
         // IMPORT RESTORES, IT DOES NOT MERGE. A setting at its default is not stored, so it is not in
         // the file: settings the file does not name go back to their defaults. Machine keys stay put.
         let have = {};

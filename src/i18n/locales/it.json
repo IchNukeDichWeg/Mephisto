@@ -459,6 +459,7 @@
   "set.advanced": "Avanzate",
   "set.storage": "Spazio: {used} in uso{idb} - su {quota} disponibili per questo profilo del browser.",
   "set.imported_n": "Importate {n} impostazioni. I pannelli aperti le recepiscono alla mossa successiva; ricarica la scheda della partita per applicare subito una modifica del motore.",
+  "set.import_empty": "Questo file non contiene impostazioni. Importarlo riporta ogni impostazione al valore predefinito. Continuare?",
   "set.warn_threads": "Questa macchina ha {cores} core - {n} thread si ostacoleranno a vicenda e cercheranno più lentamente, non più velocemente.",
   "set.warn_hash": "Questa macchina riporta {gb}GB di memoria - un hash da {mb}MB la spingerà nello swap.",
   "hk.manual_play": "Gioca la mossa (Modalità manuale)",

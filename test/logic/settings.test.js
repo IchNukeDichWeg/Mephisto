@@ -3574,13 +3574,15 @@ const G7 = (() => {
 })();
 (async () => {
     const {ok, page} = G7;
-    const run = async (text, have = {}) => {
+    const run = async (text, have = {}, answer = true) => {
         let reloaded = 0;
-        const p = page({ctx: {chrome: {storage: {local: {get: async () => have}}}, location: {reload: () => reloaded++}}});
+        const asked = [];
+        const p = page({ctx: {chrome: {storage: {local: {get: async () => have}}}, location: {reload: () => reloaded++},
+            confirm: (m) => { asked.push(m); return answer; }}});
         let pulled = 0;
         p.page.pullConfigValues = () => pulled++;
         await p.page.onImportConfigValues({text: async () => text});
-        return {sets: p.sets, removes: p.removes, alerts: p.alerts, pulled, reloaded};
+        return {sets: p.sets, removes: p.removes, alerts: p.alerts, pulled, reloaded, asked};
     };
     const badJson = await run('{not json');
     ok('G7: Import of a file that is not JSON is refused as MPH-S01 and writes nothing', badJson.alerts.join() === 'ERR MPH-S01' && !badJson.sets.length && !badJson.removes.length, badJson);
@@ -3588,8 +3590,12 @@ const G7 = (() => {
     ok('G7: an array, null, a bare string or an object with no string value is refused as MPH-S02',
        [arr, nul, str, nonStr].every(r => r.alerts.join() === 'ERR MPH-S02' && !r.sets.length), [arr.alerts, nul.alerts, str.alerts, nonStr.alerts]);
     const empty = await run('{}', {elo: '1'});
-    ok('G7: an empty object is a valid (empty) backup: every stored setting goes back to default',
-       empty.alerts.length === 1 && /Imported 0 settings/.test(empty.alerts[0]) && empty.removes.join() === 'elo' && empty.reloaded === 1, empty);
+    ok('G7: an empty object is a valid (empty) backup: once confirmed, every stored setting goes back to default',
+       empty.asked.length === 1 && empty.alerts.length === 1 && /Imported 0 settings/.test(empty.alerts[0]) && empty.removes.join() === 'elo' && empty.reloaded === 1, empty);
+    const declined = await run('{"__cfg_migrated": "1"}', {elo: '1'}, false);
+    ok('IMPORT-EMPTY: a file with no settings asks first, and declining keeps every setting',
+       declined.asked.length === 1 && /every setting back to its default/.test(declined.asked[0])
+       && !declined.sets.length && !declined.removes.length && !declined.alerts.length && !declined.reloaded, declined);
     const mixed = await run(JSON.stringify({elo: '1800', timings: [1], __marker: '1', lichess_token: '"x"', tb_path: '"/y"', ui_mode: 'popup',
         calibrated: 'true', session_totals: '{}'}), {elo: '1500', tb_path: '"/mine"', lichess_token: '"mine"', other: 'true', counter: 5});
     ok('G7: Import writes only the file\'s settings: non-strings, the token, folder, records, flags and raw keys are skipped',
@@ -3598,6 +3604,7 @@ const G7 = (() => {
        mixed.removes.join() === 'other', mixed.removes);
     ok('G7: ...the count leaves out __ markers, the form is re-read and the page reloads',
        /Imported 1 settings/.test(mixed.alerts[0]) && mixed.pulled === 1 && mixed.reloaded === 1, mixed.alerts);
+    ok('IMPORT-EMPTY: ...a file that names a setting is not asked about', mixed.asked.length === 0, mixed.asked);
     const broken = await run(JSON.stringify({elo: '1800', theme: 'dark'}));
     ok('G7: one value that is not JSON refuses the whole file as MPH-S03 naming the key', broken.alerts.join() === 'ERR MPH-S03 theme' && !broken.sets.length, broken.alerts);
     const noRead = await (async () => {

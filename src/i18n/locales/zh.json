@@ -459,6 +459,7 @@
   "set.advanced": "高级",
   "set.storage": "存储: 已用 {used}{idb} - 此浏览器配置文件可用 {quota}。",
   "set.imported_n": "已导入 {n} 项设置。已打开的面板会在下一步走子时采用；要立即应用引擎更改，请重新加载对局标签页。",
+  "set.import_empty": "此文件不包含任何设置。导入后所有设置都会恢复为默认值。是否继续？",
   "set.warn_threads": "这台机器有 {cores} 个核心 - {n} 个线程会互相争抢，搜索反而更慢，而不是更快。",
   "set.warn_hash": "这台机器报告有 {gb}GB 内存 - {mb}MB 的哈希会使其陷入交换。",
   "hk.manual_play": "走子（手动模式）",
