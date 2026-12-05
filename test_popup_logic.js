@@ -26777,6 +26777,43 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok(`CSS-7 (3.1.337): the first evidence row under the estimate drops its top rule, later rows keep theirs (${label})`, first && !later, { none, first, later });
     }
 })();
+// ---- audit 3.1.337 follow-up FU-1: after a lost touch release, the next (primary) touch still works ----
+{
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const pb = fs.readFileSync(ROOT + '/src/scripts/panel-board.js', 'utf8');
+    const el = (tag) => ({tag, style: {}, classList: [], children: [], on: {}, className: '',
+        appendChild(c) { this.children.push(c); return c; }, addEventListener(t, f) { this.on[t] = f; }, remove() { this.gone = true; }});
+    const host = el('div'); host.clientWidth = 400;
+    Object.defineProperty(host, 'innerHTML', {set() { host.children = []; }});
+    const win = {};
+    const body = el('body');
+    let under = null;
+    const c = vm.createContext({Math, requestAnimationFrame() {},
+        window: {addEventListener: (t, f) => { (win[t] = win[t] || []).push(f); }, removeEventListener: (t, f) => { win[t] = (win[t] || []).filter(x => x !== f); }},
+        document: {createElement: el, body,
+                   elementFromPoint: () => under && {closest: () => ({classList: ['square-55d63', 'square-' + under]})}}});
+    c.self = c;
+    vm.runInContext(pb, c);
+    const log = [];
+    c.MephistoBoard(host, {position: 'start', onMove: (f, t) => { log.push(f + t); return true; }});
+    const sq = (alg) => host.children[0].children[8 - +alg[1]].children['abcdefgh'.indexOf(alg[0])];
+    const fire = (t, e) => { for (const f of [...(win[t] || [])]) f(e); };
+    const down = (alg, id, x, y, isPrimary) => sq(alg).on.pointerdown({button: 0, pointerId: id, isPrimary, clientX: x, clientY: y, preventDefault() {}});
+    const n = (t) => (win[t] || []).length;
+    // touch 7 drags the d2 pawn, and its release never arrives (window blur, the browser ate it)
+    down('d2', 7, 175, 330, true);
+    fire('pointermove', {pointerId: 7, clientX: 175, clientY: 250});
+    // a second finger during a live drag is not primary: still ignored
+    down('f1', 9, 250, 380, false);
+    ok('FU-1 (3.1.337): a non-primary second finger mid-drag still adds no second listener set', n('pointerup') === 1, n('pointerup'));
+    // the next touch is a new contact with a new id, and primary
+    down('e2', 8, 225, 330, true);
+    ok('FU-1 (3.1.337): the next primary touch drops the stale drag (was: ignored, board dead until reopened)', n('pointerup') === 1, n('pointerup'));
+    fire('pointermove', {pointerId: 8, clientX: 225, clientY: 250});
+    under = 'e4';
+    fire('pointerup', {pointerId: 8, clientX: 225, clientY: 250});
+    ok('FU-1 (3.1.337): ...and its own drag plays e2e4', log.join() === 'e2e4', log);
+}
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

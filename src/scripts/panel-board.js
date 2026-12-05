@@ -90,10 +90,14 @@
         // first finger's release then played the SECOND finger's piece to where the first one
         // lifted (audit 3.1.337 PANELBOARD-1). A press by another pointer mid-drag is ignored; a
         // press by the same pointer means its release was lost, so that stale drag is dropped.
+        // ...and so does a PRIMARY press by another pointer: a touch gets a new pointerId per contact,
+        // so after a lost touch release every later tap came from "another pointer" and the board
+        // ignored them all until the panel was reopened. A second finger during a live drag is never
+        // primary; the next touch after a lost release is.
         let dragPointer = null, dragEnd = null;
 
         function dragStart(ev, alg) {
-            if (dragFrom && ev.pointerId !== dragPointer) return;
+            if (dragFrom && ev.pointerId !== dragPointer && !ev.isPrimary) return;
             if (dragEnd) dragEnd();
             swallowClick = false;
             if (!pos[alg] || ev.button !== 0) return; // only a real piece, only the left button
