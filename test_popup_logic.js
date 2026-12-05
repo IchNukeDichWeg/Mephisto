@@ -28337,6 +28337,418 @@ const G1 = (() => {
        && plan.startMs + plan.legs.reduce((s, l) => s + l.ms, 0) <= 3000 - 300 + 1, plan);
 }
 
+// G4: Game Review core (review-core.js), every exported helper on real inputs. Pins current behaviour
+// before the g4 cleanup so a refactor that changes an answer shows up here.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const c = vm.createContext({console: {log() {}}, URLSearchParams});
+    c.self = c;
+    for (const f of ['/lib/chess.js', '/src/scripts/classify-core.js', '/src/options/pages/review/review-core.js'])
+        vm.runInContext(fs.readFileSync(ROOT + f, 'utf8'), c);
+    const R = c.MephistoReviewCore;
+    const J = (x) => JSON.stringify(x);
+
+    const pgn = '[Event "A \\"quoted\\" event"]\n[White "Alice"]\n[Black "Bob"]\n[Result "1-0"]\n\n'
+        + '1. e4 {[%clk 0:02:31.4] [%eval 0.25] nice} e5 $1 (1... c5 2. Nf3) 2. Nf3 {[%emt 0:00:03]} Nc6 3. Bc4 ! Bc5 4. 0-0 Nf6 1-0';
+    const g = R.parsePgn(pgn);
+    ok('G4: parsePgn reads escaped tag quotes, the result and every mainline move', g.length === 1
+        && g[0].tags.Event === 'A "quoted" event' && g[0].result === '1-0'
+        && g[0].moves.map(m => m.san).join(' ') === 'e4 e5 Nf3 Nc6 Bc4 Bc5 O-O Nf6', g);
+    ok('G4: parsePgn takes [%clk], [%eval] and the comment text off the move they follow',
+        J(g[0].moves[0]) === J({san: 'e4', clk: 151.4, eval: '0.25', comment: 'nice'}), g[0].moves[0]);
+    ok('G4: parsePgn reads [%emt] as the time spent, leaving clk empty', g[0].moves[2].emt === 3 && g[0].moves[2].clk === null, g[0].moves[2]);
+    const tagless = R.parsePgn('1. e4 e5 1-0 1. d4 d5 0-1');
+    ok('G4: tagless games pasted back to back split on the result token',
+        J(tagless.map(x => [x.result, x.moves.map(m => m.san)])) === J([['1-0', ['e4', 'e5']], ['0-1', ['d4', 'd5']]]), tagless);
+    const typo = R.parsePgn('1. e4 1… e5 2. Nf3 ½–½');
+    ok('G4: a typographic ellipsis and an en-dash draw read as ASCII', typo.length === 1 && typo[0].result === '1/2-1/2'
+        && typo[0].moves.map(m => m.san).join(' ') === 'e4 e5 Nf3', typo);
+    const two = R.parsePgn('[White "a"]\n\n1. e4 *\n\n[White "b"]\n\n1. d4 *');
+    ok('G4: a tag block after movetext starts the next game', J(two.map(x => [x.tags.White, x.moves[0].san])) === J([['a', 'e4'], ['b', 'd4']]), two);
+    ok('G4: a FEN tag is the start position', R.parsePgn('[FEN "8/8/8/8/8/8/8/K6k w - - 0 1"]\n\n1. Kb1 *')[0].startFen === '8/8/8/8/8/8/8/K6k w - - 0 1');
+    ok('G4: text with no moves parses to nothing', R.parsePgn('[White "a"]').length === 0 && R.parsePgn('').length === 0);
+
+    eq('G4: clockToSeconds reads h:mm:ss.d, m:ss and s, and refuses junk',
+        [R.clockToSeconds('0:02:31.4'), R.clockToSeconds('2:31'), R.clockToSeconds('31.4'), R.clockToSeconds(''), R.clockToSeconds('a:1'), R.clockToSeconds(null)],
+        [151.4, 151, 31.4, null, null, null]);
+    eq('G4: formatDate shows DD.MM.YYYY with whatever is known',
+        [R.formatDate('2026.03.05'), R.formatDate('2026.??.??'), R.formatDate('2026.03.??'), R.formatDate('????.??.??'), R.formatDate('garbage'), R.formatDate(null), R.formatDate('2026-03-05')],
+        ['05.03.2026', '2026', '03.2026', '', 'garbage', '', '05.03.2026']);
+    eq('G4: plyMove numbers from the start FEN, Black-first starts and an X-FEN check counter included',
+        [R.plyMove('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', 0), R.plyMove('8/8/8/8/8/8/8/K6k b - - 0 30', 0),
+         R.plyMove('8/8/8/8/8/8/8/K6k b - - 0 30', 1), R.plyMove('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 3+3 0 7', 2), R.plyMove('', 5)],
+        [{num: 1, white: true}, {num: 30, white: false}, {num: 31, white: true}, {num: 8, white: true}, {num: 3, white: false}]);
+
+    const ann = R.annotatedPgn({tags: {White: 'A "x"', Black: 'B\\y'}, result: '1-0', startFen: null, moves: [
+        {san: 'e4', klass: 'best', cp: 30, clk: 59.96}, {san: 'e5', klass: 'blunder', cp: 99997, commentary: 'oops {bad}'},
+        {san: 'Qh5', klass: 'brilliant', cp: -99998}, {san: 'Ke7', klass: 'inaccuracy', cp: NaN}]});
+    eq('G4: annotatedPgn escapes tags, maps NAGs, writes [%eval] mates and rounds the clock before splitting it', ann,
+        '[White "A \\"x\\""]\n[Black "B\\\\y"]\n[Result "1-0"]\n\n1. e4 { [%eval 0.30] [%clk 0:01:00.0] } 1... e5 $4 { [%eval #3] oops (bad) } 2.\nQh5 $3 { [%eval #-2] } 2... Ke7 $6 1-0\n');
+    ok('G4: annotatedPgn keeps every line under 80 columns', ann.split('\n').every(l => l.length < 80));
+
+    eq('G4: lichessStudyId takes a study URL or the bare 8-character id, nothing else',
+        [R.lichessStudyId('https://lichess.org/study/AbCd1234/xyz'), R.lichessStudyId('AbCd1234'), R.lichessStudyId('AbCd123'), R.lichessStudyId('lichess.org/study/AbCd12345'), R.lichessStudyId(null)],
+        ['AbCd1234', 'AbCd1234', null, null, null]);
+    const rq = R.lichessRequest('study', 'PGN', {studyId: 'AbCd1234', token: 'tok', name: 'x'.repeat(120)});
+    ok('G4: the study request carries the token and a name cut to 100 characters',
+        rq.url === 'https://lichess.org/api/study/AbCd1234/import-pgn' && rq.init.headers.Authorization === 'Bearer tok'
+        && rq.init.body.get('name').length === 100 && rq.init.body.get('pgn') === 'PGN', rq.url);
+    const ri = R.lichessRequest('import', 'P G');
+    ok('G4: the anonymous import carries no Authorization header', ri.url === 'https://lichess.org/api/import'
+        && !('Authorization' in ri.init.headers) && ri.init.body.toString() === 'pgn=P+G', ri.init.headers);
+    let threw = '';
+    try { R.lichessRequest('x', ''); } catch (e) { threw = e.message; }
+    ok('G4: an unknown lichess request kind throws', threw === 'unknown lichess request x', threw);
+    eq('G4: lichessResultUrl opens only lichess.org addresses',
+        [R.lichessResultUrl('study', {chapters: [{id: 'Zz112233'}]}, 'AbCd1234'), R.lichessResultUrl('study', {chapters: [{id: 'bad'}]}, 'AbCd1234'),
+         R.lichessResultUrl('study', {}, 'bad'), R.lichessResultUrl('import', {url: 'https://lichess.org/abc'}), R.lichessResultUrl('import', {url: 'https://evil.org/abc'}), R.lichessResultUrl('import', null)],
+        ['https://lichess.org/study/AbCd1234/Zz112233', 'https://lichess.org/study/AbCd1234', null, 'https://lichess.org/abc', null, null]);
+    eq('G4: lichessFailure maps each status to its message code',
+        [R.lichessFailure(429, 'import'), R.lichessFailure(401, 'study'), R.lichessFailure(403, 'study'), R.lichessFailure(404, 'study'),
+         R.lichessFailure(401, 'import', {error: 'no'}), R.lichessFailure(500, 'study', {message: {a: 1}}), R.lichessFailure(500, 'import', null)],
+        [{code: 'MPH-R05'}, {code: 'MPH-R06'}, {code: 'MPH-R07'}, {code: 'MPH-R08'}, {code: 'MPH-R09', vars: {detail: '401: no'}},
+         {code: 'MPH-R09', vars: {detail: '500: {"a":1}'}}, {code: 'MPH-R09', vars: {detail: '500'}}]);
+
+    eq('G4: parseInfo reads depth, multipv, score, bound, wdl and maiaprob, and refuses partial lines',
+        [R.parseInfo('info depth 20 seldepth 27 multipv 2 score cp -34 nodes 100 nps 50 pv e2e4 e7e5'),
+         R.parseInfo('info depth 5 score mate -3 lowerbound wdl 10 20 970 pv a1a2'), R.parseInfo('info depth 5 score cp 3 maiaprob 2500 pv a1a2'),
+         R.parseInfo('info depth 5 pv a1a2'), R.parseInfo('bestmove e2e4'), R.parseInfo('info depth 5 score cp 3')],
+        [{depth: 20, multipv: 2, nodes: 100, nps: 50, score: -34, pv: ['e2e4', 'e7e5'], bound: false},
+         {depth: 5, multipv: 1, nodes: null, nps: null, mate: -3, pv: ['a1a2'], bound: true, wdl: [10, 20, 970]},
+         {depth: 5, multipv: 1, nodes: null, nps: null, score: 3, pv: ['a1a2'], bound: false, prob: 0.25}, null, null, null]);
+    eq('G4: liftPromoted / markPromoted move the crazyhouse "~" marks off and back onto the placement',
+        [R.liftPromoted('rnbqkbnr/pppp1ppp/8/8/8/8/PPPPQ~PPP/RNB1KBNR[Pp] w KQkq - 0 1'), R.liftPromoted('8/8/8/8/8/8/8/8 w - - 0 1'),
+         R.markPromoted('rnbqkbnr/pppp1ppp/8/8/8/8/PPPPQPPP/RNB1KBNR', ['e2']), R.markPromoted('8/8', []), R.markPromoted('8/8', null)],
+        [{promoted: ['e2'], fen: 'rnbqkbnr/pppp1ppp/8/8/8/8/PPPPQPPP/RNB1KBNR[Pp] w KQkq - 0 1'}, {promoted: [], fen: '8/8/8/8/8/8/8/8 w - - 0 1'},
+         'rnbqkbnr/pppp1ppp/8/8/8/8/PPPPQ~PPP/RNB1KBNR', '8/8', '8/8']);
+    eq('G4: toWhiteCp flips Black\'s score and encodes a mate by its distance',
+        [R.toWhiteCp(30, null, 'w'), R.toWhiteCp(30, null, 'b'), R.toWhiteCp(null, 3, 'b'), R.toWhiteCp(null, -2, 'w')], [30, -30, -99997, -99998]);
+    eq('G4: moveAccuracy is 100 for no loss and falls with the win% lost',
+        [R.moveAccuracy(50, 50), R.moveAccuracy(50, 60), +R.moveAccuracy(60, 50).toFixed(4), +R.moveAccuracy(90, 10).toFixed(4)], [100, 100, 64.5826, 1.0012]);
+
+    const mv = (ply, color, wb, wa, klass) => ({ply, color, winBefore: wb, winAfter: wa, klass});
+    const ms = [mv(0, 'w', 50, 52, 'best'), mv(1, 'b', 48, 30, 'blunder'), mv(2, 'w', 70, 71, 'best'), mv(3, 'b', 29, 20, 'mistake'), mv(4, 'w', 80, 40, 'blunder'), mv(5, 'b', 60, 61, 'best')];
+    eq('G4: whiteSwings turns every move into White\'s win% and flags a 50% crossing',
+        R.whiteSwings(ms).map(s => [s.ply, s.wBefore, s.wAfter, s.swing, s.crossed]),
+        [[0, 50, 52, 2, false], [1, 52, 70, 18, false], [2, 70, 71, 1, false], [3, 71, 80, 9, false], [4, 80, 40, 40, true], [5, 40, 39, 1, false]]);
+    eq('G4: keyMoments keeps the biggest swings in game order with the turning point flagged',
+        [R.turningPoint(R.whiteSwings(ms)).ply, R.keyMoments(ms, 2).map(k => [k.ply, k.turning]), R.keyMoments(ms, 1).map(k => [k.ply, k.turning])],
+        [4, [[1, false], [4, true]], [[4, true]]]);
+    eq('G4: a quiet game has no turning point and no key moment', [R.turningPoint(R.whiteSwings([mv(0, 'w', 50, 45)])), R.keyMoments([mv(0, 'w', 50, 45)])], [null, []]);
+    eq('G4: mistakeStops and stepToStop walk Inaccuracy-or-worse moves, shown after the move',
+        [R.mistakeStops(ms), R.mistakeStops(ms, 'b'), R.stepToStop([1, 3, 4], 0, 1), R.stepToStop([1, 3, 4], 4, 1), R.stepToStop([1, 3, 4], 4, -1), R.stepToStop([1, 3, 4], 2, -1), R.stepToStop([1, 3, 4], 5, 1)],
+        [[1, 3, 4], [1, 3], 2, 5, 2, null, null]);
+    eq('G4: reviewSide matches the username case-insensitively, else null',
+        [R.reviewSide({White: 'Alice', Black: 'Bob'}, ' alice '), R.reviewSide({White: 'Alice', Black: 'Bob'}, 'BOB'), R.reviewSide({White: 'Alice'}, 'carl'), R.reviewSide(null, 'x'), R.reviewSide({White: 'x'}, '')],
+        ['w', 'b', null, null, null]);
+    eq('G4: moverRating reads the mover\'s Elo tag, null when absent or not positive',
+        [R.moverRating({WhiteElo: '1500', BlackElo: '?'}, 'w'), R.moverRating({WhiteElo: '1500', BlackElo: '?'}, 'b'), R.moverRating(null, 'w'), R.moverRating({BlackElo: '0'}, 'b')],
+        [1500, null, null, null]);
+    eq('G4: bookExit is the move played from the last named position',
+        [R.bookExit([{ply: 0}, {ply: 1}, {ply: 2}], {name: 'X', plies: 2}), R.bookExit([{ply: 0}], {name: 'X', plies: 2}), R.bookExit([{ply: 0}], {name: null, plies: 2}), R.bookExit([{ply: 0}], {name: 'X', plies: 0})],
+        [{ply: 2}, null, null, null]);
+    const ga = R.gradeAttempt({lines: [{cp: 50, pv: ['e2e4']}, {cp: 20, pv: ['d2d4']}], color: 'w', uci: 'd2d4', prevLost: 0});
+    const gb = R.gradeAttempt({lines: [{cp: 50, pv: ['e2e4']}, {cp: 20, pv: ['d2d4']}], color: 'b', uci: 'a7a6', afterCp: 400, prevLost: 0});
+    ok('G4: gradeAttempt grades a stored line off its own score and rank', ga.klass === 'good' && ga.rank === 2 && ga.cp === 20 && ga.best === 'e2e4', ga);
+    ok('G4: ...a move outside the lines off afterCp, from the mover\'s side', gb.klass === 'blunder' && gb.rank === null && gb.cp === 400 && gb.winBefore < 50, gb);
+    ok('G4: ...and nothing it cannot score', R.gradeAttempt({lines: [{cp: 50, pv: ['e2e4']}], color: 'w', uci: 'a2a3', prevLost: 0}) === null
+        && R.gradeAttempt({lines: [], color: 'w', uci: 'a2a3'}) === null);
+    eq('G4: gamePhases drops a middlegame marker that does not precede the endgame; phaseOf reads the markers',
+        [R.gamePhases(['rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', '4k3/8/8/8/8/8/8/4K2R w - - 0 40']),
+         R.phaseOf(5, {mid: 3, end: 10}), R.phaseOf(2, {mid: 3, end: 10}), R.phaseOf(10, {mid: 3, end: 10}), R.phaseOf(10, {})],
+        [{mid: null, end: 1}, 'middlegame', 'opening', 'endgame', 'opening']);
+
+    // indicators / evidence / estimate over a hand-built game
+    const game = Array.from({length: 40}, (_, i) => ({ply: i, color: i % 2 ? 'b' : 'w', best: 'x', rank: i % 4 === 0 ? 2 : 1,
+        winBefore: 50, winAfter: i % 4 === 0 ? 45 : 50, evalBefore: 0, evalAfter: i % 4 === 0 ? -20 : 0, cpLoss: i % 4 === 0 ? 20 : 0,
+        acc: i % 4 === 0 ? 80 : 100, complexity: 120, complexityWin: 5 + i, seconds: 2 + (i % 5)}));
+    const ind = R.indicators(game, 'w', 3, {mid: 10, end: 30}, {WhiteElo: '1850'});
+    ok('G4: indicators counts the side\'s moves, ACPL, the match rates and the longest engine streak',
+        ind.moves === 20 && ind.acpl === 10 && ind.mcpl === 10 && ind.elo === 1850 && ind.top1 === 0.5 && ind.top3 === 1
+        && ind.realN === 20 && ind.sharpN === 20 && ind.streak === 1 && ind.byPhase.middlegame.n === 10, ind);
+    ok('G4: ...top3 needs three engine lines, the Elo tag needs 3-4 digits', R.indicators(game, 'w', 2, null, {WhiteElo: '99'}).top3 === null
+        && R.indicators(game, 'w', 2, null, {WhiteElo: '99'}).elo === null);
+    const ev = R.evidence(ind, {});
+    eq('G4: evidence emits one banded line per measured key it has a sample for, acpl last and unbanded',
+        ev.map(e => [e.key, e.level]), [['real', 'normal'], ['top1', 'normal'], ['sharp', 'normal'], ['phase-middlegame', 'normal'],
+                                        ['uniform', 'normal'], ['time', 'high'], ['effort', 'normal'], ['acpl', 'normal']]);
+    const est = R.estimate(ev, ind);
+    eq('G4: estimate weighs the lines into one level with its confidence and names only the missing inputs',
+        [est.level, +est.score.toFixed(4), est.confidence, est.text],
+        ['normal', 0.058, 'limited', 'Nothing here stands out from ordinary play. On a partial picture. More moves or the human model would sharpen it.']);
+    const few = R.estimate([], {moves: 1});
+    ok('G4: estimate says nothing for a tiny sample', few.level === 'normal' && few.confidence === 'none' && few.text.startsWith('Only 1 move.'), few);
+    ok('G4: evidence stays silent on every banded line under 12 moves', J(R.evidence({...ind, moves: 11}, {}).map(e => e.key)) === J(['acpl']));
+    const pa = R.phaseAccuracy(game, 'w', {mid: 10, end: 30});
+    ok('G4: phaseAccuracy splits the side\'s moves by phase with a count each',
+        pa.opening.n === 5 && pa.middlegame.n === 10 && pa.endgame.n === 5 && pa.opening.acc > 0 && pa.opening.acc <= 100, pa);
+    ok('G4: accuracyFor is null with no scored moves and stays within 0-100', R.accuracyFor([], 'w') === null
+        && R.accuracyFor(game, 'b') > 0 && R.accuracyFor(game, 'b') <= 100, R.accuracyFor(game, 'b'));
+}
+
+// G4: review-4pc.js internals (score reading, mover resolution, seat lookup, error text).
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const q = fs.readFileSync(ROOT + '/src/options/pages/review/review-4pc.js', 'utf8');
+    const fnSrc = (src, name) => { const s = src.indexOf('\nfunction ' + name + '('); const e = src.indexOf('\n}\n', s); if (s < 0 || e < 0) throw new Error('slice ' + name); return src.slice(s, e + 3); };
+    const c = vm.createContext({console});
+    c.self = c;
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
+    vm.runInContext(q.slice(q.indexOf('const SEATS'), q.indexOf('let port = null'))
+        + ['lineCp', 'moverOf', 'seatOfMove', 'errorText', 'toTeamCp', 'scoreText'].map(n => fnSrc(q, n)).join('\n')
+        + '\nthis.T = {lineCp, moverOf, seatOfMove, errorText, toTeamCp, scoreText};', c);
+    const T = c.T;
+    eq('G4: 4PC lineCp prefers score, then cp, then a mate encoded by distance',
+        [T.lineCp({score: 5, cp: 9}, 100000), T.lineCp({cp: 9}, 100000), T.lineCp({mate: 2}, 100000), T.lineCp({mate: -3}, 100000), T.lineCp({mate: 0}, 100000), T.lineCp({}, 100000)],
+        [5, 9, 99998, -99997, 100000, null]);
+    eq('G4: 4PC toTeamCp flips Blue and Green to Red/Yellow\'s terms and refuses a non-number',
+        [T.toTeamCp(50, 'R'), T.toTeamCp(50, 'B'), T.toTeamCp(50, 'Y'), T.toTeamCp(50, 'G'), T.toTeamCp('50', 'R'), T.toTeamCp(null, 'R')], [50, -50, 50, -50, null, null]);
+    eq('G4: 4PC scoreText prints pawns or #N', [T.scoreText(123), T.scoreText(99997), T.scoreText(-99995), T.scoreText(null), T.scoreText(0)], ['1.23', '#3', '#-5', null, '0.00']);
+    eq('G4: 4PC errorText names the move a bad PGN4 broke at', [T.errorText({error: 'bad'}), T.errorText({error: 'bad', ply: 4})],
+        ['bad', "bad (move 5, counting every player's move from the start)"]);
+    const fen4 = 'R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-0-' + ['14', '14', '14', '14', '14', '14', '14', '14', '14', '14', '14', '3,rP,10', '3,bK,dyQ,9', '14'].join('/');
+    eq('G4: 4PC seatOfMove finds the live piece on the from-square, null for dead material or nothing',
+        [T.seatOfMove(fen4, 'd3d4'), T.seatOfMove(fen4, 'd2e2'), T.seatOfMove(fen4, 'e2e3'), T.seatOfMove(fen4, 'a1a2'), T.seatOfMove(fen4, 'z9'), T.seatOfMove(null, 'd3d4'), T.seatOfMove(fen4, null)],
+        ['R', 'B', null, null, null, null, null]);
+    const f = {turn: 'R', fen4, alive: [true, true, true, true]};
+    eq('G4: 4PC moverOf skips a stuck seat, keeps the leaving seat on a terminator, and reads the last FFA frame from the best move',
+        [T.moverOf(f, {move: 'x', alive: [false, true, true, true]}, false), T.moverOf(f, {move: 'x', alive: [true, true, true, true]}, false),
+         T.moverOf(f, {move: null, token: 'R', alive: [false, true, true, true]}, false), T.moverOf(f, {move: null, token: '#', alive: [false, true, true, true]}, true),
+         T.moverOf(f, {move: null, token: '#', alive: [false, true, true, true]}, false), T.moverOf(f, null, true, 'd3d4'), T.moverOf(f, null, true, 'd2e2'),
+         T.moverOf({...f, alive: [true, false, true, true]}, null, true, 'd2e2'), T.moverOf(f, null, false), T.moverOf({turn: 'X'}, {move: 'a', alive: [true, true, true, true]}, false),
+         T.moverOf(f, {move: 'x', alive: [false, false, false, false]}, false)],
+        ['B', 'R', 'R', 'B', 'R', 'R', 'B', 'R', 'R', 'X', 'R']);
+}
+
+// G4: ee-host.js pure helpers and the update probe, run against a fake CDN.
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/options/pages/review/ee-host.js', 'utf8');
+    const c = vm.createContext({console});
+    c.self = c;
+    const ee = vm.runInContext(src.replace(/^export \{[^}]*\};?\s*$/m, '')
+        + '\n({eeNewer, eeScore, eeCommands, eeTier, sfUrl, eeBase, EE_CLASS, EE_TIERS, kJs, kWasm, kSfJs, kSfWasm, pack, eeCheckUpdate})', c);
+    eq('G4: eeNewer compares versions field by field, not as strings',
+        [ee.eeNewer('1.124.57', '1.124.100'), ee.eeNewer('1.124.100', '1.124.57'), ee.eeNewer('1.2.3', '1.2.3'), ee.eeNewer('1.2', '1.2.0'), ee.eeNewer('1.2.3', '2.0.0'), ee.eeNewer('1.2.3', '1.3')],
+        [true, false, false, false, true, true]);
+    eq('G4: eeScore rounds and clamps to the classifier\'s 30000 ceiling', [ee.eeScore(12.6), ee.eeScore(99997), ee.eeScore(-99997), ee.eeScore(NaN), ee.eeScore(null), ee.eeScore(30000.4)],
+        [13, 30000, -30000, null, null, 30000]);
+    eq('G4: eeCommands writes the header, two variations per position, the pushes and the final position',
+        ee.eeCommands({positions: [{fen: 'F0', lines: [{cp: 31.4, pv: ['e2e4', 'e7e5']}, {cp: 99990, pv: ['d2d4']}, {cp: 5, pv: ['c2c4']}], depth: 12},
+                                   {fen: 'F1', lines: [{cp: null, pv: ['e7e5']}, {cp: 3, pv: []}, null]}, {fen: 'F2', lines: [{cp: -7, pv: ['g1f3']}]}],
+                       moves: [{uci: 'e2e4'}, {uci: 'e7e5'}], whiteElo: 1234.6, blackElo: 0, result: '', userColor: ''}),
+        ['uci', 'isready', 'setoption name UserColor value white', 'setoption name Result value *', 'setoption name WhiteElo value 1235',
+         'setoption name BlackElo value 1500', 'setoption name ClassificationV3 value true', 'setoption name ScoreWhiteToMove value true',
+         'setoption name SerializeLikeCEAC value true', 'setoption name UCI_Variant value chess', 'setoption name UCI_Chess960 value false', 'position fen F0',
+         'variation e2e4 e7e5 cp 31 depth 12', 'variation d2d4 cp 30000 depth 12', 'push e2e4', 'push e7e5', 'variation g1f3 cp -7 depth 10', 'fetch analysis', 'quit']);
+    ok('G4: eeTier falls back to the post-game card tier', ee.eeTier('deep').depth === 24 && ee.eeTier('nope') === ee.EE_TIERS.card && ee.eeTier(undefined).label === 'Post-game review');
+    eq('G4: sfUrl keeps bare builds in the Stockfish folder and reads a slashed id from the assets root; cache keys are scoped',
+        [ee.sfUrl('stockfish-16.1-single'), ee.sfUrl('Torch/torch-4'), ee.eeBase('1.2.3'), ee.kJs('1'), ee.kWasm('2'), ee.kSfJs('b'), ee.kSfWasm('b'), ee.kJs()],
+        ['https://www.chess.com/r2/assets-chess-engine/Stockfish/stockfish-16.1-single', 'https://www.chess.com/r2/assets-chess-engine/Torch/torch-4',
+         'https://www.chess.com/r2/assets-chess-engine/explanation-engine/1.2.3/default/', 'js:1', 'wasm:2', 'sfjs:b', 'sfwasm:b', 'js:1.124.57']);
+    ok('G4: pack counts the script characters plus the wasm bytes', ee.pack('abc', new ArrayBuffer(5)).bytes === 8);
+    ok('G4: EE_CLASS maps their twelve names, greatFind to great', Object.keys(ee.EE_CLASS).length === 12 && ee.EE_CLASS.greatFind === 'great');
+    const live = new Set(['1.124.58', '1.125.0', '1.125.1']);
+    let probes = [];
+    c.fetch = async (url) => { const v = url.match(/explanation-engine\/([\d.]+)\//)[1]; probes.push(v); return {ok: live.has(v), status: live.has(v) ? 200 : 404}; };
+    const found = await ee.eeCheckUpdate('1.124.57');
+    ok('G4: eeCheckUpdate walks the patches, then each live newer minor, and returns the newest build',
+        found === '1.125.1' && probes.join(' ') === '1.124.58 1.124.59 1.124.60 1.124.61 1.125.0 1.125.1 1.125.2 1.125.3 1.125.4 1.126.0 1.127.0 1.128.0', [found, probes]);
+    probes = []; live.clear();
+    const none = await ee.eeCheckUpdate('1.124.57');
+    ok('G4: ...with nothing newer it keeps the installed version after three misses each way',
+        none === '1.124.57' && probes.join(' ') === '1.124.58 1.124.59 1.124.60 1.125.0 1.126.0 1.127.0', [none, probes]);
+    ok('G4: ...and a version it cannot read comes back unchanged without a probe', await ee.eeCheckUpdate('garbage') === 'garbage');
+})();
+
+// G4: review.js pure helpers, sliced by function name and run with the real core.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const fnSrc = (name) => { const s = rj.indexOf('\nfunction ' + name + '('); const e = rj.indexOf('\n}\n', s); if (s < 0 || e < 0) throw new Error('slice ' + name); return rj.slice(s, e + 3); };
+    const constSrc = (name) => { const s = rj.indexOf('const ' + name + ' ='); const e = rj.indexOf(';\n', s); if (s < 0 || e < 0) throw new Error('slice ' + name); return rj.slice(s, e + 2); };
+    const r = vm.createContext({console, crypto: {randomUUID: () => 'U'}, Date});
+    r.self = r;
+    for (const f of ['/lib/chess.js', '/src/scripts/classify-core.js', '/src/options/pages/review/review-core.js'])
+        vm.runInContext(fs.readFileSync(ROOT + f, 'utf8'), r);
+    vm.runInContext('const Core = self.MephistoReviewCore;\nvar CFG = {}; var SYNCS = 0; var syncGameTypeUi = () => { SYNCS++; }; var is4pcGame = false; var eeInstalled = "9.9.9";\n'
+        + 'function cfg(k) { return CFG[k]; } function setCfg(k, v) { CFG[k] = v; } function $() { return null; } function takesRating(k) { return k === "maia3"; }\n'
+        + "const EE_CLASS = {greatFind: 'great', best: 'best', blunder: 'blunder', mistake: 'mistake'};\n"
+        + ['RV_FAIRY_ONLY', 'RV_PGN_VARIANTS', 'RV_PGN4_VARIANTS', 'CCR_CLASS', 'CCR_TIER', 'CCR_TIER_SENT', 'esc'].map(constSrc).join('\n')
+        + ['looks960', 'threeCheckCounts', 'fillThinkTime', 'incrementFromTimeControl', 'markGameRules', 'variantLabel', 'buildPositions', 'detectVariantFrom',
+           'evalLabel', 'scoreText', 'maiaBuckets', 'cpuLevelOf', 'localPgnDate', 'ccrLines', 'eeElo', 'countClasses', 'strengthEstimateOver', 'strengthForSide',
+           'renderCcrReview', 'strengthUsable', 'strengthModel', 'buildCcrReport', 'buildCcrGame', 'applyEeVerdict', 'applyEeProse'].map(fnSrc).join('\n'), r);
+    const E = (s) => vm.runInContext(s, r);
+    const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+    const S960 = 'bbqnnrkr/pppppppp/8/8/8/8/PPPPPPPP/BBQNNRKR w KQkq - 0 1';
+
+    eq('G4: looks960 accepts only a full non-standard home rank with castling rights',
+        E(`[looks960(${JSON.stringify(START)}), looks960(${JSON.stringify(S960)}), looks960('bbqnnrkr/pppppppp/8/8/8/8/PPPPPPPP/BBQNNRKR w - - 0 1'),
+            looks960('bbqnnrkr/pppppppp/8/8/8/8/PPPPPPPP/BBNQNRKR w KQ - 0 1'), looks960(null), looks960('bbqnnrkr/ppppppp1/8/8/8/8/PPPPPPPP/BBQNNRKR w KQ - 0 1')]`),
+        [false, true, false, true, false, false]);
+    eq('G4: threeCheckCounts reads the X-FEN checks-left and the lichess checks-given counters',
+        E(`[threeCheckCounts('${START.replace(' 0 1', '')} 3+2 0 1'), threeCheckCounts('${START} +1+0'), threeCheckCounts('8/8 w - - 0 1')]`),
+        [{left: {w: 3, b: 2}, fen: START}, {left: {w: 2, b: 3}, fen: START}, {left: {w: 3, b: 3}, fen: '8/8 w - - 0 1'}]);
+    eq('G4: fillThinkTime subtracts clocks per side, adds the increment, prefers [%emt] and skips a side\'s first move',
+        E(`(() => { const ms = [{color:'w', clk: 60}, {color:'b', clk: 60}, {color:'w', clk: 55}, {color:'b', clk: 61, emt: 2}, {color:'w', clk: null}, {color:'b', clk: 50}, {color:'w', clk: 50}];
+            fillThinkTime(ms, 2); return ms.map(m => m.seconds); })()`), [null, null, 7, 2, null, 13, 7]);
+    eq('G4: incrementFromTimeControl reads the +N of base+increment, 0 otherwise',
+        E(`[incrementFromTimeControl('180+2'), incrementFromTimeControl('600'), incrementFromTimeControl(''), incrementFromTimeControl(null), incrementFromTimeControl('-'), incrementFromTimeControl('1/86400')]`),
+        [2, 0, 0, 0, 0, 0]);
+    eq('G4: markGameRules gives each game its own rules, untagged games standard only beside tagged ones',
+        E(`(() => { const a = [{tags: {Variant: 'Crazyhouse'}}, {tags: {}}, {tags: {Variant: 'Weird'}}, {tags: {}, startFen: ${JSON.stringify(S960)}}]; markGameRules(a);
+            const b = [{tags: {}}, {tags: {}}]; markGameRules(b); return [a.map(g => g.rules), b.map(g => g.rules)]; })()`),
+        [['crazyhouse', 'chess', null, 'fischerandom'], [null, null]]);
+
+    const bp = E(`(() => { const {positions, moves} = buildPositions({moves: ['e4','d5','exd5','Qxd5','Nc3','Qd8','Nb1','Qd5','Nc3'].map(san => ({san}))});
+        return [positions.length, moves.map(m => [m.uci, m.isRecapture, m.isRepeat, m.captured]), positions[1].efen, positions[9].over]; })()`);
+    eq('G4: buildPositions flags recaptures and repetitions and leaves efen unset for standard chess', bp,
+        [10, [['e2e4', false, false, null], ['d7d5', false, false, null], ['e4d5', false, false, 'p'], ['d8d5', true, false, 'p'], ['b1c3', false, false, null],
+              ['d5d8', false, false, null], ['c3b1', false, false, null], ['d8d5', false, true, null], ['b1c3', false, true, null]], null, null]);
+    eq('G4: buildPositions names the illegal move, its ply and the rules',
+        E(`(() => { try { buildPositions({moves: [{san: 'e4'}, {san: 'e4'}]}); } catch (e) { return e.message; } })()`),
+        'Move 1... e4 is not legal in this position (ply 2) under standard chess. Check the Game type at the top of Analysis.');
+    eq('G4: buildPositions marks a mate as terminal and clears a draw that the game played past',
+        [E(`buildPositions({moves: ['f3','e5','g4','Qh4#'].map(san => ({san}))}).positions.map(p => p.over)`),
+         E(`buildPositions({moves: ['Nf3','Nf6','Ng1','Ng8','Nf3','Nf6','Ng1','Ng8','e4'].map(san => ({san}))}).positions.map(p => p.over)`)],
+        [[null, null, null, null, 'mate'], [null, null, null, null, null, null, null, null, null, null]]);
+    eq('G4: buildPositions counts three-check checks left into the efen, from either start counter',
+        [E(`buildPositions({moves: ['e4','e5','Bc4','Nc6','Bxf7+','Kxf7','Qh5+','g6'].map(san => ({san}))}, '3check').positions.map(p => p.efen.split(' ')[4])`),
+         E(`buildPositions({startFen: '${START} +1+0', moves: [{san: 'e4'}]}, '3check').positions.map(p => p.efen.split(' ')[4])`)],
+        [['3+3', '3+3', '3+3', '3+3', '3+3', '2+3', '2+3', '1+3', '1+3'], ['2+3', '2+3']]);
+    eq('G4: buildPositions keeps crazyhouse pockets: captures fill them, drops spend them',
+        E(`buildPositions({moves: ['e4','d5','exd5','Qxd5','Nc3','Qd8','P@e4','e5'].map(san => ({san}))}, 'crazyhouse').positions.map(p => p.efen.split(' ')[0].replace(/.*\\//, ''))`),
+        ['RNBQKBNR[]', 'RNBQKBNR[]', 'RNBQKBNR[]', 'RNBQKBNR[P]', 'RNBQKBNR[Pp]', 'R1BQKBNR[Pp]', 'R1BQKBNR[Pp]', 'R1BQKBNR[p]', 'R1BQKBNR[p]']);
+    eq('G4: buildPositions marks a promoted piece and pockets a pawn when it is captured',
+        [E(`buildPositions({startFen: 'k7/1P6/8/8/8/8/8/K7[Qq] w - - 0 1', moves: [{san: 'b8=Q+'}, {san: 'Kxb8'}]}, 'crazyhouse').positions.map(p => p.efen)`),
+         E(`buildPositions({startFen: 'k7/8/8/8/8/8/8/KQ~6[] w - - 0 1', moves: [{san: 'Qb7+'}, {san: 'Kxb7'}]}, 'crazyhouse').positions.map(p => p.efen)`)],
+        [['k7/1P6/8/8/8/8/8/K7[Qq] w - - 0 1', 'kQ~6/8/8/8/8/8/8/K7[Qq] b - - 0 1', '1k6/8/8/8/8/8/8/K7[Qqp] w - - 0 2'],
+         ['k7/8/8/8/8/8/8/KQ~6[] w - - 0 1', 'k7/1Q~6/8/8/8/8/8/K7[] b - - 1 1', '8/1k6/8/8/8/8/8/K7[p] w - - 0 2']]);
+
+    const dv = (cfg0, game) => E(`(() => { CFG = ${JSON.stringify(cfg0)}; SYNCS = 0; const s = detectVariantFrom(${JSON.stringify(game)}); return [s, CFG, is4pcGame, SYNCS]; })()`);
+    eq('G4: detectVariantFrom switches into and out of 4-player from the Variant tag',
+        [dv({rv_variant: 'chess'}, {tags: {Variant: 'Teams'}}), dv({rv_variant: '4pc'}, {tags: {Variant: 'FFA'}}), dv({rv_variant: '4pc'}, {tags: {}})],
+        [[' Four-player game - switched Game type to 4-player chess.', {rv_variant: '4pc'}, true, 1], ['', {rv_variant: '4pc'}, true, 0],
+         [' Standard PGN - switched Game type back from 4-player chess.', {rv_variant: 'chess'}, false, 1]]);
+    eq('G4: detectVariantFrom leaving 4-player still applies the new game\'s own Variant tag',
+        dv({rv_variant: '4pc'}, {tags: {Variant: 'Crazyhouse'}}),
+        [' Game type set to crazyhouse from the PGN.', {rv_variant: 'variant', rv_variant_which: 'crazyhouse'}, false, 2]);
+    eq('G4: detectVariantFrom sets Chess960 from the tag or a 960 start, and back to Chess for a standard start',
+        [dv({rv_variant: 'chess'}, {tags: {Variant: 'Chess960'}}), dv({rv_variant: 'chess960'}, {tags: {}}), dv({rv_variant: 'chess960'}, {tags: {}, startFen: S960}),
+         dv({rv_variant: 'chess'}, {tags: {}, startFen: S960})],
+        [[' Game type set to Chess960 from the PGN.', {rv_variant: 'chess960'}, false, 1], [' Game type set to Chess from the PGN.', {rv_variant: 'chess'}, false, 1],
+         ['', {rv_variant: 'chess960'}, false, 0], [' Game type set to Chess960 from the PGN.', {rv_variant: 'chess960'}, false, 1]]);
+    eq('G4: detectVariantFrom reminds about non-chess rules in force, and refuses an unknown Variant',
+        [dv({rv_variant: 'variant', rv_variant_which: 'atomic'}, {tags: {}}), dv({rv_variant: 'variant', rv_variant_which: 'atomic'}, {tags: {Variant: 'Atomic'}}),
+         dv({rv_variant: 'variant', rv_variant_which: 'atomic'}, {tags: {}, rules: 'chess'}), dv({rv_variant: 'chess'}, {tags: {Variant: 'Weird'}}),
+         dv({rv_variant: 'chess'}, {tags: {Variant: 'From Position'}}), dv({rv_variant: 'chess'}, null)],
+        [[' Reviewing under the atomic rules set above.', {rv_variant: 'variant', rv_variant_which: 'atomic'}, false, 0],
+         ['', {rv_variant: 'variant', rv_variant_which: 'atomic'}, false, 0],
+         [' Game type set to Chess from the PGN.', {rv_variant: 'chess', rv_variant_which: 'atomic'}, false, 1],
+         [' The PGN says Variant "Weird", which this page cannot review.', {rv_variant: 'chess'}, false, 0],
+         ['', {rv_variant: 'chess'}, false, 0], ['', {rv_variant: 'chess'}, false, 0]]);
+
+    eq('G4: evalLabel never prints -0.0; scoreText prints +/- pawns and mates by distance or by the mate field',
+        E(`[evalLabel(0), evalLabel(-4), evalLabel(-5), evalLabel(-6), evalLabel(149), evalLabel(-151), scoreText(0), scoreText(-34), scoreText(99997), scoreText(-99998), scoreText(5, 0), scoreText(5, -2), scoreText(5, 3)]`),
+        ['0.0', '0.0', '0.0', '-0.1', '1.5', '-1.5', '+0.00', '-0.34', '#3', '#-2', '#0', '#-2', '#3']);
+    eq('G4: esc escapes the five HTML characters and prints null as empty', E(`esc('<a href="x">&\\'</a>') + '|' + esc(null) + '|' + esc(0)`),
+        '&lt;a href=&quot;x&quot;&gt;&amp;&#39;&lt;/a&gt;||0');
+    eq('G4: maiaBuckets counts 1st, 2nd-3rd, 4th-5th and further', E(`maiaBuckets([{maiaRank: 1}, {maiaRank: 2}, {maiaRank: 3}, {maiaRank: 4}, {maiaRank: 5}, {maiaRank: 6}, {maiaRank: 99}])`), [1, 2, 2, 2]);
+    eq('G4: cpuLevelOf reads the level back from the stored values (strings included), Custom otherwise',
+        E(`[cpuLevelOf(k => ({rv_workers: 1, rv_threads: 1, rv_hash: 64})[k], {low: {rv_workers: 1, rv_threads: 1, rv_hash: 64}, normal: {rv_workers: 4, rv_threads: 4, rv_hash: 256}}),
+            cpuLevelOf(k => ({rv_workers: '4', rv_threads: '4', rv_hash: '256'})[k], {low: {rv_workers: 1, rv_threads: 1, rv_hash: 64}, normal: {rv_workers: 4, rv_threads: 4, rv_hash: 256}}),
+            cpuLevelOf(k => 2, {low: {rv_workers: 1}})]`), ['low', 'normal', '']);
+    eq('G4: localPgnDate writes the local day as YYYY.MM.DD', E(`[localPgnDate(new Date(2026, 0, 5, 0, 30)), localPgnDate(new Date(2026, 11, 31, 23, 59))]`), ['2026.01.05', '2026.12.31']);
+    eq('G4: ccrLines signs mate 0 by the mover and encodes other mates by distance',
+        E(`[ccrLines(null), ccrLines({mateIn: 0}, 'b'), ccrLines({mateIn: 0}, 'w'), ccrLines({mateIn: 3}), ccrLines({mateIn: -2}), ccrLines({cp: 40}), ccrLines({cp: null}), ccrLines({})]`),
+        [[], [{cp: -100000, mate: 0, pv: []}], [{cp: 100000, mate: 0, pv: []}], [{cp: 99997, mate: 3, pv: []}], [{cp: -99998, mate: -2, pv: []}], [{cp: 40, mate: null, pv: []}], [], []]);
+    eq('G4: eeElo reads the side\'s rating, 1500 when absent or not positive',
+        E(`[eeElo({WhiteElo: '1800'}, 'w'), eeElo({BlackElo: '?'}, 'b'), eeElo(null, 'w'), eeElo({WhiteElo: '-5'}, 'w')]`), [1800, 1500, 1500, 1500]);
+    eq('G4: countClasses zero-fills every class and counts one side\'s graded moves',
+        E(`countClasses([{color: 'w', klass: 'best'}, {color: 'w', klass: 'best'}, {color: 'b', klass: 'blunder'}, {color: 'w', klass: null}], 'w')`),
+        {brilliant: 0, great: 0, best: 2, excellent: 0, good: 0, book: 0, forced: 0, inaccuracy: 0, mistake: 0, miss: 0, blunder: 0});
+    eq('G4: strengthUsable skips book and forced moves; strengthModel falls back to Maia 1 without a rating dial',
+        E(`[strengthUsable({uci: 'e2e4'}), strengthUsable({uci: 'e2e4', isBook: true}), strengthUsable({uci: 'e2e4', onlyMove: true}), strengthUsable({}), strengthModel('maia3'), strengthModel('leela')]`),
+        ['e2e4', false, false, null, 'maia3', 'maia']);
+    const st = E(`(() => { const rec = [1,2,3,4].map(i => ({ply: i*2, color: 'w', san: 'x', uci: 'u'+i, prob: {1000: 0.1, 1500: i % 2 ? 0.5 : 0.2, 2000: 0.3},
+            top: {1000: {uci: 'a', prob: 0.4}, 1500: {uci: 'u'+i, prob: 0.5}, 2000: {uci: 'b', prob: 0.6}}, rank: {1000: 3, 1500: 1, 2000: i === 1 ? 2 : null}}));
+        const o = strengthEstimateOver(rec, [1000, 1500, 2000]); const s = strengthForSide(rec, 'w', [1000, 1500, 2000], {mid: 4, end: 7});
+        return {o: [o.best, o.low, o.high, o.n, o.bestMatch, o.curve.map(c => [c.band, +c.ll.toFixed(3), c.hit, c.hit2, c.hit3]), o.top3.map(c => c.band), o.top3in3.map(c => c.band)],
+                s: [s.winner, s.rival, s.evidence.map(e => [e.ply, +e.contrib.toFixed(4)]), s.phases], none: strengthForSide(rec, 'b', [1000], {}), empty: strengthEstimateOver([], [1])}; })()`);
+    eq('G4: strengthEstimateOver picks the least surprised band, its support interval and the match rankings',
+        st.o, [1500, 1500, 2000, 4, 1500, [[1000, -9.21, 0, 0, 4], [1500, -4.605, 4, 4, 4], [2000, -4.816, 0, 1, 1]], [1500, 2000, 1000], [1500, 1000, 2000]]);
+    eq('G4: strengthForSide names the rival band and the moves that separated them, and needs three moves a side',
+        [st.s, st.none, st.empty], [[1500, 2000, [[2, 0.5108], [6, 0.5108]], {opening: null, middlegame: null, endgame: null}], null, null]);
+    eq('G4: renderCcrReview lays out the opening, accuracy, summary and one line per move',
+        E(`renderCcrReview({opening: {name: 'Italian', eco: 'C50'}, accuracy: {white: '91.25', black: 80}, ratings: {white: 1500, black: null}, summaryLine: 'Sum',
+            moves: [{classification: 4, commentary: 'good'}, {classification: 12, from: 'e7', to: 'e5'}, {classification: 9}]}, '1. e4 e5 2. Qh5')`),
+        'Italian (C50)\nAccuracy   White 91.3   Black 80.0\nSum\n\n1. e4     best      good\n1... e5   #12\n2. Qh5    blunder');
+    eq('G4: buildCcrReport maps their classes, keeps no cp loss and puts each score on the position after the move',
+        E(`(() => { const rep = buildCcrReport({moves: [{classification: 1}, {classification: 9, commentary: 'ugh', cp: 300}, {classification: 99, mateIn: 1}], accuracy: {white: '88.5', black: 70}, opening: {name: 'KP'}}, '1. e4 e5 2. Qh5');
+            return [rep.moves.map(m => [m.uci, m.klass, m.commentary, m.cpLoss]), rep.positions.map(p => p.lines), rep.counts.w.book, rep.counts.b.blunder, rep.counts.w.good, rep.accuracy, rep.indicators.b, rep.book, rep.game.result, rep.ccr]; })()`),
+        [[['e2e4', 'book', '', null], ['e7e5', 'blunder', 'ugh', null], ['d1h5', 'good', '', null]], [[], [], [{cp: 300, mate: null, pv: []}], [{cp: 99999, mate: 1, pv: []}]],
+         1, 1, 1, {w: 88.5, b: 70}, {moves: 1, acpl: null, top1: null, secMedian: null}, {plies: 0, name: 'KP'}, '*', true]);
+    ok('G4: buildCcrReport returns null for text with no game', E(`buildCcrReport({moves: []}, 'no pgn')`) === null);
+    eq('G4: buildCcrGame encodes squares 1-64, clocks in ms, castles as their rook pair and the PGN metadata',
+        E(`(() => { const g = buildCcrGame('[White "W"]\\n[Black "B"]\\n[WhiteElo "1500"]\\n[Result "0-1"]\\n[TimeControl "180+2"]\\n[Link "https://www.chess.com/game/live/12345"]\\n\\n1. e4 {[%clk 0:02:59.5]} e5 2. Nf3 Nc6 3. Bc4 Nf6 4. O-O d5 5. exd5 Nxd5 6. d4 exd4 7. Re1+ Be7 8. Nxd4 O-O 0-1');
+            return [g.moves.slice(0, 2), g.moves[6], g.moves[15], g.white, g.black, g.tcMs, g.gameId, g.winner, g.tier, g.strength, g.coach, g.reqUuid]; })()`),
+        [[{from: 13, to: 29, clockMs: 179500}, {from: 53, to: 37, clockMs: 0}], {from: 5, to: 7, clockMs: 0, castle: {rookFrom: 8, rookTo: 6}},
+         {from: 61, to: 63, clockMs: 0, castle: {rookFrom: 64, rookTo: 62}}, {elo: 1500, name: 'W'}, {elo: 0, name: 'B'}, 180000, 12345, 2, 2, 10, 'Botez_coach', 'U']);
+    eq('G4: buildCcrGame reports a bad FEN, an illegal move and an empty box as errors, and encodes an underpromotion',
+        [E(`buildCcrGame('[FEN "8/8/8/8/8/8/8/8"]\\n\\n1. e4')`), E(`buildCcrGame('1. e4 e4')`), E(`buildCcrGame('')`), E(`buildCcrGame('[FEN "4k3/P7/8/8/8/8/8/4K3 w - - 0 1"]\\n\\n1. a8=N').moves`)],
+        [{error: 'could not read the start position ([FEN] tag) - is it a full FEN?'}, {error: 'could not replay "e4" - is this legal, standard chess?'},
+         {error: 'no game in that text'}, [{from: 49, to: 57, clockMs: 0, promo: 1}]]);
+    eq('G4: applyEeVerdict replaces classes, per-move accuracy, counts, CAPS and the book name with theirs',
+        E(`(() => { const b = {moves: [{klass: 'good', color: 'w'}, {klass: 'good', color: 'b'}, {klass: 'best', color: 'w'}], book: {name: 'x', plies: 2}};
+            applyEeVerdict(b, {positions: [{}, {classificationName: 'greatFind', caps2: 90, playedMove: {speech: {impersonal: 'imp'}}}, {classificationName: 'zzz'}],
+                CAPS: {white: {all: 91}}, book: {name: 'Ruy'}, gameSummary: 'S', whiteElo: 1, blackElo: 2, reportCard: {white: {effectiveElo: 1700}}});
+            return [b.moves, b.book, b.accuracy, b.counts.w.great, b.counts.w.good, b.ee]; })()`),
+        [[{klass: 'great', color: 'w', acc: 90, commentary: 'imp'}, {klass: 'good', color: 'b'}, {klass: 'good', color: 'w'}], {name: 'Ruy', plies: 2}, {w: 91, b: null}, 1, 1,
+         {version: '9.9.9', summary: 'S', elo: {w: 1, b: 2}, effectiveElo: {w: 1700, b: null}}]);
+    eq('G4: applyEeProse takes only their sentences and counts where their grade differs',
+        E(`(() => { const b = {moves: [{klass: 'good', color: 'w'}, {klass: 'blunder', color: 'b'}, {klass: null, color: 'w'}]};
+            applyEeProse(b, {positions: [{}, {classificationName: 'best', playedMove: {speech: {personal: 'p', impersonal: 'i'}}}, {classificationName: 'blunder', playedMove: {speech: {}}}, {classificationName: 'mistake'}]}); return b; })()`),
+        {moves: [{klass: 'good', color: 'w', commentary: 'p', classAlt: 'best'}, {klass: 'blunder', color: 'b'}, {klass: null, color: 'w'}],
+         prose: {version: '9.9.9', summary: '', got: 1, disagreed: 1, of: 3}});
+}
+
+// G4: the explanation-engine sandbox relays boot / send / quit and wraps every reply with the request id.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/options/ee-sandbox.js', 'utf8');
+    const html = fs.readFileSync(ROOT + '/src/options/ee-sandbox.html', 'utf8');
+    let handler = null;
+    const workers = [];
+    class Worker { constructor(url) { this.url = url; this.sent = []; this.dead = false; workers.push(this); } postMessage(l) { this.sent.push(l); } terminate() { this.dead = true; } }
+    let blobs = 0;
+    const c = vm.createContext({Worker, Blob: class { constructor(parts, o) { this.type = o.type; } },
+        URL: {createObjectURL: (b) => `blob:${b.type}:${++blobs}`}, String, JSON,
+        window: {addEventListener: (t, f) => { if (t === 'message') handler = f; }}});
+    vm.runInContext(src, c);
+    const replies = [];
+    const source = {postMessage: (m, o) => replies.push([m, o])};
+    const send = (data) => handler({data, source});
+    send({cmd: 'boot', id: 7, js: 'JS', wasm: new ArrayBuffer(1), hashSuffix: ','});
+    ok('G4: sandbox boot starts a worker on the script blob with the wasm blob in its hash plus the suffix',
+        workers.length === 1 && workers[0].url === 'blob:text/javascript:2#blob:application/wasm:1,' && JSON.stringify(replies[0]) === JSON.stringify([{type: 'booted', id: 7}, '*']), [workers[0] && workers[0].url, replies]);
+    workers[0].onmessage({data: 'uciok'});
+    workers[0].onmessage({data: {a: 1}});
+    workers[0].onerror({message: 'boom', filename: 'f.js', lineno: 3});
+    ok('G4: sandbox relays worker lines as text (objects as JSON) and errors with their detail, each with the boot id',
+        JSON.stringify(replies.slice(1).map(r => r[0])) === JSON.stringify([{type: 'line', line: 'uciok', id: 7}, {type: 'line', line: '{"a":1}', id: 7},
+            {type: 'error', error: 'boom', detail: {msg: 'boom', file: 'f.js', line: 3}, id: 7}]), replies.slice(1));
+    send({cmd: 'send', id: 8, line: 'go depth 10'});
+    send({cmd: 'quit', id: 9});
+    ok('G4: sandbox send forwards the line and quit terminates the worker', workers[0].sent.join() === 'go depth 10' && workers[0].dead === true);
+    send({cmd: 'send', id: 10, line: 'x'});
+    ok('G4: sandbox send with no worker answers an error instead of throwing', replies[replies.length - 1][0].type === 'error' && replies[replies.length - 1][0].id === 10, replies[replies.length - 1]);
+    const before = replies.length;
+    send(null);
+    send({cmd: 'other'});
+    ok('G4: sandbox ignores an empty or unknown command', replies.length === before);
+    ok('G4: the sandbox page loads only its own script', /<script src="ee-sandbox\.js"><\/script>/.test(html) && (html.match(/<script/g) || []).length === 1);
+}
+
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
