@@ -11,19 +11,15 @@
     <script src="/lib/chess.js"></script>
     <script src="/src/scripts/panel-board.js"></script>
     <script src="/src/scripts/config-store.js"></script>
-    <!-- MUST match the manifest's content-script list. The floating panel gets i18n.js from
-         there; the toolbar popup is a normal page and only gets what is listed HERE. Without
-         it MephistoI18n is undefined and i18n() throws on its first call, taking initPanel and
-         every later scrape response down with it. -->
+    <!-- MUST match the manifest's content-script list: the toolbar popup only gets what is listed HERE. -->
     <script src="/src/i18n/i18n.js"></script>
     <!-- classic (not a module) so the same file also loads as a content script -->
     <script src="/src/scripts/bot-games.js"></script>
     <!-- the move classifier, shared with the Game Review (self.MephistoClassify) -->
     <script src="/src/scripts/classify-core.js"></script>
-    <!-- `defer` keeps the post-parse timing the module had, so document.body exists when popup.js boots the panel -->
+    <!-- `defer`, so document.body exists when popup.js boots the panel -->
     <script defer src="popup.js"></script>
 </head>
-
 
 <body>
 <button data-i18n-tip="panel.tip.settings" id="config" class="waves-effect waves-light btn tooltipped" data-position="left" data-tooltip="Settings">
@@ -35,7 +31,6 @@
 </button>
 <button data-i18n-tip="panel.tip.set_up_a_position_paste" id="setupfen" class="waves-effect waves-light btn tooltipped" data-position="left"
         data-tooltip="Set up a position: paste a FEN to analyse it instead of the board on the page. While a position is set the panel stops following the page; click again (or Re-detect) to go back to the live game.">
-    <!-- inline SVG, not a glyph: the same tofu problem the self-test icon documents -->
     <svg class="mp-svg-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
          stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/>
@@ -51,8 +46,7 @@
 </button>
 <button data-i18n-tip="panel.tip.self_test_check_scraping_the" id="selftest" class="waves-effect waves-light btn tooltipped" data-position="left"
         data-tooltip="Self-test: check scraping, the engine, and the native host">
-    <!-- inline SVG (not a font glyph or emoji): a heartbeat/pulse line renders identically
-         everywhere, where an emoji shows as a tofu box in many panel fonts -->
+    <!-- inline SVG, not a glyph or emoji: those show as a tofu box in many panel fonts -->
     <svg class="mp-svg-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
          stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h4l2-6 3 12 2-6h5"/></svg>
 </button>
@@ -79,15 +73,11 @@
              data-i18n-tip="panel.tip.turn_switch"
              data-tooltip="Whose turn to move - tap to flip if it's wrong (puzzles / custom positions)">
             <span class="turn-thumb">&#9812;</span>
-            <!-- the glyph alone never said what it meant: a pill with a king in it reads as an
-                 unlabelled toggle. The text states the side, and the caption states what tapping
-                 does, so the control explains itself without a hover. -->
             <span id="qs_turn_side" class="turn-side">White to move</span>
         </div>
     </div>
 
-    <!-- Pinned: Autoplay decides whether the extension plays at all, and the engine is what
-         gets changed mid-game. The tabs below may scroll; this never does. -->
+    <!-- Pinned: Autoplay and the engine are what changes mid-game; the tabs below may scroll, this never does. -->
     <div class="qs-pinned">
     <div class="qs-row qs-toggle">
         <input id="qs_autoplay" type="checkbox" class="qs-cb">
@@ -107,7 +97,6 @@
             <option value="fairy-native">Fairy (local)</option>
             <option value="rodent-native">Rodent IV (local)</option>
             <option value="maia3">Maia (plays like a rating)</option>
-            <!-- not pickable: the Maia entry with "use opponent's rating" ticked, shown while it is on -->
             <option value="maia2" hidden>Maia (rating vs opponent)</option>
             <option value="elite-leela">Elite Leela (human 2200+)</option>
             <option value="tetrarch-native">Tetrarch (4-player)</option>
@@ -118,8 +107,6 @@
     </div>
     </div>
 
-    <!-- Two tabs: what is on screen while you play is under Play; the engine's extra move sources
-         and puzzles are under Engine, beside the search settings they interact with. -->
     <div class="qs-tabs" role="tablist">
         <button class="qs-tab" role="tab" data-panel="qsp_play"   aria-selected="true"  data-i18n="panel.tab_play">Play</button>
         <button class="qs-tab" role="tab" data-panel="qsp_engine" aria-selected="false" data-i18n="panel.tab_engine">Engine</button>
@@ -147,9 +134,8 @@
         <label for="qs_puzzle" data-i18n="panel.puzzle_mode" data-i18n-tip="panel.tip.puzzle_mode" class="qs-label tooltipped" data-position="left"
               data-tooltip="Plays a puzzle's whole solution instead of one move. It turns itself on when you open a puzzle page and off when you leave; if you turned it on yourself, leaving does not turn it off.">Puzzle Mode</label>
     </div>
-      <!-- Bot game. Hidden unless Bot Tricks is on AND this is chess.com's Play Computer page,
-     where the browser is the referee. Both buttons are refused anywhere else by the background,
-     which checks the tab's real url -- the panel hiding the row is convenience, not the gate. -->
+      <!-- Bot game: shown only with Bot Tricks on chess.com's Play Computer page. Hiding is convenience;
+     the background, which checks the tab's real url, is the gate. -->
     <div class="qs-row" id="qs_bot_row" hidden>
         <span data-i18n="panel.bot_game" data-i18n-tip="panel.tip.bot_game" class="qs-label tooltipped" data-position="left"
               data-tooltip="Hands a chess.com bot a finished game to walk into, move by move. Only from the starting position of a fresh bot game.">Bot game</span>
@@ -162,9 +148,7 @@
                 class="tooltipped" data-position="left" data-i18n-tip="panel.tip.bot_draw" data-tooltip="Accept a draw the bot never offered. Ends the game immediately, from any position.">Draw</button>
         </div>
     </div>
-      <!-- MORE: the rows you set once and leave. Folded by default; every control keeps its id, its binding and its
-     hotkey, so a folded row still works from the keyboard and from the settings page. One state for both
-     tabs (config key panel_more, init_quick_settings). -->
+      <!-- MORE: the set-once rows, folded; each keeps its id, binding and hotkey. One state for both tabs (panel_more). -->
 <button id="qs_more_play" class="qs-more-btn" type="button" aria-expanded="false" aria-controls="qs_more_play_body"><span class="qs-more-chev" aria-hidden="true">&#9656;</span><span data-i18n="panel.more">More</span></button>
 <div class="qs-more" id="qs_more_play_body" hidden>
     <div class="qs-row qs-toggle">
@@ -266,10 +250,7 @@
                 class="tooltipped" data-position="left" data-i18n-tip="panel.tip.variant_detect" data-tooltip="Detect the variant from the current game">&#8635;</button>
         </div>
     </div>
-<!-- Four-player mode override. Its own row rather than extra <option>s on the Variant select: the
-     two are different questions (which RULES this board plays by, not which chess variant), and the
-     Variant select is bound to `variant`, which the whole 8x8 lane reads. Shown only for Tetrarch,
-     where the Variant row is hidden anyway, so the panel never grows a line. -->
+<!-- Four-player mode: its own row, since `variant` is read by the whole 8x8 lane. Shown only for Tetrarch. -->
 <div class="qs-row" id="qs_fourpc_mode_row">
         <span data-i18n="panel.fourpc_mode" data-i18n-tip="panel.tip.fourpc_mode" class="qs-label tooltipped" data-position="left"
               data-tooltip="Which four-player game this is. Auto-detect reads it off the page; Teams and free-for-all are both analysed.">Mode</span>
@@ -301,16 +282,10 @@
               data-tooltip="Open the game so far in Game Review and start analysing it there, in a new tab. The same PGN Copy PGN gives you, without the copy, paste and click.">Review Game</span>
         <button id="qs_review" type="button" data-i18n="panel.open">Open</button>
     </div>
-<!-- MORE: the rows you set once and leave. Folded by default; every control keeps its id, its binding and its
-     hotkey, so a folded row still works from the keyboard and from the settings page. One state for both
-     tabs (config key panel_more, init_quick_settings). -->
 <button id="qs_more_engine" class="qs-more-btn" type="button" aria-expanded="false" aria-controls="qs_more_engine_body"><span class="qs-more-chev" aria-hidden="true">&#9656;</span><span data-i18n="panel.more">More</span></button>
 <div class="qs-more" id="qs_more_engine_body" hidden>
-    <!-- Threads, then lines, then hash: threads is what changes where the search can go, hash is
-         what you set once. Threads and lines STEP by one rather than slide -- both are small
-         integer counts where every value matters, and a 24-stop slider cannot hit them reliably.
-         Threads' max comes from the machine's own core count (init_quick_settings), so the stepper
-         can only reach values this machine can actually use. -->
+    <!-- Threads and lines STEP rather than slide: small counts a slider cannot hit reliably. Threads' max
+         comes from the machine's core count (init_quick_settings). -->
     <div class="qs-row qs-nums">
         <span data-i18n="panel.threads" data-i18n-tip="panel.tip.threads" class="qs-label tooltipped" data-position="left"
               data-tooltip="How many CPU threads the engine may use. More is stronger up to the cores you actually have; past that it is slower, not faster.">Threads</span>
@@ -337,8 +312,6 @@
         <input id="qs_memory" class="browser-default" type="range" min="32" max="4096" step="32">
     </div>
 <div class="qs-row qs-nums">
-        <!-- The budget is a CHOICE, so the label is the control: time or depth, with its own number.
-             Both numbers persist, so switching back does not lose the one you were using. -->
         <select id="qs_search_mode" class="browser-default qs-label qs-inline-select tooltipped"
                 data-position="left" data-i18n-tip="panel.tip.search_budget" data-tooltip="How the search is budgeted. Time is what the clock allows; a Depth is reproducible -- the same depth is the same answer on any machine, where a millisecond budget is a different search on every one. Each keeps its own number.">
             <option value="time" data-i18n="set.search_time_ms">Search Time (ms)</option>
@@ -410,16 +383,11 @@
     </div>
 </div>
 
-<!-- NO data-i18n here. This is the live status line: MephistoI18n.apply() would write the idle text over
-     a detected game on every language load. paint_idle_detection() translates it while it is idle. -->
+<!-- NO data-i18n: apply() would overwrite a detected game; paint_idle_detection() translates it. -->
 <div id="game-detection">No Chess Game Detected</div>
-<!-- NO href here. This panel is injected into the game page, so href="#" resolves against
-     THAT document -- any click that misses the JS handler opened a new tab on the game the
-     user was playing. The real release URL is set by check_for_update() once it knows it. -->
+<!-- NO href on these: injected into the game page, href="#" opened the game in a new tab on any
+     click the handler missed. check_for_update() sets the real URL; the other two use keydown. -->
 <a id="update-notice" target="_blank" rel="noreferrer noopener" hidden></a>
-<!-- The same holds for these two: their onclick never sees a middle-click or "Open link in new tab",
-     so href="#" opened the game in a second tab and applied nothing.
-     role/tabindex keep them focusable; their keydown handler in popup.js does Enter and Space. -->
 <a id="calibrate-notice" role="button" tabindex="0" hidden></a>
 <a id="engine-notice" role="button" tabindex="0" hidden></a>
 
@@ -429,9 +397,6 @@
 <div id="moves">
     <div id="chess_line_1" data-i18n-html="panel.not_detected_hint">If your chess game is not detected<br>try reloading the page</div>
 </div>
-<!-- Why nothing is happening. Every reason the panel produces no move used to be silence, which is
-     indistinguishable from a bug -- this says it in one sentence. Hidden whenever there IS a move,
-     so it never competes with the answer. -->
 <div id="idle-reason" hidden></div>
 <div id="nps"></div>
 <div id="evaluation"></div>

@@ -286,7 +286,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     vm.runInContext('var config = {variant: "chess"}; var last_eval = {}; var last_pos = {};\n'
         + 'var CLOUD_ENGINES = ["cloud-chessapi"], FOURPC_ENGINES = ["tetrarch-native"];\n'
         + 'function line_cp_ours(l) { return l.cp; }\n' + pj.slice(pa, pj.indexOf('\n}\n', pa) + 3)
-        + pj.slice(pj.indexOf('// ---- FIGHTER: contempt for a game you have to WIN'), pj.indexOf('function humanize_pick(best')), c);
+        + pj.slice(pj.indexOf('const CONTEMPT_CP'), pj.indexOf('function humanize_pick(best')), c);
     const setup = (cfg, fen, moves, lines, startFen) => {
         c.config = {variant: 'chess', ...cfg};
         c.last_eval = {fen, lines};
@@ -344,7 +344,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     c.self = c;
     vm.createContext(c);
     vm.runInContext('var config = {}; var last_eval = {};\nfunction line_cp_ours(l) { return l.cp; }\n'
-        + pj.slice(pj.indexOf('// ---- THE COMPLEXITY CLOCK'), pj.indexOf('// per-move time budget in ms from the scraped clock')), c);
+        + pj.slice(pj.indexOf('const COMPLEXITY_STEPS'), pj.indexOf('function clock_budget_ms')), c);
     const k = (cfg, lines) => { c.config = cfg; c.last_eval = {lines}; return c.complexity_k(); };
     const two = (a, b) => [{move: 'a2a3', cp: a}, {move: 'b2b3', cp: b}];
     eq('off, the settings are used exactly as they are', k({}, two(10, 10)), 1);
@@ -364,7 +364,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
         + 'function humanize_thresholds() { return {}; }\nvar flags = {};\nfunction humanize_flag(k, d) { return k in flags ? flags[k] : d; }\n'
         + 'function playstyle_applies() { return config.variant === "chess"; }\n'   // a style lifts the floor only where it applies (POPUP3-5)
         + pj.match(/const HZ_MATCH_DEFAULT = (true|false);/)[0].replace('const', 'var') + '\n'
-        + pj.slice(pj.indexOf('const HUMANIZE_DEEP_MULTIPV'), pj.indexOf('// Ordered worst-to')), m);
+        + pj.slice(pj.indexOf('const HUMANIZE_DEEP_MULTIPV'), pj.indexOf('const HUMANIZE_ORDER')), m);
     const mpv = (cfg) => { m.config = cfg; return m.effective_multipv(); };
     eq('nothing switched on: the slider is the line count', mpv({multiple_lines: 1}), 1);
     eq('Fighter cannot choose without a second line', mpv({multiple_lines: 1, playstyle: 'fighter', variant: 'chess'}), 2);
@@ -398,7 +398,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const h = {console, Math: M, Number};
     h.self = h;
     vm.createContext(h);
-    vm.runInContext(pj.slice(pj.indexOf('// ---- HOW LONG A PERSON ACTUALLY TAKES'), pj.indexOf('// ---- THE COMPLEXITY CLOCK')), h);
+    vm.runInContext(pj.slice(pj.indexOf('const HUMAN_TIME_SIGMA'), pj.indexOf('const COMPLEXITY_STEPS')), h);
     // THE MEAN IS THE CONTRACT, not the median: the setting says how long a move takes ON AVERAGE,
     // and feeding it in as the median made every move ~13% slower than the slider said (a log-normal's
     // mean is exp(sigma^2/2) above its median). 20,000 draws, so the 1% band is well outside the noise.
@@ -433,8 +433,8 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     // Fighter's contempt block, which is where the board is built.
     vm.runInContext('var config = {variant: "chess"}; var last_eval = {}; var last_pos = {};\n'
         + 'function line_cp_ours(l) { return l.cp; }\nfunction send_to_active_tab() {}\n'
-        + pj.slice(pj.indexOf('// ---- FIGHTER: contempt for a game you have to WIN'), pj.indexOf('function humanize_pick(best'))
-        + pj.slice(pj.indexOf('// ---- ENDING A GAME THAT IS OVER'), pj.indexOf("// ---- THE PLAYER BOOK: somebody's openings")), c);
+        + pj.slice(pj.indexOf('const CONTEMPT_CP'), pj.indexOf('function humanize_pick(best'))
+        + pj.slice(pj.indexOf('const END_GAME_STREAK'), pj.indexOf('const PLAYER_BOOK_MAX_PLY')), c);
     const run = (cfg, scores, fullmove = 40, proved = null) => {
         c.config = cfg;
         vm.runInContext('resign_streak = draw_streak = 0;', c);
@@ -512,7 +512,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
         + 'var chrome = {runtime: {sendMessage() { FETCHES++; }, lastError: null}};\n'
         + 'var STORE = {};\n'
         + 'var MephistoConfig = {get: (k) => (k in STORE) ? STORE[k] : null, set: (k, v) => { STORE[k] = v; }};\n'
-        + pj.slice(pj.indexOf('const OPP_PREP_MIN_CLOCK_S'), pj.indexOf('// ---- TWO ENGINES AT ONCE')), c);
+        + pj.slice(pj.indexOf('const OPP_PREP_MIN_CLOCK_S'), pj.indexOf('const SECOND_OPINION_LOW')), c);
     const who = (v, prefix) => { c.config = {player_book_user: v}; c.detected_prefix = prefix; return c.parse_player_book_user(); };
     eq('a bare name means the site you are on', who('magnus', 'li'), {site: 'lichess', name: 'magnus'});
     eq('a prefix says which archive', who('chesscom:hikaru', 'li'), {site: 'chesscom', name: 'hikaru'});
@@ -576,7 +576,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
         + 'var STORE = {};\n'
         + 'var MephistoConfig = {get: (k) => (k in STORE) ? STORE[k] : null, set: (k, v) => { STORE[k] = v; }};\n'
         + 'var eval_history = [0.5, 0.5]; var eval_history_game = "game-1";\n'
-        + pj.slice(pj.indexOf('// ---- WHAT THIS SESSION HAS ACTUALLY DONE'), pj.indexOf('// ---- ENDING A GAME THAT IS OVER')), s2);
+        + pj.slice(pj.indexOf('const SESSION_KEY'), pj.indexOf('const END_GAME_STREAK')), s2);
     vm.runInContext('session = session_fresh();', s2);
     eq('nothing has happened, so nothing is said', s2.session_stats_label(), '');
     s2.session_note_move(1000); s2.session_note_move(3000);
@@ -639,7 +639,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     c.self = c;
     vm.createContext(c);
     vm.runInContext('var TABLEBASE_MAX_MEN = 7;\n'
-        + pj.slice(pj.indexOf('// THE WAYS THE PANEL CAN BE WORKING AND STILL DOING NOTHING'),
+        + pj.slice(pj.indexOf('function feature_rows('),
                    pj.indexOf('function live_stats(')), c);
     const of = (st) => Object.fromEntries(c.feature_rows(st).map(r => [r.label, r.ok]));
     eq('nothing switched on is nothing to report',
@@ -810,7 +810,8 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
         }
     }
     ok('...and no notice paints a see-through strip over what is under it',
-        !/rgba\(11, 114, 133, 0\.10\)/.test(css) && (css.match(/background: #e7f4f7/g) || []).length === 2);
+        !/rgba\(11, 114, 133, 0\.10\)/.test(css) && ['#update-notice', '#calibrate-notice', '#engine-notice'].every(n =>
+            [...css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)].some(m => m[1].split(',').map(s => s.trim()).includes(n) && /background: #e7f4f7/.test(m[2]))));
     ok('the room made is less than the list takes on its own (measured at 56px)',
         /#engine-notice:not\(\[hidden\]\) ~ #alt-lines \{ max-height: 56px; \}/.test(css)
         && /#alt-lines \{[^}]*max-height: 122px;/.test(css));
@@ -2545,7 +2546,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
-    const a = psrc.indexOf('function ua_ask(after, replies, wanted)'), b = psrc.indexOf('// Called when the drawn arrows change and when the position does.');
+    const a = psrc.indexOf('function ua_ask(after, replies, wanted)'), b = psrc.indexOf('function refresh_user_arrows(');
     const c = vm.createContext({setTimeout, clearTimeout});
     vm.runInContext(`const UA_TIMEOUT_MS = 1, UA_MOVETIME_MS = 1; var ua_id = 'x', ua_ready = 1, ua_serial = Promise.resolve(), disposed = 0, fail = null;
         const ua_pending = new Set(), ua_cache = new Map(), ua_failed = new Map();
@@ -3554,7 +3555,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
         build_opp_prep_book: (n) => prep.built.push(n), update_best_move: () => {}});
     try {
         vm.runInContext(cut(psrc, 'const OPP_PREP_MIN_CLOCK_S', 'function opp_prep_long_enough()')
-            + cut(psrc, 'function opp_prep_long_enough()', '// ONE BUILDER, TWO FEATURES') + ';game_max_clock_s = 900;', prep);
+            + cut(psrc, 'function opp_prep_long_enough()', 'function build_moves_book(') + ';game_max_clock_s = 900;', prep);
     } catch (e) { console.log('opp prep slice threw: ' + e.message); }
     const ask = (n) => vm.runInContext(`maybe_opponent_prep(${JSON.stringify(n)})`, prep);
     prep.answers = [{error: 'lichess cooling down'}, {games: [{white: 'Bob'}]}, {games: []}];
@@ -3611,7 +3612,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
         build_opp_prep_book() {}, build_moves_book: () => ({book: new Map(), used: 1}), update_best_move() {}});
     try {
         vm.runInContext(cut(psrc, 'const OPP_PREP_MIN_CLOCK_S', 'function opp_prep_long_enough()')
-            + cut(psrc, 'function opp_prep_long_enough()', '// ONE BUILDER, TWO FEATURES')
+            + cut(psrc, 'function opp_prep_long_enough()', 'function build_moves_book(')
             + cut(psrc, 'const PLAYER_BOOK_MAX_PLY', '// What that player played here') + ';game_max_clock_s = 900;', p);
     } catch (e) { console.log('SWALLOW-4b panel slice threw: ' + e.message); }
     const n = (k) => p.asked.filter(x => x === k).length;
@@ -4226,7 +4227,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         call_backend: async (url, data) => { c.calls.push([url.replace('http://localhost:8080', ''), data]); return {ok: c.status < 300, status: c.status, text: async () => ''}; }});
     vm.runInContext(cut('function backend_refused(', 'async function dispatch_click_event(')
         + cut('async function dispatch_drag_event(', 'function resolve_click_tab(')
-        + cut('async function backend_clicked(', '// --- Machine calibration'), c);
+        + cut('async function backend_clicked(', 'const CALIBRATION_TARGET_NODES'), c);
     (async () => {
         const r = await c.dispatch_drag_event(10, 20, 30, 40, 7, 250, true);
         ok('CLICKA-3: the backend gets ONE /performDrag with both points and the drag floor',
@@ -4443,7 +4444,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     vm.runInContext('var config = {}; var last_eval = {fen: ""}; var detected_prefix = "li";\n'
         + 'function our_side() { return "white"; }\nfunction notate(fen, uci) { return uci; }\nfunction update_best_move() {}\n'
         + 'var chrome = {runtime: {sendMessage() {}, lastError: null}};\nvar MephistoConfig = {get: () => null, set() {}};\n'
-        + pj.slice(pj.indexOf('const OPP_PREP_MIN_CLOCK_S'), pj.indexOf('// ---- TWO ENGINES AT ONCE')), c);
+        + pj.slice(pj.indexOf('const OPP_PREP_MIN_CLOCK_S'), pj.indexOf('const SECOND_OPINION_LOW')), c);
     const fen = new c.Chess('chess').fen();
     const START = fen.split(' ').slice(0, 2).join(' ');
     vm.runInContext(`player_book = new Map(Object.entries(${JSON.stringify({[START]: {e2e4: 3}})}));`, c);
@@ -4640,7 +4641,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const slice = (a, b) => { const s = src.indexOf(a); const e = src.indexOf(b, s); return s < 0 || e < 0 ? '' : src.slice(s, e); };
-    const sus = slice('    suspend: () => {', '\n    // Header king-switch tap');
+    const sus = slice('    suspend: () => {', '\n    // King-switch tap');
     const stop = slice('function stop_current_engine() {', '\nfunction native_bg() {');
     const m2 = slice('function maia2_client() {', '\n// Fire the second inference');
     if (!sus || !stop || !m2) { fails++; console.log('FAIL L12: could not slice suspend / stop_current_engine / maia2_dispose'); }
@@ -4689,7 +4690,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
     const cut = (from, to) => { const a = s.indexOf(from), b = s.indexOf(to, a); return (a < 0 || b < 0) ? '' : s.slice(a, b); };
     const c = vm.createContext({String});
-    vm.runInContext(cut('function native_host_missing(', '\n// PUZZLE MODE PACING'), c);
+    vm.runInContext(cut('function native_host_missing(', '\nlet puzzle_last_sent'), c);
     const detail = c.native_error_detail || (() => '');
     // the real host's analyse answer over a stand-in uci.py that dies at start (as BOUNDARY-3's check, analyse not configure)
     const run = `import json, os, shutil, struct, subprocess, sys, tempfile
@@ -4833,7 +4834,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const c = vm.createContext({console: {log() {}, warn() {}}, store, clearInterval, clearTimeout, JSON});
     c.self = c;
     try {
-        const susp = sl('    suspend: () => {', '    // Header king-switch tap').replace(/^    suspend: /, 'var suspend = ').replace(/},\s*$/, '};');
+        const susp = sl('    suspend: () => {', '    // King-switch tap').replace(/^    suspend: /, 'var suspend = ').replace(/},\s*$/, '};');
         vm.runInContext(`var MephistoConfig = {set: (k, v) => { store[k] = v; }, get: (k) => store[k]};
             var setup_fen = null, snap_crop = null, setup_view = null, snap_flipped = false, PANEL_BOOTED = true, fen_poll_timer = null,
                 puzzle_move_timer = null, puzzle_retry_timer = null, puzzle_last_sent = {key: null, at: 0}, snap_gen = 0;
@@ -5154,9 +5155,9 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             dispose_threat_human() {}, ua_dispose() {}, user_arrows: [], ua_last_sent: '', engine_hint_arrows: [],
             snap_crop: null, setup_view: null, snap_follow_stop() {}, stash_setup_state() {}, stop_current_engine() {},
             turn_override: null, turn_detected_prev: null, panel_rebuild_pending: false});
-        vm.runInContext(fn('puzzle_send_still_wanted') + sl('function request_automove(', '// Queue two forced premoves')
+        vm.runInContext(fn('puzzle_send_still_wanted') + sl('function request_automove(', 'function request_double_premove(')
             + fn('abandon_search') + fn('maybe_play_puzzle_move') + fn('watch_puzzle_move')
-            + 'var Panel = {' + sl('    suspend: () => {', '    // Header king-switch tap') + '};', c);
+            + 'var Panel = {' + sl('    suspend: () => {', '    // King-switch tap') + '};', c);
         vm.runInContext(path === 'db' ? "maybe_play_puzzle_move(last_eval.fen)" : "request_automove('a1a8')", c);
         await new Promise(r => setTimeout(r, 10));
         if (act) vm.runInContext(act, c);
@@ -5223,8 +5224,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             request_detect_variant: (cb) => cb('crazyhouse', 'https://www.chess.com/variants/crazyhouse/game/1', true),
             abandon_search() {}, stash_setup_state() {}, panel_rebuild_pending: false,   // panel_reload's POPUP1-2 stash
             PANEL_BOOTED: true, self: {MephistoContent: {reopenPanel: () => reopened.push(1)}}});
-        vm.runInContext(sl('function needs_fairy_engine(', '// Is a native host actually installed?')
-            + sl('async function preferred_fairy_engine()', '// Options-page changes reaching a LIVE panel.') + fnSrc('panel_reload'), c);
+        vm.runInContext(sl('function needs_fairy_engine(', 'function native_host_available(')
+            + sl('async function preferred_fairy_engine()', 'const LIVE_CONFIG_KEYS') + fnSrc('panel_reload'), c);
         vm.runInContext('maybe_autodetect_variant()', c);
         await new Promise(r => setTimeout(r, 100));
         if (closeIt) c.PANEL_BOOTED = false;   // X / Panic: MephistoPanel.suspend
@@ -5253,7 +5254,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
-    const a = psrc.indexOf('let fourpc_prev_engine = null;'), b = psrc.indexOf('// 4PC does NOT go through request_automove');
+    const a = psrc.indexOf('let fourpc_prev_engine = null;'), b = psrc.indexOf('function request_automove_4pc(');
     const changes = [];
     const sel = {value: 'stockfish-19-nnue', dispatchEvent: () => { changes.push(sel.value); c.config.engine = sel.value; }};
     const c = vm.createContext({Event: function () {}, console: {log() {}}, setTimeout: (f) => f(), config: {engine: 'stockfish-19-nnue'},
@@ -5368,7 +5369,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         for (const [a, b] of [['const PUZZLE_DB_SITES', '// Walk the solution'], ['function puzzle_expand', '// --- Puzzle Storm'],
             ['function premove_reply_playable', '// A physical premove is SAFE'], ['function puzzle_pick', '// Called at the end of on_new_pos'],
             ['const PUZZLE_MOVE_DELAY_MS', '// WHICH SCRAPE THIS PANEL'], ['const PUZZLE_MOVE_RETRY_MS', '// Did the move we just sent'],
-            ['let puzzle_last_sent', '// Queue two forced premoves']]) vm.runInContext(cut(a, b), c);
+            ['let puzzle_last_sent', 'function request_double_premove(']]) vm.runInContext(cut(a, b), c);
         const fen = 'r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR w KQkq - 2 3';
         vm.runInContext(`last_eval.fen = ${JSON.stringify(fen)}; puzzle_solutions = puzzle_expand(last_eval.fen, 'f3f7');`, c);
         const armed = vm.runInContext('maybe_play_puzzle_move(last_eval.fen)', c);
@@ -5675,7 +5676,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     // next one re-run ensureOffscreen + init, for all three askers on the shared client
     const cut = (from, to) => { const a = psrc.indexOf(from); return psrc.slice(a, psrc.indexOf(to, a)); };
     const code = cut('let threat_human_id = null;', '// asked from the same branch that arms the threat arrow')
-        + cut('async function safety_human_ask(fen) {', '// ---- Humanize') + cut('async function humanize_maia_ask(fen) {', '// asked whenever the net is watching our turn');
+        + cut('async function safety_human_ask(fen) {', 'const hz_maia_cache') + cut('async function humanize_maia_ask(fen) {', '// asked whenever the net is watching our turn');
     const timers = []; const sent = []; let listeners = [];
     const c = vm.createContext({Promise, Number, Math, Error, Map, sent,
         setTimeout: (f, ms) => { const t = {f, ms, on: true}; timers.push(t); return t; }, clearTimeout: (t) => { if (t) t.on = false; },
@@ -5781,7 +5782,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
     const c = {console}; c.self = c; vm.createContext(c);
     vm.runInContext('var TABLEBASE_MAX_MEN = 7;\n'
-        + pj.slice(pj.indexOf('// THE WAYS THE PANEL CAN BE WORKING AND STILL DOING NOTHING'), pj.indexOf('function live_stats(')), c);
+        + pj.slice(pj.indexOf('function feature_rows('), pj.indexOf('function live_stats(')), c);
     const d = (pb) => c.feature_rows({lines: 1, needsLines: [], playerBook: pb, tablebase: null}).find(r => r.label === 'Player book').detail;
     ok('POPUP3-7 (3.1.333): empty box says no player named', /no player named/.test(d({who: null, raw: '', valid: false})));
     ok('POPUP3-7 (3.1.333): a bad name says it is not valid', /"a b" is not a valid username/.test(d({who: null, raw: 'a b', valid: false})));
@@ -5994,7 +5995,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 
     // 3. the cloud reply is rejected at the door when a move is not UCI
     {
-        const at = src.indexOf('    if (uses_cloud()) {\n        // MOVES MODE.');
+        const at = src.indexOf('    if (uses_cloud()) {\n        // Moves mode:');
         if (at < 0) throw new Error('POPUP1-1 test: no cloud branch');
         const body = src.slice(at, src.indexOf('\n    }\n', at) + 7);
         let reply = null;
@@ -6414,7 +6415,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 (() => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
-    const a = psrc.indexOf('const SECOND_OPINION_LOW'), b = psrc.indexOf('// ---- Suggest a Human Error');
+    const a = psrc.indexOf('const SECOND_OPINION_LOW'), b = psrc.indexOf('const HUMAN_ERROR_MIN_DEPTH');
     const c = vm.createContext({});
     vm.runInContext(`var config = {second_opinion: true, variant: 'chess'}, last_eval = {fen: 'F', lines: []};
         function safety_human_choices() { return Promise.resolve([{uci: 'g1f3', prob: 0.45}, {uci: 'e2e4', prob: 0.30}]); }
@@ -6479,7 +6480,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
-    const block = pj.slice(pj.indexOf('// ---- WHAT THIS SESSION HAS ACTUALLY DONE'), pj.indexOf('// ---- ENDING A GAME THAT IS OVER'));
+    const block = pj.slice(pj.indexOf('const SESSION_KEY'), pj.indexOf('const END_GAME_STREAK'));
     const STORE = {};   // one chrome.storage.local, kept live in every panel's cache
     const panel = (path, acc) => {
         const c = {console, Date, JSON, Number, Array, Math, STORE};
@@ -7013,7 +7014,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         const reads = [], stash = [], pos = [];
         const c = vm.createContext({console: {log() {}, warn() {}}, Promise, String, Math, Date, clearInterval() {}, clearTimeout() {}});
         c.self = c; c.reads = reads; c.stash = stash; c.pos = pos;
-        const susp = sl('    suspend: () => {', '    // Header king-switch tap').replace(/^    suspend: /, 'var suspend = ').replace(/},\s*$/, '};');
+        const susp = sl('    suspend: () => {', '    // King-switch tap').replace(/^    suspend: /, 'var suspend = ').replace(/},\s*$/, '};');
         const recheck = sl("PANEL_ROOT.getElementById('recheck')?.addEventListener('click', () => {", "\n    PANEL_ROOT.getElementById('selftest')")
             .replace("PANEL_ROOT.getElementById('recheck')?.addEventListener('click', ", 'var recheck = (').replace(/\);\s*$/, ');');
         vm.runInContext(`var config = {variant: 'chess', help_mode: false}, setup_fen = null, snap_crop = null, setup_view = null, snap_flipped = false,
@@ -7244,9 +7245,9 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             }
         }
         ok('POPUP4-2 (3.1.337): at every clock the no-pacing rail, Clock Mode\'s 2.5 x budget and Mirror\'s T/8 all cut below half the clock left', bad.length === 0, bad.slice(0, 3));
-        const note = psrc.slice(psrc.indexOf('// THE CLOCK LEFT CAPS ONE THINK.'), psrc.indexOf('const HZ_THINK_LEFT_MAX'));
+        const note = psrc.slice(psrc.indexOf('// The clock left caps one think'), psrc.indexOf('const HZ_THINK_LEFT_MAX'));
         ok('POPUP4-2 (3.1.337): ...and the comment on HZ_THINK_LEFT_MAX says it is a backstop that does not bind',
-           /BACKSTOP THAT DOES NOT BIND/.test(note) && /POPUP4-2/.test(note));
+           /backstop that does not bind/i.test(note));
         const oracle = fs.readFileSync(ROOT + '/test/think-oracle.mjs', 'utf8').slice(0, 600);
         ok('POPUP4-2 (3.1.337): ...and the think oracle\'s header no longer lists it as a stage that shapes the think', /a cap at half the clock left \(a backstop/.test(oracle));
     } catch (e) { fails++; console.log('FAIL POPUP4-2 checks threw: ' + (e && e.stack || e)); }
@@ -7256,7 +7257,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     try {
         const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
-        const a = psrc.indexOf('let fourpc_prev_engine = null;'), b = psrc.indexOf('// 4PC does NOT go through request_automove');
+        const a = psrc.indexOf('let fourpc_prev_engine = null;'), b = psrc.indexOf('function request_automove_4pc(');
         if (a < 0 || b < 0) throw new Error('anchor moved');
         const store = {engine: JSON.stringify('stockfish-19-nnue')};   // chrome.storage, outlives the page
         // one popup page = one fresh module (an engine change reloads it, closing it drops it)
@@ -7304,7 +7305,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 (() => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
-    const a = psrc.indexOf('const SECOND_OPINION_LOW'), b = psrc.indexOf('// ---- Suggest a Human Error');
+    const a = psrc.indexOf('const SECOND_OPINION_LOW'), b = psrc.indexOf('const HUMAN_ERROR_MIN_DEPTH');
     const ha = psrc.indexOf("if (key === 'threat_human' || key === 'threat_human_elo') {");
     const hb = psrc.indexOf("if (key === 'language')", ha);
     ok('POPUP5-1 (3.1.337): anchors found', a > 0 && b > a && ha > 0 && hb > ha);
@@ -7432,7 +7433,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const cut = (from, to) => { const a = psrc.indexOf(from); return a < 0 ? '' : psrc.slice(a, psrc.indexOf(to, a)); };
     const dm = psrc.indexOf('function draw_move(');
     const lead = psrc.indexOf('\n}\n', psrc.indexOf('function arrow_piece_src(')) + 3;   // what sits between arrow_piece_src and draw_move rides along
-    const code = psrc.slice(lead, psrc.indexOf('// The rank badge and the eval', dm))
+    const code = psrc.slice(lead, psrc.indexOf('function arrow_badge_svg(', dm))
         + cut('function draw_human_reply() {', '\n}\n') + '\n}\n' + cut('function draw_threat() {', '\n}\n') + '\n}\n';
     ok('POPUP5-4 (3.1.337): anchors found', dm > 0 && /function draw_threat/.test(code) && /function draw_human_reply/.test(code));
     const c = vm.createContext({console: {log() {}}});
@@ -8358,7 +8359,7 @@ const G1 = (() => {
     // ---- clock pressure and what the move is -------------------------------------------------------
     {
         const c = mk({}, ['var complexity_k = () => 1;',
-            between('const SITUATION = {', '// What the panel knows about the move it is about to play')]);
+            between('const SITUATION = {', 'function move_situation(')]);
         ok('G2: clock_k: an unreadable clock does not scale the think',
             [null, undefined, NaN, Infinity].every(v => c.clock_k(v) === 1));
         const steps = [[-5, 0.15], [9.99, 0.15], [10, 0.35], [29.9, 0.35], [30, 0.6], [59.9, 0.6], [60, 0.85], [119.9, 0.85], [120, 1], [900, 1]];
@@ -8386,7 +8387,7 @@ const G1 = (() => {
     // ---- the Humanize move mix --------------------------------------------------------------------
     {
         const st = {};
-        const c = mk({MephistoConfig: store(st)}, [between('const HUMANIZE_ORDER', '// ---- TARGET ACCURACY'),
+        const c = mk({MephistoConfig: store(st)}, [between('const HUMANIZE_ORDER', 'const HUMANIZE_TARGET_MIN'),
             fnSrc('humanize_max_loss'), fnSrc('humanize_band_of')]);
         const get = (raw, d = 7) => { if (raw === undefined) delete st.k; else st.k = raw; return c.humanize_get('k', d); };
         const g = [get(undefined), get('"12"'), get('-5'), get('abc'), get('null'), get('"x"'), get('true'), get('2.5')];
@@ -8748,7 +8749,7 @@ const G1 = (() => {
 
     // ---- styles ------------------------------------------------------------------------------------
     {
-        const c = mk({config: {variant: 'chess'}}, [between('const PLAYSTYLE_MARGIN', '// EVERY STYLE IS ONE NUMBER'), fnSrc('style_score')]);
+        const c = mk({config: {variant: 'chess'}}, [between('const PLAYSTYLE_MARGIN', 'function style_score'), fnSrc('style_score')]);
         const start = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
         const styles = ['attacking', 'quiet', 'greedy', 'space', 'sacrifice', 'safe', 'ultra', 'disrespect', 'balanced'];
         const s1 = styles.map(s => c.style_score(start, 'e2e4', s, 0, 0));
@@ -9272,7 +9273,7 @@ const G1 = (() => {
     const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
     const dm = psrc.indexOf('function draw_move(');
     const lead = psrc.indexOf('\n}\n', psrc.indexOf('function arrow_piece_src(')) + 3;
-    const code = psrc.slice(lead, psrc.indexOf('// The rank badge and the eval', dm));
+    const code = psrc.slice(lead, psrc.indexOf('function arrow_badge_svg(', dm));
     const logged = [];
     const c = vm.createContext({console: {log: (...a) => logged.push(a.join(' '))}});
     vm.runInContext(`var turn = 'w', last_eval = {}, html = [];

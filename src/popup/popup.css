@@ -5,13 +5,8 @@ html.toolbar-popup {
     zoom: 0.7;
 }
 
-/* --------------------------------------------------------------------------------------------
-   Panel palette. Monochrome except ONE colour: green means "on / acting for you right now".
-   Both themes define the same names, so nothing below needs a `body.mephisto-dark` twin.
-   :host as well as :root -- the in-page panel lives in a shadow root, where :root matches nothing.
-   Without it every variable was empty in the light theme: toggles drew no switch and the sliders
-   were invisible (the dark theme worked because its rule is rehomed onto the panel body).
-   -------------------------------------------------------------------------------------------- */
+/* Panel palette: monochrome except green, "on / acting for you". :host as well as :root, because
+   the in-page panel lives in a shadow root where :root matches nothing. */
 :root, :host {
     --mp-bg:      #ffffff;
     --mp-hair:    #f0f1f2;
@@ -33,6 +28,8 @@ body.mephisto-dark {
     --mp-on:      #3f9d54;
     --mp-on-soft: #16311e;
     --mp-track:   #464a54; /* --mp-line (#34353d) was a near-invisible shade on #16171b */
+    background-color: #16171b;
+    color: #fff; /* stark: pure white in dark mode (user: "no grey") */
 }
 
 html, body {
@@ -76,181 +73,37 @@ html, body {
     right: 2px;
 }
 
-#board.brown .white-1e1d7 {
-    background-color: #efdab5;
-    color: #b58863;
-}
+#board.brown .white-1e1d7 { background-color: #efdab5; color: #b58863; }
+#board.brown .black-3c85d { background-color: #b58863; color: #efdab5; }
+#board.green .white-1e1d7 { background-color: #eeedd2; color: #759656; }
+#board.green .black-3c85d { background-color: #759656; color: #eeedd2; }
+#board.blue .white-1e1d7 { background-color: #eae9d2; color: #4a7399; }
+#board.blue .black-3c85d { background-color: #4a7399; color: #eae9d2; }
+#board.grey .white-1e1d7 { background-color: #dcdcdc; color: #ababab; }
+#board.grey .black-3c85d { background-color: #ababab; color: #dcdcdc; }
+#board.orange .white-1e1d7 { background-color: #fce4b2; color: #cf8b19; }
+#board.orange .black-3c85d { background-color: #cf8b19; color: #fce4b2; }
+#board.purple .white-1e1d7 { background-color: #efefef; color: #8877b7; }
+#board.purple .black-3c85d { background-color: #8877b7; color: #efefef; }
+#board.red .white-1e1d7 { background-color: #f0d9bf; color: #b95646; }
+#board.red .black-3c85d { background-color: #b95646; color: #f0d9bf; }
+#board.tan .white-1e1d7 { background-color: #edc8a2; color: #d3a36a; }
+#board.tan .black-3c85d { background-color: #d3a36a; color: #edc8a2; }
+#board.sky .white-1e1d7 { background-color: #efefef; color: #c2d6e2; }
+#board.sky .black-3c85d { background-color: #c2d6e2; color: #efefef; }
+#board._8-bit .white-1e1d7 { background-color: #eef0ee; color: #6a9b41; }
+#board._8-bit .black-3c85d { background-color: #6a9b41; color: #eef0ee; }
+#board.wood .board-b72b1 { background-image: url("/res/chessboards/wood.jpeg"); }
+#board.marble .board-b72b1 { background-image: url("/res/chessboards/marble.jpeg"); }
+#board.newspaper .board-b72b1 { background-image: url("/res/chessboards/newspaper.jpeg"); }
+#board.wood .board-b72b1, #board.marble .board-b72b1, #board.newspaper .board-b72b1 { background-size: contain; }
+#board.wood .white-1e1d7, #board.marble .white-1e1d7, #board.newspaper .white-1e1d7 { background-color: transparent; color: black; }
+#board.wood .black-3c85d, #board.marble .black-3c85d, #board.newspaper .black-3c85d { background-color: transparent; color: white; }
 
-#board.brown .black-3c85d {
-    background-color: #b58863;
-    color: #efdab5;
-}
-
-#board.green .white-1e1d7 {
-    background-color: #eeedd2;
-    color: #759656;
-}
-
-#board.green .black-3c85d {
-    background-color: #759656;
-    color: #eeedd2;
-}
-
-#board.blue .white-1e1d7 {
-    background-color: #eae9d2;
-    color: #4a7399;
-}
-
-#board.blue .black-3c85d {
-    background-color: #4a7399;
-    color: #eae9d2;
-}
-
-#board.grey .white-1e1d7 {
-    background-color: #dcdcdc;
-    color: #ababab;
-}
-
-#board.grey .black-3c85d {
-    background-color: #ababab;
-    color: #dcdcdc;
-}
-
-#board.orange .white-1e1d7 {
-    background-color: #fce4b2;
-    color: #cf8b19;
-}
-
-#board.orange .black-3c85d {
-    background-color: #cf8b19;
-    color: #fce4b2;
-}
-
-#board.purple .white-1e1d7 {
-    background-color: #efefef;
-    color: #8877b7;
-}
-
-#board.purple .black-3c85d {
-    background-color: #8877b7;
-    color: #efefef;
-}
-
-#board.red .white-1e1d7 {
-    background-color: #f0d9bf;
-    color: #b95646;
-}
-
-#board.red .black-3c85d {
-    background-color: #b95646;
-    color: #f0d9bf;
-}
-
-#board.tan .white-1e1d7 {
-    background-color: #edc8a2;
-    color: #d3a36a;
-}
-
-#board.tan .black-3c85d {
-    background-color: #d3a36a;
-    color: #edc8a2;
-}
-
-#board.sky .white-1e1d7 {
-    background-color: #efefef;
-    color: #c2d6e2;
-}
-
-#board.sky .black-3c85d {
-    background-color: #c2d6e2;
-    color: #efefef;
-}
-
-#board._8-bit .white-1e1d7 {
-    background-color: #eef0ee;
-    color: #6a9b41;
-}
-
-#board._8-bit .black-3c85d {
-    background-color: #6a9b41;
-    color: #eef0ee;
-}
-
-#board.wood .board-b72b1 {
-    background-image: url("/res/chessboards/wood.jpeg");
-    background-size: contain;
-}
-
-#board.marble .board-b72b1 {
-    background-image: url("/res/chessboards/marble.jpeg");
-    background-size: contain;
-}
-
-#board.newspaper .board-b72b1 {
-    background-image: url("/res/chessboards/newspaper.jpeg");
-    background-size: contain;
-}
-
-#board.wood .white-1e1d7 {
-    background-color: transparent;
-    color: black;
-}
-
-#board.wood .black-3c85d {
-    background-color: transparent;
-    color: white;
-}
-
-#board.marble .white-1e1d7 {
-    background-color: transparent;
-    color: black;
-}
-
-#board.marble .black-3c85d {
-    background-color: transparent;
-    color: white;
-}
-
-#board.newspaper .white-1e1d7 {
-    background-color: transparent;
-    color: black;
-}
-
-#board.newspaper .black-3c85d {
-    background-color: transparent;
-    color: white;
-}
-
-#book-annotations {
-    /* Decoration only -- it sits ON TOP of the board (z-index 50/51, exactly the board's box),
-       so without this it swallows every click and the board cannot be played. */
-    pointer-events: none;
-    position: absolute;
-    z-index: 50; /* UNDER the engine arrows: book is context, the engine line is the answer */
-    top: 26px;
-    left: 23px;
-    width: 344px;
-    height: 344px;
-}
-
-#move-annotations {
-    /* Decoration only -- it sits ON TOP of the board (z-index 50/51, exactly the board's box),
-       so without this it swallows every click and the board cannot be played. */
-    pointer-events: none;
-    position: absolute;
-    z-index: 51;
-    top: 26px;
-    left: 23px;
-    width: 344px;
-    height: 344px;
-}
-
-#response-annotations,
-#net-annotations {
-    /* Decoration only -- they sit ON TOP of the board (z-index 50/51, exactly the board's box),
-       so without this they swallow every click and the board cannot be played. The net gets its
-       own layer because its verdict can be REVISED after Maia answers: it must be erasable
-       without taking the threat's arrows with it. */
+/* Arrow layers over the board's box. Decoration only: without pointer-events: none they swallow
+   every click. Book arrows sit under the engine's; the net has its own layer so a revised verdict
+   can be erased without the threat's arrows. */
+#book-annotations, #move-annotations, #response-annotations, #net-annotations {
     pointer-events: none;
     position: absolute;
     z-index: 50;
@@ -259,63 +112,35 @@ html, body {
     width: 344px;
     height: 344px;
 }
+#move-annotations { z-index: 51; }
 
-/* the left column is 378px wide; without this the centered text spans the full
-   body, drifts under the quick-settings panel and collides with the gear button */
-/* The left column. Anything NOT in this list spans the whole 568px body and runs underneath the
-   quick-settings column on the right, where it is clipped -- which is exactly what happened to
-   #move-reason when it was added without it. */
+/* The left column. Anything not listed spans the 568px body and is clipped under quick settings. */
 #game-detection, #moves, #evaluation, #next-move, #nps, #wdl, #move-reason {
     width: 378px;
 }
 
-/* analysis text is stark: pure black in light mode, pure white in dark (user: "no grey") */
-#moves, #evaluation, #alt-lines .alt-eval, #alt-lines .alt-moves, #next-move, #nps, #wdl {
-    color: #000;
-}
-
-/* Why nothing is happening. Sits between the readout and the score, wraps (the body sets
-   white-space: nowrap, which would run a sentence off the panel), and is muted so it never
-   competes with an actual answer. Hidden entirely when there is nothing to say. */
+/* Why nothing is happening. Wraps (body is nowrap) and is muted so it never competes with a move. */
 #idle-reason {
     font: 13px/16px -apple-system, 'Roboto', system-ui, sans-serif;
     color: #8a6d1f;
     background: rgba(255, 214, 102, 0.16);
     border-radius: 5px;
     padding: 4px 8px;
-    /* RIGHT MARGIN CLEARS THE QUICK-SETTINGS COLUMN. Everything in this flow spans the full 378px
-       panel, but only the left 188px is visible beside the settings column -- so centring inside the
-       full width put the text visibly off to the right of the board it belongs under. Same 190px
-       clearance the notices use. */
-    margin: 6px 190px 0 8px;
+    margin: 6px 190px 0 8px;   /* the right margin clears the quick-settings column, so it centres under the board */
     text-align: center;
     white-space: normal;
 }
 #idle-reason[hidden] { display: none; }
 
 #nps {
-    height: 23px;
-    font: 17px 'Roboto', sans-serif; /* same size as the best-move + score lines it sits between */
-    line-height: 23px;
     text-align: center;
     margin: 6px 0 0 0;
 }
 
-
-/* body sets white-space: nowrap, which clipped any readout line that outgrew the 378px column --
-   the humanize countdown ("Playing in 1.2s (Humanize) · second line") does it as readily as the
-   move line does. Let these wrap, at a tighter line-height so a second line costs ~22px rather than
-   the body's 35px. */
+/* body is nowrap, which clipped readout lines longer than the column; let these wrap, tighter. */
 #chess_line_1, #next-move, #evaluation {
     white-space: normal;
     line-height: 26px;
-}
-
-#next-move {
-    height: 21px;
-    font: 17px 'Roboto', sans-serif; /* match the move/score lines */
-    line-height: 21px;
-    margin: 4px 0 0 0;
 }
 
 #eval-bar {
@@ -341,47 +166,38 @@ html, body {
 
 #moves {
     height: auto;
-    font: 17px 'Roboto', sans-serif;
-    line-height: 23px;
     z-index: 5;
     margin: 10px 0 0 0;
 }
 
 #evaluation {
     height: 23px;
-    font: 17px 'Roboto', sans-serif;
-    line-height: 23px;
     z-index: 5;
     margin: 8px 0 0 0;
 }
 
-/* Win/Draw/loss probabilities for the current position, straight from the engine's UCI_ShowWDL
-   ("White 50% | Draw 30% | Black 20%"). Blank for engines that don't report WDL. */
+/* Win/Draw/Loss from the engine's UCI_ShowWDL; blank for engines that don't report it. */
 #wdl {
-    height: 23px;
-    font: 17px 'Roboto', sans-serif; /* match the move/score lines */
-    line-height: 23px;
     z-index: 5;
     text-align: center;
     margin: 8px 0 0 0;
 }
 
-/* alternative engine lines under the board (visible when Multi Lines > 1);
-   sized so 5 lines fit WITHOUT scrolling (Multi Lines is a stepper up to 20): 5 x 21px = 105px.
-   The .alt-head row ("EVAL" / "PROBABILITY") lives INSIDE this box and was added after the cap was
-   set, so at 107px the fifth line was clipped through the middle -- which on screen reads as the
-   line below (#move-reason) overlapping it. 14px header + 105px rows = 119px, plus the same few px
-   of slack the original had. */
-#alt-lines {
+/* Engine lines and the opening explorer under the board. Alt lines: 14px header + 5 x 21px rows fit
+   without scrolling; book: heading + 5 moves (6 x 21px). The panel grows by BOOK_H for the book. */
+#alt-lines, #book-lines {
     width: 368px;
-    max-height: 122px;
     margin: 6px 0 0 5px;
     padding: 0 4px;
     overflow-y: hidden;
-    font: 17px 'Roboto', sans-serif; /* match the move/score lines; line-height stays 21 so 5 fit */
-    line-height: 21px;
     text-align: left;
     white-space: nowrap;
+}
+#alt-lines { max-height: 122px; }
+#book-lines {
+    max-height: 126px;
+    font: 17px 'Roboto', sans-serif;
+    line-height: 21px;
 }
 
 #alt-lines .alt-line {
@@ -393,10 +209,11 @@ html, body {
     display: inline-block;
     min-width: 52px;
     font-weight: 600;
+    color: var(--mp-text);
+    font-variant-numeric: tabular-nums;   /* #alt-lines' !important font shorthand resets it there */
 }
 
-/* one word over the number column, because the same digits are an EVAL from an engine and a
-   PROBABILITY from a human model, and nothing else on screen says which */
+/* the same digits are an EVAL from an engine and a PROBABILITY from a human model: this says which */
 #alt-lines .alt-head {
     font-size: 11px;
     line-height: 14px;
@@ -415,29 +232,29 @@ html, body {
     text-align: center;
 }
 
-/* The five icon buttons share one row with the FEN/PGN pair, which ends at x=152 in a 378px column,
-   so the row is genuinely full: widths are pinned and the spacing tightened so the set-up-position
-   button fits without colliding. Right-anchored, so they stay clear of the 190px quick
-   settings. Left edges land at 156 / 201 / 246 / 291 / 336 on a 45px pitch (see the note below). */
-#config, #recheck, #selftest, #setupfen, #snapfen {
+/* The bottom button row. FEN/PGN end at x=152 of the 378px column, leaving 226px: 5x48 does not fit,
+   five 42px buttons on a 45px pitch do (left edges 156/201/246/291/336), clear of quick settings. */
+#config, #recheck, #selftest, #setupfen, #snapfen, #analyze, #copyfen, #copypgn {
     position: absolute;
     bottom: 5px;
-    width: 42px;
     min-width: 0;
     padding: 0;
+}
+#config, #recheck, #selftest, #setupfen, #snapfen {
+    width: 42px;
     display: flex;
     align-items: center;
     justify-content: center;
 }
-
-/* Five icon buttons share the row with FEN/PGN, which end at x=152 in a 378px column -- only 226px
-   left, so 5x48 (240px) genuinely does not fit. 42px on a 45px pitch does: left edges 156/201/246/
-   291/336, the last ending exactly on the 378px column edge, clear of the 190px quick settings. */
 #config   { right: 190px; }
 #recheck  { right: 235px; } /* beside the settings gear */
 #selftest { right: 280px; } /* beside re-detect */
 #setupfen { right: 325px; } /* set up a position by FEN */
 #snapfen  { right: 370px; } /* read the position off the screen */
+#analyze { left: 5px; width: 48px; }
+#copyfen, #copypgn { width: 46px; }
+#copyfen { left: 58px; }
+#copypgn { left: 106px; }
 
 #quick-settings {
     position: absolute;
@@ -452,22 +269,13 @@ html, body {
     line-height: normal;
     text-align: left;
     white-space: normal;
-    /* Three parts: the turn switch + pinned controls, the tab strip, the panels. Only the panels
-       scroll, so Autoplay and the engine can never be scrolled away. */
+    /* turn switch + pinned controls, tabs, panels: only the panels scroll, so Autoplay never does */
     display: flex;
     flex-direction: column;
     overflow: hidden;
 }
 
-#quick-settings .qs-title {
-    font-size: 14px;
-    font-weight: 500;
-    text-align: center;
-    margin-bottom: 8px;
-}
-
-/* Turn switch: sits in the header (replaces the "Quick Settings" title). A king-glyph thumb slides
-   left = White / right = Black; tapping flips the side to move. Driven by the analysed position. */
+/* Turn switch: the king thumb slides left = White / right = Black; tapping flips the side to move. */
 #quick-settings .qs-title-row {
     flex: none;
     display: flex;
@@ -475,24 +283,27 @@ html, body {
     padding: 10px 10px 8px;
     margin: 0;
 }
-/* Now a labelled control, not a bare pill: the pill sits left, the side to move reads beside it.
-   The row is the whole hit target, so the label is as clickable as the switch. */
-.turn-switch {
+/* A labelled control: the 46x24 pill is a ::before, the side to move reads beside it, and the
+   whole row is the hit target. The track shade carries the answer as well as the thumb. */
+#quick-settings .turn-switch {
     position: relative;
     display: flex;
     align-items: center;
     gap: 8px;
-    padding-left: 46px;   /* room for the absolutely-positioned pill + thumb */
+    padding-left: 54px;   /* room for the absolutely-positioned pill + thumb */
     width: auto;
-    height: 22px;
+    height: 24px;
     cursor: pointer;
     user-select: none;
     transition: background 0.15s;
     outline: none;
+    background: transparent !important;
+    border: 0;
+    border-radius: 999px;
 }
-.turn-switch .turn-thumb {
+#quick-settings .turn-switch .turn-thumb {
     position: absolute;
-    top: 2px;
+    top: 3px;
     left: 2px;
     width: 18px;
     height: 18px;
@@ -500,21 +311,41 @@ html, body {
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 12px;
+    font-size: 13px;
     line-height: 1;
-    background: #f5f5f5;
-    color: #181817;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+    background: #f6f4f0;
+    color: #16171a;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, .45);
+    border: 0;
     transition: left 0.15s, background 0.15s, color 0.15s;
 }
-.turn-switch.black .turn-thumb {
-    left: 24px;
-    background: #3a3833;
-    color: #f5f5f5;
+#quick-settings .turn-switch.black .turn-thumb {
+    left: 25px;
+    background: #16171a;
+    color: #f6f4f0;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, .55);
 }
-.turn-switch:focus-visible {
-    box-shadow: 0 0 0 2px rgba(38, 166, 154, 0.6);
+#quick-settings .turn-switch:focus-visible { box-shadow: 0 0 0 2px var(--mp-on) !important; }
+#quick-settings .turn-switch::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 46px;
+    height: 24px;
+    border-radius: 999px;
+    background: #6d7078;
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, .35);
+    transition: background .18s;
 }
+#quick-settings .turn-switch.black::before { background: #26282d; }
+#quick-settings .turn-switch .turn-side {
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--mp-dim);
+    white-space: nowrap;
+}
+#quick-settings .turn-switch:hover .turn-side { color: var(--mp-text); }
 
 #quick-settings .qs-pinned {
     flex: none;
@@ -555,21 +386,10 @@ html, body {
 #quick-settings .qs-panel { display: none; }
 #quick-settings .qs-panel.qs-on { display: block; }
 
-/* a group heading is a line of text over a rule -- no caps, no tracking */
-#quick-settings .qs-group {
-    font-size: 12px;
-    color: var(--mp-mute);
-    margin: 10px 0 4px;
-    padding-bottom: 3px;
-    border-bottom: 1px solid var(--mp-hair);
-}
-#quick-settings .qs-panel > .qs-group:first-child { margin-top: 0; }
-
 #quick-settings .qs-row { margin-bottom: 6px; }
 
-/* MORE: the set-once rows fold behind one quiet line at the foot of each tab. A plain button in the
-   mute colour with a chevron that turns when open, like the settings page's Advanced; the fold is a
-   <div hidden>, so it carries no display of its own to beat the [hidden] rule. */
+/* MORE: the set-once rows fold behind one quiet button; the fold is a plain <div hidden>, so it
+   must carry no display of its own to beat the [hidden] rule. */
 #quick-settings .qs-more-btn {
     display: flex;
     align-items: center;
@@ -586,14 +406,11 @@ html, body {
     text-align: left;
 }
 #quick-settings .qs-more-btn:hover { color: var(--mp-text); }
-#quick-settings .qs-more-btn:focus-visible { outline: 1px solid var(--mp-on); outline-offset: 2px; }
 #quick-settings .qs-more-chev { display: inline-block; width: 12px; transition: transform .15s; }
 #quick-settings .qs-more-btn[aria-expanded="true"] .qs-more-chev { transform: rotate(90deg); }
 
-/* EVERY toggle is the same button: a quiet outline when off, filled green when on. The row itself
-   is the indicator, so there is no separate switch to read. The checkbox is still a real checkbox
-   -- the label, the hotkeys and the config binding all keep working -- it is just restyled INTO
-   the button's status dot. */
+/* Every toggle is one button: outlined when off, filled green when on. The real checkbox (label,
+   hotkeys and config binding keep working) is restyled into the status dot. */
 #quick-settings .qs-row.qs-toggle {
     position: relative;
     display: flex;
@@ -633,7 +450,6 @@ html, body {
     transition: background .09s;
 }
 #quick-settings .qs-cb:checked { background: var(--mp-on); }
-#quick-settings .qs-cb:focus-visible { outline: 1px solid var(--mp-on); outline-offset: 2px; }
 
 #quick-settings .qs-label {
     display: block;
@@ -643,12 +459,8 @@ html, body {
     color: var(--mp-text);
 }
 
-/* The search budget's label IS its selector. Styled to read as the label it replaces rather than
-   as a form control: no border, no background, the row's own type size and colour. Only the caret
-   and the pointer say it can be clicked. The element is also .browser-default, and
-   `#quick-settings select.browser-default` further down is the same (1,1,1) and won on order: a
-   full-width white box with the caret wiped by its `background` shorthand. Naming both classes
-   here makes this (1,2,1); the dark-mode field rules exclude it with :not(). */
+/* The search budget's label IS its selector, styled as a label with a caret. Both classes make this
+   (1,2,1), beating `select.browser-default` below (1,1,1); the dark field rules exclude it with :not(). */
 #quick-settings select.browser-default.qs-inline-select {
     width: auto;
     height: auto;
@@ -668,9 +480,9 @@ html, body {
     background-size: 5px 5px, 5px 5px;
     background-repeat: no-repeat;
 }
-#quick-settings select.qs-inline-select:focus-visible { outline: 1px solid var(--mp-on); outline-offset: 2px; }
 /* the popped-open list is painted by the OS, which does not inherit the panel's colours */
-#quick-settings select.qs-inline-select option { background: var(--mp-bg); color: var(--mp-text); }
+#quick-settings select.qs-inline-select option,
+#quick-settings #qs_bot_game option { background: var(--mp-bg); color: var(--mp-text); }
 
 #quick-settings .qs-toggle .qs-label {
     flex: 1;
@@ -684,8 +496,7 @@ html, body {
     color: var(--mp-dim);
 }
 #quick-settings .qs-toggle:has(.qs-cb:checked) .qs-label { color: var(--mp-text); }
-/* the row LOOKS like one button, so all of it behaves like one -- the label's hit area spans it,
-   and covers the checkbox so a click lands once rather than on both */
+/* the label's hit area spans the row and covers the checkbox, so a click lands once */
 #quick-settings .qs-toggle .qs-label::before { content: ""; position: absolute; inset: 0; }
 /* the "(A)" annotate_hotkey_labels appends goes to the right edge instead of running on */
 #quick-settings .qs-toggle .qs-label .qs-hk { margin-left: auto; padding-left: 6px; }
@@ -717,16 +528,9 @@ html, body {
     border-radius: 3px;
     cursor: pointer;
 }
-#quick-settings #qs_variant_detect:hover { background: #f0f0f0; }
 
-/* LABEL LEFT, CONTROL RIGHT, ON ONE LINE. A plain .qs-row carries no layout of its own -- the
-   toggle rows bring their own flex and the select rows are laid out by the full-width select -- so
-   a row whose control is a button or a bare value wrapped into two cramped lines with the control
-   tucked under the label. That was fixed once by naming Copy Diagnostics' id, which left the three
-   rows added after it (Loaded, Copy Analysis, Re-analyse) to wrap in exactly the same way. The
-   class says what the row IS, so the next one cannot.
-   Only the VALUE gives way when the line is tight: a truncated label is a row you cannot identify,
-   and the value carries its full text in a title. */
+/* Label left, control right, on one line, for rows whose control is a button or a bare value (a
+   plain .qs-row has no layout and wraps). Only the value gives way: it carries its text in a title. */
 #quick-settings .qs-row.qs-oneline {
     display: flex;
     align-items: center;
@@ -744,37 +548,13 @@ html, body {
     font-size: 12px;
     color: var(--mp-mute);
 }
-/* Bot game. The row stacks: label, dropdown, then the two actions side by side -- the dropdown is
-   a full-width .browser-default like every other select here, so the buttons cannot share its line.
-   They wear the same pill as Copy Diagnostics rather than a new shape of their own.
-
-   The [hidden] rule is not redundant. Giving the row a `display` of its own would otherwise BEAT the
-   user-agent's `[hidden] { display: none }`, and the row would stay on screen with the feature off
-   -- which is most of the time, since it is opt-in and chess.com-only. */
+/* Bot game: label, dropdown, then the two actions side by side. The [hidden] rule is needed: the
+   row's own display would otherwise beat the UA's, and the opt-in row would always show. */
 #quick-settings #qs_bot_row[hidden] { display: none; }
 #quick-settings .qs-bot-actions { display: flex; gap: 6px; margin-top: 5px; }
+/* One pill for every button at the right of its row, and for the bot actions. */
 #quick-settings #qs_bot_play,
-#quick-settings #qs_bot_draw {
-    flex: 1 1 0;
-    height: 28px;
-    padding: 0 12px;
-    font-size: 12px;
-    line-height: 1;
-    background: #fff;
-    color: #000;
-    border: 1px solid #cfcfcf;
-    border-radius: 4px;
-    cursor: pointer;
-}
-#quick-settings #qs_bot_play:hover,
-#quick-settings #qs_bot_draw:hover { background: #f0f0f0; }
-#quick-settings #qs_bot_play:disabled,
-#quick-settings #qs_bot_draw:disabled { opacity: .55; cursor: default; }
-/* The popped-open list is painted by the OS and does not inherit the panel's colours -- the same
-   reason the inline selects carry this rule. Without it the options are dark-on-dark. */
-#quick-settings #qs_bot_game option { background: var(--mp-bg); color: var(--mp-text); }
-
-/* One pill for every button that sits at the right of its row. */
+#quick-settings #qs_bot_draw,
 #quick-settings .qs-oneline > button {
     flex: 0 0 auto;
     height: 28px;
@@ -787,7 +567,13 @@ html, body {
     border-radius: 4px;
     cursor: pointer;
 }
+#quick-settings #qs_bot_play, #quick-settings #qs_bot_draw { flex: 1 1 0; }
+#quick-settings #qs_variant_detect:hover,
+#quick-settings #qs_bot_play:hover,
+#quick-settings #qs_bot_draw:hover,
 #quick-settings .qs-oneline > button:hover { background: #f0f0f0; }
+#quick-settings #qs_bot_play:disabled,
+#quick-settings #qs_bot_draw:disabled { opacity: .55; cursor: default; }
 
 #quick-settings select.browser-default,
 #quick-settings input.browser-default {
@@ -804,18 +590,13 @@ html, body {
     display: block;
 }
 
-/* Slider: green fill up to the thumb, flat remainder, one round thumb -- the same treatment the
-   options page uses. accent-color alone can't do the two-tone track, so the control is reset and
-   the ELEMENT background painted; `--fill` (0-100%) is set from the value by init_quick_settings,
-   on render and live while dragging. */
+/* Slider: green fill to the thumb, flat remainder. accent-color can't do two tones, so the element
+   background is painted from `--fill` (0-100%), which init_quick_settings sets while dragging. */
 #quick-settings input[type=range].browser-default {
     -webkit-appearance: none;
     appearance: none;
     height: 6px;
-    /* 10px top centres the track under its label; the BOTTOM margin collapses through the row's
-       edge into the 6px row gap, so anything above 6 stretched the gap after every slider row to
-       8px while the rest of the column sat at 6 (measured, v3.1.293 sweep). Equal to the row gap
-       it collapses into, the rhythm is even. */
+    /* the bottom margin collapses into the 6px row gap; above 6 it stretched that gap to 8px (measured) */
     margin: 10px 0 6px;
     padding: 0;
     border: none;
@@ -849,45 +630,7 @@ html, body {
     background: var(--mp-on); border: 2px solid var(--mp-bg); cursor: pointer;
 }
 
-#analyze {
-    position: absolute;
-    bottom: 5px;
-    left: 5px;
-    width: 48px; /* pinned so the FEN/PGN pair beside it lands at a known offset (no overlap) */
-    min-width: 0;
-    padding: 0;
-}
-
-/* Copy FEN / PGN: a tight pair of small buttons right after the analysis-board button, not the
-   full-size action buttons the rest of the row uses. absolute like the others -- in normal flow
-   #copypgn pushed the board down and knocked the move arrows out of alignment. bottom:5px keeps
-   the 28px button clear of the analysis-board button beside it (every button in this row is 28px). */
-#copyfen, #copypgn {
-    position: absolute;
-    bottom: 5px;         /* same baseline as every other button in the row */
-    width: 46px;
-    min-width: 0;
-    padding: 0;
-}
-#copyfen { left: 58px; }  /* snug after the analysis-board button (#analyze, left:5) */
-#copypgn { left: 106px; }
-
-/* FEN / PGN read as words, not icons: smaller and bold so they fit the little button */
-.mp-label { font-size: 11px; font-weight: 700; letter-spacing: 0.3px; }
-
-.material-tooltip {
-    top: 429px !important;
-    /* Cap the width so long hints wrap onto several lines instead of running off the
-       popup edge and getting clipped (the default max-width is nearly the full body). */
-    max-width: 340px !important;
-    white-space: normal !important;
-    overflow: visible !important;
-    height: auto !important;
-}
-
-/* --------------------------------------------------------------------------- */
-/* Second line of the move readout: the tablebase verdict and the confidence gap. Its own line so the
-   move text is never clipped -- see readout_extras(). */
+/* Second line of the move readout (tablebase verdict, confidence gap), so the move is never clipped. */
 .line1-extra {
     display: block;
     font-size: 13px;
@@ -896,18 +639,14 @@ html, body {
     white-space: normal;
 }
 
-/* "Why this move" -- its own line, deliberately away from the opponent-mistake toast, which owns
-   the space over the board. Hidden entirely when the feature is off or nothing certain was found. */
+/* "Why this move": its own line, away from the opponent-mistake toast over the board. */
 #move-reason {
-    font-size: 13px;
-    line-height: 20px;
     opacity: 0.8;
     white-space: normal;
 }
 #move-reason[hidden] { display: none; }
 
-/* The walkable panel line. One row, scrolls sideways rather than wrapping: a long line must not
-   change the panel's height, since everything below it is positioned. */
+/* The walkable panel line scrolls sideways: wrapping would change the height of a positioned panel. */
 #panel-line {
     white-space: nowrap;
     overflow-x: auto;
@@ -916,10 +655,7 @@ html, body {
     line-height: 20px;
     padding: 0 6px;
     text-align: left;
-    /* Stop before the quick-settings column (190px + a 6px gutter). Without a right bound the strip
-       is as wide as the body, so a long line overflows the PANEL rather than scrolling inside the
-       strip -- and the body is overflow:hidden, so the overflow is simply lost off the edge. */
-    margin-right: 196px;
+    margin-right: 196px;   /* stop before quick settings, or a long line overflows the panel, not the strip */
     /* the scrollbar would eat a third of a 20px row; the strip scrolls programmatically anyway */
     scrollbar-width: none;
 }
@@ -940,23 +676,9 @@ body.mephisto-dark #panel-line .pl-current { background: #4dd0e1; color: #10201f
 #snap_follow.following { color: #0b7285; font-weight: 600; }
 body.mephisto-dark #snap_follow.following { color: #4dd0e1; }
 
-/* Dark mode (toggled in Appearance settings -> class `mephisto-dark` on body) */
-body.mephisto-dark {
-    background-color: #16171b; /* deeper slate base */
-    color: #fff; /* stark: pure white in dark mode (user: "no grey") */
-}
-body.mephisto-dark #moves,
-body.mephisto-dark #evaluation,
-/* not #chess_line_1: it holds the best move inside #moves and inherits the readout colour; nothing
-   overrode its grey, so in dark mode the move was dimmer than the score (audit 3.1.333 POPUPHTML-3) */
-body.mephisto-dark #next-move,
-body.mephisto-dark #nps,
-body.mephisto-dark #wdl,
+/* Dark mode (Appearance settings -> class `mephisto-dark` on body) */
 body.mephisto-dark #alt-lines .alt-head { color: #9aa0a6; }
-body.mephisto-dark #alt-lines .alt-eval,
-body.mephisto-dark #alt-lines .alt-moves {
-    color: #fff; /* stark, matching the pure-black light mode -- no grey */
-}
+body.mephisto-dark #alt-lines .alt-eval { color: #fff; }
 body.mephisto-dark #game-detection {
     color: #fff;
 }
@@ -964,19 +686,8 @@ body.mephisto-dark #quick-settings {
     background: #202127;
     border-left-color: #2e2f36;
 }
-body.mephisto-dark #quick-settings .qs-title {
-    color: #fff;
-    border-bottom: 1px solid #2e2f36;
-    padding-bottom: 5px;
-}
-
-/* the new furniture in dark mode: the palette handles colour, these carry the surfaces */
-body.mephisto-dark #quick-settings { background: #202127; }
-body.mephisto-dark #quick-settings .qs-group { color: var(--mp-mute); }
-/* :not([type=range]) -- a range is not a field with a background, it is a track PAINTED with one.
-   This rule is a class more specific than the range styling above, so without the exclusion it
-   replaced the track gradient with a flat fill and the slider showed as a thumb on nothing.
-   :not(.qs-inline-select) for the same reason: that select is painted as a label with a drawn caret. */
+/* :not([type=range]) and :not(.qs-inline-select): both are painted on the element (a gradient track,
+   a drawn caret), and this more specific background would wipe them. */
 body.mephisto-dark #quick-settings select.browser-default:not(.qs-inline-select),
 body.mephisto-dark #quick-settings input.browser-default:not([type=range]),
 body.mephisto-dark #quick-settings #qs_variant_detect {
@@ -985,15 +696,12 @@ body.mephisto-dark #quick-settings #qs_variant_detect {
     border-color: #34353d;
 }
 body.mephisto-dark #quick-settings #qs_variant_detect:hover { background: #202127; }
-/* :not([type=range]) here too: a range has no border to colour, and this rule's outline:none outranks
-   the slider focus ring further down, so keyboard focus on a slider showed nothing in dark mode. */
+/* :not([type=range]) here too, or this outline:none outranks the slider focus ring below */
 body.mephisto-dark #quick-settings select.browser-default:not(.qs-inline-select):focus,
 body.mephisto-dark #quick-settings input.browser-default:not([type=range]):focus {
     border-color: var(--mp-on); /* accent on focus */
     outline: none;
 }
-/* NO dark-mode background override for the range input: its track is painted ON the element as a
-   gradient, and a more specific background rule erases it. Both themes read --mp-track/--mp-on. */
 /* dark, slim scrollbar for the settings panel (default is a bright light bar) */
 body.mephisto-dark #quick-settings .qs-panels::-webkit-scrollbar {
     width: 8px;
@@ -1002,50 +710,23 @@ body.mephisto-dark #quick-settings .qs-panels::-webkit-scrollbar-thumb {
     background: #34353d;
     border-radius: 4px;
 }
-/* flatten the floating action buttons so they sit in the theme instead of glowing teal (the !important block further down sets the same look) */
-body.mephisto-dark #config,
-body.mephisto-dark #recheck,
-body.mephisto-dark #setupfen,
-body.mephisto-dark #analyze,
-body.mephisto-dark #copyfen,
-body.mephisto-dark #copypgn {
-    background-color: #2a2b31;
-    box-shadow: none;
-}
-body.mephisto-dark #config:hover,
-body.mephisto-dark #recheck:hover,
-body.mephisto-dark #setupfen:hover,
-body.mephisto-dark #analyze:hover,
-body.mephisto-dark #copyfen:hover,
-body.mephisto-dark #copypgn:hover {
-    background-color: #363740;
-}
 body.mephisto-dark #eval-bar {
     background: #34353d; /* black's share, lighter than the page so it reads */
 }
 body.mephisto-dark #alt-lines::-webkit-scrollbar { width: 8px; }
 body.mephisto-dark #alt-lines::-webkit-scrollbar-thumb { background: #34353d; border-radius: 4px; }
 
-/* Panel button glyphs. Replaces the Material-Icons webfont: it loaded from fonts.gstatic.com,
-   which a host page's CSP can block (the icons then rendered as the ligature TEXT), and a remote
-   fetch is one more thing for a page to notice. */
-.mp-icon { font-style: normal; font-size: 20px; line-height: 1; }
+/* Panel button glyphs, not the Material-Icons webfont: a page's CSP can block that remote fetch.
+   Their size is pinned per button id below. */
+.mp-icon { font-style: normal; }
 /* inline-SVG button icon (self-test): vertically centred, inherits the button's text colour */
 .mp-svg-icon { display: block; }
 
-/* Compact mode: just the status line, the move and the score. The class is toggled on the panel
-   body (see apply_compact); the in-page panel is a fixed-size scaled box, so content-script.js
-   resizes the box + wrapper to COMPACT_H to match -- hiding these alone would leave a tall panel
-   full of empty space. `body.mephisto-*` is rehomed onto #mephisto-panel-body for the in-page
-   panel, which also lifts specificity to (1,1,0) so it beats the (1,0,0) base height rule. */
-/* THE PANEL IS A FIXED-HEIGHT BOX, and its height only grows for the opening-explorer overlay
-   (panelH() in content-script.js adds BOOK_H and nothing else). Turn on five lines, the eval
-   history, live stats and the FEN row and the body is taller than the frame -- measured 646px of
-   content in a 540px box -- so the bottom rows, `next-move` among them, were simply unreachable
-   with overflow hidden. They scroll now. Growing the frame instead would mean teaching panelH()
-   about every combination of rows; a scrollbar is one line and cannot get the arithmetic wrong.
-   The scrollbar is themed so it does not reintroduce a bright strip down a dark panel. */
+/* The in-page panel is a fixed-height box (measured 646px of content in a 540px box with every row
+   on), so it scrolls. height: 100% fills a box resizePanelBox() grew past the rehomed 646px, which
+   otherwise showed a bright band in dark mode; it must stay after the rehomed `html, body` rule. */
 #mephisto-panel-body {
+    height: 100%;
     overflow-y: auto;
     scrollbar-width: thin;
     scrollbar-color: var(--mp-line) transparent;
@@ -1057,22 +738,6 @@ body.mephisto-dark #alt-lines::-webkit-scrollbar-thumb { background: #34353d; bo
     border-radius: 4px;
 }
 
-/* Opening-explorer overlay under the alternative lines. Sized so the heading + 5 book moves all
-   fit WITHOUT scrolling (6 x 21px = 126 < 132); the panel grows by BOOK_H to make room, and only
-   while the overlay is actually shown. :not(.mephisto-compact) so compact still wins, matching
-   panelH() in content-script.js. */
-#book-lines {
-    width: 368px;
-    max-height: 126px;
-    margin: 6px 0 0 5px;
-    padding: 0 4px;
-    overflow-y: hidden;
-    font: 17px 'Roboto', sans-serif;
-    line-height: 21px;
-    text-align: left;
-    white-space: nowrap;
-}
-
 #book-lines .bk-opening {
     font-weight: 500;
     opacity: 0.75;
@@ -1082,8 +747,13 @@ body.mephisto-dark #alt-lines::-webkit-scrollbar-thumb { background: #34353d; bo
     opacity: 0.65;
 }
 
-/* Set-up-position row: shown under the lines while a manual FEN is being entered/held. */
+/* Set-up-position row, shown while a manual FEN is entered/held. Flip board / Follow screen share
+   the FEN box's line, the message goes under all three: stacked, they ran under the button row. */
 #setup-fen-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 4px;
     width: 368px;
     margin: 1px 0 0 5px;
     padding: 0 4px;
@@ -1091,12 +761,10 @@ body.mephisto-dark #alt-lines::-webkit-scrollbar-thumb { background: #34353d; bo
     white-space: nowrap;
 }
 
-/* The FEN box wore whatever the browser paints a text input: in a dark panel that is a grey
-   (#3b3b3b) with a light border, next to controls that are #16171b with a #34353d hairline. Nothing
-   was "white" by then, but it was still the one control not speaking the panel's palette. Its
-   colours are the same tokens as everything else now, and `color-scheme` stops the UA repainting
-   the caret and the selection back to its own idea of a form field. */
+/* panel tokens, and `color-scheme` stops the UA repainting the caret and selection as a form field */
 #setup_fen_input {
+    flex: 1 1 0;
+    min-width: 0;
     width: 100%;
     height: 26px;
     font: 13px 'Roboto', monospace;
@@ -1114,9 +782,7 @@ body.mephisto-dark #alt-lines::-webkit-scrollbar-thumb { background: #34353d; bo
     border-color: var(--mp-on);
 }
 
-/* Each least-sure square is a button: click it and that square becomes the model's second choice.
-   Styled as a chip rather than a link so it reads as something you can press, and dimmed when the
-   model had no second choice to offer. */
+/* Each least-sure square is a chip: click it for the model's second choice; dimmed when there is none. */
 .mephisto-fix-chip {
     display: inline-block;
     margin: 0 2px;
@@ -1131,35 +797,18 @@ body.mephisto-dark #alt-lines::-webkit-scrollbar-thumb { background: #34353d; bo
 .mephisto-fix-chip-dead { cursor: default; opacity: 0.65; }
 .mephisto-fix-chip-dead:hover { border-color: var(--mp-line); }
 
-/* Flip board / Follow screen sit on the FEN box's own line, the message under all three. Stacked,
-   they were the last thing in a fixed-height column: with three engine lines and the walked-line
-   strip above, Flip board's lower half sat under the absolute bottom button row (found by the
-   pre-release UI check). One line saved, and no engine line has to give way for it. */
-#setup-fen-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    column-gap: 4px;
-}
-#setup_fen_input { flex: 1 1 0; min-width: 0; }
 #setup_fen_flip, #snap_follow {
     order: 1;
     flex: none;
     height: 26px;        /* the FEN box's height, on its line */
     line-height: 26px;
     padding: 0 8px;
-    /* Materialize (loaded after this file) sets .btn-flat { color: #343434 } on the element itself,
-       which beats the dark body's inherited white: the labels were #343434 on #16171b, about 1.5:1.
-       The id outranks .btn-flat and the token follows the theme; .following (an extra class) still wins. */
-    color: var(--mp-dim);
+    color: var(--mp-dim);   /* the id beats Materialize's .btn-flat #343434 (1.5:1 on the dark panel) */
 }
 #setup_fen_msg { order: 2; flex-basis: 100%; }
 
 #setup_fen_msg {
-    /* block, not inline: after a 100%-width input an inline span sits on the SAME line and, with the
-       row's white-space:nowrap, runs straight off the 368px column into the quick settings. Its own
-       line + wrapping keeps it inside the panel however long the message is. */
-    display: block;
+    display: block;   /* inline, it ran off the nowrap row into the quick settings */
     max-width: 100%;
     font: 12px 'Roboto', sans-serif;
     line-height: 15px;   /* 13/18 left the last line touching the bottom button row */
@@ -1172,43 +821,31 @@ body.mephisto-book:not(.mephisto-compact) {
     height: 778px; /* 646 + BOOK_H (132) -- keep in sync with content-script.js */
 }
 
+/* Compact mode (apply_compact): status, move, score, 3 lines and the pinned quick settings. */
 body.mephisto-compact {
-    height: 280px; /* keep in sync with COMPACT_H in content-script.js. Fits the taller of the two
-                      columns: the turn switch, Autoplay and Engine on the right, or status + move + score +
-                      3 alternative lines on the left, above the button row. */
+    height: 280px; /* keep in sync with COMPACT_H in content-script.js */
 }
 body.mephisto-compact #board,
 body.mephisto-compact #eval-bar,
 body.mephisto-compact #wdl,
 body.mephisto-compact #nps,
-/* compact budgets no room for the Explorer rows, which would run under the buttons */
 body.mephisto-compact #book-lines,
-/* the move/threat arrows are SVG overlays positioned where the board is; the board is hidden in
-   compact but these are separate layers, so they'd float over the collapsed panel -- hide them too.
-   All four: the Explorer's book arrows keep drawing in compact (nothing in popup.js gates them). */
+/* the arrow layers are separate from the board and keep drawing (book arrows too): hide all four */
 body.mephisto-compact #book-annotations,
 body.mephisto-compact #move-annotations,
 body.mephisto-compact #response-annotations,
 body.mephisto-compact #net-annotations,
-/* Quick Settings STAYS in compact, trimmed to what gets flipped mid-game: exactly the pinned block. */
-body.mephisto-compact #quick-settings .qs-title,
 body.mephisto-compact #quick-settings .qs-tabs,
 body.mephisto-compact #quick-settings .qs-panels {
     display: none !important;
 }
 body.mephisto-compact #quick-settings .qs-pinned { border-bottom: 0; }
 
-/* Alternative lines survive compact (they're the point of Multi Lines), capped to 3 rows: the
-   panel is short, and render_alt_lines already hides the whole block when Multi Lines is 1. */
 body.mephisto-compact #alt-lines {
-    /* the 14px EVAL header + 3 x the 21px line-height (84px showed a 7px sliver of a 4th line);
-       #alt-lines already clips the overflow */
-    max-height: 77px;
+    max-height: 77px;   /* the 14px header + 3 x 21px lines; 84px showed a sliver of a 4th */
 }
 
-/* Native-engine health dot. Native engines are a separate process that may not be installed --
-   without this the only symptom is a panel that never evaluates. Hidden for the bundled WASM
-   engines, which are always present. */
+/* Native-engine health dot: a missing native host otherwise shows only as a panel that never evaluates. */
 #engine-health {
     position: absolute;
     top: 8px;
@@ -1221,22 +858,17 @@ body.mephisto-compact #alt-lines {
 }
 #engine-health.ok { background: #35c46a; }
 #engine-health.down { background: #e5534b; }
-#engine-health.old { background: #e0a526; }   /* answers, but an out-of-date copy (BOUNDARY-2) */
-/* (the health dot keeps its right:198 in compact -- quick-settings is still there, trimmed) */
+#engine-health.old { background: #e0a526; }   /* answers, but an out-of-date copy */
 
 /* A variant chess.js can't replay: say so rather than showing a confident wrong analysis. */
 #game-detection.unsupported { color: #c0392b; font-weight: 500; }
-/* Floating panel: content-script moves the status into the title bar with an inline grey colour and a
-   `font:` shorthand, which beat the rule above, so the warning showed as a normal grey status. Only
-   !important outranks inline style. The bar is #2d2d2d in both themes, so it takes the dark-theme red. */
+/* In the floating panel's title bar the status has inline colour + font, which only !important beats;
+   the bar is #2d2d2d in both themes, so it takes the dark-theme red. */
 .mephisto-bar-slot #game-detection.unsupported { color: #ff7a70 !important; font-weight: 500 !important; }
 
-/* Update notice: hidden unless a newer release exists, so it costs nothing in the normal case. */
-#update-notice {
-    /* Absolutely positioned ON PURPOSE: in the flow, showing a notice pushed the board down and
-       left the board's arrow overlay out of alignment. Pinned above the button row, where nothing is
-       laid out below it, and allowed to WRAP (body sets white-space: nowrap). `right` clears the
-       quick-settings column, so the text is centred on the left column it belongs to. */
+/* Update / calibration / engine notices, hidden unless there is something to say. Absolute on
+   purpose: in the flow a notice pushed the board down, out of line with its arrow overlay. */
+#update-notice, #calibrate-notice, #engine-notice {
     position: absolute;
     left: 6px;
     right: 196px; /* 190px quick-settings column + the same 6px gutter as the left */
@@ -1248,86 +880,37 @@ body.mephisto-compact #alt-lines {
     white-space: normal;
     padding: 4px 6px;
     border-radius: 3px;
-    /* OPAQUE: the flow underneath this strip is not always empty. The yield rules below keep the
-       slot clear; this keeps a failure legible if a new block ever lands there. */
-    background: #e7f4f7;
+    background: #e7f4f7;   /* opaque: the flow underneath is not always empty */
     color: #0b7285;
     text-decoration: none;
     cursor: pointer;
 }
-/* `[hidden]` only: grouped with `:hover`, the notice would vanish the instant the pointer reached it */
-#update-notice[hidden] { display: none; }
+#update-notice[hidden], #calibrate-notice[hidden], #engine-notice[hidden] { display: none; }
 #update-notice:hover { text-decoration: underline; }
-
-/* Same treatment as the update notice: hidden unless there is something worth saying. */
-#calibrate-notice,
-#engine-notice {
-    /* absolutely positioned and wrapping, for the same reasons as #update-notice */
-    position: absolute;
-    left: 6px;
-    right: 196px; /* 190px quick-settings column + the same 6px gutter as the left */
-    bottom: 58px;
-    z-index: 20;
-    text-align: center;
-    font-size: 11px;
-    line-height: 1.35;
-    white-space: normal;
-    padding: 4px 6px;
-    border-radius: 3px;
-    background: #e7f4f7;   /* opaque, for the reason spelled out on #update-notice above */
-    color: #0b7285;
-    text-decoration: none;
-    cursor: pointer;
-}
-#calibrate-notice[hidden], #engine-notice[hidden] { display: none; }
-/* Both notices are pinned into the very slot the set-up row lays out in (bottom: 58px of the left
-   column -- their "nothing is laid out below it" comment predates the row), so an open row got the
-   notice painted straight over its message. While the row is OPEN the user is actively working
-   there: their input wins, the notice yields, and it comes back on its own when the row closes.
-   Keyed on the row's inline display because several paths toggle it (setupfen button, stash
-   restore, walk-line, panel-board play), and written sibling-relative because a bare `body`
-   selector does not survive the shadow-DOM rehoming in background-script.js (only `body.mephisto-*`
-   and `html, body` are rewritten onto #mephisto-panel-body). */
+/* An open set-up row is where the user is working, so a notice in its slot yields until it closes.
+   Keyed on the row's inline display, and sibling-relative: a bare `body` selector is not rehomed. */
 #update-notice:has(~ #setup-fen-row:not([style*="display: none"])),
 #calibrate-notice:has(~ #setup-fen-row:not([style*="display: none"])),
 #engine-notice:has(~ #setup-fen-row:not([style*="display: none"])) { display: none; }
-/* THE LINE LISTS GIVE THE NOTICE ITS SLOT BACK, rather than the notice hiding. #alt-lines is up to
-   122px tall and #book-lines sits under it, so with Multi Lines above 1 the "nothing is laid out
-   below it" assumption is simply false and the notice was painted across the engine's own lines
-   (reported from a real panel, with a screenshot).
-   
-   The notice must NOT be the one to yield here: showing it is what SPENDS `calibrate_pending`, so a
-   notice hidden by CSS is an offer made once and never seen. The list gives up two rows instead --
-   it is a scrolled list of alternatives, and the top ones are the ones anyone reads -- and takes
-   them straight back when the notice goes. Absolute positioning means the notice reserves no space
-   of its own, so this is the only way the space gets reserved at all.
-
-   56px is MEASURED, not picked: with the list at its own 122px the notice landed on top of it, and
-   at 66px it still overlapped by 4px in a live panel (alt-lines ended at y=472, the notice began at
-   y=468). 56px leaves the header and two lines, and a gutter. */
+/* The line lists make room for a notice, not the other way round: showing it spends
+   `calibrate_pending`, so a CSS-hidden notice is never seen. 56px measured: 66px still overlapped 4px. */
 #update-notice:not([hidden]) ~ #alt-lines,
 #calibrate-notice:not([hidden]) ~ #alt-lines,
 #engine-notice:not([hidden]) ~ #alt-lines { max-height: 56px; }
 #update-notice:not([hidden]) ~ #book-lines,
 #calibrate-notice:not([hidden]) ~ #book-lines,
 #engine-notice:not([hidden]) ~ #book-lines { max-height: 42px; overflow-y: hidden; }
-body.mephisto-dark #calibrate-notice, body.mephisto-dark #engine-notice { color: #4dd0e1; background: #16323a; }
-body.mephisto-dark #update-notice { color: #4dd0e1; background: #16323a; }
+body.mephisto-dark #update-notice, body.mephisto-dark #calibrate-notice, body.mephisto-dark #engine-notice { color: #4dd0e1; background: #16323a; }
 body.mephisto-dark #idle-reason { color: #e8c76a; background: rgba(232, 199, 106, 0.12); }
-body.mephisto-dark #quick-settings .qs-oneline > button { background: #2a2b31; color: #e6e6e6; border-color: #43444d; }
-body.mephisto-dark #quick-settings .qs-oneline > button:hover { background: #363740; }
 body.mephisto-dark #quick-settings #qs_bot_play,
-body.mephisto-dark #quick-settings #qs_bot_draw { background: #2a2b31; color: #e6e6e6; border-color: #43444d; }
+body.mephisto-dark #quick-settings #qs_bot_draw,
+body.mephisto-dark #quick-settings .qs-oneline > button { background: #2a2b31; color: #e6e6e6; border-color: #43444d; }
 body.mephisto-dark #quick-settings #qs_bot_play:hover,
-body.mephisto-dark #quick-settings #qs_bot_draw:hover { background: #363740; }
+body.mephisto-dark #quick-settings #qs_bot_draw:hover,
+body.mephisto-dark #quick-settings .qs-oneline > button:hover { background: #363740; }
 body.mephisto-dark #game-detection.unsupported { color: #ff7a70; }
 
-
-/* --------------------------------------------------------------------------------------------
-   Button row. Materialize paints .btn a filled teal block, which made seven of them the loudest
-   thing in the panel -- louder than the move they sit under. Flat and outlined instead: the icons
-   stay legible, they just stop competing with the answer.
-   -------------------------------------------------------------------------------------------- */
+/* Button row: flat and outlined, not Materialize's teal .btn, so it never outshouts the move. */
 #config, #recheck, #selftest, #setupfen, #snapfen, #analyze, #copyfen, #copypgn {
     background: var(--mp-bg) !important;
     color: var(--mp-dim) !important;
@@ -1343,10 +926,8 @@ body.mephisto-dark #game-detection.unsupported { color: #ff7a70; }
     background: var(--mp-hair) !important;
     color: var(--mp-text) !important;
 }
-/* Size pinned per-button, and by ID on purpose. Materialize's `.btn i {font-size: 1.3rem}` (0,1,1)
-   outranks `.mp-label`/`.mp-icon` (0,1,0) AND is bundled after popup.css, so the glyphs were sized
-   in REM against the host page's root font-size -- a site with a large root pushed "FEN"/"PGN" wider
-   than their own buttons. An id selector (1,1,0) wins, in px, the same on every site. */
+/* Sized by id on purpose: Materialize's later `.btn i {font-size: 1.3rem}` would size the glyphs
+   against the host page's root font-size. */
 #copyfen .mp-label, #copypgn .mp-label {
     font-size: 11px;
     line-height: 26px;
@@ -1356,10 +937,7 @@ body.mephisto-dark #game-detection.unsupported { color: #ff7a70; }
 #config .mp-icon, #recheck .mp-icon, #selftest .mp-icon, #setupfen .mp-icon,
 #snapfen .mp-icon, #analyze .mp-icon { font-size: 19px; line-height: 26px; }
 
-/* --------------------------------------------------------------------------------------------
-   Readout. The move is the answer, so it keeps the weight; everything under it is support and
-   drops to a smaller, quieter, tabular treatment instead of five lines at one size.
-   -------------------------------------------------------------------------------------------- */
+/* Readout: the move keeps the weight; everything under it is smaller, quieter and tabular. */
 #moves {
     font: 500 16px/22px -apple-system, 'Roboto', system-ui, sans-serif !important;
     color: var(--mp-text) !important;
@@ -1367,12 +945,9 @@ body.mephisto-dark #game-detection.unsupported { color: #ff7a70; }
 #evaluation, #nps, #wdl {
     font: 13px/20px -apple-system, 'Roboto', system-ui, sans-serif !important;
     color: var(--mp-dim) !important;
-    font-variant-numeric: tabular-nums;
 }
 #nps, #wdl { color: var(--mp-mute) !important; height: 20px; line-height: 20px; }
-/* Material balance (Settings > Panel), one line under the WDL row. [hidden] while off, so it costs
-   no height unless asked for; clipped with an ellipsis, never wrapped, because the panel is a
-   fixed-height box and a second line would push everything under it down. */
+/* Material balance (Settings > Panel): clipped, never wrapped, since a second line would push the panel down. */
 #material {
     width: 378px;
     height: 20px;
@@ -1387,55 +962,18 @@ body.mephisto-dark #game-detection.unsupported { color: #ff7a70; }
 }
 #material[hidden], body.mephisto-compact #material { display: none; }
 #next-move { font: 13px/20px -apple-system, 'Roboto', system-ui, sans-serif !important;
-             color: var(--mp-dim) !important; height: 20px; }
+             color: var(--mp-dim) !important; height: 20px; margin: 4px 0 0 0; }
 #move-reason { color: var(--mp-mute) !important;
                font: 13px/20px -apple-system, 'Roboto', system-ui, sans-serif !important; }
 #alt-lines {
-    /* a step up from 12px: these are the engine's other candidate moves, not a footnote */
     font: 13.5px/21px -apple-system, 'Roboto', system-ui, sans-serif !important;
     color: var(--mp-dim) !important;
-    max-height: 122px;   /* header + 5 rows, as above */
-    font-variant-numeric: tabular-nums;
 }
-#alt-lines .alt-eval { color: var(--mp-text); font-variant-numeric: tabular-nums; font-weight: 600; }
 #alt-lines .alt-moves { color: var(--mp-text) !important; font-weight: 500; }
 /* the continuation: present, readable, and plainly secondary to the move it follows */
 #alt-lines .alt-cont { color: var(--mp-mute) !important; font-weight: 400; }
 
-/* --------------------------------------------------------------------------------------------
-   Turn switch. It kept Materialize's lavender lever, the only stray hue once everything else went
-   monochrome-plus-green. Same palette now; the thumb carries the side to move.
-   -------------------------------------------------------------------------------------------- */
-#quick-settings .turn-switch {
-    background: transparent !important;
-    border: 0;
-    border-radius: 999px;
-    height: 24px;
-    padding-left: 54px;
-}
-#quick-settings .turn-switch .turn-thumb {
-    top: 3px;
-    width: 18px;
-    height: 18px;
-    font-size: 13px;
-    background: #f6f4f0;
-    color: #16171a;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, .45);
-    border: 0;
-}
-#quick-settings .turn-switch.black .turn-thumb {
-    left: 25px;
-    background: #16171a;
-    color: #f6f4f0;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, .55);
-}
-#quick-settings .turn-switch:focus-visible { box-shadow: 0 0 0 2px var(--mp-on) !important; }
-
-/* --------------------------------------------------------------------------------------------
-   Number steppers. A -/+ box either side of the field, both the field's own height. They step by
-   the input's own `step` attribute, so the increment lives in the markup beside the min/max it
-   has to respect. The field stays a real number input -- typing works exactly as before.
-   -------------------------------------------------------------------------------------------- */
+/* Number steppers: -/+ either side of a real number input, stepping by the input's own `step`. */
 #quick-settings .qs-nums .qs-label { margin-bottom: 5px; }
 #quick-settings .qs-stepper {
     display: flex;
@@ -1471,17 +1009,13 @@ body.mephisto-dark #game-detection.unsupported { color: #ff7a70; }
     place-items: center;
     transition: background .09s, color .09s;
     user-select: none;
+    font-variant-numeric: tabular-nums;
 }
 #quick-settings .qs-step:hover { background: var(--mp-hair); color: var(--mp-text); }
 #quick-settings .qs-step:active { background: var(--mp-on-soft); border-color: var(--mp-on); }
 
-
-/* Autoplay armed but overridden by Help Mode or Manual Mode. Not an error -- both legitimately mean
-   "I will play the move myself" -- but with the switches split across tabs you can no longer see the
-   one doing the overriding, so a solid green fill would be a lie. Hollow it out: still armed, not
-   running. The row's title says which mode has it. The :has() is for specificity: the checked-row
-   fill above is (1,4,0) through its :has(.qs-cb:checked), so a plain .qs-overridden (1,3,0) lost
-   the background and only the dashes showed. */
+/* Autoplay armed but overridden by Help or Manual Mode: hollow, not green (still armed, not running).
+   The :has() lifts this to (1,5,0), past the checked-row fill (1,4,0). */
 #quick-settings .qs-row.qs-toggle.qs-overridden:has(.qs-cb:checked) {
     background: var(--mp-bg);
     border-style: dashed;
@@ -1489,81 +1023,23 @@ body.mephisto-dark #game-detection.unsupported { color: #ff7a70; }
 #quick-settings .qs-row.qs-toggle.qs-overridden .qs-cb:checked { background: var(--mp-mute); }
 #quick-settings .qs-row.qs-toggle.qs-overridden .qs-label { color: var(--mp-mute); }
 
-
-/* --------------------------------------------------------------------------------------------
-   Floating panel only. content-script moves #game-detection and #engine-health out of the body and
-   into the title bar, where "Mephisto" already is -- one status line instead of two. That removes
-   a 26px row from the top of the left column, and #eval-bar's top was exactly that row's height.
-   The class is set only by the content script, so the toolbar popup (which has no title bar, and
-   still needs the status where it is) never matches.
-
-   FOUR elements are pinned to that row's height, not one: the eval bar AND the three arrow overlays
-   that sit exactly over the board. Correcting only #eval-bar left every arrow drawn 26px low -- the
-   shaft started below its from-square and the head landed mid-square. They move together or the
-   board and its annotations disagree, so they are one selector list on purpose.
-   -------------------------------------------------------------------------------------------- */
+/* Floating panel only: the status moves into the title bar, removing the 26px row these were placed
+   under. The eval bar and every arrow layer move together, or the arrows land 26px low. */
 body.mephisto-bar-host #eval-bar,
 body.mephisto-bar-host #book-annotations,
 body.mephisto-bar-host #move-annotations,
 body.mephisto-bar-host #response-annotations,
 body.mephisto-bar-host #net-annotations { top: 0; }
 
-
-/* --------------------------------------------------------------------------------------------
-   ONE font per column. The right column had three (Roboto for labels and tabs, ui-monospace for
-   the stepper and slider readouts, the -apple-system stack for the toggles), which read as three
-   different UIs stacked in 190px. Everything inherits the same stack now; the numeric fields keep
-   tabular-nums so columns of digits still line up without a monospace face.
-   -------------------------------------------------------------------------------------------- */
+/* ONE font stack per column; numeric fields keep tabular-nums instead of a monospace face. */
 #quick-settings, #quick-settings * {
     font-family: -apple-system, 'Roboto', system-ui, sans-serif !important;
 }
-#quick-settings input[type=number],
-#quick-settings .qs-step,
-#quick-settings .value {
-    font-variant-numeric: tabular-nums;
-}
 
-
-/* --------------------------------------------------------------------------------------------
-   Turn switch, labelled. The 44x22 pill is drawn as a ::before so the element itself can be a flex
-   row carrying the text; the thumb keeps its absolute position over that pill.
-   -------------------------------------------------------------------------------------------- */
-/* The track carries the answer as well as the thumb: pale for White, dark for Black. Reading the
-   side should not depend on noticing which end an 18px circle sits at. */
-#quick-settings .turn-switch::before {
-    content: "";
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 46px;
-    height: 24px;
-    border-radius: 999px;
-    background: #6d7078;
-    box-shadow: inset 0 1px 2px rgba(0, 0, 0, .35);
-    transition: background .18s;
-}
-#quick-settings .turn-switch.black::before { background: #26282d; }
-#quick-settings .turn-switch .turn-side {
-    font-size: 12.5px;
-    font-weight: 500;
-    color: var(--mp-dim);
-    white-space: nowrap;
-}
-#quick-settings .turn-switch:hover .turn-side { color: var(--mp-text); }
-
-/* IN-PAGE PANEL ONLY (the selector does not exist in the toolbar popup, where this rule is inert).
-   resizePanelBox() grows `.mephisto-panel-box` to its CONTENT, but the body's height comes from the
-   rehomed `html, body { height: 646px }` and stays put -- so every pixel past 646 painted the box's
-   own #f0f0f0 instead of the theme, a bright band above the button row in dark mode. Filling the box
-   paints the theme over all of it. Must stay AFTER the rehomed rule: same specificity, later wins.
-   `overflow-y: auto` above still scrolls when the viewport ceiling stops the box growing. */
-#mephisto-panel-body { height: 100%; }
-
-/* keyboard focus for the controls that had none: the two tabs, the steppers, the title bar and
-   toolbar buttons, the sliders */
+/* keyboard focus ring */
 #quick-settings .qs-tab:focus-visible,
-#quick-settings .qs-step:focus-visible,
+#quick-settings .qs-cb:focus-visible,
+#quick-settings select.qs-inline-select:focus-visible,
 #quick-settings input[type="range"]:focus-visible,
 #quick-settings input[type="number"]:focus-visible,
 #quick-settings button:focus-visible {

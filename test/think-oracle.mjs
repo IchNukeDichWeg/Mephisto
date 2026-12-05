@@ -124,15 +124,15 @@ vm.runInContext(slice(POPUP, '// ==== HUMANIZE THINK ====', '// ==== END HUMANIZ
 // where the time control, the clock fraction and the estimated game length come from
 vm.runInContext(slice(POPUP, 'function humanize_tc_inputs(fen) {', '// The phase of the position the move'), ctx);
 // the rails that bound the think with no pacing mode on
-vm.runInContext(slice(POPUP, 'const HZ_CLOCK_SHARE_MAX = 1 / 15;', '// {move, think}: which move'), ctx);
+vm.runInContext(slice(POPUP, 'const HZ_CLOCK_SHARE_MAX = 1 / 15;', 'const PLAYSTYLE_MARGIN'), ctx);
 // ...and the budget the pacing tail's own duplicate rails sit under, plus its gate
 vm.runInContext(slice(POPUP, 'function clock_aware() {', 'function mirror_ratio()'), ctx);
-vm.runInContext(slice(POPUP, 'function clock_budget_ms() {', '// --- Clock-paced move timing'), ctx);
+vm.runInContext(slice(POPUP, 'function clock_budget_ms() {', 'const CLOCK_PACE_SHARE'), ctx);
 // the always-on pacing that fresh_timing ends in: it shortens the cursor travel on a short clock
-vm.runInContext(slice(POPUP, '// --- Clock-paced move timing', '// time reserved (ms)'), ctx);
-vm.runInContext(slice(POPUP, 'function time_trouble_at() {', '// ---- HOW LONG A PERSON ACTUALLY TAKES'), ctx);
+vm.runInContext(slice(POPUP, 'const CLOCK_PACE_SHARE', 'const MOVE_MARGIN'), ctx);
+vm.runInContext(slice(POPUP, 'function time_trouble_at() {', 'const HUMAN_TIME_SIGMA = '), ctx);
 // the other think path: Human Move Times, which replaces humanize's flat bands with one log-normal
-vm.runInContext(slice(POPUP, 'const HUMAN_TIME_SIGMA = ', '// ---- THE COMPLEXITY CLOCK'), ctx);
+vm.runInContext(slice(POPUP, 'const HUMAN_TIME_SIGMA = ', 'const COMPLEXITY_STEPS'), ctx);
 
 // The cursor travel is subtracted from the think inside humanize_pick ("a person's clock time
 // includes moving the piece"), which is a second road to exactly 0 ms and had to come from source

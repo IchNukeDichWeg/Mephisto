@@ -5315,9 +5315,8 @@ function pgn_provenance_tags() {
     return tags.map(t => t.replace(/[\r\n]+/g, ' '));
 }
 
-// The game so far, as PGN. chess.js has no pgn() of its own, so build it from history()'s SAN --
-// the same replay the analysis already does. Returns null when there's nothing to copy, or when the
-// variant is one chess.js can't replay (see CHESSJS_VARIANTS), rather than emitting a wrong game.
+// The game so far, as PGN from history()'s SAN (chess.js has no pgn()). Null when there is nothing
+// to copy or the variant is one chess.js can't replay (see CHESSJS_VARIANTS).
 function current_pgn() {
     const {startFen, moves} = last_pos;
     if (!moves) return null;
@@ -5330,12 +5329,10 @@ function current_pgn() {
     if (!san.length) return null;
 
     const tags = [`[Variant "${config.variant}"]`, ...pgn_provenance_tags()];
-    // A non-standard start (chess960, "From Position") MUST ship as SetUp+FEN tags -- without them
-    // the PGN reads back from move 1 of the standard position, i.e. a different game entirely.
+    // A non-standard start needs SetUp+FEN, or the PGN reads back as a different game.
     if (startFen) tags.push('[SetUp "1"]', `[FEN "${startFen}"]`);
 
-    // Number from the START position rather than from "1." with white: a From-Position game can
-    // begin at any move number, and with black to play -- which PGN writes as `12... Nf6`.
+    // Number from the start position: a From-Position game can begin at any move, black to play.
     const fields = (startFen || '').split(' ');
     let num = parseInt(fields[5]) || 1;
     let black = fields[1] === 'b';
@@ -5344,11 +5341,8 @@ function current_pgn() {
         if (!black) body += `${num}. `;
         else if (i === 0) body += `${num}... `; // black to move at the start needs the ellipsis once
         body += san[i] + ' ';
-        // THE PANEL'S OWN READING OF EVERY PLY, in the comment format lichess and chess.com both
-        // already write and read: `{[%eval 0.31] [%depth 22]}`. It is the panel's live evaluation
-        // of the position AFTER the move, at whatever depth it actually reached in the game -- not
-        // a re-analysis, which is what Game Review is for. Only plies that were really measured get
-        // a comment; a filler value copied forward to keep the graph a curve is not a measurement.
+        // The panel's live eval after each measured ply, as `{[%eval 0.31] [%depth 22]}` (lichess and
+        // chess.com read it). Filler plies get no comment.
         if (config.game_log) {
             const c = game_log_comment(i + 1);
             if (c) body += c + ' ';
@@ -5359,10 +5353,8 @@ function current_pgn() {
     return `${tags.join('\n')}\n\n${body.trim()}`;
 }
 
-// THE GAME SO FAR, INTO GAME REVIEW. The worker parks the PGN and opens Review in a new tab, which
-// picks it up and starts the run: the panel cannot open an extension page itself (see openOptions).
-// The same PGN Copy PGN writes, so a game Copy PGN refuses (no moves, a variant chess.js cannot
-// replay) is refused here too, with a line saying so rather than an empty Review page.
+// Copy PGN's PGN into Game Review: the worker opens the tab, as the panel cannot open an extension
+// page (see openOptions). A game Copy PGN refuses is refused here too.
 function review_game() {
     const pgn = current_pgn();
     if (!pgn) {
@@ -5379,19 +5371,15 @@ function panel_body() {
     return (PANEL_ROOT === document) ? document.body : PANEL_ROOT.getElementById('mephisto-panel-body');
 }
 
-// Compact mode: collapse to just the status + move lines + score, hiding the board, the eval bar,
-// quick-settings and the extras. The toggle lives in the floating panel's TITLE BAR (window chrome,
-// next to minimize) -- the button row along the bottom is full, and a control that hides the panel's
-// contents shouldn't live among the contents it hides.
+// Compact mode: status, move lines and score only. Its toggle is in the title bar, not among the
+// contents it hides.
 function toggle_compact() {
     config.compact = !config.compact;
     MephistoConfig.set('compact', config.compact);
     apply_compact();
 }
 
-// THE PANEL'S THEME. Dark and Light are fixed; System follows prefers-color-scheme and changes
-// with it while the panel is open, without a rebuild. One listener per document: it reads
-// config.theme each time, so a panel rebuilt under another theme needs no second one.
+// System follows prefers-color-scheme live; one listener per document reads config.theme each time.
 function apply_theme() {
     panel_body()?.classList.toggle('mephisto-dark', MephistoConfig.themeIsDark(config.theme));
 }
@@ -5406,15 +5394,13 @@ function watch_system_theme() {
 
 function apply_compact() {
     panel_body()?.classList.toggle('mephisto-compact', !!config.compact);
-    // Hiding elements can't shrink the panel on its own: it's a FIXED-size box that the content
-    // script scales, so the box and its wrapper have to be resized too. No-op in the toolbar popup,
-    // where Chrome sizes the bubble around the content.
+    // The panel is a fixed-size box the content script scales, so it must resize it too (no-op in
+    // the toolbar popup).
     self.MephistoContent?.setPanelCompact?.(!!config.compact);
 }
 
-// Native engines are a separate process that may simply not be installed, and the failure is
-// otherwise silent (the panel just never evaluates). Probe the host -- `ping` answers WITHOUT
-// launching the engine -- and show a dot. WASM engines are bundled, so the dot is hidden for them.
+// A missing native host fails silently. `ping` probes it without launching the engine; WASM engines
+// are bundled and hide the dot.
 async function refresh_engine_health() {
     const el = PANEL_ROOT.getElementById('engine-health');
     if (!el) return;
@@ -5425,17 +5411,14 @@ async function refresh_engine_health() {
     const want = config.engine; // a switch mid-probe must not let a stale result paint the new engine
     const frame = await native_host_probe(native_port_name());
     if (config.engine !== want) return;
-    const ok = !!frame, old = ok && native_host_outdated(frame);   // BOUNDARY-2
+    const ok = !!frame, old = ok && native_host_outdated(frame);
     if (old) bgTrace('native host out of date', {engine: want, protocol: frame.protocol ?? 'none', want: NATIVE_HOST_PROTOCOL});
     el.className = old ? 'old' : ok ? 'ok' : 'down';
-    // the update step per OS: "copy the host files again" was wrong for Tetrarch on Windows, whose
-    // installer is re-run
     el.title = old ? i18n('panel.native_host_old', 'Native host out of date - {hint}, then reload the page.', {hint: native_update_hint()})
         : ok ? 'Native host is responding' : i18n('panel.native_host_down', 'Native host not responding - {hint}', {hint: native_setup_hint()});
 }
 
-// The status line under the buttons. A variant chess.js can't replay would otherwise sit there
-// showing a normal "Game detected on ..." while analysing the wrong position -- say so instead.
+// A variant chess.js can't replay says so, not a normal status over the wrong position.
 function set_detection_status(text) {
     const el = PANEL_ROOT.getElementById('game-detection');
     if (!el) return;
@@ -5451,11 +5434,8 @@ function set_detection_status(text) {
     el.innerText = text;
 }
 
-// #game-detection carried data-i18n, so every language load put "No Chess Game Detected" over a live
-// status, and in a 4-player game or on a held position nothing repainted it until the next ply.
-// The idle text is now translated here, and only while the line still
-// shows it: the English markup text, or the translation this painted last (a panel rebuilt in the
-// same context starts from English markup again).
+// Translated here, and only while the line still shows the idle text (English markup or the last
+// translation): a data-i18n attribute overwrote live statuses on every language load.
 const IDLE_DETECTION_EN = 'No Chess Game Detected';
 function paint_idle_detection() {
     const el = PANEL_ROOT.getElementById('game-detection');
@@ -5474,29 +5454,14 @@ function panel_reload() {
     location.reload();
 }
 
-// "Receiving end does not exist" means the tab has no live content-script. The overwhelmingly common
-// cause is a RELOADED EXTENSION with the game tab still open: reloading orphans every content script
-// already injected, and the orphan cannot be messaged again. The popup then polls into the void and
-// sits on "No Chess Game Detected" forever -- which reads as a broken scraper rather than a page that
-// needs reloading. This counter is the toolbar popup's detector; the floating panel IS the content
-// script and is orphaned WITH it, which stop_if_orphaned catches.
-//
-// The error was deliberately swallowed (it is expected on non-chess tabs), so this counts instead:
-// a couple of consecutive failures is a dead relay, one is just a tab that isn't ready.
-// Chrome names the cause, and the two causes need different fixes -- so report WHICH, rather than
-// one message that is right half the time:
-//   "Receiving end does not exist"  -> no live content-script (extension reloaded, tab not reloaded)
-//   "Cannot access contents of..."  -> no host permission for this site (a manifest matter, and the
-//                                      reason the toolbar popup can fail where the floating panel
-//                                      cannot: the panel talks to content-script.js in its own
-//                                      isolated world and never touches chrome.tabs at all)
+// The toolbar popup's dead-relay detector (the in-page panel is orphaned with its content script,
+// see stop_if_orphaned). Chrome names the cause, so report which:
+//   "Receiving end does not exist"  -> no live content script (extension reloaded, tab not)
+//   "Cannot access contents of..."  -> no host permission for this site
 let relay_failures = 0;
 function note_relay_result(lastError) {
-    // "The message port closed before a response was received" is the NORMAL answer of a live
-    // content script: it calls sendResponse only for detectVariant and puzzleCaptureFor, so every
-    // queryfen / pushConfig / drawHint callback carries it. Counting it called a healthy tab dead
-    // within three messages and, since nothing ever reset the count, left the real orphan detector
-    // spent after boot. It proves a receiver exists: treat it as success.
+    // "message port closed" is a live content script's normal reply (it answers only detectVariant
+    // and puzzleCaptureFor), so it proves a receiver exists.
     if (!lastError || /message port closed/i.test(String(lastError.message || lastError))) {
         relay_failures = 0; return;
     }
@@ -5509,22 +5474,17 @@ function note_relay_result(lastError) {
 }
 
 function send_to_active_tab(message) {
-  // In-page panel: content-script.js is in THIS isolated world -- call it directly. chrome.tabs is
-  // undefined here, and runtime.sendMessage would go to the extension, never to a sibling content script.
+  // In-page panel: content-script.js is in this isolated world, so call it directly.
   if (IS_CONTENT_SCRIPT) {
       try { self.MephistoContent?.handle(message); } catch (e) { console.warn('Mephisto: panel->content failed', e); }
       return;
   }
-  try { // chrome.* throws "Extension context invalidated" if the extension was reloaded while this
-        // popup page is still live -- harmless (a reload re-injects a fresh one)
-    // read lastError so "Receiving end does not exist" (no content-script on tab) stays unlogged
+  try { // chrome.* throws "Extension context invalidated" after an extension reload: harmless
     if (MY_TAB_ID) { // normal path: talk to OUR tab only, even when it's in the background
         chrome.tabs.sendMessage(MY_TAB_ID, message, () => note_relay_result(chrome.runtime.lastError));
         return;
     }
-    // The TOOLBAR POPUP lands here only if initPanel could not resolve its tab (it has no ?tab=;
-    // CONTEXT-2 binds MY_TAB_ID to the active tab at boot). Both paths report: the first version of
-    // note_relay_result never fired because the toolbar popup always took this one.
+    // Only when initPanel could not resolve the toolbar popup's tab.
     chrome.tabs.query({active: true, currentWindow: true}, function (tabs) { // fallback: no tab id yet
         if (!tabs[0]?.id) return note_relay_result({message: 'no active tab'});
         chrome.tabs.sendMessage(tabs[0].id, message, () => note_relay_result(chrome.runtime.lastError));
@@ -5536,10 +5496,8 @@ let fen_request_inflight = false;
 let fen_request_timer = null;
 
 function request_fen() {
-    // don't pile up overlapping fen requests when the scrape round-trip is slower than the fallback
-    // poll (at least 1 s) or the event-driven callers. Self-heals: the 500ms timer clears the flag
-    // when no reply ever comes (no or orphaned content script, sendMessage error), so polling can
-    // never wedge. The content script answers 'no' while it performs a move.
+    // One request at a time; the 500 ms timer clears the flag when no reply comes, so polling never
+    // wedges. The content script answers 'no' while it performs a move.
     if (fen_request_inflight) return;
     fen_request_inflight = true;
     clearTimeout(fen_request_timer);
@@ -5547,9 +5505,7 @@ function request_fen() {
     send_to_active_tab({queryfen: true});
 }
 
-// An empty square that the moving piece CANNOT legally reach -- clicking it first clears any
-// stale board selection (e.g. a piece left selected by a failed click) without risking an
-// accidental move (a random empty square might be a legal destination and would move the piece).
+// An empty square the piece cannot legally reach: clicking it clears a stale selection safely.
 function safe_deselect_square(fen, move) {
     if (!/^[a-h][1-8][a-h][1-8]/.test(move ?? '')) return null;
     try {
@@ -5569,64 +5525,39 @@ function safe_deselect_square(fen, move) {
     return null;
 }
 
-// -------------------------------------------------------------------------------------------
-// Humanize + Clock Mode: decide WHAT to play (occasionally a non-best line, capped loss) and
-// HOW LONG to visibly "think" (instant recaptures/forced moves, long thinks on critical
-// positions, everything scaled to the clock when Clock Mode reads one off the page).
+// Humanize + Clock Mode: what to play, and how long to visibly think.
 
-// How many lines the ENGINE searches. Humanize picks its move out of that list, so the list has to
-// actually contain the move it wants; the DISPLAY still honours config.multiple_lines.
-//
-// The mistake/blunder bands (by default 230-377cp / 377-600cp worse, see humanize_thresholds) can only be filled by
-// moves the engine ranks LOW. Its top 3 all sit within ~40cp of each other, so at MultiPV 3 those
-// pools were always empty and every mistake/blunder roll silently fell back to the best move --
-// which is exactly why the mix produced 97%-accuracy, 0-mistake games. Moves that bad usually start
-// around rank 6-12 in a middlegame, so ask for a deep list when those bands are switched on.
-//
-// Only when they're switched on: a wide MultiPV makes the engine search every one of those root
-// moves properly, which costs real depth. Nobody who leaves mistakes/blunders at 0 should pay it.
+// How many lines the engine searches: Humanize picks from that list; the display honours
+// config.multiple_lines. Mistake/blunder moves usually rank 6-12, so at MultiPV 3 those pools were
+// always empty (97%-accuracy, 0-mistake games). A wide list costs depth: only when those bands are on.
 const HUMANIZE_DEEP_MULTIPV = 20;
-// Roughly how far down the cp ladder a short (6-line) list reaches in a typical middlegame: its 6th
-// move is usually only ~40-60cp worse than best. Any band that extends past this needs a wide list.
+// A 6-line list reaches ~40-60cp below best in a typical middlegame; a band past this needs a wide list.
 const HUMANIZE_SHALLOW_REACH_CP = 60;
 
-// TWO FEATURES READ THE ENGINE'S SECOND LINE, and at Multi Lines 1 -- the default -- there is no
-// second line, so both silently did nothing for anyone who had not also raised the slider. A style
-// (Fighter's contempt among them) needs an alternative to the move it would replace; the Complexity
-// Clock measures the gap between the top two. Humanize already raises the search's line count for its own needs (below) and the DISPLAY
-// still honours config.multiple_lines, so this is the same trick in the same place: what the ENGINE
-// is asked for, not what the panel lists.
+// Modes that read the engine's second line (the Complexity Clock's top-two gap): at Multi Lines 1
+// there is none, so the ENGINE is asked for two while the display still honours multiple_lines.
 const MULTIPV_FLOOR_MODES = ['complexity_clock'];
-// A PLAYSTYLE CHOOSES BETWEEN LINES too, so a style other than Balanced gets the same floor. The row
-// used to hide at Multi Lines 1, the default, which kept every style out of sight for most people.
-// Only where the style can choose (playstyle_applies): a style stored for normal games used to keep
-// a variant's search at two lines, with the row hidden and nothing reading the second line (audit
-// 3.1.335 POPUP3-5).
+// A playstyle chooses between lines too, so a non-Balanced style gets the same floor, but only where
+// it can choose (playstyle_applies).
 function style_needs_lines() {
     return !!config.playstyle && config.playstyle !== 'balanced' && playstyle_applies();
 }
 
-// Play Book Moves scores explorer moves from the engine's own lines and skips any it did not list, so
-// at the default of one line the pool held the engine's move and openings never varied (PLAY-5). Four
-// covers the usual spread of book replies. The search is back to its normal width once out of book.
+// Play Book Moves only scores explorer moves the engine listed, so at one line openings never
+// varied. Four covers the usual spread of book replies; back to normal width once out of book.
 const BOOK_MULTIPV = 4;
 
-// Only while the explorer can actually answer: in Puzzle Mode, a variant, a hidden tab without
-// Background Play, or after a failed lookup it is never asked (or never answers), the out-of-book
-// latch is never reached, and every search stayed at four lines for no book move (audit 3.1.328
-// PLAY-2). A failed lookup clears on the next one that answers.
+// Only while the explorer can answer (not Puzzle Mode, a variant, a hidden tab without Background
+// Play, or after a failed lookup), or every search stayed at four lines for no book move.
 function multipv_floor() {
     if (config.book_play && config.autoplay && !explorer_out_of_book && explorer_enabled() && !explorer_error
         && !(document.hidden && !config.background_play)) return BOOK_MULTIPV;
     return (MULTIPV_FLOOR_MODES.some(k => config[k]) || style_needs_lines()) ? 2 : 1;
 }
 
-// SUGGEST A HUMAN ERROR needs the same wide list Humanize's error bands do: an inaccuracy (5% win,
-// about half a pawn level) sits around rank 6-12, so a short list has none to offer and the option
-// would show nothing. EXCEPT while Autoplay plays, with or without Humanize: that search must stay
-// exactly what it was before this option existed, because a wider list is a shallower search and
-// could change the move played, for a feature that only draws. There the suggestion uses the lines
-// the search already has.
+// Suggest a Human Error needs the wide list too (an inaccuracy ranks ~6-12). Not while Autoplay
+// plays: a wider list is a shallower search and could change the move played, for a feature that
+// only draws.
 function human_error_lines() {
     const we_play = config.autoplay && !config.help_mode && !config.manual_mode;
     return (config.human_error && !we_play) ? HUMANIZE_DEEP_MULTIPV : 1;
@@ -5637,24 +5568,18 @@ function effective_multipv() {
     if (!config.humanize) return Math.max(floor, parseInt(config.multiple_lines) || 1);
     const rates = humanize_rates();
     const t = humanize_thresholds();
-    // Every non-top band picks its move from the engine's LINE LIST, so the list must reach as deep
-    // as the worst band you've given a share. This used to trigger the wide search only for
-    // inaccuracy/mistake/blunder -- but a "third/fourth line" move sits just as far down the list
-    // (rank ~8-13), so with a 6-line list those rolls found an empty pool and silently fell back to
-    // the TOP move. That's why a 60%-non-top mix still played like a 96%-accuracy engine: the deeper
-    // bands never had candidates. Go wide whenever the deepest band with a share reaches past what a
-    // short list covers -- which correctly keeps a pure top+near-best mix on the cheap 6-line search.
+    // The list must reach the deepest band with a share: a third/fourth-line move ranks ~8-13 too,
+    // and with 6 lines those rolls fell back to the top move (a 60%-non-top mix played at 96%).
     let deepest = 0;
     for (const cat of ['second', 'third', 'fourth', 'inaccuracy', 'mistake', 'blunder'])
         if ((rates[cat] || 0) > 0) deepest = Math.max(deepest, t[cat]);
-    // Err Like Your Rating draws mistakes and blunders on every move, so it always needs the wide list
+    // Err Like Your Rating draws mistakes and blunders on every move
     const wantsDeep = deepest > HUMANIZE_SHALLOW_REACH_CP || humanize_flag('humanize_match', HZ_MATCH_DEFAULT);
     return Math.max(wantsDeep ? HUMANIZE_DEEP_MULTIPV : 6, parseInt(config.multiple_lines) || 1, floor);
 }
 
-// Ordered worst-to... no: BEST-to-worst. The roll walks these as cumulative % slices; each non-top
-// category is a centipawn BAND whose upper bound is its own threshold and lower bound is the
-// previous category's threshold (top = 0). Shared by the roll and the pick so they can't drift.
+// Best to worst. Each non-top category is a cp band from the previous threshold (top = 0) to its own;
+// shared by the roll and the pick so they can't drift.
 const HUMANIZE_ORDER = ['top', 'second', 'third', 'fourth', 'inaccuracy', 'mistake', 'blunder'];
 const HUMANIZE_LABEL = {
     top: 'top engine', second: 'second line', third: 'third line', fourth: 'fourth line',
@@ -5668,8 +5593,7 @@ function humanize_get(key, dflt) {
     } catch (e) { return dflt; }
 }
 
-// A Humanize on/off switch read fresh on every pick, like the shares: the settings page writes the
-// store directly, so an edit applies to the very next move. Unset = the default.
+// Read fresh on every pick: the settings page writes the store directly. Unset = the default.
 function humanize_flag(key, dflt) {
     try {
         const v = JSON.parse(MephistoConfig.get(key));
@@ -5677,10 +5601,7 @@ function humanize_flag(key, dflt) {
     } catch (e) { return dflt; }
 }
 
-// Humanize move mix in PERCENT (the seven HUMANIZE_ORDER categories, normalized to sum 100). Tuned
-// by the sliders in the options page and read fresh on EVERY pick -- the options page and this popup
-// share the extension's storage, so edits apply to the very next move, no reload. fourth/inaccuracy
-// default to 0 so adding them didn't change any existing user's behaviour.
+// Humanize move mix in percent, normalized to 100, read fresh on every pick from the options page's store.
 function humanize_rates() {
     const r = {
         top: humanize_get('humanize_top', 50),
@@ -5696,11 +5617,8 @@ function humanize_rates() {
     return r;
 }
 
-// Per-category centipawn thresholds -- each is a band's UPPER bound; the lower bound is the previous
-// category's. Defaults trace Lichess's own move-quality boundaries (WinPercent.scala / Advice.scala):
-// from an equal position a 110cp loss is a 10% win-chance drop (Inaccuracy), 230cp a 20% drop
-// (Mistake), 377cp a 30% drop (Blunder). Clamped strictly ascending so a hand-edited/again-misordered
-// store can't invert a band.
+// Each threshold is a band's upper bound. Defaults trace Lichess's WinPercent/Advice: from equal, 110cp
+// is a 10% win drop, 230cp 20%, 377cp 30%. Clamped ascending so a hand-edited store can't invert a band.
 function humanize_thresholds() {
     const t = {
         second: humanize_get('humanize_cp_second', 40),
@@ -5735,37 +5653,19 @@ function category_for_roll(r, rates) {
     return 'top';
 }
 
-// ---- TARGET ACCURACY (humanize_target_acc, 0 = off) ---------------------------------------------
-// Aims the game's accuracy at a number by choosing each move for the accuracy it will ITSELF score:
-// the win% it gives away against the best line, through the same Lichess formula Live Stats and the
-// Game Review grade with. The need for this move is what brings the running mean to the target over
-// HORIZON moves; the candidate nearest that need is played (a random one among near-equals).
-//
-// WHY NOT THE MIX. 3.1.316 re-weighted the band shares instead, and in six real games against
-// Lichess level 4 it moved nothing (off 96.5, target 75 -> 93.8). Shares are odds on a centipawn
-// band, not on accuracy: most of the shifted weight went to "second line" moves that cost ~0, and a
-// 300cp mistake in a +8 position is a 1-point accuracy loss. Scoring the candidates directly removes
-// both problems.
-//
-// THE FLOOR. Accuracy is win% given away, and a lost position has none left to give: once a low
-// target had thrown the game, every later move graded ~100 and the result climbed back (target 60
-// vs SF 1500: 11 of 12 lost, accuracy 88.6). So while the game is alive (best > -600) no move may
-// leave us below FLOOR_CP; in a lost game the floor lifts and only the band cap holds. Screened vs
-// SF 1500 / 2200, target 75, 12 games each: floor -100 -> 80.3, -250 -> 77.7 / 83.3, -400 -> 76.7 /
-// 85.7 (2 lost), none -> 85.9 (8 lost). -250 is the lowest with no losses against either.
-//
-// MEASURED (sim, 2026-09-24): our side through these functions, native SF19 for the lines (MultiPV
-// 20, depth 12) and the opponent (UCI_LimitStrength), 12 games per cell, graded by the Game Review's
-// own accuracyFor. Target -> result vs SF 1500 | vs SF 2200 (sd), 1 loss in 144 games:
+// TARGET ACCURACY (humanize_target_acc, 0 = off): each move is chosen for the accuracy it will itself
+// score (win% given away, the Lichess formula Live Stats and Game Review use), the one nearest what
+// brings the running mean to the target over HORIZON moves. Re-weighting the band shares instead moved
+// nothing in six games vs Lichess level 4 (off 96.5, target 75 -> 93.8).
+// FLOOR: a lost game has no win% left to give, so a low target climbed back (target 60 vs SF 1500:
+// 11 of 12 lost, 88.6). While alive (best > -600) no move goes below FLOOR_CP; target 75, 12 games
+// vs SF 1500 / 2200: -100 -> 80.3, -250 -> 77.7 / 83.3, -400 -> 76.7 / 85.7 (2 lost), none -> 85.9
+// (8 lost). -250 is the lowest with no losses.
+// MEASURED (sim 24.09.2026, SF19 MultiPV 20 depth 12, 12 games per cell, vs SF 1500 | 2200 (sd)):
 //   off 95.0 | 92.8   95 -> 95.4 (0.5) | 95.3 (0.6)   90 -> 90.0 (0.5) | 89.8 (0.4)
 //   85 -> 86.3 (1.8) | 86.2 (1.5)   80 -> 83.5 (4.5) | 85.5 (2.7)   75 -> 75.5 (3.2) | 83.7 (4.6)
-// 85 and up lands within ~1 point. Below that the floor decides: a target needs win% to give away,
-// and only an opponent's mistakes hand it back, so against strong play ~84 is as low as it goes.
-//
-// The sliders still set the limits: no move past the upper edge of the deepest band with a share
-// (humanize_max_loss), no blunder band in a decided game, and recaptures, forced moves and our own
-// mates are decided in humanize_pick before any of this. Until MIN_MOVES of ours are graded the
-// reading is noise (book moves score 100%), so the mix plays as usual.
+// Against strong play ~84 is as low as it goes. The band cap (humanize_max_loss) still holds; until
+// MIN_MOVES are graded the reading is noise (book moves score 100%).
 const HUMANIZE_TARGET_MIN = 50, HUMANIZE_TARGET_MAX = 99;
 const HUMANIZE_TARGET_HORIZON = 10;      // close the gap to target over this many of our moves
 const HUMANIZE_TARGET_TOL = 3;           // candidates this close (accuracy points) to the need are equals
@@ -5773,23 +5673,18 @@ const HUMANIZE_TARGET_FLOOR_CP = -250;   // never choose a move that leaves us w
 const HUMANIZE_TARGET_MIN_MOVES = 4;
 
 function humanize_target() {
-    // 0 is Off; any other value the input takes is clamped into range, as every other number is.
-    // 1-49 silently meant Off.
+    // 0 is Off; any other value is clamped into range.
     const t = humanize_get('humanize_target_acc', 0);
     return (Number.isFinite(t) && t > 0) ? Math.max(HUMANIZE_TARGET_MIN, Math.min(HUMANIZE_TARGET_MAX, t)) : 0;
 }
 
-// The accuracy THIS move should score so the running mean reaches the target over HORIZON moves:
-// after H moves at `a`, (n*acc + H*a) / (n + H) = target.
+// The accuracy this move needs: after H moves at `a`, (n*acc + H*a) / (n + H) = target.
 function humanize_target_need(run, target) {
     return Math.max(0, Math.min(100, target + (target - run.acc) * run.n / HUMANIZE_TARGET_HORIZON));
 }
 
-// Pure. cands [{move, cp}] (our view, the best included), bestCp, run {acc, n}, target, maxLoss (cp,
-// from the bands you allowed) -> the candidate to play, or null (play the best move). Each
-// candidate is scored by the accuracy it would itself be graded -- the win% it gives away, the
-// Lichess formula Live Stats and the Game Review use -- and the one nearest the need is played; a
-// random one among several equally near, so the same position does not always get the same move.
+// Pure. cands [{move, cp}] (ours, best included), maxLoss cp -> the candidate whose own accuracy is
+// nearest the need (random among near-equals), or null for the best move.
 function humanize_target_pick(cands, bestCp, run, target, maxLoss, rnd = Math.random) {
     if (!target || !run || !Number.isFinite(run.acc)) return null;
     const need = humanize_target_need(run, target);
@@ -5803,9 +5698,8 @@ function humanize_target_pick(cands, bestCp, run, target, maxLoss, rnd = Math.ra
     return pool[Math.floor(rnd() * pool.length)].c;
 }
 
-// The worst move the target may choose, in cp lost: the upper edge of the deepest band you gave a
-// share, so a band at 0 is never played. A decided game (|best| >= 600) never takes the blunder
-// band, the same rule the mix follows.
+// The upper edge of the deepest band with a share; a decided game (|best| >= 600) never takes the
+// blunder band, as in the mix.
 function humanize_max_loss(rates, decided) {
     const t = humanize_thresholds();
     let max = 0;
@@ -5833,12 +5727,8 @@ function humanize_game_run() {
     } catch (e) { return null; }
 }
 
-// Pre-rolled humanize outcome for the current move, decided at SEARCH START so the countdown can
-// show which move is coming from the very beginning (not just the last instant). The random slice
-// roll doesn't need the search -- only whether the chosen line is actually PLAYABLE does, which
-// humanize_pick checks later using this same roll (`humanize_roll.r`), so what's shown matches what
-// gets played, with a rare late correction (a recapture, or a rolled slice that turns out too weak
-// and falls back to the top move). {r: the 0-100 roll, category: the label to show}.
+// Rolled at search start so the countdown shows the coming move from the beginning; humanize_pick
+// reuses this roll (`humanize_roll.r`). {r: the 0-100 roll, category: the label to show}.
 let humanize_roll = null;
 
 function roll_humanize_category(fen) {
@@ -5852,8 +5742,7 @@ function roll_humanize_category(fen) {
     return {r, category: HUMANIZE_LABEL[category_for_roll(r, humanize_rates_now(fen))]};
 }
 
-// our-perspective centipawns for a line whose score/mate are stored white-relative;
-// mates map to huge cp so comparisons Just Work (closer mate = bigger)
+// Our-view cp of a white-relative line; mates map to huge cp (closer mate = bigger).
 function line_cp_ours(line) {
     const sign = (turn === 'w') ? 1 : -1;
     if ('mate' in line) {
@@ -5863,37 +5752,24 @@ function line_cp_ours(line) {
     return sign * line.score;
 }
 
-// Clock Mode and Mirror Time are both "clock-aware": either one reads the scraped clock and
-// paces to it. They differ in HOW: Clock Mode budgets from OUR clock (T/30 + 0.6*increment),
-// Mirror Time paces to the OPPONENT's spend (x0.9). Mirror falls back to the budget when their
-// spend hasn't been measured yet, and both share the same low-time safety rails.
+// Clock Mode budgets from our clock (T/30 + 0.6*increment); Mirror Time paces to the opponent's spend,
+// falling back to the budget until it is measured. Both share the low-time rails.
 function clock_aware() {
     return config.clock_mode || config.mirror_mode;
 }
 
-// MIRROR TIME IS A RATIO NOW, not a hardcoded 90%. Mirroring at 90% still loses the clock race
-// whenever the opponent's own spend is the thing running you low -- you are always paying nine
-// tenths of a number you did not choose. The setting lets that go either way: below 100 pulls ahead
-// on the clock a little every move (what it always did), above 100 deliberately spends more than
-// they do, for a longer game where the extra think is worth more than the seconds.
-// The catch-up rule below it is NOT optional and applies at every ratio: when you are actually
-// behind on the clock the target is cut by 30% regardless, so a ratio over 100 can never dig the
-// hole deeper.
+// Below 100 pulls ahead on the clock every move; above 100 spends more than the opponent. The 30%
+// catch-up cut when behind applies at every ratio, so over 100 can never dig the hole deeper.
 const MIRROR_RATIO_DEFAULT = 90;
 function mirror_ratio() {
     const n = parseInt(config.mirror_ratio);
     return Number.isFinite(n) ? Math.max(50, Math.min(150, n)) / 100 : MIRROR_RATIO_DEFAULT / 100;
 }
 
-// TIME TROUBLE: one switch that changes how the whole move is spent, rather than four sliders you
-// would have to move by hand as the clock runs down. Below the threshold the search is capped and
-// the simulated human delay collapses to its floor -- in a scramble the thing that loses games is
-// the 400ms of cursor travel, not the depth. Independent of Clock Mode and Mirror Time on purpose:
-// it answers "am I about to flag", which is true whether or not you asked for clock-aware pacing.
-const TIME_TROUBLE_SEARCH_MS = 250;   // a depth-8-ish move on any machine, and it is not the search
-                                      // that is costing you here
-const TIME_TROUBLE_MOVE_MS = 200;     // the floor a click still needs to look like a hand made it;
-                                      // a move time set below it is kept, never raised
+// TIME TROUBLE caps the search and drops the delay to its floor: in a scramble cursor travel loses
+// games, not depth. Independent of Clock Mode and Mirror Time on purpose.
+const TIME_TROUBLE_SEARCH_MS = 250;   // a depth-8-ish move on any machine
+const TIME_TROUBLE_MOVE_MS = 200;     // a click's floor to look hand-made; a lower move time is kept
 function time_trouble_at() {
     const n = parseInt(config.time_trouble_at);
     return Number.isFinite(n) ? Math.max(5, Math.min(120, n)) : 30;
@@ -5904,60 +5780,32 @@ function in_time_trouble() {
     return T <= time_trouble_at();
 }
 
-// ---- HOW LONG A PERSON ACTUALLY TAKES ----------------------------------------------------------
-// Every think time here is drawn UNIFORMLY: base + random * variance, which is flat between two
-// edges and stops dead at both. Real move times are not flat. They pile up just under a short,
-// typical value and trail away to the right -- most moves come quickly, a few take several times
-// the median, and none takes less than nothing. That shape is a log-normal, and it is the shape a
-// histogram of move times is read as human by.
-//
-// One switch, sampling the same AVERAGE the settings already describe, so the numbers you set still
-// mean what they meant. Sigma is the spread in log space, MEASURED: players' move times spread 1.04 in
-// blitz (lichess's 0.94, read through a 1-second clock, plus what chess.com's tenth-second clocks show
-// that clock loses; see HZ_THINK_SD), 1.09 in rapid and 1.27 in classical. It was 0.5 here, a guess
-// that put the slow tenth of moves at 1.6x the average where players put it at 2.4x (blitz) -- half a
-// person's spread. 1.04 puts it at 2.3x.
-//
-// THE MEAN IS THE TARGET, NOT THE MEDIAN. A log-normal's mean sits exp(sigma^2/2) ABOVE its median
-// -- 1.133x at sigma 0.5 -- so feeding the setting straight in as the median made every move take
-// ~13% longer on average than the slider said, for everyone who switched this on (a 3s think really
-// spent 3.4s). The draw is shifted down by that factor, which makes the MEAN the number you set and
-// the typical move quicker than it: mean E[x] = target, median = 0.61 * target. The 6x clamp
-// below cuts the tail's 4.0% of the mean, which HUMAN_TIME_CLAMPED_MEAN puts back.
-//
-// The CURSOR TRAVEL is deliberately left alone: a hand does not move across the board log-normally,
-// and its floor exists for a different reason (a click that lands too fast stops looking like one).
+// HOW LONG A PERSON TAKES: move times are log-normal, not uniform. Sigma (log space) is MEASURED:
+// 1.04 blitz (see HZ_THINK_SD), 1.09 rapid, 1.27 classical; the old 0.5 put the slow tenth at 1.6x
+// the average where players put it at 2.4x.
+// The setting is the MEAN, not the median: the draw is shifted down by exp(sigma^2/2), so median =
+// 0.61 * target. The 6x clamp cuts 4.0% of the mean, which HUMAN_TIME_CLAMPED_MEAN puts back.
+// Cursor travel stays uniform: a hand does not move log-normally.
 const HUMAN_TIME_SIGMA = 1.04;
-const HUMAN_TIME_MAX_K = 6;    // the tail is long, not infinite -- a person's p99 in blitz is ~6x the average
-// E[min(x, 6)] for the mean-1 log-normal at sigma 1.04, closed form: recompute with either constant.
+const HUMAN_TIME_MAX_K = 6;    // a person's p99 in blitz is ~6x the average
+// E[min(x, 6)] for the mean-1 log-normal at sigma 1.04: recompute if either constant changes.
 const HUMAN_TIME_CLAMPED_MEAN = 0.960;
-// The midpoints of humanize's own uniform bands, so switching this on changes the SHAPE of its
-// think times without changing what they average.
+// Midpoints of humanize's uniform bands, so this changes the shape of its think times, not the average.
 const HUMAN_TIME_MEAN = {instant: 75, quick: 500, normal: 1300, long: 4250};
 
-// `mean` is the average the caller wants back, not the median -- see the note above.
 function lognormal_ms(mean, sigma = HUMAN_TIME_SIGMA) {
     if (!(mean > 0)) return 0;
-    // Box-Muller: two uniforms in, one standard normal out. Math.random() can return exactly 0 and
-    // log(0) is -Infinity, so the first draw is nudged off that edge.
+    // Box-Muller; Math.random() can return 0 and log(0) is -Infinity.
     const u = Math.random() || Number.MIN_VALUE, v = Math.random();
     const z = Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
-    // exp(sigma*(z - sigma/2)) has mean exactly 1: the shift is what keeps the average honest, and
-    // dividing by the clamped mean keeps it honest after the clamp.
+    // exp(sigma*(z - sigma/2)) has mean 1; dividing by the clamped mean keeps it 1 after the clamp.
     const k = sigma === HUMAN_TIME_SIGMA ? HUMAN_TIME_CLAMPED_MEAN : 1;
     return Math.round(Math.min(Math.exp(sigma * (z - sigma / 2)), HUMAN_TIME_MAX_K) * mean / k);
 }
 
-// ---- THE COMPLEXITY CLOCK ----------------------------------------------------------------------
-// A fixed think time spends the same seconds on a position with one move as on a position with five.
-// A person does the opposite: they bang out the obvious move and sit on the hard one. This reads how
-// far apart the engine's own top two lines are -- the one complexity measure that is free, because
-// the search has already produced it -- and stretches or shrinks the THINK by that.
-//
-// Multiplicative and opt-in, so it composes with everything rather than replacing anything: with
-// Humanize on it scales humanize's think, with it off it scales the configured one, and the clock
-// caps still sit above it, so it can never spend time the clock does not have. It never stretches a
-// reflex: a recapture is instant because it is a recapture, not because the position is easy.
+// THE COMPLEXITY CLOCK: a person bangs out the obvious move and sits on the hard one. The gap between
+// the engine's top two lines (free, the search made it) scales the think. Multiplicative and opt-in;
+// the clock caps sit above it, and it never stretches a reflex like a recapture.
 const COMPLEXITY_STEPS = [    // gap between the best two lines (cp) -> multiplier on the think
     {under: 15, k: 1.6},      // a real choice: two moves the engine itself cannot separate
     {under: 40, k: 1.3},
@@ -5978,17 +5826,13 @@ function complexity_k() {
     return COMPLEXITY_OBVIOUS_K;
 }
 
-// per-move time budget in ms from the scraped clock, or null when no clock-aware mode is on
-// (or the clock is unreadable). ~T/30 + 60% of the increment, never more than T/8.
+// Per-move budget (ms) from the scraped clock, or null when no clock-aware mode is on or no clock reads.
 function clock_budget_ms() {
-    if (!clock_aware()) return null;
-    return clock_move_budget_ms();
+    return clock_aware() ? clock_move_budget_ms() : null;
 }
 
-// The same arithmetic WITHOUT the Clock Mode gate. Split out so a second feature can read the clock
-// without switching Clock Mode on -- turning that toggle on has always meant "pace the SEARCH to the
-// clock", and quietly making it mean something else as well would change what it does for everyone
-// already using it.
+// The same without the Clock Mode gate, for features that read the clock without changing what Clock
+// Mode means. ~T/30 + 60% of the increment, never more than T/8.
 function clock_move_budget_ms() {
     if (!last_clocks || last_clocks.mine == null) return null;
     const elapsed = (Date.now() - last_clocks.at) / 1000; // the scrape is a moment old
@@ -5997,25 +5841,15 @@ function clock_move_budget_ms() {
     return Math.max(120, Math.min((T / 30 + 0.6 * I) * 1000, T * 1000 / 8));
 }
 
-// --- Clock-paced move timing (always on since the settings simplification) ----------------------
-// Clock Mode paces the SEARCH. Nothing ever paced the SIMULATED HUMAN DELAY -- the think pause and
-// the cursor travel -- so in a 10-second scramble the extension still spent a fixed 400ms moving the
-// mouse, which is exactly when you cannot afford it.
-//
-// This scales those, and only those. It was the Pace to Clock switch (`clock_pace`, off by default);
-// it is always on now, because it can only help: with clock to spare (or no readable clock) your
-// settings are used EXACTLY as configured, it never makes any part of a move slower, only shorter,
-// and never below a floor where the click stops looking like a hand moved it.
+// Clock pacing of the simulated human delay (think pause + cursor travel), always on: Clock Mode paces
+// only the search, so a 10 s scramble still spent 400ms moving the mouse. With clock to spare (or no
+// clock) the settings are used exactly; it only ever shortens, down to a floor.
 const CLOCK_PACE_SHARE = 0.35;    // of the per-move budget, spent on looking human
 const CLOCK_PACE_FLOOR_MS = 150;  // a move still has to travel and land
 
 function clock_pace_timing(t) {
-    // Time trouble collapses the human-looking part to its floor before anything else gets a say:
-    // the think pause and the cursor travel are what a scramble actually costs, and the pacing below
-    // only helps in proportion.
     if (in_time_trouble()) {
-        // A floor caps, it never raises: a Simulated Move Time already inside it (0-200 ms is allowed)
-        // is kept as set, or the scramble made every move slower exactly when the clock was lowest.
+        // The floor caps, never raises: a Move Time already inside it is kept as set.
         const mt = Number(t.move_time) || 0, mv = Number(t.move_variance) || 0;
         return mt + mv <= TIME_TROUBLE_MOVE_MS
             ? {think_time: 0, think_variance: 0, move_time: mt, move_variance: mv}
@@ -6031,43 +5865,32 @@ function clock_pace_timing(t) {
     return {
         think_time: Math.round(t.think_time * k),
         think_variance: Math.round(t.think_variance * k),
-        // the move itself keeps the floor; the pause before it is what gives way first. The floor
-        // caps, it never raises: a Move Time already under it stays as set, or a long think made a
-        // 100 ms cursor travel slower exactly when the clock was short (as in time trouble above).
+        // the pause gives way first; the move keeps the floor, which caps and never raises
         move_time: Math.min(t.move_time, Math.max(CLOCK_PACE_FLOOR_MS, Math.round(t.move_time * k))),
         move_variance: Math.round(t.move_variance * k),
     };
 }
 
-// time reserved (ms) to actually click the move + engine stop/flush overhead, so the SEARCH never
-// eats the whole budget and leave nothing to play it in
+// ms reserved to click the move + engine stop/flush, so the search never eats the whole budget
 const MOVE_MARGIN = 150;
 let search_start = 0; // when the current autoplay search was issued (for the residual think below)
 
-// THE OPENING IS REELED OFF, NOT THOUGHT ABOUT. Move 1 has the whole clock in hand, so a budget of
-// T/30 said "spend 2 s" in 1+0 and 10 s in 5+0 on a move everybody knows, and Humanize called the
-// start position tense (level, top lines close) and sat its 'long' think on top: over 5 s on move 1
-// of a bullet game (issue 1). A scrape with no move list always says "move 1", so the move number
-// only counts when the game is known to have started from the start array.
+// The opening is reeled off: T/30 said 2 s in 1+0 on a move everybody knows, and Humanize added a
+// 'long' think (over 5 s on move 1 of a bullet game). A scrape with no move list always says "move 1",
+// so this only counts for a game known to start from the start array.
 const OPENING_MOVES = 8;       // fullmoves; the reel-off Humanize already used for its 'quick' kind
 const OPENING_PACE_MS = 750;   // top of the 'quick' band (250-750 ms)
 function in_opening(fen) {
     let fullmove = 999;
     try { fullmove = parseInt(fen.split(' ')[5]) || 999; } catch (e) { /* variant fen */ }
     if (fullmove >= OPENING_MOVES) return false;
-    // ...and only for a game that STARTED from the start array: the first moves of a "From Position"
-    // endgame are not an opening.
     const start = premove_tracker.moves ? (premove_tracker.startFen || '') : fen;
     return String(start).split(' ')[0] === INITIAL_PLACEMENT;
 }
 
-// MOVE 1 IS PLAYED, NOT THOUGHT ABOUT (issue 1: "a 0.1 second move, or at least a sub second move").
-// Nobody thinks about their first move and no first move in the engine's list loses, yet with the
-// opening pace above it still searched the configured time and took the 'quick' think: 1.16 s on
-// average as Black in 1+0 (4 live games, Humanize + Clock Mode + Mirror Time). With Humanize or a
-// clock mode on, our first move now searches FIRST_MOVE_SEARCH_MS, plays the engine's move with the
-// reflex think, and Humanize does not deviate on it (a person's first move is their repertoire, not
-// a roll). The cursor travel (Move Time) is left as you set it, as on every other move.
+// Move 1 is played, not thought about: it averaged 1.16 s as Black in 1+0 (4 live games). With
+// Humanize or a clock mode on it searches FIRST_MOVE_SEARCH_MS with the reflex think and no deviation;
+// the cursor travel stays as set.
 const FIRST_MOVE_SEARCH_MS = 100;
 const FIRST_MOVE_PACE_MS = FIRST_MOVE_SEARCH_MS + MOVE_MARGIN;
 function first_move(fen) {
@@ -6076,12 +5899,9 @@ function first_move(fen) {
     return fullmove === 1 && in_opening(fen);
 }
 
-// The intended TOTAL time (ms) for the current move from the clock-aware modes, computed WITHOUT
-// the search results (Mirror = opponent's spend x0.9, Clock = the T/30 budget). Used to SIZE the
-// search in on_new_pos so the engine thinks the whole time instead of finding a shallow move fast
-// and then idling. null when no clock-aware mode is active or the clock is unreadable. This is an
-// estimate that omits humanize's kind-based caps (which need the results) -- humanize_pick stays
-// the authoritative think, and on_engine_best_move only waits out whatever the search didn't cover.
+// The intended total ms for this move from the clock-aware modes, before the search (Mirror = their
+// spend x the ratio, Clock = T/30), to size the search so the engine thinks the whole time. null when
+// no such mode is on or no clock reads; humanize_pick stays the authoritative think.
 function paced_move_target_ms(fen = last_eval.fen) {
     if (!clock_aware() || !last_clocks || last_clocks.mine == null) return null;
     if (first_move(fen)) return {ms: FIRST_MOVE_PACE_MS, lowClock: false};
@@ -6101,12 +5921,8 @@ function paced_move_target_ms(fen = last_eval.fen) {
     return {ms, lowClock: T < 20};
 }
 
-// Pre-search estimate (ms) of humanize's think for THIS move, for humanize WITHOUT a clock-aware
-// mode (which would otherwise size the search itself). Humanize's real "long think" keys off the
-// position's criticality, only known after the search -- so here we estimate it from the signals
-// available BEFORE it: game phase and how balanced the game is (|last eval|). A tense, level game
-// gets a deep search; an opening or a decided game gets a quick one. It's just a search size --
-// humanize_pick still decides the actual think from the results, and any shortfall is waited out.
+// Search size (ms) for Humanize without a clock-aware mode. Its real long think needs the search, so
+// estimate from phase and |last eval|; humanize_pick decides the think, any shortfall is waited out.
 function humanize_presearch_ms(fen) {
     if (!config.humanize || clock_aware() || !config.autoplay
         || config.help_mode || config.puzzle_mode || in_time_trouble()) return null;
@@ -6118,26 +5934,12 @@ function humanize_presearch_ms(fen) {
     return hz_clock_rail(1200);                                    // ordinary middlegame
 }
 
-// THE CLOCK BOUNDS HUMANIZE WITH NO PACING MODE ON. Clock Mode, Mirror Time and Time Trouble are all
-// opt-in, and without them neither the search nor the think looked at the clock: a level position
-// searched 2.5 s and a 'long' think ran 2-6.5 s (about 26 s with Human Move Times) whatever was left,
-// which lost bullet games on time. The rails are Clock Mode's own (under 20 s
-// a quarter second, under 8 s nothing); above them one move takes at most a share of what is left.
+// The clock bounds Humanize with no pacing mode on: a 'long' think ran 2-6.5 s whatever was left and
+// lost bullet games on time. Clock Mode's rails (under 20 s a quarter second, under 8 s nothing), then
+// at most a share of what is left.
 const HZ_CLOCK_SHARE_MAX = 1 / 15;   // chosen, not measured: 4 s of a minute, 1.3 s of 20 s
-// A RAIL THAT BINDS IS A SPIKE. Every one of these is a hard Math.min, so every think the cap
-// catches came out as the SAME millisecond value, and the cap catches a lot of perfectly ordinary
-// moves. Measured on test/think-oracle.mjs, 20,000 draws a cell:
-//
-//   blitz at 15% of the clock       66.0% landed on exactly 1800 ms
-//   rapid at 15% of the clock       56.0% landed on exactly 6000 ms
-//   classical at 15% of the clock   47.9% landed on exactly 18000 ms
-//   bullet at 15% of the clock      97.2% landed on exactly 250 ms
-//
-// A move-time histogram with two thirds of its mass on one value is not a person, whatever the
-// rest of the distribution does. The jitter only ever takes time OFF the cap, never adds it: the
-// rails exist so a scramble does not lose on time, and a jitter that could
-// round upward would put that back. A think already under the cap is not touched at all, so this
-// shortens nothing that was not about to be clamped anyway.
+// A binding Math.min is a spike: at 15% of the clock 66.0% of blitz thinks landed on exactly 1800 ms
+// (bullet 97.2%, 20,000 draws, test/think-oracle.mjs). The jitter only takes time off the cap.
 const HZ_RAIL_JITTER = 0.25;
 function hz_rail_cap(ms, cap) {
     if (ms <= cap) return ms;
@@ -6151,63 +5953,32 @@ function hz_clock_rail(ms) {
     return hz_rail_cap(ms, T * 1000 * HZ_CLOCK_SHARE_MAX);
 }
 
-// {move, think}: which move to actually play, and how long to sit on it first
-// ---- PLAYSTYLE: a character, not a strength -----------------------------------------------------
-// The lineup covered "strong" and "human-like" and nothing in between, and every engine here plays
-// the same way: the top line, every time. This picks between the lines the search ALREADY produced,
-// by how forcing each move is -- checks, captures and promotions on one end, quiet moves on the
-// other -- and only ever inside a small tolerance, so the character never costs a real move.
-//
-// It is deliberately not an evaluation: the engine has already said what these moves are worth, and
-// second-guessing that is how a style becomes a weakness. All this decides is WHICH of two moves
-// the engine considers equal gets played.
-const PLAYSTYLE_MARGIN = 35;   // centipawns a style may spend; a hair under the noise between two
-                               // near-equal lines at panel depths, so nothing measurable is given up
-// A HUMAN NET PRICES ITS MOVES IN PROBABILITY, NOT CENTIPAWNS. Maia and Elite Leela report the same
-// position eval on every line -- the score is the position's, the ranking is the policy's -- so a
-// centipawn tolerance admits EVERY candidate there and the style would quietly override the net's
-// own human ranking, which is the one thing those engines are for. On those lines the tolerance is
-// the move's share of the top move's probability instead. Two thirds is a judgment, not a
-// measurement: enough to choose between moves a person might really play, not enough to reach the
-// tail of the distribution.
+// PLAYSTYLE: a character, not a strength. Picks between the lines the search already produced, only
+// inside a small tolerance, so the character never costs a real move.
+const PLAYSTYLE_MARGIN = 35;   // cp; a hair under the noise between near-equal lines at panel depths
+// Maia and Elite Leela give every line the position's eval, so a cp tolerance admits every move and
+// overrides the net's human ranking. There the tolerance is a share of the top move's probability
+// (two thirds: a judgment, not a measurement).
 const PLAYSTYLE_PROB_RATIO = 0.66;
-// WHAT "ALREADY WINNING" MEANS to the Disrespect style: the position has to be worth +6 BEFORE the
-// move, and the move it picks has to still be worth +2 AFTER it. The second number is belt and
-// braces -- the 35cp tolerance already keeps every candidate within a third of a pawn of the best,
-// so a +6 position cannot produce a +2 candidate -- but it is the rule the style is supposed to obey
-// and it costs nothing to say so, rather than leaving it as something the tolerance happens to imply.
+// Disrespect's "already winning": +6 before the move, still +2 after it.
 const PLAYSTYLE_WINNING_CP = 600, PLAYSTYLE_WINNING_AFTER_CP = 200;
 const PLAYSTYLE_STYLES = ['balanced', 'attacking', 'quiet', 'greedy', 'space',
                           'sacrifice', 'safe', 'drawish', 'disrespect', 'ultra', 'fighter'];
 const PLAYSTYLE_PIECE_VAL = {p: 1, n: 3, b: 3, r: 5, q: 9, k: 0};
 
-// EVERY STYLE IS ONE NUMBER, read off the move and the position it lands in, and the picker simply
-// takes the highest inside the tolerance. Nothing here is an evaluation -- the engine has already
-// said what these moves are worth, and all a style decides is which of the ones it called equal
-// gets played. Returns null when chess.js will not replay the move, which is no opinion at all.
-//
-//   attacking  forcing: a check is worth more than a capture, a capture more than a quiet move
-//   quiet      the same number, negated -- the calm move among equals
-//   greedy     the material it takes, so a hanging rook beats a hanging pawn (checks are not the point)
-//   space      how far it goes toward the opponent, pawns counted double -- the move that gains ground
-//   sacrifice  the material it OFFERS: what the piece is worth if the opponent may take it, less what
-//              it just took. Sound by construction -- the engine already called this line equal, so a
-//              sacrifice it likes is one that works, not a blunder wearing a bow.
-//   safe       the same number negated: nothing left where it can be taken
-//   drawish    the line closest to 0.00 among the ones inside the tolerance. (Its opposite is not a
-//              style: taking the sharpest line IS Balanced.)
-//   disrespect the rude one, and the only style that reads the CLOCK of the game as well as the move:
-//              a second queen when one is already on the board, a sacrifice made while the engine
-//              says you are already winning, an opening move on the rim (a knight to the edge, a
-//              rook's pawn, a king walk), and the king strolling toward theirs once it is safe.
-//              It is rude, not bad: the tolerance still holds, so every one of these is a move the
-//              engine called equal to the best, and "winning" means +6 before the move and +2
-//              after it. Nothing here throws the game away, which is the point -- a troll who
-//              resigns is not funny.
-//   ultra      Attacking taken to its end: a check counts double what it does there, a capture
-//              double, and on top of that the move earns for landing NEXT TO THE ENEMY KING and for
-//              any material it offers on the way in. Same tolerance as everything else, so it is a
-//              player who throws pieces at the king only when the engine says that still holds.
+// Every style is one number read off the move; the picker takes the highest inside the tolerance.
+// null when chess.js will not replay the move.
+//   attacking  forcing: check > capture > quiet
+//   quiet      the same, negated
+//   greedy     the material it takes
+//   space      how far it goes toward the opponent, pawns counted double
+//   sacrifice  the material it offers (its value if attackable, less what it took); the engine
+//              already called the line equal, so it is sound
+//   safe       the same, negated
+//   drawish    the line closest to 0.00
+//   disrespect a second queen, a sacrifice while winning, a rim move in the opening, the king
+//              strolling toward theirs once safe; rude, not bad
+//   ultra      Attacking doubled, plus landing next to the enemy king and material offered
 function style_score(fen, uci, style, cp, bestCp) {
     try {
         const c = new Chess(config.variant || 'chess', fen);
@@ -6216,9 +5987,8 @@ function style_score(fen, uci, style, cp, bestCp) {
         if (!mv) return null;                       // not legal here: no opinion
         const forcing = (c.isCheck() ? 2 : 0) + (mv.captured ? 1 : 0) + (mv.promotion ? 1 : 0);
         const them = white ? 'b' : 'w';
-        // what we are offering: the piece's value if the opponent can take it where it now
-        // stands, less whatever it just captured. A defended piece is still offered -- the
-        // opponent gets to decide -- which is what makes this a style and not an evaluation.
+        // the piece's value if the opponent can take it, less what it captured; a defended piece is
+        // still offered (the opponent decides)
         const offered = () => c.isAttacked(mv.to, them)
             ? (PLAYSTYLE_PIECE_VAL[mv.piece] || 0) - (PLAYSTYLE_PIECE_VAL[mv.captured] || 0) : 0;
         // king-moves from where the move lands to their king; null with no king of theirs on the board
@@ -6234,7 +6004,6 @@ function style_score(fen, uci, style, cp, bestCp) {
             const exposed = offered();
             return style === 'sacrifice' ? exposed : -exposed;
         }
-        // The engine's own number for this line, so "closest to equality" is its opinion, not ours.
         if (style === 'drawish') return Number.isFinite(cp) ? -Math.abs(cp) : 0;
         if (style === 'attacking') return forcing;
         if (style === 'quiet') return -forcing;
@@ -6245,8 +6014,7 @@ function style_score(fen, uci, style, cp, bestCp) {
         if (style === 'disrespect') {
             const us = white ? 'w' : 'b';
             let score = 0;
-            // A SECOND QUEEN when one is already there. (The promotion itself is not the joke --
-            // having two of them is.)
+            // a second queen when one is already there
             if (mv.promotion === 'q') {
                 let queens = 0;
                 for (const row of c.board()) {
@@ -6256,15 +6024,12 @@ function style_score(fen, uci, style, cp, bestCp) {
             }
             const winning = Number.isFinite(bestCp) && bestCp >= PLAYSTYLE_WINNING_CP
                 && Number.isFinite(cp) && cp >= PLAYSTYLE_WINNING_AFTER_CP;
-            // giving material away while ALREADY winning: the engine still has to call it equal
             if (winning) score += Math.max(0, offered());
             const fullmove = Number(fen.split(' ')[5]) || 99;
             const file = mv.to[0], rim = (file === 'a' || file === 'h');
-            // an opening played on the rim: a knight to the edge, a rook's pawn, or a king walk
             if (fullmove <= 10 && ((mv.piece === 'n' && rim) || (mv.piece === 'p' && rim) || mv.piece === 'k')) {
                 score += 2;
             }
-            // ...and once it is safely won, the king goes for a stroll toward theirs
             if (winning && mv.piece === 'k') {
                 const dist = their_king_dist();
                 if (dist != null) score += Math.max(0, 4 - dist);
@@ -6286,21 +6051,14 @@ function style_score(fen, uci, style, cp, bestCp) {
     } catch (e) { return null; }                    // a variant chess.js cannot replay: no opinion
 }
 
-// WHERE A STYLE CAN ACTUALLY CHOOSE. Offering a control that cannot do anything is worse than not
-// offering it: the engine has to report more than one scored line, and the moves have to be ones
-// chess.js can replay. A cloud or remote engine answers with a single line; four-player chess runs
-// its own path entirely; a Fairy variant is a position the scorer will not replay, so it would have
-// no opinion. In all three the row is hidden and the pickers (playstyle_pick, Fighter's
-// contempt_pick, the two-line floor in style_needs_lines) stand down, so the control and the
-// behaviour cannot disagree. Multi Lines is no condition: a chosen style raises the search to two
-// lines itself (style_needs_lines).
+// Where a style can choose: more than one scored line (not cloud/remote), not four-player, and moves
+// chess.js replays. Elsewhere the row is hidden and every picker stands down, so they cannot disagree.
 function playstyle_applies() {
     if (CLOUD_ENGINES.includes(config.engine) || config.engine === 'remote') return false;
     if (FOURPC_ENGINES.includes(config.engine)) return false;
     return config.variant === 'chess' || config.variant === 'fischerandom';
 }
 
-// The row follows the same answer, live: the variant can change without a reload.
 function update_playstyle_row() {
     const row = PANEL_ROOT.getElementById('qs_playstyle_row');
     if (row) row.style.display = playstyle_applies() ? '' : 'none';
@@ -6309,16 +6067,15 @@ function update_playstyle_row() {
 // The style's pick among the search's own lines, or `best` when the style has nothing to say.
 function playstyle_pick(best) {
     const style = config.playstyle;
-    // Fighter has no preference between equal moves: its whole effect is contempt_pick's
+    // Fighter's whole effect is contempt_pick's
     if (!style || style === 'balanced' || style === 'fighter') return best;
-    if (!playstyle_applies()) return best;   // the row is hidden here too -- see playstyle_applies
+    if (!playstyle_applies()) return best;
     const fen = last_eval.fen;
     const lines = (last_eval.lines || []).filter(l => l && l.move);
     if (lines.length < 2) return best;
     const bestLine = lines.find(l => l.move === best) || lines[0];
     const bestCp = line_cp_ours(bestLine);
     if (!Number.isFinite(bestCp) || Math.abs(bestCp) >= 90000) return best;  // never toy with a mate
-    // Each style's number already points the right way, so the pick is always the highest.
     let pick = best, pickScore = style_score(fen, best, style, bestCp, bestCp);
     if (pickScore === null) return best;
     const bestProb = bestLine.maiaprob;
@@ -6339,26 +6096,14 @@ function playstyle_pick(best) {
     return pick;
 }
 
-// ---- FIGHTER: contempt for a game you have to WIN -----------------------------------------------
-// The engine is perfectly happy with a draw. When you are not -- the last round of a tournament, a
-// match you are behind in -- the repetition it offers at 0.00 is half a point gone. The Fighter
-// playstyle spends up to CONTEMPT_CP centipawns to avoid a move that ENDS THE GAME as a draw, on the
-// spot or down its own level line. When the top move is not one of those it returns the engine's
-// move untouched, so in an ordinary game Fighter changes nothing at all.
-//
-// "Ends the game" is a fact here, not an estimate: the candidate is replayed on a board carrying the
-// game's own history, so a threefold, a fifty-move, a stalemate and insufficient material are all
-// chess.js's own verdict rather than a guess from the score. A repetition the engine merely SEES
-// further down is caught too, but only down a line it scores level and only CONTEMPT_PV_PLIES deep
-// (drawing_moves below): past that the PV is a prediction about the opponent.
-// Fixed, not a setting (owner call): the old Play For The Win dial defaulted to 30, a third of a
-// pawn, enough to take a real game over a repetition and not enough to spoil the position for it.
+// FIGHTER: spends up to CONTEMPT_CP to avoid a move that ends the game as a draw, on the spot or down
+// its own level line; otherwise the engine's move is untouched. The draw is chess.js's verdict on a
+// board carrying the game's history (threefold, fifty-move, stalemate, material). Fixed, not a
+// setting (owner call): the old dial's default, a third of a pawn.
 const CONTEMPT_CP = 30;
 
-// The game's own board, replayed from its start so chess.js has counted the repetitions -- which is
-// the only way a threefold is knowable at all. null when the replay cannot be trusted (no move list,
-// a variant chess.js will not play, a mis-scrape), and a null board simply means no move is called a
-// draw: contempt then returns the engine's own pick, which is the right way to be unsure.
+// The game's board replayed from its start, so chess.js counts repetitions. null when the replay
+// cannot be trusted, and then no move is called a draw.
 function game_board() {
     try {
         const start = last_pos.startFen || last_eval.fen;
@@ -6367,7 +6112,7 @@ function game_board() {
         for (const uci of String(last_pos.moves || '').trim().split(/\s+/).filter(Boolean)) {
             if (!board.move({from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4]})) return null;
         }
-        // It has to be THIS position, not merely a legal one: placement, side, castling and ep.
+        // it has to be THIS position: placement, side, castling and ep
         const key = (f) => String(f).split(' ').slice(0, 4).join(' ');
         return key(board.fen()) === key(last_eval.fen) ? board : null;
     } catch (e) {
@@ -6375,20 +6120,12 @@ function game_board() {
     }
 }
 
-// A DRAW IS RARELY ONE MOVE AWAY. Checking only the move itself saw stalemates and the third
-// repetition, and missed the commonest draw an engine actually steers into: a level line whose own
-// PV repeats two or three moves later. Those came back scored 0.00 with contempt watching and
-// nothing to object to, because the repetition had not happened yet.
-//
-// So a line is followed as far as the engine published it, but ONLY while the engine calls the
-// position dead level -- a line it scores +3 is not a draw it is choosing, and following that one
-// would let a won position hand its move to contempt. A line with no PV, or one the engine scores
-// away from zero, gets exactly the one-ply check it always got.
+// The commonest draw is a level line whose PV repeats a few moves later, so a line is followed as
+// far as published, but only while the engine calls it level (a +3 line is not a draw it chooses).
 const CONTEMPT_PV_PLIES = 8;     // half a dozen moves ahead: past that it is the opponent's choice
 const CONTEMPT_LEVEL_CP = 15;    // "the engine is calling this a draw", in its own units
 
-// Which of these lines ends the game in a draw, as a Set of their first UCI. Empty whenever the
-// board could not be replayed, so an unknown position never loses a move to contempt.
+// The first UCI of each line that ends in a draw; empty when the board could not be replayed.
 function drawing_moves(lines) {
     const out = new Set();
     const board = game_board();
@@ -6397,7 +6134,6 @@ function drawing_moves(lines) {
         const uci = line && line.move;
         if (!uci) continue;
         const pv = String(line.pv || '').trim().split(/\s+/).filter(Boolean);
-        // the PV has to actually start with this move, or it is describing something else
         const walk = (pv[0] === uci) ? pv.slice(0, CONTEMPT_PV_PLIES) : [uci];
         const level = Math.abs(line_cp_ours(line)) <= CONTEMPT_LEVEL_CP;
         let played = 0, drew = false;
@@ -6415,13 +6151,9 @@ function drawing_moves(lines) {
     return out;
 }
 
-// The move to play instead of `best` when `best` draws -- on the spot, or down its own level line --
-// and something inside the margin does not. `best` back unchanged unless Fighter is the style, when the top move is not a draw, or when every
-// candidate within the tolerance draws as well -- in which case the draw is the position, not a
-// choice anyone is making.
+// A non-drawing move inside the margin when `best` draws; else `best` (also when every candidate
+// draws: then the draw is the position).
 function contempt_pick(best) {
-    // playstyle_applies: Fighter's row is hidden in a chess.js variant, and it still swapped moves
-    // there, so the control and the behaviour disagreed
     if (config.playstyle !== 'fighter' || !best || !playstyle_applies()) return best;
     const margin = CONTEMPT_CP;
     const lines = (last_eval.lines || []).filter(l => l && l.move);
@@ -6442,45 +6174,30 @@ function contempt_pick(best) {
 }
 
 // ==== HUMANIZE GUARDS ====
-// The mix and the target decide HOW OFTEN to leave the engine's move; nothing looked at WHAT the
-// alternative did to the board. A 320cp loss fits the mistake band whether it is a quiet slip or the
-// queen left en prise, so the uniform pick played 15.Qd2, a queen for a rook (3.1.319 audit), and in
-// a +15 position Target Accuracy kept choosing the biggest giveaway because win% is saturated there.
-// These rules sit on top of both modes, ON by default (humanize_guards), and can only REMOVE a
-// deviation, never add one -- with one exception the owner asked for, the long mate below.
-// Everything in this block is pure (Chess and the variant are passed in) so the suite runs it as is.
+// What a deviation does to the board: a 320cp loss fits the mistake band whether a quiet slip or the
+// queen en prise (15.Qd2, a queen for a rook). These rules, on by default (humanize_guards), only
+// remove deviations, except the long mate. Pure (Chess and the variant passed in) for the suite.
 const HZ_PIECE = {p: 1, n: 3, b: 3, r: 5, q: 9, k: 0};
-const HZ_HANG_MIN = 3;          // a minor piece: hanging one is the error a person rarely makes
-                                // twice, a pawn is the error they make all the time (Stage C: hung
-                                // 1-2 is 20% of all errors, hung 3+ is 10%)
-// NATURAL HANGS. A person's blunder is usually a hung piece, so a guard that refuses every hang
-// also refuses most human blunders (Err Like Your Rating measured 1.9% blunders against the
-// players' 4.6%, 3.4% with the guards off). What issue 1 objected to is the UNNATURAL hang, the
-// queen dropped for nothing in a quiet position. When Maia-3 at the Play-like rating gives the move
-// at least this probability, players of that rating really do play it there, and the guard lets it
-// through. Without a Maia read (no Maia option on) the guard stays as strict as before. Measured
-// with sim-human.mjs, Err Like Your Rating at 1500, 72 games each, blunders per move: 1.9% strict,
-// 1.9% at 0.05, 2.5% at 0.02, 2.5% at 0.01. Of the guard's vetoes Maia gives half under 0.1%; at
-// 0.01 hung pawns grow to 62% of the blunders against the players' 22%, at 0.02 to 52%.
+const HZ_HANG_MIN = 3;          // a minor piece (Stage C: hung 1-2 is 20% of errors, hung 3+ is 10%)
+// A person's blunder is usually a hung piece; refusing every hang gave 1.9% blunders vs players' 4.6%.
+// A hang Maia-3 at the Play-like rating gives at least this probability passes (none without Maia).
+// sim-human.mjs, 1500, 72 games: blunders 1.9% strict, 1.9% at 0.05, 2.5% at 0.02 and 0.01; at 0.01
+// hung pawns are 62% of blunders vs players' 22%, at 0.02 52%.
 const HZ_NATURAL_HANG = 0.02;
 const HZ_WIN_CP = 300;          // +3.00, win% ~75: from here on a mistake gives a won game back
 const HZ_WIN_KEEP = 0.6;        // a deviation keeps at least 60% of a winning eval (and +3.00)
 const HZ_PUNISH_CP = 200;       // the opponent's last move handed us 2+ pawns
 const HZ_PUNISH_BLATANT_CP = 500;
-// How much of the usual deviation rate survives right after the opponent erred. NOT FROM THE DATA,
-// on purpose: Stage C (lichess 2025-10, 1600 blitz) shows people find a best-ish reply LESS often
-// after an opponent's big error (70% -> 55% at a 20%+ win swing), because those positions are sharp.
-// The issue asked for a bot that punishes, so this guard is deliberately stricter than a human.
+// The deviation rate kept right after the opponent erred. Not from the data, on purpose: people
+// find a best-ish reply less often then (70% -> 55%), but the issue asked for a bot that punishes.
 const HZ_PUNISH_KEEP = 0.2, HZ_PUNISH_BLATANT_KEEP = 0.05;
 const HZ_LONG_MATE = 7;         // mate in 7+: the "7+" bucket of the Stage C mate table
-// Given a roll that would have left the engine's move anyway, how often a long mate is traded for
-// a line that still wins. Stage C: people keep a forced mate of 7+ on only 56-72% of moves, but stay
-// above 80% win on 97%; the owner asked for "sometimes", so a fraction of the non-top share.
+// How often a long mate is traded for a line that still wins. Stage C: people keep a 7+ mate on
+// 56-72% of moves but stay above 80% win on 97%; the owner asked for "sometimes".
 const HZ_LONG_MATE_SKIP = 0.2;
 const HZ_LONG_MATE_KEEP_CP = 1000;   // the replacement still wins by ten pawns, or is still mate
 
-// What the side to move nets by starting the exchange on `sq`, cheapest attacker first, stopping
-// whenever going on would cost them: a static exchange evaluation. `c` is left as it was found.
+// Static exchange evaluation on `sq` for the side to move, cheapest attacker first; `c` is restored.
 function hz_swap(c, sq) {
     const first = c.get(sq);
     if (!first) return 0;
@@ -6520,9 +6237,8 @@ function hz_exposure(Chess, variant, fen, uci) {
 // Material a move leaves for the taking, net of what it took: 0 for a safe move or a fair trade.
 function hz_loss(x) { return x ? Math.max(0, x.risk - x.gain) : 0; }
 
-// Does `cand` hang a minor piece or more that the engine's own move does not? Measured against the
-// best move so a position where something is already lost (or a real sacrifice the engine plays)
-// does not veto every alternative. Unknown either way is not a veto.
+// Does `cand` hang a minor piece or more that the engine's move does not? Relative to the best move,
+// so a real sacrifice does not veto everything. Unknown is not a veto.
 function hz_hangs(Chess, variant, fen, cand, bestExposure) {
     const x = hz_exposure(Chess, variant, fen, cand);
     if (!x) return false;
@@ -6534,8 +6250,8 @@ function hz_win_floor(bestCp) {
     return bestCp >= HZ_WIN_CP ? Math.max(HZ_WIN_CP, HZ_WIN_KEEP * bestCp) : -Infinity;
 }
 
-// How much of the deviation rate survives this move: 1 normally, less right after the opponent
-// handed us material that the engine's move takes. swing = our eval now minus after our last move.
+// The deviation rate kept: less right after the opponent handed us material the engine's move takes.
+// swing = our eval now minus after our last move.
 function hz_punish_keep(swing, bestTakes) {
     if (!bestTakes || !(swing >= HZ_PUNISH_CP)) return 1;
     return swing >= HZ_PUNISH_BLATANT_CP ? HZ_PUNISH_BLATANT_KEEP : HZ_PUNISH_KEEP;
@@ -6546,19 +6262,15 @@ function hz_mate_in(cp) {
     return cp >= 90000 ? Math.round((100000 - cp) / 1000) : null;
 }
 
-// SIMPLIFY WHEN WINNING. Ahead by +3 to +10, people take the trade: where the engine's own move is
-// an even exchange of a knight or more, players at 1400-1599 played a trade 75% of the time and the
-// match pick only 57% -- its errors there are the quiet moves that keep the pieces on. Measured with
-// tools/humanize-study/simplify_study.py: 1,722 players' positions (lichess blitz October 2025, strict
-// accounts) against 1,750 from sim-human.mjs at 1500; a trade was on the board in 20.6% / 16.6% of
-// them, and the engine's best was a trade in 47% of those for both. So in that spot the engine's
-// move is held on HZ_SIMPLIFY_HOLD of the moves: 43% deviations x 0.6 is the players' 25%. A held
-// error is owed like any other the position could not offer, so the game's error rate stays put.
+// SIMPLIFY WHEN WINNING: at +3..+10 where the engine's move is an even trade of a knight or more,
+// 1400-1599 players traded 75% of the time, the match pick 57% (simplify_study.py: 1,722 lichess
+// blitz positions vs 1,750 sim ones). Holding the engine's move on HZ_SIMPLIFY_HOLD of them gives
+// 43% x 0.6 = the players' 25%. A held error is owed, so the error rate stays put.
 const HZ_SIMPLIFY_HI = 1000;     // +10.00: past it the study did not look, and the game is decided
 const HZ_SIMPLIFY_HOLD = 0.4;    // 0 turns it off
 
-// Does `uci` trade pieces off: a capture of a knight or more that does not lose material on the
-// exchange (static exchange 0 or better) and that the opponent can take back. Unknown is false.
+// Does `uci` trade off a knight or more, not losing on the exchange, with a recapture there? Unknown
+// is false.
 function hz_simplifies(Chess, variant, fen, uci) {
     try {
         const c = new Chess(variant || 'chess', fen);
@@ -6571,33 +6283,22 @@ function hz_simplifies(Chess, variant, fen, uci) {
     } catch (e) { return false; }
 }
 
-// Hold the engine's move for the simplify rule? r is a uniform roll in [0,1); trades() is only asked
-// inside the winning window, since it walks the exchange.
+// r is a uniform roll in [0,1); trades() walks the exchange, so only inside the winning window.
 function hz_simplify_hold(bestCp, trades, r) {
     return bestCp >= HZ_WIN_CP && bestCp <= HZ_SIMPLIFY_HI && r < HZ_SIMPLIFY_HOLD && trades();
 }
 
-// THE OPENING IS A REPERTOIRE, NOT A ROLL. Before move 8 the engine's other lines are full of moves
-// that cost a few centipawns and that nobody plays (3.Qc2, 3.h4, 3.a4, 3...Rb8), and an error roll
-// picked from them like from any list. Measured (sim, 1500, 60 games, our moves 3-7): 32.1% of the
-// opening moves Humanize played were moves Maia-1500 gives under 1%, where 1500 players play such a
-// move 3.4% of the time (Maia's own mass, same positions). A deviation there now has to be a move
-// players of the Play-like rating actually play: Maia at least HZ_OPENING_MAIA_MIN (1.0% under 1%,
-// still deviating 67% of the time; players 76%). Without a Maia read (the Maia options switched off, or
-// the net has not answered yet) there is no way to tell a main line
-// from a4, and the engine's move is played instead (5.3% under 1%, the engine's own move being that
-// rare). A skipped error is owed like any other (hz_match_settle) and comes back after the opening.
+// The opening is a repertoire, not a roll: before move 8 the other lines are full of moves nobody
+// plays (3.Qc2, 3.h4). sim 1500, 60 games, moves 3-7: 32.1% of Humanize's opening moves had Maia-1500
+// under 1% (players 3.4%); requiring HZ_OPENING_MAIA_MIN gives 1.0%, still deviating 67% (players 76%).
+// No Maia read: the engine's move (5.3%). A skipped error is owed and comes back later.
 const HZ_OPENING_MAIA_MIN = 0.05;
 function hz_opening_ok(opening, probs, uci) {
     return !opening || (!!probs && (probs.get(uci) || 0) >= HZ_OPENING_MAIA_MIN);
 }
 
-// MAIA-GUIDED CHOICE (redesign Stage B, 3.1.322). probs = Maia-3's move probabilities at the
-// Play-like rating for this position, a Map uci -> p over every legal move.
-// B1, Human-Like Mistakes: a deviation is drawn in proportion to how often a player of that rating
-// plays it (alpha 1, the population's own rate), and a move Maia gives under 1% is never chosen
-// however well its cp fits -- the 300cp error becomes the attractive capture that loses to an
-// intermezzo, not a random rank-14 line.
+// Human-Like Mistakes: a deviation is drawn by Maia-3's probability at the Play-like rating (uci ->
+// p), never a move under 1%: the 300cp error becomes the attractive capture, not a rank-14 line.
 const HZ_MAIA_MIN = 0.01;
 // Pure. Whether a hanging move is one players of the rating make here (see HZ_NATURAL_HANG).
 function hz_natural_hang(probs, move) {
@@ -6617,20 +6318,12 @@ function hz_maia_weighted(pool, probs, rnd = Math.random) {
 // ==== END HUMANIZE GUARDS ====
 
 // ==== HUMANIZE TIME CONTROL ====
-// ERRORS BY TIME CONTROL, CLOCK AND PHASE, from the Stage C study (lichess 2025-10, 2.1M graded
-// moves of 39,027 games with every closed or TOS-marked account dropped, reweighted to the
-// unanalysed mix; tools/humanize-study/tables.py). Opt-in (humanize_tc_scale): the user's shares
-// stay the rate of an average BLITZ game at the Play-like rating, and these scale the inaccuracy,
-// mistake and blunder shares move by move around it; the top move absorbs the difference.
-// Fitted multiplicatively per class over rating x TC, TC x clock, TC x phase and TC x win% margins
-// (the win% factor de-confounds the others and is not shipped -- the guards own winning positions).
-// Hold-out (2025-09) chi2/dof 2.5-7 against 22-120 for the logistic fit it replaces.
-// What the data says, which is not the heuristic it replaces: at the SAME rating, rapid and
-// classical err about as often per move as blitz (0.8-1.1x); bullet 1.0-1.9x and ultrabullet
-// 1.3-2.7x, rising with rating (blunder rows reach 2.3x for bullet and 4.0x for ultrabullet at 2600).
-// The CLOCK is the big lever: under 5% of the base, 1.3-1.5x the
-// inaccuracies and 1.9-2.6x the blunders; at a full clock (the first moves) 0.2-0.8x. Phase:
-// the middlegame 1.1-1.25x, the opening 0.7-0.95x.
+// Errors by time control, clock and phase (Stage C: lichess 2025-10, 2.1M graded moves of 39,027
+// games, closed/TOS accounts dropped; tools/humanize-study/tables.py). Opt-in (humanize_tc_scale): the
+// shares stay an average blitz game, these scale the error shares, the top move absorbs the rest.
+// Fitted multiplicatively; hold-out chi2/dof 2.5-7 vs 22-120 for the logistic fit it replaced.
+// Rapid and classical err about as often as blitz (0.8-1.1x), bullet 1.0-1.9x, ultrabullet 1.3-2.7x.
+// The clock is the big lever: under 5% of base 1.3-1.5x inaccuracies, 1.9-2.6x blunders; full 0.2-0.8x.
 // level[band] = [ultrabullet, bullet, blitz, rapid, classical] relative to blitz at that band;
 // clock[tc] = 8 bins of clock left / base (edges below); phase[tc] = [opening, middlegame, endgame].
 const HZ_TC_TABLES = {
@@ -6652,7 +6345,7 @@ const HZ_TC_TABLES = {
 };
 const HZ_TCS = ['ultrabullet', 'bullet', 'blitz', 'rapid', 'classical'];
 const HZ_CLOCK_EDGES = [0.05, 0.10, 0.20, 0.35, 0.50, 0.75, 1.0];
-const HZ_TC_MULT_MAX = 3;    // the level table reaches 4.0x (2600 ultrabullet blunders); the product is capped at 3x
+const HZ_TC_MULT_MAX = 3;    // the level table reaches 4.0x (2600 ultrabullet blunders)
 
 // lichess Speed: estimated duration base + 40 * increment (seconds), as the study classified.
 function hz_tc_class(base, inc) {
@@ -6671,8 +6364,7 @@ function hz_band(elo) {
     return e < 600 ? 400 : e >= 2800 ? 2800 : Math.floor(e / 200) * 200;
 }
 
-// The multiplier on one class's share for this move. null inputs (no clock read) count as the
-// blitz average for that dimension, i.e. no change from it.
+// The multiplier on one class's share for this move; null inputs (no clock) count as no change.
 function hz_tc_mult(cls, tc, clockFrac, phase, elo) {
     const t = HZ_TC_TABLES[cls];
     if (!t || !HZ_TCS.includes(tc)) return 1;
@@ -6683,8 +6375,7 @@ function hz_tc_mult(cls, tc, clockFrac, phase, elo) {
     return Math.min(HZ_TC_MULT_MAX, lv * ck * pf);
 }
 
-// The mix with its error shares scaled for this move; the top share takes up the difference and
-// the result is renormalised to 100, like humanize_rates. Shares for the near-best lines stay.
+// The mix with its error shares scaled; the top share takes the difference, renormalised to 100.
 function hz_scale_rates(rates, mult) {
     const r = {...rates};
     let delta = 0;
@@ -6701,24 +6392,17 @@ function hz_scale_rates(rates, mult) {
 // ==== END HUMANIZE TIME CONTROL ====
 
 // ==== HUMANIZE MATCH ====
-// ON BY DEFAULT since 3.1.323: the players' measured spread is what Humanize should play unless asked
-// otherwise. It replaces the move-mix shares, so whoever had tuned them keeps them: config-store.js
-// sets their humanize_match off once. Target Accuracy, when set, still comes first.
+// On by default: the players' measured spread. config-store.js turns it off once for anyone who had
+// tuned the shares. Target Accuracy, when set, comes first.
 const HZ_MATCH_DEFAULT = true;
-// HUMAN-LIKE MISTAKES ON BY DEFAULT since 3.1.325. The rate of errors matched the players but the
-// errors themselves did not: 25.1% of the moves Humanize played were moves Maia-1500 gives under 1%
-// (...Kh7, ...Kf8, ...Rg8: a pointless king or rook move that loses a bit), where 1500 players play
-// such a move 3.0% of the time. Drawn by Maia's probability it is 1.2%, with the error classes where
-// they were (sim, 1500, 40 games, 10.7 / 4.6 / 1.9%). The price is the 88 MB net, fetched the first
-// time Humanize plays, and one Maia read per move of ours; until it answers, the plain pick decides.
+// Human-Like Mistakes on by default: 25.1% of Humanize's moves had Maia-1500 under 1% (players 3.0%);
+// drawn by Maia it is 1.2% with the classes unchanged (sim, 1500, 40 games). Costs the 88 MB net and
+// one Maia read per move; until it answers, the plain pick decides.
 const HZ_MAIA_DEFAULT = true;
-// ERR LIKE YOUR RATING. Instead of the sliders, each move's quality is drawn from what players of
-// the Play-like rating actually played, graded the way the Game Review grades: by the win% the move
-// gives away, in the lichess bands. The sliders' centipawn bands do not line up with that grading --
-// at level material a 230-377cp "mistake" gives away 20-34% and the Game Review calls it a blunder.
-// Stage C, lichess blitz October 2025, closed and banned accounts removed, non-forced moves, per
-// 200-point band (the band's own players, 37-61k moves each): the share of moves giving away under
-// 2, 2-5, 5-10 (inaccuracy), 10-20 (mistake) and 20 or more (blunder) win%.
+// ERR LIKE YOUR RATING: each move's quality is drawn from what players of the Play-like rating played,
+// graded by win% given away as the Game Review grades (a 230-377cp "mistake" is a blunder there).
+// Stage C, lichess blitz October 2025, per 200-point band (37-61k moves each): shares of moves giving
+// away under 2, 2-5, 5-10 (inaccuracy), 10-20 (mistake) and 20+ (blunder) win%.
 const HZ_HUMAN_DROP = {
     400: [0.5444, 0.1636, 0.1142, 0.0796, 0.0981], 600: [0.5708, 0.1584, 0.1101, 0.0779, 0.0827],
     800: [0.5939, 0.1566, 0.1077, 0.0721, 0.0696], 1000: [0.6026, 0.1609, 0.1065, 0.0719, 0.0581],
@@ -6728,12 +6412,11 @@ const HZ_HUMAN_DROP = {
     2400: [0.7214, 0.1388, 0.0751, 0.0407, 0.0239], 2600: [0.7359, 0.1335, 0.0723, 0.0376, 0.0207],
     2800: [0.7634, 0.1271, 0.0599, 0.0321, 0.0175],
 };
-const HZ_DROP_EDGES = [2, 5, 10, 20];   // win% lost: the Game Review's good / inaccuracy / mistake / blunder edges
+const HZ_DROP_EDGES = [2, 5, 10, 20];   // win% lost: the Game Review's edges
 const HZ_MATCH_LABEL = ['second line', 'third line', 'inaccuracy', 'mistake', 'blunder'];
 
-// Pure. The five shares (summing to 1) for a rating, interpolated between band centres (a band is
-// 200 points wide, so 1400 means 1400-1599 and sits at 1500). mult scales the error classes the
-// way the clock tables are fitted: inaccuracy on P(>=5), mistake on P(>=10), blunder on P(>=20).
+// Pure. The five shares (sum 1) for a rating, interpolated between band centres (1400 = 1400-1599).
+// mult scales P(>=5), P(>=10), P(>=20) as the clock tables are fitted.
 function hz_match_shares(elo, mult = {}) {
     const bands = Object.keys(HZ_HUMAN_DROP).map(Number).sort((a, b) => a - b);
     const e = Math.max(bands[0] + 100, Math.min(bands[bands.length - 1] + 100, Number(elo) || 1500));
@@ -6757,14 +6440,9 @@ function hz_drop_class(drop) {
     return c;
 }
 
-// WHAT KIND OF ERROR. Inside one class the pick was uniform, and a list's cheapest way to lose 5-20%
-// is often a pawn left en prise: at 1500 our blunders were 42% hung pawns against the players' 26%,
-// quiet errors 40% against 45%, and the inaccuracies 28% hung pawns against 14% (sim_types.py
-// --envelope). Players' errors by kind, Stage C (lichess blitz October 2025, strict accounts), inside
-// the guards' envelope (no mate, at most 600cp, not from +3) and without the hung minor pieces the
-// hang guard refuses: per band, per class (inaccuracy, mistake, blunder), the shares of
-// [hung pawns, missed free material, quiet] (tools/humanize-study/type_table.py). Quiet takes the
-// study's 'tactic' label too: a motif in the reply, which the pick cannot see.
+// What kind of error: uniform picks made 42% of our 1500 blunders hung pawns (players 26%). Players'
+// errors by kind, Stage C inside the guards' envelope (tools/humanize-study/type_table.py): per band,
+// per class (inaccuracy, mistake, blunder), shares of [hung pawns, missed free material, quiet].
 const HZ_TYPE_MIX = {
     400: [[0.232,0.093,0.675],[0.348,0.121,0.531],[0.505,0.143,0.352]],
     600: [[0.199,0.087,0.714],[0.308,0.134,0.558],[0.431,0.138,0.431]],
@@ -6787,10 +6465,8 @@ function hz_type_mix(elo) {
     return HZ_TYPE_MIX[hz_band(elo)] || HZ_TYPE_MIX[1400];
 }
 
-// A classifier for the moves of one position, labelled like the study (extract.py error_type):
-// 'hung' when the opponent can then win a pawn or more off one square net of what the move took,
-// 'mfree' when the move passes up free material that was there to take, else 'quiet'. A move
-// chess.js cannot read counts as quiet. Pure (Chess and the variant are passed in), cached per move.
+// Labels moves like the study: 'hung' (the opponent then nets a pawn+ off one square), 'mfree' (passes
+// up free material), else 'quiet' (also when chess.js cannot read it). Pure, cached per move.
 function hz_type_classifier(Chess, variant, fen) {
     let free;
     const cache = new Map();
@@ -6815,22 +6491,14 @@ function hz_type_classifier(Chess, variant, fen) {
     };
 }
 
-// HIDDEN ERRORS. A person's error is often one that still looks fine a move or two deep -- the
-// punishment needs a real search to find -- while the engine's list hands Humanize mostly errors any
-// short look sees. Measured with tools/humanize-study/hidden_study.py, the share of errors whose win%
-// loss against the best move is under 2 at depth 2 (lichess blitz October 2025, strict accounts,
-// inside the guards' envelope): players 23-39% of inaccuracies, 12-27% of mistakes and 4-21% of
-// blunders from 800 to 2400, rising with rating (1400: 28.3 / 15.7 / 9.9%); Humanize at 1500
-// 17.8 / 5.1 / 0.0%. The list carries a hidden error less often than people make one, so inside the
-// drawn kind a hidden error is simply preferred whenever there is one: 18.3 / 8.8 / 4.7% at 1500,
-// still under the players' share at every rating but the lowest. A draw that refused to play a visible
-// error when no hidden one was there only lost errors (mistakes 5.4 -> 4.2%, hidden share unmoved).
+// HIDDEN ERRORS: a person's error often still looks fine at depth 2 (win% loss under 2). Players
+// 23-39% / 12-27% / 4-21% of inaccuracies / mistakes / blunders (800-2400); Humanize at 1500 17.8 /
+// 5.1 / 0.0%. So a hidden error is preferred inside the drawn kind: 18.3 / 8.8 / 4.7% at 1500.
+// Refusing visible errors when none was hidden only lost errors (mistakes 5.4 -> 4.2%).
 const HZ_SHALLOW_DEPTH = 2;
 
-// Pure. Whether a move still looked fine at the shallow depth: its win% there within the Game Review's
-// "good" edge of that depth's best. shallow = Map(uci -> our-view cp) from the depth-HZ_SHALLOW_DEPTH
-// frame; null when there is none (a remote engine that sends only its last frame), and a move the
-// shallow list did not carry looked worse than all of it.
+// Pure. Did the move look fine at the shallow depth (within the "good" edge of its best)? shallow =
+// Map(uci -> our cp); null when there is none; a move it did not carry looked worse than all of it.
 function hz_hidden_of(shallow, uci) {
     if (!shallow || shallow.size < 2) return null;
     const best = Math.max(...shallow.values());
@@ -6839,14 +6507,12 @@ function hz_hidden_of(shallow, uci) {
     return win_percent(best) - win_percent(v) < HZ_DROP_EDGES[0];
 }
 
-// STRICT: the kind is drawn from the players' whole mix, and a pool without a move of that kind
-// plays none -- the class counts as empty, a milder move is played and the error is owed. Without it
-// a list whose only error is a hung pawn always played the hung pawn.
+// Strict: a pool without the drawn kind plays none (the error is owed); otherwise a list whose only
+// error is a hung pawn always played it.
 const HZ_TYPE_STRICT = true;
 
-// Pure. One of pool ({move}) for error class row [hung, mfree, quiet]: the kind is drawn by the
-// players' shares (strict: over all three kinds, null when the pool has none of the drawn kind;
-// otherwise among the kinds this pool has), then a move of that kind uniformly.
+// Pure. A kind drawn by the players' shares (strict: over all three; else among the pool's kinds),
+// then a move of that kind uniformly.
 function hz_type_pick(pool, row, typeOf, rnd = Math.random, strict = HZ_TYPE_STRICT, hiddenOf = null) {
     const groups = {hung: [], mfree: [], quiet: []};
     for (const x of pool) (groups[typeOf(x.move)] || groups.quiet).push(x);
@@ -6854,7 +6520,6 @@ function hz_type_pick(pool, row, typeOf, rnd = Math.random, strict = HZ_TYPE_STR
         let x = rnd() * (row[0] + row[1] + row[2]), k = 'quiet';
         for (let i = 0; i < 3; i++) if ((x -= row[i]) < 0) { k = HZ_TYPES[i]; break; }
         let g = groups[k];
-        // ...then a hidden one when the kind has one (HIDDEN ERRORS above)
         if (g.length > 1 && hiddenOf) {
             const known = g.map(m => hiddenOf(m.move));
             if (!known.some(h => h === null)) {
@@ -6874,12 +6539,9 @@ function hz_type_pick(pool, row, typeOf, rnd = Math.random, strict = HZ_TYPE_STR
     return g[Math.floor(rnd() * g.length)];
 }
 
-// Pure. Roll a class from the shares (r in [0,1)) and pick a candidate in it. cands = [{move, drop}]
-// the guards already allowed, best move included (drop 0). With Maia probabilities the pick is
-// Maia-weighted and a class whose moves Maia gives under 1% counts as empty. Without them, an error
-// class is picked by kind when typeOf and the rating's type mix are given (hz_type_pick). An empty
-// class falls to the next milder one -- a list without a move that bad cannot play one -- and class 0
-// falls back to the best move. -> {cand: the move to play or null for the best, rolled, played}
+// Pure. Roll a class (r in [0,1)) and pick from cands [{move, drop}] (best included). Maia-weighted
+// with probs, else by kind with typeOf and mix. An empty class falls to the next milder one; class 0
+// is the best move. -> {cand: the move to play or null for the best, rolled, played}
 function hz_match_pick(cands, shares, r, rnd = Math.random, probs = null, typeOf = null, mix = null, hiddenOf = null) {
     let rolled = shares.length - 1, acc = 0;
     for (let i = 0; i < shares.length; i++) { acc += shares[i]; if (r < acc) { rolled = i; break; } }
@@ -6894,12 +6556,9 @@ function hz_match_pick(cands, shares, r, rnd = Math.random, probs = null, typeOf
     return {cand: null, rolled, played: 0};
 }
 
-// THE ERRORS A POSITION COULD NOT OFFER ARE OWED. A roll for a mistake in a position whose list has
-// no mistake in it (or only ones the guards refuse) plays something milder, so the game comes out
-// cleaner than the rating. The shortfall per error class (expected minus played, this game) is
-// carried and paid back where a move of that class exists: half of it is added to the class's
-// share each move, capped at HZ_DEBT_MAX times the class's own share. Measured without it at 1500:
-// 7.7 / 2.8 / 0.9% inaccuracies / mistakes / blunders against the players' 10.0 / 6.4 / 4.6.
+// Errors a position could not offer are owed: the shortfall per class this game is paid back where
+// such a move exists, half of it per move, capped at HZ_DEBT_MAX x the class's share. Without it at
+// 1500: 7.7 / 2.8 / 0.9% inaccuracies / mistakes / blunders vs the players' 10.0 / 6.4 / 4.6.
 const HZ_DEBT_PAY = 0.5, HZ_DEBT_MAX = 4;
 
 // Pure. The shares with the debt added to the error classes (the near-best classes give it up).
@@ -6913,21 +6572,15 @@ function hz_match_with_debt(shares, debt) {
     }
     const good = s[0] + s[1];
     if (good <= 0) return shares;
-    // NO CAP ON ONE MOVE'S TOTAL EXTRA, ON PURPOSE. A book or tablebase move owes its rolled error,
-    // so after 8 book moves every class sits at its 4x cap and the first moves
-    // out of book are near-certain errors (audit 3.1.330 PLAYB-1; debt sim, every class on offer:
-    // 100/73/54% errors on moves 9-11 at 1500). v3.1.331 capped the extra at double the rating's error
-    // rate; in real play errors are scarce, the debt sits high and that cap bound on every owed move.
-    // sim-human 1500, 72 games, inaccuracies / mistakes / blunders: capped 7.30 / 2.36 / 0.56%,
-    // uncapped 10.38 / 4.47 / 1.09%, extra at most half the good moves 7.96 / 3.24 / 0.99%; players
-    // 10.0 / 6.4 / 4.6. Owner call 2026-11-04: calibration beats the post-book burst, so no cap.
+    // No cap on one move's total extra, on purpose (owner call 04.11.2026): the first moves out of
+    // book come out near-certain errors, but capping costs calibration. sim-human 1500, 72 games,
+    // inacc / mistakes / blunders: capped at 2x 7.30 / 2.36 / 0.56%, uncapped 10.38 / 4.47 / 1.09%.
     const k = Math.max(0, good - add) / good;
     s[0] *= k; s[1] *= k;
     return s;
 }
 
 // Pure. The debt after a move: each error class owes its share and is paid by playing that class.
-// Only the classes that could not be played are carried; a game without debt starts at null.
 function hz_match_settle(debt, shares, played) {
     const d = debt ? debt.slice() : [0, 0, 0, 0, 0];
     for (let c = 2; c < 5; c++) d[c] = Math.max(-1, d[c] + shares[c] - (played === c ? 1 : 0));
@@ -6936,26 +6589,13 @@ function hz_match_settle(debt, shares, played) {
 // ==== END HUMANIZE MATCH ====
 
 // ==== HUMAN ERROR ====
-// SUGGEST A HUMAN ERROR (human_error, opt-in): for a guide user, one move a player of the Play-like
-// rating could realistically play here that gives something away, labelled as an error and drawn in
-// its own colour. DISPLAY ONLY, by construction: nothing in this block or its callers is read by
-// Autoplay, Premove, the safety net or humanize_pick, and a test pins that.
-//
-// THE CHOICE, among the engine's non-best lines:
-//   keep those that give away at least the inaccuracy edge (5% win, the Game Review's own) and do not
-//   lose to a mate (that is a lost game, not the ordinary slip this is meant to show); drop a move
-//   that hangs a minor piece or more unless Maia gives it HZ_NATURAL_HANG, the same rule the
-//   Humanize guards apply for the same reason.
-//   (a) With Maia's probabilities for this position: only moves Maia gives at least HZ_MAIA_MIN, one
-//       drawn in proportion to its probability, so the error is the one people at that rating make.
-//       Nothing reaches the floor: nothing is shown ("sometimes").
-//   (b) Without them: a "hidden" error first (still looks fine at a shallow search depth, so a natural
-//       miss and not a blunder anyone sees; used when the build has the shallow read), then by kind:
-//       quiet, then missed free material, then a hung pawn last, since a pawn left en prise is the
-//       cheapest way for a 20-line list to lose 5% and players' errors are mostly quiet ones
-//       (HZ_TYPE_MIX); then the smallest loss.
-// It is picked once per position (the caller keeps it), and the Maia draw is seeded from the
-// position, so a repaint can never swap the suggestion.
+// SUGGEST A HUMAN ERROR (opt-in): one move a player of the Play-like rating could play here that gives
+// something away, drawn in its own colour. DISPLAY ONLY: nothing here is read by Autoplay, Premove,
+// the safety net or humanize_pick (a test pins that). Among the non-best lines that give away at least
+// the inaccuracy edge, do not lose to a mate and do not hang a minor piece (unless natural):
+//   (a) with Maia: drawn by probability among moves at least HZ_MAIA_MIN, else nothing;
+//   (b) without: a hidden error first, then quiet, missed material, hung pawn; then the smallest loss.
+// Picked once per position, the Maia draw seeded from it, so a repaint never swaps it.
 const HZ_ERR_MIN_DROP = HZ_DROP_EDGES[1];
 const HZ_ERR_MARK = ['', '', '?!', '?', '??'];            // by hz_drop_class, the Game Review's glyphs
 const HZ_ERR_NAME = ['', '', 'inaccuracy', 'mistake', 'blunder'];
@@ -6974,10 +6614,8 @@ function hz_seeded(str) {
     };
 }
 
-// Pure. cands = [{move, drop, cp}]: every engine line but the best, drop = win% given away against
-// the best line, cp = our-view eval (mate-losing lines are <= -90000). opts: probs (Map uci -> p),
-// typeOf / hiddenOf / hangsOf (uci -> kind / bool / bool), rnd. -> the chosen cand plus
-// {cls, source: 'maia' | 'engine'}, or null when no line is a plausible error.
+// Pure. cands [{move, drop, cp}]: the non-best lines (drop = win% given away; mate-losing cp <= -90000).
+// -> the cand plus {cls, source: 'maia' | 'engine'}, or null.
 function hz_human_error_pick(cands, opts = {}) {
     const {probs = null, typeOf = null, hiddenOf = null, hangsOf = null, rnd = Math.random} = opts;
     const pool = cands.filter(c => c && c.drop >= HZ_ERR_MIN_DROP && c.cp > -90000
@@ -7001,19 +6639,11 @@ function hz_human_error_pick(cands, opts = {}) {
 // ==== END HUMAN ERROR ====
 
 // ==== HUMANIZE THINK ====
-// THINK LIKE PEOPLE AT THIS TIME CONTROL. How long a person sits on a move, as a share of the game's
-// estimated length (base + 40 x increment, lichess's own yardstick: per move it is steady within a
-// time control, 1.9-2.1% in blitz with or without increment, where a share of the base alone runs
-// 1.9% without and 3.0% with). Stage C, lichess October 2025, strict sample, non-forced moves, the
-// MEAN per move in percent, by game phase and by the clock-left bins of the clock tables
-// (HZ_CLOCK_EDGES: under 5, 10, 20, 35, 50, 75, 100% left, then a full clock). People slow down in
-// the middlegame and speed up hard as the clock runs out: at 1-5% left a blitz move takes a quarter
-// of what it takes at half the clock. Cells under 300 moves (the opening on a low clock) take the
-// all-phase value. Ultrabullet uses bullet's: lichess's 1-second clock cannot read it, and chess.com's
-// tenths (15-second games, October 2026, 180 games, 10,589 moves) agree with bullet's shares within
-// 10-30% a cell (full clock, middlegame 2.64% against 2.62%), under a 250 ms rail that binds every
-// ultrabullet think above it anyway (hz_clock_rail: the whole game sits under 20 s). Ten-second games
-// spend 25-35% more of theirs, the hand's fixed cost weighing more, so the class has no single table.
+// THINK LIKE PEOPLE AT THIS TIME CONTROL: the mean think per move in percent of the estimated game
+// length (base + 40 x increment: steady within a time control), by phase and HZ_CLOCK_EDGES bin.
+// Stage C, lichess October 2025, non-forced moves; cells under 300 moves take the all-phase value.
+// Ultrabullet uses bullet's: chess.com tenths (180 games, 10,589 moves) agree within 10-30% a cell,
+// and its 250 ms rail binds anyway.
 const HZ_THINK_MEAN = {
     bullet: {o: [0.67, 1.36, 1.95, 4.89, 5.24, 4.54, 2.28, 1.18], m: [1.06, 2.08, 2.77, 3.62, 3.70, 3.40, 2.62, 1.77],
              e: [0.61, 1.16, 1.58, 2.18, 2.42, 2.42, 1.97, 1.97]},
@@ -7024,52 +6654,26 @@ const HZ_THINK_MEAN = {
     classical: {o: [0.46, 0.86, 1.20, 1.54, 1.75, 3.20, 1.01, 0.58], m: [0.73, 1.42, 1.99, 2.35, 2.63, 2.28, 1.30, 0.79],
                 e: [0.42, 0.76, 0.98, 1.21, 1.23, 1.05, 0.69, 0.52]},
 };
-// The spread: log-sd of the positive spends, same data, read through lichess's 1-second clock, which
-// narrows it: every move under a second reads 0 and drops out, and the rest are rounded to whole
-// seconds. Chess.com's clocks carry tenths (tools/humanize-study/chesscom_think.py, October 2026,
-// 1,091 players, 1.35M bullet and 2.27M blitz moves), and the same games read both ways give the
-// size of that effect: bullet 0.585 at whole seconds against 0.801 at tenths with premoves (the
-// 0.1 s spike) left out, blitz 0.891 against 0.994. Added to lichess's own whole-second values (0.67
-// bullet, 0.94 blitz) that is 0.89 and 1.04. Bullet's 0.9, a guess between the 1-second reading and
-// blitz, is confirmed; blitz was 0.94. Rapid and classical spends run tens of seconds, where a
-// 1-second clock loses little, and chess.com was not crawled for them.
-// A person's p90 is about 2.4x their mean move in blitz; the old Human Move Times spread (0.5) gave 1.6x.
-// Ultrabullet's own, measured the same way at tenths: 0.59 in 15-second games, 0.64 in 10-second
-// ones (97,000 moves), where it borrowed bullet's 0.9. Nearly half its moves are premoves (48%).
+// Log-sd of the positive spends. Lichess's 1-second clock narrows it; chess.com tenths (October 2026,
+// 1,091 players, 1.35M bullet / 2.27M blitz moves) add 0.22 bullet, 0.10 blitz: 0.89 and 1.04.
+// Ultrabullet at tenths: 0.59 (15 s games), 0.64 (10 s), nearly half its moves premoves (48%).
 const HZ_THINK_SD = {ultrabullet: 0.6, bullet: 0.9, blitz: 1.04, rapid: 1.09, classical: 1.27};
-// Humanize's own read of the position moves the think inside that spread, not on top of it: an
-// obvious move shorter, a tense one longer. 1.8 is how much longer people sat on the moves they got
-// wrong (blitz median, errors against the rest), standing in for "a hard position"; the residual
-// spread is cut so the total stays the measured one. Over a game the kinds come out quick 8.6%,
-// normal 66.3%, long 25.2% (sim-human.mjs at 1500, 3,196 moves), a mean factor of 1.163, which is
-// divided back out so the game's average move stays the measured one.
+// The kind moves the think inside the spread: 1.8 is how much longer people sat on moves they got
+// wrong (blitz median). Kinds come out quick 8.6%, normal 66.3%, long 25.2% (sim, 1500, 3,196 moves),
+// a mean factor of 1.163, divided back out.
 const HZ_THINK_KIND = {quick: 0.55, normal: 1.0, long: 1.8};
 const HZ_THINK_KIND_MEAN = 1.163;
-// The cap on one draw, as a multiple of its own (kind-scaled) mean, so a long think can still pass 6x
-// the table's. Measured against chess.com's tenths (October 2026, a spend against its cell's mean):
-// past 6x 0.39% of bullet moves and 0.88% of blitz, past 8x 0.13% and 0.34%; this draw, middlegame
-// at 60% of the clock, 200,000 per class: 0.38% / 0.69% and 0.14% / 0.32%. The tail is the players'.
-// Uncapped it would run 0.51% / 1.01% past 6x. The clock caps sit above this anyway.
+// Cap on one draw, x its own mean. chess.com tenths: past 6x 0.39% of bullet moves, 0.88% blitz;
+// this draw 0.38% / 0.69% (uncapped 0.51% / 1.01%).
 const HZ_THINK_MAX_K = 6;
 
-// THE MOVES PEOPLE GET WRONG ARE THE ONES THEY SAT ON. Each move's spend against the table mean for
-// its time control, phase and clock (1 = an average move), by the win% the move gave away in the
-// Game Review classes: under 2, 2-5, inaccuracy, mistake, blunder. Same data. In blitz a good move
-// takes 0.90x and a blunder 1.41x, and the blunder rate climbs from 2.5% on moves made in under a
-// quarter of the average to 8.6% on 4x+: people err where they struggle, not at random. Humanize has
-// picked its move before it thinks, so the think follows the class of the move it is about to play.
-// The class factor's own log spread (about 0.02 of blitz's 0.88 variance) is left inside the total.
+// People sit on the moves they get wrong: spend vs the table mean by the move's drop class (blitz:
+// good 0.90x, blunder 1.41x). Humanize has picked its move, so the think follows its class.
 const HZ_THINK_CLASS = {bullet: [1.00, 1.14, 1.24, 1.30, 1.37], blitz: [0.90, 1.14, 1.28, 1.39, 1.41],
                         rapid: [0.88, 1.14, 1.28, 1.37, 1.33], classical: [0.89, 1.15, 1.26, 1.30, 1.19]};
 
-// RHYTHM. A person's thinks run in streaks, a fast stretch, then a slow one: the lag-1 correlation
-// of one player's log spend (table-normalised, consecutive non-forced moves) is 0.20 bullet, 0.17
-// blitz, 0.23 rapid, 0.33 classical. The residual draw carries that much of the last move's.
-// Chess.com's tenths (October 2026) read 0.197 / 0.178 at whole seconds, lichess's own figures, and
-// 0.222 / 0.223 at tenths with premoves out, so the 1-second clock damps it a little. Left as it is:
-// over a whole game (no table normalising, as test/think-oracle.mjs's walking clock reads it) players
-// run 0.23 bullet / 0.25 blitz, and this draw already walks at 0.26 / 0.26. Ultrabullet borrows
-// bullet's 0.20; chess.com measures 0.17 in 15-second games and 0.21 in 10-second ones.
+// RHYTHM: lag-1 correlation of a player's log spend (lichess). chess.com tenths read 0.222 / 0.223
+// bullet / blitz; left as is: over a whole game players run 0.23 / 0.25 and this walks at 0.26 / 0.26.
 const HZ_THINK_RHO = {bullet: 0.20, blitz: 0.17, rapid: 0.23, classical: 0.33};
 
 // Pure. The next residual z: rho of the previous one plus fresh noise, still standard normal.
@@ -7080,11 +6684,8 @@ function hz_think_z(prev, tc, rnd = Math.random) {
     return rho * prev + Math.sqrt(1 - rho * rho) * e;
 }
 
-// Pure. The think for one move in ms, or null when the time control is not one the table has.
-// est = base + 40 x increment in seconds; frac = clock left / base; kind from humanize_pick
-// ('normal' for the opening reel-off, which the phase table already makes quick); cls = the drop
-// class of the move about to be played (hz_drop_class), null to leave the think uncoupled; z = the
-// residual draw (hz_think_z), null for a fresh one.
+// Pure. The think in ms, or null for a time control the table lacks. est = base + 40 x increment (s);
+// frac = clock left / base; cls = the drop class to play (null: uncoupled); z: null for a fresh draw.
 function hz_think_ms(tc, phase, frac, est, kind, rnd = Math.random, cls = null, z = null) {
     const key = tc === 'ultrabullet' ? 'bullet' : tc;
     const t = HZ_THINK_MEAN[key];
@@ -7101,18 +6702,9 @@ function hz_think_ms(tc, phase, frac, est, kind, rnd = Math.random, cls = null, 
     return Math.min(mean * Math.exp(s * (z - s / 2)), mean * HZ_THINK_MAX_K);
 }
 
-// THE CLOCK LEFT CAPS ONE THINK. Each move's spend against the clock left before it, same data: with
-// under 5% of the clock a blitz move takes a median 17% of what is left, p90 50%, p99 67%; at 5-20%
-// the p99 is 43-50% (rapid alike). People do burn their clock, but nothing tied the draw to it, and
-// a live 3+0 game drew 2.9 s with 3.6 s left. Half of the clock left is the players' p99 above 5% of
-// the clock and their p90 below it.
-//
-// A BACKSTOP THAT DOES NOT BIND TODAY. Every path after it in humanize_pick cuts harder at every clock:
-// hz_clock_rail with no pacing mode (nothing under 8 s, 250 ms under 20 s, a fifteenth above), Clock
-// Mode at most 2.5 x a budget of at most T/8, Mirror Time at T/8. So the played think never sees this
-// cap, and the study's tail above a fifteenth of the clock is cut on purpose by the PLAY-1 rail. The
-// 2.9 s above is the draw, which the log line still prints; the rail played nothing there. It stays so
-// the think remains tied to the clock if a rail is ever loosened (audit 3.1.337 POPUP4-2).
+// The clock left caps one think: under 5% of the clock a blitz move takes a median 17% of what is
+// left, p99 67%; at 5-20% p99 43-50%. A backstop that does not bind: every rail after it in
+// humanize_pick cuts harder today; it keeps the think tied to the clock if a rail is loosened.
 const HZ_THINK_LEFT_MAX = 0.5;
 
 // Pure. The think in ms, capped by the seconds left on our clock (null left: no cap).
@@ -7121,16 +6713,14 @@ function hz_think_cap(ms, left) {
 }
 // ==== END HUMANIZE THINK ====
 
-// The time-control inputs for this move: the class from the page's own time control when it gave
-// one (else the longest clock this game has shown, which is the base on move one), how much of it
-// is left, and the Divider phase. null without a readable clock -- then nothing is scaled.
+// The class (from the page's time control, else the longest clock seen), the share left and the phase;
+// null without a readable clock.
 function humanize_tc_inputs(fen) {
     if (!last_clocks || last_clocks.mine == null) return null;
     const base = last_clocks.base > 0 ? last_clocks.base : game_max_clock_s;
     if (!(base > 0)) return null;
     const mine = last_clocks.mine - (Date.now() - last_clocks.at) / 1000;
-    // The study's top bin is an UNTOUCHED clock (the first moves): a reading a breath under the
-    // base because it ticked while the panel looked is still that clock.
+    // the top bin is an untouched clock; a reading a breath under the base still is
     let frac = Math.max(0, mine) / base;
     if (frac > 0.985) frac = Math.max(frac, 1);
     const inc = last_clocks.increment || 0;
@@ -7154,9 +6744,7 @@ function hz_phase_of(fen) {
     } catch (e) { return null; }
 }
 
-// The mix for THIS move: the sliders as set, or with Scale Errors to the Clock on, their error
-// shares scaled for the time control, the clock left and the phase (HUMANIZE TIME CONTROL above).
-// The rating that picks the table row is the Play-like rating.
+// The mix for this move, with Scale Errors to the Clock: scaled by the Play-like rating's row.
 function humanize_rates_now(fen, log = false) {
     const rates = humanize_rates();
     if (!humanize_flag('humanize_tc_scale', false)) return rates;
@@ -7165,19 +6753,14 @@ function humanize_rates_now(fen, log = false) {
     const elo = config.maia3_elo;
     const mult = Object.fromEntries(['inaccuracy', 'mistake', 'blunder']
         .map(cls => [cls, hz_tc_mult(cls, x.tc, x.frac, x.phase, elo)]));
-    // one line per move when it is on: the only way to see what the tables did to a given move
     if (log) console.log(`Humanize clock scale: ${x.tc}, ${Math.round(x.frac * 100)}% clock, phase ${x.phase}:`
         + ` inaccuracy x${mult.inaccuracy.toFixed(2)}, mistake x${mult.mistake.toFixed(2)}, blunder x${mult.blunder.toFixed(2)}`);
     return hz_scale_rates(rates, mult);
 }
 
-// ONE TURN ADVANCES HUMANIZE ONCE. humanize_pick moves the punish guard's eval, Err Like Your Rating's
-// debt and the think rhythm on as it picks, and one turn can be searched several
-// times (a resume re-push after a hidden tab or a refused click, a setting that re-analyses, the
-// silent-engine revive). The second pass measured the punish swing against its own eval (about 0, so
-// a hung piece went unpunished) and settled the debt twice. A pick of the
-// same turn now starts from the state the first one found; the turn is the position plus the ply
-// count, as Auto Resign keys it, so a repetition later is a new turn.
+// One turn advances Humanize once: a turn can be searched several times (resume, re-analysis,
+// revive), which measured the punish swing against itself and settled the debt twice. A repeat pick
+// starts from the state the first found; the turn is position + ply count.
 let hz_turn = null;   // {key, before}: the turn humanize_pick last ran for and the state it found
 function hz_turn_begin() {
     const key = `${last_eval.fen}|${String(last_pos.moves || '').trim().split(/\s+/).filter(Boolean).length}`;
@@ -7185,18 +6768,15 @@ function hz_turn_begin() {
     else hz_turn = {key, before: {last_our_eval, hz_match_state, hz_think_rhythm}};
 }
 
-// THE PUNISH SWING IS MEASURED FROM THE MOVE WE PLAYED. last_our_eval was the best line's eval even when
-// Humanize, the book or a style played another move, so after our own 150 cp mistake an opponent who
-// hung a knight read as +150, under the punish guard's 200, and every deviation over 120 cp made the
-// next move a 'long' think. A move outside the listed lines keeps the best's.
+// The punish swing is measured from the move we played, not the best line, or after our own mistake
+// a hung knight read under the guard. A move outside the lines keeps the best's.
 function hz_note_played(move) {
     const l = (last_eval.lines || []).find(x => x && x.move === move && x.pv);
     if (l) last_our_eval = line_cp_ours(l);
 }
 
-// overridden: a book or tablebase move will be played whatever this picks (on_engine_best_move). The
-// roll still runs, so Err Like Your Rating books its error as owed, not as paid, and no deviation
-// or error label comes back for a move that is not the one played.
+// overridden: a book or tablebase move will be played anyway; the roll still runs so the error is
+// owed, and no label comes back for a move not played.
 function humanize_pick(best, overridden = false) {
     const fen = last_eval.fen;
     const lines = (last_eval.lines || []).filter(l => l && l.move && l.pv);
@@ -7204,14 +6784,10 @@ function humanize_pick(best, overridden = false) {
     const bestCp = bestLine ? line_cp_ours(bestLine) : 0;
 
     let category = 'top engine'; // which slice of the move mix the pick came from (for the countdown)
-    // reflex moves first: a human ALWAYS bangs out the recapture / the only legal move --
-    // instantly, and without ever "choosing" an alternative
+    // reflex moves first: the recapture or only legal move, instantly
     const lastOpp = last_eval.lastMove; // opponent's move that produced this position (lan)
-    // True recapture only: the opponent's move must have been a CAPTURE (which zeroes the FEN
-    // halfmove clock) AND we take back on that same square. Instantly snapping off a piece that
-    // merely moved in to attack (e.g. a knight hitting our queen) is NOT a reflex for a human --
-    // treating it as one made the instant replies look illegitimate. (A pawn push also zeroes the
-    // clock, but taking a just-pushed pawn on its square is still a fair reflex; those are rare.)
+    // only a true recapture: their move captured (halfmove 0) and we take back on that square; a piece
+    // that merely moved in to attack is not a reflex
     let halfmove = 1;
     try { halfmove = parseInt(fen.split(' ')[4]); } catch (e) { /* variant fen: leave >0, no false reflex */ }
     const recapture = lastOpp && halfmove === 0 && best.slice(2, 4) === lastOpp.slice(2, 4);
@@ -7219,12 +6795,10 @@ function humanize_pick(best, overridden = false) {
     try {
         const chess = new Chess(config.variant, fen);
         forced = chess.moves().length === 1;
-    } catch (e) { /* variant fen chess.js can't parse -- classification just loses two signals */ }
+    } catch (e) { /* variant fen chess.js can't parse */ }
 
-    // ---- WHAT to play: mostly the best move; sometimes a close second; rarely a real mistake.
-    // (only Humanize deviates -- with Clock Mode alone this function only shapes the timing)
-    // What the opponent's last move did to our eval, read BEFORE last_our_eval moves on below: the
-    // punish guard needs it, and so does the think time.
+    // WHAT to play (only Humanize deviates). The swing is read before last_our_eval moves on: the
+    // punish guard and the think need it.
     const swing = (last_our_eval != null) ? bestCp - last_our_eval : 0;
     let move = best;
     const firstMove = !(recapture || forced) && first_move(fen);
@@ -7232,24 +6806,21 @@ function humanize_pick(best, overridden = false) {
         const playable = (m) => premove_reply_playable(fen, m); // moves OUR piece + legal here
         const loss = (l) => bestCp - line_cp_ours(l);
         let rates = humanize_rates_now(fen, true); // the mix, scaled to the clock when that is on
-        // Maia's read of this position at the Play-like rating, asked at search start; null when it
-        // has not answered yet (first-use download, a slow pass) -- then the plain mix decides.
+        // Maia at the Play-like rating, asked at search start; null until it answers
         const probs = hz_maia_probs(fen);
         const opening = in_opening(fen);
         const alts = lines.filter(l => l !== bestLine && line_cp_ours(l) > -90000   // never move INTO mate
                                        && hz_opening_ok(opening, probs, l.move));  // nor off the repertoire
         const maiaWhich = !!probs && humanize_flag('humanize_maia', HZ_MAIA_DEFAULT);
         const guards = humanize_flag('humanize_guards', true);
-        // THE GUARDS (see HUMANIZE GUARDS above). Lazy: the exchange walk only runs for the moves a
-        // roll actually wants to play.
+        // the guards; lazy: the exchange walk only runs for moves a roll wants to play
         let bestX;
         const bestExposure = () => (bestX !== undefined) ? bestX : (bestX = hz_exposure(Chess, config.variant, fen, best));
         const hangs = (l) => !hz_natural_hang(probs, l.move) && hz_hangs(Chess, config.variant, fen, l.move, bestExposure());
         const winning = guards && bestCp >= HZ_WIN_CP && bestCp < 90000;
         const winFloor = guards ? hz_win_floor(bestCp) : -Infinity;
         const safe = (l) => !guards || (line_cp_ours(l) >= winFloor && !hangs(l));
-        // the engine's move takes material the opponent just gave away: usually take it, and a
-        // deviation must still take something (a smaller gain, not a pass)
+        // after a gift the engine's move takes, a deviation must still take something
         const punishKeep = () => {
             const bx = guards && swing >= HZ_PUNISH_CP ? bestExposure() : null;
             return guards ? hz_punish_keep(swing, !!bx && bx.gain > 0 && bx.gain > bx.risk) : 1;
@@ -7258,18 +6829,15 @@ function humanize_pick(best, overridden = false) {
         const mate = hz_mate_in(bestCp);
         const simplifyHold = guards && hz_simplify_hold(bestCp, () => hz_simplifies(Chess, config.variant, fen, best), Math.random());
         if (simplifyHold) console.log(`Humanize: winning, and ${best} trades pieces off: kept`);
-        // reuse the roll made at search start (so the countdown's shown move matches what's played)
+        // the roll made at search start, so the countdown matches what is played
         const r = (humanize_roll != null) ? humanize_roll.r : Math.random() * 100;
-        // A policy net as the main engine already plays at a rating and prints one score for every
-        // line, so steering it by accuracy humanizes twice and picks uniformly over its list (the
-        // redesign's 1.3 finding). The target stands down there; the rating sets the strength.
+        // A policy net already plays at a rating and scores every line alike, so the target would
+        // humanize twice and pick uniformly: it stands down there.
         const run = (humanize_target() && !ONE_PASS_ENGINES.includes(config.engine)) ? humanize_game_run() : null;
         let cand = null;
         if (mate !== null) {
-            // Our own mate. Short ones are always played. A LONG one is sometimes traded for a line
-            // that still wins clearly -- the owner's call on the issue's "rarely miss a mate in 24" --
-            // and only when the roll would have left the engine's move anyway, so a 100% top mix
-            // never does it. Never for a line that hangs material.
+            // Our own mate: a long one is sometimes traded for a line that still wins clearly (owner's
+            // call), only when the roll would have left the engine's move anyway.
             if (guards && mate >= HZ_LONG_MATE && category_for_roll(r, rates) !== 'top'
                 && Math.random() < HZ_LONG_MATE_SKIP) {
                 const pool = alts.filter(l => line_cp_ours(l) >= HZ_LONG_MATE_KEEP_CP && !hangs(l));
@@ -7277,10 +6845,8 @@ function humanize_pick(best, overridden = false) {
                 if (cand) category = 'still winning';
             }
         } else if (run) {
-            // TARGET ACCURACY: the move whose own accuracy lands the game on target, from every line
-            // inside the bands you allowed (humanize_target_pick). The roll is not used. The guards
-            // win over the target (owner's call): a target that throws a won game is the exact
-            // unnatural pattern the issue reports, so the target is best effort around them.
+            // TARGET ACCURACY (the roll is not used). The guards win over the target (owner's call): a
+            // target that throws a won game is the unnatural pattern the issue reports.
             const decided = Math.abs(bestCp) >= 600;
             const maxLoss = winning ? Math.min(humanize_max_loss(rates, decided), humanize_thresholds().inaccuracy)
                                     : humanize_max_loss(rates, decided);
@@ -7292,24 +6858,18 @@ function humanize_pick(best, overridden = false) {
                 cand = pick;
                 category = HUMANIZE_LABEL[humanize_band_of(bestCp - pick.cp)];
             } else if (guards) {
-                // would the target have played something the guards took away? Arithmetic only.
+                // would the target have played something the guards took away?
                 const free = humanize_target_pick(all, bestCp, run, humanize_target(),
                                                   humanize_max_loss(rates, decided));
                 if (free && free.move !== best && !safe(free.line)) category = 'guard held';
             }
         } else if (humanize_flag('humanize_match', HZ_MATCH_DEFAULT) && is_one_pass() && !maiaWhich) {
-            // A POLICY NET WITH NO MAIA PROBABILITIES HAS NOTHING TO DRAW FROM. It prints one score
-            // for every line, so every move is drop 0 in class 0, and without probabilities to weigh
-            // them the pick below is uniform over up to 20 legal moves, the same finding that stands
-            // the target down above. That happens with Human-Like Mistakes off, during the first
-            // download, or when the net answers before the Maia read lands. Its own move is the
-            // humanized one here: the net already plays at a rating.
+            // A policy net with no Maia probabilities has nothing to draw from: every line is drop 0,
+            // so the pick would be uniform. Its own move is the humanized one.
             console.log(`Humanize match: ${config.engine} has no move probabilities here, played ${best}`);
         } else if (humanize_flag('humanize_match', HZ_MATCH_DEFAULT)) {
-            // ERR LIKE YOUR RATING (HUMANIZE MATCH above): this move's quality is drawn from the
-            // Play-like rating's own spread, scaled to the time control, clock and phase when a
-            // clock is read. The guards still decide what is
-            // allowed, and nothing past the blunder threshold is played, as in the mix.
+            // ERR LIKE YOUR RATING: quality drawn from the Play-like rating's spread (scaled to the clock
+            // when read); the guards still decide, nothing past the blunder threshold.
             const elo = config.maia3_elo;
             const x = humanize_tc_inputs(fen);
             const m = (cls) => (x ? hz_tc_mult(cls, x.tc, x.frac, x.phase, elo) : 1);
@@ -7321,8 +6881,7 @@ function humanize_pick(best, overridden = false) {
             const wpBest = win_percent(bestCp);
             const dropOf = (l) => Math.max(0, wpBest - win_percent(line_cp_ours(l)));   // win% given up
             const cap = humanize_thresholds().blunder;
-            // While winning no mistake or blunder, as the mix bars them: the 60% floor in safe() alone
-            // still let a drop of about 11% win through, a Game Review mistake.
+            // while winning no mistake or blunder: the 60% floor alone let an 11% win drop through
             const tooBig = (l) => winning && hz_drop_class(dropOf(l)) >= 3;
             const allowed = alts.filter(l => loss(l) <= cap && safe(l) && !tooBig(l) && (keep === 1 || takes(l)));
             const cands = [bestLine, ...allowed].map(l => ({move: l.move, drop: dropOf(l), line: l}));
@@ -7331,7 +6890,7 @@ function humanize_pick(best, overridden = false) {
             const res = (!simplifyHold && Math.random() < keep) ? hz_match_pick(cands, shares, r / 100, Math.random, maiaWhich ? probs : null,
                                                                typeOf, hz_type_mix(elo), (u) => hz_hidden_of(shallow, u))
                                                : {cand: null, rolled: 0, played: 0};
-            // a book or tablebase move wins this move: the rolled error is not played, so it stays owed
+            // a book or tablebase move is played: the rolled error stays owed
             if (overridden) { res.cand = null; res.played = 0; }
             hz_match_state = {debt: hz_match_settle(hz_match_state.debt, base, res.played), fullmove};
             if (res.cand && res.cand.move !== best) {
@@ -7345,15 +6904,12 @@ function humanize_pick(best, overridden = false) {
                 + (overridden ? 'a book or tablebase move is played, the error is owed'
                    : cand ? `played ${cand.move} at -${cand.drop.toFixed(1)}% win` : `played ${best}`));
         } else {
-            // Each non-top category is a (lo, hi] centipawn band whose edges the user sets in the options
-            // page (the Threshold cp column of the move-mix table); pick a random alternative whose loss falls in the rolled
-            // band. A move worse than the top of the blunder band is never played -- that's a hanging
-            // queen, not a human error -- so an out-of-band roll falls back to the best move.
+            // The mix: a random alternative in the rolled (lo, hi] cp band; nothing past the blunder
+            // band (a hanging queen, not a human error).
             const bands = humanize_band_bounds();
             const cat = category_for_roll(r, rates);
             const keep = punishKeep();
-            // blunders never in an already-decided game (we're the ones winning/losing big), and
-            // while winning neither mistakes nor blunders
+            // no blunder in a decided game, no mistake or blunder while winning
             const barred = (cat === 'blunder' && Math.abs(bestCp) >= 600)
                 || (winning && (cat === 'mistake' || cat === 'blunder'));
             if (cat !== 'top' && !barred && !simplifyHold && Math.random() < keep) {
@@ -7377,7 +6933,7 @@ function humanize_pick(best, overridden = false) {
         if (category === 'guard held') console.log(`Humanize: a guard kept ${best} (deviation would hang material, throw a win, skip a punish or a winning trade)`);
     }
 
-    // ---- HOW LONG to think: classify the position, then sample a duration.
+    // HOW LONG to think
     const second = lines.find(l => l !== bestLine);
     const gap = second ? bestCp - line_cp_ours(second) : Infinity;
     last_our_eval = bestCp;   // until on_engine_best_move knows the move played (hz_note_played)
@@ -7385,9 +6941,7 @@ function humanize_pick(best, overridden = false) {
     let kind;
     const reelOff = !(recapture || forced) && in_opening(fen);
     if (recapture || forced || firstMove) kind = 'instant';
-    else if (reelOff) kind = 'quick';                      // opening reel-off -- BEFORE 'long':
-                                                                   // the start position is level with close
-                                                                   // choices, i.e. "tense" by the next line
+    else if (reelOff) kind = 'quick';                      // before 'long': the start position reads as tense
     else if (gap < 35 && Math.abs(bestCp) < 150) kind = 'long';   // tense: close choices, level game
     else if (swing < -120) kind = 'long';                          // something went wrong -- "sit up"
     else if (gap > 250) kind = 'quick';                            // obvious move
@@ -7396,14 +6950,9 @@ function humanize_pick(best, overridden = false) {
     const r = Math.random();
     let think = {instant: r * 150, quick: 250 + r * 500,
                  normal: 600 + r * 1400, long: 2000 + r * 4500}[kind];
-    // The complexity clock, when it is on: humanize already sits longer on a TENSE position (the
-    // 'long' kind), and this scales what it sits by how far apart the top lines actually are. Never
-    // on a reflex -- an instant move is instant because it is forced, not because it is easy.
-    // Human Move Times: the same average, drawn from the shape real move times have.
     if (config.human_times) think = lognormal_ms(HUMAN_TIME_MEAN[kind]);
-    // Think Like People at This Time Control: with a clock read, the measured spend for this time
-    // control, phase and clock left (HUMANIZE THINK), less the cursor travel that follows it --
-    // a person's clock time includes moving the piece.
+    // Think Like People at This Time Control, less the cursor travel that follows: a person's clock
+    // time includes moving the piece.
     if (kind !== 'instant' && humanize_flag('humanize_think_tc', false)) {
         const x = humanize_tc_inputs(fen);
         const played = lines.find(l => l.move === move);
@@ -7422,15 +6971,8 @@ function humanize_pick(best, overridden = false) {
     }
     if (kind !== 'instant') think *= complexity_k();
 
-
-    // ---- clock pacing (only when a clock-aware toggle is on and a clock was read).
-    // Mirror Time (its own toggle): spend what the opponent spent on their last move times Mirror Ratio (default 90%),
-    // so our clock tracks theirs while slowly pulling ahead (plus 30% extra haste whenever we're
-    // actually behind on time). Falls back to Clock Mode's T/30 + 0.6*increment budget when their
-    // spend hasn't been measured (first move, unreadable clock) -- and Clock Mode alone uses that
-    // budget always. Reflex moves stay instant regardless, and both paths share the safety rails.
-    // `source` = who decided the timing (priority: reflex > mirror > clock > humanize), for the
-    // "Playing in ..." countdown under the score.
+    // Clock pacing: Mirror Time spends their last spend x the ratio (30% less when behind), else the
+    // Clock Mode budget; reflexes stay instant. `source` names who decided, for the countdown.
     if (recapture || forced) category = 'instant response';
     let source = (kind === 'instant') ? 'Reflex' : 'Humanize';
     const budget = clock_budget_ms();
@@ -7444,8 +6986,7 @@ function humanize_pick(best, overridden = false) {
         } else {
             const cap = {instant: think, quick: budget * 0.35, normal: budget, long: budget * 2.5}[kind];
             think = Math.min(think, cap);
-            // Mirror Time with no opponent spend yet falls back to this budget; it is still Mirror
-            // Time's move, not Clock Mode's
+            // Mirror Time without an opponent spend yet is still Mirror Time's move
             if (kind !== 'instant') source = config.mirror_mode ? 'Mirror Time' : 'Clock Mode';
         }
         if (T < 20) think = hz_rail_cap(think, 250);   // the same spike as hz_clock_rail's; see it
@@ -7453,26 +6994,20 @@ function humanize_pick(best, overridden = false) {
     } else {
         think = hz_clock_rail(think);   // no pacing mode on: the clock still bounds the think (PLAY-1)
     }
-    // TIME TROUBLE outranks every pacing mode, as it does in clock_pace_timing. This think is sent as
-    // the move's own override, which the page uses FIRST -- so without this line Humanize kept its
-    // full think in a scramble whenever Clock Mode and Mirror Time were off (measured: up to 6.5 s at
-    // 10 s left, ~17 s with Human Move Times).
+    // Time trouble outranks every pacing mode: this think is the move's own override, and without it
+    // Humanize kept up to 6.5 s at 10 s left (~17 s with Human Move Times).
     if (in_time_trouble()) think = 0;
     return {move, think: Math.round(think), source, category: config.humanize ? category : null};
 }
 
-// "Playing in X.Xs (Mirror Time)" countdown under the score -- shown whenever a pacing mode
-// (mirror/clock/humanize) decided a think delay for the move that is about to be played
+// The "Playing in X.Xs (Mirror Time)" countdown under the score
 let eta_timer = null, eta_target = 0, eta_source = '', eta_category = null;
 
-// The "Playing in X.Xs" countdown is TARGET-anchored so it can span the whole move: it's started
-// when the SEARCH begins (on_new_pos) with the full intended time -- so it counts the entire pace
-// down while the engine thinks, not just the ~150ms tail left after the search fills the time --
-// and updated when the move is picked (on_engine_best_move) to add which humanize slice is coming.
+// Target-anchored so it spans the whole move: started when the search begins (on_new_pos) with the
+// full intended time, updated when the move is picked to add the humanize slice.
 function set_move_countdown(target, source, category = null) {
-    // THE MOVE LANDS AFTER THE CURSOR HAS TRAVELLED, and the countdown stopped at the click being
-    // SENT: "Playing now" showed 0.4-1.1 s before the piece moved (median 0.55 s), which is the
-    // simulated move time it left out. Add what that will cost on average.
+    // The move lands after the cursor travels: "Playing now" showed 0.4-1.1 s early (median 0.55 s),
+    // so add the average travel.
     let travel = 0;
     try { const t = fresh_timing(); travel = (Number(t.move_time) || 0) + (Number(t.move_variance) || 0) / 2; } catch (e) { /* no timing: count to the click */ }
     eta_target = target + travel; eta_source = source; eta_category = category;
@@ -7501,9 +7036,8 @@ function clear_next_move_eta() {
     if (el) el.textContent = '';
 }
 
-// Estimated TOTAL time (ms) this move will take + who's pacing it -- known before the search from
-// the clock (Mirror/Clock) or the humanize criticality estimate. null when nothing changes the
-// base time (plain autoplay), so no countdown is shown then.
+// Estimated total ms of this move + who paces it, before the search; null (no countdown) when nothing
+// changes the base time.
 function estimated_move_total_ms(fen) {
     const pace = paced_move_target_ms(fen);
     if (pace != null) {
@@ -7515,8 +7049,7 @@ function estimated_move_total_ms(fen) {
     return null;
 }
 
-// The square the last move captured on, or null if it took nothing. Replays the move list on a
-// chess.js board because that is the only place the answer exists -- the list is just squares.
+// The square the last move captured on, or null; the list is just squares, so replay it.
 function last_capture_from(startFen, movesStr) {
     const list = String(movesStr || '').trim().split(/\s+/).filter(Boolean);
     if (!list.length) return null;
@@ -7533,14 +7066,8 @@ function last_capture_from(startFen, movesStr) {
     }
 }
 
-// ---- WHAT THE MOVE IS, not just how many have been played -----------------------------------
-// Pacing used to be one distribution for every move, which is the tell: a human is not evenly slow.
-// They are instant on a recapture, slower with the queen than with the king, slower again when they
-// can see a mate, and they stop deliberating at all when the flag is near. These are multipliers on
-// the THINK part -- the pause before the move -- because that is the part a watcher can see.
-//
-// All of it is a pure function of the position, the move and the clock, which is what lets it be
-// executed in the tests against real positions rather than argued about.
+// WHAT THE MOVE IS: a human is not evenly slow (instant recapture, slower with the queen or a mate in
+// sight, quick near the flag). Multipliers on the visible think; pure, so the tests run them.
 const SITUATION = {
     recapture:  0.25,   // taking back on the square they just took on: nobody thinks about this
     forced:     0.30,   // only one legal move: there is nothing to weigh
@@ -7551,7 +7078,7 @@ const SITUATION = {
     pawn:       0.90,
     king:       0.80,   // usually forced or obvious
 };
-// Clock pressure. Nobody spends twelve seconds on move forty with thirty left on the clock.
+// Clock pressure (seconds left -> multiplier).
 const CLOCK_STEPS = [
     {under: 10, k: 0.15},
     {under: 30, k: 0.35},
@@ -7559,13 +7086,11 @@ const CLOCK_STEPS = [
     {under: 120, k: 0.85},
 ];
 
-// `info` is {fen, uci, mate, legalCount, lastCapture}. Anything missing simply does not apply, so a
-// caller that knows nothing still gets the user's own settings back unchanged.
+// `info` is {fen, uci, mate, legalCount, lastCapture}; anything missing does not apply.
 function situational_k(info) {
     if (!info || !info.uci) return 1;
     let k = 1;
     const to = info.uci.slice(2, 4);
-    // A RECAPTURE: they captured on a square, and this move captures back on that same square.
     if (info.lastCapture && info.lastCapture === to) return SITUATION.recapture;
     if (info.legalCount === 1) return SITUATION.forced;
     if (info.mate != null && Math.abs(info.mate) > 0) k *= SITUATION.mateSeen;
@@ -7584,8 +7109,7 @@ function clock_k(secondsLeft) {
     return 1;
 }
 
-// The think part is scaled; the MOVE part (the click itself) is left alone -- a human's hand does
-// not speed up because the position is simple, and the existing floor exists for the same reason.
+// Only the think is scaled: a hand does not speed up because the position is simple.
 function situational_timing(t, info) {
     const k = situational_k(info) * clock_k(info?.secondsLeft) * complexity_k();
     if (k === 1) return t;
@@ -7596,7 +7120,6 @@ function situational_timing(t, info) {
     };
 }
 
-// What the panel knows about the move it is about to play, in the shape situational_timing wants.
 function move_situation(fen, uci) {
     const out = {uci, secondsLeft: null, mate: null, legalCount: null, piece: '', lastCapture: null};
     try {
@@ -7612,38 +7135,27 @@ function move_situation(fen, uci) {
             if (from) out.piece = from.type;
         }
         out.lastCapture = last_capture_square;
-    } catch (e) { /* an unparseable position tells us nothing, which is fine */ }
+    } catch (e) { /* an unparseable position tells us nothing */ }
     return out;
 }
 
-// The square the OPPONENT last captured on, which is what makes the next move a recapture. Set from
-// the move list as positions arrive; null when their last move took nothing.
+// The square the opponent last captured on (a recapture target); null when they took nothing.
 let last_capture_square = null;
 
-// The four think/move timing values, read fresh from localStorage (options page + quick settings
-// both write here). Falls back to the loaded config value when a key is unset. JSON.parse(null)
-// is null, so `!= null` keeps a legitimate 0.
+// The timing values, read fresh from storage (options page and quick settings write there) so slider
+// edits apply to the next move; `!= null` keeps a legitimate 0.
 function fresh_timing(situation) {
     const num = (key, fallback) => {
         const v = JSON.parse(MephistoConfig.get(key));
         return (v != null) ? v : fallback;
     };
-    // Read fresh from storage, THEN paced to the clock if that is switched on -- so editing the
-    // sliders mid-game still applies to the very next move, and the pacing works from what you
-    // actually set rather than from a snapshot.
-    // Situation first (what the move IS), then the clock cap (what the clock allows). In that
-    // order, because the cap is a ceiling: scaling a move up for a visible mate must not be able to
-    // spend time the clock does not have.
-    // ONE NUMBER EACH. The random extra on top of a time is up to the time itself, so a move waits
-    // between Think Time and twice it (mean 1.5x) and travels between Move Time and twice it. The two
-    // Variance settings were folded in by an owner call: the migration in config-store.js
-    // (__variance_folded) rewrote the base so the mean stayed. The timing still carries the
-    // *_variance fields, as the shape the pacing below and the content script draw from.
+    // Situation first, then the clock cap: the cap is a ceiling a visible mate must not exceed.
+    // One number each (owner call, migrated by __variance_folded): the wait is between the time and
+    // twice it; the *_variance fields stay as the shape the pacing and the content script draw from.
     const think = num('think_time', config.think_time), move = num('move_time', config.move_time);
     const t = {think_time: think, think_variance: think, move_time: move, move_variance: move};
-    // Human Move Times replaces the flat draw with a log-normal one of the same average, and hands
-    // on a FIXED number (variance 0): the shape is decided here, in one place, rather than half here
-    // and half in the content script's own `think_time + random * variance`.
+    // Human Move Times: a log-normal of the same average, handed on as a fixed number (variance 0) so
+    // the shape is decided in one place.
     if (config.human_times) {
         t.think_time = lognormal_ms(t.think_time + t.think_variance / 2);
         t.think_variance = 0;
@@ -7651,15 +7163,11 @@ function fresh_timing(situation) {
     return clock_pace_timing(situational_timing(t, situation));
 }
 
-// ---- Self-test: a one-tap health check shown in the status line for a few seconds. Scrape = a
-// position is currently detected; Engine = it has produced analysis for it; Native = for a native
-// engine, the host actually answered a ping (the real active check -- a missing host is the usual
-// "nothing happens" cause). Restores the status line after ~6s.
-const SELF_TEST_MS = 6000;   // how long the result stands, on both lines it is written to
-// The status line from BEFORE the first of overlapping runs, and the one restore timer. Each run
-// used to save the line as it found it, so a second click inside the 6 s saved the first run's
-// result (or "running..." during a native probe) and put that back for good once no game was there
-// to repaint it.
+// Self-test: Scrape (a position detected), Engine (analysis for it), Native (the host answers a ping,
+// the usual "nothing happens" cause), shown for SELF_TEST_MS.
+const SELF_TEST_MS = 6000;
+// The status line from before the first of overlapping runs, and the one restore timer; a second
+// click inside 6 s used to restore the first run's result for good.
 let self_test_saved = null;   // {prev, wasUnsupported, timer}
 
 async function run_self_test() {
@@ -7674,27 +7182,22 @@ async function run_self_test() {
     let nativePart = '', nativeOK = true;
     if (NATIVE_ENGINES.includes(config.engine)) {
         const frame = await native_host_probe(native_port_name());
-        nativeOK = !!frame && !native_host_outdated(frame);   // BOUNDARY-2: an old host is not a pass
+        nativeOK = !!frame && !native_host_outdated(frame);   // an old host is not a pass
         nativePart = nativeOK ? ' · Native ✓' : frame ? ` · Native ✗ (${i18n('panel.native_host_old_short', 'host out of date: {hint}', {hint: native_update_hint()})})`
             : ` · Native ✗ (${native_setup_hint()})`;
     }
     const mark = (b) => b ? '✓' : '✗';
-    // The feature rows, but only the ones that apply here -- a self-test that lists three switched-off
-    // features every time is a self-test nobody reads to the end of.
+    // only the feature rows that apply here
     const feats = feature_rows(health_state()).filter(r => r.ok !== null);
     const featPart = feats.map(r => ` · ${r.label} ${mark(r.ok)}`).join('');
     const allOK = scrapeOK && engineOK && nativeOK && feats.every(r => r.ok);
     const line = `Self-test - Scrape ${mark(scrapeOK)} · Engine ${mark(engineOK)}${nativePart}${featPart}`;
     el.innerText = line;
     el.classList.toggle('unsupported', !allOK);
-    // ...AND WHERE IT WILL STILL BE IN A SECOND. The detection line is re-rendered on every engine
-    // frame, so during a live game this result was painted over before anyone could read it -- the
-    // answer was correct and invisible (measured 2026-09-12: sampling the element every 120ms never
-    // caught it once). The idle line is the panel's own place for "here is why", it is what the
-    // Diagnostics button already writes to, and nothing else overwrites it.
+    // Also on the idle line: the detection line is repainted every engine frame, so in a live game the
+    // result was never visible (sampling every 120ms never caught it).
     idle_hold_until = Date.now() + SELF_TEST_MS;
     set_idle_reason(line);
-    // the newest result gets its full 6 s; an earlier run's timer would cut it short
     clearTimeout(saved.timer);
     saved.timer = setTimeout(() => {
         self_test_saved = null;
@@ -7705,22 +7208,13 @@ async function run_self_test() {
     }, SELF_TEST_MS);
 }
 
-// ---- Lichess win% + accuracy (win-percent model, PR #11148 + AccuracyPercent.scala). cp is
-// white/side-relative centipawns. Used by the opponent-mistake alert and mirrored in the options
-// page's threshold readout, so both label a move exactly as a Lichess game review would.
-// LIVE STATS, derived entirely from the eval history rather than from new bookkeeping. The history
-// is one white-win fraction per ply, so every move's cost is the change across it -- and the panel
-// and Game Review already agree that a win% drop is what makes a move good or bad. Nothing here is
-// measured a second way, which is the only reason the strip can agree with the review afterwards.
-//
-// Lichess's accuracy curve, the same one Game Review uses. A move is scored on the drop it caused
-// FOR THE SIDE THAT PLAYED IT; the other side's turn is not their responsibility. The +1 is lila's
-// uncertainty bonus, as in review-core.js moveAccuracy.
+// Lichess's accuracy curve (AccuracyPercent.scala), the one Game Review uses, on the win% drop for the
+// side that played; the +1 is lila's uncertainty bonus (review-core.js moveAccuracy).
 function accuracy_from_drop(drop) {
     return Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * Math.max(0, drop)) - 3.1669 + 1));
 }
 
-// One place that knows where each fact lives, so the check and the diagnostics cannot drift.
+// Where each fact lives, so the check and the diagnostics cannot drift.
 function health_state() {
     const fen = last_eval?.fen || null;
     const men = fen ? piece_count(fen) : null;
@@ -7733,7 +7227,6 @@ function health_state() {
         engineName: config?.engine || null,
         usesNative: uses_native(),
         nativeUp: native_alive,
-        // ...and the three features that can be switched on, working, and producing nothing:
         lines: effective_multipv(),
         needsLines: [...MULTIPV_FLOOR_MODES.filter(k => config?.[k]), ...(config && style_needs_lines() ? ['playstyle'] : [])],
         playerBook: config?.player_book
@@ -7746,11 +7239,8 @@ function health_state() {
     };
 }
 
-// THE WAYS THE PANEL CAN BE WORKING AND STILL DOING NOTHING. health_rows' own rows answer "did
-// anything answer at all"; these answer the quieter question -- a feature switched on, with everything it
-// needs missing. A book that never loaded, a tablebase that has not been asked, an engine searching
-// one line for two features that read the second: each of those looks exactly like a panel that is
-// fine. `ok: null` is "does not apply here", so nothing is reported broken for being switched off.
+// A feature switched on with what it needs missing looks exactly like a working panel. `ok: null` =
+// does not apply here.
 function feature_rows(st) {
     const rows = [];
     const row = (label, ok, detail) => rows.push({label, ok, detail});
@@ -7761,7 +7251,6 @@ function feature_rows(st) {
     const pb = st.playerBook;
     row('Player book', pb ? !!pb.loaded : null,
         !pb ? 'switched off'
-            // three reasons for no player, each with its own remedy
             : !pb.who ? (!pb.raw ? 'no player named -- put a username in Settings'
                          : !pb.valid ? `"${pb.raw}" is not a valid username`
                          : 'cannot tell which site -- write lichess:name or chesscom:name')
@@ -7776,14 +7265,8 @@ function feature_rows(st) {
     return rows;
 }
 
-// HEALTH CHECK. "It did nothing" is the commonest report and the hardest to act on, and every fact
-// needed to answer it is already gathered for the diagnostics -- it was simply never shown until
-// somebody asked. Deliberately NOT tied to a first run: something that stops working on day two
-// hundred deserves the same answer as something that never started.
-//
-// Returns rows rather than a rendered string so the caller decides how to show them, and so this is
-// testable without a panel. `ok: null` means "not applicable here" -- a native host is not a fault
-// on a WASM engine, and reporting it as one would send people chasing the wrong thing.
+// HEALTH CHECK for "it did nothing": rows, not a string, so it is testable without a panel. `ok: null`
+// = not applicable (a native host is no fault on a WASM engine).
 function health_rows(state) {
     const st = state || {};
     const rows = [];
@@ -7799,18 +7282,13 @@ function health_rows(state) {
     return rows.concat(feature_rows(st));
 }
 
-// `startFen` says who made ply 0. It is White only in a game from the start position: a set-up
-// position or a puzzle with Black to move made every move land on the wrong side (measured: Black
-// blunders 0.5 -> 0.9 and BOTH sides read 100% with no blunders), and Target Accuracy steered on it.
-// `seen` is eval_seen for that history: a ply record_eval_history only FILLED is not a measurement,
-// so a move is graded only when the plies on both sides of it were read. Counting fillers, a panel
-// opened at ply 30 read 16 moves at 100% per side, and Target Accuracy threw moves to pull that
-// phantom mean down to its target. No array (null) grades every pair.
+// `startFen` says who made ply 0 (Black in a set-up position or puzzle with Black to move). `seen` is
+// eval_seen: a move is graded only when both its plies were measured, not filled (a panel opened at
+// ply 30 read 16 phantom moves at 100%). null grades every pair.
 function live_stats(history, startFen = eval_history_game, seen = eval_seen) {
     const firstBlack = String(startFen || '').split(' ')[1] === 'b';
-    // counts carries the FULL published scheme (brilliant .. blunder), so the strip says the same
-    // words the Game Review will afterwards; the four coarse keys stay for anything still reading
-    // them, and are now derived from the classifier rather than from a second set of bands.
+    // counts carries the full scheme (brilliant .. blunder), the Game Review's words; the four coarse
+    // keys stay for older readers
     const empty = () => ({moves: 0, accuracy: null, best: 0, inaccuracy: 0, mistake: 0, blunder: 0,
                           counts: {}});
     const out = {white: empty(), black: empty(), plies: 0};
@@ -7823,15 +7301,14 @@ function live_stats(history, startFen = eval_history_game, seen = eval_seen) {
         if (seen && (seen[i] === false || seen[i + 1] === false)) continue;
         // ply i is played BY the side to move at ply i: white on even plies, unless Black moved first
         const side = ((i % 2 === 0) !== firstBlack) ? 'white' : 'black';
-        // a drop is always measured in the mover's own favour, so both sides read the same way
+    // a drop is measured in the mover's own favour
         const drop = (side === 'white' ? 1 : -1) * (before - after) * 100;
         const s = out[side];
         s.moves++;
         acc[side].push(accuracy_from_drop(drop));
         const label = win_drop_label(drop);
         if (label) s[label]++; else s.best++;
-        // the classifier's own verdict, when it could form one (it needs the engine's lines for
-        // that ply); a ply it could not judge simply is not counted rather than counted wrongly
+        // the classifier's verdict, when it could form one
         const klass = classes[i];
         if (klass) s.counts[klass] = (s.counts[klass] || 0) + 1;
         out.plies = i + 1;
@@ -7846,76 +7323,47 @@ function live_stats(history, startFen = eval_history_game, seen = eval_seen) {
 function win_percent(cp) {
     return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);
 }
-// --- PLAYING WITH A NET -----------------------------------------------------------------------
-// Not "here is the best move". The question this answers is the one you actually have when the
-// moves are yours: am I about to throw this away, and what still holds if I am? So it reports a
-// SET -- every candidate whose win% is within a drop of the best one -- and in its quiet mode it
-// says nothing at all until that set is small enough to be a warning.
-//
-// The ruler is the win% the panel already judges moves by (win_percent + the published bands), so a
-// move this calls safe and a move the Game Review later calls a mistake cannot disagree.
-//
-// It can only ever see the lines the engine was asked for: with Multiple Lines at 1 there is no
-// set to report, and it says so rather than implying the one line is the only safe move.
-// The last COMPLETE verdict, per position. The line array is rebuilt at the top of every depth
-// iteration (pv 1 lands alone, pv 2..N a beat later), so any read taken at that instant sees one
-// line and would flicker to "forced"/silence once per depth -- which is exactly how the whole
-// feature managed to render nothing while four lines sat on screen. A position that is GENUINELY
-// forced never produces a fuller verdict, so reusing the cache cannot hide a real forced move.
+// PLAYING WITH A NET: the set of moves within a win% drop of the best, so "am I about to throw this
+// away"; quiet mode says nothing until the set is a warning. Same win% ruler as the Game Review.
+// The last complete verdict per position: pv 1 of each depth lands alone, and reading then flickered
+// to "forced" once per depth. A genuinely forced position never gets a fuller verdict.
 let net_last_full = null;   // {fen, set}
 
 function safety_net_set() {
     if (!config.safety_net) return null;
-    // MATE LINES COUNT. They carry `mate`, not `score`, and filtering on `score` dropped them: with
-    // line 1 at +0.5 and every other line getting us mated, the set shrank to one line and read as
-    // "forced" (or held a stale verdict) exactly when only one move holds -- and our own mating move
-    // was never in the "holds" set either.
+    // Mate lines count (`mate`, not `score`): dropping them read "forced" exactly when one move holds.
     const lines = (last_eval.lines || []).filter(l => l && l.move
         && (typeof l.score === 'number' || typeof l.mate === 'number'));
     if (!lines.length) return null;
     if (lines.length < 2) {
-        // The width the engine SEARCHES, not only the one shown: at Multi Lines 1 Humanize, a
-        // playstyle or Suggest a Human Error still widen it, and pv 1 of each new depth landing
-        // alone flashed "needs more than one line" there. activeLines is
-        // the widest multipv this position has reported, so a one-line engine still asks for more.
+        // The searched width counts, not only the shown one (activeLines = the widest multipv reported):
+        // mid-iteration, hold the last full verdict for this position rather than flicker.
         if (Math.max(Number(config.multiple_lines) || 1, last_eval.activeLines || 1) > 1) {
-            // mid-iteration: the rest of this depth's lines land in a moment -- hold the last full
-            // verdict for THIS position rather than flickering. No fuller verdict ever arriving is
-            // what a truly forced move looks like, and that stays silent.
             if (net_last_full && net_last_full.fen === last_eval.fen) return net_last_full.set;
             return {forced: true, moves: [lines[0].move], total: 1};
         }
         return {needMoreLines: true, moves: [], total: 0};
     }
-    // scores are white-relative and the side to move is the one choosing: line_cp_ours flips for
-    // black and maps a mate to a huge score (closer = bigger), which win_percent takes to 100 / 0
     const wp = (l) => win_percent(line_cp_ours(l));
     const best = Math.max(...lines.map(wp));
     const drop = Math.max(1, Math.min(50, Number(config.safety_net_drop) || 10));
     const moves = lines.filter(l => best - wp(l) <= drop).map(l => l.move);
     const set = {moves, all: lines.map(l => l.move), total: lines.length, drop, bestWp: best, needMoreLines: false};
-    net_last_full = {fen: last_eval.fen, set};   // the verdict the mid-iteration reads hold on to
+    net_last_full = {fen: last_eval.fen, set};
     return set;
 }
 
-// Below this best-win%, quiet mode stops nagging: the game is not being thrown away, it is
-// already gone, and "only one move holds" over a lost position is noise. Live mode still shows
-// the set -- asking to always see it is asking to always see it.
+// Below this best-win% quiet mode stops nagging: the game is already gone. Live mode still shows it.
 const SAFETY_NET_FLOOR_WP = 20;
 
-// When quiet mode speaks. The question is not "is the set small" but "are YOU about to leave it":
-// while Maia says your likely move already holds, there is nothing to say, however sharp the
-// position -- and when it says you are about to step off, the set is the warning. Maia's answer
-// arrives a beat after the engine's (one forward pass, cached per position); until it lands, the
-// set-size rule stands in, so the net never goes silent for want of a second engine.
-// Quiet mode's fallback while Maia has not answered: speak once this few moves still hold. It was a
-// setting (1-5), but it only covers the moment before Maia's read lands, so it is fixed at its default.
+// Quiet mode speaks when Maia says your likely move leaves the set. Until Maia answers (a beat after
+// the engine) it speaks once this few moves hold; it was a 1-5 setting, fixed at its default.
 const SAFETY_NET_MAX = 3;
 function safety_net_showing() {
     const set = safety_net_set();
     if (!set || set.needMoreLines) return set;
     if (set.forced) return null;                     // a recapture is not a decision
-    // order the set the way a HUMAN meets it: Maia's probability, engine order for the rest
+    // order the set by Maia's probability, engine order for the rest
     const human = (last_eval.humanSelf && last_eval.humanSelf.fen === last_eval.fen)
         ? last_eval.humanSelf.list : null;
     if (human) {
@@ -7928,8 +7376,7 @@ function safety_net_showing() {
     if (set.bestWp != null && set.bestWp < SAFETY_NET_FLOOR_WP) return null;   // unsavable
     if (set.likely) {
         if (set.moves.includes(set.likely)) return null;   // your likely move already holds
-        // fire only on a move the engine actually SCORED outside the set -- a likely move the
-        // list never reached is unknown, not condemned, and falls through to the size rule
+        // only a likely move the engine scored outside the set; one it never reached is unknown
         if (set.all.includes(set.likely)) { set.likelyThrows = true; return set; }
     }
     const critical = SAFETY_NET_MAX;
@@ -7937,9 +7384,7 @@ function safety_net_showing() {
     return (set.moves.length <= critical && set.moves.length < set.total) ? set : null;
 }
 
-// Judgement label from a win% DROP (before - after). 20/10/5, the published chess.com bands the
-// Game Review uses -- the panel and the review MUST agree, or the same move gets two verdicts
-// depending on which screen you read it on.
+// Label from a win% drop: chess.com's 20/10/5 bands, as the Game Review uses (they must agree).
 function win_drop_label(drop) {
     if (drop >= 20) return 'blunder';
     if (drop >= 10) return 'mistake';
@@ -7947,31 +7392,26 @@ function win_drop_label(drop) {
     return null;
 }
 
-// ---- Opponent-mistake alert. Flag when the opponent plays an inaccuracy/mistake/blunder, judged by
-// the same Lichess win% method. Only when BOTH the position they moved from and the one they moved to
-// were searched to a trustworthy depth -- a shallow eval swings wildly and would invent blunders.
+// Opponent-mistake alert, by win% drop, only when both positions reached a trustworthy depth (a
+// shallow eval invents blunders).
 const OPP_ALERT_MIN_DEPTH = 14;
 let last_pos_eval = null; // {fen, cpWhite, depth, sideToMove} of the position currently on the board
-// which verdicts are worth interrupting for: the opponent giving something away, not the ordinary
-// run of good moves (a classifier that also names 'best' would fire on almost every move)
+// the verdicts worth interrupting for
 const ALERT_CLASSES = ['blunder', 'miss', 'mistake', 'inaccuracy'];
 let opp_alert_armed = null; // {beforeCpWhite, oppColor} set when the opponent just moved; cleared on fire
 
-// Called when a NEW position arrives (on_new_pos), BEFORE last_eval is reset. If the position we were
-// just analysing was the opponent's turn and reached depth, its eval is the "before their move" value.
+// On a new position (before last_eval resets): if the one we analysed was the opponent's turn and
+// reached depth, its eval is the "before their move" value.
 function opp_alert_on_new_pos(newFen) {
     if (!config.opp_alert || !last_pos_eval) { opp_alert_armed = null; return; }
-    // A RE-PUSH of the unchanged position must not disarm. chess.com re-reports the same position
-    // routinely, and the disarm used to run before this check -- so the pending alert was cleared
-    // in the gap between the opponent's move and the first deep-enough eval, every time, and the
-    // toast never fired there at all. Found live in the audit sweep with a hung queen on the board.
+    // A re-push of the same position (chess.com does it routinely) must not disarm, or the alert never
+    // fired before the first deep eval.
     if (last_pos_eval.fen === newFen) return;
     opp_alert_armed = null;
     if (!config.opp_alert || !last_pos_eval || last_pos_eval.fen === newFen) return;
     if (last_pos_eval.depth < OPP_ALERT_MIN_DEPTH) return; // shallow "before" -> don't trust it
     const our = (our_side() === 'white') ? 'w' : 'b';
     if (last_pos_eval.sideToMove !== our) { // it was the OPPONENT to move -> they just made this move
-        // keep the "before" fen too, so we can render their move in SAN at fire time
         opp_alert_armed = {beforeCpWhite: last_pos_eval.cpWhite, oppColor: last_pos_eval.sideToMove,
                            beforeFen: last_pos_eval.fen};
     }
@@ -7985,8 +7425,7 @@ function uci_to_san(fen, uci) {
     } catch (e) { return uci; }
 }
 
-// Called when the CURRENT position's eval updates (on_engine_evaluation). Fires once the new position
-// is also deep enough, comparing the opponent's win% before vs after their move.
+// On each eval of the current position: fires once it is deep enough too.
 function opp_alert_maybe_fire() {
     if (!config.opp_alert || !opp_alert_armed || !last_pos_eval) return;
     if (last_pos_eval.fen !== last_eval.fen || last_pos_eval.depth < OPP_ALERT_MIN_DEPTH) return;
@@ -7994,38 +7433,25 @@ function opp_alert_maybe_fire() {
     const drop = win_percent(sign * opp_alert_armed.beforeCpWhite) - win_percent(sign * last_pos_eval.cpWhite);
     const uci = last_eval.lastMove || ''; // the opponent's move that produced this position
     const san = uci_to_san(opp_alert_armed.beforeFen, uci);
-    // THE SAME VERDICT THE STRIP AND THE REPORT GIVE. The alert used to derive its own label from
-    // the drop, which meant a move could be announced as a Mistake and counted as a Miss two
-    // inches away. When the classifier has graded this ply, that verdict wins -- it also knows
-    // Miss (a win let go), which a drop alone cannot tell from an ordinary mistake. Where it has
-    // nothing to say (no history recorded), the old drop label still fires.
+    // The classifier's verdict when it graded this ply (the strip and report say the same, and it knows
+    // Miss); else the drop label.
     const classes = classify_history();
     const graded = classes.length ? classes[classes.length - 1] : null;
-    // A graded ply outside ALERT_CLASSES (Best, Forced, Good...) stays SILENT: falling back to the
-    // drop there toasted a tablebase conversion the strip calls Best, or a forced move, as a
-    // blunder from the alert's own latest-depth numbers.
+    // a graded ply outside ALERT_CLASSES (Best, Forced, Good...) stays silent
     const label = graded ? (ALERT_CLASSES.includes(graded) ? graded : null) : win_drop_label(drop);
     opp_alert_armed = null; // fire at most once per opponent move
-    // The drop is shown only when it is what the label came from: a classifier verdict is read at
-    // its own reference depth, and this drop at another, so a Mistake arrived with "(−0%)" or
-    // "(−-3%)".
+    // the drop only when it is what the label came from: the classifier reads another depth
     if (label) send_to_active_tab({oppAlert: true, label, drop: graded ? null : Math.round(drop), san, uci});
 }
 
-// ---- Manual Mode: play the engine's current best move on YOUR keypress (the play-move hotkey).
-// The search runs `go infinite` in Manual Mode, so it never fires on its own; this is the trigger.
-// Returns whether it CONSUMED the key: true whenever Manual Mode is on (so the play-move key -- e.g.
-// Space -- is swallowed during a game), false otherwise (so Space still scrolls the page when Manual
-// Mode is off). Actually plays only on our turn with a legal, ours move.
+// Manual Mode: play the current best move on the play-move hotkey (the search is `go infinite`).
+// Returns whether it consumed the key: true whenever Manual Mode is on, so Space scrolls otherwise.
 function manual_play() {
     if (!config.manual_mode) return false; // not our concern -> let the key through (Space scrolls)
-    // only on OUR turn, and only a move that's actually ours + legal right now (same guard autoplay
-    // uses). last_eval.bestmove is set only on our turn, so a stale opponent-turn value can't leak.
+    // our turn only (last_eval.bestmove is set only then), and a legal move of ours
     const our = (our_side() === 'white') ? 'w' : 'b';
     if (last_eval.fen?.split(' ')[1] === our) {
-        // THE TABLEBASE MOVE FIRST, as on_engine_best_move plays it. A WASM search here is
-        // `go infinite`, so bestmove (where the tablebase pick is substituted) is never set and the
-        // key played the engine's top line under the amber arrow.
+        // the tablebase move first, as on_engine_best_move plays it (bestmove is never set under go infinite)
         const tb = tablebase_pick(last_eval.fen);
         const best = (tb && premove_reply_playable(last_eval.fen, tb)) ? tb
             : (last_eval.bestmove || last_eval.lines?.[0]?.move);
@@ -8036,20 +7462,15 @@ function manual_play() {
     return true; // Manual Mode is on: swallow the key even if there was nothing to play this instant
 }
 
-// ONE MOVE OWNER. Autoplay, Help Mode, Manual Mode and Hand & Brain each decide who makes the move,
-// and the settings page shows them as one "Moves" select. Switching one ON from the panel -- its
-// toggle, its hotkey (which flips the toggle) or a custom toggle -- switches the others off, so the
-// panel never builds a combination the select cannot show (Help with Manual was the one real one;
-// the owner let it go). Switching one off leaves the rest alone. Pure: the keys to turn off when
-// `key` goes to `on`, given the current config.
+// One move owner: switching Autoplay, Help, Manual or Hand & Brain on from the panel switches the
+// others off, matching the settings page's single "Moves" select. Pure: the keys to turn off.
 function move_owners_off(key, on, cfg) {
     const OWNERS = ['autoplay', 'help_mode', 'manual_mode', 'simon_says_mode'];
     return (on && OWNERS.includes(key)) ? OWNERS.filter(o => o !== key && cfg[o]) : [];
 }
 
-// ---- Hotkeys. The content script owns the keydown listener (keys land on the game page) and calls
-// this with an action name; here we perform it. Toggles flip the quick-settings checkbox and fire
-// its change event, so they reuse ALL the existing wiring (config write, push, engine re-init).
+// Hotkeys: the content script owns the keydown listener and calls do_hotkey. Toggles flip the
+// quick-settings checkbox and fire its change event, reusing all its wiring.
 const HOTKEY_TOGGLES = { // action -> the quick-settings checkbox it flips
     autoplay: 'qs_autoplay', premove: 'qs_premove', help_mode: 'qs_help', humanize: 'qs_humanize',
     clock_mode: 'qs_clock', mirror_mode: 'qs_mirror', manual_mode: 'qs_manual',
@@ -8062,25 +7483,18 @@ function hotkey_pretty(k) {
     if (!k) return '';
     return k.split('+').map(p => p === ' ' ? 'Space' : (p.length === 1 ? p.toUpperCase() : p)).join('+');
 }
-// One style for every shortcut hint, wherever it appears: the quick-settings rows and the title
-// bar's two buttons read the same because they mean the same thing. The title-bar hint was smaller
-// and raised (`vertical-align:super`), which made it look like a footnote marker rather than a key.
+// One style for every shortcut hint: quick-settings rows and the title bar's two buttons.
 const HOTKEY_HINT_CSS = 'opacity:0.5;font-size:0.82em;margin-left:3px';
 
-// Append the bound key to each quick-settings toggle label, e.g. "Autoplay (A)", so the shortcut is
-// visible where you use it. Reads the live bindings; run once after the toggles are wired.
+// Shows the bound key on each toggle label, e.g. "Autoplay (A)", from the live bindings.
 function annotate_hotkey_labels() {
     const keys = MephistoConfig.hotkeys();
     for (const action in HOTKEY_TOGGLES) {
         const input = PANEL_ROOT.getElementById(HOTKEY_TOGGLES[action]);
         const label = input?.closest('.qs-row')?.querySelector('.qs-label');
         if (!label) continue;
-        // A CLEARED BINDING TAKES ITS HINT WITH IT. The empty-binding `continue` used to come first,
-        // so a key removed in the hotkey editor kept its "(A)" on the row.
         if (!keys[action]) { label.querySelector('.qs-hk')?.remove(); continue; }
-        // UPDATED, not skipped-if-present. Skipping meant a key rebound on the settings page kept
-        // advertising the old one until the panel was rebuilt -- a label that lies about a shortcut
-        // is worse than no label.
+        // updated, not skipped if present: a rebound key must not advertise the old one
         let s = label.querySelector('.qs-hk');
         if (!s) {
             s = document.createElement('span');
@@ -8090,14 +7504,12 @@ function annotate_hotkey_labels() {
         }
         s.textContent = `(${hotkey_pretty(keys[action])})`;
     }
-    // ...and the title bar's own two buttons. They are the content script's markup, but they sit in
-    // the same shadow root, so they are reachable from here -- and doing it here means they follow
-    // the same bindings, the same rebinds and the same language pass as every other shortcut hint.
+    // the title bar's two buttons: the content script's markup, in the same shadow root
     for (const [action, cls] of [['compact', 'mephisto-overlay-compact'],
                                  ['minimize', 'mephisto-overlay-min']]) {
         const el = PANEL_ROOT.querySelector?.(`.${cls}`);
         if (!el) continue;
-        if (!keys[action]) {   // ...and on the title bar, back to the plain tooltip
+        if (!keys[action]) {
             el.querySelector('.mephisto-bar-hk')?.remove();
             if (el.dataset.baseTitle !== undefined) el.title = el.dataset.baseTitle;
             continue;
@@ -8108,24 +7520,19 @@ function annotate_hotkey_labels() {
             hk = document.createElement('span');
             hk.className = 'mephisto-bar-hk';
             hk.style.cssText = HOTKEY_HINT_CSS;
-            // a fixed size here: the two title-bar glyphs are different sizes, so the shared
-            // 0.82em came out as 10.7px on one hint and 14.8px on the other
+            // fixed: the two glyphs differ in size, so 0.82em gave 10.7px and 14.8px
             hk.style.fontSize = '10.5px';
             el.appendChild(hk);
         }
         hk.textContent = `(${key})`;
-        // the tooltip gains the key too, from the ORIGINAL text each time -- appending to the live
-        // title would grow "(V) (V) (V)" across rebinds
+        // from the original title each time, or rebinds grow "(V) (V) (V)"
         if (el.dataset.baseTitle === undefined) el.dataset.baseTitle = el.title || '';
         el.title = el.dataset.baseTitle ? `${el.dataset.baseTitle} (${key})` : key;
     }
 }
 
-// THE PANIC KEY: everything away, NOW. Screen first -- the panel, the eval bar and every arrow go
-// in one call (removeOverlay suspends the search before tearing anything down, so nothing keeps
-// burning cores) -- and no SETTING changes, so reopening from the toolbar brings everything back
-// exactly as configured. In the toolbar bubble there is no overlay to remove; the search is stopped
-// and the bubble closes, which is the same promise kept in that context.
+// The panic key: panel, eval bar and arrows gone in one call (removeOverlay suspends the search first),
+// no setting changed. In the toolbar bubble the search stops and the bubble closes.
 function panic() {
     try { send_engine_uci('stop'); } catch (e) { /* the engine is not up; nothing to stop */ }
     if (self.MephistoContent?.closePanel) {
@@ -8137,11 +7544,8 @@ function panic() {
     return true;
 }
 
-// ---- THE SHORTCUT CHEAT SHEET. Every action with the key it has RIGHT NOW, read at the moment it
-// opens -- a sheet built once would keep advertising a key rebound since, and a list that lies about
-// shortcuts is worse than none. A cleared binding shows as "-" rather than vanishing, so the row you
-// are looking for is still there to tell you it has no key. Macros are listed after the actions.
-// Pure (bindings + macros in, [label, key] rows out) so the suite can run it without a DOM.
+// The shortcut cheat sheet, read when it opens (a rebound key must not be advertised). A cleared
+// binding shows "-"; macros follow the actions. Pure: bindings + macros in, [label, key] rows out.
 function shortcut_sheet_rows(keys, macros, labels) {
     const rows = [];
     for (const action in labels) rows.push([labels[action], hotkey_pretty(keys[action]) || '-']);
@@ -8170,11 +7574,9 @@ function toggle_shortcut_sheet() {
     const keys = MephistoConfig.hotkeys();
     const sheet = document.createElement('div');
     sheet.id = 'mp-shortcuts';
-    // Inline, and every colour a theme variable WITH its light value as the fallback: in the in-page
-    // panel the light palette sits on :root, which matches nothing inside a shadow root, while dark
-    // mode's copy is rehomed onto the panel body and inherited from there. Fixed inside the scaled
-    // (transformed) panel box pins it to that box, not the page, and it ignores the body's scroll.
-    // z 1000: over the board's arrow layers (50/51), under the panel's tooltips.
+    // Inline, every colour a theme variable with its light value as fallback (:root matches nothing in
+    // a shadow root). Fixed inside the transformed panel box pins it to that box. z 1000: over the
+    // arrow layers (50/51), under the tooltips.
     sheet.style.cssText = 'position:fixed;inset:0;z-index:1000;overflow:auto;box-sizing:border-box;' +
         'padding:10px 14px;background:var(--mp-bg,#fff);color:var(--mp-text,#14171a);' +
         'font:12px/18px Roboto,sans-serif;text-align:left;white-space:normal;cursor:default';
@@ -8183,8 +7585,7 @@ function toggle_shortcut_sheet() {
     title.textContent = i18n('panel.shortcuts_title', 'Keyboard shortcuts');
     const grid = document.createElement('div');
     grid.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:0 18px';
-    // a custom toggle is listed under the setting it flips, not as "Custom 1"
-    // translated per action, as the Hotkeys settings page does
+    // translated per action; a custom toggle is listed under the setting it flips
     const labels = Object.fromEntries(Object.entries(MephistoConfig.HOTKEY_LABELS).map(([a, l]) => [a, i18n('hk.' + a, l)]));
     MephistoConfig.hotkeyCustom().forEach((c, i) => {
         if (c.setting) labels[MephistoConfig.HOTKEY_CUSTOM[i]] = i18n('panel.shortcuts_custom', 'Toggle {name}', {name: c.label});
@@ -8204,14 +7605,13 @@ function toggle_shortcut_sheet() {
     const hint = document.createElement('div');
     hint.style.cssText = 'margin-top:6px;color:var(--mp-dim,#4a5058)';
     hint.textContent = i18n('panel.shortcuts_hint', '{key} or Esc closes this list. Rebind keys and build macros under Settings - Hotkeys.',
-        // unbound (reachable only from a macro): a click closes it too, and says something true
+        // unbound (only reachable from a macro): a click closes it too
         {key: hotkey_pretty(keys.shortcuts) || i18n('panel.shortcuts_click', 'A click')});
     sheet.append(title, grid, hint);
     sheet.addEventListener('click', close_shortcut_sheet);
     host.appendChild(sheet);
-    // Esc is not a binding, so the content script's listener never sees it as one -- the sheet
-    // listens for it itself, only while open. A panel torn down under an open sheet (panic) leaves
-    // the listener behind; the isConnected check lets that one step aside and remove itself.
+    // Esc is no binding, so the sheet listens itself while open; a panel torn down under it (panic)
+    // leaves the listener, which removes itself via isConnected.
     shortcut_sheet_esc = (e) => {
         if (!sheet.isConnected) { close_shortcut_sheet(); return; }
         if (e.key !== 'Escape') return;
@@ -8222,8 +7622,7 @@ function toggle_shortcut_sheet() {
     return true;
 }
 
-// Returns true if it handled the action (the content-script listener only swallows the key then, so
-// an inert binding -- e.g. Space while Manual Mode is off -- doesn't block the page's own use of it).
+// true if handled: only then does the content script swallow the key (Space with Manual Mode off).
 function do_hotkey(action) {
     if (action === 'panic') return panic();
     if (action === 'shortcuts') return toggle_shortcut_sheet();
@@ -8232,32 +7631,23 @@ function do_hotkey(action) {
     if (action === 'copy_pgn') { copy_to_button('copypgn', current_pgn()); return true; }
     if (action === 'review_game') return review_game();
     if (action === 'copy_diagnostics') {
-        // The reason line doubles as the confirmation: there is no button left to flash a tick on,
-        // and a hotkey that appears to do nothing is worse than no hotkey.
+        // the reason line is the confirmation: there is no button to flash a tick on
         copy_diagnostics((err) => set_idle_reason(err || i18n('panel.diagnostics_copied',
             'Diagnostics copied to the clipboard.')));
         return true;
     }
     if (action === 'redetect') { PANEL_ROOT.getElementById('recheck')?.click(); return true; }
-    // WALK THE ENGINE'S LINE. Both keys are unbound by default (config-store.js HOTKEY_DEFAULTS), so
-    // the site keeps its own arrow-key move navigation (lichess and chess.com both use them) until
-    // you bind them; no switch gates them any more.
+    // walk the engine's line; unbound by default, so the sites keep their arrow keys
     if (action === 'pv_back' || action === 'pv_forward') {
         return action === 'pv_back' ? pv_walk_back() : pv_walk_forward();
     }
-    // Bot Tricks. Returns FALSE anywhere the row is not showing, so the key stays the site's own on
-    // every other page rather than being swallowed by a feature that is switched off -- the same
-    // contract Manual Mode's Space has.
+    // false wherever the row is not showing, so the key stays the site's
     if (action === 'bot_trick') {
         if (!on_computer_play_page() || String(config.bot_tricks) !== 'true') return false;
         run_bot_trick('mate');
         return true;
     }
-    // The two title-bar buttons. Compact is the panel's own state; minimize is the overlay's chrome
-    // and lives in the content script, so it is asked rather than done here (same as panic).
-
-    // The two title-bar buttons. Compact is the panel's own state; minimize is the overlay's chrome
-    // and lives in the content script, so it is asked rather than done here (same as panic).
+    // the title bar: minimize is the content script's overlay chrome, so it is asked
     if (action === 'compact') { toggle_compact(); return true; }
     if (action === 'minimize') {
         try { return !!self.MephistoContent?.toggleMinimize?.(); }
@@ -8271,12 +7661,9 @@ function do_hotkey(action) {
     return true;
 }
 
-// CUSTOM TOGGLES (Settings > Hotkeys, Custom 1 and 2): flip the on/off setting the key was given.
-// A setting with a quick-settings checkbox goes through that checkbox, the same path as its own key.
-// Any other is written to storage, which an open panel adopts on its own for the LIVE_CONFIG_KEYS
-// and for the humanize_* flags (read fresh on every pick); for the rest -- the ones only read when
-// the panel opens -- the panel is reopened so the change is real, not just saved. Unassigned: the
-// key does nothing and stays the site's (false).
+// Custom toggles (Settings > Hotkeys): flip the setting through its quick-settings checkbox if it has
+// one, else in storage; an open panel adopts LIVE_CONFIG_KEYS and humanize_* itself, the rest reopen
+// the panel. Unassigned: false, the key stays the site's.
 function custom_hotkey_live(setting) {
     return LIVE_CONFIG_KEYS.includes(setting) || setting.startsWith('humanize_');
 }
@@ -8294,8 +7681,7 @@ function custom_hotkey(i) {
         try { const v = JSON.parse(MephistoConfig.get(c.setting)); if (typeof v === 'boolean') cur = v; } catch (e) { /* unset */ }
         on = !cur;
         MephistoConfig.set(c.setting, JSON.stringify(on));
-        // Hand & Brain has no panel toggle, so it lands here: the other move owners go off through
-        // their own toggles, as a press of their keys would (move_owners_off)
+        // Hand & Brain lands here: the other move owners go off through their toggles (move_owners_off)
         for (const o of move_owners_off(c.setting, on, config)) {
             const ob = PANEL_ROOT.getElementById(HOTKEY_TOGGLES[o] || '');
             if (ob) { ob.checked = false; ob.dispatchEvent(new Event('change')); }
@@ -8307,43 +7693,25 @@ function custom_hotkey(i) {
         set_idle_reason(i18n('panel.msg.custom_hotkey', '{name}: {state}', {name: c.label, state}));
     } else {
         set_idle_reason(i18n('panel.msg.custom_hotkey_reload', '{name}: {state} - reopening the panel to apply it', {name: c.label, state}));
-        // long enough to read the line, and for the write to land; a panel closed meanwhile stays
-        // closed, since in-page the reload reopens it
+        // long enough to read the line and for the write to land
         setTimeout(() => { if (PANEL_BOOTED) panel_reload(); }, 600);
     }
     console.log(`Mephisto: custom hotkey ${i + 1} -> ${c.setting} ${on}`);
     return true;
 }
 
-// Follow the page in and out of Puzzle Mode, the way the variant detector follows a variants page
-// onto Fairy-Stockfish. Arriving at lichess/training or chess.com/puzzles switches it on; leaving
-// switches it back off.
-//
-// The off half matters more than the on half. Puzzle Mode changes how the panel plays quite a lot --
-// one move at a time, the opponent's turn not analysed, Premove disabled -- so leaving it latched on
-// when you go back to a real game would be a worse bug than never having offered this. It is only
-// undone if WE were the one who turned it on: a manual choice is never overridden.
-// Did THIS extension switch Puzzle Mode on for a puzzle page? STORED, not a variable.
-//
-// It was a variable, and that made the off half quietly stop working. The panel is rebuilt far more
-// often than it looks -- every page load, every tab switch, every time the service worker is woken --
-// and each new panel starts with the flag false while `puzzle_mode` comes back true from storage.
-// The two then agree ("already where it should be"), so nothing records that the switch was ours,
-// and leaving the site hits the "you turned it on yourself" guard and leaves Puzzle Mode latched on
-// in a real game. Reloading once on a puzzle page was enough to lose it for the rest of the session.
+// Puzzle Mode follows the page (lichess/training, chess.com/puzzles), switched back off on leaving
+// only if we switched it on: a manual choice is never overridden. The record is STORED: the panel is
+// rebuilt on every load, tab switch and worker wake, and a variable lost it, latching Puzzle Mode on.
 function auto_puzzle_flag() {
     return MephistoConfig.get('auto_puzzle_mode') === 'true';
 }
 function set_auto_puzzle_flag(on) {
-    if (auto_puzzle_flag() === !!on) return;   // a write per poll otherwise, forever, in every game
+    if (auto_puzzle_flag() === !!on) return;   // no write per poll
     MephistoConfig.set('auto_puzzle_mode', on ? 'true' : 'false');
 }
-// Has Puzzle Mode already been on during THIS visit to the puzzle pages? Then it being off there now
-// is your doing, and the follow leaves it off until you leave those pages. Without this record every
-// poll (about once a second) switched it straight back on, so it could not be kept off on a puzzle
-// page at all. Stored for the same reason as the flag above: the toolbar
-// popup starts a fresh module on every open. One record for every tab, so looking at a game tab and
-// back counts as arriving again.
+// Has Puzzle Mode been on during this visit to the puzzle pages? Then off is your doing and stays off
+// (every poll switched it back on). Stored, as the toolbar popup starts fresh; one record for all tabs.
 function puzzle_follow_done() {
     return MephistoConfig.get('puzzle_follow_done') === 'true';
 }
@@ -8352,21 +7720,15 @@ function set_puzzle_follow_done(on) {
     MephistoConfig.set('puzzle_follow_done', on ? 'true' : 'false');
 }
 
-// `onPuzzlePage` is the content-script's `isPuzzlePage()` and nothing else -- ONE predicate decides
-// both directions, so Puzzle Mode can only be switched off outside exactly the URLs that switch it
-// on. The panel deliberately holds no list of its own to drift from that one.
+// `onPuzzlePage` is the content script's isPuzzlePage(): one predicate decides both directions, with no
+// list of the panel's own to drift.
 function sync_puzzle_mode_to_page(onPuzzlePage) {
     if (onPuzzlePage == null) return;              // site the content-script does not classify
-    // ONE SETTING, POSSIBLY TWO PANELS. With a puzzle tab and a game tab both open, each panel kept
-    // switching the shared setting to suit its own page, about once a second, for ever. Only the
-    // tab you are looking at gets a say. (Seen in the 3.1.319 audit as Puzzle Mode "flapping"; the
-    // two-tab cause is inferred, it did not reproduce with one tab.)
+    // One setting, possibly two panels flapping it each second: only the visible tab gets a say.
     if (typeof document !== 'undefined' && document.hidden) return;
     if (!onPuzzlePage) set_puzzle_follow_done(false);   // left the puzzle pages: the next one is followed
     if (onPuzzlePage === !!config.puzzle_mode) {   // already where it should be
-        // On a puzzle page with it already on, this is either our own doing carried across a reload
-        // or your manual choice -- and the stored flag is the only thing that can still tell them
-        // apart, so it is left exactly as it is.
+        // on a puzzle page the stored flag alone tells our doing from yours: leave it
         if (!onPuzzlePage) set_auto_puzzle_flag(false);
         else set_puzzle_follow_done(true);
         return;
@@ -8377,24 +7739,15 @@ function sync_puzzle_mode_to_page(onPuzzlePage) {
     if (!box) return;
     set_auto_puzzle_flag(onPuzzlePage);
     if (onPuzzlePage) set_puzzle_follow_done(true);
-    // Flip the checkbox and fire its change event rather than writing config directly: that is the
-    // one path that also saves, pushes to the content-script and re-renders, and it is what the
-    // hotkeys use for the same reason.
+    // the checkbox's change event saves, pushes and re-renders, as the hotkeys do
     box.checked = onPuzzlePage;
     box.dispatchEvent(new Event('change'));
     console.log(`Puzzle Mode ${onPuzzlePage ? 'on' : 'off'} - following the page`);
 }
 
-// ==================================================================================================
-// FOUR-PLAYER BYPASS LANE
-//
-// 4PC is 14x14 with four seats and a FEN4 position. chess.js cannot represent ANY of that, so this
-// lane deliberately skips the whole normal pipeline: no chess.js parse, no legality check, no
-// premove, no arrows, no eval bar, no panel board. Scrape in, engine move out, two clicks.
-//
-// It is entered only when BOTH hold -- the scrape came back as a 4PC payload AND the selected engine
-// is a four-player one -- so nothing about the ordinary path changes shape when this file is loaded.
-// ==================================================================================================
+// FOUR-PLAYER BYPASS LANE: 14x14, four seats, FEN4; chess.js cannot represent it, so no parse,
+// legality check, premove, arrows, eval bar or panel board. Entered only for a 4PC payload AND a
+// four-player engine. Scrape in, engine move out, two clicks.
 let board4pc = null;           // the 14x14 renderer, non-null only while it OWNS the #board host
 let fourpc_last = '';          // last FEN4 we analysed, to skip re-analysing an unchanged board
 let fourpc_busy = false;       // one search at a time: Tetrarch is single-threaded and ignores `stop`
@@ -8404,28 +7757,16 @@ function is_fourpc_engine() {
     return FOURPC_ENGINES.includes(config.engine);
 }
 
-// `4PC:<ourSeat>:<fen4>` -- the content script tags the payload with the seat we are sitting in,
-// because "our turn" cannot be derived from a FEN4 alone (it names the side to move, not us).
-// The four-player engine follows the page, the way Puzzle Mode does: 4PC needs Tetrarch and Tetrarch
-// is useless anywhere else, so selecting it by hand on every game (and remembering to put it back)
-// is a chore the page can do for us.
-//
-// `fourpc_prev_engine` holds what to go back to AND doubles as "we are the ones who switched" -- so a
-// deliberate choice is never overridden, matching the Puzzle Mode follow. Changing engine reloads the
-// panel, which is why every path here returns unless something actually has to change: a switch that
-// re-fires on each poll would reload the panel once a second.
+// `4PC:<ourSeat>:<fen4>`: the seat is tagged because a FEN4 names the side to move, not us.
+// The four-player engine follows the page like Puzzle Mode. `fourpc_prev_engine` is what to go back to
+// and "we switched". An engine change reloads the panel, so every path returns unless something must
+// change.
 let fourpc_prev_engine = null;
-// ...but clearing it is not a record of having stopped: with it null the next poll read "nobody has
-// switched yet" and switched straight back to Tetrarch, so a pick never stuck on a 4PC page (audit
-// 3.1.331 POPUP3-4). This latch is that record, and only leaving the 4PC pages lifts it.
+// Set when you pick another engine on a 4PC page, or the next poll switched back; leaving lifts it.
 let fourpc_follow_off = false;
 let fourpc_switch_pending = false;   // a deferred switch is queued; a second poll must not queue another
-// THE TOOLBAR POPUP FORGETS. It is a fresh page on every open and reloads itself on every engine
-// change, so both values above were lost at once: a pick on a 4PC page was switched straight back
-// to Tetrarch on the next poll, and leaving went to the fallback instead of your engine (audit
-// 3.1.337 POPUP4-3). There they live in storage. The in-page panel keeps them in module state, which
-// survives its reopenPanel and stays per tab: shared, a hidden game tab's poll would lift the latch
-// of the 4PC tab you are looking at.
+// The toolbar popup is a fresh page on every open and engine change, so there both live in storage.
+// The in-page panel keeps them per tab in module state (shared, a hidden tab would lift the latch).
 const FOURPC_FOLLOW_STORED = !IS_CONTENT_SCRIPT;
 function fourpc_follow_load() {
     if (!FOURPC_FOLLOW_STORED) return;
@@ -8450,10 +7791,7 @@ function sync_fourpc_engine_to_page(onFourPCPage) {
         if (isFourPC) return;                         // already on a four-player engine
         if (fourpc_follow_off) return;                // you chose another engine here: leave it
         if (fourpc_prev_engine) {
-            // We switched, and you have since picked something else WHILE STILL on a 4PC page. That
-            // is a deliberate choice, so stop managing the engine rather than switching back on the
-            // next poll and fighting you once a second. (Puzzle Mode's follow keeps the same kind of
-            // record, puzzle_follow_done.)
+            // you picked something else on a 4PC page: stop managing the engine
             fourpc_prev_engine = null;
             fourpc_follow_off = true;
             fourpc_follow_save();
@@ -8467,57 +7805,42 @@ function sync_fourpc_engine_to_page(onFourPCPage) {
         console.log(`Engine -> ${FOURPC_ENGINES[0]} - following the page (was ${fourpc_prev_engine})`);
         return;
     }
-    // LEFT THE 4PC PAGES. Unlike Puzzle Mode this is not a preference to respect: Tetrarch plays
-    // 14x14 four-player chess and nothing else, so leaving it selected on a normal game is simply a
-    // broken panel. Switch away whether we chose it or you did.
+    // Left the 4PC pages: Tetrarch plays nothing else, so switch away whoever chose it.
     fourpc_follow_off = false;   // the next 4PC page is followed again
     if (!isFourPC) { fourpc_prev_engine = null; fourpc_follow_save(); return; }  // already on something else
-    // back to what you had, unless that was also a 4PC engine (or there was nothing to remember)
+    // back to what you had, unless that was a 4PC engine too
     const back = (fourpc_prev_engine && !FOURPC_ENGINES.includes(fourpc_prev_engine))
         ? fourpc_prev_engine : FOURPC_FALLBACK_ENGINE;
     fourpc_prev_engine = null;
     fourpc_follow_save();
     sel.value = back;
-    // OUT OF THE CALLER'S STACK. In the in-page panel the content script answers initPanel's first
-    // request_fen() synchronously, so this used to run INSIDE initPanel: the change reloads the panel
-    // there and then, and initPanel carried on wiring buttons into an emptied root -- a TypeError on
-    // every Tetrarch-on-a-2-player-page open (3.1.321 audit F6). Both switches defer for that reason.
+    // Deferred out of the caller's stack: in-page, this can run inside initPanel, and the reload there
+    // left it wiring buttons into an emptied root (a TypeError).
     fourpc_switch_pending = true;
     setTimeout(() => { fourpc_switch_pending = false; sel.dispatchEvent(new Event('change')); }, 0);
     console.log(`Engine -> ${back} - restored on leaving 4-player chess`);
 }
 
-// 4PC does NOT go through request_automove. That function is two-player to its bones: it asks
-// our_side() for white/black, computes `verify` from last_eval.fen (which this lane never sets), runs
-// safe_deselect_square through chess.js -- and, the one that actually bit, it ships the move as
-// `pv: [move]` whenever Puzzle Mode is on, because the content-script's puzzle branch takes that
-// shape. The content script tests `response.pv` BEFORE the 4PC branch, so a 4PC move arrived at the
-// 8x8 simulator and was refused by its [a-h][1-8] regex. Nothing clicked, and Puzzle Mode being on is
-// not a state anyone would think to mention.
-//
-// An explicit `fourpc: true` flag, checked first, makes the routing independent of any other setting.
+// Not request_automove, which is two-player throughout (and in Puzzle Mode ships `pv: [move]`, which
+// the content script routed to the 8x8 simulator). `fourpc: true`, checked first, routes it.
 function request_automove_4pc(move) {
     send_to_active_tab({automove: true, fourpc: true, move, timing: fresh_timing(),
                         deselect: null, verify: false, manual: false});
 }
 
-// One arrow spec per engine line, best first, in the 8x8 board's palette. Falls back to the single
-// best move when the host returned no line array at all (MultiPV 1, or an older host).
+// One arrow spec per engine line, best first; the single best move when the host sent no lines.
 function fourpc_arrow_specs(lines, best) {
     const seen = new Set();
     const specs = (lines || [])
         .map(l => l && (l.move || (l.pv && l.pv[0])))
         .filter(mv => mv && !seen.has(mv) && seen.add(mv))
-        .slice(0, Math.max(1, parseInt(config.multiple_lines) || 1))   // shown, not searched -- see draw_moves
+        .slice(0, Math.max(1, parseInt(config.multiple_lines) || 1))   // shown, not searched
         .map((mv, i) => ({move: mv, color: line_color(i), width: i === 0 ? 0.22 : 0.14}));
     return specs.length ? specs : (best ? [{move: best, color: line_color(0), width: 0.22}] : []);
 }
 
-// The list under the board, coloured to match the arrows so it reads as their legend -- the same
-// thing render_alt_lines does for 8x8. Separate because there is no chess.js for a 14x14 board and
-// therefore no SAN: four-player moves are shown as the coordinates the rest of this lane uses.
-// `flip` normalises the score to YOUR team, exactly as the readout does, so a line does not read
-// +3 and -3 on alternate plies.
+// The list under the board, coloured as the arrows' legend, in coordinates (no SAN for 14x14). `flip`
+// normalises the score to your team, as the readout does.
 function render_alt_lines_4pc(lines, flip) {
     const panel = PANEL_ROOT.getElementById('alt-lines');
     if (!panel) return;
@@ -8545,22 +7868,15 @@ function render_alt_lines_4pc(lines, flip) {
     panel.innerHTML = rows.join('');
 }
 
-// The eval bar in 4PC. Two teams, not two colours: R+Y against B+G (RULES.md 2), so the bar is Team
-// Red against Team Blue and YOUR team always grows from the bottom -- the same "bottom belongs to
-// you" convention the two-player bar uses for board orientation.
-//
-// The normal update_eval_bar cannot be reused: it reads `turn` and board.orientation(), both of which
-// are two-player state this lane never sets, and its share is white-relative. This takes the score
-// already normalised to your team, so positive is always your side.
+// The 4PC eval bar: Team Red (R+Y) against Team Blue (B+G), your team from the bottom. The normal
+// update_eval_bar reads two-player state; this takes a score already normalised to your team.
 const FOURPC_SEAT_NAME = {R: 'Red', B: 'Blue', Y: 'Yellow', G: 'Green'};
 const FOURPC_TEAM_COLOR = ['#c33c3c', '#3f72c4'];   // team Red (R+Y), team Blue (B+G)
 function update_eval_bar_4pc(line, flip, ourSeat) {
     const wrap = PANEL_ROOT.getElementById('eval-bar');
     const fill = PANEL_ROOT.getElementById('eval-bar-white');
     if (!wrap || !fill || !line) return;
-    // The host falls back to a bare {move, pv} when a search returns no `info` line at all. Without
-    // this, `score` is undefined, the exp() below is NaN, and `height: NaN%` silently freezes the bar
-    // wherever it happened to be -- which reads as "the eval bar does not move".
+    // a bare {move, pv} with no score would set `height: NaN%` and freeze the bar
     if (!('mate' in line) && !Number.isFinite(line.score)) return;
     const ourTeam = (ourSeat === 'R' || ourSeat === 'Y') ? 0 : 1;
     let frac;                                       // OUR team's share of the bar
@@ -8577,17 +7893,13 @@ function update_eval_bar_4pc(line, flip, ourSeat) {
     fill.style.height = `${frac * 100}%`;
 }
 
-// The 8x8 and 14x14 renderers share the single #board host, so swapping is just "whoever renders
-// last owns it". Both are synchronous and cheap, so there is nothing to tear down.
+// The 8x8 and 14x14 renderers share #board: whoever renders last owns it.
 function show_4pc_board(fen4, ourSeat) {
     try {
-        // The header switch is White-vs-Black. With four seats it is not merely useless but
-        // actively wrong -- the panel says "Red to move" directly under a control reading
-        // "White to move". Hidden the same way the Elo and Variant rows hide themselves.
+        // the White-vs-Black turn switch is wrong with four seats
         const ts = PANEL_ROOT.getElementById('qs_turn_switch');
         if (ts) ts.style.display = 'none';
         if (!board4pc) board4pc = MephistoBoard4PC('board', {root: PANEL_ROOT});
-        // the 8x8 material line would describe the last two-player board, not this one
         const mat = PANEL_ROOT.getElementById('material');
         if (mat) mat.hidden = true;
         board4pc.orientation((ourSeat || 'r').toLowerCase());   // you are always at the bottom
@@ -8611,26 +7923,17 @@ function fourpc_drain() {
 }
 
 function on_new_pos_4pc(payload) {
-    clear_idle_reason();   // as above -- the board moved, so the last reason is stale
+    clear_idle_reason();
 
-    // `<seat>:<mode>:<fen4>` -- the mode decides the promotion rank AND whether Tetrarch can search
-    // this game at all, so it travels with the position rather than being assumed.
+    // `<seat>:<mode>:<fen4>`: the mode sets the promotion rank and whether Tetrarch can search it
     const i = payload.indexOf(':');
     const j = payload.indexOf(':', i + 1);
     const ourSeat = payload.slice(0, i);
     const mode = payload.slice(i + 1, j);
     const fen4 = payload.slice(j + 1);
     if (!fen4) return;
-    // A position arriving mid-search used to be DROPPED, and `fourpc_last` had already been set to
-    // the in-flight one -- so once the board settled on a position we skipped, nothing re-triggered
-    // it and the panel sat there until the page was reloaded. Hold the newest instead and pick it up
-    // when the current search returns. (Tetrarch is single-threaded and ignores `stop`, so the search
-    // in flight genuinely cannot be cancelled -- queueing is the only correct answer.)
-    // PAINT FIRST, ahead of both early returns. The dedupe below exists to avoid re-SEARCHING an
-    // unchanged position, not to avoid redrawing it -- and anything that repaints the shared host
-    // behind our back (a panel rebuild on the engine auto-switch, most obviously) leaves the 8x8
-    // board showing with no way back, because the position it would need to react to is already the
-    // one in `fourpc_last`. Rendering is synchronous and cheap; there is no reason to gate it.
+    // Paint first: the dedupe avoids re-searching, not redrawing (a panel rebuild repaints the host).
+    // A position arriving mid-search is held and picked up after (Tetrarch ignores `stop`).
     show_4pc_board(fen4, ourSeat);
     if (fourpc_busy) { fourpc_pending = payload; return; }
     if (fen4 === fourpc_last) return;
@@ -8638,15 +7941,9 @@ function on_new_pos_4pc(payload) {
     const turn = fen4[0];
     const ours = (turn === ourSeat);
     const seatName = FOURPC_SEAT_NAME[turn] || turn;
-    // SCORE PERSPECTIVE, hoisted: in Teams, Tetrarch reports from the side-to-move's TEAM
-    // (PROTOCOL.md) and the seat rotates every ply, so the raw number flips sign each move and the
-    // same evaluation reads as +3.06 then -3.06. Normalised to YOUR team it means one thing all
-    // game. Standard pairing is R+Y against B+G (RULES.md 2). Needed BEFORE the search so the
-    // streamed info can use it too.
-    // FFA IS NOT ZERO-SUM: the paranoid search (Tetrarch v8) scores every node in the ROOT seat's
-    // own terms -- me against the other three -- and there is no negation that turns one seat's
-    // outlook into another's. The score is shown as the mover's own, unflipped; the readout already
-    // names whose turn it is.
+    // Score perspective: in Teams Tetrarch scores from the mover's team and the seat rotates, so the
+    // sign flipped each ply; normalised to your team. FFA is not zero-sum (paranoid search, root
+    // seat's own terms), so it is shown unflipped.
     const team = (seat) => (seat === 'R' || seat === 'Y') ? 0 : 1;
     const flip = (mode !== 'ffa' && ourSeat !== '?' && team(turn) !== team(ourSeat)) ? -1 : 1;
     set_detection_status(i18n('panel.fourpc_detected', '4-player chess - {seat} to move',
@@ -8657,24 +7954,12 @@ function on_new_pos_4pc(payload) {
         return;
     }
     fourpc_busy = true;
-    // Mode is the one option that changes the RULES (promotion is the 8th rank in FFA, the 11th in
-    // Teams), so it is pushed before the first search. Setup is deliberately NOT sent: every position
-    // arrives as a full FEN4, which makes all five starting setups the same code path.
-    // FFA SEARCHES TOO since Tetrarch v8: a paranoid formulation (root seat maximised, the other
-    // three minimised) with its own net, selected by the engine's bundle the moment Mode is set.
-    // MultiPV alongside it. Tetrarch declares MultiPV (spin 1-64) and emits one `info ... multipv N`
-    // per line; the host already keys them by rank and returns them in order, so the whole feature
-    // was one option away. Mode and Setup reset the board when they change and MultiPV does not, and
-    // the host skips values that have not changed, so sending them together is safe.
-    // The lines SHOWN, not effective_multipv(): that is the two-player width, raised to 20 for
-    // Humanize and 2 for a playstyle, none of which runs here (autoplay plays res.bestmove and the
-    // arrows and list stop at Multi Lines). Tetrarch splits the same movetime over every line it is
-    // asked for, so the extra lines only cost the best one depth.
+    // Mode changes the rules (promotion rank 8 in FFA, 11 in Teams), so it goes first; Setup is not sent
+    // (every position is a full FEN4). MultiPV is the lines SHOWN: effective_multipv() is the two-player
+    // width, and Tetrarch splits the movetime over every line. The host skips unchanged values.
     request_remote_configure({Mode: mode || 'teams', MultiPV: Math.max(1, parseInt(config.multiple_lines) || 1)}).catch(() => {});
     toggle_calculating(true);
     native_send('analyse', {fen4, time: Math.max(200, config.compute_time || 1000)}, (info) => {
-        // The host emits one frame per depth exactly like the two-player hosts, and the panel has
-        // always had the rows for them -- 4PC simply never asked. Same NPS box, same score line.
         if (!info || fen4 !== fourpc_last) return;
         const npsEl = PANEL_ROOT.getElementById('nps');
         if (npsEl && Number.isFinite(info.nps) && info.nps > 0) npsEl.textContent = format_nps(info.nps);
@@ -8694,14 +7979,12 @@ function on_new_pos_4pc(payload) {
             fourpc_drain();
             if (fen4 !== fourpc_last) return;          // the board moved on while we searched
             const best = res && res.bestmove;
-            // `0000` is UCI's null move -- Tetrarch returns it when the position has no move to make
-            // (game over). It is not a move to play, and passing it on got it as far as the clicker.
+            // `0000`: UCI's null move (game over), not a move to play
             if (!best || best === '(none)' || best === '0000') {
                 update_best_move(i18n('panel.no_move', 'No move'));
                 return;
             }
             const line = res.lines && res.lines[0];
-            // `flip` is the SCORE PERSPECTIVE set before the search: positive is good for you.
             toggle_calculating(false);
             update_best_move(i18n('panel.msg.fourpc_to_play', '{seat} to play, best move is {move}',
                 {seat: seatName, move: best}));
@@ -8711,33 +7994,18 @@ function on_new_pos_4pc(payload) {
                 update_evaluation(i18n('panel.msg.score_at_depth', 'Score: {score} at depth {depth}',
                     {score: (flip * line.score / 100).toFixed(2), depth: line.depth ?? 0}));
             }
-            // NOT gated on config.eval_bar: that toggle governs the PAGE overlay, and the
-            // normal path calls update_eval_bar unconditionally. Gating this one meant the
-            // panel strip kept its default white/black instead of the two team colours.
+            // not gated on config.eval_bar (the page overlay's toggle), as in the normal path
             if (line) update_eval_bar_4pc(line, flip, ourSeat);
-            // Help Mode draws the move instead of playing it, exactly as on an 8x8 board. The
-            // renderer understands 14x14 now, so this is just a matter of asking for it.
-            // One arrow per line, thickest and most saturated for the best -- the same convention
-            // and the same palette the 8x8 board uses, so a four-player board reads the same way.
-            // Deduped on the move: Tetrarch can return the same first move in two lines when they
-            // transpose, and two arrows on one square is just a darker arrow.
-            //
-            // Built ONCE and used three times: the page board, the panel's own 14x14 board, and the
-            // eval list under it. They were three different amounts of information about the same
-            // search, which is what "the mini board does not show them" was.
+            // Arrows deduped on the move (lines can transpose), built once for the page board, the
+            // panel board and the list.
             const arrows = fourpc_arrow_specs(res.lines, best);
             try { board4pc?.highlight(arrows); } catch (e) { /* board swapped away mid-search */ }
             render_alt_lines_4pc(res.lines, flip);
             if (config.help_mode) request_draw_hint(arrows);
             else request_clear_hint();
-            // Manual Mode holds the move for a keypress on two-player boards; four-player ignored it
             if (ours && config.autoplay && !config.help_mode && !config.manual_mode) request_automove_4pc(best);
             else if (config.autoplay) {
-                // "Autoplay does nothing in four-player chess" has been reported more than once, and
-                // all three gates above are silent -- a skipped move looks exactly like a move that
-                // was never searched. Name the gate that stopped it instead of guessing again.
-                // `ourSeat` is '?' whenever the seat could not be read off the page, which makes
-                // `ours` false for every position and autoplay dead for the whole game.
+                // Name the silent gate that skipped the move (ourSeat '?' = the seat was not read).
                 request_console_log(`4PC autoplay skipped: yourSeat=${ourSeat} turnSeat=${turn} ` +
                     `yourTurn=${ours} helpMode=${!!config.help_mode} manualMode=${!!config.manual_mode}`);
             }
@@ -8745,19 +8013,12 @@ function on_new_pos_4pc(payload) {
         .catch((e) => {
             fourpc_busy = false;
             toggle_calculating(false);
-            // Release the dedupe for the position that FAILED. It was claimed before the search, so
-            // every later poll of the same board stopped at `fen4 === fourpc_last` and the position
-            // was never searched again: on our turn the board cannot change until we move, so
-            // Autoplay sat until the flag. The retry rate is bounded by the
-            // fen poll (>= 1 s), not a loop. Only if no newer position has claimed it meanwhile.
+            // Release the dedupe for the failed position, or on our turn it was never searched again;
+            // the fen poll (>= 1 s) bounds the retry. Only if no newer position claimed it.
             if (fourpc_last === fen4) fourpc_last = '';
             fourpc_drain();
-            // Tetrarch is the ONE engine with nothing bundled behind it -- every other entry in the
-            // dropdown either ships as WASM or degrades to one. So "host not found" here almost
-            // always means it was never installed, and "Engine error" sent people looking for a bug
-            // instead of the installer. Say what to do. Anything else carries the host's own reason, as
-            // other engine errors do: a bare "Engine error" left "Tetrarch did not start under <python>:
-            // <stderr>" in host-debug.log only.
+            // Tetrarch has nothing bundled behind it: "not found" means not installed, so say what
+            // to do; anything else carries the host's own reason.
             update_best_move(native_host_missing(e)
                 ? err_line('MPH-E07')
                 : err_line('MPH-E05', {detail: native_error_detail(e)}));
@@ -8765,44 +8026,28 @@ function on_new_pos_4pc(payload) {
         });
 }
 
-// Did this failure mean "the native host is not installed"? The worker phrases a missing host as
-// "<label> native host unavailable (Specified native messaging host ... not found.)", and a port that
-// dies before the first reply comes through as a closed port. Neither is distinguishable from a
-// crashed host, which is fine: both answers are "run the installer".
+// Does the failure mean the native host is not installed (or crashed: both answers are "run the installer")?
 function native_host_missing(e) {
     return /not found|unavailable|port closed|no such file/i.test(String(e?.message || e || ''));
 }
 
-// A host's error capped at 120 characters for the readout, the full text staying in the console. The
-// END is kept as well as the start: Tetrarch's start failure is "Tetrarch did not start under <python>:
-// <stderr lines>", and the reason (ModuleNotFoundError ...) is the last of them.
+// A host error capped at 120 characters, keeping the end too: Tetrarch's reason is its last stderr line.
 function native_error_detail(e) {
     const why = String(e?.message || e || '').replace(/^Native engine: /, '');
     return why.length <= 120 ? why : `${why.slice(0, 54)} ... ${why.slice(-61)}`;
 }
 
-// PUZZLE MODE PACING, and the rule that matters most: DO NOT MOVE TWICE INTO THE SAME POSITION.
-//
-// After our move the puzzle scripts the opponent's reply, and until that reply lands the board still
-// shows the position we just moved from. A second move issued into it answers a question already
-// answered -- on a graded puzzle that is a wrong answer, not a no-op. So the board CHANGING is the
-// proof that the opponent moved, and it is the only proof accepted here. No time window: a timeout
-// would just make the mistake take longer to arrive.
-//
-// Two independent flags, because they mean different things and conflating them broke this once:
-//   paused  -- this call has already waited out the pre-move pause (the database path had its own)
-//   checked -- this call has already passed the guard; the delayed continuation must not re-run it
-//              and find the record it wrote itself.
-// `retry` is the one legitimate repeat: watch_puzzle_move re-issues into an unchanged board because
-// the puzzle click path is unverified and the first click may simply have missed.
+// PUZZLE MODE: never move twice into the same position. Until the scripted reply lands the board
+// shows the position we moved from, and a second move there is a wrong answer. Only a board change
+// proves the opponent moved; no time window. Two flags:
+//   paused  -- this call already waited out the pre-move pause
+//   checked -- this call already passed the guard; the delayed continuation must not re-run it
+// `retry` is the one legitimate repeat (watch_puzzle_move: the first click may have missed).
 let puzzle_last_sent = {key: null, at: 0};
 
 function request_automove(move, think = null, manual = false, opts = {}) {
-    // A HELD POSITION IS NOT THE GAME. While a pasted FEN, a panel-board move or a walked line owns
-    // the panel, the move being asked for belongs to THAT position, and the page would click it onto
-    // the live board anyway: the content script only checks the live board against its own last
-    // push, which still matches. Seen as g2g3 played in place of Nf3 after walking two plies of the
-    // engine line with autoplay on. This is the one funnel every move goes through, so one guard.
+    // A held position (pasted FEN, panel-board move, walked line) is not the game, and the content
+    // script would click its move onto the live board. Every move goes through here.
     if (setup_fen) {
         console.log('Mephisto: not sending', move, '-- the panel is on a held position, not the game');
         return;
@@ -8820,10 +8065,8 @@ function request_automove(move, think = null, manual = false, opts = {}) {
             clearTimeout(puzzle_move_timer);
             const asked = puzzle_key(last_eval.fen || '');
             puzzle_move_timer = setTimeout(() => {
-                puzzle_move_timer = null;   // fired: suspend must not take this for a move still pending
-                // The fen and push key below are read at fire time, so a board that moved on during
-                // the pause would send the old answer under the NEW key and pass the content guard:
-                // the settled stale-answer bug through the engine path (PLAY-3).
+                puzzle_move_timer = null;   // fired: suspend must not take it for a pending move
+                // the push key is read at fire time: a board that moved on would send the old answer under the new key
                 if (puzzle_key(last_eval.fen || '') !== asked) {
                     console.log('Puzzle: the board moved on during the pause -- not sending', move);
                     return;
@@ -8838,54 +8081,31 @@ function request_automove(move, think = null, manual = false, opts = {}) {
         }
     }
     bgTrace('request_automove', {move, think, puzzle: config.puzzle_mode});
-    // Is this a REAL move on our own turn, or a BLIND premove during the opponent's turn? The site
-    // queues a blind premove (it won't appear in the move list until they move), so it must NOT be
-    // verified/retried; an on-turn move must be. The popup is authoritative here -- decide from the
-    // position's side-to-move (== our colour) rather than letting the content-script re-derive the
-    // turn from fragile DOM highlights (which throws on e.g. the lichess analysis board, silently
-    // skipping verification). last_eval.fen is the current position (on_new_pos ran before this).
+    // A real on-turn move is verified; a blind premove (opponent's turn) must not be. Decided from the
+    // position's side to move, not the content script's fragile DOM highlights.
     const our = (our_side() === 'white') ? 'w' : 'b';
     const verify = (last_eval.fen?.split(' ')[1] === our);
     const deselect = safe_deselect_square(last_eval.fen, move);
-    // Read the think/move timing FRESH from storage on every move (the options page shares this
-    // localStorage), so editing the sliders mid-game applies to the next move -- not the snapshot
-    // taken when the panel/config first loaded. `?? config.x` keeps the loaded value if unset.
     const timing = fresh_timing(move_situation(last_eval.fen, move));
-    // Session stats count the move HERE, at the one funnel every move of ours goes through, and
-    // count the time it really took: the search since our turn began, plus the delay still to come
-    // (the pacing modes' explicit think when there was one, the configured think when there was not).
-    //
-    // ON-TURN MOVES ONLY (`verify`). A blind premove is queued during the OPPONENT's turn and fires
-    // the instant they move, so the think attached to it is not a wait anybody had -- counting it
-    // would drag the session average toward a number no move ever took.
-    // MEASURED, not configured: the search so far (since our turn showed up) plus the delay still to
-    // come. It used to be the configured think alone, so "0.4s avg" sat beside moves that took 0.9 s
-    // and a think of 0 read "0.0s" (3.1.321 audit F10). With no turn start seen it is the delay alone.
+    // Session stats count on-turn moves here, the one funnel, with the time really taken: the search
+    // since our turn began plus the delay to come (a blind premove's think is no wait anybody had).
     const delay = (think != null) ? think : timing.think_time;
     const searched = our_turn_at ? Math.max(0, Date.now() - our_turn_at) : 0;
-    // once per position: a re-send of the same position's move is not another move (PLAY-3)
+    // once per position: a re-send is not another move
     if (verify && session_counted_fen !== last_eval.fen) {
         session_counted_fen = last_eval.fen;
         session_note_move(Number.isFinite(delay) ? searched + delay : (searched || delay));
     }
     const message = (config.puzzle_mode)
-        // Puzzle Mode ships the move as a one-element `pv` purely because the content-script's
-        // puzzle branch takes that shape. It is ONE move: Puzzle Mode used to auto-play the engine's
-        // whole line without going back to the engine, and every move after the first was the tail of
-        // a single short search -- unsearched moves that threw away won puzzles. Every move it plays
-        // is now a move it actually searched.
-        // `forPush` is the scrape this move was computed from. The content script refuses to click
-        // when the live board no longer matches it -- the check it already made, but against the
-        // right reference: its own last push can have moved on to a position this panel never
-        // accepted, which is how a stale answer reached a live board.
+        // Puzzle Mode: one searched move, as a one-element `pv` (the content script's puzzle shape).
+        // `forPush` is the scrape it was computed from; the content script refuses a changed board.
         ? {automove: true, pv: [move], deselect, verify, timing, manual, forPush: analysed_push_key}
         : {automove: true, move, deselect, verify, think, timing, manual, forPush: analysed_push_key};
     send_to_active_tab(message);
 }
 
-// Queue two forced premoves back-to-back in ONE click session. Both are blind (opponent to move), so
-// verify=false; they must ship in a single message because the content-script's `moving` guard drops a
-// second automove that arrives while the first is still clicking.
+// Two forced blind premoves in one message: the content script's `moving` guard drops a second automove
+// that arrives while the first is still clicking.
 function request_double_premove(moves) {
     send_to_active_tab({automove: true, premoves: moves, deselect: null, verify: false,
         timing: fresh_timing(), manual: false});
@@ -8903,25 +8123,16 @@ function request_clear_hint() {
     send_to_active_tab({clearHint: true});
 }
 
-// One white-share value per ply of the current game, for the history strip beside the eval bar.
-// Indexed by ply so the constant re-analysis of a single position overwrites its own slot instead of
-// appending -- without that the strip would grow by a band per engine info line.
+// One white-share value per ply, indexed so re-analysis overwrites its own slot.
 let eval_history = [];
 let eval_history_game = null; // the startFen this history belongs to; a new game resets it
 let eval_history_side = null; // the side we played while it was recorded, for the session fold
 
-// --- Game phases (lichess's Divider, ported) ----------------------------------------------------
-// Opening / middlegame / endgame boundaries for the eval graph, computed exactly the way lichess
-// does it so the dividers land where a lichess user expects. Ported from scalachess Divider.scala:
-//
+// Game phases, ported from scalachess Divider.scala so the dividers land where lichess puts them:
 //   midgame = first position where  majorsAndMinors <= 10  OR  backrankSparse  OR  mixedness > 150
-//   endgame = first position where  majorsAndMinors <= 6   (only looked for once a midgame exists)
-//   the midgame marker is dropped if it does not actually precede the endgame one
-//
-// `mixedness` sums a positional score over the 49 overlapping 2x2 regions of the board (a 7x7 grid
-// of them). Worth stating because the obvious reading is 3x3: the source builds them from the
-// bitboard constant 0x0303, which is a 2x2 block, and the score table below bottoms out at 4 pieces
-// per region -- which only makes sense for 4 squares.
+//   endgame = first position where  majorsAndMinors <= 6   (only once a midgame exists)
+//   the midgame marker is dropped if it does not precede the endgame one
+// `mixedness` sums over the 49 overlapping 2x2 regions (bitboard 0x0303 is 2x2, not 3x3).
 const PHASE_MIXEDNESS_THRESHOLD = 150;
 const PHASE_MIDGAME_PIECES = 10;
 const PHASE_ENDGAME_PIECES = 6;
@@ -9013,49 +8224,32 @@ function game_phases(startFen, movesStr) {
                     || mixedness > PHASE_MIXEDNESS_THRESHOLD)) {
                 out.mid = i;
             }
-            // lichess only starts looking for the endgame once a midgame was found
             if (out.mid !== null && out.end === null && majorsMinors <= PHASE_ENDGAME_PIECES) {
                 out.end = i;
             }
         }
-        // a midgame marker that doesn't precede the endgame one is dropped, as in Divider.apply
         if (out.mid !== null && out.end !== null && !(out.mid < out.end)) out.mid = null;
     } catch (e) {
-        return {mid: null, end: null}; // variant fen chess.js can't replay -- no dividers, no error
+        return {mid: null, end: null}; // variant fen chess.js can't replay
     }
     phase_cache = {key, value: out};
     return out;
 }
 
 function record_eval_history(frac) {
-    // Recorded for EITHER reader. Live Stats derives its accuracy from this same array, so gating
-    // the recording on the graph's own toggle left the strip with nothing to read and looking broken.
-    // One number per ply either way -- there is nothing to save by not recording it.
-    // EVERY READER, not two of them. Move Classification and the Opponent Mistake Alert grade from
-    // this same array, so with the graph and the strip both off nothing was ever recorded and
-    // nothing was ever graded -- the badge simply never appeared, on any move, with its own toggle
-    // on. (The comment below already records this mistake being made once, for the strip.)
-    // `session_stats` is in this gate for the reason the comment above records happening twice
-    // already: its accuracy is derived from THIS array, so with only that switch on nothing was ever
-    // recorded and the session line simply never grew an accuracy -- a feature that looks broken
-    // with its own toggle on. It is not in classifier_wanted() on purpose: the accuracy comes from
-    // the eval history alone, and the classifier is a much heavier thing to start for it.
-    // Humanize's target accuracy steers by this same array, so it records too while one is set.
+    // Recorded for every reader: the graph, Live Stats, session accuracy, the classifier's features and
+    // the target accuracy all read this array; gating it on one toggle left the others broken.
     if ((!config.eval_history && !config.session_stats && !classifier_wanted()
          && !(config.humanize && humanize_target()))
         || typeof frac !== 'number') return;
-    // premove_tracker is the one place the CURRENT position's startFen + move list are kept
-    // (on_new_pos sets it unconditionally, whether or not Premove is on). last_eval carries neither.
+    // premove_tracker holds the current startFen + move list (on_new_pos always sets it)
     const startFen = premove_tracker.startFen || '';
-    // the per-ply facts belong to the same game as the history
     if (eval_history_game !== startFen) { eval_history_game = startFen; eval_history = []; eval_seen = []; ply_facts = []; }
     const moves = premove_tracker.moves || '';
     const ply = moves ? moves.trim().split(/\s+/).filter(Boolean).length : 0;
-    if (ply > 512) return;                        // absurd move list -- don't grow without bound
-    // Gaps are filled with a COPY of the last value so the graph stays a curve -- but a copy is not
-    // a measurement, and grading a move against one invents a swing that never happened (seen live:
-    // the move that WON a queen was charged as a blunder, because the ply before it was a filler).
-    // eval_seen marks which plies were actually evaluated; only those get graded.
+    if (ply > 512) return;
+    // Gaps are filled with a copy so the graph stays a curve; eval_seen marks real measurements, as
+    // grading against a filler charged a queen win as a blunder.
     while (eval_history.length < ply) {
         eval_seen[eval_history.length] = false;
         eval_history.push(eval_history[eval_history.length - 1] ?? 0.5);
@@ -9065,69 +8259,44 @@ function record_eval_history(frac) {
     eval_history_side = our_side();
     if (eval_history.length > ply + 1) eval_history.length = ply + 1; // a takeback truncates
     if (eval_seen.length > ply + 1) eval_seen.length = ply + 1;
-    // ...and what the ENGINE saw here, which is what makes the move that leaves this position
-    // classifiable: its rank among the lines, and how much better it was than the second choice.
+    // what the engine saw here, which makes the move leaving this position classifiable
     if (last_eval.fen && Array.isArray(last_eval.lines)) {
         const lines = last_eval.lines
             .filter(l => l && l.move && (typeof l.score === 'number' || typeof l.mate === 'number'))
             .map(l => ({move: l.move,
                         score: typeof l.score === 'number' ? l.score : (l.mate > 0 ? 100000 : -100000),
                         mate: typeof l.mate === 'number' ? l.mate : undefined}));
-        // KEEP THE FULLEST SNAPSHOT, never the newest. The engine rebuilds its line array at the top
-        // of every depth iteration with pv 1 alone, so a snapshot taken at that instant shows ONE
-        // line -- and one line is exactly how a forced position looks. Taken naively, every move of
-        // a normal game graded as Forced (seen live, the whole strip read "4="). The count for a
-        // position only ever grows, so keeping the maximum is both correct and self-healing.
+        // Keep the fullest snapshot: pv 1 lands alone each depth, and one line looks forced (a whole
+        // game graded "Forced").
         const prev = ply_facts[ply];
         const fresh = !prev || prev.fen !== last_eval.fen;
         const fuller = fresh || lines.length >= prev.lines.length;
         const depth = Number(last_eval.lines?.[0]?.depth) || 0;
-        // THE FIRST FRAME PAST THE FLOOR, kept for good. Grading compares two positions, and live
-        // each one is searched for however long it happens to get -- one gets 12 plies, the next 26
-        // because you sat on it. Comparing those two charges the mover for the ENGINE changing its
-        // mind, so the pair used to be refused instead (see CLASSIFY_DEPTH_SLACK), which is why a
-        // move went ungraded on a board with every switch on. Both positions now have a reading
-        // taken at the same shallow depth, so the pair is comparable whatever happened afterwards.
+        // The first frame past the floor, kept: both positions of a pair get a reading at the same
+        // shallow depth, so the engine changing its mind later is not charged to the mover.
         const ref = (!fresh && prev.ref) ? prev.ref
                   : (depth >= CLASSIFY_MIN_DEPTH ? {frac, depth} : null);
-        // AND THE TABLEBASE'S VERDICT, when this position had one. It is what makes a proved
-        // conversion gradeable at all: the engine's centipawns say a rook was thrown away, the
-        // tablebase says the win was held, and only one of those is a fact.
+        // the tablebase verdict, which makes a proved conversion gradeable
         const tb = (tablebase_data && tablebase_data.fen === last_eval.fen) ? tablebase_data.category : null;
         if (lines.length && fuller) ply_facts[ply] = {fen: last_eval.fen, turn, lines, depth, ref, tb};
     }
     if (ply_facts.length > ply + 1) ply_facts.length = ply + 1;
 }
 
-// EVERY MOVE OF THIS GAME, GRADED, by the same rules the Game Review uses -- one classifier, in
-// src/scripts/classify-core.js, so a move the strip calls a Mistake cannot come back an Excellent
-// in the report afterwards. What the panel already had: the win% of every position (eval_history)
-// and the engine's lines for each (ply_facts). What it needed: the board itself, replayed once,
-// for the two facts a score cannot carry -- whether the move was forced, and whether it gave up
-// material to be Brilliant.
-//
-// Book is deliberately always false here: the review knows it from the bundled opening table,
-// which the panel does not load (it is a page-weight cost on every chess page for a label). A
-// book move therefore reads as what it also is -- Best, or Excellent.
+// Every move graded by classify-core.js, the Game Review's classifier, from eval_history, ply_facts and
+// a board replay (forced? material given up?). Book is always false: the opening table is not loaded.
 let eval_seen = [];      // per ply: was this position actually evaluated, or is it filler?
 let ply_facts = [];      // per ply: the position and the engine's lines AS PLAYED FROM
 let last_logged_class = [];   // so the trace prints a verdict once, not once per frame
-// A verdict is only as good as the two searches behind it. 10 plies is the floor for a grade
-// (CLASSIFY_MIN_DEPTH); the opponent alert waits for 14 (OPP_ALERT_MIN_DEPTH); 4 plies of slack lets a normal live game grade while refusing the pairs
-// that differ enough for the engine to have changed its mind.
+// 10 plies is the floor for a grade (the opponent alert waits for 14); 4 plies of slack lets a live game
+// grade while refusing pairs where the engine changed its mind.
 const CLASSIFY_MIN_DEPTH = 10, CLASSIFY_DEPTH_SLACK = 4;
 let move_classes = [];   // per ply: the class of the move played there
 let move_class_key = '';
 
-// The classifier is not shipped on every page (about 11KB, for six opt-in features). Ask the worker to
-// inject it the first time something needs it; until it lands, grading simply produces nothing,
-// which is exactly how these features behave before the first evaluation anyway.
+// The classifier (about 11KB) is injected by the worker the first time something needs it.
 let classifier_asked = false;
 function classifier_wanted() {
-    // `refute` grades your last move to decide whether to draw its punishment, and `game_log`
-    // writes the eval of every ply into the exported PGN -- both read the same recorded history
-    // that this gate controls. Left out, each looked broken with its own switch on: nothing was
-    // ever recorded, so nothing was ever graded and every eval comment came out empty.
     return !!(config.live_stats || config.live_classify || config.class_on_board || config.opp_alert
               || config.refute || config.game_log);
 }
@@ -9141,14 +8310,11 @@ function ensure_classifier() {
     } catch (e) { classifier_asked = false; }
 }
 
-// The five tablebase verdicts, as a scale, so two of them can be compared. A child position is
-// scored for the side to move THERE, which is the opponent -- so it is negated to read it from the
-// mover's side, exactly as the tablebase's own move ordering does.
+// The tablebase verdicts as a scale. A child position is scored for the side to move there (the
+// opponent), so it is negated to read it from the mover's side.
 const TB_RESULT_VALUE = {win: 2, 'cursed-win': 1, draw: 0, 'blessed-loss': -1, loss: -2};
-// The verdicts a proved result is allowed to overrule. `book` and `forced` are facts of their own,
-// and the good grades need no help. `miss` too: classify() returns it before mistake/blunder when
-// the position was winning, which a tablebase win nearly always reads as, so the override never
-// reached the case it was written for.
+// Verdicts a proved result may overrule (`miss` too: classify() returns it first for a winning
+// position, which a tablebase win nearly always is).
 const TB_OVERRIDABLE = new Set(['inaccuracy', 'mistake', 'miss', 'blunder']);
 
 function tb_held_the_result(before, after) {
@@ -9161,10 +8327,8 @@ function classify_history() {
     if (!C) { ensure_classifier(); return []; }
     const startFen = premove_tracker.startFen || '';
     const moves = (premove_tracker.moves || '').trim().split(/\s+/).filter(Boolean);
-    // The tablebase verdicts and the mate flags belong in the key too: both arrive on a later frame
-    // than the reference (a tablebase probe takes up to 4 s, a 7-man position passes depth 10 in
-    // milliseconds), and both change the grade -- the "result held" override never reached the move
-    // on screen.
+    // The key counts what arrives on later frames and changes a grade: references, tablebase
+    // verdicts (a probe takes up to 4 s) and mate flags.
     const key = `${startFen}|${moves.join(' ')}|${eval_history.length}|${ply_facts.length}`
         + `|${eval_seen.filter(Boolean).length}|${ply_facts.filter(f => f && f.ref).length}`
         + `|${ply_facts.map(f => (f?.tb || '') + (typeof f?.lines?.[0]?.mate === 'number' ? '#' : '')).join(',')}`;
@@ -9173,11 +8337,8 @@ function classify_history() {
     move_classes = [];
     try {
         const board = new Chess(config.variant || 'chess', startFen || undefined);
-        // A PLY'S FACTS COUNT ONLY FOR THE POSITION THEY WERE TAKEN IN. Plies below the first one
-        // recorded can still hold the previous game's readings (a game opened mid-way from the same
-        // start), and those graded the new game's moves -- 1.d4 came back from 1.e4's numbers, a
-        // made-up blunder with a Refute line under it. Placement and side
-        // to move are the identity; a transposition into the same position is the same reading.
+        // A ply's facts count only for the position they were taken in (placement + side to move):
+        // a previous game's readings graded 1.d4 from 1.e4's numbers.
         const fens = [board.fen()];
         { const b = new Chess(config.variant || 'chess', startFen || undefined);
           for (const u of moves) { if (!b.move({from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4]})) break; fens.push(b.fen()); } }
@@ -9190,8 +8351,8 @@ function classify_history() {
             const uci = moves[i];
             const fen = board.fen();
             const white = board.turn() === 'w';   // not i % 2: a set-up position can start with Black
-            // win% is stored white-relative; every input below is from the MOVER's side, exactly
-            // as the review computes it -- get this backwards and every black move is a blunder
+            // win% is stored white-relative; inputs are from the mover's side. The reference reading
+            // where there is one, else the latest.
             const wpAt = (ply) => {
                 const r = factsAt(ply)?.ref;
                 const f = r ? r.frac : eval_history[ply];
@@ -9199,22 +8360,13 @@ function classify_history() {
                 return (white ? f : 1 - f) * 100;
             };
             const winBefore = wpAt(i), winAfter = wpAt(i + 1);
-            // TWO EVALS ARE ONLY COMPARABLE AT COMPARABLE DEPTH. Live, each position is searched
-            // for as long as it happens to get; a shallow "before" against a deep "after" charges
-            // the mover for the ENGINE changing its mind (seen in the trace: the engine's own top
-            // move came back a blunder, 70.5 -> 29.5). The review never hits this because it
-            // searches every position to the same budget. Ungraded beats wrongly graded.
-            // Reference depths where both plies have one -- they are first-crossings of the same
-            // floor, so they sit within a ply or two of each other by construction, and the pair is
-            // comparable however deep either search ran on afterwards. Falls back to the final
-            // depths (and the old slack) for a position recorded before the reference existed.
+            // Two evals are comparable only at comparable depth, or the mover is charged for the
+            // engine changing its mind (its own top move came back a blunder, 70.5 -> 29.5).
+            // Ungraded beats wrongly graded. Reference depths first, else the final depths.
             const dBefore = factsAt(i)?.ref?.depth || factsAt(i)?.depth || 0;
             const dAfter = factsAt(i + 1)?.ref?.depth || factsAt(i + 1)?.depth || 0;
-            // A FORCED MATE IS NOT A DEPTH-DEPENDENT OPINION. On a mate in one the engine runs
-            // through every depth in a millisecond, so the first frame the panel sees past the floor
-            // is already depth 245 -- and against the 25 plies of the position before, the pair
-            // was refused: 2.g4?? next to Qh4# went ungraded and Refute drew nothing (3.1.321
-            // audit). A mate on either side is the same fact at any depth past the floor.
+            // A forced mate is the same fact at any depth (a mate in one reaches depth 245 at once, and
+            // 2.g4?? next to Qh4# went ungraded).
             const mateAt = (ply) => typeof factsAt(ply)?.lines?.[0]?.mate === 'number';
             const comparable = dBefore >= CLASSIFY_MIN_DEPTH && dAfter >= CLASSIFY_MIN_DEPTH
                 && (Math.abs(dBefore - dAfter) <= CLASSIFY_DEPTH_SLACK || mateAt(i) || mateAt(i + 1));
@@ -9226,38 +8378,28 @@ function classify_history() {
                 rank = at >= 0 ? at + 1 : null;
                 secondWin = facts.lines.length > 1 ? C.winPercent(facts.lines[1].score * sign) : null;
             }
-            // FORCED IS A FACT ABOUT THE BOARD, not about how many lines the engine happened to
-            // have sent. The review infers it from the line count because it never replays the
-            // game; the panel is replaying anyway, so it can just count the legal moves -- and
-            // must, because the panel's line array routinely holds one line mid-iteration, which
-            // graded an entire normal game as Forced (seen live: the strip read "4=").
+            // Forced is a fact about the board: the panel's line array often holds one line
+            // mid-iteration (a whole game graded Forced).
             const onlyMove = board.moves().length === 1;
-            // the sacrifice replay is the expensive part: only ask where the answer could matter
+            // the sacrifice replay is expensive: only where it could matter
             const sacrifice = (winBefore != null && winAfter != null && !onlyMove
                                && winAfter >= 50 && winBefore < 90 && Math.max(0, winBefore - winAfter) < 2)
                 ? C.sacrificesMaterial(Chess, config.variant || 'chess', fen, uci) : false;
             move_classes[i] = (winBefore == null || winAfter == null || !comparable) ? null
                 : C.classify({winBefore, winAfter, rank, onlyMove, isBook: false, secondWin, sacrifice,
                               isRecapture: !!(prev && prev.captured && prev.to === uci.slice(2, 4) && board.get(uci.slice(2, 4)))});
-            // A SOLVED POSITION IS NOT A MATTER OF OPINION. At seven men or fewer the tablebase
-            // knows the result, and a move that holds it cannot be a mistake however the engine's
-            // number moved -- the conversion that wins a K+P ending by giving up a rook reads as a
-            // -900 blunder and is the only move that wins. Reported from a real game: Rxg5+, the
-            // tablebase's own first choice, graded a blunder.
-            //
-            // It only ever REMOVES a negative verdict. Grading a move badly because the tablebase
-            // says the result got worse would need the same care about depth and comparability that
-            // the rest of this function spends, and it is not what went wrong.
+            // A move that holds the tablebase result is no mistake however the engine's number moved
+            // (Rxg5+, the tablebase's first choice, graded a blunder). It only removes a negative
+            // verdict.
             if (move_classes[i] && tb_held_the_result(factsAt(i)?.tb, factsAt(i + 1)?.tb)
                 && TB_OVERRIDABLE.has(move_classes[i])) {
-                // the FEN's own move number: list parity is wrong for a game that starts with Black or mid-game
+                // the FEN's own move number: list parity is wrong from a Black or mid-game start
                 console.log(`Classify: ${fen.split(' ')[5]}${white ? '.' : '...'} ${uci} was `
                     + `${move_classes[i]} by the engine's number, but the tablebase says the result `
                     + `held (${ply_facts[i].tb} -> ${ply_facts[i + 1].tb}) -- grading it best`);
                 move_classes[i] = 'best';
             }
-            // One line per verdict, with the numbers behind it -- the same courtesy the tablebase and
-            // the book get. A verdict nobody can check is a verdict nobody can report a fault in.
+            // one line per verdict, with the numbers behind it
             if (move_classes[i] && move_classes[i] !== last_logged_class[i]) {
                 last_logged_class[i] = move_classes[i];
                 console.log(`Classify: ${fen.split(' ')[5]}${white ? '.' : '...'} ${uci} = `
@@ -9269,14 +8411,12 @@ function classify_history() {
             prev = mv;
         }
     } catch (e) {
-        // a variant chess.js cannot replay just means no classes this game, never a broken panel
+        // a variant chess.js cannot replay: no classes this game
     }
     return move_classes;
 }
 
-// The panel's look-and-place lives in the page, with the geometry, because it is per site. These
-// two are the whole channel: a direct call in the isolated world the panel already shares with the
-// content script (see send_to_active_tab for why that is a call and not a message).
+// The panel's look and place live in the page, per site; a direct call in the shared isolated world.
 function read_panel_style() {
     if (!IS_CONTENT_SCRIPT) return null;
     try { return self.MephistoContent?.handle({panelStyleRead: true}) || null; } catch (e) { return null; }
@@ -9284,8 +8424,7 @@ function read_panel_style() {
 function send_panel_style(style) {
     send_to_active_tab({panelStyle: style});
 }
-// The content script changes the dock on its own when a title-bar drag undocks the panel; the
-// select must follow, or it shows Right while the panel floats.
+// A title-bar drag undocks the panel on its own; the select must follow.
 function sync_panel_style_rows() {
     const style = read_panel_style();
     const dk = PANEL_ROOT.getElementById?.('qs_dock');
@@ -9300,15 +8439,12 @@ function request_clear_eval_bar() {
     send_to_active_tab({clearEvalBar: true});
 }
 
-// Board turn badge: driven by the panel's authoritative side-to-move (the parsed FEN's turn field),
-// NOT the raw scrape -- so it shows the same side the engine is actually analysing. Always on while
-// a position is detected (no config gate); cleared when detection is lost or the panel closes.
+// Driven by the parsed FEN's turn, the side the engine analyses, not the raw scrape.
 function update_turn_badge(fen) {
     const t = (typeof fen === 'string') ? fen.split(' ')[1] : null;
-    if (t === 'w' || t === 'b') set_turn_switch(t); // header king switch (the on-board pill was removed)
+    if (t === 'w' || t === 'b') set_turn_switch(t);
 }
 
-// Reflect the current side to move on the header king-switch (thumb left = White, right = Black).
 function set_turn_switch(turn) {
     const el = PANEL_ROOT.getElementById('qs_turn_switch');
     if (!el) return;
@@ -9323,17 +8459,14 @@ function set_turn_switch(turn) {
             : i18n('panel.white_to_move', 'White to move');
     }
 }
-// The caption is translated HERE, not by a data-i18n on the span: MephistoI18n.apply rewrote it to
-// "White to move" with Black to move, on a language change and on every non-English panel rebuild of
-// a held position, and a user trusting the caption flipped the analysis to the wrong side (audit
-// 3.1.335 POPUPHTML-2, the same trap as OPT-6). The thumb's class holds the side shown.
+// Translated here, not by data-i18n: a language pass rewrote it to "White to move" with Black to move,
+// and users flipped the analysis to the wrong side. The thumb's class holds the side shown.
 function repaint_turn_switch() {
     const el = PANEL_ROOT.getElementById('qs_turn_switch');
     if (el) set_turn_switch(el.classList.contains('black') ? 'b' : 'w');
 }
 
-
-// ask the content-script to read the variant off the current game page; cb(variant | null)
+// ask the content script for the page's variant; cb(variant | null, href, stated)
 function request_detect_variant(cb) {
     if (IS_CONTENT_SCRIPT) { // same realm -> ask content-script.js straight out
         try {
@@ -9349,36 +8482,23 @@ function request_detect_variant(cb) {
     chrome.tabs.query({active: true, currentWindow: true}, tabs => (tabs[0] && tabs[0].id) && ask(tabs[0].id));
 }
 
-// fairy-only variants -- everything a mainline engine can't play. Chess960 is NOT here (mainline
-// Stockfish plays it via UCI_Chess960), so detecting it must not force the Fairy engine.
+// Chess960 is not Fairy-only: mainline Stockfish plays it via UCI_Chess960.
 function needs_fairy_engine(v) {
     return v && v !== 'chess' && v !== 'fischerandom';
 }
 
-// Is a native host actually installed? Open a throwaway port to it and `ping`; any reply means
-// installed, a 'fatal'/disconnect means not. ~1s cap. uci-native-host.py answers without launching
-// its engine.
 function native_host_available(portName) {
     return native_host_probe(portName).then(Boolean);
 }
-// THE HOST IS A COPY. The installer copies each host out of the extension
-// folder and Chrome runs that copy, so updating the extension never updates a host: the host fixes
-// of 3.1.328-3.1.330 (supersession frames, engine relaunch, BOM path files) never reached installs
-// made before them, and the dot showed those hosts healthy. Every host now reports its `protocol` in
-// the ping; below this, or none (any host from before the field), it is out of date. Bump together
-// with HOST_PROTOCOL in every native-host/*-host.py: the installer copies them all in one run, so one
-// number covers them, and the suite pins that they agree. 2 = 3.1.332: the Tetrarch host discards an
-// abandoned search, orders configure/analyse on one worker and turns `search failed` into an error
-// frame review-4pc.js relies on; a 3.1.331 copy (protocol 1) still desyncs.
+// The installer copies each host out of the extension, so an update never updates a host. Every host
+// reports `protocol` in its ping; below this (or none) it is out of date. Bump with HOST_PROTOCOL in
+// every native-host/*-host.py (the suite pins that they agree). 2: a protocol-1 Tetrarch host desyncs.
 const NATIVE_HOST_PROTOCOL = 2;
 const native_host_outdated = (frame) => !(Number(frame && frame.protocol) >= NATIVE_HOST_PROTOCOL);
-// The setup step for this OS, never the installer script's name: Windows has no script for the engine
-// hosts. Never throws, like i18n().
+// The setup step for this OS (Windows has no script for the engine hosts). Never throws.
 function native_setup_hint() {
     try { return MephistoI18n.nativeSetup(); } catch (e) { return 'run the native-host installer once (see the README)'; }
 }
-// ...and for a host that is out of date (audit 3.1.330 follow-up L51: "re-run the installer" named
-// nothing on Windows).
 function native_update_hint() {
     try { return MephistoI18n.nativeUpdate(); } catch (e) { return 're-run the native-host installer'; }
 }
@@ -9395,22 +8515,16 @@ function native_host_probe(portName) {
     });
 }
 
-// Which Fairy engine to switch to on variant detect: the LOCAL (native) full-power Fairy whenever its
-// host is installed (probed directly, so it's preferred even from a WASM engine), else the bundled
-// WASM Fairy so variant detection still works with zero setup.
+// The native Fairy when its host answers, else the bundled WASM Fairy.
 async function preferred_fairy_engine() {
     return (await native_host_available('fairy-native')) ? 'fairy-native' : 'fairy-stockfish-14-nnue';
 }
 
-// apply a detected variant: set it AND switch to the Fairy engine when the variant requires it.
-// Without the engine switch, detection was a no-op on a mainline Stockfish -- the variant was saved
-// but the engine analysed the board as standard chess.
+// Set a detected variant AND switch to Fairy when it needs one, or it was analysed as standard chess.
 async function apply_detected_variant(v) {
     MephistoConfig.set('variant', JSON.stringify(v));
-    // switch to Fairy only if not already on one (native or WASM) -- don't downgrade native->WASM
     if (needs_fairy_engine(v) && !FAIRY_ENGINES.includes(config.engine)) {
-        // ...and remember what was loaded, so the next standard game gets it back instead of
-        // being played by the (much weaker at standard chess) variant engine
+        // remember the engine, so the next standard game gets it back
         MephistoConfig.set('variant_prev_engine', JSON.stringify(config.engine));
         MephistoConfig.set('engine', JSON.stringify(await preferred_fairy_engine()));
     } else if (!needs_fairy_engine(v) && FAIRY_ENGINES.includes(config.engine)) {
@@ -9421,34 +8535,20 @@ async function apply_detected_variant(v) {
             MephistoConfig.set('variant_prev_engine', JSON.stringify(''));
         }
     }
-    // Only an OPEN panel is rebuilt. This runs 0.5-1.5 s after the panel opened, and in-page the
-    // reload is reopenPanel, which OPENS a closed panel: closing it or pressing Panic in that window
-    // brought it straight back. The settings above are saved either way, so
-    // the next open gets the variant and its engine.
+    // Only an open panel is rebuilt: in-page the reload opens a closed panel (Panic brought it back).
     if (PANEL_BOOTED) panel_reload();
 }
 
-// Auto-detect the variant on a chess.com / lichess variant GAME page so it just works -- apply the
-// detected variant (switching to Fairy when needed) without the user picking engine + variant by
-// hand. Runs at most once per game URL (sessionStorage guard) so a manual change afterwards is
-// respected and there's no reload loop.
+// Auto-applies the detected variant on a variant game page, once per URL, so a manual change sticks
+// and there is no reload loop.
 function maybe_autodetect_variant() {
     request_detect_variant((v, href, stated) => {
         if (!v || !href) return;
-        // only AUTO-apply where the page STATES its variant: chess.com /variants/ URLs and a lichess
-        // game's own header. Lichess used to be left to the Detect button entirely, so an Atomic or
-        // Racing Kings game was analysed -- and autoplayed -- as standard chess with nothing on
-        // screen to say so (six of eight variants, 3.1.319 audit). Any other lichess page is still a
-        // guess and still waits for the button.
+        // only where the page states its variant (chess.com /variants/ URLs, a lichess game header)
         if (!stated && !/\/variants\//.test(href)) return;
-        // already correct: right variant AND (no Fairy needed, or already on some Fairy engine).
-        // (Which Fairy engine - native vs WASM - is resolved by an async probe inside apply.)
         if (config.variant === v && (!needs_fairy_engine(v) || FAIRY_ENGINES.includes(config.engine))) return;
-        // NOT THE SITE'S STORAGE. In the floating panel this file is a content script, and an isolated
-        // world shares the page's sessionStorage, so the guard left `mephisto.autodetected:<url>` for
-        // any page script to find. There the guard is a Set: this script is
-        // loaded once per document and a panel reload (reopenPanel) keeps it. The toolbar popup is an
-        // extension page that reloads itself, so it keeps sessionStorage, which is the extension's own.
+        // In-page the guard is a Set (the isolated world shares the page's sessionStorage); the toolbar
+        // popup reloads itself, so it uses its own sessionStorage.
         if (IS_CONTENT_SCRIPT) {
             if (autodetected_urls.has(href)) return;
             autodetected_urls.add(href);
@@ -9457,39 +8557,25 @@ function maybe_autodetect_variant() {
             try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, '1'); } catch (e) { /* */ }
         }
         console.log('Mephisto: auto-detected variant', v, '-> applying (was', config.variant + '/' + config.engine + ')');
-        // after start-up has finished: applying rebuilds the panel, and doing that from inside the
-        // panel's own (async) init tore the board out from under the lines that follow this call.
-        // ponytail: a fixed 500 ms, init has no "done" signal to wait on; add one if this ever races
-        // NO SEARCH ON THE OLD RULES MEANWHILE. Those 500 ms were long enough for the standard engine
-        // to answer a Racing Kings position with a check (illegal there), which the panel refused and
-        // logged as a re-sync (3.1.321 audit). The reload re-reads the position on the right engine.
+        // After start-up (rebuilding inside the async init tore the board out); a fixed 500 ms, as init
+        // has no "done" signal. No search on the old rules meanwhile (an illegal check in Racing Kings).
         variant_switch_pending = true;
         abandon_search();
         setTimeout(() => apply_detected_variant(v), 500);
     });
 }
-let variant_switch_pending = false;   // a detected variant is about to reload the panel (see above)
-const autodetected_urls = new Set();  // the in-page once-per-URL guard (see above)
+let variant_switch_pending = false;
+const autodetected_urls = new Set();
 
-// Options-page changes reaching a LIVE panel.
-//
-// MephistoConfig keeps its own cache fresh via chrome.storage.onChanged, but `config` here is a
-// SNAPSHOT taken once at init, and push_config() ships that snapshot to the content script. So a
-// setting flipped on the options page updated storage, and nothing else: the panel kept its old
-// value and the content script kept being told the old value. Background Play was the visible
-// casualty -- you turned it on and moves carried on deferring -- but every options-page setting had
-// it, including Endgame Tablebase and Search Time.
-//
-// Only settings that are safe to change mid-session are applied. Engine, variant, threads and memory
-// need a full engine re-init, which is a panel rebuild; those are deliberately left to the existing
-// reload path rather than half-applied under a running search.
+// Options-page changes reaching a live panel: `config` is a snapshot pushed to the content script, so
+// without this a changed setting (Background Play, Tablebase, Search Time) reached neither. Only
+// settings safe mid-session; engine, variant, threads and memory take the reload path.
 const LIVE_CONFIG_KEYS = [
-    'language',   // missing from this list, the reload branch in the listener never ran
+    'language',
     'autoplay', 'premove', 'ponder', 'tablebase', 'background_play', 'hide_opponent',
-    // read by the content script from the snapshot this panel pushes, and by nothing else: left out
-    // of this list, switching Grind Mode OFF on the Settings page did not stop the next game
+    // content-script-only, read from the pushed snapshot
     'grind_mode', 'grind_delay', 'accept_rematch', 'streamer_alert', 'puzzle_capture', 'puzzle_capture_cdp',
-    'python_autoplay_backend', // content-script-only too: Settings-only switch
+    'python_autoplay_backend',
     'explorer', 'book_play', 'explorer_db', 'help_mode', 'humanize', 'clock_mode', 'mirror_mode',
     'manual_mode', 'eval_bar', 'eval_history', 'live_stats', 'puzzle_mode', 'simon_says_mode', 'threat_analysis',
     'threat_human', 'threat_human_elo',
@@ -9500,8 +8586,6 @@ const LIVE_CONFIG_KEYS = [
     'complexity_clock', 'human_times',
     'player_book', 'player_book_user', 'player_book_wins',
     'auto_resign', 'auto_resign_cp', 'auto_draw', 'session_stats',
-    // the new panel-side features: all display or pacing decisions the panel makes per move, so a
-    // change on the settings page has to reach an open panel rather than waiting for a reopen
     'refute', 'second_opinion', 'human_error', 'opp_prep', 'game_log',
     'mirror_ratio', 'time_trouble', 'time_trouble_at',
     'maia2_self_elo', 'maia2_oppo_elo', 'maia3_elo', 'rodent_personality',
@@ -9509,50 +8593,29 @@ const LIVE_CONFIG_KEYS = [
     'arrow_opacity', 'arrow_rank', 'arrow_labels', 'arrow_eval_side', 'user_arrow_evals', 'user_arrow_replies', 'move_notation', 'forced_lines', 'pv_walk', 'pv_walk_limit',
     'premove_plies', 'move_time', 'move_reason',
     'material_balance', 'square_heatmap',
-    ...ARROW_COLOR_KEYS, 'arrow_palette', // repaint on the next frame, no reload
+    ...ARROW_COLOR_KEYS, 'arrow_palette',
     'think_time', 'elo', 'opp_alert', 'theme',
-    // toggling the trace has to take effect on the session you are already debugging
     'verbose_log', 'fourpc_mode', 'puzzle_auto_next',
     'drag_moves',
-    // not a behaviour key: the listener reads the bindings fresh on every keypress, so the KEY works
-    // the moment it is saved. This is so the hints beside the toggles and on the title bar stop
-    // advertising the old one while it does.
+    // only the hints: the listener reads the bindings fresh on every keypress
     'hotkeys',
 ];
 
 let resync_after_config_change = false;
 
-// AN ENGINE THAT GOES QUIET USED TO BE FOREVER. The drop guard above (pending_stops) waits for a
-// bestmove that a stopped search owes -- and its deadline only gets a chance to run when a frame
-// ARRIVES, so silence never clears it. Reported from a live game as
-// `search active owed=1 last-frame=2238ms go=go infinite`: the panel holding a debt, dropping
-// everything, with a search it believed was running and an engine that was not answering. The
-// scores and speed on screen are the last ones from before it went quiet, so nothing looks wrong.
-// A search with no frames for this long is not thinking, it is gone.
+// A silent engine was forever: pending_stops' deadline only runs when a frame arrives. A search with no
+// frames for this long is gone.
 const ENGINE_SILENT_MS = 4000;
 const REVIVE_GAP_MS = 8000;    // never faster than this, so a revive cannot become a loop
 let last_revive_at = 0;
 let revive_attempts = 0;
 
-// A CONVERGED SEARCH IS SILENT TOO, and that is not the same as a dead one. With Autoplay off (also
-// Help Mode, Manual Mode, and a snapped position nobody is playing) the search is `go infinite`, so
-// `search_active` stays true for as long as the panel is open -- and an engine that has proved a
-// mate, or simply has nothing new to say about a quiet position, stops emitting frames. Silence
-// alone therefore meant "dead": the watchdog restarted the search every few seconds and REBUILT the
-// engine every second attempt, which is the panel sitting on its loading bar with Autoplay off.
-// Reported with screen capture on, where it is worst -- a captured position never changes, so
-// nothing else ever re-drives the search and the loop is the only thing happening.
-//
-// So ask before concluding. `isready` is answered by a live engine EVEN MID-SEARCH (it is handled on
-// the input thread, and a wedged command thread answering nothing is exactly the tell that found the
-// preamble deadlock). Any reply at all refreshes last_info_at, so a live engine stands the watchdog
-// down without this function needing to hear the answer itself.
+// A converged `go infinite` search is silent too (a proved mate, a quiet position), and treating that as
+// dead restarted and rebuilt the engine in a loop. So probe first: a live engine answers `isready` even
+// mid-search, and any reply refreshes last_info_at.
 let engine_probe_at = 0;
-// A LOADING ENGINE IS NOT A SILENT ONE. last_info_at survives a closed panel, so a reopen whose engine
-// took more than a few seconds to load (a cold offscreen document, a big net) read as dead at once:
-// the revive wrote off the owed stop and re-sent the search, the queued `go`, `stop`, `go` reached the
-// engine together, and the first search's near-zero-depth bestmove was played (audit 3.1.328
-// ENGINE-1). The grace is bounded so a load that hangs is still rebuilt.
+// A loading engine is not silent: last_info_at survives a closed panel, and a slow load read as dead,
+// so the revive's `go`, `stop`, `go` played a near-zero-depth bestmove. Bounded, so a hung load rebuilds.
 let engine_loading_since = 0;
 const ENGINE_LOAD_GRACE_MS = 60000;   // chosen, not measured: well past a cold 98 MB net read
 function revive_if_engine_silent() {
@@ -9560,9 +8623,7 @@ function revive_if_engine_silent() {
     if (engine_loading_since && Date.now() - engine_loading_since < ENGINE_LOAD_GRACE_MS) return;
     if (!last_info_at || Date.now() - last_info_at < ENGINE_SILENT_MS) return;
     if (Date.now() - last_revive_at < REVIVE_GAP_MS) return;
-    // One probe per silence, and only where there is something to probe: send_engine_uci is a no-op
-    // for a native host (it takes its work through request_remote_analyse), so those keep the old
-    // behaviour rather than waiting on an answer that can never come.
+    // one probe per silence; a native host gets no isready (send_engine_uci is a no-op there)
     if (!is_remote() && Date.now() - engine_probe_at > ENGINE_SILENT_MS) {
         engine_probe_at = Date.now();
         send_engine_uci('isready');
@@ -9576,36 +8637,24 @@ function revive_if_engine_silent() {
     abandon_search();
     pending_stops = 0;      // AFTER abandon_search, which charges one: nothing will ever pay these
     last_eval.fen = '';
-    // First try costs nothing: ask the page where the board is and search again. If it is still
-    // silent after that, the engine itself is gone (its host can be torn down underneath us), and
-    // only a rebuild brings it back.
+    // first ask the page again; still silent after that, rebuild the engine
     if (revive_attempts >= 2) {
         revive_attempts = 0;
         console.warn('Mephisto: still silent -- rebuilding the engine');
         try { initialize_engine(); } catch (e) { console.warn('Mephisto: engine rebuild failed', e); }
-        // A held setup position is OURS to restart -- no scrape will ever re-drive it (the handler
-        // drops fenresponses while setup_fen is held). Safe to issue while the rebuild is still
-        // loading: the host queues in order and initialize_engine now stops the queued search
-        // before its ucinewgame preamble, then re-drives last_eval.fen behind it.
+        // a held setup position is ours to re-drive: no scrape will (the host queues in order)
         if (setup_fen) on_new_pos(setup_fen, setup_fen, '');
         return;
     }
     fen_request_inflight = false;
-    // Same reason as above: with a setup position held, asking the page is a no-op by design --
-    // re-drive the position the panel owns instead.
     if (setup_fen) { on_new_pos(setup_fen, setup_fen, ''); return; }
     request_fen();
 }
 setInterval(revive_if_engine_silent, 2000);
 
-// AN EXTENSION RELOAD ORPHANS THE IN-PAGE PANEL TOO. One-click Update, Roll back, Finish and a
-// chrome://extensions reload all cut this content-script world off from the worker: chrome.runtime.id
-// goes undefined and every engine line, click and setting write throws "Extension context
-// invalidated" into a catch that reads it as a sleeping worker. The panel stayed up, cycled "The
-// engine went quiet" through rebuilds that could never land, and dropped every setting changed in it,
-// without ever saying to reload (audit 3.1.330 STUBS-4 = SWALLOW-5). Closing it as the X button does
-// stops all of that; the reload line is pinned so nothing later overwrites it. The toolbar popup page
-// needs none of this: the reload closes it.
+// An extension reload orphans the in-page panel: every engine line, click and setting write then throws
+// "Extension context invalidated". Close it as the X does and pin the reload line. (The toolbar popup
+// is closed by the reload.)
 function extension_context_lost() {
     if (!IS_CONTENT_SCRIPT) return false;
     try { return !chrome.runtime?.id; } catch (e) { return true; }
@@ -9621,10 +8670,8 @@ function stop_if_orphaned() {
 }
 setInterval(stop_if_orphaned, 2000);
 
-// A REMOVED KEY MEANS "BACK TO THE DEFAULT", and Restore Defaults and Import both work by removing.
-// The live path below can only adopt a value it is handed, so an open panel kept playing on the old
-// settings while the page said they were reset. The defaults live in the boot path, so go through
-// it. Removals arrive as one storage event per key, hence the wait: one rebuild, not one per key.
+// A removed key means "back to the default" (Restore Defaults, Import), which only the boot path knows.
+// Removals arrive one event per key: one rebuild after the wait.
 const RESET_RELOAD_MS = 200;
 let reset_reload_timer = null;
 function reload_after_reset() {
@@ -9641,10 +8688,7 @@ function watch_config_changes() {
     try {
         chrome.storage.onChanged.addListener((changes, area) => {
             if (area !== 'local' || !PANEL_BOOTED) return;
-            // THE LOOK IS BUILT ONCE, when the panel opens: the piece set and board are baked into
-            // the board it constructs, and the dark class is set at init. A change on the Appearance
-            // page did nothing to an open panel until it was closed and reopened by hand. Rebuild it
-            // -- the position is re-read from the page, exactly as after an engine change.
+            // the look is built once at open: rebuild for an Appearance change
             if (['pieces', 'board', 'coordinates', 'theme'].some(k => k in changes
                     && changes[k].newValue !== changes[k].oldValue)) {
                 return panel_reload();
@@ -9652,11 +8696,8 @@ function watch_config_changes() {
             let touched = false;
             for (const key of LIVE_CONFIG_KEYS) {
                 if (!(key in changes)) continue;
-                // HOTKEYS ARE NOT A PANEL VALUE. The bindings are read fresh from MephistoConfig on
-                // every keypress, so nothing here has to adopt them -- only the hints need redrawing.
-                // Handled before the parse below on purpose: "Reset hotkeys to defaults" REMOVES the
-                // key, so newValue is undefined, and JSON.parse would throw and skip the reset --
-                // leaving the panel advertising the custom keys it no longer has.
+                // Hotkeys: only the hints redraw. Before the parse: a reset removes the key and
+                // JSON.parse(undefined) would throw.
                 if (key === 'hotkeys') { annotate_hotkey_labels(); continue; }
                 if (changes[key].newValue === undefined) { reload_after_reset(); continue; }
                 let value;
@@ -9664,8 +8705,7 @@ function watch_config_changes() {
                 if (value === undefined || value === config[key]) continue;
                 config[key] = value;
                 touched = true;
-                // The boot path clamps this; without the same clamp HERE, a typed 50 on the
-                // options page ran an open panel at maxPlies 51 while a reloaded one ran at 5.
+                // clamped as at boot
                 if (key === 'forced_lines') config.forced_lines = Math.max(0, Math.min(5, parseInt(value) || 0));
                 if (key === 'user_arrow_replies') config.user_arrow_replies = Math.max(0, Math.min(5, parseInt(value) || 0));
                 if (key === 'arrow_eval_side') { config.arrow_eval_side = arrow_eval_side_of(value); draw_moves(); }
@@ -9678,23 +8718,16 @@ function watch_config_changes() {
                 if (key === 'pv_walk_limit') config.pv_walk_limit = Math.max(1, Math.min(50, parseInt(value) || 5));
                 if (key === 'help_mode' && !value) request_clear_hint();
                 if (key === 'class_on_board' && !value) send_to_active_tab({clearMoveClass: true});
-                // one overlay message carries the bar, the graph and the stats strip: clear all
-                // three and let the next evaluation redraw whichever are still switched on
+                // one overlay message carries the bar, graph and strip: the next eval redraws
                 if (key === 'eval_bar' || key === 'eval_history' || key === 'live_stats') request_clear_eval_bar();
                 if (key === 'variant') update_playstyle_row();
-                // the width the engine is asked for, as the panel's own Lines stepper and Humanize
-                // switch do: only stored, it reached the engine at the next position
+                // the searched width, as the panel's own Lines stepper does
                 if (key === 'multiple_lines' || key === 'humanize' || key === 'playstyle') search_again_at_new_width();
                 if (key === 'live_stats' || key === 'live_classify' || key === 'class_on_board'
                     || key === 'opp_alert') ensure_classifier();
-                if (key === 'tablebase') { tablebase_data = null; update_tb_show_row(); }   // a stale answer must not survive
-                // ...and the position on screen is looked up NOW, as the panel's own switches do. The
-                // page re-pushes the same FEN after push_config, which on_new_pos's dedupe skips, so
-                // the lookups there never ran: no verdict or book arrow until the next move, and with
-                // Autoplay on that move was the engine's.
+                if (key === 'tablebase') { tablebase_data = null; update_tb_show_row(); }
+                // look the position up now: on_new_pos's dedupe skips the re-pushed FEN
                 if (key === 'tablebase' && last_eval.fen) request_tablebase(last_eval.fen);
-                // explorer_db too: a new database kept the old one's answer (the fen guard) and its
-                // out-of-book latch for the rest of the game
                 if (key === 'explorer_db') explorer_data = null;
                 if (key === 'explorer' || key === 'book_play' || key === 'explorer_db') {
                     explorer_out_of_book = false; explorer_empty_streak = 0;   // the latch is per game
@@ -9702,28 +8735,22 @@ function watch_config_changes() {
                     own_book = null;
                     if (last_eval.fen) { request_explorer(last_eval.fen); request_own_book(last_eval.fen); }
                 }
-                // both are painted by the board's render hook; re-render once so a toggle shows now
                 if (key === 'material_balance' || key === 'square_heatmap') { try { board.resize(); } catch (e) { /* */ } }
-                // Display-only: nothing is re-searched, but the board and the evaluation line
-                // are both drawn from what is already in hand and have to be repainted now rather
-                // than at the next engine frame -- with Autoplay off there may not be another one.
+                // display-only: repaint now; with Autoplay off there may be no next frame
                 if (key === 'tablebase' || key === 'tablebase_show') { draw_moves(); update_evaluation(last_eval_string); }
                 if (key === 'refute' || key === 'second_opinion' || key === 'human_error') {
                     draw_moves(); update_best_move(null);
                 }
                 if (key === 'refute' || key === 'game_log') ensure_classifier();   // both read the graded history
-                // A DIFFERENT PLAYER, OR A DIFFERENT FILTER, IS A DIFFERENT BOOK. Without this the
-                // panel kept the book it fetched under the old name and played it under the new one.
+                // a different player or filter is a different book
                 if (key === 'player_book' || key === 'player_book_user' || key === 'player_book_wins') {
                     player_book = null; player_book_for = ''; player_book_games = 0;
                     maybe_player_book();
                     update_best_move(null);
                 }
-                // THE STRENGTH CAP, from the settings page. UCI_Elo was only ever sent at engine init,
-                // so the open panel kept playing at the old strength until it was reopened (the panel's
-                // own slider works because it reloads). Stop FIRST: a setoption under `go infinite`
-                // wedges the WASM engine's command thread for good.
-                if (key === 'elo') sync_elo_slider();   // the panel's own slider shows the new value too
+                // UCI_Elo was only sent at init. Stop first: a setoption under `go infinite` wedges
+                // the WASM engine's command thread for good.
+                if (key === 'elo') sync_elo_slider();
                 if (key === 'elo' && !NO_ELO_ENGINES.includes(config.engine)) {
                     abandon_search();
                     const cap = config.elo > 0 && config.elo <= (ELO_RANGE[config.engine] || [1320, 3190])[1];
@@ -9737,7 +8764,6 @@ function watch_config_changes() {
                     last_eval.fen = '';
                     resync_after_config_change = true;
                 }
-                // THE PLAY-LIKE RATING from the settings page: the same as moving the panel's slider.
                 if (key === 'maia3_elo') {
                     config.maia2_self_elo = config.maia3_elo;
                     const sl = PANEL_ROOT.getElementById('qs_maia3_elo'), lbl = PANEL_ROOT.getElementById('qs_maia3_val');
@@ -9752,7 +8778,6 @@ function watch_config_changes() {
                         resync_after_config_change = true;
                     }
                 }
-                // Maia-2's matchup, same shape as its panel steppers: tell the net, drop the old answer.
                 if ((key === 'maia2_self_elo' || key === 'maia2_oppo_elo') && config.engine === 'maia2') {
                     abandon_search();
                     send_engine_uci(`setoption name ${key === 'maia2_self_elo' ? 'SelfElo' : 'OppoElo'} value ${config[key]}`);
@@ -9760,7 +8785,6 @@ function watch_config_changes() {
                     last_eval.fen = '';
                     resync_after_config_change = true;
                 }
-                // Rodent's personality: same path -- the answer under the old style is dropped.
                 if (key === 'rodent_personality' && RODENT_ENGINES.includes(config.engine)) {
                     config.rodent_personality = value || '---';
                     request_remote_configure({'Personality': config.rodent_personality}).catch(() => {});
@@ -9768,28 +8792,22 @@ function watch_config_changes() {
                     last_eval.fen = '';
                     resync_after_config_change = true;
                 }
-                // a reply computed at the old rating must not sit under a label showing the new one:
-                // drop it and ask again (ensure_threat_human retunes the net in place via setoption)
+                // a reply at the old rating must not sit under the new label
                 if (key === 'threat_human' || key === 'threat_human_elo') {
                     last_eval.humanReply = null;
                     threat_human_cache.clear();
-                    human_inflight.clear();   // a question asked at the old rating is not this one
+                    human_inflight.clear();
                     if (config.threat_human && last_eval.fen && last_eval.bestmove) {
                         request_threat_human(last_eval.fen, last_eval.bestmove);
                     } else {
-                        update_best_move_suffix();   // toggled off: take the label out of the readout
+                        update_best_move_suffix();
                     }
                     if (key === 'threat_human_elo') second_opinion_rating_changed();
                 }
                 if (key === 'language') load_language(value).then(apply_language);
-                // FOUR-PLAYER: the same keys the panel's own handlers clear fourpc_last for. The mode
-                // travels beside the FEN4, not in it, so the re-scraped board below is the same FEN4 and
-                // on_new_pos_4pc skipped it: the board on screen kept its old-rules analysis, and a Help
-                // Mode turned on showed no arrow, until somebody moved. Manual Mode
-                // gates the 4PC automove too, so turning it off left the position unplayed (X1-5).
+                // 4PC: the mode travels beside the FEN4, so the re-scraped board was skipped as unchanged
                 if (key === 'fourpc_mode' || key === 'help_mode' || key === 'autoplay' || key === 'manual_mode') fourpc_last = '';
-                // these change the go mode / search budget -- restart under the new setting
-                // human_error is here for the width: it changes how many lines the engine is asked for
+                // these change the go mode, budget or width: restart under the new setting
                 if (['help_mode', 'autoplay', 'clock_mode', 'mirror_mode', 'manual_mode', 'human_error',
                      'analysis_limit', 'analysis_limit_mode'].includes(key)) {
                     abandon_search();
@@ -9798,39 +8816,29 @@ function watch_config_changes() {
                 }
             }
             if (!touched) return;
-            sync_quick_settings();       // the panel's own switches must show the new state
+            sync_quick_settings();
             keep_alive(keep_alive_wanted(), false); // resume-only: no gesture here
-            push_config();               // and the content script has to be told, or nothing changes
-            // A go-mode change abandoned the search, so something has to ask the engine again.
-            // push_config alone leans on the page choosing to re-push, which does not always land --
-            // measured on chess.com, the panel sat on the progress bar with no engine frame for as
-            // long as the board stayed still. Ask the page for the position it has RIGHT NOW: the
-            // same recovery the Re-detect button runs. This used to REPLAY the position the panel
-            // was holding, which put the previous position's move on screen (an illegal one, once
-            // the board had moved on) -- a held position is exactly what must not be trusted here.
+            push_config();
+            // The search was abandoned, so ask the page for its position now, as Re-detect does
+            // (push_config alone does not always get a re-push; replaying the held one was stale).
             if (resync_after_config_change) {
                 resync_after_config_change = false;
-                fen_request_inflight = false;   // don't let an in-flight poll's guard swallow this
-                // A HELD POSITION is not the page's to answer: request_fen goes to a page whose
-                // scrapes are ignored while one is held, so the search stopped above never came back
-                // and the panel froze on the stale line. Re-drive the position the panel owns, the
-                // same way the silent-engine revive does.
+                fen_request_inflight = false;
+                // a held position is the panel's to re-drive, as the silent-engine revive does
                 if (setup_fen) on_new_pos(setup_fen, setup_fen, '');
                 else request_fen();
             }
         });
-    } catch (e) { /* no chrome.storage here -> options changes need a panel reload, as before */ }
+    } catch (e) { /* no chrome.storage: options changes need a panel reload */ }
 }
 
-// The Tablebase Display row exists for the Tablebase feature, so it shows with it -- re-run on the
-// panel's own Tablebase toggle too, not only at init.
+// The Tablebase Display row shows with the Tablebase feature.
 function update_tb_show_row() {
     const row = PANEL_ROOT?.getElementById?.('qs_tb_show_row');
     if (row) row.style.display = config.tablebase ? '' : 'none';
 }
 
-// Mirror `config` back onto the quick-settings switches, so a change made on the options page shows
-// up on the panel instead of leaving the two disagreeing about what is on.
+// Mirror `config` onto the quick-settings switches after an options-page change.
 function sync_quick_settings() {
     for (const key in HOTKEY_TOGGLES) {
         const box = PANEL_ROOT.getElementById(HOTKEY_TOGGLES[key]);
@@ -9840,8 +8848,7 @@ function sync_quick_settings() {
     }
     const moveTime = PANEL_ROOT.getElementById('qs_move');
     if (moveTime && String(moveTime.value) !== String(config.move_time)) moveTime.value = config.move_time;
-    // THE REST OF THE LIVE ROWS. The engine already took a Settings-page change to these; a row left
-    // showing the old value let stepping Multi Lines jump more than one line or undo the change.
+    // a stale row let stepping Multi Lines jump more than one line or undo the change
     for (const [id, v] of [['qs_playstyle', config.playstyle || 'balanced'], ['qs_tb_show', tb_show()],
                            ['qs_fourpc_mode', config.fourpc_mode || 'auto'], ['qs_lines', config.multiple_lines],
                            ['qs_skill', config.skill_level], ['qs_maia2_oppo', config.maia2_oppo_elo]]) {
@@ -9850,52 +8857,41 @@ function sync_quick_settings() {
     }
     const skLbl = PANEL_ROOT.getElementById('qs_skill_val');
     if (skLbl && config.skill_level != null) skLbl.textContent = skill_label(config.skill_level);
-    apply_search_mode_ui(); // the shared stepper: mode AND the value that mode names
+    apply_search_mode_ui();
     mark_autoplay_overridden();
 }
 
-// Autoplay can be ON and still never play: on_engine_best_move refuses when Help Mode or Manual
-// Mode is set, which is correct -- both mean "I will make the move myself". That used to be obvious
-// with all the switches in one flat column. They live on separate tabs now, so an armed-looking
-// Autoplay can sit beside a Help Mode you cannot see. Say so on the Autoplay row itself.
+// Autoplay can be on and never play (Help or Manual Mode, on another tab): say so on its row.
 function mark_autoplay_overridden() {
     const row = PANEL_ROOT.getElementById('qs_autoplay')?.closest('.qs-toggle');
     if (!row) return;
     const by = config.help_mode ? i18n('panel.help_mode', 'Help Mode') : config.manual_mode ? i18n('panel.manual_mode', 'Manual Mode') : null;
     row.classList.toggle('qs-overridden', !!(config.autoplay && by));
-    // the mode does not play: it leaves the move to you
     row.title = by && config.autoplay
         ? i18n('panel.autoplay_overridden', 'Autoplay is on, but {mode} is on too, so you make the move yourself - turn {mode} off to autoplay', {mode: by})
         : '';
 }
 
-// Maia-2's [SelfElo, OppoElo] for a search: SelfElo is the mover's rating, so the opponent's turn
-// gets the pair swapped. The :m2 reply client always asks for OUR move and
-// keeps [self, oppo].
+// Maia-2's [SelfElo, OppoElo]: SelfElo is the mover's, so the opponent's turn swaps them.
 function maia2_turn_elos(our_turn) {
     return our_turn ? [config.maia2_self_elo, config.maia2_oppo_elo]
                     : [config.maia2_oppo_elo, config.maia2_self_elo];
 }
 
-// Maia-2's opponent rating, from its box or from the page: tell the net, drop the stale answer.
-// Only the box's value is stored. A page rating is this tab's opponent: stored, it reached every
-// other open panel through the live-config listener, which adopted it and re-asked its own page,
-// whose different rating was stored back -- two Maia-2 games rewrote each other's OppoElo forever,
-// abandoning every search.
+// Only the box's value is stored: a stored page rating reached every other panel, and two Maia-2
+// games rewrote each other's OppoElo forever.
 function set_maia2_oppo(v, store = true) {
     v = Math.max(600, Math.min(2800, Math.round(v / 50) * 50));
     const box = PANEL_ROOT?.getElementById?.('qs_maia2_oppo');
     if (box) box.value = String(v);
     if (v === config.maia2_oppo_elo) return;
     config.maia2_oppo_elo = v;
-    // NOT `save`: that is a const inside init_quick_settings, out of scope here -- calling it threw
-    // after config had changed, so nothing was stored or sent
     if (store) MephistoConfig.set('maia2_oppo_elo', JSON.stringify(v));
     if (config.engine === 'maia2') {
         send_engine_uci(`setoption name OppoElo value ${v}`);
         search_maia2_elos_set = null;   // re-sent for the turn by the next search (MAIA-1)
         abandon_search();
-        last_eval.fen = '';   // the old answer was for another matchup
+        last_eval.fen = '';
     }
     push_config();
 }
@@ -9904,35 +8900,20 @@ function push_config() {
     send_to_active_tab({pushConfig: true, config: config});
 }
 
-let last_draw_trace = null; // see the note in draw_moves: this trace is per-CHANGE, not per-call
+let last_draw_trace = null; // per change, not per call (see draw_moves)
 
-// THE LAST MOVE, GRADED, ON THE SQUARE IT LANDED ON -- what chess.com shows in a review, except
-// live, while the game is still being played. Opt-in (Move Classification): it is an opinion drawn
-// on the board, and a board covered in verdicts is not what everyone wants while playing. Drawn on
-// the PANEL's own board, not the site's: the site board has no badge layer, and the panel board is
-// the one the panel already owns.
-// WHY THAT MOVE WAS BAD, drawn rather than named. The badge says "blunder"; this says what the
-// blunder LOSES -- the opponent's whole punishing line, on the board, ply by ply. Everything it
-// needs is already in hand at that moment: the position after your move is the one being searched,
-// so the engine's own principal variation from here IS the refutation, and the classifier has
-// already decided whether the move deserves one.
-//
-// Only after YOUR move, only when it graded inaccuracy or worse, and only while the opponent is to
-// move -- once they reply the line is history and the board has moved on.
+// REFUTE: what your bad move loses, drawn: the opponent's punishing line from the engine's own PV of
+// the position after it. Only after your move graded inaccuracy or worse, while the opponent is to
+// move.
 const REFUTE_CLASSES = ['inaccuracy', 'mistake', 'miss', 'blunder'];
-const REFUTE_COLOR = '#d1495b';   // its own red, darker than the threat arrow's, and it is the only
-                                  // thing on the board that means "this already happened"
-const REFUTE_PLIES = 4;           // how much of the punishing line is drawn (was a 1-6 setting)
+const REFUTE_COLOR = '#d1495b';   // darker than the threat arrow: "this already happened"
+const REFUTE_PLIES = 4;           // plies of the punishing line drawn
 function draw_refutation(hint_arrows, page_arrows) {
     if (!config.refute) return;
     const moves = (premove_tracker.moves || '').trim().split(/\s+/).filter(Boolean);
     if (!moves.length) return;
-    // The move just played must be OURS -- the opponent's mistakes are the Opponent Mistake Alert's
-    // job, and drawing both would put two red lines on one board.
-    // Read off the position, not move-list parity: a From Position game or analysis board can start
-    // with Black to move, and parity then hid our own blunders and drew our winning reply in red as
-    // the punishment of the opponent's. The side to move now is the side
-    // that did NOT just move, and this is the position the PV below is walked from.
+    // The move just played must be ours (the opponent's are the alert's), read off the position, not
+    // list parity: a game can start with Black to move.
     if (!last_eval.fen) return;
     const mover = String(last_eval.fen).split(' ')[1] === 'b' ? 'white' : 'black';
     if (mover !== our_side()) return;
@@ -9953,16 +8934,14 @@ function draw_last_move_class() {
     const moves = (premove_tracker.moves || '').trim().split(/\s+/).filter(Boolean);
     if (!moves.length) return;
     const uci = moves[moves.length - 1];
-    if (!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(uci)) return;   // drops and 4pc moves have no square
+    if (!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(uci)) return;   // drops and 4pc moves
     const klass = classify_history()[moves.length - 1];
     const C = self.MephistoClassify;
     if (!klass || !C) return;
-    // the per-class filter: null means "everything", which is what an untouched install has
+    // the per-class filter: null means everything
     if (config.live_classify_which && !config.live_classify_which.includes(klass)) return;
     const sq = uci.slice(2, 4);
-    // ...on the SITE's board, when that toggle is on. The content script sizes it to that board's
-    // squares; the same class, the same colour and the same glyph as the panel's own badge, because
-    // the same classifier decided both.
+    // on the site's board too, sized by the content script
     if (config.class_on_board) {
         send_to_active_tab({drawMoveClass: true, square: sq, glyph: C.CLASS_GLYPH[klass] || '',
                             color: C.CLASS_COLOR[klass] || '#8b8987', klass});
@@ -9973,7 +8952,7 @@ function draw_last_move_class() {
     const flipped = board.orientation() !== 'white';
     const cx = 0.5 + ((flipped ? 9 - fx : fx) - 1);
     const cy = 8 - (0.5 + ((flipped ? 9 - ry : ry) - 1));
-    // top-right of the square, like the review's board badge, so the piece stays visible
+    // top-right of the square, like the review's badge
     overlay.insertAdjacentHTML('beforeend', `
         <svg style='position: absolute; z-index: 1; left: 0; top: 0; pointer-events: none;'
              width='344px' height='344px' viewBox='0, 0, 8, 8'>
@@ -9986,19 +8965,10 @@ function draw_last_move_class() {
 }
 
 function draw_moves() {
-    // A known puzzle solution replaces the engine's arrow entirely -- and it is the only arrow there
-    // is, since a database hit skips the search, so last_eval.lines is empty and the loop below would
-    // draw nothing at all. Not gated on Autoplay the way playing the move is: Help Mode wants to be
-    // SHOWN the answer, which is exactly when an arrow is the whole point.
+    // A known puzzle solution is the only arrow (a database hit skips the search), in Help Mode too.
     const solution = puzzle_pick(last_eval.fen);
-    // Three ways out of here and only one of them puts an arrow on the board. Which one it was is
-    // exactly the thing a report of "no arrows" cannot tell you from the outside.
-    //
-    // ONLY WHEN THE ANSWER CHANGES. draw_moves runs on every engine info frame -- dozens a second --
-    // and each trace line is a message to the SERVICE WORKER, which is the same worker that
-    // dispatches clicks and relays a native engine's frames. Tracing every call put ~100 messages a
-    // second in front of every click: 500ms clicks, one timing out at 3s, and moves held in flight
-    // for ten seconds. The state this reports changes at most once per position.
+    // Traced only when the answer changes: draw_moves runs every info frame, and tracing every call
+    // put ~100 worker messages a second in front of every click (500ms clicks, 3s timeouts).
     const drawKey = `${solution || ''}|${!!last_eval.lines[0]}|${!!config.help_mode}|${last_eval.fen || ''}`;
     if (drawKey !== last_draw_trace) {
         last_draw_trace = drawKey;
@@ -10016,11 +8986,8 @@ function draw_moves() {
     }
     if (last_eval.lines[0] == null) return;
 
-    // EVERY LISTED LINE GETS AN ARROW (user call 2026-09-14). Width still carries the judgement --
-    // best move thickest, down to MIN_STROKE for a move that loses outright -- but a line the panel
-    // LISTS and the board omits breaks the thing the colours are for: each eval row is colour-matched
-    // to its own arrow, so a suppressed arrow left a coloured row pointing at nothing. Was: any line
-    // >= WINNING_THRESHOLD behind the best returned 0 and was dropped.
+    // Every listed line gets an arrow (user call 14.09.2026; each row is colour-matched to one); width
+    // carries the judgement, best thickest.
     function strokeFunc(line) {
         const MATE_SCORE = 20;
         const WINNING_THRESHOLD = 4;
@@ -10030,40 +8997,29 @@ function draw_moves() {
         const top_line = last_eval.lines[0];
         const top_score = (turn === 'w' ? 1 : -1) * top_line.score / 100;
         const score = (turn === 'w' ? 1 : -1) * line.score / 100;
-        if (top_line.move === line.move) return MAX_STROKE + 2 * STROKE_SHIM; // accentuate the best move
-        if (isNaN(top_score) || top_score >= WINNING_THRESHOLD) { // is winning?
-            if (isNaN(score)) return MAX_STROKE - STROKE_SHIM; // moves that checkmate are necessarily good
-            if (score < WINNING_THRESHOLD) return MIN_STROKE; // throwing the win away: drawn, but at the thinnest weight
+        if (top_line.move === line.move) return MAX_STROKE + 2 * STROKE_SHIM;
+        if (isNaN(top_score) || top_score >= WINNING_THRESHOLD) { // winning
+            if (isNaN(score)) return MAX_STROKE - STROKE_SHIM; // mates
+            if (score < WINNING_THRESHOLD) return MIN_STROKE; // throwing the win away
             const delta = (isNaN(top_score) ? MATE_SCORE : top_score) - score;
-            if (delta <= 0) return MAX_STROKE - 2 * STROKE_SHIM; // moves that are still winning are good
+            if (delta <= 0) return MAX_STROKE - 2 * STROKE_SHIM;
             return Math.min(MAX_STROKE, Math.max(MIN_STROKE, MAX_STROKE - 2 * STROKE_SHIM - delta / 150));
         }
-        // is roughly equal?
         const delta = top_score - score;
-        if (isNaN(score) || delta >= WINNING_THRESHOLD) return MIN_STROKE; // too losing, or gets us mated -- drawn at the thinnest weight
+        if (isNaN(score) || delta >= WINNING_THRESHOLD) return MIN_STROKE; // too losing, or mated
         const stroke = MAX_STROKE - delta / 15;
         return Math.min(MAX_STROKE, Math.max(MIN_STROKE, stroke))
     }
 
     clear_annotations();
-    const hint_arrows = []; // help mode mirrors the popup's arrows onto the site's board
-    // ...and so does screen-reading, onto the region it read. A board read off the screen has no
-    // site board to annotate, and the whole point of following one is that the answer belongs on
-    // the board you are looking at -- so entering that mode is the opt-in, no Help Mode needed.
+    const hint_arrows = []; // mirrored onto the site's board in Help Mode, or onto a read screen region
     const page_arrows = config.help_mode || !!snap_region();
-    // THE FORCED CONTINUATION, drawn ahead of itself. Everything after the engine's own move is a
-    // move nobody has a choice about, so it can be shown as fact rather than as a suggestion -- and
-    // seeing it is the difference between playing a move and knowing why it is safe. Drawn FIRST so
-    // the engine's live arrows sit on top of it.
-    // MEMOIZED on its inputs, same reason as last_draw_trace two lines up: draw_moves runs on every
-    // engine info frame, and the chain's inputs change at most a few times a second -- recomputing a
-    // FEN parse plus six legal-move generations dozens of times a second on the thread that also
-    // services clicks is the exact cost class that once produced 3s click timeouts here.
+    // The forced continuation, drawn first so the live arrows sit on top. Memoized on its inputs: six
+    // legal-move generations per info frame on the click thread is the cost that made 3s timeouts.
     let chain = [];
     if (config.forced_lines) {
         const pvKey = pv_moves(last_eval.lines[0]?.pv).slice(0, config.forced_lines + 1).join(' ');
-        // Ours unless the FEN clearly names the opponent as the side to move: our_side() can change
-        // for the same FEN (Flip board on a live game), so it is part of the key.
+        // our_side() can change for the same FEN (Flip board), so it is in the key
         const usFirst = String(last_eval.fen || '').split(' ')[1] !== (our_side() === 'white' ? 'b' : 'w');
         const key = `${last_eval.fen}|${pvKey}|${config.forced_lines}|${usFirst}`;
         if (key !== forced_chain_key) {
@@ -10072,11 +9028,8 @@ function draw_moves() {
         }
         chain = forced_chain_memo;
     }
-    // THE WHOLE PV, drawn ahead (opt-in pv_walk). Grey, thin, numbered by ply, drawn FIRST so both
-    // the forced chain's certainty colours and the live engine arrows sit on top. Plies the forced
-    // chain draws are skipped -- they keep their certainty colours -- and ply 0 is always skipped:
-    // that is the move the panel already draws in its line colour. Memoized like the chain above
-    // and for the same reason: this runs on every engine info frame.
+    // The whole PV (pv_walk): grey, thin, numbered, drawn first; plies the forced chain draws and ply 0
+    // are skipped. Memoized like the chain.
     if (config.pv_walk && last_eval.lines[0]) {
         const limit = Math.max(1, Math.min(50, config.pv_walk_limit || 5));
         const wpv = pv_moves(last_eval.lines[0].pv).slice(0, limit).join(' ');
@@ -10085,7 +9038,7 @@ function draw_moves() {
             pv_walk_key = wkey;
             pv_walk_memo = pv_walk_moves(last_eval.fen, last_eval.lines[0].pv, limit);
         }
-        const skip = Math.max(1, chain.length); // forced plies keep their colours; ply 0 its line colour
+        const skip = Math.max(1, chain.length);
         const wcol = user_color('arrow_color_pv_walk', PV_WALK_COLOR);
         for (const step of pv_walk_memo) {
             if (step.ply < skip) continue;
@@ -10093,31 +9046,21 @@ function draw_moves() {
             if (config.help_mode) hint_arrows.push({move: step.uci, width: 0.10, color: wcol, rank: step.ply + 1, label: ''});
         }
     }
-    for (let i = chain.length - 1; i >= 1; i--) {   // skip ply 0: that is the move the panel already draws
+    for (let i = chain.length - 1; i >= 1; i--) {   // ply 0 is the panel's own line arrow
         const step = chain[i];
-        // OUR unforced moves are the point now -- they are the premoves the forced replies make
-        // safe -- so nothing is skipped: every ply that survived the walk is certain by construction
-        // (ours because we choose it, theirs because the rules do).
-        // Whose ply it is comes from the walk (step.ours), not from ply parity: on the opponent's
-        // turn ply 0 is theirs, and parity painted our forced reply in their ramp.
-        // Each side's ramp advances on its OWN moves, not on the shared depth, or one side would
-        // skip every other shade and the two would stop looking like sequences.
+        // Every ply is certain (ours we choose, theirs the rules do). Whose it is comes from the walk,
+        // not parity; each side's ramp advances on its own moves.
         const ramp = forced_ramp(step.ours);
         const color = ramp[Math.min(Math.floor((step.ply - 1) / 2), ramp.length - 1)];
         draw_move(step.uci, color, PANEL_ROOT.getElementById('move-annotations'), 0.12, 0, '', arrow_side(step.ply));
         if (page_arrows) hint_arrows.push({move: step.uci, width: 0.12, color, rank: 0, label: ''});
     }
-    // The tablebase pick leads the board too: it is the move autoplay makes, so its arrow is the
-    // widest one, labeled with the mate count (or TB), and an engine line that agrees with it is
-    // not drawn twice underneath.
-    // IN ITS OWN COLOUR, not line 1's. It is a different kind of answer from an engine line and the
-    // board has to say so; the label carries the mate count where the tables have one.
+    // The tablebase pick, the move autoplay makes: widest, its own colour, labelled with the mate count
+    // (or TB); an agreeing engine line is not drawn under it.
     const tb_pick = tablebase_pick(last_eval.fen);
     const tb_arrow = (tb_pick && tb_show_tb()) ? tb_pick : null;
     if (tb_arrow) {
-        // dtm is the side to move's (negative: it gets mated). Signed into White's view and then the
-        // Arrow Evals From view like every engine arrow: Math.abs read a lost ending as a mate for
-        // the mover, "#8".
+        // dtm is the side to move's (negative: mated), signed into the Arrow Evals From view
         const tb_mate = tablebase_data?.dtm
             ? Math.sign(tablebase_data.dtm) * Math.ceil(Math.abs(tablebase_data.dtm) / 2) * (turn === 'b' ? -1 : 1) : 0;
         const tb_label = tb_mate ? `#${arrow_pov_sign(turn) * tb_mate}` : 'TB';
@@ -10126,23 +9069,16 @@ function draw_moves() {
         if (page_arrows) hint_arrows.push({move: tb_arrow, width: 0.25, color: tb_col, rank: 0, label: tb_label});
     }
 
-    // HOW MANY ARROWS: what you asked to SEE, not what the engine was asked to search. The two came
-    // apart the moment a feature started raising the engine's line count for its own needs -- the
-    // board drew every line the engine sent while the list under it showed config.multiple_lines, so
-    // Humanize put six arrows on a board set to one. effective_multipv's own rule is that the display
-    // honours the slider; this is the loop that was not following it.
+    // As many arrows as you asked to see, not as the engine searched (Humanize put six on a board set to one).
     const shown = Math.max(1, parseInt(config.multiple_lines) || 1);
     for (let i = 0; i < Math.min(last_eval.activeLines, shown); i++) {
-        if (!tb_show_engine()) break;                  // 'Tablebase only': its arrow is the whole board
+        if (!tb_show_engine()) break;                  // 'Tablebase only'
         if (!last_eval.lines[i]) continue;
-        // Only when the tablebase arrow was actually DRAWN -- under 'Engine only' it was not, and
-        // skipping the engine's own line then left the best move with no arrow at all.
+        // only when the tablebase arrow was drawn (not under 'Engine only')
         if (tb_arrow && last_eval.lines[i].move === tb_arrow) continue;
 
-        const arrow_color = line_color(i); // per-rank colour (was blue for #1, grey for all the rest)
+        const arrow_color = line_color(i);
         const stroke_width = strokeFunc(last_eval.lines[i]);
-        // Rank AND eval travel with the arrow. Colour alone never said WHICH line an arrow was --
-        // you had to look away from the board and count rows in the panel to find out.
         const rank = config.arrow_rank ? (i + 1) : 0;
         const label = arrow_label(last_eval.lines[i]);
         draw_move(last_eval.lines[i].move, arrow_color, PANEL_ROOT.getElementById('move-annotations'),
@@ -10152,16 +9088,14 @@ function draw_moves() {
                               rank, label});
         }
     }
-    // The human net's own pick, when it is not the engine's. Drawn in the same colour the human
-    // reply already uses, so "this is what a person plays" is one colour everywhere.
+    // the human net's pick, when not the engine's, in the human reply's colour
     const so = config.second_opinion ? last_eval.secondOpinion : null;
     if (so?.uci && so.uci !== last_eval.lines?.[0]?.move) {
         const hcol = user_color('arrow_color_human_reply', '#a8657f');
         draw_move(so.uci, hcol, PANEL_ROOT.getElementById('move-annotations'), 0.16, 0, 'H');
         if (page_arrows) hint_arrows.push({move: so.uci, width: 0.16, color: hcol, rank: 0, label: 'H'});
     }
-    // The human error, if asked for: its own colour and a "?!" / "?" / "??" on the arrow, so it can
-    // never pass for one of the recommendations above. Drawn last among them, i.e. on top.
+    // the human error: its own colour and a ?! / ? / ?? so it never passes for a recommendation
     const he = human_error_shown();
     if (he) {
         const ecol = user_color('arrow_color_human_error', HUMAN_ERROR_COLOR);
@@ -10169,7 +9103,7 @@ function draw_moves() {
         draw_move(he.move, ecol, PANEL_ROOT.getElementById('move-annotations'), 0.16, 0, emark);
         if (page_arrows) hint_arrows.push({move: he.move, width: 0.16, color: ecol, rank: 0, label: emark});
     }
-    draw_refutation(hint_arrows, page_arrows);   // ...and, when it was bad, how it gets punished
+    draw_refutation(hint_arrows, page_arrows);
     draw_last_move_class();   // on top of the arrows: it grades a move already made
 
     if (page_arrows) {
@@ -10177,22 +9111,17 @@ function draw_moves() {
             hint_arrows.push({move: last_eval.threat, width: 0.2, color: user_color('arrow_color_threat', '#bf0000')});
         }
         engine_hint_arrows = hint_arrows;
-        push_hint_arrows(); // engine arrows + the book, in one replace
+        push_hint_arrows();
     }
 }
 
-// Book arrows, in their own layer so they COEXIST with the engine's: draw_moves() clears
-// move+response on every depth update, and anything drawn there would flicker away with it.
-// The width carries popularity, so the main line reads as the main line at a glance.
-// One colour per book move, like the engine's per-rank line colours -- all five chosen to clash with
-// neither LINE_COLORS nor the red threat arrow, so a book arrow is never mistaken for an engine line.
+// Book arrows live in their own layer (draw_moves clears its own every depth); width = popularity.
+// Colours clash with neither LINE_COLORS nor the threat red.
 const BOOK_COLORS = ['#14b8a6', '#ec4899', '#22d3ee', '#a3e635', '#fb7185'];
 
-let engine_hint_arrows = []; // last set draw_moves built, kept so a late book lookup can re-send both
+let engine_hint_arrows = []; // the last set draw_moves built, re-sent with a late book lookup
 
-// Book arrows as {move,width,color}. ONE builder for both boards so the panel and the site board can
-// never drift apart. Offered whenever a lookup ran for THIS position -- so Help Mode shows the book
-// whether you switched on the overlay or Book Moves.
+// {move, width, color}: one builder for both boards, whenever a lookup ran for this position.
 function book_arrow_specs(fen) {
     const at = fen || last_eval.fen;
     if (explorer_data?.fen !== at) return [];
@@ -10200,28 +9129,21 @@ function book_arrow_specs(fen) {
     const most = Math.max(...top.map(m => (m.white || 0) + (m.draws || 0) + (m.black || 0)), 1);
     return top.map((m, i) => ({
         move: m.uci,
-        // the least-played stays a real arrow; the main line matches the engine's best-move stroke
         width: 0.13 + 0.13 * (((m.white || 0) + (m.draws || 0) + (m.black || 0)) / most),
         color: user_color('arrow_color_book', BOOK_COLORS[Math.min(i, BOOK_COLORS.length - 1)]),
     }));
 }
 
-// Help Mode draws onto the SITE's board. request_draw_hint REPLACES the whole set, so the engine's
-// arrows and the book's must go in a SINGLE call -- sending them separately would make whichever
-// landed last erase the other, and the book lookup always lands after the first engine depth.
+// request_draw_hint replaces the whole set, so engine and book arrows go in one call.
 function push_hint_arrows() {
     const region = snap_region();
-    // HELP MODE OWNS THE ARROWS ON SCREEN, always. The screen reader used to be exempt -- drawing
-    // onto the region it was following even with Help Mode off -- on the reasoning that arrows are
-    // the whole point of following a board. They are, but the toggle is the toggle.
+    // Help Mode owns the arrows on screen, the read screen region included (user call)
     if (!config.help_mode) return;
     request_draw_hint([...engine_hint_arrows, ...book_arrow_specs()], region);
 }
 
-// The board the screen reader is following, in CAPTURED IMAGE pixels, or null when the panel is
-// analysing a real board on the page. The content script divides by devicePixelRatio to land it
-// back on the page, and `flipped` is the same flag the follow loop rotates its reads by, so an
-// arrow drawn here always points the way the board on screen is facing.
+// The board the screen reader follows, in captured image pixels (the content script divides by
+// devicePixelRatio), or null for a real page board. `flipped` is the follow loop's own flag.
 function snap_region() {
     if (!setup_fen || !snap_crop) return null;
     const {x, y, w, h} = snap_crop;
@@ -10231,25 +9153,23 @@ function snap_region() {
 
 function clear_book_annotations() {
     const layer = PANEL_ROOT.getElementById('book-annotations');
-    layer?.replaceChildren();   // see clear_annotations: an element-only loop leaks text nodes
+    layer?.replaceChildren();
     return layer;
 }
 
 function draw_book_moves(fen) {
-    push_hint_arrows(); // Help Mode: re-send the site-board set now the book is known
+    push_hint_arrows();
     const layer = clear_book_annotations();
     if (!layer || !config.explorer) return;
-    // Draw only for the position actually on the board. The caller passes it explicitly: during
-    // on_new_pos, last_eval still describes the PREVIOUS position (it isn't reassigned until the very
-    // end), so comparing against it there matched the old fen and painted the previous position's
-    // book onto the new one -- which is why the arrows went wrong the moment a move was played.
+    // the caller passes the position: during on_new_pos last_eval is still the previous one
     const at = fen || last_eval.fen;
     if (explorer_data?.fen !== at) return;
     for (const a of book_arrow_specs(at)) draw_move(a.move, a.color, layer, a.width);
 }
 
-// Maia-3, not the banded Maia-1 nets: one transformer with a LIVE rating dial, so the whole
-// 600-2600 range is real and a rating change is a setoption, not a 30MB net reload.
+// WHAT A HUMAN WOULD REPLY to our best move: Maia-3 (live 600-2600 rating dial) in the offscreen
+// document, over the options pages' wire (one clientId per purpose). One pass per position, cached,
+// asked only while Threat Analysis is on.
 let threat_human_id = null;      // offscreen clientId, minted per panel boot
 let threat_human_elo_loaded = null;
 let threat_human_ready = null;   // the in-flight init, so two asks share one load
@@ -10276,8 +9196,7 @@ function ensure_threat_human() {
         return threat_human_ready;
     }
     threat_human_elo_loaded = elo;
-    // ENGINE_CLIENT-derived like maia2_client(): the background relays fromOffscreen to the tab by
-    // parseInt(clientId) -- a name that does not start with the tabId is never relayed to a panel.
+    // tab-prefixed: the background relays fromOffscreen to the tab by parseInt(clientId)
     if (!threat_human_id) threat_human_id = ENGINE_CLIENT + ':hr';
     threat_human_ready = (async () => {
         await chrome.runtime.sendMessage({ensureOffscreen: true});
@@ -10297,15 +9216,12 @@ function ensure_threat_human() {
         chrome.runtime.sendMessage({toOffscreen: true, clientId: threat_human_id, cmd: 'init',
                                     engine: 'maia3', maiaLevel: elo});
         await ready;
-        // FIVE lines, not one: the safety net reads Maia's ordering off this same client. The
-        // threat reply still parses only multipv 1, and the probabilities are a softmax over ALL
-        // legal moves, so widening the list changes no number either consumer reads.
+        // five lines: the safety net reads Maia's ordering off this client (the probabilities are a
+        // softmax over all legal moves, so no number changes)
         chrome.runtime.sendMessage({toOffscreen: true, clientId: threat_human_id, cmd: 'uci',
                                     line: 'setoption name MultiPV value 5'});
     })();
-    // A FAILED LOAD MUST NOT BE REMEMBERED AS THE ANSWER. The rejected promise was kept and handed
-    // back on every later ask, so one timeout left Human Reply and the Safety Net's human read dead
-    // until the panel was reopened, even after the host had finished loading the net.
+    // a failed load must not be handed back as the answer to every later ask
     const mine = threat_human_ready;
     mine.catch(() => { if (threat_human_ready === mine) { threat_human_ready = null; threat_human_elo_loaded = null; } });
     return threat_human_ready;
@@ -10323,26 +9239,17 @@ function dispose_threat_human() {
     human_inflight.clear();
 }
 
-// AN UNANSWERED QUESTION MEANS THE CLIENT IS GONE. With a native, Remote or cloud engine ':hr' is
-// often the offscreen document's only client: nothing pings it, so the host's 5-minute abandon sweep
-// disposes it, the document closes 30 s later and takes the respawn state with it. The resolved init
-// was still handed back, so every later ask went to no receiver (or to a recreated document that
-// queues it forever) and timed out, until the panel was reopened. A
-// timeout now forgets the init the ask ran on, so the next ask re-runs ensureOffscreen + init.
-// Only that init: one a newer ask has already started is not thrown away.
+// An unanswered question means the client is gone (with a native engine ':hr' is often the offscreen
+// document's only client, swept after 5 minutes): forget the init the ask ran on, not a newer one.
 function threat_human_lost(ready) {
     if (threat_human_ready !== ready) return;
     threat_human_ready = null;
     threat_human_elo_loaded = null;
 }
 
-// one forward pass for the position after `fen` -- resolves {uci, prob} or null
-// ONE QUESTION PER POSITION IN FLIGHT. The cache below fills only when Maia ANSWERS, and this is
-// asked on every multipv-1 info line of our turn -- so each engine frame before the answer sent
-// another `position` + `go nodes 1` (a full forward pass of the net, on the same cores the engine is
-// using) and added another listener. Callers asking about a position already being asked about now
-// share that one answer. It also narrows the shared ':hr' client's cross-talk window.
-const human_inflight = new Map();   // 'reply|fen' / 'choices|fen' -> the promise of its answer
+// One question per position in flight: the cache fills only on an answer, and each multipv-1 info
+// line asked again (a full forward pass on the engine's cores).
+const human_inflight = new Map();   // 'reply|fen' / 'choices|fen' -> the answer's promise
 function human_once(key, ask) {
     if (human_inflight.has(key)) return human_inflight.get(key);
     const p = ask().finally(() => { if (human_inflight.get(key) === p) human_inflight.delete(key); });
@@ -10355,10 +9262,8 @@ async function threat_human_reply(fenAfter) {
     return human_once(`reply|${fenAfter}`, () => threat_human_ask(fenAfter));
 }
 
-// ONE CLIENT, ONE QUESTION AT A TIME. Human Reply and the Safety Net both ask this client, back to
-// back on every bestmove, and each listened for "the next bestmove from it": the first answer
-// resolved BOTH, so the Safety Net's list for our position was filled with the opponent's replies to
-// our best move and cached under our position for the session. Questions now wait their turn.
+// One client, one question at a time: Human Reply and the Safety Net each took the next bestmove,
+// so the first answer resolved both.
 let human_serial = Promise.resolve();
 function human_in_turn(ask) {
     const p = human_serial.then(ask, ask);
@@ -10400,23 +9305,18 @@ function request_threat_human(fen, best) {
     } catch (e) { return; }
     threat_human_reply(fenAfter).then((r) => {
         if (!r) return;
-        if (last_eval.fen !== fen || last_eval.bestmove !== best) return;   // the moment has passed
+        if (last_eval.fen !== fen || last_eval.bestmove !== best) return;
         last_eval.humanReply = r;
         if (config.threat_analysis) draw_human_reply();
-        update_best_move_suffix();   // the reply arrives after the readout, same shape as the tablebase verdict
+        update_best_move_suffix();
     }).catch(() => {});
 }
 
 // ==== USER ARROWS ====
-// EVALS ON YOUR ARROWS. The arrows YOU draw on the site's board (right-drag, on lichess and
-// chess.com) get the engine's verdict: the eval after that move, written at its head from the side
-// Arrow Evals From names, like every score in the panel. With Replies on Your Arrows, the opponent's best answers to the
-// arrow drawn last are drawn too, thin and numbered, so a bad number explains itself. Asked for in the issue tracker
-// as a training mode: rate the move I am considering instead of handing me the engine's.
-//
-// Its own Stockfish in the offscreen document (clientId `<tab>:ua`, the small net, one thread), so
-// it never touches the main search. One search of the position AFTER the drawn move, MultiPV = the
-// replies wanted: its first line's score IS the arrow's eval, and its lines ARE the replies.
+// EVALS ON YOUR ARROWS: the arrows you draw on the site's board get the eval after that move, from the
+// Arrow Evals From side; with Replies on Your Arrows, the opponent's best answers to the newest one.
+// Its own small-net Stockfish in the offscreen document (`<tab>:ua`, one thread): one search of the
+// position after the move, MultiPV = replies; line 1's score is the arrow's eval.
 const UA_ENGINE = 'stockfish-19-small-nnue';
 const UA_MOVETIME_MS = 700;
 const UA_TIMEOUT_MS = 8000;
@@ -10425,16 +9325,14 @@ let ua_id = null, ua_ready = null;
 const ua_cache = new Map();      // `${fenAfter}|${replies}` -> {white: {cp}|{mate}, replies: [{uci, white}]}
 let ua_serial = Promise.resolve();
 const ua_pending = new Set();   // keys queued and not answered yet: an arrow is asked about once
-// A question that failed waits this long and shows "?": the answer's own redraw asked again at once,
-// a tight loop on a failed load, and after the engine was reaped every arrow sat on "…" for the rest
-// of the page's life. A timeout also drops the client, so the next question builds a new one (SYS-4).
+// A failed question shows "?" for this long (an immediate re-ask looped on a failed load); a timeout
+// also drops the client so the next question builds a new one.
 const UA_RETRY_MS = 30000;
 const ua_failed = new Map();     // same key -> when it failed
 let ua_last_sent = '';
 
-// A drawn arrow -> the legal move it stands for in `fen` and the position after it, or null when it
-// is not a legal move here (an idea for later, a decoration, the other side's piece). A pawn drawn
-// to its last rank is the queen promotion: that is what such an arrow means nine times in ten.
+// A drawn arrow -> its legal move and the position after, or null. A pawn to the last rank is the
+// queen promotion.
 function ua_move_after(fen, arrow, variant) {
     if (!/^[a-h][1-8][a-h][1-8]$/.test(arrow || '')) return null;
     try {
@@ -10446,8 +9344,7 @@ function ua_move_after(fen, arrow, variant) {
     } catch (e) { return null; }
 }
 
-// The engine's lines for the position after the move (scores from the side to move, the OPPONENT)
-// -> White's view. `lines` holds the newest `info ... multipv k score ... pv ...` per k.
+// Lines for the position after (scored for the opponent) -> White's view.
 function ua_result(lines, sideAfter) {
     const sign = sideAfter === 'w' ? 1 : -1;
     const white = (l) => l.mate != null ? {mate: sign * l.mate} : {cp: sign * l.cp};
@@ -10463,9 +9360,7 @@ function ua_parse_info(line) {
     return {k: Number(m[1]), [m[2]]: Number(m[3]), pv: m[4]};
 }
 
-// White's-view score -> the label: +0.35, -1.20, #3 (White mates), #-3 (Black mates). Signed mates,
-// unlike the engine-line labels: a drawn move that walks INTO a mate has to read differently from
-// one that delivers it.
+// White's-view score -> +0.35, -1.20, #3, #-3: signed, as walking into a mate must differ from giving one.
 function ua_label(white) {
     if (!white) return '';
     if (white.mate != null) return white.mate === 0 ? '#' : `#${white.mate}`;
@@ -10475,7 +9370,7 @@ function ua_label(white) {
 
 function ua_engine() {
     if (ua_ready) return ua_ready;
-    ua_id = ENGINE_CLIENT + ':ua';   // tab-prefixed: the background relays fromOffscreen by parseInt(clientId)
+    ua_id = ENGINE_CLIENT + ':ua';
     ua_ready = (async () => {
         await chrome.runtime.sendMessage({ensureOffscreen: true});
         await new Promise((resolve, reject) => {
@@ -10504,8 +9399,7 @@ function ua_dispose() {
     ua_id = null; ua_ready = null;
 }
 
-// One question at a time on the one client, and a question nobody wants any more (the position
-// moved on, the arrow was wiped) is skipped when its turn comes rather than searched.
+// One question at a time; one nobody wants any more is skipped when its turn comes.
 function ua_ask(after, replies, wanted) {
     const key = `${after.fenAfter}|${replies}`;
     if (ua_pending.has(key)) return ua_serial;
@@ -10542,8 +9436,7 @@ function ua_ask(after, replies, wanted) {
     return ua_serial;
 }
 
-// Called when the drawn arrows change and when the position does. Draws what is known at once
-// (a pending arrow shows "…") and asks for the rest, redrawing as each answer lands.
+// Draws what is known ("…" while pending) and asks for the rest, redrawing as answers land.
 function refresh_user_arrows() {
     const on = !!config.user_arrow_evals && (!config.variant || config.variant === 'chess');
     const fen = last_eval.fen;
@@ -10553,8 +9446,7 @@ function refresh_user_arrows() {
     }
     const replies = Math.max(0, Math.min(5, parseInt(config.user_arrow_replies) || 0));
     const items = [];
-    // replies only for the arrow drawn last: two arrows' replies land on the same squares and nobody
-    // can tell whose a "1" is (seen live on lichess with e4 and f3 drawn, both answered by ...e5)
+    // replies only for the newest arrow: two arrows' replies land on the same squares
     const legal = user_arrows.map(arrow => [arrow, ua_move_after(fen, arrow, config.variant)]).filter(([, a]) => a);
     for (const [arrow, after] of legal) {
         const newest = arrow === legal[legal.length - 1][0];
@@ -10579,22 +9471,17 @@ function refresh_user_arrows() {
 
 function draw_human_reply() {
     if (last_eval.humanReply?.uci) {
-        // the human column's own colour, distinct from every engine arrow and the red threat
         draw_move(last_eval.humanReply.uci, user_color('arrow_color_human_reply', '#a8657f'),
-                  PANEL_ROOT.getElementById('response-annotations'), undefined, 0, '', arrow_side(1));   // the opponent's reply
+                  PANEL_ROOT.getElementById('response-annotations'), undefined, 0, '', arrow_side(1));
     }
 }
 
-// ---- the net's own Maia read: what YOU are likely to play HERE --------------------------------
-// One forward pass on the CURRENT position, on the threat reply's engine (same client, same net,
-// same rating dial) but its own cache: this one keeps Maia's whole top list, because the net wants
-// the ORDER, not just the first line. Quiet mode reads the top entry -- silence while your likely
-// move already holds -- and the drawn set is sorted by these probabilities, so what it offers are
-// human-playable moves that still hold the edge, not engine order.
+// What YOU are likely to play here: one pass on the current position, same client, its own cache of
+// Maia's whole top list (quiet mode reads the top, the drawn set is sorted by it).
 const safety_human_cache = new Map();   // fen -> [{uci, prob}] in Maia's own order
 async function safety_human_choices(fen) {
     if (safety_human_cache.has(fen)) return safety_human_cache.get(fen);
-    return human_once(`choices|${fen}`, () => safety_human_ask(fen));   // see human_once
+    return human_once(`choices|${fen}`, () => safety_human_ask(fen));
 }
 
 async function safety_human_ask(fen) {
@@ -10618,20 +9505,15 @@ async function safety_human_ask(fen) {
     return answer || [];
 }
 
-// ---- Humanize's Maia read (Stage B): the whole distribution at the PLAY-LIKE rating -------------
-// Same client and net as the two above, asked in turn with them. Its rating and list width are its
-// own: set before the pass and put back after it, so the threat reply and the safety net keep
-// reading at theirs. Asked at search start on our turn; humanize_pick reads whatever has arrived.
-// Keyed by rating AND fen: keyed by fen alone, a Play-like rating change left every cached position
-// answering at the old rating, so Humanize and Suggest a Human Error read a 1500 player's moves under
-// an 800 setting.
+// Humanize's Maia read at the Play-like rating, on the same client in turn; its rating and width are set
+// before the pass and put back after. Keyed by rating AND fen, or a rating change read the old rating.
 const hz_maia_cache = new Map();   // `${elo}|${fen}` -> Map(uci -> p)
-let hz_think_rhythm = null;         // Think Like Your Time Control's last residual draw, see hz_think_z
-let hz_match_state = null;          // Err Like Your Rating's owed errors this game, see hz_match_settle
+let hz_think_rhythm = null;         // the last residual think draw (hz_think_z)
+let hz_match_state = null;          // Err Like Your Rating's owed errors this game
 function hz_maia_probs(fen) { return hz_maia_cache.get(`${hz_maia_elo()}|${fen}`) || null; }
 function request_humanize_maia(fen) {
     if (!config.humanize && !config.human_error) return;
-    // the natural-hang rule reads it too, but never asks for the 88 MB download on its own
+    // never asks for the 88 MB download on the natural-hang rule's behalf
     if (!humanize_flag('humanize_maia', HZ_MAIA_DEFAULT)) return;
     if (config.variant && config.variant !== 'chess') return;    // the nets know one game
     const elo = hz_maia_elo();
@@ -10676,7 +9558,6 @@ async function humanize_maia_ask(fen) {
     }
     return answer;
 }
-// the Play-like rating the pass is asked at, and the cache key's first half
 function hz_maia_elo() { return Math.max(600, Math.min(2600, Math.round(Number(config.maia3_elo) || 1500))); }
 
 // asked whenever the net is watching our turn; redraws when the answer lands, because the verdict
@@ -10695,13 +9576,11 @@ function request_safety_net_human(fen) {
     }).catch(() => {});
 }
 
-// Drawn on OUR turn only: the whole point is the move being yours. Its own colour and the response
-// layer, so it never poses as the engine's best-move arrow -- these are not recommendations, they
-// are the moves that keep the result.
+// Our turn only, in its own colour and layer, so it never poses as the engine's best move: these are
+// the moves that keep the result, not recommendations.
 function draw_safety_net() {
-    // Its own layer, cleared on every draw: Maia's verdict lands AFTER the engine's, and can turn
-    // a fired warning quiet (or the reverse) -- appending onto a shared layer could neither erase
-    // stale arrows nor be erased without taking the threat's with it.
+    // Its own layer, cleared on every draw: Maia's verdict lands after the engine's and can quiet a
+    // fired warning (or the reverse), and a shared layer could not drop stale arrows alone.
     const host = PANEL_ROOT.getElementById('net-annotations');
     if (!host) return;
     host.replaceChildren();   // see clear_annotations: an element-only loop leaks text nodes
@@ -10718,8 +9597,7 @@ function safety_net_label() {
     if (!set) return '';
     if (set.needMoreLines) return i18n('panel.msg.net_needs_lines', 'Safety net needs more than one line');
     if (set.forced || !set.moves.length) return '';
-    // say WHY it fired when the reason is your own likely move -- a warning that names the danger
-    // is actionable; a bare list is homework
+    // a warning that names your own likely move as the danger is actionable; a bare list is homework
     const prefix = set.likelyThrows
         ? i18n('panel.msg.net_likely_throws', 'Your likely {move} drops it - ',
                {move: notate(last_eval.fen, set.likely)})
@@ -10732,34 +9610,22 @@ function safety_net_label() {
                 {n: set.moves.length, moves: set.moves.map(u => notate(last_eval.fen, u)).join(', ')});
 }
 
-// "Ours" without requiring Autoplay: the net is for when YOU are moving, which is precisely when
-// the panel is not playing for you.
+// "Ours" without Autoplay: the net is for when YOU are moving.
 function our_turn_now() {
     try { return String(turn === 'w' ? 'white' : 'black') === our_side(); } catch (e) { return false; }
 }
 
-// ---- OPPONENT PREP: what THIS opponent actually plays here --------------------------------------
-// The opening explorer says what humans play. This says what the person across the board plays --
-// from their own recent public games, which both sites publish. In a long game that is worth more
-// than a database average: people repeat their repertoire, and a line they have played eleven times
-// is a line they will play again.
-//
-// LONGER GAMES ONLY, deliberately. It costs a fetch and a replay of forty games, the answer is only
-// useful while you still have time to think about it, and in bullet you do not. The gate is the
-// longest clock reading seen this game -- the closest thing to a base time that is visible from
-// here, and it survives joining a game late.
+// OPPONENT PREP: what this opponent played here in their own recent public games (people repeat a
+// repertoire). Longer games only: it costs a fetch and a replay of forty games and is useless in bullet.
+// The gate is the longest clock seen this game, which survives joining late.
 const OPP_PREP_MIN_CLOCK_S = 300;   // five minutes: rapid and up
 const OPP_PREP_MAX_PLY = 24;        // prep is an opening question; past ply 24 they are on their own
 let game_max_clock_s = 0;
 let opp_prep_for = '';              // the opponent we already asked about
 let opp_prep_book = null;           // 'placement turn' -> {uci: count} from THEIR games, their colour
 let opp_prep_games = 0;
-// A FAILED LOOKUP WAITS BEFORE IT ASKS AGAIN. Un-latching on failure is
-// what lets a 429 or a sleeping worker recover, but on its own the very next position asked again: a
-// player whose archive keeps failing (a month that always times out, chess.com's 429 on parallel
-// requests) had every month downloaded again on every push, which hammers the API and keeps the 429
-// going. Two minutes is long next to a move and short next to a rapid game, so the retry still lands
-// while the opening is on the board. Opponent Prep and the Player Book share it.
+// A failed lookup waits before asking again: retrying on every push re-downloaded a failing archive each
+// move and kept chess.com's 429 going. Short next to a rapid game. Shared with the Player Book.
 const LOOKUP_RETRY_MS = 2 * 60 * 1000;
 let opp_prep_failed = null;         // {who, at}: the last Opponent Prep lookup that failed
 function lookup_cooling(failed, who) {
@@ -10775,16 +9641,11 @@ function maybe_opponent_prep(name) {
     opp_prep_for = name;
     opp_prep_book = null;
     opp_prep_games = 0;
-    // 'li' / 'cc' are the panel's own site codes; the worker asks lichess or chess.com accordingly,
-    // and anywhere else there is no public archive to ask about.
     const site = detected_prefix === 'li' ? 'lichess' : detected_prefix === 'cc' ? 'chesscom' : null;
     if (!site) return;
     chrome.runtime.sendMessage({oppPrepLookup: {site, username: name}}, (res) => {
         void chrome.runtime.lastError;
-        // A FAILED LOOKUP UN-LATCHES, as the Player Book's does: opp_prep_for is set before the
-        // ask, so returning here left it set and `name === opp_prep_for` refused every retry for the
-        // rest of the game -- one "lichess cooling down", 429 or sleeping worker cost the whole
-        // game's prep, undoing the worker's never-cache-a-failure rule.
+        // a failed lookup un-latches, or `name === opp_prep_for` refused every retry for the whole game
         if (!res || res.error || !Array.isArray(res.games)) {
             if (opp_prep_for === name) opp_prep_for = '';
             opp_prep_failed = {who: name, at: Date.now()};
@@ -10797,9 +9658,8 @@ function maybe_opponent_prep(name) {
     });
 }
 
-// ONE BUILDER, TWO FEATURES. Opponent Prep reads it to say what they play; the Player Book reads
-// it to decide what WE play. `winsOnly` is the difference that makes a book of your own games worth
-// having: every game you ever played includes every opening you lost with.
+// Shared by Opponent Prep (what they play) and the Player Book (what WE play); `winsOnly` keeps a book
+// of your own games from including every opening you lost with.
 function build_moves_book(games, name, {maxPly, winsOnly}) {
     const book = new Map();
     let used = 0;
@@ -10851,30 +9711,15 @@ function opp_prep_label() {
                 {who: opp_prep_for, move: notate(last_eval.fen, uci), n});
 }
 
-// ---- WHAT THIS SESSION HAS ACTUALLY DONE -------------------------------------------------------
-// The live stats strip grades the GAME in front of you. Nothing said anything about the session: how
-// many games, how many moves, how long they really took. That is the number that tells you whether
-// the pacing settings are doing what you set them to -- "2.4s average" against a 3-second think time
-// is the answer to a question the sliders cannot answer themselves.
-//
-// IT SURVIVES A RELOAD. It used to live exactly as long as the panel, which made it useless for the
-// thing people actually wanted it for -- a site navigation, a settings change, any reload at all put
-// the count back to zero mid-session. It is kept in chrome.storage.local with the DAY it belongs to,
-// and the first move of a new day starts a new count: a total with no horizon is a number nobody can
-// read, and a day is the horizon a session of chess actually has.
+// SESSION STATS: games, moves and real think time, to check the pacing settings against. Kept in
+// chrome.storage.local with its local DAY so a reload does not reset it; a new day starts a new count.
 const SESSION_KEY = 'session_totals';
-// EVERY OPEN PANEL COUNTS INTO THE SAME TOTALS. Each tab runs its own panel, and each used to read the
-// totals once at boot and write its own copy back on every move: two tabs playing at once from 10
-// moves stored 15, not 20, and a tab left open since the morning wiped every move made elsewhere on
-// its next one. Every write now re-reads the store first (the config cache
-// is kept live across tabs by storage.onChanged), and the games in progress are a short list keyed
-// by game rather than one slot, so two tabs playing at once do not fold each other's game on every
-// move. Simplification: the re-read is not a lock -- two writes inside the cache's propagation delay
-// (milliseconds) can still lose one; a real merge would need a counter per tab.
+// Every tab's panel counts into the same totals: each write re-reads the store first, and open games
+// are a list keyed by game. Simplification: the re-read is not a lock, so two writes within the cache's
+// propagation delay (milliseconds) can lose one; a real merge needs a counter per tab.
 const SESSION_OPEN_MAX = 16;   // games in progress remembered by id; older ones are folded (still counted)
 
-// The LOCAL day, deliberately not toISOString() -- that is UTC, and it would roll the counter over
-// at 01:00 or 02:00 local time in this timezone.
+// The local day: toISOString() is UTC and would roll over at 01:00 or 02:00 here.
 function session_day() {
     const d = new Date();
     return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
@@ -10884,19 +9729,14 @@ function session_fresh() {
     return {day: session_day(), games: 0, moves: 0, think_ms: 0, acc: [], open: []};
 }
 
-// WHICH GAME a move belongs to: the page it was played on, plus its start position. A game used to
-// be counted only when the panel watched the NEXT one begin on the same page (the ply count dropping
-// back to the start) -- but on lichess every game is its own page and its own panel, so that never
-// happened there: "0 games · 598 moves" after a whole session (3.1.321 audit F10). The game in
-// progress is now remembered with the totals and counted from its first move (session.open).
-// lichess appends /white or /black to a game URL for the same game, so that part is dropped.
+// The game a move belongs to: its page plus its start position (on lichess every game is its own page
+// and panel). lichess appends /white or /black to the same game's URL, so that is dropped.
 function session_game_id() {
     let page = '';
     try { page = location.host + location.pathname.replace(/\/(white|black)\/?$/, ''); } catch (e) { /* no page */ }
     return `${page}|${eval_history_game || ''}`;
 }
 
-// A remembered game becomes a counted one: once, with the accuracy last read for it.
 function session_fold(g) {
     if (!g) return;
     session.games++;
@@ -10906,8 +9746,7 @@ function session_fold(g) {
 let session = session_fresh();
 let session_my_game = null;   // the game THIS panel last moved in: the one a ply-count drop ends
 
-// Read back what today already holds. Called once the config store is loaded -- a sync read before
-// that returns an empty cache, which would silently start a second count for the same day.
+// Called once the config store is loaded: a read before that would start a second count for the day.
 function session_restore() {
     try {
         const rec = JSON.parse(MephistoConfig.get(SESSION_KEY) || 'null');
@@ -10922,23 +9761,20 @@ function session_restore() {
     } catch (e) { /* unreadable totals are simply today's first move */ }
 }
 
-// Rolls the day over and writes. Every counted event goes through here, so a panel left open across
-// midnight starts the new day on its next move rather than adding to yesterday.
+// Every counted event writes through here, so a panel open across midnight starts the new day.
 function session_save() {
     if (session.day !== session_day()) session = session_fresh();
     try { MephistoConfig.set(SESSION_KEY, JSON.stringify(session)); } catch (e) { /* not worth a throw */ }
 }
 
-// Our own move, as it goes out. `think` is the pacing modes' explicit delay when there was one, and
-// the configured think otherwise -- the number the move actually waited, either way.
+// `think_ms`: the pacing modes' explicit delay, else the configured think: what the move waited.
 function session_note_move(think_ms) {
     if (!Number.isFinite(think_ms)) return;
     session_restore();   // what the other tabs have counted since (see SESSION_KEY)
     if (session.day !== session_day()) session = session_fresh();
     session.moves++;
     session.think_ms += Math.max(0, think_ms);
-    // the game this move belongs to, moved to the newest end of the list; the oldest past the cap
-    // are folded. A game left open is counted all the same, so folding only bounds the record.
+    // newest game last; past the cap the oldest are folded (still counted)
     const id = session_game_id();
     const was = session.open.find(g => g.id === id);
     const acc = session_live_accuracy();
@@ -10949,20 +9785,13 @@ function session_note_move(think_ms) {
     session_save();
 }
 
-// A game just ended (the ply count dropped back to the start). Its accuracy is folded in HERE, once,
-// rather than recomputed on every render: live_stats runs the classifier over the whole history.
-// `gameKey` is the game's start FEN (eval_history_game), which says who moved first.
-// `side` is the side we played in THAT game. The fold runs on the new game's first position, when
-// our_side() already describes the new game, so after a colour change (a chess.com rematch or Grind
-// hop) the finished game was scored with the opponent's accuracy.
+// A game ended (the ply count dropped back to the start): its accuracy is folded in once here. `side`
+// is the side we played in THAT game: by now our_side() describes the new one (a rematch, a Grind hop).
 function session_note_game(history, gameKey, side = our_side()) {
     session_restore();
     if (session.day !== session_day()) session = session_fresh();
-    // ONLY A GAME THAT WAS OPEN ENDS. Every ply-count drop to the start lands here, and stepping back
-    // through a finished game (lichess /analysis, chess.com history review) is a run of such drops:
-    // each one counted another game and another copy of its accuracy, for the rest of the day.
-    // A game already folded at the open-list cap is not open either, so it
-    // is not counted twice.
+    // Only a game that was open ends: stepping back through a finished game is a run of such drops,
+    // and each counted the game again.
     const mine = session_game_id();
     if (!session.open.some(g => g.id === session_my_game || g.id === mine)) return;
     session.games++;
@@ -10970,22 +9799,16 @@ function session_note_game(history, gameKey, side = our_side()) {
         const acc = live_stats(history, gameKey)[side]?.accuracy;
         if (Number.isFinite(acc)) session.acc.push(acc);
     } catch (e) { /* an ungradeable game still counts as a game */ }
-    // that WAS this panel's remembered game: counted here, not again later. Only this panel's --
-    // another tab's game is still being played. The page's own id covers a reload mid-game, where
-    // nothing has been moved from this panel yet.
+    // only this panel's game (another tab's is still being played); the page id covers a reload mid-game
     session.open = session.open.filter(g => g.id !== session_my_game && g.id !== mine);
     session_save();
 }
 
-// THE GAME IN FRONT OF YOU COUNTS TOO. Accuracy was folded in only when a game ENDED, so the number
-// could not appear at all until you had finished one -- and a session spent on a single long game
-// showed moves and seconds with no accuracy beside them, which reads as "it cannot measure this".
-// The live game is averaged in alongside the finished ones and is not stored: it is folded for real
-// by session_note_game the moment it ends.
+// The live game is averaged in too (not stored), or a session on one long game showed no accuracy;
+// session_note_game folds it for real when it ends.
 function session_live_accuracy() {
     try {
-        // No "already folded" check: it compared start FENs, which every normal game shares, so
-        // after the first game the live game never counted again. The history is cleared at the fold.
+        // no "already folded" check: every normal game shares a start FEN; the history is cleared at the fold
         const acc = live_stats(eval_history)[our_side()]?.accuracy;
         return Number.isFinite(acc) ? acc : null;
     } catch (e) { return null; }
@@ -10996,9 +9819,7 @@ function session_stats_label() {
     session_restore();   // the line shows every tab's moves, not only this one's
     if (!session.moves) return '';
     const avg = (session.think_ms / session.moves / 1000).toFixed(1);
-    // The games in progress count as games, each with its accuracy read live when it is the one on
-    // this page and as last stored when it is played elsewhere (a finished game's page, another tab).
-    // With none open, the live reading still averages in, as it did before a game had a move.
+    // open games count, read live on this page and as last stored elsewhere; with none open, live alone
     const here = session_game_id();
     const live = session_live_accuracy();
     const openAcc = session.open.map(g => (g.id === here && live != null) ? live : g.acc);
@@ -11006,30 +9827,21 @@ function session_stats_label() {
     const all = session.acc.concat(openAcc.filter(Number.isFinite));
     const games = session.games + session.open.length;
     const acc = all.length ? Math.round(all.reduce((a, b) => a + b, 0) / all.length) : null;
-    // Two strings rather than five: a label built by joining four translated fragments is four
-    // chances for a language to want a different order.
+    // two strings, not joined fragments: a language may want a different order
     return i18n('panel.msg.session', 'Session: games {games} · moves {moves} · {avg}s avg',
                 {games, moves: session.moves, avg})
         + (acc != null ? i18n('panel.msg.session_acc', ' · {n}% accuracy', {n: acc}) : '');
 }
 
-// ---- ENDING A GAME THAT IS OVER ----------------------------------------------------------------
-// A lost game still has to be resigned by hand, and a dead-drawn one still has to be offered, which
-// means sitting there clicking out a position neither side can change. Both are off until asked for,
-// both take a threshold, and neither fires on a single reading: the score has to stay past the line
-// for three of OUR turns running, because one deep line at one depth is not a verdict.
-//
-// The panel decides and the content script presses the button -- the score lives here, the markup
-// lives there. Once per game per action: a declined draw offer is not re-offered every move, which
-// is the behaviour that gets people muted.
+// AUTO RESIGN / DRAW: off until asked for, each with a threshold the score must stay past for three of
+// OUR turns (one deep line is not a verdict). The panel decides, the content script presses the button.
+// Once per game per action: a declined draw is not re-offered every move.
 const END_GAME_STREAK = 3;            // consecutive turns of ours past the line
 const AUTO_DRAW_MIN_FULLMOVE = 20;    // nobody offers a draw on move six; that is just rude
 let resign_refused = false;   // the page would not resign: play the game out, do not try again
 let resign_streak = 0, draw_streak = 0, end_game_sent = '';
-// The position the streaks last counted, and what it decided. The streak is "three of OUR TURNS",
-// but this runs on every terminal bestmove, and one turn can be searched several times -- a resume
-// re-push, a config resync, the silent-engine revive. Counted per search, one bad position searched
-// three times resigned the game (measured: end_game_action(-950) x3 -> null, null, 'resign').
+// The position the streaks last counted and its verdict: one turn can be searched several times, and
+// one bad position searched three times resigned (measured: end_game_action(-950) x3 -> null, null, 'resign').
 let end_game_key = '', end_game_last = null;
 
 function auto_resign_cp() {
@@ -11037,29 +9849,23 @@ function auto_resign_cp() {
     return Number.isFinite(n) ? Math.max(100, Math.min(3000, n)) : 900;
 }
 
-// How level counts as level for a draw offer: within a fifth of a pawn either way. A fixed value
-// since the settings simplification (it was Draw Within, 0-100, default 20).
+// Level enough for a draw offer: within a fifth of a pawn either way.
 const AUTO_DRAW_CP = 20;
 function auto_draw_cp() { return AUTO_DRAW_CP; }
 
-// A PROVED RESULT OUTRANKS A SEARCH. At seven men or fewer the tablebase knows how the game ends and
-// the engine only has an opinion, and the two disagree exactly where it matters: a fortress the
-// search scores -900 is a DRAW, and resigning it is the worst thing this feature can do. The proof
-// is a VETO and never a trigger -- it can stop a resignation or a draw offer, but it never starts
-// one, because the three-turn streak exists so that no single reading ends a game.
-// `proved` is the category FROM OUR SIDE (tablebase_category_for_us), or null off the tablebase.
+// A proved result outranks a search: at seven men a fortress the search scores -900 is a DRAW. The proof
+// is a veto, never a trigger (the three-turn streak means no single reading ends a game).
+// `proved` is the category from our side (tablebase_category_for_us), or null off the tablebase.
 const TB_NOT_LOST = new Set(['win', 'cursed-win', 'draw', 'blessed-loss']);
 
-// The decision itself: our own score, the move number and any proof in, an action or null out,
-// streaks updated. Deliberately a pure function of the config and its arguments -- this is the half
-// that decides to end a game, and it is worth being able to run it rather than reason about it.
+// Score, move number and proof in, an action or null out, streaks updated. Pure in config and its
+// arguments, so the half that ends a game can be run, not reasoned about.
 function end_game_action(cp, fullmove, proved) {
     if (!Number.isFinite(cp)) {                 // no score: no evidence, and the count starts again
         resign_streak = draw_streak = 0;
         return null;
     }
-    // A mate score needs no special case: being mated is a very negative number, which is already
-    // past any threshold anyone would set.
+    // a mate score is a very negative number, already past any threshold
     if (config.auto_resign && cp <= -auto_resign_cp() && !TB_NOT_LOST.has(proved)) resign_streak++;
     else resign_streak = 0;
     if (config.auto_draw && Math.abs(cp) <= auto_draw_cp() && fullmove >= AUTO_DRAW_MIN_FULLMOVE
@@ -11070,23 +9876,10 @@ function end_game_action(cp, fullmove, proved) {
     return null;
 }
 
-// HOW FAR INTO THE GAME WE ARE. NOT from the FEN: the panel's position is SCRAPED FROM THE BOARD,
-// and neither site's DOM carries the move counters -- every live scrape reads "0 1" (measured on
-// lichess 2026-09-04, and it is why the draw offer did not fire once in a whole test game).
-//
-// THE LARGEST OF THREE SOURCES, because none of them can over-count and all of them can under-count:
-//
-//   * the scraped FEN -- reads "0 1" on every live scrape, so it only helps on a set-up position;
-//   * the replayed board (game_board(), the one contempt uses) -- authoritative WHEN the start
-//     position carried counters, which is the panel's own set-up FEN path;
-//   * the ply count -- always available, and right whenever the game was watched from move one.
-//
-// The replay alone is NOT enough, and that was measured rather than reasoned: lichess's start
-// position reaches the panel as a placement-and-turn string (fenToPuzString in the content script
-// drops castling, en passant AND the counters), so a game joined at move 40 replays from a board
-// that believes it is move 1. Taking the board's number on its own therefore made this WORSE than
-// the arithmetic it replaced -- proved live on 2026-09-12, a from-position game at move 40 that
-// never opened Auto Draw's "not before move 20" gate.
+// The move number, as the largest of three sources (none can over-count, all can under-count): the
+// scraped FEN reads "0 1" on every live scrape (measured on lichess 04.09.2026); the replayed board is
+// right only when the start position carried counters (lichess's arrives without them, so a game joined
+// at move 40 replays as move 1: measured live 12.09.2026); the ply count is right when watched from move 1.
 function game_fullmove() {
     let fromBoard = 0;
     try {
@@ -11108,8 +9901,7 @@ function resign_gave_up(reason) {
     idle_hold_until = Date.now() + 10000;
 }
 
-// Reads the current position's score, asks the rule above, and sends the click ONCE. Returns the
-// action so the caller can decline to also play a move into a game it just resigned.
+// Sends the click once; returns the action so the caller does not play a move into a resigned game.
 function maybe_end_game() {
     if (!config.auto_resign && !config.auto_draw) return null;
     if (config.help_mode || config.manual_mode || config.puzzle_mode || resign_refused) return null;
@@ -11131,16 +9923,9 @@ function maybe_end_game() {
     return action;
 }
 
-// ---- THE PLAYER BOOK: somebody's openings, played the way they play them -----------------------
-// Opponent Prep asks the public archive about the person across the board and tells you what it
-// found. This asks it about a person YOU name -- yourself, or a titled player whose openings you
-// want to borrow -- and then PLAYS what came back, weighted by how often they played it. Prep, not
-// statistics: no engine veto and no minimum beyond a single repeat, because second-guessing a
-// repertoire is exactly what choosing one is meant to end.
-//
-// It is a book, so it runs out: past the opening horizon, or in a position that player never had,
-// it returns nothing at all and the engine's move stands. Nothing is deferred and nothing is
-// awaited -- the lookup lands between moves or it does not, like every other book here.
+// THE PLAYER BOOK: plays the openings of a player YOU name (yourself, or one to borrow from), weighted by
+// how often they played them. No engine veto: second-guessing a repertoire defeats choosing one. Past
+// the horizon or off their games it returns nothing and the engine's move stands; nothing is awaited.
 const PLAYER_BOOK_MAX_PLY = 24;   // the same opening horizon Opponent Prep uses
 const PLAYER_BOOK_MIN = 2;        // played at least twice: once is an accident, not a repertoire
 let player_book = null;           // 'placement turn' -> {uci: count}, that player's moves only
@@ -11148,9 +9933,7 @@ let player_book_for = '';         // site|user|filter we already asked about, so
 let player_book_games = 0;
 let player_book_failed = null;    // {who: key, at}: the last lookup that failed (see LOOKUP_RETRY_MS)
 
-// "name", "lichess:name", "chesscom:name" -> {site, name}. A bare name means the site you are on,
-// which is the common case and the one nobody should have to spell out. null when there is nothing
-// usable in the box, which is also what an empty box gives.
+// "name", "lichess:name", "chesscom:name" -> {site, name}; a bare name means the site you are on. null if unusable.
 const PLAYER_BOOK_USER_RE = /^(?:(lichess|chesscom|li|cc)\s*[:/]\s*)?([\w.-]{2,30})$/i;
 function parse_player_book_user() {
     const m = PLAYER_BOOK_USER_RE.exec(String(config.player_book_user || '').trim());
@@ -11162,17 +9945,11 @@ function parse_player_book_user() {
     return site ? {site, name: m[2]} : null;
 }
 
-// ONCE PER PLAYER, NOT ONCE PER PAGE LOAD. "One fetch per session" meant one fetch per RELOAD: every
-// navigation on a single-page site, every settings change that restarts the panel, pulled the whole
-// archive down again -- hundreds of games for a book that had not changed. The built book is kept in
-// chrome.storage.local under the same key the fetch is latched on, so a reload reads it back with no
-// request at all. A repertoire is not a thing that moves in an afternoon, and the cache expires
-// anyway; switching player or filter is a different key and fetches.
-const PLAYER_BOOK_TTL_MS = 7 * 24 * 60 * 60 * 1000;   // a week: long enough to be worth it, short
-                                                      // enough that a repertoire change lands
+// Once per player, not per page load: the built book is cached in chrome.storage.local under the fetch's
+// key, so a reload or SPA navigation does not pull hundreds of games again.
+const PLAYER_BOOK_TTL_MS = 7 * 24 * 60 * 60 * 1000;   // a week: a repertoire change still lands
 const PLAYER_BOOK_CACHE_KEY = 'player_book_cache';
-const PLAYER_BOOK_CACHE_MAX = 400000;                 // chars of JSON; a book bigger than this is
-                                                      // not worth the storage quota it would take
+const PLAYER_BOOK_CACHE_MAX = 400000;                 // chars of JSON; bigger is not worth the quota
 
 function player_book_cache_read(key) {
     try {
@@ -11192,8 +9969,7 @@ function player_book_cache_write(key, built) {
     } catch (e) { /* a book that will not serialise is simply not cached */ }
 }
 
-// Ask once per player, per filter. The key carries the wins-only flag because switching that is a
-// different book from the same games, and a book that did not rebuild would silently be the old one.
+// The key carries the wins-only flag: the same games make a different book.
 function maybe_player_book() {
     if (!config.player_book) { player_book_for = ''; return; }
     const who = parse_player_book_user();
@@ -11214,8 +9990,7 @@ function maybe_player_book() {
     }
     chrome.runtime.sendMessage({playerBookLookup: {site: who.site, username: who.name}}, (res) => {
         void chrome.runtime.lastError;
-        // A failed lookup un-latches so the next position tries again -- a worker that was asleep,
-        // or an archive that was briefly down, must not cost the book for the whole session.
+        // a failed lookup un-latches so the next position tries again
         if (!res || res.error || !Array.isArray(res.games)) {
             if (player_book_for === key) player_book_for = '';
             player_book_failed = {who: key, at: Date.now()};
@@ -11228,8 +10003,7 @@ function maybe_player_book() {
                                        {maxPly: PLAYER_BOOK_MAX_PLY, winsOnly: !!config.player_book_wins});
         player_book = built.book;
         player_book_games = built.used;
-        // "No public games" latches for this session but is not written down for a week: a new
-        // account's first games should reach the book on the next page load.
+        // "no public games" is not cached for a week: a new account's first games land on the next load
         if (res.games.length) player_book_cache_write(key, built);
         console.log(`Player book: ${built.book.size} positions from ${built.used} of ${who.name}'s games`
                     + (config.player_book_wins ? ' (wins only)' : ''));
@@ -11241,9 +10015,8 @@ function maybe_player_book() {
 // side to move, so a position where it is their move is simply not in our half of the book.
 function player_book_at(fen) {
     if (!config.player_book || !player_book || !fen) return null;
-    // STANDARD CHESS ONLY, like the explorer and the .bin book: the book is standard games replayed from
-    // the standard start, and Atomic, Three-check, King of the Hill and Antichess start from the same
-    // array, so their first positions matched and Autoplay played those moves unvetoed
+    // standard chess only: Atomic, Three-check, KotH and Antichess share the start array, so their first
+    // positions matched and Autoplay played those moves unvetoed
     if (config.variant && config.variant !== 'chess') return null;
     const [placement, turn] = String(fen).split(' ');
     if (((turn === 'w') ? 'white' : 'black') !== our_side()) return null;
@@ -11253,8 +10026,7 @@ function player_book_at(fen) {
     return (total >= PLAYER_BOOK_MIN) ? at : null;
 }
 
-// Weighted random over what they actually played -- the same rule the explorer book uses, on a much
-// smaller sample. The rail's own legality check still stands after this returns.
+// Weighted random, as the explorer book; the rail's legality check still stands after this.
 function player_book_pick(fen) {
     const at = player_book_at(fen);
     if (!at) return null;
@@ -11265,7 +10037,6 @@ function player_book_pick(fen) {
     return entries[entries.length - 1][0];
 }
 
-// The readout line, on the positions the book actually covers: who it is and what they mostly play.
 function player_book_label() {
     const at = player_book_at(last_eval.fen);
     if (!at) return '';
@@ -11275,41 +10046,28 @@ function player_book_label() {
                 {who: who ? who.name : '?', move: notate(last_eval.fen, uci), n});
 }
 
-// ---- TWO ENGINES AT ONCE: what a human of a chosen rating would play HERE -----------------------
-// The engine answers "what is best". A human net answers "what does a player of this strength
-// actually play". They are different questions, and the interesting positions are the ones where
-// the answers come apart -- that gap is where a human loses the game, and it is invisible while
-// only one of them is on screen.
-//
-// It costs one forward pass on a net that is already loaded for the threat reply (same client, same
-// rating dial), and it reuses that pass's cache -- so with Human Reply also on, the second opinion
-// is free.
-const SECOND_OPINION_LOW = 0.10;   // the engine's move played less than a tenth of the time by a
-                                   // player of this rating: that is a real disagreement, not noise
+// SECOND OPINION: what a human of the chosen rating plays here; where it parts from the engine is where a
+// human loses the game. One pass on the Human Reply net and cache, so with Human Reply on it is free.
+const SECOND_OPINION_LOW = 0.10;   // the engine's move played under 10% of the time at this rating
 function request_second_opinion(fen, best) {
     if (!config.second_opinion) return;
     if (config.variant && config.variant !== 'chess') return;   // the nets know one game
     if (!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(best || '')) return;
-    // Once per position, latched ON last_eval: a module variable outlived every rebuild of last_eval
-    // (a settings change or engine restart re-pushes the SAME fen and drops the answer), so the
-    // Second Opinion stayed gone until the next move.
+    // latched on last_eval: a rebuild re-pushes the same fen and drops the answer, which must ask again
     if (last_eval.secondOpinionAt === fen) return;
     last_eval.secondOpinionAt = fen;
     const elo = threat_human_elo();   // an answer asked at the old rating must not land under the new one
     safety_human_choices(fen).then((list) => {
         if (!list || !list.length || last_eval.fen !== fen || threat_human_elo() !== elo) return;
-        // The net's whole answer is kept, not a verdict on `best`: the ask latches on the first
-        // (depth-1) frame, and the engine's move it would be judged against changes as the search
-        // deepens -- the label said "almost never the engine's" about the engine's own final move.
-        // second_opinion_disagrees() judges against the move on screen.
+        // the whole answer is kept: the engine's move changes as the search deepens, so
+        // second_opinion_disagrees() judges against the move on screen
         last_eval.secondOpinion = {uci: list[0].uci, prob: list[0].prob, list};
         update_best_move(null);
         draw_moves();
     }).catch(() => {});
 }
-// The Human Reply rating is this net's rating too: drop the answer and ask again at the new one, or
-// the label prints the new rating beside the old net's move and percentage. The per-fen choices
-// cache is cleared here because it is read before ensure_threat_human gets to retune (and clear) it.
+// Shares the Human Reply rating: a change asks again. The choices cache is cleared here because it is read
+// before ensure_threat_human retunes (and clears) it.
 function second_opinion_rating_changed() {
     last_eval.secondOpinion = null;
     last_eval.secondOpinionAt = '';
@@ -11317,9 +10075,8 @@ function second_opinion_rating_changed() {
     if (last_eval.fen && last_eval.bestmove) request_second_opinion(last_eval.fen, last_eval.bestmove);
 }
 
-// "Disagrees" is not "picked another move" -- two moves can be near-equal to a human net. It is the
-// net rating the ENGINE's CURRENT move (the same lines[0] the H arrow is checked against) as one this
-// player would rarely find.
+// "Disagrees": the net rates the engine's current move (lines[0], as the H arrow) as one this player
+// would rarely find, not just a different top pick.
 function second_opinion_disagrees(o) {
     const best = last_eval.lines?.[0]?.move || last_eval.bestmove;
     if (!o || !best || o.uci === best) return false;
@@ -11339,20 +10096,15 @@ function second_opinion_label() {
                {elo: threat_human_elo(), move, pct});
 }
 
-// ---- Suggest a Human Error: the panel half (the choice itself is HUMAN ERROR above) --------------
-// Computed ONCE per position, when the search has settled, and kept: the suggestion must not change
-// under the reader between frames. "Settled" is the first frame at HUMAN_ERROR_MIN_DEPTH with the
-// whole line list in (an open-ended search with Autoplay off never sends a final bestmove until the
-// position changes), or the bestmove if that comes first. Depth 12 is a judgement, not a measurement:
-// deep enough that the 5% edge is not an early-iteration swing, shallow enough to show within a
-// couple of seconds on a 20-line search.
+// Suggest a Human Error, panel half: computed once per position when settled (the first frame at this
+// depth with all lines in, or the bestmove) so it does not change between frames. Depth 12 is a
+// judgement, not a measurement: past early-iteration swings, shown within seconds on 20 lines.
 const HUMAN_ERROR_MIN_DEPTH = 12;
 const HUMAN_ERROR_COLOR = '#a0522d';   // sienna: in no LINE_COLORS, forced, book, threat or refutation family
 let human_error_state = {fen: '', pick: null, done: false, basis: ''};
 
-// A Maia option is on (Human-Like Mistakes is, by default), so its net is (or is being) loaded. This
-// option never asks for the 88 MB download on its own: without one of these it picks from the
-// engine's lines alone.
+// A Maia option is on (Human-Like Mistakes by default), so its net is loaded; this option never asks for
+// the 88 MB download itself and picks from the engine's lines without it.
 function human_error_maia_expected() {
     return (!config.variant || config.variant === 'chess')
         && humanize_flag('humanize_maia', HZ_MAIA_DEFAULT);
@@ -11410,7 +10162,6 @@ function refresh_human_error(terminal) {
     if ((st.pick ? st.pick.move : null) !== before) { update_best_move(null); draw_moves(); }
 }
 
-// The suggestion for the position on screen, or null.
 function human_error_shown() {
     const st = human_error_state;
     return (config.human_error && st.pick && st.fen === last_eval.fen) ? st.pick : null;
@@ -11456,27 +10207,21 @@ function draw_threat() {
 function read_arrow_opacity() {
     const raw = JSON.parse(MephistoConfig.get('arrow_opacity'));
     if (!Number.isFinite(raw) || raw <= 0) return 75;
-    // < 1, not <= 1: the slider's own stop 1 (1%) must not read as the old fraction 1.0, full
-    // strength. A pre-3.1.229 value of exactly 1.0 now reads 1%, the one cost of that.
+    // < 1, not <= 1: the slider's stop 1 (1%) must not read as the old fraction 1.0, full strength
     return Math.max(1, Math.min(100, raw < 1 ? Math.round(raw * 100) : Math.round(raw)));
 }
 
-// The configured opacity (Arrow Opacity, a percentage) applied to this overlay's own baseline alpha.
 function arrow_alpha(base) {
     const pct = Number(config.arrow_opacity);
     const frac = (Number.isFinite(pct) ? pct : 75) / 100;
-    // scaled against this overlay's own baseline, so the slider at 75 leaves every arrow exactly as
-    // it has always looked; floored so the slider's bottom end cannot render an invisible arrow
+    // Arrow Opacity scaled against this overlay's baseline, so 75 leaves every arrow as it was; floored
+    // so the slider's bottom end cannot render an invisible arrow
     return Math.max(0.05, Math.min(1, base * (frac / 0.75))).toFixed(3);
 }
 
-// WHOSE SIDE AN ARROW'S NUMBER IS FROM (Arrow Evals From). 'white' is the panel's own convention;
-// 'mine' is the side you play (the board's orientation on an analysis board), so + is always good
-// for you; 'mover' is the side whose move the arrow is, so + is always good for whoever plays it.
-// One switch for the engine's arrows (panel and Help Mode) and the ones you draw: a +1.2 on the
-// board must never mean one side on one arrow and the other on the next.
-// (the list is inline, not a const: the config is read at boot, above this line, and a const
-// there is still in its temporal dead zone)
+// Arrow Evals From: 'white', 'mine' (the side you play) or 'mover' (whoever plays the arrow). One switch
+// for the engine's arrows and yours, so a +1.2 never means different sides on two arrows. The list is
+// inline: the config is read at boot, above this line, while a const would be in its dead zone.
 function arrow_eval_side_of(v) { return ['white', 'mine', 'mover'].includes(v) ? v : 'white'; }
 function arrow_pov_sign(stm) {
     const side = config.arrow_eval_side;
@@ -11491,23 +10236,17 @@ function arrow_pov(white, stm) {
     return white.mate != null ? {mate: s * white.mate} : {cp: s * white.cp};
 }
 
-// An arrow's own evaluation, from the side Arrow Evals From names (White by default, see
-// arrow_pov_sign), so a line reads the same on the board and in the panel. Mate is written as #N
-// rather than as a centipawn score, because a mate is not a number of pawns: #3 is a mate for the
-// side named, #-3 a mate against it.
+// An arrow's eval from the Arrow Evals From side; mate is #N (#3 for the side named, #-3 against it),
+// as a mate is not a number of pawns.
 function arrow_label(line) {
-    // A human model's lines all carry ONE position eval (a single forward pass), so an eval label
-    // says nothing -- the number that identifies a Maia line is how likely the move is. It rides
-    // whichever numbering toggle is on: for a human model the probability IS the ranking, so it
-    // belongs wherever a rank or a label would have gone. Both toggles off still means a bare arrow.
+    // a human model's lines share one position eval, so its label is the move's probability, shown
+    // under either numbering toggle; both off is a bare arrow
     if (line?.maiaprob != null) {
         return (config.arrow_rank || config.arrow_labels) ? `${Math.round(line.maiaprob / 100)}%` : '';
     }
     if (!line || !config.arrow_labels) return '';
-    // line.score / line.mate are stored White-relative already (on_engine_response flips the UCI
-    // side-to-move score once). Flipping by `turn` again here wrote the side-to-move's view on every
-    // Black-to-move arrow while the tooltip and the panel said White's, and Math.abs made a mate FOR
-    // you and a mate AGAINST you both read #3.
+    // line.score / line.mate are already White-relative (on_engine_response flips once); no flip by `turn`
+    // here, and no Math.abs: a mate for you and against you must differ
     const sign = arrow_pov_sign(turn);
     if (Number.isFinite(line.mate) && line.mate !== 0) return `#${sign * line.mate}`;
     if (!Number.isFinite(line.score)) return '';
@@ -11515,12 +10254,8 @@ function arrow_label(line) {
     return (cp > 0 ? '+' : '') + cp.toFixed(2);
 }
 
-// The piece image a drop or promotion arrow shows. IN THE PAGE a root-relative path resolves against
-// the SITE, so "/res/chesspieces/..." became a request to chess.com or lichess itself -- in their
-// server logs and the page's Resource Timing -- for a file only this extension has. The board already
-// uses the inlined data: URIs the worker ships (PANEL_ASSETS); arrows now use them too, and draw no
-// image rather than fall back to a path in the page. The toolbar popup is our own page, so its path
-// is fine.
+// In the page a root-relative path resolves against the SITE (a request to chess.com or lichess for a
+// file only we have), so arrows use the inlined data: URIs or no image; the toolbar popup is our own page.
 function arrow_piece_src(id) {
     if (PANEL_ASSETS?.pieces?.[id]) return PANEL_ASSETS.pieces[id];
     if (IS_CONTENT_SCRIPT) return '';
@@ -11528,10 +10263,8 @@ function arrow_piece_src(id) {
     return `/res/chesspieces/${pieceSet}/${id}.${ext}`;
 }
 
-// The colour of the piece a promotion or drop arrow shows: the side making THAT move. `turn` is the
-// side to move in the analysed position, so it is right only for the even plies of a line walked from
-// it; the threat, the human reply and the odd plies are the opponent's, and they showed OUR piece (a
-// white queen on d1 for Black's d2d1q).
+// The side making THAT move: `turn` is right only for even plies; the threat, the human reply and odd
+// plies are the opponent's (a white queen on d1 for Black's d2d1q).
 function arrow_side(ply = 0) {
     if (ply % 2 === 0 || !turn) return turn;
     return turn === 'w' ? 'b' : 'w';
@@ -11618,8 +10351,7 @@ function draw_move(move, color, overlay, stroke_width = 0.225, rank = 0, label =
     }
 }
 
-// The rank badge and the eval, drawn at the arrow's HEAD -- the square the move lands on, which is
-// where the eye already is. Board units (the viewBox is 0..8), so it scales with the board.
+// Rank badge and eval at the arrow's head, in board units (viewBox 0..8) so it scales with the board.
 function arrow_badge_svg(x1, y1, color, rank, label) {
     if (!rank && !label) return '';
     const parts = [];
@@ -11629,8 +10361,7 @@ function arrow_badge_svg(x1, y1, color, rank, label) {
             ` font-size='0.24' font-weight='700' fill='#fff'>${rank}</text>`);
     }
     if (label) {
-        // escaped: a score is ours, but this string is interpolated into markup and a `#` mate is
-        // one character away from being something else if the source ever changes
+        // stripped: the label is interpolated into markup
         const safe = String(label).replace(/[<>&]/g, '');
         parts.push(`<text x='${x1}' y='${y1 + 0.42}' text-anchor='middle' dominant-baseline='central'` +
             ` font-size='0.30' font-weight='700' fill='${color}' opacity='0.95'` +
@@ -11639,10 +10370,8 @@ function arrow_badge_svg(x1, y1, color, rank, label) {
     return parts.join('');
 }
 
-// replaceChildren, NOT a remove-elements loop: that loop took the elements and left every template's
-// indentation behind as text nodes, and each insert re-parsed the pile. Measured with the real
-// draw_move: 4.9 ms of arrow drawing per search on a fresh panel, 584 ms after 500 searches (1.3 MB
-// of whitespace); flat ~2 ms with this and insertAdjacentHTML. Same elements, same rendering.
+// replaceChildren, not a remove-elements loop, which left template whitespace as text nodes: measured
+// 4.9 ms of arrow drawing per search fresh, 584 ms after 500 searches; flat ~2 ms with this.
 function clear_annotations() {
     PANEL_ROOT.getElementById('move-annotations').replaceChildren();
     PANEL_ROOT.getElementById('response-annotations').replaceChildren();
@@ -11653,25 +10382,19 @@ function toggle_calculating(on) {
     prog = 0;
     is_calculating = on;
     if (is_calculating) {
-        // Depth-1 streams in a few ms and replaces this line with the real eval + move (see the
-        // `info depth` branch: `on_engine_best_move(arr[0], arr[1]); on_engine_evaluation(...)`).
-        // Show ONLY the progress bar in the gap -- the old "Calculating..." placeholder made the
-        // panel look frozen for a moment when in fact it was already searching. Anything remembered
-        // from the previous position is stale, so we clear the text rather than leave it there.
+        // only the progress bar until depth 1 (a few ms): a "Calculating..." placeholder looked frozen,
+        // and the previous position's text is stale
         update_best_move(`<progress id='progBar' value='2' max='100'>`);
     }
 }
 
-// The content script decided `backend`, because its coordinates depend on it (see useBackend).
-// Failure comes back as a value, not a rejection: the toolbar popup answers over a runtime message,
-// which cannot carry one. The notice is held because the next engine frame would clear it.
+// Failure comes back as a value, not a rejection: the toolbar popup's runtime message cannot carry one.
+// The notice is held because the next engine frame would clear it.
 function backend_refused(e) {
     console.warn('Mephisto: python backend did not answer:', e);
     bgTrace('backend click refused', {e: String(e)});
-    // A clicker that ANSWERED with an error is running: "Start mephisto-clicker.py" sent the user
-    // looking for a problem that was not there. Its own reason is shown.
-    // A 404 is a copy started before /performDrag existed: updating the
-    // extension replaces the file, not the process that is already running it.
+    // a clicker that answered with an error is running, so its reason is shown; a 404 is a copy started
+    // before /performDrag existed (an update replaces the file, not the running process)
     set_idle_reason(e && e.backendStatus === 404
         ? i18n('panel.msg.backend_old', 'The running mephisto-clicker.py is an older copy without drag support, so this move used normal clicks. Restart it from this version\'s src/scripts folder.')
         : e && e.backendStatus
@@ -11682,10 +10405,8 @@ function backend_refused(e) {
     return {backendFailed: true};
 }
 
-// Chrome would not attach its debugger to the game tab (another extension's frame in the page, a
-// policy), so the click never happened. It used to be logged and answered like a click, and Autoplay
-// re-played the same move every few seconds with nothing on the panel.
-// Said here, held like the backend notice, and answered as a refusal so the page does not re-issue it.
+// Chrome would not attach its debugger (another extension's frame, a policy): said and held, and answered
+// as a refusal, or Autoplay re-played the move every few seconds.
 function debugger_refused(err) {
     console.warn('Mephisto: Chrome refused the debugger click:', err);
     bgTrace('debugger click refused', {e: String(err)});
@@ -11712,9 +10433,8 @@ async function dispatch_drag_event(x1, y1, x2, y2, tabId, travelMs, backend) {
         console.warn(`Ignoring drag with invalid coordinates: (${x1}, ${y1}) -> (${x2}, ${y2})`);
         return;
     }
-    // A real drag, not two clicks: the content script asks for a drag exactly on the boards where
-    // click-click does not play (mustDrag), and two backend clicks answered OK there while the move
-    // looped. travelMs carries the content script's drag floor.
+    // a real drag: the content script asks for one exactly where click-click does not play (mustDrag);
+    // travelMs carries its drag floor
     if (backend) {
         try { await request_backend_drag(x1, y1, x2, y2, travelMs); return; }
         catch (e) { return backend_refused(e); }
@@ -11738,18 +10458,13 @@ function resolve_click_tab(tabId) {
 }
 
 async function request_debugger_click(x, y, tabId, travelMs, sentAt) {
-    // chrome.debugger is NOT available to a content script (which is what this file is once the panel
-    // lives in-page), so the background owns the attach + Input.dispatchMouseEvent. Still a TRUSTED
-    // click -- isTrusted can't tell it from a human one (issue #35 §2). The background traces a
-    // mouseMoved cursor path over travelMs before the click (M2); awaiting it paces the move.
+    // The background owns chrome.debugger (not available to a content script); still a TRUSTED click. It
+    // traces a cursor path over travelMs first, so awaiting it paces the move.
     const id = await resolve_click_tab(tabId);
     if (!id) { console.warn('[Mephisto/bg] click dropped: no tab id resolved'); return; }
-    // A click MUST settle. The caller awaits it inside the move sequence, and that sequence is what
-    // clears the content-script's `moving` guard when it finishes -- so a round-trip that never
-    // returns wedges every subsequent move until the 15s stale-latch budget expires. In a hidden tab
-    // that is the difference between playing and stopping. Resolve either way and let the move's own
-    // verification decide whether it worked; a click we cannot confirm is not worse than no click.
-    // reached = content -> panel -> here. Everything before the worker is asked to do anything.
+    // A click MUST settle: the move sequence awaits it to clear the content script's `moving` guard, and a
+    // lost round-trip wedged every move for 15 s. The move's own check decides whether it worked.
+    // reached = content -> panel -> here.
     const reachedMs = Number.isFinite(sentAt) ? Math.max(0, Date.now() - sentAt) : null;
     const settled = await Promise.race([
         do_debugger_click(id, x, y, travelMs),
@@ -11763,8 +10478,7 @@ async function request_debugger_click(x, y, tabId, travelMs, sentAt) {
     return {reachedMs, ...(settled || {})};
 }
 
-// How long a single click round-trip may take before the move gives up waiting on it. Generous
-// against a woken service worker, far below the stale-`moving` budget it exists to keep us out of.
+// Generous against a woken service worker, far below the stale-`moving` budget.
 const CLICK_TIMEOUT_MS = 3000;
 
 async function do_debugger_click(id, x, y, travelMs) {
@@ -11811,16 +10525,9 @@ async function request_backend_drag(x0, y0, x1, y1, ms) {
     return call_backend('http://localhost:8080/performDrag', {x0, y0, x1, y1, ms: Number.isFinite(ms) ? ms : 0}).then(backend_clicked);
 }
 
-// --- Machine calibration ------------------------------------------------------------------------
-// The shipped defaults (300ms search) are a number, not a measurement: the same 300ms is a shallow
-// search on a laptop and a deep one on a 24-core desktop, so "the defaults" mean different playing
-// strengths on different machines. Equal NODES is the thing that travels; equal milliseconds is not.
-//
-// So: measure the NPS this machine actually reaches during normal play -- no separate benchmark, the
-// engine already reports nps on every info line -- and work out the search time that would hit a
-// reference node count. Then SUGGEST it. Silently rewriting someone's setting because a heuristic
-// had an opinion is exactly the kind of surprise the house rules exist to prevent, so this offers
-// the number and applies it only on a click, and only ever offers once per install.
+// MACHINE CALIBRATION: equal nodes travel between machines, equal milliseconds do not. The NPS seen in
+// normal play gives the search time for a reference node count, OFFERED once per install, applied only on
+// a click (never silently rewriting a setting).
 const CALIBRATION_TARGET_NODES = 1_500_000; // ~ what 300ms buys on the reference machine
 const CALIBRATION_SAMPLES = 8;              // completed searches to median before saying anything
 const CALIBRATION_MIN_MS = 200, CALIBRATION_MAX_MS = 2000;
@@ -11842,27 +10549,17 @@ function maybe_suggest_calibration() {
     const samples = nps_samples;
     nps_samples = null;                               // one offer per install, whatever happens next
     try {
-        // ONLY on a genuinely fresh install. The background sets this from chrome.runtime.onInstalled
-        // with reason 'install'; a reload or an upgrade does not arm it. Without this the prompt
-        // turned up mid-game on an install that had been running for months.
+        // only on a fresh install (onInstalled 'install'), or it turned up mid-game months later
         if (MephistoConfig.get('calibrate_pending') !== 'true') return;
         if (MephistoConfig.get('calibrated') === 'true') return; // already answered
         const sorted = [...samples].sort((a, b) => a - b);
         const median = sorted[Math.floor(sorted.length / 2)];
         const want = suggested_compute_time(median);
-        // only worth mentioning if it is a real difference, not a rounding nudge.
-        // NOTE the two shapes: `calibrate_pending` / `calibrated` are RAW strings -- that is how the
-        // service worker writes the flag (background-script.js `{calibrate_pending: 'true'}`) and how
-        // both guards above read it -- while every ordinary config key is JSON. `save` (JSON) is also
-        // not in scope here: it is local to init_quick_settings, so calling it threw a ReferenceError
-        // straight into the catch below and this notice has never once been shown.
+        // RAW strings, as the service worker writes them (every other key is JSON); `save` is local to
+        // init_quick_settings, and calling it threw into the catch so this notice never showed
         MephistoConfig.set('calibrate_pending', 'false'); // spent: offered once, taken or not
-        // A DEPTH needs no calibrating -- that is the whole point of it, and the suggestion is
-        // measured in milliseconds. Offering it here would write a time into a box showing plies.
-        //
-        // Inlined rather than calling searching_by_depth(): this whole function runs inside a
-        // try/catch, so a helper that is somehow not in scope would not throw here -- it would
-        // silently disable the notice, which is the exact bug the `save` note above records.
+        // a depth needs no calibrating; inlined, not searching_by_depth(): a helper out of scope would throw
+        // into the catch and silently disable the notice
         if (config.search_mode === 'depth') return;
         if (Math.abs(want - config.compute_time) < Math.max(100, config.compute_time * 0.25)) return;
         const el = PANEL_ROOT.getElementById('calibrate-notice');
@@ -11886,46 +10583,33 @@ function maybe_suggest_calibration() {
     } catch (e) { /* a suggestion is a nicety -- never let it break the panel */ }
 }
 
-// --- WHICH ENGINE THIS MACHINE SHOULD RUN --------------------------------------------------------
-// The dropdown offers every engine and no guidance, so a two-core laptop defaults into the 112MB net
-// and crawls. The core count is known and the speed is MEASURED rather than guessed: the live search
-// already reports nps for the engine in use, and the candidate is benched on its own offscreen
-// client at a fixed depth before a word is said. Nothing switches by itself -- it is offered once,
-// per install, and applied on a click.
-//
-// ponytail: the candidate list is two deep -- an installed native Stockfish, else the small net. A
-// bench of EVERY engine would load every bundled net (half a gigabyte) to answer a question these
-// two candidates already answer, and it would do it on the machine least able to afford it.
+// ENGINE ADVICE: a two-core laptop on the 112MB net crawls. The speed is MEASURED (live nps against a
+// fixed-depth bench on its own client); offered once per install, applied on a click. Two candidates
+// only (a native Stockfish, else the small net): benching every net would load half a gigabyte.
 const ENGINE_ADVICE_CORES = 4;        // above this the heavy net is fine; say nothing
 const ENGINE_ADVICE_MARGIN = 1.5;     // measured speed-up worth interrupting someone for
-const ENGINE_ADVICE_DEPTH = 12;       // the depth floor the live nps samples are taken at, so the
-                                      // two numbers compared are the same kind of measurement
+const ENGINE_ADVICE_DEPTH = 12;       // the live samples' depth floor, so both numbers compare
 const ENGINE_ADVICE_SAMPLES = 4;      // live readings before the current engine's speed is settled
 const ENGINE_ADVICE_TIMEOUT = 30000;  // a bench that never finishes must not leave a client behind
 const BIG_NET_WASM = ['stockfish-19-nnue', 'stockfish-18-nnue'];
-// SF19's small build carries a 1.2MB net and benches MORE nodes than the full one, where SF18
-// Small's was 15MB. It is the small recommendation now, and SF18 Small is not in this build.
+// SF19's 1.2MB small net benches more nodes than the full build (SF18 Small's is 15MB).
 const SMALL_NET_WASM = 'stockfish-19-small-nnue';
 let advice_nps = [];                  // live nps readings for the engine in use (null once spent)
 
-// The whole decision, with nothing to look up: every input is passed in, so it can be run.
-// `nativeSf` is the id of a native Stockfish whose host answered the probe, or null.
+// Pure, so it can be run. `nativeSf`: a native Stockfish whose host answered the probe, or null.
 function engine_advice({engine, cores, nativeSf, currentNps, candidateNps}) {
     if (!BIG_NET_WASM.includes(engine)) return null;   // only the heavy defaults are worth advising off
-    // A native host is the same engine without the browser tax, and it is already installed -- no
-    // measurement needed to prefer it, and no bench worth spending on a machine this size.
+    // a native host is the same engine without the browser tax, and installed: no bench needed
     if (nativeSf) return {engine: nativeSf, why: 'native'};
     if (!(cores > 0) || cores > ENGINE_ADVICE_CORES) return null;
     if (!(currentNps > 0) || !(candidateNps > 0)) return null;
-    // MEASURED, not assumed: the small net is not automatically faster, and on a machine that keeps
-    // up with the big one there is nothing to say.
+    // measured: the small net is not automatically faster
     if (candidateNps < currentNps * ENGINE_ADVICE_MARGIN) return null;
     return {engine: SMALL_NET_WASM, why: 'small', currentNps, candidateNps};
 }
 
-// The first native Stockfish still visible in the dropdown. hide_unavailable_natives() has already
-// hidden the ones whose host did not answer, so "visible" IS "installed" -- and reading the list
-// rather than a table of engine ids keeps this working on a build with a different lineup.
+// The first native Stockfish still visible: hide_unavailable_natives() hid those whose host did not answer,
+// so visible IS installed, on any build's lineup.
 function installed_native_sf() {
     const sel = PANEL_ROOT.getElementById('qs_engine');
     if (!sel) return null;
@@ -11934,9 +10618,8 @@ function installed_native_sf() {
     return opt ? opt.value : null;
 }
 
-// One fixed-depth search on an ISOLATED offscreen client: its own engine instance, its own client
-// id, and nothing of it reaches the panel's parser. Resolves the nps of the deepest iteration that
-// reached the target depth, or null if anything at all goes wrong.
+// One fixed-depth search on an isolated offscreen client: the nps at the target depth, or null on any
+// failure.
 let bench_sink = null;
 const bench_client = () => ENGINE_CLIENT + ':bn';
 function bench_engine(engine, depth) {
@@ -11995,13 +10678,9 @@ async function maybe_advise_engine() {
         let advice = engine_advice({engine: config.engine, cores, nativeSf, currentNps: 0, candidateNps: 0});
         if (!advice) {
             if (!BIG_NET_WASM.includes(config.engine) || !(cores > 0) || cores > ENGINE_ADVICE_CORES) return;
-            // The bench competes for the very cores this is about, so it waits for an idle panel
-            // rather than stealing from a search in progress. search_active, not is_calculating: that
-            // one flips false on the depth-1 paint, so it was false at every depth-12 sample and the
-            // bench always ran beside the live search, measuring the small net on contended cores.
-            // The retry comes from the WASM bestmove branch. A panel that
-            // only ever runs `go infinite` never idles, so it is never benched -- no advice beats a
-            // biased one.
+            // The bench competes for these cores, so it waits for an idle panel. search_active, not
+            // is_calculating (false from the depth-1 paint, so the bench ran beside every search). Retried
+            // from the WASM bestmove branch; a `go infinite`-only panel is never benched: none beats biased.
             if (search_active) { advice_nps = samples; return; }   // put the samples back; try again later
             const sorted = [...samples].sort((a, b) => a - b);
             const currentNps = sorted[Math.floor(sorted.length / 2)];
@@ -12033,16 +10712,14 @@ function show_engine_advice(advice) {
     el.onclick = (e) => {
         e.preventDefault();
         el.hidden = true;
-        // The dropdown's own change handler owns everything a switch entails (the variant coupling,
-        // the budget rule, stopping the old engine, the reload). Driving it is the whole apply.
+        // the dropdown's change handler owns everything a switch entails
         sel.value = advice.engine;
         sel.dispatchEvent(new Event('change'));
     };
     el.onkeydown = notice_key;
 }
 
-// #calibrate-notice and #engine-notice have no href (see popup.html), so an <a> no longer turns
-// Enter into a click by itself. Enter and Space do it here, as for the other role=button controls.
+// The notices have no href, so Enter and Space click them, as for the other role=button controls.
 function notice_key(e) {
     if (e.key !== 'Enter' && e.key !== ' ') return;
     e.preventDefault();
@@ -12052,10 +10729,8 @@ function notice_key(e) {
 function check_for_update() {
     const el = PANEL_ROOT.getElementById('update-notice');
     if (!el) return;
-    // WHAT CHANGED OUTRANKS EVERYTHING. Straight after a self-update, the one thing worth saying is
-    // what you just got -- telling someone about the NEXT update, or about missing engines, on the
-    // first panel open after an install would bury it. Shown once and cleared, and only when the
-    // note is for the version actually running (a note left by a rollback is not news).
+    // What changed outranks everything right after a self-update; shown once, and only for the version
+    // actually running (a rollback's note is not news).
     try {
         chrome.storage.local.get('mephisto_whats_new', ({mephisto_whats_new: note}) => {
             if (chrome.runtime.lastError || !note ||
@@ -12073,12 +10748,9 @@ function check_for_update() {
     } catch (e) { /* extension context gone */ }
 }
 
-// The original body of check_for_update: what it did before the what's-new note took precedence.
 function check_for_update_assets(el) {
     if (!el) return;
-    // AN INCOMPLETE INSTALL OUTRANKS AN AVAILABLE UPDATE. If the engines are missing there is no
-    // point telling someone a newer version exists -- the build they have cannot run at all, and the
-    // fix is the FULL archive rather than whatever is newest. Checked first, and it short-circuits.
+    // Missing engines outrank an available update: the build cannot run, and the fix is the FULL archive.
     try {
         chrome.runtime.sendMessage({assetsCheck: true}, (res) => {
             if (chrome.runtime.lastError || !res || res.ok) return check_for_update_version(el);
@@ -12086,10 +10758,7 @@ function check_for_update_assets(el) {
                 'Engines missing - you have the update-only download. Get the full zip.');
             el.href = `https://github.com/${UPDATE_REPO_SLUG}/releases/latest`;
             el.hidden = false;
-            el.onclick = (e) => {
-                e.preventDefault();
-                chrome.runtime.sendMessage({openUrl: el.href});
-            };
+            el.onclick = (e) => { e.preventDefault(); chrome.runtime.sendMessage({openUrl: el.href}); };
         });
     } catch (e) { /* extension context gone */ }
 }
@@ -12099,10 +10768,8 @@ function check_for_update_version(el) {
         chrome.runtime.sendMessage({updateCheck: true}, (res) => {
             // the version compare lives in the SW (isNewer) -- one implementation, not two
             if (chrome.runtime.lastError || !res || res.error || !res.latest || !res.newer) return;
-            // ALREADY INSTALLED, JUST NOT RELOADED YET. getManifest() reports the running version,
-            // and a self-update writes files that Chrome has not picked up -- so `newer` stays true
-            // against a version already on disk and the notice offered an update you had. The
-            // installer records what it wrote; if that is the release being offered, say nothing.
+            // already installed, not yet reloaded: getManifest() reports the running version, so `newer`
+            // stays true; the installer records what it wrote
             chrome.storage.local.get('mephisto_installed_version', (got) => {
                 if (!chrome.runtime.lastError && got?.mephisto_installed_version === res.latest) return;
                 show_update_notice(el, res);
@@ -12115,51 +10782,32 @@ function show_update_notice(el, res) {
     el.textContent = i18n('panel.update_available', 'Update available - v{latest} (you have v{current})',
                           {latest: res.latest, current: res.current});
     el.hidden = false;
-    // Set the REAL destination on the anchor. Belt and braces: in the toolbar popup a plain
-    // target="_blank" works on its own, and if the handler below ever fails to run, the link
-    // still goes to the release rather than to whatever page the panel is sitting on.
+    // the real destination on the anchor too, in case the handler below never runs
     const url = res.url || `https://github.com/${UPDATE_REPO_SLUG}/releases/latest`;
     el.href = url;
-    el.onclick = (e) => {
-        e.preventDefault();   // in-page, target="_blank" is unreliable -- let the worker open it
-        chrome.runtime.sendMessage({openUrl: url});
-    };
-    // The panel cannot run the install itself (it lives in the page's isolated world, where there is
-    // no showDirectoryPicker and no access to the extension's IndexedDB), so an install click hands
-    // off to the worker, which opens the settings page and lets it run.
-    // WHERE THE NOTICE SENDS YOU depends on whether self-updating is switched ON, not on whether
-    // it happens to be fully set up:
-    //   off            -> the release page, which is the only way to get it
-    //   on + ready     -> install it, one click, no page to visit
-    //   on, not ready  -> the Updates section, where the missing piece (a folder, a permission)
-    //                     is chosen -- sending someone to GitHub there is sending them to do by
-    //                     hand the thing they already asked the extension to do for them.
+    // in-page, target="_blank" is unreliable: let the worker open it
+    el.onclick = (e) => { e.preventDefault(); chrome.runtime.sendMessage({openUrl: url}); };
+    // The panel cannot install (no showDirectoryPicker or extension IndexedDB in the page), so a click hands
+    // off to the worker. Self-update off -> the release page; on + ready -> install; on, not ready -> the
+    // Updates section, to pick the missing folder or permission rather than do it by hand on GitHub.
     chrome.runtime.sendMessage({updateReady: true}, (ready) => {
         if (chrome.runtime.lastError) return;
         if (ready?.ok) {
             el.textContent = i18n('panel.update_install_now',
                 'Update available - v{latest} (you have v{current}) - click to install',
                 {latest: res.latest, current: res.current});
-            el.onclick = (e) => {
-                e.preventDefault();
-                chrome.runtime.sendMessage({startUpdate: true});
-            };
+            el.onclick = (e) => { e.preventDefault(); chrome.runtime.sendMessage({startUpdate: true}); };
         } else if (ready?.enabled) {
             el.textContent = i18n('panel.update_finish_setup',
                 'Update available - v{latest} - finish setting up automatic updates',
                 {latest: res.latest});
-            el.onclick = (e) => {
-                e.preventDefault();
-                chrome.runtime.sendMessage({openUpdates: true});
-            };
+            el.onclick = (e) => { e.preventDefault(); chrome.runtime.sendMessage({openUpdates: true}); };
         }
     });
 }
 
-// THE ROUTE, NOT THE GAME. A game page's path IS the game id (chess.com /game/live/<id>, lichess's
-// 8 or 12 character id, the longer one including the player's own), and the report is meant for a
-// public issue: anyone could open the game and see both accounts. Known route
-// words are kept, so "which page" still reads; anything else becomes <id>.
+// The route, not the game: a game path IS the game id, and the report is meant for a public issue. Known
+// route words are kept; anything else becomes <id>.
 const DIAG_ROUTE_WORDS = new Set(['game', 'games', 'live', 'daily', 'play', 'online', 'computer', 'analysis', 'puzzles',
     'puzzle', 'training', 'variants', 'practice', 'custom', 'storm', 'racer', 'streak', 'study', 'tv', 'editor',
     'setup', 'review', 'explorer', 'chess960', 'crazyhouse', '4-player', 'bots', 'friend', 'tournament', 'swiss']);
@@ -12167,11 +10815,8 @@ function diagnostics_path_shape(path) {
     return String(path || '').split('/').map(s => (!s || DIAG_ROUTE_WORDS.has(s.toLowerCase())) ? s : '<id>').join('/');
 }
 
-// THE TOOLBAR POPUP IS NOT THE PAGE. It is an extension page with no content script in it, so `site`
-// is undeclared there and location.hostname is the extension id, the per-install identifier the
-// report must never carry, the path was the popup's own file, and
-// self.MephistoContent never exists, so every report said "no page script" for a live tab (CONTEXT-4).
-// The tab answers those three itself; a tab that cannot answer is reported as such.
+// The toolbar popup is not the page: `site` is undeclared, location.hostname is the per-install extension
+// id and self.MephistoContent never exists. The tab answers those itself, or is reported as silent.
 function diagnostics_page_context(cb) {
     const none = {site: 'toolbar popup', path: '', content: 'no page script (the tab did not answer)'};
     const ask = tabId => chrome.tabs.sendMessage(tabId, {diagContext: true}, r => {
@@ -12184,13 +10829,8 @@ function diagnostics_page_context(cb) {
     } catch (e) { cb(none); }
 }
 
-// Everything worth knowing about a failure, in one paste. The worker holds the trace ring and
-// the things only it can see (bundled assets, connected hosts, granted permissions); the panel
-// adds what only IT knows -- what is on screen, and why it last did nothing.
-//
-// NOT a toolbar button: that row is absolutely positioned by id on a 45px pitch and its own
-// comment does the arithmetic showing five is exactly what fits. A sixth fell out of the layout
-// and landed on the board. It is a hotkey and a settings button instead.
+// Everything about a failure in one paste: the worker adds the trace ring, assets, hosts and permissions.
+// Not a toolbar button: that row fits exactly five on its 45px pitch; a sixth landed on the board.
 function copy_diagnostics(onDone = () => {}, page = null) {
     if (!IS_CONTENT_SCRIPT && !page) return diagnostics_page_context(p => copy_diagnostics(onDone, p));
     const ctx = {
@@ -12201,9 +10841,7 @@ function copy_diagnostics(onDone = () => {}, page = null) {
         reason: idle_reason_text,
         search: search_state(),
         fen: last_eval.fen || '',
-        // Every toggle that changes what the panel DOES, including the newer ones: a report that
-        // omits them cannot explain a board with an extra red line on it or a PGN full of
-        // comments, and "which switches were on" is the first question any report raises.
+        // every toggle that changes what the panel does
         toggles: ['autoplay', 'premove', 'help_mode', 'manual_mode', 'humanize', 'puzzle_mode',
                   'puzzle_capture', 'puzzle_capture_cdp', 'clock_mode', 'mirror_mode',
                   'background_play', 'verbose_log', 'tablebase', 'refute', 'second_opinion',
@@ -12211,14 +10849,11 @@ function copy_diagnostics(onDone = () => {}, page = null) {
                   'complexity_clock', 'human_times', 'player_book',
                   'auto_resign', 'auto_draw', 'session_stats']
             .filter(k => config[k]).concat(config.playstyle === 'fighter' ? ['fighter'] : []).join(' ') || 'none on',
-        // The page-side script's own view. Without this a dead content script and a page with no
-        // board produce byte-identical reports.
+        // or a dead content script and a page with no board give identical reports
         content: page ? page.content : (() => { try { return self.MephistoContent?.status?.() || 'no page script'; }
                           catch (e) { return 'status threw: ' + (e && e.message); } })(),
-        // The two halves of a wrong move, which no report carried until one went unexplained:
-        // WHICH answer was chosen and where it came from, and (in `content`, as lastAimed) which
-        // squares the clicks were actually pointed at. Agreeing but wrong on the board means the
-        // answer was wrong; disagreeing means the coordinates were.
+        // with `content`'s lastAimed, the two halves of a wrong move: agreeing but wrong on the board means
+        // the answer was wrong; disagreeing means the coordinates were
         puzzleAnswer: last_puzzle_answer || 'none this session',
     };
     chrome.runtime.sendMessage({diagnostics: ctx}, (res) => {
@@ -12230,8 +10865,7 @@ function copy_diagnostics(onDone = () => {}, page = null) {
 }
 
 function is_remote() {
-    // "remote" = anything that isn't an in-browser WASM engine: HTTP remote-engine.py, a native
-    // messaging host, or a cloud provider. The split happens in request_remote_* below.
+    // anything but an in-browser WASM engine: remote-engine.py, a native host or a cloud provider
     return config.engine === 'remote' || uses_native() || uses_cloud();
 }
 
@@ -12239,21 +10873,15 @@ function uses_cloud() {
     return CLOUD_ENGINES.includes(config.engine);
 }
 
-// --- Native messaging over a persistent Port to the BACKGROUND worker (connectNative from a
-// content script is torn down by Chrome). The Port lets the host STREAM per-depth 'info' frames
-// (live depth like Stockfish), ending with a 'done' frame. Each request's onInfo gets the
-// intermediate frames; the promise resolves on 'done'.
+// Native messaging over a Port to the background worker (connectNative from the in-page iframe is torn
+// down by Chrome). The host streams 'info' frames to onInfo; the promise resolves on 'done'.
 let native_bg_port = null;
 let native_bg_port_name = null; // which engine that port was opened for
-// Panel-local, and only ever panel-local: the service worker renumbers every request onto its own
-// sequence before it reaches the shared host and renumbers the reply back on the way in. So two panels
-// both counting from 1 is fine now -- which it was NOT before, when replies were broadcast and matched
-// on this number at the far end, and each tab happily took the other's evaluation.
+// Panel-local: the worker renumbers every request onto its own sequence and back, so two panels may both
+// count from 1.
 let native_seq = 0;
 const native_pending = new Map(); // id -> {resolve, reject, onInfo}
 
-// engines that speak native messaging (Chrome auto-launches the host, no server) and the port
-// name that selects the host in the background worker (see NATIVE_HOSTS there)
 function uses_native() {
     return NATIVE_ENGINES.includes(config.engine);
 }
@@ -12261,9 +10889,8 @@ function native_port_name() {
     return config.engine; // sf-native / fairy-native == the host key in NATIVE_HOSTS
 }
 
-// Shut down whatever engine is running right now. Used when SELECTING a different engine: the
-// offscreen WASM engine is disposed and the native host's port is closed (the background shuts the
-// host down when its last port goes), so the engine you just left stops instead of idling loaded.
+// On SELECTING another engine: dispose the WASM engine and close the native port (the background shuts
+// the host down with its last port), so the engine you left stops.
 function stop_current_engine() {
     try { abandon_search(); } catch (e) { /* */ }
     try {
@@ -12280,11 +10907,8 @@ function stop_current_engine() {
 }
 
 function native_bg() {
-    // The port is per ENGINE. Switching engines re-opens the panel but does not reload this script,
-    // so a cached port would still be wired to the engine you switched AWAY from -- the old host
-    // kept running (burning cores on a stale search) and, worse, the new engine's requests went to
-    // it. Drop the port whenever the selected engine no longer matches the one it was opened for;
-    // the background kills a host once its last port closes.
+    // The port is per engine: a switch does not reload this script, and a cached port kept the old host
+    // searching and took the new engine's requests.
     const want = native_port_name();
     if (native_bg_port && native_bg_port_name !== want) {
         try { native_bg_port.disconnect(); } catch (e) { /* already gone */ }
@@ -12297,9 +10921,7 @@ function native_bg() {
     native_bg_port = chrome.runtime.connect({name: want});
     native_bg_port.onMessage.addListener(frame => {
         if (frame.fatal) {
-            // Only the worker sends `fatal`, and only when the host could not be started or went away,
-            // which in practice means it was never installed. The worker's own text (with the browser's
-            // reason) is kept as the detail.
+            // `fatal`: the host could not start or went away (in practice: never installed)
             for (const p of native_pending.values()) p.reject(err_fail('MPH-E01', null, frame.fatal));
             native_pending.clear();
             return;
@@ -12332,25 +10954,16 @@ function native_send(cmd, data, onInfo) {
     });
 }
 
-// A streamed per-depth update from a native host (already in the panel's line shape). Mirrors the
-// WASM `info depth` handling: refresh the eval/best-move display live AND feed premove_tracker.
-// Bound to the fen it was requested for, so late frames from a superseded search are ignored.
+// A streamed per-depth native update: refreshes the display and feeds premove_tracker like the WASM
+// `info depth` parser. Late frames from a superseded search are ignored.
 function on_native_info(info, fen) {
     native_alive = true;                     // it spoke, whatever else happens to this frame
     if (premove_tracker.fen !== fen) return; // stale: position already moved on
     const pvIdx = (info.multipv || 1) - 1;
-    // Premove certification for the native engines: track how stable each line's reply is across
-    // depths 13 / 14 / latest, exactly like the WASM `info depth` parser -- without this they'd
-    // never premove, since certification is what the premove path waits on.
-    // Bound by premove_lines rather than a hardcoded 2, to match the WASM parser and
-    // premove_instant_reply (which scans idx < premove_lines): on_new_pos sets premove_lines above
-    // the engine branch and the remote path configures the matching MultiPV on its host, so
-    // Pondering widens the candidate list here exactly as it does for WASM.
-    // `!info.bound` is the native equivalent of the WASM parser's lowerbound/upperbound drop. An
-    // aspiration re-search carries an UNRESOLVED pv -- the window failed, the engine has not settled
-    // on that line -- so it must not feed certification: a late fail-low would re-assert an
-    // abandoned 13/14 pair and fire a premove on a reply the engine had discarded.
-    // The frame still reaches the display below: depth/eval/nps are fine, only the pv is provisional.
+    // Premove certification for every native engine, as the WASM parser.
+    // Bound by premove_lines (Pondering widens it, as for WASM). `!info.bound` drops aspiration re-search
+    // pvs, which are unresolved: a late fail-low would re-assert an abandoned pair and fire a discarded
+    // reply. The frame still reaches the display; only the pv is provisional.
     if (config.premove && info.pv && info.pv[0] != null
             && !info.bound && pvIdx < premove_lines && Number.isInteger(info.depth)) {
         const pred = String(info.pv[0]), reply = (info.pv[1] != null) ? String(info.pv[1]) : '';
@@ -12378,9 +10991,7 @@ function on_native_info(info, fen) {
         if (info.pv && info.pv[0]) {
             on_engine_best_move(info.pv[0], info.pv[1], false); // live arrow, non-terminal
         } else if (is_calculating) {
-            // An info line with a score but NO pv (a dead-drawn or terminal position) left the
-            // progress bar in the move line forever, so the panel looked like it was still loading
-            // while the eval and depth were plainly updating. Say what's actually happening instead.
+            // a score with no pv (a dead-drawn or terminal position) left the progress bar up forever
             is_calculating = false;
             update_best_move(Number.isInteger(info.depth)
         ? i18n('panel.msg.searching_depth', 'Searching (depth {depth})', {depth: info.depth})
@@ -12389,17 +11000,15 @@ function on_native_info(info, fen) {
     }
 }
 
-// Replay a UCI move list onto a starting position, because a cloud provider takes a position and
-// nothing else. Returns null rather than a wrong board if any move does not fit -- an answer to the
-// wrong position is worse than no answer, and that is precisely the bug this exists to prevent.
+// A cloud provider takes a position only, so the moves are replayed here. null if any move does not fit:
+// an answer to the wrong position is worse than none.
 function cloud_fen_after(startFen, moves) {
     const list = String(moves || '').trim().split(/\s+/).filter(Boolean);
     if (!list.length) return startFen;
     try {
         const c = new Chess(config.variant, startFen);
         for (const uci of list) {
-            // not `rec`: the ladder bans a bare `const rec = c.move(` file-wide, because in
-            // forced_chain that shape was a guard that could never run (chess.js throws)
+            // not `rec`: the ladder bans a bare `const rec = c.move(` file-wide
             const applied = c.move({from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4]});
             if (!applied) return null;
         }
@@ -12409,27 +11018,20 @@ function cloud_fen_after(startFen, moves) {
     }
 }
 
-// THE PANEL'S SETTINGS AS A REMOTE ENGINE TAKES THEM: the full configure initialize_engine sends a
-// native host or remote-engine.py, and what every HTTP /analyse carries beside it (audit 3.1.331
-// REMOTEENGINE-1). Built from config each time, so the setters that push one key on their own
-// (the Elo, Skill and Personality sliders) are never undone by a stale copy.
+// The panel's settings as a remote engine takes them (the configure and every HTTP /analyse). Built from
+// config each time, so a setter that pushes one key alone is never undone by a stale copy.
 function remote_engine_options() {
     return {
         "Hash": config.memory,
         "Threads": config.threads,
         "MultiPV": effective_multipv(), // bumped for Humanize (needs alt-line headroom), like WASM
         "Premove": !!config.premove, // opt-in; engines without the option skip it
-        // remote-engine.py skips options the engine doesn't declare, so this is safe everywhere.
-        // ALWAYS sent, never omitted-when-standard: the host keeps the last configure it was
-        // given (engine_options is a dict it only ever writes into), so leaving these out on the
-        // way BACK to Standard left it building Chess960 or Fairy boards for a standard game --
-        // the variant was a one-way door. The host handles the explicit standard values
-        // (UCI_Variant 'chess' drops the variant net) and skips options an engine doesn't declare.
+        // ALWAYS sent (hosts skip undeclared options): the host keeps the last configure, so leaving these
+        // out on the way back to Standard kept it building Chess960 or Fairy boards
         "UCI_Chess960": config.variant === 'fischerandom',
         "UCI_Variant": config.variant || 'chess',
-        // Same rule as initialize_engine's WASM branch: cap only inside the engine's own range, and SEND the
-        // cap's removal. Omitting it left the host at the last cap it was given, and Rodent IV
-        // boots with UCI_LimitStrength on. Engines with no Elo option get neither key.
+        // as the WASM branch: cap only inside the engine's range and SEND the cap's removal (Rodent IV
+        // boots with UCI_LimitStrength on); engines with no Elo option get neither key
         ...(NO_ELO_ENGINES.includes(config.engine) ? {}
             : config.elo > 0 && config.elo <= (ELO_RANGE[config.engine] || [1320, 3190])[1]
                 ? {"UCI_LimitStrength": true, "UCI_Elo": engine_elo()} : {"UCI_LimitStrength": false}),
@@ -12440,16 +11042,13 @@ function remote_engine_options() {
 
 async function request_remote_configure(options) {
     if (uses_native()) return native_send('configure', {options});
-    // A cloud provider has no options to set: one request in, one line out. Silently doing nothing
-    // is right here -- posting these to localhost:9090 would hit whatever else is on that port.
+    // a cloud provider has no options; posting to localhost:9090 would hit whatever is on that port
     if (uses_cloud()) return null;
     return call_backend('http://localhost:9090/configure', options).then(parse_backend_json);
 }
 
-// Variants the dropdown offers that python-chess has no board class for. The native host builds
-// every position as a python-chess board, so each analyse of these came back "unsupported variant"
-// and Autoplay stopped (3.1.328 audit NATIVE-11). The built-in Fairy-Stockfish plays all four.
-// Value = the label key, so the line names the variant the way the dropdown does.
+// Variants python-chess has no board for: the native host answered "unsupported variant" and Autoplay
+// stopped. The built-in Fairy-Stockfish plays all four. Value = the dropdown's label key.
 const NATIVE_BOARDLESS_VARIANTS = {duck: 'panel.duck', minihouse: 'panel.minihouse',
                                    seirawan: 'panel.seirawan_s_chess', chaturanga: 'panel.chaturanga'};
 
@@ -12458,35 +11057,22 @@ async function request_remote_analysis(fen, time, moves = null, depth = null, no
         // Said before the round-trip, in words a user can act on, not as the host's raw error.
         const boardless = config.engine === 'fairy-native' && NATIVE_BOARDLESS_VARIANTS[config.variant];
         if (boardless) throw err_fail('MPH-E08', {variant: i18n(boardless, config.variant)}, `no python-chess board for ${config.variant}`);
-        // guard streamed frames by the ACTUAL position (moves-mode passes startFen here, but
-        // premove_tracker.fen holds the real current fen), so late frames don't leak across moves
+        // guard frames by the real current fen (moves-mode passes startFen as `fen`)
         const posFen = premove_tracker.fen;
-        // `time` travels WITH a depth, deliberately. The host applies both as one python-chess
-        // Limit, where the time is the ceiling that stops an unreachable depth running forever on a
-        // slow machine -- and a native search cannot be called back, so an unbounded one is not
-        // merely slow, it is unstoppable (see NATIVE_MAX_RT).
-        // `nodes` is the Analysis Limit's third unit. A host that predates it ignores the key and
-        // searches to the time it was given, which is the same search one notch less precise --
-        // never a wrong one.
-        // `multipv` carries the width the configure beside it pushes, so the host never searches at
-        // the previous width when its threads run the two in the other order. A host from before
-        // 3.1.329 ignores the key and still gets the configure.
+        // `time` travels with a depth: the host applies both as one Limit, and a native search cannot be
+        // called back, so an unbounded depth is unstoppable (see NATIVE_MAX_RT). An older host ignores
+        // `nodes` (searching to the time) and `multipv`, which stops a search running at the previous
+        // width when the host's threads take the configure second.
         return native_send('analyse', {fen, time, moves, depth, nodes, multipv: remote_multipv_set ?? undefined},
             info => on_native_info(info, posFen));
     }
     if (uses_cloud()) {
-        // MOVES MODE. On a real game this is called with the game's START position and the moves
-        // played since -- what remote-engine.py and the native hosts take, and what carries the
-        // repetition history a bare FEN cannot. A cloud provider takes ONE fen and has nowhere to
-        // put a move list, so the moves are applied here first. Dropping them is what shipped in
-        // 3.1.260, and it meant every cloud answer after the first move was an answer to the
-        // STARTING position -- "best move is d2d4" beside a game that had left the opening.
+        // Moves mode: a cloud provider takes ONE fen, so the moves are applied here, or every answer after
+        // move 1 was for the starting position.
         const target = cloud_fen_after(fen, moves);
         if (!target) throw new Error('could not work out the current position for the cloud engine');
-        // A FINISHED POSITION IS NOT A QUESTION. chess-api.com answers a mate or a stalemate with
-        // INVALID_INPUT "extendMoveInfo: move must not be undefined", which landed as a red console
-        // error at the end of every game it won (3.1.321 audit F5). No legal move is answered here
-        // the way a local engine does, and the panel's own game-over branch names the result.
+        // a finished position is answered here as a local engine does: chess-api.com returns INVALID_INPUT
+        // for mate and stalemate, a red console error at the end of every game
         try { if (!new Chess(config.variant, target).moves().length) return {bestmove: '(none)', threat: '(none)', lines: []}; }
         catch (e) { /* a position chess.js cannot read: let the provider judge it */ }
         // Time where the provider has somewhere to put it (chess-api's maxThinkingTime), depth
@@ -12497,26 +11083,17 @@ async function request_remote_analysis(fen, time, moves = null, depth = null, no
         }});
         if (!res) throw err_fail('MPH-E06', null, 'the cloud engine did not answer (is the extension still loaded?)');
         if (res.error) throw err_fail('MPH-E06', null, res.error);
-        // A THIRD PARTY'S TEXT IS NOT A MOVE until it reads as one. The worker only checks that a
-        // move is there, and anything that is not UCI passed move_possible_here and went into the
-        // readout's innerHTML as written: markup from the provider, parsed in the site's page (audit
-        // 3.1.335 POPUP1-1). These providers play standard chess, so plain UCI is the whole language.
+        // a third party's text is not a move until it reads as UCI: it goes into the readout's innerHTML,
+        // in the site's page. These providers play standard chess.
         const uci_ok = (m) => /^[a-h][1-8][a-h][1-8][qrbn]?$/.test(String(m));
         if (!uci_ok(res.bestmove) || !(res.lines || []).every(l => pv_moves(l?.pv).every(uci_ok))) {
             throw err_fail('MPH-E06', null, 'the cloud engine answered with something that is not a move');
         }
         return res;
     }
-    // `nodes` too: remote-engine.py has read it since S5 (nodes > depth > time, `time` the ceiling),
-    // but it was never sent, so Analysis Limit = nodes searched the time alone.
-    // `multipv` as on the native lane: the configure that pushes a new width is served on another
-    // thread, and without the key this search could run first at the old width (audit 3.1.330
-    // follow-up L17). An older remote-engine.py ignores it and still gets the configure.
-    // `options`: the panel's whole configure, MultiPV aside (the key above wins). The server had them
-    // only from the configure initialize_engine sends once, so one started after the panel (what
-    // MPH-E02 says to do) or restarted under it played with no Elo cap, and with no UCI_Variant built
-    // a Chess960 game as standard chess, whose first castle killed Stockfish (audit 3.1.331
-    // REMOTEENGINE-1). It applies only the values that changed.
+    // `nodes`: read by remote-engine.py (nodes > depth > time). `multipv` as on the native lane. `options`:
+    // the whole configure (MultiPV aside), or a server started after the panel played with no Elo cap and
+    // built Chess960 as standard, whose first castle killed Stockfish. It applies only changed values.
     const {MultiPV, ...options} = remote_engine_options();
     return call_backend('http://localhost:9090/analyse', {
         fen,
@@ -12538,11 +11115,8 @@ async function parse_backend_json(res) {
         // an unrelated server on the port answers with HTML ("<!doctype ...") - surface that instead of a SyntaxError
         throw err_fail('MPH-E03', null, `Remote engine at ${res.url} did not return JSON`);
     }
-    // AN ERROR ANSWER IS NOT A RESULT. remote-engine.py answers a dead engine (503), a position it
-    // cannot build (400) or an internal error (500) as {error: ...}. Returned as a result, it had no
-    // bestmove, so the panel took the game-over branch and showed "Stalemate! / Draw" on a live
-    // position, with the server's own words never shown. Thrown, it reaches
-    // on_remote_error, which prints it -- as the native lane already does with a host's frame.error.
+    // An error answer is not a result: with no bestmove the panel showed "Stalemate! / Draw" on a live
+    // position. Thrown, on_remote_error prints the server's words, as the native lane does.
     if (!res.ok || (json && typeof json === 'object' && json.error)) {
         const why = json?.error ? String(json.error) : `HTTP ${res.status}`;
         throw err_fail('MPH-E05', {detail: `remote-engine.py: ${why}`.slice(0, 120)}, `HTTP ${res.status} from ${res.url}`);
@@ -12551,27 +11125,22 @@ async function parse_backend_json(res) {
 }
 
 function on_remote_error(err) {
-    // "Failed to fetch" is the browser's whole description of a server that is not there, and it was
-    // all the panel said: no hint that the Remote Engine is a program you run yourself.
+    // "Failed to fetch" is all the browser says of a server that is not there
     const unreachable = err instanceof TypeError && !uses_native() && !uses_cloud();
-    // NOT INSTALLED IS NOT BROKEN. A Remote Engine nobody started and a native host never installed
-    // are states the panel explains in its own line; logged as errors they put red in the console
-    // (and in every bug report) for things working as designed (3.1.321 audit F5). Warnings, then;
-    // a real failure of an engine that IS there stays an error.
+    // not installed is not broken: the panel explains those states, so they warn; a real failure of an
+    // engine that IS there stays an error
     const expected = unreachable || err?.code === 'MPH-E01' || /native host unavailable/.test(String(err?.message || ''));
     (expected ? console.warn : console.error)('Mephisto:', err?.message || err);
     update_best_move(unreachable ? err_line('MPH-E02') : (err_code_line(err) || err.message));
     toggle_calculating(false);
 }
 
-// Through the worker, never a fetch from here: in the page this is a content script, and the site's
-// CORS stopped every call before it left (audit 3.1.328 CLICK-1, see the worker's backendFetch).
-// The answer is shaped like the fetch Response the callers read: ok, status, url, text().
+// Through the worker, never a fetch from here: in the page the site's CORS stopped every call (see the
+// worker's backendFetch). Shaped like a fetch Response: ok, status, url, text().
 async function call_backend(url, data) {
     const r = await chrome.runtime.sendMessage({backendFetch: {url, data}});
     if (!r || r.unreachable) throw new TypeError(r?.error || 'Failed to fetch');
-    // The worker gave up on a reply before Chrome's 30 s fetch limit could end the worker itself,
-    // which would have shown Chrome's raw "message channel closed" text.
+    // the worker gave up before Chrome's 30 s limit could end it with "message channel closed"
     if (r.timedOut) {
         throw err_fail('MPH-E09', {program: /:9090\//.test(url) ? 'remote-engine.py' : 'mephisto-clicker.py',
                                    seconds: Math.round((r.ms || 28000) / 1000)}, r.error);
@@ -12594,12 +11163,8 @@ self.MephistoPanel = {
     // the content-script's keydown listener dispatches hotkey actions here; returns whether it was
     // handled, so the listener only swallows the key then (see do_hotkey / the keydown listener).
     hotkey: (action) => { try { return do_hotkey(action); } catch (e) { console.warn('Mephisto: hotkey failed', e); return false; } },
-    // content-script.js pushes positions/clocks straight in (same realm, no messaging)
-    // returns the handler's value so a click can be awaited (the click branch returns its dispatch promise)
-    // A THROW IN HERE IS INVISIBLE, and that is how a dead panel looks exactly like a quiet one:
-    // on_new_pos clears the annotations at the top and redraws them at the bottom, so an exception
-    // between the two wipes the arrows and never puts them back -- on every poll, forever, with a
-    // console.warn in the PAGE's console that no diagnostics report has ever carried. Trace it.
+    // positions and clocks pushed straight in; returns the handler's value so a click can be awaited.
+    // A throw here is invisible (the arrows wiped and never redrawn, every poll), so it is traced.
     onContentMessage: (msg) => {
         try {
             return PANEL_MSG_HANDLER && PANEL_MSG_HANDLER(msg, {});
@@ -12613,33 +11178,19 @@ self.MephistoPanel = {
             });
         }
     },
-    // Called by the content-script when the panel closes (X button, panel-style change, page unload).
-    // Closing means CLOSED. abandon_search() stops the search, PANEL_BOOTED=false makes every
-    // incoming position push inert, the engine is shut down, and the held position is forgotten.
-    //
-    // The engine used to be kept warm here so reopening skipped the net reload / host relaunch --
-    // USER CALL: that is not the trade they want. A closed panel now costs nothing at all, and
-    // reopening pays a normal engine init.
-    //
-    // The captured/typed position used to survive too, restored on the next open. Same call: closing
-    // is how you say you are done with it. The stash still carries a position across a same-session
-    // panel REBUILD (changing Engine or Variant tears the panel down and puts it straight back), which
-    // is a different thing and was a real bug when it lost your board -- that behaviour stays.
+    // The panel closes (X, panel-style change, unload): CLOSED means the search stops, pushes are inert,
+    // the engine shuts down and the held position is forgotten (user call: a closed panel costs nothing).
+    // The stash still carries a position across a same-session REBUILD (Engine or Variant change).
     suspend: () => {
         clearInterval(fen_poll_timer); fen_poll_timer = null;
         try { keep_alive(false); } catch (e) { /* ignore */ }   // a closed panel moves nothing, so it must not keep the tab audible
         const rebuild = panel_rebuild_pending;   // a panel_reload, not a close
         panel_rebuild_pending = false;
-        // A puzzle move waiting out its pre-move pause, and its retry watchdog, die with the panel. The
-        // pending move was never sent, so its "already moved" record goes too, or the reopened panel
-        // would refuse to play this same position.
+        // a puzzle move in its pre-move pause dies with the panel; it was never sent, so its record goes too
         if (puzzle_move_timer) { clearTimeout(puzzle_move_timer); puzzle_move_timer = null; puzzle_last_sent = {key: null, at: 0}; }
         clearTimeout(puzzle_retry_timer);
-        // A panel that is not up has nothing to close. Every chess tab loads this file, and in a tab
-        // whose floating panel never booted ENGINE_CLIENT is still 'toolbar', the toolbar popup's own
-        // client id: that tab's pagehide or the closeOverlay broadcast ran stop_current_engine here and
-        // disposed 'toolbar' and 'toolbar:m2' in the offscreen host, killing an open toolbar popup's
-        // engine. A panel already suspended tore all of this down then.
+        // A panel that never booted still has ENGINE_CLIENT 'toolbar', so tearing down here killed an open
+        // toolbar popup's engine.
         if (!PANEL_BOOTED) return;
         try { abandon_search(); } catch (e) { /* ignore */ }
         try { dispose_threat_human(); } catch (e) { /* ignore */ }
@@ -12656,15 +11207,11 @@ self.MephistoPanel = {
         turn_detected_prev = null;
         PANEL_BOOTED = false;
     },
-    // Header king-switch tap: flip the manual side-to-move override from whatever's currently shown.
-    // Sticky per position (held across re-scrapes of the same board so you can toggle back and forth),
-    // auto-cleared when a real move changes the side or on close. Re-analyses immediately.
+    // King-switch tap: flip the side-to-move override, held per position across re-scrapes, cleared when a
+    // real move changes the side or on close.
     flipTurn: () => {
-        // A manually held position (screenshot capture, pasted FEN, or a move played on the panel
-        // board) never goes through the scrape path -- that's where turn_override is applied, and it
-        // returns early while setup_fen is set. So flip THIS position's turn directly and re-analyse,
-        // or the switch is dead exactly when you most need it: a captured board is assumed white to
-        // move, and without this you could never move the black pieces.
+        // A held position (capture, pasted FEN, panel move) skips the scrape path that applies the
+        // override, so flip it directly, or a captured board could never move the black pieces.
         if (setup_fen) {
             const flipped = flip_fen_turn(setup_fen);
             if (!is_legal_position(flipped)) return; // handing the move over would be illegal
