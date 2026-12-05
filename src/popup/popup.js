@@ -13190,7 +13190,6 @@ function draw_move(move, color, overlay, stroke_width = 0.225, rank = 0, label =
         const MAX_STROKE = 0.25;
         stroke_width = 0.1 * stroke_width / MAX_STROKE;
         const stroke_diff = (MAX_STROKE - stroke_width) / 10;
-        console.log("STROKE_DIFF:", MAX_STROKE, "-", stroke_width, "=", stroke_diff);
 
         const pieceIdentifier = side + move[0];
         const piecePath = arrow_piece_src(pieceIdentifier);
@@ -13224,7 +13223,7 @@ function draw_move(move, color, overlay, stroke_width = 0.225, rank = 0, label =
                         <path d='M1,5.75 L3,7 L1,8.25' fill='${color}' />
                     </marker>
                 </defs>
-                <line x1='${ax0}' y1='${ay0}' x2='${ax1}' y2='${ay1}' stroke='${color}' fill=${color}' opacity='${arrow_alpha(0.4)}'
+                <line x1='${ax0}' y1='${ay0}' x2='${ax1}' y2='${ay1}' stroke='${color}' fill='${color}' opacity='${arrow_alpha(0.4)}'
                     stroke-width='${stroke_width}' marker-end='url(#arrow-${marker_id})'/>
                 ${arrow_badge_svg(x1, y1, color, rank, label)}
             </svg>

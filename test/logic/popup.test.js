@@ -9265,3 +9265,28 @@ const G1 = (() => {
            && /class="rv-key-retry/.test(rj) && /\.rv-key-retry'\)\.forEach\(btn => btn\.addEventListener\('click', \(\) => startRetry\(\+btn\.dataset\.ply\)\)\)/.test(rj));
     });
 }
+// ---- DRAWMOVE-1: drawing an arrow logs nothing to the page console and writes well-formed SVG ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const dm = psrc.indexOf('function draw_move(');
+    const lead = psrc.indexOf('\n}\n', psrc.indexOf('function arrow_piece_src(')) + 3;
+    const code = psrc.slice(lead, psrc.indexOf('// The rank badge and the eval', dm));
+    const logged = [];
+    const c = vm.createContext({console: {log: (...a) => logged.push(a.join(' '))}});
+    vm.runInContext(`var turn = 'w', last_eval = {}, html = [];
+        var board = {orientation: () => 'white'};
+        function arrow_piece_src(id) { return '/p/' + id + '.svg'; } function arrow_alpha(a) { return a; } function arrow_badge_svg() { return ''; }
+        function user_color(k, d) { return d; }
+        const layer = {insertAdjacentHTML: (w, h) => html.push(h), lastElementChild: null};
+        var PANEL_ROOT = {getElementById: () => layer};
+        ${code}`, c);
+    vm.runInContext(`html = []; draw_move('N@f3', 'rgb(1, 2, 3)', layer); draw_move('e2e4', 'rgb(1, 2, 3)', layer);`, c);
+    const svg = vm.runInContext('html.join("")', c);
+    ok('DRAWMOVE-1: anchors found, and both a drop and a move draw', dm > 0 && /<circle/.test(svg) && /<line/.test(svg), svg.slice(0, 200));
+    ok('DRAWMOVE-1: a drop arrow prints nothing to the page console', logged.length === 0, logged);
+    // every attribute is quoted: an unquoted fill=rgb(1, 2, 3)' splits into junk attributes
+    const tags = svg.match(/<[a-z]+\b[^>]*>/g) || [];
+    const unquoted = tags.filter(t => /\s[\w-]+=(?!['"])/.test(t));
+    ok('DRAWMOVE-1: every attribute of the arrow markup is quoted', unquoted.length === 0, unquoted);
+}
