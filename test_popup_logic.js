@@ -27414,6 +27414,466 @@ const G1 = (() => {
     ok('G1: on_engine_response: the net named in an info string is recorded', run(c, `engine_net_seen`) === 'nn-1c0000000000.nnue');
 }
 
+{
+    // Characterization checks for the second half of popup.js (copy_text to the end): each one runs
+    // the real function, sliced out of the source, against real inputs, so the refactor of that half
+    // has to keep every answer below.
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const fnSrc = (name) => {
+        const s = src.indexOf(`function ${name}(`);
+        if (s < 0) throw new Error('G2: could not slice ' + name);
+        return src.slice(s, src.indexOf('\n}', s) + 2);
+    };
+    const between = (a, b) => {
+        const s = src.indexOf(a), e = src.indexOf(b, s);
+        if (s < 0 || e < 0) throw new Error(`G2: could not slice ${a} .. ${b}`);
+        return src.slice(s, e);
+    };
+    const chessSrc = fs.readFileSync(ROOT + '/lib/chess.js', 'utf8');
+    // a fresh context with chess.js, the given globals and the given source pieces
+    const mk = (globals, pieces) => {
+        const c = Object.assign({console: {log() {}, warn() {}}}, globals);
+        c.self = c;
+        vm.createContext(c);
+        vm.runInContext(chessSrc, c);
+        for (const p of pieces) vm.runInContext(p, c);
+        return c;
+    };
+    const run = (c, code) => vm.runInContext(code, c);
+    const store = (obj) => ({get: (k) => (k in obj ? obj[k] : null), set: (k, v) => { obj[k] = v; }});
+
+    // ---- clock pressure and what the move is -------------------------------------------------------
+    {
+        const c = mk({}, ['var complexity_k = () => 1;',
+            between('const SITUATION = {', '// What the panel knows about the move it is about to play')]);
+        ok('G2: clock_k: an unreadable clock does not scale the think',
+            [null, undefined, NaN, Infinity].every(v => c.clock_k(v) === 1));
+        const steps = [[-5, 0.15], [9.99, 0.15], [10, 0.35], [29.9, 0.35], [30, 0.6], [59.9, 0.6], [60, 0.85], [119.9, 0.85], [120, 1], [900, 1]];
+        const got = steps.map(([s]) => c.clock_k(s));
+        ok('G2: clock_k: each step applies below its edge and not at it', JSON.stringify(got) === JSON.stringify(steps.map(x => x[1])), got);
+        ok('G2: situational_k: no info, or no move, is 1', c.situational_k(null) === 1 && c.situational_k({}) === 1 && c.situational_k({uci: ''}) === 1);
+        ok('G2: situational_k: a recapture outranks a forced move',
+            c.situational_k({uci: 'e4d5', lastCapture: 'd5', legalCount: 1, piece: 'q', mate: 2}) === 0.25);
+        ok('G2: situational_k: a forced move is 0.30 whatever the piece', c.situational_k({uci: 'e1e2', legalCount: 1, piece: 'q'}) === 0.30);
+        const pk = ['q', 'Q', 'r', 'n', 'b', 'p', 'k', '', 'x'].map(piece => c.situational_k({uci: 'a1a2', piece}));
+        ok('G2: situational_k: per-piece factors, case-insensitive, unknown is 1',
+            JSON.stringify(pk) === JSON.stringify([1.25, 1.25, 1.10, 1.00, 1.00, 0.90, 0.80, 1, 1]), pk);
+        const mates = [c.situational_k({uci: 'a1a2', mate: 3, piece: 'q'}), c.situational_k({uci: 'a1a2', mate: 0, piece: 'q'}),
+                       c.situational_k({uci: 'a1a2', mate: -2})];
+        ok('G2: situational_k: a seen mate (either sign, not 0) multiplies the piece factor',
+            mates[0] === 1.35 * 1.25 && mates[1] === 1.25 && mates[2] === 1.35, mates);
+        const t = {think_time: 1000, think_variance: 500, move_time: 300, move_variance: 100};
+        ok('G2: situational_timing: k of exactly 1 hands back the same object', c.situational_timing(t, {uci: 'a1a2', piece: 'n'}) === t);
+        ok('G2: situational_timing: no situation at all is k = 1 too', c.situational_timing(t, null) === t && c.situational_timing(t) === t);
+        const scaled = c.situational_timing(t, {uci: 'e4d5', lastCapture: 'd5', secondsLeft: 5});
+        ok('G2: situational_timing: scales and rounds the think only (0.25 x 0.15)',
+            JSON.stringify(scaled) === JSON.stringify({think_time: 38, think_variance: 19, move_time: 300, move_variance: 100}), scaled);
+    }
+
+    // ---- the Humanize move mix --------------------------------------------------------------------
+    {
+        const st = {};
+        const c = mk({MephistoConfig: store(st)}, [between('const HUMANIZE_ORDER', '// ---- TARGET ACCURACY'),
+            fnSrc('humanize_max_loss'), fnSrc('humanize_band_of')]);
+        const get = (raw, d = 7) => { if (raw === undefined) delete st.k; else st.k = raw; return c.humanize_get('k', d); };
+        const g = [get(undefined), get('"12"'), get('-5'), get('abc'), get('null'), get('"x"'), get('true'), get('2.5')];
+        ok('G2: humanize_get: unset/invalid -> default, negatives -> 0, numeric strings and true read as numbers',
+            JSON.stringify(g) === JSON.stringify([7, 12, 0, 7, 7, 7, 1, 2.5]), g);
+        const flag = (raw) => { if (raw === undefined) delete st.f; else st.f = raw; return c.humanize_flag('f', 'D'); };
+        const f = [flag('true'), flag('false'), flag('1'), flag(undefined), flag('{')];
+        ok('G2: humanize_flag: only a stored boolean counts', JSON.stringify(f) === JSON.stringify([true, false, 'D', 'D', 'D']), f);
+        delete st.f; delete st.k;
+        const d = c.humanize_rates();
+        ok('G2: humanize_rates: the defaults, as percentages',
+            JSON.stringify(d) === JSON.stringify({top: 50, second: 40, third: 4, fourth: 0, inaccuracy: 0, mistake: 5, blunder: 1}), d);
+        for (const k of ['second', 'third', 'fourth', 'inaccuracy', 'mistake']) st['humanize_' + k] = '0';
+        st.humanize_top = '3'; st.humanize_blunder = '1';
+        const r2 = c.humanize_rates();
+        ok('G2: humanize_rates: a hand-edited store is renormalised to 100', r2.top === 75 && r2.blunder === 25 && r2.second === 0, r2);
+        st.humanize_top = '0'; st.humanize_blunder = '0';
+        const r0 = c.humanize_rates();
+        ok('G2: humanize_rates: all zero stays zero (no division by zero)', Object.values(r0).every(v => v === 0), r0);
+        for (const k of Object.keys(st)) delete st[k];
+        ok('G2: humanize_thresholds: the defaults trace the lichess bands',
+            JSON.stringify(c.humanize_thresholds()) === JSON.stringify({second: 40, third: 75, fourth: 110, inaccuracy: 230, mistake: 377, blunder: 600}));
+        st.humanize_cp_third = '10';
+        const t1 = c.humanize_thresholds();
+        ok('G2: humanize_thresholds: a misordered band is lifted to one above the band before', t1.third === 41 && t1.fourth === 110, t1);
+        for (const k of ['second', 'third', 'fourth', 'inaccuracy', 'mistake', 'blunder']) st['humanize_cp_' + k] = '0';
+        ok('G2: humanize_thresholds: all zero becomes strictly ascending 1..6',
+            JSON.stringify(Object.values(c.humanize_thresholds())) === JSON.stringify([1, 2, 3, 4, 5, 6]));
+        for (const k of Object.keys(st)) delete st[k];
+        ok('G2: humanize_band_bounds: each band runs from the previous threshold to its own',
+            JSON.stringify(c.humanize_band_bounds()) === JSON.stringify({second: [0, 40], third: [40, 75], fourth: [75, 110],
+                inaccuracy: [110, 230], mistake: [230, 377], blunder: [377, 600]}));
+        const rolls = [0, 49.999, 50, 89.999, 90, 93.999, 94, 98.999, 99, 99.999, 100].map(r => c.category_for_roll(r, d));
+        ok('G2: category_for_roll: cumulative slices, zero shares skipped, past 100 is top',
+            JSON.stringify(rolls) === JSON.stringify(['top', 'top', 'second', 'second', 'third', 'third', 'mistake', 'mistake', 'blunder', 'blunder', 'top']), rolls);
+        const ml = [c.humanize_max_loss(d, false), c.humanize_max_loss(d, true), c.humanize_max_loss({second: 10}, false),
+                    c.humanize_max_loss({}, false), c.humanize_max_loss({blunder: 5}, true)];
+        ok('G2: humanize_max_loss: deepest band with a share; a decided game drops the blunder band',
+            JSON.stringify(ml) === JSON.stringify([600, 377, 40, 0, 0]), ml);
+        const bo = [0, -5, 1, 40, 40.5, 230, 600, 601].map(l => c.humanize_band_of(l));
+        ok('G2: humanize_band_of: (lo, hi] bands, past the last one is still a blunder',
+            JSON.stringify(bo) === JSON.stringify(['top', 'top', 'second', 'second', 'third', 'inaccuracy', 'blunder', 'blunder']), bo);
+    }
+
+    // ---- static exchange and exposure (the Humanize guards) ---------------------------------------
+    {
+        const c = mk({}, [between('const HZ_PIECE', '// SIMPLIFY WHEN WINNING')]);
+        const swap = (fen, sq) => run(c, `(() => { const b = new Chess('chess', ${JSON.stringify(fen)}); const v = hz_swap(b, '${sq}'); return [v, b.fen()]; })()`);
+        const loose = '4k3/8/8/3p4/4N3/8/8/4K3 b - - 0 1';
+        const a = swap(loose, 'e4');
+        ok('G2: hz_swap: an undefended knight nets the side to move 3, and the board is left as found', a[0] === 3 && a[1] === loose, a);
+        ok('G2: hz_swap: a defended knight taken by a pawn nets 2', swap('4k3/8/8/3p4/4N3/5P2/8/4K3 b - - 0 1', 'e4')[0] === 2);
+        ok('G2: hz_swap: a queen does not take a defended pawn (the walk stops when going on costs)',
+            swap('4k3/8/2p5/3p4/8/8/8/3QK3 w - - 0 1', 'd5')[0] === 0);
+        ok('G2: hz_swap: an empty square, or one nobody can take on, is 0',
+            swap(loose, 'a1')[0] === 0 && swap(loose, 'e1')[0] === 0);
+        ok('G2: hz_loss: nothing, a fair trade and a hang', c.hz_loss(null) === 0 && c.hz_loss({gain: 3, risk: 1}) === 0 && c.hz_loss({gain: 1, risk: 3}) === 2);
+        const ex = [c.hz_exposure(c.Chess, 'chess', loose, 'd5e4'), c.hz_exposure(c.Chess, 'chess', '8/P6k/8/8/8/8/8/4K3 w - - 0 1', 'a7a8q'),
+                    c.hz_exposure(c.Chess, 'chess', loose, 'e1e3')];
+        ok('G2: hz_exposure: a capture, a promotion (net of the pawn) and an illegal move',
+            JSON.stringify(ex) === JSON.stringify([{gain: 3, risk: 0}, {gain: 8, risk: 0}, null]), ex);
+        const qfen = '4k3/8/8/8/3p4/8/8/2Q1K3 w - - 0 1';
+        const bestX = c.hz_exposure(c.Chess, 'chess', qfen, 'c1c2');
+        const hangs = ['c1c2', 'c1e3', 'c1c3', 'c1h6', 'h1h8'].map(m => c.hz_hangs(c.Chess, 'chess', qfen, m, bestX));
+        ok('G2: hz_hangs: a queen put where a pawn takes it hangs; safe squares do not; an illegal move is no veto',
+            JSON.stringify(hangs) === JSON.stringify([false, true, true, false, false]), hangs);
+    }
+
+    // ---- asking the page which variant it is -------------------------------------------------------
+    {
+        let answer;
+        const c = mk({IS_CONTENT_SCRIPT: true, MephistoContent: {detectVariant: () => { if (answer === 'throw') throw new Error('x'); return answer; }}},
+            [fnSrc('request_detect_variant')]);
+        const ask = (a) => { answer = a; let got; c.request_detect_variant((...args) => { got = args; }); return got; };
+        const dv = [ask(undefined), ask({variant: 'chess960', href: 'H', stated: 1}), ask({variant: '', stated: 0}), ask('throw')];
+        ok('G2: request_detect_variant: in-page it reads the content script directly; missing fields are null/false, a throw is (null, null)',
+            JSON.stringify(dv) === JSON.stringify([[null, null, false], ['chess960', 'H', true], [null, null, false], [null, null]]), dv);
+    }
+
+    // ---- small pure helpers -----------------------------------------------------------------------
+    {
+        const now = 1_000_000;
+        const c = mk({Date: {now: () => now}}, [between('const LOOKUP_RETRY_MS', 'function opp_prep_long_enough'),
+            between('const CALIBRATION_TARGET_NODES', 'let nps_samples'), fnSrc('suggested_compute_time')]);
+        const lc = [c.lookup_cooling(null, 'a'), c.lookup_cooling({who: 'b', at: now}, 'a'), c.lookup_cooling({who: 'a', at: now - 1000}, 'a'),
+                    c.lookup_cooling({who: 'a', at: now - 120000}, 'a'), c.lookup_cooling({who: 'a', at: now - 119999}, 'a')];
+        ok('G2: lookup_cooling: only the same name, failed under two minutes ago',
+            JSON.stringify(lc) === JSON.stringify([false, false, true, false, true]), lc);
+        const ct = [1.5e6, 2e6, 1.3e6, 1e7, 1e5, 3e6].map(n => c.suggested_compute_time(n));
+        ok('G2: suggested_compute_time: 1.5M nodes in 50 ms steps, clamped to 200..2000',
+            JSON.stringify(ct) === JSON.stringify([1000, 750, 1150, 200, 2000, 500]), ct);
+    }
+    {
+        const st = {};
+        const c = mk({MephistoConfig: store(st), config: {}}, [fnSrc('read_arrow_opacity'), fnSrc('arrow_alpha')]);
+        const op = [undefined, '0.5', '1', '0.004', '150', '-3', '42.6', '0', '"x"'].map(v => { if (v === undefined) delete st.arrow_opacity; else st.arrow_opacity = v; return c.read_arrow_opacity(); });
+        ok('G2: read_arrow_opacity: unset/zero/negative -> 75, an old fraction is a percent, clamped 1..100',
+            JSON.stringify(op) === JSON.stringify([75, 50, 1, 1, 100, 75, 43, 75, 75]), op);
+        const al = [75, 100, 0, undefined, 'x', 300].map(p => { c.config.arrow_opacity = p; return c.arrow_alpha(0.4); });
+        ok('G2: arrow_alpha: 75 keeps the baseline, floored at 0.05 and capped at 1, three decimals',
+            JSON.stringify(al) === JSON.stringify(['0.400', '0.533', '0.050', '0.400', '0.400', '1.000']), al);
+    }
+    {
+        const c = mk({last_eval: {}}, [between('const SECOND_OPINION_LOW', 'function request_second_opinion'), fnSrc('second_opinion_disagrees')]);
+        c.last_eval.lines = [{move: 'e2e4'}];
+        const sd = [c.second_opinion_disagrees(null), c.second_opinion_disagrees({uci: 'e2e4', list: []}),
+                    c.second_opinion_disagrees({uci: 'd2d4', list: [{uci: 'd2d4', prob: 0.6}, {uci: 'e2e4', prob: 0.1}]}),
+                    c.second_opinion_disagrees({uci: 'd2d4', list: [{uci: 'd2d4', prob: 0.9}, {uci: 'e2e4', prob: 0.0999}]}),
+                    c.second_opinion_disagrees({uci: 'd2d4', list: [{uci: 'd2d4', prob: 0.9}]})];
+        ok('G2: second_opinion_disagrees: only when the engine move is under a tenth (or absent) for the net',
+            JSON.stringify(sd) === JSON.stringify([false, false, false, true, true]), sd);
+        c.last_eval.lines = []; c.last_eval.bestmove = 'd2d4';
+        ok('G2: second_opinion_disagrees: falls back to bestmove with no line on screen',
+            c.second_opinion_disagrees({uci: 'd2d4', list: []}) === false);
+    }
+
+    // ---- game phases (lichess's Divider) ---------------------------------------------------------
+    {
+        const c = mk({config: {variant: 'chess'}}, [between('const PHASE_MIXEDNESS_THRESHOLD', 'function record_eval_history')]);
+        const rs = [[1, 0, 1], [6, 0, 2], [5, 0, 2], [4, 1, 1], [3, 2, 2], [2, 3, 0], [1, 3, 0], [2, 4, 0], [2, 4, 1], [1, 5, 0], [7, 0, 4]]
+            .map(a => c.phase_region_score(...a));
+        ok('G2: phase_region_score: spot values of the Divider table', JSON.stringify(rs) === JSON.stringify([2, 0, 3, 5, 7, 4, 0, 4, 0, 0, 0]), rs);
+        const pm = run(c, 'phase_metrics(new Chess("chess"))');
+        ok('G2: phase_metrics: the start position', JSON.stringify(pm) === JSON.stringify({majorsMinors: 14, backrankSparse: false, mixedness: 0}), pm);
+        const g = 'e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 d2d3 f8c5 e1g1 e8g8 c1g5 h7h6 g5f6 d8f6 b1c3 d7d6 c3d5 f6d8 d1d2 c8g4';
+        const pm2 = run(c, `(() => { const b = new Chess('chess'); for (const m of '${g}'.split(' ')) b.move({from: m.slice(0, 2), to: m.slice(2, 4)}); return phase_metrics(b); })()`);
+        ok('G2: phase_metrics: after castling both sides, a sparse back rank and some mixing',
+            JSON.stringify(pm2) === JSON.stringify({majorsMinors: 12, backrankSparse: true, mixedness: 133}), pm2);
+        const gp = [c.game_phases('', ''), c.game_phases('', g), c.game_phases('4k3/8/8/8/8/8/8/R3K3 w - - 0 1', ''), c.game_phases('', 'e2e4 zz')];
+        ok('G2: game_phases: none at the start, a middlegame at ply 19, a midgame marker not before the endgame is dropped, junk gives none',
+            JSON.stringify(gp) === JSON.stringify([{mid: null, end: null}, {mid: 19, end: null}, {mid: null, end: 0}, {mid: null, end: null}]), gp);
+        ok('G2: game_phases: the same game asked twice is the cached object', c.game_phases('', g) === c.game_phases('', g));
+    }
+
+    // ---- notation and the board ------------------------------------------------------------------
+    {
+        const c = mk({config: {variant: 'chess', move_notation: 'san'}}, [fnSrc('pv_moves'), fnSrc('pv_text'), fnSrc('uci_to_san'),
+            fnSrc('safe_deselect_square'), fnSrc('last_capture_from')]);
+        const start = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+        const pv = [c.pv_text(start, 'e2e4 e7e5 g1f3'), c.pv_text(start, ['e2e4', 'e2e4', 'g1f3']), c.pv_text(start, ''),
+                    c.pv_text('garbage', 'e2e4 e7e5'), c.pv_text(start, ['e2e4', 'e7e5'])];
+        ok('G2: pv_text: SAN replay; a move chess.js rejects, or a fen it cannot load, falls back to the uci line',
+            JSON.stringify(pv) === JSON.stringify(['e4 e5 Nf3', 'e2e4 e2e4 g1f3', '', 'e2e4 e7e5', 'e4 e5']), pv);
+        c.config.move_notation = 'uci';
+        ok('G2: pv_text: uci notation passes the moves through', c.pv_text(start, 'e2e4 e7e5') === 'e2e4 e7e5');
+        c.config.move_notation = 'san';
+        const us = [c.uci_to_san(start, 'e2e4'), c.uci_to_san(start, 'e2e5'), c.uci_to_san(null, 'e2e4'), c.uci_to_san(start, 'xx'),
+                    c.uci_to_san(start, undefined), c.uci_to_san('8/P6k/8/8/8/8/8/4K3 w - - 0 1', 'a7a8q')];
+        ok('G2: uci_to_san: SAN when legal, the uci (or "") otherwise',
+            JSON.stringify(us) === JSON.stringify(['e4', 'e2e5', 'e2e4', 'xx', '', 'a8=Q']), us);
+        const sd = [c.safe_deselect_square(start, 'e2e4'), c.safe_deselect_square(start, 'xx'), c.safe_deselect_square('bad', 'e2e4'),
+                    c.safe_deselect_square(start, 'g1f3'), c.safe_deselect_square(start, undefined)];
+        ok('G2: safe_deselect_square: the first empty square the piece cannot reach, null when unsure',
+            JSON.stringify(sd) === JSON.stringify(['a3', null, null, 'a3', null]), sd);
+        const lcf = [c.last_capture_from(start, 'e2e4 d7d5 e4d5'), c.last_capture_from(start, 'e2e4 d7d5'), c.last_capture_from(start, ''),
+                     c.last_capture_from(start, 'e2e4 e2e4'), c.last_capture_from(start, '  e2e4  d7d5  e4d5 ')];
+        ok('G2: last_capture_from: the square the last move took on, null when it took nothing or the list does not replay',
+            JSON.stringify(lcf) === JSON.stringify(['d5', null, null, null, 'd5']), lcf);
+    }
+
+    // ---- what goes into a copied PGN and analysis -------------------------------------------------
+    {
+        const c = mk({eval_seen: [], ply_facts: []}, [fnSrc('game_log_comment')]);
+        c.eval_seen[1] = true; c.ply_facts[1] = {lines: [{score: 31}], depth: 22};
+        c.eval_seen[2] = true; c.ply_facts[2] = {lines: [{mate: -3, score: 5}]};
+        c.eval_seen[3] = false; c.ply_facts[3] = {lines: [{score: 10}], depth: 9};
+        c.eval_seen[4] = true; c.ply_facts[4] = {lines: [{mate: NaN}], depth: 9};
+        c.eval_seen[5] = true; c.ply_facts[5] = {lines: []};
+        const lg = [1, 2, 3, 4, 5, 6].map(p => c.game_log_comment(p));
+        ok('G2: game_log_comment: eval and depth when measured, mate over score, nothing for a filler or an unscored ply',
+            JSON.stringify(lg) === JSON.stringify(['{[%eval 0.31] [%depth 22]}', '{[%eval #-3]}', '', '', '', '']), lg);
+    }
+    {
+        const c = mk({config: {engine: 'stockfish-19-nnue', move_notation: 'uci', variant: 'chess'},
+                      last_eval: {}, tablebase_label: () => '', notate: (f, m) => 'N:' + m}, [fnSrc('pv_moves'), fnSrc('pv_text'), fnSrc('analysis_text')]);
+        ok('G2: analysis_text: nothing without a position', c.analysis_text() === null);
+        c.last_eval.fen = 'F';
+        c.last_eval.activeLines = 3;
+        c.last_eval.lines = [{move: 'e2e4', score: 31, depth: 20, pv: 'e2e4 e7e5'}, {move: 'd2d4', mate: -2, score: 0}, null];
+        const at = c.analysis_text();
+        ok('G2: analysis_text: FEN, engine, score at depth, then one numbered row per line',
+            at === 'FEN: F\nEngine: stockfish-19-nnue\nScore: 0.31 at depth 20\n1. N:e2e4 (0.31)  e2e4 e7e5\n2. N:d2d4 (#-2)', at);
+        c.last_eval.lines = [{move: 'e2e4', mate: 4}];
+        c.last_eval.activeLines = 1;
+        c.tablebase_label = () => 'TB: win';
+        const at2 = c.analysis_text();
+        ok('G2: analysis_text: a mate score, a missing depth and the tablebase line',
+            at2 === 'FEN: F\nEngine: stockfish-19-nnue\nScore: mate in 4 at depth ?\nTB: win\n1. N:e2e4 (#4)', at2);
+    }
+
+    // ---- seeded draws, panel text helpers ---------------------------------------------------------
+    {
+        const c = mk({}, [fnSrc('hz_seeded')]);
+        const a = c.hz_seeded('pos'), b = c.hz_seeded('pos'), d = c.hz_seeded('other');
+        const xs = [a(), a(), a()], ys = [b(), b(), b()], zs = [d(), d(), d()];
+        ok('G2: hz_seeded: one string always draws the same sequence, another a different one, all in [0,1)',
+            JSON.stringify(xs) === JSON.stringify(ys) && JSON.stringify(xs) !== JSON.stringify(zs)
+            && xs.concat(zs).every(v => v >= 0 && v < 1), xs);
+    }
+    {
+        const c = mk({native_setup_hint: () => 'HINT', TABLEBASE_MAX_MEN: 7}, [fnSrc('feature_rows'), fnSrc('health_rows')]);
+        const rows = c.health_rows(undefined);
+        ok('G2: health_rows: an empty state reports every row, the native host as not applicable',
+            JSON.stringify(rows.map(r => [r.label, r.ok])) === JSON.stringify([['Site recognised', false], ['Board found', false],
+                ['Position read', false], ['Settings received', false], ['Engine loaded', false], ['Native host', null],
+                ['Engine lines', null], ['Player book', null], ['Tablebase', null]]), rows);
+        const r2 = c.health_rows({site: 'lichess', board: true, fen: 'F', config: true, engine: true, engineName: 'sf', usesNative: true, nativeUp: false});
+        ok('G2: health_rows: a native engine whose host is down names the setup step',
+            r2[0].detail === 'lichess' && r2[4].detail === 'sf' && r2[5].ok === false && r2[5].detail === 'the host is not answering -- HINT', r2);
+    }
+    {
+        const c = mk({config: {}, paced_move_target_ms: () => null, humanize_presearch_ms: () => null}, [fnSrc('estimated_move_total_ms')]);
+        const e1 = c.estimated_move_total_ms('F');
+        c.humanize_presearch_ms = () => 500;
+        const e2 = c.estimated_move_total_ms('F');
+        c.paced_move_target_ms = () => ({ms: 0});
+        const e3 = c.estimated_move_total_ms('F');
+        c.paced_move_target_ms = () => ({ms: 800});
+        const e4 = c.estimated_move_total_ms('F');
+        c.config.mirror_mode = true;
+        const e5 = c.estimated_move_total_ms('F');
+        ok('G2: estimated_move_total_ms: nothing, Humanize, an instant low clock, Clock Mode, Mirror Time',
+            JSON.stringify([e1, e2, e3, e4, e5]) === JSON.stringify([null, {ms: 500, source: 'Humanize'}, null,
+                {ms: 800, source: 'Clock Mode'}, {ms: 800, source: 'Mirror Time'}]), [e1, e2, e3, e4, e5]);
+    }
+    {
+        const c = mk({explorer_data: null, last_eval: {fen: 'F'}, user_color: (k, d) => d}, [between('const BOOK_COLORS', 'let engine_hint_arrows'),
+            fnSrc('book_arrow_specs')]);
+        ok('G2: book_arrow_specs: nothing for another position', JSON.stringify(c.book_arrow_specs()) === '[]');
+        c.explorer_data = {fen: 'F', moves: [{uci: 'e2e4', white: 50, draws: 30, black: 20}, {uci: 'd2d4', white: 10, black: 15},
+            {uci: 'c2c4'}, {uci: 'g1f3', white: 1}, {uci: 'b2b3', white: 1}, {uci: 'g2g3', white: 1}]};
+        const sp = c.book_arrow_specs();
+        ok('G2: book_arrow_specs: top five, width by popularity, one colour each',
+            JSON.stringify(sp) === JSON.stringify([{move: 'e2e4', width: 0.26, color: '#14b8a6'}, {move: 'd2d4', width: 0.13 + 0.13 * 0.25, color: '#ec4899'},
+                {move: 'c2c4', width: 0.13, color: '#22d3ee'}, {move: 'g1f3', width: 0.13 + 0.13 * 0.01, color: '#a3e635'},
+                {move: 'b2b3', width: 0.13 + 0.13 * 0.01, color: '#fb7185'}]), sp);
+        ok('G2: book_arrow_specs: an explicit fen wins over the one on screen', c.book_arrow_specs('G').length === 0);
+    }
+
+    // ---- arrows drawn on the panel board -----------------------------------------------------------
+    {
+        const out = [];
+        const overlay = {insertAdjacentHTML: (w, h) => out.push(h), lastElementChild: {remove: () => out.push('REMOVED')}};
+        const c = mk({config: {arrow_opacity: 75}, board: {orientation: () => 'white'}, turn: 'w', PANEL_ASSETS: null, IS_CONTENT_SCRIPT: true},
+            [fnSrc('arrow_alpha'), fnSrc('arrow_piece_src'), fnSrc('arrow_badge_svg'), fnSrc('draw_move')]);
+        c.draw_move('e2e4', 'rgb(1, 2, 3)', overlay, 0.2, 1, '+0.3');
+        const h = out.join('');
+        ok('G2: draw_move: a straight arrow is shortened at both ends in board units',
+            /x1='4\.5' y1='6\.4' x2='4\.5' y2='4\.9'/.test(h) && h.includes("marker id='arrow-rgb-1--2--3-'") && h.includes("stroke-width='0.2'"), h);
+        ok('G2: draw_move: rank and label ride at the head', h.includes(">1</text>") && h.includes(">+0.3</text>"));
+        out.length = 0;
+        c.draw_move('g1f3', '#fff', overlay);
+        const h2 = out.join('');
+        ok('G2: draw_move: a diagonal arrow keeps its unit-vector geometry',
+            h2.includes("x1='6.455278640450004' y1='7.410557280900008' x2='5.678885438199983' y2='5.857770876399966'"), h2);
+        out.length = 0;
+        c.board.orientation = () => 'black';
+        c.draw_move('e2e4', '#fff', overlay);
+        ok('G2: draw_move: a flipped board mirrors the squares', /x1='3\.5' y1='1\.6' x2='3\.5' y2='3\.1'/.test(out.join('')), out.join(''));
+        out.length = 0;
+        c.draw_move('(none)', '#fff', overlay);
+        c.draw_move('e2e4', '#fff', overlay, 0);
+        ok('G2: draw_move: "(none)" removes the last arrow, a zero width draws nothing', JSON.stringify(out) === '["REMOVED"]', out);
+    }
+
+    // ---- messages the panel sends ------------------------------------------------------------------
+    {
+        const calls = [];
+        const c = mk({call_backend: (url, data) => { calls.push([url, data]); return Promise.resolve('R'); }, backend_clicked: (r) => r,
+                      send_to_active_tab: (m) => calls.push(m)},
+            [fnSrc('request_backend_click'), fnSrc('request_backend_move'), fnSrc('request_backend_drag'), fnSrc('request_draw_hint'),
+             fnSrc('request_clear_hint'), fnSrc('request_console_log'), fnSrc('request_double_premove').replace('fresh_timing()', "'T'")]);
+        c.request_backend_click(1, 2); c.request_backend_move(1, 2, 3, 4); c.request_backend_drag(1, 2, 3, 4, 250); c.request_backend_drag(1, 2, 3, 4, NaN);
+        c.request_draw_hint(['a']); c.request_draw_hint(['b'], {x: 1}); c.request_clear_hint(); c.request_console_log('hi');
+        c.request_double_premove(['e2e4', 'e7e5']);
+        ok('G2: backend and hint requests keep their exact payloads', JSON.stringify(calls) === JSON.stringify([
+            ['http://localhost:8080/performClick', {x: 1, y: 2}],
+            ['http://localhost:8080/performMove', {x0: 1, y0: 2, x1: 3, y1: 4}],
+            ['http://localhost:8080/performDrag', {x0: 1, y0: 2, x1: 3, y1: 4, ms: 250}],
+            ['http://localhost:8080/performDrag', {x0: 1, y0: 2, x1: 3, y1: 4, ms: 0}],
+            {drawHint: true, arrows: ['a'], region: null}, {drawHint: true, arrows: ['b'], region: {x: 1}},
+            {clearHint: true}, {consoleMessage: 'hi'},
+            {automove: true, premoves: ['e2e4', 'e7e5'], deselect: null, verify: false, timing: 'T', manual: false}]), calls);
+    }
+    {
+        const sent = [], counted = [];
+        const c = mk({setup_fen: null, config: {puzzle_mode: false}, last_eval: {fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1'},
+                      our_side: () => 'black', safe_deselect_square: () => 'a3', move_situation: () => ({}), fresh_timing: () => ({think_time: 400}),
+                      our_turn_at: 0, session_counted_fen: null, session_note_move: (ms) => counted.push(ms), analysed_push_key: 'K',
+                      bgTrace: () => {}, send_to_active_tab: (m) => sent.push(m), puzzle_key: () => '', puzzle_last_sent: {}},
+            [fnSrc('request_automove').replace(/^function request_automove/, 'function request_automove_')]);
+        c.request_automove_('e7e5', 900, false);
+        c.request_automove_('e7e5', null, true);
+        ok('G2: request_automove: an on-turn move ships move/think/timing/forPush and is counted once',
+            JSON.stringify(sent) === JSON.stringify([
+                {automove: true, move: 'e7e5', deselect: 'a3', verify: true, think: 900, timing: {think_time: 400}, manual: false, forPush: 'K'},
+                {automove: true, move: 'e7e5', deselect: 'a3', verify: true, think: null, timing: {think_time: 400}, manual: true, forPush: 'K'}])
+            && JSON.stringify(counted) === '[900]', [sent, counted]);
+        sent.length = 0;
+        c.config.puzzle_mode = true;
+        c.request_automove_('e7e5', 900, true);
+        ok('G2: request_automove: Puzzle Mode ships the move as a one-move pv without think',
+            JSON.stringify(sent) === JSON.stringify([{automove: true, pv: ['e7e5'], deselect: 'a3', verify: true, timing: {think_time: 400}, manual: true, forPush: 'K'}]), sent);
+        sent.length = 0;
+        c.setup_fen = 'X';
+        c.request_automove_('e7e5', 900, true);
+        ok('G2: request_automove: nothing is sent while the panel holds a position', sent.length === 0);
+    }
+
+    // ---- quick settings mirror and the update notice ----------------------------------------------
+    {
+        const els = {qs_move: {value: '300'}};
+        const c = mk({PANEL_ROOT: {getElementById: (id) => els[id] || null}, HOTKEY_TOGGLES: {}, config: {move_time: 300},
+                      tb_show: () => 'both', skill_label: (v) => 'L' + v, apply_search_mode_ui: () => {}, mark_autoplay_overridden: () => {}},
+            [fnSrc('sync_quick_settings')]);
+        c.sync_quick_settings();
+        const same = els.qs_move.value;
+        c.config.move_time = 450;
+        c.sync_quick_settings();
+        const moved = els.qs_move.value;
+        delete c.config.move_time;
+        c.sync_quick_settings();
+        ok('G2: sync_quick_settings: Move Time follows config, an equal value is left alone, an unset one is written through',
+            same === '300' && moved === 450 && els.qs_move.value === undefined, [same, moved, els.qs_move.value]);
+    }
+    {
+        const sent = [];
+        let ready = null, lastError = null;
+        const chrome = {runtime: {sendMessage: (m, cb) => { sent.push(m); if (cb) cb(ready); }, get lastError() { return lastError; }}};
+        const c = mk({chrome, UPDATE_REPO_SLUG: 'o/r'}, [fnSrc('show_update_notice')]);
+        const mkEl = () => ({hidden: true, textContent: '', href: ''});
+        const res = {latest: '9.9', current: '9.8'};
+        const el1 = mkEl();
+        c.show_update_notice(el1, res);
+        let prevented = 0;
+        el1.onclick({preventDefault: () => prevented++});
+        ok('G2: show_update_notice: not set up -> the release page, opened by the worker',
+            el1.textContent === 'Update available - v9.9 (you have v9.8)' && !el1.hidden && el1.href === 'https://github.com/o/r/releases/latest'
+            && prevented === 1 && JSON.stringify(sent.slice(-1)) === JSON.stringify([{openUrl: 'https://github.com/o/r/releases/latest'}]), [el1, sent]);
+        ready = {ok: true};
+        const el2 = mkEl();
+        c.show_update_notice(el2, {...res, url: 'U'});
+        el2.onclick({preventDefault() {}});
+        ok('G2: show_update_notice: ready -> one click installs; an explicit url is kept on the anchor',
+            el2.textContent === 'Update available - v9.9 (you have v9.8) - click to install' && el2.href === 'U'
+            && JSON.stringify(sent.slice(-1)) === JSON.stringify([{startUpdate: true}]), [el2, sent.slice(-1)]);
+        ready = {enabled: true};
+        const el3 = mkEl();
+        c.show_update_notice(el3, res);
+        el3.onclick({preventDefault() {}});
+        ok('G2: show_update_notice: enabled but not ready -> the Updates section',
+            el3.textContent === 'Update available - v9.9 - finish setting up automatic updates'
+            && JSON.stringify(sent.slice(-1)) === JSON.stringify([{openUpdates: true}]), [el3, sent.slice(-1)]);
+        lastError = {message: 'gone'}; ready = {ok: true};
+        const el4 = mkEl();
+        c.show_update_notice(el4, res);
+        ok('G2: show_update_notice: a dead worker leaves the plain notice', el4.textContent === 'Update available - v9.9 (you have v9.8)');
+    }
+
+    // ---- styles ------------------------------------------------------------------------------------
+    {
+        const c = mk({config: {variant: 'chess'}}, [between('const PLAYSTYLE_MARGIN', '// EVERY STYLE IS ONE NUMBER'), fnSrc('style_score')]);
+        const start = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+        const styles = ['attacking', 'quiet', 'greedy', 'space', 'sacrifice', 'safe', 'ultra', 'disrespect', 'balanced'];
+        const s1 = styles.map(s => c.style_score(start, 'e2e4', s, 0, 0));
+        ok('G2: style_score: e2e4 from the start for every style',
+            JSON.stringify(s1) === JSON.stringify([0, 0, 0, 4, 0, 0, 0, 0, 0]), s1);
+        ok('G2: style_score: an illegal move has no opinion', c.style_score(start, 'e2e5', 'attacking', 0, 0) === null);
+        ok('G2: style_score: drawish reads the engine number, 0 without one',
+            c.style_score(start, 'e2e4', 'drawish', 30, 0) === -30 && c.style_score(start, 'e2e4', 'drawish', NaN, 0) === 0);
+        const q2 = c.style_score('4k3/P7/8/8/8/8/8/Q3K3 w - - 0 1', 'a7a8q', 'disrespect', 0, 0);
+        const q1 = c.style_score('4k3/P7/8/8/8/8/8/4K3 w - - 0 1', 'a7a8q', 'disrespect', 0, 0);
+        ok('G2: style_score: Disrespect scores a second queen (+5) on top of a rim pawn (+2)', q2 === 7 && q1 === 2, [q2, q1]);
+        const kw = c.style_score('8/8/4k3/8/8/8/3K4/8 w - - 0 50', 'd2d3', 'disrespect', 700, 900);
+        ok('G2: style_score: Disrespect walks the king toward theirs only once winning', kw === 1, kw);
+        const cap = c.style_score('4k3/8/8/3p4/4N3/8/8/4K3 w - - 0 1', 'e4d6', 'ultra', 0, 0);
+        const gr = c.style_score('4k3/8/8/3q4/4N3/8/8/4K3 w - - 0 1', 'e4f6', 'attacking', 0, 0);
+        ok('G2: style_score: Ultra scores a knight check two squares from the king as 4 + 1; Attacking calls the check forcing',
+            cap === 4 + 1 && gr === 2, [cap, gr]);
+    }
+
+    // ---- the mix scaled to the clock ---------------------------------------------------------------
+    {
+        const logs = [];
+        const c = mk({console: {log: (s) => logs.push(s)}, config: {maia3_elo: 1500},
+                      humanize_rates: () => ({top: 100}), humanize_flag: () => true,
+                      humanize_tc_inputs: () => ({tc: 'blitz', frac: 0.5, phase: 'm'}),
+                      hz_tc_mult: (cls, tc, frac, phase, elo) => ({inaccuracy: 2, mistake: 3, blunder: 4})[cls] + (elo === 1500 && tc === 'blitz' ? 0 : 100),
+                      hz_scale_rates: (r, m) => ({r, m})}, [fnSrc('humanize_rates_now')]);
+        const got = c.humanize_rates_now('F', true);
+        ok('G2: humanize_rates_now: the three error classes are scaled in order, and one log line says by how much',
+            JSON.stringify(got) === JSON.stringify({r: {top: 100}, m: {inaccuracy: 2, mistake: 3, blunder: 4}})
+            && logs.length === 1 && logs[0] === 'Humanize clock scale: blitz, 50% clock, phase m: inaccuracy x2.00, mistake x3.00, blunder x4.00', [got, logs]);
+        c.humanize_flag = () => false;
+        ok('G2: humanize_rates_now: off, the sliders as set', JSON.stringify(c.humanize_rates_now('F')) === '{"top":100}');
+        c.humanize_flag = () => true; c.humanize_tc_inputs = () => null;
+        ok('G2: humanize_rates_now: no clock read, the sliders as set', JSON.stringify(c.humanize_rates_now('F')) === '{"top":100}' && logs.length === 1);
+    }
+}
+
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
