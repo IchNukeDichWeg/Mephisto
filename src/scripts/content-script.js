@@ -2151,7 +2151,11 @@ function detectChesscomVariant() {
         // (Its board is read geometrically; see CC_GEOMETRIC_VARIANTS.)
         'setup-chess': 'chess',
     };
-    return map[slug] || map[slug.replace(/-/g, '')] || null;
+    // A slug spelled with or without its dashes ('kingofthehill', 'chess-960') still finds its entry:
+    // compare both sides with the dashes taken out.
+    const bare = (x) => x.replace(/-/g, '');
+    // own keys only: a slug like 'constructor' must not find Object.prototype's
+    return Object.entries(map).find(([k]) => bare(k) === bare(slug))?.[1] ?? null;
 }
 
 // ==================================================================================================

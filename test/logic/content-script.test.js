@@ -3590,9 +3590,13 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     };
     ok('G3: chess.com variants slugs map to engine keys, a dashed spelling of a dashless key also reads, unknown is null',
        at('chesscom', '/variants/3-check/game/1').detectVariant() === '3check' && at('chesscom', '/variants/chess-960/game/1').detectVariant() === 'fischerandom'
-       && at('chesscom', '/variants/kingofthehill/game/1').detectVariant() === null
+       && at('chesscom', '/variants/kingofthehill/game/1').detectVariant() === 'kingofthehill'
        && at('chesscom', '/variants/giveaway/game/1').detectVariant() === 'antichess' && at('chesscom', '/variants/setup-chess/game/1').detectVariant() === 'chess'
        && at('chesscom', '/variants/nonsense/game/1').detectVariant() === null && at('chesscom', '/play/online').detectVariant() === null);
+    ok('SLUG-DASH: a dashless spelling of a dashed slug finds its variant too',
+       ['3check', 'kingofthehill', 'racingkings', 'schess', 'setupchess'].map(x => at('chesscom', '/variants/' + x + '/game/1').detectVariant()).join() === '3check,kingofthehill,racingkings,seirawan,chess');
+    ok('SLUG-DASH: ...and a slug that names an Object.prototype member is no variant',
+       ['constructor', 'toString', '__proto__'].map(x => at('chesscom', '/variants/' + x + '/game/1').detectVariant()).every(v => v === null));
     const link = (href) => ({link: {getAttribute: () => href}});
     ok('G3: lichess reads the variant link in the game header; a header without one is standard; no header is unknown',
        at('lichess', '/abc', link('/variant/threeCheck')).detectVariant() === '3check' && at('lichess', '/abc', link('/variant/chess960')).detectVariant() === 'fischerandom'
