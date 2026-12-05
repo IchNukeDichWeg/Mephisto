@@ -88,8 +88,7 @@
                 <!-- 4-player: paste a PGN4 and it is replayed by the ENGINE's own rules (the host asks
                      Tetrarch's package, which parses chess.com's PGN4), then every position is searched.
                      No human model and no strength estimate here: Maia knows one game and it is not this one. -->
-                <!-- the host's setup is pointed at, not spelled: the installer differs by OS and by build
-                     (audit 3.1.330 follow-up L52) -->
+                <!-- the host's setup is pointed at, not spelled: the installer differs by OS and by build -->
                 <div id="rv_4pc_note" class="rv-status hidden" data-i18n="rv.note_4pc">4-player chess: paste a chess.com PGN4 above and press
                     Analyse game. Positions are replayed and searched by the Tetrarch engine over its native host, so the
                     host must be installed (see the README section "Four-player chess"). Teams and free-for-all both review;
@@ -97,9 +96,9 @@
                     each seat played the engine's move -- the engine prices one line in FFA today. No human model
                     or strength estimate for 4-player.</div>
 
-                <!-- Three ways to review, one at a time. They used to sit stacked as three rows of
-                     buttons with three status lines under them, which read as one dense block of
-                     unrelated controls; the selector shows only the one in use. -->
+                <!-- Three ways to review, one at a time: stacked as three rows of buttons with three
+                     status lines, they read as one dense block of unrelated controls; the selector
+                     shows only the one in use. -->
                 <div class="set-row">
                     <div class="set-lbl">
                         <span class="tooltipped" data-position="right"
@@ -151,10 +150,9 @@
                 </div>
 
                 <!-- own-engine review only: the classifier and online modes always carry chess.com's commentary,
-                     and only onRun reads rv_explain (audit 3.1.333 REVIEW-14). Chess only: the coach reads
-                     standard chess (audit 3.1.330 REVIEWB-6). The download button lives in the data-mode="local"
-                     block, hidden whenever this row shows, so the tooltip names the mode select rather than a
-                     row (audit 3.1.335 REVIEWHTML-1) -->
+                     and only onRun reads rv_explain. Chess only: the coach reads standard chess. The
+                     download button lives in the data-mode="local" block, hidden whenever this row shows,
+                     so the tooltip names the mode select rather than a row -->
                 <div class="set-row" data-for="own" data-chess-only>
                     <div class="set-lbl">
                         <span class="tooltipped" data-position="right"
@@ -259,7 +257,7 @@
                                     <option value="depth" data-i18n="rv.depth">Depth</option>
                                     <option value="time" data-i18n="rv.time_per_move">Time per move</option>
                                 </select>
-                                <!-- a plain -/+ box (user call 2026-08-16): the buttons step by the input's
+                                <!-- a plain -/+ box: the buttons step by the input's
                                      own step -- 1 ply in Depth, 0.5s in Time -- and any value can be typed. -->
                                 <span class="set-step">
                                     <button type="button" class="set-step-btn" data-step="-1">&minus;</button>

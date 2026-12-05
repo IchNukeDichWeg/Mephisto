@@ -269,15 +269,15 @@ html.dark .rv-status.rv-bad { color: #d15050; }
 
 /* ------------------------------------------------------------------- board + moves */
 
-/* THE PAGE LEADS WITH THE BOARD (user call 2026-08-15). It used to split the width evenly with the
-   move list, which made the board the smaller half of a page whose subject is the board. The board
-   column now takes what it can up to 620px and the move list narrows down the side. */
+/* THE PAGE LEADS WITH THE BOARD. An even split with the move list makes the board the smaller half
+   of a page whose subject is the board, so the board column takes what it can up to 620px and the
+   move list narrows down the side. */
 /* The report column lives inside the board grid, not beside it, so it can share the board's ROW.
    As a sibling column it started at the top player strip and ran past the board's bottom edge.
    Its narrow-window override lives at the END of this file: a media query adds no specificity, so
    the base .rv-right placement further down was winning over it. */
 
-/* board + eval bar. The bar is on the LEFT (user call 2026-08-24, moved from the right) and is wide
+/* board + eval bar. The bar is on the LEFT and is wide
    enough to read the number inside it; white fills from the bottom, the way every eval bar is read.
    It spans the board ONLY, not the player strips, so its midpoint lines up with the board's. */
 .rv-boardrow {
@@ -569,17 +569,15 @@ html.dark .rv-ev-strong  { color: #d15050; }
 .rv-oneline .rv-select { width: 130px; flex: 0 0 auto; }
 .rv-oneline .set-btn { flex: 0 0 auto; }
 
-/* ANALYSIS ROWS: one uniform control column (user call 2026-08-17 - the controls were a ragged
-   right edge with a desert of empty space next to each label). Every simple control (a select, a
+/* ANALYSIS ROWS: one uniform control column, not a ragged right edge with a desert of empty space
+   next to each label. Every simple control (a select, a
    -/+ stepper, or a toggle) fills the same fixed block, so their edges line up and read as the same
    size; the row is capped tighter so the control sits next to its label, not a screen away. The
    button rows (Run, the chess.com review) are excluded - they carry several buttons of their own. */
-/* ONE RIGHT EDGE FOR THE WHOLE PAGE. This section used to cap its rows at 560px while the Game
-   section above ran to the standard 720px and every heading rule ran the full 988px -- three
-   different right edges stacked down one page, which is what "why does this work on the normal
-   settings but not here" was about. The rows now inherit the same 720px cap every .set-row on every
-   settings page has, and the section furniture is capped WITH them so a rule never overhangs the
-   rows beneath it. Measured, not eyeballed.
+/* ONE RIGHT EDGE FOR THE WHOLE PAGE. A 560px cap here under the Game section's standard 720px and
+   the headings' full 988px gives three different right edges stacked down one page. The rows
+   inherit the same 720px cap every .set-row on every settings page has, and the section furniture
+   is capped WITH them so a rule never overhangs the rows beneath it. Measured, not eyeballed.
 
    What is NOT reverted is the uniform control column below: the controls staying one fixed block
    wide, right-aligned, is the thing that fixed the ragged right edge in the first place. */

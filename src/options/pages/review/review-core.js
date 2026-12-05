@@ -66,8 +66,8 @@ function stripVariations(movetext) {
 
 // One game: {tags, startFen, moves: [{san, clk, comment}], result}. Returns a LIST: tagless games
 // pasted one after another have no tag line for splitGames to cut on, so a move after a result token
-// starts the next game here. Without that two games became one that was never played, with every
-// move legal and nothing said (audit 3.1.331 REVIEWCORE-3).
+// starts the next game here; otherwise two games would merge into one that was never played, with
+// every move legal and nothing said.
 function parseGame(text) {
     const firstMove = text.search(/^\s*(?!\[)\S/m);
     const tagBlock = firstMove < 0 ? text : text.slice(0, firstMove);
@@ -75,10 +75,8 @@ function parseGame(text) {
     let movetext = firstMove < 0 ? '' : text.slice(firstMove);
 
     // comments are pulled out BEFORE variations are stripped: a `(` inside a comment is text.
-    // Brace and `;` rest-of-line comments go in ONE left-to-right pass, whichever opens first: with
-    // the `;` ones removed after the variations, a `(` in one opened a variation that never closed
-    // and a `{` in one swallowed the moves up to the next `}`, both cutting the game short without
-    // a word (audit 3.1.331 REVIEWCORE-2).
+    // Brace and `;` rest-of-line comments go in ONE left-to-right pass, whichever opens first: a `(`
+    // in a `;` comment must not open a variation, nor a `{` in one swallow the moves up to the next `}`.
     const comments = [];
     movetext = movetext.replace(/\{([^}]*)\}|;[^\n]*/g, (m, body) => {
         if (body === undefined) return ' ';                // rest-of-line comment: dropped
@@ -88,11 +86,9 @@ function parseGame(text) {
     movetext = stripVariations(movetext);
     movetext = movetext.replace(/\$\d+/g, ' ');            // NAGs
     // Books, web pages and ChessBase text write black's move number with the typographic ellipsis
-    // ("1… e5", "12…Nf6") and a draw as "½-½". Neither matched the ASCII rules below, so the token was
-    // pushed as a SAN and the whole game rejected as illegal (audit 3.1.332 REVIEWCORE-1). Done after
-    // the comments are pulled out, so their text keeps its own spelling.
-    // The same sources write a result with an en or em dash ("1\u20130", "\u00bd\u2013\u00bd"), which was read as a
-    // move and rejected the game the same way (audit 3.1.333 REVIEWCORE-4).
+    // ("1… e5", "12…Nf6"), a draw as "½-½" and a result with an en or em dash ("1\u20130",
+    // "\u00bd\u2013\u00bd"). Normalised to ASCII here, or the token is read as a SAN and the whole
+    // game rejected as illegal. Done after the comments are pulled out, so their text keeps its own spelling.
     movetext = movetext.replace(/\u2026/g, '...')
         .replace(/(^|\s)(1[\u2010-\u2015]0|0[\u2010-\u2015]1|\u00bd[-\u2010-\u2015]\u00bd)(?=\s|$)/g,
                  (_, pre, r) => pre + (r[0] === '1' ? '1-0' : r[0] === '0' ? '0-1' : '1/2-1/2'));
@@ -112,10 +108,9 @@ function parseGame(text) {
         if (/^\d+$/.test(tok)) continue;                   // a move number written without its dot
         if (/^(1-0|0-1|1\/2-1\/2|\*)$/.test(tok)) { movetextResult = tok; continue; }
         if (/^\.+$/.test(tok) || /^e\.?p\.?$/i.test(tok)) continue;   // stray dots, an "e.p." suffix
-        // An annotation glyph written as its own token ("e4 !", "Nf3 +-", "?!", "=", "±", "∞"):
-        // pushed as a move, "!" became the SAN "" and "+-" stayed "+-", and the whole game was
-        // rejected as an illegal move (audit 3.1.330 REVIEWB-7). A token of dashes only ("--", a
-        // null move) is left alone: skipping it would hand every later move to the other side.
+        // An annotation glyph written as its own token ("e4 !", "Nf3 +-", "?!", "=", "±", "∞") is not
+        // a move. A token of dashes only ("--", a null move) is left alone: skipping it would hand
+        // every later move to the other side.
         if (/^(?!-+$)[?!+\-=/±∓⩱⩲∞□]+$/.test(tok)) continue;
         // castling written with zeros is the FIDE spelling and common in hand-typed PGNs
         const san = tok.replace(/[?!]+$/, '').replace(/^0-0-0/, 'O-O-O').replace(/^0-0/, 'O-O');
@@ -296,7 +291,7 @@ function toWhiteCp(score, mate, turn) {
 // Lichess's move accuracy (lila, AccuracyPercent.scala). The panel has the same function; both are the
 // published formula rather than a house rule, and test_popup_logic.js pins the two copies together.
 // The +1 is lila's own "uncertainty bonus" for imperfect analysis: without it every non-perfect move
-// scored a point under lichess and under the Settings page's readout (audit 3.1.331 REVIEWCORE-5).
+// scores a point under lichess and under the Settings page's readout.
 function moveAccuracy(before, after) {
     const drop = Math.max(0, before - after);
     if (drop <= 0) return 100;
@@ -304,11 +299,9 @@ function moveAccuracy(before, after) {
     return clamp(acc, 0, 100);
 }
 
-// The bands, in win% LOST, matching the published chess.com scheme (user call 2026-08-15):
-// Best <0.1 (or the engine's own move), Excellent <2, Good <5, Inaccuracy <10, Mistake <20, Blunder 20+
-// (classify-core.js holds them and the calibration behind Best). They are deliberately
-// tighter than the old 10/20/30 house bands -- an "inaccuracy" that costs a tenth of the game is
-// not an inaccuracy -- and the review's own tests were rewritten in the same commit.
+// The bands, in win% LOST, match the published chess.com scheme: Best <0.1 (or the engine's own
+// move), Excellent <2, Good <5, Inaccuracy <10, Mistake <20, Blunder 20+ (classify-core.js holds
+// them and the calibration behind Best).
 // ---- per-game statistics ----------------------------------------------------------------------
 function mean(xs) { return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0; }
 
@@ -430,8 +423,7 @@ function indicators(moves, color, multipv, phases, tags) {
     const fastCut = secs.length ? Math.max(1, median(secs) / 3) : 0;
     // The cut comes from every timed move, but only the moves that were a real choice are counted
     // under it: a premoved opening is fast AND the engine's choice by construction, and counting
-    // it put "90% of the quickest moves" at Strong in an otherwise ordinary game (audit 3.1.331
-    // REVIEWCORE-1).
+    // it would put "90% of the quickest moves" at Strong in an otherwise ordinary game.
     const fast = real.filter(m => Number.isFinite(m.seconds) && m.seconds <= fastCut);
     const maia = mine.filter(m => m.maiaRank != null);
     const cpls = mine.filter(m => m.cpLoss != null).map(m => m.cpLoss);
@@ -491,8 +483,8 @@ function indicators(moves, color, multipv, phases, tags) {
         fastTop1: rate(fast, isTop),
         // Did the hard moves get more time than the easy ones? Humans slow down for complexity;
         // a relayed move takes as long as it takes to read it off another screen. Over the win%
-        // gap, not the cp one: a single mate score in the lines made the cp gap ~99,500 and that one
-        // move's think time decided the sign (audit 3.1.330 REVIEWB-5).
+        // gap, not the cp one: a single mate score in the lines makes the cp gap ~99,500 and that one
+        // move's think time decides the sign.
         timeVsComplexity: correlation(gapped.map(m => m.complexityWin), gapped.map(m => m.seconds)),
         // The human model, when one was run: where the played move sat in Maia's OWN ranking.
         maiaN: maia.length,
@@ -552,11 +544,10 @@ function evidence(ind, opts) {
     const out = [];
     const pct = (x) => (x * 100).toFixed(0) + '%';
     const add = (key, level, text, note) => out.push({key, level, text, note});
-    // Every banded line needs the same sample as estimate(): top1, uniform and time had no floor
-    // (audit 3.1.333 REVIEWCORE-5), and real, sharp, streak, phase, effort, fast, maia and divergent
-    // count subsets of the side's moves whose own floors (4-8) an 8-11 move side still clears, so
-    // they read Strong under "too few to mean anything" (audit 3.1.335 REVIEWCORE-1). acpl has no
-    // band and stays.
+    // Every banded line needs the same sample as estimate(): real, sharp, streak, phase, effort,
+    // fast, maia and divergent count subsets of the side's moves whose own floors (4-8) an 8-11 move
+    // side still clears, and would read Strong under "too few to mean anything". acpl has no band
+    // and stays.
     const enough = ind.moves >= MIN_MOVES;
 
     if (ind.realTop1 != null && ind.realN >= 8 && enough) {
@@ -680,8 +671,7 @@ function estimate(evidenceLines, ind) {
         high: 'Several numbers sit well above the usual range at once, which is less easily explained.',
         strong: 'Most of the numbers that are hard to reach by playing well are at their top band together.',
     };
-    // Names only what is actually missing: the fixed sentences said "no clock times" for a game
-    // that had them (audit 3.1.333 REVIEWCORE-2).
+    // Names only what is actually missing, never "no clock times" for a game that has them.
     const missing = [];
     if (ind.moves < 30) missing.push('more moves');
     if (ind.secCv == null) missing.push('the clock times');
@@ -721,8 +711,8 @@ function pgnEval(cp) {
 }
 
 function pgnClock(sec) {
-    // Rounded to the tenth BEFORE it is split: rounding only the seconds wrote 59.96 s as
-    // "0:00:60.0", which is not h:mm:ss (audit 3.1.331 REVIEWCORE-4).
+    // Rounded to the tenth BEFORE it is split: rounding only the seconds writes 59.96 s as
+    // "0:00:60.0", which is not h:mm:ss.
     const t = Math.round(sec * 10) / 10;
     const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = (t % 60).toFixed(1);
     return `${h}:${String(m).padStart(2, '0')}:${s.padStart(4, '0')}`;
@@ -734,8 +724,8 @@ function pgnClock(sec) {
 function plyMove(fen, i) {
     const f = String(fen || '').split(' ');
     // An X-FEN three-check counter ("2+3", checks left) sits after the en-passant square and pushes
-    // the move number to field 7; the export gets the raw tag FEN, so it numbered from the halfmove
-    // clock (audit 3.1.337 REVIEWCORE-1). The lichess "+W+B" form sits at the end and needs nothing.
+    // the move number to field 7; the export gets the raw tag FEN, so without this it would number
+    // from the halfmove clock. The lichess "+W+B" form sits at the end and needs nothing.
     if (/^[0-3]\+[0-3]$/.test(f[4] || '')) f.splice(4, 1);
     const k = i + (f[1] === 'b' ? 1 : 0);          // plies since white's move of the first number
     return {num: (parseInt(f[5], 10) || 1) + Math.floor(k / 2), white: k % 2 === 0};
@@ -769,15 +759,15 @@ function annotatedPgn(game) {
         if (Number.isFinite(m.clk)) bits.push(`[%clk ${pgnClock(m.clk)}]`);
         const say = String(m.commentary || '').replace(/[{]/g, '(').replace(/[}]/g, ')').replace(/\s+/g, ' ').trim();
         // The sentence goes in word by word so the wrap below can break inside the comment, which
-        // PGN allows; as one token a coach sentence made lines of 150 columns (audit 3.1.335
-        // REVIEWCORE-2). [%eval] and [%clk] stay whole: readers match them as one bracket.
+        // PGN allows; as one token a coach sentence makes lines of 150 columns. [%eval] and [%clk]
+        // stay whole: readers match them as one bracket.
         if (say) bits.push(...say.split(' '));
         needNum = !!bits.length;          // after a comment, black's move carries its own number again
         if (bits.length) out.push('{', ...bits, '}');
     }
     out.push(result);
     // Lines under 80 columns (79 at most), the export format's limit (PGN standard 8.2.3); a token is
-    // never split. It wrote lines of exactly 80 (audit 3.1.333 REVIEWCORE-7). A comment word starting
+    // never split. A comment word starting
     // with '%' never opens a line: a '%' in column 1 makes the whole line an escape line that readers
     // skip (PGN standard 6), so that one line may run long instead.
     const lines = [];
@@ -889,7 +879,7 @@ function parseInfo(line) {
 // back onto the placement the engine is sent. Without the mark Fairy takes a promoted queen for a
 // real one and pockets it as a queen when captured, not the pawn it was (measured on
 // Fairy-Stockfish 14.0.1: [Nnp] with the mark, [Nqn] without). Analysis and Game Review both call
-// these, so the two pages cannot drift apart again (audit 3.1.330 REVIEWB-1).
+// these, so the two pages cannot drift apart.
 function liftPromoted(fen) {
     const placement = /^\S+/.exec(fen)?.[0] || '';
     if (!placement.includes('~')) return {promoted: [], fen};

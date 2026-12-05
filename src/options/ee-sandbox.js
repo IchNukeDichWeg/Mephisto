@@ -7,13 +7,12 @@ let worker = null;
 function boot(jsText, wasmBytes, reply, hashSuffix) {
     const wasmUrl = URL.createObjectURL(new Blob([wasmBytes], {type: 'application/wasm'}));
     const jsUrl = URL.createObjectURL(new Blob([jsText], {type: 'text/javascript'}));
-    // Both engines find their wasm through their own location.hash, but they read it differently:
-    // the explanation engine takes the bare URL, Stockfish's WASM build splits on a comma and reads a
-    // mode from the second field. ee-host sends a bare trailing comma (`#<wasm>,`): `,worker` gives an
-    // engine that never answers `uci`. One sandbox hosts either, so the
-    // classifier mode can run chess.com's own Stockfish beside their classifier.
+    // Both engines find their wasm through location.hash, read differently: the explanation engine
+    // takes the bare URL, Stockfish's WASM build splits on a comma and reads a mode from the second
+    // field. ee-host sends a bare trailing comma (`#<wasm>,`); `,worker` gives an engine that never
+    // answers `uci`. One sandbox hosts either, so the classifier can run beside chess.com's Stockfish.
     worker = new Worker(jsUrl + '#' + wasmUrl + (hashSuffix || ''));
-    worker.onerror = (e) => reply({type: 'error', error: String(e.message || e), detail: {msg: e.message||null, file: e.filename||null, line: e.lineno||null}});
+    worker.onerror = (e) => reply({type: 'error', error: String(e.message || e), detail: {msg: e.message || null, file: e.filename || null, line: e.lineno || null}});
     worker.onmessage = (e) => reply({type: 'line', line: typeof e.data === 'string' ? e.data : JSON.stringify(e.data)});
     reply({type: 'booted'});
 }
@@ -24,6 +23,6 @@ window.addEventListener('message', (ev) => {
     try {
         if (msg.cmd === 'boot') return boot(msg.js, msg.wasm, reply, msg.hashSuffix);
         if (msg.cmd === 'send') { worker.postMessage(msg.line); return; }
-        if (msg.cmd === 'quit') { try { worker.terminate(); } catch (e) { /* gone */ } worker = null; return; }
+        if (msg.cmd === 'quit') { worker?.terminate(); worker = null; return; }
     } catch (e) { reply({type: 'error', error: String(e)}); }
 });

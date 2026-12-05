@@ -34,7 +34,7 @@ function connect() {
     if (port) return port;
     port = chrome.runtime.connect({name: 'tetrarch-native'});
     port.onMessage.addListener((frame) => {
-        if (frame && frame.fatal) {
+        if (frame?.fatal) {
             for (const p of pending.values()) p.reject(new Error(frame.fatal));
             pending.clear();
             return;
@@ -55,9 +55,9 @@ function connect() {
 }
 
 // The host's error, with the move it broke at when it names one. A bad PGN4 comes back as
-// {error, ply}, and the parser's words name only the token and the seat, so dropping `ply` left a
-// repeated token (a king or rook shuffle) impossible to find (audit 3.1.331 REVIEW4PC-4). `ply` is
-// the 0-based index of the token in the file, every seat's move (and any `#`/`S`/`R` token) counted.
+// {error, ply}, and the parser's words name only the token and the seat, so without `ply` a
+// repeated token (a king or rook shuffle) is impossible to find. `ply` is the 0-based index of the
+// token in the file, every seat's move (and any `#`/`S`/`R` token) counted.
 function errorText(frame) {
     if (typeof frame.ply !== 'number') return frame.error;
     const vars = {error: frame.error, n: frame.ply + 1};
@@ -91,9 +91,8 @@ async function replay(pgn4Text) {
 
 // One position, searched. `movetime` is the same budget the two-player review calls a time limit.
 async function analyse(fen4, movetime, onInfo) {
-    // A position Tetrarch refuses to search is the host's error now, where it used to come back as
-    // the engine's fallback first legal move posing as the best (audit 3.1.331 TETRARCHHOST-3). One
-    // such frame goes ungraded, as its scoreless answer did before, instead of ending the whole review.
+    // A position Tetrarch refuses to search comes back as the host's error. That one frame goes
+    // ungraded instead of ending the whole review.
     try {
         return (await send('analyse', {fen4, time: movetime}, onInfo)) || {};
     } catch (e) {
@@ -112,9 +111,8 @@ function toTeamCp(cp, turn) {
 // A line's score in centipawns, a mate encoded the way the two-player review's toWhiteCp does it
 // (MATE_CP less the distance) so winPercent and isMateScore read it as one. Tetrarch prints
 // `score mate N` (N in team moves, positive when the side to move's team mates) and the host relays
-// it as `mate` with no `score`, so reading only `score`/`cp` left every position with a forced mate
-// unscored and the moves that decide the game ungraded (audit 3.1.331 REVIEW4PC-1). `mate 0` is the
-// mating move itself: score_string has no sign for a zero, and it is printed for the side about to
+// it as `mate` with no `score`; reading only `score`/`cp` would leave every position with a forced
+// mate unscored and the moves that decide the game ungraded. `mate 0` is the mating move itself: score_string has no sign for a zero, and it is printed for the side about to
 // deliver it, so it counts as a win for the side to move.
 function lineCp(l, MATE_CP) {
     if (typeof l.score === 'number') return l.score;
@@ -127,18 +125,17 @@ function lineCp(l, MATE_CP) {
 // left with no move (chess.com writes none), Tetrarch's replay takes that seat out WITHOUT a frame,
 // so `f.turn` still names the stuck seat while the move that follows is the next live seat's -- and
 // the engine, resolving the stuck seat on load, searches for that seat too. Taking `turn` as the
-// mover credited the next move, its eval and its tally to a seat already out of the game (audit
-// 3.1.331 REVIEW4PC-2). The mover is the first seat from `turn` on that is still alive after it.
+// mover would credit the next move, its eval and its tally to a seat already out of the game, so
+// the mover is the first seat from `turn` on that is still alive after it.
 // Not when `next` is an explicit terminator (R/T/#/S, no move): there the seat that leaves IS `turn`,
-// dead in `next`, and the scan named the seat after it as the one to move while the engine had
-// searched for `turn` (audit 3.1.332 REVIEW4PC-2). Except an FFA `#`/`S`: Tetrarch takes the stuck
-// seat out when it loads the position, so the engine searched for the NEXT live seat, and the scan
-// below is what names it (audit 3.1.333 REVIEW4PC-1).
+// dead in `next`, and the engine searched for `turn`. Except an FFA `#`/`S`: Tetrarch takes the
+// stuck seat out when it loads the position, so the engine searched for the NEXT live seat, and the
+// scan below is what names it.
 // The LAST frame has no `next` to read: replay applies an implied elimination only when it reads the
 // next token, so an FFA game that ends on a mate or stalemate keeps the stuck seat alive with the
 // turn, while the engine resolves it out on load and searches for the next live seat. There the
-// engine's own best move says whose search it was: the seat whose piece stands on its from-square
-// (audit 3.1.337 REVIEW4PC-1). No move, or no live piece there, leaves `turn`.
+// engine's own best move says whose search it was: the seat whose piece stands on its from-square.
+// No move, or no live piece there, leaves `turn`.
 function moverOf(f, next, isFfa, best) {
     if (!next && isFfa) {
         const s = seatOfMove(f.fen4, best);
@@ -202,11 +199,11 @@ async function runReview(pgn4Text, {movetime = 1000, onProgress, isCancelled} = 
     // Mode selects the net (the engine's bundle ships one per mode since v8). MultiPV 1: the FFA
     // search prices one line whatever it is asked, and in Teams a MultiPV above 1 switches the engine
     // to a full-window search of every root move (about 3 plies less in the same time) for lines no
-    // grader here reads (audit 3.1.333 REVIEW4PC-2). Sent once, before the first search.
+    // grader here reads. Sent once, before the first search.
     // Setup too, because the bundle picks the net by (mode, setup) and `position fen4` never changes
-    // the engine's setup: without it every game ran on the classic net, so a modern-setup game
-    // (chess.com's default) was searched by a net the bundle measures ~22 Elo worse there (audit
-    // 3.1.331 REVIEW4PC-3). Setup resets the engine's board, which is harmless: every search below
+    // the engine's setup: without it every game runs on the classic net, so a modern-setup game
+    // (chess.com's default) is searched by a net the bundle measures ~22 Elo worse there.
+    // Setup resets the engine's board, which is harmless: every search below
     // sends the whole position. An old host that names no setup leaves the engine's own.
     const options = {Mode: isFfa ? 'ffa' : 'teams', MultiPV: 1};
     if (typeof setup === 'string' && setup) options.Setup = setup;
@@ -214,8 +211,8 @@ async function runReview(pgn4Text, {movetime = 1000, onProgress, isCancelled} = 
 
     const evals = new Array(frames.length).fill(null);
     for (let i = 0; i < frames.length; i++) {
-        if (isCancelled && isCancelled()) throw new Error('stopped');
-        if (onProgress) onProgress(i / frames.length, `position ${i + 1} of ${frames.length}`);
+        if (isCancelled?.()) throw new Error('stopped');
+        onProgress?.(i / frames.length, `position ${i + 1} of ${frames.length}`);
         const res = await analyse(frames[i].fen4, movetime);
         // `0000` is the engine's "no legal move", not a line: the seat to move is mated or stalemated
         const lines = (res.lines || []).map(l => ({
@@ -230,7 +227,7 @@ async function runReview(pgn4Text, {movetime = 1000, onProgress, isCancelled} = 
         // a stalemate is a draw. Only with the host's `check` flags; without them it stays unscored.
         // Not on a terminator frame (an R/T/#/S token: no move, the leaving seat dead, `turn` already on
         // the NEXT seat): the host refuses to search it, and that next seat is not in check, so the fill
-        // scored a won game 0.00, a draw, on the frame the report opens on (audit 3.1.332 REVIEW4PC-1).
+        // would score a won game 0.00, a draw, on the frame the report opens on.
         const f = frames[i], seatIdx = SEATS.indexOf(f.turn);
         const ended = (f.move == null && !!f.token) || (Array.isArray(f.alive) && f.alive.includes(false));
         if (!isFfa && cp == null && !lines.length && !bestmove && !ended && Array.isArray(f.check) && seatIdx >= 0) {
@@ -241,7 +238,7 @@ async function runReview(pgn4Text, {movetime = 1000, onProgress, isCancelled} = 
             teamCp: isFfa ? cp : toTeamCp(cp, f.turn),
             best: bestmove || lines[0]?.move || null,
             lines,
-            mover: moverOf(f, frames[i + 1], isFfa, bestmove || lines[0]?.move),   // whose search this is (REVIEW4PC-2)
+            mover: moverOf(f, frames[i + 1], isFfa, bestmove || lines[0]?.move),   // whose search this is
         };
     }
 
@@ -280,9 +277,8 @@ async function runReview(pgn4Text, {movetime = 1000, onProgress, isCancelled} = 
             move: next.move, token: next.token, klass,
             winBefore, winAfter, best: evals[i]?.best || null,
             // The score printed beside the mover. FFA: the played move's line from the mover's own
-            // search, null when the engine did not price it. evals[i + 1] there is the NEXT seat's
-            // paranoid view, so each row showed another player's outlook unlabelled and the list
-            // changed perspective every row (audit 3.1.335 REVIEW4PC-1). Teams: one team's terms.
+            // search, null when the engine did not price it (evals[i + 1] there is the NEXT seat's
+            // paranoid view, a different player's outlook on every row). Teams: one team's terms.
             teamCpAfter: (isFfa ? playedCp : evals[i + 1]?.teamCp) ?? null,
         });
     }
@@ -314,7 +310,7 @@ async function runReview(pgn4Text, {movetime = 1000, onProgress, isCancelled} = 
         return out;
     });
 
-    if (onProgress) onProgress(1, 'done');
+    onProgress?.(1, 'done');
     return {frames, terminations, tags, variant, mode, isFfa, evals, moves, accuracy, counts,
             matched, groupNames, teamNames: TEAM_NAME, seatName: SEAT_NAME};
 }

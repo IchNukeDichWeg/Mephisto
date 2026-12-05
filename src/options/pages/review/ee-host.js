@@ -38,8 +38,7 @@ const SF_BUILD = 'stockfish-18-lite-single-a7c6773';
 // THE FULL NET, not the lite one, and that is the single biggest accuracy lever here. The table below
 // is from the EARLIER book-heavy campaign (see "An earlier campaign" under EE_TIERS). Its FULL depth 22
 // cell (97.40%) fits no k/320 count of its stated 320 plies and its source data is not in the repo, so
-// do not quote that cell. The 337-ply re-measurement put the full net about three points above lite
-// (audit 3.1.333 EEHOST-6).
+// do not quote that cell. The 337-ply re-measurement put the full net about three points above lite.
 // Measured over ten games x 16 moves a side against chess.com's own Game Review:
 //     lite  depth 18  92.19%      lite  depth 24  93.44%
 //     lite  depth 22  93.44%      lite  depth 26  94.06%
@@ -113,8 +112,8 @@ function eeIdb(mode, fn) {
         const rq = fn(tx.objectStore(EE_STORE));
         // Settled by the TRANSACTION, not the request: a put's success fires before the commit, and
         // the commit of a 7-69 MB value (written out as a blob file) can still abort on a full disk.
-        // Resolving on the request let eeUpdate drop the old engine for a new one that never landed,
-        // leaving neither (audit 3.1.335 EEHOST-1; same fix as book-store.js STORES-3).
+        // Resolving on the request lets eeUpdate drop the old engine for a new one that never landed,
+        // leaving neither (book-store.js settles the same way).
         const fail = () => { reject(tx.error || rq.error || new Error('transaction aborted')); db.close(); };
         tx.oncomplete = () => { resolve(rq.result); db.close(); };
         tx.onerror = fail;
@@ -186,7 +185,7 @@ const sfForget = (build = SF_BUILD) => forgetPair(() => kSfJs(build), () => kSfW
 // so an update survives a reload, and the cache keys are version-scoped so the two can never drift.
 // A remembered version OLDER than the floor loses to it: a release that raises EE_VERSION does so
 // because its calibration was measured against that build, and a stale '1.125.0' from an old Update
-// kept classifying with the older engine under a floor of, say, 1.126.3 (audit 3.1.337 EEHOST-1).
+// would keep classifying with the older engine under a floor of, say, 1.126.3.
 // Blobs below the floor are then unreachable -- every key read is built from eeVer, which never
 // drops under EE_VERSION -- so they are swept, or 28.7 MB per old version stays in IndexedDB forever.
 async function eeVersion() {
@@ -213,7 +212,7 @@ function eeNewer(a, b) {
 
 // true = served, false = a 404 (how the CDN says a build does not exist, measured below). Anything
 // else -- offline, a bot wall's 403, a 5xx -- says nothing about the build and throws: read as
-// "absent", six failed probes became "v<installed> is the newest build" (audit 3.1.331 EEHOST-2).
+// "absent", six failed probes would claim "v<installed> is the newest build".
 async function eeExists(v) {
     let res;
     try { res = await fetch(eeBase(v) + 'explanation-engine.js', {method: 'HEAD'}); }
@@ -231,8 +230,8 @@ async function eeExists(v) {
 // requests on the CDN as measured, EE_PROBE_MAX at worst, and only when the user presses the button.
 const EE_PROBE_MISSES = 3;
 // Only a 404 ends a walk, so a middlebox that answers 200 to every HEAD (a TLS-inspecting proxy's
-// block page, a soft-404 CDN) kept the loop probing forever with the button disabled (audit 3.1.332
-// EEHOST-1). 200 leaves room for a patch run several times longer than the 57 measured above; past it
+// block page, a soft-404 CDN) would keep the loop probing forever with the button disabled.
+// 200 leaves room for a patch run several times longer than the 57 measured above; past it
 // the answers say nothing about the builds, so it is the same "no answer" error as a 403.
 const EE_PROBE_MAX = 200;
 
@@ -262,17 +261,18 @@ async function eeCheckUpdate(from) {
 
 // Switch to `v` and fetch it. The OLD blobs are dropped only after the new ones are safely stored,
 // so a failed update leaves the working engine in place rather than no engine at all.
-// eeVer moves only once `v` is stored: every eeCached() during the 28.7 MB download read the
-// not-yet-written `v` keys, so Classify said "Download the engine first" and a Download pressed
-// then wrote `v`'s bytes under the old version's keys when the update failed (audit 3.1.331 EEHOST-1).
+// eeVer moves only once `v` is stored: during the 28.7 MB download eeCached() must keep reading the
+// installed build, or Classify says "Download the engine first" and a Download pressed meanwhile
+// writes `v`'s bytes under the old version's keys.
 async function eeUpdate(v, onProgress) {
     const old = eeVer;
     await eeDownload(onProgress, v);
     await eeIdb('readwrite', s => s.put(v, K_VER));
     eeVer = v;
     if (old !== v) {
-        try { await eeIdb('readwrite', s => s.delete(kJs(old))); } catch (e) { /* nothing to drop */ }
-        try { await eeIdb('readwrite', s => s.delete(kWasm(old))); } catch (e) { /* nothing to drop */ }
+        for (const key of [kJs(old), kWasm(old)]) {
+            try { await eeIdb('readwrite', s => s.delete(key)); } catch (e) { /* nothing to drop */ }
+        }
     }
     return v;
 }
@@ -373,8 +373,8 @@ function sfSearchOne(assets, positions, take, done, {depth = 10, movetime = 0, m
             if (m.type === 'booted') return run();
             if (m.type === 'line') {
                 // ANY line proves the engine is alive. Bumped on bestmove alone, the silence timer
-                // was a hard 60 s cap per position, and depth 24 or 26 on a slow machine died with
-                // "stopped answering" while the engine was working.
+                // is a hard 60 s cap per position, and depth 24 or 26 on a slow machine dies with
+                // "stopped answering" while the engine is working.
                 bump();
                 if (onLine) onLine(String(m.line));
             }
@@ -433,9 +433,8 @@ function sfSearchOne(assets, positions, take, done, {depth = 10, movetime = 0, m
                     // Their scores are side-to-move relative, as raw UCI always is. Everything
                     // downstream expects white-relative, which is what our own transport stores --
                     // and toWhiteCp is the same encoding, so a mate keeps its DISTANCE here instead
-                    // of being flattened to the wire cap. The cap belongs on the wire only; a
-                    // flattened score reached the eval bar as a literal "300." where it should read
-                    // M3, and mate-in-1 and mate-in-9 were the same number.
+                    // of being flattened to the wire cap (eeScore), which would print "300." on the
+                    // eval bar where it should read M3.
                     const Core = self.MephistoReviewCore;
                     p.lines = [1, 2].filter(k => best[k]).slice(0, multipv)
                         .map(k => ({cp: Core.toWhiteCp(best[k].cp, best[k].mate, p.turn),
@@ -467,9 +466,9 @@ function sfSearch(assets, positions, opts = {}) {
     // THE ONE CHOKE POINT. Every worker asks `take()` for its next position, so a cancel checked
     // here covers the 1-worker and the N-worker paths alike: the engine finishes the position it is
     // on, sees -1, and leaves through its own finish() -- which removes the iframe and posts `quit`.
-    // Two things stop the queue early: the caller's Stop (opts.isCancelled -- the Stop button used
-    // to be inert for this whole path, at `go depth 26` a position), and a sibling that failed, which
-    // otherwise left up to three hidden iframes searching for the rest of the page's life.
+    // Two things stop the queue early: the caller's Stop (opts.isCancelled; at `go depth 26` a
+    // position this path is long), and a sibling that failed, which would otherwise leave up to three
+    // hidden iframes searching for the rest of the page's life.
     const take = () => ((aborted || opts.isCancelled?.() || next >= positions.length) ? -1 : next++);
     const done = () => {
         finished++;
@@ -496,11 +495,10 @@ function sfSearch(assets, positions, opts = {}) {
 // engine's info lines. Raw UCI is side-to-move relative and would need flipping; ours does not, and
 // flipping it again is a double negation that only shows on black's moves.
 //
-// That is not hypothetical: it shipped through a full end-to-end run looking plausible. Every black
-// reply was scored as its own mirror image, so the classifier saw the evaluation lurch every half
-// move -- accuracy came out 73% against chess.com's 97% on the same game, with nine "missed wins"
-// in a quiet Ruy Lopez. Nothing errored. The white-POV requirement itself is measured: 33 of 33
-// positions in a captured real game matched white-POV and only 17 matched side-to-move.
+// A double flip errors nowhere: every black reply is scored as its own mirror image, the classifier
+// sees the evaluation lurch every half move, and accuracy reads 73% against chess.com's 97% on the
+// same game. The white-POV requirement itself is measured: 33 of 33 positions in a captured real
+// game matched white-POV and only 17 matched side-to-move.
 // MEASURED CEILING: the engine takes cp 30000 and ABORTS at 31000 --
 // `Aborted(Assertion failed: good_score_or_none(v.score), at: ../../src/node.cpp,447,extend)`,
 // which kills the whole run with no verdict. Our own mate scores are +/-(100000 - distance), so any
@@ -508,12 +506,11 @@ function sfSearch(assets, positions, opts = {}) {
 //
 // The 30000 clamp is applied HERE, on the wire, by eeScore() -- not upstream in the search. The
 // stored line keeps the real +/-(100000 - distance), because the eval bar and the PV list read the
-// same field and need the distance to print M3. Flattening it at the source made every mate show
-// as "300." on the bar. What the classifier sees is unchanged: it only reads the gap between the
+// same field and need the distance to print M3 (flattened at the source, every mate shows as "300."
+// on the bar). What the classifier sees is unchanged: it only reads the gap between the
 // best move and the played one, and both ends are decisive at the cap.
 //
-// ponytail: the classifier still cannot tell mate-in-1 from mate-in-9 -- both arrive as 30000.
-// needs mates ordered against each other.
+// Known limit: the classifier cannot tell mate-in-1 from mate-in-9 -- both arrive as 30000.
 const EE_SCORE_CAP = 30000;
 
 function eeScore(cp) {
@@ -537,7 +534,7 @@ function eeCommands({positions, moves, whiteElo, blackElo, result, userColor}) {
     ];
     const describe = (p) => {
         for (const line of (p.lines || []).slice(0, 2)) {
-            if (!line || !line.pv || !line.pv.length) continue;
+            if (!line?.pv?.length) continue;
             const cp = eeScore(line.cp);
             if (cp === null) continue;
             cmd.push(`variation ${line.pv.join(' ')} cp ${cp} depth ${p.depth || 10}`);
