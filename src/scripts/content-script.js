@@ -229,7 +229,7 @@ function handleExtensionMessage(response, sender, sendResponse) {
             orient = getOrientation();
         }
         try {
-            sendToPanel({ dom: res, orient: orient, mine: playerColor(), clocks: scrapeClocks(), fenresponse: true,
+            sendToPanel({ dom: res, orient, mine: playerColor(), clocks: scrapeClocks(), fenresponse: true,
                           puzzlePage: isPuzzlePage(), fourPCPage: is4PC(),
                           oppRating: config?.engine === 'maia2' ? opponentRating() : null });
         } catch (e) {
@@ -1220,7 +1220,7 @@ async function toggleOverlay() {
     if (!assets || assets.error || !assets.html) {
         bgLogAlways('panel assets unavailable', {error: assets && assets.error});
         placeholder.textContent = 'Mephisto could not load its panel' +
-            (assets && assets.error ? `: ${assets.error}` : '.') + ' Try reloading this page.';
+            (assets?.error ? `: ${assets.error}` : '.') + ' Try reloading this page.';
         return;
     }
     placeholder.remove();   // replaced by the real panel below
@@ -2816,7 +2816,7 @@ function getOrientation() {
         const geo = cbGeometry();
         if (geo) return geo.flipped ? 'black' : 'white';
         const fen = cbFen();
-        return (fen && fen.split(' ')[1] === 'b') ? 'black' : 'white';
+        return fen?.split(' ')[1] === 'b' ? 'black' : 'white';
     }
     // Four-player never uses this answer (the lane reads its seat from the coordinate labels), but
     // the variants branch below would decode a base64 sprite per piece -- up to 64 -- on every push
@@ -2850,6 +2850,7 @@ function getOrientation() {
 // near-empty antichess/atomic endgames) -- falls back to 'white' (un-flipped) when it can't tell.
 function getChesscomVariantsOrientation() {
     const pieces = [...document.querySelectorAll('.piece.BasePiece-component:not([data-dead])')];
+    const yOf = (p) => parseFloat((/,\s*(-?\d+(?:\.\d+)?)px/.exec(p.getAttribute('style')) || [0, 0])[1]);
     // TWO-PLAYER BOARDS SAY IT OUTRIGHT. data-color is 5=White / 6=Black there (measured on Setup
     // Chess and Crazyhouse), so which colour sits lower needs no guessing -- and this runs on every
     // scrape and every click, where the fallback below decodes a base64 SVG per piece to average its
@@ -2857,18 +2858,14 @@ function getChesscomVariantsOrientation() {
     const two = pieces.filter(p => CC_VARIANTS_COLORS[p.getAttribute('data-color')]);
     if (two.length >= 2) {
         const ys = {w: [], b: []};
-        for (const p of two) {
-            const y = parseFloat((/,\s*(-?\d+(?:\.\d+)?)px/.exec(p.getAttribute('style')) || [0, 0])[1]);
-            ys[CC_VARIANTS_COLORS[p.getAttribute('data-color')]].push(y);
-        }
+        for (const p of two) ys[CC_VARIANTS_COLORS[p.getAttribute('data-color')]].push(yOf(p));
         const avg = a => a.reduce((x, y) => x + y, 0) / a.length;
         if (ys.w.length && ys.b.length) return (avg(ys.w) > avg(ys.b)) ? 'white' : 'black';
     }
     const groups = {}; // colour code -> {ys:[...], light}
     for (const p of pieces) {
         const c = p.getAttribute('data-color');
-        const y = parseFloat((/,\s*(-?\d+(?:\.\d+)?)px/.exec(p.getAttribute('style')) || [0, 0])[1]);
-        (groups[c] || (groups[c] = {ys: [], light: spriteLightness(p)})).ys.push(y);
+        (groups[c] || (groups[c] = {ys: [], light: spriteLightness(p)})).ys.push(yOf(p));
     }
     const sides = Object.values(groups).filter(g => g.light != null);
     if (sides.length < 2) return 'white';
@@ -3594,10 +3591,10 @@ function scrapePosition4PC() {
     // FEN4 the panel searched (and could autoplay) for the wrong seat (audit 3.1.332 CONTENT2-2). So
     // the diff's mover stands while the board AND the table are both unchanged since it was seen; any
     // table change hands the turn back to the table, which stays the authority.
-    let movedSeat = d && d.moved && d.cleanPly ? d.moved.seat : null;
+    let movedSeat = d?.moved && d.cleanPly ? d.moved.seat : null;
     const moverKey = Object.keys(board).sort().map(k => k + board[k].seat + board[k].type).join();
     if (movedSeat) fourPCLastMover = {seat: movedSeat, lastFilled, key: moverKey};
-    else if (fourPCLastMover && fourPCLastMover.lastFilled === lastFilled && fourPCLastMover.key === moverKey) movedSeat = fourPCLastMover.seat;
+    else if (fourPCLastMover?.lastFilled === lastFilled && fourPCLastMover.key === moverKey) movedSeat = fourPCLastMover.seat;
     else fourPCLastMover = null;
     const turn = fourPCTurnFrom(lastFilled, movedSeat, alive);
     if (turn !== fourPCTurn) {
@@ -3856,7 +3853,7 @@ function cbFen() {
 function cbGeometry() {
     if (!cbState || typeof cbState !== 'object') return null;
     const g = cbState.geo;
-    return (g && g.size > 0) ? g : null;
+    return g?.size > 0 ? g : null;
 }
 
 // Square -> page pixels on the ChessBase board. The same arithmetic every other board uses, over a
@@ -4196,7 +4193,8 @@ function heldWhileAway() {
 }
 
 function maybeAdvancePuzzle() {
-    if (!panelRunning() || !config || !config.puzzle_auto_next || !config.puzzle_mode || !config.autoplay) return;
+    const autoNextOn = () => panelRunning() && config?.puzzle_auto_next && config.puzzle_mode && config.autoplay;
+    if (!autoNextOn()) return;
     if (heldWhileAway()) return;   // nothing latched: advanceOnReturn looks again
     const btn = puzzleNextButton();
     if (!btn) {
@@ -4212,7 +4210,7 @@ function maybeAdvancePuzzle() {
         // re-read everything: the wait is long enough for the page, or you, to have moved on
         const now = puzzleNextButton();
         if (!now || now === puzzleNextClicked) return;
-        if (!panelRunning() || !config || !config.puzzle_auto_next || !config.puzzle_mode || !config.autoplay) return;
+        if (!autoNextOn()) return;
         if (heldWhileAway()) return;   // tabbed away during the wait
         puzzleNextClicked = now;
         bgLogAlways('puzzle: advancing to the next one', {label: now.getAttribute('aria-label') || ''});
@@ -4360,7 +4358,7 @@ function pushPosition() {
         // this payload that is about a person rather than a position, and a feature nobody switched
         // on has no business reading it. The lookup it feeds happens in the worker (see
         // oppPrepLookup), never from this tab.
-        sendToPanel({ dom: res, orient: orient, mine: playerColor(), clocks: scrapeClocks(), fenresponse: true, resume,
+        sendToPanel({ dom: res, orient, mine: playerColor(), clocks: scrapeClocks(), fenresponse: true, resume,
                       opponent: config.opp_prep ? opponentUsername() : null,
                       oppRating: config.engine === 'maia2' ? opponentRating() : null });
         // Every new position asks too, not only a config push: on chess.com the next game starts in
@@ -4382,18 +4380,17 @@ function getLichessMovesApp() {
 }
 
 function getSelectedMoveRecord() {
-    let selectedMove;
     if (site === 'chesscom') {
-        selectedMove = document.querySelector('.node .selected') // vs player + computer (new)
+        return document.querySelector('.node .selected') // vs player + computer (new)
             || document.querySelector('.move-node-highlighted .move-text-component') // vs player + computer (old)
             || document.querySelector('.move-node.selected .move-text'); // analysis
-    } else if (site === 'lichess') {
-        selectedMove = getLichessMovesApp()?.querySelector('.a1t') // live game (real-time + correspondence)
+    }
+    if (site === 'lichess') {
+        return getLichessMovesApp()?.querySelector('.a1t') // live game (real-time + correspondence)
             || document.querySelector('kwdb.a1t') // live game (older lichess DOM)
             || document.querySelector('.tview2 move.active') // analysis / puzzle / finished game
             || document.querySelector('move.active');
     }
-    return selectedMove;
 }
 
 // A move-list cell holds a real SAN when it has a destination square, or is castling (a drop like
@@ -5555,7 +5552,7 @@ function ccPracticeCustomStart() {
         cc_practice_asked = true;   // one request in flight; re-armed below unless it ANSWERED
         try {
             chrome.runtime.sendMessage({ccPracticeFen: true}, (res) => {
-                const fen = (res && res.fen || '').trim();
+                const fen = (res?.fen || '').trim();
                 try {
                     if (FEN_RE.test(fen)) {
                         new Chess('chess', fen);
@@ -6041,6 +6038,8 @@ function simulateMove(move, deselect, think = null, sessionGen = undefined) {
         return Promise.resolve(false);
     }
     const orientation = getOrientation();
+    // a newer move session has taken over: this one must click nothing more
+    const superseded = () => sessionGen !== undefined && sessionGen !== moveGen;
 
     // MEASURE LATE, NOT EARLY. The geometry above is read the moment the move is requested, but the
     // first click does not happen until the THINK delay has elapsed -- 0 by default, seconds under
@@ -6060,7 +6059,7 @@ function simulateMove(move, deselect, think = null, sessionGen = undefined) {
     // in maybe_play_puzzle_move / simulateMoveVerified.
     function refreshBoardGeometry() {
         const fresh = clickableBoardBounds();
-        if (fresh && fresh.width > 0) boardBounds = fresh;
+        if (fresh?.width > 0) boardBounds = fresh;
     }
 
     function getBoundsFromCoords(coords) {
@@ -6095,7 +6094,7 @@ function simulateMove(move, deselect, think = null, sessionGen = undefined) {
         // the module-level pendingForPush that the NEW message just overwrote (#2), so a stale
         // click could pass a check that should have aborted it. One generation compare closes both:
         // a session that is no longer the current one clicks nothing, ever.
-        if (sessionGen !== undefined && sessionGen !== moveGen) {
+        if (superseded()) {
             bgLog('superseded mid-think: clicks abandoned', {move, sessionGen, moveGen});
             lastAimed = `${move}->NOT CLICKED (superseded by a newer move session)`;
             return false;
@@ -6159,13 +6158,13 @@ function simulateMove(move, deselect, think = null, sessionGen = undefined) {
         // null only: a premove sequence or a pv passes `false`, which has never taken a lead click.
         if (deselect == null) {
             if (fromClickInFlight) await Promise.race([fromClickInFlight, promiseTimeout(1500)]);
-            if (sessionGen !== undefined && sessionGen !== moveGen) return false;
+            if (superseded()) return false;
             deselect = leftSelected(move);
         }
         if (/^[a-h][1-8]$/.test(deselect ?? '')) {
             await simulateClickSquare(getBoundsFromCoords(deselect), 0.8, 80);
             await promiseTimeout(40 + Math.random() * 90);
-            if (sessionGen !== undefined && sessionGen !== moveGen) return false;  // superseded during the lead click
+            if (superseded()) return false;  // superseded during the lead click
         }
         // Two clicks: piece then target. Both are awaited, and each is a real cursor path -- so the
         // wall-clock IS approachMs + travelMs, spent as motion (M2). The caller splits the total
@@ -6246,7 +6245,7 @@ function simulateMove(move, deselect, think = null, sessionGen = undefined) {
         const dueSecond = approachMs - (Date.now() - started);
         if (dueSecond > 0) await promiseTimeout(dueSecond);
         // the pause between the clicks is the widest window for a supersede -- check again
-        if (sessionGen !== undefined && sessionGen !== moveGen) {
+        if (superseded()) {
             lastAimed = `${move}->HALF-CLICKED then superseded (from-click only)`;
             return false;
         }
@@ -6292,7 +6291,7 @@ function simulateMove(move, deselect, think = null, sessionGen = undefined) {
     async function waitOutHistoryView() {
         const until = Date.now() + HISTORY_HOLD_MS;
         while (chesscomViewingHistory() && Date.now() < until) {
-            if (sessionGen !== undefined && sessionGen !== moveGen) return;
+            if (superseded()) return;
             await promiseTimeout(100);
         }
     }
@@ -6303,7 +6302,7 @@ function simulateMove(move, deselect, think = null, sessionGen = undefined) {
         // not Humanize's, and a premove's 0 never reaches DRIFT_MIN_THINK_MS
         const cancelDrift = think != null ? armThinkDrift(ms, boardBounds) : () => {};
         while (await thinkWait(until - Date.now())) {
-            if (sessionGen !== undefined && sessionGen !== moveGen) return cancelDrift();           // superseded: stop now
+            if (superseded()) return cancelDrift();
             if (!is4PC() && pendingForPush && !boardStillMatchesAnalysis(pendingForPush)) return cancelDrift(); // moved on
         }
     }
@@ -6315,7 +6314,7 @@ function simulateMove(move, deselect, think = null, sessionGen = undefined) {
         // false = nothing landed: no picker to wait for, nothing to verify (see simulateMoveVerified)
         if (move[4]) {
             if (await performSimulatedMoveClicks(total * 0.20, total * 0.55, total) === false) return false;
-            if (sessionGen !== undefined && sessionGen !== moveGen) return false;   // the picker may be the newer session's
+            if (superseded()) return false;   // the picker may be the newer session's
             await simulatePromotionClicks(move[4], total * 0.25);
         } else {
             return performSimulatedMoveClicks(total * 0.25, total * 0.75, total);

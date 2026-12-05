@@ -4566,7 +4566,8 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
            c.polls === 0 && c.clicks === 1 && c.lastPushKey === 'k', [c.polls, c.clicks]);
     })();
     ok('a dropped move skips the promotion picker, and a superseded session cannot click a newer one\'s',
-       /if \(await performSimulatedMoveClicks\(total \* 0\.20, total \* 0\.55, total\) === false\) return false;\s*if \(sessionGen !== undefined && sessionGen !== moveGen\) return false;/.test(csrc));
+       /if \(await performSimulatedMoveClicks\(total \* 0\.20, total \* 0\.55, total\) === false\) return false;\s*if \(superseded\(\)\) return false;/.test(csrc)
+       && /function simulateMove\(move, deselect[\s\S]{0,2000}?const superseded = \(\) => sessionGen !== undefined && sessionGen !== moveGen;/.test(csrc));
 }
 // ---- PAGE-18: antichess promotes to a king --------------------------------------------------
 {
@@ -27030,7 +27031,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     });
     ok('...a push during a move wakes the think, and the woken think re-asks the click guard and sleeps on when the board still matches',
        /if \(moving\) \{\s*if \(wakeThink\) wakeThink\(\);/.test(csrc)
-       && /while \(await thinkWait\(until - Date\.now\(\)\)\) \{\s*if \(sessionGen !== undefined && sessionGen !== moveGen\) return(?: cancelDrift\(\))?;[^\n]*\n\s*if \(!is4PC\(\) && pendingForPush && !boardStillMatchesAnalysis\(pendingForPush\)\) return(?: cancelDrift\(\))?;/.test(csrc)
+       && /while \(await thinkWait\(until - Date\.now\(\)\)\) \{\s*if \(superseded\(\)\) return(?: cancelDrift\(\))?;[^\n]*\n\s*if \(!is4PC\(\) && pendingForPush && !boardStillMatchesAnalysis\(pendingForPush\)\) return(?: cancelDrift\(\))?;/.test(csrc)
        && /async function performSimulatedMoveSequence\(\) \{\s*await waitOutThink\(getThinkTime\(\)\);/.test(csrc));
 }
 // ==== END THINK WAKES ON A MOVED BOARD ====
