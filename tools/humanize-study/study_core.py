@@ -122,6 +122,10 @@ for _ry in range(7):
             for _dy in (0, 1):
                 _m |= 1 << ((_ry + _dy) * 8 + (_rx + _dx))
         _REGIONS.append((_m, _ry + 1))
+# int.bit_count is Python 3.10+; macOS still ships 3.9 as /usr/bin/python3. The fallback is slower,
+# so 3.10+ keeps the builtin (phase_metrics below is the hot loop).
+popcount = int.bit_count if hasattr(int, 'bit_count') else (lambda bb: bin(bb).count('1'))
+
 _RANK1 = 0xFF
 _RANK8 = 0xFF << 56
 # score lookup, so the hot loop is one dict probe per region instead of the switch
@@ -131,11 +135,11 @@ _SCORE = {(y, w, b): phase_region_score(y, w, b) for y in range(1, 8) for w in r
 def phase_metrics(occ_w, occ_b, majors_minors, need_mixedness=True):
     """phaseMetrics() from occupancy bitboards. Mixedness is skipped once the midgame marker is
     found: it only feeds the midgame test, and it is the expensive part (49 regions a position)."""
-    backrank_sparse = (occ_w & _RANK1).bit_count() < 4 or (occ_b & _RANK8).bit_count() < 4
+    backrank_sparse = popcount(occ_w & _RANK1) < 4 or popcount(occ_b & _RANK8) < 4
     mixedness = 0
     if need_mixedness:
         for m, y in _REGIONS:
-            mixedness += _SCORE[(y, (occ_w & m).bit_count(), (occ_b & m).bit_count())]
+            mixedness += _SCORE[(y, popcount(occ_w & m), popcount(occ_b & m))]
     return majors_minors, backrank_sparse, mixedness
 
 

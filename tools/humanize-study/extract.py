@@ -286,7 +286,7 @@ def analyse_game(gid, text):
     need_mixed = True
     try:
         for san in sans:
-            mm = (board.occupied & ~board.pawns & ~board.kings).bit_count()
+            mm = sc.popcount(board.occupied & ~board.pawns & ~board.kings)
             met = sc.phase_metrics(board.occupied_co[chess.WHITE], board.occupied_co[chess.BLACK], mm, need_mixed)
             if need_mixed and (mm <= sc.PHASE_MIDGAME_PIECES or met[1] or met[2] > sc.PHASE_MIXEDNESS_THRESHOLD):
                 need_mixed = False
@@ -294,7 +294,7 @@ def analyse_game(gid, text):
             mv = board.parse_san(san)
             moves.append(mv)
             board.push(mv)
-        mm = (board.occupied & ~board.pawns & ~board.kings).bit_count()
+        mm = sc.popcount(board.occupied & ~board.pawns & ~board.kings)
         metrics.append(sc.phase_metrics(board.occupied_co[chess.WHITE], board.occupied_co[chess.BLACK], mm, need_mixed))
     except ValueError:
         return ('drop', gid, 'illegal')

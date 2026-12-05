@@ -1562,3 +1562,30 @@ print(json.dumps(out))
     els.results.kids.length = 0; c.results.length = 0; c.check('only', 1); c.finish();
     ok('G8: ...an all-green run reads HARNESS PASS', els.summary.textContent === 'HARNESS PASS: 1/1 ok' && doc.title === 'PASS', [els.summary.textContent, doc.title]);
 }
+// ---- STUDY-PY39: the humanize study tools run on Python 3.9 (macOS /usr/bin/python3); int.bit_count is 3.10+ ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const dir = ROOT + '/tools/humanize-study';
+    const calls = fs.readdirSync(dir).filter(f => f.endsWith('.py')).filter(f => /\.bit_count\(\)/.test(fs.readFileSync(dir + '/' + f, 'utf8')));
+    ok('STUDY-PY39: no study tool calls .bit_count() (Python 3.10+); they count bits through study_core.popcount', calls.length === 0, calls);
+    // Force the pre-3.10 branch on whatever Python runs the suite: the module sees an int with no bit_count.
+    const py = `
+import json, random
+src = open(${JSON.stringify(dir + '/study_core.py')}).read()
+def run(no_bit_count):
+    g = {'__name__': 'sc'}
+    if no_bit_count:
+        g['hasattr'] = lambda o, n: False if n == 'bit_count' else hasattr(o, n)
+    exec(compile(src, 'study_core.py', 'exec'), g)
+    rnd = random.Random(7)
+    boards = [(0xFFFF, 0xFFFF << 48, 14), (0, 0, 0), (0x10, 0x10 << 56, 0)] + \\
+             [(rnd.getrandbits(64), rnd.getrandbits(64), rnd.randint(0, 14)) for _ in range(200)]
+    return g['popcount'] is int.bit_count, [list(g['phase_metrics'](w & ~b, b, m)) for w, b, m in boards]
+fast, a = run(False)
+slow, b = run(True)
+print(json.dumps([fast, slow, a == b, a[0]]))`;
+    const r = require('child_process').spawnSync('python3', ['-c', py], {encoding: 'utf8', timeout: 60000});
+    let got = null; try { got = JSON.parse(r.stdout.trim()); } catch (e) { got = r.stderr.slice(-300); }
+    ok('STUDY-PY39: ...the pre-3.10 popcount gives the same phase metrics as int.bit_count on 203 boards, and 3.10+ keeps the builtin',
+       Array.isArray(got) && got[0] === true && got[1] === false && got[2] === true && JSON.stringify(got[3]) === '[14,false,0]', got);
+}
