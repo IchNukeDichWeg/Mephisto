@@ -29311,6 +29311,441 @@ print(json.dumps(out))`;
     ok('G5: panel_owned names the -o keys the panel replaces, as typed', JSON.stringify(o.owned) === '["hash","UCI_Elo"]', o.owned);
 })().catch(e => { fails++; console.log('FAIL G5: remote-engine checks threw: ' + (e && e.stack || e)); });
 
+// ---- G6: limits.js, the threads and hash warnings ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/options/util/limits.js', 'utf8').replace(/^export /gm, '');
+    const load = (nav, i18n) => {
+        const c = vm.createContext({navigator: nav, self: i18n ? {MephistoI18n: i18n} : {}});
+        vm.runInContext(src + '\nthis.L = {threadsWarning, hashWarning, refreshLimitWarnings};', c);
+        return c.L;
+    };
+    const L = load({hardwareConcurrency: 8, deviceMemory: 4});
+    ok('G6: limits: as many threads as cores is fine, one more is warned with both numbers',
+       L.threadsWarning(8) === '' && L.threadsWarning(9) === 'This machine has 8 cores - 9 threads will fight each other and search slower, not faster.',
+       [L.threadsWarning(8), L.threadsWarning(9)]);
+    ok('G6: limits: a thread count that is not a number, or a machine that reports no cores, warns about nothing',
+       L.threadsWarning(NaN) === '' && L.threadsWarning('x') === '' && load({}).threadsWarning(64) === '');
+    ok('G6: limits: under the 8 GB cap, a hash up to half the memory is fine and one MB more is warned',
+       L.hashWarning(2048) === '' && L.hashWarning(2049) === 'This machine reports 4GB of memory - a 2049MB hash will push it into swapping.',
+       [L.hashWarning(2048), L.hashWarning(2049)]);
+    ok('G6: limits: at the 8 GB spec cap (or no report) the hash is never warned', load({deviceMemory: 8}).hashWarning(1e6) === '' && load({}).hashWarning(1e6) === '');
+    const el = {textContent: 'stale'};
+    L.refreshLimitWarnings(el, '16', '4096');
+    const both = el.textContent;
+    L.refreshLimitWarnings(el, '2', '16');
+    const none = el.textContent;
+    L.refreshLimitWarnings(el, 'junk', undefined);
+    ok('G6: limits: refreshLimitWarnings joins both warnings with one space, clears when both are fine, reads junk as 0',
+       both === L.threadsWarning(16) + ' ' + L.hashWarning(4096) && none === '' && el.textContent === '', [both, none, el.textContent]);
+    let threw = false;
+    try { L.refreshLimitWarnings(null, 99, 99999); } catch (e) { threw = true; }
+    ok('G6: limits: a page without the warning element is left alone', !threw);
+    const asked = [];
+    const T = load({hardwareConcurrency: 2, deviceMemory: 2}, {t: (k, d, v) => { asked.push([k, v]); return 'T:' + k; }});
+    ok('G6: limits: with the locale layer loaded the text goes through set.warn_threads / set.warn_hash with its numbers',
+       T.threadsWarning(3) === 'T:set.warn_threads' && T.hashWarning(1025) === 'T:set.warn_hash'
+       && JSON.stringify(asked) === JSON.stringify([['set.warn_threads', {cores: 2, n: 3}], ['set.warn_hash', {gb: 2, mb: 1025}]]), asked);
+}
+// ---- G6: polyglot.js, key, move decoding and the two lookups ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const c = {console}; c.self = c; vm.createContext(c);
+    vm.runInContext(fs.readFileSync(ROOT + '/lib/polyglot-random.js', 'utf8'), c);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/options/util/polyglot.js', 'utf8'), c);
+    const P = c.MephistoPolyglot;
+    const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+    const enc = (uci, promo = 0) => (promo << 12) | ((uci.charCodeAt(1) - 49) << 9) | ((uci.charCodeAt(0) - 97) << 6)
+        | ((uci.charCodeAt(3) - 49) << 3) | (uci.charCodeAt(2) - 97);
+    ok('G6: polyglot: decodeMove reads from/to squares and the promotion piece (1 = n, 4 = q)',
+       P.decodeMove(enc('e2e4')) === 'e2e4' && P.decodeMove(enc('a7a8', 4)) === 'a7a8q' && P.decodeMove(enc('h2h1', 1)) === 'h2h1n',
+       [P.decodeMove(enc('e2e4')), P.decodeMove(enc('a7a8', 4)), P.decodeMove(enc('h2h1', 1))]);
+    ok('G6: polyglot: pieceAt reads a square off the placement (rows[0] is rank 8), empty squares are ""',
+       c.pieceAt(START, 'e1') === 'K' && c.pieceAt(START, 'd8') === 'q' && c.pieceAt(START, 'e4') === '' && c.pieceAt('8/8/8/8/8/8/8/6Rk w - - 0 1', 'h1') === 'k');
+    const key = (f) => P.polyglotKey(f).toString(16);
+    ok('G6: polyglot: castling rights each change the key, and a missing castling / ep field keys like "-"',
+       new Set([key('r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1'), key('r3k2r/8/8/8/8/8/8/R3K2R w KQ - 0 1'),
+                key('r3k2r/8/8/8/8/8/8/R3K2R w Kq - 0 1'), key('r3k2r/8/8/8/8/8/8/R3K2R w - - 0 1')]).size === 4
+       && key('8/8/8/8/8/8/8/K6k w') === key('8/8/8/8/8/8/8/K6k w - - 0 1'));
+    ok('G6: polyglot: an en-passant square counts only when a pawn of the side to move stands beside it',
+       key('rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1') === key('rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1')
+       && key('rnbqkbnr/ppp1pppp/8/8/3pP3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 3') !== key('rnbqkbnr/ppp1pppp/8/8/3pP3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 3'));
+    const CASTLE = 'r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1', ROOK = '4k3/8/8/8/8/8/8/K3R3 w - - 0 1';
+    const raw = [[START, enc('e2e4'), 10], [START, enc('d2d4'), 5], [CASTLE, enc('e1h1'), 3], [CASTLE, enc('e1a1'), 2], [ROOK, enc('e1h1'), 7]]
+        .map(([f, m, w]) => [P.polyglotKey(f), m, w]).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+    const buf = new ArrayBuffer(16 * raw.length), v = new DataView(buf);
+    raw.forEach(([k, m, w], i) => { v.setBigUint64(i * 16, k); v.setUint16(i * 16 + 8, m); v.setUint16(i * 16 + 10, w); });
+    const book = P.readBook(buf);
+    const pick = (l) => l.map(e => `${e.uci}:${e.weight}`).join(' ');
+    ok('G6: polyglot: readBook keys a Map by hex key, one list per position',
+       book.size === 3 && pick(book.get(key(START)).sort((a, b) => b.weight - a.weight)) === 'e2e4:10 d2d4:5', [book.size]);
+    ok('G6: polyglot: lookup and bufferLookup give the same moves for every position, king castling translated',
+       [START, CASTLE, ROOK].every(f => JSON.stringify(P.lookup(book, f).slice().sort((a, b) => a.uci < b.uci ? -1 : 1))
+           === JSON.stringify(P.bufferLookup(buf, f).slice().sort((a, b) => a.uci < b.uci ? -1 : 1)))
+       && pick(P.bufferLookup(buf, CASTLE).sort((a, b) => b.weight - a.weight)) === 'e1g1:3 e1c1:2' && pick(P.bufferLookup(buf, ROOK)) === 'e1h1:7',
+       [pick(P.bufferLookup(buf, CASTLE)), pick(P.bufferLookup(buf, ROOK))]);
+    ok('G6: polyglot: a position the book lacks, an empty buffer and no book at all answer []',
+       P.bufferLookup(buf, '8/8/8/8/8/8/8/K6k w - - 0 1').length === 0 && P.bufferLookup(new ArrayBuffer(0), START).length === 0
+       && P.bufferLookup(new ArrayBuffer(15), START).length === 0 && P.lookup(null, START).length === 0);
+}
+// ---- G6: model-fetch.js, release URLs and the bundled .partN join ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/offscreen/model-fetch.js', 'utf8').replace(/^export /gm, '');
+    const files = {'/d/f.bin.part0': [1, 2, 3], '/d/f.bin.part1': [4, 5], '/d/g.bin': [9], '/d/g.bin.part0': [7, 7]};
+    const fetched = [];
+    const c = vm.createContext({console: {log() {}}, Promise, Map, Set, Error, Date, setTimeout, clearTimeout,
+        fetch: async (url) => {
+            fetched.push(url);
+            if (url === '/d/boom') throw new TypeError('Failed to fetch');
+            return files[url] ? {ok: true, arrayBuffer: async () => Uint8Array.from(files[url]).buffer} : {ok: false, json: async () => { throw new Error('404'); }};
+        }});
+    vm.runInContext(src, c);
+    const releaseUrl = vm.runInContext('releaseUrl', c);
+    const u = releaseUrl('models-v1', 'maia3-23m.onnx');
+    ok('G6: model-fetch: a tag of the form word-vN and a plain file name build a github release download URL',
+       /^https:\/\/github\.com\/[^/]+\/[^/]+\/releases\/download\/models-v1\/maia3-23m\.onnx$/.test(u || ''), u);
+    ok('G6: model-fetch: a path, "..", a leading dot, a bad tag or no tag build no URL',
+       ['a/b.onnx', '../x', 'x..y', '.hidden'].every(f => releaseUrl('models-v1', f) === null)
+       && ['models', 'Models-v1', 'models-v1/../x', '', undefined].every(t => releaseUrl(t, 'a.onnx') === null));
+    const join = await c.fetchModel('/d', 'f.bin');
+    ok('G6: model-fetch: a file bundled only as .part0, .part1 comes back as one buffer, in order',
+       JSON.stringify(Array.from(new Uint8Array(join))) === '[1,2,3,4,5]', Array.from(new Uint8Array(join)));
+    const whole = await c.fetchModel('/d', 'g.bin');
+    ok('G6: model-fetch: a whole bundled file wins over its parts', JSON.stringify(Array.from(new Uint8Array(whole))) === '[9]'
+       && !fetched.includes('/d/g.bin.part0'), Array.from(new Uint8Array(whole)));
+    const err = await c.fetchModel('/d', 'none.bin').then(() => 'resolved', e => String(e.message));
+    ok('G6: model-fetch: a file neither bundled nor in the manifest fails as MPH-N04 naming the file',
+       err === 'MPH-N04: none.bin is not in this build and not in its engine manifest', err);
+})().catch(e => { fails++; console.log('FAIL G6: model-fetch checks threw: ' + (e && e.stack || e)); });
+// ---- G6: maia.js, the lc0 112-plane encoder and the policy decoder ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/offscreen/maia.js', 'utf8').replace(/^import [^\n]*\n/gm, '').replace(/^export /gm, '');
+    const c = vm.createContext({console: {log() {}}, fetchModel: async () => new ArrayBuffer(0), readyEnv: async () => {}, ort: {}});
+    vm.runInContext(src, c);
+    const M = vm.runInContext('({parseFen, encode, toPerspUci, scoreMoves, valueToCp, setTable: (m) => { moveToIdx = m; }})', c);
+    const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+    const p = M.parseFen('r3k2r/8/8/8/8/8/8/R3K2R b Kq - 37 60');
+    ok('G6: maia: parseFen puts a1 at 0 and h8 at 63, reads side to move, each castling right and the 50-move counter',
+       p.board[0].type === 'r' && p.board[0].color === 'w' && p.board[60].type === 'k' && p.board[60].color === 'b' && p.board[1] === null
+       && p.stm === 'b' && JSON.stringify(p.castle) === '{"K":true,"Q":false,"k":false,"q":true}' && p.rule50 === 37, [p.castle, p.rule50]);
+    const plane = (out, n) => Array.from(out.slice((104 + n) * 64, (105 + n) * 64));
+    const all = (arr, v) => arr.every(x => x === v);
+    const w = M.encode([M.parseFen(START)]);
+    ok('G6: maia: white to move with all rights: castling planes 0-3 set, colour plane 4 clear, plane 7 all ones',
+       [0, 1, 2, 3, 7].every(n => all(plane(w, n), 1)) && all(plane(w, 4), 0) && all(plane(w, 5), 0));
+    const b = M.encode([M.parseFen('r3k2r/8/8/8/8/8/8/R3K2R b Kq - 12 30')]);
+    ok('G6: maia: black to move reads its own rights first (our O-O-O = q, their O-O = K), plane 4 set, plane 5 = the 50-move count',
+       all(plane(b, 0), 1) && all(plane(b, 1), 0) && all(plane(b, 2), 0) && all(plane(b, 3), 1) && all(plane(b, 4), 1) && all(plane(b, 5), 12));
+    const bs = M.encode([M.parseFen('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1')]);
+    ok('G6: maia: pieces are encoded from the mover\'s side: a white e2 pawn is "ours" for White, a black e7 pawn is "ours" (rank-flipped) for Black',
+       w[0 * 64 + 12] === 1 && w[6 * 64 + 52] === 1 && bs[0 * 64 + 12] === 1 && bs[6 * 64 + 12] === 0 && bs[6 * 64 + 52] === 1);
+    const rep = M.encode([{...M.parseFen(START), rep: true}, M.parseFen(START)]);
+    ok('G6: maia: a repeated position fills its slot\'s repetition plane (12) and only that slot\'s',
+       all(Array.from(rep.slice(12 * 64, 13 * 64)), 1) && all(Array.from(rep.slice(13 * 64 + 12 * 64, 13 * 64 + 13 * 64)), 0));
+    ok('G6: maia: toPerspUci maps only a king\'s castling to king-takes-rook, flips ranks for Black and drops the n of a knight promotion',
+       M.toPerspUci('e1g1', false, true) === 'e1h1' && M.toPerspUci('e8c8', true, true) === 'e1a1' && M.toPerspUci('e1c1', false, false) === 'e1c1'
+       && M.toPerspUci('a7a8n', false, false) === 'a7a8' && M.toPerspUci('a2a1q', true, false) === 'a7a8q' && M.toPerspUci('g8f6', true, false) === 'g1f3');
+    M.setTable(new Map([['e2e4', 0], ['d2d4', 1]]));
+    const s = M.scoreMoves([2, 1], ['g1f3', 'd2d4', 'e2e4'], false, new Set());
+    const pe = Math.exp(1) / (Math.exp(1) + 1);
+    ok('G6: maia: scoreMoves softmaxes over the legal moves the table knows, best first; an unknown move is dropped',
+       s.length === 2 && s[0][0] === 'e2e4' && Math.abs(s[0][1] - pe) < 1e-12 && Math.abs(s[1][1] - (1 - pe)) < 1e-12, s);
+    ok('G6: maia: scoreMoves with no move in the table plays the first legal move at 100%',
+       JSON.stringify(M.scoreMoves([0, 0], ['h2h3', 'a2a3'], false, new Set())) === '[["h2h3",1]]');
+    ok('G6: maia: valueToCp reads a WDL head as win + draw/2 and a scalar head as (v+1)/2, clamped to +-1600',
+       M.valueToCp([0.5, 0, 0.5]) === 0 && M.valueToCp([1, 0, 0]) === 1600 && M.valueToCp([0, 0, 1]) === -1600 && M.valueToCp([0]) === 0
+       && M.valueToCp([0.75, 0, 0.25]) === Math.round(-Math.log10(1 / 0.75 - 1) * 400), [M.valueToCp([1, 0, 0]), M.valueToCp([0.75, 0, 0.25])]);
+}
+// ---- G6: maia2.js and maia3.js, the pure helpers ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const c = vm.createContext({console: {log() {}}, fetchModel: async () => new ArrayBuffer(0), readyEnv: async () => {}, ort: {}});
+    c.self = c;
+    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/offscreen/maia2.js', 'utf8').replace(/^import [^\n]*\n/gm, '').replace(/^export /gm, ''), c);
+    const M2 = vm.runInContext('({eloBucket, boardTensor, mirrorUci, plyOfFen, MAIA2_FIRST_PLY})', c);
+    ok('G6: maia2: eloBucket: under 1100 is 0, then one per hundred, 2000 and up is 10; junk is 0',
+       JSON.stringify([1099, 1100, 1199, 1200, 1550, 1999, 2000, 2600, 'x', '1550'].map(M2.eloBucket)) === '[0,1,1,2,5,9,10,10,0,5]');
+    ok('G6: maia2: mirrorUci flips both ranks and keeps a promotion', M2.mirrorUci('e7e5') === 'e2e4' && M2.mirrorUci('b2b1q') === 'b7b8q');
+    ok('G6: maia2: plyOfFen counts plies from the move number and side to move; a missing number is move 1',
+       M2.plyOfFen('x w - - 0 1') === 0 && M2.plyOfFen('x b - - 0 1') === 1 && M2.plyOfFen('x b - - 0 5') === 9 && M2.plyOfFen('x w') === 0 && M2.MAIA2_FIRST_PLY === 10);
+    const Chess = c.Chess;
+    const t = M2.boardTensor(new Chess('chess', 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 1'));
+    const sum = (a, n) => Array.from(a.slice(n * 64, (n + 1) * 64)).reduce((x, y) => x + y, 0);
+    ok('G6: maia2: boardTensor: 16 white and 16 black pieces, the turn plane, one plane per castling right',
+       [0, 1, 2, 3, 4, 5].reduce((x, n) => x + sum(t, n), 0) === 16 && [6, 7, 8, 9, 10, 11].reduce((x, n) => x + sum(t, n), 0) === 16
+       && sum(t, 12) === 64 && [13, 14, 15, 16].every(n => sum(t, n) === 64) && t[0 * 64 + 28] === 1 && t[0 * 64 + 12] === 0);
+    const noEp = M2.boardTensor(new Chess('chess', 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1'));
+    const ep = M2.boardTensor(new Chess('chess', 'rnbqkbnr/ppp1pppp/8/8/3pP3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 3'));
+    ok('G6: maia2: the en-passant plane is set only when a capture there is legal, on the ep square',
+       sum(noEp, 17) === 0 && sum(ep, 17) === 1 && ep[17 * 64 + 20] === 1 && sum(ep, 12) === 0);
+    const d = vm.createContext({console: {log() {}}, fetchModel: async () => new ArrayBuffer(0), readyEnv: async () => {}, ort: {}});
+    vm.runInContext(fs.readFileSync(ROOT + '/src/offscreen/maia3.js', 'utf8').replace(/^import [^\n]*\n/gm, '').replace(/^export /gm, ''), d);
+    const M3 = vm.runInContext('({vocab: buildVocab(), MOVE_TO_IDX, mirrorMove, wdlToCp, encode, TOKEN_DIM})', d);
+    ok('G6: maia3: the vocabulary is 4096 square pairs then 256 white promotions, in the reference order',
+       M3.vocab.length === 4352 && M3.MOVE_TO_IDX.get('a1a1') === 0 && M3.MOVE_TO_IDX.get('a1b1') === 1 && M3.MOVE_TO_IDX.get('a1a2') === 8
+       && M3.MOVE_TO_IDX.get('b1a1') === 64 && M3.MOVE_TO_IDX.get('a7a8q') === 4096 && M3.MOVE_TO_IDX.get('h7h8n') === 4351);
+    ok('G6: maia3: mirrorMove flips ranks and keeps the promotion; wdlToCp of equal win/loss is 0 and is clamped',
+       M3.mirrorMove('e7e8q') === 'e2e1q' && M3.mirrorMove('g8f6') === 'g1f3' && M3.wdlToCp([0, 0, 0]) === 0 && M3.wdlToCp([-50, -50, 50]) === 1600
+       && M3.wdlToCp([50, -50, -50]) === -1600);
+    const ew = M3.encode('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1');
+    const eb = M3.encode('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1');
+    ok('G6: maia3: the encoder mirrors and colour-swaps for Black (the symmetric start reads the same), the token is repeated over 8 slots, the clock channel is 0',
+       ew.length === 64 * 97 && JSON.stringify(Array.from(ew)) === JSON.stringify(Array.from(eb)) && M3.TOKEN_DIM === 97
+       && ew[12 * 97 + 0] === 1 && ew[12 * 97 + 7 * 12 + 0] === 1 && ew[12 * 97 + 96] === 0 && ew[60 * 97 + 6 + 5] === 1);
+}
+// ---- G6: vision.js, the pure board helpers ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const vsrc = fs.readFileSync(ROOT + '/src/offscreen/vision.js', 'utf8').replace(/^import .*$/gm, '').replace(/^export /gm, '');
+    const c = vm.createContext({console: {log() {}}, performance: {now: () => 0}});
+    vm.runInContext(vsrc, c);
+    const V = vm.runInContext(`({countHoles, orientationScore, looksUpsideDown, rotate180, placementOf, squareProbs, uriHash, boxKey,
+        boxCacheSet, boxCache, BOX_CACHE_MAX, staleRead, pieceCount, placementViolations})`, c);
+    const mask = (w, h, on) => { const m = new Uint8Array(w * h); for (const [x, y] of on) m[y * w + x] = 1; return m; };
+    const rect = (x0, y0, x1, y1, holes = []) => { const out = []; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (!holes.some(([a, b]) => a === x && b === y)) out.push([x, y]); return out; };
+    ok('G6: vision: countHoles: a solid blob 0, a ring 1, an "8" 2, nothing at all 0',
+       V.countHoles(mask(5, 5, rect(1, 1, 3, 3)), 5, 5) === 0 && V.countHoles(mask(5, 5, rect(1, 1, 3, 3, [[2, 2]])), 5, 5) === 1
+       && V.countHoles(mask(5, 7, rect(1, 1, 3, 5, [[2, 2], [2, 4]])), 5, 7) === 2 && V.countHoles(new Uint8Array(9), 3, 3) === 0);
+    ok('G6: vision: countHoles: a gap that reaches the border is not a hole',
+       V.countHoles(mask(5, 5, rect(1, 1, 3, 3, [[2, 2], [2, 3]])), 5, 5) === 0);
+    const START = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR';
+    ok('G6: vision: rotate180 reverses ranks and files and is its own inverse',
+       V.rotate180('8/8/8/8/8/8/8/K6k') === 'k6K/8/8/8/8/8/8/8' && V.rotate180(V.rotate180(START)) === START);
+    ok('G6: vision: an opening seen from White is not upside down, the same board turned round is, a bare-kings ending never is',
+       !V.looksUpsideDown(START) && V.looksUpsideDown(V.rotate180(START)) && !V.looksUpsideDown('K7/8/8/8/8/8/8/7k') && !V.looksUpsideDown(V.rotate180('K7/8/8/8/8/8/8/7k')));
+    ok('G6: vision: orientationScore counts non-pawn pieces on their own two home ranks, and refuses a malformed placement',
+       V.orientationScore(START).home === 16 && V.orientationScore('8/8/8/8/8/8/8') === null && V.orientationScore('9/8/8/8/8/8/8/8') === null
+       && V.orientationScore('pppppppp/8/8/8/8/8/8/PPPPPPPP').home === 0);
+    const sq = (pieces) => Array.from({length: 64}, (_, i) => ({square: String.fromCharCode(97 + i % 8) + (8 - Math.floor(i / 8)), piece: pieces[i] || ''}));
+    ok('G6: vision: placementOf writes FEN placement, rank 8 first, gaps as digits',
+       V.placementOf(sq({})) === '8/8/8/8/8/8/8/8' && V.placementOf(sq({0: 'k', 7: 'r', 63: 'K', 61: 'P'})) === 'k6r/8/8/8/8/8/8/5P1K');
+    const pr = V.squareProbs([0, 0, 1000, ...Array(11).fill(0), 5], 2);
+    ok('G6: vision: squareProbs is a stable softmax over the 13 logits from `base` (no NaN on a huge logit)',
+       pr.length === 13 && Math.abs(pr.reduce((a, b) => a + b, 0) - 1) < 1e-12 && pr[0] === 1 && pr.every(x => Number.isFinite(x)), pr.slice(0, 3));
+    ok('G6: vision: uriHash carries the length, so two strings with the same samples but a different length differ',
+       V.uriHash('abc').endsWith(':3') && V.uriHash('a'.repeat(65)) !== V.uriHash('a'.repeat(66)) && V.uriHash('xyz') === V.uriHash('xyz'));
+    for (let i = 0; i < V.BOX_CACHE_MAX + 1; i++) V.boxCacheSet(V.boxKey(String(i), 10, 20), {i});
+    ok('G6: vision: the box cache is keyed client|w|h ("anon" with no client) and evicts the oldest past BOX_CACHE_MAX',
+       V.boxKey(undefined, 10, 20) === 'anon|10|20' && V.boxCache.size === V.BOX_CACHE_MAX && !V.boxCache.has('0|10|20') && V.boxCache.has(`${V.BOX_CACHE_MAX}|10|20`));
+    ok('G6: vision: a stale read is fewer than two pieces or an unresolved king rule; a full board with a pawn rule open is not stale',
+       V.staleRead({placement: 'k7/8/8/8/8/8/8/8'}) && V.staleRead({placement: START, unresolved: ['no white king']})
+       && !V.staleRead({placement: START, unresolved: ['white pawn on the back rank']}) && !V.staleRead({placement: START}) && V.pieceCount({placement: START}) === 32);
+    const rules = V.placementViolations(sq({0: 'K', 1: 'K', 8: 'P', 63: 'p'})).map(v => `${v.rule}:${v.excess}`);
+    ok('G6: vision: placementViolations names each broken rule with how far off legal it is',
+       JSON.stringify(rules) === JSON.stringify(['two white kings:1', 'no black king:1', 'black pawn on the back rank:1']), rules);
+}
+// ---- G6: engines.js, the pure parts of the drivers ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const warned = [];
+    const c = vm.createContext({console: {log() {}, warn: (m) => warned.push(m)}, navigator: {hardwareConcurrency: 8}, chrome: {runtime: {}}});
+    c.self = c; c.window = c;
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8'), c);
+    const E = c.MephistoEngines, Core = c.MephistoReviewCore;
+    const steps2 = E.ratingSteps('maia2'), steps3 = E.ratingSteps('maia3');
+    ok('G6: engines: Maia-2 offers its eleven buckets 1000-2000, Maia-3 (and anything else) 600-2600 in 100s',
+       steps2.length === 11 && steps2[0] === '1000' && steps2[10] === '2000' && steps3.length === 21 && steps3[0] === '600' && steps3[20] === '2600'
+       && JSON.stringify(E.ratingSteps('maia')) === JSON.stringify(steps3));
+    ok('G6: engines: ratingFor rounds to 100, clamps to the net\'s range, and puts junk in the middle',
+       JSON.stringify([E.ratingFor('maia2', 2600), E.ratingFor('maia2', 640), E.ratingFor('maia3', 1449), E.ratingFor('maia3', 1450),
+                       E.ratingFor('maia3', 'x'), E.ratingFor('maia2', NaN), E.ratingFor('maia3', '1720')])
+       === JSON.stringify(['2000', '1000', '1400', '1500', '1600', '1500', '1700']));
+    ok('G6: engines: humanLabel names the four nets and passes anything else through',
+       E.humanLabel('maia') === 'Maia 1' && E.humanLabel('maia2') === 'Maia 2' && E.humanLabel('elite-leela') === 'Elite Leela'
+       && E.humanLabel('x') === 'x' && E.humanLabel(undefined) === '' && E.takesRating('maia3') && !E.takesRating('maia'));
+    const re = [1, 2, 4, 8, 12, 18, 64, 'x'].map(n => { const r = E.reviewEngines(n); return `${r.normal}/${r.high}`; });
+    ok('G6: engines: reviewEngines: Normal is a quarter of the cores within 2-4, High half the cores (3 from 4 up) within Normal-8',
+       JSON.stringify(re) === JSON.stringify(['2/2', '2/2', '2/3', '2/4', '3/6', '4/8', '4/8', '2/3']), re);
+    const W = (opts, name = 'stockfish-18-nnue') => new E.WasmEngine(name, opts, 'g6');
+    const d = W({limitKind: 'depth', limitValue: 18}), t = W({limitKind: 'time', limitValue: 500}), t2 = W({limitKind: 'time', limitValue: 2000});
+    const inf = W({limitKind: 'time', limitValue: E.LIMIT_INFINITE}), maia = W({limitKind: 'depth', limitValue: 18}, 'maia3');
+    ok('G6: engines: WasmEngine.goCommand: depth, movetime, infinite at the sentinel, bare go for a one-pass net',
+       d.goCommand() === 'go depth 18' && t.goCommand() === 'go movetime 500' && inf.goCommand() === 'go infinite' && maia.goCommand() === 'go');
+    ok('G6: engines: WasmEngine.searchTimeout: 180 s for depth, 20x the movetime with a 30 s floor, none for infinite',
+       d.searchTimeout() === 180000 && t.searchTimeout() === 30000 && t2.searchTimeout() === 40000 && inf.searchTimeout() === Infinity);
+    ok('G6: engines: the client id is the slot name plus the page tag, "review" by default; one-pass nets are recognised by name',
+       /^g6@[a-z0-9]+$/.test(d.clientId) && /^review@/.test(new E.WasmEngine('x', {}).clientId)
+       && ['maia', 'maia2', 'maia3', 'elite-leela'].every(n => W({}, n).isMaia()) && !d.isMaia());
+    const acc = {slots: new Map(), depth: 0, nodes: 0};
+    const took = [d.absorb(acc, 'info depth 10 seldepth 12 multipv 1 score cp 30 nodes 1000 pv e2e4 e7e5'),
+                  d.absorb(acc, 'info depth 9 multipv 1 score cp 99 nodes 50 pv d2d4'),
+                  d.absorb(acc, 'info depth 11 multipv 1 score cp 40 lowerbound nodes 2000 pv e2e4'),
+                  d.absorb(acc, 'info depth 10 multipv 2 score mate -3 nodes 1500 pv g1f3'),
+                  d.absorb(acc, 'bestmove e2e4')];
+    ok('G6: engines: absorb keeps the deepest line per slot, skips bound lines and non-info lines, tracks max depth and nodes',
+       JSON.stringify(took) === '[true,true,false,true,false]' && acc.slots.get(1).depth === 10 && acc.depth === 10 && acc.nodes === 1500, [took, acc.depth, acc.nodes]);
+    const res = d.toResult(acc.slots, 'b', acc.depth, acc.nodes);
+    ok('G6: engines: toResult orders by multipv and stores white-relative cp, mate, pv and depth',
+       res.lines.length === 2 && res.lines[0].cp === -30 && res.lines[0].mate === null && res.lines[0].pv.join() === 'e2e4,e7e5'
+       && res.lines[1].mate === -3 && res.lines[1].cp === Core.toWhiteCp(undefined, -3, 'b') && res.depth === 10 && res.nodes === 1500, res.lines);
+    const N = new E.NativeEngine('sf-native', {});
+    const l1 = N.toLine({mate: 3, pv: ['e2e4'], depth: 5}, 'w'), l2 = N.toLine({mate: -2, pv: ['a2a3']}, 'w'),
+          l3 = N.toLine({score: 25, wdl: [100, 200, 700], pv: ['d2d4'], depth: 9}, 'b'), l4 = N.toLine({pv: []}, 'w');
+    ok('G6: engines: NativeEngine.toLine: mate scores at MATE_CP minus the distance, wdl folded to side to move, missing fields default',
+       l1.cp === Core.MATE_CP - 3 && l2.cp === -(Core.MATE_CP - 2) && l2.depth === 0 && l3.cp === 25 && l3.wdl.join() === '700,200,100'
+       && l4.cp === 0 && l4.wdl === null && l4.mate === null && N.toLine({wdl: [1, 2, 3]}, 'w').wdl.join() === '1,2,3');
+    const fb = E.makeEngine('no-such-engine', {}), nat = E.makeEngine('sf-native', {}), hum = E.makeEngine('maia2', {});
+    ok('G6: engines: makeEngine: an unknown id falls back to Stockfish 19 Small (with a warning), a native id is a NativeEngine, a human net a WasmEngine',
+       fb instanceof E.WasmEngine && fb.name === 'stockfish-19-small-nnue' && warned.length === 1 && nat instanceof E.NativeEngine
+       && hum instanceof E.WasmEngine && hum.name === 'maia2', [fb.name, warned]);
+}
+// ---- G6: large-board.js, the pure move and position helpers ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const lj = fs.readFileSync(ROOT + '/src/options/pages/analysis/large-board.js', 'utf8');
+    const c = vm.createContext({});
+    vm.runInContext(lj.slice(lj.indexOf('// ---- PURE'), lj.indexOf('// ---- END PURE')) + ';this.P = {parseLargeFen, parseLargeMove, kingEnPrise, largeCandidates, sqName};', c);
+    const P = c.P;
+    const j = (x) => JSON.stringify(x);
+    ok('G6: large: parseLargeMove reads a drop, a two-digit xiangqi rank and a shogi promotion; anything else is null',
+       j(P.parseLargeMove('B@e5')) === j({drop: 'B', to: [4, 4]}) && j(P.parseLargeMove('c10e8')) === j({from: [2, 9], to: [4, 7], promo: false})
+       && P.parseLargeMove('b2h8+').promo === true && P.parseLargeMove('j1j2') === null && P.parseLargeMove('') === null && P.parseLargeMove(undefined) === null
+       && P.sqName([2, 9]) === 'c10');
+    const err = (g, f) => { try { P.parseLargeFen(g, f); return 'ok'; } catch (e) { return e.key; } };
+    ok('G6: large: parseLargeFen refuses a hand in xiangqi, a "moves" tail, a bad side to move, a missing king and a bad piece',
+       err('xiangqi', 'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR[P] w - - 0 1') === 'hand'
+       && err('xiangqi', 'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR[] w - - 0 1') === 'ok'
+       && err('xiangqi', 'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w - - 0 1 moves c3c4') === 'extra'
+       && err('xiangqi', 'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR x - - 0 1') === 'turn'
+       && err('xiangqi', 'rnba1abnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w - - 0 1') === 'kings'
+       && err('shogi', 'lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNS+GKGSNL[] w - - 0 1') === 'piece'
+       && err('shogi', 'lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL[K] w - - 0 1') === 'piece');
+    const xq = (f) => P.parseLargeFen('xiangqi', f);
+    ok('G6: large: kingEnPrise: xiangqi generals facing on an open file, not with a piece between, not on different files',
+       P.kingEnPrise('xiangqi', xq('4k4/9/9/9/9/9/9/9/9/4K4 w - - 0 1'), []) === true
+       && P.kingEnPrise('xiangqi', xq('4k4/9/9/9/4p4/9/9/9/9/4K4 w - - 0 1'), []) === false
+       && P.kingEnPrise('xiangqi', xq('3k5/9/9/9/9/9/9/9/9/4K4 w - - 0 1'), []) === false);
+    ok('G6: large: kingEnPrise: a move on the perft list that lands on the other king means the position cannot happen',
+       P.kingEnPrise('xiangqi', xq('3k5/9/9/9/9/9/9/9/9/4K4 w - - 0 1'), ['e1e2', 'e1d10']) === true
+       && P.kingEnPrise('xiangqi', xq('3k5/9/9/9/9/9/9/9/9/4K4 w - - 0 1'), ['e1e2']) === false);
+    const legal = ['h2c2', 'b2h8+', 'b2h8', 'B@e5', 'P@e5'];
+    ok('G6: large: largeCandidates: both promotion choices of a board move, and only the drop of the chosen letter',
+       j(P.largeCandidates(legal, [1, 1], [7, 7])) === j(['b2h8+', 'b2h8']) && j(P.largeCandidates(legal, 'B', [4, 4])) === j(['B@e5'])
+       && P.largeCandidates(legal, [0, 0], [7, 7]).length === 0);
+}
+// ---- G6: analysis.js, the pure helpers (FEN fields, book keys, tablebase words, the match) ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const fn = (name) => { const i = an.indexOf(name); if (i < 0) throw new Error('G6: no ' + name); return an.slice(i, an.indexOf('\n}\n', i) + 3); };
+    const cut = (x, y) => { const i = an.indexOf(x); return an.slice(i, an.indexOf(y, i)); };
+    const c = vm.createContext({console: {log() {}}, variant: 'chess'});
+    c.self = c; c.window = c;
+    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
+    vm.runInContext(`const Core = self.MephistoReviewCore; const MAIA_BANDS = ['1100', '1200', '1300', '1400', '1500', '1600', '1700', '1800', '1900', '2200'];
+        function anVariant() { return variant; } function newChess(fen) { return fen === undefined ? new Chess(anVariant()) : new Chess(anVariant(), fen); }
+        const AN_DEPTH_MAX = 40; const $ = () => null;
+        ${['function threeCheckCounts(', 'function liftHoldings(', 'function keyOf(', 'function polyglotPositions(', 'function tbWords(',
+           'function nearestMaia1Band(', 'function fmtCp(', 'function uciOfMove(', 'function nodeExtras(', 'function playDrop(', 'function engineFen('].map(fn).join('\n')}
+        ${cut('const MAIA2_FIRST_PLY = 10;', '// The Maia-1 band closest')}
+        ${cut('const MATCH_VARIANTS', 'function matchStatus(')}`, c);
+    const R = (s) => vm.runInContext(s, c);
+    const j = (x) => JSON.stringify(x);
+    const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+    ok('G6: analysis: threeCheckCounts reads the X-FEN "checks left" field and the lichess "+given" tail, and strips either',
+       j(R(`threeCheckCounts('${START.replace(' 0 1', '')} 2+3 0 1')`)) === j({left: {w: 2, b: 3}, fen: START})
+       && j(R(`threeCheckCounts('${START} +1+0')`)) === j({left: {w: 2, b: 3}, fen: START})
+       && j(R(`threeCheckCounts('${START}')`)) === j({left: {w: 3, b: 3}, fen: START}));
+    const zh = R(`liftHoldings('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR[QNpp] w KQkq - 0 1')`);
+    const zhp = R(`liftHoldings('rnbQ~kbnr/ppppp1pp/8/8/8/8/PPPPPPPP/RNB1KBNR[] b KQkq - 0 1')`);
+    ok('G6: analysis: liftHoldings lifts the crazyhouse pockets (white lower-cased) and the promoted "~" marks out of a FEN',
+       j(zh) === j({holdings: {w: 'qn', b: 'pp'}, promoted: '', fen: START}) && zhp.promoted === 'd8' && zhp.fen === 'rnbQkbnr/ppppp1pp/8/8/8/8/PPPPPPPP/RNB1KBNR b KQkq - 0 1'
+       && j(R(`liftHoldings('${START}')`).holdings) === j({w: '', b: ''}), [zh, zhp]);
+    ok('G6: analysis: keyOf keeps an en-passant square only with a capturing pawn beside it, and drops the move counters',
+       R(`keyOf('rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1')`) === 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq -'
+       && R(`keyOf('rnbqkbnr/ppp1pppp/8/8/3pP3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 3')`) === 'rnbqkbnr/ppp1pppp/8/8/3pP3/8/PPPP1PPP/RNBQKBNR b KQkq e3'
+       && R(`keyOf('rnbqkbnr/pppp1ppp/8/3Pp3/8/8/PPP1PPPP/RNBQKBNR w KQkq e6 0 3')`) === 'rnbqkbnr/pppp1ppp/8/3Pp3/8/8/PPP1PPPP/RNBQKBNR w KQkq e6'
+       && R(`keyOf('8/8/8/8/8/8/8/K6k w')`) === '8/8/8/8/8/8/8/K6k w  -' && R(`keyOf('${START}')`) === START.replace(' 0 1', ''));
+    const pbook = (keys, extra = 0) => { const b = new ArrayBuffer(16 * keys.length + extra), v = new DataView(b); keys.forEach((k, i) => { v.setUint32(i * 16, k[0]); v.setUint32(i * 16 + 4, k[1]); }); return b; };
+    c.pb1 = pbook([[0, 1], [0, 1], [0, 2], [1, 2], [1, 2], [1, 2]]); c.pb2 = pbook([[5, 5]], 4); c.pb3 = new ArrayBuffer(10);
+    ok('G6: analysis: polyglotPositions counts distinct 64-bit keys (both halves), ignoring a trailing partial entry',
+       R('polyglotPositions(pb1)') === 3 && R('polyglotPositions(pb2)') === 1 && R('polyglotPositions(pb3)') === 0);
+    const tb = (o) => R(`tbWords(${j(o)})`);
+    ok('G6: analysis: tbWords: DTM is plies (mate in ceil(n/2)), DTZ is said as DTZ, no count says no count',
+       j([tb({category: 'win', dtm: 17}), tb({category: 'win', dtz: 5}), tb({category: 'win'}), tb({category: 'loss', dtm: -10}),
+          tb({category: 'loss', dtz: -4}), tb({category: 'loss'})])
+       === j(['mate in 9', 'winning, DTZ 5', 'winning', 'mated in 5', 'losing, DTZ 4', 'losing']));
+    ok('G6: analysis: tbWords: the 50-move categories, the syzygy ones, draw, and an unknown category is empty',
+       j([tb({category: 'cursed-win', dtz: 101}), tb({category: 'cursed-win'}), tb({category: 'blessed-loss', dtz: -101}),
+          tb({category: 'maybe-win'}), tb({category: 'maybe-loss'}), tb({category: 'syzygy-win', dtz: 3}), tb({category: 'syzygy-loss'}),
+          tb({category: 'draw'}), tb({category: 'unknown'})])
+       === j(['winning, DTZ 101 (50-move drawn)', 'winning (50-move drawn)', 'loss (50-move drawn)', 'winning, or drawn by the 50-move rule',
+              'losing, or drawn by the 50-move rule', 'winning, DTZ 3', 'losing', 'draw', '']));
+    ok('G6: analysis: fenPly mirrors maia2 plyOfFen; nearestMaia1Band picks the closest shipped band, ties down, junk to the lowest',
+       R(`fenPly('${START}')`) === 0 && R(`fenPly('x b - - 0 5')`) === 9 && R('MAIA2_FIRST_PLY') === 10
+       && j(['1500', 2050, 2600, 1000, 'x', 1949, 2051].map(b => R(`nearestMaia1Band(${j(b)})`))) === j(['1500', '1900', '2200', '1100', '1100', '1900', '2200']));
+    const MATE = R('Core.MATE_CP');
+    ok('G6: analysis: fmtCp signs pawns to two places and writes mates as M<n>',
+       j([null, 123, -50, 0, MATE - 3, -(MATE - 2)].map(v => R(`fmtCp(${v})`))) === j(['', '+1.23', '-0.50', '0.00', 'M3', '-M2']));
+    ok('G6: analysis: uciOfMove: a drop is its SAN without check marks, a move is from+to+promotion',
+       R(`uciOfMove({san: 'N@f3+'})`) === 'N@f3' && R(`uciOfMove({from: 'e7', to: 'e8', promotion: 'q', san: 'e8=Q+'})`) === 'e7e8q'
+       && R(`uciOfMove({from: 'g1', to: 'f3', san: 'Nf3'})`) === 'g1f3');
+    c.variant = 'crazyhouse';
+    const ext = (parent, mv) => R(`nodeExtras(${j(parent)}, ${j(mv)})`);
+    ok('G6: analysis: nodeExtras (crazyhouse): a capture pockets the piece, a captured promoted piece goes back as a pawn',
+       j(ext({holdings: {w: '', b: 'n'}, promoted: 'd8'}, {color: 'w', from: 'e7', to: 'd8', captured: 'q', flags: 'c', san: 'Bxd8'})) === j({holdings: {w: 'p', b: 'n'}, promoted: ''})
+       && j(ext({holdings: {w: 'q', b: ''}, promoted: ''}, {color: 'b', from: 'd8', to: 'd1', captured: 'q', flags: 'c', san: 'Qxd1'})) === j({holdings: {w: 'q', b: 'q'}, promoted: ''}));
+    ok('G6: analysis: nodeExtras (crazyhouse): a drop spends one piece, a promotion and a promoted piece\'s move carry the mark',
+       j(ext({holdings: {w: '', b: 'nn'}, promoted: ''}, {color: 'b', san: 'N@f3'})) === j({holdings: {w: '', b: 'n'}, promoted: ''})
+       && j(ext({holdings: {w: 'p', b: ''}, promoted: ''}, {color: 'w', san: 'P@e4'})) === j({holdings: {w: '', b: ''}, promoted: ''})
+       && ext({holdings: {w: '', b: ''}, promoted: 'd8'}, {color: 'w', from: 'a7', to: 'a8', promotion: 'q', flags: 'p', san: 'a8=Q'}).promoted === 'd8,a8'
+       && ext({holdings: {w: '', b: ''}, promoted: 'd8,a8'}, {color: 'w', from: 'd8', to: 'd1', flags: 'n', san: 'Qd1'}).promoted === 'a8,d1');
+    ok('G6: analysis: nodeExtras (crazyhouse): an en-passant capture looks for a promoted piece on the pawn\'s square, not on `to`',
+       j(ext({holdings: {w: '', b: ''}, promoted: 'd5'}, {color: 'w', from: 'e5', to: 'd6', captured: 'p', flags: 'e', san: 'exd6'})) === j({holdings: {w: 'p', b: ''}, promoted: ''})
+       && ext({holdings: {w: '', b: ''}, promoted: 'd6'}, {color: 'w', from: 'e5', to: 'd6', captured: 'p', flags: 'e', san: 'exd6'}).promoted === 'd6');
+    c.variant = '3check';
+    ok('G6: analysis: nodeExtras (three-check): the mover\'s count drops on + or #, never below 0, and a quiet move copies the counts',
+       j(ext({checksLeft: {w: 3, b: 1}}, {color: 'b', san: 'Qh4+'})) === j({checksLeft: {w: 3, b: 0}})
+       && j(ext({checksLeft: {w: 0, b: 1}}, {color: 'w', san: 'Qf7#'})) === j({checksLeft: {w: 0, b: 1}})
+       && j(ext({checksLeft: {w: 2, b: 2}}, {color: 'w', san: 'e4'})) === j({checksLeft: {w: 2, b: 2}}) && j(ext({}, {color: 'w', san: 'Bb5+'})) === j({checksLeft: {w: 2, b: 3}}));
+    ok('G6: analysis: engineFen adds the crazyhouse pockets (white upper-case) and the three-check "W+B" field Fairy reads',
+       R(`variant = 'crazyhouse'; engineFen({fen: '${START}', holdings: {w: 'qn', b: 'p'}, promoted: ''})`) === 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR[QNp] w KQkq - 0 1'
+       && R(`variant = '3check'; engineFen({fen: '${START}', checksLeft: {w: 1, b: 2}})`) === 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 1+2 0 1'
+       && R(`variant = 'chess'; engineFen({fen: '${START}', holdings: {w: 'q', b: ''}})`) === START);
+    c.variant = 'chess';
+    const ENG = [{id: 'a', kind: 'wasm'}, {id: 'n', kind: 'native'}];
+    c.ENG = ENG;
+    ok('G6: analysis: matchRefusal: both sides need an engine, only chess and 960 can end a game here, and 960 runs on WASM only',
+       R(`matchRefusal('a', 'zz', 'chess', ENG)`) === 'Pick an engine for both sides.' && /^A match needs to know when a game is over/.test(R(`matchRefusal('a', 'a', 'crazyhouse', ENG)`))
+       && /native hosts are set up for standard chess only/.test(R(`matchRefusal('a', 'n', 'fischerandom', ENG)`))
+       && R(`matchRefusal('a', 'n', 'chess', ENG)`) === null && R(`matchRefusal('a', 'a', 'fischerandom', ENG)`) === null);
+    const out = (fen, plies = 0) => j(R(`matchOutcome(new Chess('chess', ${j(fen)}), ${plies})`));
+    ok('G6: analysis: matchOutcome: checkmate (scored for the side that gave it), stalemate, bare kings, the 50-move rule, the move cap',
+       out('rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3') === j({result: '0-1', reason: 'checkmate'})
+       && out('7k/5Q2/6K1/8/8/8/8/8 b - - 0 1') === j({result: '1/2-1/2', reason: 'stalemate'})
+       && out('7k/8/8/8/8/8/8/K7 w - - 0 1') === j({result: '1/2-1/2', reason: 'insufficient material'})
+       && out('7k/8/8/8/8/8/8/KQ6 w - - 100 80') === j({result: '1/2-1/2', reason: '50-move rule'})
+       && out('7k/8/8/8/8/8/8/KQ6 w - - 0 1', 400) === j({result: '1/2-1/2', reason: 'move cap (200 moves)'}) && out(START, 399) === 'null');
+    const mm = (fen, uci) => R(`(() => { const m = matchMove(new Chess('chess', ${j(fen)}), ${j(uci)}); return m ? m.san : null; })()`);
+    ok('G6: analysis: matchMove plays a legal UCI move, reads king-takes-own-rook as castling, and refuses an illegal one',
+       mm(START, 'e2e4') === 'e4' && mm('r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1', 'e1h1') === 'O-O' && mm('r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1', 'e1a1') === 'O-O-O'
+       && mm('r3k2r/8/8/8/8/8/8/R3K2R b KQkq - 0 1', 'e8h8') === 'O-O' && mm('7k/P7/8/8/8/8/8/K7 w - - 0 1', 'a7a8n') === 'a8=N' && mm(START, 'e2e5') === null);
+    const sc = R(`matchScore([{result: '1-0', white: 'A'}, {result: '0-1', white: 'A'}, {result: '1/2-1/2', white: 'B'}, {result: '1-0', white: 'B'}, {result: '*', white: 'A'}])`);
+    ok('G6: analysis: matchScore scores from A\'s side: wins, losses and half points per draw, an unfinished game counts for nobody',
+       j(sc) === j({a: 1.5, b: 2.5, w: 1, d: 1, l: 2}), sc);
+    const g1 = {round: 1, white: 'A', startFen: START, sans: ['e4', 'e5', 'Nf3'], result: '*', reason: 'stopped'};
+    const g2 = {round: 2, white: 'B', startFen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 7', sans: ['e5', 'Nf3'], result: '1-0', reason: ''};
+    c.g1 = g1; c.g2 = g2;
+    const pg1 = R(`matchPgn(g1, {A: 'X', B: 'Y "q"'}, 'Ev', 'chess', ${j(START)})`), pg2 = R(`matchPgn(g2, {A: 'X', B: 'Y'}, 'Ev', 'fischerandom', ${j(START)})`);
+    ok('G6: analysis: matchPgn writes the seven tags, quotes swapped for apostrophes, numbered moves and the reason as a closing comment',
+       pg1 === '[Event "Ev"]\n[Site "Mephisto Analysis"]\n[Round "1"]\n[White "X"]\n[Black "Y \'q\'"]\n[Result "*"]\n\n1. e4 e5 2. Nf3 {stopped} *', pg1);
+    ok('G6: analysis: matchPgn from a set-up Black-to-move position: Chess960 tag, SetUp/FEN tags and "7... e5"',
+       pg2 === '[Event "Ev"]\n[Site "Mephisto Analysis"]\n[Round "2"]\n[White "Y"]\n[Black "X"]\n[Result "1-0"]\n[Variant "Chess960"]\n[SetUp "1"]\n'
+            + '[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 7"]\n\n7... e5 8. Nf3 1-0', pg2);
+    ok('G6: analysis: playDrop refuses an occupied square, a pawn on the back rank and a drop that leaves the king in check',
+       R(`playDrop(new Chess('crazyhouse', 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'), 'N@e2')`) === null
+       && R(`playDrop(new Chess('crazyhouse', '4k3/8/8/8/8/8/8/4K3 w - - 0 1'), 'P@a8')`) === null
+       && R(`playDrop(new Chess('crazyhouse', '4k3/8/8/8/8/8/8/4K2r w - - 0 1'), 'N@a1')`) === null
+       && R(`playDrop(new Chess('crazyhouse', '4k3/8/8/8/8/8/8/4K2r w - - 0 1'), 'N@f1')?.san`) === 'N@f1');
+}
+
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
