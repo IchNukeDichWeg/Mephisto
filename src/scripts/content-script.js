@@ -5331,6 +5331,7 @@ setInterval(grindTick, GRIND_POLL_MS);
 const REMATCH_SITES = {lichess: () => document.querySelector('.follow-up button.rematch.glowing')};
 const REMATCH_PAUSE_MS = [1200, 2800];   // read the result, then click: never the instant a bot would
 const REMATCH_VERIFY_MS = 1500;          // the new game's redirect comes well inside this
+const REMATCH_REARM_MS = 6000;           // after the check: a started rematch has long since navigated away
 let rematchTimer = null;
 
 function rematchOffer() {
@@ -5370,9 +5371,10 @@ function rematchTick() {
             if (document.contains(btn) && btn.classList.contains('glowing')) try { btn.click(); } catch (e) { /* silent */ }
             // The grind countdown this cancelled is owed again if the rematch did not start: an offer
             // withdrawn as we clicked left the finished game up, and grindSeenFollowUp kept grind from
-            // ever re-arming for it. A rematch that did start has redirected by now, and the next poll
-            // finds no finished game to count down on. (follow-up to audit 3.1.337 CONTENT3-5)
-            grindSeenFollowUp = false;
+            // ever re-arming for it (follow-up to audit 3.1.337 CONTENT3-5). Not at once: the press just
+            // above may be the real accept, still redirecting. A rematch that starts navigates to the
+            // new game and takes this timer with it, so it only fires on a page still showing the end.
+            setTimeout(() => { grindSeenFollowUp = false; }, REMATCH_REARM_MS);
         }, REMATCH_VERIFY_MS);
     }, lo + Math.random() * (hi - lo));
 }

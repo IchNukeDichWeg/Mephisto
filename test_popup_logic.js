@@ -3500,7 +3500,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
           rematchOffer: () => ({getBoundingClientRect: () => ({left: 0, top: 0, width: 1, height: 1}), classList: {contains: () => false}}),
           clickLandsOn: () => true,   // the offer is on top at its centre: CONTENT2-4 sends the trusted click only then
           GRIND_SITES: {lichess: {box: () => ({})}}});
-      vm.runInContext(`var site = 'lichess', config, grindSeenFollowUp, puzzleNextClicked, puzzleNextTimer, grindTimer, rematchTimer, REMATCH_PAUSE_MS = [0, 0], REMATCH_VERIFY_MS = 0;`
+      vm.runInContext(`var site = 'lichess', config, grindSeenFollowUp, puzzleNextClicked, puzzleNextTimer, grindTimer, rematchTimer, REMATCH_PAUSE_MS = [0, 0], REMATCH_VERIFY_MS = 0, REMATCH_REARM_MS = 0;`
           + cut('function panelRunning() {', 'function schedulePush() {') + cut('function grindTick() {', 'setInterval(grindTick') + cut('function rematchTick() {', 'setInterval(rematchTick'), c);
       const pressedWith = (atStart, atFire) => {
           c.panel = atStart; c.pressed = []; c.timers = [];
@@ -18063,7 +18063,7 @@ print(json.dumps([m.panel_owned(['UCI_Variant:crazyhouse', 'Hash:128', 'Skill Le
             chrome: {runtime: {sendMessage: (m) => sent.push(m), lastError: null}},
             setTimeout: (f) => { timers.push(f); return timers.length; }, clearTimeout() {},
             GRIND_SITES: {lichess: {box: () => ({})}}, panelRunning: () => true, heldWhileAway: () => false,
-            config: {accept_rematch: true, autoplay: true}, rematchOffer: () => btn, REMATCH_PAUSE_MS: [0, 0], REMATCH_VERIFY_MS: 0});
+            config: {accept_rematch: true, autoplay: true}, rematchOffer: () => btn, REMATCH_PAUSE_MS: [0, 0], REMATCH_VERIFY_MS: 0, REMATCH_REARM_MS: 0});
         vm.runInContext('var rematchTimer = null; const GRIND_VERIFY_MS = 0;' + cut('function clickLandsOn(', 'function grindClick(')
             + cut('function grindClick(', '\n}\n') + '\n}\n' + cut('function rematchTick() {', 'setInterval(rematchTick'), c);
         if (which === 'grind') vm.runInContext('grindClick', c)(btn);
@@ -19953,7 +19953,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         var window = {addEventListener: (t, f) => { (listeners[t] = listeners[t] || []).push(f); }};
         var chrome = {runtime: {sendMessage(m, cb) { clicks.push('rematch'); cb && cb(); }, lastError: null}};
         const GRIND_SITES = {lichess: {box: () => ({})}};
-        const REMATCH_PAUSE_MS = [0, 0], REMATCH_VERIFY_MS = 0;
+        const REMATCH_PAUSE_MS = [0, 0], REMATCH_VERIFY_MS = 0, REMATCH_REARM_MS = 0;
         function setInterval() {}
         function rematchOffer() { return btnEl; } function grindNewGameButton() { return btnEl; }
         function grindClick() { clicks.push('grind'); } function clickLandsOn() { return true; }
@@ -23923,7 +23923,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             var document = {visibilityState: 'visible', hasFocus: () => true, contains: () => true};
             var chrome = {runtime: {sendMessage(m, cb) { clicks.push('rematch'); cb && cb(); }, lastError: null}};
             const GRIND_SITES = {lichess: {box: () => ({})}};
-            const REMATCH_PAUSE_MS = [1200, 2800], REMATCH_VERIFY_MS = 1500;
+            const REMATCH_PAUSE_MS = [1200, 2800], REMATCH_VERIFY_MS = 1500, REMATCH_REARM_MS = 6000;
             function rematchOffer() { return offer ? btnEl : null; } function grindNewGameButton() { return btnEl; }
             function grindClick() { clicks.push('grind'); } function clickLandsOn() { return true; }
             function bgLogAlways() {}
@@ -23962,9 +23962,12 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         vm.runInContext('grindTick(); rematchTick()', c);  // grind countdown (timer 0), rematch pause (timer 1)
         fire(1);                                           // rematch: cancels grind, clicks, arms its check (timer 2)
         c.offer = false;
-        fire(2);                                           // the check: no rematch started
-        vm.runInContext('grindTick()', c);                 // the next poll, the finished game still on screen
-        for (let i = 3; i < timers.length; i++) fire(i);
+        fire(2);                                           // the check: no rematch started (arms the re-arm, timer 3)
+        vm.runInContext('grindTick()', c);                 // a poll right after the press: the accept may still be loading
+        ok('FU-3 (3.1.337): grind does not re-arm in the moments after the accept press', vm.runInContext('grindTimer', c) === null, vm.runInContext('grindTimer', c));
+        fire(3);                                           // REMATCH_REARM_MS later, still on the finished game
+        vm.runInContext('grindTick()', c);                 // the next poll
+        for (let i = 4; i < timers.length; i++) fire(i);
         ok('FU-3 (3.1.337): a rematch that cancelled grind and then did not start lets grind count down again',
            c.clicks.includes('grind'), c.clicks.slice());
     }
