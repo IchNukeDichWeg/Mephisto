@@ -131,10 +131,19 @@ export async function createMaiaEngine(level, listen, net = null) {
 
     function setPosition(fen, moves) {
         const chess = new Chess('chess', fen || undefined);
-        const fens = [chess.fen()];
+        // chess.js prints the en-passant square after EVERY double push, capturable or not, so 1.e4
+        // keyed as '... b KQkq e3' and the same position after 1.e4 Nf6 2.Nf3 Ng8 3.Ng1 as '... -':
+        // the repeat went unmarked. The key keeps the square only when an ep capture is legal, the
+        // rule maia2.js applies for its ep plane (audit 3.1.337 MAIA-1).
+        const repKey = () => {
+            const p = chess.fen().split(' ').slice(0, 4);
+            if (p[3] !== '-' && !chess.moves({ verbose: true }).some(m => m.flags.includes('e'))) p[3] = '-';
+            return p.join(' ');
+        };
+        const fens = [chess.fen()], keys = [repKey()];
         for (const uci of (moves || '').split(/\s+/).filter(Boolean)) {
             chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
-            fens.push(chess.fen());
+            fens.push(chess.fen()); keys.push(repKey());
         }
         // A GAME THAT STARTS FROM A POSITION HAS NO PAST, and an lc0-format net reads an empty past as
         // "this is the first move of a game": seven of the eight history slots stayed zero, and a
@@ -143,10 +152,10 @@ export async function createMaiaEngine(level, listen, net = null) {
         // position it has, so do that -- but only for a game that did not begin at the start array,
         // because real games DO begin with an empty past and the nets were trained on that.
         // Repetitions over the whole game, compared as lc0 does: placement, side to move, castling
-        // and en passant. The copies padded in below are not repetitions.
+        // and a capturable en-passant square (repKey above). The copies padded in below are not repetitions.
         const seen = new Map();
-        const reps = fens.map((f) => {
-            const k = f.split(' ').slice(0, 4).join(' '), n = seen.get(k) || 0;
+        const reps = keys.map((k) => {
+            const n = seen.get(k) || 0;
             seen.set(k, n + 1);
             return n >= 1;
         });

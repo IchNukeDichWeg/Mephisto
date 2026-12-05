@@ -26389,6 +26389,41 @@ print(json.dumps(out))`;
     ok('RECORDCURSOR-8 (3.1.337): level 2 is documented as blind to the reply', /2\s+one ply[\s\S]{0,300}never looks at the reply[\s\S]{0,200}walks into recaptures/.test(doc), doc);
     ok('RECORDCURSOR-8 (3.1.337): botMove still runs level 2 at depth 0', /const depth = level >= 3 \? 2 : 0;/.test(src));
 })();
+// ---- audit 3.1.337 MAIA-1: an uncapturable en-passant square does not hide a repetition from the lc0 plane ----
+(async () => {
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // lib/ is not in every checkout this block runs against: fall back to the sibling tree's copy
+    const libRoot = fs.existsSync(ROOT + '/lib/chess.js') ? ROOT : ROOT.replace(/\/snap$/, '/tree');
+    const table = JSON.parse(fs.readFileSync(libRoot + '/lib/engine/maia/lc0_policy_index.json', 'utf8'));
+    const src = fs.readFileSync(ROOT + '/src/offscreen/maia.js', 'utf8').replace(/^import [^\n]*\n/gm, '').replace(/^export /gm, '');
+    const c = vm.createContext({console: {log() {}}, performance: {now: () => 0}, TextDecoder, Float32Array, Promise, Math, JSON, Map, Set,
+        fetchModel: async (dir, file) => file.endsWith('.json') ? new TextEncoder().encode(JSON.stringify(table)) : new ArrayBuffer(4),
+        readyEnv: async () => {}, planes: null,
+        ort: {Tensor: function (t, data) { c.planes = data; }, InferenceSession: {create: async () => ({run: async () => {
+            const p = new Float32Array(1858).fill(-10); p[0] = 10; return {'/output/policy': {data: p}, '/output/wdl': {data: [0.3, 0.4, 0.3]}}; }})}}});
+    c.self = c;
+    vm.runInContext(fs.readFileSync(libRoot + '/lib/chess.js', 'utf8'), c);
+    vm.runInContext(src, c);
+    try {
+        let done = null;
+        const eng = await vm.runInContext('createMaiaEngine', c)(1500, (l) => { if (l.startsWith('bestmove') && done) done(); });
+        const rep = async (pos) => {
+            const fin = new Promise(r => { done = r; });
+            eng.uci('position ' + pos); eng.uci('go');
+            await fin;
+            return [0, 1, 2, 3, 4].map(h => c.planes[(h * 13 + 12) * 64]);
+        };
+        const shuffle = await rep('startpos moves e2e4 g8f6 g1f3 f6g8 f3g1');
+        ok('MAIA-1 (3.1.337): the position after 1.e4 reached again by Nf6 Nf3 Ng8 Ng1 marks slot 0 as a repetition',
+           shuffle[0] === 1 && shuffle.slice(1).every(v => v === 0), shuffle);
+        const fenStart = await rep('fen rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1 moves g8f6 g1f3 f6g8 f3g1');
+        ok('MAIA-1 (3.1.337): a start FEN carrying an uncapturable ep square still counts its repeat',
+           fenStart[0] === 1 && fenStart.slice(1).every(v => v === 0), fenStart);
+        const capt = await rep('startpos moves e2e4 b8c6 e4e5 d7d5 g1f3 c6b8 f3g1 b8c6');
+        ok('MAIA-1 (3.1.337): a position with a LEGAL ep capture (exd6) is not a repeat of the same placement without it',
+           capt.every(v => v === 0), capt);
+    } catch (e) { fails++; console.log('FAIL MAIA-1 (3.1.337): threw ' + (e && e.stack || e)); }
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
