@@ -3793,6 +3793,9 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         [[['e2e4', 'book', '', null], ['e7e5', 'blunder', 'ugh', null], ['d1h5', 'good', '', null]], [[], [], [{cp: 300, mate: null, pv: []}], [{cp: 99999, mate: 1, pv: []}]],
          1, 1, 1, {w: 88.5, b: 70}, {moves: 1, acpl: null, top1: null, secMedian: null}, {plies: 0, name: 'KP'}, '*', true]);
     ok('G4: buildCcrReport returns null for text with no game', E(`buildCcrReport({moves: []}, 'no pgn')`) === null);
+    eq('CCR-START: the start position carries no score; move 1\'s score lands on the position after move 1',
+        E(`(() => { const rep = buildCcrReport({moves: [{classification: 1, cp: 150}, {classification: 1, cp: 40}]}, '1. e4 e5');
+            return rep.positions.map(p => p.lines.map(l => l.cp)); })()`), [[], [150], [40]]);
     eq('G4: buildCcrGame encodes squares 1-64, clocks in ms, castles as their rook pair and the PGN metadata',
         E(`(() => { const g = buildCcrGame('[White "W"]\\n[Black "B"]\\n[WhiteElo "1500"]\\n[Result "0-1"]\\n[TimeControl "180+2"]\\n[Link "https://www.chess.com/game/live/12345"]\\n\\n1. e4 {[%clk 0:02:59.5]} e5 2. Nf3 Nc6 3. Bc4 Nf6 4. O-O d5 5. exd5 Nxd5 6. d4 exd4 7. Re1+ Be7 8. Nxd4 O-O 0-1');
             return [g.moves.slice(0, 2), g.moves[6], g.moves[15], g.white, g.black, g.tcMs, g.gameId, g.winner, g.tier, g.strength, g.coach, g.reqUuid]; })()`),

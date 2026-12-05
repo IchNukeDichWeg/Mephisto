@@ -3246,7 +3246,9 @@ function buildCcrReport(review, pgnText) {
     const t = parsed.tags || {};
     let chess;
     try { chess = new Chess('chess', parsed.startFen || undefined); } catch (e) { return null; }
-    const positions = [{fen: chess.fen(), lines: ccrLines(review.moves[0])}];
+    // chess.com scores each move, never the start: review.moves[0] is the position AFTER move 1, so
+    // the start position gets no line (not measured) rather than that later score.
+    const positions = [{fen: chess.fen(), lines: []}];
     const moves = [];
     parsed.moves.forEach((rec, i) => {
         const san = typeof rec === 'string' ? rec : rec.san;
