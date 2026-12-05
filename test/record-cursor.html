@@ -1135,10 +1135,17 @@ window.addEventListener('pointerup', (e) => {
 });
 
 // ---- statistics ---------------------------------------------------------------------------------
-const sorted = (a) => a.slice().sort((x, y) => x - y);
+// A typed-array sort is numeric with no comparator call per step: 50k dt values sort about 4.6x
+// faster than with a comparator (Node, Apple silicon), and the live redraw sorts on the main thread.
+// Every array sorted here holds plain numbers.
+const sorted = (a) => Float64Array.from(a).sort();
 function pct(arr, p) {
-    if (!arr.length) return null;
-    const a = sorted(arr), i = (a.length - 1) * p, lo = Math.floor(i), hi = Math.ceil(i);
+    return arr.length ? pctSorted(sorted(arr), p) : null;
+}
+// The same percentile on an array that is already sorted, so one sort can serve several.
+function pctSorted(a, p) {
+    if (!a.length) return null;
+    const i = (a.length - 1) * p, lo = Math.floor(i), hi = Math.ceil(i);
     return lo === hi ? a[lo] : a[lo] + (a[hi] - a[lo]) * (i - lo);
 }
 const mean = (a) => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
@@ -1330,7 +1337,8 @@ function row(tbody, cells, cls) {
 }
 
 function spread(tbody, name, arr, d, note) {
-    row(tbody, [name, f(pct(arr, 0.1), d), f(pct(arr, 0.5), d), f(pct(arr, 0.9), d), arr.length, note || '']);
+    const a = sorted(arr);
+    row(tbody, [name, f(pctSorted(a, 0.1), d), f(pctSorted(a, 0.5), d), f(pctSorted(a, 0.9), d), arr.length, note || '']);
 }
 
 let pending = false;
@@ -1403,8 +1411,18 @@ function draw() {
 }
 
 // Live refresh on a timer rather than per event: redrawing inside a 100Hz mousemove stream would
-// have the page measuring its own layout work.
-setInterval(() => { if (mode !== 'idle' || log.length) draw(); }, 700);
+// have the page measuring its own layout work. The redraw re-runs analyse() over the whole log, so
+// it also waits for the hand to rest. At 100k events the analysis plus the dt sorts measured
+// ~125 ms with three comparator sorts per array and still ~52 ms with one typed sort (analyse 46 ms
+// of it; Node, Apple silicon): several frames in which coalesced mousemoves would land in dt_ms and
+// dt_ms_in_move as one long gap. During a rest there are no moves to coalesce.
+function liveTick() {
+    if (mode === 'idle' && !log.length) return;
+    const last = log[log.length - 1];
+    if (last && performance.now() - last.t < PAUSE_MS) return;
+    draw();
+}
+setInterval(liveTick, 700);
 
 // ---- downloads ----------------------------------------------------------------------------------
 function stamp() {

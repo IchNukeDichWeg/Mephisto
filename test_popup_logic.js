@@ -26275,6 +26275,48 @@ print(json.dumps(out))`;
     ok('RECORDCURSOR-4 (3.1.337): a game journey after it gets a fresh id too', new Set(all).size === 4, ctx.trials.map(t => t.id));
     ok('RECORDCURSOR-4 (3.1.337): Clear log restarts the id counter', /trialSeq = 0;/.test(src.slice(src.indexOf("getElementById('reset')"))));
 })();
+// RECORDCURSOR-5 (audit 3.1.337): the live redraw waits for a rest and sorts each spread array once.
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/test/record-cursor.html', 'utf8');
+    const fn = (name) => {
+        const s = src.indexOf('\nfunction ' + name + '(');
+        const e = src.indexOf('\n}', s);
+        if (s < 0 || e < 0) return '';
+        return src.slice(s, e + 2);
+    };
+    const line = (re) => { const m = src.match(re); return m ? m[0] + '\n' : ''; };
+    // the timer: no redraw while the hand moved within PAUSE_MS, a redraw once it rests
+    let now = 0, draws = 0;
+    const ctx = {Math, log: [], mode: 'game', PAUSE_MS: 250, performance: {now: () => now}, draw: () => { draws++; }};
+    vm.createContext(ctx);
+    vm.runInContext(fn('liveTick'), ctx);
+    const tick = typeof ctx.liveTick === 'function' ? ctx.liveTick : null;
+    ok('RECORDCURSOR-5 (3.1.337): the live redraw is a named liveTick on the 700 ms timer', !!tick && /setInterval\(liveTick, 700\)/.test(src));
+    if (tick) {
+        ctx.log.push({t: 1000, type: 'mousemove'});
+        now = 1100; tick();
+        ok('RECORDCURSOR-5 (3.1.337): no redraw 100 ms after a mousemove', draws === 0, draws);
+        now = 1400; tick();
+        ok('RECORDCURSOR-5 (3.1.337): a redraw once the hand has rested past PAUSE_MS', draws === 1, draws);
+        ctx.mode = 'idle'; ctx.log.length = 0; tick();
+        ok('RECORDCURSOR-5 (3.1.337): nothing to draw when idle with an empty log', draws === 1, draws);
+    }
+    // spread: one sort per array, same percentiles as before
+    const sctx = {Math, Number, Float64Array, cells: null};
+    vm.createContext(sctx);
+    vm.runInContext(line(/const sorted = [^\n]+/).replace('const sorted', 'var sorted') + fn('pct') + fn('pctSorted')
+        + "const f = (x, d) => (x === null || x === undefined || Number.isNaN(x)) ? '-' : Number(x).toFixed(d === undefined ? 2 : d);\n"
+        + 'function row(tbody, c) { cells = c; }\n' + fn('spread'), sctx);
+    let sorts = 0;
+    vm.runInContext('sorted = ((s) => (a) => { __count(); return s(a); })(sorted);', Object.assign(sctx, {__count: () => { sorts++; }}));
+    const arr = [];
+    for (let i = 0; i < 1001; i++) arr.push((i * 7919) % 1001 + 0.5);
+    sctx.spread(null, 'dt_ms', arr, 2, '');
+    ok('RECORDCURSOR-5 (3.1.337): spread sorts its array once, not once per percentile', sorts === 1, sorts);
+    ok('RECORDCURSOR-5 (3.1.337): spread percentiles unchanged', JSON.stringify(sctx.cells.slice(1, 5)) === JSON.stringify(['100.50', '500.50', '900.50', 1001]), sctx.cells);
+    ok('RECORDCURSOR-5 (3.1.337): pct still interpolates', sctx.pct([4, 1, 3, 2], 0.5) === 2.5 && sctx.pct([], 0.5) === null, sctx.pct([4, 1, 3, 2], 0.5));
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
