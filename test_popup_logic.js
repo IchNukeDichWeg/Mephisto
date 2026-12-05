@@ -16493,7 +16493,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const v = fs.readFileSync(ROOT + '/src/offscreen/vision.js', 'utf8');
     const sl = (a, b) => { const i = v.indexOf(a), j = v.indexOf(b, i); return i < 0 || j < 0 ? '' : v.slice(i, j); };
     const c = vm.createContext({});
-    vm.runInContext(sl('function placementViolations(', '// squares (rank 8 first') + sl('function placementOf(', 'async function readBoard('), c);
+    vm.runInContext(sl('function placementViolations(', 'function countHoles(') + sl('function placementOf(', 'async function readBoard('), c);
     vm.runInContext(`function board(spec) { const sq = []; for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) {
         const n = String.fromCharCode(97 + f) + (8 - r);
         sq.push(Object.assign({square: n, piece: '', prob: 0.85, alt: 'P', altProb: 0.05}, spec[n] || {})); } return sq; }`, c);
@@ -19086,7 +19086,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const v = fs.readFileSync(ROOT + '/src/offscreen/vision.js', 'utf8');
     const sl = (a, b) => { const i = v.indexOf(a), j = v.indexOf(b, i); return i < 0 || j < 0 ? '' : v.slice(i, j); };
     const c = vm.createContext({});
-    vm.runInContext(sl('function placementViolations(', '// squares (rank 8 first') + sl('function placementOf(', 'async function readBoard('), c);
+    vm.runInContext(sl('function placementViolations(', 'function countHoles(') + sl('function placementOf(', 'async function readBoard('), c);
     // every square read confidently, runner-up empty; spec overrides squares
     vm.runInContext(`function board(fen, spec) { const sq = [], rows = fen.split('/');
         for (let r = 0; r < 8; r++) { let f = 0; for (const ch of rows[r]) { const k = /\\d/.test(ch) ? +ch : 1;

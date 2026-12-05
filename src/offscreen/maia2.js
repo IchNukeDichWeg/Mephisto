@@ -1,7 +1,6 @@
 import { fetchModel } from '/src/offscreen/model-fetch.js';
-// onnxruntime is a MODULE here, not a page global: every other adapter imports it and so must this
-// one. Without these two lines `ort` is simply undefined and the engine never loads -- and the node
-// verification could not catch it, because that harness hands the module an `ort` of its own.
+// onnxruntime is a MODULE here, not a page global. The node harness hands the module an `ort` of its
+// own, so it cannot catch a missing import.
 import * as ort from '/lib/ort/ort.wasm.bundle.min.mjs';
 // the ort env (threads, wasm paths) is configured ONCE, shared by every session
 import {readyEnv} from '/src/offscreen/ort-env.js';
@@ -58,8 +57,8 @@ export function boardTensor(chess) {
     });
     // ONLY A CAPTURABLE SQUARE, as in training: the positions came from python-chess board.fen(), which
     // writes the en-passant square only when a legal capture exists, while chess.js prints it after
-    // every double push. After a4 or ...c5 the net read a plane it never saw set that way, and 9 of
-    // 107 such positions changed their top move (audit 3.1.331 MAIA-3).
+    // every double push. Set after a4 or ...c5, the plane is one the net never saw set that way: 9 of
+    // 107 such positions changed their top move.
     if (parts[3] && parts[3] !== '-' && chess.moves({ verbose: true }).some(m => m.flags.includes('e'))) {
         const ep = (Number(parts[3][1]) - 1) * 8 + files.indexOf(parts[3][0]);
         out[17 * 64 + ep] = 1;
@@ -76,8 +75,8 @@ export function mirrorUci(uci) {
 
 // THE OPENING IS NOT MAIA-2'S. Its training skipped every position before ply 10 (maia2/main.py
 // process_per_game: `if i >= cfg.first_n_moves`, i = the ply index, first_n_moves: 10 in every
-// shipped config), so from the start position it answered 1.Nf3/Nc3/Na3/Nh3 -- a net asked about
-// positions it never saw (3.1.321 audit F2). Those plies go to Maia-3 at the same two ratings: one
+// shipped config), so from the start position it answers 1.Nf3/Nc3/Na3/Nh3 -- a net asked about
+// positions it never saw. Those plies go to Maia-3 at the same two ratings: one
 // continuous 600-2600 scale, trained on openings, and it takes the opponent's rating too.
 export const MAIA2_FIRST_PLY = 10;
 export function plyOfFen(fen) {
@@ -88,11 +87,11 @@ export function plyOfFen(fen) {
 
 export async function createMaia2Engine(listen, initialSelf, initialOppo) {
     // ANSWERS IN THE ORDER ASKED. An opening position waits for the Maia-3 net to load while a ply-10+
-    // one runs this session at once, so two gos straddling ply 10 answered in reverse -- and both of
-    // the panel's clients pair answers with questions by order alone (the main one through its owed
-    // stops, the premove client by count), so each took the other's move (audit 3.1.329 ENGINE-5 /
-    // PLAY-2). Every go therefore waits for the previous one's bestmove, whichever net emits it: the
-    // opening net reports through this same callback, which is why it is wrapped here.
+    // one runs this session at once, so two gos straddling ply 10 could answer in reverse -- and both
+    // of the panel's clients pair answers with questions by order alone (the main one through its
+    // owed stops, the premove client by count), so each would take the other's move. Every go
+    // therefore waits for the previous one's bestmove, whichever net emits it: the opening net
+    // reports through this same callback, which is why it is wrapped here.
     let answered = null;
     const emit = listen;
     listen = (line) => {
@@ -123,20 +122,19 @@ export async function createMaia2Engine(listen, initialSelf, initialOppo) {
     async function go(fen, moves) {
         const board = position(fen, moves);
         if (plyOfFen(board.fen()) < MAIA2_FIRST_PLY) {
-            // The promise is what is kept: two gos during the first load built two sessions, and only
-            // the last was ever released. A failed load is not kept: a rejected promise answered every
-            // later opening position with "could not answer" until the engine was rebuilt (audit
-            // 3.1.328 ENGINE-3).
+            // The promise is what is kept, so two gos during the first load build one session. A
+            // failed load is not kept: a rejected promise would answer every later opening position
+            // with "could not answer" until the engine was rebuilt.
             const loading = !opening;
             opening = opening || import('/src/offscreen/maia3.js').then(m => m.createMaia3Engine(listen, selfElo))
                 .catch(e => { opening = null; throw e; });
             const net = await opening;
             // SAY THE LOAD IS OVER. It runs inside this go, after 'ready', and a cached net loads with
-            // no `info string` at all, so a stop the panel charged during it was older than
+            // no `info string` at all, so a stop the panel charged during it would be older than
             // STOP_FLUSH_MS when this go's answer came, written off, and this go's line and bestmove
-            // taken for the new position's (audit 3.1.330 ENGINEA-5). Every `info string` restarts
-            // the panel's flush clock while a stop is owed, so the answer right behind this one pays
-            // the stop. Sent at the END: a note at the start lands before the stop it has to cover.
+            // taken for the new position's. Every `info string` restarts the panel's flush clock
+            // while a stop is owed, so the answer right behind this one pays the stop. Sent at the
+            // END: a note at the start lands before the stop it has to cover.
             if (loading) note('maia2 opening net ready');
             net.uci(`setoption name SelfElo value ${selfElo}`);
             net.uci(`setoption name OppoElo value ${oppoElo}`);
@@ -170,14 +168,14 @@ export async function createMaia2Engine(listen, initialSelf, initialOppo) {
             const i = tables.moveIdx.get(uci);
             if (i !== undefined) scored.push([black ? mirrorUci(uci) : uci, exp[i] / sum]);
         }
-        // `legal` is in the mirrored frame for Black, like every scored move above: unmirrored it named
-        // a2a3 for Black (audit 3.1.337 MAIA-2). maia3.js needs no mirror, its `legal` is the real board's.
+        // `legal` is in the mirrored frame for Black, like every scored move above (unmirrored it
+        // names a2a3 for Black). maia3.js needs no mirror, its `legal` is the real board's.
         if (!scored.length) { listen(`bestmove ${black ? mirrorUci(legal[0]) : legal[0]}`); return; }
         scored.sort((a, b) => b[1] - a[1]);
         // the value head is the net's own win probability for the side to move (the board it saw is
         // mirrored for Black). That is what UCI wants: `score cp` is from the side to move and every
         // consumer flips it for Black itself. inference.py flips it to White's view because it reports
-        // to a person; doing the same here read White a queen up as -4.62 with Black to move.
+        // to a person; doing the same here reads White a queen up as -4.62 with Black to move.
         const win = Math.min(1, Math.max(0, Number(out.logits_value.data[0]) / 2 + 0.5));
         const cp = Math.round(-Math.log10(1 / Math.min(0.9999, Math.max(0.0001, win)) - 1) * 400);
         const n = Math.min(multipv, scored.length);
@@ -221,7 +219,7 @@ export async function createMaia2Engine(listen, initialSelf, initialOppo) {
             }
             // see maia.js: a failed pass still owes the panel a terminal frame, or the search never
             // closes and the watchdog stands down on the locally-answered `isready`. `${e}` rather
-            // than `e.message`, matching its siblings: a non-Error throw read "failed: undefined".
+            // than `e.message`: a non-Error throw reads "undefined".
             if (s.startsWith('go')) {
                 const [f, m] = [fen, moves];
                 served = served.then(() => new Promise((resolve) => {
@@ -232,9 +230,8 @@ export async function createMaia2Engine(listen, initialSelf, initialOppo) {
             }
             if (s === 'stop' || s === 'quit') return;   // one forward pass: there is nothing to stop
         },
-        // disposeClient/abandon in offscreen.js both call this behind `engine.terminate &&`, so its
-        // absence here was a SILENT no-op: the ONNX session (and its wasm arena) leaked on every
-        // switch away from Maia-2. Same body as maia.js/maia3.js.
+        // disposeClient/abandon in offscreen.js call this only if it exists, so without it
+        // the ONNX session (and its wasm arena) leaks silently on every switch away from Maia-2.
         terminate() {
             try { session.release?.(); } catch (e) { /* */ }
             opening?.then(net => net.terminate()).catch(() => {});

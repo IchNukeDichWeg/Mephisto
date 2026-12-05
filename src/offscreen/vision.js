@@ -22,13 +22,10 @@ const BOARD_SIZE = 256; // 8 tiles x 32px -- the position model asserts this exa
 let bboxSession = null, posSession = null;
 
 // The two vision models are 12MB and 59MB and live under lib/engine, so an update-only install has
-// neither -- screen reading looked broken rather than un-downloaded. Same fetch as the Maia nets:
-// bundled first, downloaded once and cached otherwise.
+// neither. Same fetch as the Maia nets: bundled first, downloaded once and cached otherwise.
 // Progress goes to the console AND to every read waiting on the load: a first read on a slim install
-// downloads ~75 MB, and with the notes only in this console the panel showed nothing for all of it
-// (audit 3.1.330 ENGINEB-3). One module-level listener for the read that asked last left the first
-// of two reading tabs silent (audit 3.1.330 follow-up L9), so each read sits in this set only while
-// it waits for the models.
+// downloads ~75 MB, and the panel must not sit silent through it. A set, not one listener, so two
+// reading tabs both hear it; each read sits in it only while it waits for the models.
 const readNotes = new Set();
 async function session(file) {
     return ort.InferenceSession.create(
@@ -38,10 +35,10 @@ async function session(file) {
         })));
 }
 
-// One promise for every caller. The session checks ran before the awaits, so a second read started
-// during the first one's load (Read Position pressed again, or a Follow read overlapping it) built a
-// second pair and overwrote the first without release(), ~75 MB left in the wasm heap (audit 3.1.330
-// ENGINEB-4). Reset on failure, so the next read retries whatever did not load.
+// One promise for every caller: a second read started during the first one's load (Read Position
+// pressed again, or a Follow read overlapping it) would otherwise build a second pair and overwrite
+// the first without release(), ~75 MB left in the wasm heap. Reset on failure, so the next read
+// retries whatever did not load.
 let sessionsReady = null;
 function ready() {
     sessionsReady ??= (async () => {
@@ -182,11 +179,11 @@ function repairPlacement(squares) {
     // candidate whose flip does not reduce the violation total is reverted and the next one tried,
     // and a violation none of them can reduce is REPORTED rather than papered over.
     //
-    // The BEST flip of the pass, not the first that helps at all. Taking the first one turned the
+    // The BEST flip of the pass, not the first that helps at all. Taking the first one turns the
     // real, less confident white king into a queen on ['two white kings', 'no black king'] (2 -> 1),
     // and since a flipped square is never revisited, the black king misread as white (runner-up k,
-    // 2 -> 0) could then only trade one missing king for the other and stayed unfixed: a one-flip
-    // board reported as not legal (audit 3.1.331 VISION-3). Every candidate is scored across all the
+    // 2 -> 0) can then only trade one missing king for the other and stays unfixed: a one-flip
+    // board reported as not legal. Every candidate is scored across all the
     // violations and the largest drop wins; a tie keeps the order below, so a pass where every flip
     // helps by one takes exactly the flip it always took. Still greedy, not a search: on 90,148
     // synthetic boards with 1-2 misreads it changed 334 outcomes, recovering the true board in 109 of
@@ -194,8 +191,8 @@ function repairPlacement(squares) {
     //
     // Scored by total EXCESS, not by how many rules are broken. Two misread pawns give '10 white
     // pawns' + '18 white pieces', and either flip only takes that to 9 and 17: the same two rules,
-    // so a rule count saw no flip help and fixed nothing, with the right runner-up on both squares
-    // (three kings and two back-rank pawns the same way; audit 3.1.332 VISION-1). On 30,000 synthetic
+    // so a rule count sees no flip help and fixes nothing, with the right runner-up on both squares
+    // (three kings and two back-rank pawns the same way). On 30,000 synthetic
     // boards with 1-3 misreads it recovered the true board in 1,484 more and in none fewer, and left
     // 739 squares of excess where the rule count left 15,934.
     const excess = (vs) => vs.reduce((t, v) => t + v.excess, 0);
@@ -227,7 +224,6 @@ function repairPlacement(squares) {
     return {fixed, unresolved: placementViolations(squares).map(v => v.rule)};
 }
 
-// squares (rank 8 first, file a first) -> FEN placement, after any repairs
 // --- READING THE BOARD'S OWN COORDINATES --------------------------------------------------------
 // The board usually says which way up it is, in the corner labels it draws itself, and that beats
 // any inference from the pieces. Both major sites label the bottom row's corner squares -- lichess
@@ -363,17 +359,16 @@ function cornerLabelVerdict(bitmap, box) {
 // answer about it is nonsense until someone presses Flip (user, following a stream where Black was
 // at the bottom).
 //
-// An earlier attempt at this was REVERTED, and the lesson was about the oracle, not the idea: it
-// guessed from "the white king is lower on screen", which is simply false in endgames. So this asks
+// "The white king is lower on screen" is NOT the signal: it is simply false in endgames. This asks
 // the RULES instead, and only the parts of them that cannot be argued with:
 //   - pieces sit near their OWN home rank far more often than not
 // That is the whole signal, and it is a tendency rather than a law, so it only gets to speak when
 // it is lopsided. Anything short of that leaves the board alone: a WRONG auto-flip is worse than no
-// auto-flip, which is exactly how the first attempt earned its revert.
+// auto-flip.
 //
-// The obvious harder rule -- "a pawn on rank 1 or 8 is impossible" -- is USELESS here, and the test
-// ladder is what caught me writing it anyway: a 180 rotation maps rank 1 onto rank 8, so a pawn on
-// a back rank is still on a back rank afterwards. It can never tell the two orientations apart.
+// The obvious harder rule -- "a pawn on rank 1 or 8 is impossible" -- is USELESS here: a 180
+// rotation maps rank 1 onto rank 8, so a pawn on a back rank is still on a back rank afterwards.
+// It can never tell the two orientations apart.
 function orientationScore(placement) {
     const ranks = placement.split('/');
     if (ranks.length !== 8) return null;
@@ -408,6 +403,7 @@ function looksUpsideDown(placement) {
     return flipped.home - asIs.home >= 4;
 }
 
+// squares (rank 8 first, file a first) -> FEN placement, after any repairs
 function placementOf(squares) {
     const rows = [];
     for (let r = 0; r < 8; r++) {
@@ -429,7 +425,7 @@ async function readBoard(bitmap, box) {
     if (lastRead && hash === lastCropHash) { readHits++; return {...lastRead, cached: true}; }
     const out = await posSession.run({[posSession.inputNames[0]]: toTensor(c)});
     const logits = out[posSession.outputNames[0]].data; // [1,64,13], rank 8 first, file a first
-    // The model's own certainty is right here and used to be discarded with the argmax. A misread
+    // The model's own certainty, kept beside the argmax. A misread
     // square usually still produces a LEGAL position, so nothing downstream can flag it -- but the
     // model itself was unsure, and saying which square it was unsure about turns "the position looks
     // wrong somewhere" into "check e4".
@@ -464,17 +460,15 @@ async function readBoard(bitmap, box) {
     // rule grounds, and listing it (with the original as its runner-up) makes the same one-click UI
     // an undo. Deduped -- a repaired square may already be there on its own low confidence, and
     // often is: it now carries the runner-up's probability (at most 0.5). That entry has no tag,
-    // so it is swapped for a tagged copy; skipping it left the panel showing a rule fix as an
-    // ordinary unsure chip that offered the illegal reading back as the likelier one (audit 3.1.337
-    // VISION-1).
+    // so it is swapped for a tagged copy; left untagged, the panel would show a rule fix as an
+    // ordinary unsure chip offering the illegal reading back as the likelier one.
     for (const fx of fixed) {
         const at = low.findIndex(sq => sq.square === fx.square);
         if (at >= 0) { low[at] = {...low[at], repaired: fx.rule}; continue; }
         const sq = squares.find(s => s.square === fx.square);
         if (sq) low.push({...sq, repaired: fx.rule});
     }
-    // lowCount, not low.length, says how bad a read was: `low` is the capped top-3 report for the UI
-    // (a re-detect that compared that ARRAY against 8 never fired once the report was capped).
+    // lowCount, not low.length, says how bad a read was: `low` is the capped top-3 report for the UI.
     const placement = placementOf(squares);
     const result = {placement, low, fixed, unresolved, lowCount: allLow.length,
                     orientationFrom: 'pieces',
@@ -494,11 +488,11 @@ async function readBoard(bitmap, box) {
 // detector only runs again when that stops being true or when a read comes back with no kings or
 // almost no pieces (which is what a wrong box looks like from here). No current caller reaches the
 // reuse path: the follow loop passes the box it read from as a crop, and a Read Position press passes
-// `fresh` and always re-detects (audit 3.1.331 VISION-2).
+// `fresh` and always re-detects.
 //
 // THE KEY IS THE CLIENT AND THE GEOMETRY, not the geometry alone. This document is ONE document for
 // every panel, and window size is per-window rather than per-tab, so two game tabs in same-sized
-// windows used to share one crop rectangle: tab B's read was taken through tab A's box. The
+// windows would share one crop rectangle: tab B's read taken through tab A's box. The
 // stale-box recovery below only fires on a read with no kings or almost no pieces, so a box that
 // HALF overlaps the real board decodes as a plausible, wrong position -- a confident FEN for a board
 // that is not on screen. Geometry stays in the key because a resize, a different monitor or a zoom
@@ -547,9 +541,9 @@ function uriHash(s) {
 // this.
 // fresh: an explicit Read Position press. It never takes the cached box: a board that moved inside
 // the same tab and window size (a layout change, another page in the tab, a stream going theatre)
-// left the old box over a crop one file off, which kept both kings, passed staleRead and every
-// legality check, and read the same confident wrong FEN on every press, with nothing that ever
-// cleared it (audit 3.1.331 VISION-2). A press is a request to look again, so it pays the detector.
+// leaves the old box over a crop one file off, which keeps both kings, passes staleRead and every
+// legality check, and reads the same confident wrong FEN on every press. A press is a request to
+// look again, so it pays the detector.
 export async function recognize({dataUri, crop, clientId, fresh}, onNote) {
     if (onNote) readNotes.add(onNote);
     try { await ready(); } finally { if (onNote) readNotes.delete(onNote); }
@@ -605,7 +599,7 @@ export async function recognize({dataUri, crop, clientId, fresh}, onNote) {
     // is either the user's drag (never tightened, so those corners can hold the page under the board:
     // a rating's '8' in chess.com's player bar read as 'black' and flipped a White-at-the-bottom board,
     // measured from about half a square of slack on a 640 px board) or a follow tick, which ignores
-    // the orientation. So a crop leaves it to the pieces (audit 3.1.335 VISION-1).
+    // the orientation. So a crop leaves it to the pieces.
     const labelled = crop ? null : cornerLabelVerdict(bitmap, box);
     const upsideDown = labelled ? (labelled === 'black') : read.upsideDown;
     const answer = {

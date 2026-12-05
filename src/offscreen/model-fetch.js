@@ -20,9 +20,9 @@ const MANIFEST_URL = '/src/offscreen/engine-assets.json';
 const NOTE_EVERY_MS = 500;
 // A download that stops sending (a half-open socket after Wi-Fi drops or the laptop sleeps, a proxy
 // that goes quiet) never settles on its own, and fetchModel shares ONE promise per file: every later
-// load, including the panel's rebuild of a hung engine, joined the dead download for as long as the
-// offscreen document lived (audit 3.1.331 MODELFETCH-1). So a download that hears nothing, headers or
-// body, for this long is aborted and fails; the next load starts a fresh one. Chosen, not measured:
+// load, including the panel's rebuild of a hung engine, would join the dead download for as long as
+// the offscreen document lives. So a download that hears nothing, headers or body, for this long is
+// aborted and fails; the next load starts a fresh one. Chosen, not measured:
 // any live connection sends something far more often, and it lands well inside the panel's 60 s
 // load grace (ENGINE_LOAD_GRACE_MS) so the rebuild finds the dead download already gone.
 const STALL_MS = 30000;
@@ -81,7 +81,7 @@ async function download(urls, entry, file, onNote) {
             } catch (e) {
                 // No setting gates this: the host is covered by the required <all_urls> grant, so a
                 // failure here is the network (or something blocking the host). Say what to do rather
-                // than leaving a bare TypeError in the console (audit 3.1.333 OFFSCREEN-2).
+                // than leaving a bare TypeError in the console.
                 throw coded('MPH-N01', ctl.signal.aborted ? `${file}: no answer from the download host in ${STALL_MS / 1000} s`
                     : `${file} is not bundled and could not be downloaded (offline, or the download host is blocked)`);
             }
@@ -94,7 +94,7 @@ async function download(urls, entry, file, onNote) {
                 } catch (e) {
                     // A connection cut after the headers rejects here with the platform's bare TypeError
                     // ('network error'), which the panel could only show as the generic MPH-E05 line in
-                    // English; it is the same "cut short, try again" case as a stall (audit 3.1.331 MODELFETCH-2).
+                    // English; it is the same "cut short, try again" case as a stall.
                     throw coded('MPH-N02', ctl.signal.aborted
                         ? `${file} download stalled at ${got} of ${entry.size} bytes (nothing for ${STALL_MS / 1000} s)`
                         : `${file} download broke off at ${got} of ${entry.size} bytes (${e})`);
@@ -123,8 +123,8 @@ async function download(urls, entry, file, onNote) {
 }
 
 // ONE FETCH PER FILE AT A TIME. Two loads of the same model at once (Maia-3 as the engine and the
-// Human Reply client, both on first use) each missed the cache until the other had finished and
-// started their own download: 184 MB pulled for a 92 MB net (audit 3.1.330 ENGINEB-4). A caller that
+// Human Reply client, both on first use) would each miss the cache until the other had finished and
+// start their own download: 184 MB pulled for a 92 MB net. A caller that
 // arrives while a fetch is in flight joins it and hears its progress too (the Human Reply client's
 // timeout is re-armed by those notes). Each joiner gets its own copy of the bytes, so nothing a
 // consumer does to its buffer can reach another's.
@@ -153,8 +153,12 @@ async function fetchModelOnce(dir, file, onNote) {
         parts.push(part);
     }
     if (parts.length) {
-        const buf = new Uint8Array(parts.reduce((t, p) => t + p.byteLength, 0));
-        parts.reduce((off, p) => { buf.set(new Uint8Array(p), off); return off + p.byteLength; }, 0);
+        const buf = new Uint8Array(parts.reduce((total, p) => total + p.byteLength, 0));
+        let offset = 0;
+        for (const p of parts) {
+            buf.set(new Uint8Array(p), offset);
+            offset += p.byteLength;
+        }
         return buf.buffer;
     }
     const entry = await assetEntry(file);
@@ -171,8 +175,8 @@ async function fetchModelOnce(dir, file, onNote) {
         }
     } catch (e) {
         // An entry whose body can no longer be read (match or arrayBuffer rejects: a damaged Cache
-        // Storage blob) used to escape uncaught and stay cached, so every later load failed the same
-        // way for the life of the profile. Drop it and download, as a SHA mismatch does (audit 3.1.332 MODELFETCH-1).
+        // Storage blob) would otherwise stay cached and fail every later load the same way for the
+        // life of the profile. Drop it and download, as a SHA mismatch does.
         await cache.delete(url).catch(() => {});
     }
     onNote?.(`downloading ${file}`);
@@ -182,7 +186,7 @@ async function fetchModelOnce(dir, file, onNote) {
     if (!await matches(buf, entry)) {
         throw coded('MPH-N03', `${file} failed its SHA-256 check against the engine manifest - not used, not kept`);
     }
-    // kept only when the put lands: no cache (caches.open failed) or a full store means the next load downloads again (audit 3.1.333 OFFSCREEN-3)
+    // kept only when the put lands: no cache (caches.open failed) or a full store means the next load downloads again
     let kept = false;
     try { if (cache) { await cache.put(url, new Response(buf.slice(0))); kept = true; } } catch (e) { /* storage full: still usable now */ }
     onNote?.(`${file} downloaded (${(buf.byteLength / 1e6).toFixed(1)} MB), ${kept ? 'kept for next time' : 'not cached (storage unavailable or full)'}`);

@@ -1,9 +1,8 @@
-// Mephisto offscreen engine host (N1).
+// Mephisto offscreen engine host.
 // The WASM engine builds are pthread (SharedArrayBuffer) builds, so they need a cross-origin-isolated
-// EXTENSION-ORIGIN context. This offscreen document is exactly that -- and, unlike the old in-page
-// popup iframe, it is NOT a browsing context the game page can see or count (defeats issue #35
-// §3.1/§3.3). One engine instance is kept per panel (keyed by the panel's tab id), so multiple game
-// tabs stay independent, exactly as when each had its own iframe engine.
+// EXTENSION-ORIGIN context. This offscreen document is exactly that -- and it is NOT a browsing
+// context the game page can see or count (issue #35 §3.1/§3.3). One engine instance is kept per
+// panel (keyed by the panel's tab id), so multiple game tabs stay independent.
 //
 // Protocol (over chrome.runtime.sendMessage, filtered by clientId):
 //   popup  -> offscreen : {toOffscreen, clientId, cmd:'init', engine, variant, maiaLevel?}
@@ -46,23 +45,22 @@ const variantNnueMap = {
 const clients = {}; // clientId -> engine instance
 const pending = {}; // clientId -> uci lines sent before the engine finished loading (see below)
 // WHAT A CLIENT ASKED FOR, so one this host threw away can come back. The abandon sweep below
-// disposes any client silent for 5 minutes, and nothing ever re-initialised it: the panel between
-// games, its Human Reply (':hr') and Maia (':m2') clients, and an options page left open all kept
-// sending `uci` into a queue for an engine that no longer existed. Now the next such line respawns
-// it with the same init and the same setoptions (Threads, Hash, MultiPV...) replayed first.
+// disposes any client silent for 5 minutes, but the panel between games, its Human Reply (':hr')
+// and Maia (':m2') clients, and an options page left open can all still send `uci` afterwards. The
+// next such line respawns the engine with the same init and the same setoptions (Threads, Hash,
+// MultiPV...) replayed first.
 const initArgs = {}; // clientId -> [engine, variant, maiaLevel, elos]
 const sticky = {};   // clientId -> {option name: its last `setoption` line}
 // clientId -> load generation. A Fairy net takes seconds to fetch, so a second `init` (switching
 // engine or variant twice in a row) can start while the first is still awaiting -- and the two
-// publish in COMPLETION order, not request order. The loser overwrote clients[] with the engine the
-// panel had already moved on from, and the winner's worker was left running with nothing pointing at
-// it. Each load claims a generation and abandons itself if a newer one has since started; a dispose
-// bumps it too, so a teardown mid-load can't be undone by the load finishing afterwards.
+// publish in COMPLETION order, not request order. Each load claims a generation and abandons itself
+// if a newer one has since started; a dispose bumps it too, so a teardown mid-load can't be undone
+// by the load finishing afterwards.
 const epoch = {};
-// clientId -> {name, engine}: a WASM instance whose net download failed. It could not be freed when
-// this was written (freeEngine can now), and the panel retries every 30 s while the download keeps
-// failing, so each retry built one more instance with its own workers and 64 MB+ shared heap. The
-// next load of the same engine for that client takes this one back instead (audit 3.1.331 OFFSCREEN-2).
+// clientId -> {name, engine}: a WASM instance whose net download failed. The panel retries every
+// 30 s while the download keeps failing, and each retry would build one more instance with its own
+// workers and 64 MB+ shared heap; the next load of the same engine for that client takes this one
+// back instead.
 const spare = {};
 
 function send(clientId, payload) {
@@ -81,19 +79,17 @@ function send(clientId, payload) {
 //
 // So: a panel renews a lease every 15 s while it is open (cmd:'ping', see popup.js), and a search whose
 // owner has gone quiet is stopped. The engine INSTANCE is kept -- a panel that comes back gets it
-// warm, and an idle engine costs nothing. Only the burn ends.
-// ponytail: stop, not dispose. Freeing the worker's memory too would need a second, much longer
-// timer, and memory was not what anybody noticed.
+// warm, and an idle engine costs nothing. Only the burn ends; the ABANDON_MS sweep frees the rest.
 const LEASE_MS = 60000;
 const ABANDON_MS = 300000;   // 5 min of silence: the panel is gone, not just thinking
 const LEASE_SWEEP_MS = 20000;
 const lastSeen = {};   // clientId -> when its panel last spoke to us
 // clientId -> gos not yet answered by a bestmove. A count, because a superseded search's flushed
-// bestmove lands after the new go: a flag cleared there lost sight of the live search, and an
-// orphan burned its cores for the 5 minute sweep instead of the 60 s lease (ENG-6).
+// bestmove lands after the new go: a flag cleared there would lose sight of the live search, and an
+// orphan would burn its cores for the 5 minute sweep instead of the 60 s lease.
 const searching = {};
 
-// Exported shape kept dead simple so the ladder can drive it without a browser.
+// Kept dead simple so the test suite can drive it without a browser.
 function orphanedSearches(now, lease = LEASE_MS) {
     return Object.keys(searching).filter(id => searching[id] && now - (lastSeen[id] || 0) > lease);
 }
@@ -115,9 +111,9 @@ function stopOrphanedSearches(now = Date.now()) {
         delete lastSeen[id];
     }
     // A client whose download failed holds only a parked instance and is not in clients[], so the
-    // sweep above never reached it: a tab that navigated away mid-retry kept that instance for as long
-    // as another tab held the document open (audit 3.1.337 OFFSCREEN-1). Its initArgs stay, so a panel
-    // that does come back respawns as any abandoned client does.
+    // sweep above never reaches it: a tab that navigated away mid-retry would keep that instance for
+    // as long as another tab held the document open. Its initArgs stay, so a panel that does come
+    // back respawns as any abandoned client does.
     for (const id of Object.keys(spare)) {
         if (clients[id] || loading.has(id) || now - (lastSeen[id] || 0) <= ABANDON_MS) continue;
         freeEngine(spare[id].engine);
@@ -128,8 +124,8 @@ setInterval(stopOrphanedSearches, LEASE_SWEEP_MS);
 
 // A CLOSED OPTIONS PAGE SAYS NOTHING. Analysis and Game Review hold their engines here under
 // per-page client ids (slot name + page tag, engines.js), and a tab close sends no dispose, so an
-// Analysis "No limit" search kept every thread it was given busy until the 60 s lease above stopped
-// it, and the engine itself stayed for the 5 minute abandon sweep. Each such engine holds a port
+// Analysis "No limit" search would keep every thread it was given busy until the 60 s lease above
+// stopped it, and the engine itself would stay for the 5 minute abandon sweep. Each such engine holds a port
 // (engines.js, WasmEngine.start) that the browser closes with its page: an unannounced close is the
 // page going away, so its engine goes at once. Only the NEWEST port of a client id counts: a page
 // that rebuilds an engine re-inits the same id, and the old port closing must not take the new
@@ -137,7 +133,7 @@ setInterval(stopOrphanedSearches, LEASE_SWEEP_MS);
 const LEASE_PORT = 'mephisto-engine-lease:';
 const leaseOwner = {};   // clientId -> the port of the page holding it now
 chrome.runtime.onConnect?.addListener(port => {
-    if (!port.name || !port.name.startsWith(LEASE_PORT)) return;
+    if (!port.name?.startsWith(LEASE_PORT)) return;
     const clientId = port.name.slice(LEASE_PORT.length);
     leaseOwner[clientId] = port;
     let released = false;
@@ -159,17 +155,17 @@ chrome.runtime.onConnect?.addListener(port => {
 // unless a net is genuinely absent.
 //
 // Same chain as every model file (model-fetch.js): bundled whole -> bundled .partN -> cache -> the
-// assets release engine-assets.json names, SHA-256 checked, cached permanently. The old fallback to
-// tests.stockfishchess.org is gone: it covered only official nn-<hash> nets (never Fairy's), and it
-// sends no CORS header, so without a host permission it could not answer an extension page anyway.
+// assets release engine-assets.json names, SHA-256 checked, cached permanently. Not
+// tests.stockfishchess.org: it serves only official nn-<hash> nets (never Fairy's), and it sends no
+// CORS header, so without a host permission it cannot answer an extension page anyway.
 // Progress arrives as `info string mephisto-download <file> <got> <total>`, drawn in the move line.
 async function fetchNnue(base, nnue, onProgress) {
     return (await import('/src/offscreen/model-fetch.js')).fetchModel(base, nnue, onProgress);
 }
 
-// FREEING A WASM ENGINE. lila-stockfish-web exposes `uci` and nothing else (no terminate), and this
-// used to send `stop` alone, leaving the closing of this whole document as the only reclaim. That
-// never happens while any client holds an engine, and every Game Review re-inits its pool: three
+// FREEING A WASM ENGINE. lila-stockfish-web exposes `uci` and nothing else (no terminate), and a
+// `stop` alone leaves the closing of this whole document as the only reclaim. That never happens
+// while any client holds an engine, and every Game Review re-inits its pool: with `stop` alone, three
 // back-to-back reviews at Normal (4 x Stockfish 18, 256 MB hash, 44 moves) peaked at 4.7, 7.0 and
 // 9.1 GB and sat at 8.7 GB afterwards (Apple M5 Pro, CfT 152 headless, 25.11.2026).
 // Two things hold a dropped engine. Its pthread Workers, which only the build's own exit path or a
@@ -181,15 +177,15 @@ async function fetchNnue(base, nnue, onProgress) {
 // after the last one (V8's own GC, nothing forced).
 // THE BACKSTOP. A `quit` that lands behind a running search can kill the main thread before its
 // stop is processed, leaving the pthreads spinning with nothing to talk to (395% CPU across a
-// dispose, measured on the old path). So every em-pthread Worker is filed under the Memory it is
+// dispose, measured without this). So every em-pthread Worker is filed under the Memory it is
 // handed in its first message, each load runs on a Memory made here (the same {initial 1024,
 // maximum 32768, shared} all six builds create for themselves), and QUIT_GRACE_MS after the quit
 // whatever is still filed under that Memory is terminated. Only that engine's workers: another
 // client's engine, a parked spare and the Maia sessions are never touched (onnxruntime's own
 // em-pthread worker gets filed too, under a Memory no engine owns, so nothing ever frees it).
-// The chess.com local classifier lane searches on these engines, and it is where this surfaced
-// first: 30 runs in one page at Normal took the browser to 33 GB and the 31st died with "Out of
-// memory: Cannot allocate Wasm memory". Now 35 of 35 runs, flat at 6.4-6.7 GB.
+// The chess.com local classifier lane searches on these engines: without this, 30 runs in one page
+// at Normal took the browser to 33 GB and the 31st died with "Out of memory: Cannot allocate Wasm
+// memory"; with it, 35 of 35 runs, flat at 6.4-6.7 GB.
 const ENGINE_MEMORY = {initial: 1024, maximum: 32768, shared: true};
 const QUIT_GRACE_MS = 1500;
 const workersByMemory = new Map();   // WebAssembly.Memory -> Set<Worker>
@@ -218,8 +214,8 @@ if (canTrackWorkers) {
 }
 
 // Instantiate a build on a Memory we hold, so its workers can be found again. A build whose own
-// memory differs from ENGINE_MEMORY refuses it at link time; that one loads the old way, and is
-// then only stopped on dispose (reclaimed with the document, as before).
+// memory differs from ENGINE_MEMORY refuses it at link time; that one loads on its own memory, and
+// is then only stopped on dispose (reclaimed with the document).
 async function instantiate(module) {
     if (!canTrackWorkers) return module.default();
     const memory = new WebAssembly.Memory(ENGINE_MEMORY);
@@ -238,8 +234,8 @@ async function instantiate(module) {
 // Silence it BEFORE calling this: the stop flushes a bestmove.
 function freeEngine(engine) {
     if (!engine) return;
-    try { engine.uci && engine.uci('stop'); } catch (e) { /* */ }
-    try { engine.terminate && engine.terminate(); } catch (e) { /* */ }
+    try { engine.uci?.('stop'); } catch (e) { /* */ }
+    try { engine.terminate?.(); } catch (e) { /* */ }
     const memory = memoryOf.get(engine);
     memoryOf.delete(engine);
     if (!memory) return;
@@ -268,8 +264,8 @@ function disposeClient(clientId) {
     delete searching[clientId];
     // lastSeen is NOT cleared here: initEngine disposes through this right after the init message
     // stamped it, and a client that then says nothing until 'ready' (':ua', ':bn', an options page)
-    // read as silent since time 0, so the next sweep disposed its fresh engine as abandoned (audit
-    // 3.1.331 OFFSCREEN-3). The explicit dispose and the abandon sweep clear it.
+    // would read as silent since time 0 and lose its fresh engine to the next sweep. The explicit
+    // dispose and the abandon sweep clear it.
     if (!engine) return;
     // Silenced first: its flushed bestmove would reach the panel under the same clientId, and the
     // panel has just zeroed the stops it owes, so it would read as an answer to the current position.
@@ -279,8 +275,7 @@ function disposeClient(clientId) {
     maybeGoIdle();
 }
 
-// The workers belong to this DOCUMENT, so closing it is what reclaims them -- including any that
-// were stranded before this code existed. Only once nothing is left and nothing has come back for
+// The workers belong to this DOCUMENT, so closing it is what reclaims them. Only once nothing is left and nothing has come back for
 // a while, since the panel re-inits on every engine switch and closing under that would just add a
 // reload to each one. The document closes itself (see below).
 const IDLE_CLOSE_MS = 30000;
@@ -288,17 +283,16 @@ let idleTimer = null;
 // An engine being LOADED is deliberately not in clients[] yet (see initEngine: publishing early
 // would let a `go` reach an engine with no net). So "no clients" is not the same as "nothing going
 // on" -- without counting loads in flight, this closes the document out from under an engine that
-// is still starting, and the panel gets a ready engine that vanishes. Caught in testing, not in
-// the wild, and only because the search that followed used no CPU at all.
+// is still starting, and the panel gets a ready engine that vanishes.
 // Keyed by client, valued by the generation of its NEWEST load: an engine switch mid-load starts a
-// second load for the same client, and the superseded first one used to clear the mark on its way
-// out while the second was still loading. The next line then took the respawn branch, threw the
-// second load's queue away and started a third (audit 3.1.330 ENGINEB-1).
+// second load for the same client, and the superseded first one must not clear the mark on its way
+// out while the second is still loading (the next line would take the respawn branch, throw the
+// second load's queue away and start a third).
 const loading = new Map();
 // A screen read in flight counts too. With a native, cloud or Remote engine there is no client here,
-// so the idle timer armed at load closed the document 30 s in, mid-read: Follow Screen lost a read
-// and rebuilt both recogniser sessions every 30 s, and a first-use model download slower than that
-// could never finish (audit 3.1.329 SYS-1 / ENGINE-4).
+// so without it the idle timer armed at load closes the document 30 s in, mid-read: Follow Screen
+// loses a read and rebuilds both recogniser sessions every 30 s, and a first-use model download
+// slower than that can never finish.
 let recognizing = 0;
 const busy = () => Object.keys(clients).length > 0 || loading.size > 0 || recognizing > 0;
 function maybeGoIdle() {
@@ -319,7 +313,7 @@ function maybeGoIdle() {
 // popup.js initialize_engine EXACTLY (incl. Fairy's UCI_Variant-before-NNUE quirk); everything after
 // (Hash/Threads/MultiPV/Elo/ucinewgame/isready) stays in the popup and arrives as 'uci' commands.
 // A failed load looks like the abandoned state the respawn tests for, so without this every following
-// line (position, go, setoption) refetched the net and raised the error again (ENG-10).
+// line (position, go, setoption) would refetch the net and raise the error again.
 const RELOAD_BACKOFF_MS = 30000;
 const loadFailedAt = {};
 function startEngine(clientId, ...args) {
@@ -327,8 +321,8 @@ function startEngine(clientId, ...args) {
     const gen = epoch[clientId];   // initEngine bumped it synchronously, before its first await
     return run.catch(e => {
         // A load a newer init or a dispose replaced failed for an engine nobody wants any more: its
-        // error shown over the healthy replacement, the 30 s respawn block and an ':m2' dispose all
-        // belonged to that dead load (audit 3.1.330 ENGINEB-2).
+        // error, the 30 s respawn block and an ':m2' dispose all belong to that dead load, not to
+        // the healthy replacement.
         if (epoch[clientId] !== gen) return;
         loadFailedAt[clientId] = Date.now();
         send(clientId, {kind: 'error', error: String(e)});
@@ -355,27 +349,27 @@ async function loadEngine(clientId, engineName, variant, maiaLevel, elos) {
     // Everything a WASM load says before it is published goes through this, for the reason `emit`
     // below gives for the Maia family: a replaced load's download progress, its Fairy handshake and
     // its "unsupported variant" note otherwise land under the same client id as the engine that
-    // replaced it (audit 3.1.330 ENGINEB-2).
+    // replaced it.
     const say = (payload) => { if (!superseded()) send(clientId, payload); };
     // A superseded load is freed like a disposed engine (freeEngine). `keep` is the failed-download
     // case below: that instance is parked for reuse, so it is only stopped.
     const abandon = (engine, keep = false) => {
-        if (keep) { try { engine?.uci && engine.uci('stop'); } catch (e) { /* */ } }
+        if (keep) { try { engine?.uci?.('stop'); } catch (e) { /* */ } }
         else freeEngine(engine);
         maybeGoIdle();
     };
-    // A parked instance of ANOTHER engine is never taken back: the reuse below matches by name. Only a
-    // dispose freed it, and the toolbar popup re-inits under the same id with no dispose between (an
-    // engine changed on the Settings page), so a failed SF 18 download kept its workers and 64 MB+
-    // heap beside the new engine for the life of this document (audit 3.1.337 OFFSCREEN-1).
+    // A parked instance of ANOTHER engine is never taken back: the reuse below matches by name. The
+    // toolbar popup re-inits under the same id with no dispose between (an engine changed on the
+    // Settings page), so it is freed here, or a failed SF 18 download would keep its workers and
+    // 64 MB+ heap beside the new engine for the life of this document.
     if (spare[clientId] && spare[clientId].name !== engineName) { freeEngine(spare[clientId].engine); delete spare[clientId]; }
     // Maia: not a Stockfish WASM build -- a UCI adapter running one onnxruntime forward pass of the
     // selected lc0 Maia net (no search). Same interface, so the panel drives it like any engine.
     if (['maia', 'maia2', 'maia3', 'elite-leela'].includes(engineName)) {
         // These adapters emit through the callback they were built with, so disposeClient replacing
-        // engine.listen silenced nothing: a disposed Maia-2's download progress and its late bestmove
-        // reached the engine that replaced it (audit 3.1.328 ENGINE-2). Gated on this load's epoch,
-        // which a dispose or a newer init bumps.
+        // engine.listen silences nothing: a disposed Maia-2's download progress and its late bestmove
+        // would reach the engine that replaced it. Gated on this load's epoch, which a dispose or a
+        // newer init bumps.
         const emit = (line) => { if (!superseded()) send(clientId, { kind: 'line', line }); };
         const engine = engineName === 'maia2'
             // Maia-2 takes BOTH ratings, so it is built with the pair rather than one level.
@@ -391,8 +385,8 @@ async function loadEngine(clientId, engineName, variant, maiaLevel, elos) {
         if (superseded()) return abandon(engine);
         return publishEngine(clientId, engine);
     }
-    // A name with no file is a bug upstream, not something to fetch: without this the import ran
-    // against `/lib/engine/undefined` and the page showed a module-fetch TypeError instead of the
+    // A name with no file is a bug upstream, not something to fetch: without this the import runs
+    // against `/lib/engine/undefined` and the page shows a module-fetch TypeError instead of the
     // one fact that matters -- which engine was asked for.
     if (!engineMap[engineName]) {
         send(clientId, {kind: 'error', error: `no such engine: ${engineName}`});
@@ -407,7 +401,7 @@ async function loadEngine(clientId, engineName, variant, maiaLevel, elos) {
     if (superseded()) return abandon(engine);
     engine.listen = (line) => say({kind: 'line', line});
     engine.onError = (e) => say({kind: 'error', error: String(e)});
-    // NOTE: do NOT publish to clients[] yet. The panel no longer waits for us, so uci can arrive
+    // NOTE: do NOT publish to clients[] yet. The panel does not wait for us, so uci can arrive
     // mid-load; while we're unpublished it queues, and a 'go' can't reach an engine whose NNUE
     // isn't in yet (it would search with no net). Publish + flush together, below.
 
@@ -442,16 +436,13 @@ async function loadEngine(clientId, engineName, variant, maiaLevel, elos) {
                     say({kind: 'line', line: `info string mephisto-unsupported-variant ${variant}`});
                 }
                 engine.uci(`setoption name UCI_Variant value ${variant}`);
-                // A variant the build refused stays on standard chess, so it gets the chess net: Duck's
-                // own net was loaded into an engine playing chess (audit 3.1.333 OFFSCREEN-1).
+                // A variant the build refused stays on standard chess, so it gets the chess net, not
+                // (say) Duck's own net loaded into an engine playing chess.
                 const supported = !declared.length || declared.includes(variant);
                 const net = (supported && variantNnueMap[variant]) || variantNnueMap['chess'];
                 // Fairy's nets live one level down in nnue/, unlike mainline SF's, which sit beside the
-                // .js. Fetching them from `base` missed every one of them: the .partN probe missed too,
-                // and remoteNetUrl only serves official nn-<hash> nets, so this THREW -- before the
-                // publish below, so the engine was never registered and every command the panel sent
-                // queued in `pending` forever. Fairy WASM could not load at all. (bench.html:25 has
-                // always used the nnue/ path; only this copy of the path was wrong.)
+                // .js. Fetched from `base`, every one of them misses, this throws before the publish
+                // below, and every command the panel sends queues in `pending` forever.
                 engine.setNnueBuffer(new Uint8Array(await fetchNet(`${base}/nnue`, net)), 0);
             } else {
                 const nets = [];
@@ -462,13 +453,13 @@ async function loadEngine(clientId, engineName, variant, maiaLevel, elos) {
             }
         }
     } catch (e) {
-        // A failed load used to drop its instance unstopped and unreachable (audit 3.1.331 OFFSCREEN-2).
-        // Silenced first, since its client id is still current and say() would pass the bestmove its
-        // stop flushes to the panel as an answer.
+        // A failed load's instance is stopped, never dropped unstopped and unreachable. Silenced
+        // first, since its client id is still current and say() would pass the bestmove its stop
+        // flushes to the panel as an answer.
         engine.listen = () => {}; engine.onError = () => {};
         // Only a CURRENT load parks. forgetClient has already freed this client's spare, so a
-        // disposed client's download failing afterwards parked a stopped instance (workers and heap
-        // kept) for an id nothing would init again (audit 3.1.335 OFFSCREEN-1).
+        // disposed client's download failing afterwards would park a stopped instance (workers and
+        // heap kept) for an id nothing will init again.
         const keep = downloadFailed && !superseded();
         abandon(engine, keep);
         if (keep) {
@@ -482,7 +473,7 @@ async function loadEngine(clientId, engineName, variant, maiaLevel, elos) {
 }
 
 // Fully loaded: publish it and flush everything the panel sent while it was loading, in order.
-// The panel doesn't block on us any more, so its board paints instantly even for Fairy (whose
+// The panel doesn't block on us, so its board paints instantly even for Fairy (whose
 // per-variant NNUE takes a while) -- the engine just catches up with the queued commands.
 function publishEngine(clientId, engine) {
     clients[clientId] = engine;
@@ -500,7 +491,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         clearTimeout(idleTimer);   // not idle while reading (busy() also says so when the timer fires)
         import('/src/offscreen/vision.js')
             // kind 'vision', not 'line': the panel's engine parser must never take a model download
-            // for its engine's output (audit 3.1.330 ENGINEB-3)
+            // for its engine's output
             .then(m => m.recognize(msg.recognizeBoard,
                 (note) => send(msg.recognizeBoard.clientId, {kind: 'vision', line: `info string ${note}`})))
             .then(sendResponse)
@@ -510,8 +501,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     }
     // WHAT THE HOST ACTUALLY HOLDS. The panel can only report its own side -- "I asked for a search
     // and heard nothing" -- which is the same story whether the engine is missing, never finished
-    // loading, or is running fine and answering into the void. Two rounds of guessing at that from
-    // the panel's half is what this exists to end.
+    // loading, or is running fine and answering into the void.
     if (msg && msg.offscreenStat) {
         sendResponse({clients: Object.keys(clients), searching: {...searching},
                       loading: [...loading.keys()], queued: Object.fromEntries(
@@ -522,16 +512,16 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     const {clientId, cmd} = msg;
     lastSeen[clientId] = Date.now();   // any word from the panel renews its lease
     // A ping renews the lease and nothing more. A panel pings every 15 s for as long as it is open,
-    // whatever its engine, so a ping that also cleared the idle timer kept this document -- and a
-    // disposed WASM engine's workers and heap -- alive forever after a switch to a native, Remote or
-    // cloud engine (audit 3.1.330 ENGINEA-4). A client that holds or is loading an engine keeps the
-    // document open through busy() anyway.
+    // whatever its engine, so a ping that also cleared the idle timer would keep this document -- and
+    // a disposed WASM engine's workers and heap -- alive forever after a switch to a native, Remote or
+    // cloud engine. A client that holds or is loading an engine keeps the document open through
+    // busy() anyway.
     if (cmd === 'ping') return;
     if (cmd === 'init') {
         initArgs[clientId] = [msg.engine, msg.variant, msg.maiaLevel, msg.elos];
         sticky[clientId] = {};
-        // Lines queued for the load this init replaces belong to that load. Kept, they were flushed
-        // into the new engine ahead of its own, so a stale `go` ran first (audit 3.1.328 ENGINE-1).
+        // Lines queued for the load this init replaces belong to that load. Kept, they would be
+        // flushed into the new engine ahead of its own, and a stale `go` would run first.
         delete pending[clientId];
         delete loadFailedAt[clientId];
         startEngine(clientId, msg.engine, msg.variant, msg.maiaLevel, msg.elos);
@@ -551,22 +541,20 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
             pending[clientId] = [...Object.values(sticky[clientId] || {}).filter(l => l !== line), line];
             startEngine(clientId, ...initArgs[clientId]);
         } else {
-            (pending[clientId] = pending[clientId] || []).push(line); // still loading -> queue
+            (pending[clientId] ??= []).push(line); // still loading -> queue
         }
     } else if (cmd === 'dispose') {
         forgetClient(clientId);
     }
-    // RE-ARM, NOT JUST CLEAR. This used to only clear the idle timer, and nothing re-armed it unless
-    // a load finished or a dispose found an engine: a tab close disposes '<tab>' then ':m2', ':hr',
-    // ':bn' and ':ua', so the second dispose (a client that never existed) cancelled the close the
-    // first had armed, and the disposed engine's workers and heap stayed for the browser session. A
-    // stray `stop`, or a line during the load-failure backoff, did the same (audit 3.1.331
-    // OFFSCREEN-1). A client that holds or is loading an engine is busy(), so this cannot close it.
+    // RE-ARM, NOT JUST CLEAR. A tab close disposes '<tab>' then ':m2', ':hr', ':bn' and ':ua', so a
+    // clear alone would let the second dispose (a client that never existed) cancel the close the
+    // first had armed, keeping the disposed engine's workers and heap for the browser session; a
+    // stray `stop`, or a line during the load-failure backoff, would do the same. A client that holds
+    // or is loading an engine is busy(), so this cannot close it.
     maybeGoIdle();
 });
 
-// A DOCUMENT NOBODY USES CLOSES TOO. The idle timer was armed only by a dispose or a finished load, so
-// a document the worker created on wake (it does, to time its cold start) and that never got a client
-// stayed open for the rest of the browser session (audit 3.1.328 SYS-4). Any message from a panel
-// but a ping restarts the timer, so a panel that is about to init is not raced.
+// A DOCUMENT NOBODY USES CLOSES TOO: the worker creates one on wake (to time its cold start) that may
+// never get a client. Any message from a panel but a ping restarts the timer, so a panel that is
+// about to init is not raced.
 maybeGoIdle();
