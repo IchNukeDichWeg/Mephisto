@@ -5368,6 +5368,11 @@ function rematchTick() {
         // read as an offer of our own, so nothing is clicked twice.
         setTimeout(() => {
             if (document.contains(btn) && btn.classList.contains('glowing')) try { btn.click(); } catch (e) { /* silent */ }
+            // The grind countdown this cancelled is owed again if the rematch did not start: an offer
+            // withdrawn as we clicked left the finished game up, and grindSeenFollowUp kept grind from
+            // ever re-arming for it. A rematch that did start has redirected by now, and the next poll
+            // finds no finished game to count down on. (follow-up to audit 3.1.337 CONTENT3-5)
+            grindSeenFollowUp = false;
         }, REMATCH_VERIFY_MS);
     }, lo + Math.random() * (hi - lo));
 }

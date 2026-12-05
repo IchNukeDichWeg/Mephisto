@@ -23943,6 +23943,18 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok('CONTENT3-5 (3.1.337): ...an offer that stands is accepted and grind clicks nothing',
            c.clicks.includes('rematch') && !c.clicks.includes('grind'), c.clicks.slice());
     }
+    {   // follow-up FU-3: rematch fires first, cancels the pending grind countdown, and the offer is gone
+        // by the time it clicks (withdrawn); the finished game stays up
+        const {c, timers, fire} = mk();
+        vm.runInContext('grindTick(); rematchTick()', c);  // grind countdown (timer 0), rematch pause (timer 1)
+        fire(1);                                           // rematch: cancels grind, clicks, arms its check (timer 2)
+        c.offer = false;
+        fire(2);                                           // the check: no rematch started
+        vm.runInContext('grindTick()', c);                 // the next poll, the finished game still on screen
+        for (let i = 3; i < timers.length; i++) fire(i);
+        ok('FU-3 (3.1.337): a rematch that cancelled grind and then did not start lets grind count down again',
+           c.clicks.includes('grind'), c.clicks.slice());
+    }
 })();
 // ---- REVIEW1-1 (3.1.337): leaving 4-player chess still honours the pasted game's own Variant tag ----
 (async () => {
