@@ -26508,6 +26508,49 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok('OPTUTIL-1 (3.1.337): a failed load is dropped from the cache, so the next visit loads it again', 'e' in z && inserted === before + 1, { z, inserted, before });
     })();
 })();
+// ---- audit 3.1.337 STORES-1: Blink's legacy textInput from a panel field is stopped like the other text events ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    // key-guard.js, real file: a window CAPTURE listener for textInput that calls the hook
+    const reg = [];
+    const g = vm.createContext({window: {addEventListener: (t, f, cap) => reg.push([t, f, cap])}});
+    g.self = g;
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/key-guard.js', 'utf8'), g);
+    const ti = reg.find(r => r[0] === 'textInput');
+    let hooked = 0; g.MephistoPanelTextGuard = () => { hooked++; };
+    if (ti) ti[1]({});
+    ok('STORES-1 (3.1.337): key-guard.js guards textInput on window in the capture phase and hands it to the hook',
+       !!ti && ti[2] === true && hooked === 1, reg.map(r => r[0]));
+    // the root's bubble-phase stop, real source
+    const a = cs.indexOf('function getOverlayRoot()'), b = cs.indexOf('// look up one of our overlay nodes', a);
+    const handlers = {};
+    const root = {activeElement: null, addEventListener: (t, f) => { (handlers[t] ||= []).push(f); }};
+    const c = vm.createContext({overlayRoot: null, overlayHost: null,
+        document: {createElement: () => ({isConnected: true, attachShadow: () => root}), body: {appendChild() {}}}});
+    vm.runInContext(cs.slice(a, b) + '; getOverlayRoot();', c);
+    const fire = (focused) => { root.activeElement = focused; let stopped = false; for (const f of handlers.textInput || []) f({stopPropagation: () => { stopped = true; }}); return stopped; };
+    ok('STORES-1 (3.1.337): a textInput from a focused panel field stops at the root',
+       fire({tagName: 'INPUT'}) && fire({tagName: 'TEXTAREA'}), Object.keys(handlers));
+    ok('STORES-1 (3.1.337): ...and passes when nothing editable in the panel has focus', !fire({tagName: 'BUTTON'}) && !fire(null));
+    // the hook, real source: TextEvent has no constructor, so the copy throws; the original must still be stopped
+    const ts = cs.indexOf('function isTextEntry(el) {'), gs = cs.indexOf('const PANEL_EVENT_FIELDS');
+    const ge = cs.indexOf('\n};\n', gs) + 4;
+    const host = {tagName: 'DIV'}, sroot = {activeElement: null};
+    const h = vm.createContext({overlayHost: host, overlayRoot: sroot});
+    h.self = h;
+    vm.runInContext(cs.slice(ts, cs.indexOf('\n}\n', ts) + 3) + cs.slice(gs, ge), h);
+    const got = [];
+    sroot.activeElement = {tagName: 'INPUT', type: 'text', dispatchEvent: (ev) => got.push(ev)};
+    function TextEvent() { throw new TypeError('Illegal constructor'); }
+    const e = {type: 'textInput', isTrusted: true, target: host, bubbles: true, cancelable: true, composed: true,
+        data: 'rnbqkbnr', constructor: TextEvent, stopped: false, defaultPrevented: false,
+        stopImmediatePropagation() { this.stopped = true; }, preventDefault() { this.defaultPrevented = true; }};
+    let threw = false;
+    try { h.MephistoPanelTextGuard(e); } catch (_) { threw = true; }
+    ok('STORES-1 (3.1.337): the guard stops a trusted textInput from the host before the page, keeps its insertion, and does not throw',
+       !threw && e.stopped && !e.defaultPrevented && got.length === 0, {threw, stopped: e.stopped, got: got.length});
+}
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

@@ -621,7 +621,8 @@ function getOverlayRoot() {
     // the site's keys through as before.
     // The text events are composed too: a page listener for paste read a pasted FEN from
     // clipboardData, and beforeinput/input carried every typed character in e.data (audit 3.1.329
-    // PAGE-5). Same stop, same gate.
+    // PAGE-5). Same stop, same gate. Blink's legacy textInput carries the same text in e.data and is
+    // composed as well (audit 3.1.337 STORES-1).
     // The KEY gate is text entry only (isTextEntry): a clicked Quick Settings checkbox or a chosen
     // panel select keeps focus, and counting those as typing swallowed every key, the site's and
     // our own Panic included, until the page was clicked (audit 3.1.330 CLICKB-1, measured). The
@@ -631,7 +632,7 @@ function getOverlayRoot() {
     for (const type of ['keydown', 'keyup', 'keypress']) root.addEventListener(type, (e) => {
         if (isTextEntry(root.activeElement)) e.stopPropagation();
     });
-    for (const type of ['beforeinput', 'input', 'paste', 'cut', 'copy',
+    for (const type of ['beforeinput', 'input', 'textInput', 'paste', 'cut', 'copy',
                         'compositionstart', 'compositionupdate', 'compositionend']) root.addEventListener(type, (e) => {
         const f = root.activeElement;
         if (f && (f.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(f.tagName))) e.stopPropagation();
