@@ -27874,6 +27874,469 @@ const G1 = (() => {
     }
 }
 
+// G3: classify-core.js, the pure half: the win% curve, the rating scale and every branch of classify()
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const c = {console};
+    c.self = c;
+    vm.createContext(c);
+    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
+    const K = c.MephistoClassify;
+    const near = (a, b) => Math.abs(a - b) < 1e-9;
+    ok('G3: winPercent is 50 at 0, 100/0 for a mate either way, and symmetric around 50',
+       K.winPercent(0) === 50 && K.winPercent(K.MATE_CP) === 100 && K.winPercent(-K.MATE_CP) === 0
+       && near(K.winPercent(300) + K.winPercent(-300), 100), [K.winPercent(300), K.winPercent(-300)]);
+    ok('G3: winPercent clamps the cp at +-2000, so 3000 reads like 2000 (and is not a mate)',
+       K.winPercent(3000) === K.winPercent(2000) && K.winPercent(3000) < 100 && K.winPercent(-5000) === K.winPercent(-2000));
+    ok('G3: isMateScore starts strictly above MATE_CP - 1000',
+       !K.isMateScore(K.MATE_CP - 1000) && K.isMateScore(K.MATE_CP - 999) && K.isMateScore(-(K.MATE_CP - 999)) && !K.isMateScore(0));
+    ok('G3: lossScale is 1 with no rating, a zero rating or 1500, and sqrt(r/1500) inside 400..3200',
+       K.lossScale(undefined) === 1 && K.lossScale(0) === 1 && K.lossScale(-50) === 1 && K.lossScale(1500) === 1
+       && near(K.lossScale(800), Math.sqrt(800 / 1500)) && near(K.lossScale(100), Math.sqrt(400 / 1500))
+       && near(K.lossScale(9000), Math.sqrt(3200 / 1500)));
+    ok('G3: clamp holds both ends and passes the middle', K.clamp(-5, 0, 10) === 0 && K.clamp(15, 0, 10) === 10 && K.clamp(7, 0, 10) === 7);
+    const cl = (o) => K.classify(Object.assign({winBefore: 50, winAfter: 50, rank: 2}, o));
+    ok('G3: classify: book wins over forced, and forced over everything else',
+       cl({isBook: true, onlyMove: true, winAfter: 0}) === 'book' && cl({onlyMove: true, winAfter: 0}) === 'forced');
+    ok('G3: classify: a sacrifice that keeps the move near best in an open position is brilliant',
+       cl({sacrifice: true, winBefore: 60, winAfter: 59}) === 'brilliant');
+    ok('G3: classify: no brilliancy in a position already won (90+) or after one that drops under 50',
+       cl({sacrifice: true, winBefore: 92, winAfter: 91}) !== 'brilliant' && cl({sacrifice: true, winBefore: 51, winAfter: 49.5}) !== 'brilliant');
+    ok('G3: classify: the only move that holds (second line 10+ worse) is great, never on a recapture',
+       cl({rank: 1, winBefore: 60, winAfter: 60, secondWin: 45}) === 'great'
+       && cl({rank: 1, winBefore: 60, winAfter: 60, secondWin: 45, isRecapture: true}) === 'best'
+       && cl({rank: 1, winBefore: 95, winAfter: 95, secondWin: 40}) === 'best');
+    ok('G3: classify: with prevLost, a 7+ loss after an opponent 7+ error is a miss while 30%+ is held',
+       cl({prevLost: 8, winBefore: 70, winAfter: 40}) === 'miss' && cl({prevLost: 8, winBefore: 70, winAfter: 20}) === 'blunder'
+       && cl({prevLost: 6, winBefore: 70, winAfter: 40}) === 'blunder');
+    ok('G3: classify: without prevLost the old miss rule (75+ dropped into 40..55) applies',
+       cl({winBefore: 80, winAfter: 50}) === 'miss' && cl({winBefore: 80, winAfter: 30}) === 'blunder');
+    ok('G3: classify: loss bands 20 / 10 / 5 are blunder / mistake / inaccuracy',
+       cl({winBefore: 50, winAfter: 30}) === 'blunder' && cl({winBefore: 50, winAfter: 40}) === 'mistake'
+       && cl({winBefore: 50, winAfter: 45}) === 'inaccuracy' && cl({winBefore: 50, winAfter: 45.01}) !== 'inaccuracy');
+    ok('G3: classify: rank 1 or a loss under 0.1 is best, under 2 excellent, else good',
+       cl({rank: 1, winAfter: 48}) === 'best' && cl({winAfter: 49.95}) === 'best' && cl({winAfter: 49}) === 'excellent'
+       && cl({winAfter: 47}) === 'good');
+    ok('G3: classify: a weaker rating scales the loss down (12 at 800 is an inaccuracy, at 1500 a mistake)',
+       cl({winAfter: 38, rating: 800}) === 'inaccuracy' && cl({winAfter: 38, rating: 1500}) === 'mistake' && cl({winAfter: 38}) === 'mistake');
+    const sac = (variant, fen, uci) => vm.runInContext(`self.MephistoClassify.sacrificesMaterial(Chess, ${JSON.stringify(variant)}, ${JSON.stringify(fen)}, ${JSON.stringify(uci)})`, c);
+    const qFen = '4k3/8/8/3p4/8/3Q4/8/4K3 w - - 0 1';
+    ok('G3: sacrificesMaterial: a queen put en prise to a pawn is offered, a quiet move and a free pawn are not',
+       sac('chess', qFen, 'd3e4') === true && sac('chess', qFen, 'd3d2') === false && sac('chess', qFen, 'd3d5') === false);
+    ok('G3: sacrificesMaterial: antichess, atomic, an illegal move and junk never claim a sacrifice',
+       sac('antichess', qFen, 'd3e4') === false && sac('atomic', qFen, 'd3e4') === false
+       && sac('chess', qFen, 'a1a8') === false && sac('chess', 'not a fen', 'e2e4') === false);
+    const only = (fen, lines, mpv, withChess) => vm.runInContext(`self.MephistoClassify.onlyLegalMove(${withChess ? 'Chess' : 'null'}, 'chess', ${JSON.stringify(fen)}, ${JSON.stringify(lines)}, ${mpv})`, c);
+    ok('G3: onlyLegalMove counts on the board when chess.js is there, and the lines only at MultiPV 2+ without it',
+       only('k7/8/1K6/8/8/8/8/1R6 b - - 0 1', [1, 2], 1, true) === true
+       && only('4k3/8/8/8/8/8/8/4K3 w - - 0 1', [1], 1, true) === false
+       && only('x', [1], 3, false) === true && only('x', [1], 1, false) === false && only('x', null, 3, false) === false);
+    ok('G3: every class in CLASS_ORDER has a label, glyph and colour, and CLASS_NOTABLE is a subset',
+       K.CLASS_ORDER.length === 11 && K.CLASS_ORDER.every(k => K.CLASS_LABEL[k] && K.CLASS_GLYPH[k] && /^#[0-9a-f]{6}$/.test(K.CLASS_COLOR[k]))
+       && K.CLASS_NOTABLE.every(k => K.CLASS_ORDER.includes(k)));
+}
+// G3: bot-games.js, the data itself: unique ids, a winner or a claimed draw on every entry
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const c = vm.createContext({});
+    c.self = c;
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/bot-games.js', 'utf8'), c);
+    const L = c.MephistoBotGames;
+    ok('G3: bot games have unique ids and names', new Set(L.map(g => g.id)).size === L.length && new Set(L.map(g => g.name)).size === L.length);
+    ok('G3: every bot game names a winning colour, or no winner with endWith draw',
+       L.every(g => (g.winner === 'white' || g.winner === 'black') ? !g.endWith : (g.winner === null && g.endWith === 'draw')),
+       L.filter(g => !(g.winner === 'white' || g.winner === 'black' || g.endWith === 'draw')).map(g => g.id));
+    ok('G3: every bot game is a non-empty list of SAN strings', L.every(g => Array.isArray(g.moves) && g.moves.length > 0 && g.moves.every(m => typeof m === 'string' && m.length >= 2)));
+}
+// G3: panel-board.js, the pure parts: fenToObj, fen4ToObj, the 4PC corners and seat rotations
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const pb = fs.readFileSync(ROOT + '/src/scripts/panel-board.js', 'utf8');
+    const c = vm.createContext({});
+    vm.runInContext(pb.slice(pb.indexOf('    const FILES = '), pb.indexOf('    function MephistoBoard(')), c);
+    vm.runInContext(pb.slice(pb.indexOf('    const F4 = '), pb.indexOf('    function MephistoBoard4PC(')), c);
+    const start = vm.runInContext("fenToObj('start')", c);
+    ok('G3: fenToObj(start) maps 32 pieces with the kings on e1/e8',
+       Object.keys(start).length === 32 && start.e1 === 'wK' && start.e8 === 'bK' && start.a7 === 'bP' && start.h1 === 'wR');
+    const obj = {e4: 'wP'};
+    ok('G3: fenToObj passes an object through, maps null to {}, and reads only the placement field',
+       vm.runInContext('(o) => fenToObj(o)', c)(obj) === obj && JSON.stringify(vm.runInContext('fenToObj(null)', c)) === '{}'
+       && JSON.stringify(vm.runInContext("fenToObj('8/8/8/8/4P3/8/8/k6K b - - 0 1')", c)) === JSON.stringify({e4: 'wP', a1: 'bK', h1: 'wK'}));
+    const f4 = vm.runInContext("fen4ToObj(\"R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-0-{'enPassant':('','','','')}-3,yR,10/14/3,rP,rK,9/\" + Array(11).fill('14').join('/'))", c);
+    ok('G3: fen4ToObj reads the board after the LAST dash, rank 14 first, with runs of empties',
+       JSON.stringify(f4) === JSON.stringify({d14: {seat: 'y', type: 'R'}, d12: {seat: 'r', type: 'P'}, e12: {seat: 'r', type: 'K'}}), f4);
+    ok('G3: fen4ToObj of nothing is empty', JSON.stringify(vm.runInContext("fen4ToObj('')", c)) === '{}' && JSON.stringify(vm.runInContext('fen4ToObj(null)', c)) === '{}');
+    const corner = vm.runInContext('isCorner', c);
+    ok('G3: the 3x3 cut corners are the only dead cells of the 14x14 board',
+       corner(0, 0) && corner(2, 2) && corner(13, 13) && corner(11, 1) && !corner(0, 3) && !corner(3, 0) && !corner(7, 7) && !corner(10, 13));
+    const V = vm.runInContext('VIEW', c);
+    ok('G3: each seat\'s view puts its own back rank at the bottom (Red rank 1, Yellow 14, Blue file a, Green file n)',
+       JSON.stringify(V.r(13, 5)) === '[5,0]' && JSON.stringify(V.y(13, 5)) === '[8,13]'
+       && JSON.stringify(V.b(5, 13)) === '[8,0]' && JSON.stringify(V.g(5, 13)) === '[5,13]');
+}
+// G3: panel-board.js MephistoBoard4PC: the arrows follow highlight(), and position() only resets on a change
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const pb = fs.readFileSync(ROOT + '/src/scripts/panel-board.js', 'utf8');
+    const el = (tag) => ({tag, style: {}, children: [], attrs: {}, className: '',
+        appendChild(k) { this.children.push(k); return k; }, setAttribute(k, v) { this.attrs[k] = v; }});
+    const host = el('div'); host.clientWidth = 280;
+    Object.defineProperty(host, 'innerHTML', {set() { host.children = []; }});
+    const c = vm.createContext({Math, requestAnimationFrame() {}, window: {},
+        document: {createElement: el, createElementNS: (ns, t) => el(t)}});
+    c.self = c;
+    vm.runInContext(pb, c);
+    const b = c.MephistoBoard4PC(host, {});
+    const svgOf = () => host.children[0].children.find(k => k.tag === 'svg');
+    const glyphs = () => host.children[0].children.flatMap(r => r.children || []).flatMap(s => s.children || []).filter(g => g.textContent);
+    b.position('R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-0-' + Array(13).fill('14').join('/') + '/3,rK,10');
+    ok('G3: 4PC position() draws one glyph per piece (a Red king on d1)', glyphs().length === 1 && glyphs()[0].textContent === '♚', glyphs().length);
+    b.highlight(['d1d2', {move: 'k14k13', color: '#f00', width: 0.3}, 'a1a2', 'junk']);
+    const svg = svgOf();
+    ok('G3: 4PC highlight() draws a line and a head per arrow on a real square, skipping corners and junk',
+       !!svg && svg.children.length === 4 && svg.children.filter(k => k.tag === 'line').length === 2, svg && svg.children.length);
+    ok('G3: 4PC arrows keep their own colour, and the default teal otherwise',
+       !!svg && svg.children.some(k => k.attrs.stroke === '#f00') && svg.children.some(k => k.attrs.stroke === '#14b8a6'));
+    const same = 'R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-0-' + Array(13).fill('14').join('/') + '/3,rK,10';
+    b.position(same);
+    ok('G3: 4PC position() with the same FEN4 keeps the arrows', !!svgOf());
+    b.position(same.replace('3,rK,10', '4,rK,9'));
+    ok('G3: 4PC position() with a new FEN4 drops them', !svgOf());
+    b.highlight('d1d2'); b.highlight(null);
+    ok('G3: 4PC highlight(null) clears the arrows', !svgOf());
+}
+// G3: panel-board.js MephistoBoard: API getters, orientation flip and notation
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const pb = fs.readFileSync(ROOT + '/src/scripts/panel-board.js', 'utf8');
+    const el = (tag) => ({tag, style: {}, classList: [], children: [], on: {}, className: '',
+        appendChild(k) { this.children.push(k); return k; }, addEventListener(t, f) { this.on[t] = f; }, remove() { this.gone = true; }});
+    const host = el('div'); host.clientWidth = 400;
+    Object.defineProperty(host, 'innerHTML', {set() { host.children = []; }});
+    const c = vm.createContext({Math, requestAnimationFrame() {}, window: {addEventListener() {}, removeEventListener() {}},
+        document: {createElement: el, body: el('body')}});
+    c.self = c;
+    vm.runInContext(pb, c);
+    const renders = [];
+    const b = c.MephistoBoard(host, {position: '4k3/8/8/8/8/8/8/4K3 w - - 0 1', showNotation: true, pieceTheme: 'img/{piece}.png',
+        onRender: (pos) => renders.push(pos)});
+    const p1 = b.position();
+    p1.e4 = 'wQ';
+    ok('G3: position() returns a copy the caller cannot use to edit the board', !('e4' in b.position()) && b.position().e1 === 'wK');
+    ok('G3: orientation() defaults to white and flips the first row to rank 1',
+       b.orientation() === 'white' && /square-a8/.test(host.children[0].children[0].children[0].className));
+    b.orientation('black');
+    ok('G3: ...and black puts h1 top-left', b.orientation() === 'black' && /square-h1/.test(host.children[0].children[0].children[0].className));
+    const labels = host.children[0].children.flatMap(r => r.children).flatMap(s => s.children).filter(n => /notation-322f9/.test(n.className)).map(n => String(n.textContent));
+    ok('G3: showNotation labels 8 ranks on the first file and 8 files on the last rank', labels.length === 16 && labels.includes('h') && labels.includes('1'), labels.length);
+    ok('G3: a piece image uses the theme path with {piece} filled in',
+       host.children[0].children.flatMap(r => r.children).flatMap(s => s.children).some(n => n.className === 'piece-417db' && n.src === 'img/wK.png'));
+    const before = renders.length;
+    b.position('4k3/8/8/8/8/8/8/4K3 b - - 3 9');
+    ok('G3: an identical placement re-renders with the same pos object (memo hit)', renders.length === before + 1 && renders[renders.length - 1] === renders[before - 1]);
+    b.position('start');
+    ok('G3: a new placement hands onRender a new pos object', renders[renders.length - 1] !== renders[before] && Object.keys(renders[renders.length - 1]).length === 32);
+}
+// G3: puz-probe.js shape extraction, end to end through the probe's own ingest channel
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const pz = fs.readFileSync(ROOT + '/src/scripts/puz-probe.js', 'utf8');
+    const boot = () => {
+        const ls = {}, ev = [];
+        const doc = {addEventListener: (t, f) => (ls[t] = ls[t] || []).push(f), querySelectorAll: () => [],
+            dispatchEvent: (e) => { ev.push(e); for (const f of ls[e.type] || []) f(e); return true; }};
+        const w = vm.createContext({document: doc, JSON, CustomEvent: function (t, o) { this.type = t; this.detail = o && o.detail; },
+            MutationObserver: class { observe() {} }, setInterval: () => 0, clearInterval() {}, XMLHttpRequest: function () {}});
+        w.window = w; w.addEventListener = () => {}; w.XMLHttpRequest.prototype = {open() {}};
+        vm.runInContext(pz, w);
+        const sid = JSON.parse(ev[0].detail).s;
+        const feed = (payload) => {
+            const n = ev.length;
+            doc.dispatchEvent({type: sid + 'c', detail: typeof payload === 'string' ? payload : JSON.stringify(payload)});
+            return ev.slice(n).filter(e => e.type === sid + 'p').flatMap(e => JSON.parse(e.detail).found);
+        };
+        return {sid, ev, doc, feed};
+    };
+    const FEN = 'r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR w KQkq - 2 3';
+    const p = boot();
+    ok('G3: puz-probe announces once at load on m9 with its own type and a random id',
+       p.ev[0].type === 'm9' && JSON.parse(p.ev[0].detail).t === 'puz' && /^m[a-z0-9]{1,8}$/.test(p.sid), p.ev[0].detail);
+    const arr = p.feed({puzzle: {id: 'A1', fen: FEN, solution: ['f3f7', 'e8e7'], rating: 1500}});
+    ok('G3: an array of UCI moves beside a fen is a line, with the sibling id and rating and the source',
+       arr.length === 1 && arr[0].line === 'f3f7 e8e7' && arr[0].id === 'A1' && arr[0].rating === 1500 && arr[0].where === 'cdp', arr);
+    const twice = boot();
+    twice.feed({p: {fen: FEN, line: 'f3f7'}});
+    ok('G3: the same payload twice is reported once', twice.feed({p: {fen: FEN, line: 'f3f7'}}).length === 0);
+    const str = boot().feed({data: {fen: FEN, moves: ' f3f7   e8e7 '}});
+    ok('G3: a space-separated UCI string is a line, trimmed and single-spaced', str.length === 1 && str[0].line === 'f3f7 e8e7', str);
+    const objs = boot().feed({p: {fen: '8/P7/8/8/8/8/8/k6K w - - 0 1', sol: [{move: {from: 'SQUARE_A7', to: 'SQUARE_A8', promotionPieceType: 'PROMOTION_PIECE_TYPE_QUEEN'}}]}});
+    ok('G3: move objects one level down, with enum squares and a promotion key, are offered as alts',
+       objs.length === 1 && objs[0].line === null && Array.isArray(objs[0].alts) && objs[0].alts.includes('a7a8q'), objs);
+    const idx = boot().feed({p: {fen: FEN, line2: [{from: 12, to: 28}]}});
+    ok('G3: square indices are offered from both corners (0 = a1 and 0 = a8)',
+       idx.length === 1 && JSON.stringify(idx[0].alts) === JSON.stringify(['e2e4', 'e7e5']), idx[0] && idx[0].alts);
+    const raw = boot().feed({p: {fen: FEN, tcnMoveList: 'mC0K'}});
+    ok('G3: an unreadable solution under a solution-like key travels whole as raw',
+       raw.length === 1 && raw[0].raw && raw[0].raw.key === 'tcnMoveList' && raw[0].raw.value === 'mC0K' && !raw[0].line, raw);
+    const boosted = boot().feed({puzzle: {fen: FEN, solution: ['f3f7']},
+        puzzleStats: {ratings: [{rating: 200, ratingType: 'STANDARD_RATING'}, {rating: 447, ratingType: 'SHADOW_RATING_BOOSTED_1600'}]}});
+    ok('G3: a capture with no rating of its own takes the payload\'s boosted rating over the standard one', boosted[0] && boosted[0].rating === 447, boosted);
+    const ambiguous = boot().feed({puzzle: {fen: FEN, solution: ['f3f7']}, a: {rating: 1200}, b: {rating: 1300}});
+    ok('G3: several different untyped ratings attach none', ambiguous[0] && ambiguous[0].rating === null, ambiguous);
+    const lone = boot().feed({puzzle: {fen: FEN, solution: ['f3f7']}, a: {rating: 1234}});
+    ok('G3: one lone payload rating is borrowed', lone[0] && lone[0].rating === 1234, lone);
+    const pgn = boot().feed({game: {pgn: 'e4 e5 Nf3 Nc6', players: [{rating: 2015}]}, puzzle: {solution: ['f1c4', 'g8f6'], rating: 1321, initialPly: 3}});
+    ok('G3: no fen at all pairs the game\'s SAN with the solution, the line-sibling rating first',
+       pgn.length === 1 && pgn[0].pgn === 'e4 e5 Nf3 Nc6' && pgn[0].line === 'f1c4 g8f6' && pgn[0].rating === 1321 && pgn[0].ply === 3, pgn);
+    const name = boot().feed({game: {pgn: 'e4 e5 Nf3 Nc6'}, user: {id: 'e2e4', name: 'e2e4'}});
+    ok('G3: a one-move UCI string under a non-solution key (a username) is not a line', name.length === 0, name);
+    ok('G3: text under 40 characters, or not JSON, is never parsed', boot().feed('{"fen":"8/8/8/8/8/8/8/8 w"}').length === 0 && boot().feed('x'.repeat(50)).length === 0);
+    const q = boot();
+    q.feed({p: {fen: FEN, line: 'f3f7'}});
+    const n = q.ev.length;
+    q.doc.dispatchEvent({type: q.sid + 'r'});
+    const replay = q.ev.slice(n).filter(e => e.type === q.sid + 'p');
+    ok('G3: the replay channel re-sends the whole buffer', replay.length === 1 && JSON.parse(replay[0].detail).found[0].line === 'f3f7');
+}
+// G3: tt-probe.js against a fake React tree: what a bot game and an online game send
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const tt = fs.readFileSync(ROOT + '/src/scripts/tt-probe.js', 'utf8');
+    const run = (tree) => {
+        const ls = {}, ev = [];
+        const doc = {addEventListener: (t, f) => (ls[t] = ls[t] || []).push(f),
+            querySelector: (s) => s === 'canvas' ? tree.canvas : null,
+            dispatchEvent: (e) => { ev.push(e); for (const f of ls[e.type] || []) f(e); return true; }};
+        const w = vm.createContext({document: doc, JSON, Map, Set, Object, CustomEvent: function (t, o) { this.type = t; this.detail = o && o.detail; },
+            setInterval: () => 0, clearInterval() {}, setTimeout: () => 0});
+        vm.runInContext(tt, w);
+        const sid = JSON.parse(ev[0].detail).s;
+        const ask = () => { const n = ev.length; doc.dispatchEvent({type: sid + 'q'}); const s = ev.slice(n).find(e => e.type === sid + 's'); return s && JSON.parse(s.detail); };
+        return {ev, sid, ask};
+    };
+    const gameTree = (sans) => {
+        const positions = new Map([['root', {childIds: sans.length ? ['n0'] : []}]]);
+        sans.forEach((s, i) => positions.set('n' + i, {san: s[0], uci: s[1], childIds: i + 1 < sans.length ? ['n' + (i + 1)] : []}));
+        return {positions, rootId: 'root'};
+    };
+    const mkTree = ({machineCtx, boardCtx, asProp = true}) => {
+        const subs = [];
+        const machine = machineCtx && {_snapshot: {context: machineCtx}, subscribe: (f) => { subs.push(f); return {unsubscribe() {}}; }};
+        const board = boardCtx && {_snapshot: {context: Object.assign({parentRef: machine || {_snapshot: {context: {}}}}, boardCtx)},
+            subscribe: (f) => { subs.push(f); return {unsubscribe() {}}; }};
+        const boardFiber = {memoizedProps: {actor: board}, memoizedState: null};
+        const root = {memoizedProps: asProp ? {takePlayActor: machine} : {}, child: boardFiber};
+        boardFiber.return = root;
+        return {canvas: {'__reactFiber$x': boardFiber}, subs};
+    };
+    const bot = run(mkTree({
+        machineCtx: {game: {state: {fen: 'FENX', activeColor: 'white', whiteClockMs: 60000, blackClockMs: 59000},
+                            moves: [{san: 'e4', uci: 'e2e4'}], viewer: {color: 'white', canMove: true}, variant: 'standard'},
+                     matchmakingConfig: {increment: '2'}},
+        boardCtx: {gameTree: gameTree([['e4', 'e2e4'], ['e5', 'e7e5']])}}));
+    ok('G3: tt-probe announces on m9 as type tt', JSON.parse(bot.ev[0].detail).t === 'tt');
+    const bp = bot.ask();
+    ok('G3: a bot game sends the server fen, the longer optimistic move list, ms clocks, increment and colour',
+       bp && bp.fen === 'FENX' && bp.moves.length === 2 && bp.moves[1].uci === 'e7e5' && bp.whiteClockMs === 60000
+       && bp.blackClockMs === 59000 && bp.increment === 2 && bp.myColor === 'white' && bp.canMove === true && bp.activeColor === 'white', bp);
+    const online = run(mkTree({machineCtx: null,
+        boardCtx: {gameTree: gameTree([['d4', 'd2d4']]), playerColor: 'black', variant: 'chess960',
+                   parentRef: {_snapshot: {context: {clock: {white: {remainingMs: 1000}, black: {remainingMs: 2000}}, color: 'white'}}}}}));
+    const op = online.ask();
+    ok('G3: an online game (no .game) sends the standard start, the tree, the parent clocks and no increment',
+       op && op.fen === 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1' && op.moves.length === 1
+       && op.whiteClockMs === 1000 && op.blackClockMs === 2000 && op.increment === null && op.myColor === 'black'
+       && op.canMove === false && op.activeColor === null && op.variant === 'chess960', op);
+    const none = run({canvas: null});
+    ok('G3: a page with no canvas answers null', none.ask() === null);
+    const t = mkTree({machineCtx: {game: {state: {fen: 'F'}, moves: []}}, boardCtx: {gameTree: gameTree([['e4', 'e2e4']])}});
+    const sub = run(t);
+    sub.ask();
+    const pushes = () => sub.ev.filter(e => e.type === sub.sid + 'u').length;
+    t.subs[t.subs.length - 1]();
+    t.subs[t.subs.length - 1]();
+    ok('G3: tt-probe pushes on a subscription tick only when the move list changed', pushes() === 1, pushes());
+}
+// G3: cb-probe.js: the query answer, a bad FEN, and the push on a position change
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cb = fs.readFileSync(ROOT + '/src/scripts/cb-probe.js', 'utf8');
+    let fen = '6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1', listener = null;
+    const ls = {}, ev = [];
+    const doc = {addEventListener: (t, f) => (ls[t] = ls[t] || []).push(f),
+        dispatchEvent: (e) => { ev.push(e); for (const f of ls[e.type] || []) f(e); return true; }};
+    const gameKernel = {game: {addOnCurPosChangedListener(f) { listener = f; }}, getCurPos: () => ({toFEN: () => fen})};
+    const w = vm.createContext({document: doc, JSON, CustomEvent: function (t, o) { this.type = t; this.detail = o && o.detail; },
+        window: {V35s: {gameKernel}}, setInterval: () => 0, clearInterval() {}, setTimeout: () => 0});
+    vm.runInContext(cb, w);
+    const ann = JSON.parse(ev[0].detail);
+    ok('G3: cb-probe announces on m9 as type cb', ev[0].type === 'm9' && ann.t === 'cb' && /^n/.test(ann.s));
+    const ask = () => { const n = ev.length; doc.dispatchEvent({type: ann.s + 'q'}); return JSON.parse(ev.slice(n).find(e => e.type === ann.s + 's').detail); };
+    const a = ask();
+    ok('G3: a query answers {fen, geo}, geo null without a board window', a && a.fen === fen && a.geo === null, a);
+    ok('G3: ...and subscribes to the model once', typeof listener === 'function');
+    fen = 'not a fen';
+    ok('G3: a model FEN that is not a FEN answers null', ask() === null);
+    fen = '8/8/8/8/8/8/8/k6K b - - 0 1';
+    const n = ev.length;
+    listener();
+    const pushed = ev.slice(n).filter(e => e.type === ann.s + 'u').map(e => JSON.parse(e.detail));
+    ok('G3: a position change pushes the new fen on the update channel', pushed.length === 1 && pushed[0].fen === fen, pushed);
+}
+// G3: key-guard.js: a hook that arrives after the guard is still called, and events pass whole
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const reg = [];
+    const g = vm.createContext({window: {addEventListener: (t, f, cap) => reg.push([t, f, cap])}});
+    g.self = g;
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/key-guard.js', 'utf8'), g);
+    ok('G3: key-guard registers exactly twelve capture listeners, one per type', reg.length === 12 && new Set(reg.map(r => r[0])).size === 12 && reg.every(r => r[2] === true));
+    const got = [];
+    g.MephistoPanelTextGuard = (e) => got.push(e);
+    const evt = {type: 'paste', id: 7};
+    reg.find(r => r[0] === 'paste')[1](evt);
+    ok('G3: the hook is looked up at event time and receives the very event object', got.length === 1 && got[0] === evt);
+}
+// G3: content-script.js pure helpers, sliced from the real source
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const fn = (name) => { const a = cs.indexOf(`function ${name}(`); if (a < 0) throw new Error('G3: no ' + name);
+        return cs.slice(cs.lastIndexOf('\n', a) + 1, cs.indexOf('\n}\n', a) + 3); };
+    const stmt = (head) => { const a = cs.indexOf(head); if (a < 0) throw new Error('G3: no ' + head); return cs.slice(a, cs.indexOf(';\n', a) + 2); };
+    const c = vm.createContext({console, Chess: undefined});
+    vm.runInContext(['bgSafe', 'arrowAlpha', 'parseCgHash', 'parseClockText', 'tcBaseSeconds', 'figurineSan', 'variantsTurnFrom',
+        'variantsPlacement', 'chesscomSquareOf', 'puzBoard', 'chess960Start', 'puzzleCaptureKey', 'puzzleTcnToUci',
+        'fourPCTurnFrom', 'scrapeFailLabel', 'fenToPuzString', 'isTextEntry', 'fourPCDiff'].map(fn).join('\n')
+        + stmt('const squareIndex8 =') + stmt('const USER_ARROW_BRUSHES =') + stmt('const PUZ_TCN_ALPHABET =')
+        + stmt('const FOURPC_SEATS =') + cs.slice(cs.indexOf('const DEFAULT_POSITION ='), cs.indexOf(';\n', cs.indexOf('const DEFAULT_POSITION =')) + 2)
+        + '\nvar config = null;', c);
+    const R = (code) => vm.runInContext(code, c);
+    const cyc = {}; cyc.self = cyc;
+    ok('G3: bgSafe passes primitives, clones plain objects and stringifies what JSON cannot carry',
+       R('bgSafe')('x') === 'x' && R('bgSafe')(3) === 3 && R('bgSafe')(null) === null && R('bgSafe')(undefined) === 'undefined'
+       && JSON.stringify(R('bgSafe')({a: [1]})) === '{"a":[1]}' && R('bgSafe')(cyc) === '[object Object]');
+    const alpha = (v) => { c.config = v === 'none' ? null : {arrow_opacity: v}; return R('arrowAlpha()'); };
+    ok('G3: arrowAlpha: unset/NaN/negative is 75%, a fraction under 1 is a share, 1+ a percent, clamped 5%..100%',
+       alpha('none') === '0.750' && alpha(NaN) === '0.750' && alpha(-3) === '0.750' && alpha(0.5) === '0.500'
+       && alpha(50) === '0.500' && alpha(1) === '0.050' && alpha(200) === '1.000' && alpha('40') === '0.400',
+       ['none', NaN, -3, 0.5, 50, 1, 200, '40'].map(alpha));
+    ok('G3: squareIndex8 counts from the top-left, mirrored when flipped',
+       JSON.stringify(R("[squareIndex8('a8', false), squareIndex8('h1', false), squareIndex8('h1', true), squareIndex8('a8', true)]")) === '[[0,0],[7,7],[0,0],[7,7]]');
+    ok('G3: parseCgHash reads user arrows only (user brushes, two squares)',
+       R("parseCgHash('696,696,1,e2,e4,green')") === 'e2e4' && R("parseCgHash('696,696,1,e2,e4,paleBlue')") === null
+       && R("parseCgHash('696,696,1,e2,green')") === null && R('parseCgHash(null)') === null);
+    ok('G3: parseClockText reads h:mm:ss, m:ss, decimals with . or , and bare seconds',
+       R("parseClockText('1:23:45')") === 5025 && R("parseClockText('2:41')") === 161 && R("parseClockText(' 0:45.3 ')") === 45.3
+       && R("parseClockText('45,3')") === 45.3 && R("parseClockText('abc')") === null && R("parseClockText('')") === null && R('parseClockText(undefined)') === null);
+    ok('G3: tcBaseSeconds reads lichess, chess.com and fraction bases',
+       JSON.stringify(R("['5+3', '½+0', '1½+1', '1.5+1', '3 | 2', '10 min', '30 sec', '', 'Rated'].map(tcBaseSeconds)"))
+       === JSON.stringify([300, 30, 90, 90, 180, 600, 30, null, null]), R("['5+3', '½+0', '1½+1', '1.5+1', '3 | 2', '10 min', '30 sec', '', 'Rated'].map(tcBaseSeconds)"));
+    ok('G3: figurineSan prefixes the piece, or fills it in after = on a promotion',
+       R("figurineSan('N', 'e5')") === 'Ne5' && R("figurineSan('Q', 'e8=')") === 'e8=Q' && R("figurineSan(null, 'e4')") === 'e4');
+    ok('G3: variantsTurnFrom: White before any move, else the other side of the last mover\'s seat',
+       R("variantsTurnFrom([], 0)") === 'w' && R("variantsTurnFrom([{seat: 0}], 1)") === 'b' && R("variantsTurnFrom([{seat: 0}, {seat: 2}], 2)") === 'w'
+       && R("variantsTurnFrom([{seat: 0}, {seat: 2}], 1)") === 'b');
+    ok('G3: variantsPlacement writes runs of empties and pieces rank 8 first',
+       R("variantsPlacement({e1: 'K', e8: 'k', a2: 'P'})") === '4k3/8/8/8/8/8/P7/4K3' && R('variantsPlacement({})') === '8/8/8/8/8/8/8/8');
+    ok('G3: chesscomSquareOf turns square-54 into e4, anything else into null',
+       R("chesscomSquareOf({className: 'piece wp square-54'})") === 'e4' && R("chesscomSquareOf({className: 'highlight square-18'})") === 'a8'
+       && R("chesscomSquareOf({className: 'piece'})") === null && R('chesscomSquareOf(null)') === null);
+    ok('G3: puzBoard reads pieces and drops tokens, and two pieces on one square are not a board',
+       JSON.stringify(R("puzBoard('w*****w-k-e1*****b-k-e8*****lm-e2e4*****')")) === '{"e1":"K","e8":"k"}'
+       && R("puzBoard('w*****w-k-e1*****b-q-e1*****')") === null && R('puzBoard(null)') === null);
+    ok('G3: chess960Start of the standard array is DEFAULT_POSITION', R('chess960Start(puzBoard(DEFAULT_POSITION)) === DEFAULT_POSITION'));
+    ok('G3: chess960Start refuses same-coloured bishops, a king outside its rooks and a missing pawn',
+       R("chess960Start(puzBoard(DEFAULT_POSITION.replace('w-b-c1', 'w-b-X').replace('w-n-b1', 'w-b-b1').replace('w-b-X', 'w-n-c1').replace('b-b-c8', 'b-b-Y').replace('b-n-b8', 'b-b-b8').replace('b-b-Y', 'b-n-c8')))") === null
+       && R("chess960Start(puzBoard(DEFAULT_POSITION.replace('w-k-e1', 'w-k-X').replace('w-r-h1', 'w-k-h1').replace('w-k-X', 'w-r-e1').replace('b-k-e8', 'b-k-X').replace('b-r-h8', 'b-k-h8').replace('b-k-X', 'b-r-e8')))") === null
+       && R("chess960Start(puzBoard(DEFAULT_POSITION.replace('w-p-a2*****', '')))") === null);
+    ok('G3: puzzleCaptureKey keeps placement and side, defaulting to white',
+       R("puzzleCaptureKey('8/8/8/8/8/8/8/k6K b - - 0 1')") === '8/8/8/8/8/8/8/k6K b' && R("puzzleCaptureKey('8/8/8/8/8/8/8/k6K')") === '8/8/8/8/8/8/8/k6K w'
+       && R("puzzleCaptureKey('  8/8/8/8/8/8/8/k6K   x ')") === '8/8/8/8/8/8/8/k6K w');
+    ok('G3: puzzleTcnToUci decodes two characters per move and refuses odd or foreign input',
+       R("puzzleTcnToUci('mC')") === 'e2e4' && R("puzzleTcnToUci('mC0K')") === 'e2e4 e7e5' && R("puzzleTcnToUci('m')") === null
+       && R("puzzleTcnToUci('')") === null && R("puzzleTcnToUci('m ')") === null && R('puzzleTcnToUci(5)') === null, R("puzzleTcnToUci('mC0K')"));
+    ok('G3: puzzleTcnToUci reads promotions: straight to a queen, capturing left to a knight, and Black\'s downward',
+       R("puzzleTcnToUci('2~')") === 'g7g8q' && R("puzzleTcnToUci('2(')") === 'g7f8n' && R("puzzleTcnToUci('o~')") === 'g2g1q',
+       R("['2~', '2(', 'o~'].map(puzzleTcnToUci)"));
+    const alive = (dead) => (s) => !dead.includes(s);
+    ok('G3: fourPCTurnFrom: Red opens, the table\'s last column names the mover, the diff wins, dead seats are skipped',
+       c.fourPCTurnFrom(-1, null, alive([])) === 'R' && c.fourPCTurnFrom(-1, null, alive(['R'])) === 'B'
+       && c.fourPCTurnFrom(0, null, alive([])) === 'B' && c.fourPCTurnFrom(6, null, alive([])) === 'G'
+       && c.fourPCTurnFrom(0, 'Y', alive([])) === 'G' && c.fourPCTurnFrom(0, null, alive(['B'])) === 'Y'
+       && c.fourPCTurnFrom(3, null, alive(['R', 'B', 'Y', 'G'])) === 'R');
+    const d = c.fourPCDiff({e2: {seat: 'R', type: 'P'}, e4: {seat: 'R', type: 'P'}}, {e2: {seat: 'R', type: 'P'}, e3: {seat: 'R', type: 'P'}});
+    ok('G3: fourPCDiff names a single quiet ply with its origin', d && d.from === 'e3' && d.to === 'e4' && d.cleanPly && d.moved.seat === 'R', d);
+    ok('G3: fourPCDiff gives null with no previous board or no vacated square',
+       c.fourPCDiff({a1: {seat: 'R', type: 'K'}}, null) === null && c.fourPCDiff({a1: {seat: 'R', type: 'K'}, b1: {seat: 'B', type: 'P'}}, {a1: {seat: 'R', type: 'K'}}) === null);
+    const e = new Error('boom');
+    e.stack = 'Error: boom\n    at scrape (chrome-extension://abcdefghijklmnopabcdefghijklmnop/src/scripts/content-script.js:10:5)';
+    ok('G3: scrapeFailLabel keeps the message and the frame, minus the extension id',
+       c.scrapeFailLabel(e) === 'boom @ scrape (src/scripts/content-script.js:10:5)' && c.scrapeFailLabel(null) === 'null' && c.scrapeFailLabel({}) === 'undefined', c.scrapeFailLabel(e));
+    ok('G3: fenToPuzString of the standard start is DEFAULT_POSITION exactly',
+       R("fenToPuzString('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1') === DEFAULT_POSITION"));
+    ok('G3: fenToPuzString carries castling, the ep square and non-default counters as tokens',
+       R("fenToPuzString('4k3/8/8/3pP3/8/8/8/R3K3 w Q d6 4 30')") === 'w*****b-k-e8*****b-p-d5*****w-p-e5*****w-r-a1*****w-k-e1*****cr-Q*****lm-d7d5*****mc-4-30*****',
+       R("fenToPuzString('4k3/8/8/3pP3/8/8/8/R3K3 w Q d6 4 30')"));
+    ok('G3: fenToPuzString refuses a placement that is not eight full ranks',
+       R("fenToPuzString('8/8/8 w - - 0 1')") === null && R("fenToPuzString('9/8/8/8/8/8/8/8 w - - 0 1')") === null);
+    ok('G3: isTextEntry: text-like inputs, textareas and contenteditable only',
+       c.isTextEntry({tagName: 'INPUT'}) && c.isTextEntry({tagName: 'INPUT', type: 'Search'}) && c.isTextEntry({tagName: 'TEXTAREA'})
+       && c.isTextEntry({tagName: 'DIV', isContentEditable: true}) && !c.isTextEntry({tagName: 'INPUT', type: 'checkbox'})
+       && !c.isTextEntry({tagName: 'SELECT'}) && !c.isTextEntry(null));
+}
+// G3: content-script.js variant detection and puzzle routes, against a stubbed location
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const fn = (name) => { const a = cs.indexOf(`function ${name}(`); return cs.slice(cs.lastIndexOf('\n', a) + 1, cs.indexOf('\n}\n', a) + 3); };
+    const at = (site, pathname, meta) => {
+        const c = vm.createContext({site, location: {pathname, search: ''},
+            document: {querySelector: (s) => s === '.game__meta' ? meta : (s === 'a[href*="/variant/"]' && meta ? meta.link : null)}});
+        if (meta) meta.querySelector = (s) => meta.link;
+        vm.runInContext(['isChesscomVariants', 'detectVariant', 'detectLichessVariant', 'variantIsStated', 'detectChesscomVariant',
+            'isPuzzlePage', 'is4PC', 'is4PCGame'].map(fn).join('\n'), c);
+        return c;
+    };
+    ok('G3: chess.com variants slugs map to engine keys, a dashed spelling of a dashless key also reads, unknown is null',
+       at('chesscom', '/variants/3-check/game/1').detectVariant() === '3check' && at('chesscom', '/variants/chess-960/game/1').detectVariant() === 'fischerandom'
+       && at('chesscom', '/variants/kingofthehill/game/1').detectVariant() === null
+       && at('chesscom', '/variants/giveaway/game/1').detectVariant() === 'antichess' && at('chesscom', '/variants/setup-chess/game/1').detectVariant() === 'chess'
+       && at('chesscom', '/variants/nonsense/game/1').detectVariant() === null && at('chesscom', '/play/online').detectVariant() === null);
+    const link = (href) => ({link: {getAttribute: () => href}});
+    ok('G3: lichess reads the variant link in the game header; a header without one is standard; no header is unknown',
+       at('lichess', '/abc', link('/variant/threeCheck')).detectVariant() === '3check' && at('lichess', '/abc', link('/variant/chess960')).detectVariant() === 'fischerandom'
+       && at('lichess', '/abc', {link: null}).detectVariant() === 'chess' && at('lichess', '/abc', null).detectVariant() === null
+       && at('blitztactics', '/').detectVariant() === null);
+    ok('G3: variantIsStated: a lichess game header or a chess.com variants url',
+       at('lichess', '/abc', {link: null}).variantIsStated() === true && at('lichess', '/abc', null).variantIsStated() === false
+       && at('chesscom', '/variants/duck/game/1').variantIsStated() === true && at('chesscom', '/play').variantIsStated() === false);
+    ok('G3: isPuzzlePage per site',
+       at('lichess', '/storm').isPuzzlePage() && at('lichess', '/training/fork').isPuzzlePage() && !at('lichess', '/tv').isPuzzlePage()
+       && at('chesscom', '/puzzles/rated').isPuzzlePage() && at('chesscom', '/daily').isPuzzlePage() && !at('chesscom', '/game/daily/1').isPuzzlePage()
+       && at('blitztactics', '/anything').isPuzzlePage() && at('chessbase', '/en/solve').isPuzzlePage() && !at(undefined, '/').isPuzzlePage());
+    ok('G3: is4PC reads any 4-player url, is4PCGame only a game or the analysis board',
+       at('chesscom', '/variants/4-player-chess').is4PC() && !at('chesscom', '/variants/4-player-chess').is4PCGame()
+       && at('chesscom', '/variants/4-player-chess/game/123').is4PCGame() && at('chesscom', '/variants/4-player-chess/analysis').is4PCGame()
+       && !at('lichess', '/variants/4-player-chess/game/1').is4PC());
+}
+// G3: content-script.js planThinkDrift with a scripted random source
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const a = cs.indexOf('const THINK_DRIFT = true;'), b = cs.indexOf('// Arms the drift for one think');
+    const c = vm.createContext({Math});
+    vm.runInContext(cs.slice(a, b).replace(/^const /gm, 'var '), c);
+    const seq = (vals) => { let i = 0; return () => vals[i++ % vals.length]; };
+    ok('G3: no drift under 700 ms, or when the draw misses DRIFT_P',
+       c.planThinkDrift(699, seq([0])) === null && c.planThinkDrift(5000, seq([0.67])) === null && c.planThinkDrift(NaN, seq([0])) === null);
+    const plan = c.planThinkDrift(3000, seq([0.1, 0.5, 0.5, 0.5, 0.5, 0.3, 0.2, 0.9, 0.4]));
+    ok('G3: a drift starts after the rest gap, inside the think, in at least two legs of equal time',
+       plan && plan.startMs >= 300 && plan.legs.length >= 2 && plan.legs.every(l => l.ms === plan.legs[0].ms)
+       && plan.startMs + plan.legs.reduce((s, l) => s + l.ms, 0) <= 3000 - 300 + 1, plan);
+}
+
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
