@@ -628,7 +628,7 @@ UCI, TET, FETCH = sys.argv[1], sys.argv[2], sys.argv[3]
 out = {}
 E = chess.engine
 M = chess.Move.from_uci
-u = lift(UCI, {'format_line', 'format_lines'}, {'chess': chess})
+u = lift(UCI, {'raw_score', 'format_line', 'format_lines'}, {'chess': chess})
 full = {'pv': [M('e2e4'), M('e7e5')], 'score': E.PovScore(E.Cp(35), chess.BLACK), 'depth': 12, 'seldepth': 15,
         'multipv': 1, 'nodes': 1000, 'nps': 5000, 'hashfull': 3, 'tbhits': 0, 'time': 0.25,
         'wdl': E.PovWdl(E.Wdl(100, 800, 100), chess.BLACK), 'lowerbound': True}
@@ -783,11 +783,11 @@ print(json.dumps(out))
     const J = JSON.stringify;
     ok('G8: format_line reports a pv line from White\'s side (black to move, +35 for it = -35) with every UCI field, the bound flag and WDL',
        J(o.fl_full) === J({depth: 12, seldepth: 15, multipv: 1, nodes: 1000, nps: 5000, hashfull: 3, tbhits: 0, time: 0.25,
-           move: 'e2e4', pv: ['e2e4', 'e7e5'], rawScore: 'cp +35', score: -35, bound: true, wdl: [100, 800, 100]}), o.fl_full);
+           move: 'e2e4', pv: ['e2e4', 'e7e5'], rawScore: 'cp 35', score: -35, bound: true, wdl: [100, 800, 100]}), o.fl_full);
     ok('G8: ...a mate line carries mate, not score, and no bound or wdl key when the engine sent none',
-       o.fl_mate && o.fl_mate.mate === 3 && !('score' in o.fl_mate) && !('bound' in o.fl_mate) && !('wdl' in o.fl_mate) && o.fl_mate.rawScore === 'mate #+3', o.fl_mate);
+       o.fl_mate && o.fl_mate.mate === 3 && !('score' in o.fl_mate) && !('bound' in o.fl_mate) && !('wdl' in o.fl_mate) && o.fl_mate.rawScore === 'mate 3', o.fl_mate);
     ok('G8: a terminal position with a mate score answers move (none) with that mate',
-       J(o.fl_term_mate) === J({move: '(none)', depth: 0, rawScore: 'mate #-0', mate: 0}), o.fl_term_mate);
+       J(o.fl_term_mate) === J({move: '(none)', depth: 0, rawScore: 'mate 0', mate: 0}), o.fl_term_mate);
     ok('G8: ...a terminal position with no score but in check is mate 0 (checkmate, not a draw)',
        J(o.fl_term_check) === J({move: '(none)', depth: 0, rawScore: 'mate 0', mate: 0}), o.fl_term_check);
     ok('G8: ...and without check it is cp 0 (stalemate), keeping the depth it was given',

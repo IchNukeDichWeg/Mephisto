@@ -1272,7 +1272,7 @@ try:
 except ImportError:
     print('null'); sys.exit(0)
 tree = ast.parse(open(sys.argv[1], encoding='utf-8-sig').read())
-keep = {'format_line', 'format_lines', 'format_score', 'apply_option', 'set_option', 'panel_owned', 'PANEL_SETS'}
+keep = {'raw_score', 'format_line', 'format_lines', 'format_score', 'apply_option', 'set_option', 'panel_owned', 'PANEL_SETS'}
 body = [n for n in tree.body if (isinstance(n, ast.FunctionDef) and n.name in keep)
         or (isinstance(n, ast.Assign) and any(getattr(t, 'id', '') in keep for t in n.targets))]
 sent = []
@@ -1311,9 +1311,9 @@ print(json.dumps(out))`;
     const L = o.line || {};
     ok('G5: format_line reports a pv line white-relative with a side-to-move rawScore, the bound flag and the WDL triple',
        L.move === 'e2e4' && L.pv?.join() === 'e2e4,e7e5' && L.score === 30 && L.rawScore === 'cp -30' && L.bound === true && L.wdl?.join() === '100,800,100' && L.depth === 12 && !('mate' in L), o);
-    ok('G5: format_line reports a mate line with mate and no score', o.mate?.mate === 1 && o.mate?.rawScore === 'mate #+1' && !('score' in o.mate), o.mate);
+    ok('G5: format_line reports a mate line with mate and no score', o.mate?.mate === 1 && o.mate?.rawScore === 'mate 1' && !('score' in o.mate), o.mate);
     ok('G5: format_line on a terminal position: checkmate reads mate, stalemate cp 0',
-       o.terminal_mate?.move === '(none)' && o.terminal_mate?.rawScore === 'mate #-0' && o.stalemate?.rawScore === 'cp 0' && o.stalemate?.score === 0, [o.terminal_mate, o.stalemate]);
+       o.terminal_mate?.move === '(none)' && o.terminal_mate?.rawScore === 'mate 0' && o.stalemate?.rawScore === 'cp 0' && o.stalemate?.score === 0, [o.terminal_mate, o.stalemate]);
     ok('G5: format_line plays a book move given with no info line, and gives a placeholder for a superseded request',
        o.book?.move === 'g1f3' && o.book?.pv?.join() === 'g1f3' && o.book?.depth === 3 && o.none?.move === '(none)' && o.none?.rawScore === 'cp 0', [o.book, o.none]);
     ok('G5: format_lines lets the final bestmove win over the first pv move, and keeps the pv threat when they agree',

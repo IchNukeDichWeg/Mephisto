@@ -247,12 +247,17 @@ def build_board(fen, moves):
     return board
 
 
+def raw_score(score):
+    """UCI's own words, side to move relative: 'cp 35', 'mate -3'. str() of a python-chess score
+    reads '+35' and '#-3'."""
+    rel = score.relative
+    return f'mate {rel.mate()}' if rel.is_mate() else f'cp {rel.score()}'
+
+
 def format_line(line, terminal, bestmove):
     if line.get('pv'): # normal or book move that arrived with a full info line
         pv = [str(v) for v in line.get('pv')]
         score = line.get('score')
-        score_prefix = 'mate' if score.is_mate() else 'cp'
-        relative = score.relative # extracted so the f-string has no nested quotes (older-Python safe)
         formatted_line = {
             'depth': line.get('depth'),
             'seldepth': line.get('seldepth'),
@@ -264,7 +269,7 @@ def format_line(line, terminal, bestmove):
             'time': line.get('time'),
             'move': pv[0],
             'pv': pv,
-            'rawScore': f'{score_prefix} {relative}',
+            'rawScore': raw_score(score),
         }
         white = score.white()
         if score.is_mate():
@@ -289,10 +294,9 @@ def format_line(line, terminal, bestmove):
         score = line.get('score')
         if score is not None and score.is_mate(): # checkmate
             return {'move': '(none)', 'depth': line.get('depth', 0),
-                    'rawScore': f'mate {score.relative}', 'mate': score.white().mate()}
-        relative = score.relative if score is not None else 0 # stalemate
-        return {'move': '(none)', 'depth': line.get('depth', 0),
-                'rawScore': f'cp {relative}',
+                    'rawScore': raw_score(score), 'mate': score.white().mate()}
+        return {'move': '(none)', 'depth': line.get('depth', 0), # stalemate
+                'rawScore': raw_score(score) if score is not None else 'cp 0',
                 'score': score.white().score() if score is not None else 0}
     if bestmove is not None and bestmove != chess.Move.null(): # book move played with no info line
         return {'move': bestmove.uci(), 'depth': line.get('depth', 0),

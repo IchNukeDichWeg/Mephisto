@@ -107,6 +107,13 @@ def send_message(obj):
         sys.stdout.buffer.flush()
 
 # --- response formatting (kept identical to remote-engine.py) --------------- #
+def raw_score(score):
+    """UCI's own words, side to move relative: 'cp 35', 'mate -3'. str() of a python-chess score
+    reads '+35' and '#-3'."""
+    rel = score.relative
+    return f'mate {rel.mate()}' if rel.is_mate() else f'cp {rel.score()}'
+
+
 def format_line(line, terminal, bestmove, in_check=False):
     if line.get('pv'):
         pv = [str(m) for m in line.get('pv')]
@@ -118,7 +125,7 @@ def format_line(line, terminal, bestmove, in_check=False):
             'nps': line.get('nps'), 'hashfull': line.get('hashfull'),
             'tbhits': line.get('tbhits'), 'time': line.get('time'),
             'move': pv[0], 'pv': pv,
-            'rawScore': f"{'mate' if is_mate else 'cp'} {pov.relative}",
+            'rawScore': raw_score(pov),
         }
         white = pov.white()
         if is_mate:
@@ -141,13 +148,13 @@ def format_line(line, terminal, bestmove, in_check=False):
         score = line.get('score')
         if score is not None and score.is_mate():
             return {'move': '(none)', 'depth': depth,
-                    'rawScore': f'mate {score.relative}', 'mate': score.white().mate()}
+                    'rawScore': raw_score(score), 'mate': score.white().mate()}
         if score is None and in_check:
             # a mated position gets NO info lines (score None); without this the popup falls
             # into the cp branch and shows "Stalemate!"/"Draw" for a checkmate
             return {'move': '(none)', 'depth': depth, 'rawScore': 'mate 0', 'mate': 0}
         return {'move': '(none)', 'depth': depth,
-                'rawScore': f'cp {score.relative if score is not None else 0}',
+                'rawScore': raw_score(score) if score is not None else 'cp 0',
                 'score': score.white().score() if score is not None else 0}
     if bestmove is not None and bestmove != chess.Move.null():
         return {'move': bestmove.uci(), 'depth': depth,
