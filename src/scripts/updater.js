@@ -583,8 +583,10 @@ const MephistoUpdater = (function () {
             // install() writes nothing before its backup covers every path, so a backup of `from`
             // that lacks some was an extendBackup cut off before its manifest: those files are
             // still the old version's and are added now.
+            // ...and one whose `to` names an older target gets this one: kept as it was, backupStale
+            // read it as stale once the folder held this version and Roll Back disappeared.
             const known = new Set([...prev.saved, ...(prev.added || [])]);
-            if (wentOver && paths.some(p => !known.has(p))) await extendBackup(dir, prev, paths, version);
+            if (wentOver && (prev.to !== version || paths.some(p => !known.has(p)))) await extendBackup(dir, prev, paths, version);
             from = prev.version;
         } else {
             const installed = await verifyFolder(dir);

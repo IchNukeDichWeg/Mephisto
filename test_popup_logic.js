@@ -24942,6 +24942,17 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok('UPDATER-1 (3.1.337): a run cut off mid-write still keeps its backup instead of backing up the mix',
            res && res.from === V1 && (await get(r, `.mephisto-backup/${V1}/src/a.js`)) === 'A1', [res, await get(r, `.mephisto-backup/${V1}/src/a.js`)]);
     }
+    // (d) follow-up FU-2: a kept backup of v1 that already covers every staged path but names an older
+    //     target. Left with that `to`, backupStale called it stale on the v2 folder and Roll Back went away.
+    {
+        const r = await base({m: {version: V1, to: '3.1.331.1', saved: paths, added: []}, files: {'manifest.json': man(V1), [GLUE]: 'g1\n', 'src/a.js': 'A1', 'src/b.js': 'B1'}});
+        const U = load(r, V1);
+        const res = await run(U.finishStaged());
+        const bm = JSON.parse(await get(r, '.mephisto-backup/manifest.json') || 'null');
+        ok('FU-2 (3.1.337): a kept v1 backup with a stale target gets this install as its target', res && res.from === V1 && bm && bm.to === V2, [res, bm]);
+        const info = await run(U.rollbackInfo());
+        ok('FU-2 (3.1.337): ...so Settings still offers Roll Back to v1', info && info.version === V1, info);
+    }
 })().catch(e => { fails++; console.log('FAIL UPDATER-1 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.337 VISION-1: a repaired square that is already in the unsure top 3 keeps its `repaired` tag ----
 (async () => {
