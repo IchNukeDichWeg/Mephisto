@@ -509,8 +509,11 @@ function legalMoves(p, side) {
 // opponent only has to make the game real enough that the thinking is real: a strong engine would
 // just lose the recording to resignation. Levels, in Elo terms roughly 600 / 1000 / 1300:
 //   1  random legal, mild preference for a capture
-//   2  one ply: grab the best material on offer, with noise, and do not walk into an obvious recapture
-//   3  two plies of negamax on material alone
+//   2  one ply: grab the best material on offer, with noise. It scores the position straight after
+//      its own move and never looks at the reply, so a defended pawn still costs it the queen
+//      that took it: it walks into recaptures
+//   3  two plies of negamax on material alone (still in botMove, but not offered in the menu:
+//      see the note under botMove)
 const VAL = {P: 100, N: 320, B: 330, R: 500, Q: 900, K: 0};
 function material(p) {
     let s = 0;

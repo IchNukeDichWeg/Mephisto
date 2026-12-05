@@ -26379,6 +26379,16 @@ print(json.dumps(out))`;
     ok('RECORDCURSOR-7 (3.1.337): a cleared Game over line drops its warn style', gameLine.className === 'note', gameLine.className);
     ok('RECORDCURSOR-7 (3.1.337): t0Wall is reassignable', /\nlet t0Wall = new Date\(\);/.test(src));
 })();
+// RECORDCURSOR-8 (audit 3.1.337): the level comment matches what the depth-0 level 2 search can see.
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/test/record-cursor.html', 'utf8');
+    const s = src.indexOf('// ---- the opponent'), e = src.indexOf('const VAL = ', s);
+    const doc = src.slice(s, e);
+    ok('RECORDCURSOR-8 (3.1.337): level 2 is not claimed to avoid recaptures', !/do not walk into an obvious recapture/.test(doc), doc);
+    ok('RECORDCURSOR-8 (3.1.337): level 2 is documented as blind to the reply', /2\s+one ply[\s\S]{0,300}never looks at the reply[\s\S]{0,200}walks into recaptures/.test(doc), doc);
+    ok('RECORDCURSOR-8 (3.1.337): botMove still runs level 2 at depth 0', /const depth = level >= 3 \? 2 : 0;/.test(src));
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
