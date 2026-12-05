@@ -26878,6 +26878,542 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     fire('pointerup', {pointerId: 8, clientX: 225, clientY: 250});
     ok('FU-1 (3.1.337): ...and its own drag plays e2e4', log.join() === 'e2e4', log);
 }
+// G1 harness: slices the REAL top-level functions/declarations of popup.js by name into a fresh
+// context with the real chess.js, so every check below runs the shipped code, not a retyped copy.
+const G1 = (() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const chessSrc = fs.readFileSync(ROOT + '/lib/chess.js', 'utf8');
+    const fn = (name) => {
+        const m = new RegExp(`^(?:async )?function ${name}\\(`, 'm').exec(src);
+        if (!m) throw new Error('G1: no function ' + name);
+        const line = src.slice(m.index, src.indexOf('\n', m.index) + 1);
+        const depth = (line.match(/\{/g) || []).length - (line.match(/\}/g) || []).length;
+        if (depth === 0 && line.includes('{')) return line;   // a one-line function
+        return src.slice(m.index, src.indexOf('\n}\n', m.index) + 3);
+    };
+    const decl = (name) => {
+        const m = new RegExp(`^(?:const|let) ${name}\\b`, 'm').exec(src);
+        if (!m) throw new Error('G1: no declaration ' + name);
+        const firstLine = src.slice(m.index, src.indexOf('\n', m.index));
+        if (/\(\(\) => \{$/.test(firstLine)) return src.slice(m.index, src.indexOf('\n})();\n', m.index) + 6);
+        const end = /;[ \t]*(?:\/\/[^\n]*)?\n/g;
+        end.lastIndex = m.index;
+        const e = end.exec(src);
+        return src.slice(m.index, e.index + 1) + '\n';
+    };
+    // parts: 'name' = a function, '=NAME' = a top-level const/let; pre = stubs run first
+    const make = (parts, pre = '', globals = {}) => {
+        const c = vm.createContext({console: {log() {}, warn() {}, error() {}}, ...globals});
+        c.self = c;
+        vm.runInContext(chessSrc, c);
+        vm.runInContext(pre + '\n' + parts.map(p => p.startsWith('=') ? decl(p.slice(1)) : fn(p)).join('\n'), c);
+        return c;
+    };
+    const run = (c, code) => vm.runInContext(code, c);
+    return {ok, fn, decl, make, run};
+})();
+
+// ---- G1: FEN helpers: flip_fen_turn, rotate_fen_180, rotate_square_180, expand_placement, puzzle_key, piece_count ----
+{
+    const {ok, make, run} = G1;
+    const c = make(['flip_fen_turn', 'rotate_fen_180', 'rotate_square_180', 'expand_placement', 'puzzle_key', 'piece_count']);
+    ok('G1: flip_fen_turn hands the move to the other side and drops the ep square',
+        run(c, `flip_fen_turn('rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2')`)
+            === 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 2');
+    ok('G1: flip_fen_turn on a placement+turn-only FEN flips the turn and adds nothing',
+        run(c, `flip_fen_turn('8/8/8/8/8/8/8/K6k b')`) === '8/8/8/8/8/8/8/K6k w');
+    const start = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq e3 0 1';
+    ok('G1: rotate_fen_180 turns the board round and clears castling + ep',
+        run(c, `rotate_fen_180(${JSON.stringify(start)})`) === 'RNBKQBNR/PPPPPPPP/8/8/8/8/pppppppp/rnbkqbnr w - - 0 1',
+        run(c, `rotate_fen_180(${JSON.stringify(start)})`));
+    ok('G1: rotate_fen_180 twice is the original placement',
+        run(c, `rotate_fen_180(rotate_fen_180('r3k2r/8/2n5/8/8/5N2/8/R3K2R b KQkq - 3 9'))`).split(' ')[0] === 'r3k2r/8/2n5/8/8/5N2/8/R3K2R');
+    ok('G1: rotate_fen_180 hands back a placement that is not 64 squares unchanged',
+        run(c, `rotate_fen_180('8/8/8 w - - 0 1')`) === '8/8/8 w - - 0 1');
+    ok('G1: rotate_fen_180 never throws on junk', run(c, `rotate_fen_180(null)`) === null);
+    ok('G1: rotate_square_180 maps a1<->h8 and c6<->f3',
+        run(c, `[rotate_square_180('a1'), rotate_square_180('h8'), rotate_square_180('c6'), rotate_square_180('f3')].join()`) === 'h8,a1,f3,c6');
+    ok('G1: rotate_square_180 leaves a non-square as it is',
+        run(c, `[rotate_square_180('z9'), rotate_square_180(''), rotate_square_180(null)].map(String).join()`) === 'z9,,null');
+    ok('G1: expand_placement is 64 chars with dots for empties',
+        run(c, `expand_placement('8/8/8/8/8/8/8/K6k w - - 0 1')`) === '.'.repeat(56) + 'K......k');
+    ok('G1: expand_placement refuses 7 ranks and an overfull rank',
+        run(c, `[expand_placement('8/8/8/8/8/8/8'), expand_placement('9/8/8/8/8/8/8/8')].map(String).join()`) === 'null,null');
+    ok('G1: puzzle_key is placement + side to move, defaulting to w',
+        run(c, `[puzzle_key('8/8/8/8/8/8/8/K6k b - - 3 40'), puzzle_key('8/8/8/8/8/8/8/K6k')].join('|')`) === '8/8/8/8/8/8/8/K6k b|8/8/8/8/8/8/8/K6k w');
+    ok('G1: piece_count counts both colours, kings included',
+        run(c, `[piece_count(${JSON.stringify(start)}), piece_count('8/8/8/8/8/8/8/K6k w - - 0 1')].join()`) === '32,2');
+}
+
+// ---- G1: strength dials: elo_stops, engine_elo, clamp_compute_time ----
+{
+    const {ok, make, run} = G1;
+    const c = make(['=ELO_RANGE', '=FULL_STRENGTH_ELO', 'elo_stops', 'engine_elo', 'clamp_compute_time'],
+        `var config = {engine: 'stockfish-18-nnue', elo: 0};`);
+    const sf = run(c, `elo_stops('stockfish-18-nnue')`);
+    ok('G1: elo_stops starts at Off, walks 50s from the floor, keeps the true max, ends at 3200',
+        sf[0] === 0 && sf[1] === 1320 && sf[2] === 1370 && sf[sf.length - 2] === 3190 && sf[sf.length - 1] === 3200 && sf.length === 41, sf.length);
+    const unk = run(c, `elo_stops('no-such-engine')`);
+    ok('G1: elo_stops of an unknown engine is the modern Stockfish range', unk[1] === 1320 && unk[unk.length - 2] === 3190);
+    const rd = run(c, `elo_stops('rodent-native')`);
+    ok('G1: elo_stops for Rodent ends 2750, 2800, 3200', rd.slice(-3).join() === '2750,2800,3200');
+    ok('G1: engine_elo brings a cap below the floor up to it and rounds',
+        run(c, `config.elo = 100; const a = engine_elo(); config.elo = 1500.6; const b = engine_elo(); config.elo = 9999; const d = engine_elo(); [a, b, d].join()`) === '1320,1501,3190');
+    ok('G1: engine_elo uses the selected engine\'s own range (SF 11 floor 1350, ceiling 2850)',
+        run(c, `config.engine = 'stockfish-11-hce'; config.elo = 1000; const x = engine_elo(); config.elo = 3000; const y = engine_elo(); config.engine = 'stockfish-18-nnue'; [x, y].join()`) === '1350,2850');
+    ok('G1: engine_elo hands back a non-numeric cap unchanged',
+        run(c, `config.elo = 'abc'; const r = engine_elo(); config.elo = 0; r`) === 'abc');
+    ok('G1: clamp_compute_time floors at 50 and reads junk as the floor',
+        run(c, `[clamp_compute_time(0), clamp_compute_time(49), clamp_compute_time('300'), clamp_compute_time('x'), clamp_compute_time(-9)].join()`) === '50,50,300,50,50');
+}
+
+// ---- G1: step_number_input steps by the input's own step inside its own bounds ----
+{
+    const {ok, make} = G1;
+    const events = [];
+    const c = make(['step_number_input'], '', {Event: class { constructor(t, o) { this.type = t; this.bubbles = o?.bubbles; } }});
+    const input = (value, step, min, max) => ({value, step, min, max, dispatchEvent(e) { events.push(e.type + ':' + e.bubbles); }});
+    const a = input('5', '2', '0', '10');
+    ok('G1: step_number_input adds one step and fires a bubbling change', c.step_number_input(a, 1) === '7' && events.join() === 'change:true', events);
+    ok('G1: step_number_input clamps at max', c.step_number_input(input('9', '2', '0', '10'), 1) === '10');
+    ok('G1: step_number_input clamps at min going down', c.step_number_input(input('1', '2', '0', '10'), -1) === '0');
+    ok('G1: step_number_input with no step/min/max steps by 1, unbounded',
+        c.step_number_input(input('-3', '', '', ''), -1) === '-4' && c.step_number_input(input('7', undefined, null, undefined), 1) === '8');
+    ok('G1: step_number_input reads a junk value as 0', c.step_number_input(input('abc', '5', '', '100'), 1) === '5');
+}
+
+// ---- G1: nps_is_trustworthy / format_nps ----
+{
+    const {ok, make, run} = G1;
+    const c = make(['=NPS_MIN_MS', '=NPS_MAX', 'nps_is_trustworthy', 'format_nps']);
+    ok('G1: nps is trusted once nodes/nps reaches 50 ms', run(c, `nps_is_trustworthy({nps: 1000000, nodes: 50000})`) === true);
+    ok('G1: nps below 50 ms of search is the divide-by-zero artifact', run(c, `nps_is_trustworthy({nps: 843779000, nodes: 843779})`) === false);
+    ok('G1: nps over 30M is refused even with no node count', run(c, `nps_is_trustworthy({nps: 30000001})`) === false);
+    ok('G1: nps with no node count stands on the cap alone', run(c, `nps_is_trustworthy({nps: 2500000})`) === true);
+    ok('G1: zero, negative and missing nps are never trusted',
+        run(c, `[nps_is_trustworthy({nps: 0, nodes: 5}), nps_is_trustworthy({nps: -1}), nps_is_trustworthy({})].join()`) === 'false,false,false');
+    ok('G1: format_nps groups Swiss-style', run(c, `format_nps(1019100)`) === "1'019'100 NPS");
+    ok('G1: format_nps rounds and is blank for nothing',
+        run(c, `[format_nps(999.6), format_nps(0), format_nps(NaN), format_nps(-5)].join('|')`) === "1'000 NPS|||");
+}
+
+// ---- G1: material_balance / material_label / heat_tint ----
+{
+    const {ok, make, run} = G1;
+    const c = make(['=MATERIAL_VALUE', 'material_balance', 'material_label', '=HEAT_CAP', 'heat_tint']);
+    ok('G1: material_balance: White a bishop and pawn for a knight is +1, named per side',
+        JSON.stringify(run(c, `material_balance(['wK', 'bK', 'wB', 'wP', 'bN'])`)) === '{"diff":1,"white":"B+P","black":"N"}');
+    ok('G1: material_balance counts multiples and ignores kings and junk',
+        JSON.stringify(run(c, `material_balance(['wK', 'bK', 'bP', 'bP', 'bP', 'xQ', 'w', 'bZ'])`)) === '{"diff":-3,"white":"","black":"3P"}');
+    ok('G1: material_label: even material with different pieces says both sides',
+        run(c, `material_label(['wB', 'bN'])`) === 'Material = (B vs N)');
+    ok('G1: material_label: one-sided extra has no "vs"', run(c, `material_label(['wQ'])`) === 'Material +9 (Q)');
+    ok('G1: material_label: identical material is a bare "="', run(c, `material_label(['wK', 'bK'])`) === 'Material =');
+    ok('G1: heat_tint: blue for White, red for Black, capped at 3',
+        run(c, `[heat_tint(1), heat_tint(-2), heat_tint(7), heat_tint(0)].map(String).join('|')`)
+            === 'rgba(33, 150, 243, 0.15)|rgba(229, 57, 53, 0.30)|rgba(33, 150, 243, 0.45)|null');
+}
+
+// ---- G1: arrow colours: palette_color, user_color, shade_hex, forced_ramp, line_color ----
+{
+    const {ok, make, run} = G1;
+    const c = make(['=LINE_COLORS', '=FORCED_COLORS_OURS', '=FORCED_COLORS_THEIRS', '=HEX_COLOR_RE',
+                    'palette_color', 'user_color', 'shade_hex', 'forced_ramp', 'line_color'],
+        `var config = {arrow_palette: 'default', arrow_color_line1: '#123456', arrow_color_forced_ours: '#ff0000', arrow_color_line5: 'junk'};
+         var MephistoConfig = {ARROW_COLORBLIND: {arrow_color_line1: '#abcdef'}};`);
+    ok('G1: the default palette ignores stored custom colours', run(c, `line_color(0)`) === '#0a5bd3');
+    ok('G1: line_color past the fifth line keeps the fifth colour', run(c, `line_color(9)`) === '#9333ea');
+    ok('G1: the custom palette uses a stored valid colour',
+        run(c, `config.arrow_palette = 'custom'; const r = line_color(0); r`) === '#123456');
+    ok('G1: the custom palette falls back on a junk colour', run(c, `line_color(4)`) === '#9333ea');
+    ok('G1: the colour-blind palette reads its own table, not the stored keys',
+        run(c, `config.arrow_palette = 'colorblind'; const r2 = [line_color(0), line_color(1)].join(); r2`) === '#abcdef,#0f9d58');
+    ok('G1: palette_color with no config at all is empty', run(c, `const sv = config; config = null; const r3 = palette_color('arrow_color_line1'); config = sv; r3`) === '');
+    ok('G1: shade_hex darkens each channel by the fraction', run(c, `shade_hex('#ff8040', 0.5)`) === '#804020');
+    ok('G1: forced_ramp: shipped ramps by default',
+        run(c, `config.arrow_palette = 'default'; forced_ramp(true).join() + '|' + forced_ramp(false).join()`)
+            === '#d81b8c,#c01578,#a81064|#00a693,#00907f,#007a6b');
+    ok('G1: forced_ramp: a custom base darkens 14% and 28%',
+        run(c, `config.arrow_palette = 'custom'; forced_ramp(true).join()`) === '#ff0000,#db0000,#b80000');
+}
+
+// ---- G1: analysis_limit_value / analysis_go_args / searching_by_depth ----
+{
+    const {ok, make, run} = G1;
+    const c = make(['=ANALYSIS_LIMIT_MAX', 'analysis_limit_value', 'analysis_go_args', 'searching_by_depth'],
+        `var config = {analysis_limit_mode: 'time', analysis_limit: 61, search_mode: 'time', compute_depth: 16};`);
+    ok('G1: position 61 (and junk) is no limit in every mode',
+        run(c, `[analysis_limit_value('time', 61), analysis_limit_value('depth', 99), analysis_limit_value('nodes', 'x')].map(String).join()`) === 'null,null,null');
+    ok('G1: time is whole seconds in ms, depth is plies, clamped at 1; 0 reads as no limit',
+        run(c, `[analysis_limit_value('time', 5), analysis_limit_value('depth', -3), analysis_limit_value('time', 1.4), String(analysis_limit_value('depth', 0))].join()`) === '5000,1,1000,null');
+    ok('G1: nodes are log-spaced 1M..1B',
+        run(c, `[analysis_limit_value('nodes', 1), analysis_limit_value('nodes', 60), analysis_limit_value('nodes', 30)].join()`) === '1000000,1000000000,' + Math.round(1e6 * Math.pow(1000, 29 / 59)));
+    ok('G1: analysis_go_args: infinite is null, else the unit of the mode',
+        run(c, `const out = [String(analysis_go_args())]; config.analysis_limit = 10; out.push(analysis_go_args());
+               config.analysis_limit_mode = 'depth'; out.push(analysis_go_args()); config.analysis_limit_mode = 'nodes'; config.analysis_limit = 1; out.push(analysis_go_args()); out.join('|')`)
+            === 'null|movetime 10000|depth 10|nodes 1000000');
+    ok('G1: searching_by_depth needs depth mode AND a positive depth',
+        run(c, `const sd = [searching_by_depth()]; config.search_mode = 'depth'; sd.push(searching_by_depth()); config.compute_depth = 0; sd.push(searching_by_depth()); sd.join()`) === 'false,true,false');
+}
+
+// ---- G1: pv_moves / esc_html / download_progress_text ----
+{
+    const {ok, make, run} = G1;
+    const c = make(['pv_moves', '=esc_html', 'download_progress_text']);
+    ok('G1: pv_moves splits a WASM string and stringifies a native list',
+        JSON.stringify(run(c, `[pv_moves('e2e4 e7e5'), pv_moves(['g1f3', 5]), pv_moves(null), pv_moves('')]`)) === '[["e2e4","e7e5"],["g1f3","5"],[""],[""]]');
+    ok('G1: esc_html escapes the five markup characters and blanks null',
+        run(c, `esc_html('<a href="x">&\\'</a>') + '|' + esc_html(null) + '|' + esc_html(0)`) === '&lt;a href=&quot;x&quot;&gt;&amp;&#39;&lt;/a&gt;||0');
+    ok('G1: download_progress_text reads the host line as percent and MB',
+        run(c, `download_progress_text('info string mephisto-download nn-abc.nnue 49250000 98500000')`) === 'Downloading nn-abc.nnue: 50% of 98.5 MB (first use only)');
+    ok('G1: download_progress_text with a zero total says 0%',
+        run(c, `download_progress_text('info string mephisto-download f.onnx 5 0')`) === 'Downloading f.onnx: 0% of 0.0 MB (first use only)');
+    ok('G1: download_progress_text is null for anything else',
+        run(c, `[download_progress_text('info depth 3'), download_progress_text({}), download_progress_text('info string mephisto-download x 1')].map(String).join()`) === 'null,null,null');
+}
+
+// ---- G1: illegal_scrape_reason / is_legal_position ----
+{
+    const {ok, make, run} = G1;
+    const c = make(['illegal_scrape_reason', 'is_legal_position'], `var config = {variant: 'chess'};`);
+    ok('G1: a horde-shaped board in standard chess is called a variant',
+        run(c, `illegal_scrape_reason('rnbqkbnr/pppppppp/8/1PP2PP1/PPPPPPPP/PPPPPPPP/PPPPPPPP/PPPPPPPP w kq - 0 1')`).startsWith('That position is not legal in standard chess'));
+    ok('G1: an ordinary bad read is called a half-drawn board',
+        run(c, `illegal_scrape_reason('8/8/8/8/8/8/P7/K6k w - - 0 1')`).startsWith('The position read off the board was not legal'));
+    ok('G1: with a variant set, a no-king board is not blamed on the variant',
+        run(c, `config.variant = 'antichess'; const r = illegal_scrape_reason('8/8/8/8/8/8/8/8 w - - 0 1'); config.variant = 'chess'; r`).startsWith('The position read off'));
+    ok('G1: is_legal_position accepts the start position', run(c, `is_legal_position('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1')`) === true);
+    ok('G1: is_legal_position refuses the side not to move in check',
+        run(c, `is_legal_position('4k3/8/8/8/8/8/8/4KR2 w - - 0 1')`) === true
+        && run(c, `is_legal_position('4k3/4R3/8/8/8/8/8/4K3 w - - 0 1')`) === false);
+    ok('G1: is_legal_position refuses a pawn on the back rank and nine pawns',
+        run(c, `[is_legal_position('P3k3/8/8/8/8/8/8/4K3 w - - 0 1'), is_legal_position('4k3/8/8/8/P7/PPPPPPPP/8/4K3 w - - 0 1')].join()`) === 'false,false');
+    ok('G1: is_legal_position refuses a castling right with no rook behind it',
+        run(c, `[is_legal_position('4k3/8/8/8/8/8/8/4K2R w K - 0 1'), is_legal_position('4k3/8/8/8/8/8/8/4K3 w K - 0 1'), is_legal_position('4k3/8/8/8/8/8/8/4K2R w X - 0 1')].join()`) === 'true,false,false');
+    ok('G1: is_legal_position refuses two white kings in standard chess',
+        run(c, `is_legal_position('4k3/8/8/8/8/8/8/K3K3 w - - 0 1')`) === false);
+}
+
+// ---- G1: variant_result reads a finished variant game off the board ----
+{
+    const {ok, make, run} = G1;
+    const c = make(['variant_result']);
+    const vr = (fen, v, sf, mv) => JSON.stringify(run(c, `variant_result(${JSON.stringify(fen)}, ${JSON.stringify(v)}, ${JSON.stringify(sf ?? null)}, ${JSON.stringify(mv ?? '')})`));
+    ok('G1: variant_result is null for standard chess and chess960', vr('4k3/8/8/8/8/8/8/4K3 w - - 0 1', 'chess') === 'null' && vr('4k3/8/8/8/8/8/8/4K3 w - - 0 1', 'fischerandom') === 'null');
+    ok('G1: kingofthehill: a king on d4 has won', vr('4k3/8/8/8/3K4/8/8/8 b - - 0 1', 'kingofthehill') === '{"winner":"w","reason":"king reached the centre"}', vr('4k3/8/8/8/3K4/8/8/8 b - - 0 1', 'kingofthehill'));
+    ok('G1: kingofthehill: a king on c4 has not', vr('4k3/8/8/8/2K5/8/8/8 b - - 0 1', 'kingofthehill') === 'null');
+    ok('G1: 3check: the FEN counter field decides', vr('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1 +3+0', '3check') === '{"winner":"w","reason":"three checks delivered"}');
+    ok('G1: a junk position is not a verdict', vr('not a fen', 'atomic') === 'null');
+}
+
+// ---- G1: tablebase helpers: tb_show*, tablebase_pick, tablebase_category_for_us, tablebase_label ----
+{
+    const {ok, make, run} = G1;
+    const c = make(['=TB_SHOW_MODES', 'tb_show', 'tb_show_tb', 'tb_show_engine', '=TABLEBASE_VARIANTS', 'tablebase_enabled',
+                    'tablebase_pick', '=TB_FLIP', 'tablebase_category_for_us', 'tablebase_label'],
+        `var config = {tablebase: true, variant: 'chess', tablebase_show: 'junk'}; var side = 'white'; var our_side = () => side;
+         var last_eval = {fen: 'F w'}; var tablebase_data = null;`);
+    ok('G1: tb_show reads an unknown mode as both', run(c, `tb_show()`) === 'both');
+    ok('G1: tablebase_pick is null with nothing probed and with the toggle off',
+        run(c, `const p0 = String(tablebase_pick('F w')); tablebase_data = {fen: 'F w', category: 'win', moves: [{uci: 'a7a8q'}]}; config.tablebase = false; const p1 = String(tablebase_pick('F w')); config.tablebase = true; p0 + ',' + p1`) === 'null,null');
+    ok('G1: tablebase_pick is moves[0] when it is a move', run(c, `tablebase_pick('F w')`) === 'a7a8q');
+    ok('G1: tablebase_pick: a WDL-only local answer outside a draw defers to the engine',
+        run(c, `tablebase_data = {fen: 'F w', category: 'win', source: 'local', moves: [{uci: 'a7a8q'}, {uci: 'h1h2', dtz: 3}]}; String(tablebase_pick('F w'))`) === 'null');
+    ok('G1: tablebase_pick: ...unless the top move mates, or the root is a draw',
+        run(c, `tablebase_data.moves[0].checkmate = true; const m1 = tablebase_pick('F w'); delete tablebase_data.moves[0].checkmate; tablebase_data.category = 'draw'; [m1, tablebase_pick('F w')].join()`) === 'a7a8q,a7a8q');
+    ok('G1: tb_show_engine: Tablebase-only hides the engine only where the tablebase answered',
+        run(c, `config.tablebase_show = 'tablebase'; const e1 = tb_show_engine('F w'); const e2 = tb_show_engine('G w'); const t1 = tb_show_tb(); config.tablebase_show = 'engine'; [e1, e2, t1, tb_show_tb(), tb_show_engine('F w')].join()`) === 'false,true,true,false,true');
+    ok('G1: tablebase_category_for_us flips the verdict on their move only',
+        run(c, `[tablebase_category_for_us('win', 'x w'), tablebase_category_for_us('win', 'x b'), tablebase_category_for_us('cursed-win', 'x b'), tablebase_category_for_us('draw', 'x b'), tablebase_category_for_us('win', '')].join()`) === 'win,loss,blessed-loss,draw,win');
+    ok('G1: tablebase_label counts mate in moves from a ply distance',
+        run(c, `tablebase_data = {fen: 'F w', category: 'win', dtm: 25, dtz: 1, moves: []}; tablebase_label()`) === 'Tablebase: mate in 13');
+    ok('G1: tablebase_label: no distance at all says the verdict bare, with the source',
+        run(c, `tablebase_data = {fen: 'F w', category: 'loss', source: 'local', moves: []}; tablebase_label()`) === 'Tablebase: losing (local)');
+    ok('G1: tablebase_label: DTZ only, from their side, flips to winning',
+        run(c, `side = 'black'; tablebase_data = {fen: 'F w', category: 'loss', dtz: -7, moves: []}; const l = tablebase_label(); side = 'white'; l`) === 'Tablebase: winning, DTZ 7');
+    ok('G1: tablebase_label is empty for another position',
+        run(c, `last_eval.fen = 'G w'; const l2 = tablebase_label(); last_eval.fen = 'F w'; l2`) === '');
+}
+
+// ---- G1: tablebase_reason / why_text ----
+{
+    const {ok, make, run} = G1;
+    const c = make(['tablebase_reason', '=WHY_KEY', 'why_text'], `var tablebase_data = null;`);
+    const set = (root, moves) => run(c, `tablebase_data = {fen: 'P', category: ${JSON.stringify(root)}, moves: ${JSON.stringify(moves)}};`);
+    set('win', [{uci: 'a', category: 'loss', dtm: -5}, {uci: 'b', category: 'loss', dtm: -9}, {uci: 'c', category: 'draw'}]);
+    ok('G1: tablebase_reason: the quickest mate of several wins',
+        run(c, `[tablebase_reason('P', 'a'), tablebase_reason('P', 'b'), tablebase_reason('P', 'c'), tablebase_reason('Q', 'a')].join('|')`) === 'fastest mate|keeps the win||');
+    set('win', [{uci: 'a', category: 'loss', dtz: -5}, {uci: 'b', category: 'draw'}]);
+    ok('G1: tablebase_reason: the only winning move', run(c, `tablebase_reason('P', 'a')`) === 'only move that wins');
+    set('cursed-win', [{uci: 'a', category: 'blessed-loss', dtz: -2}, {uci: 'b', category: 'blessed-loss', dtz: -8}]);
+    ok('G1: tablebase_reason: under a cursed win the blessed-loss children are the wins, by DTZ',
+        run(c, `tablebase_reason('P', 'a') + '|' + tablebase_reason('P', 'b')`) === 'converts fastest|keeps the win');
+    set('draw', [{uci: 'a', category: 'draw'}, {uci: 'b', category: 'win'}]);
+    ok('G1: tablebase_reason: the only drawing move', run(c, `tablebase_reason('P', 'a') + '|' + tablebase_reason('P', 'b')`) === 'only move that draws|');
+    set('loss', [{uci: 'a', category: 'win', dtz: -3}, {uci: 'b', category: 'win', dtz: -20}]);
+    ok('G1: tablebase_reason: in a lost position the slowest loss holds out longest',
+        run(c, `tablebase_reason('P', 'a') + '|' + tablebase_reason('P', 'b')`) === 'holds out longest|');
+    ok('G1: why_text maps every known phrase to its key and keeps an unknown one',
+        run(c, `why_text('wins a knight, a fork with check, saves the queen, promotes to a rook, something new')`)
+            === 'wins a knight, a fork with check, saves the queen, promotes to a rook, something new');
+    ok('G1: WHY_KEY covers pieces but not "promotes to a pawn"',
+        run(c, `[WHY_KEY['wins a pawn'], WHY_KEY['threatens the queen'], WHY_KEY['promotes to a knight'], String(WHY_KEY['promotes to a pawn'])].join()`) === 'wins_p,threatens_q,promotes_n,undefined');
+}
+
+// ---- G1: the position patches: apply_castling_rights, apply_page_rights, apply_page_counters, apply_ep_square ----
+{
+    const {ok, make, run} = G1;
+    const c = make(['apply_page_rights', 'apply_page_counters', 'apply_castling_rights', 'apply_ep_square'], `var config = {variant: 'chess'};`);
+    const r = (code) => run(c, code);
+    ok('G1: apply_castling_rights grants only rights the home squares back',
+        r(`apply_castling_rights('r3k3/8/8/8/8/8/8/4K2R w - - 0 1')`) === 'r3k3/8/8/8/8/8/8/4K2R w Kq - 0 1');
+    ok('G1: apply_castling_rights clears rights nothing backs',
+        r(`apply_castling_rights('8/8/3k4/8/3K4/8/8/8 w KQkq - 0 1')`) === '8/8/3k4/8/3K4/8/8/8 w - - 0 1');
+    ok('G1: apply_castling_rights is a no-op in a variant',
+        r(`config.variant = 'atomic'; const x = apply_castling_rights('r3k3/8/8/8/8/8/8/4K2R w - - 0 1'); config.variant = 'chess'; x`) === 'r3k3/8/8/8/8/8/8/4K2R w - - 0 1');
+    ok('G1: apply_page_rights only narrows to what the page lists',
+        r(`[apply_page_rights('r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1', 'Kq'), apply_page_rights('r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1', ''), apply_page_rights('r3k2r/8/8/8/8/8/8/R3K2R w - - 0 1', 'KQkq'), apply_page_rights('x', null)].join('|')`)
+            === 'r3k2r/8/8/8/8/8/8/R3K2R w Kq - 0 1|r3k2r/8/8/8/8/8/8/R3K2R w - - 0 1|r3k2r/8/8/8/8/8/8/R3K2R w - - 0 1|x');
+    ok('G1: apply_page_counters writes the page counters, zeroing the halfmove clock after a double push',
+        r(`[apply_page_counters('8/8/8/8/8/8/8/K6k w - - 0 1', ['7', '33']), apply_page_counters('8/8/8/8/8/8/8/K6k b - e3 0 1', ['7', '33'])].join('|')`)
+            === '8/8/8/8/8/8/8/K6k w - - 7 33|8/8/8/8/8/8/8/K6k b - e3 0 33');
+    ok('G1: apply_page_counters refuses a move number 0, junk and a short FEN',
+        r(`[apply_page_counters('8/8/8/8/8/8/8/K6k w - - 0 1', ['1', '0']), apply_page_counters('8/8/8/8/8/8/8/K6k w - - 0 1', ['a', '2']), apply_page_counters('8/8/8/8/8/8/8/K6k w', ['1', '2']), apply_page_counters('z', null)].join('|')`)
+            === '8/8/8/8/8/8/8/K6k w - - 0 1|8/8/8/8/8/8/8/K6k w - - 0 1|8/8/8/8/8/8/8/K6k w|z');
+    ok('G1: apply_ep_square records e3 only with a black pawn beside the pushed pawn',
+        r(`apply_ep_square('4k3/8/8/8/3pP3/8/8/4K3 b - - 0 1', 'e2e4')`) === '4k3/8/8/8/3pP3/8/8/4K3 b - e3 0 1'
+        && r(`apply_ep_square('4k3/8/8/8/4P3/8/8/4K3 b - - 0 1', 'e2e4')`) === '4k3/8/8/8/4P3/8/8/4K3 b - - 0 1');
+    ok('G1: apply_ep_square ignores a single push, a capture, a non-pawn and junk',
+        [r(`apply_ep_square('4k3/8/8/8/3p4/4P3/8/4K3 b - - 0 1', 'e2e3')`), r(`apply_ep_square('4k3/8/8/8/3pP3/8/8/4K3 b - - 0 1', 'd2e4')`),
+         r(`apply_ep_square('4k3/8/8/8/3pN3/8/8/4K3 b - - 0 1', 'e2e4')`), r(`apply_ep_square('4k3/8/8/8/3pP3/8/8/4K3 b - - 0 1', null)`)]
+            .every(x => / - - 0 1$/.test(x)));
+}
+
+// ---- G1: PGN parsing for bot tricks: pgn_san_tokens, bot_result, bot_pgn_line, bot_pick, bot_trick_message ----
+{
+    const {ok, make, run} = G1;
+    const c = make(['pgn_san_tokens', 'bot_result', 'bot_pgn_line', 'bot_game_choices', 'bot_pick', 'bot_trick_message'],
+        `var BOT_GAMES = [{id: 'm4', winner: 'white', moves: ['e4']}, {id: 'b2', winner: 'black', moves: ['f3']}, {id: 'd1', winner: null, moves: ['Nf3']}];
+         var config = {bot_trick_pgn: ''}; var chrome = {runtime: {lastError: null}};`,
+        {Math: Object.assign(Object.create(Math), {random: () => 0})});
+    ok('G1: pgn_san_tokens strips tags, comments, variations, NAGs, numbers, results and glyphs',
+        run(c, `pgn_san_tokens('[Event "x"]\\n1. e4 {[%clk 0:03:00]} e5?! (1... c5 (1... e6)) 2. Nf3 $1 Nc6 ; rest\\n3. 0-0 1-0').join(' ')`) === 'e4 e5 Nf3 Nc6 O-O');
+    ok('G1: pgn_san_tokens keeps a ; inside braces as text, and e.p. / promotion without =',
+        run(c, `pgn_san_tokens('1. e4 {a; b} d5 2. exd6 e.p. Kf7 3. e8Q').join(' ')`) === 'e4 d5 exd6 Kf7 e8Q');
+    ok('G1: pgn_san_tokens survives an unbalanced bracket', run(c, `pgn_san_tokens('1. e4 ( e5 2. Nf3').join(' ')`) === 'e4 e5 Nf3');
+    ok('G1: bot_result', run(c, `[bot_result('white'), bot_result('black'), bot_result(null)].join()`) === '1-0,0-1,½-½');
+    ok('G1: bot_pgn_line: empty, unreadable and illegal each say why',
+        run(c, `[bot_pgn_line('').error, bot_pgn_line('hello').error, bot_pgn_line('1. e4 e5 2. Ke3').error].join('|')`)
+            === 'Paste a game into Settings first.|No moves found in that PGN.|Illegal move in that PGN: Ke3.');
+    const mate = run(c, `bot_pgn_line('1. f3 e5 2. g4 Qh4#')`);
+    ok('G1: bot_pgn_line: a mate is a win for the mating side and needs no draw claim',
+        mate.winner === 'black' && mate.endWith === null && mate.moves.join(' ') === 'f3 e5 g4 Qh4#' && mate.id === 'pgn');
+    const open = run(c, `bot_pgn_line('1. e4 e5')`);
+    ok('G1: bot_pgn_line: an unfinished game is drawn by claim, winner null', open.winner === null && open.endWith === 'draw');
+    ok('G1: bot_pick: a named game, a missing one, and Auto choosing a win for the side',
+        run(c, `[bot_pick('d1', 'white')?.id, String(bot_pick('zz', 'white')), bot_pick('auto', 'black').id, bot_pick(null, 'white').id].join()`) === 'd1,null,b2,m4');
+    ok('G1: bot_pick: Auto with no fitting win takes from everything',
+        run(c, `BOT_GAMES = [{id: 'd1', winner: null, moves: []}]; bot_pick('auto', 'white').id`) === 'd1');
+    ok('G1: bot_game_choices appends a valid pasted game only',
+        run(c, `config.bot_trick_pgn = '1. e4'; const n1 = bot_game_choices().length; config.bot_trick_pgn = '1. Ke2 Ke7 2. Ke9'; [n1, bot_game_choices().length].join()`) === '2,1');
+    ok('G1: bot_trick_message: success, long success, draw and each refusal',
+        run(c, `[bot_trick_message('mate', {ok: true, moves: 7, seconds: 2}), bot_trick_message('mate', {ok: true, moves: 8, seconds: 9}),
+                 bot_trick_message('draw', {ok: true, did: 'draw'}), bot_trick_message('mate', {ok: false, why: 'wrong-colour', side: 'white'}),
+                 bot_trick_message('mate', {ok: false, why: 'odd'}), bot_trick_message('mate', null)].join('|')`)
+            === 'Playing 4 moves.|Playing 4 moves - about 9s.|The bot accepted a draw it was never offered.|That game is a win for black, and you are playing white.|The page refused it (odd) - chess.com may have closed this.|Could not reach the page.');
+}
+
+// ---- G1: follow_infer_ply works out which ply turned the held board into the read ----
+{
+    const {ok, make, run} = G1;
+    const c = make(['flip_fen_turn', 'apply_castling_rights', 'follow_infer_ply'], `var config = {variant: 'chess'};`);
+    const start = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+    ok('G1: follow_infer_ply finds 1.e4 and returns the full FEN after it',
+        run(c, `follow_infer_ply(${JSON.stringify(start)}, 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR')`) === 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1');
+    ok('G1: follow_infer_ply adopts Black to move when only a Black ply explains the read',
+        run(c, `follow_infer_ply(${JSON.stringify(start)}, 'rnbqkbnr/pppp1ppp/8/4p3/8/8/PPPPPPPP/RNBQKBNR')`) === 'rnbqkbnr/pppp1ppp/8/4p3/8/8/PPPPPPPP/RNBQKBNR w KQkq e6 0 2');
+    ok('G1: follow_infer_ply is null when no single move explains it, and with no held position',
+        run(c, `[String(follow_infer_ply(${JSON.stringify(start)}, '8/8/8/8/8/8/8/8')), String(follow_infer_ply(null, 'x'))].join()`) === 'null,null');
+    ok('G1: follow_infer_ply retries with home-square castling rights to explain a castle',
+        run(c, `follow_infer_ply('4k3/8/8/8/8/8/8/4K2R w - - 0 1', '4k3/8/8/8/8/8/8/5RK1')`) === '4k3/8/8/8/8/8/8/5RK1 b - - 1 1');
+}
+
+// ---- G1: the panel line (panel_line_push truncation) and render numbering ----
+{
+    const {ok, make, run} = G1;
+    const el = {hidden: true, textContent: '', innerHTML: '', clientWidth: 100, querySelector: () => null};
+    const c = make(['=panel_line', '=panel_line_base', '=panel_line_idx', 'panel_line_reset', 'panel_line_push', 'render_panel_line'],
+        `var PANEL_ROOT = {getElementById: () => el};`, {el});
+    run(c, `panel_line_reset('8/8/8/8/8/8/8/K6k b - - 0 12'); panel_line_push('Kg2', 'h1g2', 'A'); panel_line_push('Kb2', 'a1b2', 'B'); panel_line_push('Kg3', 'g2g3', 'C');`);
+    ok('G1: render_panel_line numbers from the base side and move number', el.innerHTML.includes('12...Kg2') && el.innerHTML.includes('13.Kb2') && !el.hidden, el.innerHTML);
+    run(c, `panel_line_idx = 0; panel_line_push('Kh2', 'g2h2', 'D');`);
+    ok('G1: panel_line_push from a walked-back point overwrites the rest',
+        run(c, `panel_line.map(m => m.uci).join() + '|' + panel_line_idx`) === 'h1g2,g2h2|1');
+    run(c, `panel_line_reset('');`);
+    ok('G1: panel_line_reset empties and hides the strip', el.hidden === true && el.textContent === '' && run(c, `panel_line.length + ',' + panel_line_idx`) === '0,-1');
+}
+
+// ---- G1: engine plumbing: remote_result_gate, search_state, flush_engine_options ----
+{
+    const {ok, make, run} = G1;
+    const sent = [];
+    const c = make(['=remote_gen', 'remote_result_gate', 'search_state', '=pending_engine_options', 'queue_engine_option', 'flush_engine_options'],
+        `var search_active = false, pending_stops = 0, last_info_at = 0, last_go = ''; var remote = false; var is_remote = () => remote;
+         var send_engine_uci = (m) => sent.push(m); var search_threads_set = null, search_multipv_set = null;`, {sent});
+    ok('G1: remote_result_gate runs a callback only while its generation is current',
+        run(c, `const out = []; const g1 = remote_result_gate(); g1(v => out.push('a' + v))(1); const g2 = remote_result_gate(); g1(v => out.push('b' + v))(2); g2(v => out.push('c' + v))(3); out.join()`) === 'a1,c3');
+    ok('G1: search_state with nothing heard', run(c, `search_state()`) === 'idle owed=0 last-frame=NEVER go=none');
+    ok('G1: search_state while a search runs', run(c, `search_active = true; pending_stops = 2; last_go = 'go infinite'; last_info_at = Date.now(); search_state()`).startsWith('active owed=2 last-frame=') && run(c, `search_state()`).endsWith('ms ago go=go infinite'));
+    run(c, `queue_engine_option('Hash', 4096); queue_engine_option('Threads', 6); queue_engine_option('MultiPV', 3); queue_engine_option('Threads', 4);`);
+    const flushed = run(c, `flush_engine_options()`);
+    ok('G1: flush_engine_options sends the last queued value of each, Hash clamped to 512 for WASM',
+        sent.join('|') === 'setoption name Hash value 512|setoption name Threads value 4|setoption name MultiPV value 3' && flushed.Hash === 4096, sent);
+    ok('G1: flush_engine_options records Threads and MultiPV and empties the queue',
+        run(c, `[search_threads_set, search_multipv_set, Object.keys(pending_engine_options).length].join()`) === '4,3,0');
+    sent.length = 0;
+    run(c, `remote = true; queue_engine_option('Threads', 2); flush_engine_options();`);
+    ok('G1: flush_engine_options sends nothing on a native/remote engine, and still drains the queue',
+        sent.length === 0 && run(c, `Object.keys(pending_engine_options).length`) === 0);
+}
+
+// ---- G1: move_confidence_label reads the gap between line 1 and line 2 ----
+{
+    const {ok, make, run} = G1;
+    const c = make(['=CONFIDENCE_ONLY_MOVE_CP', '=CONFIDENCE_EQUAL_CP', 'move_confidence_label'],
+        `var config = {variant: 'chess'}; var last_eval = {fen: '', lines: []}; var chess_memoized = (k, f) => f();`);
+    const at = (fen, a, b) => run(c, `last_eval = {fen: ${JSON.stringify(fen)}, lines: [${JSON.stringify(a)}, ${JSON.stringify(b)}].filter(Boolean)}; move_confidence_label()`);
+    const S = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+    ok('G1: one legal move is "Only move" whatever the lines say', at('7k/8/8/8/8/8/6q1/7K w - - 0 1', null, null) === 'Only move');
+    ok('G1: a 150cp gap is clearly best', at(S, {score: 200}, {score: 50}) === 'Clearly best (+1.5)');
+    ok('G1: a 20cp gap is several equal', at(S, {score: 20}, {score: 0}) === 'Several equal');
+    ok('G1: in between is the gap over #2', at(S, {score: 100}, {score: 40}) === '+0.60 over #2');
+    ok('G1: a mate over a score is the only line that mates; one line says nothing',
+        at(S, {mate: 3}, {score: 900}) === 'Only line that mates' && at(S, {mate: 3}, {mate: 5}) === '' && at(S, {score: 10}, null) === '');
+    ok('G1: no position, and Hand & Brain, say nothing',
+        at('', {score: 1}, {score: 0}) === '' && run(c, `config.simon_says_mode = true; last_eval = {fen: ${JSON.stringify(S)}, lines: [{score: 300}, {score: 0}]}; const r = move_confidence_label(); config.simon_says_mode = false; r`) === '');
+}
+
+// ---- G1: premove_reply_playable guards every certified reply ----
+{
+    const {ok, make, run} = G1;
+    const c = make(['premove_reply_playable'], `var config = {variant: 'chess'}; var side = 'white'; var our_side = () => side;`);
+    const S = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+    const pl = (fen, u) => run(c, `premove_reply_playable(${JSON.stringify(fen)}, ${JSON.stringify(u)})`);
+    ok('G1: our legal move on our turn is playable', pl(S, 'e2e4') === true);
+    ok('G1: an illegal move of our piece on our turn is not', pl(S, 'e2e5') === false);
+    ok('G1: the opponent\'s piece and an empty square are never ours', pl(S, 'e7e5') === false && pl(S, 'e4e5') === false);
+    ok('G1: on their turn our piece passes without a legality test (it is a premove)',
+        pl('rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1', 'd2d5') === true);
+    ok('G1: a drop outside Crazyhouse and junk are refused', pl(S, 'N@e4') === false && pl(S, 'xx') === false && pl(S, null) === false);
+}
+
+// ---- G1: maybe_premove_forced_reply never premoves a line whose reply is not a move ----
+{
+    const {ok, make, run} = G1;
+    const c = make(['premove_cert_last', 'premove_cert_prev', '=PREMOVE_CERT_DEPTH', 'premove_certified', 'maybe_premove_forced_reply'],
+        `var config = {variant: 'chess', autoplay: true, premove_plies: 1}; var premove_tracker = {fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1', lines: {}};
+         var our_side = () => 'white'; var calls = []; var request_automove = (m) => calls.push(m); var request_double_premove = (m) => calls.push(m.join(' '));
+         var premove_is_safe = () => true; var premove_yields_to_book = () => false; var premove_human_reflex = () => true; var forced_premove_moves = () => []; var detected_prefix = 'li';`);
+    run(c, `maybe_premove_forced_reply({pred: 'e7e5', reply: 'zz', depth: 20, dPrev: 'e7e5 zz', dLast: 'e7e5 zz', latest: 'e7e5 zz'});`);
+    ok('G1: a certified-looking line with a junk reply does not premove', run(c, `calls.length + ',' + String(premove_tracker.premoved)`) === '0,undefined');
+    run(c, `maybe_premove_forced_reply({pred: 'e7e5', reply: 'g1f3', depth: 20, dPrev: 'e7e5 g1f3', dLast: 'e7e5 g1f3', latest: 'e7e5 g1f3'});`);
+    ok('G1: a certified line with a real reply premoves once', run(c, `calls.join() + ',' + premove_tracker.premoved`) === 'g1f3,true');
+}
+
+// ---- G1: engine_line_scores keys each line's first move to our cp ----
+{
+    const {ok, make, run} = G1;
+    const c = make(['pv_moves', 'engine_line_scores'],
+        `var last_eval = {lines: [{pv: 'e2e4 e7e5', score: 30}, null, {pv: ['d2d4'], score: -10}, {pv: '', score: 5}, {pv: 'g1f3', score: 'x'}]};
+         var line_cp_ours = (l) => typeof l.score === 'number' ? -l.score : null;`);
+    ok('G1: engine_line_scores skips empty lines and non-numeric scores, and uses line_cp_ours',
+        JSON.stringify(run(c, `engine_line_scores()`)) === '{"e2e4":-30,"d2d4":10}');
+}
+
+// ---- G1: book_pick: own book weighting, player book, explorer filters ----
+{
+    const {ok, make, run} = G1;
+    let roll = 0;
+    const c = make(['=BOOK_MIN_GAMES', '=BOOK_MAX_LOSS', 'book_pick'],
+        `var config = {book_play: true, player_book: false}; var own_book = null; var explorer_data = null; var mine = null;
+         var player_book_pick = () => mine; var engine_line_scores = () => evals; var evals = {};`,
+        {Math: Object.assign(Object.create(Math), {random: () => roll})});
+    run(c, `own_book = {fen: 'F', moves: [{uci: 'a', weight: 1}, {uci: 'b', weight: 3}, {uci: 'z', weight: 0}]};`);
+    roll = 0.2;
+    const lo = run(c, `book_pick('F')`);
+    roll = 0.9;
+    ok('G1: book_pick: the own book is weighted by its own weights, zero weights never drawn', lo === 'a' && run(c, `book_pick('F')`) === 'b', lo);
+    run(c, `own_book = {fen: 'F', moves: [{uci: 'a', weight: 0}, {uci: 'b', weight: 0}]};`);
+    ok('G1: book_pick: an all-zero own book plays uniformly rather than nothing', run(c, `book_pick('F')`) === 'b');
+    run(c, `own_book = null; mine = 'p1';`);
+    ok('G1: book_pick: the player book comes before the explorer', run(c, `book_pick('F')`) === 'p1');
+    run(c, `mine = null; config.book_play = false;`);
+    ok('G1: book_pick: explorer off -> null', String(run(c, `book_pick('F')`)) === 'null');
+    run(c, `config.book_play = true; explorer_data = {fen: 'F', moves: [
+        {uci: 'rare', white: 5, draws: 0, black: 0}, {uci: 'bad', white: 50, draws: 0, black: 0},
+        {uci: 'good', white: 30, draws: 0, black: 0}, {uci: 'unseen', white: 99, draws: 0, black: 0}]};
+        evals = {rare: 100, bad: 40, good: 90};`);
+    roll = 0.99;
+    ok('G1: book_pick: under 20 games, past the 40cp veto and unseen by the engine are all dropped', run(c, `book_pick('F')`) === 'good');
+    ok('G1: book_pick: another position\'s explorer data is not used', String(run(c, `book_pick('G')`)) === 'null');
+}
+
+// ---- G1: render_wdl shows Win/Draw/Loss from the board's side and hides without one ----
+{
+    const {ok, make, run} = G1;
+    const el = {textContent: 'x', style: {display: ''}};
+    const c = make(['render_wdl'], `var orient = 'white'; var board = {orientation: () => orient}; var PANEL_ROOT = {getElementById: () => el};`, {el});
+    run(c, `render_wdl({wdl: [600, 300, 100]})`);
+    ok('G1: render_wdl from White lists White first, black share derived', el.textContent === 'White 60.0% | Draw 30.0% | Black 10.0%' && el.style.display === '', el.textContent);
+    run(c, `orient = 'black'; render_wdl({wdl: [125, 250, 625]})`);
+    ok('G1: render_wdl from Black lists Black first', el.textContent === 'Black 62.5% | Draw 25.0% | White 12.5%', el.textContent);
+    run(c, `render_wdl(null)`);
+    ok('G1: render_wdl with no line hides the row', el.textContent === '' && el.style.display === 'none');
+    el.textContent = 'x'; el.style.display = '';
+    run(c, `render_wdl({wdl: [1, 2]})`);
+    ok('G1: render_wdl with a malformed wdl hides the row', el.textContent === '' && el.style.display === 'none');
+}
+
+// ---- G1: panel_move_promotes / panel_legal_targets answer against the held position ----
+{
+    const {ok, make, run} = G1;
+    const c = make(['panel_move_promotes', 'panel_legal_targets'], `var config = {variant: 'chess'}; var setup_fen = null; var last_eval = {fen: '4k3/P7/8/8/8/8/8/4K3 w - - 0 1'};`);
+    ok('G1: panel_move_promotes names the mover\'s colour for a promotion only',
+        run(c, `[panel_move_promotes('a7', 'a8'), String(panel_move_promotes('e1', 'e2'))].join()`) === 'w,null');
+    ok('G1: panel_legal_targets lists where the piece may go, [] for an empty square',
+        run(c, `panel_legal_targets('e1').sort().join() + '|' + panel_legal_targets('d4').length`) === 'd1,d2,e2,f1,f2|0');
+    ok('G1: a held setup FEN wins over last_eval, and no position at all is null/[]',
+        run(c, `setup_fen = '4k3/8/8/8/8/8/p7/4K3 b - - 0 1'; const a = panel_move_promotes('a2', 'a1'); setup_fen = null; last_eval.fen = ''; [a, String(panel_move_promotes('a7', 'a8')), panel_legal_targets('e1').length].join()`) === 'b,null,0');
+}
+
+// ---- G1: on_engine_response parses an info line into last_eval (white-relative score, wdl, pv) ----
+{
+    const {ok, make, run} = G1;
+    const c = make(['on_engine_response'],
+        `var turn = 'b'; var config = {premove: false, multiple_lines: 2}; var last_eval = {fen: 'F', activeLines: 0, lines: [], shallow: null};
+         var pending_stops = 0, stop_charged_at = 0, last_info_at = 0, revive_attempts = 3, is_calculating = false, prog = 0, search_active = true, one_pass_owed = 1;
+         var download_progress_text = () => null; var is_remote = () => false; var painted = 0; var schedule_line_paint = () => painted++;
+         var engine_net_seen = ''; var update_engine_id = () => {}; var HZ_SHALLOW_DEPTH = 99; var premove_lines = 2; var best = [];
+         var flush_line_paint = () => {}; var on_engine_best_move = (b, t, term) => best.push([b, t, term]); var refresh_human_error = () => {};
+         var advice_nps = null; var note_unsupported_variant = () => {};`);
+    run(c, `on_engine_response('info depth 12 seldepth 18 multipv 1 score cp 35 wdl 400 500 100 nodes 1000 nps 50000 pv e7e5 g1f3 b8c6')`);
+    const l0 = run(c, `last_eval.lines[0]`);
+    ok('G1: on_engine_response: Black to move, cp 35 is stored White-relative as -35',
+        l0.score === -35 && l0.depth === 12 && l0.multipv === 1 && l0.move === 'e7e5' && l0.pv === 'e7e5 g1f3 b8c6' && l0.rawScore === 'cp 35', l0);
+    ok('G1: on_engine_response: wdl is normalised to [white, draw, black]', JSON.stringify(l0.wdl) === '[100,500,400]');
+    ok('G1: on_engine_response: a parsed line schedules one paint and resets the revive count',
+        run(c, `painted + ',' + revive_attempts + ',' + last_eval.activeLines + ',' + last_eval.lines.length`) === '1,0,1,2');
+    run(c, `on_engine_response('info depth 1 multipv 2 score cp 0 nodes 1 pv')`);
+    ok('G1: on_engine_response: a placeholder frame with no pv is not a line', run(c, `painted + ',' + String(last_eval.lines[1])`) === '1,undefined');
+    run(c, `on_engine_response('info depth 9 currmove e2e4 currmovenumber 1')`);
+    ok('G1: on_engine_response: currmove frames are ignored', run(c, `painted`) === 1);
+    run(c, `on_engine_response('bestmove e7e5 ponder g1f3')`);
+    ok('G1: on_engine_response: bestmove hands best and ponder on as terminal, and ends the search',
+        JSON.stringify(run(c, `best`)) === '[["e7e5","g1f3",true]]' && run(c, `search_active + ',' + one_pass_owed`) === 'false,0');
+    run(c, `on_engine_response('info string NNUE evaluation using nn-1c0000000000.nnue enabled')`);
+    ok('G1: on_engine_response: the net named in an info string is recorded', run(c, `engine_net_seen`) === 'nn-1c0000000000.nnue');
+}
+
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
