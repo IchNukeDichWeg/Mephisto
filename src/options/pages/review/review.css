@@ -463,7 +463,9 @@ html.dark .rv-status.rv-bad { color: #d15050; }
     border-top: 1px solid var(--mp-hair);
     font-size: 13px;
 }
-.rv-ev:first-of-type { border-top: none; }
+/* not :first-of-type: that counts divs, and the estimate box (.rv-est) is always the column's first
+   div, so it never matched and the first evidence row kept its hairline under the box */
+.rv-est + .rv-ev { border-top: none; }
 .rv-ev .rv-ev-note { display: block; margin-top: 3px; color: var(--mp-mute); font-size: 12px; }
 .rv-ev-flag {
     display: inline-block;

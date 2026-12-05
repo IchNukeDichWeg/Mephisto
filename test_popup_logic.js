@@ -26726,6 +26726,57 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        board === pocket && (!boardNarrow || boardNarrow === pocket) && gap('.an-boardrow') === gap('.an-pocket'),
        { board, boardNarrow, pocket, gaps: [gap('.an-boardrow'), gap('.an-pocket')] });
 })();
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const js = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const a = js.indexOf('function renderIndicators()'), b = js.indexOf('\n}\n', a);
+    ok('CSS-7 (3.1.337): renderIndicators is found', a >= 0 && b > a);
+    if (a < 0 || b < 0) return;
+    const out = {};
+    const mk = (evid) => {
+        const ctx = { report: { indicators: { w: {}, b: {} } }, esc: (s) => String(s), playerName: (c) => c,
+            $: (id) => (out[id] = out[id] || { innerHTML: '' }),
+            Core: { LEVELS: [{ key: 'low', label: 'L', what: 'w' }], evidence: () => evid, estimate: () => ({ level: 'low', text: 't' }) } };
+        vm.createContext(ctx); vm.runInContext(js.slice(a, b + 2) + '\nrenderIndicators();', ctx);
+        return out.rv_indicators.innerHTML;
+    };
+    // top-level children of the first .rv-ind-col as {tag, cls}
+    const kids = (html) => {
+        const col = html.indexOf('<div class="rv-ind-col">'); let i = html.indexOf('>', col) + 1, depth = 0; const res = [];
+        const re = /<(\/?)(\w+)([^>]*)>/g; re.lastIndex = i; let m;
+        while ((m = re.exec(html))) {
+            if (m[1]) { if (depth === 0) break; depth--; continue; }
+            if (depth === 0) res.push({ tag: m[2], cls: ((m[3].match(/class="([^"]*)"/) || [])[1] || '').split(/\s+/).filter(Boolean) });
+            depth++;
+        }
+        return res;
+    };
+    // the .rv-ev rules from the real stylesheet, with a matcher for the structural forms they use
+    const css = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const none = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(m => /border-top:\s*(none|0)\b/.test(m[2]))
+        .flatMap(m => m[1].split(',').map(s => s.trim())).filter(s => /\.rv-ev(?![\w-])[^ ]*$/.test(s));
+    const hasCls = (k, c) => k.cls.includes(c);
+    const matches = (sel, list, i) => {
+        const k = list[i]; if (!hasCls(k, 'rv-ev')) return false;
+        let m;
+        if ((m = sel.match(/^\.([\w-]+)\s*\+\s*\.rv-ev$/))) return i > 0 && hasCls(list[i - 1], m[1]);
+        if ((m = sel.match(/^\.([\w-]+)\s*~\s*\.rv-ev$/))) return list.slice(0, i).some(x => hasCls(x, m[1]));
+        if (sel === '.rv-ev:first-of-type') return list.findIndex(x => x.tag === k.tag) === i;
+        if (sel === '.rv-ev:first-child') return i === 0;
+        if ((m = sel.match(/^\.rv-ev:nth-child\((\d+)\)$/))) return i === +m[1] - 1;
+        if ((m = sel.match(/^\.rv-ind-col\s*>\s*\.rv-ev:nth-child\((\d+)\)$/))) return i === +m[1] - 1;
+        return false;
+    };
+    for (const [label, evid] of [['with evidence', [{ level: 'low', text: 'a', note: 'n' }, { level: 'low', text: 'b', note: 'n' }]], ['with no data', []]]) {
+        const list = kids(mk(evid));
+        const evs = list.map((k, i) => i).filter(i => hasCls(list[i], 'rv-ev'));
+        ok(`CSS-7 (3.1.337): the column is h4, estimate box, then evidence rows (${label})`, list[0] && list[0].tag === 'h4' && hasCls(list[1], 'rv-est') && evs[0] === 2, list);
+        if (!evs.length) continue;
+        const first = none.some(s => matches(s, list, evs[0]));
+        const later = evs.slice(1).some(i => none.some(s => matches(s, list, i)));
+        ok(`CSS-7 (3.1.337): the first evidence row under the estimate drops its top rule, later rows keep theirs (${label})`, first && !later, { none, first, later });
+    }
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
