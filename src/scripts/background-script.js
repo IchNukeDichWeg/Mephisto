@@ -51,10 +51,10 @@ try {
   chrome.storage.local.get('board', ({board}) => {
     if (chrome.runtime.lastError) return;
     let theme = null;
-    try { theme = JSON.parse(board); } catch (e) { /* not JSON: build the default */ }
+    try { theme = JSON.parse(board); } catch { /* not JSON: build the default */ }
     buildPanelAssets(theme).then(() => mark('panel-assets')).catch(() => {});
   });
-} catch (e) { /* no storage here -- the on-demand path still builds them */ }
+} catch { /* no storage here -- the on-demand path still builds them */ }
 
 // --- CLOUD EVALUATION -----------------------------------------------------------------------
 // A real Stockfish on somebody else's machine, over HTTPS. THE POSITION LEAVES THIS MACHINE:
@@ -165,7 +165,7 @@ function cloudEnvelope(pv, mateWhite, cpWhite, depth, turn) {
 // EVERY panelTabs read-modify-write goes through this one queue. Each writer used to get the whole
 // object, change its copy and set it back, so two tabs at once (one opening while another closes)
 // started from the same snapshot and the last set() dropped the other's change: a panel that did not
-// come back on the next load, or one that came back after it was closed (audit 3.1.332 BACKGROUND-2).
+// come back on the next load, or one that came back after it was closed.
 // edit(panelTabs) returns the object to store, or nothing to leave it as is.
 let panelTabsQueue = Promise.resolve();
 function editPanelTabs(edit) {
@@ -206,7 +206,7 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
   }
   // Never in toolbar-popup mode: a tab that missed the closeOverlay broadcast (discarded by Memory
   // Saver) kept its entry, and its next load reopened the floating panel in the zero-footprint mode,
-  // with Autoplay if it was on (audit 3.1.328 SYS-2).
+  // with Autoplay if it was on.
   if (msg.panelWasOpen) {
     chrome.storage.local.get('ui_mode', ({ui_mode}) => {
       if (ui_mode === 'popup') return sendResponse({open: false});
@@ -218,7 +218,7 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
   // its own zoom reliably, and Chrome's value is exact whatever DevTools is docked beside it.
   if (msg.getZoom) {
     try { chrome.tabs.getZoom(sender.tab?.id, (z) => sendResponse(chrome.runtime.lastError ? 1 : (z || 1))); }
-    catch (e) { sendResponse(1); }
+    catch { sendResponse(1); }
     return true;
   }
   // A panel is about to init its engine -- make sure the offscreen host exists first (it may not,
@@ -281,7 +281,7 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
   // directory handle's permission and show progress), so flag it and open that page -- it starts by
   // itself from there.
   if (msg.startUpdate) {
-    // the click's time, not `true`: the page honours it only briefly (audit 3.1.331 UPDATER-5)
+    // the click's time, not `true`: the page honours it only briefly
     chrome.storage.local.set({mephisto_autostart_update: Date.now()}, () => {
       chrome.runtime.openOptionsPage();
       sendResponse({ok: true});
@@ -347,8 +347,8 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
   // "loaded, nothing here" (the out-of-book latch's food).
   if (msg.bookLookup) return reply(MephistoBooks.probe(msg.bookLookup.fen).then(moves => ({moves})));
   // The options page changed the stored book; the worker's cached buffer is stale. Every open panel
-  // is told too: one that latched "no book" would otherwise never ask again (audit 3.1.330
-  // ANALYSISB-6 = SWALLOW-7). Content scripts only hear tabs.sendMessage, hence the relay.
+  // is told too: one that latched "no book" would otherwise never ask again.
+  // Content scripts only hear tabs.sendMessage, hence the relay.
   if (msg.bookChanged) {
     MephistoBooks.dropCache();
     chrome.tabs.query({}, tabs => tabs.forEach(t => t.id &&
@@ -414,7 +414,7 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
       const turn = String(fen || '').split(/\s+/)[1] === 'b' ? 'b' : 'w';
       // Searching by TIME the panel sends no depth. Filling in defaultDepth (12) here capped every
       // Search Time at what ~50ms already reaches, so the slider changed nothing; the provider's own
-      // ceiling lets the time be the limiter (audit 3.1.337 BACKGROUND1-1).
+      // ceiling lets the time be the limiter.
       const fallback = p.takesThinkingTime && thinkMs ? p.maxDepth : p.defaultDepth;
       const want = Math.max(1, Math.min(p.maxDepth, Math.round(Number(depth) || fallback)));
       const asked = p.sanitizeFen ? p.sanitizeFen(fen) : fen;
@@ -439,7 +439,7 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
           }
           const text = await res.text();
           let json = null;
-          try { json = JSON.parse(text); } catch (e) { /* an error page, not JSON */ }
+          try { json = JSON.parse(text); } catch { /* an error page, not JSON */ }
           if (!json) return {retry: false, error: `${p.label} did not return JSON`};
           return {value: p.parse(json, turn, want)};
         } catch (e) {
@@ -464,7 +464,7 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
         if (!out.value && out.retry) {
           await new Promise(r => setTimeout(r, out.rateLimited ? CLOUD_429_PAUSE_MS : CLOUD_RETRY_PAUSE_MS));
           const second = await attempt();
-          out = second.value ? second : {error: `${second.error} (retried once)`};  // the cause it ended on (audit 3.1.333 BACKGROUND-5)
+          out = second.value ? second : {error: `${second.error} (retried once)`};  // the cause it ended on
         }
         const answer = out.value || {error: out.error};
         if (out.value) {
@@ -514,7 +514,7 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
                                                            {format: 'jpeg', quality: SNAP_JPEG_QUALITY});
         const tCap = Date.now() - t0;
         // The frame is taken: a panel that hid itself for it can come back now, rather than staying
-        // invisible (and clickable) through the model download and the read (audit 3.1.330 ENGINEB-3).
+        // invisible (and clickable) through the model download and the read.
         const notify = msg.captureAndRecognize.notify;
         if (typeof notify === 'string') chrome.tabs.sendMessage(tab.id, {snapCaptured: notify}, () => void chrome.runtime.lastError);
         await ensureOffscreen();
@@ -544,7 +544,7 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
   }
   // the panel asks for its piece set separately -- only it knows the configured theme
   if (msg.getPieces) return reply(buildPieces(msg.pieceSet, msg.pieceExt).then(pieces => ({pieces})));
-  // LOCAL BACKENDS GO THROUGH HERE (audit 3.1.328 CLICK-1/PAGE-3/NATIVE-2). The panel lives in the
+  // LOCAL BACKENDS GO THROUGH HERE. The panel lives in the
   // page's isolated world, so its own fetch to localhost ran under the SITE's origin and CORS: a JSON
   // POST needs a preflight that neither mephisto-clicker.py nor remote-engine.py answers, and every
   // call failed with "Failed to fetch" with the server running (likely the error in GitHub issue 2).
@@ -560,7 +560,7 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
     // more than 30 s, and with it every in-memory state here (native ports, the debugger set, caches);
     // the panel then printed Chrome's raw "message channel closed". The panel asks the Remote Engine
     // for at most 25 s (REMOTE_HTTP_MAX_RT), so this only fires on a server that hangs, and it fires
-    // first, with a coded error (audit 3.1.329 ENGINE-1).
+    // first, with a coded error.
     const BACKEND_TIMEOUT_MS = 28000;
     fetch(url, {method: 'POST', cache: 'no-store', headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify(data), signal: AbortSignal.timeout(BACKEND_TIMEOUT_MS)})
@@ -621,9 +621,7 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
   // Same tab rules as cdpClick, but attaches only -- no input. A move calls this before it measures
   // anything, so the debugger infobar is already up and the board has stopped moving.
   if (msg.cdpWarm) {
-    const own = !sender.tab && sender.id === chrome.runtime.id
-        && typeof sender.url === 'string' && sender.url.startsWith(`chrome-extension://${chrome.runtime.id}/`);
-    const tabId = sender.tab?.id ?? ((own && Number.isInteger(msg.tabId)) ? msg.tabId : undefined);
+    const tabId = askerTabId(msg, sender);
     if (!tabId) { sendResponse({error: 'no sender tab'}); return; }
     const doc = String(sender.tab ? sender.documentId ?? '' : msg.docId ?? '');   // see warmRefused
     if (warmRefused.get(tabId) === doc && !attached.has(tabId)) { sendResponse({skipped: true}); return; }
@@ -689,7 +687,7 @@ const EXPLORER_DB = {
   masters: {path: '/masters', params: {}},
   lichess: {path: '/lichess', params: {variant: 'standard'}},
   club:    {path: '/lichess',
-            params: {variant: 'standard', ratings: '1600,1800,2000', speeds: 'blitz,rapid,classical'}},  // each group runs to the next: 2200 meant 2200-2499 (audit 3.1.333 BACKGROUND-4)
+            params: {variant: 'standard', ratings: '1600,1800,2000', speeds: 'blitz,rapid,classical'}},  // each group runs to the next: 2200 meant 2200-2499
 };
 const explorerCache = new Map(); // `${db}|${fen}` -> response; the fallback poll rescrapes the same
 const EXPLORER_CACHE_MAX = 300;  // position constantly, so without this every rescan is a request
@@ -739,7 +737,7 @@ async function saveStartup() {
     const {mephisto_startup: prev = []} = await chrome.storage.local.get('mephisto_startup');
     const rec = `${new Date(WORKER_T0).toISOString().slice(11, 19)}  ${startupMarks.join('  ')}`;
     await chrome.storage.local.set({mephisto_startup: [...prev, rec].slice(-STARTUP_KEEP)});
-  } catch (e) { /* storage full or the worker died first -- never break startup for a measurement */ }
+  } catch { /* storage full or the worker died first -- never break startup for a measurement */ }
 }
 
 // --- Diagnostics ---------------------------------------------------------------------------------
@@ -751,8 +749,8 @@ const traceRing = [];
 // The extension id comes out HERE, at the one door every trace line passes, not at each caller. A
 // panel exception's stack frames read chrome-extension://<id>/src/popup/popup.js:..., and the
 // "PANEL THREW" line sent them unchanged into a report meant for public issues; on an unpacked
-// install the id is derived from the folder path, a stable per-install identifier (audit 3.1.329
-// PAGE-4). Same strip as the content script's scrapeFailLabel.
+// install the id is derived from the folder path, a stable per-install identifier.
+// Same strip as the content script's scrapeFailLabel.
 function traceLineBody(from, args) {
   return (`${from} | ` + args.map(a => typeof a === 'string' ? a : JSON.stringify(a)).join(' '))
     .replace(/chrome-extension:\/\/[a-p]{32}\//g, '');
@@ -787,7 +785,7 @@ async function buildDiagnostics(ctx = {}) {
   // Whether a token is SET is worth knowing when the explorer is failing; the token itself never
   // leaves this machine. Read as a boolean so there is nothing here to redact.
   const {lichess_token: tok} = await chrome.storage.local.get('lichess_token').catch(() => ({}));
-  const hasToken = !!(() => { try { return JSON.parse(tok ?? '""'); } catch (e) { return ''; } })();
+  const hasToken = !!(() => { try { return JSON.parse(tok ?? '""'); } catch { return ''; } })();
   const lines = [
     `Mephisto ${m.version}  (${m.name})`,
     `chrome    ${(navigator.userAgent.match(/Chrome\/[\d.]+/) || ['?'])[0]}  ${navigator.platform}`,
@@ -797,7 +795,7 @@ async function buildDiagnostics(ctx = {}) {
     // one-entry list as "only that one is installed" cost a detour on 2026-09-12, when every host on
     // the machine was installed and answering a ping in under a quarter second. The word is the fix.
     `hosts     ${Object.keys(nativePorts).join(', ') || 'none'} connected (not a list of what is installed)`,
-    // getAll() lists required host_permissions and content-script matches; none is optional (audit 3.1.333 BACKGROUND-3)
+    // getAll() lists required host_permissions and content-script matches; none is optional
     `perms     ${(perm.origins || []).length} host permission(s) granted (all required)`,
     `lichess   API token ${hasToken ? 'set' : 'not set'}`,
     ctx.site ? `site      ${ctx.site}${ctx.path ? '  ' + ctx.path : ''}` : null,
@@ -825,7 +823,7 @@ async function buildDiagnostics(ctx = {}) {
     ...traceRing.map(l => `${l.t} ${l.body}` + (l.n > 1 ? `  (x${l.n}, last shown)` : '')),
   ].filter(l => l !== null);
   // The id must not reach the report through ANY field, not only the trace lines traceLineBody
-  // cleans: the toolbar popup's `site` line carried it bare (audit 3.1.330 SYSA-2).
+  // cleans: the toolbar popup's `site` line carried it bare.
   return {report: lines.join('\n').split(chrome.runtime.id).join('<extension id>')};
 }
 
@@ -835,7 +833,7 @@ async function checkBundledAssets() {
   // Small files, one per omitted directory. A GET of an absent extension resource rejects or 404s;
   // both mean the same thing here.
   let probes = ['lib/engine/maia/lc0_policy_index.json', 'lib/ort/ort.wasm.bundle.min.mjs'];
-  // ...AND EVERY GLUE FILE THIS BUILD NEEDS (audit 3.1.330 SYSB-3). The update zip extracted by hand
+  // ...AND EVERY GLUE FILE THIS BUILD NEEDS. The update zip extracted by hand
   // over an install that skipped a glue-changing release has both files above, every glue every
   // release has had, but not the new one, and its engines then fail like missing glue with nothing
   // saying why. engine-glue-files.txt (in both zips, held to the tree by the release script) lists
@@ -843,13 +841,13 @@ async function checkBundledAssets() {
   try {
     const r = await fetch(chrome.runtime.getURL('src/offscreen/engine-glue-files.txt'));
     if (r.ok) probes = [...new Set([...probes, ...(await r.text()).split('\n').map(s => s.trim()).filter(Boolean)])];
-  } catch (e) { /* an older tree without the list: the two probes above */ }
+  } catch { /* an older tree without the list: the two probes above */ }
   const there = await Promise.all(probes.map(async (p) => {
     try {
       const r = await fetch(chrome.runtime.getURL(p));
       r.body?.cancel().catch(() => {});
       return r.ok;
-    } catch (e) {
+    } catch {
       return false;
     }
   }));
@@ -880,8 +878,7 @@ async function updateCheck(force = false) {
     });
     const res = await gh('/latest');
     let json = res.ok ? await res.json() : null;
-    // "LATEST" CAN BE AN ASSETS RELEASE (audit 3.1.330 follow-up L28, the extension half of
-    // BOUNDARY-5). Its tag is no version: `engines-v2` read as v0 (never newer, so a real update was
+    // "LATEST" CAN BE AN ASSETS RELEASE. Its tag is no version: `engines-v2` read as v0 (never newer, so a real update was
     // reported as "up to date" and cached for 12 h, and Install said "vengines-v2 is the newest"),
     // and a tag that starts with a digit parsed as a huge version and was offered as an update with
     // no archive. Such a tag is ignored and the newest version release is taken from the list
@@ -907,14 +904,14 @@ async function updateCheck(force = false) {
         .find(l => l && !l.startsWith('#') && !l.startsWith('|') && !l.startsWith('>')) || '';
       // First SENTENCE, not first 240 characters: the notes open with a headline sentence followed
       // by context, and a character cap cut it mid-clause.
-      // the panel already prints "Updated to v{v}", so drop the version the headline opens with (audit 3.1.333 BACKGROUND-2)
+      // the panel already prints "Updated to v{v}", so drop the version the headline opens with
       const plain = headline.replace(/\*\*|__|`/g, '').replace(/^v?\d+(\.\d+)*\s*-+\s*/, '');
       const stop = plain.search(/[.!?](\s|$)/);
       result = {latest, url: json.html_url, asset: asset?.browser_download_url || null,
                 size: asset?.size || 0, name: json.name || '',
                 headline: (stop > 0 ? plain.slice(0, stop + 1) : plain).slice(0, 200)};
     }
-  } catch (e) {
+  } catch {
     // offline, rate-limited or aborted -- fall through with latest:null and cache it, so a broken
     // check backs off for the full TTL instead of retrying on every panel open
   }
@@ -984,15 +981,15 @@ let tbJs = null;             // {tb, names, maxMen, loaded} -- per worker life
 const TB_JS_LOAD_CAP = 64;   // missing-table retries per probe; each loads exactly one file
 // Each table is read WHOLE into this worker and kept. A 3-4-5 file is at most ~30 MB, but a 6-man
 // one runs to hundreds of MB and more: one probe loads the root's pair plus its children's, which
-// fails the allocation (and the lookup goes online anyway) or grows the extension by GBs mid-game
-// (audit 3.1.330 ANALYSISB-2). So 6-7 man positions go to the native host or online. Upgrade path:
+// fails the allocation (and the lookup goes online anyway) or grows the extension by GBs mid-game.
+// So 6-7 man positions go to the native host or online. Upgrade path:
 // block-sliced Blob reads instead of whole-file buffers, then lift this.
 const TB_JS_MAX_MEN = 5;
 
 function tbBrowserReset() { tbJs = null; }
 // A chosen folder whose grant reads back 'prompt' here (Chrome may drop it with the Settings tab, or
 // in a new browser session) was skipped in silence and every lookup went to lichess, while Check,
-// run from the open Settings tab, said the folder works (audit 3.1.330 CONTEXT-3). Whether Chrome
+// run from the open Settings tab, said the folder works. Whether Chrome
 // keeps the grant for the worker with no extension tab open is not measured; this makes the lapse
 // visible either way: the answer carries localNeedsAllow and the panel says so.
 let tbBrowserNeedsAllow = false;
@@ -1028,7 +1025,7 @@ async function tablebaseBrowserLocal(fen) {
         const file = self.MephistoSyzygy.normalizeTablename(m[2]) + (m[1] === 'wdl' ? '.rtbw' : '.rtbz');
         // A "WDL only" download (Settings offers it) has no .rtbz at all. Returning null here sent
         // every position to lichess with no word; mark the table absent and answer the verdict
-        // with dtz null instead (audit 3.1.330 ANALYSISB-1).
+        // with dtz null instead.
         if (m[1] === 'dtz' && !ctx.names.has(file)) { ctx.tb.absentDtz.add(self.MephistoSyzygy.normalizeTablename(m[2])); continue; }
         if (!ctx.names.has(file) || ctx.loaded.has(file)) return null;  // the folder lacks it -> online
         ctx.tb.addBuffer(file, await MephistoTbStore.readTable(file));
@@ -1070,7 +1067,7 @@ function tbNative(app, msg) {
 
 async function tbLocalFolder() {
   const {tb_path} = await chrome.storage.local.get('tb_path').catch(() => ({}));
-  try { return JSON.parse(tb_path ?? '""') || null; } catch (e) { return null; }
+  try { return JSON.parse(tb_path ?? '""') || null; } catch { return null; }
 }
 
 async function tbHost() {
@@ -1129,12 +1126,12 @@ async function tbMergeOnlineDtm(local, fen, path) {
     const withDtm = typeof online.dtm === 'number';
     if (withDtm) local.dtm = online.dtm;
     // a distance filled in here lets the halfmove clock judge the verdict, as probeResponse does when
-    // the local set has the DTZ table itself (audit 3.1.331 SYZYGY-1)
+    // the local set has the DTZ table itself
     const {halfmoveCategory} = self.MephistoSyzygy;
     const clock = parseInt(fen.split(' ')[4], 10) || 0;
     if (local.dtz == null && typeof online.dtz === 'number') {
       local.dtz = online.dtz;
-      // a lost root with no legal move is checkmate, a loss at any clock (audit 3.1.332 SYZYGY-1)
+      // a lost root with no legal move is checkmate, a loss at any clock
       local.category = halfmoveCategory(local.category, local.dtz, clock, local.category === 'loss' && local.moves.length === 0);
     }
     for (const m of local.moves) {
@@ -1146,7 +1143,7 @@ async function tbMergeOnlineDtm(local, fen, path) {
       }
     }
     self.MephistoSyzygy.sortMovesLikeLichess(local.moves);
-  } catch (e) { /* offline / aborted: the local answer stands alone */ }
+  } catch { /* offline / aborted: the local answer stands alone */ }
 }
 
 // Settings' "Check" button: what does the folder hold, and can the host see it at all? The errors
@@ -1271,7 +1268,7 @@ function ccrWalk(b) {
   const out = []; let i = 0;
   // A TEN-BYTE VARINT IS A NEGATIVE NUMBER. Protobuf sign-extends a negative int32/int64 to 64 bits,
   // so -1 arrives as 2^64-1, and a double cannot hold that: every small negative rounded to 2^64
-  // and a Black mate read about 1.8e19 (audit 3.1.331 BACKGROUND-5). Only that form is re-read,
+  // and a Black mate read about 1.8e19. Only that form is re-read,
   // exactly, as a signed 64-bit value; every shorter varint decodes as before.
   const varint = () => {
     const at = i; let v = 0, s = 0;
@@ -1319,12 +1316,12 @@ function ccrIsMsg(b) {
       n++;
     }
     return i === b.length && n > 0;
-  } catch (e) { return false; }
+  } catch { return false; }
 }
 
 function ccrText(b) {
   // A ply with no commentary sub-message (proto3 omits an unset field) reaches here as null, and
-  // ccrWalk(null) threw: one bare ply lost the whole review's decode (audit 3.1.332 BACKGROUND-1).
+  // ccrWalk(null) threw: one bare ply lost the whole review's decode.
   if (!b) return '';
   const parts = [];
   const rec = (x) => {
@@ -1332,7 +1329,7 @@ function ccrText(b) {
       if (w !== 2 || f === 2) continue;
       if (ccrIsMsg(v)) { rec(v); continue; }
       let txt = null;
-      try { txt = new TextDecoder('utf-8', {fatal: true}).decode(v); } catch (e) { txt = null; }
+      try { txt = new TextDecoder('utf-8', {fatal: true}).decode(v); } catch { txt = null; }
       if (txt != null && /[a-zA-Z]/.test(txt) && !/[\x00-\x08\x0e-\x1f]/.test(txt)) parts.push(txt);
     }
   };
@@ -1420,7 +1417,7 @@ function ccrPageSocket(b64) {
     ws.binaryType = 'arraybuffer';
     const frames = [];
     let settled = false;
-    const done = (extra) => { if (settled) return; settled = true; try { ws.close(); } catch (e) {} resolve(Object.assign({frames}, extra)); };
+    const done = (extra) => { if (settled) return; settled = true; try { ws.close(); } catch {} resolve(Object.assign({frames}, extra)); };
     const timer = setTimeout(() => done({note: 'stopped after 90s (no known terminal frame yet)'}), 90000);
     ws.onopen = () => { try { ws.send(bytes); } catch (e) { clearTimeout(timer); done({error: 'send failed: ' + e.message}); } };
     ws.onmessage = (ev) => {
@@ -1439,9 +1436,9 @@ function ccrPageSocket(b64) {
 function ccrWaitComplete(tabId, timeoutMs) {
   return new Promise((resolve) => {
     let done = false;
-    const finish = () => { if (done) return; done = true; try { chrome.tabs.onUpdated.removeListener(onUpd); } catch (e) {} resolve(); };
+    const finish = () => { if (done) return; done = true; try { chrome.tabs.onUpdated.removeListener(onUpd); } catch {} resolve(); };
     const onUpd = (id, info) => { if (id === tabId && info.status === 'complete') finish(); };
-    try { chrome.tabs.onUpdated.addListener(onUpd); } catch (e) { return resolve(); }
+    try { chrome.tabs.onUpdated.addListener(onUpd); } catch { return resolve(); }
     setTimeout(finish, timeoutMs);
   });
 }
@@ -1452,20 +1449,20 @@ function ccrWaitComplete(tabId, timeoutMs) {
 // NEVER A TAB WITH A GAME IN IT. The review socket is opened by `new WebSocket` in the tab's MAIN
 // world, through the page's own window.WebSocket, so borrowing the first chess.com tab could open it
 // inside a live game, where a page wrapper (chess.com's telemetry, or our own puzzle probe) sees a
-// review socket the page never started (audit 3.1.328 PAGE-7). Only a tab on some other page is
+// review socket the page never started. Only a tab on some other page is
 // borrowed; otherwise a background tab is spawned, as when none is open.
 // Nor a tab Memory Saver discarded or Chrome froze: a discarded tab has no renderer, so
 // executeScript rejects (MPH-R04, "reload that tab"), and a frozen one stalls the injection until it
-// thaws, where a spawned tab would just have worked (audit 3.1.335 BACKGROUND1-1).
+// thaws, where a spawned tab would just have worked.
 const CCR_BUSY_PATH = /^\/(game|play|live|daily|variants|puzzles?)(\/|$)/;
 function ccrCalmTab(t) {
   if (t.id == null || t.discarded || t.frozen) return false;
-  try { return !CCR_BUSY_PATH.test(new URL(t.url || t.pendingUrl || '').pathname); } catch (e) { return false; }
+  try { return !CCR_BUSY_PATH.test(new URL(t.url || t.pendingUrl || '').pathname); } catch { return false; }
 }
 
 async function ccrEnsureTab() {
   let tabs = [];
-  try { tabs = await chrome.tabs.query({url: ['*://www.chess.com/*', '*://chess.com/*']}); } catch (e) { /* */ }
+  try { tabs = await chrome.tabs.query({url: ['*://www.chess.com/*', '*://chess.com/*']}); } catch { /* */ }
   const existing = tabs.find(ccrCalmTab);
   if (existing) return {tab: existing, spawned: false};
   let tab;
@@ -1475,7 +1472,7 @@ async function ccrEnsureTab() {
   return {tab, spawned: true};
 }
 
-// ONE REVIEW AT A TIME (audit finding #12): two concurrent requests could each spawn a helper tab,
+// ONE REVIEW AT A TIME: two concurrent requests could each spawn a helper tab,
 // or B could adopt A's spawned tab as "existing" -- and A's finally then closed it under B's
 // still-open game-review socket. The requests are seconds long and rare; a queue costs nothing.
 let ccrChain = Promise.resolve();
@@ -1514,7 +1511,7 @@ async function chesscomAnalyzeOne({game}) {
     return {sentBytes: bytes.length, sentB64: b64, viaTab: tab.url, spawnedTab: found.spawned, decoded, frames, closeCode: res.closeCode, closeReason: res.closeReason, note: res.note};
   } finally {
     // close ONLY a tab we opened; one the user already had stays put.
-    if (found.spawned) { try { await chrome.tabs.remove(tab.id); } catch (e) { /* */ } }
+    if (found.spawned) { try { await chrome.tabs.remove(tab.id); } catch { /* */ } }
   }
 }
 
@@ -1568,8 +1565,8 @@ async function botExploit(tab, req) {
       try {
         const p = game.getPlayingAs();
         side = (p === 1) ? 'white' : (p === 2) ? 'black' : null;
-      } catch (e) { /* different board build; fall through to the orientation */ }
-      if (!side) { try { side = game.getOptions().flipped ? 'black' : 'white'; } catch (e) { /* */ } }
+      } catch { /* different board build; fall through to the orientation */ }
+      if (!side) { try { side = game.getOptions().flipped ? 'black' : 'white'; } catch { /* */ } }
 
       if (req.what === 'draw') {
         if (typeof game.agreeDraw !== 'function') return {ok: false, why: 'no-agreedraw', side};
@@ -1584,11 +1581,11 @@ async function botExploit(tab, req) {
       const f = before.split(' ');
       // Every line in the library is an opening, so anything past the first move is a different
       // position and the moves would simply be refused one at a time.
-      // FAIL CLOSED on a short FEN (audit finding #13): with fewer than 6 fields Number(undefined)
+      // FAIL CLOSED on a short FEN: with fewer than 6 fields Number(undefined)
       // is NaN, and NaN > 1 is false -- the load-bearing "start of game" gate silently PASSED on a
       // malformed position. This invariant is what keeps the delivered line aimed at the bot.
       if (f.length < 6 || f[1] !== 'w' || !(Number(f[5]) <= 1)) return {ok: false, why: 'not-move-1', side, fen: before};
-      // THE STANDARD START, not just "white to move at move 1" (audit 3.1.331 BOTGAMES-1). Every line
+      // THE STANDARD START, not just "white to move at move 1". Every line
       // is legal only from the normal setup, and a set-up position or a Chess960 start carries the same
       // "w ... 0 1" tail. There the first move can still be legal, the no-effect oracle below passes,
       // and the rest of the line lands scattered, some of it for the bot's side.
@@ -1624,7 +1621,7 @@ async function botExploit(tab, req) {
       // wakes the bot) or a refused move desyncs it, and from then on the remaining SANs would land by
       // coincidence, some for the wrong side. So the position is compared before each move and
       // checked to have changed after it, and the first mismatch stops the replay and skips the
-      // draw claim (audit 3.1.331 BOTGAMES-1).
+      // draw claim.
       const mean = Math.max(0, Math.min(5000, Number(req.delay) || 0));
       let last = String(game.getFEN() || '');
       (async () => {
@@ -1633,7 +1630,7 @@ async function botExploit(tab, req) {
           // and 80 moves at exactly 500ms apart is a signature no human produces.
           await new Promise(r => setTimeout(r, mean * (0.7 + Math.random() * 0.6)));
           if (String(game.getFEN() || '') !== last) return;
-          try { game.move(moves[i]); } catch (e) { return; }
+          try { game.move(moves[i]); } catch { return; }
           const now = String(game.getFEN() || '');
           if (now === last) return;
           last = now;
@@ -1642,7 +1639,7 @@ async function botExploit(tab, req) {
         // move rather than 90 moves before it. No pause before it: one was added on the theory that
         // the page needed its own move to settle first, and removing it again changed nothing --
         // the failure that prompted it was a stale extension, not a race. Measured both ways.
-        if (claimDraw) { try { game.agreeDraw(); } catch (e) { /* nothing left to end */ } }
+        if (claimDraw) { try { game.agreeDraw(); } catch { /* nothing left to end */ } }
       })();
       return {ok: true, did: 'mate', side, moves: moves.length,
               seconds: Math.round((moves.length - 1) * mean / 1000)};
@@ -1801,8 +1798,8 @@ async function buildPanelAssets(board) {
   css = css.replace(/\bbody\.mephisto-/g, '#mephisto-panel-body.mephisto-')
            .replace(/html,\s*body/g, '#mephisto-panel-body')
   // `:root, :host` carries the light palette. A :host rule styles the HOST DIV itself, which sits
-  // in the site's body, so the page read all nine --mp-* values off it with getComputedStyle
-  // (audit 3.1.330 PAGEA-1). `:host > *` is every top-level node of the shadow root instead (the
+  // in the site's body, so the page read all nine --mp-* values off it with getComputedStyle.
+  // `:host > *` is every top-level node of the shadow root instead (the
   // panel, its tooltip, the shortcut sheet), so everything inside inherits the same values and the
   // host's own computed style carries none.
            .replace(/:root,\s*:host\b/g, ':host > *');
@@ -1841,8 +1838,7 @@ async function buildPieces(pieceSet, pieceExt) {
   const mime = MIME[pieceExt] || 'image/svg+xml';
   await Promise.all(PIECES.map(async p => {
     // A fetch that throws (a file missing from the set) must cost that one piece, not the whole
-    // map: rejecting here answered {error} and the in-page board got no pieces at all (audit
-    // 3.1.330 PAGEA-6).
+    // map: rejecting here answered {error} and the in-page board got no pieces at all.
     const uri = await dataUri(`res/chesspieces/${pieceSet}/${p}.${pieceExt}`, mime).catch(() => null);
     if (uri) pieces[p] = uri;
   }));
@@ -1854,12 +1850,12 @@ const attached = new Set();
 // Tabs whose attachment Autoplay's own input has used (cdpClick, cdpDrag, cdpWarm). Switching the
 // debugger capture off detaches every OTHER tab at once: the capture made that attachment alone,
 // and keeping it left the "being debugged" bar on the tab for its whole life, on every site it
-// visited afterwards (audit 3.1.329 PAGE-1). Lost on a worker restart, so a tab Autoplay clicked in
+// visited afterwards. Lost on a worker restart, so a tab Autoplay clicked in
 // before the restart is detached too; its next click attaches again, which is the safe direction.
 const cdpInputTabs = new Set();
 // ONE REFUSAL PER PAGE IS ENOUGH. An attach Chrome turns down fails the same way every time
 // (SWALLOW-1), and cdpWarm runs before every move, so after the first refusal each move paid a wasted
-// attach ahead of its click, whose own attach is what reports MPH-E10 (audit 3.1.330 follow-up L7).
+// attach ahead of its click, whose own attach is what reports MPH-E10.
 // tabId -> the document the warm was refused in: skipped until the tab holds a new document (a
 // navigation; the in-page sender's documentId, or the one the toolbar popup forwards) or an attach
 // has since succeeded. Lost on a worker restart, which costs one more refused attach.
@@ -1874,7 +1870,7 @@ const lastDrawn = new Map(); // tabId -> {x, y}: the last point cdpMove actually
 // A click presses on the point its OWN cdpMove returns, never on this map: two clicks can be in
 // flight on one tab (the panel gives up after 3 s and sends the next click while the worker's is
 // still inside CDP_CLICK_GRACE_MS), and every waypoint of either path writes here, so the first
-// click pressed on a waypoint of the second's path (audit 3.1.337 BACKGROUND2-1).
+// click pressed on a waypoint of the second's path.
 const cdpSleep = (ms) => new Promise(r => setTimeout(r, ms));
 // A mouseMoved IS NOT ACKED UNTIL THE PAGE PAINTS A FRAME. Blink hands pointer-move events to the
 // page in step with its rendering, so a tab that is not rendering (hidden, minimised, or covered by
@@ -2200,7 +2196,7 @@ const hoverRuns = new Map();   // tabId -> {stop, done}
 // THE DRIFT NEVER ATTACHES. It checked the attachment only when it started, so a detach mid-drift
 // (the user cancelling the infobar, or puzzleNetDetach when a puzzle tab navigates away) let its
 // next mouseMoved fail "not attached", and cdpDispatch's retry attached again: the bar came back,
-// on a non-puzzle page that nothing would detach again (audit 3.1.337 BACKGROUND2-2). A drift's
+// on a non-puzzle page that nothing would detach again. A drift's
 // debuggee objects are kept here so cdpMove sends their moves without that retry, and each leg
 // stops once the tab is no longer in `attached`.
 const driftTargets = new WeakSet();
@@ -2364,7 +2360,7 @@ function cdpDrag(tabId, x1, y1, x2, y2, travelMs = 0) {
 // THE PROMISE IS CACHED, not just the flag. `attached` is set in the attach callback, BEFORE the
 // settle, so a second caller inside those 450 ms (a move's cdpWarm while puzzleNetEnable attaches
 // the same tab) was answered at once and measured squares while the board was still re-laying out
-// under the bar (audit 3.1.331 BACKGROUND-3). Every caller in that window now gets the same promise.
+// under the bar. Every caller in that window now gets the same promise.
 const attaching = new Map();   // tabId -> the attach still inside its settle
 function cdpAttach(tabId) {
   if (attaching.has(tabId)) return attaching.get(tabId);
@@ -2375,7 +2371,7 @@ function cdpAttach(tabId) {
       if (chrome.runtime.lastError && !/already attached/i.test(chrome.runtime.lastError.message)) {
         // Marked so the click relay can say "refused" rather than "failed": an attach Chrome turns
         // down (another extension's frame in the page, a policy) fails the same way every time, so
-        // the move must not be re-issued in a loop (audit 3.1.330 SWALLOW-1).
+        // the move must not be re-issued in a loop.
         const err = new Error(chrome.runtime.lastError.message);
         err.attachRefused = true;
         return reject(err);
@@ -2417,9 +2413,9 @@ self.puzzleNetDebug = () => ({tabs: [...puzzleNetTabs], ...puzzleNet, urls: puzz
 async function puzzleNetWanted() {
   try {
     const c = await chrome.storage.local.get(['puzzle_mode', 'puzzle_capture', 'puzzle_capture_cdp']);
-    const on = (k) => { try { return JSON.parse(c[k] ?? 'false') === true; } catch (e) { return false; } };
+    const on = (k) => { try { return JSON.parse(c[k] ?? 'false') === true; } catch { return false; } };
     return on('puzzle_mode') && on('puzzle_capture') && on('puzzle_capture_cdp');
-  } catch (e) { return false; }
+  } catch { return false; }
 }
 
 // The page-world puzzle probe wraps fetch, XHR, WebSocket and Response, all of it readable by the
@@ -2428,7 +2424,7 @@ async function puzzleNetWanted() {
 // on install, so an update cannot leave the registration out of step with the setting.
 //
 // PUZZLE PAGES ONLY. Registered for whole sites it patched every live game too, with Puzzle Mode off
-// and in toolbar-popup mode, where the capture is never used (audit 3.1.329 PAGE-2). The routes are
+// and in toolbar-popup mode, where the capture is never used. The routes are
 // the content script's isPuzzlePage(), the same set that switches Puzzle Mode on. Not gated on
 // Puzzle Mode itself: that switches on only after the first puzzle page has loaded, too late for a
 // document_start script. A registration from an older version with the whole-site matches is
@@ -2437,7 +2433,7 @@ const PUZ_PROBE_ID = 'pz';
 // ONE route table for the probe registration and for the debugger capture's PUZZLE_PAGE_URL below.
 // The capture kept a regex of its own without lichess /streak and chess.com /daily, so it never
 // attached on Puzzle Streak or the Daily Puzzle, and its navigate-away detach took those for other
-// sites (audit 3.1.329 X2-1). A test pins both against the content script's isPuzzlePage().
+// sites. A test pins both against the content script's isPuzzlePage().
 // /daily is chess.com's Daily Puzzle; daily GAMES live under /game/daily.
 const PUZZLE_ROUTES = {
   'lichess.org': ['training', 'storm', 'racer', 'streak'],
@@ -2449,7 +2445,7 @@ const PUZ_PROBE_MATCHES = Object.entries(PUZZLE_ROUTES).flatMap(([h, rs]) =>
   rs.filter(r => !rs.some(o => o !== r && r.startsWith(o))).map(r => `*://${h}/${r}*`));
 const PUZZLE_PAGE_URL = (url) => {
   let u;
-  try { u = new URL(url); } catch (e) { return false; }
+  try { u = new URL(url); } catch { return false; }
   const rs = /^https?:$/.test(u.protocol) && PUZZLE_ROUTES[u.hostname];
   return !!rs && rs.some(r => u.pathname === '/' + r || u.pathname.startsWith('/' + r + '/'));
 };
@@ -2459,7 +2455,7 @@ function syncPuzProbe() {
     try {
       const {puzzle_capture: v} = await chrome.storage.local.get('puzzle_capture');
       let want = false;
-      try { want = JSON.parse(v ?? 'false') === true; } catch (e) { /* not a value we wrote */ }
+      try { want = JSON.parse(v ?? 'false') === true; } catch { /* not a value we wrote */ }
       const reg = await chrome.scripting.getRegisteredContentScripts({ids: [PUZ_PROBE_ID]});
       const have = reg.length > 0;
       const sameMatches = have && [...(reg[0].matches || [])].sort().join() === [...PUZ_PROBE_MATCHES].sort().join();
@@ -2483,7 +2479,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && changes.puzzle_capture) syncPuzProbe();
   // Any of the three switched off stops the debugger capture on tabs already watched. Only the probe
   // registration followed the setting, so an attached puzzle tab kept having its puzzle responses
-  // read and injected into the page as m7 events until it left puzzle pages (audit 3.1.328 SYS-3).
+  // read and injected into the page as m7 events until it left puzzle pages.
   // Switched back on, it re-arms tabs already on a puzzle page (puzzleNetRearm).
   if (area === 'local' && (changes.puzzle_mode || changes.puzzle_capture || changes.puzzle_capture_cdp)) {
     puzzleNetWanted().then(want => {
@@ -2497,7 +2493,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
 // capture was switched on stayed uncaptured until a reload: a Rush/Storm/Racer run is one page for
 // the whole run, and Puzzle Mode's auto-switch stops the capture whenever another board tab is
 // viewed and turns it back on when the puzzle tab is. Its solutions then came from the database or
-// the engine with nothing said (audit 3.1.330 SYSA-1, PAGEB-2). Enabling an armed tab is a no-op.
+// the engine with nothing said. Enabling an armed tab is a no-op.
 function puzzleNetRearm() {
   try {
     chrome.tabs.query({}, (tabs) => {
@@ -2506,17 +2502,17 @@ function puzzleNetRearm() {
         if (t.id != null && PUZZLE_PAGE_URL(t.url || '')) puzzleNetEnable(t.id).catch(() => { /* declined */ });
       }
     });
-  } catch (e) { /* no tabs API in this context */ }
+  } catch { /* no tabs API in this context */ }
 }
 
 // AN MV3 WORKER RESTART EMPTIES THESE SETS, BUT THE DEBUGGER ATTACHMENT SURVIVES -- it belongs to
 // the extension, not to this worker instance. After a restart the onEvent guard below dropped every
 // body from a tab that was still genuinely attached and streaming, and nothing ever re-armed it:
-// capture went silently dark for the rest of the session (audit finding #8, 2026-08-26). Module
+// capture went silently dark for the rest of the session. Module
 // top-level runs on every worker start, so the reconciliation happens exactly when the state was
 // lost. A puzzle tab is adopted only while the capture is wanted: an attached puzzle tab can also be
 // one Autoplay clicked in, or one whose capture was switched off (Network disabled, still attached),
-// and adopting it with the capture off only gets it stopped later (audit 3.1.329 SYS-4).
+// and adopting it with the capture off only gets it stopped later.
 try {
   chrome.debugger.getTargets(async (targets) => {
     if (chrome.runtime.lastError) return;
@@ -2525,16 +2521,16 @@ try {
     if (!(await puzzleNetWanted())) return;
     for (const t of ours) if (PUZZLE_PAGE_URL(t.url || '')) puzzleNetTabs.add(t.tabId);
   });
-} catch (e) { /* no debugger permission granted yet */ }
+} catch { /* no debugger permission granted yet */ }
 
 // The capture off, the tab kept. An attachment only the capture used is dropped with it: once the
 // tab is out of puzzleNetTabs the navigate-away detach below never looks at it again, so the bar
-// stayed up for the life of the tab (audit 3.1.329 PAGE-1). One Autoplay's clicks have used stays
+// stayed up for the life of the tab. One Autoplay's clicks have used stays
 // attached with Network off, as every click attachment does.
 function puzzleNetStop(tabId) {
   if (!cdpInputTabs.has(tabId)) return puzzleNetDetach(tabId);
   puzzleNetTabs.delete(tabId);
-  try { chrome.debugger.sendCommand({tabId}, 'Network.disable', {}, () => void chrome.runtime.lastError); } catch (e) { /* gone */ }
+  try { chrome.debugger.sendCommand({tabId}, 'Network.disable', {}, () => void chrome.runtime.lastError); } catch { /* gone */ }
 }
 
 function puzzleNetDetach(tabId) {
@@ -2543,10 +2539,14 @@ function puzzleNetDetach(tabId) {
   attached.delete(tabId);
   cdpInputTabs.delete(tabId);
   lastPos.delete(tabId);
-  try { chrome.debugger.detach({tabId}, () => void chrome.runtime.lastError); } catch (e) { /* gone */ }
+  try { chrome.debugger.detach({tabId}, () => void chrome.runtime.lastError); } catch { /* gone */ }
 }
 
 // A puzzle page finished loading: if the user asked for it, stay attached and watch the network.
+// And the reverse: the SAME tab navigating AWAY from a puzzle page tears the
+// attachment down -- the "being debugged" bar and the response-body sniffing must not follow the
+// user to an unrelated site. `info.url` fires on SPA route changes too, which full-load `status`
+// never sees.
 chrome.tabs?.onUpdated?.addListener(async (tabId, info, tab) => {
   const url = tab?.url || '';
   if ((info.url !== undefined || info.status === 'complete')
@@ -2557,18 +2557,18 @@ chrome.tabs?.onUpdated?.addListener(async (tabId, info, tab) => {
   if (info.status !== 'complete') return;
   if (!PUZZLE_PAGE_URL(url)) return;
   if (!(await puzzleNetWanted())) { if (puzzleNetTabs.has(tabId)) puzzleNetStop(tabId); return; }
-  try { await puzzleNetEnable(tabId); } catch (e) { /* the user can decline the attachment */ }
+  try { await puzzleNetEnable(tabId); } catch { /* the user can decline the attachment */ }
 });
 
 // Network.enable is sent on every puzzle page load, even for a tab already in the set. Being in the
 // set does not prove Network is on there: the restart reconciliation above adopts attached puzzle
-// tabs without knowing, and the early return this had then kept capture dark in that tab for good
-// (audit 3.1.329 SYS-4). Enabling an enabled domain is a no-op.
+// tabs without knowing, and the early return this had then kept capture dark in that tab for good.
+// Enabling an enabled domain is a no-op.
 //
 // The page and the setting are read AGAIN after the attach settle. Both teardowns (leaving puzzle
 // pages, switching the capture off) act only on tabs already in the set, and the tab joins it only
 // here, so a tab that left within that half second, or a capture switched off in it, stayed attached
-// and read on a game page until its next navigation (audit 3.1.330 PAGEB-3).
+// and read on a game page until its next navigation.
 async function puzzleNetEnable(tabId) {
   await cdpAttach(tabId);
   await new Promise((res) => chrome.debugger.sendCommand({tabId}, 'Network.enable', {}, () => {
@@ -2586,7 +2586,7 @@ async function puzzleNetEnable(tabId) {
 //
 // ON THE PROBE'S OWN RANDOM CHANNEL, `<sid>c`, never a fixed name. A fixed `m7` told any page
 // listening for it that the debugger capture was running in that tab, and went to the page alone
-// where no probe was loaded (audit 3.1.330 PAGEA-7). The worker cannot know the id, but the content
+// where no probe was loaded. The worker cannot know the id, but the content
 // script took it from the probe's announce, and both content scripts and executeScript's default
 // world share one isolated world per document: one read there gives the id AND the document it
 // belongs to, so the body goes to that document only. No id (no probe announced in this document)
@@ -2599,7 +2599,7 @@ async function puzzleNetDeliver(tabId, body, tries = 0) {
       func: () => (typeof puzSid === 'string' ? puzSid : null)});
     sid = r && r.result;
     documentId = r && r.documentId;
-  } catch (e) { return; }   // tab navigated or closed
+  } catch { return; }   // tab navigated or closed
   if (typeof sid !== 'string' || !/^[A-Za-z0-9]{1,24}$/.test(sid)) {
     if (tries < PUZZLE_SID_TRIES) setTimeout(() => puzzleNetDeliver(tabId, body, tries + 1), PUZZLE_SID_RETRY_MS);
     return;
@@ -2607,10 +2607,10 @@ async function puzzleNetDeliver(tabId, body, tries = 0) {
   try {
     await chrome.scripting.executeScript({
       target: documentId ? {tabId, documentIds: [documentId]} : {tabId}, world: 'MAIN',
-      func: (name, body) => { try { document.dispatchEvent(new CustomEvent(name, {detail: body})); } catch (e) { /* */ } },
+      func: (name, body) => { try { document.dispatchEvent(new CustomEvent(name, {detail: body})); } catch { /* */ } },
       args: [sid + 'c', body],
     });
-  } catch (e) { /* that document is gone */ }
+  } catch { /* that document is gone */ }
 }
 
 chrome.debugger.onEvent?.addListener((src, method, params) => {
@@ -2632,7 +2632,7 @@ chrome.debugger.onEvent?.addListener((src, method, params) => {
           puzzleNetDeliver(src.tabId, r.body);
         });
     }, 60);
-  } catch (e) { /* a diagnostic path must never break the worker */ }
+  } catch { /* a diagnostic path must never break the worker */ }
 });
 
 // Free a panel's offscreen engine when its tab closes (the popup iframe is gone with it). Tab events
@@ -2742,7 +2742,7 @@ function nativeTrace(dir, name, frame) {
     if (f.options) brief.options = f.options;
     if (f.replies) brief.replies = f.replies.length + ' pairs';
     console.log(`[uci ${t}] ${dir} ${name}`, brief);
-  } catch (e) { /* tracing must never break the relay */ }
+  } catch { /* tracing must never break the relay */ }
 }
 
 const NATIVE_HOSTS = {
@@ -2782,7 +2782,7 @@ let nativeSeq = 0;
 // the host for an hour (NATIVE_INFINITE_MS), so after ten minutes its owner was swept: every later
 // info frame and the terminal one fell to the broadcast path under the worker's id, which no
 // NativeEngine knows, and were dropped -- the lines froze with the search still running, and the
-// next stop() waited out its 8 s race (audit 3.1.330 SWALLOW-6). So each owner carries the
+// next stop() waited out its 8 s race. So each owner carries the
 // request's own `time` budget, and is swept only once that budget plus the same ten minutes is gone.
 const NATIVE_OWNER_MAX_AGE_MS = 10 * 60 * 1000;
 
@@ -2865,7 +2865,7 @@ function ensureNative(name) {
       // (engine died mid-search) cannot pin the entry forever.
       if (!frame.info) nativeRequestOwner.delete(frame.id);
       // renumber back to what the asking panel called it -- it knows nothing of our numbering
-      try { nativeFramesOut++; owner.port.postMessage({...frame, id: owner.innerId}); } catch (e) { nativeRequestOwner.delete(frame.id); }
+      try { nativeFramesOut++; owner.port.postMessage({...frame, id: owner.innerId}); } catch { nativeRequestOwner.delete(frame.id); }
       return;
     }
     // No known owner: an unsolicited frame, or one whose asker has gone. Broadcast as before --
@@ -2873,17 +2873,17 @@ function ensureNative(name) {
     // EXCEPT A FRAME THAT CARRIES AN ID. That id is the worker's outer number for a request whose
     // asker disconnected or was swept, and every peer matches frames by its OWN inner ids: a peer
     // whose pending request happened to have that number took another tab's info and bestmove as
-    // its own (audit 3.1.331 BACKGROUND-2). Nobody can claim it correctly, so it goes nowhere.
+    // its own. Nobody can claim it correctly, so it goes nowhere.
     if (frame && frame.id != null) { nativeTrace('<- dropped (no owner)', name, frame); return; }
-    for (const p of peers()) { try { p.postMessage(frame); } catch (e) { /* port gone */ } }
+    for (const p of peers()) { try { p.postMessage(frame); } catch { /* port gone */ } }
   });
   np.onDisconnect.addListener(() => {
     const err = chrome.runtime.lastError;
     delete nativePorts[name];
     console.warn(`[uci] ${name} native host DISCONNECTED`, err ? err.message : '(no error given)');
     const why = `${label} native host unavailable` + (err ? ` (${err.message})` : '') +
-      ` - ${MephistoI18n.nativeSetup()}.`;   // the setup step for this OS (audit 3.1.330 follow-up L42)
-    for (const p of peers()) { try { p.postMessage({fatal: why}); } catch (e) { /* */ } }
+      ` - ${MephistoI18n.nativeSetup()}.`;   // the setup step for this OS
+    for (const p of peers()) { try { p.postMessage({fatal: why}); } catch { /* */ } }
   });
   return np;
 }
@@ -2894,14 +2894,14 @@ chrome.runtime.onConnect.addListener(port => {
   // THE OPTIONS PAGES GET THEIR OWN HOST PROCESS. The host keeps every option it is configured with,
   // and one process per engine was shared by the panel and Game Review / Analysis: a review ran at
   // the panel's Elo cap, Skill Level or Rodent personality with nothing on screen saying so, and the
-  // review's own configure reset the live game's Threads, Hash, MultiPV and variant (audit 3.1.328
-  // OPT-2). Separate keys, separate processes; the panel and the toolbar popup still share one.
+  // review's own configure reset the live game's Threads, Hash, MultiPV and variant.
+  // Separate keys, separate processes; the panel and the toolbar popup still share one.
   // ONE PROCESS PER OPTIONS-PAGE PORT, not per page. Each NativeEngine there is its own port, and a
   // page runs two of one engine at once: the review pool (CPU use, 2 engines at Normal) and Analysis
   // with the same native engine as Engine and Second engine. On one shared `#options` process the
   // host lets each newer analyse stop the running one, so the review's two workers cancelled each
   // other until "Another tab or page is using this native engine" and Analysis's first column stopped at
-  // once (audit 3.1.329 REVIEW-1, ANALYSIS-7). The port is the engine instance, so it is the key.
+  // once. The port is the engine instance, so it is the key.
   const fromOptions = /\/src\/options\//.test(port.sender?.url || '');
   const name = fromOptions ? `${port.name}#options${++optionsPortSeq}` : port.name;
   (popupPortsByName[name] = popupPortsByName[name] || new Set()).add(port);
@@ -2912,7 +2912,7 @@ chrome.runtime.onConnect.addListener(port => {
     // native host DOWN so a lingering search -- e.g. a long pure-analysis, or any in-flight go --
     // can't keep burning all cores and throttle the engine you just selected. It relaunches on next use.
     if (popupPortsByName[name].size === 0 && nativePorts[name]) {
-      try { nativePorts[name].disconnect(); } catch (e) { /* already gone */ }
+      try { nativePorts[name].disconnect(); } catch { /* already gone */ }
       delete nativePorts[name];
     }
     // a per-port key is never used again: drop it, or the `panels=` load line lists every one
@@ -2980,7 +2980,7 @@ function splitPgnGames(text) {
         if (!white && !black) continue;
         // STANDARD GAMES FROM THE STANDARD START ONLY. The panel replays every game from the normal
         // array as standard chess, so a Chess960, odds or From Position game (SetUp/FEN) or a variant
-        // game put moves made in other positions or under other rules into the books (audit 3.1.330 PLAYA-3).
+        // game put moves made in other positions or under other rules into the books.
         const variant = /\[Variant\s+"([^"]*)"/.exec(chunk)?.[1];
         if ((variant && !/^standard$/i.test(variant)) || /\[SetUp\s+"1"\]/.test(chunk) || /\[FEN\s+"/.test(chunk)) continue;
         // movetext = everything after the tag block, stripped of comments, NAGs, variations and
@@ -3011,8 +3011,8 @@ const ARCHIVE_TIMEOUT_MS = 8000;   // archives are megabytes, so longer than the
 
 // THE TIMER STAYS ARMED THROUGH THE BODY. It used to be cleared once the headers were in, and the
 // callers' r.text()/r.json() then read a multi-MB body with no limit: a body that stalled after the
-// headers held the lookup, and the panel's opp_prep_for/player_book_for latch, for good (audit
-// 3.1.331 BACKGROUND-4). The body is read here, the timer re-armed on every chunk: an INACTIVITY
+// headers held the lookup, and the panel's opp_prep_for/player_book_for latch, for good.
+// The body is read here, the timer re-armed on every chunk: an INACTIVITY
 // limit, not a deadline, because lichess streams its export at about 20 games a second and a
 // 200-game Player Book body alone can take ten. The callers get the same status, headers and bytes.
 async function archiveFetch(url, init) {
@@ -3048,7 +3048,7 @@ async function fetchArchivePgn(site, user, max) {
         lichess_note_response(r, 'archive');
         // A 404 HERE IS "NO SUCH PLAYER", an answer like no games: as an error it was asked again
         // every two minutes for a mistyped name. Only the status decides; other failures stay
-        // errors (audit 3.1.330 follow-up L48).
+        // errors.
         if (r.status === 404) return '';
         if (!r.ok) throw new Error(`lichess answered ${r.status}`);
         return await r.text();
@@ -3061,7 +3061,7 @@ async function fetchArchivePgn(site, user, max) {
     const months = Math.max(2, Math.ceil(max / 40));
     // NO LIST IS A FAILURE, AN EMPTY LIST IS AN ANSWER: a player with no public games has an archive
     // list with nothing in it, and that '' must reach the callers as "no games" rather than an error
-    // they retry every two minutes (audit 3.1.330 follow-up L8).
+    // they retry every two minutes.
     if (!Array.isArray(arch?.archives)) throw new Error('no public archive');
     const urls = arch.archives.slice(-months).reverse();
     if (!urls.length) return '';
@@ -3078,9 +3078,9 @@ async function fetchArchivePgn(site, user, max) {
     // NEWEST MONTH FIRST, EACH MONTH PREPENDED. `fetched` runs newest month to oldest and every
     // month lists its games oldest first; appending them in that order put the newest month at the
     // FRONT, so the `slice(-max)` below kept the oldest month and an early-in-the-month opponent's
-    // recent games were the ones dropped (audit 3.1.328 SYS-6). Prepending keeps `parts` in play
+    // recent games were the ones dropped. Prepending keeps `parts` in play
     // order, so the tail is the latest `max` games.
-    // A GAP IS A FAILURE TOO, not only all months failing (audit 3.1.330 SWALLOW-3): one failed
+    // A GAP IS A FAILURE TOO, not only all months failing: one failed
     // month among five passed as a normal book, usually missing the newest month, and was cached
     // here for 12 h and in the panel for a week. A month the server REFUSED (`false`, any HTTP
     // status) is asked once more, alone: chess.com's PubAPI may answer parallel requests with 429
@@ -3125,7 +3125,7 @@ async function archiveGamesLookup({site, username}, cache, ttlMs, maxGames, cach
     // BUT IT IS AN ANSWER, NOT AN ERROR. fetchArchivePgn throws on every failed fetch now (SWALLOW-3),
     // so an empty list here is a player with no public games. Sent as an error, the panel could not
     // tell it from a failed fetch and downloaded the whole archive again every two minutes
-    // (SWALLOW-4b's retry); `games: []` is an answer the panel latches (audit 3.1.330 follow-up L8).
+    // (SWALLOW-4b's retry); `games: []` is an answer the panel latches.
     if (!games.length) return {games: []};
     cache.set(key, {at: Date.now(), games});
     capMap(cache, cacheMax);
@@ -3157,7 +3157,7 @@ async function streamerLookup({site, username}) {
     // A FAILED ANSWER IS NOT "NOT STREAMING". A non-200 used to fall through with `out` at its
     // live:false defaults and be cached for ten minutes, so a rate-limited lookup silently missed a
     // live streamer for the game and its rematch; and the lichess call ignored the shared budget the
-    // explorer and tablebase honour (audit 3.1.328 SYS-8). Errors are returned, never cached.
+    // explorer and tablebase honour. Errors are returned, never cached.
     if (site === 'lichess') {
       if (lichess_blocked()) return {error: 'lichess cooling down'};
       const r = await fetch(`https://lichess.org/api/user/${encodeURIComponent(user)}`,

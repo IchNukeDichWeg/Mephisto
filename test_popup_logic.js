@@ -12167,8 +12167,10 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const s = b.indexOf('  if (msg.cdpWarm) {'), e = b.indexOf('\n  }\n', s) + 4;
     if (s < 0) { fails++; console.log('FAIL L7: could not slice the cdpWarm handler'); return; }
+    const ai = b.indexOf('function askerTabId('), ae = b.indexOf('\n}\n', ai) + 3;
     const c = vm.createContext({tries: 0, refuse: true, Promise, Error});
     vm.runInContext(`const chrome = {runtime: {id: 'x'}}; const attached = new Set(), cdpInputTabs = new Set(), warmRefused = new Map();
+        ${b.slice(ai, ae)}
         function cdpAttach(t) { tries++; if (!refuse) { attached.add(t); return Promise.resolve(); }
             const err = new Error('Cannot access a chrome-extension:// URL of different extension'); err.attachRefused = true; return Promise.reject(err); }
         function onWarm(msg, sender, sendResponse) {\n${b.slice(s, e)}}`, c);
