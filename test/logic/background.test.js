@@ -817,7 +817,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         self: {}, overlayEl: () => null, dropPendingOverlay: noop, clearEvalBar: noop, clearHintArrow: noop, clearMoveClass: noop,
         overlayFollow: noop, userArrowTimer: null, drawUserArrows: noop, positionObserver: null, pushDebounce: null,
         PANEL_OVERLAY_ID: 'p', RESTORE_BADGE_ID: 'b', clearInterval: noop, clearTimeout: noop});
-    vm.runInContext(csrc.slice(r, csrc.indexOf('\n}\n', r) + 3) + 'removeOverlay();', k);
+    const cpd = csrc.indexOf('function clearPageDraws() {');
+    vm.runInContext(csrc.slice(cpd, csrc.indexOf('\n}\n', cpd) + 3) + csrc.slice(r, csrc.indexOf('\n}\n', r) + 3) + 'removeOverlay();', k);
     ok('PAGEA-1: closing the panel (X or panic) removes the host div and forgets its root',
        removed === 1 && k.overlayHost === null && k.overlayRoot === null, [removed, k.overlayHost === null]);
     k.overlayHost = host; k.overlayRoot = {}; k.dragVeil = {};

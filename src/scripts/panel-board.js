@@ -1,19 +1,8 @@
-// Minimal drop-in replacement for chessboard.js (N1 Phase 4a).
-// The panel uses only a tiny slice of chessboard.js: position and orientation get/set on a playable
-// board (click or drag to move; onMove decides legality). chessboard.js needs jQuery and looks its
-// board element up via `document`, so it can't live in a shadow root -- this can. It emits the
-// SAME DOM class names chessboard.js does (.board-b72b1 / .square-55d63 / .white-1e1d7 /
-// .black-3c85d / .piece-417db / .notation-322f9 / .alpha-d2270 / .numeric-fc462), so popup.css +
-// chessboard.css style it unchanged.
-//
-// API (the subset popup.js calls):
-//   const b = MephistoBoard(elOrId, {position:'start'|fen|obj, orientation, pieceTheme, showNotation, root,
-//                                    onMove(from, to, promotion), needsPromotion(from,to)})
-//   click OR drag to move; onMove returns false to reject. needsPromotion returns 'w'/'b' to
-//   pop the underpromotion picker first.
-//   b.position()      -> {square: 'wP', ...}      b.position(fen|'start'|obj) -> set + re-render
-//   b.orientation()   -> 'white'|'black'          b.orientation('white'|'black') -> set + re-render
-//   b.resize()        -> re-render at current container size
+// Minimal replacement for the slice of chessboard.js the panel uses. chessboard.js needs jQuery and
+// `document`, so it cannot live in a shadow root; this can, and it emits the same class names
+// (.board-b72b1, .square-55d63, ...) so popup.css and chessboard.css style it unchanged.
+// MephistoBoard(elOrId, {position, orientation, pieceTheme, pieceMap, showNotation, root, onMove,
+// needsPromotion, legalTargets, onRender}); onMove returns false to reject.
 (function () {
     const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
     const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR';
@@ -22,7 +11,7 @@
         if (fen == null) return {};
         if (fen === 'start') fen = START;
         if (typeof fen === 'object') return fen;
-        fen = String(fen).split(' ')[0]; // piece-placement field only
+        fen = String(fen).split(' ')[0];
         const obj = {};
         const rows = fen.split('/');
         for (let r = 0; r < 8 && r < rows.length; r++) {
@@ -44,56 +33,31 @@
         let orientation = cfg.orientation || 'white';
         let pos = fenToObj(cfg.position);
         const theme = cfg.pieceTheme || '';
-        const pieceMap = cfg.pieceMap || null; // in-page panel: inlined data: URIs (no extension URLs)
+        const pieceMap = cfg.pieceMap || null; // in-page panel: inlined data: URIs
         const showNotation = cfg.showNotation;
         const onMove = cfg.onMove || null; // onMove(from, to, promotion) -- promotion set only when asked
         const needsPromotion = cfg.needsPromotion || null; // (from,to) -> 'w'|'b'|null: ask before moving
-        // (square) -> ['e4','e5',...]: where the piece on `square` may legally go. The board holds no
-        // rules of its own -- it draws pieces and reports clicks -- so the legality comes from the
-        // panel, which has chess.js and the real position. Absent, nothing is highlighted.
+        // (square) -> ['e4', ...]: the board holds no rules, so the panel supplies legal targets
         const legalTargets = cfg.legalTargets || null;
-        // (pos, boardEl) after every render. The board is rebuilt from scratch on a position,
-        // orientation or selection change -- never per engine frame -- so this is the one place the
-        // panel hears "what is shown changed", whichever of its many board.position() calls did it.
-        // `pos` is a new object only when the POSITION changed, so a caller can memoize on it.
+        // (pos, boardEl) after every render; `pos` is a new object only when the position changed
         const onRender = cfg.onRender || null;
         let selected = null;              // the square currently picked up, if any
         let targets = [];                  // legal destinations for `selected`, drawn as dots
-        // The open underpromotion picker, {from, to, colour, done}, so render() can draw it again on
-        // the new board. It lived only in the old board's DOM: any same-placement repaint (the
-        // analysis page re-rendering when the human-model answer lands, a resize, a flip) threw it
-        // away with neither a move nor a cancel (audit 3.1.335 PANELBOARD-2).
+        // the open underpromotion picker {from, to, colour, done}, redrawn by every render()
         let promo = null;
-        // Fall back to the theme path if the inlined map is missing this piece: buildPieces only
-        // records pieces whose fetch succeeded, so one failure left `src=""` -- which the browser
-        // renders as a broken-image glyph on that piece alone (seen on a promoted queen).
+        // the inlined map lacks any piece whose fetch failed: fall back to the theme path
         const pieceUrl = (p) => (pieceMap && pieceMap[p]) || (theme ? theme.replace('{piece}', p) : '');
         const deselect = () => { selected = null; targets = []; };
 
-        // Click-to-move plus pointer-event drag, not HTML5 drag-and-drop: the panel lives in a closed
-        // shadow root inside an arbitrary page, where HTML5 drag events are unreliable and a page's own
-        // handlers can eat them. Two clicks (pick up, put down) work everywhere. Clicking the same
-        // square, or an empty one with nothing selected, just clears the selection.
-        // Drag: remember where the press started, then resolve on release over whichever square is
-        // under the pointer. elementFromPoint is used on the ROOT (the shadow root in-page), because
-        // document.elementFromPoint would return the host element, not the square inside it.
+        // Click-to-move plus pointer-event drag: HTML5 drag events are unreliable in a closed shadow
+        // root on an arbitrary page. elementFromPoint runs on the ROOT, or it returns the host.
         let dragFrom = null, dragX = 0, dragY = 0, dragGhost = null;
-        // A mouse released on the square it was pressed on still gets a click there, however far it
-        // travelled. After a dragged release `up` has already acted, and when it opened the promotion
-        // picker (no re-render, so the square stays live) that click picked up the enemy piece and
-        // its render threw the picker away: the move was never played (audit 3.1.335 PANELBOARD-1).
-        // Set by a dragged release, eaten by the click; the next press clears it, so a click that
-        // never came cannot swallow a later one.
+        // A dragged release still gets a click on its own square; set by the release, eaten by that
+        // click (or cleared by the next press), so it cannot pick up a piece under the promotion picker.
         let swallowClick = false;
-        // One drag at a time, owned by the pointer that pressed. Every finger reports button 0, so a
-        // second finger on another piece overwrote dragFrom and added its own window listeners: the
-        // first finger's release then played the SECOND finger's piece to where the first one
-        // lifted (audit 3.1.337 PANELBOARD-1). A press by another pointer mid-drag is ignored; a
-        // press by the same pointer means its release was lost, so that stale drag is dropped.
-        // ...and so does a PRIMARY press by another pointer: a touch gets a new pointerId per contact,
-        // so after a lost touch release every later tap came from "another pointer" and the board
-        // ignored them all until the panel was reopened. A second finger during a live drag is never
-        // primary; the next touch after a lost release is.
+        // One drag at a time, owned by the pointer that pressed: a second finger mid-drag is ignored.
+        // A press by the same pointer, or a PRIMARY one (a touch gets a new pointerId per contact),
+        // means the old release was lost, so that stale drag is dropped.
         let dragPointer = null, dragEnd = null;
 
         function dragStart(ev, alg) {
@@ -109,10 +73,7 @@
                 if (!dragFrom || e.pointerId !== dragPointer) return;
                 if (!dragGhost && Math.hypot(e.clientX - dragX, e.clientY - dragY) > 4) {
                     dragGhost = document.createElement('img');
-                    // A piece the map lacks is still in `pos`, so it can be dragged, and with no theme
-                    // in-page (PAGEA-6) its src is '': without an alt the ghost drew the browser's
-                    // broken-image glyph under the pointer. alt='' draws nothing, as on the board
-                    // (audit 3.1.330 follow-up L20).
+                    // src can be '' in-page; alt='' keeps the broken-image glyph away
                     dragGhost.alt = '';
                     dragGhost.src = pieceUrl(pos[dragFrom]);
                     const sz = host.clientWidth ? Math.floor(host.clientWidth / 8) : 40;
@@ -126,9 +87,7 @@
                     dragGhost.style.top = (e.clientY - sz / 2) + 'px';
                 }
             };
-            // A touch drag the browser takes as a pan ends in pointercancel, never pointerup: left
-            // armed, the ghost stayed over the site and the next tap anywhere played a move from the
-            // old square (audit 3.1.332 PANELBOARD-1). Cancel = put the piece back, submit nothing.
+            // A touch drag taken as a pan ends in pointercancel: put the piece back, submit nothing.
             // end() unhooks the drag and reports whether the piece was actually dragged.
             const end = () => {
                 window.removeEventListener('pointermove', move, true);
@@ -149,13 +108,9 @@
                 const sqEl = el?.closest?.('.square-55d63');
                 const to = sqEl && [...sqEl.classList].map(c => c.match(/^square-([a-h][1-8])$/))
                     .find(Boolean)?.[1];
-                // targets too, as squareClicked does: left set, the next render drew the dots of an
-                // earlier click with nothing selected (audit 3.1.331 PANELBOARD-2)
                 deselect();
                 if (to && to !== from) { if (submitMove(from, to) === false) render(); }
-                // Released on the square it was pressed on, with another piece picked up: that is a
-                // click on a capture target that moved over 4px. It dropped the capture, while the
-                // same wobble on an empty target played its move (audit 3.1.332 PANELBOARD-2).
+                // released where pressed with another piece picked up: a wobbly click on a capture target
                 else if (to && selectedBefore && selectedBefore !== from) {
                     if (submitMove(selectedBefore, from) === false) render();
                 }
@@ -167,8 +122,7 @@
             dragEnd = end;
         }
 
-        // Underpromotion. The caller decides whether a move promotes (it owns the rules); the board
-        // draws the choice over the destination square, so click AND drag both get it.
+        // Underpromotion picker over the destination square; the caller decides whether a move promotes.
         function promptPromotion(from, to, colour, done) {
             const board = host.firstChild;
             const sqEl = host.querySelector(`.square-${to}`);
@@ -209,9 +163,7 @@
             const colour = needsPromotion?.(from, to);
             if (!colour) return onMove(from, to);
             promptPromotion(from, to, colour, (piece) => {
-                // cancelled -> put the piece back. Rejected too, as the non-promotion paths do: the
-                // board under the picker still drew the selection and dots, which no longer exist
-                // (audit 3.1.331 PANELBOARD-3)
+                // cancelled or rejected -> put the piece back
                 if (!piece || onMove(from, to, piece) === false) render();
             });
             return true;
@@ -229,8 +181,7 @@
             }
             if (!pos[alg]) return;   // nothing there to pick up
             selected = alg;
-            // Ask the panel where this piece may go. A piece with no legal moves still selects, so
-            // the highlight tells you it IS pinned or blocked rather than that the click missed.
+            // a piece with no legal moves still selects, so the click visibly landed
             try { targets = legalTargets ? (legalTargets(alg) || []) : []; } catch (e) { targets = []; }
             render();
         }
@@ -259,8 +210,7 @@
                         s.style.cursor = 'pointer';
                         if (alg === selected) s.style.boxShadow = 'inset 0 0 0 3px rgba(20,184,166,0.9)';
                         else if (targets.includes(alg)) {
-                            // A dot for an empty square, a ring for a capture -- the same language
-                            // every chess site uses, so it needs no explaining.
+                            // a dot for an empty square, a ring for a capture
                             const dot = document.createElement('div');
                             dot.style.cssText = p
                                 ? `position:absolute;inset:0;border-radius:50%;box-sizing:border-box;` +
@@ -272,18 +222,15 @@
                             s.appendChild(dot);
                         }
                         s.addEventListener('click', () => squareClicked(alg));
-                        // Drag as well as click: dragging is what most people reach for first. A press
-                        // that travels 4px or less is left to the click handler (see dragStart).
                         s.addEventListener('pointerdown', (ev) => dragStart(ev, alg));
-                        // A finger on a piece drags it rather than panning the page (without this the
-                        // browser cancels the drag as a scroll, PANELBOARD-1); empty squares still pan.
+                        // a finger on a piece drags it instead of panning; empty squares still pan
                         if (p) s.style.touchAction = 'none';
                     }
                     const pUrl = p ? pieceUrl(p) : '';
                     if (p && pUrl) {
                         const img = document.createElement('img');
                         img.className = 'piece-417db';
-                        img.alt = ''; // no alt text to render if it ever fails to load
+                        img.alt = '';
                         img.src = pUrl;
                         img.style.cssText = `width:${sq}px;height:${sq}px`;
                         s.appendChild(img);
@@ -303,20 +250,14 @@
         }
 
         render();
-        // The first render can run before the injected <style> has been applied/laid out, so
-        // host.clientWidth may not be the CSS's 350px yet and the squares come out mis-sized.
-        // Re-render once on the next frame, when layout has settled. Cheap and self-healing.
+        // the first render can run before the injected <style> is laid out: re-render next frame
         requestAnimationFrame(() => render());
         return {
             position(arg) {
                 if (arg === undefined) return {...pos};
                 const next = fenToObj(arg);
-                // The dots were worked out for the old position and the next click is submitted from
-                // `selected`, so a NEW placement (the site's move) drops both: kept, they showed stale
-                // moves and a click on one played from a square that may now be empty or hold another
-                // piece. The same placement re-rendered keeps them (audit 3.1.331 PANELBOARD-1). A new one
-                // also drops an open promotion picker: its move was made on the old position. An identical
-                // placement keeps the old object, so a caller's memo on `pos` still hits (audit 3.1.333 PROBES-6).
+                // A NEW placement drops the selection, the dots and an open picker (all made for the old
+                // one); an identical one keeps them and the old object, so a memo on `pos` still hits.
                 const key = (o) => Object.keys(o).sort().map(k => k + o[k]).join();
                 if (key(next) !== key(pos)) { deselect(); promo = null; pos = next; }
                 render();
@@ -329,23 +270,15 @@
 
     self.MephistoBoard = MephistoBoard;
 
-    // ---------------------------------------------------------------------------------------------
-    // 14x14 four-player board. DISPLAY ONLY -- a separate renderer rather than a widened MephistoBoard
-    // on purpose: every one of the 4PC bugs so far came from four-player positions being pushed down a
-    // two-player path, and the 8x8 board above is the one piece of this panel that must not regress.
-    //
-    // Pieces are drawn as text glyphs, not artwork: the bundled piece sets have two colours and this
-    // needs four, and a tinted white bishop reads worse than a coloured outline.
+    // 14x14 four-player board, DISPLAY ONLY, kept separate so 4PC positions never reach the 8x8 path.
+    // Pieces are text glyphs: the bundled piece sets have two colours and this needs four.
     const F4 = 'abcdefghijklmn'.split('');
     const SEAT_FILL = {r: '#d24b4b', b: '#4b7fd2', y: '#d9b036', g: '#43a35f'};
     const GLYPH = {K: '\u265A', Q: '\u265B', R: '\u265C', B: '\u265D', N: '\u265E', P: '\u265F'};
-    // The cut corners: a 3x3 block at each. Same squares chess.com marks data-invisible, and the same
-    // ones FEN4 writes as ordinary empty squares.
+    // the cut 3x3 corners (FEN4 writes them as ordinary empty squares)
     const isCorner = (row, col) => (row < 3 || row > 10) && (col < 3 || col > 10);
 
-    // Which board square each screen cell shows, for each seat sitting at the bottom. Canonical is
-    // Red at the bottom: row 0 is rank 14, col 0 is file a. The other three are that rotated, worked
-    // out once here so nothing downstream has to think about rotation.
+    // Which board square each screen cell shows, per seat at the bottom (Red: row 0 = rank 14).
     const VIEW = {
         r: (r, c) => [c, 13 - r],            // [fileIndex, rankIndex] (rankIndex 0 == rank 1)
         y: (r, c) => [13 - c, r],
@@ -356,8 +289,7 @@
     function fen4ToObj(fen4) {
         const obj = {};
         if (!fen4) return obj;
-        // Board is the LAST dash-separated field (RULES.md 11.1) -- turn/dead/castling/points/halfmove
-        // and the optional {extra} block all come before it.
+        // the board is the LAST dash-separated field
         const rows = String(fen4).slice(String(fen4).lastIndexOf('-') + 1).split('/');
         for (let i = 0; i < rows.length && i < 14; i++) {
             const rank = 14 - i;                       // rank 14 is written first
@@ -415,10 +347,7 @@
                 }
                 board.appendChild(row);
             }
-            // The suggested move, as an arrow. The page-side arrows the two-player panel relies on are
-            // drawn over an 8x8 board and know nothing about a 14x14 one, so without this the move is
-            // text only -- and `a8f13` is not something you can find on a 196-square board at a glance.
-            // Drawn back to front, so the best line's arrow sits on top of the alternatives.
+            // the engine lines as arrows, back to front so the best one sits on top
             const drawable = hl.map(h => ({h, a: centre[h.from], b: centre[h.to]}))
                                .filter(x => x.a && x.b);
             if (drawable.length) {
@@ -449,10 +378,7 @@
         render();
         requestAnimationFrame(() => render());   // same settle as the 8x8 board: CSS may not be applied yet
         return {
-            // A CHANGED position invalidates the old suggestion, so the arrow goes with it rather
-            // than pointing at a move nobody is going to play. An UNCHANGED one must not: the board
-            // is re-scraped on the fallback poll every second or so, and clearing on every call wiped
-            // the arrow a second after it was drawn.
+            // only a CHANGED position clears the arrows: the fallback poll re-sends the same one every second
             position(fen4) {
                 if (fen4 === last) return;
                 last = fen4; pos = fen4ToObj(fen4); hl = []; render();
@@ -462,9 +388,7 @@
                 if (next === seat) return;
                 seat = next; render();
             },
-            // A move, or a list of them: [{move, color, width}]. The panel board is the same
-            // answer as the page board, so it shows the same arrows -- one per engine line rather
-            // than only the best, which is what Multiple Lines asks for everywhere else.
+            // a move, or a list [{move, color, width}], one per engine line
             highlight(moves) {
                 const list = Array.isArray(moves) ? moves : (moves ? [{move: moves}] : []);
                 hl = list.map(x => {

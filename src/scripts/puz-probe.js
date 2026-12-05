@@ -1,54 +1,25 @@
-// Puzzle page-world probe (lichess, chess.com). Registered by the worker only while Puzzle Capture
-// is on, and only for the puzzle routes (syncPuzProbe), so with the setting off none of this reaches
-// a page, and with it on no game page gets it.
-//
-// WHAT THIS IS FOR. A puzzle has ONE scored answer, and the engine's best move is a different thing:
-// a stronger move that is not the intended one still loses the puzzle. The puzzle database answers
-// that, but only for positions somebody imported. These sites hand their own client the solution --
-// they have to, because the page validates your moves locally and offline -- so the answer for the
-// puzzle actually on screen is already in the tab. This reads it there instead.
-//
-// PASSIVE ONLY, AND THAT IS THE WHOLE DESIGN. An earlier attempt at this re-fetched the page URL to
-// read the payload and was REVERTED: re-fetching /storm returns a DIFFERENT RUN, so the position on
-// screen matched none of the 137 puzzles that came back. Feeding those solutions plays confidently
-// wrong moves, which is strictly worse than not having the feature. Nothing here ever issues a
-// request. It sees what the page was already given, and if it sees nothing it stays silent.
-//
-// The lesson from that revert is also the safety rule: COMPARE AGAINST THE RENDERED BOARD, never
-// against another copy of the same guess. Everything captured here is keyed by its own position and
-// checked against the board before it is ever played, on the isolated side where chess.js lives.
-//
-// TWO SOURCES, because the sites differ:
-//   - the BOOTSTRAP JSON in the document. Lichess ships its whole Storm/Racer set this way, and
-//     then DELETES the script node once it has read it -- which is why this runs at document_start
-//     and snapshots the nodes as they appear, rather than reading them later and finding nothing.
-//   - the FETCH/XHR responses, for every puzzle after the first (and for chess.com generally).
-//
-// This world cannot use chess.js, so it does SHAPE extraction only: something that looks like a FEN
-// next to something that looks like a line of moves. Whether that line is legal from that position,
-// and whether that position is the one on the board, is decided on the other side of the bridge.
+// Puzzle MAIN-world probe (lichess, chess.com), registered by the worker only while Puzzle Capture is on
+// and only on puzzle routes. The page validates moves locally, so the answer to the puzzle on screen is
+// already in the tab. PASSIVE ONLY: re-fetching /storm returns a different run (none of 137 puzzles
+// matched the board), so nothing here ever issues a request. Two sources: the bootstrap JSON (lichess
+// deletes the script node after reading it, hence document_start) and fetch/XHR/socket responses.
+// This world has no chess.js, so it extracts SHAPES only; the isolated side checks legality and the board.
 (() => {
-    // Same conventions as the other probes: a per-session random channel, no persistent
-    // window.__mephisto* flag for a page to test for, no branded event names. The only fixed string
-    // is the one-time rendezvous.
+    // Random per-load channel, no window flag, no branded event names (as in the other probes).
     const SID = 'm' + Math.random().toString(36).slice(2, 10);
     const CH = SID + 'p';
-    const RDV = 'm9';   // the one rendezvous every probe announces on; 't' says which probe it is
+    const RDV = 'm9';
     const emit = (type, obj) => {
         try { document.dispatchEvent(new CustomEvent(type, {detail: JSON.stringify(obj)})); }
         catch (e) { /* a page that broke CustomEvent is not worth fighting */ }
     };
 
-    // A placement field: eight ranks of pieces and digits, slash separated. Deliberately matched on
-    // its own rather than on a whole FEN -- some payloads carry the placement with the side to move
-    // and the rights, some carry only part of it, and the isolated side normalises either way.
+    // The placement, with or without the rest of the FEN; the isolated side normalises either way.
     const FEN_RE = /^([rnbqkpRNBQKP1-8]{1,8}\/){7}[rnbqkpRNBQKP1-8]{1,8}(\s+[wb]\b[^"]*)?$/;
     const UCI_RE = /^[a-h][1-8][a-h][1-8][qrbnQRBN]?$/;
     const isRating = (k, v) => typeof v === 'number' && /^rating$/i.test(k) && v > 0 && v < 4000;
 
-    // A solution is either an array of UCI moves or one space-separated string of them. Anything
-    // else (SAN, a site's own encoding) is NOT guessed at here: it is passed through as `raw` and
-    // reported, so an unrecognised shape shows up as a diagnostic rather than as a wrong move.
+    // An array of UCI moves or one space-separated string of them; other encodings travel as `raw`.
     const asLine = (v) => {
         if (Array.isArray(v) && v.length && v.every(x => typeof x === 'string' && UCI_RE.test(x))) {
             return v.join(' ');
@@ -60,11 +31,8 @@
         return null;
     };
 
-    // A SOLUTION AS AN ARRAY OF MOVE OBJECTS, which is what chess.com's rated puzzles ship. The
-    // squares may be algebraic ("e2") or a square INDEX, and an index has two plausible origins --
-    // 0 = a1 (which is what their own TCN uses) or 0 = a8. Rather than pick one, every reading is
-    // offered as a candidate: the isolated side replays them and keeps whichever is legal, which is
-    // the same rule that protects every other guess in this file.
+    // A solution as an array of move objects (chess.com rated puzzles). Squares may be algebraic or an
+    // index from a1 or from a8: every reading is a candidate, and the isolated side keeps the legal one.
     const ALG_RE = /^[a-h][1-8]$/;
     const sqFromIdx = (i, topLeft) => String.fromCharCode(97 + (i % 8))
         + (topLeft ? (8 - Math.floor(i / 8)) : (Math.floor(i / 8) + 1));
@@ -74,9 +42,7 @@
         if (!arr.every(x => x && typeof x === 'object' && !Array.isArray(x))) return [];
         const pick = (o, names) => { for (const n of names) if (o && o[n] !== undefined && o[n] !== null) return o[n]; };
         const FROM = ['from', 'fromSquare', 'src', 'f'], TO = ['to', 'toSquare', 'dst', 't'];
-        // The move may BE the element, or sit one level inside it: chess.com's rated puzzles ship
-        // [{move: {from, to}, moveClassification: ...}], so the squares are a wrapper down. Take the
-        // element itself when it carries them, otherwise the first nested object that does.
+        // the move is the element or one level inside it ([{move: {from, to}, moveClassification}])
         const inner = (o) => {
             if (pick(o, FROM) !== undefined && pick(o, TO) !== undefined) return o;
             for (const v of Object.values(o)) {
@@ -89,10 +55,7 @@
         if (cells.some(x => !x)) return [];
         const froms = cells.map(o => pick(o, FROM));
         const tos = cells.map(o => pick(o, TO));
-        // any key that MENTIONS promotion, not a fixed name: chess.com's rated endpoint calls it
-        // `promotionPieceType` ('PROMOTION_PIECE_TYPE_QUEEN'), and the fixed list missed it -- the
-        // move went out as a bare a7a8, failed the legality replay, and the whole capture was
-        // rejected on exactly the puzzles where the database is most wanted
+        // any key that mentions promotion (chess.com: promotionPieceType 'PROMOTION_PIECE_TYPE_QUEEN')
         const promoOf = (obj) => {
             if (!obj || typeof obj !== 'object') return undefined;
             for (const [k, v] of Object.entries(obj)) if (/promo/i.test(k) && v != null) return v;
@@ -101,7 +64,6 @@
             const p = pick(o, ['promotion', 'promo', 'p']) ?? promoOf(o)
                 ?? pick(arr[i], ['promotion', 'promo']) ?? promoOf(arr[i]);
             if (typeof p !== 'string') return '';
-            // enum-style names as well as a bare letter: PROMOTION_QUEEN, PIECE_KNIGHT, "q"
             const u = p.toUpperCase();
             for (const [name, c] of [['QUEEN', 'q'], ['ROOK', 'r'], ['BISHOP', 'b'], ['KNIGHT', 'n']]) {
                 if (u.includes(name)) return c;
@@ -117,8 +79,7 @@
             }
             return out.join(' ');
         };
-        // "e2", "E2", and the protobuf enum spelling "SQUARE_E2" are all the same square. chess.com's
-        // rated puzzles use the last of those, which is why a plain algebraic test found nothing.
+        // "e2", "E2" and the protobuf enum "SQUARE_E2" (chess.com rated puzzles) are the same square
         const alg = (v) => {
             if (typeof v !== 'string') return null;
             const t = v.trim();
@@ -133,9 +94,7 @@
         return [...new Set([build(alg), build(idx(false)), build(idx(true))].filter(Boolean))];
     }
 
-    // Walk any JSON and collect every object that carries BOTH a position and a line, whatever they
-    // are called. Field names are not hardcoded because they differ per site and per endpoint, and a
-    // hardcoded name is a feature that breaks silently the day it is renamed.
+    // Collect every object that carries both a position and a line, whatever the fields are called.
     function harvest(node, out, depth) {
         if (!node || depth > 8 || out.length >= 400) return;
         if (Array.isArray(node)) {
@@ -152,10 +111,7 @@
                 if (!line) {
                     const objs = objLineCandidates(v);
                     if (objs.length) alts = objs;
-                    // A solution in an encoding this world cannot read is passed through WHOLE, not
-                    // sampled: chess.com's is its own TCN, and the isolated side has the decoder for
-                    // it. The key name and the real SHAPE travel too -- an array of objects stringifies
-                    // to "[object Object]", which named nothing and cost a round trip to find out.
+                    // an encoding this world cannot read (chess.com TCN) travels whole, with its key
                     else if (!raw && /sol|line|move|tcn/i.test(k) && (typeof v === 'string' || Array.isArray(v))) {
                         let s;
                         try { s = typeof v === 'string' ? v : JSON.stringify(v); } catch (e) { s = String(v); }
@@ -169,18 +125,9 @@
         for (const v of Object.values(node)) harvest(v, out, depth + 1);
     }
 
-    // NO FEN AT ALL is the normal case, not the exception: lichess ships the puzzle as the GAME'S
-    // MOVES plus a solution, and leaves deriving the position to its own client. So collect the two
-    // halves wherever they sit -- they are in sibling objects (`game.pgn` and `puzzle.solution`), not
-    // in one -- and pair them up.
-    //
-    // Pairing is deliberately GENEROUS rather than clever. A wrong pairing cannot survive the other
-    // side of the bridge, where the moves are replayed and only an interpretation that is legal all
-    // the way through is kept, so guessing wide costs nothing and guessing narrow loses real pages.
-    // The one exception is a ONE-MOVE line, which only has to be legal for that move: so a lone string
-    // counts as a line only under a solution-like key (see sanLine), never an id or a name.
-    // Pawn moves are the ones worth being careful about: `e4` is a file and a rank, NOT two files,
-    // and a version of this that required two rejected every real game outright.
+    // No FEN is the normal case: lichess ships the game's moves (`game.pgn`) and the solution
+    // (`puzzle.solution`) in sibling objects. Every pgn is paired with every line; the isolated side
+    // keeps only a pairing that replays legally.
     const SAN_RE = /^(?:O-O(?:-O)?|[KQRBN][a-h]?[1-8]?x?[a-h][1-8]|[a-h](?:x[a-h])?[1-8](?:=[QRBN])?)[+#]?$/;
     const asSan = (v) => {
         if (typeof v !== 'string' || v.indexOf('/') >= 0) return null;
@@ -189,11 +136,7 @@
         return parts.every(t => SAN_RE.test(t)) ? parts.join(' ') : null;
     };
 
-    // Arrays stay keyless (lichess ships `solution` as one). A ONE-MOVE STRING needs a solution-like
-    // key: any UCI-shaped string used to count, so a lichess user named "e2e4" (ids are lowercased
-    // names) became a one-move line, replayed legally, overwrote the real solution, and pulled the
-    // user's own rating to the front as the puzzle's. Same key test harvest() uses for `raw`. A string
-    // of two or more moves is no name, and stays keyless (`pv`, `answer`, ...), as it always was.
+    // A one-move string needs a solution-like key: a lichess user named "e2e4" is not a line.
     const sanLine = (k, v) => Array.isArray(v) ? asLine(v)
         : typeof v !== 'string' ? null
         : (/\s/.test(v.trim()) || /sol|line|move/i.test(k)) ? asLine(v) : null;
@@ -207,11 +150,8 @@
             return;
         }
         if (typeof node !== 'object') return;
-        // A rating that lives in the SAME object as the solution line is the PUZZLE's rating; any
-        // other is somebody else's -- lichess puts the two players' ratings in `game.players`, which
-        // the walk reaches BEFORE `puzzle.rating`, and taking the first one shown a player's 2015 as
-        // the puzzle's on a 1321 puzzle. The line-sibling goes to the front, the rest keep their
-        // order behind it, and the caller's ratings[0] stays the one honest answer.
+        // A rating beside the solution line is the puzzle's and goes first; lichess's `game.players`
+        // ratings come earlier in the walk.
         let nodeRating = null, nodeHasLine = false;
         for (const [k, v] of Object.entries(node)) {
             if (isRating(k, v)) nodeRating = v;
@@ -233,16 +173,9 @@
         }
     }
 
-    // The puzzle's rating is not always a sibling of its position: chess.com's rated endpoint keeps
-    // the fen inside `puzzle` and the rating two objects away in `puzzleStats.ratings[]`, each entry
-    // a {rating, ratingType} pair. So when a capture has no rating of its own, look over the whole
-    // payload. The entry the SITE displays is the BOOSTED one, not the standard one -- measured on
-    // the same puzzle (#2752375): the page showed 250 while STANDARD_RATING said 200, and a sibling
-    // puzzle's trio was standard 200 / shadow 200 / SHADOW_RATING_BOOSTED_1600 447 with the page
-    // showing that same 400s band. "Boosted 1600" is chess.com's public scale; "standard" is the
-    // legacy internal number nobody sees. So: boosted first, standard second, then a lone
-    // unambiguous value -- and if several DIFFERENT ratings are on offer with nothing to choose
-    // between them, attach none, because a missing rating reads better than a wrong one.
+    // A payload-wide rating for a capture without its own (chess.com: puzzleStats.ratings[]). The site
+    // shows the BOOSTED one (puzzle #2752375: page 250, STANDARD_RATING 200), so boosted, then standard,
+    // then a lone value; several different ones with nothing to choose between attach none.
     function payloadRating(node, acc, depth) {
         if (!node || depth > 8) return;
         if (Array.isArray(node)) { for (const v of node) payloadRating(v, acc, depth + 1); return; }
@@ -263,11 +196,7 @@
         for (const v of Object.values(node)) payloadRating(v, acc, depth + 1);
     }
 
-    // EVERYTHING IS BUFFERED, because the most valuable capture happens before anyone is listening:
-    // this probe runs at document_start and the isolated-world content script does not exist yet, so
-    // a Storm set read out of the bootstrap script would be dispatched into an empty room and lost.
-    // The buffer is replayed on request, and the buffer is also why a puzzle captured once stays
-    // available when the board reaches it several puzzles later.
+    // Buffered: the bootstrap capture happens before the content script exists. Replayed on request.
     const buf = [];
     const keys = new Set();
     const send = (found, where) => {
@@ -283,30 +212,17 @@
         if (buf.length > 600) buf.splice(0, buf.length - 600);
         if (fresh.length) emit(CH, {found: fresh});
     };
-    // INGEST FROM OUTSIDE. Patching the page's own plumbing is a race we do not always win --
-    // chess.com's bundle takes its reference to fetch before this script installs, so Puzzle Rush's
-    // response never passes through any wrapper here. The service worker reads that body over the
-    // debugger and injects it into THIS world (executeScript world:MAIN) on this probe's own channel
-    // (the worker reads the id from the content script; a fixed name was a tell, audit 3.1.330
-    // PAGEA-7), so it goes through exactly the same extraction as anything we caught ourselves. It has
-    // to arrive in the main world: a content script dispatching across worlds hands us `detail: null`
-    // (an isolated->main CustomEvent cannot carry its payload), which is measured, not assumed -- the
-    // body was received and the probe saw nothing. Same-world dispatch keeps the detail intact.
+    // Bodies the worker read over the debugger, injected into this world on our own channel: an
+    // isolated->main CustomEvent arrives with `detail: null` (measured).
     document.addEventListener(SID + 'c', (e) => {
         try { scan(String(e.detail || ''), 'cdp'); } catch (err) { /* */ }
     });
 
-    // replay: the isolated side asks once, when it wires its listener. That request does not stop the
-    // announcements above, which run for their full window.
     document.addEventListener(SID + 'r', () => {
         if (buf.length) emit(CH, {found: buf});
     });
 
-    // Cheap pre-filter, so an ordinary payload costs one regex and nothing else. This runs on the RAW
-    // text, before JSON.parse, so it must allow the ESCAPED slashes some servers send: chess.com's
-    // Puzzle Rush ships "1k4rr\/1pp5\/..." and the un-escaped board pattern found nothing, which is
-    // exactly why a body that plainly held the puzzles read as empty. The field-name alternative
-    // covers a solution with no board string beside it, under whatever the site calls it.
+    // Cheap pre-filter on the raw text; allows escaped slashes (chess.com Puzzle Rush "1k4rr\/1pp5\/").
     const looksInteresting = (t) => /[rnbqkp1-8]{2,}\\?\/[rnbqkp1-8]{2,}\\?\//i.test(t)
         || /"(?:solution|line|moves|tcn[a-z]*|fen\d?|initialfen)"\s*:/i.test(t);
 
@@ -322,7 +238,6 @@
         if (!data || typeof data !== 'object') return;
         const out = [];
         harvest(data, out, 0);
-        // a capture with no rating of its own borrows the payload's, if the payload names exactly one
         if (out.length && out.some(o => o.rating == null)) {
             const acc = {boost: null, std: null, vals: new Set()};
             payloadRating(data, acc, 0);
@@ -331,7 +246,6 @@
                 : acc.vals.size === 1 ? [...acc.vals][0] : null;
             if (fb != null) for (const o of out) { if (o.rating == null) o.rating = fb; }
         }
-        // the pgn+solution form, when no position came with the payload
         if (!out.some(o => o.line)) {
             const sans = [], lines = [], plies = [], ratings = [];
             harvestSan(data, sans, lines, plies, ratings, 0);
@@ -342,42 +256,30 @@
         send(out, where);
     }
 
-
-    // ---- source 1: the bootstrap JSON, caught before the page removes it ----
-    // Lichess embeds the whole Storm/Racer set in a script node and deletes it after reading. At
-    // document_start the node does not exist yet, so watch for it rather than querying for it.
+    // Source 1: the bootstrap JSON script nodes, watched for as they appear.
     const seen = new WeakSet();
     const readScript = (el) => {
         if (!el || el.tagName !== 'SCRIPT' || seen.has(el)) return;
         seen.add(el);
         const t = (el.type || '').toLowerCase();
-        if (t && !/json/.test(t)) return;             // real code, not data
+        if (t && !/json/.test(t)) return;
         scan(el.textContent, 'page');
     };
-    // OBSERVE `document`, NOT `document.documentElement`. At document_start -- which is the only time
-    // that is any use here -- documentElement is frequently still null, and observe(null) THROWS, so
-    // the observer was silently never installed and the whole feature captured nothing. Found by
-    // listening on the probe's own channel and seeing it announce but never emit.
+    // Observe `document`: at document_start documentElement is often null, and observe(null) throws.
     try {
         new MutationObserver((recs) => {
             for (const r of recs) for (const n of r.addedNodes) readScript(n);
         }).observe(document, {childList: true, subtree: true});
     } catch (e) { /* */ }
-    // A script node is sometimes inserted before its text is attached, so the childList hit above can
-    // see an empty node; re-reading at these two points costs nothing and catches that case. It also
-    // covers anything already parsed before this ran.
+    // A node can be inserted before its text; re-read at these two points.
     const sweep = () => { for (const s of document.querySelectorAll('script')) { seen.delete(s); readScript(s); } };
     document.addEventListener('readystatechange', sweep);
     document.addEventListener('DOMContentLoaded', sweep);
 
-    // ---- source 2: the responses the page fetches for every puzzle after the first ----
-    // The clone() is what keeps this honest: the page gets its own untouched body, and a failure
-    // anywhere in here can never break the site's own reading of its answer.
+    // Source 2: fetch responses, read from a clone so the page keeps its own body.
     try {
         const origFetch = window.fetch;
-        // The ORIGINAL text(), taken before source 2b below replaces it: reading the clone through the
-        // patched one scanned every body twice and filed it under 'res.text', so 'fetch' never showed in
-        // puzzleCaptureDebug().wheres (audit 3.1.331 PUZPROBE-2).
+        // the original text(), before 2b patches it, or every body is scanned twice
         const RT = window.Response?.prototype;
         const origBodyText = RT && typeof RT.text === 'function' ? RT.text : null;
         window.fetch = function (...args) {
@@ -396,16 +298,8 @@
         };
     } catch (e) { /* */ }
 
-    // ---- source 2b: the body READER, which is the one interception that cannot be raced ----
-    // Patching `window.fetch` loses a race we cannot win: chess.com's bundle grabs its own reference
-    // to fetch before this MAIN-world script installs, so its Puzzle Rush request never passes
-    // through our wrapper. Measured directly -- a patch installed by the debugger before any page
-    // script counted the call, ours counted nothing, while /challenge/puzzles plainly returned 16KB
-    // of puzzles.
-    //
-    // `res.json()` is different: the page holds Response OBJECTS, and the method is looked up on the
-    // prototype at call time, so replacing it here is seen by every caller no matter when they were
-    // loaded. Whatever the page reads, we read.
+    // Source 2b: the body readers. chess.com grabs fetch before this installs (measured: our wrapper
+    // saw nothing of a 16KB /challenge/puzzles), but Response methods are looked up at call time.
     try {
         const RP = window.Response?.prototype;
         const tapBody = (name, onBody) => {
@@ -422,19 +316,13 @@
         tapBody('text', t => scan(t, 'res.text'));
     } catch (e) { /* */ }
 
-    // ---- source 3: the socket ----
-    // Puzzle Rush does not fetch its puzzles: chess.com pushes them over its pubsub WEBSOCKET, so a
-    // probe that only watches fetch and XHR sees a started Rush deliver nothing at all. Measured that
-    // way -- Rush read seen=0 while Battle, which does ship with the page, read 80.
-    // Text frames only. A binary frame would be their protobuf, which is a different job entirely and
-    // is deliberately not guessed at here.
+    // Source 3: text frames of the socket (chess.com pushes Puzzle Rush over pubsub; measured seen=0
+    // without it). Binary protobuf frames are not guessed at.
     try {
         const OrigWS = window.WebSocket;
         if (typeof OrigWS === 'function') {
             const Patched = function (...args) {
-                // A page `class X extends WebSocket` runs this as its super(); building with plain `new OrigWS`
-                // would hand back an OrigWS.prototype object that replaces `this`, losing X's methods and
-                // instanceof (audit 3.1.332 PUZPROBE-2). Construct for the real new.target instead.
+                // construct for the real new.target, so a page's `class X extends WebSocket` keeps X
                 const ws = (new.target && new.target !== Patched)
                     ? Reflect.construct(OrigWS, args, new.target) : new OrigWS(...args);
                 try {
@@ -469,24 +357,15 @@
         };
     } catch (e) { /* */ }
 
-    // HAND THE CHANNEL ID OVER, REPEATEDLY, UNTIL SOMEONE ANSWERS. The other probes announce once
-    // because they run at document_idle, alongside the content script that is listening. This one
-    // runs at document_start -- it has to, or lichess has already deleted its payload -- which puts
-    // every announcement it makes BEFORE the content script exists. Measured: a listener wired at
-    // document_idle sees nothing at all, so the whole feature captured nothing on a real page while
-    // the probe itself was working perfectly.
+    // Announce repeatedly: at document_start the content script does not exist yet.
     const announce = () => emit(RDV, {s: SID, t: 'puz'});
     announce();
     document.addEventListener('DOMContentLoaded', announce);
     window.addEventListener('load', announce);
-    // Announce for the full window rather than stopping at the first ack. An ack proves SOMEONE is
-    // listening, not that the content script is -- and a listener that answers first (a debugger, a
-    // second frame) used to silence the announcements before the real consumer had loaded, which was
-    // observed live: the probe emitted two payloads and the content script recorded seen=0. Forty
-    // CustomEvents over twenty seconds is not a cost worth racing over.
+    // For the full ~20s, not until the first ack: another listener can answer first (seen live).
     let tries = 0;
     const beat = setInterval(() => {
-        if (++tries > 40) { clearInterval(beat); return; }   // ~20s, then stop quietly
+        if (++tries > 40) { clearInterval(beat); return; }
         announce();
     }, 500);
 })();

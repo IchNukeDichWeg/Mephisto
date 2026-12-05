@@ -277,7 +277,8 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
     const z = Number(csrc.match(/const BOARD_OVERLAY_Z = (\d+);/)[1]), panelZ = Number(csrc.match(/wrap\.style\.cssText = 'position: fixed; z-index: (\d+);/)[1]);
     const stray = csrc.split('\n').filter(l => /pointer-events: none/.test(l) && /z-index: 214748364\d/.test(l));
     ok('board overlays (arrows, eval bar, history, stats, badge, banner, your arrows\' evals) are drawn below the panel, none at a fixed top z-index',
-       z < panelZ && stray.length === 0 && (csrc.match(/z-index: \$\{BOARD_OVERLAY_Z\}; pointer-events: none/g) || []).length === 7, {z, panelZ, stray}); }
+       z < panelZ && stray.length === 0 && (csrc.match(/z-index: \$\{BOARD_OVERLAY_Z\}; pointer-events: none/g) || []).length === 5
+       && (csrc.match(/boardSvg\((HINT|USER_ARROW|MOVECLASS)_OVERLAY_ID, bounds\)/g) || []).length === 3, {z, panelZ, stray}); }
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     // a promotion choice is clicked only once it is on screen (BlitzTactics mounts its picker at 0x0)
     const a = csrc.indexOf('async function simulatePromotionClicks('), b = csrc.indexOf('\n}\n', a) + 3;
@@ -341,7 +342,8 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
        && /suspend: \(\) => \{\s*clearInterval\(fen_poll_timer\); fen_poll_timer = null;/.test(psrc));
     ok('the page listeners go on once', /if \(!page_listeners_on\) \{\s*page_listeners_on = true;/.test(psrc));
     ok('closing the panel disconnects the board observer and drops a queued scrape',
-       /function removeOverlay\(\) \{[\s\S]*?positionObserver\?\.disconnect\(\); positionObserver = null;\s*clearTimeout\(pushDebounce\); pushDebounce = null;\s*\}/.test(csrc));
+       /function removeOverlay\(\) \{[\s\S]*?clearPageDraws\(\);\s*\}/.test(csrc)
+       && /function clearPageDraws\(\) \{[\s\S]*?positionObserver\?\.disconnect\(\); positionObserver = null;\s*clearTimeout\(pushDebounce\); pushDebounce = null;\s*\}/.test(csrc));
 }
 // ---- PAGE-5: Autoplay off and the focus hold are asked again after the think -------------------
 {
@@ -492,7 +494,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('the push is read once', step({a2: {seat: 'R', type: 'P'}}) === 'e4' && calls.length === 2, calls.length);
     ok('a second scrape of the same board keeps it, in any key order',
        step({a2: {seat: 'R', type: 'P'}}) === 'e4' && calls.length === 2, calls.length);
-    ok('resetting a page clears both', /fourPCPrev = fourPCPrevKey = fourPCEp = null;/.test(src));
+    ok('resetting a page clears both', /fourPCPrev = fourPCPrevKey = fourPCEp = [\w =]*null;/.test(src));
 }
 // ---- PAGE-15: a click during a panel drag cannot leave the body click-through ----
 {
@@ -559,7 +561,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     })().catch(e => ok('site values ran', false, String(e)));
     ok('no localStorage read or write is left outside the move', src.split('localStorage.').length === 3, src.split('localStorage.').length);
     ok('the panel waits for them before reading its box',
-       /await loadSiteValues\(\);\s*\/\/ Dismissed \(or reopened\)/.test(src) && /const box = siteValues\?\.box;/.test(src));
+       /await loadSiteValues\(\);\s*(\/\/[^\n]*\s*)?if \(myOpen !== overlayOpenGen/.test(src) && /const box = siteValues\?\.box;/.test(src));
     ok('so does the start hunt', /async function determineStartPosition\(\) \{\s*await loadSiteValues\(\);/.test(src));
 }
 // ---- PAGE-12: a site with no move list verifies by the board ----
@@ -1512,8 +1514,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const le = cs.indexOf('\n}, true);', ls) + 10, ts = cs.indexOf('function isTextEntry(el) {');
     let handler = null, calls = [];
     const host = {tagName: 'DIV'}, hroot = {activeElement: null};
-    const h = vm.createContext({overlayHost: host, overlayRoot: hroot, hotkeyString: (e) => e.key,
-        MephistoConfig: {hotkeys: () => ({eval_bar: 'e', panic: 'x'}), hotkeyMacros: () => []},
+    const h = vm.createContext({overlayHost: host, overlayRoot: hroot,
+        MephistoConfig: {hotkeyString: (e) => e.key, hotkeys: () => ({eval_bar: 'e', panic: 'x'}), hotkeyMacros: () => []},
         MephistoPanel: {isBooted: () => true, hotkey: (x) => { calls.push(x); return true; }},
         document: {addEventListener: (t, f) => { if (t === 'keydown') handler = f; }}});
     h.self = h;
@@ -1621,6 +1623,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
                 var PANEL_OVERLAY_ID = 'p'; function overlayEl(id) { return ${panelOpen ? '{}' : 'null'}; }
                 function dropPendingOverlay() {} function clearEvalBar() {} function clearHintArrow() {} function clearMoveClass() {}
                 function overlayFollow() {} function drawUserArrows() {}
+                ${csrc.slice(csrc.indexOf('function clearPageDraws() {'), csrc.indexOf('\n}\n', csrc.indexOf('function clearPageDraws() {')) + 3)}
                 ${csrc.slice(s, e)}`, c);
             onConn({name: 'mephisto-toolbar-popup', onDisconnect: {addListener: (f) => onDisc = f}});
             onDisc();
@@ -2428,7 +2431,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
     // the real drag-end listener, run on a right-docked panel dragged to the middle of the screen
-    const a = csrc.indexOf("window.addEventListener('mouseup', () => {\n        // ONLY a real drag-end");
+    const a = csrc.indexOf("window.addEventListener('mouseup', () => {\n        // Only a real drag-end");
     const b = csrc.indexOf('}, {signal});', a);
     const body = a < 0 || b < 0 ? '' : csrc.slice(csrc.indexOf('{', a) + 1, b);
     let pushed = 0, saved = 0;

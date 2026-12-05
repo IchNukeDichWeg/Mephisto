@@ -1,23 +1,11 @@
-// ChessBase Tactics (tactics.chessbase.com) page-world probe. The board is ChessBase's proprietary
-// CB.* engine (a jQWidgets UI) -- the position never appears as a scrapeable FEN anywhere in the
-// DOM. But the live game model IS reachable in the MAIN world as window.V35s (a CB.ChessTrainingApp):
-//   V35s.gameKernel.getCurPos().toFEN()                  -> the exact current position (side to
-//                                                            move, castling, en passant, counters)
-//   V35s.gameKernel.game.addOnCurPosChangedListener(fn)  -> fires on every move / navigation
-// Content scripts run in an ISOLATED world and cannot read page globals, so this probe is injected
-// into the MAIN world ("world": "MAIN") and bridges via DOM CustomEvents, mirroring tt-probe.js:
-//   - the query channel (<sid>q) is answered SYNCHRONOUSLY on <sid>s with the current position as JSON {fen, geo}.
-//   - the update channel (<sid>u) is PUSHED on the model's onCurPosChanged the instant the position
-//     changes, so a solved/taken-back move is seen immediately instead of on the fallback poll.
-// Puzzles start from ARBITRARY positions, so the FEN is shipped whole (the content-script wraps it
-// as '***cbfen***' and the popup feeds it to the engine directly -- no move replay).
+// ChessBase Tactics (tactics.chessbase.com) MAIN-world probe. The board is a canvas, so the position is
+// read from the page model window.V35s.gameKernel (getCurPos().toFEN(), addOnCurPosChangedListener) and
+// bridged to the isolated content script over DOM CustomEvents, like tt-probe.js: <sid>q is answered
+// synchronously on <sid>s with {fen, geo}; <sid>u is pushed on every position change. Puzzles start from
+// arbitrary positions, so the FEN is shipped whole.
 (() => {
-    // Anti-detection: no persistent `window.__mephisto*` flag (a page could test
-    // `'__mephistoCBProbe' in window`) and no `mephisto-*` event names. This IIFE runs once per
-    // document load; a rare double injection only duplicates harmless events, so no global guard.
-    // Bridge channel names are de-branded to neutral tokens shared with the content script.
-    // The data-carrying events use a per-SESSION RANDOM channel id, so there is no fixed name
-    // to fingerprint; the only fixed string is the rendezvous used once to hand that id over.
+    // No window flag and no mephisto-* event names: the channel id is random per load, and the only
+    // fixed string is the rendezvous that hands it over.
     const SID = 'n' + Math.random().toString(36).slice(2, 10);
     const CB_Q = SID + 'q', CB_S = SID + 's', CB_U = SID + 'u';
     const RDV = 'm9';
@@ -33,11 +21,7 @@
         } catch (e) { return null; }
     }
 
-    // WHERE THE BOARD IS, from the same model the FEN comes from. ChessBase paints on a canvas, so
-    // there is no element to measure and no class to match -- but boardWin carries the numbers
-    // outright: x0/y0 (the board's origin inside the canvas), nSqPix (a square), and blackIsBottom
-    // (the orientation), plus nMarginW, the frame between that origin and the first square. Canvas
-    // units are converted to page pixels by the canvas's own scale.
+    // Board rectangle from boardWin, in canvas units scaled to page pixels.
     function curGeometry() {
         try {
             const gk = window.V35s?.gameKernel;
@@ -46,30 +30,24 @@
             const r = cv.getBoundingClientRect();
             if (!(r.width > 0) || !(cv.width > 0) || !(bw.nSqPix > 0)) return null;
             const scale = r.width / cv.width;
-            // x0/y0 is the board's OUTER corner, frame included; the squares start nMarginW (20 px)
-            // further in. Without it every click and arrow landed 20 px up and left -- a fifth of a
-            // square off, a neighbouring square at the jittered edges (3.1.321 audit F16).
+            // x0/y0 is the OUTER corner; the squares start nMarginW (20 px) further in.
             const margin = Number(bw.nMarginW) || 0;
             return {
                 x: r.left + (bw.x0 + margin) * scale,
                 y: r.top + (bw.y0 + margin) * scale,
                 size: bw.nSqPix * 8 * scale,
                 flipped: !!bw.blackIsBottom,
-                // the board ignores click-click input (singleClickDisabled): a move must be dragged
+                // the board ignores click-click input: a move must be dragged
                 dragOnly: !!bw.singleClickDisabled,
             };
         } catch (e) { return null; }
     }
 
-    // The payload is {fen, geo} now. It used to be the FEN alone, so a plain string is still
-    // understood on the other side -- an old content script and a new probe must not deadlock.
     const send = (name, fen) =>
         document.dispatchEvent(new CustomEvent(name, {
             detail: JSON.stringify(fen == null ? null : {fen, geo: curGeometry()})}));
 
-    // (Re)subscribe to the current game's position-changed event so moves push instantly. The game
-    // object is reused across puzzles (reset + assign, not replaced), but re-check identity each
-    // time in case a future build swaps it. Only real position changes fire -- this can't loop.
+    // (Re)subscribe when the game object changes identity (it is reused across puzzles today).
     let subGame = null;
     function ensureSubscribed() {
         try {
@@ -83,22 +61,19 @@
         } catch (e) { /* model not ready / no listener API -- query + fallback poll still cover it */ }
     }
 
-    // answered synchronously with the CURRENT position (null if no game yet)
     document.addEventListener(CB_Q, () => {
-        acked = true; // the content script is talking on our channel -> stop announcing
+        acked = true;
         ensureSubscribed();
         send(CB_S, curFen());
     });
 
-    // hand our random channel id to the ISOLATED content script over the fixed rendezvous, retrying
-    // until it starts querying on that id (covers either injection order); then stop.
+    // Announce the channel id until the content script queries on it (either injection order).
     const announce = () => document.dispatchEvent(new CustomEvent(RDV, {detail: JSON.stringify({t: 'cb', s: SID})}));
     announce();
     const annInt = setInterval(() => acked ? clearInterval(annInt) : announce(), 100);
     setTimeout(() => clearInterval(annInt), 5000);
 
-    // The app boots async; poll briefly until the model exists, then push the first position and
-    // wire the subscription. After that, onCurPosChanged pushes and queries carry the state.
+    // The app boots async: poll until the model exists, then push the first position and subscribe.
     let tries = 0;
     const boot = setInterval(() => {
         const fen = curFen();

@@ -1150,17 +1150,15 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 
     // --- content-script listener: macros through the same MephistoPanel.hotkey as single keys
     const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const hs = cs.indexOf('function hotkeyString(e) {');
     const ls = cs.indexOf("document.addEventListener('keydown', (e) => {\n    if (!self.MephistoPanel?.isBooted?.()) return;");
     const le = cs.indexOf('\n}, true);', ls) + 10;
-    if (hs < 0 || ls < 0 || le < 10) { fails++; console.log('FAIL could not slice the content-script hotkey listener'); }
+    if (ls < 0 || le < 10) { fails++; console.log('FAIL could not slice the content-script hotkey listener'); }
     else {
         let handler = null, calls = [], booted = true;
         hctx.document = {addEventListener: (t, f) => { if (t === 'keydown') handler = f; }};
         hctx.overlayHost = null; hctx.overlayRoot = null;
         hctx.MephistoPanel = {isBooted: () => booted, hotkey: (a) => {
             calls.push(a); if (a === 'panic') booted = false; return a !== 'manual_play'; }};
-        vm.runInContext(cs.slice(hs, cs.indexOf('\n}\n', hs) + 3), hctx);
         const ts = cs.indexOf('function isTextEntry(el) {');   // the listener's typing test (audit 3.1.330 CLICKB-1)
         vm.runInContext(cs.slice(ts, cs.indexOf('\n}\n', ts) + 3), hctx);
         vm.runInContext(cs.slice(ls, le), hctx);
@@ -1895,7 +1893,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     ok('the header turn switch follows every position, including one from the FEN box', /update_turn_badge\(fen\);\s*console\.log\("on_new_pos", fen, startFen, moves\);/.test(psrc)); }
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    ok('a click on the panel title bar is not a drag: it neither moves nor undocks the panel', /if \(!dragMoved\) return;\s*\/\/ Dragging a docked panel is a request to undock it/.test(csrc) && /dragMoved = true;\s*wrap\.style\.left/.test(csrc));
+    ok('a click on the panel title bar is not a drag: it neither moves nor undocks the panel', /if \(!dragMoved\) return;\s*\/\/ dragging a docked panel undocks it/.test(csrc) && /dragMoved = true;\s*wrap\.style\.left/.test(csrc));
     ok('a page restored from the back/forward cache rebuilds its panel', /addEventListener\('pageshow', \(e\) => \{\s*if \(!e\.persisted \|\| !overlayEl\(PANEL_OVERLAY_ID\)\) return;\s*removeOverlay\(\);\s*toggleOverlay\(\);/.test(csrc)); }
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     ok('Maia-2 premove: the second client is initialised with the two ratings and rebuilt when either changes',
@@ -3956,6 +3954,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             function clearMoveClass() { calls.push('badge'); } function overlayFollow(k, v) { calls.push('follow ' + k); }
             function drawUserArrows(items) { calls.push('arrows ' + items.length); }
             function removeOverlay() { calls.push('removeOverlay'); }
+            ${cut(cs, 'function clearPageDraws() {', '\nfunction removeOverlay')}
             ${cut(cs, "chrome.runtime.onConnect.addListener((port) => {\n    if (port.name !== 'mephisto-toolbar-popup')", '\n// Page unload')}`, c);
         let gone = null;
         const port = {name, onDisconnect: {addListener: f => { gone = f; }}};
