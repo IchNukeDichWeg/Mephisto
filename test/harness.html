@@ -94,16 +94,14 @@ async function runFixture(fixtureUrl, siteName, asserts) {
     };
     run(CHROME_STUB);
     for (const src of sources) run(src);
-    // `site` and `config` are boot-assigned state the iframe cannot derive (its own location is the
-    // harness origin, not the site's) -- set them the way boot would have, then hand control to the
-    // fixture's assertion block. Top-level lets share the global lexical scope across scripts.
     frame.contentWindow.__check = check;
     // The assert block runs INSIDE the iframe: an exception there does not propagate to this
-    // scope, and the first version of this file silently reported a partial run as green. Every
-    // fixture therefore declares how many checks it makes, and the throw itself becomes a failure.
+    // scope, so a partial run could pass as green. Every fixture therefore declares how many checks
+    // it makes, and the throw itself becomes a failure.
     // site, config and startPosCache are BOOT state: on a real page bootContentScript establishes
     // all three before any scrape can run, and the iframe (whose location is the harness, not the
-    // site) never boots. Recreate exactly that precondition, nothing more.
+    // site) never boots. Recreate exactly that precondition, nothing more. Top-level lets share the
+    // global lexical scope across scripts.
     run(`site = ${JSON.stringify(siteName)};
          config = {variant: 'chess', drag_moves: false, move_time: 400, arrow_opacity: 0.75};
          startPosCache = loadStartPosCache();
@@ -130,10 +128,8 @@ async function runFixture(fixtureUrl, siteName, asserts) {
                   records && records.length);
             const pos = scrapePosition();
             check('lichess: the scrape carries the li+fen tag', /^\*\*\*lifen\*\*\*/.test(pos || ''), pos);
-            // The REAL wire format, learned from this very fixture on its first run: each SAN is
-            // followed by the '*****' separator (the sanitizer keeps '*'), so the panel can split
-            // them back apart. The first draft of this check assumed concatenation and failed --
-            // which is the point of testing against captured markup instead of assumptions.
+            // The REAL wire format, learned from this very fixture: each SAN is followed by the
+            // '*****' separator (the sanitizer keeps '*'), so the panel can split them back apart.
             const want = 'e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 d6'
                 .split(' ').map(m => m + '*****').join('');
             check('lichess: every move survives the scrape in order',

@@ -79,7 +79,7 @@ function shape(pts, dist) {
 }
 
 const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
-const sd = (a) => Math.sqrt(mean(a.map(v => (v - mean(a)) ** 2)));
+const sd = (a) => { const m = mean(a); return Math.sqrt(mean(a.map(v => (v - m) ** 2))); };
 const median = (a) => {
     const s = a.slice().sort((x, y) => x - y), m = s.length >> 1;
     return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
@@ -116,8 +116,7 @@ for (let i = 0; i < N; i++) {
 console.log(`\novershoot-and-correct on ${f(over / N * 100, 1)}% of long moves (aimed at ~30%)`);
 
 // --- THE CLICK ITSELF, not the path to it --------------------------------------------------------
-// The path was the only thing measured here, and the click at the end of it was never looked at.
-// Three numbers a page can read straight off a pointerdown, with no trajectory analysis at all:
+// Numbers a page can read straight off a pointerdown, with no trajectory analysis at all:
 //
 //   dwell_ms   arrival at the square to the press. A hand lands and settles; measured human dwell
 //              is tens of milliseconds, never zero.

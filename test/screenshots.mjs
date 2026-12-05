@@ -47,8 +47,7 @@ const SHOTS = [
      url: lichess('rnbqkb1r/pp2pppp/3p1n2/8/3NP3/8/PPP2PPP/RNBQKB1R w KQkq - 1 5')},
     {name: 'variants', cfg: {engine: 'fairy-stockfish-14-nnue', variant: 'atomic', multiple_lines: 2},
      url: lichess('rnbqkb1r/pppppppp/5n2/8/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 1 2', 'atomic')},
-    // the explorer answers from explorer.lichess.org, which can refuse anonymous requests
-    // The explorer is behind OAuth now and answers 401 without a token, while the engine line still
+    // The explorer is behind OAuth and answers 401 without a token, while the engine line still
     // reads "best move is": `refuse` fails the shot on that text instead of shipping a picture of the
     // error. Pass --lichess-token-file (a personal token, no scopes) to make it answer.
     {name: 'opening-explorer', cfg: {explorer: true, multiple_lines: 3}, refuse: /Explorer unavailable/,

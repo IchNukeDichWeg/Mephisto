@@ -110,7 +110,7 @@ const ctx = vm.createContext({
     // ungated: on any clock under about 51 s it scales the cursor travel down (400 ms slider: 600 ms
     // at a full minute, 315 at 27 s, 200 at 9 s). The sliders come in as set (Think Time 0, so
     // situational_timing, which only scales the think, has nothing to do) and the pacing is the
-    // lifted one. Taking the raw slider instead subtracted 600 ms everywhere and drove 91.5% of
+    // lifted one. Taking the raw slider instead would subtract 600 ms everywhere and drive 91.5% of
     // ultrabullet thinks to 0 where the panel drives about 57%.
     fresh_timing: () => ctx.clock_pace_timing(
         {think_time: 0, think_variance: 0, move_time: TRAVEL_SLIDER, move_variance: TRAVEL_SLIDER}),
@@ -195,14 +195,14 @@ function drawCell(base, inc, frac, cls = null) {
     // Feeding the rail an unreachable think reports the rail itself, so the plateau's top comes from
     // hz_clock_rail rather than from a second copy of HZ_CLOCK_SHARE_MAX living here. hz_rail_cap
     // jitters anything over the cap DOWN by up to HZ_RAIL_JITTER, so the call runs with a random of
-    // 0 (the top of the plateau) -- with the seeded rnd() it printed one arbitrary draw (blitz at 15%:
-    // 1760 for an 1800 ms rail) and spent a draw of the stream doing it.
+    // 0 (the top of the plateau): the seeded rnd() would print one arbitrary draw (blitz at 15%: 1760
+    // for an 1800 ms rail) and spend a draw of the stream doing it.
     const seeded = sandboxMath.random;
     sandboxMath.random = () => 0;
     try {
         const tm = ctx.fresh_timing();    // the travel humanize_pick subtracts at this clock
-    return {x, out, raw, rail: Math.round(ctx.hz_clock_rail(Number.MAX_VALUE)),
-            travel: (Number(tm.move_time) || 0) + (Number(tm.move_variance) || 0) / 2};
+        return {x, out, raw, rail: Math.round(ctx.hz_clock_rail(Number.MAX_VALUE)),
+                travel: (Number(tm.move_time) || 0) + (Number(tm.move_variance) || 0) / 2};
     } finally {
         sandboxMath.random = seeded;
     }
@@ -355,9 +355,10 @@ console.log('  ultrabullet borrows bullet\'s rho; chess.com\'s tenths measure 0.
 // most moves: this prints what each class actually costs against the table.
 // The rail DOES bite here: a full 3+0 clock puts hz_clock_rail at 12 s, and the longer classes reach
 // it (a section-5-only run at seed 20261128 read an emitted x tbl of 0.826 for good and 1.200 for
-// blunder, against 0.877 and 1.370 on the draw). So the class factor is read off `raw x tbl`, the draw out of hz_think_ms before
-// the cap and the rails; that one still carries the HZ_THINK_MAX_K draw cap, a few percent under the
-// factor. `x tbl` is what the panel waits, and `~rail` is the share the rail's plateau decided.
+// blunder, against 0.877 and 1.370 on the draw). So the class factor is read off `raw x tbl`, the
+// draw out of hz_think_ms before the cap and the rails; that one still carries the HZ_THINK_MAX_K
+// draw cap, a few percent under the factor. `x tbl` is what the panel waits, and `~rail` is the
+// share the rail's plateau decided.
 console.log('\nthe move-class multiplier (blitz, full clock, kind mix; the 12 s clock rail bites the emitted columns)\n');
 console.log('  class         factor  raw x tbl     mean    x tbl  ~rail');
 {
