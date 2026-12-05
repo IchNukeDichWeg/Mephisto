@@ -12,11 +12,11 @@
 // Puzzles start from ARBITRARY positions, so the FEN is shipped whole (the content-script wraps it
 // as '***cbfen***' and the popup feeds it to the engine directly -- no move replay).
 (() => {
-    // 1c (anti-detection): no persistent `window.__mephisto*` flag (a page could test
+    // Anti-detection: no persistent `window.__mephisto*` flag (a page could test
     // `'__mephistoCBProbe' in window`) and no `mephisto-*` event names. This IIFE runs once per
     // document load; a rare double injection only duplicates harmless events, so no global guard.
     // Bridge channel names are de-branded to neutral tokens shared with the content script.
-    // item 1: the data-carrying events use a per-SESSION RANDOM channel id, so there is no fixed name
+    // The data-carrying events use a per-SESSION RANDOM channel id, so there is no fixed name
     // to fingerprint; the only fixed string is the rendezvous used once to hand that id over.
     const SID = 'n' + Math.random().toString(36).slice(2, 10);
     const CB_Q = SID + 'q', CB_S = SID + 's', CB_U = SID + 'u';

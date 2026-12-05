@@ -378,7 +378,7 @@
         // The ORIGINAL text(), taken before source 2b below replaces it: reading the clone through the
         // patched one scanned every body twice and filed it under 'res.text', so 'fetch' never showed in
         // puzzleCaptureDebug().wheres (audit 3.1.331 PUZPROBE-2).
-        const RT = window.Response && window.Response.prototype;
+        const RT = window.Response?.prototype;
         const origBodyText = RT && typeof RT.text === 'function' ? RT.text : null;
         window.fetch = function (...args) {
             const p = origFetch.apply(this, args);
@@ -407,7 +407,7 @@
     // prototype at call time, so replacing it here is seen by every caller no matter when they were
     // loaded. Whatever the page reads, we read.
     try {
-        const RP = window.Response && window.Response.prototype;
+        const RP = window.Response?.prototype;
         const tapBody = (name, onBody) => {
             if (!RP || typeof RP[name] !== 'function') return;
             const orig = RP[name];

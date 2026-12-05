@@ -36,14 +36,13 @@
 
     const serverGame = (actor) => {
         try {
-            const g = actor?._snapshot?.context?.game;
-            return (g && g.state && typeof g.state.fen === 'string') ? actor : null;
+            return typeof actor?._snapshot?.context?.game?.state?.fen === 'string' ? actor : null;
         } catch (e) { return null; }
     };
     const boardActor = (actor) => {
         try {
             const c = actor?._snapshot?.context;
-            return (c && c.gameTree && c.parentRef) ? actor : null;
+            return (c?.gameTree && c.parentRef) ? actor : null;
         } catch (e) { return null; }
     };
 
@@ -86,15 +85,15 @@
     // optimistic mainline of the board actor's render tree (root -> childIds[0] -> leaf)
     function treeMoves(board) {
         try {
-            const gt = board && board._snapshot.context.gameTree;
-            if (!gt || !gt.positions || !gt.rootId) return null;
+            const gt = board?._snapshot.context.gameTree;
+            if (!gt?.positions || !gt.rootId) return null;
             const pos = gt.positions;
             const get = (id) => (pos instanceof Map) ? pos.get(id) : pos[id];
             const moves = [];
             let node = get(gt.rootId), guard = 0;
-            while (node && node.childIds && node.childIds.length && guard++ < 600) {
+            while (node?.childIds?.length && guard++ < 600) {
                 node = get(node.childIds[0]);
-                if (!node || !node.san) break;
+                if (!node?.san) break;
                 moves.push({san: node.san, uci: node.uci});
             }
             return moves;
@@ -113,9 +112,9 @@
     // detection is anchored on it; the machine's `.game` is used as a bonus when it exists.
     function buildPayload(machine, board) {
         try {
-            const bc = board && board._snapshot.context;
-            const g = machine && machine._snapshot.context.game;   // bot only; undefined online
-            const st = g && g.state;
+            const bc = board?._snapshot.context;
+            const g = machine?._snapshot.context.game;   // bot only; undefined online
+            const st = g?.state;
             const parent = bc?.parentRef?._snapshot?.context;
 
             // MOVES: the board's optimistic tree (present everywhere, leads on our own move); fall
@@ -130,29 +129,28 @@
             // list on the standard start (the content-script ships '***ttfen***' + SANs, the popup
             // replays them with chess.js), so the standard start is a correct detection gate for a
             // standard game. Non-standard starts on online aren't handled here (rare on tt).
-            const fen = (st && typeof st.fen === 'string') ? st.fen : STANDARD_START;
+            const fen = typeof st?.fen === 'string' ? st.fen : STANDARD_START;
 
-            const myColor = (g && g.viewer && g.viewer.color)
-                || (bc && bc.playerColor) || (parent && parent.color) || null;
+            const myColor = g?.viewer?.color || bc?.playerColor || parent?.color || null;
 
             // CLOCKS: bot games carry ms on game.state; online (lichess-backed) games keep them on
             // parent.clock.{white,black}.remainingMs. Read whichever exists (null when neither).
-            const clk = parent && parent.clock;
-            const clockMs = (side) => (st && st[side + 'ClockMs'] != null) ? st[side + 'ClockMs']
+            const clk = parent?.clock;
+            const clockMs = (side) => (st?.[side + 'ClockMs'] != null) ? st[side + 'ClockMs']
                 : (typeof clk?.[side]?.remainingMs === 'number') ? clk[side].remainingMs : null;
             // increment: exposed on bot games (matchmakingConfig) but not on the online clock object.
             // Mirror Time still works there (it measures the opponent's spend from clock deltas);
             // Clock Mode's "+0.6*increment" term just falls to 0.
-            const mmc = machine && machine._snapshot.context.matchmakingConfig;
+            const mmc = machine?._snapshot.context.matchmakingConfig;
             const increment = mmc ? (parseInt(mmc.increment) || 0) : null;
 
             return {
                 fen, moves,
-                activeColor: (st && st.activeColor) || null,
+                activeColor: st?.activeColor || null,
                 myColor,
-                canMove: !!(g && g.viewer && g.viewer.canMove),
+                canMove: !!g?.viewer?.canMove,
                 whiteClockMs: clockMs('white'), blackClockMs: clockMs('black'), increment,
-                variant: (bc && bc.variant) || (g && g.variant) || 'standard',
+                variant: bc?.variant || g?.variant || 'standard',
             };
         } catch (e) {
             return null; // app internals changed -- degrade to "no game detected"

@@ -146,7 +146,7 @@
                 if (!end()) return; // barely moved -> it was a click; let the click handler run
                 swallowClick = true;
                 const el = (root.elementFromPoint ? root : document).elementFromPoint(e.clientX, e.clientY);
-                const sqEl = el && el.closest && el.closest('.square-55d63');
+                const sqEl = el?.closest?.('.square-55d63');
                 const to = sqEl && [...sqEl.classList].map(c => c.match(/^square-([a-h][1-8])$/))
                     .find(Boolean)?.[1];
                 // targets too, as squareClicked does: left set, the next render drew the dots of an
@@ -206,7 +206,7 @@
         }
 
         function submitMove(from, to) {
-            const colour = needsPromotion && needsPromotion(from, to);
+            const colour = needsPromotion?.(from, to);
             if (!colour) return onMove(from, to);
             promptPromotion(from, to, colour, (piece) => {
                 // cancelled -> put the piece back. Rejected too, as the non-promotion paths do: the
@@ -468,9 +468,9 @@
             highlight(moves) {
                 const list = Array.isArray(moves) ? moves : (moves ? [{move: moves}] : []);
                 hl = list.map(x => {
-                    const m = SQ4.exec((typeof x === 'string' ? x : x && x.move) || '');
+                    const m = SQ4.exec((typeof x === 'string' ? x : x?.move) || '');
                     return m ? {from: m[1], to: m[2],
-                                color: (x && x.color) || '#14b8a6', width: (x && x.width) || 0.2} : null;
+                                color: x?.color || '#14b8a6', width: x?.width || 0.2} : null;
                 }).filter(Boolean);
                 render();
             },
