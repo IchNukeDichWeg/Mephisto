@@ -1670,7 +1670,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        && off('simon_says_mode', true, {manual_mode: true, autoplay: false}).join() === 'manual_mode'
        && off('autoplay', false, all).length === 0 && off('premove', true, all).length === 0, [off('autoplay', true, all), off('help_mode', true, {autoplay: true})]);
     ok('SIMP-MOVES: the quick toggles (and so their hotkeys) and the custom toggles both apply it, before the keep-alive reads the owners',
-       /save\(key, elem\.checked\);\n\s*\/\/[^\n]*\n\s*\/\/[^\n]*\n\s*for \(const o of move_owners_off\(key, elem\.checked, config\)\) \{\n\s*config\[o\] = false;\n\s*save\(o, false\);[\s\S]{0,260}\n\s*\}\n\s*keep_alive\(keep_alive_wanted\(\), true\);/.test(psrc)
+       /save\(key, elem\.checked\);\n(\s*\/\/[^\n]*\n)+\s*for \(const o of move_owners_off\(key, elem\.checked, config\)\) \{\n\s*config\[o\] = false;\n\s*save\(o, false\);[\s\S]{0,260}\n\s*\}\n\s*keep_alive\(keep_alive_wanted\(\), true\);/.test(psrc)
        && /for \(const o of move_owners_off\(c\.setting, on, config\)\) \{\n\s*const ob = PANEL_ROOT\.getElementById\(HOTKEY_TOGGLES\[o\] \|\| ''\);\n\s*if \(ob\) \{ ob\.checked = false; ob\.dispatchEvent\(new Event\('change'\)\); \}/.test(psrc));
     const locs = fs.readdirSync(ROOT + '/src/i18n/locales').map(f => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8')));
     ok('SIMP-MOVES: label and tip in all 14 locales; the options reuse the panel names; the four per-row settings tips are gone',

@@ -6610,7 +6610,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         const {c, side, follow} = mk();
         c.set_turn_switch('b'); c.update_snap_follow_button();
         load(c);
-        ok('POPUPHTML-2 (3.1.335): the post-load pass of initPanel exists', thenBody.includes('MephistoI18n.apply(PANEL_ROOT);'));
+        ok('POPUPHTML-2 (3.1.335): the post-load pass of initPanel exists', thenBody.includes('apply_language();'));
         c.__then();
         ok('POPUPHTML-2 (3.1.335): ...and it shows Black to move in the loaded language, not White',
            side.textContent === de['panel.black_to_move'], side.textContent);
@@ -6683,7 +6683,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        /if \(!config\.humanize \|\| useBackend\(\) \|\| document\.hidden/.test(cs));
     const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
     ok('THINK DRIFT: the panel relays a hover to the worker, CDP only',
-       /\} else if \(response\.hover\) \{\s*\/\/[^\n]*\n[^\n]*\n\s*if \(response\.backend\) return;/.test(pj) && /cdpHover: true, tabId: id/.test(pj));
+       /\} else if \(response\.hover\) \{\s*(\/\/[^\n]*\n\s*)*if \(response\.backend\) return;/.test(pj) && /cdpHover: true, tabId: id/.test(pj));
 
     // the real worker path against a fake debugger, as BACKGROUND2-1 runs it
     const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
@@ -6886,7 +6886,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         c.self = c;
         vm.runInContext(isrc, c);
         c.MephistoI18n.setFallback(en); c.MephistoI18n.setStrings('de', de);
-        vm.runInContext(fn('function update_best_move_suffix() {') + '\nfunction __then() {' + thenBody + '\n}', c);
+        vm.runInContext(fn('function apply_language() {') + '\n' + fn('function update_best_move_suffix() {') + '\nfunction __then() {' + thenBody + '\n}', c);
         if (painted != null) line.innerHTML = painted;   // the readout painted before the locale reply
         vm.runInContext('__then()', c);
         return line.innerHTML;
