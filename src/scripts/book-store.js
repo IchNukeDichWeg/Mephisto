@@ -1,14 +1,6 @@
-// The panel's opening book: ONE loaded Polyglot .bin, stored raw in the EXTENSION's IndexedDB.
-//
-// Why here and why raw. The panel runs in the page's isolated world, where IndexedDB belongs to
-// the SITE -- writing a book there would duplicate it per site and hand the page a readable
-// fingerprint (the same reason config left localStorage in N1). So the book lives in the
-// extension's own origin, and the PANEL asks the service worker per position -- the exact shape
-// the puzzle database already uses. Raw rather than parsed because a .bin is sorted by key:
-// MephistoPolyglot.bufferLookup answers one position in O(log n) off the bytes, so a 200MB book
-// costs no parse, no Map, and no memory beyond the buffer itself.
-//
-// A classic script: the service worker importScripts it, the options shell loads it by tag.
+// The panel's opening book: ONE Polyglot .bin, stored raw in the EXTENSION's IndexedDB (the site's
+// would duplicate it per site and be a fingerprint). Raw because a .bin is sorted by key, so
+// bufferLookup answers in O(log n) off the bytes with no parse. The panel asks the worker per position.
 // Requires /lib/polyglot-random.js and /src/options/util/polyglot.js first.
 (function () {
     const DB_NAME = 'mephisto-books';
@@ -28,10 +20,8 @@
         return openDb().then(db => new Promise((resolve, reject) => {
             const tx = db.transaction(STORE, mode);
             const rq = fn(tx.objectStore(STORE));
-            // Settled by the TRANSACTION, not the request: a put can succeed and its commit still
-            // abort (QuotaExceededError on a big book, disk full), and resolving on the request would
-            // report "saved" for a book that is not there. A failed request bubbles to tx.onerror; a
-            // failed commit only fires abort.
+            // Settled by the TRANSACTION: a put can succeed and its commit still abort (disk full),
+            // which fires only abort.
             const fail = () => { reject(tx.error || rq.error || new Error('transaction aborted')); db.close(); };
             tx.oncomplete = () => { resolve(rq.result); db.close(); };
             tx.onerror = fail;
@@ -39,9 +29,8 @@
         }));
     }
 
-    // Reject junk at the door: a .bin is 16-byte entries sorted by key, and a file that is neither
-    // would otherwise sit there matching nothing -- indistinguishable from "out of book" forever.
-    // The sort check samples pairs rather than scanning 200MB.
+    // A .bin is 16-byte entries sorted by key; junk would read as "out of book" forever. The sort
+    // check samples pairs rather than scanning 200MB.
     function validate(buffer) {
         if (!buffer || !buffer.byteLength) return 'the file is empty';
         if (buffer.byteLength % 16 !== 0) return 'not a Polyglot book (length is not 16-byte entries)';
@@ -60,8 +49,7 @@
     async function save(name, buffer) {
         const bad = validate(buffer);
         if (bad) {
-            // The reason stays in the message (console); the user is shown the registry's MPH-B01 line.
-            // Set by hand rather than through MephistoI18n so this file loads without it.
+            // The user sees the registry's MPH-B01 line; set by hand so this file needs no MephistoI18n.
             const err = new Error(bad);
             err.code = 'MPH-B01';
             throw err;
@@ -78,13 +66,10 @@
 
     function remove() { return idb('readwrite', s => s.delete(KEY)); }
 
-    // The probe the service worker answers the panel with. The buffer is cached for the worker's
-    // lifetime -- a worker that just woke re-reads it once, which is the price of being killable.
+    // The buffer is cached for the worker's lifetime. A FAILED read is not: the per-move asks keep
+    // the worker alive, so one transient error would end book play for the session.
     let cached;         // Promise<ArrayBuffer|null>
     function probe(fen) {
-        // A FAILED read is not cached: the panel's per-move asks keep the worker alive, so a cached
-        // failure would end book play for the session after one transient IndexedDB error. The
-        // identity check keeps a dropCache() + re-read that raced this one.
         if (!cached) {
             const p = idb('readonly', s => s.get(KEY)).then(rec => rec ? rec.buffer : null)
                 .catch(e => { if (cached === p) cached = undefined; throw e; });

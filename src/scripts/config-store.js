@@ -1,40 +1,17 @@
-// Mephisto config store.
-// The panel runs in the page's ISOLATED WORLD, where localStorage is the SITE's -- wrong, and writing
-// config keys there would be a fingerprint. So config lives in chrome.storage.local, which every
-// extension context (isolated-world content script, offscreen doc, options page, service worker) can
-// read.
-//
-// Design: a synchronous in-memory CACHE over chrome.storage.local, so the many existing SYNC readers
-// (pullConfig, fresh_timing, humanize_rates) don't have to become async -- they read the cache, which
-// init() fills once and chrome.storage.onChanged keeps live. Values are the SAME JSON strings
-// localStorage held, so existing JSON.parse/stringify call sites are unchanged: get()==getItem,
-// set(k, jsonString)==setItem.
-//
-// Backends by context (see EXT_PAGE below):
-//   * popup PAGE / options page (extension origin): chrome.storage.local, with the old localStorage
-//     kept as a migration source and a read-fallback -- harmless there, it's OUR storage.
-//   * content script (panel in-page): chrome.storage.local ONLY. `localStorage` there is the SITE's,
-//     so writing config into it would hand the page a trivially readable fingerprint.
-// chrome.storage.local is the single source of truth; anything that reads synchronously must await
-// `MephistoConfig.ready` first, or it will read an empty cache and can push stale values back.
+// Mephisto config store: a synchronous CACHE over chrome.storage.local (the single source of truth,
+// readable from every context), filled once by init() and kept live by onChanged. Values are the JSON
+// strings localStorage held: get()==getItem, set(k, jsonString)==setItem. Synchronous readers must
+// await `MephistoConfig.ready`, or they read an empty cache and can push stale values back.
 (function () {
     const CACHE = {};
     let ready = false;
     let initP = null;   // the one in-flight/finished load, see init()
-    // chrome.storage.local was read into CACHE. From then on a key missing from CACHE is a key that
-    // does not exist: the localStorage mirror in an extension page is not told when a content script
-    // removes a key (lsRemove is a no-op there), so falling back to it would bring back a Budget memo
-    // the panel had already removed. The fallback stays for the window before that read, and for a
-    // page where chrome.storage cannot be read at all.
+    // Once storage was read, a key missing from CACHE does not exist: the localStorage mirror misses
+    // removals made from a content script.
     let loaded = false;
 
-    // In the popup PAGE / options page, `localStorage` is the EXTENSION's -- the old config backend,
-    // still useful as a migration source and a transition mirror. In a CONTENT SCRIPT it is the
-    // SITE's localStorage, which must never be touched:
-    //   * writing there leaks config keys (autoplay, humanize, engine, ...) into storage the page can
-    //     simply read -- a fingerprint, and exactly what removing the iframe was for;
-    //   * reading there returns the site's data, not ours.
-    // So on the content-script side chrome.storage.local is the ONLY backend.
+    // localStorage is a migration source and mirror only on OUR pages; in a content script it is the
+    // SITE's, and writing config there would be a fingerprint.
     const EXT_PAGE = (location.protocol === 'chrome-extension:');
 
     function lsGet(key) { if (!EXT_PAGE) return null; try { return localStorage.getItem(key); } catch { return null; } }
@@ -46,53 +23,34 @@
         get(key) {
             if (key in CACHE) return CACHE[key];
             if (loaded) return null;
-            return lsGet(key); // Phase-3 fallback (extension origin); empty/null in the isolated world
+            return lsGet(key); // extension origin only; null in the isolated world
         },
         set(key, val) {
             const s = String(val);
             CACHE[key] = s;
             try { chrome.storage.local.set({[key]: s}); } catch { /* SW asleep is fine, cache still set */ }
-            lsSet(key, s); // Phase-3 mirror -- REMOVE in Phase 4
+            lsSet(key, s);
         },
         remove(key) {
             delete CACHE[key];
             try { chrome.storage.local.remove(key); } catch { /* */ }
             lsRemove(key);
         },
-        // Default thread count, shared by the panel and the options page (both load this file) so the
-        // two can't drift apart. HALF the cores, not all-but-one (user call 2026-08-09): all-but-one
-        // leaves nothing for the browser on a small machine, where the page is being scraped and
-        // rendered on the same box. Half is a default, not a ceiling: the slider still goes to 24, and
-        // an existing install keeps its saved value because this is only consulted when nothing has
-        // been stored yet. Clamped to the sliders' 1..24; hardwareConcurrency is undefined in some
-        // contexts, so fall back to the old fixed default of 4.
+        // HALF the cores (user call 09.08.2026: the page renders on the same box), clamped to the
+        // sliders' 1..24; 4 where hardwareConcurrency is undefined.
         defaultThreads() {
             const cores = navigator.hardwareConcurrency;
             return cores ? Math.max(1, Math.min(24, Math.floor(cores / 2))) : 4;
         },
-        // AN ENGINE THAT NO LONGER SHIPS. A saved `engine` naming a build that has been removed is
-        // a panel that cannot start: the offscreen loader has no path for it, so every command
-        // queues for an engine that will never load. Both readers use this -- the panel to pick what
-        // to run, the options page to show what is selected.
+        // Engines that no longer ship (a saved one could never load) -> their successor.
         RETIRED_ENGINES: {'stockfish-dev-nnue': 'stockfish-19-nnue',
                           'stockfish-18-small-nnue': 'stockfish-19-small-nnue'},
         liveEngine(id) { return this.RETIRED_ENGINES[id] || id; },
 
-        // ARROW PALETTES. `arrow_palette` picks which colours the arrows wear: the shipped ones, this
-        // colour-blind set, or the per-family colours in the arrow_color_* keys. Those keys are kept
-        // whichever palette is picked, so leaving Custom and coming back restores them. The table is
-        // here because both the panel (which draws) and the Appearance page read it.
-        //
-        // ONE CLICK FOR A PALETTE THAT SURVIVES COLOUR BLINDNESS. The shipped defaults lean on
-        // red/green separation, which is exactly the pair deuteranopia and protanopia collapse --
-        // and the arrows are the whole interface here, so "which line is that" stops being
-        // answerable. Fifteen families: the eight Okabe-Ito colours (the standard set chosen to stay
-        // distinct under every common form; black is one), three greys and four dark or saturated
-        // extras, since there are more arrow families than hues that survive. Every family gets its
-        // OWN colour, since families are drawn together. Tablebase, refutation and forced-theirs were
-        // picked by worst CIELAB distance under simulated deutan, protan and tritan vision (Machado
-        // 2009): violet tablebase >= 33 from every other family, dark-red refutation >= 31, and
-        // forced-theirs off human reply's grey (5 -> 23).
+        // ARROW PALETTES: shipped, colour-blind, or Custom (the arrow_color_* keys, kept whichever is
+        // picked). The colour-blind set: the eight Okabe-Ito colours, three greys and four extras, one
+        // per family. Tablebase, refutation and forced-theirs picked by worst CIELAB distance under
+        // simulated deutan/protan/tritan vision (Machado 2009): >= 33, >= 31, and 5 -> 23.
         ARROW_PALETTES: ['default', 'colorblind', 'custom'],
         ARROW_COLORBLIND: {
             arrow_color_line1: '#0072b2', arrow_color_line2: '#009e73', arrow_color_line3: '#e69f00',
@@ -103,11 +61,8 @@
             arrow_color_safety_net: '#004c6d', arrow_color_tb: '#9900ff',
             arrow_color_refute: '#772200', arrow_color_human_error: '#332288',
         },
-        // LIGHT, DARK OR SYSTEM (theme). System follows prefers-color-scheme, and every reader
-        // (options.js for the settings, review and analysis pages; popup.js for the panel) re-applies
-        // on its change, so it updates live. No key stored is System. Before the one-time migration
-        // below has run, a stored dark_mode still says dark, so an existing dark install does not
-        // flash light on its first load.
+        // No key stored is System. Before the migration below has run, a stored dark_mode still says
+        // dark, so a dark install does not flash light.
         THEMES: ['light', 'dark', 'system'],
         theme() {
             let v = null;
@@ -121,46 +76,24 @@
             if (theme !== 'system') return false;
             try { return !!globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches; } catch { return false; }
         },
-        // Default hotkeys (action -> key-combo), shared by the keydown listener (content script), the
-        // rebind UI (options page), and the panel's "(A)" label hints -- ONE source so they can't drift.
-        // Single letters: they fire only when you're not typing in a field, and our capture-phase
-        // listener preventDefaults them so the site's own letter shortcut doesn't also run.
+        // Default hotkeys (action -> key-combo), ONE source for the listener, the rebind UI and the
+        // panel's hints. Letters fire only outside text fields.
         HOTKEY_DEFAULTS: {
             manual_play: ' ',
             manual_mode: 'n', autoplay: 'a', premove: 'p', help_mode: 'h', humanize: 'u',
             clock_mode: 'c', mirror_mode: 'm', eval_bar: 'e', eval_history: 'y', live_stats: 'l', tablebase: 't', puzzle_mode: 'z',
             explorer: 'o', book_play: 'b',
             copy_fen: 'f', copy_pgn: 'g', copy_diagnostics: 'd', redetect: 'r',
-            // Review Game: unbound by default, the panel's Engine tab has the button
             review_game: '',
-            // The two title-bar buttons, which had no keys. 'm' and 'c' were long gone (Mirror Time,
-            // Clock Mode), so: v for compact VIEW, i for mInImize.
-            compact: 'v', minimize: 'i',
-            // Bot Tricks -- a ONE-SHOT action, not a toggle: it plays the chosen game once, and it
-            // does nothing at all unless the feature is on and you are on the Play Computer page.
-            // Plain t (for troll) has been the Tablebase key since long before this existed, and
-            // moving a binding people already have in their fingers to make room for a new one is
-            // the wrong trade, so w (for win). j, q and s were the other letters still free.
-            bot_trick: 'w',
+            compact: 'v', minimize: 'i',   // compact VIEW, mInImize
+            bot_trick: 'w',   // a one-shot action; t was long the Tablebase key
             panic: 'x',   // everything away, NOW: hide the panel, clear the arrows, stop the search
-            // WALKING THE ENGINE'S LINE. Unbound by default: the arrow keys suit it, but both chess
-            // sites use them for their own move navigation, so they stay the site's until you bind
-            // them. An unbound key is the off state; this replaced the Walk With Arrow Keys switch
-            // (see __pv_keys_hotkeys in loadOnce).
+            // Unbound: both sites use the arrow keys for their own navigation. Unbound is off.
             pv_back: '', pv_forward: '',
-            // The cheat sheet. '?' is where every web app with shortcuts (GitHub, Gmail, lichess
-            // itself) puts its list, so it is the first key anyone tries. It is typed with Shift on
-            // every layout, which is why hotkeyString drops Shift for symbols (see canonHotkey).
-            shortcuts: '?',
-            // CUSTOM TOGGLES: two keys that each flip ONE on/off setting of your choosing (which one
-            // lives in config `hotkey_custom`, see hotkeyCustom). Unbound by default -- no letter is
-            // taken from anyone until you pick one.
-            custom_1: '', custom_2: '',
+            shortcuts: '?',   // where every web app puts its list (see canonHotkey for the Shift)
+            custom_1: '', custom_2: '',   // each flips one setting of your choosing (hotkeyCustom)
         },
-        // What each action is called, wherever a person reads the list: the Hotkeys settings rows,
-        // the macro step pickers and the panel's cheat sheet. Here, beside the defaults, because
-        // three places reading one list cannot disagree about what "u" does. This is the English;
-        // each reader translates it through hk.<action> in the locale files.
+        // Each action's English name for every list a person reads; translated through hk.<action>.
         HOTKEY_LABELS: {
             manual_play: 'Play move (Manual Mode)', manual_mode: 'Toggle Manual Mode', autoplay: 'Toggle Autoplay',
             premove: 'Toggle Premove', explorer: 'Toggle Explorer', book_play: 'Toggle Book Moves',
@@ -176,18 +109,14 @@
             shortcuts: 'Show shortcuts',
             custom_1: 'Custom 1 - toggle a setting', custom_2: 'Custom 2 - toggle a setting',
         },
-        // "Shift+?" -> "?". A symbol already says whether Shift was down ('?' vs '/', '!' vs '1'), and
-        // WHICH key needs Shift differs by layout ('?' is Shift+/ on US, Shift+ß on German), so a
-        // binding that kept it would be a different string on every keyboard. Letters keep it: 'a'
-        // and 'A' fold together, so there Shift is the only difference. Space keeps it too.
+        // "Shift+?" -> "?": a symbol already says Shift, and which key needs it differs by layout.
+        // Letters and space keep it.
         canonHotkey(k) {
             if (typeof k !== 'string') return '';
             return k.replace(/Shift\+((?:Meta\+)?)(.)$/,
                 (m, meta, c) => (c !== ' ' && c.toLowerCase() === c.toUpperCase()) ? meta + c : m);
         },
-        // canonical combo string for a keydown: "Alt+a", "Ctrl+Shift+k", " " (space), "ArrowUp", "?".
-        // ONE normalization for the listener (content script) and the rebind UI (options page), so
-        // what gets stored is exactly what gets compared.
+        // A keydown's combo ("Alt+a", " ", "ArrowUp", "?"): what is stored is exactly what is compared.
         hotkeyString(e) {
             const parts = [];
             if (e.ctrlKey) parts.push('Ctrl');
@@ -197,28 +126,21 @@
             parts.push(e.key.length === 1 ? e.key.toLowerCase() : e.key);
             return this.canonHotkey(parts.join('+'));
         },
-        // the effective bindings: defaults overlaid with whatever the user saved in config.hotkeys.
-        // Canonicalized on the way out, so a "Shift+?" saved before canonHotkey existed still fires.
+        // The effective bindings: defaults overlaid with config.hotkeys, canonicalized on the way out.
         hotkeys() {
             let saved = {};
             try { saved = JSON.parse(this.get('hotkeys')) || {}; } catch { /* unset/corrupt */ }
             const out = {...this.HOTKEY_DEFAULTS, ...saved};
             for (const a in out) out[a] = this.canonHotkey(out[a]);
-            // A NEW ACTION NEVER TAKES A KEY YOU ALREADY USE. The rebind UI saves every action that
-            // existed at the time, so an action missing from `saved` arrived in a later version. If
-            // its default letter is already one of your saved keys or a macro key, it starts
-            // unbound: the listener acts on the first match only, so giving it the letter would make
-            // one of the two dead (Panic rebound to W against Bot Tricks' default W).
+            // A NEW ACTION (missing from `saved`) never takes a key you already use: it starts unbound.
             const taken = new Set(this.hotkeyMacros().map(m => m.key));
             for (const a in this.HOTKEY_DEFAULTS) if (Object.hasOwn(saved, a)) taken.add(out[a]);
             taken.delete('');
             for (const a in this.HOTKEY_DEFAULTS) if (!Object.hasOwn(saved, a) && taken.has(out[a])) out[a] = '';
             return out;
         },
-        // HOTKEY MACROS: one key, a list of existing actions run in order. Stored as config
-        // `hotkey_macros` = [{key, steps: [action, ...]}]. Sanitized HERE, on every read, so the
-        // listener never has to trust storage: a step must be a real action id (so a macro can
-        // never name itself or another macro -- macros have no ids to name), at most 8 of them.
+        // HOTKEY MACROS, `hotkey_macros` = [{key, steps: [action, ...]}], sanitized on every read: a
+        // step must be a real action id (never a macro), at most 8.
         HOTKEY_MACRO_MAX_STEPS: 8,
         hotkeyMacros() {
             let saved;
@@ -230,18 +152,10 @@
                     .slice(0, this.HOTKEY_MACRO_MAX_STEPS),
             }));
         },
-        // CUSTOM TOGGLES. Config `hotkey_custom` = [{setting, label, def}, ...], one per HOTKEY_CUSTOM
-        // action: the on/off setting the key flips, its name as the Settings page showed it (so the
-        // panel can say what it did without a copy of every label), and the setting's default (so the
-        // first press of a setting never saved flips it from what it really is). Sanitized on every
-        // read like the macros; an unassigned slot is {setting: ''} and its key does nothing.
+        // CUSTOM TOGGLES, `hotkey_custom` = [{setting, label, def}, ...] per slot: the setting flipped,
+        // its Settings label, and its default. Sanitized on every read; unassigned is {setting: ''}.
         HOTKEY_CUSTOM: ['custom_1', 'custom_2'],
-        // On/off settings whose switch was removed. A custom slot left on one would still eat its key
-        // and flip (or reload the panel for) a value nothing reads, while the Settings picker, which
-        // has no option for it, shows the slot as unassigned. Refusing them here covers every
-        // removal at once; the one-time migrations in loadOnce only clear the PV keys, Pace to
-        // Clock, Contempt and Dark Mode slots, never Board Animation or Mistakes Where People Make Them.
-        // Add a name here whenever a switch is removed.
+        // Settings whose switch was removed: a slot on one is unassigned. Add a name with every removal.
         RETIRED_SETTINGS: ['board_animation', 'clock_pace', 'contempt', 'dark_mode', 'humanize_maia_where', 'pv_keys'],
         hotkeyCustom() {
             let saved;
@@ -256,8 +170,7 @@
                           : {setting: '', label: '', def: false};
             });
         },
-        // Who already owns `key`: an action id, 'macro:<index>', or null. `skipMacro` is the macro
-        // being rebound, so pressing its own key again is not a clash with itself.
+        // Who owns `key`: an action id, 'macro:<index>', or null. `skipMacro`: the macro being rebound.
         hotkeyOwner(key, skipMacro = -1) {
             if (!key) return null;
             const bindings = this.hotkeys();
@@ -265,37 +178,25 @@
             const i = this.hotkeyMacros().findIndex((m, idx) => idx !== skipMacro && m.key === key);
             return i < 0 ? null : 'macro:' + i;
         },
-        // ENGINES THAT ONLY UNDERSTAND A DEPTH.
-        // stockfish.online's whole API is a fen and a depth: there is nowhere to put a search TIME,
-        // so a panel set to "300 ms" would silently get whatever depth 12 costs. Selecting it moves
-        // the search budget to Depth and REMEMBERS what was there; selecting anything else puts that
-        // back. Visible state, not a hidden special case -- the Budget select really does change,
-        // and the value it restores is the user's own.
-        //
-        // It lives here rather than in either UI because BOTH can change the engine (the panel's
-        // quick-settings and the options page), and one rule in two places is one rule that drifts.
+        // ENGINES THAT ONLY UNDERSTAND A DEPTH: selecting one moves the budget to Depth and remembers
+        // what was there; any other engine puts that back. Here because both UIs change the engine.
         DEPTH_ONLY_ENGINES: ['cloud-stockfish-online'],
         BUDGET_MEMO_KEY: 'search_mode_before_depth_only',
 
-        // Returns the search mode that should now be in force, having written it. Callers refresh
-        // their own control from the return value.
+        // Writes and returns the search mode now in force.
         applyEngineBudgetRule(engine) {
             const depthOnly = this.DEPTH_ONLY_ENGINES.includes(engine);
             let current = 'time';
             try { current = JSON.parse(this.get('search_mode')); } catch { /* corrupt -> time */ }
             if (depthOnly) {
-                // never overwrite the memo with 'depth', so switching between two depth-only engines
-                // cannot lose what the user actually had. Any other budget is the user's latest
-                // choice, so it replaces an older memo.
+                // never memo 'depth' (two depth-only engines in a row would lose the user's budget)
                 if (current !== 'depth') this.set(this.BUDGET_MEMO_KEY, JSON.stringify(current));
                 this.set('search_mode', JSON.stringify('depth'));
                 return 'depth';
             }
             const memo = this.get(this.BUDGET_MEMO_KEY);
             if (!memo) return current;               // we never changed it; leave the user's choice alone
-            // The memo only stands for the Depth WE set. A budget that is no longer Depth was chosen
-            // after that, so it stays and the memo goes: restoring the memo would bring back an old
-            // Time budget out of nowhere on the next engine switch.
+            // the memo stands only for the Depth WE set: a budget chosen since stays
             this.remove(this.BUDGET_MEMO_KEY);
             if (current !== 'depth') return current;
             let restored = 'time';
@@ -304,11 +205,8 @@
             return restored;
         },
 
-        // load chrome.storage into the cache once; one-time migrate the old localStorage config in.
-        // ONE LOAD, HOWEVER MANY CALLERS. The file starts a load itself (api.ready below) and
-        // popup.js calls init() again; `ready` only stops a call made after the first has finished,
-        // so a second call during the first read would take its own, older snapshot and write it
-        // back over the first one's migration writes. Every caller shares the first load.
+        // Load storage into the cache and run the one-time migrations. ONE LOAD for every caller: a
+        // second one would write an older snapshot over the first one's migrations.
         init() {
             return initP || (initP = api.loadOnce());
         },
@@ -331,8 +229,7 @@
             loaded = read;   // only once CACHE holds what was read: the migration above awaits
             // A stored value, or `d` when it is unset or corrupt.
             const cached = (k, d) => { try { return JSON.parse(CACHE[k] ?? JSON.stringify(d)); } catch { return d; } };
-            // The saved bindings as a plain object ({} when unset, corrupt or not an object).
-            const savedHotkeys = () => {
+            const savedHotkeys = () => {   // a plain object, {} otherwise
                 const h = cached('hotkeys', {});
                 return h && typeof h === 'object' && !Array.isArray(h) ? h : {};
             };
@@ -342,15 +239,14 @@
                 if (!Array.isArray(custom) || !custom.some(c => c && c.setting === setting)) return null;
                 return JSON.stringify(custom.map(c => (c && c.setting === setting) ? {setting: ''} : c));
             };
-            // A migration's values and its flag in ONE storage write (see the variance fold below).
+            // A migration's values and its flag in ONE storage write: another context loading at the
+            // same moment sees all or nothing (a fold seen without its flag would fold twice).
             const commit = (write) => {
                 Object.assign(CACHE, write);
                 try { chrome.storage.local.set(write); } catch { /* cache still set */ }
                 for (const [k, v] of Object.entries(write)) lsSet(k, v);
             };
-            // ONE MAIA ENTRY, ONE RATING (3.1.322). Maia-1's bands are covered by Maia-3's live rating,
-            // and Maia-2 is Maia-3's rating plus the opponent's. A Maia-1 selection moves to Maia-3 at
-            // its band, and a Maia-2 one keeps its own rating as the shared one -- once, here.
+            // ONE MAIA ENTRY, ONE RATING: Maia-1 moves to Maia-3 at its band; Maia-2 keeps its own rating.
             try {
                 if (!CACHE.__maia_merged) {
                     const saved = JSON.parse(CACHE['engine'] ?? 'null');
@@ -365,9 +261,8 @@
                     api.set('__maia_merged', '1');
                 }
             } catch { /* corrupt -> the panel's defaults decide */ }
-            // ERR LIKE YOUR RATING BECAME THE DEFAULT (3.1.323). It replaces the move-mix shares, so whoever
-            // had tuned them (the options page stores a share only when it is edited) keeps their mix:
-            // their Err Like Your Rating is set off -- once, here, and never over a choice already made.
+            // ERR LIKE YOUR RATING BECAME THE DEFAULT: whoever had tuned the move-mix shares keeps them
+            // (it is set off), never over a choice already made.
             try {
                 if (!CACHE.__match_default) {
                     const MIX = ['humanize_top', 'humanize_second', 'humanize_third', 'humanize_fourth',
@@ -378,11 +273,8 @@
                     api.set('__match_default', '1');
                 }
             } catch { /* corrupt -> the default decides */ }
-            // WALK WITH ARROW KEYS BECAME TWO ORDINARY HOTKEYS. The switch gated two keys that were
-            // always bound; now an unbound key is off. Whoever had it on keeps the arrow keys (or their
-            // own rebinding of them); whoever had it off gets both cleared, because the rebind UI saves
-            // every action and their saved ArrowLeft/ArrowRight would otherwise start firing. A custom
-            // toggle that flipped the retired switch is unassigned. Once, here.
+            // WALK WITH ARROW KEYS BECAME TWO HOTKEYS: on keeps the arrow keys (or a rebinding), off
+            // clears both saved ones (they would start firing). A custom toggle on it is unassigned.
             try {
                 if (!CACHE.__pv_keys_hotkeys) {
                     const on = JSON.parse(CACHE['pv_keys'] ?? 'false') === true;
@@ -398,10 +290,7 @@
                     api.set('__pv_keys_hotkeys', '1');
                 }
             } catch { /* corrupt -> the defaults decide: both unbound */ }
-            // PACE TO CLOCK IS ALWAYS ON (clock_pace_timing). Its switch and its hotkey are gone: the
-            // rebind UI saves every action, so a saved clock_pace binding would keep holding its key ('k'
-            // by default) for an action nothing performs, and a custom toggle on it would flip a setting
-            // nothing reads. Both are dropped, once, here.
+            // PACE TO CLOCK IS ALWAYS ON: its saved binding (holding 'k') and a custom toggle on it go.
             try {
                 if (!CACHE.__clock_pace_retired) {
                     const saved = savedHotkeys();
@@ -414,14 +303,9 @@
                     api.set('__clock_pace_retired', '1');
                 }
             } catch { /* corrupt -> nothing to drop */ }
-            // THE VARIANCES ARE FOLDED INTO THEIR TIMES (owner call). A move now draws Think Time + up to
-            // Think Time again (popup fresh_timing), so a time and its variance become ONE number that
-            // keeps the old average: base + variance/2 = 1.5 * new. Absent keys are their defaults (think
-            // 0 +0, move 400 +400, the latter unchanged). Base and flag go in ONE write, so another
-            // context loading at the same moment sees either the old pair or the new number with its flag,
-            // never the new number without it (which would fold it a second time). Skipped when storage
-            // could not be read: an empty cache would only set the flag. An imported settings file from
-            // before carries no flag, so the import clears it and the reload folds that file's values.
+            // THE VARIANCES ARE FOLDED INTO THEIR TIMES (owner call): a move draws a time plus up to that
+            // time again, so base + variance/2 = 1.5 * new keeps the average. Absent keys are their
+            // defaults (think 0 +0, move 400 +400). Skipped when storage was unreadable.
             try {
                 if (loaded && !CACHE.__variance_folded) {
                     const num = (k, d) => {
@@ -437,16 +321,9 @@
                     for (const k of ['think_variance', 'move_variance']) if (k in CACHE) api.remove(k);
                 }
             } catch { /* corrupt -> the times stay as stored */ }
-            // ARROW PALETTE (arrow_palette). The colour-blind button used to write its colours into the
-            // fifteen arrow_color_* keys, so a stored set is read once, here: all fifteen equal to the
-            // colour-blind table is that palette, any other stored colour is Custom (every value kept),
-            // nothing stored is the default and needs no key.
-            // The button wrote the table of the version it was clicked in, and that table changed: before
-            // 3.1.332 tablebase, refutation and forced-theirs had other colours, and before Human Error
-            // existed it wrote 14 keys. Those older sets are the colour-blind palette too (the panel then
-            // draws the current table, the stored colours stay for Custom). The first version of this
-            // migration knew only the current table and filed them as Custom, so __arrow_palette2
-            // re-checks once an install it already set to Custom.
+            // ARROW PALETTE: stored arrow_color_* keys equal to a colour-blind table (current, or the
+            // older 15- and 14-key ones) are that palette, other stored colours are Custom.
+            // __arrow_palette2 re-checks installs the first version filed as Custom.
             try {
                 if (loaded && !CACHE.__arrow_palette2) {
                     const write = {__arrow_palette: '1', __arrow_palette2: '1'};
@@ -464,11 +341,8 @@
                     commit(write);
                 }
             } catch { /* corrupt -> the default palette */ }
-            // PLAY FOR THE WIN IS THE FIGHTER PLAYSTYLE (owner call): its switch and its centipawn dial
-            // are gone, and Fighter applies a fixed 30cp. The switch on with Balanced (or no style stored)
-            // becomes Fighter. On beside another style, that style stays: one style at a time, and the one
-            // picked by name wins. Both keys are dropped, and a custom hotkey on the switch is unassigned,
-            // or it would flip a setting nothing reads.
+            // PLAY FOR THE WIN IS THE FIGHTER PLAYSTYLE (owner call): on with Balanced (or none) becomes
+            // Fighter; another named style wins. Both keys go, and a custom toggle on it is unassigned.
             try {
                 if (loaded && !CACHE.__contempt_fighter) {
                     const write = {__contempt_fighter: '1'};
@@ -480,10 +354,8 @@
                     for (const k of ['contempt', 'contempt_cp']) if (k in CACHE) api.remove(k);
                 }
             } catch { /* corrupt -> the style stays as stored */ }
-            // DARK MODE IS THE THEME SELECT (owner call): Light, Dark or System. A stored dark_mode true is
-            // Dark; false or nothing stored is Light, which is what that install has been showing. A fresh
-            // install gets System, written by the service worker's onInstalled, so a theme already stored
-            // is left alone. The old key is dropped, and a custom hotkey on it is unassigned.
+            // DARK MODE IS THE THEME SELECT (owner call): dark_mode true is Dark, else Light (what that
+            // install showed). A fresh install's System comes from onInstalled. A custom toggle goes.
             try {
                 if (loaded && !CACHE.__theme) {
                     const write = {__theme: '1'};
@@ -510,9 +382,6 @@
         });
     } catch { /* chrome.storage unavailable -> get() falls back to localStorage */ }
 
-    // Start loading immediately and expose the promise: the options page's form code reads
-    // synchronously, so it must await this or it would read a stale/empty cache -- which used to make
-    // it push stale values back over newer ones set from the panel.
     api.ready = api.init();
     self.MephistoConfig = api;
 })();

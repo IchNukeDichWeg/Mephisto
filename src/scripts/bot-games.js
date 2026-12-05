@@ -1,35 +1,16 @@
-// The bot-game library: the games the Bot Tricks dropdown offers.
-//
-// A PLAIN DATA FILE, loaded by the panel AND by the settings page, because both offer the same
-// list and the game names duplicated in two places is how they drift apart. Nothing here needs
-// chess.js: the replay, the PGN parsing and the colour matching all live with it in popup.js.
-// chess.com decides a game against a bot IN THE BROWSER, and its board object will take moves for
-// both sides, so a whole game can be handed to it move by move. The trick is only the delivery --
-// the chess is a fixed line, replayed.
-//
-// EVERY LINE MUST END THE GAME. A resignation stops with the bot still to move, and the bot then
-// answers for real -- there is no way to make it resign. So every entry ends in mate, or in a draw
-// the client claims itself (stalemate, threefold, fifty-move, dead position, agreed draw). That
-// rule alone decides which famous games can be here at all, and it is
-// pinned in the suite by replaying each line through chess.js. A PASTED PGN is not held to it:
-// popup.js bot_pgn_line plays one that stops short through its last move and then agrees a draw.
-//
-// The winner is recorded rather than derived so the page can refuse a line meant for the other
-// colour before it plays a single move -- the wrong line delivers the mate to the BOT.
+// The Bot Tricks game library, one data file for the panel and the settings page (popup.js replays).
+// EVERY LINE MUST END THE GAME (mate or a draw the client claims): after a resignation the bot
+// answers for real. The rule is pinned in the suite by replaying each line through chess.js.
+// The winner is recorded so the page refuses a line for the other colour: it would mate the user.
 self.MephistoBotGames = [
-    // The two schoolyard mates. Fast, and the reason to prefer anything else in this list: a
-    // four-move win against a 3200-rated bot, every time, is the most obvious pattern available.
     {id: 'scholars', name: "Scholar's Mate", winner: 'white',
         moves: ['e4', 'e5', 'Qf3', 'Nc6', 'Bc4', 'Nb8', 'Qxf7#']},
     {id: 'fools', name: "Fool's Mate", winner: 'black',
         moves: ['f3', 'e5', 'g4', 'Qh4#']},
-    // The queen sacrifice that is not a sacrifice.
     {id: 'legal', name: "Légal's Mate (1750)", winner: 'white',
         moves: ['e4', 'e5', 'Nf3', 'd6', 'Bc4', 'Bg4', 'Nc3', 'g6', 'Nxe5', 'Bxd1', 'Bxf7+', 'Ke7', 'Nd5#']},
-    // Black's answer to the same idea.
     {id: 'blackburne', name: 'Blackburne Shilling Trap', winner: 'black',
         moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Nd4', 'Nxe5', 'Qg5', 'Nxf7', 'Qxg2', 'Rf1', 'Qxe4+', 'Be2', 'Nf3#']},
-    // Black gives the e-pawn and mates on c1 by move 8 if White's queen takes the c3 bishop.
     {id: 'englund', name: "Englund Gambit Trap", winner: 'black',
         moves: ['d4', 'e5', 'dxe5', 'Nc6', 'Nf3', 'Qe7', 'Bf4', 'Qb4+', 'Bd2', 'Qxb2', 'Bc3', 'Bb4', 'Qd2', 'Bxc3',
         'Qxc3', 'Qc1#']},
@@ -37,30 +18,23 @@ self.MephistoBotGames = [
         moves: ['e4', 'e5', 'Nf3', 'd6', 'd4', 'Bg4', 'dxe5', 'Bxf3', 'Qxf3', 'dxe5', 'Bc4', 'Nf6', 'Qb3', 'Qe7',
             'Nc3', 'c6', 'Bg5', 'b5', 'Nxb5', 'cxb5', 'Bxb5+', 'Nbd7', 'O-O-O', 'Rd8', 'Rxd7', 'Rxd7', 'Rd1', 'Qe6',
             'Bxd7+', 'Nxd7', 'Qb8+', 'Nxb8', 'Rd8#']},
-    // Anderssen-Kieseritzky, London 1851.
     {id: 'immortal', name: 'The Immortal Game (1851)', winner: 'white',
         moves: ['e4', 'e5', 'f4', 'exf4', 'Bc4', 'Qh4+', 'Kf1', 'b5', 'Bxb5', 'Nf6', 'Nf3', 'Qh6', 'd3', 'Nh5',
             'Nh4', 'Qg5', 'Nf5', 'c6', 'g4', 'Nf6', 'Rg1', 'cxb5', 'h4', 'Qg6', 'h5', 'Qg5', 'Qf3', 'Ng8', 'Bxf4',
             'Qf6', 'Nc3', 'Bc5', 'Nd5', 'Qxb2', 'Bd6', 'Bxg1', 'e5', 'Qxa1+', 'Ke2', 'Na6', 'Nxg7+', 'Kd8', 'Qf6+',
             'Nxf6', 'Be7#']},
-    // Anderssen-Dufresne, Berlin 1852.
     {id: 'evergreen', name: 'The Evergreen Game (1852)', winner: 'white',
         moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5', 'b4', 'Bxb4', 'c3', 'Ba5', 'd4', 'exd4', 'O-O', 'd3',
             'Qb3', 'Qf6', 'e5', 'Qg6', 'Re1', 'Nge7', 'Ba3', 'b5', 'Qxb5', 'Rb8', 'Qa4', 'Bb6', 'Nbd2', 'Bb7',
             'Ne4', 'Qf5', 'Bxd3', 'Qh5', 'Nf6+', 'gxf6', 'exf6', 'Rg8', 'Rad1', 'Qxf3', 'Rxe7+', 'Nxe7', 'Qxd7+',
             'Kxd7', 'Bf5+', 'Ke8', 'Bd7+', 'Kf8', 'Bxe7#']},
-    // Edward Lasker's king walk: the black king is marched from g8 all the way to g1 and mated
-    // there, by a king move.
     {id: 'lasker_thomas', name: "Lasker vs Thomas, 1912", winner: 'white',
         moves: ['d4', 'e6', 'Nf3', 'f5', 'Nc3', 'Nf6', 'Bg5', 'Be7', 'Bxf6', 'Bxf6', 'e4', 'fxe4', 'Nxe4', 'b6', 'Ne5',
         'O-O', 'Bd3', 'Bb7', 'Qh5', 'Qe7', 'Qxh7+', 'Kxh7', 'Nxf6+', 'Kh6', 'Neg4+', 'Kg5', 'h4+', 'Kf4', 'g3+',
         'Kf3', 'Be2+', 'Kg2', 'Rh2+', 'Kg1', 'Kd2#']},
-    // Canal's Peruvian Immortal: both rooks and the queen handed over, mate delivered with three
-    // minor pieces still on the board.
     {id: 'peruvian', name: "The Peruvian Immortal (1934)", winner: 'white',
         moves: ['e4', 'd5', 'exd5', 'Qxd5', 'Nc3', 'Qa5', 'd4', 'c6', 'Nf3', 'Bg4', 'Bf4', 'e6', 'h3', 'Bxf3', 'Qxf3',
         'Bb4', 'Be2', 'Nd7', 'a3', 'O-O-O', 'axb4', 'Qxa1+', 'Kd2', 'Qxh1', 'Qxc6+', 'bxc6', 'Ba6#']},
-    // Byrne-Fischer, New York 1956. A famous BLACK win.
     {id: 'century', name: 'Game of the Century (Fischer, 1956)', winner: 'black',
         moves: ['Nf3', 'Nf6', 'c4', 'g6', 'Nc3', 'Bg7', 'd4', 'O-O', 'Bf4', 'd5', 'Qb3', 'dxc4', 'Qxc4', 'c6',
             'e4', 'Nbd7', 'Rd1', 'Nb6', 'Qc5', 'Bg4', 'Bg5', 'Na4', 'Qa3', 'Nxc3', 'bxc3', 'Nxe4', 'Bxe7', 'Qb6',
@@ -68,14 +42,8 @@ self.MephistoBotGames = [
             'Ne2+', 'Kf1', 'Nc3+', 'Kg1', 'axb6', 'Qb4', 'Ra4', 'Qxb6', 'Nxd1', 'h3', 'Rxa2', 'Kh2', 'Nxf2',
             'Re1', 'Rxe1', 'Qd8+', 'Bf8', 'Nxe1', 'Bd5', 'Nf3', 'Ne4', 'Qb8', 'b5', 'h4', 'h5', 'Ne5', 'Kg7',
             'Kg1', 'Bc5+', 'Kf1', 'Ng3+', 'Ke1', 'Bb4+', 'Kd1', 'Bb3+', 'Kc1', 'Ne2+', 'Kb1', 'Nc3+', 'Kc1', 'Rc2#']},
-
-    // ---- TOP ENGINE GAMES, FINISHED OUT ----------------------------------------------------------
-    // A published engine game CANNOT be replayed at a bot as it stands: engines resign or are
-    // adjudicated, so every one of them stops with the loser still to move -- and the bot would then
-    // answer for real. Each of these is the real game up to the point it was given up, followed by
-    // Stockfish 18 playing BOTH sides at depth 18 until mate. The name says "played to mate" for
-    // exactly that reason: the finish is not what the original engines played, and pretending
-    // otherwise would be inventing a famous game. The published prefix is untouched.
+    // "Played to mate": the real game up to the resignation, then Stockfish 18 at depth 18 for BOTH
+    // sides until mate. The name says so because that finish was never played.
     {id: 'db97', name: "Deep Blue vs Kasparov, 1997 (played to mate)", winner: 'white',
         moves: ['e4', 'c6', 'd4', 'd5', 'Nc3', 'dxe4', 'Nxe4', 'Nd7', 'Ng5', 'Ngf6', 'Bd3', 'e6', 'N1f3', 'h6', 'Nxe6',
         'Qe7', 'O-O', 'fxe6', 'Bg6+', 'Kd8', 'Bf4', 'b5', 'a4', 'Bb7', 'Re1', 'Nd5', 'Bg3', 'Kc8', 'axb5',
@@ -121,15 +89,6 @@ self.MephistoBotGames = [
         'Rd4+', 'Kc3', 'Rf4+', 'Kd3', 'Rf3+', 'Kc4', 'Rf2', 'Rg1', 'g2', 'Kc5', 'Bh2', 'Rxg2', 'Rxg2', 'Kd4',
         'Be5+', 'Kd5', 'Rg4', 'Kc6', 'Ke6', 'Kb5', 'Kd5', 'Kb6', 'Rb4+', 'Ka5', 'Kc5', 'Ka6', 'Rb1', 'Ka7',
         'Kc6', 'Ka6', 'Ra1#']},
-
-    // ---- CARLSEN-CARUANA 2018, THE SAME TREATMENT ------------------------------------------------
-    // All TWELVE classical games of that match were drawn BY AGREEMENT, which no client can claim --
-    // agreement is not a position, it is two people deciding -- so not one of them is replayable as
-    // it stands. The wins in the match are the rapid tie-breaks, and those ended in resignation. So
-    // again: the real game, then Stockfish 18 playing both sides to a finish.
-    //
-    // The classical game is the exception: the untouched G9 further down, stopped where the two of
-    // them agreed the draw, which the panel claims. It wins nothing.
     {id: 'cc_rapid1', name: "Carlsen vs Caruana, 2018 tie-break (played to mate)", winner: 'white',
         moves: ['c4', 'e5', 'Nc3', 'Nf6', 'g3', 'Bb4', 'e4', 'O-O', 'Nge2', 'c6', 'Bg2', 'a6', 'O-O', 'b5', 'd4', 'd6',
         'a3', 'Bxc3', 'Nxc3', 'bxc4', 'dxe5', 'dxe5', 'Na4', 'Be6', 'Qxd8', 'Rxd8', 'Be3', 'Nbd7', 'f3', 'Rab8',
@@ -152,15 +111,8 @@ self.MephistoBotGames = [
         'Nxf7', 'Rf5+', 'Ke3', 'Rxf7', 'Kd4', 'Rf3', 'Rh1', 'Rf5', 'Kc5', 'Re6', 'Rd1', 'e3', 'h6', 'g6', 'Re1',
         'Re4', 'Re2', 'Rc4+', 'Kb6', 'Re4', 'Kb5', 'Rf2', 'Re1', 'e2', 'Kc6', 'd4', 'Kd7', 'Rf5', 'Kc6', 'd3',
         'Rb1', 'e1=Q', 'Rxe1', 'Rxe1', 'a3', 'd2', 'Kd7', 'd1=Q+', 'Kc7', 'Kxh6', 'Kb6', 'Qd7', 'Ka6', 'Re6#']},
-    // THE ONE GAME HERE THAT IS NOT TOUCHED AT ALL. Every move is Carlsen's and Caruana's; it simply
-    // stops where they agreed a draw, and the panel claims the draw instead of inventing a finish.
-    // That is possible because the bot never gets a turn (see botExploit), so nothing can answer
-    // between the last move and the claim.
-    //
-    // Game 9 of the twelve, and it is here because it MEASURED as the most engine-like of them:
-    // 2.7 average centipawn loss over Carlsen's 56 moves, Stockfish 18 at depth 14 with each loss
-    // capped at 300cp. All twelve games came out single digit (2.7 to 8.3); this was the lowest.
-    // The number moves with the depth and the capping rule, so it is quoted with both or not at all.
+    // Untouched: it stops at the agreed draw, which the panel claims. The lowest ACPL of the twelve
+    // classical games (2.7 to 8.3): Stockfish 18 depth 14, each loss capped at 300cp.
     {id: 'cc_classic9', name: "Carlsen vs Caruana, 2018 G9 (2.7 ACPL)", winner: null, endWith: 'draw',
         moves: ['c4', 'e5', 'Nc3', 'Nf6', 'Nf3', 'Nc6', 'g3', 'd5', 'cxd5', 'Nxd5', 'Bg2', 'Bc5', 'O-O', 'O-O', 'd3',
         'Re8', 'Bg5', 'Nxc3', 'bxc3', 'f6', 'Bc1', 'Be6', 'Bb2', 'Bb6', 'd4', 'Bd5', 'Qc2', 'exd4', 'cxd4',

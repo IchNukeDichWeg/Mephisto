@@ -1209,7 +1209,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const g = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const ga = g.indexOf('const AUTOSTART_MS'), gb = g.indexOf('render().then(autostart);', ga);
     const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
-    ok('UPDATER-5: the worker arms the autostart with the click\'s time', /if \(msg\.startUpdate\) \{[\s\S]{0,200}mephisto_autostart_update: Date\.now\(\)/.test(bg));
+    ok('UPDATER-5: the worker arms the autostart with the click\'s time', /if \(msg\.openUpdates \|\| msg\.startUpdate\) \{[\s\S]{0,200}: \{mephisto_autostart_update: Date\.now\(\)\}/.test(bg));
     if (ga < 0 || gb < 0) return ok('UPDATER-5: Settings > General has a time-bounded autostart', false);
     // the page's autostart over a shared chrome.storage.local and a Web Locks stand-in that serialises
     const store = {};

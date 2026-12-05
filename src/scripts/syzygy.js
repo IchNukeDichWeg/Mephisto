@@ -1,45 +1,25 @@
-// Syzygy tablebase probing IN JAVASCRIPT -- a faithful port of python-chess's chess/syzygy.py
-// (the exact code the native-host route runs), restricted to standard chess. Tables are plain
-// ArrayBuffers, read on demand from the folder the user picked in Settings > Local Tablebases
-// (tb-store.js keeps that folder handle in IndexedDB). Probing needs no native host and no network:
-// the panel's tablebase feature works out of the box once the user has chosen the folder.
-//
-// Port notes, for anyone diffing against the reference:
-// - Constant tables (TRIANGLE .. MFACTOR) were EXTRACTED from the installed python-chess module
-//   by script, never typed by hand.
-// - Only decompress_pairs touches values wider than 2^53 (the 64-bit Huffman window), so `code`
-//   and `d.base` are BigInt there and NOTHING else is -- every index/factor fits a double
-//   exactly (6-man idx tops out around 2^39).
-// - The board is chess.js (the copy this extension already ships) behind a tiny shim exposing
-//   the same move categories the reference asks its bitboard Board for.
-// - Variant branches (suicide/atomic/antichess) are dropped: local probing is standard chess
-//   only, matching the .rtbw/.rtbz set a user would download.
-// Verified move-for-move against python-chess on randomized 3-5 man positions (see the ladder).
+// Syzygy probing in JavaScript: a port of python-chess's chess/syzygy.py (what the native host runs),
+// standard chess only, over table files read from the folder chosen in Settings. The constant tables
+// were EXTRACTED from python-chess by script. Only decompressPairs needs BigInt (the 64-bit Huffman
+// window); every index fits a double (6-man idx ~2^39). Verified move-for-move against python-chess
+// on random 3-5 man positions.
 'use strict';
 
 (() => {
 
-/* === constants extracted from chess.syzygy ==================================================== */
 const TBPIECES = 7;
 const TRIANGLE = [6, 0, 1, 2, 2, 1, 0, 6, 0, 7, 3, 4, 4, 3, 7, 0, 1, 3, 8, 5, 5, 8, 3, 1, 2, 4, 5, 9, 9, 5, 4, 2, 2, 4, 5, 9, 9, 5, 4, 2, 1, 3, 8, 5, 5, 8, 3, 1, 0, 7, 3, 4, 4, 3, 7, 0, 6, 0, 1, 2, 2, 1, 0, 6];
-const INVTRIANGLE = [1, 2, 3, 10, 11, 19, 0, 9, 18, 27];
 const LOWER = [28, 0, 1, 2, 3, 4, 5, 6, 0, 29, 7, 8, 9, 10, 11, 12, 1, 7, 30, 13, 14, 15, 16, 17, 2, 8, 13, 31, 18, 19, 20, 21, 3, 9, 14, 18, 32, 22, 23, 24, 4, 10, 15, 19, 22, 33, 25, 26, 5, 11, 16, 20, 23, 25, 34, 27, 6, 12, 17, 21, 24, 26, 27, 35];
 const DIAG = [0, 0, 0, 0, 0, 0, 0, 8, 0, 1, 0, 0, 0, 0, 9, 0, 0, 0, 2, 0, 0, 10, 0, 0, 0, 0, 0, 3, 11, 0, 0, 0, 0, 0, 0, 12, 4, 0, 0, 0, 0, 0, 13, 0, 0, 5, 0, 0, 0, 14, 0, 0, 0, 0, 6, 0, 15, 0, 0, 0, 0, 0, 0, 7];
 const FLAP = [0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 12, 18, 18, 12, 6, 0, 1, 7, 13, 19, 19, 13, 7, 1, 2, 8, 14, 20, 20, 14, 8, 2, 3, 9, 15, 21, 21, 15, 9, 3, 4, 10, 16, 22, 22, 16, 10, 4, 5, 11, 17, 23, 23, 17, 11, 5, 0, 0, 0, 0, 0, 0, 0, 0];
 const PTWIST = [0, 0, 0, 0, 0, 0, 0, 0, 47, 35, 23, 11, 10, 22, 34, 46, 45, 33, 21, 9, 8, 20, 32, 44, 43, 31, 19, 7, 6, 18, 30, 42, 41, 29, 17, 5, 4, 16, 28, 40, 39, 27, 15, 3, 2, 14, 26, 38, 37, 25, 13, 1, 0, 12, 24, 36, 0, 0, 0, 0, 0, 0, 0, 0];
-const INVFLAP = [8, 16, 24, 32, 40, 48, 9, 17, 25, 33, 41, 49, 10, 18, 26, 34, 42, 50, 11, 19, 27, 35, 43, 51];
 const FILE_TO_FILE = [0, 1, 2, 3, 3, 2, 1, 0];
 const KK_IDX = [[-1, -1, -1, 0, 1, 2, 3, 4, -1, -1, -1, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57], [58, -1, -1, -1, 59, 60, 61, 62, 63, -1, -1, -1, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115], [116, 117, -1, -1, -1, 118, 119, 120, 121, 122, -1, -1, -1, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 158, 159, 160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173], [174, -1, -1, -1, 175, 176, 177, 178, 179, -1, -1, -1, 180, 181, 182, 183, 184, -1, -1, -1, 185, 186, 187, 188, 189, 190, 191, 192, 193, 194, 195, 196, 197, 198, 199, 200, 201, 202, 203, 204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217, 218, 219, 220, 221, 222, 223, 224, 225, 226, 227, 228], [229, 230, -1, -1, -1, 231, 232, 233, 234, 235, -1, -1, -1, 236, 237, 238, 239, 240, -1, -1, -1, 241, 242, 243, 244, 245, 246, 247, 248, 249, 250, 251, 252, 253, 254, 255, 256, 257, 258, 259, 260, 261, 262, 263, 264, 265, 266, 267, 268, 269, 270, 271, 272, 273, 274, 275, 276, 277, 278, 279, 280, 281, 282, 283], [284, 285, 286, 287, 288, 289, 290, 291, 292, 293, -1, -1, -1, 294, 295, 296, 297, 298, -1, -1, -1, 299, 300, 301, 302, 303, -1, -1, -1, 304, 305, 306, 307, 308, 309, 310, 311, 312, 313, 314, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 325, 326, 327, 328, 329, 330, 331, 332, 333, 334, 335, 336, 337, 338], [-1, -1, 339, 340, 341, 342, 343, 344, -1, -1, 345, 346, 347, 348, 349, 350, -1, -1, 441, 351, 352, 353, 354, 355, -1, -1, -1, 442, 356, 357, 358, 359, -1, -1, -1, -1, 443, 360, 361, 362, -1, -1, -1, -1, -1, 444, 363, 364, -1, -1, -1, -1, -1, -1, 445, 365, -1, -1, -1, -1, -1, -1, -1, 446], [-1, -1, -1, 366, 367, 368, 369, 370, -1, -1, -1, 371, 372, 373, 374, 375, -1, -1, -1, 376, 377, 378, 379, 380, -1, -1, -1, 447, 381, 382, 383, 384, -1, -1, -1, -1, 448, 385, 386, 387, -1, -1, -1, -1, -1, 449, 388, 389, -1, -1, -1, -1, -1, -1, 450, 390, -1, -1, -1, -1, -1, -1, -1, 451], [452, 391, 392, 393, 394, 395, 396, 397, -1, -1, -1, -1, 398, 399, 400, 401, -1, -1, -1, -1, 402, 403, 404, 405, -1, -1, -1, -1, 406, 407, 408, 409, -1, -1, -1, -1, 453, 410, 411, 412, -1, -1, -1, -1, -1, 454, 413, 414, -1, -1, -1, -1, -1, -1, 455, 415, -1, -1, -1, -1, -1, -1, -1, 456], [457, 416, 417, 418, 419, 420, 421, 422, -1, 458, 423, 424, 425, 426, 427, 428, -1, -1, -1, -1, -1, 429, 430, 431, -1, -1, -1, -1, -1, 432, 433, 434, -1, -1, -1, -1, -1, 435, 436, 437, -1, -1, -1, -1, -1, 459, 438, 439, -1, -1, -1, -1, -1, -1, 460, 440, -1, -1, -1, -1, -1, -1, -1, 461]];
-const PP_IDX = [[0, -1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, -1, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61], [62, -1, -1, 63, 64, 65, -1, 66, -1, 67, 68, 69, 70, 71, 72, -1, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, -1, 97, 98, 99, 100, 101, 102, 103, -1, 104, 105, 106, 107, 108, 109, -1, 110, -1, 111, 112, 113, 114, -1, 115], [116, -1, -1, -1, 117, -1, -1, 118, -1, 119, 120, 121, 122, 123, 124, -1, -1, 125, 126, 127, 128, 129, 130, -1, 131, 132, 133, 134, 135, 136, 137, 138, -1, 139, 140, 141, 142, 143, 144, 145, -1, 146, 147, 148, 149, 150, 151, -1, -1, 152, 153, 154, 155, 156, 157, -1, 158, -1, -1, 159, 160, -1, -1, 161], [162, -1, -1, -1, -1, -1, -1, 163, -1, 164, -1, 165, 166, 167, 168, -1, -1, 169, 170, 171, 172, 173, 174, -1, -1, 175, 176, 177, 178, 179, 180, -1, -1, 181, 182, 183, 184, 185, 186, -1, -1, -1, 187, 188, 189, 190, 191, -1, -1, 192, 193, 194, 195, 196, 197, -1, 198, -1, -1, -1, -1, -1, -1, 199], [200, -1, -1, -1, -1, -1, -1, 201, -1, 202, -1, -1, 203, -1, 204, -1, -1, -1, 205, 206, 207, 208, -1, -1, -1, 209, 210, 211, 212, 213, 214, -1, -1, -1, 215, 216, 217, 218, 219, -1, -1, -1, 220, 221, 222, 223, -1, -1, -1, 224, -1, 225, 226, -1, 227, -1, 228, -1, -1, -1, -1, -1, -1, 229], [230, -1, -1, -1, -1, -1, -1, 231, -1, 232, -1, -1, -1, -1, 233, -1, -1, -1, 234, -1, 235, 236, -1, -1, -1, -1, 237, 238, 239, 240, -1, -1, -1, -1, -1, 241, 242, 243, -1, -1, -1, -1, 244, 245, 246, 247, -1, -1, -1, 248, -1, -1, -1, -1, 249, -1, 250, -1, -1, -1, -1, -1, -1, 251], [-1, -1, -1, -1, -1, -1, -1, 259, -1, 252, -1, -1, -1, -1, 260, -1, -1, -1, 253, -1, -1, 261, -1, -1, -1, -1, -1, 254, 262, -1, -1, -1, -1, -1, -1, -1, 255, -1, -1, -1, -1, -1, -1, -1, -1, 256, -1, -1, -1, -1, -1, -1, -1, -1, 257, -1, -1, -1, -1, -1, -1, -1, -1, 258], [-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 268, -1, -1, -1, 263, -1, -1, 269, -1, -1, -1, -1, -1, 264, 270, -1, -1, -1, -1, -1, -1, -1, 265, -1, -1, -1, -1, -1, -1, -1, -1, 266, -1, -1, -1, -1, -1, -1, -1, -1, 267, -1, -1, -1, -1, -1, -1, -1, -1, -1], [-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 274, -1, -1, -1, -1, -1, 271, 275, -1, -1, -1, -1, -1, -1, -1, 272, -1, -1, -1, -1, -1, -1, -1, -1, 273, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1], [-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 277, -1, -1, -1, -1, -1, -1, -1, 276, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1]];
-const MTWIST = [15, 63, 55, 47, 40, 48, 56, 12, 62, 11, 39, 31, 24, 32, 8, 57, 54, 38, 7, 23, 16, 4, 33, 49, 46, 30, 22, 3, 0, 17, 25, 41, 45, 29, 21, 2, 1, 18, 26, 42, 53, 37, 6, 20, 19, 5, 34, 50, 61, 10, 36, 28, 27, 35, 9, 58, 14, 60, 52, 44, 43, 51, 59, 13];
 const PAWNIDX = [[0, 1, 2, 3, 4, 5, 0, 1, 2, 3, 4, 5, 0, 1, 2, 3, 4, 5, 0, 1, 2, 3, 4, 5], [0, 47, 92, 135, 176, 215, 0, 35, 68, 99, 128, 155, 0, 23, 44, 63, 80, 95, 0, 11, 20, 27, 32, 35], [0, 1081, 2071, 2974, 3794, 4535, 0, 595, 1123, 1588, 1994, 2345, 0, 253, 463, 634, 770, 875, 0, 55, 91, 112, 122, 125], [0, 16215, 30405, 42746, 53406, 62545, 0, 6545, 12001, 16496, 20150, 23075, 0, 1771, 3101, 4070, 4750, 5205, 0, 165, 249, 284, 294, 295], [0, 178365, 327360, 450770, 552040, 634291, 0, 52360, 93280, 124745, 148496, 166046, 0, 8855, 14840, 18716, 21096, 22461, 0, 330, 456, 491, 496, 496]];
 const PFACTOR = [[6, 6, 6, 6], [252, 180, 108, 36], [5201, 2645, 953, 125], [70315, 25375, 5491, 295], [700336, 178696, 23176, 496]];
 const WDL_TO_MAP = [1, 3, 0, 2, 0];
 const PA_FLAGS = [8, 0, 0, 0, 4];
 const WDL_TO_DTZ = [-1, -101, 0, 101, 1];
-const PCHR = ["K", "Q", "R", "B", "N", "P"];
-const TABLENAME_REGEX = /^[KQRBNP]+v[KQRBNP]+\Z/;
-const MULTIDX = [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [0, 63, 118, 165, 204, 235, 258, 273, 284, 291], [0, 1953, 3438, 4519, 5260, 5725, 5978, 6083, 6138, 6159], [0, 39711, 65946, 82161, 91300, 95795, 97566, 98021, 98186, 98221], [0, 595665, 936720, 1115085, 1197336, 1228801, 1237656, 1239021, 1239351, 1239386]];
 const MFACTOR = [10, 294, 6162, 98222, 1239386];
 const TBW_MAGIC = [113, 232, 35, 93];
 const TBZ_MAGIC = [215, 102, 12, 165];
@@ -48,9 +28,6 @@ const PCHR_ORDER = {K: 0, Q: 1, R: 2, B: 3, N: 4, P: 5};
 
 function offdiag(sq) { return (sq >> 3) - (sq & 7); }
 function flipdiag(sq) { return ((sq >> 3) | (sq << 3)) & 63; }
-// squares a5,a6,a7,b5,b6,c5 -- the reference tests a bitboard constant
-const TEST45_SQUARES = new Set([32, 40, 48, 33, 41, 34]);
-function test45(sq) { return TEST45_SQUARES.has(sq); }
 
 function binom(x, y) {
     if (y < 0 || y > x) return 0;
@@ -73,9 +50,8 @@ function normalizeTablename(name, mirror = false) {
     let [w, b] = name.split('v');
     const sortKey = (s) => [...s].sort((x, y) => PCHR_ORDER[x] - PCHR_ORDER[y]).join('');
     w = sortKey(w); b = sortKey(b);
-    // the reference's comparison is deliberately CROSSED: (len(w), indices of b) < (len(b),
-    // indices of w). Getting this wrong registers pawn tables under a mirrored orientation and
-    // the probe then iterates zero pieces (found the hard way).
+    // Deliberately CROSSED, as in the reference: (len(w), indices of b) < (len(b), indices of w).
+    // Wrong, pawn tables register mirrored and the probe iterates zero pieces.
     const idx = (s) => [...s].map(c => PCHR_ORDER[c]);
     const lt = (a, c) => {
         for (let i = 0; i < Math.max(a.length, c.length); i++) {
@@ -88,9 +64,7 @@ function normalizeTablename(name, mirror = false) {
     return (mirror !== swap) ? b + 'v' + w : w + 'v' + b;
 }
 
-// Probing a position recurses into capture and promotion descendants, so those materials'
-// tables must be LOADED alongside the root's -- this is the closure to fetch. Includes the
-// root itself; ~10-80 names depending on pawns. Ported from the reference's _dependencies().
+// The tables a probe recurses into (captures, promotions), root included: ~10-80 names to load.
 function tableDependencies(target) {
     const closed = new Set(['KvK']);
     const out = [];
@@ -119,8 +93,7 @@ function isTablename(name) {
         && name !== 'KvK' && name.startsWith('K') && name.includes('vK');
 }
 
-/* === the board shim over chess.js ============================================================= */
-// python-chess piece types: PAWN=1 .. KING=6; colors WHITE=true/0-bit, BLACK adds bit 3.
+// The board: chess.js behind a shim. python-chess piece types PAWN=1 .. KING=6; BLACK adds bit 3.
 const PT_LETTER = [null, 'p', 'n', 'b', 'r', 'q', 'k'];
 
 class ShimBoard {
@@ -194,12 +167,9 @@ function recalcKey(pieces, mirror = false) {
 }
 
 class MissingTableError extends Error {}
-// A DTZ table the caller has said the set does NOT hold (a "WDL only" download). Deliberately not a
-// MissingTableError: that one means "load this file and retry", this one means "answer without a
-// distance".
+// A DTZ table the set does NOT hold (WDL-only): answer without a distance, not "load and retry".
 class DtzAbsentError extends Error {}
 
-/* === table files ============================================================================== */
 
 class PairsData {}
 class PawnFileData { constructor() { this.precomp = {}; this.factor = {}; this.pieces = {}; this.norm = {}; } }
@@ -844,15 +814,13 @@ class DtzTable extends Table {
     }
 }
 
-/* === the probing front-end ==================================================================== */
 
 class Tablebase {
     constructor(ChessCtor) {
         this.Chess = ChessCtor;
         this.wdl = {};   // normalized name -> WdlTable (registered under key AND mirrored key)
         this.dtz = {};
-        // normalized names of DTZ tables the set lacks: a WDL-only folder still answers the verdict,
-        // with dtz null, instead of the whole probe failing over to lichess
+        // DTZ tables the set lacks: a WDL-only folder still answers the verdict, with dtz null
         this.absentDtz = new Set();
     }
 
@@ -879,11 +847,6 @@ class Tablebase {
         }
     }
 
-    largestWdl() {
-        let n = 0;
-        for (const k in this.wdl) n = Math.max(n, k.length - 1);
-        return n;
-    }
 
     probeWdlTable(board) {
         if (board.menCount() === 2) return 0;   // KvK
@@ -1050,21 +1013,14 @@ class Tablebase {
         return v;
     }
 
-    // The lichess-API-shaped answer the panel consumes: root verdict plus every legal move ranked
-    // best-first, each move's category/dtz from the perspective of the side to move AFTER it (a
-    // move to 'loss' loses for THEM). The ORDER replicates lila-tablebase's MoveInfo::sort_key:
-    // category, then a mating move, then (for the winning side) ZEROING moves -- a clean capture
-    // or pawn push resets the 50-move clock and makes irreversible progress -- then dtz. Sorting
-    // by dtz alone repeated checks forever: after a capture the child dtz restarts counting the
-    // NEXT phase, so the capture sorted behind the check that merely kept it available, and
-    // autoplay shuffled a won game into a repetition draw (found live, 2026-08-25).
+    // The lichess-API-shaped answer: the root verdict plus every legal move, each from the side to
+    // move AFTER it, ranked like lila (sortMovesLikeLichess). dtz alone repeated checks forever.
     probeResponse(fen) {
         const CATEGORY = {'2': 'win', '1': 'cursed-win', '0': 'draw', '-1': 'blessed-loss', '-2': 'loss'};
         const board = new ShimBoard(this.Chess, fen);
         if (board.castlingRights()) throw new Error('castling rights: syzygy cannot represent them');
 
-        // A set without some DTZ table still knows the verdict: the distance is null, which every
-        // reader shows as "no count" rather than as a count of zero.
+        // Without a DTZ table the distance is null: readers show "no count", not zero.
         const dtzOrNull = (b) => {
             try { return this.probeDtz(b); } catch (e) { if (e instanceof DtzAbsentError) return null; throw e; }
         };
@@ -1096,37 +1052,24 @@ class Tablebase {
     }
 }
 
-// The tables answer for a position reached by a zeroing move (halfmove clock 0); the board's own
-// clock is what decides the 50-move rule. A win whose zeroing move lies more than 100 plies past
-// the clock is a 50-move draw, as lila-tablebase reports it: cursed-win / blessed-loss. Each move is
-// judged at its child's clock (0 after a capture or pawn move, clock + 1 otherwise), so a losing
-// side is no longer steered into a zeroing move that gives up the save, and the auto-resign veto
-// sees the saved position. With no distance (a WDL-only set) the clock
-// cannot apply and the pure WDL verdict stands. dtz can read one ply short (python-chess's
-// rounding), so a position exactly on the edge may still read win/loss. A checkmated position is a
-// loss at any clock: mate takes precedence over the 50-move rule, and lila reports it as 'loss'.
-// Its dtz of -1 at clock 100 read blessed-loss, so at halfmove 99 a zeroing capture outranked
-// mate in 1.
+// The tables assume halfmove clock 0. A win whose zeroing move lies over 100 plies past the board's
+// clock is a 50-move draw: cursed-win / blessed-loss, as lila reports it. No dtz (WDL-only): the
+// pure verdict stands. dtz can read one ply short (python-chess rounding). Mate is a loss at any
+// clock, or at halfmove 99 a zeroing capture outranked mate in 1.
 function halfmoveCategory(category, dtz, clock, mate) {
     if (mate || typeof dtz !== 'number' || !(clock > 0) || clock + Math.abs(dtz) <= 100) return category;
     return category === 'win' ? 'cursed-win' : category === 'loss' ? 'blessed-loss' : category;
 }
 
-// lila-tablebase's MoveInfo::sort_key, translated. Each move's fields are from the perspective
-// of the side to move AFTER it: a negative-for-them category ('loss'/'blessed-loss') is a move
-// WE want. Terms, in order: category; a mating move; a stalemating move (the best a drawn
-// position offers); dtm when EVERY move carries one (merged from the online answer -- Syzygy
-// files hold no mate distances); zeroing preferred while winning and avoided while losing;
-// then dtz, fastest win first / longest defense first.
+// lila-tablebase's MoveInfo::sort_key; fields are from the side to move AFTER the move. Order:
+// category, mate, stalemate, dtm when EVERY move has one (merged from online), zeroing preferred
+// while winning and avoided while losing, then dtz.
 function sortMovesLikeLichess(moves) {
     const rank = {loss: 0, 'blessed-loss': 1, draw: 2, 'cursed-win': 3, win: 4, unknown: 5};
-    // lila: zeroing ^ !category.is_positive() -- positive means THEY win (win/cursed-win), so
-    // zeroing is preferred for loss/blessed-loss/draw children and avoided when we are losing
+    // lila: zeroing ^ !category.is_positive(); positive means THEY win
     const preferZeroing = (m) => m.category !== 'win' && m.category !== 'cursed-win';
     const allDtm = moves.length > 0 && moves.every(m => typeof m.dtm === 'number');
-    // A WDL-only set leaves dtz null on most moves. null read as 0, and
-    // the few moves that do carry a count are the immediate captures, so either way a partial list
-    // ranked a losing side's rook-hanging move first. dtz ranks only when every move has one.
+    // dtz ranks only when every move has one: a partial WDL-only list ranked a rook-hanging move first.
     const allDtz = moves.every(m => typeof m.dtz === 'number');
     moves.sort((a, b) =>
         (rank[a.category] - rank[b.category])
@@ -1138,8 +1081,6 @@ function sortMovesLikeLichess(moves) {
     return moves;
 }
 
-const api = {Tablebase, ShimBoard, MissingTableError, DtzAbsentError, isTablename, normalizeTablename, tableDependencies, calcKey, sortMovesLikeLichess, halfmoveCategory, TBW_MAGIC, TBZ_MAGIC};
-if (typeof module !== 'undefined' && module.exports) module.exports = api;
-else self.MephistoSyzygy = api;
+self.MephistoSyzygy = {Tablebase, DtzAbsentError, isTablename, normalizeTablename, tableDependencies, sortMovesLikeLichess, halfmoveCategory};
 
 })();

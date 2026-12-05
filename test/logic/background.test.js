@@ -243,7 +243,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const w = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const i = w.indexOf('async function tabOfAsker(msg, sender)'), c = vm.createContext({chrome: {runtime: {id: 'me'}, tabs: {get: async (id) => ({id})}}});
-    vm.runInContext(w.slice(i, w.indexOf('\n}\n', i) + 3), c);
+    const k = w.indexOf('function askerTabId(msg, sender)');
+    vm.runInContext(w.slice(i, w.indexOf('\n}\n', i) + 3) + w.slice(k, w.indexOf('\n}\n', k) + 3), c);
     (async () => {
         const own = {id: 'me', url: 'chrome-extension://me/src/popup/popup.html'};
         const t1 = await vm.runInContext('tabOfAsker', c)({tabId: 5}, own);
@@ -843,7 +844,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     };
     c.MephistoTbStore = {permission: async () => 'granted', readTable: async () => new ArrayBuffer(8),
         inventory: async () => ({tables: 1, men: {3: 1}, names: new Set(['KRvK.rtbw'])})};
-    try { vm.runInContext(cut(bg, 'let tbJs = null;', '// --- Local Syzygy probing') + '\nthis.probe = tablebaseBrowserLocal;', c); }
+    try { vm.runInContext(cut(bg, 'let tbJs = null;', '// A tb_path folder probed') + '\nthis.probe = tablebaseBrowserLocal;', c); }
     catch (e) { console.log('slice threw: ' + e.message); }
     // the ranking with a partial dtz list (most moves null, the immediate capture counted)
     const S = c.MephistoSyzygy;
@@ -896,7 +897,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     };
     c.MephistoTbStore = {permission: async () => 'granted', readTable: async (f) => { reads.push(f); return new ArrayBuffer(8); },
         inventory: async () => ({tables: 510, men: {3: 5, 6: 365}, names: {has: () => true}})};
-    try { vm.runInContext(cut(bg, 'let tbJs = null;', '// --- Local Syzygy probing') + '\nthis.probe = tablebaseBrowserLocal;', c); }
+    try { vm.runInContext(cut(bg, 'let tbJs = null;', '// A tb_path folder probed') + '\nthis.probe = tablebaseBrowserLocal;', c); }
     catch (e) { console.log('slice threw: ' + e.message); }
     (async () => {
         let six = 'unset';
@@ -926,7 +927,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         fetch: async () => { if (!online) throw new Error('offline'); return {ok: true, status: 200, json: async () => ({category: 'win', dtz: 13, moves: [{uci: 'a1b1', category: 'loss', dtz: -12}]})}; },
         MephistoTbStore: {permission: async () => perm, inventory: async () => ({tables: 0, men: {}, names: new Set()}), readTable: async () => new ArrayBuffer(8)}});
     c.self = c;
-    try { vm.runInContext(cut(bg, 'const TABLEBASE_HOST', '// --- Local Syzygy probing') + cut(bg, 'async function tablebaseLookup', '// Lichess put the opening explorer')
+    try { vm.runInContext(cut(bg, 'const TABLEBASE_HOST', '// A tb_path folder probed') + cut(bg, 'async function tablebaseLookup', 'async function lichessAuthHeader')
         + '\nthis.lookup = tablebaseLookup; this.clear = () => tablebaseCache.clear();', c); } catch (e) { console.log('slice threw: ' + e.message); }
     // the panel's verdict line
     const pc = vm.createContext({our_side: () => 'white', last_eval: {fen: F}, tablebase_data: null});
@@ -1370,7 +1371,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         const c = vm.createContext({AbortController, setTimeout, clearTimeout, Date, String, Array, parseInt, UPDATE_REPO: 'o/r', UPDATE_TTL_MS: 1,
             asked: [], chrome: {runtime: {getManifest: () => ({version: '3.1.330'})}, storage: {local: {get: async () => ({}), set: async () => {}}}}});
         c.fetch = async (u) => { c.asked.push(u.replace(/^.*\/releases/, '')); return u.endsWith('/latest') ? {ok: true, json: async () => latest} : {ok: true, json: async () => list}; };
-        vm.runInContext(cut('function versionParts(', '// Keep the last few cold starts') + bg.slice(bg.indexOf('\n}\n', bg.indexOf('async function checkBundledAssets(')) + 3, bg.indexOf('// --- Shared lichess budget')), c);
+        vm.runInContext(cut('function versionParts(', 'const STARTUP_KEEP') + bg.slice(bg.indexOf('\n}\n', bg.indexOf('async function checkBundledAssets(')) + 3, bg.indexOf('// ONE lichess budget')), c);
         return vm.runInContext('updateCheck(true)', c).then(r => ({...r, asked: c.asked}));
     };
     const list = [rel('engines-v2'), rel('v3.1.331'), rel('v3.1.332', {prerelease: true}), rel('v3.1.330'), rel('4pc-nets')];

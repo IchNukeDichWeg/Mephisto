@@ -9017,7 +9017,7 @@ const G1 = (() => {
        && /user_arrow_evals: JSON\.parse\(MephistoConfig\.get\('user_arrow_evals'\)\) \|\| false,/.test(psrc)
        && /'user_arrow_evals'/.test(live) && /'user_arrow_replies'/.test(live));
     ok('...its own engine client (<tab>:ua, never the main search) is freed with the tab and with the panel',
-       /ua_id = ENGINE_CLIENT \+ ':ua'/.test(psrc) && /clientId: String\(tabId\) \+ ':ua', cmd: 'dispose'/.test(bg) && /ua_dispose\(\); user_arrows = \[\];/.test(psrc));
+       /ua_id = ENGINE_CLIENT \+ ':ua'/.test(psrc) && /for \(const sub of \[[^\]]*':ua'[^\]]*\]\) \{\s*chrome\.runtime\.sendMessage\(\{toOffscreen: true, clientId: String\(tabId\) \+ sub, cmd: 'dispose'\}/.test(bg) && /ua_dispose\(\); user_arrows = \[\];/.test(psrc));
     const MOVE_PATHS = ['on_engine_best_move', 'humanize_pick', 'request_automove', 'premove_certified', 'premove_reply_playable'];
     ok('DISPLAY ONLY: no move path reads the arrows or their evals',
        MOVE_PATHS.every(n => psrc.indexOf(`function ${n}(`) >= 0 && !/user_arrow|ua_/.test(fnOf(psrc, n))));

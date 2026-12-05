@@ -12,18 +12,15 @@ from werkzeug.exceptions import HTTPException
 app = Flask(__name__)
 
 
-# The sites the extension runs on (mirrors manifest.json content_scripts matches). The panel runs in
-# the page's isolated world, so its fetches carry the SITE's Origin - not chrome-extension://.
+# The sites the extension runs on: the panel's fetches carry the SITE's Origin.
 ALLOWED_HOSTS = {'www.chess.com', 'lichess.org', 'blitztactics.com', 'taketaketake.com',
                  'www.taketaketake.com', 'tactics.chessbase.com'}
 
 
 @app.before_request
 def _reject_foreign_origins():
-    # Only the extension may drive this server (issue #36 §2): allow extension-context fetches,
-    # fetches from the sites the panel runs on, and no-Origin callers (curl / manual testing) - 
-    # the guard targets requests from arbitrary web pages. An Origin header can't be spoofed by
-    # page script.
+    # Only the extension, its sites and no-Origin callers (curl) may drive this server; page script
+    # cannot spoof Origin.
     origin = request.headers.get('Origin', '')
     if not origin or origin.startswith('chrome-extension://'):
         return
@@ -32,9 +29,7 @@ def _reject_foreign_origins():
         return {'error': 'forbidden origin'}, 403
 
 
-# type=int on all three: without it a value given on the command line stayed a str, and the duration
-# sum raised TypeError on every click, so `-d 150` turned the clicker into a 500 for every move.
-# Only the int defaults had ever been run.
+# type=int on all three, or `-d 150` stays a str and every click raises TypeError.
 parser = argparse.ArgumentParser(description='A backend to perform simulated clicks for the Mephisto chrome extension.')
 parser.add_argument('--port', '-p', dest='port', action='store', type=int, default=8080,
                     help='The port to run the server on. The extension only calls 8080, so any other '
@@ -48,8 +43,7 @@ args = parser.parse_args()
 
 @app.errorhandler(Exception)
 def _error_as_json(e):
-    # The panel shows this text (backend_clicked), so a failure here says what went wrong instead of
-    # the panel guessing "not running" from a bare 500 page.
+    # The panel shows this text, instead of guessing "not running" from a bare 500 page.
     if isinstance(e, HTTPException):
         return {'error': e.description}, e.code
     app.logger.exception('click failed')
@@ -57,12 +51,8 @@ def _error_as_json(e):
 
 
 def _display_test():
-    # ON ANY DISPLAY, NOT THE PRIMARY ONE. The issue #36 clamp cut every point to pyautogui.size(),
-    # which is the primary display only on Windows and macOS, while the extension sends virtual-desktop
-    # coordinates (window.screenX spans every display). A board on a second display was clicked at the
-    # primary display's edge, on whatever app sat there, and the clicker still answered OK.
-    # These ask the OS whether a display holds the point, in the same space
-    # pyautogui moves in. On X11 the root window pyautogui.size() reads already spans every monitor.
+    # ON ANY DISPLAY: the extension sends virtual-desktop coordinates, and pyautogui's size is the
+    # primary display only on Windows and macOS. On X11 the root window spans every monitor.
     try:
         if sys.platform == 'win32':
             class POINT(ctypes.Structure):
@@ -92,11 +82,8 @@ on_a_display = _display_test()
 
 
 def _mac_event_access():
-    # MACOS DROPS THE CLICKS WITHOUT A WORD. Until the app running this script is allowed under
-    # Privacy & Security > Accessibility, the OS discards every synthetic mouse event, pyautogui raises
-    # nothing, and the clicker answered OK to clicks that never happened while Autoplay re-sent the
-    # move forever. Returns (check, ask): whether events may be posted now,
-    # and a call that raises the OS permission prompt. Elsewhere, or where macOS cannot tell, as before.
+    # MACOS DROPS THE CLICKS WITHOUT A WORD until Accessibility is granted, and pyautogui raises
+    # nothing. Returns (check, ask): may events be posted now, and a call that raises the OS prompt.
     if sys.platform == 'darwin':
         try:
             cg = ctypes.CDLL(ctypes.util.find_library('CoreGraphics'))
@@ -121,9 +108,8 @@ def _refuse_without_event_access():
 
 
 def _target(data, kx, ky):
-    # A point off every display is refused rather than moved to an edge: the 400 makes the panel play
-    # the move with its own clicks, where a clamped click landed on another window (issue #36 §2 asked
-    # only that a bad caller cannot drive clicks off into the void).
+    # A point off every display is refused (400: the panel plays the move by CDP), not clamped onto
+    # another window.
     try:
         x, y = int(data[kx]), int(data[ky])
     except (KeyError, TypeError, ValueError, OverflowError):
@@ -133,22 +119,14 @@ def _target(data, kx, ky):
     return x, y
 
 
-# ONE GESTURE AT A TIME. app.run serves each request on its own thread (Flask's default threaded=True)
-# and every gesture drives the one OS cursor, while mouseDown()/mouseUp() act wherever the cursor is
-# right then. Two overlapping requests (a superseded premove's to-click still running when the real
-# move's from-click arrives, or two game windows) pulled the cursor away mid-gesture: both presses
-# landed on one square, or a press landed between squares and released on the other target, a drag
-# across the board, and both answered OK. Held by the routes around the
-# whole gesture, so a queued request waits for the one before it to finish.
+# ONE GESTURE AT A TIME: Flask serves requests on threads, and two overlapping gestures on the one OS
+# cursor pulled it away mid-gesture (both presses on one square, or a drag across the board).
 gesture_lock = threading.Lock()
 
 
 def _release_button(**button):
-    # NO PRESS IS LEFT OPEN. pyautogui's fail-safe (the pointer in a screen corner) can raise after the
-    # press and before the release: inside dragTo's carry, or in the PAUSE after mouseDown() and the check
-    # mouseUp() runs first. The button then stayed down at OS level and the site kept the piece picked
-    # up while the panel replayed the move by CDP. The fail-safe is off for
-    # this one call because the pointer is usually still in that corner and would refuse the release.
+    # NO PRESS IS LEFT OPEN after pyautogui's fail-safe raised between press and release. The
+    # fail-safe is off for this call: the pointer is usually still in the corner.
     failsafe, pyautogui.FAILSAFE = pyautogui.FAILSAFE, False
     try:
         pyautogui.mouseUp(**button)
@@ -171,18 +149,13 @@ def perform_click(x, y):
 
 def perform_move(x0, y0, x1, y1):
     perform_click(x0, y0)
-    # pause between pick-up and drop, scaled the same way perform_click's own drag duration is --
-    # a flat 4s here (S6) made every simulated move visibly slower than a human's hold-and-drop
     pyautogui.sleep((args.drag_variance * random() + args.drag_time) / 1000)
     perform_click(x1, y1)
 
 
 def perform_drag(x0, y0, x1, y1, ms=0):
-    # ONE GESTURE: press on the piece, carry it with the button held, release on the target. Boards
-    # that ignore click-click (chess.com /variants/ captures, ChessBase's dragOnly board) got two
-    # clicks from this backend, answered OK, and the move looped until the clock ran out.
-    # The carry lasts at least `ms`, the floor the content script asks for
-    # (DRAG_MIN_MS there: a snapped drag dropped captures), capped so a bad value cannot hold the mouse.
+    # A held-button drag for boards that ignore click-click. The carry lasts at least `ms` (the
+    # content script's DRAG_MIN_MS), capped at 2 s.
     pyautogui.moveTo(x0, y0, duration=(args.drag_variance * random() + args.drag_time) / 1000)
     carry = max((args.drag_variance * random() + args.drag_time) / 1000, min(max(ms, 0), 2000) / 1000)
     try:
@@ -222,7 +195,6 @@ def perform_drag_api():
 
 if __name__ == '__main__':
     if args.port != 8080:
-        # the worker's relay allowlist (background-script.js BACKEND_URLS) pins 8080
         print(f'NOTE: the extension only calls port 8080; on port {args.port} it cannot reach this server.')
     if not may_post_events():
         print('WARNING: ' + MAC_ACCESS_TEXT)

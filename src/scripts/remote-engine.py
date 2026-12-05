@@ -8,17 +8,13 @@
 #   python remote-engine.py /usr/bin/stockfish -o "Skill Level":15 -o SyzygyPath:/path/to/syzygy -p 9090
 #
 # The extension sets the variant (Standard or Chess960), the Elo cap, Hash, Threads, the line count
-# and Premove itself, from its own settings, with every search: -o for those lasts only until it
-# connects (Premove follows the panel's toggle, off by default). A
-# UCI_Variant given here, as an earlier example did with crazyhouse, was replaced by the panel's
-# "chess" at once.
+# and Premove itself with every search: -o for those lasts only until it connects.
 
 import argparse
 import json
 import sys
 import threading
 
-# Friendly message instead of a raw ImportError traceback when the packages aren't installed.
 try:
     import chess
     import chess.engine
@@ -44,19 +40,16 @@ request_lock = threading.Lock()
 app = Flask(__name__)
 
 
-# The sites this guard lists for direct page fetches. It is not a mirror of manifest.json (which matches
-# all URLs). The panel's own calls arrive through the extension's service worker (backendFetch), so they
-# carry the chrome-extension:// Origin; the list never decides a real panel request.
+# Sites allowed for direct page fetches. The panel's own calls come through the service worker with
+# a chrome-extension:// Origin, so this list never decides a real panel request.
 ALLOWED_HOSTS = {'www.chess.com', 'lichess.org', 'blitztactics.com', 'taketaketake.com',
                  'www.taketaketake.com', 'tactics.chessbase.com'}
 
 
 @app.before_request
 def _reject_foreign_origins():
-    # Only the extension may drive this server (issue #36 §2): allow extension-context fetches,
-    # the listed sites (direct page fetches), and no-Origin callers (curl / manual testing) - 
-    # the guard targets requests from arbitrary web pages. An Origin header can't be spoofed by
-    # page script.
+    # Only the extension, the listed sites and no-Origin callers (curl) may drive this server; page
+    # script cannot spoof Origin.
     origin = request.headers.get('Origin', '')
     if not origin or origin.startswith('chrome-extension://'):
         return
@@ -69,8 +62,7 @@ parser = argparse.ArgumentParser(description='A backend to remotely communicate 
 parser.add_argument('executable', action='store', help='The path to the UCI chess engine executable.')
 parser.add_argument('--option', '-o', dest='options', action='append',
                     help='Options to configure the engine, as NAME:VALUE (e.g. -o Hash:128).')
-# The extension only ever calls 9090: the worker's relay allowlist (background-script.js BACKEND_URLS)
-# pins it, so any other port is for testing by hand (as the clicker's --port).
+# The worker's relay allowlist (BACKEND_URLS) pins 9090.
 parser.add_argument('--port', '-p', dest='port', action='store', type=int, default=9090,
                     help='The port to run the server on. The extension only calls 9090, so any other '
                          'port is for testing by hand. (default: 9090)')
@@ -78,12 +70,8 @@ args = parser.parse_args()
 
 
 def set_option(key, value):
-    # Apply one already-parsed engine option. `value` keeps its native type (str from the CLI, but
-    # int/bool from the extension's JSON - e.g. Hash:512, UCI_LimitStrength:true) so python-chess
-    # gets the type it expects. Never crashes the server on a bad option. Returns False when the engine
-    # did not take it (not declared, or refused), so /configure can say so. engine_options keeps only
-    # what the engine took, at the value it took (a clamped spin as clamped): it was written before
-    # these checks, so GET /config listed UCI_Elo on an engine without one.
+    # Apply one option, keeping the value's native type (int/bool from JSON). Returns False when the
+    # engine did not take it. engine_options keeps only what the engine took, as it took it.
     key = str(key).strip()
     if not key:
         return True
@@ -93,10 +81,8 @@ def set_option(key, value):
     if key not in engine.options:
         print(f"ignoring option '{key}' - this engine doesn't offer it")
         return False
-    # A number outside the engine's own range is clamped to it: python-chess
-    # refuses it outright, and the panel sends UCI_LimitStrength just before UCI_Elo, so a cap of 3000
-    # on an engine whose UCI_Elo stops at 2850 left it limited at its DEFAULT Elo (1350 on Stockfish
-    # 11) while the panel showed 3000.
+    # Clamp a spin to the engine's range: python-chess refuses it, and a cap of 3000 on a UCI_Elo
+    # that stops at 2850 left the engine at its DEFAULT Elo (1350 on Stockfish 11).
     opt = engine.options[key]
     if getattr(opt, 'type', None) == 'spin' and not isinstance(value, bool):
         try:
@@ -122,8 +108,7 @@ def set_option(key, value):
 
 
 def take_options(keys):
-    # Apply (key, value) pairs the panel sent, through /configure or on an /analyse, and remember each
-    # as requested. Returns the keys the engine did not take.
+    # Apply and remember the panel's (key, value) pairs. Returns the keys the engine did not take.
     refused = []
     for (key, value) in keys:
         if set_option(key, value):
@@ -143,9 +128,8 @@ def engine_dead():
 
 
 def relaunch_if_dead():
-    # A DEAD ENGINE IS STARTED AGAIN, as uci-native-host.py does. Once Stockfish exited (on a position it rejects, or killed), every
-    # later request answered 500 "engine event loop dead", a valid position too, until this script was
-    # restarted. The new process gets every option the old one took, from -o and from the panel.
+    # A dead engine is started again with every option the old one took; otherwise every later
+    # request answered 500 until this script was restarted.
     global engine
     if engine is None or not engine_dead():
         return
@@ -162,22 +146,19 @@ def relaunch_if_dead():
         set_option(key, value)
 
 
-# The options the panel sends with every search (popup.js remote_engine_options), so a -o for one is
-# replaced as soon as it connects; said at startup.
+# The options the panel sends with every search (popup.js remote_engine_options).
 PANEL_SETS = ('Hash', 'Threads', 'MultiPV', 'Premove', 'UCI_Variant', 'UCI_Chess960', 'UCI_LimitStrength',
               'UCI_Elo')
 
 
 def panel_owned(cli_options):
-    # The -o keys the panel will replace, as typed.
     owned = {key.lower() for key in PANEL_SETS}
     return [opt.split(':', 1)[0].strip() for opt in cli_options or []
             if ':' in opt and opt.split(':', 1)[0].strip().lower() in owned]
 
 
 def apply_option(opt):
-    # Parse one CLI "NAME:VALUE" string, then apply it. Splits on the FIRST colon only, so values
-    # containing ':' survive (Windows paths like C:\syzygy). Tolerates typos.
+    # Splits on the FIRST colon only, so Windows paths like C:\syzygy survive.
     if opt is None:
         return
     if ':' not in opt:
@@ -187,19 +168,15 @@ def apply_option(opt):
     set_option(key.strip(), value.strip())
 
 
-# What a position may get wrong and still be searched: Stockfish reads stale castling rights, an en
-# passant square with no pawn behind it and an impossible check without complaint (measured with
-# Stockfish 19). An en passant square on the wrong rank for the side to move kills it, so build_board
-# drops any invalid one first.
+# Flaws Stockfish 19 searches through without complaint (measured). An ep square on the wrong rank
+# kills it, so build_board drops any invalid one first.
 PLAYABLE_ANYWAY = (chess.STATUS_BAD_CASTLING_RIGHTS | chess.STATUS_INVALID_EP_SQUARE
                    | chess.STATUS_IMPOSSIBLE_CHECK | chess.STATUS_TOO_MANY_CHECKERS)
 
 
 def over_promotion_budget(board):
-    # Stockfish 19's FEN parser also refuses a side whose pieces beyond the starting set (a 2nd queen,
-    # a 3rd rook, bishop or knight) outnumber its missing pawns, and exits; python-chess rates such a
-    # board status 0. The same guard as native-host/uci-native-host.py,
-    # which this copy lacked. Only the base FEN needs it.
+    # Stockfish 19 exits on a side with more promoted pieces than missing pawns, which python-chess
+    # accepts. The same guard as uci-native-host.py.
     for color in chess.COLORS:
         extra = sum(max(0, len(board.pieces(pt, color)) - base)
                     for pt, base in ((chess.KNIGHT, 2), (chess.BISHOP, 2), (chess.ROOK, 2), (chess.QUEEN, 1)))
@@ -209,10 +186,8 @@ def over_promotion_budget(board):
 
 
 def build_board(fen, moves):
-    # Build the position, raising ValueError with a clear message on bad input. An illegal move or a
-    # position that is not chess (the side not to move in check, a missing king, a pawn on the back
-    # rank, nine pawns) is refused HERE: Stockfish answers one with CRITICAL ERROR and exits, and
-    # board.push() took any move at all, e2e5 from the start included.
+    # Raises ValueError on an illegal move or a position that is not chess: Stockfish exits on one,
+    # and board.push() takes any move at all.
     variant = engine_options.get('UCI_Variant')
     if variant is None:
         board = chess.Board(fen)
@@ -222,18 +197,14 @@ def build_board(fen, moves):
         VariantBoard = chess.variant.find_variant(variant)
         board = VariantBoard(fen)
     if board.status() & chess.STATUS_INVALID_EP_SQUARE:
-        # python-chess sends the root FEN with the en passant field exactly as given
-        # (fen(en_passant='fen')), and Stockfish exits with CRITICAL ERROR on 'w ... e3'; '-' keeps
-        # the rest of the position searchable.
+        # python-chess sends the ep field as given, and Stockfish exits on 'w ... e3'.
         board.ep_square = None
     bad = board.status() & ~PLAYABLE_ANYWAY
     if bad:
         why = [name[7:].lower().replace('_', ' ') for name in dir(chess)
                if name.startswith('STATUS_') and getattr(chess, name) & bad]
         raise ValueError(f"not a legal position ({', '.join(why)})")
-    # By board class, not by name: the panel sends UCI_Variant 'chess' for every standard game, and
-    # find_variant maps it (and 'standard') to a plain chess.Board, which a name test let through
-    # unguarded.
+    # By board class, not by name: find_variant maps 'chess' and 'standard' to a plain chess.Board.
     if type(board) is chess.Board and over_promotion_budget(board):
         raise ValueError('not a legal position (more promoted pieces than missing pawns)')
     for (ply, move) in enumerate((moves or '').split(), 1):
@@ -276,7 +247,6 @@ def format_line(line, terminal, bestmove):
             formatted_line['mate'] = white.mate()
         else:
             formatted_line['score'] = white.score()
-        # The same WDL bar and aspiration-window flag as uci-native-host.py.
         if line.get('lowerbound') or line.get('upperbound'):
             formatted_line['bound'] = True
         wdl = line.get('wdl')  # present only when the engine declares UCI_ShowWDL
@@ -285,11 +255,10 @@ def format_line(line, terminal, bestmove):
                 w = wdl.white()  # -> Wdl(wins, draws, losses) from White's perspective, permille
                 formatted_line['wdl'] = [w.wins, w.draws, w.losses]  # [white, draw, black]
             except Exception:
-                pass  # unexpected wdl shape (old python-chess) -- just omit it, never crash analyse
+                pass  # unexpected wdl shape (old python-chess)
         return formatted_line
-    # no principal variation. game over is a property of the POSITION, not of the
-    # engine output (a book move also arrives with no pv, and a superseded request
-    # has no pv either) -- so key off `terminal`, never off a missing/null bestmove.
+    # No pv: game over is a property of the POSITION (a book move or a superseded request has no pv
+    # either), so key off `terminal`, never off a missing bestmove.
     if terminal: # the side to move has no legal move: real checkmate / stalemate
         score = line.get('score')
         if score is not None and score.is_mate(): # checkmate
@@ -310,20 +279,11 @@ def format_lines(lines, terminal, bestmove):
     if 'pv' in lines[0]:
         pv0 = lines[0].get('pv')
         best, threat = pv0[0], pv0[1] if len(pv0) > 1 else '(none)'
-        # a partial deeper iteration can change the engine's FINAL bestmove after the last
-        # completed info line -- the true bestmove wins (as in uci-native-host.py)
+        # A partial deeper iteration can change the FINAL bestmove after the last info line.
         if bestmove is not None and bestmove != chess.Move.null() and bestmove.uci() != best:
             best, threat = bestmove.uci(), '(none)'
-        return {
-            'bestmove': best,
-            'threat': threat,
-            'lines': lines,
-        }
-    return {
-        'bestmove': '(none)',
-        'threat': '(none)',
-        'lines': lines,
-    }
+        return {'bestmove': best, 'threat': threat, 'lines': lines}
+    return {'bestmove': '(none)', 'threat': '(none)', 'lines': lines}
 
 
 def format_score(score, depth):
@@ -341,13 +301,9 @@ def analyse():
     with request_lock:
         request_counter += 1
         request_id = request_counter
-        # Stop the search this request supersedes NOW. The loop below only notices a newer request at
-        # the engine's next info line, which deep in a search is seconds away (measured with Stockfish:
-        # a 300 ms request took up to 5.9 s behind a superseded one, 0.37 s with this stop). The
-        # extension's call waits on a fetch that Chrome cuts at 30 s, so that queue time came out of
-        # the new search's budget. Set and read under request_lock, so a
-        # search either sees the bumped counter before it starts or is in current_analysis here to
-        # be stopped.
+        # Stop the superseded search NOW, not at its next info line (measured with Stockfish: a 300 ms
+        # request waited up to 5.9 s, 0.37 s with this stop). Under request_lock, so a search either
+        # sees the bumped counter or is in current_analysis to be stopped.
         if current_analysis is not None:
             current_analysis.stop()
 
@@ -367,11 +323,8 @@ def analyse():
         if time_ms <= 0:
             return {'error': "Parameter 'time' must be greater than 0"}, 400
 
-        # THE PANEL'S SETTINGS RIDE ON EVERY SEARCH. They came only from
-        # the /configure the panel sends once when it starts, so a server started after the panel (what
-        # MPH-E02 tells you to do) or restarted under it never had them: no Elo cap, and with no
-        # UCI_Variant a Chess960 game was built as standard chess, whose first castle killed Stockfish.
-        # Only a value that differs from the last one sent is applied, so a steady game sets nothing.
+        # The panel's settings ride on every search, for a server started or restarted after the
+        # panel's /configure. Only a changed value is applied.
         options = data.get('options')
         sent, changed = [], []
         if isinstance(options, dict):
@@ -385,8 +338,7 @@ def analyse():
         except ValueError as ex:
             return {'error': f'invalid position: {ex}'}, 400
 
-        # nodes/depth read before the time fallback -- same precedence as uci-native-host.py
-        # (nodes > depth > time), so Analysis Limit's nodes/depth units work on the Remote backend too.
+        # nodes > depth > time, as in uci-native-host.py
         depth = data.get('depth')
         nodes = data.get('nodes')
         if isinstance(nodes, int) and nodes > 0:
@@ -395,11 +347,8 @@ def analyse():
             time_limit = chess.engine.Limit(depth=depth, time=time_ms / 1000)
         else:
             time_limit = chess.engine.Limit(time=time_ms / 1000)
-        # The width the request carries wins over the stored one. The panel sends a changed width as a
-        # /configure beside this request, and the two run on separate threads that only meet at
-        # engine_lock, so either can go first: measured with Stockfish, 9 of 20 searches sent with no
-        # gap after their configure came back at the OLD width.
-        # Stored too, so a later request without the key keeps it.
+        # The request's width wins over the stored one, and is stored: its /configure races it on
+        # another thread (9 of 20 searches came back at the OLD width, measured with Stockfish).
         width = data.get('multipv')
         if isinstance(width, int) and not isinstance(width, bool) and width > 0:
             engine_options['MultiPV'] = requested_options['MultiPV'] = width
@@ -408,10 +357,9 @@ def analyse():
         except (TypeError, ValueError):
             multipv = 1
         if 'multipv' not in engine.options:
-            multipv = 1 # engine doesn't support MultiPV - don't ask for it
+            multipv = 1 # engine doesn't support MultiPV
         else:
-            # Humanize asks for MultiPV 20; clamp to this engine's declared range or
-            # python-chess rejects it ("expected value for option 'MultiPV' to be at most N").
+            # Clamp to the engine's range, or python-chess rejects it (Humanize asks for 20).
             opt = engine.options['MultiPV']
             if opt.max is not None:
                 multipv = min(multipv, opt.max)
@@ -437,12 +385,9 @@ def analyse():
                             current_analysis = None
                         cut = configure_cut is analysis
             out = format_lines(analysis.multipv, terminal, bestmove)
-            # Cut short by a newer request or a /configure: say so, or the panel plays the shallow line
-            # (or a `(none)`) as an answer. Its retry fires on this flag, as with the native hosts.
+            # Cut short: say so, or the panel plays the shallow line as an answer.
             if request_counter != request_id or cut:
                 out['superseded'] = True
-            # As /configure answers, when this search changed any option: the panel's Elo label
-            # learns here whether a cap took on a server that never saw its configure.
             if changed:
                 out['refused_options'] = [key for (key, value) in sent if key in refused_keys]
             return out
@@ -457,13 +402,8 @@ def configure():
     if not isinstance(data, dict):
         return {'error': 'expected a JSON object in the request body'}, 400
     keys = [(str(key).strip(), value) for (key, value) in data.items()]
-    # STOP THE RUNNING SEARCH FIRST, then take the lock, as a native host supersedes its own search.
-    # Queued behind it, a new line count from the panel waited out the whole search, up to the 25 s
-    # the HTTP Remote is given (measured with Stockfish: 19.5 s behind a 20 s search), before
-    # search_again_at_new_width could search again. The search it stops
-    # was not answered: its reply says superseded and the panel searches again. Nothing to change,
-    # nothing to stop: the panel re-sends a width its /analyse already carried. A configure that lands
-    # in the few ms between a search taking the lock and registering itself still waits (as natively).
+    # STOP THE RUNNING SEARCH FIRST: queued behind it, a new line count waited out the whole search
+    # (19.5 s behind a 20 s search, measured with Stockfish). Nothing to change, nothing to stop.
     with request_lock:
         if all(key in requested_options and requested_options[key] == value for (key, value) in keys):
             out = config()
@@ -479,9 +419,7 @@ def configure():
             pass
     with engine_lock:
         relaunch_if_dead()
-        # The keys the engine did not take ride back beside the options. An engine with no UCI_Elo
-        # (Lc0) played at full strength while the panel showed the cap; this is how the panel learns
-        # it did not apply.
+        # The refused keys ride back, so the panel learns a cap did not apply (Lc0 has no UCI_Elo).
         refused = take_options(keys)
         out = config()
         out['refused_options'] = refused
@@ -497,10 +435,8 @@ def config():
 
 @app.errorhandler(Exception)
 def on_unexpected_error(e):
-    # Flask's own HTTP errors (a wrong route or method) answer in JSON too, keeping their status and
-    # headers (Allow on a 405). As Flask's HTML page the panel read them as "something other than
-    # remote-engine.py is answering" (MPH-E03), which sent people to look for another program on the
-    # port. Anything else becomes a clean JSON 500, never a traceback page.
+    # Flask's own HTTP errors answer in JSON too: as an HTML page the panel read them as another
+    # program on the port (MPH-E03). Anything else is a JSON 500.
     if isinstance(e, HTTPException):
         resp = e.get_response()
         resp.set_data(json.dumps({'error': f'{e.code} {e.name}: {e.description}'}))
@@ -528,9 +464,7 @@ def start_engine(path):
 
 if __name__ == '__main__':
     engine = start_engine(args.executable)
-    # Stockfish prints `wdl` only with UCI_ShowWDL on, and nothing sent it, so the WDL branch in
-    # format_line never ran. Kept in engine_options, so a relaunch
-    # sets it again.
+    # Stockfish prints `wdl` only with UCI_ShowWDL on.
     if 'UCI_ShowWDL' in engine.options:
         set_option('UCI_ShowWDL', True)
     for option in args.options or []:
@@ -545,16 +479,14 @@ if __name__ == '__main__':
     print("In the extension, set Engine = \"Remote Engine\". Keep this window open while you play.")
     print("Press Ctrl+C here to stop.")
     try:
-        # threaded=True: single-threaded Werkzeug would queue /configure behind a running
-        # /analyse, and request_counter supersession (above) could never fire.
+        # threaded=True, or /configure would queue behind a running /analyse.
         app.run(host='127.0.0.1', port=args.port, threaded=True)  # loopback only - never expose on the LAN
     except OSError as ex:
         sys.exit(f"Couldn't start the server on port {args.port}:\n    {ex}\n"
                  f"That port may already be in use (is this script already running?). "
                  f"Stop whatever holds it: the extension only calls port 9090.")
     except SystemExit as ex:
-        # Werkzeug reports a port in use itself, advises "a different port" and exits, so the OSError
-        # branch above never sees it. The extension cannot follow the server to another port.
+        # Werkzeug reports a port in use itself and advises "a different port", which cannot work.
         if ex.code not in (None, 0):
             print("The extension only calls port 9090: free that port rather than moving this server.",
                   file=sys.stderr)
