@@ -26456,6 +26456,58 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok('MAIA-2 (3.1.337): ...and White\'s fallback is unchanged', legalIn(wFen, w), w);
     } catch (e) { fails++; console.log('FAIL MAIA-2 (3.1.337): threw ' + (e && e.stack || e)); }
 })();
+// ---- audit 3.1.337 OPTUTIL-1: a second require() of a page whose module is still loading shares the first load ----
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/options/framework/require.js', 'utf8');
+    const code = src.replace(/^export\s+/gm, '');
+    // Browser model per the HTML spec: a URL is evaluated once per document, but EVERY <script type=module>
+    // element with that src still fires 'load' right after its own run step (a no-op for a repeat).
+    const pages = { general: 'define', review: 'throw' };
+    const evaluated = new Set();
+    let inserted = 0;
+    let ctx;
+    const document = {
+        createElement: () => ({ setAttribute() {}, remove() { this.removed = true; } }),
+        body: {
+            appendChild(s) {
+                inserted++;
+                const name = s.src.replace(/\.js$/, '');
+                setTimeout(() => {
+                    if (!evaluated.has(s.src)) {
+                        evaluated.add(s.src);
+                        if (pages[name] === 'define') ctx.define({ title: name[0].toUpperCase() + name.slice(1) });
+                    }
+                    s.onload && s.onload();
+                }, 0);
+            },
+        },
+    };
+    ctx = vm.createContext({ document, Promise, Error });
+    vm.runInContext(code + '\nthis.require = require; this.define = define;', ctx);
+    // counted in event-loop turns, not milliseconds
+    const settle = async (p) => { let out = null; p.then(v => { out = { v }; }, e => { out = { e: String(e && e.message || e) }; });
+        for (let i = 0; i < 2000 && out === null; i++) await new Promise(r => setTimeout(r, 0));
+        return out ?? { hang: true }; };
+    (async () => {
+        // A -> B -> A while A's module is still loading: the stale and the current load overlap
+        const p1 = ctx.require('general');
+        const p2 = ctx.require('general');
+        const [a, b] = await Promise.all([settle(p1), settle(p2)]);
+        ok('OPTUTIL-1 (3.1.337): the first of two overlapping loads of one page resolves to its module', a.v && a.v.title === 'General', a);
+        ok('OPTUTIL-1 (3.1.337): the overlapping second load resolves too instead of "did not define"', b.v && b.v.title === 'General', b);
+        ok('OPTUTIL-1 (3.1.337): the overlapping loads insert one script tag, not two', inserted === 1, inserted);
+        const c = await settle(ctx.require('general'));
+        ok('OPTUTIL-1 (3.1.337): a later visit gets the cached module', c.v && c.v.title === 'General' && inserted === 1, { c, inserted });
+        // a failed load is not cached: both overlapping callers see the failure, and a later visit tries again
+        const r1 = ctx.require('review'), r2 = ctx.require('review');
+        const [x, y] = await Promise.all([settle(r1), settle(r2)]);
+        ok('OPTUTIL-1 (3.1.337): both overlapping loads of a page that throws before define() reject', 'e' in x && 'e' in y, { x, y });
+        const before = inserted;
+        const z = await settle(ctx.require('review'));
+        ok('OPTUTIL-1 (3.1.337): a failed load is dropped from the cache, so the next visit loads it again', 'e' in z && inserted === before + 1, { z, inserted, before });
+    })();
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

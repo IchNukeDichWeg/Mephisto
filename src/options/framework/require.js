@@ -15,7 +15,11 @@ export function define(module) {
 
 async function requirejs(path) {
     if (moduleMap[path]) return moduleMap[path];
-    return new Promise((resolve, reject) => {
+    // The cache holds the in-flight promise, not only the result. A second require of a page that is
+    // still loading (A -> B -> A, Back/Forward, the update-flag reload) used to insert a second script
+    // with the same src; the browser evaluates that URL once, so the second 'load' found no define()
+    // and rejected, leaving the page's markup on screen with onInit never run (audit 3.1.337 OPTUTIL-1).
+    const pending = new Promise((resolve, reject) => {
         const script = document.createElement('script');
         script.id = `${path}-script`;
         script.src = `${path}.js`;
@@ -37,12 +41,15 @@ async function requirejs(path) {
             const module = moduleMap.latest;
             moduleMap.latest = undefined;
             if (module === undefined) return fail('ran but did not define a page module (it threw before define?)');
-            moduleMap[path] = module;
             resolve(module);
         };
         script.onerror = () => fail('failed to load (the file or one of its imports is missing)');
         document.body.appendChild(script);
     });
+    moduleMap[path] = pending;
+    // a failed load must not stay cached, so the next visit tries again
+    pending.catch(() => { if (moduleMap[path] === pending) delete moduleMap[path]; });
+    return pending;
 }
 
 async function requirecss(path) {
