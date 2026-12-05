@@ -3117,8 +3117,12 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     // timers could run -- the checks read HUNG at a load average of 30 with the click path unchanged.
     // `turns` 200 by default; the full-path check below takes 1000, since a 5 s ack per hover at a load
     // of 30 needs more than 200 turns to walk a whole path (it read 1 to 6 hovers and no press there)
-    const settle = (p, turns = 200) => Promise.race([p.then(() => 'resolved', e => 'rejected: ' + e.message),
-        new Promise(r => { let n = 0; const tick = () => ++n >= turns ? r('HUNG') : setTimeout(tick, 30); tick(); })]);
+    // the watchdog stops once the click has settled: left ticking, it held the process open up to 30 s
+    const settle = (p, turns = 200) => {
+        let settled = false;
+        return Promise.race([p.then(() => 'resolved', e => 'rejected: ' + e.message).finally(() => { settled = true; }),
+            new Promise(r => { let n = 0; const tick = () => settled ? undefined : ++n >= turns ? r('HUNG') : setTimeout(tick, 30); tick(); })]);
+    };
 
     let r = rig('never', 60, 60000);
     const out1 = await settle(r.cdpClick(9, 100, 100, 200));
@@ -7589,9 +7593,11 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         const wc = vm.createContext({fetch, AbortSignal, TypeError, String, JSON});
         vm.runInContext(`function handle(msg) { return new Promise(res => { const sendResponse = res; (() => { ${wb} })(); }); }`, wc);
         const t0 = Date.now();
+        let noAnswer;
         const r = await Promise.race([
             vm.runInContext(`handle({backendFetch: {url: 'http://127.0.0.1:${port}/analyse', data: {fen: 'f', time: 25000}}})`, wc),
-            new Promise(res => setTimeout(() => res('no answer after 3 s'), 3000))]);
+            new Promise(res => { noAnswer = setTimeout(() => res('no answer after 3 s'), 3000); })]);
+        clearTimeout(noAnswer);
         ok('worker: a backend that holds the request is answered with timedOut, not left open', r && r.timedOut === true && r.unreachable === false && Date.now() - t0 < 2500, r);
         // 3. the panel turns that into a coded, translated line instead of Chrome's raw text
         panel.answer = r && typeof r === 'object' ? r : {timedOut: true, ms: 28000, error: 'x'};
@@ -8932,10 +8938,10 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ${cut('function simulateMove(move, deselect')}
         ${s.slice(s.indexOf('async function simulateMoveVerified('), s.indexOf('// Double premove:'))}`, c);
     (async () => {
-        // the blind premove e2e4 (session 1) is superseded 20 ms into its 120 ms from-click by the real e2e4 (session 2)
+        // the blind premove e2e4 (session 1) is superseded during its 120 ms from-click by the real e2e4 (session 2)
         vm.runInContext('slowFrom = 120; moveGen = 1', c);
         const premove = vm.runInContext(`simulateMoveVerified('e2e4', null, false, 0, 2, null, 1)`, c);
-        await new Promise(r => setTimeout(r, 20));
+        while (!c.clicks.length) await new Promise(r => setTimeout(r, 1));   // the from-click is in flight
         vm.runInContext('moveGen = 2', c);
         const real = vm.runInContext(`simulateMoveVerified('e2e4', null, false, 0, 2, null, 2)`, c);
         await Promise.all([premove, real]);
@@ -13693,9 +13699,11 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     vm.runInContext('const ARCHIVE_TIMEOUT_MS = 1000;\n' + fn, c);
     try {
         const t0 = Date.now();
+        let pending;
         const stalled = await Promise.race([
             c.archiveFetch(base + '/stall', {}).then(r => r.text()).then(t => 'resolved ' + t.length, e => 'rejected ' + (e && e.name)),
-            new Promise(r => setTimeout(() => r('still pending'), 6000))]);
+            new Promise(r => { pending = setTimeout(() => r('still pending'), 6000); })]);
+        clearTimeout(pending);
         ok('BACKGROUND-4: a body that stalls after the headers ends the fetch within the timeout instead of holding it',
            /^rejected/.test(stalled) && Date.now() - t0 < 5000, stalled);
         const slow = await c.archiveFetch(base + '/slow', {}).then(r => r.text());
