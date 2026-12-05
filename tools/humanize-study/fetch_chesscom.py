@@ -16,9 +16,11 @@ chess.com's own time_class (blitz only to compare the two sites where lichess's 
 At most --per-player games per player and time class, so a heavy player cannot fill a band alone.
 
 --focus ultrabullet: a second, targeted crawl for a time class too rare to meet by chance (a month's
-general crawl met 10 chess.com 30-second games). Only opponents met in that class are queued, the
-next player is any queued one, and --quota is that class's total game count rather than a per-band
-fill. Seed it with --seeds from players who play it (the general crawl's games of that class).
+general crawl met 10 chess.com games under 30 seconds, such as 15 s and 10 s; chess.com's own
+30-second format is bullet here, since tclass() splits at base + 40 x increment < 30). Only
+opponents met in that class are queued, the next player is any queued one, and --quota is that
+class's total game count rather than a per-band fill. Seed it with --seeds from players who play
+it (the general crawl's games of that class).
 
 Output directory (--out, must be new or empty):
   games.jsonl.gz   one kept game per line: url, time_class, time_control, ratings, pgn
