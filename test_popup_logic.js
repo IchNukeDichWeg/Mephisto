@@ -25276,6 +25276,12 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const lines = found.map(f => f.line);
     ok('PUZPROBE-1 (3.1.337): only the solution array becomes a line; the user id e2e4 does not',
        JSON.stringify(lines) === '["c4d5 e6d5"]', lines);
+    {   // follow-up FU-4: a string of two or more moves under any key is still a line (an empty `solution`
+        // gets the payload past the probe's cheap pre-filter, which only knows solution-like key names)
+        const pv = probe({game: payload.game, puzzle: {id: 'K69dj', rating: 1400, solution: [], pv: 'c4d5 e6d5', initialPly: 10}});
+        ok('FU-4 (3.1.337): a two-move string under a key like `pv` is still read as a line',
+           pv.map(f => f.line).includes('c4d5 e6d5'), pv.map(f => f.line));
+    }
     ok('PUZPROBE-1 (3.1.337): the record carries the puzzle\'s rating, not the logged-in user\'s',
        found.length === 1 && found[0].rating === 1321, found.map(f => f.rating));
     const c = accept(found);

@@ -189,12 +189,14 @@
         return parts.every(t => SAN_RE.test(t)) ? parts.join(' ') : null;
     };
 
-    // Arrays stay keyless (lichess ships `solution` as one). A STRING needs a solution-like key: any
-    // UCI-shaped string used to count, so a lichess user named "e2e4" (ids are lowercased names) became
-    // a one-move line, replayed legally, overwrote the real solution, and pulled the user's own rating
-    // to the front as the puzzle's. Same key test harvest() uses for `raw`.
+    // Arrays stay keyless (lichess ships `solution` as one). A ONE-MOVE STRING needs a solution-like
+    // key: any UCI-shaped string used to count, so a lichess user named "e2e4" (ids are lowercased
+    // names) became a one-move line, replayed legally, overwrote the real solution, and pulled the
+    // user's own rating to the front as the puzzle's. Same key test harvest() uses for `raw`. A string
+    // of two or more moves is no name, and stays keyless (`pv`, `answer`, ...), as it always was.
     const sanLine = (k, v) => Array.isArray(v) ? asLine(v)
-        : (typeof v === 'string' && /sol|line|move/i.test(k)) ? asLine(v) : null;
+        : typeof v !== 'string' ? null
+        : (/\s/.test(v.trim()) || /sol|line|move/i.test(k)) ? asLine(v) : null;
 
     function harvestSan(node, sans, lines, plies, ratings, depth) {
         if (!node || depth > 8) return;
