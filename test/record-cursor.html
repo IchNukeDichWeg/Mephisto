@@ -559,6 +559,9 @@ const log = [];                // the raw event log; every recorded event, nothi
 let mode = 'idle';             // 'idle' | 'targets' | 'free'
 let trials = [];               // closed target trials
 let openTrial = null;
+// Trial ids come from their own counter, not trials.length + 1: an abandoned trial is never pushed,
+// so the next trial reused its id and the CSV trial column merged two different paths.
+let trialSeq = 0;
 let bandOrder = [], bandAt = 0;
 let lastPos = null;            // most recent sampled cursor position, for the next target's origin
 let board = {};                // square -> {el, rect}
@@ -770,7 +773,7 @@ function nextTarget() {
     const pick = ranked[Math.floor(Math.random() * Math.min(3, ranked.length))];
     board[pick.sq].el.classList.add('hot');
     openTrial = {
-        id: trials.length + 1,
+        id: ++trialSeq,
         sq: pick.sq,
         band: band,
         dist: pick.d,
@@ -886,7 +889,7 @@ function gCloseJourney(sq, pressIdx, kind) {
     const haveOrigin = gJourney.ox !== null;
     const dist = haveOrigin ? Math.hypot(c.x - gJourney.ox, c.y - gJourney.oy) : 0;
     trials.push({
-        id: trials.length + 1,
+        id: ++trialSeq,
         sq, band: nearestBand(dist), dist,
         ox: gJourney.ox, oy: gJourney.oy,
         // A pickup whose think was unbroken motion has no separable flight: trimApproach would
@@ -1530,7 +1533,7 @@ document.getElementById('dlJson').addEventListener('click', () => {
 
 document.getElementById('reset').addEventListener('click', () => {
     if (!confirm('Clear ' + log.length + ' recorded events? This cannot be undone.')) return;
-    log.length = 0; trials = []; openTrial = null; capped = false;
+    log.length = 0; trials = []; openTrial = null; capped = false; trialSeq = 0;
     modeMs.idle = modeMs.targets = modeMs.free = 0; modeMs.game = 0;
     gThinks = []; gpos = null; gOver = null; gSel = null; gDrag = null; gJourney = null;
     modeSince = performance.now();

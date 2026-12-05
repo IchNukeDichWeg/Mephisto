@@ -21704,7 +21704,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     for (const sq of ['e2', 'd2', 'e4']) board[sq] = {el: {classList: cls()}, glyph: {}};
     const ctx = {
         Math, Object, log: [], trials: [], gThinks: [], gMoveNo: 0, gTurnStart: 0, gThinkTaken: false,
-        PAUSE_MS: 250, MIN_DIST: 30, capped: false, mode: 'game', gpos: {turn: 'w'}, gOver: null, gSide: 'w',
+        PAUSE_MS: 250, MIN_DIST: 30, capped: false, trialSeq: 0, mode: 'game', gpos: {turn: 'w'}, gOver: null, gSide: 'w',
         gSel: null, gDrag: null, gJourney: null, lastPos: {x: 0, y: 0},
         pieces: {e2: 'P', d2: 'P'}, board, ghost: {style: {}}, GLYPH: {P: 'p'},
         isW: (p) => p >= 'A' && p <= 'Z', sqAt: (x) => x, centre: () => ({x: 100, y: 100}),
@@ -26241,6 +26241,39 @@ print(json.dumps(out))`;
     a.openTrial = {id: 9, sq: 'b2', startIdx: a.log.length};
     a.closeTrial(a.log.length - 1, true);
     ok('RECORDCURSOR-3 (3.1.337): after the cap no target trial is added', a.trials.length === 1 && a.openTrial === null, a.trials.length);
+})();
+// RECORDCURSOR-4 (audit 3.1.337): an abandoned target trial does not hand its id to the next trial.
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/test/record-cursor.html', 'utf8');
+    const fn = (name) => {
+        const s = src.indexOf('\nfunction ' + name + '(');
+        const e = src.indexOf('\n}', s);
+        if (s < 0 || e < 0) throw new Error('could not slice ' + name);
+        return src.slice(s, e + 2);
+    };
+    const board = {};
+    'abcdefgh'.split('').forEach((f, c) => { for (let r = 1; r <= 8; r++) board[f + r] = {el: {classList: {add() {}, remove() {}}}, c, r}; });
+    const ctx = {
+        Math, Object, log: [], trials: [], openTrial: null, lastPos: {x: 0, y: 0}, capped: false, trialSeq: 0,
+        SQ: 60, MIN_DIST: 30, board, gJourney: null, performance: {now: () => 0},
+        clearHot() {}, nextBand: () => 120, nearestBand: () => 120,
+        centre: (sq) => ({x: board[sq].c * 60 + 30, y: (8 - board[sq].r) * 60 + 30}), rectOf: () => ({}),
+    };
+    vm.createContext(ctx);
+    vm.runInContext(fn('nextTarget') + fn('closeTrial') + fn('gOpenJourney') + fn('gCloseJourney'), ctx);
+    const ids = [];
+    ctx.nextTarget(); ids.push(ctx.openTrial.id);
+    ctx.closeTrial(0, true);                      // trial scored
+    ctx.nextTarget(); ids.push(ctx.openTrial.id);
+    ctx.closeTrial(null, false);                  // mode switch: abandoned
+    ctx.nextTarget(); ids.push(ctx.openTrial.id);
+    ctx.closeTrial(1, true);
+    ok('RECORDCURSOR-4 (3.1.337): an abandoned trial\'s id is not reused', new Set(ids).size === 3, ids);
+    ctx.gOpenJourney(); ctx.gCloseJourney('e4', 2, 'pickup');
+    const all = ids.concat(ctx.trials.map(t => t.id));
+    ok('RECORDCURSOR-4 (3.1.337): a game journey after it gets a fresh id too', new Set(all).size === 4, ctx.trials.map(t => t.id));
+    ok('RECORDCURSOR-4 (3.1.337): Clear log restarts the id counter', /trialSeq = 0;/.test(src.slice(src.indexOf("getElementById('reset')"))));
 })();
 // ==== END FIX CHECKS ====
 
