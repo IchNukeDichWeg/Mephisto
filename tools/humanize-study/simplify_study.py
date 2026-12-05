@@ -60,7 +60,9 @@ def players(a):
             if gm is None: break
             gid = gm.headers.get('GameId') or gm.headers.get('Site', '')[-8:]
             if gid not in want: continue
-            if verd.get(gm.headers.get('White')) != 'ok' or verd.get(gm.headers.get('Black')) != 'ok': continue
+            # accounts.py keys the verdicts by LOWERCASE name, the PGN tags keep lichess's display
+            # case: without .lower() every game with a capital in either name was dropped.
+            if verd.get(gm.headers.get('White', '').lower()) != 'ok' or verd.get(gm.headers.get('Black', '').lower()) != 'ok': continue
             b = gm.board()
             for i, mv in enumerate(gm.mainline_moves()):   # moves.csv p is the 0-based ply
                 if i in want[gid]: out.append((b.fen(), mv.uci()))
