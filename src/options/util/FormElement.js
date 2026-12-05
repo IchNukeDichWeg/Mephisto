@@ -1,3 +1,6 @@
+// input and range controls hold their value in .value and report edits with 'input'
+const isTextField = (type) => type === 'input' || type === 'range';
+
 export class FormElement {
     constructor(name, description, type, defaultValue) {
         this.name = name;
@@ -6,16 +9,11 @@ export class FormElement {
         this.default = defaultValue;
         this.valueType = typeof defaultValue;
         this.elem = document.getElementById(`${name}_${type}`);
-        // A setting with no control must cost only itself. When one row's markup is missing (a
-        // hand-applied port that dropped it, a stale cached page, an id typo) every method used to
-        // dereference null and the throw stopped registration, so NO field was populated or saveable:
-        // "a fresh install shows no defaults", pointing nowhere near the row at fault. Now it is
-        // loud in the console and inert everywhere else.
+        // A setting with no control (a stale cached page, an id typo) must cost only itself: loud in
+        // the console and inert everywhere else, so one missing row cannot stop the whole page.
         if (!this.elem) console.warn(`Mephisto: settings control ${name}_${type} is missing from this page`);
-        // min/max only stop the stepper arrows, so a typed Elo of 4190 or 1005 premove plies was
-        // saved as typed (Search Depth above 60 and a Search Time of 0 reached the engine). Reads go
-        // through clampNumber; leaving the field writes the corrected value back so the page shows
-        // what was stored.
+        // min/max only stop the stepper arrows, not typing. Reads go through clampNumber; leaving the
+        // field writes the corrected value back so the page shows what was stored.
         if (this.elem?.type === 'number') {
             this.elem.addEventListener('change', () => {
                 const v = this.clampNumber(this.elem.value);
@@ -39,13 +37,13 @@ export class FormElement {
 
     registerChangeListener(fn) {
         if (this.missing) return;
-        if (this.type === 'input' || this.type === 'range') this.elem.addEventListener('input', fn);
+        if (isTextField(this.type)) this.elem.addEventListener('input', fn);
         else if (this.type === 'checkbox' || this.type === 'select') this.elem.addEventListener('change', fn);
     }
 
     getValue() {
         if (this.missing) return this.default;
-        if (this.type === 'input' || this.type === 'range') {
+        if (isTextField(this.type)) {
             return this.elem.type === 'number' ? this.clampNumber(this.elem.value) : this.elem.value;
         }
         if (this.type === 'checkbox') return this.elem.checked;
@@ -54,28 +52,23 @@ export class FormElement {
 
     setValue(val) {
         if (this.missing) return;
-        if (this.type === 'input' || this.type === 'range') {
+        if (isTextField(this.type)) {
             this.elem.value = val;
             this.elem.dispatchEvent(new Event('input'));
         } else if (this.type === 'checkbox') {
             this.elem.checked = val;
             this.elem.dispatchEvent(new Event('change'));
         } else if (this.type === 'select') {
-            // A stored value whose <option> no longer exists (an engine dropped since it was saved,
-            // the migration popup.js handles) used to throw here, inside pullConfigValues' forEach:
-            // every later field kept its markup default and the page rendered half-initialized. Fall
-            // back to this element's own default. Scanning options also beats the old querySelector,
-            // which interpolated `val` into the selector, so a stored quote threw SyntaxError.
-            const pick = (v) => [...this.elem.options].find(o => o.value === String(v));
-            const opt = pick(val) || pick(this.default);
-            if (!opt) return; // no default option either -- keep the markup's own rather than throw
+            // A stored value whose <option> no longer exists (an engine dropped since it was saved)
+            // falls back to this element's default. Options are scanned rather than looked up with a
+            // selector, so a stored quote cannot throw a SyntaxError.
+            const optionFor = (v) => [...this.elem.options].find(o => o.value === String(v));
+            const opt = optionFor(val) || optionFor(this.default);
+            if (!opt) return; // no default option either: keep the markup's own
             this.elem.value = opt.value;
-            // Materialize replaces a select with a wrapper holding the text input the user sees; a
-            // select it skipped (or has not initialised yet) has none. Write ONLY that wrapper's
-            // input: `parentElement.querySelector('input')` took the first input beside ANY select,
-            // and on the Analysis page wrote "Time per move" into the time slider, which a range
-            // input sanitises to its midpoint -- a fresh profile showed "31s" over a search running
-            // with no limit (found by the pre-release UI check).
+            // Materialize draws its own text input over a select it initialised. Write ONLY that
+            // wrapper's input: any first input beside the select was, on Analysis, the time slider,
+            // which sanitised "Time per move" to its midpoint.
             const wrap = this.elem.parentElement;
             const shown = wrap?.classList.contains('select-wrapper') ? wrap.querySelector('input.select-dropdown') : null;
             if (shown) shown.value = opt.innerText;

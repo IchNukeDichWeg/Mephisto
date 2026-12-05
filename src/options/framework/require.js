@@ -15,10 +15,8 @@ export function define(module) {
 
 async function requirejs(path) {
     if (moduleMap[path]) return moduleMap[path];
-    // The cache holds the in-flight promise, not only the result. A second require of a page that is
-    // still loading (A -> B -> A, Back/Forward, the update-flag reload) used to insert a second script
-    // with the same src; the browser evaluates that URL once, so the second 'load' found no define()
-    // and rejected, leaving the page's markup on screen with onInit never run (audit 3.1.337 OPTUTIL-1).
+    // The cache holds the in-flight promise: the browser evaluates a module URL once, so a second
+    // script for a page still loading (A -> B -> A) would fire 'load' with no define() and reject.
     const pending = new Promise((resolve, reject) => {
         const script = document.createElement('script');
         script.id = `${path}-script`;
@@ -31,11 +29,10 @@ async function requirejs(path) {
             script.remove();
             reject(new Error(`${path}.js ${message}`));
         };
-        // A module that throws at top level still fires 'load' (the HTML spec only reports the error),
-        // so reading `latest` unchecked handed this page the PREVIOUS page's module and cached it for
-        // good; a fetch failure fires only 'error', and with no handler the load hung. A module's
-        // define() and its 'load' run in the same task, so clearing `latest` here cannot eat another
-        // page's define (audit 3.1.335 OPTUTIL-2).
+        // A module that throws at top level still fires 'load' (the spec only reports the error), so
+        // an unchecked `latest` would be the previous page's module; a fetch failure fires only
+        // 'error'. A module's define() and its 'load' run in the same task, so clearing `latest` here
+        // cannot eat another page's define.
         moduleMap.latest = undefined;
         script.onload = () => {
             const module = moduleMap.latest;
