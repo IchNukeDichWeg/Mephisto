@@ -2,15 +2,12 @@ import {define} from "../../../framework/require.js";
 import {SettingsPage} from "../../../util/SettingsPage.js";
 import {refreshLimitWarnings} from "../../../util/limits.js";
 
-// What a move that gives up `lossCp` centipawns is worth. Both formulas are Lichess's own, so a cp
-// figure here reads the same as a Lichess game review:
-//   winPercent -- lila WinPercent.scala, the PR #11148 regression (NOT Stockfish's own formula),
-//                 clamped at +-2000 cp where lila clamps at +-1000 (classify-core.js says why)
+// What a move that gives up `lossCp` centipawns is worth, with Lichess's own formulas so a cp figure
+// reads the same as a Lichess game review:
+//   winPercent -- lila WinPercent.scala, the PR #11148 regression (NOT Stockfish's own formula)
 //   accuracy   -- lila AccuracyPercent.scala, derived from the before/after win%
-// Taken from an EQUAL position (win% 50 before the move), which is the standard way these are
-// illustrated: 110cp = a 10% win-drop = Inaccuracy, 230cp = 20% = Mistake, 377cp = 30% = Blunder,
-// which is where the defaults sit. Module scope because the per-row readouts and the weighted
-// summary both need it, and two copies of a formula drift.
+// Taken from an EQUAL position (win% 50 before the move): 110cp = a 10% win-drop = Inaccuracy,
+// 230cp = 20% = Mistake, 377cp = 30% = Blunder, which is where the defaults sit.
 function moveQuality(lossCp) {
     const winPct = (cp) => 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);
     const drop = 50 - winPct(-lossCp); // our win% after a move that loses this much, from equal
@@ -30,18 +27,34 @@ const HUMANIZE_BANDS = [
     ['humanize_blunder', 'humanize_cp_blunder'],
 ];
 
-// The Bot Tricks game list, from the one place it is written down (src/scripts/bot-games.js). The
-// pasted-PGN entry is offered unconditionally: whether the paste below is usable is a question for
-// chess.js, which this page does not ask -- the panel does, and says so if it is not.
+// a stored number setting, or `fallback` when it is missing or not a number
+function storedNumber(key, fallback) {
+    try { const v = JSON.parse(MephistoConfig.get(key)); return (v != null && isFinite(+v)) ? +v : fallback; }
+    catch (e) { return fallback; }
+}
+
+// a status line under a settings row; `bad` colours it as an error
+function statusLine(id) {
+    return (text, bad) => {
+        const el = document.getElementById(id);
+        if (el) { el.textContent = text || ''; el.style.color = bad ? 'var(--mp-bad, #c0392b)' : ''; }
+    };
+}
+
+// the dark-mode slider fill (options.js repaints only on user input)
+function paintRangeFill(range) {
+    range?.style.setProperty('--fill', ((range.value - range.min) / (range.max - range.min) * 100) + '%');
+}
+
+// The Bot Tricks game list, from src/scripts/bot-games.js. The pasted-PGN entry is always offered:
+// the panel, not this page, checks whether the paste is usable.
 function fill_bot_games() {
     const sel = document.getElementById('bot_trick_game_select');
     if (!sel || sel.options.length) return;
     const add = (value, label) => { const o = document.createElement('option'); o.value = value; o.textContent = label; sel.appendChild(o); };
-    // The panel's own keys, so the two lists read the same in every language (audit 3.1.333 GENERALJS-13)
+    // the panel's own keys and shape, result included, so the two lists read the same
     const t = (k, d, v) => (self.MephistoI18n ? MephistoI18n.t(k, d, v) : d);
     add('auto', t('panel.bot.auto', 'Auto (fits your colour)'));
-    // Same shape as the panel's own list, result included: a game is quoted by its result, and the
-    // drawn one is the entry where that matters most -- it ends the game and wins nothing.
     for (const g of (self.MephistoBotGames || [])) {
         const res = g.winner === 'white' ? '1-0' : g.winner === 'black' ? '0-1' : '\u00bd-\u00bd';
         add(g.id, t('panel.bot.opt', '{name} - {n} ({res})', {name: g.name, n: Math.ceil(g.moves.length / 2), res}));
@@ -49,13 +62,9 @@ function fill_bot_games() {
     add('pgn', t('panel.bot.pgn_name', 'Your pasted game'));
 }
 
-// THE LONG JOBS OUTLIVE THE PAGE (audit 3.1.332 GENERAL-1). Leaving General and coming back (or the
-// panel's "click to install" re-opening it) swaps the page HTML and runs onInit again with no
-// teardown, while a running tablebase download or puzzle import keeps going. Their state lived in
-// the init's closure, so the new page started at "idle": Download read "Download tables" and began a
-// second run over the same files beside the first, whose Stop was the detached old button, and the
-// import's buttons were enabled under a 30-minute import. This module is loaded once per options tab
-// (require.js caches it), so state kept here is the same object every re-init sees.
+// THE LONG JOBS OUTLIVE THE PAGE. Coming back to General runs onInit again on new markup while a
+// tablebase download or puzzle import keeps going, so their state lives here, not in the init's
+// closure: require.js loads this module once per options tab, so every re-init sees the same objects.
 const tbDownload = {run: null};
 
 // PANEL DETAIL: one preset over the four display-only switches, in the order computer_evaluation,
@@ -69,11 +78,9 @@ const PANEL_DETAIL = {
 const panel_detail_of = (vals) => Object.keys(PANEL_DETAIL).find(k => PANEL_DETAIL[k].every((v, i) => v === vals[i])) || 'custom';
 const puzzleImport = {running: false, line: ''};
 
-// WHICH UPDATER BUTTONS A STATE CALLS FOR. A button that cannot do anything in the current state is not
-// shown: with automatic updates off there is nothing to press; Choose Folder is only for a section with no
-// folder yet (or after a failed write, when picking it again is the likely fix); Install only when a
-// newer release with an update archive is known and a folder is set; Roll Back and Finish only when
-// there is something to undo or finish. Check stays whenever updates are on. Pure, so the suite runs it.
+// WHICH UPDATER BUTTONS A STATE CALLS FOR: only the ones that can do something. Choose Folder is for no
+// folder yet (or after a failed write, when picking it again is the likely fix); Install needs a folder
+// and a newer release with an update archive; Roll Back and Finish need something to undo or finish.
 function updater_buttons(s) {
     const live = !!s.on && !!s.granted;
     return {
@@ -87,17 +94,13 @@ function updater_buttons(s) {
 
 class GeneralSettings extends SettingsPage {
     init() {
-        // The bot-game dropdown is built from the shared library BEFORE Materialize wraps the
-        // selects: it renders its own list from the options present at init time, so anything
-        // appended afterwards is stored correctly and simply never shown.
+        // BEFORE Materialize wraps the selects: it renders its list from the options present at init
         fill_bot_games();
         M.FormSelect.init(document.querySelectorAll('select'), {});
         M.Range.init(document.querySelectorAll('input[type=range]'), {});
-        // tooltips are initialised centrally in SettingsPage.decorateTooltips()
         const engine_select = this.registerFormElement('engine', 'Engine:', 'select', 'stockfish-19-nnue');
-        // The variant has no row here: the panel applies it on every page that states it, and its own
-        // Variant select and Detect button also move to a Fairy engine when the variant needs one.
-        // This page only reads it, for the Playstyle row, and resets a Fairy-only one below.
+        // The variant has no row here (the panel sets it); this page reads it for the Playstyle row and
+        // resets a Fairy-only one below.
         const stored_variant = () => { try { return JSON.parse(MephistoConfig.get('variant')) || 'chess'; } catch (e) { return 'chess'; } };
         this.registerFormElement('fourpc_mode', 'Four-player Mode:', 'select', 'auto');
         const elo_input = this.registerFormElement('elo', 'Elo:', 'input', 0);
@@ -133,14 +136,10 @@ class GeneralSettings extends SettingsPage {
             {off: [false, false], panel: [true, false], board: [false, true], both: [true, true]});
         this.registerFormElement('streamer_alert', 'Opponent Streaming Notice:', 'checkbox', false);
         const search_mode_select = this.registerFormElement('search_mode', 'Search Budget:', 'select', 'time');
-        // THE OPEN-ENDED SEARCH'S BUDGET. One slider, three units: the position is read as plies,
-        // seconds or nodes depending on the mode, and position 61 is No Limit in all three -- which
-        // is the default, and is exactly what this search has always done (`go infinite`).
-        //
-        // KEEP IN STEP WITH popup.js's copy of analysis_limit_value: the panel turns the same
-        // position into the engine's actual limit. The options page is an ES module and the panel is
-        // a content script, so neither can import the other; the ladder runs BOTH and asserts they
-        // agree on all 61 positions in all three modes.
+        // THE OPEN-ENDED SEARCH'S BUDGET. One slider, three units (plies, seconds or nodes by mode);
+        // position 61, the default, is No Limit (`go infinite`) in all three.
+        // KEEP IN STEP WITH popup.js's analysis_limit_value: an ES module and a content script cannot
+        // import each other, so the ladder runs both on all 61 positions in all three modes.
         const analysis_limit_mode_select = this.registerFormElement('analysis_limit_mode', 'Analysis Limit:', 'select', 'time');
         const analysis_limit_range = this.registerFormElement('analysis_limit', 'Limit Amount:', 'range', 61);
         const ANALYSIS_LIMIT_MAX = 61;
@@ -151,8 +150,8 @@ class GeneralSettings extends SettingsPage {
             if (mode === 'nodes') return Math.round(1e6 * Math.pow(1000, (p - 1) / 59));
             return p * 1000;
         };
-        // Nodes read as 1.0M / 47M / 1.0B rather than nine digits: the digits past the leading two
-        // are noise on a log slider, and a number that changes width makes the row twitch.
+        // Nodes read as 1.0M / 47M / 1.0B: digits past the leading two are noise on a log slider, and a
+        // number that changes width makes the row twitch.
         const analysis_limit_label = (mode, pos) => {
             const v = analysis_limit_value(mode, pos);
             if (v == null) return MephistoI18n.t('set.no_limit', 'No Limit');
@@ -168,19 +167,13 @@ class GeneralSettings extends SettingsPage {
         };
         analysis_limit_mode_select.registerChangeListener(sync_analysis_limit);
         analysis_limit_range.registerChangeListener(sync_analysis_limit);
-        // `input`, not just the wrapper's change: the readout has to follow the thumb while it is
-        // being dragged, or the number only catches up once the mouse is released.
+        // `input` too, so the readout follows the thumb while it is dragged
         document.getElementById('analysis_limit_range')?.addEventListener('input', sync_analysis_limit);
         sync_analysis_limit();
         this.registerFormElement('compute_time', 'Search Time (ms):', 'input', 300);
         this.registerFormElement('compute_depth', 'Search Depth:', 'input', 16);
         // One row, like the panel's: only the stepper the budget names is shown; the other keeps its
-        // value, it is just not in the way. Both are ordinary settings, so each is still saved on its
-        // own key.
-        //
-        // registerChangeListener, NOT addEventListener: registerFormElement hands back a FormElement
-        // wrapper, not the DOM node -- and its select branch fires `change` on the real element, so
-        // this runs on a stored value being filled in as well as on a click.
+        // value. registerChangeListener also runs when a stored value is filled in.
         const sync_budget_rows = () => {
             const depth = search_mode_select.getValue() === 'depth';
             const row = (id) => document.getElementById(id);
@@ -199,11 +192,9 @@ class GeneralSettings extends SettingsPage {
         memory_range.registerChangeListener(limitsWarn);
         setTimeout(limitsWarn, 300);   // once the stored values have been pulled into the form
 
-        // WHAT THE EXTENSION IS COSTING IN STORAGE. The puzzle database lives in IndexedDB and can
-        // run to gigabytes; nothing on any page said so. One estimate() call answers it. The IndexedDB
-        // slice is the puzzle database, the own opening book and the Game Review page's cached engines
-        // together, and is named as all three (audit 3.1.333 GENERALJS-1). Chrome-only detail:
-        // usageDetails is not in the spec, so its absence just drops the parenthesis, not the line.
+        // WHAT THE EXTENSION COSTS IN STORAGE: the puzzle database alone can run to gigabytes. The
+        // IndexedDB share (puzzles, own book, Game Review engines) comes from usageDetails, which is
+        // Chrome-only and not in the spec: without it the parenthesis is dropped, not the line.
         const storEl = document.getElementById('storage_row');
         if (storEl && navigator.storage?.estimate) {
             navigator.storage.estimate().then(est => {
@@ -220,10 +211,9 @@ class GeneralSettings extends SettingsPage {
         }
         const computer_evaluation = this.registerFormElement('computer_evaluation', 'Show Computer Evaluation:', 'checkbox', true);
         const threat_analysis = this.registerFormElement('threat_analysis', 'Show Threat Analysis', 'checkbox', false);
-        // PLAYING WITH A NET: one select (Off / Quiet / Live) over the switch and its mode. The mode
-        // keeps its value while the net is off, so switching back on picks it again; the tolerance
-        // (under Advanced) only means anything while the net is on, so it follows it. The quiet
-        // mode's set-size fallback is fixed at 3 (SAFETY_NET_MAX in popup.js).
+        // PLAYING WITH A NET: one select (Off / Quiet / Live) over the switch and its mode. The mode keeps
+        // its value while the net is off; the tolerance row shows only while it is on. The quiet mode's
+        // set-size fallback is fixed at 3 (SAFETY_NET_MAX in popup.js).
         const safety_net = this.registerFormElement('safety_net', 'Playing with a Net:', 'checkbox', false);
         const safety_net_mode = this.registerFormElement('safety_net_mode', 'Net Mode:', 'select', 'quiet');
         this.registerFormElement('safety_net_drop', 'Net Tolerance (win% drop):', 'input', 10);
@@ -235,10 +225,8 @@ class GeneralSettings extends SettingsPage {
             },
             (v) => document.getElementById('safety_net_drop_row')?.classList.toggle('hidden', v === 'off'));
 
-        // Bot tricks. The delay and the PGN box mean nothing while the feature is off, so they
-        // follow it -- same treatment as the net's knobs above. `bot_trick_pgn` is registered as an
-        // 'input' against a <textarea>: FormElement only ever touches .value and the 'input' event,
-        // both of which a textarea has, so this needs no new type in the framework.
+        // Bot tricks: its rows show only while it is on. `bot_trick_pgn` is a <textarea> registered as an
+        // 'input': FormElement only touches .value and the 'input' event, which a textarea has.
         const bot_tricks = this.registerFormElement('bot_tricks', 'Bot Tricks (Play Computer):', 'checkbox', false);
         this.registerFormElement('bot_trick_game', 'Bot Game:', 'select', 'auto');
         this.registerFormElement('bot_trick_delay', 'Bot Move Delay (ms):', 'input', 500);
@@ -255,10 +243,8 @@ class GeneralSettings extends SettingsPage {
 
         const threat_human = this.registerFormElement('threat_human', 'Human Reply (Maia):', 'checkbox', false);
         const threat_human_elo = this.registerFormElement('threat_human_elo', 'Human Reply Rating:', 'input', 1500);
-        // the rating only means anything while something predicts at it -- same treatment the
-        // search-budget rows get above, so a control that does nothing is not sitting there inviting
-        // a change. Human Reply, Second Opinion and Playing with a Net all ask Maia at this rating
-        // (audit 3.1.333 GENERALHTML-8); Second Opinion registers further down and hooks in there.
+        // the rating shows only while something asks Maia at it: Human Reply, Second Opinion (registered
+        // further down, it hooks in there) or Playing with a Net
         let second_opinion = null;
         const sync_human_reply_row = () => {
             const row = document.getElementById('threat_human_elo_row');
@@ -268,9 +254,8 @@ class GeneralSettings extends SettingsPage {
         threat_human.registerChangeListener(sync_human_reply_row);
         safety_net.registerChangeListener(sync_human_reply_row);
         sync_human_reply_row();
-        // THREAT: one select over the two switches. The human reply is only asked for while the threat
-        // search runs (popup.js reads it behind threat_analysis), so a stored reply without the threat
-        // reads Off, and Off clears both.
+        // THREAT: one select over the two switches. The human reply only runs with the threat search
+        // (popup.js reads it behind threat_analysis), so a reply without the threat reads Off.
         this.bindViewSelect('threat_view', [threat_analysis, threat_human],
             () => (!threat_analysis.getValue() ? 'off' : threat_human.getValue() ? 'human' : 'arrow'),
             (v) => {
@@ -279,10 +264,8 @@ class GeneralSettings extends SettingsPage {
             });
         const simon_says_mode = this.registerFormElement('simon_says_mode', '"Hand and Brain" Mode:', 'checkbox', false);
         const autoplay = this.registerFormElement('autoplay', 'Autoplay:', 'checkbox', false);
-        // AFTER THE GAME: Grind Mode and Accept Rematch as one select. Both only act while Autoplay is
-        // on (content-script grindTick/rematchTick), so the row shows with Autoplay; an offered rematch
-        // wins over Grind when both are on. The delay is the window in which the next game can still be
-        // called off, so it shows only when a new game would be started.
+        // AFTER THE GAME: Grind Mode and Accept Rematch as one select, shown with Autoplay (they only act
+        // then: content-script grindTick/rematchTick). The delay shows only when a new game would start.
         const grind_mode = this.registerFormElement('grind_mode', 'Grind Mode:', 'checkbox', false);
         this.registerFormElement('grind_delay', 'Grind Delay (s):', 'input', 5);
         const accept_rematch = this.registerFormElement('accept_rematch', 'Accept Rematch:', 'checkbox', false);
@@ -306,8 +289,7 @@ class GeneralSettings extends SettingsPage {
         sync_human_reply_row();
         this.registerFormElement('human_error', 'Suggest a Human Error:', 'checkbox', false);
         this.registerFormElement('opp_prep', 'Opponent Prep:', 'checkbox', false);
-        // The player book: a username and a filter, both meaningless while the book is off, so both
-        // rows follow the toggle the way every other dependent control on this page does.
+        // the account and the filter show only while the player book is on
         const player_book = this.registerFormElement('player_book', 'Player Book:', 'checkbox', false);
         this.registerFormElement('player_book_user', 'Player Book Account:', 'input', '');
         this.registerFormElement('player_book_wins', 'Winning Games Only:', 'checkbox', true);
@@ -330,21 +312,17 @@ class GeneralSettings extends SettingsPage {
         // Time Trouble Mode and its threshold: one "0 = off" stepper (bindOffStepper)
         this.bindOffStepper(this.registerFormElement('time_trouble', 'Time Trouble Mode:', 'checkbox', false),
                             this.registerFormElement('time_trouble_at', 'Time Trouble Below (s):', 'input', 30), 'time_trouble_view');
-        // Tablebase Display is the panel's quick select alone (qs_tb_show): it writes the same key,
-        // shows under the same condition and reads a change made anywhere.
         // a folder path on THIS machine; the service worker probes it via the native host
         this.registerFormElement('tb_path', 'Local Tablebase Folder:', 'input', '');
         const move_reason = this.registerFormElement('move_reason', 'Explain Moves:', 'checkbox', false);
-        // PANEL DETAIL (PANEL_DETAIL above): picking a preset writes the four switches; Custom is only
-        // ever shown, never written
+        // PANEL DETAIL: picking a preset writes the four switches; Custom is only ever shown
         const detail = [computer_evaluation, material_balance, square_heatmap, move_reason];
         this.bindViewSelect('panel_detail_view', detail,
             () => panel_detail_of(detail.map(e => e.getValue())),
             (v) => { if (PANEL_DETAIL[v]) detail.forEach((e, i) => { if (e.getValue() !== PANEL_DETAIL[v][i]) e.setValue(PANEL_DETAIL[v][i]); }); });
         this.registerFormElement('hide_opponent', 'Hide Opponent Name:', 'checkbox', false);
-        // OPENING BOOK: Explorer (show the block) and Book Moves (play from it) as one select. The panel's
-        // quick toggles and hotkeys keep writing the two switches; every pair has an option, so
-        // nothing can be stored that this does not show. The database only matters while one is on.
+        // OPENING BOOK: Explorer (show) and Book Moves (play) as one select; every pair has an option.
+        // The database row shows while either is on.
         const explorer = this.registerFormElement('explorer', 'Opening Explorer:', 'checkbox', false);
         const book_play = this.registerFormElement('book_play', 'Play Book Moves:', 'checkbox', false);
         this.registerFormElement('explorer_db', 'Opening Database:', 'select', 'masters');
@@ -357,8 +335,7 @@ class GeneralSettings extends SettingsPage {
         book_play.registerChangeListener(sync_explorer_db_row);
         sync_explorer_db_row();
         this.registerFormElement('playstyle', 'Playstyle:', 'select', 'balanced');
-        // A credential, so it is a `password` field, it never reaches the diagnostics report, and
-        // onExportConfigValues drops it -- a settings file is something people paste into issues.
+        // a credential: a `password` field, kept out of diagnostics and of the settings export
         this.registerFormElement('lichess_token', 'Lichess API token:', 'input', '');
         this.registerFormElement('background_play', 'Background Play:', 'checkbox', false);
         const help_mode = this.registerFormElement('help_mode', 'Help Mode:', 'checkbox', false);
@@ -372,17 +349,15 @@ class GeneralSettings extends SettingsPage {
         this.registerFormElement('humanize_guards', 'Humanize Guards:', 'checkbox', true);
         // opt-in: scales the error shares by time control, clock left and phase (HUMANIZE TIME CONTROL)
         this.registerFormElement('humanize_tc_scale', 'Scale Errors to the Clock:', 'checkbox', false);
-        // ON by default since 3.1.325 (HZ_MAIA_DEFAULT), Stage B: Maia-3 at the Play-like rating picks the deviation (B1) and where (B2)
+        // ON by default (HZ_MAIA_DEFAULT): Maia-3 at the Play-like rating picks the deviation and where
         this.registerFormElement('humanize_maia', 'Human-Like Mistakes:', 'checkbox', true);
-        // ON by default since 3.1.323 (HZ_MATCH_DEFAULT): each move's quality from the Play-like
-        // rating's measured spread (HUMANIZE MATCH); a tuned move mix kept it off (config-store.js)
+        // ON by default (HZ_MATCH_DEFAULT): each move's quality from the Play-like rating's measured
+        // spread (HUMANIZE MATCH); a tuned move mix kept it off (config-store.js)
         const humanize_match = this.registerFormElement('humanize_match', 'Err Like Your Rating:', 'checkbox', true);
-        // ERROR MODEL. Err Like Your Rating and Target Accuracy answer one question, how a move that is
-        // not the engine's best is chosen, so they show as one select in humanize_pick's order: a target
-        // over 0 first, then the rating, else the custom mix. Target accuracy shows its number row and
-        // starts at the last target this page saw (90 at first: targets of 85 to 95 landed within about
-        // a point in the simulation); the mix table and Scale Errors to the Clock only act on the custom
-        // mix, so they show under it. Review's Fit Humanize writes the Custom mix pair.
+        // ERROR MODEL: Err Like Your Rating and Target Accuracy as one select, in humanize_pick's order: a
+        // target over 0 first, then the rating, else the custom mix. Target starts at the last target this
+        // page saw (90 at first: targets of 85 to 95 landed within about a point in the simulation); the
+        // mix table and Scale Errors to the Clock show under Custom, the only mode they act on.
         let last_target = 90;
         this.bindViewSelect('humanize_model_view', [humanize_match, humanize_target],
             () => (Number(humanize_target.getValue()) > 0 ? 'target' : humanize_match.getValue() ? 'rating' : 'custom'),
@@ -406,17 +381,15 @@ class GeneralSettings extends SettingsPage {
         };
         mirror_mode.registerChangeListener(sync_mirror_row);
         sync_mirror_row();
-        // CLOCK PACING: Clock Mode and Mirror Time as one select (bindViewSelect). Mirror Time wins when
-        // both are on and falls back to the clock budget itself (clock_aware() is one OR the other), so
-        // the two switches hold three states; picking Mirror opponent clears Clock Mode.
+        // CLOCK PACING: Clock Mode and Mirror Time as one select. Mirror wins when both are on
+        // (clock_aware() is one OR the other), so the two switches hold three states.
         this.bindViewSelect('clock_pacing_view', [clock_mode, mirror_mode],
             () => (mirror_mode.getValue() ? 'mirror' : clock_mode.getValue() ? 'budget' : 'off'),
             (v) => { clock_mode.setValue(v === 'budget'); mirror_mode.setValue(v === 'mirror'); });
         const manual_mode = this.registerFormElement('manual_mode', 'Manual Mode:', 'checkbox', false);
-        // MOVES: the four switches that decide who makes the move as one select. Picking writes exactly
-        // one of them on. A saved combination from before (Autoplay with Help Mode, say) shows as the
-        // one that wins in the panel: Hand & Brain, then Help, then Manual, each of which keeps
-        // Autoplay from playing. Premove only acts while Autoplay plays, so its row shows with it.
+        // MOVES: the four switches that decide who moves, as one select; picking turns exactly one on. A
+        // stored combination shows as the one that wins in the panel: Hand & Brain, then Help, then
+        // Manual, each of which keeps Autoplay from playing. Premove shows only with Autoplay.
         this.bindViewSelect('moves_view', [autoplay, help_mode, manual_mode, simon_says_mode],
             () => (simon_says_mode.getValue() ? 'hand_brain' : help_mode.getValue() ? 'help'
                 : manual_mode.getValue() ? 'manual' : autoplay.getValue() ? 'autoplay' : 'off'),
@@ -439,11 +412,9 @@ class GeneralSettings extends SettingsPage {
         this.initUpdater();
         this.initCopyDiagnostics();
         const puzzle_mode = this.registerFormElement('puzzle_mode', 'Puzzle Mode:', 'checkbox', false);
-        // SOLUTION SOURCE: Read Solutions From The Page and Use The Debugger as one select (bindViewSelect).
-        // The service worker and the content script read both keys raw from storage, so both stay. The
-        // debugger is inert without the page read (background-script.js puzzleNetWanted wants all three
-        // of puzzle_mode, puzzle_capture and puzzle_capture_cdp), so a stored debugger-only pair reads as
-        // Engine and database: it already behaved that way. Picking Engine clears both.
+        // SOLUTION SOURCE: Read Solutions From The Page and Use The Debugger as one select. The debugger is
+        // inert without the page read (background-script.js puzzleNetWanted wants puzzle_mode,
+        // puzzle_capture and puzzle_capture_cdp), so a debugger-only pair reads as Engine and database.
         const puzzle_capture = this.registerFormElement('puzzle_capture', 'Read Solutions From The Page:', 'checkbox', false);
         const puzzle_capture_cdp = this.registerFormElement('puzzle_capture_cdp', 'Use The Debugger To Catch Solutions:', 'checkbox', false);
         this.bindViewSelect('puzzle_source_view', [puzzle_capture, puzzle_capture_cdp],
@@ -455,8 +426,7 @@ class GeneralSettings extends SettingsPage {
                 if (puzzle_capture_cdp.getValue() !== want[1]) puzzle_capture_cdp.setValue(want[1]);
             });
         this.registerFormElement('puzzle_auto_next', 'Auto-Next Puzzle:', 'checkbox', false);
-        // Auto-Next presses the site's button only while Puzzle Mode is on (content-script.js), so the row
-        // is its child. The stored value is left alone: it comes back when Puzzle Mode does.
+        // Auto-Next only acts while Puzzle Mode is on (content-script.js), so its row follows it
         const sync_puzzle_auto_next_row = () => document.getElementById('puzzle_auto_next_row')?.classList.toggle('hidden', !puzzle_mode.getValue());
         puzzle_mode.registerChangeListener(sync_puzzle_auto_next_row);
         sync_puzzle_auto_next_row();
@@ -468,17 +438,10 @@ class GeneralSettings extends SettingsPage {
         const engineLabelUntooltiped = document.querySelector('#engine-label-untooltiped');
         for (const range of [multipv_range, threads_range, memory_range]) {
             range.registerChangeListener(() => {
-                // SCOPED TO THE ROW, not to the enclosing section. This used to walk up to `.section`
-                // and take the FIRST `.set-val` inside it -- which is the right span only while a
-                // section holds exactly one range. The first section to hold two put Arrow Opacity's
-                // value into the readout of the row above it: the number moved, just not where you
-                // were looking, and the slider you were dragging stayed blank.
-                //
-                // `.set-val` explicitly, NOT the first `.value`: M.Range injects its own
-                // <span class="value"> inside the drag thumb, and since the readout sits AFTER the
-                // input, a bare `.value` lookup finds that hidden bubble instead.
+                // Scoped to the row: a section can hold two ranges. `.set-val` first, NOT the first
+                // `.value`: M.Range injects its own <span class="value"> inside the drag thumb.
                 let scope = range.elem.closest?.('.set-row');
-                if (!scope) {                       // markup without .set-row -- fall back as before
+                if (!scope) {                       // markup without .set-row
                     scope = range.elem;
                     while (scope && !scope.classList.contains('section')) scope = scope.parentElement;
                 }
@@ -486,19 +449,15 @@ class GeneralSettings extends SettingsPage {
                 if (out) out.innerText = range.getValue();
             });
         }
-        // Playstyle needs more than one scored line from an engine whose moves chess.js can replay:
-        // a cloud/remote engine answers with one, four-player chess has its own path, and a Fairy
-        // variant cannot be replayed. FULL mirror of playstyle_applies() in popup.js -- this used to
-        // read the engine only, so a Fairy variant left a Playstyle control on screen that the picker
-        // ignores. Multi Lines is no condition: a chosen style raises the search to two lines itself.
+        // Playstyle needs more than one scored line from an engine whose moves chess.js can replay: not
+        // a cloud/remote engine, four-player chess or a Fairy variant. FULL mirror of
+        // playstyle_applies() in popup.js; Multi Lines is no condition (a style raises it to two itself).
         const NO_STYLE = ['cloud-chessapi', 'cloud-stockfish-online', 'cloud-chesscom',
                           'remote', 'tetrarch-native'];
         const sync_playstyle_row = () => {
             const applies = !NO_STYLE.includes(engine_select.getValue())
                 && ['chess', 'fischerandom'].includes(stored_variant());
-            // `hidden`, NOT `filter-hidden`: the latter belongs to the settings search box alone
-            // (SettingsPage.wireFilter re-toggles it on EVERY .set-row per keystroke), so one
-            // character typed in the filter used to un-hide the row again.
+            // `hidden`, NOT `filter-hidden`: the search box re-toggles that one on every row per keystroke
             document.getElementById('playstyle_select')?.closest('.set-row')
                 ?.classList.toggle('hidden', !applies);
         };
@@ -506,60 +465,47 @@ class GeneralSettings extends SettingsPage {
         try { chrome.storage.onChanged.addListener((ch, area) => { if (area === 'local' && ch.variant) sync_playstyle_row(); }); } catch (e) { /* no storage events here */ }
         sync_playstyle_row();
         engine_select.registerChangeListener(() => {
-            // stockfish.online takes a depth and nothing else, so choosing it moves the budget to
-            // Depth (and choosing anything else puts back whatever was there). The select has to
-            // MOVE, not just the stored value, or the page would show a budget that is not in force.
+            // stockfish.online takes only a depth, so choosing it moves the budget to Depth (and anything
+            // else puts the old one back). The select has to move too, not just the stored value.
             const budget = MephistoConfig.applyEngineBudgetRule(engine_select.getValue());
             if (search_mode_select.getValue() !== budget) {
                 search_mode_select.setValue(budget);
                 sync_budget_rows();
             }
             const eloSection = document.getElementById('elo_section');
-            // Engines with no UCI_Elo. The panel already hid the row for these (NO_ELO_ENGINES in
-            // popup.js, which this must match); this page did not, so it kept offering a strength
-            // cap that nothing ever applied -- maia picks its strength by which net is loaded, and
-            // tetrarch speaks its own four-player protocol and has no such option at all.
-            // The one-pass nets have no UCI_Elo either -- their strength IS the net. Keep in step
-            // with ONE_PASS_ENGINES in popup.js; the ladder pins that this stays a subset of its list.
+            // Engines with no UCI_Elo: must stay a subset of NO_ELO_ENGINES in popup.js (the ladder
+            // checks). The one-pass nets' strength IS the net: keep in step with ONE_PASS_ENGINES in
+            // popup.js. The cloud engines take no strength at all.
             const ONE_PASS = ['maia', 'maia2', 'maia3', 'elite-leela'];
-            // The cloud engines take no strength at all (audit 3.1.330 OPT-1).
             const NO_ELO = [...ONE_PASS, 'tetrarch-native', 'cloud-chessapi', 'cloud-stockfish-online'];
             eloSection?.classList.toggle('hidden', NO_ELO.includes(engine_select.getValue()));
-            // Rodent IV's Personality, beside its Elo cap rather than in place of it: a personality
-            // is a style, not a strength. Keep in step with RODENT_ENGINES in popup.js (the ladder pins it).
+            // Rodent IV's Personality sits beside its Elo cap: a style, not a strength. Keep in step with
+            // RODENT_ENGINES in popup.js (the ladder pins it).
             const RODENT = ['rodent-native'];
             document.getElementById('rodent_personality_section')
                 ?.classList.toggle('hidden', !RODENT.includes(engine_select.getValue()));
-            // The four-player mode override replaces Variant for Tetrarch: a different question
-            // (which RULES this board plays by) for the one engine it applies to.
+            // the four-player rules override is Tetrarch's alone
             document.getElementById('fourpc_mode_section')
                 ?.classList.toggle('hidden', engine_select.getValue() !== 'tetrarch-native');
-            // Chess960 survives an engine switch: every mainline Stockfish plays it via
-            // UCI_Chess960 (sent at engine init). Only fairy-only variants reset. Not while the form
-            // is being filled from storage: the row this replaced never wrote back then either.
+            // Chess960 survives an engine switch (every mainline Stockfish plays it via UCI_Chess960);
+            // only Fairy-only variants reset, and never while the form is being filled from storage.
             if (!this.populating && !['fairy-stockfish-14-nnue', 'fairy-native'].includes(engine_select.getValue())
                     && !['chess', 'fischerandom'].includes(stored_variant())) {
                 MephistoConfig.set('variant', JSON.stringify('chess'));
             }
-            // The tooltip was a Remote Engine note once; it now describes every engine kind, the cloud
-            // privacy warning included, so it is shown for all of them (audit 3.1.333 GENERALJS-3).
+            // the tooltip describes every engine kind (the cloud privacy warning included)
             engineLabelTooltiped?.classList.remove('hidden');
             engineLabelUntooltiped?.classList.add('hidden');
-            // LAST: the block above can reset the variant to `chess`, and the Playstyle row's answer
-            // depends on the variant that ends up selected, not the one that was there on entry.
+            // LAST: the block above can reset the variant, which the Playstyle row depends on
             sync_playstyle_row();
         })
     }
 
-    // The panel's own Polyglot book: import into the extension's IndexedDB (book-store.js), tell
-    // the worker its cache is stale, and always SAY what is loaded -- a book row that shows nothing
-    // is indistinguishable from a book that failed to load.
+    // The panel's own Polyglot book: import into the extension's IndexedDB (book-store.js), tell the
+    // worker its cache is stale, and always SAY what is loaded: a silent row reads as a failed load.
     initOwnBook() {
         const $ = (id) => document.getElementById(id);
-        const say = (t, bad) => {
-            const el = $('own_book_status');
-            if (el) { el.textContent = t || ''; el.style.color = bad ? 'var(--mp-bad, #c0392b)' : ''; }
-        };
+        const say = statusLine('own_book_status');
         const sync = async () => {
             let info = null;
             try { info = await self.MephistoBooks.info(); } catch (e) { /* no store yet */ }
@@ -581,9 +527,7 @@ class GeneralSettings extends SettingsPage {
                 await sync();
             } catch (err) {
                 console.warn('Mephisto book import:', err);
-                // book-store.js says why in its own words (empty, wrong length, not sorted); that is
-                // the console's, the user is told what a book has to be. A storage failure carries no
-                // code and keeps its own text.
+                // a coded book-store.js error gets its translated message; a storage failure keeps its own
                 say(err && err.code ? MephistoI18n.errMsg(err) : `Refused: ${err.message || err}`, true);
             }
         });
@@ -597,16 +541,13 @@ class GeneralSettings extends SettingsPage {
         sync();
     }
 
-    // WHICH verdicts get drawn on the board. One stored string of class names (a single settings
-    // key travels with export/import, which eleven keys would not), and the row only exists while
-    // Move Classification is on -- switches for a feature that is off are noise. Everything on is
-    // the default, so nothing changes for anyone who does not open this row.
+    // WHICH verdicts get drawn: one stored JSON list of class names (all on by default). The row shows
+    // only while classification is on, in the panel or on the board (the panel filters both by it).
     initClassifyChips() {
         const $ = (id) => document.getElementById(id);
         const host = $('live_classify_which');
         const row = $('live_classify_which_row');
         const toggle = $('live_classify_checkbox');
-        // the panel filters Classification On The Board by the same list (audit 3.1.333 GENERALJS-2)
         const onBoard = $('class_on_board_checkbox');
         if (!host || !row) return;
         const ORDER = ['brilliant', 'great', 'best', 'excellent', 'good', 'book', 'forced',
@@ -642,44 +583,38 @@ class GeneralSettings extends SettingsPage {
         setTimeout(syncRow, 300);   // after the stored value has been pulled into the form
     }
 
-    // Local Tablebases: the folder PICKER stores a File System Access handle (tb-store.js) -- the
-    // in-browser decoder then answers with nothing installed and nothing copied. The row must
-    // always SAY its state: chosen + inventory, needs a one-click Re-allow (Chrome may drop read
-    // permission between browser sessions), or nothing chosen. Check asks the worker, which also
-    // reports the native-host path route when no picked folder answers.
+    // Local Tablebases: the folder PICKER stores a File System Access handle (tb-store.js) for the
+    // in-browser decoder. The row always SAYS its state: chosen + inventory, needs a Re-allow (Chrome
+    // may drop read permission between sessions), or nothing chosen. Check asks the worker, which also
+    // reports the native-host path route.
     initTablebaseFolder() {
         const $ = (id) => document.getElementById(id);
-        const say = (t, bad) => {
-            const el = $('tb_path_status');
-            if (el) { el.textContent = t || ''; el.style.color = bad ? 'var(--mp-bad, #c0392b)' : ''; }
-        };
+        const say = statusLine('tb_path_status');
         const notifyWorker = () => { try { chrome.runtime.sendMessage({tbChanged: true}); } catch (e) { /* SW asleep */ } };
-        // The in-browser prober stops at 5 men (background-script.js TB_JS_MAX_MEN, audit 3.1.330
-        // ANALYSISB-2): a folder holding 6-7 man tables must not read as answering those here.
+        // The in-browser prober stops at 5 men (background-script.js TB_JS_MAX_MEN): a folder holding
+        // 6-7 man tables must not read as answering those here.
         const bigNote = (men) => Object.keys(men || {}).some(n => +n > 5)
             ? ' ' + MephistoI18n.t('set.tb_big_online', '6- and 7-man tables are too large to read in the browser: those positions use the native host path below, or the online lookup.')
             : '';
+        const menList = (men) => Object.keys(men).sort().map(n => `${n}-man: ${men[n]}`).join(', ');
         const sync = async () => {
             const perm = await self.MephistoTbStore.permission();
             $('tb_forget')?.classList.toggle('hidden', perm === 'missing');
             $('tb_allow')?.classList.toggle('hidden', perm !== 'prompt');
             if (perm === 'missing') {
-                // the worker tries the Host Path through the native host before going online (audit 3.1.333 GENERALJS-5)
+                // the worker tries the Host Path through the native host before going online
                 let hostPath = ''; try { hostPath = String(JSON.parse(MephistoConfig.get('tb_path')) || '').trim(); } catch (e) { /* unset */ }
                 say(hostPath ? 'No folder chosen - Tablebase reads the Host Path through the native host, then the online lookup. Press Check to test it.'
                              : 'No folder chosen - Tablebase uses the online lookup.');
             } else if (perm === 'prompt') {
                 say(MephistoI18n.errText('MPH-T02'), true);
             } else {
-                // a download still running from before a re-init owns the line: its progress, not a
-                // count that includes its half-done set (audit 3.1.332 GENERAL-1). Ahead of the
-                // inventory: files land as .part, so a fresh folder counts 0 tables and read as MPH-T01
-                // until the first one finished (audit 3.1.333 GENERALJS-7).
+                // a download still running from before a re-init owns the line, ahead of the inventory:
+                // files land as .part, so a fresh folder would count 0 tables and read as MPH-T01
                 if (tbDownload.run?.report) { tbDownload.run.report(); return; }
                 const inv = await self.MephistoTbStore.inventory().catch(() => null);
                 if (!inv || !inv.tables) { say(MephistoI18n.errText('MPH-T01'), true); return; }
-                const men = Object.keys(inv.men).sort().map(n => `${n}-man: ${inv.men[n]}`).join(', ');
-                say(`${inv.tables} tables (${men}). Tablebase answers from this folder first, in-browser.` + bigNote(inv.men));
+                say(`${inv.tables} tables (${menList(inv.men)}). Tablebase answers from this folder first, in-browser.` + bigNote(inv.men));
             }
         };
         $('tb_choose')?.addEventListener('click', async () => {
@@ -705,39 +640,27 @@ class GeneralSettings extends SettingsPage {
             say('Checking…');
             chrome.runtime.sendMessage({tbInfo: true}, (res) => {
                 // each worker state gets its own remedy: Re-allow, a folder with .rtbw files, or the
-                // native host's own install/update line -- only an unknown failure means choosing
-                // the folder again (audit 3.1.333 GENERALJS-4)
+                // native host's own install/update line
                 const err = res?.error || '';
                 if (/re-allowing/.test(err)) { say(MephistoI18n.errText('MPH-T02'), true); return; }
                 if (/holds no Syzygy/.test(err)) { say(MephistoI18n.errText('MPH-T01'), true); return; }
                 if (/native (engine )?host/.test(err)) { say(err, true); return; }
                 if (!res || res.error) { say(MephistoI18n.errText('MPH-T07', {detail: res?.error || 'no answer'}), true); return; }
                 if (!res.tables) { say(MephistoI18n.errText('MPH-T01'), true); return; }
-                const men = Object.keys(res.men).sort().map(n => `${n}-man: ${res.men[n]}`).join(', ');
                 const how = res.route === 'browser' ? 'in-browser' : 'via the native host';
-                say(`${res.tables} tables (${men}). Tablebase answers from this folder first, ${how}.`
+                say(`${res.tables} tables (${menList(res.men)}). Tablebase answers from this folder first, ${how}.`
                     + (res.route === 'browser' ? bigNote(res.men) : ''));
             });
         });
-        // ---- DOWNLOAD THE TABLES --------------------------------------------------------------
-        // Local Syzygy answers offline and tells nobody what you are looking at, and getting the
-        // files was an errand somebody else's website explained. This fetches them straight into
-        // the folder you already picked.
-        //
-        // THE SERVER'S OWN LISTING IS THE FILE LIST. An earlier version generated the 145 names
-        // from the piece combinations and fetched them from `/tables/standard/3-4-5/` -- a path
-        // that does not exist. The real layout splits WDL from DTZ (`3-4-5-wdl`, `3-4-5-dtz`,
-        // `6-wdl`, `6-dtz`), and reading the index also hands us each file's exact SIZE, which is
-        // what makes "already there" mean "complete" rather than "a name that exists".
+        // ---- DOWNLOAD THE TABLES into the picked folder ------------------------------------------
+        // THE SERVER'S OWN LISTING IS THE FILE LIST: the layout splits WDL from DTZ (`3-4-5-wdl`,
+        // `3-4-5-dtz`, `6-wdl`, `6-dtz`), and the index gives each file's exact SIZE, which is what
+        // makes "already there" mean "complete" rather than "a name that exists".
         const TB_BASE = 'https://tablebase.lichess.ovh/tables/standard';
-        // TWO INDEPENDENT CHOICES, because they are two different questions. How many men -- 3-4-5
-        // (0.9 GB) or the six-man set (149 GB) -- and which tables: WDL says whether a position is
-        // won, drawn or lost and is the smaller half; DTZ is what actually CONVERTS a win under the
-        // 50-move rule, and is most of the bytes. WDL alone is useful (the verdict, with no
-        // distance). DTZ alone is not: every probe reads the WDL table first, and both routes fall
-        // back online without it (Check says MPH-T01, no .rtbw). "DTZ only" stays offerable as the
-        // second half of a WDL download, and its label says it needs WDL (audit 3.1.330 follow-up
-        // L31). The sizes come from the server rather than from a number in this file.
+        // TWO INDEPENDENT CHOICES: how many men (3-4-5, 0.9 GB, or six, 149 GB) and which tables. WDL is
+        // the verdict and the smaller half; DTZ converts a win under the 50-move rule and is most of the
+        // bytes. DTZ alone answers nothing (every probe reads WDL first), so "DTZ only" is offered as
+        // the second half of a WDL download and its label says so.
         const TB_DIRS = {
             '345': {wdl: '3-4-5-wdl', dtz: '3-4-5-dtz'},
             '6': {wdl: '6-wdl', dtz: '6-dtz'},
@@ -749,41 +672,31 @@ class GeneralSettings extends SettingsPage {
             const kinds = kind === 'both' ? ['wdl', 'dtz'] : [kind];
             return mens.flatMap(m => kinds.map(k => TB_DIRS[m][k]));
         };
-        // The host is somebody else's; four at a time is polite and fast. But each worker holds its
-        // whole file in memory as an ArrayBuffer, and a six-man file is up to ~2 GB where a 3-4-5 one
-        // is at most ~30 MB -- four of those at once is a tab that dies with no message. Two while a
-        // `6-*` directory is in the run. (Streaming the body straight into the writable would remove
-        // the buffer entirely; it also removes the fallback path's second write, so it is a bigger
-        // change than this one and is not made here.)
+        // Four at a time is polite to somebody else's host. Each worker holds its whole file in memory,
+        // and a six-man file is up to ~2 GB (a 3-4-5 one ~30 MB): four of those kill the tab, so two
+        // while a `6-*` directory is in the run. Streaming into the writable would remove the buffer,
+        // but also the fallback path's second write.
         const tbParallel = (dirs) => dirs.some(d => d.startsWith('6-')) ? 2 : 4;
-        // The progress arithmetic, hoisted out of `report()` so it can be driven directly: `report()`
-        // is a closure inside the click handler and the ladder cannot reach it.
-        // SKIPPED BYTES LEAVE BOTH SIDES. `totalBytes` sums every wanted file, but a file already
-        // present at the right size is never fetched, so counting it in the denominator made a resume
-        // of a nearly-complete 3-4-5 set read "300/900 MB, ETA 41m" with 40 MB actually left. The rate
-        // stays measured on downloaded bytes only -- that is the one thing the clock knows.
+        // The progress arithmetic, outside `report()` so the suite can drive it. Skipped files (already
+        // complete) leave the total, or a nearly-done resume reads "300/900 MB, ETA 41m" with 40 MB
+        // left; the rate is measured on downloaded bytes only. No rate yet with bytes left: no ETA.
         const tbEta = (bytes, skippedBytes, totalBytes, elapsed) => {
             const mb = bytes / 1048576;
             const totalMb = Math.max(0, totalBytes - skippedBytes) / 1048576;
             const rate = elapsed > 0 ? mb / elapsed : 0;
             const left = Math.max(0, totalMb - mb);
-            // no rate yet and bytes still to fetch: there is no ETA to give (audit 3.1.333 GENERALJS-10)
             return {mb, totalMb, rate, eta: rate > 0 ? left / rate : (left > 0 ? null : 0)};
         };
+        const minSec = (secs) => `${Math.floor(secs / 60)}m${String(Math.floor(secs % 60)).padStart(2, '0')}s`;
         // `KRBvKR.rtbw   07-Dec-2013 02:14   739600` -- name and size, which is all we need.
         const tbParseIndex = (html) => [...html.matchAll(/href="(K[^"]+\.(?:rtbw|rtbz))"[^<]*<\/a>\s+\S+\s+\S+\s+(\d+)/g)]
             .map(m => ({name: m[1], size: +m[2]}));
 
-        // ONE RUN AT A TIME, each with its OWN stop flag (audit 3.1.331 GENERAL-2). One shared
-        // `tbDownloading` let Stop-then-Download revive the stopped run: the new run set it back to
-        // true while the old workers were still inside a fetch, so both downloaded side by side into
-        // the same .part files and whichever finished first stopped the other ("Stopped." on a run
-        // nobody stopped). `tbRun` is claimed before the first await, so a double-click cannot start
-        // two runs either. Stop aborts the run's fetches and keeps the button disabled until that
-        // run has really settled, so the next Download starts on an idle folder.
-        // The run lives in module-level `tbDownload`, not here, and the button is looked up by id
-        // each time it is set: a re-init mid-run gets a new button that shows that run and stops it
-        // (audit 3.1.332 GENERAL-1).
+        // ONE RUN AT A TIME, each with its OWN stop flag: a shared flag let Stop-then-Download revive
+        // the old workers beside the new ones. The run is claimed before the first await, so a
+        // double-click cannot start two. Stop aborts the fetches and keeps the button disabled until
+        // the run has settled. The run lives in module-level `tbDownload` and the button is looked up
+        // by id each time, so a re-init mid-run gets a button that shows and stops that run.
         const tbBtn = (text, disabled) => {
             const b = $('tb_download');
             if (!b) return;
@@ -802,15 +715,13 @@ class GeneralSettings extends SettingsPage {
                 return;
             }
             const run = tbDownload.run = {stop: false, started: false, abort: new AbortController(), report: null};
-            // try/FINALLY around the whole run: anything that escapes below (a rejected worker,
-            // a revoked handle) used to leave the run claimed and the button reading "Stop"
-            // forever -- the page had to be reloaded to download anything again.
+            // try/FINALLY: anything that escapes (a rejected worker, a revoked handle) must not leave the
+            // run claimed and the button reading "Stop" forever
             try {
                 const dirs = tbChosenDirs();
                 const handle = await self.MephistoTbStore.getHandle().catch(() => null);
                 if (!handle) { say('Choose a folder first - that is where the tables go.', true); return; }
-                // The picker asked for READ; writing into that folder is a separate grant, and asking
-                // for it only now means nobody hands over write access for a feature they never used.
+                // The picker asked for READ; write access is asked for only by a feature that needs it
                 let perm = 'denied';
                 try { perm = await handle.requestPermission({mode: 'readwrite'}); } catch (e) { /* */ }
                 if (perm !== 'granted') { say(MephistoI18n.errText('MPH-T03'), true); return; }
@@ -828,31 +739,29 @@ class GeneralSettings extends SettingsPage {
                     if (!files.length) { console.warn('Mephisto tablebase: no file list for', dir); say(MephistoI18n.errText('MPH-T05'), true); return; }
                     for (const f of files) wanted.push({...f, dir});
                 }
-                // ASKED AFTER THE LIST IS READ, so the number in the question is the real one rather
-                // than a constant in this file that can go stale when the server's tables change.
+                // Asked after the list is read, so the size is the server's real one. It is the whole
+                // set's size, an upper bound (complete files are skipped later), and is not asked once
+                // Stop was pressed while the list loaded.
                 const wantGb = wanted.reduce((a, f) => a + f.size, 0) / 1073741824;
-                // (not asked once Stop was pressed while the list loaded: that run ends as "Stopped.")
-                // the whole set's size: files already complete are skipped later, so this is an upper
-                // bound and is worded as one (audit 3.1.333 GENERALJS-6)
                 if (!run.stop && wantGb > 10 && !confirm(`${dirs.join(', ')}: ${wanted.length} files, about `
                                                          + `${wantGb.toFixed(0)} GB in all (files already complete are skipped). Continue?`)) {
                     say(`Cancelled - the set is about ${wantGb.toFixed(0)} GB in all.`);
                     return;
                 }
 
-                // ALREADY THERE means already there AND the right size. A half file left by a stop or a
-                // dropped connection reads as a table and answers wrongly, which is worse than missing.
+                // ALREADY THERE means there AND the right size: a half file reads as a table and answers
+                // wrongly, which is worse than missing
                 let done = 0, skipped = 0, bytes = 0, failed = 0, skippedBytes = 0, quota = false;
                 const t0 = Date.now();
                 const total = wanted.length;
                 const totalBytes = wanted.reduce((a, f) => a + f.size, 0);
                 const report = () => {
-                    const el = (Date.now() - t0) / 1000;
-                    const {mb, totalMb, rate, eta} = tbEta(bytes, skippedBytes, totalBytes, el);
+                    const elapsed = (Date.now() - t0) / 1000;
+                    const {mb, totalMb, rate, eta} = tbEta(bytes, skippedBytes, totalBytes, elapsed);
                     const pct = Math.round((done + skipped) * 100 / total);
                     say(`${pct}%  ${done + skipped}/${total} files  ${mb.toFixed(0)}/${totalMb.toFixed(0)} MB  `
-                        + `${rate.toFixed(1)} MB/s  elapsed ${Math.floor(el / 60)}m${String(Math.floor(el % 60)).padStart(2, '0')}s  `
-                        + (eta === null ? 'ETA --' : `ETA ${Math.floor(eta / 60)}m${String(Math.floor(eta % 60)).padStart(2, '0')}s`)
+                        + `${rate.toFixed(1)} MB/s  elapsed ${minSec(elapsed)}  `
+                        + (eta === null ? 'ETA --' : `ETA ${minSec(eta)}`)
                         + (failed ? `  (${failed} failed)` : ''));
                 };
                 const queue = wanted.slice();
@@ -862,24 +771,19 @@ class GeneralSettings extends SettingsPage {
                         if (!f) return;
                         try {
                             const existing = await handle.getFileHandle(f.name).then(h => h.getFile()).catch(() => null);
-                            // skippedBytes so the ETA's denominator drops what will never be fetched
                             if (existing && existing.size === f.size) { skipped++; skippedBytes += f.size; report(); continue; }
                         } catch (e) { /* not there -- fetch it */ }
                         let res;
                         // a fetch cut by Stop is not a failed file
                         try { res = await fetch(`${TB_BASE}/${f.dir}/${f.name}`, {signal: run.abort.signal}); } catch (e) { if (!run.stop) failed++; continue; }
                         if (!res.ok) { failed++; continue; }
-                        // The read and the write are guarded like the fetch above and the rename below:
-                        // a full disk, a revoked handle or a connection dropped mid-body used to reject
-                        // the whole Promise.all out of a click handler with no catch, which left
-                        // tbDownloading true, the button stuck on "Stop" and three siblings fetching
-                        // unobserved against a full disk.
+                        // Guarded like the fetch and the rename: a full disk, a revoked handle or a body
+                        // cut mid-read must fail this file, not reject the whole run.
                         let buf, tmp;
                         try {
                             buf = await res.arrayBuffer();
-                            // Written under a temporary name and renamed only once it is complete, so a
-                            // stop or a dropped connection can never leave a half file that LOOKS like a
-                            // table. (`.part` never matches a real name, so the size check ignores it.)
+                            // Written under a temporary name and renamed once complete, so a half file can
+                            // never LOOK like a table (`.part` never matches a real name).
                             tmp = await handle.getFileHandle(`${f.name}.part`, {create: true});
                             const w = await tmp.createWritable();
                             await w.write(buf);
@@ -887,8 +791,7 @@ class GeneralSettings extends SettingsPage {
                         } catch (e) {
                             if (run.stop && e && e.name === 'AbortError') continue;   // body cut by Stop
                             failed++;
-                            // Out of space is not a per-file problem: the remaining 145 files cannot fit
-                            // either, so stop the whole run instead of failing every one of them in turn.
+                            // Out of space is not a per-file problem: stop the whole run
                             if (e && e.name === 'QuotaExceededError') {
                                 run.stop = true;   // the siblings read this in their while()
                                 quota = true;
@@ -917,9 +820,7 @@ class GeneralSettings extends SettingsPage {
                 const stopped = run.stop;
                 run.report = null;
                 tbBtn('Download tables');
-                // OUT OF SPACE STAYS THE HEADLINE: it used to be replaced within milliseconds by the
-                // same "Stopped." summary a pressed Stop gives, so the reason never stayed on screen
-                // and the next Download just failed again (audit 3.1.331 GENERAL-3).
+                // OUT OF SPACE STAYS THE HEADLINE, not the "Stopped." a pressed Stop gives
                 say(`${quota ? MephistoI18n.errText('MPH-T06') + ' ' : stopped ? 'Stopped. ' : 'Done. '}${done} downloaded (${(bytes / 1048576).toFixed(0)} MB), `
                     + `${skipped} already there${failed ? `, ${failed} failed` : ''}. Press Check to verify.`,
                     failed > 0);
@@ -935,11 +836,9 @@ class GeneralSettings extends SettingsPage {
         sync();
     }
 
-    // ONE SELECT OVER TWO SWITCHES. Two on/off settings that answer one question (where a badge is
-    // drawn, what an arrow carries) show as one select whose options are the four combinations.
-    // View only: it writes the two existing keys, which stay in the row as hidden inputs bound like
-    // any other, so the panel, custom hotkeys and saved configs keep working with no migration.
-    // `values` maps each option to the [a, b] pair it stands for.
+    // ONE SELECT OVER TWO SWITCHES that answer one question (where a badge is drawn, what an arrow
+    // carries). View only: it writes the two existing keys, which stay in the row as hidden inputs, so
+    // nothing needs migrating. `values` maps each option to the [a, b] pair it stands for.
     bindPairSelect(viewId, a, b, values) {
         const sel = document.getElementById(viewId);
         if (!sel || a.missing || b.missing) return;
@@ -963,18 +862,16 @@ class GeneralSettings extends SettingsPage {
         show();
     }
 
-    // ONE SELECT OVER STORED KEYS THAT ARE NOT A TABLE OF PAIRS (bindPairSelect covers those): the
-    // Error Model reads a number and a switch, Clock pacing two switches where one wins. `read()` names
-    // the option the stored keys stand for, `write(v)` stores option v through the keys' own
-    // FormElements, and `onShow(v)` shows the rows that belong to it. View only, like bindPairSelect:
-    // the keys keep their storage and their hidden inputs, so the panel, hotkeys and saved configs
-    // need no migration.
+    // ONE SELECT OVER STORED KEYS THAT ARE NOT A TABLE OF PAIRS (the Error Model reads a number and a
+    // switch). `read()` names the option the keys stand for, `write(v)` stores option v through the
+    // keys' own FormElements, `onShow(v)` shows the rows that belong to it. View only, like
+    // bindPairSelect.
     bindViewSelect(viewId, elems, read, write, onShow) {
         const sel = document.getElementById(viewId);
         if (!sel || elems.some(e => !e || e.missing)) return;
         const show = () => {
-            // An emptied number field mid-edit reads as its default; for the Error Model that is
-            // target 0, which hid the Target Accuracy row under the cursor. Wait for the commit.
+            // An emptied number field mid-edit reads as its default (for the Error Model, target 0,
+            // which would hide the row under the cursor): wait for the commit.
             if (elems.some(e => e.elem?.type === 'number' && e.elem.value === '' && document.activeElement === e.elem)) return;
             const want = read();
             if (sel.value !== want) {
@@ -991,15 +888,11 @@ class GeneralSettings extends SettingsPage {
         show();
     }
 
-    // "0 = OFF" STEPPERS. A switch whose only setting is a number (Time Trouble Mode and its threshold,
-    // Auto Resign and its centipawns, PV Arrows and its length) shows as ONE stepper where 0 is off.
-    // Storage is unchanged, so nothing needs migrating: the switch stays the source of truth (the
-    // panel, a custom hotkey and a saved config flip it as before), and the number key keeps the last
-    // value that was on, so switching back on restores it. Both stored controls stay in the row as
-    // hidden inputs bound like any other; this keeps the visible stepper and the pair in step. A typed
-    // value is applied once it is in range and clamped when the field is left, so typing 15 does not
-    // snap to 5 on the first key. The unit beside it reads Off at 0, and "+" from Off comes back on
-    // at the remembered number rather than at the minimum.
+    // "0 = OFF" STEPPERS: a switch whose only setting is a number (Time Trouble Mode, Auto Resign, PV
+    // Arrows) shows as ONE stepper where 0 is off. The switch stays the source of truth and the number
+    // keeps the last value that was on, both as hidden inputs. A typed value applies once in range and
+    // is clamped when the field is left (typing 15 does not snap to 5 on the first key). The unit reads
+    // Off at 0, and "+" from Off comes back on at the remembered number.
     bindOffStepper(toggle, number, viewId) {
         const view = document.getElementById(viewId);
         if (!view || toggle.missing || number.missing) return;
@@ -1034,21 +927,16 @@ class GeneralSettings extends SettingsPage {
         show();
     }
 
-    // [-] value [+] beside a number field. Steps by the input's OWN `step` and clamps to its own
-    // min/max, so one handler serves ms fields (25), the poll interval (50) and Elo (10) alike.
-    // Dispatches BOTH 'input' and 'change': FormElement persists input/range fields on 'input'
-    // ('change' only for checkbox/select), so buttons that sent 'change' alone moved the number on
-    // screen and saved NOTHING -- typing into the field worked, which hid it. 'change' stays because
-    // other rows (the humanize mix) listen for it on their own inputs.
+    // [-] value [+] beside a number field: steps by the input's OWN `step`, clamped to its min/max.
+    // Dispatches BOTH 'input' (what FormElement saves on) and 'change' (what the humanize mix rows
+    // listen for).
     initSteppers() {
         for (const btn of document.querySelectorAll('.set-step-btn')) {
             btn.addEventListener('click', () => {
                 const input = btn.parentElement.querySelector('input[type=number]');
                 if (!input) return;
                 const step = +input.step || 1;
-                // data-step is only the DIRECTION; the size is the input's own step. Five rows carried
-                // the size in data-step too ("100" beside step="100"), so a click moved by step*step:
-                // Resign Below went 900 -> 100 or 3000 in one press (audit 3.1.331 GENERAL-1).
+                // data-step is only the DIRECTION; the size is the input's own step
                 let val = (+input.value || 0) + Math.sign(+btn.dataset.step || 0) * step;
                 if (input.min !== '') val = Math.max(+input.min, val);
                 if (input.max !== '') val = Math.min(+input.max, val);
@@ -1059,32 +947,25 @@ class GeneralSettings extends SettingsPage {
         }
     }
 
-    // Hotkeys: one rebindable key per action, stored together in config.hotkeys (a single JSON key,
-    // so settings export/import carries them). Defaults and labels both live in config-store.js
-    // (HOTKEY_DEFAULTS / HOTKEY_LABELS). Clicking a key captures the next keydown (Esc cancels,
-    // Backspace/Delete clears). Macros ride in config.hotkey_macros beside them.
+    // Hotkeys: one rebindable key per action, all in config.hotkeys; defaults and labels live in
+    // config-store.js. Clicking a key captures the next keydown (Esc cancels, Backspace/Delete
+    // clears). Macros ride in config.hotkey_macros beside them.
     initHotkeys() {
-        // The previous init's capture listener stays on the document. A forced re-init (options.js
-        // re-injects General when the update flag lands) fires no hashchange, so a capture left open
-        // swallowed the next key typed anywhere and saved that init's stale bindings over newer ones.
-        // Ending its capture leaves it inert: only its detached buttons could start another.
+        // The previous init's capture listener stays on the document, and a forced re-init fires no
+        // hashchange: end its capture, or it swallows the next key and saves stale bindings.
         this.endHotkeyCapture?.();
         const container = document.getElementById('hotkey_rows');
         const resetBtn = document.getElementById('hotkey_reset_btn');
         if (!container || !resetBtn) return; // stale cached page html
-        // shared with the panel's cheat sheet (config-store.js), so the two can never name an action
-        // differently; translated per action (hk.<action>), the English list as the fallback
-        // (audit 3.1.333 CONFIGSTORE-1)
+        // shared with the panel's cheat sheet (config-store.js), translated per action (hk.<action>)
         const LABELS = Object.fromEntries(Object.entries(MephistoConfig.HOTKEY_LABELS)
             .map(([a, l]) => [a, MephistoI18n.t('hk.' + a, l)]));
         const ORDER = ['manual_play', 'manual_mode', 'autoplay', 'premove', 'explorer', 'book_play',
-            // Only actions the panel can actually perform: an action listed here with no entry in
-            // LABELS and no quick-settings checkbox behind it rendered a row labelled "undefined"
-            // whose binding did nothing (live_classify and streamer_alert did exactly that).
+            // only actions the panel can perform: one with no LABELS entry renders as "undefined"
             'help_mode', 'humanize', 'clock_mode', 'mirror_mode', 'eval_bar', 'eval_history', 'live_stats', 'tablebase', 'puzzle_mode',
             'copy_fen', 'copy_pgn', 'review_game', 'copy_diagnostics', 'redetect', 'compact', 'minimize', 'bot_trick', 'panic',
             'pv_back', 'pv_forward', 'shortcuts', ...MephistoConfig.HOTKEY_CUSTOM];
-        // a '+' is a separator only when a key follows it, so the '+' key itself survives (audit 3.1.333 GENERALJS-16)
+        // a '+' is a separator only when a key follows it, so the '+' key itself survives
         const pretty = (k) => !k ? ' - ' : k.split(/\+(?=.)/).map(p => p === ' ' ? 'Space' : (p.length === 1 ? p.toUpperCase() : p)).join(' + ');
         const save = (obj) => MephistoConfig.set('hotkeys', JSON.stringify(obj));
         let bindings = MephistoConfig.hotkeys();
@@ -1150,9 +1031,7 @@ class GeneralSettings extends SettingsPage {
                 macroBox.appendChild(row);
             });
         };
-        // a new macro starts with no key and one UNCHOSEN step: inert until both are picked. It used
-        // to start on ORDER[0], "Play move (Manual Mode)", so a macro you had only half set up
-        // played a move when its key was pressed.
+        // a new macro starts with no key and one UNCHOSEN step: inert until both are picked
         macroAdd?.addEventListener('click', () => {
             macros.push({key: '', steps: ['']});
             saveMacros();
@@ -1223,16 +1102,14 @@ class GeneralSettings extends SettingsPage {
                 capturing = null; say(''); return render();
             }
             // wait for the real key. AltGraph too: Windows sends Control then AltGraph for one AltGr
-            // press (Linux sends AltGraph for ISO_Level3_Shift), so the capture ended on AltGr itself
-            // and no AltGr symbol (@ # | [ ] { } \ ~ €) could be bound.
+            // press (Linux AltGraph for ISO_Level3_Shift), or no AltGr symbol (@ # | [ ] { } \ ~ €)
+            // could be bound.
             if (['Control', 'Alt', 'AltGraph', 'Shift', 'Meta', 'Fn', 'Hyper', 'Super', 'Symbol', 'OS'].includes(e.key)) return;
             // the content-script listener's own normalization (config-store.js), so what we store is
             // exactly what it compares
             const k = MephistoConfig.hotkeyString(e);
-            // REFUSED, visibly, and still listening for another key. Any key that already belongs to
-            // something else: the listener acts on the first owner it finds, so a second action on
-            // the same key simply never fired, with nothing on the page to say why. (Action-onto-action
-            // used to be allowed; only macro clashes were refused.)
+            // A key that already belongs to something else is REFUSED, visibly, and capture goes on:
+            // the listener acts on the first owner it finds, so a second one would never fire.
             const owner = MephistoConfig.hotkeyOwner(k, mi);
             if (owner && owner !== capturing) {
                 say(t('set.macro_key_clash', '{key} is already used by “{owner}” - pick another key, or Esc to cancel.',
@@ -1252,7 +1129,6 @@ class GeneralSettings extends SettingsPage {
             capturing = null;
             // the DEFAULTS, not hotkeys(): that leaves an action unbound while a macro holds its
             // default key, so the macro would keep the key a reset is meant to restore
-            // (audit 3.1.331 CONFIGSTORE-1)
             const taken = new Set(Object.values(MephistoConfig.HOTKEY_DEFAULTS).map(k => MephistoConfig.canonHotkey(k)));
             let cleared = 0;
             for (const m of macros) if (m.key && taken.has(m.key)) { m.key = ''; cleared++; }
@@ -1263,9 +1139,8 @@ class GeneralSettings extends SettingsPage {
                 {n: cleared}) : '');
             render();
         });
-        // Settings Import writes storage and then refreshes the form elements only; the two objects
-        // above were read once at init, so the next rebind saved them back over the import. The
-        // page's pullConfigValues (below) calls this to re-read them from the store.
+        // Import refreshes the form elements only; the editor's state above was read once at init and
+        // the next rebind would save it back over the import. pullConfigValues (below) calls this.
         this.refreshHotkeys = () => {
             bindings = MephistoConfig.hotkeys();
             macros = MephistoConfig.hotkeyMacros();
@@ -1284,57 +1159,44 @@ class GeneralSettings extends SettingsPage {
         this.refreshHotkeys?.();
     }
 
-    // RESTORE DEFAULTS MEANS ALL OF THIS PAGE. The base class only clears registered form controls,
-    // which left everything the page draws by hand at its changed value: the Humanize move mix and
-    // its thresholds (so the panel kept playing the custom mix), the classification chips, the
-    // hotkeys and macros, and Panel Style. Remove those too and reload, since each has its own
-    // renderer and a fresh page is the one path that redraws them all.
+    // RESTORE DEFAULTS MEANS ALL OF THIS PAGE: also what the page draws by hand (the Humanize mix and
+    // thresholds, classification chips, hotkeys and macros, Panel Style), then a reload, the one path
+    // that redraws them all.
     onResetConfigValues() {
-        // THE TOKEN AND THE FOLDER ARE NOT DEFAULTS. Both are registered form fields, so the reset
-        // wiped a pasted lichess token and a typed tablebase folder along with the settings, while
-        // Import deliberately keeps both (its KEEP list); the two reset paths now agree (audit
-        // 3.1.328 OPT-9).
+        // the token and the folder are not defaults: Import keeps both too
         this.clearConfigValues(['lichess_token', 'tb_path']);
         for (const k of ['humanize_top', 'humanize_second', 'humanize_third', 'humanize_fourth', 'humanize_inaccuracy',
             'humanize_mistake', 'humanize_blunder', 'humanize_cp_second', 'humanize_cp_third', 'humanize_cp_fourth',
             'humanize_cp_inaccuracy', 'humanize_cp_mistake', 'humanize_cp_blunder',
             'live_classify_which', 'hotkeys', 'hotkey_macros', 'hotkey_custom',
-            // the stockfish.online Budget memo: Budget is reset, so the old one must not come back
-            // on the next engine switch (audit 3.1.331 CONFIGSTORE-2)
+            // the stockfish.online Budget memo, or the old Budget comes back on the next engine switch
             MephistoConfig.BUDGET_MEMO_KEY]) MephistoConfig.remove(k);
         chrome.storage.local.remove('ui_mode', () => location.reload());
     }
 
-    // Panel Style: 'floating' (in-page overlay) or 'popup' (toolbar bubble = no page footprint).
-    // Unlike a JSON setting, this is a raw key in chrome.storage.local: the background service
-    // worker flips the toolbar popup on/off (chrome.action.setPopup), can't read the popup page's
-    // localStorage, and hears the write through chrome.storage.onChanged.
+    // Panel Style: 'floating' (in-page overlay) or 'popup' (toolbar bubble = no page footprint). A raw
+    // key, not JSON: the service worker reads it to flip chrome.action.setPopup.
     initUiMode() {
         const sel = document.getElementById('ui_mode_select');
         if (!sel) return; // stale cached page html
         chrome.storage.local.get('ui_mode', ({ui_mode}) => {
             sel.value = ui_mode || 'floating';
-            // the styled dropdown shows its own text box, built before this answer arrived: rebuild
-            // it, or the page says "Floating panel" over a stored "Toolbar popup"
+            // the styled dropdown's text box was built before this answer arrived
             try { M.FormSelect.init(sel); } catch (e) { /* a browser-default select needs nothing */ }
         });
         sel.addEventListener('change', () => chrome.storage.local.set({ui_mode: sel.value}));
     }
 
-    // Humanize move mix: seven number fields, stored via MephistoConfig. No auto-rescaling -- the user
-    // balances them by hand, and the Total row shows the sum plus what's off: "90 (-10)" means
-    // add 10 somewhere, "110 (+10)" means remove 10. (The popup normalizes by the sum when
-    // picking, so an off-100 mix still behaves proportionally in the meantime.) NOT FormElements:
-    // the Total row is computed from the rows. The popup reads them fresh on every pick, so edits
-    // apply to the very next move.
+    // Humanize move mix: seven number fields, NOT FormElements (the Total row is computed from them).
+    // No auto-rescaling: the Total shows what's off ("90 (-10)" means add 10 somewhere); the popup
+    // normalizes by the sum when picking, and reads the shares fresh on every pick.
     initHumanizeMix() {
         const MIX = [
             ['humanize_top', 50], ['humanize_second', 40], ['humanize_third', 4],
             ['humanize_fourth', 0], ['humanize_inaccuracy', 0],
             ['humanize_mistake', 5], ['humanize_blunder', 1],
         ];
-        // `range` is optional: the mix is a table of number fields now, and the sliders it used to
-        // carry are gone. Kept nullable rather than deleted so a stale cached page still works.
+        // `range` is optional: only a stale cached page still has the sliders
         const rows = MIX.map(([key, dflt]) => ({
             key, dflt,
             range: document.getElementById(`${key}_mixrange`),
@@ -1342,13 +1204,6 @@ class GeneralSettings extends SettingsPage {
         }));
         const total = document.getElementById('humanize_mix_total');
         if (!rows.every(r => r.num) || !total) return; // stale cached page html
-        const paint = (el) => // dark-mode slider fill (options.js paints only on user input)
-            el?.style.setProperty('--fill', ((el.value - el.min) / (el.max - el.min) * 100) + '%');
-        const load = (key, dflt) => {
-            try { const v = JSON.parse(MephistoConfig.get(key)); return (v != null && isFinite(+v)) ? +v : dflt; }
-            catch (e) { return dflt; }
-        };
-
         const updateTotal = () => {
             const sum = rows.reduce((a, r) => a + (+r.num.value || 0), 0);
             const diff = sum - 100;
@@ -1361,27 +1216,22 @@ class GeneralSettings extends SettingsPage {
             val = Math.min(100, Math.max(0, Math.round(+val) || 0));
             if (row.range) row.range.value = val;
             row.num.value = val;
-            paint(row.range);
+            paintRangeFill(row.range);
             if (persist) MephistoConfig.set(row.key, val);
             updateTotal();
-            this.updateHumanizeSummary(); // a share moved, so the weighting moved
+            this.updateHumanizeSummary();
         };
 
         rows.forEach(r => {
-            set(r, load(r.key, r.dflt), false); // initial sync, don't churn storage on page open
+            set(r, storedNumber(r.key, r.dflt), false); // opening the page writes nothing
             r.range?.addEventListener('input', () => set(r, r.range.value));
             r.num.addEventListener('change', () => set(r, r.num.value));
         });
     }
 
-    // The whole mix in one number, in the Total row's Accuracy cell: each category's accuracy
-    // weighted by the share it is actually played. Reads live off the inputs rather than off stored
-    // config, so it answers for what is on screen right now -- including a value typed but not yet
-    // committed by a change event.
-    //
-    // Normalized by the ACTUAL sum, not by 100. The popup picks proportionally, so a mix totalling
-    // 90 or 110 still plays those ratios, and this has to describe what will happen rather than what
-    // a corrected mix would do. That also keeps it meaningful while the total is mid-edit and red.
+    // The whole mix in one number (the Total row's Accuracy cell): each category's accuracy weighted
+    // by its share, read live off the inputs. Normalized by the ACTUAL sum, not by 100: the popup picks
+    // proportionally, so this describes what an off-100 mix will really play.
     updateHumanizeSummary() {
         const cell = document.getElementById('humanize_mix_summary');
         if (!cell) return; // stale cached page html
@@ -1420,36 +1270,26 @@ class GeneralSettings extends SettingsPage {
             const {acc, drop} = moveQuality(loss);
             return `${Math.round(acc)}% acc · ${Math.round(drop)}% drop`;
         };
-        const paint = (el) =>
-            el?.style.setProperty('--fill', ((el.value - el.min) / (el.max - el.min) * 100) + '%');
-        const load = (key, dflt) => {
-            try { const v = JSON.parse(MephistoConfig.get(key)); return (v != null && isFinite(+v)) ? +v : dflt; }
-            catch (e) { return dflt; }
-        };
         const set = (row, val, persist = true) => {
-            // whole centipawns: a 5cp snap showed the 377 default as 375, a boundary the panel does not
-            // use and no one could type (audit 3.1.333 GENERALJS-9); the slider still moves in 5s
+            // whole centipawns: a 5cp snap showed the 377 default as 375, a boundary nobody could type
             val = Math.min(800, Math.max(0, Math.round(+val) || 0));
             if (row.range) row.range.value = val;
             row.num.value = val;
             row.readout.textContent = readoutText(val);
-            paint(row.range);
+            paintRangeFill(row.range);
             if (persist) MephistoConfig.set(row.key, val);
-            this.updateHumanizeSummary(); // a band moved, so the weighted accuracy moved
+            this.updateHumanizeSummary();
         };
         rows.forEach(r => {
-            set(r, load(r.key, r.dflt), false);
+            set(r, storedNumber(r.key, r.dflt), false);
             r.range?.addEventListener('input', () => set(r, r.range.value));
             r.num.addEventListener('change', () => set(r, r.num.value));
         });
-        // The mix populates BEFORE this does, so its first summary was computed against empty cp
-        // fields. This is the pass that gets it right on page open.
+        // the mix populates first, so its summary saw empty cp fields
         this.updateHumanizeSummary();
     }
 
-    // Copy Diagnostics from the settings page. The same worker report the hotkey fetches, minus the
-    // panel-only context (what is on screen, why the last move did not happen) -- this page has no
-    // panel to ask. The bulk of a report is the worker's trace ring either way.
+    // Copy Diagnostics: the same worker report the hotkey fetches, minus the panel-only context
     initCopyDiagnostics() {
         const btn = document.getElementById('copy_diag_btn');
         const status = document.getElementById('copy_diag_status');
@@ -1472,14 +1312,10 @@ class GeneralSettings extends SettingsPage {
         });
     }
 
-    // Self-update. NOT a FormElement, but it DOES have a config key -- `auto_update`, written by
-    // MephistoUpdater.setEnabled and read back by .enabled(). This comment used to describe the
-    // opposite ("no config key at all: the CHROME PERMISSION is the setting"), which was the
-    // original design and the reason the switch could not be turned off: chrome.permissions.remove
-    // can answer false and keep the permission, so a checkbox drawn from the permission stayed on
-    // however often you clicked it. The SETTING is what the user chose; the permission is only a
-    // capability, and the two are rendered together below -- on-with-no-permission says so rather
-    // than lying in either direction.
+    // Self-update. NOT a FormElement; its config key `auto_update` is written by
+    // MephistoUpdater.setEnabled and read by .enabled(). The SETTING is what the user chose; the
+    // permission is only a capability (chrome.permissions.remove can answer false and keep it), and
+    // on-with-no-permission says so.
     initUpdater() {
         const cb = document.getElementById('auto_update_checkbox');
         const checkBtn = document.getElementById('update_check_btn');
@@ -1491,19 +1327,17 @@ class GeneralSettings extends SettingsPage {
         if (!cb || !checkBtn || !folderBtn || !installBtn || !status) return; // stale cached page html
 
         const say = (t) => { status.textContent = t; };
-        // A failure line. A coded error (MPH-U..) shows its translated message and nothing else of
-        // the technical detail, which goes to the console; anything uncoded (the browser's own text)
-        // keeps `fallback` in front of it, as before. `changed` is the reassurance after a failure
-        // that touched nothing -- never after one that stopped part-way through writing the folder
-        // (MPH-U18, `partial`), which did change it (audit 3.1.331 UPDATER-6).
+        // A failure line: a coded error (MPH-U..) shows its translated message, the detail goes to the
+        // console; an uncoded one keeps `fallback` in front. `changed` adds "Nothing was changed.",
+        // never after a write that stopped part-way (MPH-U18, `partial`).
         const oops = (e, fallback, changed) => {
             console.warn('Mephisto updater:', e);
             if (!(e && e.code)) return `${fallback}: ${e?.message || e}`;
             return MephistoI18n.errMsg(e)
                 + (changed && !e.partial ? ' ' + MephistoI18n.t('err.nothing_changed', 'Nothing was changed.') : '');
         };
-        // After a failure the buttons on offer can have changed (a write that stopped part-way leaves a
-        // Finish or a Roll Back to press, UPDATER-6), so the section is drawn again, then the line shown.
+        // a failure can change the buttons on offer (a partial write leaves Finish or Roll Back), so the
+        // section is drawn again before the line is shown
         const failed = async (line) => { st.forceFolder = true; await render().catch(() => {}); say(line); };
         const buttons = [checkBtn, folderBtn, installBtn, rollbackBtn, resumeBtn].filter(Boolean);
         const current = chrome.runtime.getManifest().version;
@@ -1520,8 +1354,6 @@ class GeneralSettings extends SettingsPage {
         };
 
         const render = async () => {
-            // The SETTING is what the user chose; the permission is only a capability. Reading the
-            // permission back as the setting is what made the switch impossible to turn off.
             const on = await MephistoUpdater.enabled();
             const granted = on && await MephistoUpdater.hasPermission();
             cb.checked = on;
@@ -1537,9 +1369,7 @@ class GeneralSettings extends SettingsPage {
             st.dir = dir;
             if (!dir) { layout(); return say(`On - you have v${current}. Choose the extension folder to finish setting this up.`); }
             say(`On - you have v${current}, and updates go into "${dir.name}".`);
-            // Both of these exist only as a consequence of a previous install, so they are hidden
-            // until there is actually something to undo or finish -- a permanently greyed-out
-            // button teaches you nothing.
+            // both exist only after a previous install, so they are hidden until there is something to undo
             const [back, pending] = await Promise.all([
                 MephistoUpdater.rollbackInfo().catch(() => null),
                 MephistoUpdater.pendingInstall().catch(() => null),
@@ -1552,8 +1382,7 @@ class GeneralSettings extends SettingsPage {
             report(await MephistoUpdater.check().catch(() => null), dir);
         };
 
-        // One place that turns a release into a sentence, so the automatic check on page open and
-        // the Check button cannot word the same state two different ways.
+        // the one place a release becomes a sentence, for the check on page open and the Check button
         const report = (rel, dir) => {
             st.dir = dir || null;
             if (rel && rel.latest) latest = rel;
@@ -1565,19 +1394,17 @@ class GeneralSettings extends SettingsPage {
             say(`Update available - v${rel.latest} (${(rel.size / 1048576).toFixed(1)} MB). Press Install Update.`);
         };
 
-        // Turning it ON asks Chrome for the release hosts (already covered by <all_urls>, so no prompt
-        // shows: audit 3.1.333 SMALLSCRIPTS-3), and a refusal has to snap the switch back --
-        // otherwise the page claims a permission Chrome did not give.
+        // Turning it ON asks Chrome for the release hosts (covered by <all_urls>, so no prompt shows);
+        // a refusal snaps the switch back.
         cb.addEventListener('change', async () => {
             if (cb.checked) {
                 const granted = await MephistoUpdater.requestPermission().catch(() => false);
                 await MephistoUpdater.setEnabled(granted); // refusing the prompt leaves it off
                 if (!granted) say('Chrome did not grant the download permission, so this stays off.');
             } else {
-                // ORDER MATTERS. Record the intent FIRST, then try to hand the permission back:
-                // chrome.permissions.remove can answer false and keep it (granting a path-scoped
-                // pattern can widen it to the whole origin, which the narrow pattern then cannot
-                // remove). Off has to mean off whatever Chrome decides to keep.
+                // ORDER MATTERS: record the intent FIRST. chrome.permissions.remove can answer false and
+                // keep the permission (a path-scoped grant can widen to the whole origin), and off has to
+                // mean off whatever Chrome keeps.
                 await MephistoUpdater.setEnabled(false);
                 await MephistoUpdater.dropPermission().catch(() => {});
             }
@@ -1609,25 +1436,20 @@ class GeneralSettings extends SettingsPage {
             try {
                 const res = await MephistoUpdater.install(say);
                 if (res.already && res.reload) {
-                    // the folder already holds it, Chrome has not loaded it yet (audit 3.1.331 UPDATER-4)
+                    // the folder already holds it, Chrome has not loaded it yet
                     say(MephistoI18n.t('set.update_in_folder', 'v{version} is already in the extension folder, but Chrome has not loaded it yet. Reloading the extension; reload your game tabs.', {version: res.version}));
                     setTimeout(() => chrome.runtime.reload(), 1500);
                     return; // this page is about to go away
                 } else if (res.already) {
                     say(`Up to date - v${res.version} is the newest release.`);
                 } else {
-                    // The reload tears this page down, so the line has to be on screen first. It
-                    // also orphans the content script in every open game tab, hence the reminder.
-                    // Leave a note for the panel to show once, so you find out WHAT changed without
-                    // going to look for the release. Cleared by the panel after it is shown.
+                    // The line goes on screen before the reload tears this page down. The note tells the
+                    // panel to show once what changed; the panel clears it.
                     await chrome.storage.local.set({mephisto_whats_new: {
                         version: res.installed, headline: res.headline || '', at: Date.now(),
                     }});
-                    // AND a durable record of what is on disk. getManifest() keeps reporting the OLD
-                    // version until Chrome actually reloads the extension, so the update check kept
-                    // comparing the release against a version we had already installed and the panel
-                    // went on offering an update that was sitting in the folder. whats_new cannot
-                    // serve here -- it is cleared the first time the panel shows it.
+                    // AND a durable record of what is on disk: getManifest() reports the OLD version until
+                    // Chrome reloads the extension, and whats_new is cleared once shown.
                     await chrome.storage.local.set({mephisto_installed_version: res.installed});
                     const kept = res.backedUp ? ` Roll back to v${res.from} from this page if it misbehaves.` : '';
                     say(`Installed v${res.installed} over v${res.from} - ${res.files} files.${kept} ` +
@@ -1646,9 +1468,8 @@ class GeneralSettings extends SettingsPage {
             buttons.forEach(b => b.disabled = true);
             try {
                 const res = await MephistoUpdater.rollback(say);
-                // The record of what is on disk follows the roll back. Left at the version rolled back
-                // from, it equalled the newest release, so the panel never offered that release again
-                // while Settings said it was available (audit 3.1.331 UPDATER-7).
+                // the record of what is on disk follows the roll back, or the panel would never offer
+                // the release rolled back from again
                 await chrome.storage.local.set({mephisto_installed_version: res.version});
                 say(`Rolled back to v${res.version} - ${res.files} files restored` +
                     `${res.removed ? `, ${res.removed} removed` : ''}. Reloading the extension; reload your game tabs.`);
@@ -1664,9 +1485,7 @@ class GeneralSettings extends SettingsPage {
             buttons.forEach(b => b.disabled = true);
             try {
                 const res = await MephistoUpdater.finishStaged(say);
-                // finishStaged answers `installed`, like install(); `version` read "vundefined"
-                // (audit 3.1.328 SYS-5). The same two notes Install leaves, so the panel says what is
-                // on disk and the update check stops offering it.
+                // finishStaged answers `installed`, like install(); the same two notes Install leaves
                 await chrome.storage.local.set({mephisto_whats_new: {version: res.installed, headline: res.headline || '', at: Date.now()},
                                                 mephisto_installed_version: res.installed});
                 say(`Finished the update to v${res.installed} - ${res.files} files. ` +
@@ -1679,18 +1498,13 @@ class GeneralSettings extends SettingsPage {
             buttons.forEach(b => b.disabled = false);
         });
 
-        // The panel's "click to install" hands off to here -- the worker raises a flag and opens
-        // this page, and the install starts on its own. The flag is cleared BEFORE anything runs, so
-        // reloading this page afterwards never re-triggers an update.
-        // ...and it runs only right after the click (audit 3.1.331 UPDATER-5). A flag no page took up
-        // stayed armed and installed with no click whenever this page was next opened, maybe another
-        // release by then. It holds the click's time; read and cleared under a lock, so two open
-        // options tabs that both come here (options.js sends them) cannot both start an install.
+        // The panel's "click to install": the worker raises a flag holding the click's time and opens
+        // this page. The flag is cleared BEFORE anything runs, under a lock, so neither a reload nor a
+        // second open options tab starts another install, and it is honoured only right after the
+        // click (a flag no page took up must not install whenever the page is next opened).
         const AUTOSTART_MS = 60000;   // a generous bound on opening this page, not a measurement
         const autostart = async () => {
-            // Two ways in, and they must not be confused. `autostart` means "run it": the panel had a
-            // one-click update to offer. `focus` means "come and finish setting this up": automatic
-            // updates are switched on but something is still missing, so scroll here and stop.
+            // `autostart` means run the install; `focus` means scroll here to finish setting it up
             const take = async () => {
                 const flags = await chrome.storage.local.get(['mephisto_autostart_update', 'mephisto_focus_updates']);
                 await chrome.storage.local.remove(Object.keys(flags));
@@ -1704,8 +1518,7 @@ class GeneralSettings extends SettingsPage {
             const at = got.mephisto_autostart_update;
             if (typeof at !== 'number' || !(Date.now() - at <= AUTOSTART_MS)) return;
             if (!(await MephistoUpdater.isReady())) return;
-            // The folder grant lapses across a browser restart, and asking for it again needs a
-            // click, which a page opened by the panel has not had: install() threw "Update failed".
+            // the folder grant lapses across a browser restart, and asking again needs a click
             if (await MephistoUpdater.folder()) runInstall();
             else say('One click needed: the browser wants the folder confirmed. Press Install Update.');
         };
@@ -1713,11 +1526,9 @@ class GeneralSettings extends SettingsPage {
         render().then(autostart);
     }
 
-    // Puzzle database import. NOT a FormElement: what is stored is an IndexedDB of six million
-    // positions, not a config value, so it has nothing to push, pull or export. The import runs HERE
-    // rather than in the offscreen document because a File cannot survive chrome.runtime.sendMessage
-    // (it is JSON-serialized, not structure-cloned) -- and this page is extension-origin, so it
-    // writes the very same database the service worker reads.
+    // Puzzle database import (an IndexedDB, not a config value). It runs HERE because a File cannot
+    // survive chrome.runtime.sendMessage (JSON-serialized), and this extension-origin page writes the
+    // same database the service worker reads.
     initPuzzleDb() {
         const btn = document.getElementById('puzzle_db_btn');
         const clearBtn = document.getElementById('puzzle_db_clear_btn');
@@ -1725,16 +1536,14 @@ class GeneralSettings extends SettingsPage {
         const status = document.getElementById('puzzle_db_status');
         if (!btn || !file || !status) return; // stale cached page html
         const n = (x) => x.toLocaleString();
-        // The import writes its lines through this, by id, so they reach the page on screen after a
-        // re-init rather than the detached one it started on (audit 3.1.332 GENERAL-1).
+        // by id, so a running import's lines reach the page on screen after a re-init
         const say = (t) => {
             puzzleImport.line = t;
             const el = document.getElementById('puzzle_db_status');
             if (el) el.textContent = t;
         };
-        // ALL the Remove buttons, not just Remove all: importCsv commits batch by batch, so a per-site
-        // Remove mid-import ran between two batches, the import kept writing, and it ended in 'Done'
-        // over a store holding only the file's tail (audit 3.1.332 PUZZLEDB-1).
+        // ALL the Remove buttons: importCsv commits batch by batch, so a Remove mid-import would leave
+        // only the file's tail
         const busy = (on) => {
             for (const id of ['puzzle_db_btn', 'puzzle_db_clear_btn', 'puzzle_db_clear_li_btn', 'puzzle_db_clear_cc_btn']) {
                 const b = document.getElementById(id);
@@ -1743,9 +1552,7 @@ class GeneralSettings extends SettingsPage {
         };
         const idle = async () => {
             try {
-                // Reported per database, because they are separate stores and only the one for the
-                // site you are on is ever consulted. "6.6M positions" hid the fact that none of them
-                // were chess.com's.
+                // per database: only the one for the site you are on is ever consulted
                 const c = await PuzzleDB.count();
                 const parts = [];
                 if (c.li) parts.push(`${n(c.li)} Lichess`);
@@ -1761,10 +1568,7 @@ class GeneralSettings extends SettingsPage {
         // an import from before a re-init is still running: keep its buttons off and its line up
         if (puzzleImport.running) { busy(true); status.textContent = puzzleImport.line; } else idle();
         btn.addEventListener('click', () => file.click());
-        // Remove all, or one site at a time -- clear(site) already exists; the point of the per-site
-        // buttons is testing the live page-capture, where an imported Chess.com database would answer
-        // every position and hide whether the capture is doing anything. Drop just that one and the
-        // 30-minute Lichess import stays put.
+        // per-site Remove: testing the live page-capture needs one site's database gone, not both
         const wireClear = (id, site, label) => {
             document.getElementById(id)?.addEventListener('click', async () => {
                 status.textContent = `Removing ${label}…`;
@@ -1779,9 +1583,7 @@ class GeneralSettings extends SettingsPage {
             const f = file.files[0];
             file.value = ''; // re-picking the SAME file must fire 'change' again
             if (!f) return;
-            // The published file is .zst and browsers have no zstd decoder (DecompressionStream does
-            // gzip and deflate only), so say which one is wanted rather than failing at row 1 with a
-            // parse error that reads like a corrupt download.
+            // the published file is .zst, and DecompressionStream does gzip and deflate only
             if (/\.zst$/i.test(f.name)) {
                 status.textContent = MephistoI18n.errText('MPH-P01');
                 return;
@@ -1791,9 +1593,8 @@ class GeneralSettings extends SettingsPage {
             say('Reading… (this takes roughly half an hour for the Lichess file; leave this page open)');
             try {
                 const t0 = Date.now();
-                // SAN -> UCI for the chess.com daily rows. Built here rather than inside
-                // puzzle-db.js because that module also loads in the service worker, which has no
-                // chess.js -- an import there simply skips those rows instead of failing.
+                // SAN -> UCI for the chess.com daily rows; here because the service worker, which also
+                // loads puzzle-db.js, has no chess.js
                 const sanToUci = (fen, sans) => {
                     try {
                         const g = new Chess('chess', fen);
@@ -1813,19 +1614,13 @@ class GeneralSettings extends SettingsPage {
                     say(`Importing… ${n(kept)} positions from ${n(rows)} puzzles ` +
                         `(${mins.toFixed(1)} min)`);
                 }, {sanToUci});
-                // A file that parsed to nothing (the wrong CSV, an empty file) used to end in "Done -
-                // 0 ... loaded", which reads as a success. Nothing was written, so this is the
-                // failure it looks like.
+                // a file that parsed to nothing (the wrong CSV, an empty file) is a failure
                 if (!res.kept) {
                     say(MephistoI18n.errText('MPH-P03'));
                     return;
                 }
-                // COUNT, not `kept`. The key is the position, and two puzzles can be generated from
-                // the same one, so the store holds slightly fewer records than rows read -- reporting
-                // `kept` would claim a number the database does not contain.
-                // Count the database this file actually went into, not the pair -- otherwise a
-                // chess.com import reports the Lichess total sitting beside it and reads as though
-                // it loaded ten times what it did.
+                // COUNT, not `kept`: two puzzles can share a position, the key. Only the database
+                // this file went into, not the Lichess total beside a chess.com one.
                 const stored = await PuzzleDB.count(res.site);
                 const which = res.site === 'cc' ? 'Chess.com' : 'Lichess';
                 say(`Done - ${n(stored)} ${which} puzzle positions loaded from ` +

@@ -181,8 +181,7 @@
                         </label>
                     </div>
                 </div>
-                <!-- ADVANCED: rows set once or never, behind one closed disclosure (SettingsPage.wireAdvanced).
-                     The rows inside are ordinary rows; ids and bindings are unchanged. -->
+                <!-- ADVANCED: rows set once or never, behind a closed disclosure (SettingsPage.wireAdvanced) -->
                 <div class="set-adv" data-adv="engine">
                     <button type="button" class="set-adv-btn" aria-expanded="false" aria-controls="engine_adv"><i class="material-icons" aria-hidden="true">chevron_right</i><span data-i18n="set.advanced">Advanced</span></button>
                     <div class="set-adv-body" id="engine_adv" hidden>
@@ -560,8 +559,7 @@
                     </div>
                 </div>
 
-                <!-- ADVANCED: rows set once or never, behind one closed disclosure (SettingsPage.wireAdvanced).
-                     The rows inside are ordinary rows; ids and bindings are unchanged. -->
+                <!-- ADVANCED: rows set once or never, behind a closed disclosure (SettingsPage.wireAdvanced) -->
                 <div class="set-adv" data-adv="panel">
                     <button type="button" class="set-adv-btn" aria-expanded="false" aria-controls="panel_adv"><i class="material-icons" aria-hidden="true">chevron_right</i><span data-i18n="set.advanced">Advanced</span></button>
                     <div class="set-adv-body" id="panel_adv" hidden>
@@ -801,8 +799,7 @@
                     </div>
                 </div>
 
-                <!-- ADVANCED: rows set once or never, behind one closed disclosure (SettingsPage.wireAdvanced).
-                     The rows inside are ordinary rows; ids and bindings are unchanged. -->
+                <!-- ADVANCED: rows set once or never, behind a closed disclosure (SettingsPage.wireAdvanced) -->
                 <div class="set-adv" data-adv="autoplay">
                     <button type="button" class="set-adv-btn" aria-expanded="false" aria-controls="autoplay_adv"><i class="material-icons" aria-hidden="true">chevron_right</i><span data-i18n="set.advanced">Advanced</span></button>
                     <div class="set-adv-body" id="autoplay_adv" hidden>
@@ -1106,8 +1103,7 @@
                     </div>
                 </div>
 
-                <!-- ADVANCED: rows set once or never, behind one closed disclosure (SettingsPage.wireAdvanced).
-                     The rows inside are ordinary rows; ids and bindings are unchanged. -->
+                <!-- ADVANCED: rows set once or never, behind a closed disclosure (SettingsPage.wireAdvanced) -->
                 <div class="set-adv" data-adv="beyond">
                     <button type="button" class="set-adv-btn" aria-expanded="false" aria-controls="beyond_adv"><i class="material-icons" aria-hidden="true">chevron_right</i><span data-i18n="set.advanced">Advanced</span></button>
                     <div class="set-adv-body" id="beyond_adv" hidden>
@@ -1351,8 +1347,7 @@
                 </div>
                 <p id="puzzle_db_status" class="set-status"></p>
 
-                <!-- ADVANCED: rows set once or never, behind one closed disclosure (SettingsPage.wireAdvanced).
-                     The rows inside are ordinary rows; ids and bindings are unchanged. -->
+                <!-- ADVANCED: rows set once or never, behind a closed disclosure (SettingsPage.wireAdvanced) -->
                 <div class="set-adv" data-adv="puzzles">
                     <button type="button" class="set-adv-btn" aria-expanded="false" aria-controls="puzzles_adv"><i class="material-icons" aria-hidden="true">chevron_right</i><span data-i18n="set.advanced">Advanced</span></button>
                     <div class="set-adv-body" id="puzzles_adv" hidden>
@@ -1392,10 +1387,8 @@
                     </div>
                 </div>
 
-                <!-- CLOCK PACING: one select over Clock Mode and Mirror Time (general.js bindViewSelect). Mirror
-                     wins when both are on, and its fallback IS the clock budget, so the two switches hold three
-                     states. View only: both keys stay here as hidden inputs, so the panel toggles, hotkeys and
-                     saved configs are unchanged. -->
+                <!-- CLOCK PACING: one select over Clock Mode and Mirror Time (general.js bindViewSelect). Both
+                     keys stay here as hidden inputs. -->
                 <div class="set-row" id="clock_pacing_row">
                     <div class="set-lbl">
                         <span data-i18n-tip="set.tip.clock_pacing" class="tooltipped" data-position="right"
@@ -1524,8 +1517,7 @@
                     Priority - Time: Mirror ▸ Clock ▸ Humanize ▸ Search Time. Move: Book ▸ Humanize ▸ engine best.
                 </p>
 
-                <!-- ADVANCED: rows set once or never, behind one closed disclosure (SettingsPage.wireAdvanced).
-                     The rows inside are ordinary rows; ids and bindings are unchanged. -->
+                <!-- ADVANCED: rows set once or never, behind a closed disclosure (SettingsPage.wireAdvanced) -->
                 <div class="set-adv" data-adv="timing">
                     <button type="button" class="set-adv-btn" aria-expanded="false" aria-controls="timing_adv"><i class="material-icons" aria-hidden="true">chevron_right</i><span data-i18n="set.advanced">Advanced</span></button>
                     <div class="set-adv-body" id="timing_adv" hidden>
@@ -1577,9 +1569,8 @@
             </section>
 
             <!-- ====================== HUMANIZE MOVE MIX ====================== -->
-            <!-- One table instead of thirteen slider blocks: a share and a threshold belong to the
-                 same category, and reading them apart was the whole problem. general.js binds the
-                 number inputs by id; the sliders are gone, so it treats `range` as optional. -->
+            <!-- One table: a share and its threshold belong to the same category. general.js binds the
+                 number inputs by id. -->
             <section id="humanize" class="set-sec scrollspy">
                 <h3 data-i18n="set.sec.humanize_move_mix" class="set-h">Humanize - move mix</h3>
 
@@ -1594,10 +1585,8 @@
                 </div>
 
                 <!-- ERROR MODEL: one select over Err Like Your Rating and Target Accuracy (general.js
-                     bindViewSelect), in humanize_pick's order: a target over 0 first, then the rating, else
-                     the custom mix. View only: the stored switch stays here as a hidden input with its key,
-                     the target keeps its own row (shown under Target accuracy) and the mix table with
-                     Scale Errors to the Clock shows under Custom mix. -->
+                     bindViewSelect). The stored switch stays here as a hidden input; the target keeps its own
+                     row, shown under Target accuracy. -->
                 <div class="set-row" id="humanize_model_row">
                     <div class="set-lbl">
                         <span data-i18n-tip="set.tip.humanize_model" class="tooltipped" data-position="right"
@@ -1782,8 +1771,7 @@
                     </div>
                 </div>
 
-                <!-- ADVANCED: rows set once or never, behind one closed disclosure (SettingsPage.wireAdvanced).
-                     The rows inside are ordinary rows; ids and bindings are unchanged. -->
+                <!-- ADVANCED: rows set once or never, behind a closed disclosure (SettingsPage.wireAdvanced) -->
                 <div class="set-adv" data-adv="humanize">
                     <button type="button" class="set-adv-btn" aria-expanded="false" aria-controls="humanize_adv"><i class="material-icons" aria-hidden="true">chevron_right</i><span data-i18n="set.advanced">Advanced</span></button>
                     <div class="set-adv-body" id="humanize_adv" hidden>
@@ -1821,8 +1809,7 @@
             <section id="hotkeys" class="set-sec scrollspy">
                 <h3 data-i18n="set.hotkeys" class="set-h">Hotkeys</h3>
 
-                <!-- ADVANCED: rows set once or never, behind one closed disclosure (SettingsPage.wireAdvanced).
-                     The rows inside are ordinary rows; ids and bindings are unchanged. -->
+                <!-- ADVANCED: rows set once or never, behind a closed disclosure (SettingsPage.wireAdvanced) -->
                 <div class="set-adv" data-adv="hotkeys">
                     <button type="button" class="set-adv-btn" aria-expanded="false" aria-controls="hotkeys_adv"><i class="material-icons" aria-hidden="true">chevron_right</i><span data-i18n="set.advanced">Advanced</span></button>
                     <div class="set-adv-body" id="hotkeys_adv" hidden>
@@ -1886,8 +1873,7 @@
                     query string, no extension id.
                 </p>
 
-                <!-- ADVANCED: rows set once or never, behind one closed disclosure (SettingsPage.wireAdvanced).
-                     The rows inside are ordinary rows; ids and bindings are unchanged. -->
+                <!-- ADVANCED: rows set once or never, behind a closed disclosure (SettingsPage.wireAdvanced) -->
                 <div class="set-adv" data-adv="diagnostics">
                     <button type="button" class="set-adv-btn" aria-expanded="false" aria-controls="diagnostics_adv"><i class="material-icons" aria-hidden="true">chevron_right</i><span data-i18n="set.advanced">Advanced</span></button>
                     <div class="set-adv-body" id="diagnostics_adv" hidden>
