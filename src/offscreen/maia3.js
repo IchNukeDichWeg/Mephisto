@@ -1,51 +1,29 @@
-// Maia-3 (Chessformer) engine for the offscreen host: a UCI-speaking adapter running one
-// onnxruntime-web forward pass of the Maia-3 transformer. Unlike Maia-1 (per-rating conv nets), this
-// is ONE model conditioned on a raw target Elo (600-2600), so strength is a live input, not a net
-// swap. Encoding/decoding verified byte-identical + 100% move-match vs the CSSLab/maia3 reference
-// (see maia-prototype/maia3/). Same {uci, listen, terminate} interface as the other engines; uses
-// global self.Chess (repo chess.js) for legal moves.
+// Maia-3 (Chessformer): one forward pass of a transformer conditioned on a raw Elo (600-2600), so
+// strength is a live input. Verified byte-identical + 100% move-match vs CSSLab/maia3 (maia-prototype/maia3/).
 import * as ort from '/lib/ort/ort.wasm.bundle.min.mjs';
-// ort env (threads, wasm paths) is configured ONCE in ort-env.js, shared by every session
-// creator so the thread count cannot depend on which module happened to load first.
-import {readyEnv} from '/src/offscreen/ort-env.js';
-// weights come through the shared fetcher (bundled -> .partN -> cache -> models-v1 release), so an
-// update-only install that never shipped the 23M net can still download it.
+import '/src/offscreen/ort-env.js';
 import { fetchModel } from '/src/offscreen/model-fetch.js';
 
 // encoding replicates maia3/dataset.py + utils.py
 const PIECE = { p: 0, n: 1, b: 2, r: 3, q: 4, k: 5 };
 const HISTORY = 8, PIECE_CH = 12, TOKEN_DIM = HISTORY * PIECE_CH + 1; // 97
 
-function parseFen(fen) {
+// (1,64,97) flat: the current position tokenized (mirrored square^56 + colour-swap for black),
+// repeated over the 8 history slots, + a 0 clock channel. Matches use_uci_history=False default.
+function encode(fen) {
     const [placement, turn] = fen.trim().split(/\s+/);
-    const board = new Array(64).fill(null);
+    const black = turn === 'b';
+    const out = new Float32Array(64 * TOKEN_DIM);
     let rank = 7, file = 0;
     for (const ch of placement) {
         if (ch === '/') { rank--; file = 0; }
         else if (/\d/.test(ch)) file += +ch;
-        else { board[rank * 8 + file] = { color: ch === ch.toUpperCase() ? 'w' : 'b', type: ch.toLowerCase() }; file++; }
+        else {
+            const sq = rank * 8 + file++, sqM = black ? (sq ^ 56) : sq;
+            const white = (ch === ch.toUpperCase()) !== black;
+            for (let h = 0; h < HISTORY; h++) out[sqM * TOKEN_DIM + h * PIECE_CH + (white ? 0 : 6) + PIECE[ch.toLowerCase()]] = 1.0;
+        }
     }
-    return { board, turn };
-}
-
-// (1,64,97) flat: the current position tokenized (mirrored square^56 + colour-swap for black),
-// repeated over the 8 history slots, + a 0 clock channel. Matches use_uci_history=False default.
-function encode(fen) {
-    const { board, turn } = parseFen(fen);
-    const black = turn === 'b';
-    const tok = new Float32Array(64 * PIECE_CH);
-    for (let sq = 0; sq < 64; sq++) {
-        const pc = board[sq];
-        if (!pc) continue;
-        const sqM = black ? (sq ^ 56) : sq;
-        const color = black ? (pc.color === 'w' ? 'b' : 'w') : pc.color;
-        tok[sqM * PIECE_CH + (color === 'w' ? 0 : 6) + PIECE[pc.type]] = 1.0;
-    }
-    const out = new Float32Array(64 * TOKEN_DIM);
-    for (let sq = 0; sq < 64; sq++)
-        for (let h = 0; h < HISTORY; h++)
-            for (let c = 0; c < PIECE_CH; c++)
-                out[sq * TOKEN_DIM + h * PIECE_CH + c] = tok[sq * PIECE_CH + c];
     return out;
 }
 
@@ -71,10 +49,7 @@ function wdlToCp(wdl) {                    // [loss, draw, win] logits (side to 
 export async function createMaia3Engine(listen, initialElo) {
     const Chess = self.Chess;
     const note = (msg) => { try { listen(`info string ${msg}`); } catch (e) { /* no listener yet */ } };
-    // 88MB, and NOT in the update archive -- so on an install that has only ever taken updates this
-    // is where the weights are downloaded once and kept (see model-fetch.js).
     const bytes = new Uint8Array(await fetchModel('/lib/engine/maia3', 'maia3-23m.onnx', note));
-    await readyEnv();   // see maia.js: the thread budget must land before the FIRST session is created
     const session = await ort.InferenceSession.create(bytes);
     console.log(`[Maia-3] 23M model loaded (${bytes.length} bytes), onnxruntime ready`);
 
@@ -100,17 +75,14 @@ export async function createMaia3Engine(listen, initialElo) {
             const idx = MOVE_TO_IDX.get(black ? mirrorMove(u) : u);
             if (idx !== undefined) scored.push([u, logits[idx]]);
         }
-        // Unreachable today (every legal UCI, castling and both colours' promotions after mirrorMove
-        // included, is in the 4352-entry vocab; 960 is blocked by NO_CHESS960_ENGINES). Without it an
-        // empty list would emit no bestmove at all; same fallback as maia2.js.
+        // unreachable today (every legal move is in the vocab), but an empty list would emit no bestmove
         if (!scored.length) { listen(`bestmove ${legal[0]}`); return; }
         const mx = Math.max(...scored.map(s => s[1]));
         let sum = 0; for (const s of scored) { s[2] = Math.exp(s[1] - mx); sum += s[2]; }
         for (const s of scored) s[2] /= sum;
         scored.sort((a, b) => b[2] - a[2]);
         const cp = wdlToCp(Array.from(out.value_logits.data));
-        // BEST-FIRST: multipv 1 resets the panel's lines array, so it must precede 2..N.
-        // maiaprob is in ten-thousandths and goes before pv.
+        // best-first, maiaprob before pv: see maia.js
         for (let i = 0; i < Math.min(multipv, scored.length); i++)
             listen(`info depth 1 multipv ${i + 1} score cp ${cp} maiaprob ${Math.round(scored[i][2] * 10000)} pv ${scored[i][0]}`);
         console.log(`[Maia-3] elo ${selfElo} played ${scored[0][0]} (${(scored[0][2] * 100).toFixed(1)}%) - ${(performance.now() - t0).toFixed(1)}ms`);
@@ -137,8 +109,7 @@ export async function createMaia3Engine(listen, initialElo) {
                 if (fm) { fen = fm[1]; moves = fm[2] || ''; }
                 else if (sm) { fen = null; moves = sm[1] || ''; }
             }
-            // see maia.js: a failed pass still owes the panel a terminal frame, or the search never
-            // closes and the watchdog stands down on the locally-answered `isready`
+            // see maia.js: a failed pass still owes the panel a `bestmove`
             else if (line.startsWith('go')) go().catch((e) => {
                 listen(`info string maia3 error ${e}`);
                 listen('bestmove (none)');

@@ -1,40 +1,21 @@
-// ONE WAY TO GET A NET OR MODEL FILE, whichever archive this install came from.
-//
-// `lib/engine` is 99% of the full download. The update archive has always excluded it, and the full
-// archive stops carrying the nets and models too (tools/release): they live on fixed, versioned
-// assets releases instead (`engines-v1` for the Stockfish/Fairy nets, `models-v1` for the ONNX
-// models), uploaded once when they change rather than ~690 MB per version.
-//
-// Order: the bundled file (a full install or a git checkout pays nothing and stays offline), then
-// the split parts a >100MB net ships as in git, then the cache, then one download from the release
-// the manifest names. Every byte that did NOT come from the extension package is checked against the
-// SHA-256 in engine-assets.json, which ships in BOTH archives (it lives in src/, not lib/engine), so
-// a truncated download, a corrupted cache entry or a swapped release asset is refused rather than
-// handed to the engine. A file's tag only changes when its bytes do, so a URL can only ever mean one
-// file and the cache never needs invalidating.
+// ONE WAY TO GET A NET OR MODEL FILE. The archives do not carry lib/engine's nets and models (~690 MB);
+// they live on versioned assets releases (engines-v1, models-v1, tools/release). Order: the bundled
+// file, its git .partN split, the cache, then one download from the release engine-assets.json names.
+// Every byte not from the package is SHA-256 checked against that manifest. A tag changes only with
+// its bytes, so the cache never needs invalidating.
 export const MODEL_CACHE = 'mephisto-nets-v1';   // the name the Stockfish net cache always used
 const MODEL_REPO = 'IchNukeDichWeg/Mephisto';
 const MANIFEST_URL = '/src/offscreen/engine-assets.json';
-// A 98 MB net takes long enough that a silent panel reads as a dead engine (and trips the panel's
-// silence watchdog); twice a second is enough to look alive without flooding the message channel.
+// progress twice a second: a silent 98 MB download trips the panel's silence watchdog
 const NOTE_EVERY_MS = 500;
-// A download that stops sending (a half-open socket after Wi-Fi drops or the laptop sleeps, a proxy
-// that goes quiet) never settles on its own, and fetchModel shares ONE promise per file: every later
-// load, including the panel's rebuild of a hung engine, would join the dead download for as long as
-// the offscreen document lives. So a download that hears nothing, headers or body, for this long is
-// aborted and fails; the next load starts a fresh one. Chosen, not measured:
-// any live connection sends something far more often, and it lands well inside the panel's 60 s
-// load grace (ENGINE_LOAD_GRACE_MS) so the rebuild finds the dead download already gone.
+// A download that hears nothing for this long is aborted: a half-open socket never settles, and every
+// later load of the file would join it. Chosen, not measured; inside the panel's 60 s load grace.
 const STALL_MS = 30000;
 
-// These errors reach the user as plain text (offscreen -> worker -> panel, String(error)), so the
-// registry code (MPH-N.., see src/i18n/i18n.js) leads the message and the panel swaps in the
-// translated line for it. The file name and byte counts that follow stay in the console, which is
-// where on_engine_error in popup.js logs the whole message before it shows the short one.
+// errors reach the panel as text: the MPH-N code (src/i18n/i18n.js) leads, so it can show a translation
 const coded = (code, detail) => new Error(`${code}: ${detail}`);
 
-// Narrow on purpose: a file NAME and a tag of the form <word>-v<N>, never a path. Nothing a page or
-// a net could say can point this at another host or walk out of the release.
+// narrow on purpose: a bare file name and a <word>-v<N> tag, so nothing can point it elsewhere
 export function releaseUrl(tag, file) {
     if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(file) || file.includes('..')) return null;
     if (!/^[a-z]+-v\d+$/.test(tag || '')) return null;
@@ -43,7 +24,7 @@ export function releaseUrl(tag, file) {
 
 let manifest = null;
 async function assetEntry(file) {
-    // a failed read is retried on the next call rather than remembered as "nothing is fetchable"
+    // a failed read is retried on the next call
     manifest ??= fetch(MANIFEST_URL).then(r => r.json()).catch(() => { manifest = null; return {}; });
     return (await manifest).files?.[file] || null;
 }
@@ -55,17 +36,10 @@ export async function sha256Hex(buf) {
 
 const matches = async (buf, entry) => buf.byteLength === entry.size && await sha256Hex(buf) === entry.sha256;
 
-async function bundled(url) {
-    try {
-        const r = await fetch(url);
-        return r.ok ? await r.arrayBuffer() : null;
-    } catch (e) {
-        return null;   // not in this archive
-    }
-}
+// null: not in this archive
+const bundled = (url) => fetch(url).then(r => (r.ok ? r.arrayBuffer() : null)).catch(() => null);
 
-// Streams into a buffer sized by the MANIFEST, not by the server: the size is known before the first
-// byte, so progress is exact and an oversized answer is cut off instead of filling memory.
+// sized by the MANIFEST: exact progress, and an oversized answer is cut off instead of filling memory
 async function download(urls, entry, file, onNote) {
     const out = new Uint8Array(entry.size);
     let got = 0, shown = 0;
@@ -79,9 +53,6 @@ async function download(urls, entry, file, onNote) {
             try {
                 r = await fetch(url, {signal: ctl.signal});
             } catch (e) {
-                // No setting gates this: the host is covered by the required <all_urls> grant, so a
-                // failure here is the network (or something blocking the host). Say what to do rather
-                // than leaving a bare TypeError in the console.
                 throw coded('MPH-N01', ctl.signal.aborted ? `${file}: no answer from the download host in ${STALL_MS / 1000} s`
                     : `${file} is not bundled and could not be downloaded (offline, or the download host is blocked)`);
             }
@@ -92,9 +63,7 @@ async function download(urls, entry, file, onNote) {
                 try {
                     chunk = await reader.read();
                 } catch (e) {
-                    // A connection cut after the headers rejects here with the platform's bare TypeError
-                    // ('network error'), which the panel could only show as the generic MPH-E05 line in
-                    // English; it is the same "cut short, try again" case as a stall.
+                    // a cut after the headers is a bare TypeError; same "try again" case as a stall
                     throw coded('MPH-N02', ctl.signal.aborted
                         ? `${file} download stalled at ${got} of ${entry.size} bytes (nothing for ${STALL_MS / 1000} s)`
                         : `${file} download broke off at ${got} of ${entry.size} bytes (${e})`);
@@ -122,12 +91,8 @@ async function download(urls, entry, file, onNote) {
     return out.buffer;
 }
 
-// ONE FETCH PER FILE AT A TIME. Two loads of the same model at once (Maia-3 as the engine and the
-// Human Reply client, both on first use) would each miss the cache until the other had finished and
-// start their own download: 184 MB pulled for a 92 MB net. A caller that
-// arrives while a fetch is in flight joins it and hears its progress too (the Human Reply client's
-// timeout is re-armed by those notes). Each joiner gets its own copy of the bytes, so nothing a
-// consumer does to its buffer can reach another's.
+// ONE FETCH PER FILE AT A TIME (two first-use loads pulled 184 MB for a 92 MB net). A joiner hears
+// the progress too, and gets its own copy of the bytes.
 const inflight = new Map();   // `${dir}/${file}` -> {promise, notes: Set of onNote}
 export function fetchModel(dir, file, onNote) {
     const key = `${dir}/${file}`;
@@ -145,7 +110,7 @@ export function fetchModel(dir, file, onNote) {
 async function fetchModelOnce(dir, file, onNote) {
     const whole = await bundled(`${dir}/${file}`);
     if (whole) return whole;
-    // the >100MB split convention git forces, same as the Stockfish nets have always used
+    // the >100MB split git forces
     const parts = [];
     for (let i = 0; ; i++) {
         const part = await bundled(`${dir}/${file}.part${i}`);
@@ -155,38 +120,28 @@ async function fetchModelOnce(dir, file, onNote) {
     if (parts.length) {
         const buf = new Uint8Array(parts.reduce((total, p) => total + p.byteLength, 0));
         let offset = 0;
-        for (const p of parts) {
-            buf.set(new Uint8Array(p), offset);
-            offset += p.byteLength;
-        }
+        for (const p of parts) { buf.set(new Uint8Array(p), offset); offset += p.byteLength; }
         return buf.buffer;
     }
     const entry = await assetEntry(file);
     const url = entry && releaseUrl(entry.tag, file);
     if (!url) throw coded('MPH-N04', `${file} is not in this build and not in its engine manifest`);
     const cache = await caches.open(MODEL_CACHE).catch(() => null);
+    let stale = false;
     try {
         const hit = cache && await cache.match(url);
-        if (hit) {
-            const buf = await hit.arrayBuffer();
-            if (await matches(buf, entry)) return buf;
-            // corrupt, or cached before the manifest existed and not the file it names: fetch it again
-            await cache.delete(url).catch(() => {});
-        }
-    } catch (e) {
-        // An entry whose body can no longer be read (match or arrayBuffer rejects: a damaged Cache
-        // Storage blob) would otherwise stay cached and fail every later load the same way for the
-        // life of the profile. Drop it and download, as a SHA mismatch does.
-        await cache.delete(url).catch(() => {});
-    }
+        const buf = hit && await hit.arrayBuffer();
+        if (buf && await matches(buf, entry)) return buf;
+        stale = !!hit;   // corrupt, or not the file the manifest names
+    } catch (e) { stale = true; }   // an unreadable entry (damaged blob) would fail every later load
+    if (stale) await cache.delete(url).catch(() => {});
     onNote?.(`downloading ${file}`);
-    // A file over GitHub's 2 GB asset limit is uploaded as <name>.partN (tools/release); none is today.
+    // over GitHub's 2 GB asset limit: <name>.partN (none is today)
     const urls = entry.parts ? Array.from({length: entry.parts}, (_, i) => `${url}.part${i}`) : [url];
     const buf = await download(urls, entry, file, onNote);
     if (!await matches(buf, entry)) {
         throw coded('MPH-N03', `${file} failed its SHA-256 check against the engine manifest - not used, not kept`);
     }
-    // kept only when the put lands: no cache (caches.open failed) or a full store means the next load downloads again
     let kept = false;
     try { if (cache) { await cache.put(url, new Response(buf.slice(0))); kept = true; } } catch (e) { /* storage full: still usable now */ }
     onNote?.(`${file} downloaded (${(buf.byteLength / 1e6).toFixed(1)} MB), ${kept ? 'kept for next time' : 'not cached (storage unavailable or full)'}`);

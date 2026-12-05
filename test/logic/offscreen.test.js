@@ -670,8 +670,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         return {c, asked};
     };
     const a = env(true), b = env(false);
-    await vm.runInContext('readyEnv()', a.c);
-    await vm.runInContext('readyEnv()', b.c);
     ok('SIMP-VISION: two threads when the document is cross-origin isolated, one when not, and nothing is asked of the worker',
        vm.runInContext('ort.env.wasm.numThreads', a.c) === 2 && vm.runInContext('ort.env.wasm.numThreads', b.c) === 1 && a.asked.length === 0,
        [vm.runInContext('ort.env.wasm.numThreads', a.c), vm.runInContext('ort.env.wasm.numThreads', b.c), a.asked]);

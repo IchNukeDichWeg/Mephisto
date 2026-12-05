@@ -205,7 +205,7 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
     const mapped = /'fairy-stockfish-14-large-nnue': '([^']+)'/.exec(oj)?.[1];
     ok('large: the offscreen loader maps the engine to a shipped file', !!mapped && fs.existsSync(ROOT + '/lib/engine/' + mapped), mapped);
     ok('large: ...and runs Fairy\'s variant + per-variant net path for it',
-       /engineName === 'fairy-stockfish-14-nnue' \|\| engineName === 'fairy-stockfish-14-large-nnue'/.test(oj));
+       /engineName\.startsWith\('fairy-'\)/.test(oj));
     const netDir = ROOT + '/lib/engine/fairy-stockfish-14-large/nnue/';
     const nets = ['shogi', 'xiangqi'].map(v => new RegExp(`'${v}': '([^']+)'`).exec(oj)?.[1]);
     // A net over GitHub's 100 MB file limit lives in the repo as .part0.. pieces (the loader joins them),

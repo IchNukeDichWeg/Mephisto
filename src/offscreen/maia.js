@@ -1,16 +1,10 @@
-// Maia engine for the offscreen host: a UCI-speaking adapter that runs ONE onnxruntime-web forward
-// pass of an lc0 Maia net (no lc0, no search). Same {uci, listen, onError, terminate} interface as
-// the Stockfish engines, so popup.js drives it identically. Encoding/decoding verified against lc0
-// itself at 99.6% move-match (see maia-prototype/STATUS.md). Loaded via dynamic import from
-// offscreen.js. Uses the global `self.Chess` (repo chess.js, loaded in offscreen.html) for legal
-// moves + history replay.
+// UCI adapter running ONE onnxruntime-web forward pass of an lc0 net (Maia-1, Elite Leela): no search.
+// Encoding/decoding verified against lc0 at 99.6% move-match (maia-prototype/STATUS.md).
 import * as ort from '/lib/ort/ort.wasm.bundle.min.mjs';
 import { fetchModel } from '/src/offscreen/model-fetch.js';
-// ort env (threads, wasm paths) is configured ONCE in ort-env.js, shared by every session
-// creator so the thread count cannot depend on which module happened to load first.
-import {readyEnv} from '/src/offscreen/ort-env.js';
+import '/src/offscreen/ort-env.js';
 
-// ---- lc0 canonical 1858 policy index (harvested from lc0; ships as JSON) -----------------------
+// lc0's canonical 1858-entry policy index
 let moveToIdx = null;
 async function loadTable(note) {
     if (moveToIdx) return;
@@ -21,7 +15,7 @@ async function loadTable(note) {
     moveToIdx = new Map(arr.map((m, i) => [m === 'b7b8n' ? 'b7b8' : m, i]).filter(([m]) => m));
 }
 
-// ---- input encoding: lc0 classic 112-plane (verified) ------------------------------------------
+// input encoding: lc0 classic 112-plane
 const PLANE = 64, HIST = 8, PER_POS = 13, AUX = 104, TOTAL = 112;
 const PIECE_IDX = { p: 0, n: 1, b: 2, r: 3, q: 4, k: 5 };
 
@@ -57,8 +51,7 @@ function encode(positions) {
             const planeNo = (pc.color === cur.stm ? 0 : 6) + PIECE_IDX[pc.type];
             out[base + planeNo * PLANE + persp(sqi)] = 1.0;
         }
-        // plane +12: this position occurred before, as lc0's encoder fills it. Left 0, the nets
-        // play a different move than lc0 near a repetition.
+        // plane +12: a repetition, as lc0 fills it (left 0, the nets play differently near a repeat)
         if (pos.rep) out.fill(1.0, base + 12 * PLANE, base + 13 * PLANE);
     }
     const { K, Q, k, q } = cur.castle;   // planes 0-3: our O-O-O, our O-O, their O-O-O, their O-O
@@ -70,20 +63,16 @@ function encode(positions) {
     return out;
 }
 
-// ---- decoding (verified) -----------------------------------------------------------------------
 const CASTLE = { e1g1: 'e1h1', e1c1: 'e1a1', e8g8: 'e8h8', e8c8: 'e8a8' }; // lc0 = king-to-rook
-// ONLY THE KING'S CASTLING is written king-to-rook in lc0. A rook or queen going e1-c1 keeps its own
-// e1c1 slot; mapped by its squares alone it reads the e1a1 rook slot instead (Maia-1500 played a3a4
-// at 29.0% where the net gave Re1-c1 46.1%). `castle` says chess.js flagged the move k/q; the map
-// runs before the flip so a black castle lands on e1h1/e1a1.
+// Only the KING's castling is king-to-rook: a rook's Re1-c1 keeps its e1c1 slot (mapped by squares it
+// read e1a1, and Maia-1500 played a3a4 at 29.0% where the net gave Re1-c1 46.1%). Mapped before the flip.
 function toPerspUci(uci, black, castle) {
     if (castle) uci = CASTLE[uci] || uci;
     const flip = (s) => black ? s[0] + (9 - +s[1]) : s;
     // lc0 writes a knight promotion as the plain from-to move (only q/r/b carry a letter)
     return flip(uci.slice(0, 2)) + flip(uci.slice(2, 4)) + (uci[4] && uci[4] !== 'n' ? uci[4] : '');
 }
-// Rank every legal move by the net's policy (softmax over the legal subset). Returns
-// [[uci, prob], ...] best-first -- the top is the move to play; the rest are the multi-PV candidates.
+// softmax over the legal subset -> [[uci, prob], ...] best-first
 function scoreMoves(logits, legalUcis, black, castles) {
     const scored = [];
     for (const uci of legalUcis) {
@@ -103,23 +92,15 @@ function valueToCp(wdl) {
     return Math.round(-Math.log10(1 / win - 1) * 400);
 }
 
-// ---- the UCI adapter ---------------------------------------------------------------------------
-// `net` names the weights: Maia passes a rating band, anything else an lc0 net of its own. The
-// runner never cared which -- 112 planes in, 1858 policy logits and a WDL head out.
+// `net` ({dir, file}) names a non-Maia lc0 net; Maia passes a rating band as `level`.
 export async function createMaiaEngine(level, listen, net = null) {
-    // A download is progress, not silence: the panel already shows `info string` lines, and the
-    // first run of an update-only install is where the weights actually arrive.
+    // download progress as `info string`, so the panel does not read a first download as silence
     const note = (msg) => { try { listen(`info string ${msg}`); } catch (e) { /* no listener yet */ } };
     await loadTable(note);
     const Chess = self.Chess;
-    // fetch the net bytes ourselves (like fetchNnue) and hand ort the buffer -- more robust than
-    // letting ort fetch a URL from inside the offscreen doc, and matches the rest of the host.
     const dir = net ? net.dir : '/lib/engine/maia';
     const file = net ? net.file : `maia-${level}.onnx`;
     const bytes = new Uint8Array(await fetchModel(dir, file, note));
-    // EVERY session creator awaits this first: onnxruntime fixes its thread count at the FIRST
-    // InferenceSession.create in the document (see ort-env.js).
-    await readyEnv();
     const session = await ort.InferenceSession.create(bytes);
     console.log(`[lc0 net] ${file} loaded (${bytes.length} bytes), onnxruntime ready`);
 
@@ -127,10 +108,8 @@ export async function createMaiaEngine(level, listen, net = null) {
 
     function setPosition(fen, moves) {
         const chess = new Chess('chess', fen || undefined);
-        // chess.js prints the en-passant square after EVERY double push, capturable or not, so 1.e4
-        // would key as '... b KQkq e3' and the same position after 1.e4 Nf6 2.Nf3 Ng8 3.Ng1 as '... -',
-        // and the repeat would go unmarked. The key keeps the square only when an ep capture is
-        // legal, the rule maia2.js applies for its ep plane.
+        // Repetition key as lc0 compares: placement, side, castling, and the ep square only when an ep
+        // capture is legal (chess.js prints it after every double push, which would hide repeats).
         const repKey = () => {
             const p = chess.fen().split(' ').slice(0, 4);
             if (p[3] !== '-' && !chess.moves({ verbose: true }).some(m => m.flags.includes('e'))) p[3] = '-';
@@ -141,20 +120,10 @@ export async function createMaiaEngine(level, listen, net = null) {
             chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
             fens.push(chess.fen()); keys.push(repKey());
         }
-        // A GAME THAT STARTS FROM A POSITION HAS NO PAST, and an lc0-format net reads an empty past as
-        // "this is the first move of a game": with seven of the eight history slots zero, a quiet
-        // middlegame came out as g4 at -6.31 (Maia-1 2200) where the same position reached by moves
-        // gave Bf4 at +0.03. lc0 fills the missing past with the oldest position it has, and so does
-        // this -- but only for a game that did not begin at the start array, because real games DO
-        // begin with an empty past and the nets were trained on that.
-        // Repetitions over the whole game, compared as lc0 does: placement, side to move, castling
-        // and a capturable en-passant square (repKey above). The copies padded in below are not repetitions.
-        const seen = new Map();
-        const reps = keys.map((k) => {
-            const n = seen.get(k) || 0;
-            seen.set(k, n + 1);
-            return n >= 1;
-        });
+        const reps = keys.map((k, i) => keys.indexOf(k) < i);   // seen earlier in the game
+        // A game from a set-up position has no past, which the net reads as move one (a quiet middlegame
+        // gave g4 at -6.31 instead of Bf4 at +0.03, Maia-1 2200). Like lc0, pad it with the oldest
+        // position, except for games from the start array, which really do begin with no past.
         const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR';
         if (fens[0].split(' ')[0] !== START) while (fens.length < 8) { fens.unshift(fens[0]); reps.unshift(false); }
         history = fens.map((f, i) => ({...parseFen(f), rep: reps[i]})).reverse();
@@ -165,23 +134,16 @@ export async function createMaiaEngine(level, listen, net = null) {
     }
 
     async function go() {
-        // THE POSITION IS READ ONCE, before the await. A `position` handled while session.run is
-        // pending (the load flush sends [position X, go, stop, position Y, go] in one loop) replaces
-        // legalUcis/black/castles, and go#1 would rank Y's legal moves with X's logits: a move legal
-        // in Y that no re-sync check can catch.
+        // Read once, before the await: the load flush can send [position X, go, position Y, go] in one
+        // loop, and go#1 would rank Y's moves with X's logits.
         const legal = legalUcis, blk = black, cs = castles, lines = multipv;
         if (!legal.length) { listen('bestmove (none)'); return; }
         const t0 = performance.now();
         const out = await session.run({ '/input/planes': new ort.Tensor('float32', encode(history.slice(0, 8)), [1, 112, 8, 8]) });
         const scored = scoreMoves(out['/output/policy'].data, legal, blk, cs);
         const cp = valueToCp(Array.from(out['/output/wdl'].data)); // one position eval (same for every line)
-        // Emit one info line per requested line, ranked by human-likelihood. The multipv field is
-        // REQUIRED: without it the panel's activeLines goes NaN and no arrows draw. BEST-FIRST
-        // (multipv 1 first): the panel resets last_eval.lines when it sees multipv 1, so it must
-        // arrive before lines 2..N or they get wiped (leaving only one arrow/line showing).
-        // THE PROBABILITY IS THE ANSWER: every line carries the same position eval, so without it only
-        // the ORDER of the moves survives. `maiaprob` is in ten-thousandths, and it goes BEFORE `pv`
-        // because parseInfo takes everything after `pv` as the line.
+        // `multipv` is required (no arrows without it) and best-first (multipv 1 resets the panel's
+        // lines). `maiaprob` (ten-thousandths) goes before `pv`, which parseInfo reads to the end.
         const n = Math.min(lines, scored.length);
         for (let i = 0; i < n; i++)
             listen(`info depth 1 multipv ${i + 1} score cp ${cp} `
@@ -205,10 +167,8 @@ export async function createMaiaEngine(level, listen, net = null) {
                 if (fenM) setPosition(fenM[1], fenM[2]);
                 else if (startM) setPosition(null, startM[1]);
             }
-            // A FAILED PASS STILL OWES THE PANEL A TERMINAL FRAME. Without the `bestmove`, the
-            // panel's owed-frame accounting never closes and it sits on "calculating" for the life
-            // of the tab -- and the silence watchdog stands down, because `isready` is answered
-            // locally whether or not the ONNX session is usable.
+            // A failed pass still owes a `bestmove`, or the panel sits on "calculating" for good (the
+            // watchdog stands down because `isready` is answered locally).
             else if (line.startsWith('go')) go().catch((e) => {
                 listen(`info string maia error ${e}`);   // `${e}` not `e.message`: a non-Error throw reads "undefined"
                 listen('bestmove (none)');
