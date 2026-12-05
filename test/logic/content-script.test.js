@@ -1,0 +1,3685 @@
+// Logic checks: the content scripts (content-script.js, panel-board.js, bot-games.js).
+// Run alone with: node test/logic/content-script.test.js
+const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
+
+// From-Position start capture (content-script): the page's initialFen -- or, on vs-AI pages that
+// ship no round JSON, the variant-link editor href (turn included!) -- must win over the piece
+// scrape at move 0, because pieces cannot carry the TURN. A black-to-move custom start captured
+// as white-to-move failed the en-prise validator on every scrape (found + fixed 2026-08-14).
+{
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const pins = [
+        ['editor-href FEN source exists', /\/editor\\\?fen=\(\[\^"&#\]\+\)/],
+        ['underscores map back to spaces before validation', /replace\(\/_\/g, ' '\)/],
+        ['move-0 capture prefers the embedded FEN over the piece scrape', /const atStart = readInitialFenFromPage\(\);/],
+    ];
+    for (const [name, re] of pins) {
+        if (re.test(cs)) console.log('ok   ' + name);
+        else { fails++; console.log('FAIL ' + name); }
+    }
+}
+
+// A lichess board that starts with BLACK to move (content-script). Two halves, both real source:
+// the tree renders `<index>4</index><move class="empty">...</move>` for White's skipped half-move,
+// and the analysis URL is the only place the turn is written down. Before this, the placeholder was
+// scraped as a move with an empty SAN -- the panel replayed "" ("Invalid move: ") and said the game
+// was not detected on EVERY black-to-move analysis position, a case the suite did not cover.
+// Verified live 2026-09-17: "Black to play, best move is Nf6" on
+// /analysis/fromPosition/r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R_b_KQ_-_4_4.
+{
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const slice = (name) => {
+        const start = cs.indexOf('\nfunction ' + name + '(');
+        const end = cs.indexOf('\n}', start);
+        if (start < 0 || end < 0) throw new Error('could not slice ' + name);
+        return cs.slice(start, end + 2);
+    };
+    const lctx = {console};
+    vm.createContext(lctx);
+    vm.runInContext(slice('hasSanText') + slice('lichessUrlFen'), lctx);
+    const hasSanText = lctx.hasSanText;
+    const urlFen = (href) => {
+        const u = new URL(href);
+        lctx.location = {pathname: u.pathname, search: u.search};
+        lctx.URLSearchParams = URLSearchParams;
+        return vm.runInContext('lichessUrlFen()', lctx);
+    };
+
+    eq('hasSanText: lichess empty-move placeholder is not a move', hasSanText({textContent: '...'}), false);
+    eq('hasSanText: move-number index is not a move', hasSanText({textContent: '4'}), false);
+    eq('hasSanText: a SAN is a move', hasSanText({textContent: 'Nf6'}), true);
+    eq('hasSanText: castling is a move', hasSanText({textContent: 'O-O-O+'}), true);
+    eq('hasSanText: the game-result line is not a move',
+       hasSanText({textContent: '0-1 White resigned \u2022 Black is victorious'}), false);
+
+    const FEN = 'r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R';
+    eq('lichessUrlFen: analysis path states the turn',
+       urlFen(`https://lichess.org/analysis/fromPosition/${FEN}_b_KQ_-_4_4`),
+       `${FEN} b KQ - 4 4`);
+    eq('lichessUrlFen: ?fen= query too',
+       urlFen(`https://lichess.org/analysis?fen=${FEN}_w_KQ_-_4_4`), `${FEN} w KQ - 4 4`);
+    eq('lichessUrlFen: a plain analysis board has no FEN', urlFen('https://lichess.org/analysis'), null);
+    eq('lichessUrlFen: a real game URL has no FEN', urlFen('https://lichess.org/abcd1234/black'), null);
+
+    // and the analysis move list actually goes through the filter (the call site, not just the helper)
+    if (/querySelectorAll\('\.tview2 move'\)\)\.filter\(hasSanText\)/.test(cs))
+        console.log('ok   the .tview2 analysis move list is SAN-filtered');
+    else { fails++; console.log('FAIL the .tview2 analysis move list is not SAN-filtered'); }
+}
+
+// ---- a game at move zero is White to play, on every site --------------------------------------------
+{
+    console.log('\nopening turn:');
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const fn = cs.slice(cs.indexOf('function turnFromContext()'), cs.indexOf('// Storm and Racer never need the guess'));
+    // With no move list and no last-move highlight -- a game at its STARTING position -- the turn was
+    // read off the board ORIENTATION, which is a PUZZLE rule: a puzzle is a set-up position drawn
+    // from the solver's side, a game at move 0 is not. lichess was fixed for this once; chess.com was
+    // left behind, and its Play Computer page ships no move list at all, so that branch decides the
+    // opening turn there. Symptom, reported 2026-09-12: "it thought black has to play but white
+    // starts and we are white -- it evaluated for black and never moved".
+    ok('lichess says White at the start', /if \(site === 'lichess'\) \{\s*\n\s*return 'w';/.test(fn));
+    ok('...and so does chess.com, outside a puzzle',
+       /if \(site === 'chesscom' && !isPuzzlePage\(\)\) \{\s*\n\s*return chesscomUrlFenTurn\(\) \|\| 'w';/.test(fn));   // White, unless the page's ?fen= says otherwise
+    ok('...and neither consults the orientation to decide it',
+       fn.indexOf("site === 'chesscom' && !isPuzzlePage()") < fn.lastIndexOf('getOrientation()'));
+    ok('a puzzle still reads its own orientation', /getOrientation\(\) === 'black'\) \? 'w' : 'b'/.test(fn));
+}
+
+// ---- a board with no last move is still a board -----------------------------------------------------
+{
+    console.log('\nturn reader:');
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // getLastMoveHighlights was made defensive -- it returns [] for "no last move readable" instead
+    // of throwing -- and getTurn was still only listening for the throw. `[][1]` is undefined, which
+    // sailed past a catch that could no longer fire and into `toSquare.style`. On lichess that is
+    // every board with no `.last-move` on it: THE START OF A GAME. Measured 2026-09-12 on a fresh
+    // game at move 0 -- without the guard "No Chess Game Detected" and 12 scrape failures, with it
+    // detected and none. It is why playing as black worked (White had moved) and white did not.
+    ok('an empty highlight read is handled, not just a thrown one',
+       /if \(!toSquare\) return turnFromContext\(\);/.test(cs));
+    ok('...and the guard comes BEFORE anything reads the square',
+       cs.indexOf('if (!toSquare) return turnFromContext();')
+         < cs.indexOf('const hlPiece = document.querySelector(`.piece.${toSquare.classList[1]}`)'));
+    ok('the reader it protects still says [] rather than throwing',
+       /if \(!toSquare \|\| !fromSquare\) return \[\];/.test(cs));
+}
+
+// ---- a failed scrape names the line, not the extension id ------------------------------------------
+{
+    console.log('\nscrape failure label:');
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = cs.slice(cs.indexOf('function scrapeFailLabel'), cs.indexOf('\n}', cs.indexOf('function scrapeFailLabel')) + 2);
+    const label = new Function(src + '; return scrapeFailLabel;')();
+    // A MADE-UP ID ON PURPOSE. This file is in a public repo; the real unpacked id is a fingerprint
+    // and is exactly what the code under test exists to strip, so it must not be the fixture.
+    const err = {
+        message: "Cannot read properties of undefined (reading 'textContent')",
+        stack: "TypeError: Cannot read properties of undefined (reading 'textContent')\n"
+             + "    at getMoveRecords (chrome-extension://abcdefghijklmnopabcdefghijklmnop/src/scripts/content-script.js:3721:44)\n"
+             + "    at scrapePositionFen (chrome-extension://abcdefghijklmnopabcdefghijklmnop/src/scripts/content-script.js:2001:17)",
+    };
+    const out = label(err);
+    // The old rule spent its whole budget on the origin: "... (rea @ at chrome-extension://<32 chars>".
+    ok('the property being read survives the truncation', /reading 'textContent'/.test(out), out);
+    ok('...and so do the function, the file and the line',
+       /getMoveRecords/.test(out) && /content-script\.js:3721:44/.test(out), out);
+    // This dump exists to be pasted into an issue. The id is a fingerprint and must not ride along.
+    ok('the extension id is not in a report written to be pasted', !/[a-p]{32}/.test(out), out);
+    ok('an error with no stack still reports its message', /^boom/.test(label({message: 'boom'})), label({message: 'boom'}));
+    ok('the catch uses it', /lastScrapeFail = scrapeFailLabel\(e\);/.test(cs));
+}
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const i = csrc.indexOf('function boardShowsBlack(');
+    const c = vm.createContext({});
+    vm.runInContext(csrc.slice(i, csrc.indexOf('\n}\n', i) + 3), c);
+    // a fake chess.com board: pieces with square-FR classes at a screen y
+    const board = (flipped, pieces) => ({classList: {contains: (k) => k === 'flipped' && flipped},
+        querySelectorAll: () => pieces.map(([sq, top]) => ({className: `piece wp square-${sq}`, getBoundingClientRect: () => ({top})}))});
+    const f = (b) => vm.runInContext('boardShowsBlack', c)(b);
+    ok('coordinates hidden: White at the bottom reads white, Black at the bottom reads black, the flip class wins, one rank is unknown',
+       f(board(false, [['52', 600], ['57', 100]])) === false && f(board(false, [['52', 100], ['57', 600]])) === true
+       && f(board(true, [])) === true && f(board(false, [['11', 700], ['81', 700]])) === false && f(null) === false);
+    ok('lichess without coordinates falls back to the board wrapper orientation-black class',
+       /: !!getBoard\(\)\?\.querySelector\?\.\('\.cg-wrap'\)\?\.classList\.contains\('orientation-black'\)/.test(csrc));
+}
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const i = csrc.indexOf('function figurineSan(');
+    const c = vm.createContext({}); vm.runInContext(csrc.slice(i, csrc.indexOf('\n}\n', i) + 3), c);
+    const f = (a, b) => vm.runInContext('figurineSan', c)(a, b);
+    const got = [f('N', 'f3'), f('Q', 'e8='), f('Q', 'e8=+'), f('N', 'exd8=#'), f('B', 'xe5+')];
+    ok('figurine notation: the piece goes in front, except a promotion where it follows the "="',
+       got.join(' ') === 'Nf3 e8=Q e8=Q+ exd8=N# Bxe5+', got);
+}
+{
+    // the Python backend at 125% zoom: a CSS point scales by Chrome's zoom before the screen offset
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const i = csrc.indexOf('const BACKEND_RETRY_MS'), j = csrc.indexOf('\n}\n', csrc.indexOf('function toClickXY(')) + 3;
+    const c = vm.createContext({window: {screenX: 100, screenY: 50, outerHeight: 1000, innerHeight: 720},
+        config: {python_autoplay_backend: true}, page_zoom: 1.25, refreshPageZoom() {}, tabActive: () => true});
+    vm.runInContext('var page_zoom = 1.25;' + csrc.slice(i, j), c);
+    const got = vm.runInContext('toClickXY(400, 200)', c);
+    // toolbar = 1000 - 720 * 1.25 = 100 screen px; x = 100 + 400*1.25, y = 50 + 100 + 200*1.25
+    ok('Python backend: CSS coordinates scale by the page zoom before the window offset', got[0] === 600 && got[1] === 400, got);
+    c.config.python_autoplay_backend = false;
+    const cdp = vm.runInContext('toClickXY(400, 200)', c);
+    ok('...and the CDP path stays in CSS pixels', cdp[0] === 400 && cdp[1] === 200, cdp);
+}
+{
+    // audit 3.1.319: chess.com positions with no last-move highlight
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const fnSrc = (name) => { const i = csrc.indexOf(`function ${name}(`); return csrc.slice(i, csrc.indexOf('\n}\n', i) + 3); };
+    const at = (href) => { const u = new URL(href); const c = vm.createContext({URLSearchParams, location: {search: u.search, pathname: u.pathname}, site: 'chesscom'});
+        vm.runInContext(fnSrc('chesscomUrlFenTurn') + fnSrc('isPuzzlePage'), c); return [vm.runInContext('chesscomUrlFenTurn()', c), vm.runInContext('isPuzzlePage()', c)]; };
+    const b = at('https://www.chess.com/analysis?fen=r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R%20b%20KQkq%20-%203%203&tab=analysis');
+    const none = at('https://www.chess.com/play/computer'), daily = at('https://www.chess.com/daily'), dg = at('https://www.chess.com/game/daily/123');
+    ok('chess.com ?fen= with Black to move reads b; no fen reads null; /daily is a puzzle page and a daily GAME is not',
+       b[0] === 'b' && none[0] === null && daily[1] === true && dg[1] === false && none[1] === false, {b, none, daily, dg});
+    ok('the Daily Puzzle takes the side to move from the orientation, before the rated-puzzle rule',
+       /\/\^\\\/daily\(-chess-puzzle\)\?\(\\\/\|\$\)\/\.test\(location\.pathname\)\) \{\s*return \(getOrientation\(\) === 'black'\) \? 'b' : 'w';/.test(csrc));
+}
+{
+    // audit 3.1.319: lichess analysis tree with a sideline (real markup: <move p="..."> with two path characters per ply)
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const fnSrc = (name) => { const i = csrc.indexOf(`function ${name}(`); return csrc.slice(i, csrc.indexOf('\n}\n', i) + 3); };
+    const run = (active, pathname = '/analysis') => {
+        const mk = (san, p) => ({textContent: san, p, getAttribute: () => p});
+        const nodes = [mk('e4', '/?'), mk('e5', '/?WG'), mk('1...c5', '/?UE'), mk('Nf3', '/?WG)8')];
+        const tree = {querySelectorAll: () => nodes, querySelector: () => nodes.find(n => n.p === active) || null};
+        const c = vm.createContext({document: {querySelector: () => tree}, location: {pathname}, site: 'lichess'});
+        vm.runInContext(fnSrc('isPuzzlePage') + fnSrc('hasSanText') + fnSrc('lichessTreePath'), c);
+        const r = vm.runInContext('lichessTreePath()', c); return r && r.map(n => n.textContent).join(' ');
+    };
+    ok('lichess analysis: the moves scraped are the path to the active node (mainline, sideline, root), never document order',
+       run('/?WG)8') === 'e4 e5 Nf3' && run('/?UE') === 'e4 1...c5' && run(null) === '' && run(null, '/training/123') === null,
+       [run('/?WG)8'), run('/?UE'), run(null), run(null, '/training/123')]);
+    ok('...and a sideline move is read from its <san>, not with its "1..." number', /const san = move\.querySelector\?\.\('san'\);/.test(csrc));
+}
+{
+    // audit 3.1.319: lichess variants ran as standard chess; the Variant select left Stockfish loaded
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8'), psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const cfn = (name) => { const i = csrc.indexOf(`function ${name}(`); return csrc.slice(i, csrc.indexOf('\n}\n', i) + 3); };
+    const pfn = (name) => { const i = psrc.indexOf(`function ${name}(`); return psrc.slice(i, psrc.indexOf('\n}\n', i) + 3); };
+    const page = (metaHref, otherHref) => { const link = (h) => h ? {getAttribute: () => h} : null;
+        const meta = metaHref === undefined ? null : {querySelector: () => link(metaHref)};
+        const c = vm.createContext({site: 'lichess', location: {pathname: '/abc'}, document: {querySelector: (q) => q === '.game__meta' ? meta : link(otherHref)}});
+        vm.runInContext(cfn('detectLichessVariant') + cfn('variantIsStated'), c);
+        return [vm.runInContext('detectLichessVariant()', c), vm.runInContext('variantIsStated()', c)]; };
+    ok('a lichess game header states its variant: Atomic, From Position and a plain standard game; a lobby link is only a guess',
+       JSON.stringify([page('/variant/atomic'), page('/variant/fromPosition'), page(null), page(undefined, '/variant/horde')])
+       === JSON.stringify([['atomic', true], ['chess', true], ['chess', true], ['horde', false]]),
+       [page('/variant/atomic'), page('/variant/fromPosition'), page(null), page(undefined, '/variant/horde')]);
+    // apply_detected_variant, executed: to a variant and back restores the engine that was loaded
+    const c = vm.createContext({});
+    vm.runInContext(`var store = {}, reloads = 0, config = {engine: 'stockfish-19-nnue'}, PANEL_BOOTED = true;   // only an open panel is rebuilt (POPUP3-3)
+        const FAIRY_ENGINES = ['fairy-stockfish-14-nnue', 'fairy-native'];
+        const MephistoConfig = {set: (k, v) => { store[k] = v; if (k === 'engine') config.engine = JSON.parse(v); }, get: (k) => store[k] ?? null};
+        function panel_reload() { reloads++; } async function preferred_fairy_engine() { return 'fairy-stockfish-14-nnue'; }
+        ${pfn('needs_fairy_engine')} ${psrc.slice(psrc.indexOf('async function apply_detected_variant('), psrc.indexOf('\n}\n', psrc.indexOf('async function apply_detected_variant(')) + 3)}`, c);
+    vm.runInContext(`var out = []; (async () => { await apply_detected_variant('atomic'); out.push(config.engine); await apply_detected_variant('chess'); out.push(config.engine, JSON.parse(store.variant)); })()`, c);
+    setTimeout(() => { const out = vm.runInContext('out', c);
+        ok('choosing a variant loads the variant engine, and going back to standard chess restores the engine that was loaded',
+           JSON.stringify(out) === JSON.stringify(['fairy-stockfish-14-nnue', 'stockfish-19-nnue', 'chess']), out); }, 20);
+    ok('the Variant select goes through the same path as Detect', /if \(key === 'variant'\) return apply_detected_variant\(parse\(elem\.value\)\);/.test(psrc));
+    ok('a drop the page cannot play is said on screen, not only in the console', /if \(\/\^\[PNBRQ\]@\/i\.test\(best\)\) \{\s*set_idle_reason\(/.test(psrc));
+}
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    // ChessBase: squares start nMarginW inside the model's origin, the board ignores click-click, and a Puzzle Mode move (a one-move line) must not need a board ELEMENT
+    const probe = fs.readFileSync(ROOT + '/src/scripts/cb-probe.js', 'utf8');
+    const a = probe.indexOf('function curGeometry()'), geoSrc = probe.slice(a, probe.indexOf('\n    }\n', a) + 6);
+    const c = vm.createContext({window: {V35s: {gameKernel: {boardWin: {x0: 34, y0: 94, nMarginW: 20, nSqPix: 82, blackIsBottom: false, singleClickDisabled: true},
+        boardArea: {cbcanvas: {canvas: {width: 777, getBoundingClientRect: () => ({left: 1, top: 65, width: 777})}}}}}}});
+    vm.runInContext(geoSrc, c);
+    const g = vm.runInContext('curGeometry()', c);
+    ok('the ChessBase board rectangle starts at the first square (origin + frame), and says the board takes drags only (measured live: x0 34, y0 94, frame 20)',
+       g && g.x === 55 && g.y === 179 && g.size === 656 && g.dragOnly === true, g);
+    ok('...a ChessBase move is dragged, and Puzzle Mode aims through the board geometry rather than a board element',
+       /const mustDrag = isChesscomVariants\(\) \|\| \(site === 'chessbase' && !!cbGeometry\(\)\?\.dragOnly\);/.test(csrc)
+       && /function simulatePvMoves\(pv, sessionGen = undefined\) \{[\s\S]{0,600}?if \(!clickableBoardBounds\(\)\)/.test(csrc)); }
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    // Auto-Next on lichess Training: Continue after the end, View the solution after a wrong move, nothing mid-puzzle or on Storm
+    const a = csrc.indexOf('const LICHESS_TRAINING_RE'), b = csrc.indexOf('\n}\n', csrc.indexOf('function lichessTrainingButton()')) + 3;
+    const btn = (id) => ({id, disabled: false, offsetWidth: 10, offsetHeight: 10});
+    const run = (path, state) => { const c = vm.createContext({site: 'lichess', location: {pathname: path}, document: {
+            querySelector: (sel) => state === 'after' && sel === '.puzzle__feedback.after button.continue' ? btn('continue') : null,
+            querySelectorAll: (sel) => state === 'fail' && sel === '.puzzle__feedback.fail .view_solution button' ? [btn('hint'), btn('solution')] : []}});
+        vm.runInContext(csrc.slice(a, b), c); return vm.runInContext('lichessTrainingButton()', c)?.id ?? null; };
+    const got = [run('/training', 'after'), run('/training/mix', 'fail'), run('/training/aBc12', 'play'), run('/storm', 'after'), run('/training/', 'after')];
+    ok('lichess Training: Continue once a puzzle is over, View the solution after a wrong move, nothing mid-puzzle, never on Storm',
+       JSON.stringify(got) === JSON.stringify(['continue', 'solution', null, null, 'continue']), got);
+    ok('...and puzzleNextButton routes lichess there', /if \(site === 'lichess'\) return lichessTrainingButton\(\);/.test(csrc)); }
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    // Auto-Next on ChessBase Tactics Solve: Next Position (command id 2) once #tpiPosmsg is PosFinished, never on Sprint
+    const sh = csrc.slice(csrc.indexOf('const shown = (el)'), csrc.indexOf('\n', csrc.indexOf('const shown = (el)')) + 1);
+    const a = csrc.indexOf('const CHESSBASE_SOLVE_RE'), b = csrc.indexOf('\n}\n', csrc.indexOf('function chessbaseSolveButton()')) + 3;
+    const next = {id: '2', disabled: false, offsetWidth: 80, offsetHeight: 30};
+    const run = (path, finished) => { const c = vm.createContext({site: 'chessbase', location: {pathname: path}, document: {
+            querySelector: (sel) => sel === '#tpiPosmsg.PosFinished' ? (finished ? {} : null) : sel === '.ribbonBtnTextR[id="2"]' ? next : null}});
+        vm.runInContext(sh + csrc.slice(a, b), c); return vm.runInContext('chessbaseSolveButton()', c)?.id ?? null; };
+    const got = [run('/en/Solve', true), run('/de/Solve/', true), run('/en/Solve', false), run('/en/Sprint', true)];
+    ok('ChessBase Solve: Next Position once the status box is PosFinished, nothing mid-position, never on Sprint',
+       JSON.stringify(got) === JSON.stringify(['2', '2', null, null]), got);
+    ok('...and the same button is re-armed when the end state goes away (ChessBase keeps one button for every position)',
+       /if \(site === 'chessbase'\) return chessbaseSolveButton\(\);/.test(csrc) && /if \(puzzleNextClicked && \(!document\.contains\(puzzleNextClicked\) \|\| site === 'chessbase'\)\) puzzleNextClicked = null;/.test(csrc)); }
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    // every board overlay sits below the panel; only the screen-select veil is above it
+    const z = Number(csrc.match(/const BOARD_OVERLAY_Z = (\d+);/)[1]), panelZ = Number(csrc.match(/wrap\.style\.cssText = 'position: fixed; z-index: (\d+);/)[1]);
+    const stray = csrc.split('\n').filter(l => /pointer-events: none/.test(l) && /z-index: 214748364\d/.test(l));
+    ok('board overlays (arrows, eval bar, history, stats, badge, banner, your arrows\' evals) are drawn below the panel, none at a fixed top z-index',
+       z < panelZ && stray.length === 0 && (csrc.match(/z-index: \$\{BOARD_OVERLAY_Z\}; pointer-events: none/g) || []).length === 7, {z, panelZ, stray}); }
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    // a promotion choice is clicked only once it is on screen (BlitzTactics mounts its picker at 0x0)
+    const a = csrc.indexOf('async function simulatePromotionClicks('), b = csrc.indexOf('\n}\n', a) + 3;
+    const clicks = [], c = vm.createContext({site: 'blitztactics', PROMO_MIN_MS: 0, console: {warn() {}}});
+    let polls = 0;
+    c.getPromotionSelection = () => ({getBoundingClientRect: () => (++polls < 4 ? {x: 0, y: 0, width: 0, height: 0} : {x: 575, y: 57, width: 80, height: 80})});
+    // A fake clock that moves only when the loop waits: the poll continues in a microtask that runs after the
+    // rest of this synchronous suite, which took over the loop's 1.5 s deadline at a load average of 25 and
+    // left it 2 polls and no click with the code unchanged.
+    let now = 0; c.Date = {now: () => now};
+    c.promiseTimeout = (ms) => { now += ms; return Promise.resolve(); }; c.simulateClickSquare = (r) => { clicks.push(r); return Promise.resolve(); };
+    vm.runInContext(csrc.slice(a, b), c);
+    vm.runInContext("simulatePromotionClicks('q', 0)", c).then(() => {
+        ok('the promotion click waits for a picker with a size and never clicks a 0x0 one',
+           clicks.length === 1 && clicks[0].width === 80 && polls >= 4, {clicks, polls}); });
+    ok('...and BlitzTactics reads its pieces from the promotion modal, without throwing when there is none',
+       /promotions = document\.querySelector\('\.piece-promotion-modal \.pieces'\)\?\.children;/.test(csrc)); }
+// ---- issue 2: a backend that does not answer moves play to the debugger clicker --------------
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const a = csrc.indexOf('const BACKEND_RETRY_MS'), b = csrc.indexOf('function getRandomSampledXY');
+    const c = vm.createContext({console: {log() {}, warn() {}}, config: {python_autoplay_backend: true}, page_zoom: 1,
+        window: {outerHeight: 900, innerHeight: 800, screenX: 10, screenY: 20}, refreshPageZoom() {}, tabActive: () => true});
+    vm.runInContext(csrc.slice(a, b) + `; var now = Date.now; Date.now = () => now() + (globalThis.skew || 0);`, c);
+    const xy = () => vm.runInContext('toClickXY(100, 50)', c);
+    ok('backend up: screen pixels', JSON.stringify(xy()) === '[110,170]', xy());
+    vm.runInContext(`try { backendRefused({backendFailed: true}); } catch (e) { globalThis.threw = true; }`, c);
+    ok('a refused click rejects, so the move goes through the normal recovery', c.threw === true);
+    ok('...and the retry aims in viewport pixels for the debugger', JSON.stringify(xy()) === '[100,50]', xy());
+    vm.runInContext('skew = BACKEND_RETRY_MS + 1', c);
+    ok('...and the backend is asked again after the window', vm.runInContext('useBackend()', c) === true);
+    const d = psrc.indexOf('function backend_refused(e)'), e = psrc.indexOf('function resolve_click_tab');
+    const pc = vm.createContext({console: {log() {}, warn() {}}, Date, Number, bgTrace() {}, idle: []});
+    vm.runInContext(`let idle_hold_until = 0; function set_idle_reason(t) { idle.push(t); }
+        async function request_backend_click() { throw new TypeError('Failed to fetch'); }
+        async function request_debugger_click() { return {viaDebugger: true}; }
+        async function resolve_click_tab() { return 1; }
+        var chrome = {runtime: {sendMessage: async () => ({})}};` + psrc.slice(d, e), pc);
+    (async () => {
+        const r1 = await vm.runInContext('dispatch_click_event(1, 2, 3, 0, 0, true)', pc);
+        const r2 = await vm.runInContext('dispatch_click_event(1, 2, 3, 0, 0, false)', pc);
+        const r3 = await vm.runInContext('dispatch_drag_event(1, 2, 3, 4, 3, 0, true)', pc);
+        ok('panel: a refused click answers backendFailed and says why', r1?.backendFailed === true && /localhost:8080/.test(pc.idle[0]), r1);
+        ok('panel: the debugger path is unchanged', r2?.viaDebugger === true, r2);
+        ok('panel: a refused drag answers the same way', r3?.backendFailed === true, r3);
+    })();
+}
+// ---- ENG-2 / PAGE-11: a closed panel costs nothing, a reopen adds nothing ----------------------
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const i = psrc.indexOf('function watch_config_changes() {');
+    const c = vm.createContext({n: 0, chrome: {storage: {onChanged: {addListener() { c.n++; }}}}});
+    vm.runInContext('var config_watch_on = false;' + psrc.slice(i, psrc.indexOf('\n}\n', i) + 3) + 'watch_config_changes(); watch_config_changes();', c);
+    ok('the config listener goes on once however often the panel opens', c.n === 1, c.n);
+    ok('the fallback poll is cleared before a new one starts, and on close',
+       /clearInterval\(fen_poll_timer\);\s*fen_poll_timer = setInterval\(/.test(psrc)
+       && /suspend: \(\) => \{\s*clearInterval\(fen_poll_timer\); fen_poll_timer = null;/.test(psrc));
+    ok('the page listeners go on once', /if \(!page_listeners_on\) \{\s*page_listeners_on = true;/.test(psrc));
+    ok('closing the panel disconnects the board observer and drops a queued scrape',
+       /function removeOverlay\(\) \{[\s\S]*?positionObserver\?\.disconnect\(\); positionObserver = null;\s*clearTimeout\(pushDebounce\); pushDebounce = null;\s*\}/.test(csrc));
+}
+// ---- PAGE-5: Autoplay off and the focus hold are asked again after the think -------------------
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const i = csrc.indexOf('function moveHeldBack()');
+    const c = vm.createContext({});
+    vm.runInContext('var site = \'lichess\', config = {autoplay: true, background_play: false}, pendingManual = false, active = true; const tabActive = () => active;' + csrc.slice(i, csrc.indexOf('\n}\n', i) + 3), c);
+    const held = (o) => vm.runInContext(`config.autoplay = ${o.ap}; config.background_play = ${!!o.bg}; pendingManual = ${!!o.manual}; active = ${o.active !== false}; moveHeldBack()`, c);
+    ok('a move still wanted plays', held({ap: true}) === null);
+    ok('Autoplay switched off during the think stops it', held({ap: false}) === 'autoplay');
+    ok('...but not a move asked for by hand', held({ap: false, manual: true}) === null);
+    ok('tabbing away holds it, unless Background Play is on', held({ap: true, active: false}) === 'hidden' && held({ap: true, active: false, bg: true}) === null);
+    ok('the click guard asks, after the board check', /boardStillMatchesAnalysis\(pendingForPush\)\) \{\s*dropMove\('The board moved on while it was thinking[\s\S]{0,700}const held = moveHeldBack\(\);/.test(csrc));
+}
+// ---- PAGE-16: a move that clicked nothing has nothing to verify ------------------------------
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const i = csrc.indexOf('async function simulateMoveVerified(');
+    const c = vm.createContext({console: {warn() {}}, setTimeout});
+    vm.runInContext(`var DROP_RE = /@/, UCI_RE = /^[a-h][1-8][a-h][1-8][qrbnk]?$/, polls = 0, clicks = 0, lastPushKey = 'k', lastDisplayKey = 'k', resumePush = false, answer;
+        function getMoveRecords() { return []; } async function promiseTimeout() { polls++; } function schedulePush() {} function leftSelected() { return null; }
+        async function simulateMove() { clicks++; return answer; }` + csrc.slice(i, csrc.indexOf('\n}\n', i) + 3), c);
+    (async () => {
+        await vm.runInContext(`answer = false; simulateMoveVerified('e2e4', null, true)`, c);
+        ok('a dropped or superseded move is not polled or retried, and the panel\'s re-push is left alone',
+           c.polls === 0 && c.clicks === 1 && c.lastPushKey === 'k', [c.polls, c.clicks]);
+    })();
+    ok('a dropped move skips the promotion picker, and a superseded session cannot click a newer one\'s',
+       /if \(await performSimulatedMoveClicks\(total \* 0\.20, total \* 0\.55, total\) === false\) return false;\s*if \(superseded\(\)\) return false;/.test(csrc)
+       && /function simulateMove\(move, deselect[\s\S]{0,2000}?const superseded = \(\) => sessionGen !== undefined && sessionGen !== moveGen;/.test(csrc));
+}
+// ---- PAGE-18: antichess promotes to a king --------------------------------------------------
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const re = vm.runInNewContext(csrc.match(/const UCI_RE = (.+);/)[1]);
+    ok('a king promotion is a move, a seven-letter one is not', re.test('e7e8k') && re.test('e7e8q') && re.test('e2e4') && !re.test('e7e8x'));
+    ok('every 8x8 move check shares the one pattern', !/\[a-h\]\[1-8\]\[a-h\]\[1-8\]\[qrbn\]/.test(csrc));
+    ok('lichess finds the king as its fifth choice', /'q': 0, 'n': 1, 'r': 2, 'b': 3, 'k': 4/.test(csrc));
+}
+// ---- PAGE-8: promotion by piece -----------------------------------------------------------
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const i = csrc.indexOf('function getPromotionSelection('), j = csrc.indexOf('function isAnimating()');
+    const pieces = ['wr', 'wn', 'wq', 'wb'].map(k => ({k, classList: {contains: (x) => x === k}}));
+    const c = vm.createContext({pieces, site: 'chesscom', isChesscomVariants: () => false, is4PC: () => false,
+        document: {querySelectorAll: () => pieces, querySelector: () => null}});
+    vm.runInContext(csrc.slice(i, j).replace(/\n\s*\/\/[^\n]*/g, ''), c);
+    ok('chess.com: the queen is found by her class in any picker order', vm.runInContext("getPromotionSelection('q')", c)?.k === 'wq', vm.runInContext("getPromotionSelection('q')", c)?.k);
+    ok('chess.com variants: the piece comes from the sorted list, not the picker\'s raw children', /const r = found\.kids\[idx\];/.test(csrc) && !/found\.el\.children\[idx\]/.test(csrc));
+}
+// ---- PAGE-17: a half-click's selection ---------------------------------------------------------
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const a = csrc.indexOf('let halfClicked = null;'), b = csrc.indexOf('function moveHeldBack()');
+    const d = vm.createContext({site: 'lichess', sel: {}, document: {querySelector: () => d.sel}});
+    vm.runInContext(csrc.slice(a, b).replace('let halfClicked', 'var halfClicked'), d);
+    const left = (half, mv) => { d.halfClicked = half; return vm.runInContext(`leftSelected('${mv}')`, d); };
+    ok('a half-click on the real move\'s from-square earns a lead click', left('e2', 'e2e4') === 'e2');
+    ok('...once', vm.runInContext("leftSelected('e2e4')", d) === null);
+    ok('...another from-square does not', left('e2', 'd2d4') === null);
+    d.sel = null; ok('...nor a board with nothing selected', left('e2', 'e2e4') === null);
+    d.sel = {}; d.site = 'chesscom'; ok('...nor a site that does not show it', left('e2', 'e2e4') === null);
+}
+// ---- PLAY-7: a resign the page refused does not freeze the game ------------------------------
+{
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const i = csrc.indexOf('const RESIGN_CHECK_MS'), j = csrc.indexOf('\n}\n', csrc.indexOf('function doGameAction(kind)')) + 3;
+    const run = (button, gone) => {
+        const later = [];
+        const c = vm.createContext({sent: [], pushes: 0, later, setTimeout: (f) => { later.push(f); }, Date, console: {}});
+        let presses = 0;
+        c.rule = () => (presses && gone) ? null : button;
+        vm.runInContext(`var site = 'x', endActionAt = 0, lastPushKey = 'k', lastDisplayKey = 'k', resumePush = false; const END_ACTION_GAP_MS = 0;
+            const END_ACTION_SITES = {x: {resign: () => rule(), draw: () => rule(), confirm: () => null}};
+            function sendToPanel(m) { sent.push(m); } function schedulePush() { pushes++; } function bgLogAlways() {}
+            function pressControl(b, landed) { globalThis.pressed = true; if (landed) landed(); }` + csrc.slice(i, j), c);
+        vm.runInContext(`doGameAction('resign')`, c);
+        presses = 1; later.forEach(f => f());
+        return {sent: c.sent.length, pushes: c.pushes, resume: c.resumePush};
+    };
+    ok('no resign control: the panel is told and the position is pushed again', JSON.stringify(run(null)) === '{"sent":1,"pushes":1,"resume":true}', run(null));
+    ok('a button that stays after the press counts as refused', run({}, false).sent === 1);
+    ok('a button that went away is a finished game, nothing to report', run({}, true).sent === 0);
+    const a = psrc.indexOf('let resign_refused = false;');
+    ok('the panel stops trying and clears what withheld the move', /function resign_gave_up\(reason\) \{\s*resign_refused = true;\s*end_game_sent = ''; end_game_key = ''; end_game_last = null;/.test(psrc)
+       && /config\.puzzle_mode \|\| resign_refused\) return null;/.test(psrc) && a > 0);
+    ok('...for this game only', /end_game_last = null;\s*resign_refused = false;/.test(psrc));
+    ok('a press that did not end the game is told apart from a missing button (CONTENT3-3)', /resignFailed\('no-effect'\)/.test(csrc)
+       && /resign_gave_up\(response\.reason\)/.test(psrc) && /reason === 'no-effect'\s*\? i18n\('panel\.msg\.resign_no_effect'/.test(psrc));
+}
+// ---- PAGE-4/SYS-1: the probe rendezvous listens only where a probe can exist ----
+{
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const a = src.indexOf('function onProbeAnnounce(e)');
+    const body = src.slice(a, src.indexOf('// --- captured puzzle solutions'));
+    const run = (hostname, stored, detail) => {
+        const added = [], fired = [];
+        const document = {addEventListener: (n, f) => added.push([n, f]), dispatchEvent: (ev) => fired.push(ev.type)};
+        const chrome = {storage: {local: {get: (k, cb) => cb(stored)}}};
+        vm.runInNewContext(`let ttState, ttSid = null, cbState, cbSid = null, puzSid = null; ${body}`,
+            // on a puzzle route: lichess and chess.com listen on those only (3.1.330 PAGEB-1)
+            {document, chrome, location: {hostname, pathname: /lichess/.test(hostname) ? '/training' : '/puzzles'}, config: null, CustomEvent: class { constructor(t) { this.type = t; } }, acceptPuzzleCaptures() {}, schedulePush() {}});
+        const rdv = added.find(x => x[0] === 'm9');
+        if (rdv) for (const s of ['a', 'b']) rdv[1]({detail: JSON.stringify({t: 'puz', s})});
+        return {listens: !!rdv, fired, added: added.length};
+    };
+    ok('an ordinary site does not listen at all', !run('example.com', {}).listens);
+    ok('lichess and chess.com with the setting off do not listen', !run('lichess.org', {puzzle_capture: 'false'}).listens && !run('www.chess.com', {}).listens);
+    const on = run('lichess.org', {puzzle_capture: 'true'});
+    ok('with it on, the first channel is taken and a second is ignored', on.listens && on.fired.join() === 'ar' && on.added === 2, on);
+    ok('the probe sites still listen', run('taketaketake.com', {}).listens && run('tactics.chessbase.com', {}).listens);
+}
+// ---- PAGE-9: a minimized panel stays hidden and restores at its Opacity ----
+{
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cut = (a, b) => src.slice(src.indexOf(a), src.indexOf(b, src.indexOf(a)));
+    const body = cut('function applyPanelStyle()', 'function readOverlayBox()') + cut('function restoreOverlay(wrap, badge)', '// Hotkey entry point');
+    const wrap = {style: {opacity: '0'}, querySelector: () => null, getBoundingClientRect: () => ({width: 300})};
+    let badge = {remove() { badge = null; }};
+    const c = {panelOpacity: 60, panelDock: 'free', window: {innerWidth: 1000}, PANEL_OVERLAY_ID: 'p', RESTORE_BADGE_ID: 'b',
+        overlayEl: (id) => id === 'p' ? wrap : badge};
+    vm.runInNewContext(body + ';this.apply = applyPanelStyle; this.restore = restoreOverlay;', c);
+    c.apply();
+    ok('a resize while minimized leaves it at 0', wrap.style.opacity === '0', wrap.style.opacity);
+    c.restore(wrap, badge);
+    ok('restoring lands on the Opacity setting', wrap.style.opacity === '0.6', wrap.style.opacity);
+}
+// ---- PAGE-14: the 4PC en passant field survives a re-scrape ----
+{
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const a = src.indexOf('// Only a real change advances this.');
+    const body = src.slice(a, src.indexOf('const ep = fourPCEp;', a));
+    const calls = [];
+    const c = {fourPCPrev: null, fourPCPrevKey: null, fourPCEp: null, board: null, Object,
+        fourPCEnPassant: (b, p) => { calls.push(p); return p ? 'e4' : null; }};
+    const step = (b) => { c.board = b; vm.runInNewContext('{' + body + '}', c); return c.fourPCEp; };
+    step({a1: {seat: 'R', type: 'P'}});
+    ok('the push is read once', step({a2: {seat: 'R', type: 'P'}}) === 'e4' && calls.length === 2, calls.length);
+    ok('a second scrape of the same board keeps it, in any key order',
+       step({a2: {seat: 'R', type: 'P'}}) === 'e4' && calls.length === 2, calls.length);
+    ok('resetting a page clears both', /fourPCPrev = fourPCPrevKey = fourPCEp = null;/.test(src));
+}
+// ---- PAGE-15: a click during a panel drag cannot leave the body click-through ----
+{
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    ok('a saved none never comes back', /s\.frame\.style\.pointerEvents = s\.framePE === 'none' \? 'auto' : s\.framePE \|\| ''/.test(src));
+}
+// ---- PAGE-20: the resize grip keeps a grown panel's height ----
+{
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    ok('the wrapper follows the frame', /wrap\.style\.height = `\$\{Math\.round\(24 \+ \(parseFloat\(frame\.style\.height\) \|\| panelH\(\)\) \* scale\)\}px`/.test(src));
+}
+// ---- PAGE-6: a lichess custom start survives the URL changing ----
+{
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const a = src.indexOf('let analysisStartKey = null;');
+    const c = {site: 'lichess', location: {pathname: '/abcd1234/white', search: '', href: 'https://lichess.org/abcd1234/white#3'}};
+    vm.runInNewContext(src.slice(a, src.indexOf('function readStartPos(url)')) + ';this.key = startPosKey;', c);
+    const k1 = c.key(); c.location.href = 'https://lichess.org/abcd1234/white#12';
+    ok('stepping a game moves the hash, not the key', c.key() === k1, k1);
+    c.location.pathname = '/analysis/standard/8_w_-_-'; const k2 = c.key();
+    c.location.pathname = '/analysis/standard/8_b_-_-';
+    ok('an analysis board keeps the key it started with', c.key() === k2, k2);
+    c.site = 'chesscom';
+    ok('other sites: no key on a page that does not name one game (audit 3.1.329 X2-2)', c.key() === null, c.key());
+    c.location.pathname = '/game/live/123456'; c.location.href = 'https://www.chess.com/game/live/123456';
+    ok('...and the href on one that does', c.key() === c.location.href, c.key());
+    ok('no reader or writer is left on the href', !/StartPos\(location\.href|startPosCache\?\.get\?\.\(location\.href/.test(src));
+}
+// ---- PAGE-19: no light-DOM node carries the product name ----
+{
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    ok('neither id is left', !src.includes('mephisto-hide-opp') && !src.includes('mephisto-drag-select'));
+    ok('the veil lives in the closed root', /veil\.appendChild\(box\); veil\.appendChild\(hint\);\s*getOverlayRoot\(\)\.appendChild\(veil\);/.test(src));
+}
+// ---- SYS-12: nothing of ours stays in the site's storage ----
+{
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const a = src.indexOf("const SITE_KEYS = {box:");
+    const body = src.slice(a, src.indexOf('const DEFAULT_POSITION', a));
+    const world = (ls, stored) => {
+        const writes = {}, removed = [];
+        const c = {location: {hostname: 'lichess.org'}, Object, JSON, console,
+            localStorage: {getItem: k => k in ls ? ls[k] : null, removeItem: k => { removed.push(k); delete ls[k]; }},
+            chrome: {storage: {local: {get: async () => stored, set: async (o) => { Object.assign(writes, o); }}}}};
+        vm.runInNewContext(body + ';this.load = loadSiteValues; this.save = saveSiteValue;', c);
+        return {c, writes, removed, ls};
+    };
+    (async () => {
+        let w = world({'ui.pnl.box': '{"width":400}', 'ui.sp.cache': '[1]'}, {});
+        let v = await w.c.load();
+        ok('old values move out of the page and into the extension',
+           v.box.width === 400 && Array.isArray(v.cache) && Object.keys(w.ls).length === 0
+           && w.writes['site.box.lichess.org'].width === 400, w);
+        w = world({'ui.pnl.box': 'not json'}, {'site.cache.lichess.org': [2]});
+        v = await w.c.load();
+        ok('junk is dropped from the page, and a stored value is kept', v.box === null && v.cache[0] === 2 && !('ui.pnl.box' in w.ls), v);
+        w.c.save('box', {width: 500});
+        ok('a save reaches both the live copy and storage', w.c.load && (await w.c.load()).box.width === 500 && w.writes['site.box.lichess.org'].width === 500);
+    })().catch(e => ok('site values ran', false, String(e)));
+    ok('no localStorage read or write is left outside the move', src.split('localStorage.').length === 3, src.split('localStorage.').length);
+    ok('the panel waits for them before reading its box',
+       /await loadSiteValues\(\);\s*\/\/ Dismissed \(or reopened\)/.test(src) && /const box = siteValues\?\.box;/.test(src));
+    ok('so does the start hunt', /async function determineStartPosition\(\) \{\s*await loadSiteValues\(\);/.test(src));
+}
+// ---- PAGE-12: a site with no move list verifies by the board ----
+{
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const a = src.indexOf('async function simulateMoveVerified(');
+    const body = src.slice(a, src.indexOf('// Double premove:', a));
+    const run = async (boards) => {
+        let clicks = 0, i = 0;
+        const c = {UCI_RE: /^[a-h][1-8][a-h][1-8]/, DROP_RE: /^[A-Z]@/, leftSelected: () => false, console: {warn() {}},
+            getMoveRecords: () => undefined, tryScrapePosition: () => boards[Math.min(i, boards.length - 1)],
+            simulateMove: async () => { clicks++; i++; return true; }, promiseTimeout: () => new Promise(r => setTimeout(r, 1)),
+            lastPushKey: 1, lastDisplayKey: 1, resumePush: false, schedulePush() { c.pushed = true; }, Date, setTimeout};
+        await vm.runInNewContext(body + ';simulateMoveVerified("e2e4", false, true, null)', c);
+        return {clicks, pushed: !!c.pushed};
+    };
+    run(['A', 'B']).then(r => ok('the board changing is success, on the first attempt', r.clicks === 1 && !r.pushed, r));
+    ok('every list site still counts', /noList \? now !== 'no' && now !== before : now > before/.test(src));
+}
+// ---- PAGE-13: flipping the board does not swap our side ----
+{
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const a = src.indexOf('const CC_GAME_PATH =');
+    const body = src.slice(a, src.indexOf('function getOrientation()', a));
+    const lichess = (start) => {
+        const st = {bottom: start, plies: 10, path: '/abcd1234/white'};
+        const c = {site: 'lichess', location: {get pathname() { return st.path; }}, isChesscomVariants: () => false, getOrientation: () => st.bottom,
+            getMoveRecords: () => Array(st.plies), document: {querySelector: () => ({classList: {contains: k => k === 'rclock-' + st.bottom}})}};
+        vm.runInNewContext(body + ';this.side = playerColor; this.flipped = boardFlippedFromSide;', c);
+        return {st, c};
+    };
+    const {st, c} = lichess('white');
+    ok('the first reading sticks', c.side() === 'white' && !c.flipped());
+    st.bottom = 'black';
+    ok('a mid-game flip keeps the side, and says the board is flipped', c.side() === 'white' && c.flipped());
+    st.path = '/efgh5678/black';
+    ok('a new game path reads again', c.side() === 'black' && !c.flipped());
+    st.bottom = 'white'; st.plies = 0;
+    ok('so does a list back at the start, on the same path', c.side() === 'white');
+    c.site = 'chesscom'; st.path = '/analysis';
+    ok('a chess.com analysis board stays on the orientation, as before', c.side() === null);
+    ok('clocks and the opponent lookups follow it',
+       /if \(boardFlippedFromSide\(\)\) \[mineTxt, theirsTxt\] = \[theirsTxt, mineTxt\];/.test(src)
+       && (src.match(/document\.querySelector\(oppBox\(sel\)\)/g) || []).length === 2);
+}
+// ---- PAGE-10: board overlays follow the board with the engine idle ----
+{
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const a = src.indexOf('const overlayPlaced =');
+    const body = src.slice(a, src.indexOf('function dropPendingOverlay(kind)', a));
+    let rect = {left: 10, top: 10, width: 400, height: 400}, tick = null, cleared = 0;
+    const log = [];
+    const c = {window: {scrollX: 0, scrollY: 0}, Math, clickableBoardBounds: () => rect, getOrientation: () => 'white',
+        setInterval: (f) => { tick = f; return 1; }, clearInterval: () => { cleared++; tick = null; },
+        drawHintArrows: (a, r) => log.push('hint:' + a), drawEvalBar: () => log.push('bar'), drawMoveClass: () => log.push('class')};
+    vm.runInNewContext(body + ';this.follow = overlayFollow;', c);
+    c.follow('hint', {arrows: 'A'}); c.follow('bar', {frac: 1});
+    tick();
+    ok('an unchanged board redraws nothing', log.length === 0, log);
+    rect = {...rect, left: 60}; tick();
+    ok('a moved board redraws what is on it', log.join() === 'hint:A,bar', log);
+    tick();
+    ok('...once', log.length === 2, log);
+    c.follow('hint', null); c.follow('bar', null);
+    ok('with nothing drawn, the timer stops', cleared === 1 && tick === null, cleared);
+    ok('the badge key carries the place, and closing the panel forgets all three',
+       /`\$\{sq\}\|\$\{msg\.glyph\}\|\$\{msg\.color\}\|\$\{boardPlace\(\)\}`/.test(src)
+       && /for \(const kind of \['hint', 'bar', 'moveClass'\]\) overlayFollow\(kind, null\);/.test(src));
+}
+// ---- PAGE-7: a move waits while a live chess.com board shows history ----
+{
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const a = src.indexOf('function chesscomViewingHistory()');
+    const body = src.slice(a, src.indexOf('function moveHeldBack()', a));
+    const run = (path, selIn, nodes = 5) => {
+        const list = Array.from({length: nodes}, (_, i) => ({i, contains: (x) => x === 'sel' + i}));
+        return vm.runInNewContext(body + ';chesscomViewingHistory()', {site: 'chesscom', isChesscomVariants: () => false,
+            CC_GAME_PATH: /^\/(game|play)(\/|$)/, location: {pathname: path}, getMoveRecords: () => list, getSelectedMoveRecord: () => selIn === null ? null : 'sel' + selIn});
+    };
+    ok('the live move selected: not history', run('/game/live/1', 4) === false);
+    ok('stepped back: history', run('/game/live/1', 2) === true);
+    ok('no selection yet, or not a game page: not history', run('/game/live/1', null) === false && run('/analysis', 2) === false);
+    ok('the wait is bounded and comes before the clicks',
+       /await waitOutThink\(getThinkTime\(\)\);\s*await waitOutHistoryView\(\);/.test(src) && /Date\.now\(\) \+ HISTORY_HOLD_MS/.test(src));
+}
+// ---- audit 3.1.328 CLICK-4: a refused move resolves false so the verify chain stops ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const a = s.indexOf('function simulateMove(move, deselect'), b = s.indexOf('const orientation = getOrientation();', a);
+    const body = s.slice(a, b);
+    ok('simulateMove: the invalid-move, drop and no-board refusals all resolve false', (body.match(/return Promise\.resolve\(false\);/g) || []).length === 3 && !/return Promise\.resolve\(\);/.test(body));
+}
+// ---- audit 3.1.328 CLICK-3: the 4PC lane obeys Autoplay off and a hidden tab after its think ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const a = s.indexOf('const click = async (sq, travel) => {'), b = s.indexOf('await simulateClickSquare(r, 0.8, travel);', a);
+    const body = s.slice(a, b);
+    ok('4PC click: asks moveHeldBack before clicking and defers a hidden tab', /const held = moveHeldBack\(\);/.test(body) && /deferredWhileHidden = true/.test(body));
+}
+// ---- audit 3.1.328 CLICK-2: the half-click is recorded when the from-click lands ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const a = s.indexOf("await simulateClickSquare(getBoundsFromCoords(move.substring(0, 2)), 0.8, pathA);"), b = s.indexOf('const dueEnd = (approachMs + travelMs)', a);
+    const body = s.slice(a, b);
+    const set = body.indexOf('halfClicked = move.substring(0, 2);'), wait = body.indexOf('await promiseTimeout(dueSecond)');
+    ok('click pair: halfClicked is set before the between-clicks wait and cleared after the to-click', set > 0 && set < wait && /halfClicked = null;\s*\/\/ both clicks landed/.test(body));
+}
+// ---- audit 3.1.328 CLICK-5: overlays follow the ChessBase canvas board too ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const i = s.indexOf('function boardPlace() {'), j = s.indexOf('\n}\n', i) + 3;
+    const c = vm.createContext({window: {scrollX: 0, scrollY: 0}, Math, getOrientation: () => 'white',
+        clickableBoardBounds: () => ({left: 10, top: 20, width: 400, height: 400}), getBoard: () => undefined});
+    vm.runInContext(s.slice(i, j), c);
+    ok('boardPlace measures through clickableBoardBounds (ChessBase has no board element)', vm.runInContext('boardPlace()', c) === '10,20,400,400white', vm.runInContext('boardPlace()', c));
+    ok('the hint key measures the same way', /const r = region \? null : clickableBoardBounds\(\);/.test(s));
+}
+// ---- audit 3.1.328 SCRAPE-2: a chess.com game with Autoplay on is scraped to the latest move ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const i = s.indexOf('function scrapePositionFen('), j = s.indexOf('\n}\n', i) + 3;
+    const node = (san, sel) => { const m = {innerText: san, lastElementChild: null, classList: {contains: () => false}}; return {m, w: {lastElementChild: m}}; };
+    const n = ['e4', 'e5', 'Nf3'].map(x => node(x));
+    const c = vm.createContext({site: 'chesscom', config: {autoplay: true, simon_says_mode: false}, location: {pathname: '/game/123'},
+        CC_GAME_PATH: /^\/(game|play)(\/|$)/, isChesscomVariants: () => false, chesscomGameOver: () => false, getSelectedMoveRecord: () => n[0].m, getMoveRecords: () => n.map(x => x.w), figurineSan: (a, b) => b});
+    vm.runInContext(s.slice(i, j), c);
+    ok('chess.com game, Autoplay on, stepped back: the scrape reads to the latest move', vm.runInContext('scrapePositionFen()', c) === 'e4*****e5*****Nf3*****', vm.runInContext('scrapePositionFen()', c));
+    c.config.autoplay = false;
+    ok('...with Autoplay off it still follows the viewed move (history review)', vm.runInContext('scrapePositionFen()', c) === 'e4*****');
+    c.config.autoplay = true; c.location.pathname = '/analysis';
+    ok('...and on an analysis page too', vm.runInContext('scrapePositionFen()', c) === 'e4*****');
+}
+// ---- audit 3.1.328 SCRAPE-3: a lichess castle with a number, glyph or eval keeps its place ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const i = s.indexOf('function hasSanText(el) {'), j = s.indexOf('\n}\n', i) + 3;
+    const c = vm.createContext({}); vm.runInContext(s.slice(i, j), c);
+    const mv = (text, san) => ({textContent: text, querySelector: q => q === 'san' && san ? {textContent: san} : null});
+    const f = el => vm.runInContext('hasSanText', c)(el);
+    ok('castle with inline number, glyph or eval counts as a move', f(mv('12.O-O', 'O-O')) && f(mv('O-O?!', 'O-O')) && f(mv('O-O-O+0.4', 'O-O-O')));
+    ok('a plain castle, a normal move and a result line are judged as before', f(mv('O-O')) && f(mv('Nf3')) && !f(mv('1-0')));
+}
+// ---- audit 3.1.328 SCRAPE-4: a lichess pieces-only scrape ships the last move for the ep right ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const i = s.indexOf('function scrapePositionPuz()'), j = s.indexOf('\nfunction boardShowsBlack', i);
+    const sq = (f, r) => ({style: {transform: `translate(${(f - 1) * 50}px, ${(8 - r) * 50}px)`}});
+    const pc = (c, t, f, r) => ({classList: Object.assign([c, t], {contains: () => false}), style: sq(f, r).style});
+    let hl = [sq(4, 7), sq(4, 5)];
+    const ctx = vm.createContext({site: 'lichess', isAnimating: () => false, animationStalled: () => false,
+        getBoard: () => ({getBoundingClientRect: () => ({width: 400})}), getOrientation: () => 'white', getTurn: () => 'w',
+        getPieces: () => [pc('white', 'king', 5, 1), pc('black', 'king', 5, 8), pc('black', 'pawn', 4, 5), pc('white', 'pawn', 5, 5)],
+        getLastMoveHighlights: () => hl, document: {querySelector: () => null}, Math, Number, String});
+    vm.runInContext(s.slice(i, j), ctx);
+    const r1 = vm.runInContext('scrapePositionPuz()', ctx);
+    ok('lichess Storm/Racer: d7-d5 just played ships lm-d7d5', /lm-d7d5\*{5}$/.test(r1), r1);
+    hl = [sq(4, 5), sq(4, 4)];
+    const r2 = vm.runInContext('scrapePositionPuz()', ctx);
+    ok('...and a highlight whose destination is empty ships no last move', !/lm-/.test(r2), r2);
+}
+// ---- audit 3.1.328 PAGE-2: keys typed into a panel input do not reach the site ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const a = cs.indexOf('function getOverlayRoot()'), b = cs.indexOf('// look up one of our overlay nodes', a);
+    const handlers = {};
+    const root = {activeElement: null, addEventListener: (t, f) => { (handlers[t] ||= []).push(f); }};
+    const c = vm.createContext({overlayRoot: null, overlayHost: null,
+        document: {createElement: () => ({isConnected: true, attachShadow: () => root}), body: {appendChild() {}}}});
+    vm.runInContext(cs.slice(a, b) + '; getOverlayRoot();', c);
+    const fire = (type, focused) => { root.activeElement = focused; let stopped = false; for (const f of handlers[type] || []) f({stopPropagation: () => { stopped = true; }}); return stopped; };
+    ok('keydown/keyup/keypress in the FEN box stop at the panel root',
+       ['keydown', 'keyup', 'keypress'].every(t => fire(t, {tagName: 'INPUT'})) && fire('keydown', {tagName: 'TEXTAREA'}));
+    ok('a focused panel button, or nothing focused, lets the key through to the site',
+       !fire('keydown', {tagName: 'BUTTON'}) && !fire('keydown', null));
+}
+// ---- audit 3.1.328 PAGE-6: the m9 rendezvous takes only the host's own probe type ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const a = cs.indexOf('let ttState = null, ttSid = null;'), b = cs.indexOf('// --- captured puzzle solutions', a);
+    const run = (host) => {
+        const listening = [], sent = [];
+        const c = vm.createContext({location: {hostname: host}, JSON, puzSid: null, config: null, schedulePush() {}, acceptPuzzleCaptures() {},
+            CustomEvent: function (n) { this.type = n; }, chrome: {storage: {local: {get: (k, cb) => cb({puzzle_capture: 'true'})}}},
+            document: {addEventListener: (n) => listening.push(n), dispatchEvent: (e) => sent.push(e.type)}});
+        vm.runInContext(cs.slice(a, b), c);
+        for (const t of ['puz', 'tt', 'cb']) vm.runInContext(`onProbeAnnounce({detail: JSON.stringify({t: '${t}', s: 'x${t}'})})`, c);
+        return {listening, sent};
+    };
+    const tt = run('taketaketake.com'), cb = run('tactics.chessbase.com'), li = run('lichess.org');
+    ok('TakeTakeTake wires only tt, and answers no puz replay', tt.listening.includes('xtts') && !tt.listening.some(n => /^x(puz|cb)/.test(n)) && tt.sent.length === 0, tt);
+    ok('ChessBase wires only cb', cb.listening.includes('xcbs') && !cb.listening.some(n => /^x(puz|tt)/.test(n)) && cb.sent.length === 0, cb);
+    ok('lichess still takes puz and replays on it, and nothing else', li.listening.includes('xpuzp') && li.sent.includes('xpuzr') && !li.listening.some(n => /^x(tt|cb)/.test(n)), li);
+}
+// ---- audit 3.1.329 CLICK-3: a 4PC move held back is held before the from-click only ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const i = s.indexOf('function simulateMove4PC('), j = s.indexOf('\n}\n', i) + 3;
+    const c = vm.createContext({console: {warn() {}}, Math, RegExp, Promise, clicks: [], asks: [],
+        window: {innerHeight: 800}, DOMRect: function (x, y, w, h) { Object.assign(this, {x, y, width: w, height: h, left: x, top: y}); }});
+    vm.runInContext(`var config = {think_time: 0, think_variance: 0, move_time: 0, move_variance: 0}, moveGen = 1, deferredWhileHidden = false, heldAt = [];
+        function dropMove() {} function bgLogAlways() {} async function warmClicker() {} function promiseTimeout() { return Promise.resolve(); }
+        function fourPCGeometry() { return {size: 10}; } function fourPCSquareXY(sq) { return {x: sq.charCodeAt(0), y: parseInt(sq.slice(1))}; }
+        async function promote4PC() {}
+        async function simulateClickSquare(r) { clicks.push(r.x); }
+        function moveHeldBack() { asks.push(clicks.length); return heldAt.includes(clicks.length) ? 'hidden' : null; }
+        ${s.slice(i, j)}`, c);
+    (async () => {
+        // the tab goes hidden after the from-click: the pair is finished, nothing is deferred
+        vm.runInContext('heldAt = [1]', c);
+        await vm.runInContext(`simulateMove4PC('d2d4', 0, 1)`, c);
+        ok('CLICK-3: hidden between the clicks, the 4PC move still completes both clicks and is not deferred (no half-played move)',
+           c.clicks.length === 2 && vm.runInContext('deferredWhileHidden', c) === false && c.asks.join() === '0', {clicks: c.clicks, asks: c.asks});
+        // hidden before the from-click: nothing is clicked, and the move is deferred for the return
+        c.clicks.length = 0; c.asks.length = 0;
+        vm.runInContext('heldAt = [0]', c);
+        await vm.runInContext(`simulateMove4PC('d2d4', 0, 1)`, c);
+        ok('...hidden after the think, before the from-click: no click, deferred for resumeIfDeferred',
+           c.clicks.length === 0 && vm.runInContext('deferredWhileHidden', c) === true, {clicks: c.clicks});
+    })().catch(e => { fails++; console.log('FAIL CLICK-3 check threw: ' + (e && e.stack || e)); });
+}
+// ---- audit 3.1.329 SCRAPE-2: only a real Chess960 start is captured off lichess (replaces the 3.1.328 SCRAPE-1 block) ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const d = s.indexOf('const DEFAULT_POSITION ='), de = s.indexOf(';', d) + 1;
+    const i = s.indexOf('let seen960Start = null;'), j = s.indexOf('function readStartPos(url) {');
+    const c = vm.createContext({Date, written: [], board: null, startPosKey: () => 'k', isChesscomVariants: () => false,
+        writeStartPos: (k, v) => c.written.push([k, v.position]), scrapePositionPuz: () => { if (c.board === 'throw') throw new Error('x'); return c.board; }});
+    try { vm.runInContext(s.slice(d, de) + s.slice(i, j) + ';this.seen = () => seen960Start;', c); } catch (e) { console.log('slice threw: ' + e.message); }
+    // a chess.com scrape: h-file first, any turn, maybe a last-move token. `moves` edits the board.
+    const scrape = (back, moves = {}, turn = 'b', extra = '') => {
+        const b = {};
+        for (let f = 0; f < 8; f++) {
+            const F = 'abcdefgh'[f];
+            b[F + '1'] = back[f]; b[F + '2'] = 'P'; b[F + '7'] = 'p'; b[F + '8'] = back[f].toLowerCase();
+        }
+        for (const [sq, pc] of Object.entries(moves)) { if (pc) b[sq] = pc; else delete b[sq]; }
+        let out = turn + '*****';
+        for (const sq of Object.keys(b).sort((x, y) => y[0].localeCompare(x[0]) || y[1] - x[1])) {
+            const pc = b[sq];
+            out += `${pc === pc.toUpperCase() ? 'w' : 'b'}-${pc.toLowerCase()}-${sq}*****`;
+        }
+        return out + extra;
+    };
+    const cap = (str) => { c.board = str; try { vm.runInContext('capture960Start()', c); } catch (e) { return 'threw ' + e.message; } return null; };
+    const seen = () => { try { return c.seen(); } catch (e) { return 'threw'; } };
+    const DP = vm.runInContext('DEFAULT_POSITION', c);
+    cap(scrape('NRKBBQRN'));
+    const first = seen();
+    ok('960 at move 0: the board is kept, in DEFAULT_POSITION\'s order with White to move, written once',
+       typeof first === 'string' && first.startsWith('w*****b-n-a8*****b-r-b8*****') && /w-n-h1\*\*\*\*\*$/.test(first) && c.written.length === 1, [first, c.written.length]);
+    cap(scrape('NRKBBQRN'));
+    ok('...the same start again is not rewritten', c.written.length === 1, c.written.length);
+    cap(scrape('NRKBBQRN', {e7: null, e5: 'p'}, 'w'));
+    ok('Black premoved e5 before White moved (list still empty): not a start, the capture is kept', seen() === first && c.written.length === 1, seen());
+    cap(scrape('NRKBBQRN', {e2: null, e4: 'P'}, 'b', 'lm-e2e4*****'));
+    ok('White\'s first move painted before the list has it: not a start', seen() === first && c.written.length === 1, seen());
+    cap(scrape('NRKBBQRN', {h1: null, g3: 'N'}));
+    ok('a knight out from the back rank: not a start', seen() === first);
+    cap('throw');
+    ok('a torn read keeps what was captured', seen() === first);
+    cap(scrape('BNBRKNRQ'));   // bishops on a1 and c1: the same colour
+    ok('bishops on one colour: not a 960 start', seen() === first);
+    cap(scrape('KRNBBNRQ'));
+    ok('king outside the rooks: not a 960 start', seen() === first);
+    cap(scrape('RNBQKBNR'));
+    ok('position 518 scraped h-file first is filed as exactly DEFAULT_POSITION, replacing the older start',
+       seen() === DP && c.written.length === 2 && c.written[1][1] === DP, [seen(), c.written.length]);
+    ok('the var scrape only uses a stored start off lichess when it is a 960 start',
+       /\(\(site === 'lichess'\) \? stored : chess960Start\(puzBoard\(stored\)\)\)\s*\|\| \(site !== 'lichess' && seen960Start\) \|\| DEFAULT_POSITION/.test(s));
+}
+// ---- audit 3.1.329 SCRAPE-1: a /variants/chess960 start is read off the variants board ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cut = (from, to) => { const a = s.indexOf(from), b = s.indexOf(to, a); return (a < 0 || b < 0) ? '' : s.slice(a, b); };
+    const fn = (name) => { const a = s.indexOf(`function ${name}(`); return a < 0 ? '' : s.slice(a, s.indexOf('\n}\n', a) + 3); };
+    const SQ = 50;
+    let pieces = [];
+    const sprite = (hex) => `url("data:image/svg+xml;base64,${Buffer.from(`<svg><path fill="${hex}"/></svg>`).toString('base64')}")`;
+    const c = vm.createContext({Date, Math, String, parseFloat, written: [],
+        atob: (x) => Buffer.from(x, 'base64').toString('binary'),
+        getComputedStyle: (p) => ({backgroundImage: sprite(p.light ? '#f8f8f8' : '#202020')}),
+        getBoard: () => ({getBoundingClientRect: () => ({width: 8 * SQ, height: 8 * SQ})}),
+        isChesscomVariants: () => true, startPosKey: () => 'k', writeStartPos: (k, v) => c.written.push([k, v.position]),
+        scrapePositionPuz: () => { throw new Error('the main-site reader was used'); },
+        document: {querySelectorAll: (sel) => pieces.filter(p => !(/:not\(\[data-dead\]\)/.test(sel) && p.attrs['data-dead'] !== undefined))}});
+    try {
+        vm.runInContext(cut('const DEFAULT_POSITION =', '\n\n') + cut('const CC_VARIANTS_COLORS =', '\n') + fn('variants960Board')
+            + fn('getChesscomVariantsOrientation') + fn('spriteLightness') + cut('let seen960Start = null;', 'function readStartPos(url) {')
+            + ';this.seen = () => seen960Start;', c);
+    } catch (e) { console.log('slice threw: ' + e.message); }
+    // a variants 960 start: pieces positioned only by transform, per-game colour codes, plus a captured
+    // piece and a bank piece that must be ignored
+    const lay = (back, {black = false, codes = ['5', '6'], frac = 0} = {}) => {
+        pieces = [];
+        const put = (f, r, pc) => {
+            const col = black ? 7 - f : f, row = black ? r - 1 : 8 - r;
+            const w = pc === pc.toUpperCase();
+            const attrs = {'data-piece': pc.toUpperCase(), 'data-color': w ? codes[0] : codes[1], style: `transform: translate(${col * SQ + frac}px, ${row * SQ}px);`};
+            pieces.push({attrs, light: w, getAttribute: (n) => attrs[n]});
+        };
+        for (let f = 0; f < 8; f++) { put(f, 1, back[f]); put(f, 2, 'P'); put(f, 7, 'p'); put(f, 8, back[f].toLowerCase()); }
+        const dead = {'data-piece': 'Q', 'data-color': codes[0], 'data-dead': '', style: `transform: translate(${3 * SQ}px, ${4 * SQ}px);`};
+        const bank = {'data-piece': 'N', 'data-color': codes[1], style: `transform: translate(${-2 * SQ}px, ${3 * SQ}px);`};
+        pieces.push({attrs: dead, getAttribute: (n) => dead[n]}, {attrs: bank, getAttribute: (n) => bank[n]});
+    };
+    const cap = () => { try { vm.runInContext('capture960Start()', c); } catch (e) { return e.message; } return null; };
+    const seen = () => { try { return c.seen(); } catch (e) { return 'threw'; } };
+    lay('NRKBBQRN', {frac: 17});
+    cap();
+    ok('pieces still sliding in: nothing captured, the next scrape retries', seen() === null, seen());
+    lay('NRKBBQRN');
+    const err = cap();
+    const one = seen();
+    ok('variants 960, White at the bottom (codes 5/6): the start is read off the transforms, not the main-site reader',
+       err === null && typeof one === 'string' && one.startsWith('w*****b-n-a8*****b-r-b8*****b-k-c8*****') && one.includes('w-k-c1*****') && c.written.length === 1, [err, one]);
+    lay('BQNRKRNB', {black: true, codes: ['7', '9']});
+    cap();
+    const two = seen();
+    ok('...Black at the bottom with per-game colour codes: same files and ranks, colours by half',
+       typeof two === 'string' && two.startsWith('w*****b-b-a8*****b-q-b8*****b-n-c8*****b-r-d8*****b-k-e8') && two.includes('w-b-h1*****') && c.written.length === 2, two);
+    lay('NRKBBQRN');
+    pieces = pieces.filter(p => !(p.attrs.style.includes(`${4 * SQ}px, ${6 * SQ}px`)));   // e2 gone
+    pieces.push({attrs: {'data-piece': 'P', 'data-color': '5', style: `transform: translate(${4 * SQ}px, ${4 * SQ}px);`}, getAttribute(n) { return this.attrs[n]; }});
+    cap();
+    ok('...a board already a move in (e4) is not a start: the last capture stays', seen() === two && c.written.length === 2, seen());
+}
+// ---- audit 3.1.329 SCRAPE-3: a FINISHED chess.com game follows the viewed move even with Autoplay on ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const r = s.indexOf('const RESULT_IN_TEXT ='), i = s.indexOf('function scrapePositionFen('), j = s.indexOf('\n}\n', i) + 3;
+    const node = (san) => { const m = {innerText: san, lastElementChild: null, classList: {contains: () => false}}; return {m, w: {lastElementChild: m}}; };
+    const n = ['e4', 'e5', 'Nf3'].map(x => node(x));
+    let modal = false, listText = '';
+    const c = vm.createContext({site: 'chesscom', config: {autoplay: true, simon_says_mode: false}, location: {pathname: '/game/live/123'},
+        CC_GAME_PATH: /^\/(game|play)(\/|$)/, isChesscomVariants: () => false, getSelectedMoveRecord: () => n[0].m, getMoveRecords: () => n.map(x => x.w), figurineSan: (a, b) => b,
+        document: {querySelector: (sel) => (modal && /game-over-modal/.test(sel)) ? {} : null}, knownMoveContainer: () => ({textContent: listText})});
+    try { vm.runInContext((r < 0 ? '' : s.slice(r, i)) + s.slice(i, j), c); } catch (e) { console.log('slice threw: ' + e.message); }
+    const run = () => { try { return vm.runInContext('scrapePositionFen()', c); } catch (e) { return 'threw ' + e.message; } };
+    listText = ' 1. e4 e5 2. Nf3 ';
+    ok('live game, Autoplay on, stepped back: still read to the latest move', run() === 'e4*****e5*****Nf3*****', run());
+    listText = ' 1. e4 e5 2. Nf3 1-0 ';
+    ok('finished game (a result in the move list), Autoplay on: follows the viewed move', run() === 'e4*****', run());
+    listText = ' 1. e4 e5 2. Nf3 ½-½ ';
+    ok('...a draw result too', run() === 'e4*****', run());
+    listText = ' 1. e4 e5 2. Nf3 '; modal = true;
+    ok('...and while the game-over modal is up', run() === 'e4*****', run());
+    modal = false; listText = ' 1. e4 d5 2. exd5 Qxd5 3. Nc3 Qa5 4. d4 c6 5. Nf3 Bf5 10. O-O-O ';
+    ok('ordinary SANs and move numbers never read as a result', run() === 'e4*****e5*****Nf3*****', run());
+    const fx = fs.readFileSync(ROOT + '/test/fixtures/chesscom-game.html', 'utf8');
+    const live = fx.slice(fx.indexOf('<wc-simple-move-list'), fx.indexOf('</wc-simple-move-list>')).replace(/<[^>]*>/g, ' ');
+    let rx = null; try { rx = vm.runInContext('RESULT_IN_TEXT', c); } catch (e) { /* old code: no such check */ }
+    ok('the fixture\'s game in progress reads as live', !!rx && !rx.test(live));
+}
+// ---- audit 3.1.329 PAGE-3: the scrape-storm trace line carries the route shape, never the game id ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const ps = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const i = cs.indexOf('function scrapeStorming() {'), j = cs.indexOf('\n}\n', i) + 3;
+    const pa = ps.indexOf('const DIAG_ROUTE_WORDS'), pb = ps.indexOf('\n}\n', ps.indexOf('function diagnostics_path_shape(')) + 3;
+    const logged = [];
+    const c = vm.createContext({Date, location: {pathname: '/game/live/123456789'}, site: 'chesscom',
+        bgLogAlways: (...a) => logged.push(a), scrapeThrottledUntil: 0, scrapeTimes: [], scrapeThrottleReported: false,
+        SCRAPE_BURST_MAX: 2, SCRAPE_COOLDOWN_MS: 1000});
+    vm.runInContext(ps.slice(pa, pb).replace(/^const /, 'var ') + cs.slice(i, j), c);
+    for (let k = 0; k < 4; k++) vm.runInContext('scrapeStorming()', c);
+    const line = JSON.stringify(logged);
+    ok('PAGE-3: a scrape storm on a game page logs the route shape, not the game id',
+       logged.length === 1 && logged[0][1].path === '/game/live/<id>' && !/123456789/.test(line), logged);
+}
+// ---- audit 3.1.329 PAGE-5: paste, input and composition events from a panel input stop at the panel root ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const a = cs.indexOf('function getOverlayRoot()'), b = cs.indexOf('// look up one of our overlay nodes', a);
+    const handlers = {};
+    const root = {activeElement: null, addEventListener: (t, f) => { (handlers[t] ||= []).push(f); }};
+    const c = vm.createContext({overlayRoot: null, overlayHost: null,
+        document: {createElement: () => ({isConnected: true, attachShadow: () => root}), body: {appendChild() {}}}});
+    vm.runInContext(cs.slice(a, b) + '; getOverlayRoot();', c);
+    const fire = (type, focused) => { root.activeElement = focused; let stopped = false; for (const f of handlers[type] || []) f({stopPropagation: () => { stopped = true; }}); return stopped; };
+    const types = ['beforeinput', 'input', 'paste', 'cut', 'copy', 'compositionstart', 'compositionupdate', 'compositionend'];
+    const leaked = types.filter(t => !fire(t, {tagName: 'INPUT'}));
+    ok('PAGE-5: text, clipboard and composition events from a focused panel input stop at the root', leaked.length === 0, leaked);
+    ok('PAGE-5: ...and pass when nothing editable in the panel has focus', types.every(t => !fire(t, {tagName: 'BUTTON'}) && !fire(t, null)));
+}
+// ---- audit 3.1.329 X2-2: off lichess a Chess960 start is filed only under a page that names one game ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cut = (from, to) => { const a = s.indexOf(from), b = s.indexOf(to, a); return (a < 0 || b < 0) ? '' : s.slice(a, b); };
+    const lru = fs.readFileSync(ROOT + '/lib/lru.min.js', 'utf8');
+    const back = 'NRKBBQRN';
+    let board = 'b*****';   // a chess.com scrape of a 960 start, h-file first
+    for (const F of 'hgfedcba') for (const r of [8, 7, 2, 1]) {
+        const pc = r === 8 ? back['abcdefgh'.indexOf(F)].toLowerCase() : r === 7 ? 'p' : r === 2 ? 'P' : back['abcdefgh'.indexOf(F)];
+        board += `${pc === pc.toUpperCase() ? 'w' : 'b'}-${pc.toLowerCase()}-${F}${r}*****`;
+    }
+    let saved = [];   // the site's stored cache, shared by every document
+    // one document of the page at `path`: what the 960 var scrape would start from
+    const doc = (path, capture) => {
+        const c = vm.createContext({Date, site: 'chesscom', location: {pathname: path, search: '', href: 'https://www.chess.com' + path},
+            siteValues: {cache: saved}, saveSiteValue: (k, v) => { saved = v; }, isChesscomVariants: () => false, scrapePositionPuz: () => board});
+        try {
+            vm.runInContext(lru + ';\n' + cut('const DEFAULT_POSITION =', '\n\n') + cut('function loadStartPosCache()', '// --- GRIND MODE')
+                + ';startPosCache = loadStartPosCache();', c);
+            if (capture) vm.runInContext('capture960Start()', c);
+            return vm.runInContext('chess960Start(puzBoard(readStartPos(startPosKey())?.position)) || seen960Start || null', c);
+        } catch (e) { return 'threw ' + e.message; }
+    };
+    const start = doc('/play/online', true);
+    ok('X2-2: at move 0 on a page hosting many games the start is used in this document', typeof start === 'string' && start.startsWith('w*****b-n-a8'), start);
+    ok('X2-2: ...but a later document there (the next game, joined after move 0) does not inherit it', doc('/play/online', false) === null, doc('/play/online', false));
+    saved = [{key: 'https://www.chess.com/play/online', value: {position: start, timestamp: 1}}];
+    ok('X2-2: ...nor a start an older version filed under that href', doc('/play/online', false) === null);
+    saved = [];
+    doc('/game/live/123456', true);
+    ok('X2-2: a game page files its start and a reload of THAT game reads it back', doc('/game/live/123456', false) === start);
+    ok('X2-2: ...another game page does not', doc('/game/live/987654', false) === null);
+    ok('X2-2: variants game pages name one game too', doc('/variants/chess960/game/4567', true) === start && doc('/variants/chess960/game/4567', false) === start
+       && doc('/variants/chess960', false) === null);
+}
+// ---- audit 3.1.329 X2-3: the in-document Chess960 capture is dropped when the page moves to another game ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cut = (from, to) => { const a = s.indexOf(from), b = s.indexOf(to, a); return (a < 0 || b < 0) ? '' : s.slice(a, b); };
+    const lru = fs.readFileSync(ROOT + '/lib/lru.min.js', 'utf8');
+    // the real var-scrape 960 branch, run as one scrape
+    const branch = cut("if (config.variant === 'fischerandom') {", "\n        const moves = getMoveRecords();");
+    const board = (back) => {
+        let out = 'b*****';
+        for (const F of 'hgfedcba') for (const r of [8, 7, 2, 1]) {
+            const k = back['abcdefgh'.indexOf(F)];
+            const pc = r === 8 ? k.toLowerCase() : r === 7 ? 'p' : r === 2 ? 'P' : k;
+            out += `${pc === pc.toUpperCase() ? 'w' : 'b'}-${pc.toLowerCase()}-${F}${r}*****`;
+        }
+        return out;
+    };
+    const c = vm.createContext({Date, site: 'chesscom', config: {variant: 'fischerandom'}, location: {pathname: '/', search: '', href: ''},
+        siteValues: {cache: []}, saveSiteValue: () => {}, isChesscomVariants: () => false, moves: [], cur: '',
+        getMoveRecords: () => c.moves, scrapePositionPuz: () => c.cur});
+    try {
+        vm.runInContext(lru + ';\n' + cut('const DEFAULT_POSITION =', '\n\n') + cut('function loadStartPosCache()', '// --- GRIND MODE')
+            + ';startPosCache = loadStartPosCache();\nthis.scrape = () => { let res; ' + branch + ' return res; };', c);
+    } catch (e) { console.log('slice threw: ' + e.message); }
+    const go = (path, moves, back) => {
+        c.location.pathname = path; c.location.href = 'https://www.chess.com' + path;
+        c.moves = moves ? ['m'] : []; if (back) c.cur = board(back);
+        try { return c.scrape().split('&*****')[0]; } catch (e) { return 'threw ' + e.message; }
+    };
+    const DP = vm.runInContext('DEFAULT_POSITION', c);
+    const A = go('/play/online', false, 'NRKBBQRN');
+    ok('X2-3: a lobby capture at move 0 is the start', A.startsWith('w*****b-n-a8*****b-r-b8*****b-k-c8'), A);
+    ok('X2-3: ...and survives the URL becoming the game page once the game begins', go('/game/live/111', true) === A);
+    ok('X2-3: another game page joined mid-game does not inherit it (no start known: the standard array)', go('/game/live/222', true) === DP, go('/game/live/222', true));
+    ok('X2-3: a game page that saw its own move 0 uses its own start', go('/game/live/333', false, 'BQNRKRNB') !== A && go('/game/live/333', true).startsWith('w*****b-b-a8*****b-q-b8'));
+    go('/game/live/333/', true);
+    ok('X2-3: a trailing slash is the same game', go('/game/live/333', true).startsWith('w*****b-b-a8*****b-q-b8'));
+    ok('X2-3: leaving the game for the lobby drops it: a lobby game joined mid-game is not given it', go('/play/online', true) === DP);
+    ok('X2-3: back on a game page that filed its start, that start is read again', go('/game/live/333', true).startsWith('w*****b-b-a8*****b-q-b8'));
+}
+// ---- audit 3.1.329 X3-1: a page naming no game drops the Chess960 capture when the move list empties ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cut = (from, to) => { const a = s.indexOf(from), b = s.indexOf(to, a); return (a < 0 || b < 0) ? '' : s.slice(a, b); };
+    const lru = fs.readFileSync(ROOT + '/lib/lru.min.js', 'utf8');
+    // the real var-scrape 960 branch, run as one scrape
+    const branch = cut("if (config.variant === 'fischerandom') {", "\n        const moves = getMoveRecords();");
+    // a chess.com scrape (h-file first) of the start `back`, with an optional [from, to] already moved
+    const board = (back, mv) => {
+        let out = 'b*****';
+        for (const F of 'hgfedcba') for (const r of [8, 7, 2, 1]) {
+            const k = back['abcdefgh'.indexOf(F)];
+            const pc = r === 8 ? k.toLowerCase() : r === 7 ? 'p' : r === 2 ? 'P' : k;
+            const sq = (mv && mv[0] === F + r) ? mv[1] : F + r;
+            out += `${pc === pc.toUpperCase() ? 'w' : 'b'}-${pc.toLowerCase()}-${sq}*****`;
+        }
+        return out;
+    };
+    const c = vm.createContext({Date, site: 'chesscom', config: {variant: 'fischerandom'}, location: {pathname: '/', search: '', href: ''},
+        siteValues: {cache: []}, saveSiteValue: () => {}, isChesscomVariants: () => false, moves: [], cur: '',
+        getMoveRecords: () => c.moves, scrapePositionPuz: () => c.cur});
+    try {
+        vm.runInContext(lru + ';\n' + cut('const DEFAULT_POSITION =', '\n\n') + cut('function loadStartPosCache()', '// --- GRIND MODE')
+            + ';startPosCache = loadStartPosCache();\nthis.scrape = () => { let res; ' + branch + ' return res; };', c);
+    } catch (e) { console.log('slice threw: ' + e.message); }
+    const go = (plies, cur) => {
+        c.location.pathname = '/play/computer'; c.location.href = 'https://www.chess.com/play/computer';
+        c.moves = Array(plies).fill('m'); if (cur) c.cur = cur;
+        try { return c.scrape().split('&*****')[0]; } catch (e) { return 'threw ' + e.message; }
+    };
+    const DP = vm.runInContext('DEFAULT_POSITION', c);
+    const A = go(0, board('NRKBBQRN'));
+    ok('X3-1: game 1 on Play Computer: its move-0 board is the start', A.startsWith('w*****b-n-a8*****b-r-b8*****b-k-c8'), A);
+    ok('X3-1: ...and stays it through the game', go(1, board('NRKBBQRN', ['e2', 'e4'])) === A && go(30) === A);
+    ok('X3-1: a takeback is the same game: the start is kept', go(29) === A && go(27) === A);
+    ok('X3-1: game 2 with a premove on its move-0 board: the list emptied, so game 1\'s start is not used',
+       go(0, board('BQNRKRNB', ['d2', 'd4'])) === DP, go(0));
+    ok('X3-1: ...nor later in game 2', go(1) === DP && go(6) === DP, go(6));
+    go(9);
+    ok('X3-1: game 3 whose list lags the board (empty while move 1 is on it) gets no borrowed start either',
+       go(0, board('RKRNNQBB', ['f2', 'f3'])) === DP && go(2) === DP, go(2));
+    ok('X3-1: game 4 seen at move 0 uses its own start, as before', go(0, board('QRKRBBNN')).startsWith('w*****b-q-a8*****b-r-b8')
+       && go(4).startsWith('w*****b-q-a8*****b-r-b8'));
+    ok('X3-1: a takeback to move 0 re-reads the same start', go(0, board('QRKRBBNN')).startsWith('w*****b-q-a8') && go(1).startsWith('w*****b-q-a8'));
+}
+// ---- audit 3.1.329 X3-2: a lobby Chess960 capture is filed under the game page the URL becomes ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cut = (from, to) => { const a = s.indexOf(from), b = s.indexOf(to, a); return (a < 0 || b < 0) ? '' : s.slice(a, b); };
+    const lru = fs.readFileSync(ROOT + '/lib/lru.min.js', 'utf8');
+    // the real var-scrape 960 branch, run as one scrape
+    const branch = cut("if (config.variant === 'fischerandom') {", "\n        const moves = getMoveRecords();");
+    const board = (back) => {
+        let out = 'b*****';
+        for (const F of 'hgfedcba') for (const r of [8, 7, 2, 1]) {
+            const k = back['abcdefgh'.indexOf(F)];
+            const pc = r === 8 ? k.toLowerCase() : r === 7 ? 'p' : r === 2 ? 'P' : k;
+            out += `${pc === pc.toUpperCase() ? 'w' : 'b'}-${pc.toLowerCase()}-${F}${r}*****`;
+        }
+        return out;
+    };
+    let saved = [];   // the site's stored cache, shared by every document
+    // a new document (a page load); doc.go(path, plies, board) is one scrape in it
+    const doc = () => {
+        const c = vm.createContext({Date, site: 'chesscom', config: {variant: 'fischerandom'}, location: {pathname: '/', search: '', href: ''},
+            siteValues: {cache: saved}, saveSiteValue: (k, v) => { saved = v; }, isChesscomVariants: () => false, moves: [], cur: '',
+            getMoveRecords: () => c.moves, scrapePositionPuz: () => c.cur});
+        try {
+            vm.runInContext(lru + ';\n' + cut('const DEFAULT_POSITION =', '\n\n') + cut('function loadStartPosCache()', '// --- GRIND MODE')
+                + ';startPosCache = loadStartPosCache();\nthis.scrape = () => { let res; ' + branch + ' return res; };', c);
+        } catch (e) { console.log('slice threw: ' + e.message); }
+        c.go = (path, plies, back) => {
+            c.location.pathname = path; c.location.href = 'https://www.chess.com' + path;
+            c.moves = Array(plies).fill('m'); if (back) c.cur = board(back);
+            try { return c.scrape().split('&*****')[0]; } catch (e) { return 'threw ' + e.message; }
+        };
+        return c;
+    };
+    const d1 = doc();
+    const DP = vm.runInContext('DEFAULT_POSITION', d1);
+    const A = d1.go('/play/online', 0, 'NRKBBQRN');
+    ok('X3-2: a lobby capture at move 0 is the start', A.startsWith('w*****b-n-a8*****b-r-b8*****b-k-c8'), A);
+    ok('X3-2: ...and is used once the URL becomes the game page', d1.go('/game/live/123', 1) === A);
+    ok('X3-2: a reload of that game reads the lobby capture back', doc().go('/game/live/123', 7) === A, doc().go('/game/live/123', 7));
+    ok('X3-2: ...under that game only', doc().go('/game/live/124', 7) === DP);
+    // a game page that already holds its own start keeps it
+    const d2 = doc();
+    const B = d2.go('/game/live/777', 0, 'BQNRKRNB');
+    const d3 = doc();
+    d3.go('/play/online', 0, 'NRKBBQRN');
+    d3.go('/game/live/777', 3);
+    ok('X3-2: a start already filed under the game page is not overwritten', doc().go('/game/live/777', 5) === B && B !== A, doc().go('/game/live/777', 5));
+    // nothing held: nothing filed
+    const d4 = doc();
+    d4.go('/play/online', 12, 'NRKBBQRN');
+    d4.go('/game/live/555', 13);
+    ok('X3-2: a lobby with no capture files nothing', doc().go('/game/live/555', 13) === DP);
+    // game page -> game page is not this case (X2-3 drops the capture there)
+    const d5 = doc();
+    d5.go('/game/live/601', 0, 'RKRNNQBB');
+    d5.go('/game/live/602', 4);
+    ok('X3-2: one game page to another files nothing', doc().go('/game/live/602', 4) === DP);
+    // the lobby's last game ended and the next one opens its game page with its move 0 missed
+    const d6 = doc();
+    d6.go('/play/online', 0, 'QRKRBBNN');
+    d6.go('/play/online', 40);
+    d6.cur = board('NRKBBQRN').replace('w-p-e2', 'w-p-e4');   // a premove on the new game's move-0 board
+    d6.go('/game/live/701', 0);
+    ok('X3-2: a list that emptied with the URL change is a new game: the old game\'s start is not filed under it',
+       doc().go('/game/live/701', 2) === DP, doc().go('/game/live/701', 2));
+}
+// ---- audit 3.1.330 SCRAPEB-2: move 0 of a lichess From Position game ships the page's stated start ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cut = (from, to) => { const a = csrc.indexOf(from), b = csrc.indexOf(to, a); return (a < 0 || b < 0) ? '' : csrc.slice(a, b); };
+    const c = vm.createContext({Date, site: 'lichess', location: {pathname: '/abcd1234', search: '', href: ''}, siteValues: {cache: []}, saveSiteValue: () => {}});
+    vm.runInContext(fs.readFileSync(ROOT + '/lib/lru.min.js', 'utf8') + ';\n' + cut('const DEFAULT_POSITION =', '\n\n')
+        + cut('function fenToPuzString(fen)', '\n}\n') + '\n}\n' + cut('function loadStartPosCache()', '// --- GRIND MODE') + ';startPosCache = loadStartPosCache();', c);
+    const START = '4k3/8/8/8/8/8/4P3/R3K3 b Q - 3 40';
+    const start = vm.runInContext(`fenToPuzString(${JSON.stringify(START)})`, c);
+    // the piece scrape of that board: turn guessed 'w', pieces in DOM order, no rights or counters
+    const scraped = 'w*****w-r-a1*****w-p-e2*****w-k-e1*****b-k-e8*****';
+    const on = (s) => { try { return vm.runInContext(`statedStartOnBoard(${JSON.stringify(s)})`, c); } catch (e) { return 'threw ' + e.message; } };
+    vm.runInContext(`writeStartPos(startPosKey(), {position: ${JSON.stringify(start)}, timestamp: 1, stated: true})`, c);
+    ok('SCRAPEB-2: at move 0 the page-stated start (Black to move, its rights and counters) replaces the piece scrape',
+       on(scraped) === start && start.startsWith('b*****') && start.includes('cr-Q*****') && start.includes('mc-3-40*****'), on(scraped));
+    ok('SCRAPEB-2: once a piece has moved the piece scrape stands', on('w*****w-r-a1*****w-p-e4*****w-k-e1*****b-k-e8*****') === null
+       && on('w*****w-r-a1*****w-p-e2*****w-k-e1*****') === null && on(null) === null);
+    vm.runInContext(`writeStartPos(startPosKey(), {position: ${JSON.stringify(start)}, timestamp: 1})`, c);
+    ok('SCRAPEB-2: a start filed from a piece scrape (a Storm board, an older entry) is never used', on(scraped) === null);
+    ok('SCRAPEB-2: the no-move-list lichess scrape ships it as a var start with no moves, and the page-read starts are marked stated',
+       /res = scrapePositionPuz\(\);\s*const stated = \(site === 'lichess'\) \? statedStartOnBoard\(res\) : null;\s*if \(stated\) \{[^}]*prefix \+= 'var\*\*\*';\s*res = stated \+ '&\*\*\*\*\*\?';/.test(csrc)
+       && /\{position: fromPage, timestamp: Date\.now\(\), stated: true\}/.test(csrc) && /\{position: atStart, timestamp: Date\.now\(\), stated: true\}/.test(csrc));
+}
+// ---- audit 3.1.330 SCRAPEB-3: ChessBase Tactics is a puzzle page, so Puzzle Mode (and Auto-Next) stays on there ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const i = csrc.indexOf('function isPuzzlePage() {'), j = csrc.indexOf('\n}\n', i) + 3;
+    const isPuz = (site, pathname) => { const x = vm.createContext({site, location: {pathname}}); vm.runInContext(csrc.slice(i, j), x); return vm.runInContext('isPuzzlePage()', x); };
+    ok('SCRAPEB-3: tactics.chessbase.com is a puzzle page, like BlitzTactics', isPuz('chessbase', '/') === true && isPuz('blitztactics', '/') === true, isPuz('chessbase', '/'));
+    ok('SCRAPEB-3: game pages still are not', isPuz('lichess', '/abcd1234') === false && isPuz('chesscom', '/game/live/1') === false && isPuz('taketaketake', '/') === false);
+}
+// ---- audit 3.1.330 SCRAPEB-4: a BlitzTactics pieces-only scrape ships the last move for the ep right too ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const i = s.indexOf('function scrapePositionPuz()'), j = s.indexOf('\nfunction boardShowsBlack', i);
+    const sq = (f, r) => ({style: {transform: `translate(${(f - 1) * 50}px, ${(8 - r) * 50}px)`}});
+    const pc = (c, t, f, r) => ({classList: Object.assign([c, t], {contains: () => false}), style: sq(f, r).style});
+    let hl = [sq(4, 7), sq(4, 5)], orient = 'white';
+    const ctx = vm.createContext({site: 'blitztactics', isAnimating: () => false, animationStalled: () => false,
+        getBoard: () => ({getBoundingClientRect: () => ({width: 400})}), getOrientation: () => orient, getTurn: () => 'w',
+        getPieces: () => [pc('white', 'king', 5, 1), pc('black', 'king', 5, 8), pc('black', 'pawn', 4, 5), pc('white', 'pawn', 5, 5)],
+        getLastMoveHighlights: () => hl, document: {querySelector: () => null}, Math, Number, String});
+    vm.runInContext(s.slice(i, j), ctx);
+    const r1 = vm.runInContext('scrapePositionPuz()', ctx);
+    ok('SCRAPEB-4: BlitzTactics, d7-d5 just played (.move-from/.move-to) ships lm-d7d5', /lm-d7d5\*{5}$/.test(r1), r1);
+    hl = [sq(4, 5), sq(4, 4)];
+    const r2 = vm.runInContext('scrapePositionPuz()', ctx);
+    ok('SCRAPEB-4: ...a highlight whose destination is empty ships none', !/lm-/.test(r2), r2);
+    // drawn from Black's side the same screen squares name the mirrored board squares (pieces too)
+    orient = 'black'; hl = [sq(4, 7), sq(4, 5)];
+    const r3 = vm.runInContext('scrapePositionPuz()', ctx);
+    ok('SCRAPEB-4: ...and on a board drawn from Black\'s side the squares follow the orientation', /lm-e2e4\*{5}$/.test(r3) && /b-p-e4/.test(r3), r3);
+}
+// ---- audit 3.1.330 SCRAPEA-1: Autoplay never clicks onto a FINISHED chess.com game's board ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const r = s.indexOf('const RESULT_IN_TEXT ='), re = s.indexOf('\n}\n', r) + 3;
+    const i = s.indexOf('function moveHeldBack()'), ie = s.indexOf('\n}\n', i) + 3;
+    let modal = false;
+    const c = vm.createContext({site: 'chesscom', location: {pathname: '/game/live/123'}, CC_GAME_PATH: /^\/(game|play)(\/|$)/,
+        isChesscomVariants: () => false, tabActive: () => true, listText: ' 1. e4 e5 2. Nf3 ',
+        document: {querySelector: (sel) => (modal && /game-over-modal/.test(sel)) ? {} : null}});
+    c.knownMoveContainer = () => ({textContent: c.listText});
+    try {
+        vm.runInContext('var config = {autoplay: true, background_play: false}, pendingManual = false;'
+            + s.slice(r, re) + s.slice(i, ie), c);
+    } catch (e) { console.log('slice threw: ' + e.message); }
+    const held = (manual = false) => { try { return vm.runInContext(`pendingManual = ${manual}; moveHeldBack()`, c); } catch (e) { return 'threw ' + e.message; } };
+    ok('SCRAPEA-1: a live chess.com game with Autoplay on still plays', held() === null, held());
+    c.listText = ' 1. e4 e5 2. Nf3 1-0 ';
+    ok('SCRAPEA-1: a result in the move list holds the Autoplay click', held() === 'over', held());
+    c.listText = ' 1. e4 e5 2. Nf3 '; modal = true;
+    ok('SCRAPEA-1: ...and so does the game-over modal', held() === 'over', held());
+    ok('SCRAPEA-1: a move asked for by hand still goes', held(true) === null, held(true));
+    c.location.pathname = '/analysis/game/live/123';
+    ok('SCRAPEA-1: only a /game or /play page is gated', held() === null, held());
+    c.location.pathname = '/game/live/123'; c.isChesscomVariants = () => true;
+    ok('SCRAPEA-1: ...not the variants boards', held() === null, held());
+    c.isChesscomVariants = () => false; c.site = 'lichess';
+    ok('SCRAPEA-1: ...nor another site', held() === null, held());
+    ok('SCRAPEA-1: the not-clicked trace names a finished game', /held === 'over' \? 'the game is over'/.test(s));
+}
+// ---- audit 3.1.330 SCRAPEA-2: one empty read of the move list mid-game keeps the Chess960 start ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cut = (from, to) => { const a = s.indexOf(from), b = s.indexOf(to, a); return (a < 0 || b < 0) ? '' : s.slice(a, b); };
+    const lru = fs.readFileSync(ROOT + '/lib/lru.min.js', 'utf8');
+    const branch = cut("if (config.variant === 'fischerandom') {", "\n        const moves = getMoveRecords();");
+    // a chess.com scrape (h-file first) of the start `back`, edited by {square: piece | null}
+    const board = (back, edits = {}) => {
+        const b = {};
+        for (let f = 0; f < 8; f++) {
+            const F = 'abcdefgh'[f];
+            b[F + '1'] = back[f]; b[F + '2'] = 'P'; b[F + '7'] = 'p'; b[F + '8'] = back[f].toLowerCase();
+        }
+        for (const [sq, pc] of Object.entries(edits)) { if (pc) b[sq] = pc; else delete b[sq]; }
+        let out = 'b*****';
+        for (const sq of Object.keys(b).sort((x, y) => y[0].localeCompare(x[0]) || y[1] - x[1])) {
+            const pc = b[sq];
+            out += `${pc === pc.toUpperCase() ? 'w' : 'b'}-${pc.toLowerCase()}-${sq}*****`;
+        }
+        return out;
+    };
+    let saved = [];
+    const doc = () => {
+        const c = vm.createContext({Date, site: 'chesscom', config: {variant: 'fischerandom'}, location: {pathname: '/', search: '', href: ''},
+            siteValues: {cache: saved}, saveSiteValue: (k, v) => { saved = v; }, isChesscomVariants: () => false, moves: [], cur: '',
+            getMoveRecords: () => c.moves, scrapePositionPuz: () => { if (c.cur === 'throw') throw new Error('torn'); return c.cur; }});
+        try {
+            vm.runInContext(lru + ';\n' + cut('const DEFAULT_POSITION =', '\n\n') + cut('function loadStartPosCache()', '// --- GRIND MODE')
+                + ';startPosCache = loadStartPosCache();\nthis.scrape = () => { let res; ' + branch + ' return res; };', c);
+        } catch (e) { console.log('slice threw: ' + e.message); }
+        c.go = (path, plies, cur) => {
+            c.location.pathname = path; c.location.href = 'https://www.chess.com' + path;
+            c.moves = Array(plies).fill('m'); if (cur !== undefined) c.cur = cur;
+            try { return c.scrape().split('&*****')[0]; } catch (e) { return 'threw ' + e.message; }
+        };
+        return c;
+    };
+    const d = doc();
+    const DP = vm.runInContext('DEFAULT_POSITION', d);
+    const A = d.go('/play/computer', 0, board('NRKBBQRN'));
+    ok('SCRAPEA-2: Play Computer, move 0: the start is captured', A.startsWith('w*****b-n-a8*****b-r-b8*****b-k-c8'), A);
+    const mid = board('NRKBBQRN', {e2: null, d7: null, e4: null, d5: null, d4: 'P', f3: 'N', g1: null});   // pieces traded
+    d.go('/play/computer', 14, mid);
+    ok('SCRAPEA-2: a mid-game empty read (pieces traded) keeps the start', d.go('/play/computer', 0) === A, d.go('/play/computer', 0));
+    ok('SCRAPEA-2: ...and the game goes on from it once the list is back', d.go('/play/computer', 15) === A, d.go('/play/computer', 15));
+    const early = board('NRKBBQRN', {e2: null, e4: 'P', e7: null, e5: 'p'});   // 1.e4 e5, nothing traded
+    d.go('/play/computer', 2, early);
+    ok('SCRAPEA-2: an empty read two plies in (32 pieces, the same start) keeps it too',
+       d.go('/play/computer', 0) === A && d.go('/play/computer', 3) === A, d.go('/play/computer', 3));
+    d.go('/play/computer', 4, mid);
+    ok('SCRAPEA-2: an unreadable board on the emptied list still drops it, as before', d.go('/play/computer', 0, 'throw') === DP && d.go('/play/computer', 5, mid) === DP);
+    // X3-1 still holds: a new game with a premove on its move-0 board drops the old start
+    const e = doc();
+    const B = e.go('/play/computer', 0, board('QRKRBBNN'));
+    e.go('/play/computer', 20, mid);
+    ok('SCRAPEA-2: a new game\'s start with a premove on it still drops the old one',
+       B !== DP && e.go('/play/computer', 0, board('NRKBBQRN', {d2: null, d4: 'P'})) === DP && e.go('/play/computer', 3) === DP);
+    // lobby -> game page with the list re-mounting empty on that first scrape (X3-2's filing)
+    const f = doc();
+    const C = f.go('/play/online', 0, board('RKRNNQBB'));
+    f.go('/play/online', 1, board('RKRNNQBB', {f2: null, f4: 'P'}));
+    ok('SCRAPEA-2: the list re-mounting empty on the URL change keeps the lobby start', f.go('/game/live/9001', 0) === C, f.go('/game/live/9001', 0));
+    ok('SCRAPEA-2: ...and files it, so a reload of the game reads it back', doc().go('/game/live/9001', 6) === C, doc().go('/game/live/9001', 6));
+}
+// ---- audit 3.1.330 SCRAPEA-3: a new game's start seen under the previous game's URL does not overwrite that game's ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cut = (from, to) => { const a = s.indexOf(from), b = s.indexOf(to, a); return (a < 0 || b < 0) ? '' : s.slice(a, b); };
+    const lru = fs.readFileSync(ROOT + '/lib/lru.min.js', 'utf8');
+    const branch = cut("if (config.variant === 'fischerandom') {", "\n        const moves = getMoveRecords();");
+    const board = (back, edits = {}) => {
+        const b = {};
+        for (let f = 0; f < 8; f++) {
+            const F = 'abcdefgh'[f];
+            b[F + '1'] = back[f]; b[F + '2'] = 'P'; b[F + '7'] = 'p'; b[F + '8'] = back[f].toLowerCase();
+        }
+        for (const [sq, pc] of Object.entries(edits)) { if (pc) b[sq] = pc; else delete b[sq]; }
+        let out = 'b*****';
+        for (const sq of Object.keys(b).sort((x, y) => y[0].localeCompare(x[0]) || y[1] - x[1])) {
+            const pc = b[sq];
+            out += `${pc === pc.toUpperCase() ? 'w' : 'b'}-${pc.toLowerCase()}-${sq}*****`;
+        }
+        return out;
+    };
+    let saved = [];
+    const doc = () => {
+        const c = vm.createContext({Date, site: 'chesscom', config: {variant: 'fischerandom'}, location: {pathname: '/', search: '', href: ''},
+            siteValues: {cache: saved}, saveSiteValue: (k, v) => { saved = v; }, isChesscomVariants: () => false, moves: [], cur: '',
+            getMoveRecords: () => c.moves, scrapePositionPuz: () => c.cur});
+        try {
+            vm.runInContext(lru + ';\n' + cut('const DEFAULT_POSITION =', '\n\n') + cut('function loadStartPosCache()', '// --- GRIND MODE')
+                + ';startPosCache = loadStartPosCache();\nthis.scrape = () => { let res; ' + branch + ' return res; };', c);
+        } catch (e) { console.log('slice threw: ' + e.message); }
+        c.go = (path, plies, cur) => {
+            c.location.pathname = path; c.location.href = 'https://www.chess.com' + path;
+            c.moves = Array(plies).fill('m'); if (cur !== undefined) c.cur = cur;
+            try { return c.scrape().split('&*****')[0]; } catch (e) { return 'threw ' + e.message; }
+        };
+        return c;
+    };
+    const mid = (back) => board(back, {e2: null, d7: null, d4: 'P', g1: null, f3: 'N'});
+    const d = doc();
+    const A = d.go('/game/live/111', 0, board('NRKBBQRN'));
+    d.go('/game/live/111', 30, mid('NRKBBQRN'));
+    const B = d.go('/game/live/111', 0, board('QRKRBBNN'));
+    ok('SCRAPEA-3: game B\'s move 0 seen while the URL still names game A: B\'s start is used live',
+       B.startsWith('w*****b-q-a8*****b-r-b8') && B !== A, B);
+    ok('SCRAPEA-3: ...and B\'s first moves under the old URL still replay from it', d.go('/game/live/111', 1, board('QRKRBBNN', {e2: null, e4: 'P'})) === B);
+    ok('SCRAPEA-3: game A\'s filed start is not overwritten: a reload of A reads A', doc().go('/game/live/111', 30) === A, doc().go('/game/live/111', 30));
+    d.go('/game/live/222', 2);
+    ok('SCRAPEA-3: back on game A\'s page in the same document, its filed start is read again', d.go('/game/live/111', 30, mid('NRKBBQRN')) === A, d.go('/game/live/111', 30));
+    // a document opened on A mid-game (nothing captured here, A filed): the same holds
+    const e = doc();
+    e.go('/game/live/111', 25, mid('NRKBBQRN'));
+    const B2 = e.go('/game/live/111', 0, board('QRKRBBNN', {d7: null, d5: 'p'}));   // B's array with a premove: no capture
+    ok('SCRAPEA-3: opened mid-game on A, B\'s premoved array under A\'s URL does not fall back to A\'s start', B2 !== A, B2);
+    ok('SCRAPEA-3: ...and A stays filed', doc().go('/game/live/111', 30) === A);
+    // the same game read empty once (a takeback to move 0) keeps using its filed start
+    const f = doc();
+    f.go('/game/live/111', 4, board('NRKBBQRN', {e2: null, e4: 'P'}));
+    ok('SCRAPEA-3: a takeback to move 0 on A\'s own page is still A', f.go('/game/live/111', 0, board('NRKBBQRN')) === A && f.go('/game/live/111', 1) === A);
+}
+// ---- audit 3.1.330 CLICKA-5: a premove from-click still in flight when the real move arrives earns the lead click ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cut = (from) => { const a = s.indexOf(from); return s.slice(a, s.indexOf('\n}\n', a) + 3); };
+    const ha = s.indexOf('let halfClicked = null;'), hb = s.indexOf('function moveHeldBack()');
+    const c = vm.createContext({console: {log() {}, warn() {}}, setTimeout, Promise, Date, Math, clicks: [], sel: null,
+        DOMRect: function (x, y, w, h) { Object.assign(this, {x, y, width: w, height: h}); }});
+    vm.runInContext(`var site = 'lichess', moveGen = 0, pendingForPush = null, lastAimed = null, slowFrom = 0;
+        var config = {think_time: 0, think_variance: 0, move_time: 0, move_variance: 0, drag_moves: false};
+        var document = {querySelector: () => sel};
+        const DROP_RE = /^[A-Z]@/, UCI_RE = /^[a-h][1-8][a-h][1-8][qrbnk]?$/, DRAG_MIN_MS = 250, POCKET_ROLE = {};
+        const FITTS_REF_ID = 2;
+        function promiseTimeout(ms) { return new Promise(r => setTimeout(r, ms)); }
+        function thinkWait(ms) { return promiseTimeout(ms).then(() => false); }
+        function armThinkDrift() { return () => {}; }   // THINK DRIFT: no cursor here
+        function warmClicker() { return Promise.resolve(); }
+        function clickableBoardBounds() { return {x: 0, y: 0, width: 800, height: 800}; }
+        function getOrientation() { return 'white'; }
+        function is4PC() { return false; } function boardStillMatchesAnalysis() { return true; }
+        function moveHeldBack() { return null; } function chesscomViewingHistory() { return false; }
+        function isChesscomVariants() { return false; } function cbGeometry() { return null; }
+        function cursorPathFor() { return 0; } function dropMove() {}
+        // a square name back from the click's rectangle (white at the bottom, 100 px squares)
+        function sqOf(r) { return String.fromCharCode(97 + Math.floor(r.x / 100)) + (8 - Math.floor(r.y / 100)); }
+        async function simulateClickSquare(r) {
+            const sq = sqOf(r), first = slowFrom && clicks.length === 0;
+            clicks.push(sq);
+            if (first) await promiseTimeout(slowFrom);   // the premove's from-click round trip, still pending
+            if (sq === 'e2') sel = sel ? null : {};      // lichess: a click on the piece toggles its selection
+        }
+        ${s.slice(ha, hb).replace('let halfClicked', 'var halfClicked').replace('let fromClickInFlight', 'var fromClickInFlight')}
+        ${cut('function simulateMove(move, deselect')}
+        ${s.slice(s.indexOf('async function simulateMoveVerified('), s.indexOf('// Double premove:'))}`, c);
+    (async () => {
+        // the blind premove e2e4 (session 1) is superseded during its 120 ms from-click by the real e2e4 (session 2)
+        vm.runInContext('slowFrom = 120; moveGen = 1', c);
+        const premove = vm.runInContext(`simulateMoveVerified('e2e4', null, false, 0, 2, null, 1)`, c);
+        while (!c.clicks.length) await new Promise(r => setTimeout(r, 1));   // the from-click is in flight
+        vm.runInContext('moveGen = 2', c);
+        const real = vm.runInContext(`simulateMoveVerified('e2e4', null, false, 0, 2, null, 2)`, c);
+        await Promise.all([premove, real]);
+        ok('CLICKA-5: the real move waits for the in-flight premove from-click, then clicks the selected piece off before its own pair',
+           JSON.stringify(c.clicks) === JSON.stringify(['e2', 'e2', 'e2', 'e4']), c.clicks);
+        ok('CLICKA-5: the half-click record is consumed, not left set for a later move', vm.runInContext('halfClicked', c) === null
+           && vm.runInContext("typeof fromClickInFlight === 'undefined' ? null : fromClickInFlight", c) === null, vm.runInContext('halfClicked', c));
+        // no premove in flight: a plain first attempt takes no lead click
+        vm.runInContext('slowFrom = 0; clicks.length = 0; sel = null; moveGen = 3', c);
+        await vm.runInContext(`simulateMoveVerified('e2e4', null, false, 0, 2, null, 3)`, c);
+        ok('CLICKA-5: with nothing half-clicked the move is a bare from->to', JSON.stringify(c.clicks) === JSON.stringify(['e2', 'e4']), c.clicks);
+    })();
+}
+// ---- audit 3.1.330 PAGEB-1 / PAGEA-3: the m9 rendezvous is not answered on lichess/chess.com game pages ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const a = cs.indexOf('let ttState = null, ttSid = null;'), b = cs.indexOf('// --- captured puzzle solutions', a);
+    // a page script's own announce, the install check: does anything answer on the name it chose?
+    const answers = (url) => {
+        const u = new URL(url), listening = [], sent = [];
+        const c = vm.createContext({location: {hostname: u.hostname, pathname: u.pathname}, JSON, puzSid: null, config: null,
+            schedulePush() {}, acceptPuzzleCaptures() {}, CustomEvent: function (n) { this.type = n; },
+            chrome: {storage: {local: {get: (k, cb) => cb({puzzle_capture: 'true'})}}},
+            document: {addEventListener: (n, f) => listening.push([n, f]), dispatchEvent: (e) => sent.push(e.type)}});
+        vm.runInContext(cs.slice(a, b), c);
+        for (const [n, f] of listening.slice()) if (n === 'm9') f({detail: JSON.stringify({t: 'puz', s: 'zz'})});
+        return sent.includes('zzr');
+    };
+    const i = cs.indexOf('function isPuzzlePage() {'), j = cs.indexOf('\n}\n', i) + 3;
+    const isPuz = (url) => { const u = new URL(url); const c = vm.createContext({site: /lichess/.test(u.host) ? 'lichess' : 'chesscom', location: {pathname: u.pathname}}); vm.runInContext(cs.slice(i, j), c); return vm.runInContext('isPuzzlePage()', c); };
+    const games = ['https://lichess.org/abcdEFGH', 'https://lichess.org/', 'https://lichess.org/tv', 'https://lichess.org/analysis',
+        'https://www.chess.com/game/live/123456789', 'https://www.chess.com/game/daily/123', 'https://www.chess.com/play/online'];
+    const puzzles = ['https://lichess.org/training', 'https://lichess.org/training/mateIn2', 'https://lichess.org/storm', 'https://lichess.org/racer/abcd',
+        'https://lichess.org/streak', 'https://www.chess.com/puzzles/rated', 'https://www.chess.com/puzzles/rush', 'https://chess.com/puzzles',
+        'https://www.chess.com/lessons/practice/foo', 'https://www.chess.com/daily-chess-puzzle', 'https://www.chess.com/daily'];
+    const answered = games.filter(answers);
+    ok('PAGEB-1: with Read Solutions on, no lichess or chess.com game page answers a page\'s own puz announce', answered.length === 0, answered);
+    const missed = puzzles.filter(u => !answers(u));
+    ok('PAGEB-1: every puzzle route still takes the probe\'s announce', missed.length === 0, missed);
+    const disagree = [...games, ...puzzles].filter(u => answers(u) !== isPuz(u));
+    ok('PAGEB-1: the load-time route gate agrees with isPuzzlePage()', disagree.length === 0, disagree);
+}
+// ---- audit 3.1.330 PAGEA-4: Puzzle Auto-Next presses Next with a trusted click, never element.click() ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const i = cs.indexOf('function maybeAdvancePuzzle() {'), j = cs.indexOf('\n}\n', i) + 3;
+    const run = (refuse) => {
+        const rect = {x: 100, y: 200, left: 100, top: 200, width: 80, height: 30};
+        const btn = {untrusted: 0, click() { this.untrusted++; }, getBoundingClientRect: () => rect, getAttribute: () => 'Next'};
+        const trusted = [];
+        const c = vm.createContext({Promise, document: {contains: () => true}, site: 'chesscom',
+            config: {puzzle_auto_next: true, puzzle_mode: true, autoplay: true}, puzzleNextClicked: null, puzzleNextTimer: null,
+            panelRunning: () => true, puzzleNextButton: () => btn, puzzleNextDelayMs: () => 0, bgLogAlways() {}, heldWhileAway: () => false,
+            setTimeout: (f) => { f(); return 0; },
+            simulateClickSquare: (r, range, travel) => { trusted.push([r, range, travel]); return refuse ? Promise.reject(new Error('backend click refused')) : Promise.resolve({}); }});
+        vm.runInContext(cs.slice(i, j).replace(/^let /gm, 'var '), c);
+        vm.runInContext('maybeAdvancePuzzle()', c);
+        return {c, btn, trusted, rect};
+    };
+    const a = run(false);
+    await new Promise(r => setImmediate(r));
+    ok('PAGEA-4: the Next button gets one trusted click inside its own box and no element.click()',
+       a.btn.untrusted === 0 && a.trusted.length === 1 && a.trusted[0][0] === a.rect && a.trusted[0][1] <= 0.8, {untrusted: a.btn.untrusted, trusted: a.trusted.length});
+    ok('PAGEA-4: ...and that button is not pressed twice', (vm.runInContext('maybeAdvancePuzzle()', a.c), a.trusted.length === 1 && a.btn.untrusted === 0));
+    const b = run(true);
+    await new Promise(r => setImmediate(r));
+    ok('PAGEA-4: a refused backend click is not answered with element.click(); the button is re-armed for the next push',
+       b.btn.untrusted === 0 && vm.runInContext('puzzleNextClicked', b.c) === null, {untrusted: b.btn.untrusted});
+})().catch(e => { fails++; console.log('FAIL PAGEA-4 checks threw: ' + (e && e.stack || e)); });
+// ---- audit 3.1.330 BOUNDARY-4: Python-clicker coordinates are physical pixels on Windows ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const a = s.indexOf('const BACKEND_RETRY_MS'), b = s.indexOf('function getRandomSampledXY(');
+    // screenX 200, chrome bar 80 DIP above a 900-DIP viewport; the point is 100,50 CSS px into the page
+    const at = (platform, dpr, zoom, uaPlatform) => {
+        const c = vm.createContext({Date, config: {python_autoplay_backend: true}, tabActive: () => true, refreshPageZoom: () => {},
+            page_zoom: zoom, navigator: {platform, userAgentData: uaPlatform ? {platform: uaPlatform} : undefined},
+            window: {screenX: 200, screenY: 40, outerHeight: 80 + 900 * zoom, innerHeight: 900, devicePixelRatio: dpr}});
+        try { vm.runInContext(s.slice(a, b) + ';this.f = toClickXY;', c); return c.f(100, 50).map(v => Math.round(v * 1000) / 1000); }
+        catch (e) { return 'threw ' + e.message; }
+    };
+    ok('BOUNDARY-4: Windows at 150% scaling clicks in physical pixels', JSON.stringify(at('Win32', 1.5, 1)) === '[450,255]', at('Win32', 1.5, 1));
+    ok('BOUNDARY-4: ...with the page zoomed to 125% too (devicePixelRatio 1.875)', JSON.stringify(at('Win32', 1.875, 1.25)) === '[487.5,273.75]', at('Win32', 1.875, 1.25));
+    ok('BOUNDARY-4: ...found through userAgentData as well', JSON.stringify(at('', 1.25, 1, 'Windows')) === '[375,212.5]', at('', 1.25, 1, 'Windows'));
+    ok('BOUNDARY-4: Windows at 100% is unchanged', JSON.stringify(at('Win32', 1, 1)) === '[300,170]', at('Win32', 1, 1));
+    ok('BOUNDARY-4: a Retina Mac stays in points (both sides use them)', JSON.stringify(at('MacIntel', 2, 1)) === '[300,170]', at('MacIntel', 2, 1));
+}
+// ---- audit 3.1.330 CLICKB-1: a clicked panel checkbox or select does not kill the hotkeys ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    // the root stop: real getOverlayRoot (and the typing test beside it) against a fake closed root
+    const a = cs.indexOf('function getOverlayRoot()'), b = cs.indexOf('// look up one of our overlay nodes', a);
+    const handlers = {};
+    const root = {activeElement: null, addEventListener: (t, f) => { (handlers[t] ||= []).push(f); }};
+    const c = vm.createContext({overlayRoot: null, overlayHost: null,
+        document: {createElement: () => ({isConnected: true, attachShadow: () => root}), body: {appendChild() {}}}});
+    vm.runInContext(cs.slice(a, b) + '; getOverlayRoot();', c);
+    const fire = (type, focused) => { root.activeElement = focused; let stopped = false; for (const f of handlers[type] || []) f({stopPropagation: () => { stopped = true; }}); return stopped; };
+    const checkbox = {tagName: 'INPUT', type: 'checkbox'}, select = {tagName: 'SELECT'}, range = {tagName: 'INPUT', type: 'range'};
+    ok('CLICKB-1: keys pass the root while a panel checkbox, select or slider has focus',
+       [checkbox, select, range].every(f => !fire('keydown', f) && !fire('keyup', f)));
+    ok('CLICKB-1: ...and still stop in a text, number or search box, a textarea or contenteditable',
+       [{tagName: 'INPUT', type: 'text'}, {tagName: 'INPUT', type: 'number'}, {tagName: 'INPUT', type: 'search'},
+        {tagName: 'TEXTAREA'}, {tagName: 'DIV', isContentEditable: true}].every(f => fire('keydown', f)));
+    ok('CLICKB-1: the input event a checkbox or select fires still stays in the panel',
+       fire('input', checkbox) && fire('input', select));
+    // the hotkey listener itself, real source
+    const ls = cs.indexOf("document.addEventListener('keydown', (e) => {\n    if (!self.MephistoPanel?.isBooted?.()) return;");
+    const le = cs.indexOf('\n}, true);', ls) + 10, ts = cs.indexOf('function isTextEntry(el) {');
+    let handler = null, calls = [];
+    const host = {tagName: 'DIV'}, hroot = {activeElement: null};
+    const h = vm.createContext({overlayHost: host, overlayRoot: hroot, hotkeyString: (e) => e.key,
+        MephistoConfig: {hotkeys: () => ({eval_bar: 'e', panic: 'x'}), hotkeyMacros: () => []},
+        MephistoPanel: {isBooted: () => true, hotkey: (x) => { calls.push(x); return true; }},
+        document: {addEventListener: (t, f) => { if (t === 'keydown') handler = f; }}});
+    h.self = h;
+    vm.runInContext(cs.slice(ts, cs.indexOf('\n}\n', ts) + 3) + cs.slice(ls, le), h);
+    const press = (key, target, focused) => { calls = []; hroot.activeElement = focused || null;
+        handler({key, target, preventDefault() {}, stopPropagation() {}}); return calls.join(','); };
+    ok('CLICKB-1: e fires after a click on a Quick Settings checkbox (focus held inside the panel)', press('e', host, checkbox) === 'eval_bar');
+    ok('CLICKB-1: Panic fires with a panel select focused', press('x', host, select) === 'panic');
+    ok('CLICKB-1: typing in the panel FEN box still fires nothing', press('e', host, {tagName: 'INPUT', type: 'text'}) === '');
+    ok('CLICKB-1: a page checkbox does not block the hotkeys, a page text field does',
+       press('e', checkbox) === 'eval_bar' && press('e', {tagName: 'INPUT', type: 'email'}) === '' && press('e', {tagName: 'TEXTAREA'}) === '');
+}
+// ---- audit 3.1.330 PAGEA-5: typing in the panel is stopped before the page's capture listeners ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const man = JSON.parse(fs.readFileSync(ROOT + '/manifest.json', 'utf8'));
+    const entry = man.content_scripts.find(x => (x.js || []).includes('src/scripts/key-guard.js'));
+    ok('PAGEA-5: key-guard.js runs at document_start in the isolated world on every page the panel can open on',
+       !!entry && entry.run_at === 'document_start' && !entry.world && entry.matches.includes('<all_urls>')
+       && !entry.all_frames, entry);
+    // key-guard.js, real file: window CAPTURE listeners for every type the root stops, all calling the hook
+    const reg = [];
+    const g = vm.createContext({window: {addEventListener: (t, f, cap) => reg.push([t, f, cap])}});
+    g.self = g;
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/key-guard.js', 'utf8'), g);
+    const rootTypes = ['keydown', 'keyup', 'keypress', 'beforeinput', 'input', 'paste', 'cut', 'copy',
+                       'compositionstart', 'compositionupdate', 'compositionend'];
+    ok('PAGEA-5: every key, text, clipboard and composition type is guarded on window in the capture phase',
+       rootTypes.every(t => reg.some(r => r[0] === t && r[2] === true)), reg.map(r => r[0]));
+    let hooked = 0; g.MephistoPanelTextGuard = () => { hooked++; };
+    reg.forEach(r => r[1]({}));
+    ok('PAGEA-5: ...each one hands the event to the content script, and does nothing before it loads',
+       hooked === reg.length && (() => { delete g.MephistoPanelTextGuard; try { reg[0][1]({}); return true; } catch (_) { return false; } })());
+    // the hook, real source (typing test + guard)
+    const ts = cs.indexOf('function isTextEntry(el) {'), gs = cs.indexOf('const PANEL_EVENT_FIELDS');
+    const ge = cs.indexOf('\n};\n', gs) + 4;
+    const host = {tagName: 'DIV'}, root = {activeElement: null};
+    const c = vm.createContext({overlayHost: host, overlayRoot: root});
+    c.self = c;
+    vm.runInContext(cs.slice(ts, cs.indexOf('\n}\n', ts) + 3) + cs.slice(gs, ge), c);
+    function FakeEvent(type, init) { Object.assign(this, init); this.type = type; this.defaultPrevented = false; }
+    FakeEvent.prototype.preventDefault = function () { this.defaultPrevented = true; };
+    const send = (o, focused, onCopy) => {
+        const got = [];
+        root.activeElement = focused ? {...focused, dispatchEvent: (ev) => { got.push(ev); onCopy && onCopy(ev); }} : null;
+        const e = new FakeEvent(o.type || 'keydown', {isTrusted: true, target: host, bubbles: true, cancelable: true,
+            composed: true, key: 'Enter', ctrlKey: false, ...o});
+        e.constructor = FakeEvent; e.stopped = false; e.stopImmediatePropagation = () => { e.stopped = true; };
+        c.MephistoPanelTextGuard(e);
+        return {e, got};
+    };
+    const fen = {tagName: 'INPUT', type: 'text'};
+    let r = send({}, fen);
+    ok('PAGEA-5: a key typed into the panel FEN box is stopped at window, before any page capture listener', r.e.stopped);
+    ok('PAGEA-5: ...and the FEN box still gets it, as a copy that cannot leave the panel',
+       r.got.length === 1 && r.got[0].key === 'Enter' && r.got[0].composed === false && r.got[0].bubbles === true, r.got);
+    r = send({}, fen, (ev) => ev.preventDefault());
+    ok('PAGEA-5: the panel cancelling the copy (Enter applies the FEN) cancels the original', r.e.defaultPrevented);
+    r = send({type: 'paste', clipboardData: {text: '8/8/8/8/8/8/8/K6k w - - 0 1'}}, {tagName: 'TEXTAREA'});
+    ok('PAGEA-5: a paste into a panel field is stopped and handed back with its clipboard data',
+       r.e.stopped && r.got[0]?.clipboardData?.text?.startsWith('8/8'));
+    r = send({type: 'input', data: 'k', inputType: 'insertText'}, {tagName: 'INPUT', type: 'number'});
+    ok('PAGEA-5: input events carry e.data to the panel only', r.e.stopped && r.got[0]?.data === 'k' && r.got[0]?.inputType === 'insertText');
+    ok('PAGEA-5: keys with a panel checkbox or button focused go on to the page untouched (CLICKB-1)',
+       [{tagName: 'INPUT', type: 'checkbox'}, {tagName: 'BUTTON'}, null].every(f => { const x = send({}, f); return !x.e.stopped && !x.got.length; }));
+    ok('PAGEA-5: an event the page dispatched itself at the host is never handed to the panel',
+       (() => { const x = send({isTrusted: false}, fen); return !x.e.stopped && !x.got.length; })());
+    ok('PAGEA-5: a key whose target is not the panel host is none of our business',
+       (() => { const x = send({target: {tagName: 'INPUT'}}, fen); return !x.e.stopped && !x.got.length; })());
+}
+// ---- audit 3.1.330 CLICKB-4: a panel docked Right does not sit under the page's scrollbar ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const body = src.slice(src.indexOf('function applyPanelStyle()'), src.indexOf('function readOverlayBox()'));
+    const run = (dock) => {
+        const wrap = {style: {opacity: '1', left: '12px', right: 'auto'}, getBoundingClientRect: () => ({width: 300, left: 12})};
+        // innerWidth 1000 includes a 17 px classic scrollbar: the visible viewport is 983 px wide
+        const c = {panelOpacity: 100, panelDock: dock, window: {innerWidth: 1000}, PANEL_OVERLAY_ID: 'p', RESTORE_BADGE_ID: 'b',
+            document: {documentElement: {clientWidth: 983}}, overlayEl: (id) => id === 'p' ? wrap : null};
+        vm.runInNewContext(body + ';applyPanelStyle();', c);
+        return wrap.style;
+    };
+    const r = run('right');
+    ok('CLICKB-4: Dock Right pins the panel with right: 0, so its edge is the viewport\'s, not the scrollbar\'s',
+       r.right === '0px' && r.left === 'auto', r);
+    const l = run('left'), f = run('free');
+    ok('CLICKB-4: Dock Left and free placement are unchanged',
+       l.left === '0px' && l.right === 'auto' && f.left === '12px' && f.right === 'auto', [l, f]);
+}
+// ---- L13 (audit 3.1.330 follow-up): a closed toolbar popup takes the overlay host div out of the site's body too ----
+{
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const s = csrc.indexOf('chrome.runtime.onConnect.addListener((port) => {\n    if (port.name !== \'mephisto-toolbar-popup\') return;');
+    const e = csrc.indexOf('\n});\n', s) + 5;
+    if (s < 0) { fails++; console.log('FAIL L13: could not slice the toolbar-popup port listener'); }
+    else {
+        const run = (veil, panelOpen) => {
+            let onConn, onDisc; const host = {removed: 0, remove() { this.removed++; }};
+            const c = vm.createContext({chrome: {runtime: {lastError: null, onConnect: {addListener: (f) => onConn = f}}}, clearInterval() {}, clearTimeout() {}});
+            c.host = host;
+            vm.runInContext(`var overlayHost = host, overlayRoot = {}, dragVeil = ${veil ? '{}' : 'null'}, userArrowTimer = null, positionObserver = null, pushDebounce = null;
+                var PANEL_OVERLAY_ID = 'p'; function overlayEl(id) { return ${panelOpen ? '{}' : 'null'}; }
+                function dropPendingOverlay() {} function clearEvalBar() {} function clearHintArrow() {} function clearMoveClass() {}
+                function overlayFollow() {} function drawUserArrows() {}
+                ${csrc.slice(s, e)}`, c);
+            onConn({name: 'mephisto-toolbar-popup', onDisconnect: {addListener: (f) => onDisc = f}});
+            onDisc();
+            return {removed: host.removed, host: vm.runInContext('overlayHost === null && overlayRoot === null', c)};
+        };
+        const a = run(false, false), b = run(true, false), d = run(false, true);
+        ok('L13: the popup\'s disconnect removes the host div and forgets it, so the next draw builds a fresh one', a.removed === 1 && a.host, a);
+        ok('...but keeps it while a screen-select veil is up, and leaves an open floating panel\'s host alone',
+           b.removed === 0 && !b.host && d.removed === 0 && !d.host, [b, d]);
+    }
+}
+// ---- L1 (audit 3.1.330 follow-up): Storm and Racer boards are never filed as a custom start ----
+{
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const s = cs.indexOf('\nfunction onPositionLoad('), e = cs.indexOf('\n}\n', s);
+    const filed = [];
+    const ctx = {console: {log() {}}, site: 'lichess', DEFAULT_POSITION: 'w*****std*****', location: {pathname: '/'},
+        getMoveRecords: () => [], readInitialFenFromPage: () => null, readStartPos: () => null,
+        scrapePositionPuz: () => 'w*****w-k-e1*****b-k-e8*****', startPosKey: () => ctx.location.pathname,
+        writeStartPos: (k, v) => filed.push(k), setTimeout() {}};
+    vm.createContext(ctx);
+    vm.runInContext(cs.slice(s, e + 3), ctx);
+    for (const p of ['/storm', '/racer/AbCd1234']) { ctx.location.pathname = p; ctx.onPositionLoad(); }
+    ok('L1: a Storm or Racer board is not filed as a From-Position start', filed.length === 0, filed);
+    ctx.location.pathname = '/abcd1234';
+    ctx.onPositionLoad();
+    ok('...while a lichess game at move 0 on a set-up board still is', JSON.stringify(filed) === '["/abcd1234"]', filed);
+}
+// ---- L15 (audit 3.1.330 follow-up): a game control gets ONE click, even when it stays mounted behind its confirm ----
+{
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const s = cs.indexOf('\nfunction pressControl('), e = cs.indexOf('\n}\n', s);
+    // the control never leaves the document (a chess.com button behind its modal); `top` is what sits at its centre
+    const run = (top, answer) => {
+        const c = vm.createContext({cdp: 0, clicks: 0, END_ACTION_VERIFY_MS: 400, setTimeout: (f) => f(), console: {}});
+        const el = {getBoundingClientRect: () => ({left: 10, top: 10, width: 40, height: 20}), click: () => { c.clicks++; }, contains: (n) => n === el || n === 'icon'};
+        c.el = el;
+        c.document = {contains: () => true, elementFromPoint: () => top === 'el' ? el : top};
+        c.chrome = {runtime: {lastError: undefined, sendMessage: (m, cb) => { c.cdp++; cb && cb(answer); }}};
+        vm.runInContext(cs.slice(s, e + 3), c);
+        vm.runInContext('pressControl(el)', c);
+        return {cdp: c.cdp, clicks: c.clicks};
+    };
+    ok('L15: a control on top that stays mounted gets the trusted click only, no untrusted second click',
+       JSON.stringify(run('el', {ok: true})) === '{"cdp":1,"clicks":0}', run('el', {ok: true}));
+    ok('...a hit on the control\'s own icon counts as the control', JSON.stringify(run('icon', {ok: true})) === '{"cdp":1,"clicks":0}', run('icon', {ok: true}));
+    ok('...a trusted click the worker could not make falls back to one direct click',
+       JSON.stringify(run('el', {error: 'refused', refused: true})) === '{"cdp":1,"clicks":1}', run('el', {error: 'x'}));
+    ok('...and a control covered by our panel gets one direct click, no coordinate click into the panel',
+       JSON.stringify(run({panel: true}, {ok: true})) === '{"cdp":0,"clicks":1}', run({panel: true}, {ok: true}));
+}
+// ---- L20 (audit 3.1.330 follow-up): dragging a piece the in-page map lacks shows no broken-image ghost ----
+{
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const pb = fs.readFileSync(ROOT + '/src/scripts/panel-board.js', 'utf8');
+    // just enough DOM for render() and the drag: elements record attributes, children and listeners
+    const el = (tag) => ({tag, style: {}, classList: [], children: [], on: {}, className: '',
+        appendChild(c) { this.children.push(c); return c; }, addEventListener(t, f) { this.on[t] = f; }, remove() { this.gone = true; }});
+    const imgs = [];
+    const host = el('div'); host.clientWidth = 400;
+    Object.defineProperty(host, 'innerHTML', {set() { host.children = []; }});
+    const win = {};
+    const c = vm.createContext({Math, requestAnimationFrame() {}, window: {addEventListener: (t, f) => { win[t] = f; }, removeEventListener() {}},
+        document: {createElement: (t) => { const e = el(t); if (t === 'img') imgs.push(e); return e; }, body: el('body')}});
+    c.self = c;
+    vm.runInContext(pb, c);
+    // in-page: no theme, and a map that lacks the white queen
+    c.MephistoBoard(host, {position: '4k3/8/8/8/8/8/8/3QK3', pieceTheme: '', pieceMap: {wK: 'data:k', bK: 'data:k'}, onMove: () => true});
+    const d1 = host.children[0].children[7].children[3];   // rank 1, d-file, white at the bottom
+    ok('L20: the board draws nothing for the queen the map lacks', d1.children.filter(x => x.tag === 'img').length === 0);
+    d1.on.pointerdown({button: 0, clientX: 10, clientY: 10, preventDefault() {}});
+    win.pointermove({clientX: 40, clientY: 40});
+    const ghost = imgs[imgs.length - 1];
+    ok('...and the drag ghost of that queen carries alt="" so the browser draws no broken-image glyph',
+       ghost && ghost.src === '' && ghost.alt === '', ghost && {src: ghost.src, alt: ghost.alt});
+}
+// ---- audit 3.1.331 CONTENT1-1: an automove's timing does not leak into the in-page panel's own config ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const i = cs.indexOf('function handleExtensionMessage(');
+    let src = '';
+    for (let d = 0, k = cs.indexOf('{', i); k < cs.length; k++) { if (cs[k] === '{') d++; else if (cs[k] === '}' && !--d) { src = cs.slice(i, k + 1); break; } }
+    // the real handler, every free name it reaches resolved through one scope: explicit state below,
+    // any other non-global name a no-op that returns a settled promise (the click simulators chain .catch/.finally)
+    const vars = {moving: false, movingSince: 0, movingSpeculative: false, config: null, location: {pathname: '/game/1', href: ''},
+        document: {visibilityState: 'visible', hasFocus: () => true}, console: {log() {}, warn() {}},
+        tabActive: () => true, boardStillMatchesAnalysis: () => true, beginMoving: () => 1, is4PCGame: () => false};
+    const scope = new Proxy(vars, {has: (t, k) => (k in t) || !(k in globalThis),
+        get: (t, k) => (k in t) ? t[k] : (k === Symbol.unscopables ? undefined : () => Promise.resolve()),
+        set: (t, k, v) => { t[k] = v; return true; }});
+    let handle = null;
+    try { handle = new Function('scope', 'with (scope) { return (' + src + '); }')(scope); } catch (e) { console.log('     ' + e.message); }
+    const panel = {autoplay: true, background_play: true, move_time: 400, move_variance: 400, think_time: 0, think_variance: 0};
+    try {
+        handle({pushConfig: true, config: panel}, null, () => {});   // send_to_active_tab in-page: same object, same realm
+        handle({automove: true, move: 'e2e4', verify: true, timing: {think_time: 0, think_variance: 0, move_time: 200, move_variance: 0}}, null, () => {});
+    } catch (e) { panel.threw = e.message; }
+    ok('CONTENT1-1: a time-trouble move\'s timing (200/0) leaves the panel\'s own Move Time / Variance at 400/400',
+       panel.move_time === 400 && panel.move_variance === 400 && !panel.threw, panel);
+    ok('CONTENT1-1: ...and the content script still clicks that move with the timing it was sent',
+       vars.config && vars.config !== panel && vars.config.move_time === 200 && vars.config.move_variance === 0, vars.config);
+}
+// ---- audit 3.1.331 CONTENT1-2: Streamer Alert asks again on a new position, not only on a config push ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const fn = (name) => { const i = cs.indexOf('function ' + name + '('); for (let d = 0, k = cs.indexOf('{', i); k < cs.length; k++) { if (cs[k] === '{') d++; else if (cs[k] === '}' && !--d) return cs.slice(i, k + 1); } return ''; };
+    // the real pushPosition + maybeCheckStreamer; free names resolve through one scope (globals natively)
+    let now = 1e12, fen = 'start', topName = 'Opponent', answer = {live: false}, asks = [];
+    const vars = {config: {streamer_alert: true}, moving: false, lastPushKey: null, lastDisplayKey: null, resumePush: false,
+        noScrapeRetries: 0, scrapeCount: 0, scrapeMs: 0, site: 'chesscom', streamerAsked: null, streamerFailed: null,
+        STREAMER_RETRY_MS: 2 * 60 * 1000, Date: {now: () => now}, performance: {now: () => 0},
+        scrapeStorming: () => false, tryScrapePosition: () => fen, getOrientation: () => 'white', playerColor: () => 'white',
+        scrapeClocks: () => null, sendToPanel: () => {}, bgLog: () => {}, opponentUsername: () => topName, opponentRating: () => null,
+        chrome: {runtime: {lastError: null, sendMessage: (m, cb) => { asks.push(m.streamerLookup.username); cb(answer); }}}};
+    const scope = new Proxy(vars, {has: (t, k) => (k in t) || !(k in globalThis),
+        get: (t, k) => (k in t) ? t[k] : (k === Symbol.unscopables ? undefined : () => {}),
+        set: (t, k, v) => { t[k] = v; return true; }});
+    let got = [];
+    try {
+        const [push, check] = new Function('scope', 'with (scope) { return [(' + fn('pushPosition') + '), (' + fn('maybeCheckStreamer') + ')]; }')(scope);
+        vars.maybeCheckStreamer = check;
+        check();                                    // the panel's config push, in the lobby
+        topName = 'hikaru'; fen = 'game2 move1';    // a game starts in the same document: no config push
+        push();
+        got.push(asks.slice());
+        asks = []; answer = {error: 'chess.com answered 429'}; topName = 'magnus'; fen = 'game3 move1';
+        push();                                     // the lookup fails...
+        answer = {live: false}; now += 3 * 60 * 1000; fen = 'game3 move2';
+        push();                                     // ...and three minutes later the next position asks again
+        got.push(asks.slice());
+        asks = []; fen = 'game3 move3'; push();     // an answered opponent is not asked again
+        got.push(asks.slice());
+    } catch (e) { got = ['threw ' + e.message]; }
+    ok('CONTENT1-2: the opponent of a game that starts after the config push is looked up on its first position',
+       JSON.stringify(got[0]) === '["Opponent","hikaru"]', got[0]);
+    ok('CONTENT1-2: ...a failed lookup is retried by a later position once the two minutes are up',
+       JSON.stringify(got[1]) === '["magnus","magnus"]', got[1]);
+    ok('CONTENT1-2: ...and an opponent already answered is not asked again per position', JSON.stringify(got[2]) === '[]', got[2]);
+}
+// ---- audit 3.1.331 CONTENT1-3: the Live Stats strip names mistakes and inaccuracies before the classifier has graded anything ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const i = cs.indexOf('function drawLiveStats(');
+    let src = '';
+    for (let d = 0, k = cs.indexOf('{', i); k < cs.length; k++) { if (cs[k] === '{') d++; else if (cs[k] === '}' && !--d) { src = cs.slice(i, k + 1); break; } }
+    const box = {style: {}, innerHTML: ''};
+    const strip = (cls, white, black) => {
+        const c = vm.createContext({LIVESTATS_OVERLAY_ID: 'x', EVALHIST_OVERLAY_ID: 'y', EVALHIST_H: 96, BOARD_OVERLAY_Z: 1,
+            window: {scrollX: 0, scrollY: 0}, overlayEl: (id) => id === 'x' ? box : null, getOverlayRoot: () => ({appendChild() {}}),
+            document: {createElement: () => box}});
+        c.self = cls ? {MephistoClassify: {CLASS_NOTABLE: ['blunder', 'miss', 'mistake', 'inaccuracy', 'brilliant', 'great']}} : {};
+        // live_stats()'s shape: the coarse counters always filled, the classifier's counts {} while nothing is graded
+        const side = (o) => Object.assign({moves: 10, accuracy: 71, best: 7, inaccuracy: 0, mistake: 0, blunder: 0, counts: {}}, o);
+        try { vm.runInContext(src, c); c.drawLiveStats({plies: 20, white: side(white), black: side(black)}, {left: 0, top: 0, width: 400, height: 400}); }
+        catch (e) { return 'threw ' + e.message; }
+        return box.innerHTML.replace(/<[^>]+>/g, '');
+    };
+    const a = strip(false, {mistake: 2, inaccuracy: 1}, {inaccuracy: 3});
+    ok('CONTENT1-3: no classifier yet, 2 mistakes + 1 inaccuracy / 3 inaccuracies are named, not "0 blunders"',
+       /^White 71% · 2 mistakes · 1 inaccuracyBlack 71% · 3 inaccurac/.test(a) && !/blunder/.test(a), a);
+    const b = strip(true, {blunder: 1, mistake: 1}, {});
+    ok('CONTENT1-3: ...classifier loaded but nothing graded: worst first, and a side with no errors reads "clean"',
+       b === 'White 71% · 1 blunder · 1 mistakeBlack 71% · clean', b);
+    const g = strip(true, {mistake: 2}, {}), named = (() => { const w = {mistake: 2, counts: {blunder: 1}}; return strip(true, w, {counts: {good: 3}}); })();
+    ok('CONTENT1-3: ...graded counts still win when present (a graded-clean side stays "clean")',
+       named === 'White 71% · 1 blunderBlack 71% · clean' && /2 mistakes/.test(g), [named, g]);
+}
+// ---- audit 3.1.331 CONTENT2-1: a 4PC pawn CAPTURE writes no en-passant field (was 'NaN:<sq>', which Tetrarch refuses) ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const a = csrc.indexOf('const FOURPC_SEATS = '), e = csrc.indexOf('function fourPCEnPassant('), b = csrc.indexOf('\n}\n', e) + 3;
+    const c = vm.createContext({console, Set, Math, parseInt, JSON, location: {pathname: '/variants/4-player-chess/game/1'}, site: 'chesscom'});
+    vm.runInContext('var lastScrapeFail;' + csrc.slice(a, b), c);
+    const ep = (board, prev) => vm.runInContext(`fourPCEnPassant(${JSON.stringify(board)}, ${JSON.stringify(prev)})`, c);
+    const P = (seat) => ({seat, type: 'P'});
+    const red = ep({f3: P('R'), h1: {seat: 'R', type: 'K'}}, {e2: P('R'), f3: {seat: 'B', type: 'N'}, h1: {seat: 'R', type: 'K'}});
+    ok('CONTENT2-1: Red pawn e2xf3 leaves every en-passant field empty', JSON.stringify(red) === '["","","",""]', red);
+    const blue = ep({c6: P('B')}, {b5: P('B'), c6: {seat: 'Y', type: 'B'}});
+    ok('CONTENT2-1: ...so does a Blue pawn capture b5xc6', JSON.stringify(blue) === '["","","",""]', blue);
+    ok('CONTENT2-1: a Red double push still writes e3:e4', JSON.stringify(ep({e4: P('R')}, {e2: P('R')})) === '["e3:e4","","",""]', ep({e4: P('R')}, {e2: P('R')}));
+    ok('CONTENT2-1: a Blue double push along the rank still writes c7:d7', JSON.stringify(ep({d7: P('B')}, {b7: P('B')})) === '["","c7:d7","",""]', ep({d7: P('B')}, {b7: P('B')}));
+}
+// ---- audit 3.1.331 CONTENT2-2: 4PC castling rights never come back once the king has moved, even between home squares 7 and 8 ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const a = csrc.indexOf('const FOURPC_SEATS = '), e = csrc.indexOf('function fourPCCastling('), b = csrc.indexOf('\n}\n', e) + 3;
+    const loc = {pathname: '/variants/4-player-chess/game/1'};
+    const c = vm.createContext({console, Set, Math, parseInt, JSON, Object, location: loc, site: 'chesscom'});
+    vm.runInContext('var lastScrapeFail;' + csrc.slice(a, b), c);
+    const castle = (board) => JSON.stringify(vm.runInContext(`fourPCCastling(${JSON.stringify(board)})`, c));
+    const sq = (i) => vm.runInContext(`fourPCSquare('R', ${i})`, c);
+    // classic Red back row: R d1, K h1 (index 8), R k1; the knight, bishop and queen between them gone
+    const home = {[sq(4)]: {seat: 'R', type: 'R'}, [sq(8)]: {seat: 'R', type: 'K'}, [sq(11)]: {seat: 'R', type: 'R'}};
+    const moved = {[sq(4)]: {seat: 'R', type: 'R'}, [sq(7)]: {seat: 'R', type: 'K'}, [sq(11)]: {seat: 'R', type: 'R'}};
+    vm.runInContext('fourPCResetIfNavigated()', c);
+    ok('CONTENT2-2: Red king on its home h1 with both rooks keeps both rights', castle(home) === '{"short":[1,0,0,0],"long":[1,0,0,0]}', castle(home));
+    ok('CONTENT2-2: ...after Kh1-g1 (index 8 -> 7) Red may castle neither way', castle(moved) === '{"short":[0,0,0,0],"long":[0,0,0,0]}', castle(moved));
+    ok('CONTENT2-2: ...and walking back to h1 does not restore them', castle(home) === '{"short":[0,0,0,0],"long":[0,0,0,0]}', castle(home));
+    loc.pathname = '/variants/4-player-chess/game/2'; vm.runInContext('fourPCResetIfNavigated()', c);
+    ok('CONTENT2-2: a new game (path change) derives the rights afresh', castle(home) === '{"short":[1,0,0,0],"long":[1,0,0,0]}', castle(home));
+    const noRook = {[sq(8)]: {seat: 'R', type: 'K'}, [sq(11)]: {seat: 'R', type: 'R'}};
+    ok('CONTENT2-2: a rook that left loses its side', castle(noRook) === '{"short":[1,0,0,0],"long":[0,0,0,0]}', castle(noRook));
+    ok('CONTENT2-2: ...and coming back does not restore it', castle(home) === '{"short":[1,0,0,0],"long":[0,0,0,0]}', castle(home));
+    ok('CONTENT2-2: scrapePosition4PC starts the rights afresh on an empty move table, before deriving them',
+       /if \(lastFilled < 0\) fourPCCastleMem = null;\s*\n\s*const \{short, long\} = fourPCCastling\(board\);/.test(csrc));
+}
+// ---- audit 3.1.331 CONTENT2-3: an Auto Resign within 5 s of an Auto Draw offer is still pressed ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const g0 = csrc.indexOf('const END_ACTION_GAP_MS'), g1 = csrc.indexOf('// chess.com hangs its in-game controls', g0);
+    const i = csrc.indexOf('const RESIGN_CHECK_MS'), j = csrc.indexOf('\n}\n', csrc.indexOf('function doGameAction(kind)')) + 3;
+    const run = (seq) => {
+        const c = vm.createContext({pressed: [], sent: [], clock: {t: 1e6}, setTimeout: () => {}});
+        c.Date = {now: () => c.clock.t};
+        vm.runInContext(`var site = 'x', lastPushKey = 'k', lastDisplayKey = 'k', resumePush = false;
+            const END_ACTION_SITES = {x: {resign: () => 'resign', draw: () => 'draw', confirm: () => null}};
+            function sendToPanel(m) { sent.push(m); } function schedulePush() {} function bgLogAlways() {}
+            function pressControl(b) { pressed.push(b); }` + csrc.slice(g0, g1) + csrc.slice(i, j), c);
+        for (const [at, kind] of seq) { c.clock.t = 1e6 + at; vm.runInContext(`doGameAction(${JSON.stringify(kind)})`, c); }
+        return c.pressed.join(',');
+    };
+    ok('CONTENT2-3: draw at 0 s, resign at 3 s: both are pressed', run([[0, 'draw'], [3000, 'resign']]) === 'draw,resign', run([[0, 'draw'], [3000, 'resign']]));
+    ok('CONTENT2-3: ...a second resign inside 5 s is still one press', run([[0, 'resign'], [2000, 'resign']]) === 'resign', run([[0, 'resign'], [2000, 'resign']]));
+    ok('CONTENT2-3: ...a draw inside 5 s of a resign waits (its confirm may be open)', run([[0, 'resign'], [2000, 'draw']]) === 'resign', run([[0, 'resign'], [2000, 'draw']]));
+    ok('CONTENT2-3: ...and a second draw inside 5 s is one press', run([[0, 'draw'], [1000, 'draw'], [6000, 'draw']]) === 'draw,draw', run([[0, 'draw'], [1000, 'draw'], [6000, 'draw']]));
+}
+// ---- audit 3.1.331 PUZPROBE-1: a SAN solution beside a FEN (chess.com Daily Puzzle) is read, not dropped as unread ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const pz = fs.readFileSync(ROOT + '/src/scripts/puz-probe.js', 'utf8');
+    const i = cs.indexOf('const puzzleCaptures = new Map();'), j = cs.indexOf('\n});\n', cs.indexOf('self.puzzleCaptureDebug')) + 5;
+    // the probe, in its own world, turns a payload into the `found` array the content side receives
+    const probe = (payload) => {
+        const ls = {}, ev = [];
+        const doc = {addEventListener: (t, f) => (ls[t] = ls[t] || []).push(f), querySelectorAll: () => [],
+            dispatchEvent: (e) => { ev.push(e); for (const f of ls[e.type] || []) f(e); return true; }};
+        const w = vm.createContext({document: doc, JSON, CustomEvent: function (t, o) { this.type = t; this.detail = o && o.detail; },
+            MutationObserver: class { observe() {} }, setInterval: () => 0, clearInterval() {}, XMLHttpRequest: function () {}});
+        w.window = w; w.addEventListener = () => {}; w.XMLHttpRequest.prototype = {open() {}};
+        vm.runInContext(pz, w);
+        const sid = JSON.parse(ev[0].detail).s, n = ev.length;
+        doc.dispatchEvent({type: sid + 'c', detail: JSON.stringify(payload)});
+        return ev.slice(n).filter(e => e.type === sid + 'p').flatMap(e => JSON.parse(e.detail).found);
+    };
+    const run = (payload) => {
+        const c = vm.createContext({console: {log() {}}}); c.self = c;
+        vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+        vm.runInContext('var config = null;\n' + cs.slice(i, j).replace(/^let puzSid = null;$/m, 'var puzSid = null;'), c);
+        c.acceptPuzzleCaptures(probe(payload));
+        return c;
+    };
+    const fen = '6k1/5pp1/7p/8/8/8/5PPP/R2R2K1 w - - 0 1';
+    const a = run({puzzle: {id: 'daily-125', initialFen: fen, tcnMoveList: 'Rd8+ Kh7 Raa8'}});
+    const got = a.puzzleCaptureFor(fen), dbg = a.puzzleCaptureDebug();
+    ok('PUZPROBE-1: a daily SAN line beside its fen is stored as UCI for that position',
+       got && got.line === 'd1d8 g8h7 a1a8' && got.id === 'daily-125' && dbg.unread === 0 && dbg.rejected === 0, {got, dbg});
+    // 'Rd8#' is four characters that are ALSO valid TCN; that reading is illegal here, the SAN one is kept
+    const b = run({puzzle: {id: 'daily-124', initialFen: '6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1', tcnMoveList: 'Rd8#'}});
+    ok('PUZPROBE-1: a one-move SAN mate that also parses as TCN still reads as its SAN',
+       (b.puzzleCaptureFor('6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1') || {}).line === 'd1d8', b.puzzleCaptureDebug());
+    // a SAN line that is not legal from that fen stores nothing (counted rejected, never guessed)
+    const c = run({puzzle: {id: 'daily-9', initialFen: fen, tcnMoveList: 'Qd8+ Kh7'}});
+    ok('PUZPROBE-1: SAN that does not replay from the fen stores nothing', c.puzzleCaptureDebug().size === 0 && !c.puzzleCaptureFor(fen),
+       c.puzzleCaptureDebug());
+    // the rated TCN path is unchanged: e2e4 e7e5 in TCN is "mC0K"
+    const d = run({puzzle: {id: 7, fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', tcnMoveList: 'mC0K'}});
+    ok('PUZPROBE-1: a TCN solution still decodes as before',
+       (d.puzzleCaptureFor('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1') || {}).line === 'e2e4 e7e5', d.puzzleCaptureDebug());
+}
+// ---- audit 3.1.331 PUZPROBE-2: a fetch-caught puzzle body is scanned once and filed under 'fetch' ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const pz = fs.readFileSync(ROOT + '/src/scripts/puz-probe.js', 'utf8');
+    const body = JSON.stringify({puzzles: [{id: 'ZZTEST', fen: 'r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR w KQkq - 2 3', line: 'f3f7'}]});
+    const run = async (pageReads) => {
+        const ls = {}, ev = [], parsed = {n: 0};
+        const doc = {addEventListener: (t, f) => (ls[t] = ls[t] || []).push(f), querySelectorAll: () => [],
+            dispatchEvent: (e) => { ev.push(e); for (const f of ls[e.type] || []) f(e); return true; }};
+        // a stand-in Response whose prototype the probe patches inside its own world, never the host's
+        class Resp { constructor(b) { this.b = b; this.headers = {get: () => 'application/json'}; }
+            clone() { return new Resp(this.b); } text() { return Promise.resolve(this.b); } json() { return Promise.resolve(JSON.parse(this.b)); } }
+        const w = vm.createContext({document: doc, CustomEvent: function (t, o) { this.type = t; this.detail = o && o.detail; },
+            JSON: {stringify: JSON.stringify, parse: (t, r) => { if (String(t).includes('ZZTEST')) parsed.n++; return JSON.parse(t, r); }},
+            MutationObserver: class { observe() {} }, setInterval: () => 0, clearInterval() {}, XMLHttpRequest: function () {},
+            Response: Resp, fetch: async () => new Resp(body)});
+        w.window = w; w.addEventListener = () => {}; w.XMLHttpRequest.prototype = {open() {}};
+        vm.runInContext(pz, w);
+        const sid = JSON.parse(ev[0].detail).s;
+        const r = await w.fetch('/api/puzzle');
+        if (pageReads) await r.json();
+        for (let k = 0; k < 20; k++) await new Promise(res => setImmediate(res));
+        const wheres = ev.filter(e => e.type === sid + 'p').flatMap(e => JSON.parse(e.detail).found.map(f => f.where));
+        return {wheres, parsed: parsed.n};
+    };
+    const a = await run(false);
+    ok('PUZPROBE-2: a fetched body the page never reads is parsed once and filed under fetch',
+       JSON.stringify(a.wheres) === '["fetch"]' && a.parsed === 1, a);
+    const b = await run(true);
+    ok('PUZPROBE-2: ...and a body the page reads with res.json() is still emitted once', b.wheres.length === 1 && b.parsed === 1, b);
+})().catch(e => { fails++; console.log('FAIL PUZPROBE-2 checks threw: ' + (e && e.stack || e)); });
+// ---- audit 3.1.331 PANELBOARD-1: a new position on the panel board drops the old selection and its dots ----
+{
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const pb = fs.readFileSync(ROOT + '/src/scripts/panel-board.js', 'utf8');
+    const el = (tag) => ({tag, style: {}, classList: [], children: [], on: {}, className: '',
+        appendChild(c) { this.children.push(c); return c; }, addEventListener(t, f) { this.on[t] = f; }, remove() { this.gone = true; }});
+    const host = el('div'); host.clientWidth = 400;
+    Object.defineProperty(host, 'innerHTML', {set() { host.children = []; }});
+    const c = vm.createContext({Math, requestAnimationFrame() {}, window: {addEventListener() {}, removeEventListener() {}},
+        document: {createElement: el, body: el('body')}});
+    c.self = c;
+    vm.runInContext(pb, c);
+    const log = [];
+    const b = c.MephistoBoard(host, {position: 'start', onMove: (f, t) => { log.push(f + t); return true; },
+        legalTargets: (sq) => sq === 'e2' ? ['e3', 'e4'] : []});
+    const sq = (alg) => host.children[0].children[8 - +alg[1]].children['abcdefgh'.indexOf(alg[0])];   // white at the bottom
+    const shown = () => { const sel = [], dots = [];
+        for (const f of 'abcdefgh') for (let r = 1; r <= 8; r++) { const s = sq(f + r);
+            if (s.style.boxShadow) sel.push(f + r);
+            if (s.children.some(x => x.tag === 'div')) dots.push(f + r); }
+        return {sel, dots: dots.sort()}; };
+    sq('e2').on.click();
+    ok('PANELBOARD-1: clicking e2 selects it and dots e3 and e4', JSON.stringify(shown()) === '{"sel":["e2"],"dots":["e3","e4"]}', shown());
+    b.position(b.position());
+    ok('...a same-position re-render keeps the selection', JSON.stringify(shown()) === '{"sel":["e2"],"dots":["e3","e4"]}', shown());
+    b.position('rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2');
+    ok('PANELBOARD-1: a new position drops the highlight and the dots worked out for the old one',
+       JSON.stringify(shown()) === '{"sel":[],"dots":[]}', shown());
+    sq('e3').on.click();
+    ok('...and a click on a stale dot plays no move from the now-empty e2', log.length === 0, log);
+}
+// ---- audit 3.1.331 PANELBOARD-2: a drag after a click leaves no legal-move dots behind ----
+{
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const pb = fs.readFileSync(ROOT + '/src/scripts/panel-board.js', 'utf8');
+    const el = (tag) => ({tag, style: {}, classList: [], children: [], on: {}, className: '',
+        appendChild(c) { this.children.push(c); return c; }, addEventListener(t, f) { this.on[t] = f; }, remove() { this.gone = true; }});
+    const host = el('div'); host.clientWidth = 400;
+    Object.defineProperty(host, 'innerHTML', {set() { host.children = []; }});
+    const win = {};
+    let under = null;   // the square the pointer is released over (null = off the board)
+    const c = vm.createContext({Math, requestAnimationFrame() {}, window: {addEventListener: (t, f) => { win[t] = f; }, removeEventListener() {}},
+        document: {createElement: el, body: el('body'),
+                   elementFromPoint: () => under && {closest: () => ({classList: ['square-55d63', 'square-' + under]})}}});
+    c.self = c;
+    vm.runInContext(pb, c);
+    let accept = false; const log = [];
+    const b = c.MephistoBoard(host, {position: 'start', onMove: (f, t) => { log.push(f + t); return accept; },
+        legalTargets: (sq) => sq === 'e2' ? ['e3', 'e4'] : []});
+    const sq = (alg) => host.children[0].children[8 - +alg[1]].children['abcdefgh'.indexOf(alg[0])];   // white at the bottom
+    const shown = () => { const sel = [], dots = [];
+        for (const f of 'abcdefgh') for (let r = 1; r <= 8; r++) { const s = sq(f + r);
+            if (s.style.boxShadow) sel.push(f + r);
+            if (s.children.some(x => x.tag === 'div')) dots.push(f + r); }
+        return {sel, dots: dots.sort()}; };
+    const drag = (from, to) => { under = to; sq(from).on.pointerdown({button: 0, clientX: 10, clientY: 10, preventDefault() {}});
+        win.pointermove({clientX: 60, clientY: 60}); win.pointerup({clientX: 60, clientY: 60}); };
+    sq('e2').on.click();
+    ok('PANELBOARD-2: clicking e2 dots e3 and e4', JSON.stringify(shown()) === '{"sel":["e2"],"dots":["e3","e4"]}', shown());
+    drag('g1', null);
+    ok('PANELBOARD-2: a drag cancelled off the board leaves no dots from the earlier click', JSON.stringify(shown()) === '{"sel":[],"dots":[]}', shown());
+    sq('e2').on.click();
+    drag('g1', 'f3');
+    ok('PANELBOARD-2: a rejected drag leaves no dots either', log.join() === 'g1f3' && JSON.stringify(shown()) === '{"sel":[],"dots":[]}', [log, shown()]);
+    sq('e2').on.click(); accept = true;
+    drag('e2', 'e4');
+    b.position(b.position());   // the caller's re-render; a same placement keeps a live selection (PANELBOARD-1)
+    sq('e3').on.click();
+    ok('...and after an accepted drag and a re-render, no dots, and a click where one was plays nothing',
+       log.join() === 'g1f3,e2e4' && JSON.stringify(shown()) === '{"sel":[],"dots":[]}', [log, shown()]);
+}
+// ---- audit 3.1.331 PANELBOARD-3: a promotion onMove rejects drops the highlight and dots, as any rejected move does ----
+{
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const pb = fs.readFileSync(ROOT + '/src/scripts/panel-board.js', 'utf8');
+    const el = (tag) => ({tag, style: {}, classList: [], children: [], on: {}, className: '',
+        appendChild(c) { this.children.push(c); return c; }, addEventListener(t, f) { this.on[t] = f; }, remove() { this.gone = true; }});
+    const host = el('div'); host.clientWidth = 400;
+    Object.defineProperty(host, 'innerHTML', {set() { host.children = []; }});
+    Object.defineProperty(host, 'firstChild', {get() { return host.children[0]; }});
+    // the picker hangs off the destination square: find it by its square-<alg> class
+    host.querySelector = (sel) => { const want = sel.slice(1); for (const row of host.children[0].children)
+        for (const s of row.children || []) if ((s.className || '').split(' ').includes(want)) return s; return null; };
+    const c = vm.createContext({Math, requestAnimationFrame() {}, window: {addEventListener() {}, removeEventListener() {}},
+        document: {createElement: el, body: el('body')}});
+    c.self = c;
+    vm.runInContext(pb, c);
+    let accept = false; const log = [];
+    // as analysis.js panelPromotes: any white pawn move to the last rank asks for a piece, legal or not
+    c.MephistoBoard(host, {position: '7k/4P3/8/8/8/8/8/4K3 w - - 0 1',
+        onMove: (f, t, p) => { log.push(f + t + (p || '')); return accept; },
+        needsPromotion: (f, t) => f === 'e7' && t[1] === '8' ? 'w' : null,
+        legalTargets: (sq) => sq === 'e7' ? ['e8'] : []});
+    const sq = (alg) => host.children[0].children[8 - +alg[1]].children['abcdefgh'.indexOf(alg[0])];   // white at the bottom
+    const shown = () => { const sel = [], dots = [];
+        for (const f of 'abcdefgh') for (let r = 1; r <= 8; r++) { const s = sq(f + r);
+            if (s.style.boxShadow) sel.push(f + r);
+            if (s.children.some(x => x.tag === 'div')) dots.push(f + r); }
+        return {sel, dots: dots.sort()}; };
+    const pick = (t) => { const menu = host.children[0].children.find(x => x.tag === 'div' && x.children.some(y => y.textContent));
+        menu.children.find(x => x.textContent === t).on.click({stopPropagation() {}}); };
+    sq('e7').on.click();
+    ok('PANELBOARD-3: clicking e7 selects it and dots e8', JSON.stringify(shown()) === '{"sel":["e7"],"dots":["e8"]}', shown());
+    sq('d8').on.click();
+    pick('N');
+    ok('PANELBOARD-3: an illegal promotion onMove rejects after the pick drops the highlight and the dot',
+       log.join() === 'e7d8n' && JSON.stringify(shown()) === '{"sel":[],"dots":[]}', [log, shown()]);
+    sq('e7').on.click();
+    sq('e8').on.click();
+    pick('Q');
+    ok('...a promotion rejected while a match runs does the same', log.join() === 'e7d8n,e7e8q' && JSON.stringify(shown()) === '{"sel":[],"dots":[]}', [log, shown()]);
+}
+// ---- audit 3.1.335 BOTGAMES-1: every bot line is replayed through chess.js and must END THE GAME ----
+// bot-games.js says this rule "is pinned in the suite by replaying each line"; until this block it was not.
+// A bad entry fails silently at runtime: the page's game.move() refuses a wrong SAN without throwing, the
+// replay stops, and the bot then plays for real -- or a wrong winner lets the line run from the wrong side
+// and the mate goes to the bot. So the library is held to it here, line by line.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const c = vm.createContext({}); c.self = c;
+    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/bot-games.js', 'utf8'), c);
+    // what is wrong with one entry, [] when nothing is
+    vm.runInContext(`var vetLine = (g) => {
+        const bad = [];
+        if (!g || typeof g.id !== 'string' || !g.id || typeof g.name !== 'string' || !g.name) bad.push('no id/name');
+        if (!(g.winner === 'white' || g.winner === 'black' || g.winner === null)) bad.push('winner ' + g.winner);
+        const moves = Array.isArray(g.moves) ? g.moves : [];
+        if (!moves.length) bad.push('no moves');
+        const x = new Chess();
+        for (let i = 0; i < moves.length; i++) {
+            if (x.isGameOver()) { bad.push('over before ply ' + (i + 1)); break; }
+            let m = null;
+            try { m = x.move(moves[i]); } catch (e) { m = null; }
+            if (!m) { bad.push('illegal ply ' + (i + 1) + ' ' + moves[i]); break; }
+            // the page is handed the SAN as written, so it must be chess.js's own spelling of the move
+            if (m.san !== moves[i]) bad.push('ply ' + (i + 1) + ' ' + moves[i] + ' is ' + m.san);
+        }
+        if (bad.length) return bad;
+        if (g.winner) {
+            if (!x.isCheckmate()) bad.push('winner ' + g.winner + ' but no mate');
+            else if (x.turn() !== (g.winner === 'white' ? 'b' : 'w')) bad.push('mated side is ' + (x.turn() === 'w' ? 'white' : 'black'));
+        } else if (x.isCheckmate()) bad.push('no winner recorded but it ends in mate');
+        // no winner: a draw the board itself declares, or one the panel claims (endWith 'draw')
+        else if (!x.isGameOver() && g.endWith !== 'draw') bad.push('ends unfinished without endWith draw');
+        return bad;
+    };`, c);
+    const games = vm.runInContext('self.MephistoBotGames', c);
+    const vet = (g) => vm.runInContext('vetLine', c)(g);
+    ok('BOTGAMES-1 (3.1.335): the library is there and not empty', Array.isArray(games) && games.length >= 18, games && games.length);
+    const ids = games.map(g => g.id);
+    ok('BOTGAMES-1 (3.1.335): every id is unique', new Set(ids).size === ids.length, ids);
+    const broken = games.map(g => [g.id, vet(g)]).filter(([, b]) => b.length);
+    ok('BOTGAMES-1 (3.1.335): every line is legal, in chess.js SAN, and ends the game the way its entry says', broken.length === 0, broken);
+    ok('BOTGAMES-1 (3.1.335): the lines that win end in mate by the recorded winner',
+       games.filter(g => g.winner).length >= 17 && games.filter(g => g.winner).every(g => !vet(g).length));
+    // the checker itself has teeth: each kind of bad entry the header warns about is caught
+    const sch = games.find(g => g.id === 'scholars'), g9 = games.find(g => g.id === 'cc_classic9');
+    const mut = {
+        'a line one ply short of mate': {...sch, moves: sch.moves.slice(0, -1)},
+        'the winner set to the wrong colour': {...sch, winner: 'black'},
+        'a SAN typo': {...sch, moves: [...sch.moves.slice(0, -1), 'Qf7']},
+        'a non-canonical SAN': {...sch, moves: ['e2e4', ...sch.moves.slice(1)]},
+        'moves after the mate': {...sch, moves: [...sch.moves, 'Kxf7']},
+        'the drawn G9 without its endWith draw': (() => { const { endWith, ...rest } = g9; return rest; })(),
+    };
+    for (const [what, g] of Object.entries(mut))
+        ok(`BOTGAMES-1 (3.1.335): the pin catches ${what}`, vet(g).length > 0, vet(g));
+}
+// ---- audit 3.1.331 CBPROBE-1: the ChessBase late re-measure asks the probe, so a scroll during the think moves the drag with the board ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const probe = fs.readFileSync(ROOT + '/src/scripts/cb-probe.js', 'utf8');
+    const grab = (start) => { const a = csrc.indexOf(start); return a < 0 ? '' : csrc.slice(a, csrc.indexOf('\n}\n', a) + 3); };
+    // the real probe and the real content-script side over a synchronous fake event bus
+    const listeners = {};
+    const document = {
+        addEventListener: (n, f) => (listeners[n] = listeners[n] || []).push(f),
+        dispatchEvent: (e) => { (listeners[e.type] || []).forEach(f => f(e)); return true; },
+    };
+    class CustomEvent { constructor(type, o) { this.type = type; this.detail = o && o.detail; } }
+    let scroll = 0;
+    const canvas = {width: 740, getBoundingClientRect: () => ({left: 100, top: 200 - scroll, width: 740, height: 740})};
+    const gameKernel = {game: {addOnCurPosChangedListener() {}}, getCurPos: () => ({toFEN: () => '6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1'}),
+        boardWin: {x0: 34, y0: 94, nMarginW: 20, nSqPix: 82, blackIsBottom: false, singleClickDisabled: true}, boardArea: {cbcanvas: {canvas}}};
+    const c = vm.createContext({document, CustomEvent, window: {V35s: {gameKernel}}, setInterval: () => 0, clearInterval() {}, setTimeout: () => 0,
+        DOMRect: class { constructor(x, y, w, h) { Object.assign(this, {x, y, width: w, height: h, left: x, top: y}); } },
+        config: null, schedulePush() {}, site: 'chessbase', getBoard: () => null});
+    vm.runInContext(`let ttState = null, ttSid = null, puzSid = null, cbState = null, cbSid = null; const PROBE_TYPES = ['cb'];`
+        + ['function onProbeAnnounce(e)', 'function cbQuery()', 'function cbFen()', 'function cbGeometry()', 'function clickableBoardBounds()'].map(grab).join('\n')
+        + `document.addEventListener('m9', onProbeAnnounce);`, c);
+    vm.runInContext(probe, c);
+    vm.runInContext('cbQuery()', c);   // the scrape the move was computed from
+    const before = vm.runInContext('clickableBoardBounds()', c);
+    ok('CBPROBE-1: the board rectangle at arrival is the live one', before && before.y === 314, before && before.y);
+    scroll = 300;   // the user scrolls during the think: no DOM change, so no push re-scrapes
+    const late = vm.runInContext('clickableBoardBounds()', c);   // what refreshBoardGeometry reads
+    ok('CBPROBE-1: the late re-measure follows a 300 px scroll (board top 14, not the cached 314)', late && late.y === 14 && late.x === 154, late && [late.x, late.y]);
+}
+// ---- audit 3.1.332 CONTENT1-1 / PUZPROBE-1: a Daily Puzzle SAN capture with a result or move-number token still decodes ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const a = cs.indexOf('function puzzleSanToUci('), b = cs.indexOf('// Does this whole line replay from this position?', a);
+    const c = vm.createContext({console}); c.self = c;
+    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    try { vm.runInContext(cs.slice(a, b), c); } catch (e) { ok('CONTENT1-1: puzzleSanToUci slice loads', false, e.message); }
+    const fen = '6k1/5pp1/7p/8/8/8/5PPP/R2R2K1 w - - 0 1', want = 'd1d8 g8h7 a1b1';
+    const run = (t) => { try { return c.puzzleSanToUci(fen, t); } catch (e) { return 'threw ' + e.message; } };
+    ok('CONTENT1-1: a plain SAN line still decodes', run('Rd8+ Kh7 Rb1') === want, run('Rd8+ Kh7 Rb1'));
+    ok('CONTENT1-1: a trailing result token (1-0, *, 1/2-1/2) is dropped, not a reason to reject the line',
+       run('Rd8+ Kh7 Rb1 1-0') === want && run('Rd8+ Kh7 Rb1 *') === want && run('Rd8+ Kh7 Rb1 1/2-1/2') === want,
+       [run('Rd8+ Kh7 Rb1 1-0'), run('Rd8+ Kh7 Rb1 *'), run('Rd8+ Kh7 Rb1 1/2-1/2')]);
+    ok('CONTENT1-1: move-number tokens (1. / 1...) are dropped', run('1. Rd8+ Kh7 2. Rb1') === want && run('1. Rd8+ 1... Kh7 2. Rb1 1-0') === want,
+       [run('1. Rd8+ Kh7 2. Rb1'), run('1. Rd8+ 1... Kh7 2. Rb1 1-0')]);
+    ok('CONTENT1-1: a line with a parenthesised variation is still refused', run('Rd8+ Kh7 (Kh8) Rb1') === null, run('Rd8+ Kh7 (Kh8) Rb1'));
+    ok('CONTENT1-1: a line that is only a result is null, not an empty answer', run('1-0') === null, run('1-0'));
+}
+// ---- audit 3.1.332 CONTENT1-2: a move sent with think=null budgets the configured think, so the watchdog never drops the guard mid-think ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const a = cs.indexOf('let movingWatchdog = null;'), b = cs.indexOf('// ASK THE PANEL, AND KEEP ASKING.', a);
+    let T = 0, timers = [], pushes = 0;
+    const c = vm.createContext({console, Number, Date: {now: () => T},
+        setTimeout: (f, ms) => { timers.push({at: T + ms, f}); return timers.length; }, clearTimeout: (id) => { if (timers[id - 1]) timers[id - 1].f = null; },
+        schedulePush: () => { pushes++; }});
+    try { vm.runInContext('var moving = false; var config;\n' + cs.slice(a, b) + '\nthis.st = () => ({moving, movingBudget});', c); }
+    catch (e) { ok('CONTENT1-2: beginMoving slice loads', false, e.message); }
+    const runTo = (t) => { T = t; for (const x of timers) if (x.f && x.at <= t) { const f = x.f; x.f = null; f(); } };
+    try {
+        // plain Simulated Think Time of 20 s: the panel sends think=null, the timing rides in config
+        c.config = {think_time: 20000, think_variance: 0, move_time: 400, move_variance: 400};
+        c.beginMoving(null, false);
+        runTo(15001);
+        ok('CONTENT1-2: a 20 s configured think with think=null keeps the guard past 15 s', c.st().moving === true && pushes === 0, [c.st(), pushes]);
+        runTo(20000 + 1280 + 14999);
+        ok('CONTENT1-2: ...through the think, the clicks at the Fitts ceiling and the 15 s grace', c.st().moving === true, c.st());
+        runTo(20000 + 1280 + 15001);
+        ok('CONTENT1-2: ...and the watchdog still frees a move that never resolves after that', c.st().moving === false && pushes === 1, [c.st(), pushes]);
+        // the variance is part of the largest think the draw can give
+        T = 0; timers = []; pushes = 0;
+        c.config = {think_time: 10000, think_variance: 8000, move_time: 0, move_variance: 0};
+        c.beginMoving(undefined, false);
+        ok('CONTENT1-2: think_time + think_variance is budgeted (undefined think too)', c.st().movingBudget === 33000, c.st());
+        // an explicit per-move think (humanize) still wins over the configured one
+        c.beginMoving(3000, false);
+        ok('CONTENT1-2: an explicit think is budgeted as sent, not the configured one', c.st().movingBudget === 18000, c.st());
+        c.config = undefined;
+        c.beginMoving(null, false);
+        ok('CONTENT1-2: no config yet still arms the plain 15 s grace', c.st().movingBudget === 15000, c.st());
+    } catch (e) { ok('CONTENT1-2: beginMoving ran', false, e.message); }
+}
+// ---- audit 3.1.332 CONTENT2-1: a 4PC en-passant square lasts until the PUSHER moves again, not one ply ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const a = csrc.indexOf('const FOURPC_SEATS = '), e = csrc.indexOf('function fourPCEnPassant('), b = csrc.indexOf('\n}\n', e) + 3;
+    const c = vm.createContext({console, Set, Math, parseInt, JSON, Array, location: {pathname: '/variants/4-player-chess/game/1'}, site: 'chesscom'});
+    vm.runInContext('var lastScrapeFail;' + csrc.slice(a, b), c);
+    const P = (seat) => ({seat, type: 'P'});
+    // the same bookkeeping scrapePosition4PC does: each board change feeds the previous field back in
+    let prev = null, field = null;
+    const ply = (board) => { field = vm.runInContext(`fourPCEnPassant(${JSON.stringify(board)}, ${JSON.stringify(prev)}, ${JSON.stringify(field)})`, c); prev = board; return JSON.stringify(field); };
+    const b0 = {g2: P('R'), h4: P('G'), c5: P('B'), e13: P('Y')};
+    ply(b0);
+    const b1 = {g4: P('R'), h4: P('G'), c5: P('B'), e13: P('Y')};
+    ok('CONTENT2-1: Red g2-g4 writes g3:g4', ply(b1) === '["g3:g4","","",""]', field);
+    const b2 = {g4: P('R'), h4: P('G'), d5: P('B'), e13: P('Y')};
+    ok('CONTENT2-1: ...it survives Blue\'s move', ply(b2) === '["g3:g4","","",""]', field);
+    const b3 = {g4: P('R'), h4: P('G'), d5: P('B'), e12: P('Y')};
+    ok('CONTENT2-1: ...and Yellow\'s, so Green to move still sees h4xg3 e.p.', ply(b3) === '["g3:g4","","",""]', field);
+    const b4 = {g4: P('R'), h5: P('G'), d5: P('B'), e12: P('Y')};
+    ok('CONTENT2-1: ...Green moving does not clear it', ply(b4) === '["g3:g4","","",""]', field);
+    const b5 = {g5: P('R'), h5: P('G'), d5: P('B'), e12: P('Y')};
+    ok('CONTENT2-1: Red moving again clears its own entry', ply(b5) === '["","","",""]', field);
+    // a Blue double push, then Yellow's pawn captures that Blue pawn: the entry goes with the pawn
+    prev = {b7: P('B'), c8: P('Y')}; field = ['', '', '', ''];
+    ok('CONTENT2-1: a Blue push along the rank writes c7:d7', ply({d7: P('B'), c8: P('Y')}) === '["","c7:d7","",""]', field);
+    ok('CONTENT2-1: ...and is dropped once that pawn is taken', ply({d7: P('Y')}) === '["","","",""]', field);
+    // a multi-ply jump (missed scrapes) cannot say who moved in between: it starts empty
+    prev = b0; field = ['g3:g4', '', '', ''];
+    ok('CONTENT2-1: a multi-ply diff carries nothing', ply({g4: P('R'), h5: P('G'), d5: P('B'), e12: P('Y')}) === '["","","",""]', field);
+    ok('CONTENT2-1: scrapePosition4PC feeds the previous field back in', /fourPCEp = fourPCEnPassant\(board, fourPCPrev, fourPCEp\);/.test(csrc));
+}
+// ---- audit 3.1.332 CONTENT2-2: a 4PC re-scrape while the move table lags keeps the turn the board diff gave ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const a = csrc.indexOf('const FOURPC_SEATS = '), b = csrc.indexOf('// --- 4PC promotion picker');
+    // a fake chess.com 4PC DOM: coordinate labels, translated .piece nodes, the four-column move table
+    const SZ = 50, files = 'abcdefghijklmn', seatIdx = {R: 0, B: 1, Y: 2, G: 3};
+    let pieces = {}, cells = [];
+    const labels = [];
+    for (let r = 1; r <= 14; r++) labels.push({textContent: String(r), getAttribute: k => ({x: '0.1', y: String(14 - r + 0.5)})[k]});
+    for (let i = 0; i < 14; i++) labels.push({textContent: files[i], getAttribute: k => ({x: String(i + 0.5), y: '13.9'})[k]});
+    const svg = {getAttribute: () => 'Coordinates', querySelectorAll: () => labels, parentElement: null};
+    const document = {
+        body: {innerText: ''},
+        querySelector: (s) => s === '.TheBoard-squares' ? {getBoundingClientRect: () => ({width: 14 * SZ, left: 0, top: 0})}
+                           : s === '.game-details-type' ? {innerText: '2 | 10 Teams'} : null,
+        querySelectorAll: (s) => {
+            if (s === 'svg') return [svg];
+            if (s === '.moves-table-cell.moves-move') return cells.map(t => ({textContent: t}));
+            if (s === '.piece') return Object.entries(pieces).map(([sq, [seat, type]]) => {
+                const col = files.indexOf(sq[0]), row = 14 - parseInt(sq.slice(1));
+                return {hasAttribute: () => false,
+                        getAttribute: k => ({style: `transform: translate(${col * SZ}px, ${row * SZ}px)`, 'data-piece': type, 'data-color': String(seatIdx[seat])})[k]};
+            });
+            return [];
+        },
+    };
+    const c = vm.createContext({console, Set, Map, Math, parseInt, parseFloat, JSON, Object, Array, String, Number, RegExp,
+        document, location: {pathname: '/variants/4-player-chess/game/123', search: ''}, site: 'chesscom', config: {},
+        bgLogAlways: () => {}, getComputedStyle: () => ({transform: 'none'})});
+    let turns = null;
+    try {
+        vm.runInContext('var lastScrapeFail;' + csrc.slice(a, b), c);
+        const turn = () => { const f = vm.runInContext('scrapePosition4PC()', c); return f ? f.split(':')[3].split('-')[0] : f; };
+        pieces = {h1: ['R', 'K'], e2: ['R', 'P'], a8: ['B', 'K'], b5: ['B', 'P'], g14: ['Y', 'K'], e13: ['Y', 'P'], n7: ['G', 'K'], m6: ['G', 'P']};
+        cells = ['e4', 'b6', 'e12'];   // Red, Blue, Yellow played: Green to move
+        turns = [turn()];
+        delete pieces.m6; pieces.l6 = ['G', 'P'];   // Green m6-l6 repaints; the table has not caught up
+        turns.push(turn(), turn());                  // the first scrape of the new board, then a second one
+        cells.push('l6');                           // the table catches up
+        turns.push(turn());
+        delete pieces.e2; pieces.e4 = ['R', 'P'];   // Red e2-e4, table lagging again
+        turns.push(turn(), turn());
+    } catch (e) { turns = String(e && e.message || e); }
+    ok('CONTENT2-2: the harness scraped all six positions', Array.isArray(turns) && turns.every(Boolean), turns);
+    ok('CONTENT2-2: Green to move, then Red after Green\'s move while the table lags', Array.isArray(turns) && turns[0] === 'G' && turns[1] === 'R', turns);
+    ok('CONTENT2-2: ...a second scrape of that board still says Red, not Green again', Array.isArray(turns) && turns[2] === 'R', turns);
+    ok('CONTENT2-2: ...and it stays Red once the table catches up', Array.isArray(turns) && turns[3] === 'R', turns);
+    ok('CONTENT2-2: Red\'s own move then gives Blue on both scrapes of the lagging table', Array.isArray(turns) && turns[4] === 'B' && turns[5] === 'B', turns);
+}
+// ---- audit 3.1.332 CONTENT2-3: lichess's "1.5+1" is a 90 s base, not 5 minutes ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const c0 = csrc.indexOf('function tcBaseSeconds('), c1 = csrc.indexOf('\n}\n', c0) + 3;
+    const cc = vm.createContext({}); vm.runInContext(csrc.slice(c0, c1), cc);
+    const got = vm.runInContext("[tcBaseSeconds('1.5+1 • Casual • Bullet'), tcBaseSeconds('1.5+0'), tcBaseSeconds('\\n 1.5+1\\n • Rated • Bullet')].join()", cc);
+    ok('CONTENT2-3: lichess 1.5+1 / 1.5+0 read as a 90 s base', got === '90,90,90', got);
+    const old = vm.runInContext("[tcBaseSeconds('5+3 • Rated • Blitz'), tcBaseSeconds('½+0'), tcBaseSeconds('1½+1'), tcBaseSeconds('¾+0'), tcBaseSeconds('3 | 2'), tcBaseSeconds('10 min'), tcBaseSeconds('30 sec'), tcBaseSeconds('')].join()", cc);
+    ok('CONTENT2-3: ...and every other spelling reads as before', old === '300,30,90,45,180,600,30,', old);
+}
+// ---- audit 3.1.332 CONTENT2-4: Grind Mode and Accept Rematch send no trusted click into our panel when it covers the button ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cut = (from, to) => { const i = csrc.indexOf(from); return csrc.slice(i, csrc.indexOf(to, i)); };
+    const panel = {id: 'panel', contains: () => false};
+    const mkBtn = () => { const b = {clicks: 0, click() { b.clicks++; }, getBoundingClientRect: () => ({left: 100, top: 200, width: 40, height: 20}),
+        contains: (n) => n === b, classList: {contains: () => true}, offsetParent: {}, disabled: false}; return b; };
+    const run = (covered, which) => {
+        const btn = mkBtn(), sent = [], timers = [];
+        const c = vm.createContext({console, Math, site: 'lichess', bgLogAlways() {}, grindCancel() {},
+            document: {elementFromPoint: (x, y) => (x === 120 && y === 210) ? (covered ? panel : btn) : null, contains: () => true},
+            chrome: {runtime: {sendMessage: (m) => sent.push(m), lastError: null}},
+            setTimeout: (f) => { timers.push(f); return timers.length; }, clearTimeout() {},
+            GRIND_SITES: {lichess: {box: () => ({})}}, panelRunning: () => true, heldWhileAway: () => false,
+            config: {accept_rematch: true, autoplay: true}, rematchOffer: () => btn, REMATCH_PAUSE_MS: [0, 0], REMATCH_VERIFY_MS: 0, REMATCH_REARM_MS: 0});
+        vm.runInContext('var rematchTimer = null; const GRIND_VERIFY_MS = 0;' + cut('function clickLandsOn(', 'function grindClick(')
+            + cut('function grindClick(', '\n}\n') + '\n}\n' + cut('function rematchTick() {', 'setInterval(rematchTick'), c);
+        if (which === 'grind') vm.runInContext('grindClick', c)(btn);
+        else { vm.runInContext('rematchTick()', c); timers.shift()(); }
+        const cdp = sent.filter(m => m.cdpClick).length;
+        while (timers.length) timers.shift()();   // the verify fallbacks
+        return {cdp, clicks: btn.clicks};
+    };
+    let r;
+    r = run(true, 'grind');
+    ok('CONTENT2-4: Grind Mode under the panel sends no coordinate click and clicks the button itself once', r.cdp === 0 && r.clicks === 1, r);
+    r = run(false, 'grind');
+    ok('CONTENT2-4: ...an uncovered button still gets the trusted click', r.cdp === 1, r);
+    r = run(true, 'rematch');
+    ok('CONTENT2-4: Accept Rematch under the panel sends no coordinate click and clicks the offer itself once', r.cdp === 0 && r.clicks === 1, r);
+    r = run(false, 'rematch');
+    ok('CONTENT2-4: ...an uncovered offer still gets the trusted click', r.cdp === 1, r);
+}
+// ---- audit 3.1.332 PUZPROBE-2: the socket wrapper keeps a page subclass of WebSocket intact ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const pz = fs.readFileSync(ROOT + '/src/scripts/puz-probe.js', 'utf8');
+    const ls = {}, ev = [];
+    const doc = {addEventListener: (t, f) => (ls[t] = ls[t] || []).push(f), querySelectorAll: () => [],
+        dispatchEvent: (e) => { ev.push(e); for (const f of ls[e.type] || []) f(e); return true; }};
+    const w = vm.createContext({document: doc, CustomEvent: function (t, o) { this.type = t; this.detail = o && o.detail; }, JSON,
+        MutationObserver: class { observe() {} }, setInterval: () => 0, clearInterval() {}, XMLHttpRequest: function () {},
+        WebSocket: class { constructor(u) { this.url = u; this.h = []; } addEventListener(t, f) { this.h.push([t, f]); } }});
+    w.window = w; w.addEventListener = () => {}; w.XMLHttpRequest.prototype = {open() {}};
+    vm.runInContext(pz, w);
+    const r = vm.runInContext(`
+        class Sock extends WebSocket { constructor(u) { super(u); this.tag = 'x'; } ping() { return 'pong'; } }
+        const s = new Sock('wss://a'), p = new WebSocket('wss://b');
+        ({sub: s instanceof Sock, ping: typeof s.ping === 'function' && s.ping(), tag: s.tag, url: s.url,
+          subTapped: s.h.some(x => x[0] === 'message'), plainTapped: p.h.some(x => x[0] === 'message'),
+          plainIs: p instanceof WebSocket, open: WebSocket.OPEN})`, w);
+    ok('PUZPROBE-2: a page subclass of WebSocket keeps its prototype and methods under the probe',
+       r.sub && r.ping === 'pong' && r.tag === 'x' && r.url === 'wss://a', r);
+    ok('PUZPROBE-2: ...and both the subclass and a plain socket are still tapped for message frames',
+       r.subTapped && r.plainTapped && r.plainIs, r);
+}
+// ---- audit 3.1.332 PANELBOARD-1: a touch drag the browser cancels (pointercancel) disarms the drag and drops its ghost ----
+{
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const pb = fs.readFileSync(ROOT + '/src/scripts/panel-board.js', 'utf8');
+    const el = (tag) => ({tag, style: {}, classList: [], children: [], on: {}, className: '',
+        appendChild(c) { this.children.push(c); return c; }, addEventListener(t, f) { this.on[t] = f; }, remove() { this.gone = true; }});
+    const host = el('div'); host.clientWidth = 400;
+    Object.defineProperty(host, 'innerHTML', {set() { host.children = []; }});
+    const win = {};
+    const body = el('body');
+    let under = 'e5';
+    const c = vm.createContext({Math, requestAnimationFrame() {},
+        window: {addEventListener: (t, f) => { (win[t] = win[t] || []).push(f); }, removeEventListener: (t, f) => { win[t] = (win[t] || []).filter(x => x !== f); }},
+        document: {createElement: el, body,
+                   elementFromPoint: () => under && {closest: () => ({classList: ['square-55d63', 'square-' + under]})}}});
+    c.self = c;
+    vm.runInContext(pb, c);
+    const log = [];
+    c.MephistoBoard(host, {position: 'start', onMove: (f, t) => { log.push(f + t); return true; }});
+    const sq = (alg) => host.children[0].children[8 - +alg[1]].children['abcdefgh'.indexOf(alg[0])];   // white at the bottom
+    const fire = (t, e) => { for (const f of [...(win[t] || [])]) f(e); };
+    ok('PANELBOARD-1: a square holding a piece takes touch drags itself (touch-action:none), an empty one still pans the page',
+       sq('e2').style.touchAction === 'none' && sq('e4').style.touchAction !== 'none', [sq('e2').style.touchAction, sq('e4').style.touchAction]);
+    sq('e2').on.pointerdown({button: 0, clientX: 10, clientY: 10, preventDefault() {}});
+    fire('pointermove', {clientX: 10, clientY: 30});
+    const ghost = body.children.find(x => x.tag === 'img');
+    fire('pointercancel', {clientX: 10, clientY: 30});
+    ok('PANELBOARD-1: pointercancel removes the drag ghost and every window listener',
+       ghost && ghost.gone && !(win.pointermove || []).length && !(win.pointerup || []).length && !(win.pointercancel || []).length,
+       [!!ghost, ghost && ghost.gone, Object.keys(win).map(k => k + ':' + win[k].length)]);
+    fire('pointerup', {clientX: 10, clientY: 60});
+    ok('...and a later tap elsewhere plays no move from the old square', log.length === 0, log);
+}
+// ---- audit 3.1.332 PANELBOARD-2: a click on a capture target that jitters past the drag threshold still plays the capture ----
+{
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const pb = fs.readFileSync(ROOT + '/src/scripts/panel-board.js', 'utf8');
+    const el = (tag) => ({tag, style: {}, classList: [], children: [], on: {}, className: '',
+        appendChild(c) { this.children.push(c); return c; }, addEventListener(t, f) { this.on[t] = f; }, remove() { this.gone = true; }});
+    const host = el('div'); host.clientWidth = 400;
+    Object.defineProperty(host, 'innerHTML', {set() { host.children = []; }});
+    const win = {};
+    let under = null;
+    const c = vm.createContext({Math, requestAnimationFrame() {},
+        window: {addEventListener: (t, f) => { win[t] = f; }, removeEventListener: (t, f) => { if (win[t] === f) delete win[t]; }},
+        document: {createElement: el, body: el('body'),
+                   elementFromPoint: () => under && {closest: () => ({classList: ['square-55d63', 'square-' + under]})}}});
+    c.self = c;
+    vm.runInContext(pb, c);
+    const log = [];
+    c.MephistoBoard(host, {position: '4k3/8/8/3p4/4P3/8/8/4K3 w - - 0 1', onMove: (f, t) => { log.push(f + t); return true; },
+        legalTargets: (sq) => sq === 'e4' ? ['e5', 'd5'] : []});
+    const sq = (alg) => host.children[0].children[8 - +alg[1]].children['abcdefgh'.indexOf(alg[0])];   // white at the bottom
+    // a press that wanders 6px but is released on the square it started on
+    const jitter = (alg) => { under = alg; sq(alg).on.pointerdown({button: 0, clientX: 10, clientY: 10, preventDefault() {}});
+        win.pointermove({clientX: 16, clientY: 12}); win.pointerup({clientX: 16, clientY: 12}); };
+    sq('e4').on.click();
+    jitter('d5');
+    ok('PANELBOARD-2: with e4 selected, a 6px-jittery click on the enemy pawn on d5 plays e4d5', log.join() === 'e4d5', log);
+    log.length = 0;
+    jitter('e4');
+    ok('...a jittery press on a piece with nothing selected plays nothing', log.length === 0, log);
+    // a real click is always preceded by its own press, which clears the swallow a dragged release
+    // arms (audit 3.1.335 PANELBOARD-1); a bare click here would be eaten and leave e4 unselected
+    sq('e4').on.pointerdown({button: 0, clientX: 10, clientY: 10, preventDefault() {}});
+    win.pointerup({clientX: 10, clientY: 10});
+    sq('e4').on.click();
+    ok('...a plain click after a jittery press still picks the pawn up', !!sq('e4').style.boxShadow, sq('e4').style.boxShadow);
+    jitter('e4');
+    ok('...and a jittery click on the selected piece itself plays nothing', log.length === 0, log);
+}
+// ---- audit 3.1.335 BOTGAMES-1: the suite really replays every bot line, as bot-games.js says ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const header = fs.readFileSync(ROOT + '/src/scripts/bot-games.js', 'utf8');
+    ok('BOTGAMES-1 (3.1.335): bot-games.js still points at the suite pin',
+       header.includes('pinned in the suite by replaying each line through chess.js'));
+    const suite = suiteSource(__filename);
+    const at = suite.indexOf('// ---- audit 3.1.335 BOTGAMES-1: every bot line is replayed through chess.js');
+    ok('BOTGAMES-1 (3.1.335): test_popup_logic.js has a block that replays every MephistoBotGames line', at >= 0);
+    if (at >= 0) {
+        const end = suite.indexOf('\n// ---- audit', at + 10);
+        const block = suite.slice(at, end < 0 ? undefined : end + 1);
+        const before = fails;
+        new Function('fs', 'vm', 'ROOT', 'bump', `let fails = 0; ${block}; bump(fails);`)(
+            fs, {createContext: vm.createContext, runInContext: vm.runInContext},
+            ROOT, (n) => { fails += n; });
+        ok('BOTGAMES-1 (3.1.335): the pin it holds passes on the current library', fails === before);
+    }
+}
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    // the real drag-end listener, run on a right-docked panel dragged to the middle of the screen
+    const a = csrc.indexOf("window.addEventListener('mouseup', () => {\n        // ONLY a real drag-end");
+    const b = csrc.indexOf('}, {signal});', a);
+    const body = a < 0 || b < 0 ? '' : csrc.slice(csrc.indexOf('{', a) + 1, b);
+    let pushed = 0, saved = 0;
+    const c = {dragging: true, dragMoved: true, panelDock: 'right', frame: {style: {}},
+               wrap: {getBoundingClientRect: () => ({left: 700})}, saveOverlayBox: () => { saved++; },
+               self: {MephistoPanel: {panelStyleChanged: () => { pushed++; }}}};
+    vm.createContext(c);
+    try { vm.runInContext('(() => {' + body + '})()', c); } catch (e) { console.log('  threw ' + e.message); }
+    ok('CONTENT1-1 (3.1.335): a drag that undocks the panel stores it as free', c.panelDock === 'free' && saved === 1, c.panelDock);
+    ok('CONTENT1-1 (3.1.335): ...and tells the panel, so its Dock select stops saying Right', pushed === 1, pushed);
+    // a drag of an already-free panel has nothing to tell
+    pushed = 0; Object.assign(c, {dragging: true, dragMoved: true, panelDock: 'free'});
+    try { vm.runInContext('(() => {' + body + '})()', c); } catch (e) { /* */ }
+    ok('CONTENT1-1 (3.1.335): a free panel dragged again does not re-sync the select', pushed === 0, pushed);
+    // the panel side: the hook is exported and re-reads the dock into #qs_dock
+    ok('CONTENT1-1 (3.1.335): MephistoPanel exports panelStyleChanged', /self\.MephistoPanel = \{[\s\S]*?panelStyleChanged: \(\) =>/.test(psrc));
+    const s1 = psrc.indexOf('function read_panel_style()');
+    const s2 = psrc.indexOf('function sync_panel_style_rows()');
+    const e2 = s2 < 0 ? -1 : psrc.indexOf('\n}\n', s2);
+    const dk = {value: 'right'};
+    const pc = {IS_CONTENT_SCRIPT: true, self: {MephistoContent: {handle: (m) => m.panelStyleRead ? {opacity: 80, dock: 'free'} : null}},
+                PANEL_ROOT: {getElementById: (id) => id === 'qs_dock' ? dk : null}};
+    vm.createContext(pc);
+    try {
+        vm.runInContext(psrc.slice(s1, psrc.indexOf('\n}\n', s1) + 3) + (s2 < 0 ? '' : psrc.slice(s2, e2 + 3)) + ';sync_panel_style_rows();', pc);
+    } catch (e) { console.log('  threw ' + e.message); }
+    ok('CONTENT1-1 (3.1.335): the sync sets the Dock select to the content script\'s value', dk.value === 'free', dk.value);
+}
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    // the real blur selector + applyHideOpponent, and the real pushPosition, with the page stubbed
+    const fnEnd = (start) => csrc.indexOf('\n}\n', start) + 3;
+    const h1 = csrc.indexOf('const HIDE_OPP_SELECTORS = [');
+    const h2 = csrc.indexOf('].join(\', \');', h1) + 13;
+    const ob = csrc.indexOf('const oppBox = (sel) =>');
+    const ob2 = csrc.indexOf('\n', ob) + 1;
+    const hs = csrc.indexOf('let hideOppStyle = null;');
+    const ha = fnEnd(csrc.indexOf('function applyHideOpponent(on)'));
+    const pp = csrc.indexOf('function pushPosition() {');
+    const code = csrc.slice(h1, h2) + '\n' + csrc.slice(ob, ob2) + 'let hideOppMatched = null;\n' + csrc.slice(hs, ha) + csrc.slice(pp, fnEnd(pp))
+        + '\n;globalThis.apply = applyHideOpponent; globalThis.push = pushPosition; globalThis.styleText = () => hideOppStyle && hideOppStyle.textContent;';
+    let flipped = false, orient = 'white', sent = 0;
+    const head = {appendChild: (el) => { el.isConnected = true; }};
+    const c = {site: 'chesscom', boardFlippedFromSide: () => flipped, playerColor: () => 'white', getOrientation: () => orient,
+               document: {head, documentElement: head, createElement: () => ({textContent: '', isConnected: false, remove() {}}), querySelectorAll: () => [1]},
+               bgLog: () => {}, console: {warn: () => {}, log: () => {}}, performance: {now: () => 0},
+               config: {hide_opponent: true, engine: 'sf'}, scrapeStorming: () => false, tryScrapePosition: () => 'fen' + orient,
+               scrapeCount: 0, scrapeMs: 0, noScrapeRetries: 0, lastPushKey: null, moving: false, resumePush: false,
+               sendToPanel: () => { sent++; }, scrapeClocks: () => null, opponentUsername: () => null, opponentRating: () => null,
+               maybeCheckStreamer: () => {}};
+    vm.createContext(c);
+    let built = true;
+    try { vm.runInContext(code, c); } catch (e) { built = false; console.log('  threw ' + e.message); }
+    if (built) {
+        c.apply(true);
+        ok('CONTENT1-2 (3.1.335): Hide Opponent blurs the top box on an unflipped board', /player-top/.test(c.styleText()) && !/player-bottom/.test(c.styleText()));
+        flipped = true; orient = 'black';
+        c.push();
+        ok('CONTENT1-2 (3.1.335): ...the position push after a flip is still delivered', sent === 1, sent);
+        ok('CONTENT1-2 (3.1.335): ...and moves the blur to the bottom box, where the opponent now is',
+           /board-layout-player-bottom/.test(c.styleText()) && !/board-layout-player-top/.test(c.styleText()), c.styleText());
+        flipped = false; orient = 'white';
+        c.push();
+        ok('CONTENT1-2 (3.1.335): flipping back moves it back to the top box', /board-layout-player-top/.test(c.styleText()) && !/player-bottom/.test(c.styleText()));
+        c.apply(false); flipped = true; orient = 'black';
+        c.push();
+        ok('CONTENT1-2 (3.1.335): with Hide Opponent off a push adds no blur', c.styleText() === null, c.styleText());
+    } else ok('CONTENT1-2 (3.1.335): slice built', false);
+}
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    // the real onProbeAnnounce wires the tt/cb update listeners; fire them with the panel open and closed
+    const a = csrc.indexOf('function onProbeAnnounce(e) {');
+    const code = 'let ttState = null, ttSid = null, cbState = null, cbSid = null, puzSid = null;\n'
+        + csrc.slice(a, csrc.indexOf('\n}\n', a) + 3) + ';globalThis.announce = onProbeAnnounce;';
+    const listeners = {};
+    let pushes = 0;
+    const c = {PROBE_TYPES: ['tt', 'cb'], config: {engine: 'sf'}, positionObserver: {},
+               schedulePush: () => { pushes++; }, acceptPuzzleCaptures: () => {},
+               document: {addEventListener: (n, f) => { (listeners[n] = listeners[n] || []).push(f); }, dispatchEvent: () => {}},
+               CustomEvent: function () {}};
+    vm.createContext(c);
+    let built = true;
+    try { vm.runInContext(code, c); } catch (e) { built = false; console.log('  threw ' + e.message); }
+    const fire = (n) => (listeners[n] || []).forEach(f => f({detail: '{"fen":"x"}'}));
+    if (built) {
+        for (const [t, sid] of [['tt', 'T1'], ['cb', 'C1']]) {
+            c.announce({detail: JSON.stringify({t, s: sid})});
+            c.positionObserver = {}; pushes = 0;
+            fire(sid + 'u');
+            ok(`CONTENT1-3 (3.1.335): an open panel scrapes on a ${t} probe update`, pushes === 1, pushes);
+            // removeOverlay / the toolbar-popup disconnect: observer stopped, config kept
+            c.positionObserver = null; pushes = 0;
+            fire(sid + 'u');
+            ok(`CONTENT1-3 (3.1.335): ...a closed panel does not on a ${t} update (no scrape, no worker wake per move)`, pushes === 0, pushes);
+        }
+    } else ok('CONTENT1-3 (3.1.335): slice built', false);
+}
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    // the real getOverlayRoot + startDragSelect, on a tiny fake DOM
+    const fnEnd = (start) => csrc.indexOf('\n}\n', start) + 3;
+    const g = csrc.indexOf('function getOverlayRoot() {');
+    const d = csrc.indexOf('function startDragSelect() {');
+    const code = 'let overlayHost = null, overlayRoot = null, dragVeil = null;\n' + csrc.slice(g, fnEnd(g)) + csrc.slice(d, fnEnd(d))
+        + ';globalThis.start = startDragSelect; globalThis.st = () => ({host: overlayHost, root: overlayRoot, veil: dragVeil});'
+        + 'globalThis.closeWhileVeil = () => { if (!dragVeil) { overlayHost?.remove(); overlayHost = null; overlayRoot = null; } };';
+    class El {
+        constructor(tag) { this.tagName = tag; this.children = []; this.parent = null; this.style = {cssText: ''}; this.id = ''; this.ls = {}; }
+        appendChild(c) { c.parent = this; this.children.push(c); return c; }
+        remove() { if (this.parent) { this.parent.children = this.parent.children.filter(x => x !== this); this.parent = null; } }
+        get isConnected() { let p = this; while (p.parent) p = p.parent; return p === body; }
+        addEventListener(t, f) { this.ls[t] = f; }
+        attachShadow() { const r = new El('#root'); r.parent = this; this.shadow = r; return r; }
+        querySelector(sel) { const walk = (n) => { for (const c of n.children) { if (sel === '[id]' && c.id) return c; const x = walk(c); if (x) return x; } return null; }; return walk(this); }
+    }
+    const body = new El('BODY');
+    const docLs = {};
+    const c = {document: {body, createElement: (t) => new El(t.toUpperCase()), addEventListener: (t, f) => { docLs[t] = f; }, removeEventListener: () => {}},
+               window: {devicePixelRatio: 1}, self: {}, console: {warn: () => {}}, isTextEntry: () => false};
+    vm.createContext(c);
+    let built = true;
+    try { vm.runInContext(code, c); } catch (e) { built = false; console.log('  threw ' + e.message); }
+    if (built) {
+        // toolbar-popup mode: the veil goes up, the popup closes (host kept for the veil), Esc ends it
+        c.start(); c.closeWhileVeil();
+        ok('CONTENT1-4 (3.1.335): the host stays while the veil is up', body.children.length === 1 && !!c.st().veil);
+        docLs.keydown({key: 'Escape', preventDefault() {}});
+        ok('CONTENT1-4 (3.1.335): ...and the veil\'s own tear-down then removes the empty host', body.children.length === 0 && c.st().host === null && c.st().root === null, body.children.length);
+        // an overlay still in the root (the open panel) keeps the host when the veil ends
+        c.start();
+        const panel = new El('DIV'); panel.id = 'mephisto-overlay'; c.st().root.appendChild(panel);
+        docLs.keydown({key: 'Escape', preventDefault() {}});
+        ok('CONTENT1-4 (3.1.335): a veil ended with the panel open leaves the host and the panel alone', body.children.length === 1 && c.st().root && c.st().root.children.includes(panel));
+    } else ok('CONTENT1-4 (3.1.335): slice built', false);
+}
+// ---- audit 3.1.335 CONTENT2-1: Drag Pieces is gated on the Move Time setting, not the clock-paced move_time ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cut = (from) => { const a = s.indexOf(from); return s.slice(a, s.indexOf('\n}\n', a) + 3); };
+    const ha = s.indexOf('let halfClicked = null;'), hb = s.indexOf('function moveHeldBack()');
+    // the real pushConfig branch of handle(), and the real line that applies one move's timing
+    const pa = s.indexOf('} else if (response.pushConfig) {'), pb = s.indexOf('} else if (response.drawHint) {', pa);
+    const pushBody = s.slice(s.indexOf('{', pa) + 1, pb);
+    const timingLine = (s.match(/^\s*if \(response\.timing\) Object\.assign\(config, response\.timing\);$/m) || [''])[0];
+    const c = vm.createContext({console: {log() {}, warn() {}}, setTimeout, Promise, Date, Math, inputs: [], dragMs: [],
+        DOMRect: function (x, y, w, h) { Object.assign(this, {x, y, width: w, height: h}); }});
+    vm.runInContext(`var site = 'lichess', moveGen = 0, pendingForPush = null, lastAimed = null, lastPushKey = null, lastDisplayKey = null;
+        var config = null;
+        var document = {querySelector: () => null};
+        const DROP_RE = /^[A-Z]@/, UCI_RE = /^[a-h][1-8][a-h][1-8][qrbnk]?$/, DRAG_MIN_MS = 250, POCKET_ROLE = {};
+        const FITTS_REF_ID = 2;
+        function applyHideOpponent() {} function syncUserArrowWatch() {} function maybeCheckStreamer() {}
+        function startPositionObserver() {} function schedulePush() {}
+        function promiseTimeout(ms) { return new Promise(r => setTimeout(r, Math.min(ms, 5))); }
+        function thinkWait(ms) { return Promise.resolve(false); }
+        function armThinkDrift() { return () => {}; }   // THINK DRIFT: no cursor here
+        function warmClicker() { return Promise.resolve(); }
+        function clickableBoardBounds() { return {x: 0, y: 0, width: 800, height: 800}; }
+        function getOrientation() { return 'white'; }
+        function is4PC() { return false; } function boardStillMatchesAnalysis() { return true; }
+        function moveHeldBack() { return null; } function chesscomViewingHistory() { return false; }
+        function isChesscomVariants() { return false; } function cbGeometry() { return null; }
+        function cursorPathFor() { return 0; } function dropMove() {} function bgLog() {}
+        async function simulateClickSquare() { inputs.push('click'); }
+        async function simulateDragSquares(f, t, r, ms) { inputs.push('drag'); dragMs.push(ms); }
+        function onPushConfig(response) { ${pushBody} }
+        function onTiming(response) { ${timingLine} }
+        ${s.slice(ha, hb).replace('let halfClicked', 'var halfClicked').replace('let fromClickInFlight', 'var fromClickInFlight')}
+        ${cut('function simulateMove(move, deselect')}`, c);
+    const play = async (setting, paced) => {
+        c.inputs.length = 0;
+        vm.runInContext('onPushConfig', c)({pushConfig: true, config: {drag_moves: true, think_time: 0, think_variance: 0, move_time: setting, move_variance: setting}});
+        vm.runInContext('onTiming', c)({timing: {think_time: 0, think_variance: 0, move_time: paced, move_variance: 0}});
+        await vm.runInContext(`simulateMove('e2e4', false, 0)`, c);
+        return c.inputs.join(',');
+    };
+    (async () => {
+        ok('CONTENT2-1 (3.1.335): the slices were found', !!timingLine && pa > 0 && pb > pa, [!!timingLine, pa, pb]);
+        const plenty = await play(300, 300), budget = await play(300, 233), trouble = await play(300, 200), low = await play(200, 200);
+        ok('CONTENT2-1 (3.1.335): Move Time 300 with Drag Pieces on drags with clock to spare', plenty === 'drag', plenty);
+        ok('CONTENT2-1 (3.1.335): ...and still drags when the clock paces this move to 233 ms', budget === 'drag', budget);
+        ok('CONTENT2-1 (3.1.335): ...and in time trouble (paced to 200 ms)', trouble === 'drag', trouble);
+        ok('CONTENT2-1 (3.1.335): a drag the clock paced short is floored to 250 ms, never snapped', c.dragMs.length === 3 && c.dragMs.every(ms => ms >= 250), c.dragMs);
+        ok('CONTENT2-1 (3.1.335): a Move Time setting under 250 ms still falls back to two clicks', low === 'click,click', low);
+    })();
+}
+// ---- audit 3.1.335 CONTENT2-2: with Background Play off, Grind, Accept Rematch and Auto-Next hold their clicks while the tab is away ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cut = (from) => { const a = s.indexOf(from); return a < 0 ? '' : s.slice(a, s.indexOf('\n}\n', a) + 3); };
+    const timers = [];
+    const c = vm.createContext({console: {log() {}, warn() {}, debug() {}}, Math, Number,
+        setTimeout: (f, ms) => { timers.push(f); return timers.length; }, clearTimeout: (id) => { timers[id - 1] = null; },
+        clicks: [], hidden: true, listeners: {}});
+    const run = () => { const fs_ = timers.splice(0); fs_.forEach(f => f && f()); };
+    vm.runInContext(`var site = 'lichess', grindTimer = null, grindSeenFollowUp = false, rematchTimer = null;
+        var puzzleNextClicked = null, puzzleNextTimer = null;
+        var config = {grind_mode: true, autoplay: true, accept_rematch: true, puzzle_mode: true, puzzle_auto_next: true, grind_delay: 0, background_play: false};
+        var self = {MephistoPanel: {isBooted: () => true}};
+        var btnEl = {getAttribute: () => '', getBoundingClientRect: () => ({left: 0, top: 0, width: 10, height: 10}), classList: {contains: () => false}};
+        var document = {get visibilityState() { return hidden ? 'hidden' : 'visible'; }, hasFocus: () => !hidden, contains: () => true,
+                        addEventListener: (t, f) => { (listeners[t] = listeners[t] || []).push(f); }};
+        var window = {addEventListener: (t, f) => { (listeners[t] = listeners[t] || []).push(f); }};
+        var chrome = {runtime: {sendMessage(m, cb) { clicks.push('rematch'); cb && cb(); }, lastError: null}};
+        const GRIND_SITES = {lichess: {box: () => ({})}};
+        const REMATCH_PAUSE_MS = [0, 0], REMATCH_VERIFY_MS = 0, REMATCH_REARM_MS = 0;
+        function setInterval() {}
+        function rematchOffer() { return btnEl; } function grindNewGameButton() { return btnEl; }
+        function grindClick() { clicks.push('grind'); } function clickLandsOn() { return true; }
+        function puzzleNextButton() { return btnEl; } function puzzleNextDelayMs() { return 0; }
+        function simulateClickSquare() { clicks.push('next'); return Promise.resolve(); }
+        function bgLogAlways() {}
+        ${cut('function tabActive() {')}
+        ${cut('function grindCancel(why) {')}
+        ${cut('function panelRunning() {')}
+        ${cut('function heldWhileAway() {')}
+        ${cut('function grindTick() {')}
+        ${cut('function rematchTick() {')}
+        ${cut('function maybeAdvancePuzzle() {')}
+        ${(s.match(/^const advanceOnReturn[^\n]*\n(?:document|window)\.addEventListener[^\n]*\n(?:document|window)\.addEventListener[^\n]*\n/m) || [''])[0]}`, c);
+    const tick = () => { vm.runInContext('grindTick(); rematchTick(); maybeAdvancePuzzle()', c); run(); run(); };
+    // the countdowns start while the tab is in front, and the user tabs away before they fire
+    c.hidden = false; vm.runInContext('config.accept_rematch = false; grindTick(); maybeAdvancePuzzle()', c);
+    c.hidden = true; run();
+    ok('CONTENT2-2 (3.1.335): a Grind / Auto-Next countdown that comes due after you tab away clicks nothing', c.clicks.length === 0, c.clicks.slice());
+    // a game or puzzle that ends while the tab is already away
+    vm.runInContext('config.accept_rematch = true', c);
+    tick(); tick();
+    ok('CONTENT2-2 (3.1.335): ...and one that ends while away clicks nothing either (Grind, Rematch, Auto-Next)', c.clicks.length === 0, c.clicks.slice());
+    // back in front: the next poll presses, and Auto-Next is re-armed by the return itself (the end screen makes no mutation)
+    c.hidden = false;
+    vm.runInContext('config.accept_rematch = false', c);
+    (c.listeners.focus || []).forEach(f => f()); run();
+    ok('CONTENT2-2 (3.1.335): coming back presses Auto-Next without waiting for a DOM mutation', c.clicks.includes('next'), c.clicks.slice());
+    vm.runInContext('grindTick()', c); run();
+    ok('CONTENT2-2 (3.1.335): ...and the next Grind poll starts the countdown and presses', c.clicks.includes('grind'), c.clicks.slice());
+    vm.runInContext('config.accept_rematch = true; rematchTick()', c); run();
+    ok('CONTENT2-2 (3.1.335): ...and Accept Rematch takes the offer', c.clicks.includes('rematch'), c.clicks.slice());
+    // Background Play on: away does not hold anything
+    c.clicks.length = 0; c.hidden = true;
+    vm.runInContext("config.background_play = true; config.accept_rematch = false; grindSeenFollowUp = false; puzzleNextClicked = null", c);
+    vm.runInContext('grindTick(); maybeAdvancePuzzle()', c); run(); run();
+    ok('CONTENT2-2 (3.1.335): with Background Play on, a hidden tab still grinds and advances', c.clicks.includes('grind') && c.clicks.includes('next'), c.clicks.slice());
+}
+// ---- audit 3.1.335 CONTENT2-3: a mutation folded into a scrape-retry chain still reaches Auto-Next ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cut = (from) => { const a = s.indexOf(from); return a < 0 ? '' : s.slice(a, s.indexOf('\n}\n', a) + 3); };
+    // fake clock: timers run in due order
+    let now = 0; const q = [];
+    const c = vm.createContext({console: {log() {}, warn() {}}, performance: {now: () => now},
+        setTimeout: (f, ms) => { q.push({at: now + ms, f}); return q.length; }, seen: [], buttonUp: false, scrapes: []});
+    const advanceTo = (t) => { for (;;) { q.sort((a, b) => a.at - b.at); const n = q[0]; if (!n || n.at > t) break; q.shift(); now = n.at; n.f(); } now = t; };
+    vm.runInContext(`var config = {}, pushDebounce = null, lastPushKey = 'white|FEN', lastDisplayKey = null, lastScrapeFail = '', moving = false;
+        const MEPHISTO_BUILD = 'x', NO_SCRAPE_RETRY_MS = 40, NO_SCRAPE_MAX_RETRIES = 10;
+        let noScrapeRetries = 0, scrapeCount = 0, scrapeMs = 0;
+        function scrapeStorming() { return false; } function bgLog() {} function getOrientation() { return 'white'; }
+        function tryScrapePosition() { return scrapes.length ? scrapes.shift() : 'FEN'; }
+        function maybeAdvancePuzzle() { seen.push(buttonUp); }
+        ${cut('function schedulePush() {')}
+        ${cut('function pushPosition() {')}`, c);
+    // our last move animates: three scrapes say 'no', then the board settles
+    c.scrapes.push('no', 'no', 'no');
+    vm.runInContext('schedulePush()', c);
+    advanceTo(50);                                 // first push ran and started the retry chain
+    c.buttonUp = true;                             // the site swaps in the Next button mid-chain...
+    vm.runInContext('schedulePush()', c);          // ...and its mutation is folded into the chain
+    advanceTo(1000);
+    ok('CONTENT2-3 (3.1.335): the slices were found', /function pushPosition\(\)/.test(s) && /function schedulePush\(\)/.test(s));
+    ok('CONTENT2-3 (3.1.335): a Next button that appears during a scrape-retry chain is looked for before the chain ends',
+       c.seen.includes(true), c.seen);
+    ok('CONTENT2-3 (3.1.335): ...and the chain still stops once the scrape succeeds', q.length === 0 && c.scrapes.length === 0, q.length);
+}
+// ---- audit 3.1.335 PANELBOARD-1: the click after a wobbled capture-promotion does not select the enemy piece and wipe the picker ----
+{
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const pb = fs.readFileSync(ROOT + '/src/scripts/panel-board.js', 'utf8');
+    const el = (tag) => ({tag, style: {}, classList: [], children: [], on: {}, className: '', parent: null,
+        appendChild(c) { c.parent = this; this.children.push(c); return c; }, addEventListener(t, f) { this.on[t] = f; },
+        remove() { if (this.parent) this.parent.children = this.parent.children.filter(x => x !== this); this.parent = null; }});
+    const host = el('div'); host.clientWidth = 400;
+    Object.defineProperty(host, 'innerHTML', {set() { for (const k of host.children) k.parent = null; host.children = []; }});
+    Object.defineProperty(host, 'firstChild', {get() { return host.children[0] || null; }});
+    const find = (n, cls) => { if ((' ' + (n.className || '') + ' ').includes(' ' + cls + ' ')) return n;
+        for (const k of n.children || []) { const r = find(k, cls); if (r) return r; } return null; };
+    host.querySelector = (q) => find(host, q.slice(1));
+    const win = {};
+    let under = null;
+    const c = vm.createContext({Math, requestAnimationFrame() {},
+        window: {addEventListener: (t, f) => { win[t] = f; }, removeEventListener: (t, f) => { if (win[t] === f) delete win[t]; }},
+        document: {createElement: el, body: el('body'),
+                   elementFromPoint: () => under && {closest: () => ({classList: ['square-55d63', 'square-' + under]})}}});
+    c.self = c;
+    vm.runInContext(pb, c);
+    const log = [];
+    // white pawn e7, black rook d8: e7xd8 promotes
+    c.MephistoBoard(host, {position: '3r3k/4P3/8/8/8/8/8/4K3 w - - 0 1', onMove: (f, t, p) => { log.push(f + t + (p || '')); return true; },
+        needsPromotion: (f, t) => (f === 'e7' && t[1] === '8') ? 'w' : null, legalTargets: (s) => s === 'e7' ? ['e8', 'd8'] : []});
+    const sq = (alg) => host.children[0].children[8 - +alg[1]].children['abcdefgh'.indexOf(alg[0])];   // white at the bottom
+    const menu = () => host.children[0] && host.children[0].children.find(x => /z-index:60/.test(x.style.cssText || ''));
+    sq('e7').on.click();
+    // press on the rook, wobble 6px, release on the rook; the browser then clicks that same element
+    under = 'd8';
+    const d8 = sq('d8');
+    d8.on.pointerdown({button: 0, clientX: 10, clientY: 10, preventDefault() {}});
+    win.pointermove({clientX: 16, clientY: 12}); win.pointerup({clientX: 16, clientY: 12});
+    ok('PANELBOARD-1 (3.1.335): a wobbled click on the rook with e7 picked up opens the promotion picker', !!menu(), !!menu());
+    d8.on.click();
+    ok('PANELBOARD-1 (3.1.335): ...the click that follows the release leaves the picker open', !!menu(), !!menu());
+    ok('PANELBOARD-1 (3.1.335): ...and does not pick up the enemy rook', !sq('d8').style.boxShadow, sq('d8').style.boxShadow);
+    const q = menu() && menu().children.find(x => x.textContent === 'Q');
+    if (q) q.on.click({stopPropagation() {}});
+    ok('PANELBOARD-1 (3.1.335): ...choosing the queen plays e7d8q', log.join() === 'e7d8q', log);
+    // the next ordinary click (pointerdown that does not travel, then click) still works
+    sq('e1').on.pointerdown({button: 0, clientX: 50, clientY: 50, preventDefault() {}});
+    win.pointerup({clientX: 50, clientY: 50});
+    sq('e1').on.click();
+    ok('PANELBOARD-1 (3.1.335): ...and the next plain click still picks a piece up', !!sq('e1').style.boxShadow, sq('e1').style.boxShadow);
+}
+// ---- audit 3.1.335 PANELBOARD-2: a repaint with the same placement (position, resize, orientation) keeps an open promotion picker ----
+{
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const pb = fs.readFileSync(ROOT + '/src/scripts/panel-board.js', 'utf8');
+    const el = (tag) => ({tag, style: {}, classList: [], children: [], on: {}, className: '', parent: null,
+        appendChild(c) { c.parent = this; this.children.push(c); return c; }, addEventListener(t, f) { this.on[t] = f; },
+        remove() { if (this.parent) this.parent.children = this.parent.children.filter(x => x !== this); this.parent = null; }});
+    const host = el('div'); host.clientWidth = 400;
+    Object.defineProperty(host, 'innerHTML', {set() { for (const k of host.children) k.parent = null; host.children = []; }});
+    Object.defineProperty(host, 'firstChild', {get() { return host.children[0] || null; }});
+    const find = (n, cls) => { if ((' ' + (n.className || '') + ' ').includes(' ' + cls + ' ')) return n;
+        for (const k of n.children || []) { const r = find(k, cls); if (r) return r; } return null; };
+    host.querySelector = (q) => find(host, q.slice(1));
+    const c = vm.createContext({Math, requestAnimationFrame() {},
+        window: {addEventListener() {}, removeEventListener() {}},
+        document: {createElement: el, body: el('body'), elementFromPoint: () => null}});
+    c.self = c;
+    vm.runInContext(pb, c);
+    const log = [];
+    const FEN = '7k/4P3/8/8/8/8/8/4K3 w - - 0 1';
+    const b = c.MephistoBoard(host, {position: FEN, onMove: (f, t, p) => { log.push(f + t + (p || '')); return true; },
+        needsPromotion: (f, t) => (f === 'e7' && t[1] === '8') ? 'w' : null, legalTargets: (s) => s === 'e7' ? ['e8'] : []});
+    const sq = (alg) => find(host, 'square-' + alg);
+    const kids = () => (host.children[0] ? host.children[0].children : []);
+    const menu = () => kids().find(x => /z-index:60/.test(x.style.cssText || ''));
+    const veil = () => kids().find(x => /z-index:59/.test(x.style.cssText || ''));
+    const pick = (t) => { const cell = menu() && menu().children.find(x => x.textContent === t); if (cell) cell.on.click({stopPropagation() {}}); };
+    sq('e7').on.click(); sq('e8').on.click();
+    ok('PANELBOARD-2 (3.1.335): clicking e7 then e8 opens the promotion picker', !!menu(), !!menu());
+    b.position(FEN);
+    ok('PANELBOARD-2 (3.1.335): ...a position() with the same FEN keeps it open', !!menu() && !!veil(), [!!menu(), !!veil()]);
+    b.resize();
+    ok('PANELBOARD-2 (3.1.335): ...so does resize()', !!menu() && !!veil(), [!!menu(), !!veil()]);
+    b.orientation('black');
+    ok('PANELBOARD-2 (3.1.335): ...and an orientation flip', !!menu() && !!veil(), [!!menu(), !!veil()]);
+    ok('PANELBOARD-2 (3.1.335): ...with exactly one picker on the board, not a stack', kids().filter(x => /z-index:(59|60)/.test(x.style.cssText || '')).length === 2,
+       kids().length);
+    pick('N');
+    ok('PANELBOARD-2 (3.1.335): ...and choosing from the redrawn picker still plays the move', log.join() === 'e7e8n', log);
+    b.resize();
+    ok('PANELBOARD-2 (3.1.335): ...after which a repaint draws no picker', !menu(), !!menu());
+    // cancelled: the veil closes it for good
+    log.length = 0; b.orientation('white');
+    sq('e7').on.click(); sq('e8').on.click(); b.resize();
+    const v = veil(); if (v) v.on.click({stopPropagation() {}}); b.resize();
+    ok('PANELBOARD-2 (3.1.335): a picker cancelled after a repaint stays closed and plays nothing', !menu() && log.length === 0, [!!menu(), log]);
+    // a NEW placement drops the half-made move with the selection, as it drops the dots
+    sq('e7').on.click(); sq('e8').on.click();
+    b.position('7k/4P3/8/8/8/8/8/3K4 b - - 0 1');
+    ok('PANELBOARD-2 (3.1.335): a different placement closes the picker and plays nothing', !menu() && log.length === 0, [!!menu(), log]);
+    b.resize();
+    ok('PANELBOARD-2 (3.1.335): ...and it does not come back on the next repaint', !menu(), !!menu());
+}
+// ---- audit 3.1.337 CONTENT1-1: eval bar, graph, Live Stats and the opponent toast draw on ChessBase ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const fn = (head) => { const i = s.indexOf(head); const j = s.indexOf('\n}\n', i) + 3; return i < 0 ? '' : s.slice(i, j); };
+    const mkEl = () => {
+        const kids = [];
+        const el = {style: {}, id: '', className: '', textContent: '', innerHTML: '', kids,
+            append: (...k) => kids.push(...k), remove: () => { delete placed[el.id]; },
+            querySelector: (sel) => kids.find(k => '.' + k.className === sel) || null};
+        return el;
+    };
+    let placed = {};
+    const calls = {clear: 0, hist: 0, stats: 0};
+    // ChessBase: no board element, only the canvas geometry through clickableBoardBounds
+    const c = vm.createContext({site: 'chessbase', window: {scrollX: 0, scrollY: 100}, Math, Number,
+        getBoard: () => undefined, getOrientation: () => 'white',
+        clickableBoardBounds: () => ({left: 200, top: 50, width: 480, height: 480}),
+        clearEvalBar: () => { calls.clear++; }, drawEvalHistory: () => { calls.hist++; }, drawLiveStats: () => { calls.stats++; },
+        overlayEl: (id) => placed[id] || null,
+        getOverlayRoot: () => ({appendChild: (el) => { placed[el.id] = el; }}),
+        document: {createElement: mkEl}, requestAnimationFrame: () => {}, setTimeout: () => 0, clearTimeout: () => {},
+        EVALBAR_OVERLAY_ID: 'bar', OPP_ALERT_ID: 'opp', BOARD_OVERLAY_Z: 9, oppAlertTimer: null,
+        OPP_ALERT_STYLE: {blunder: {text: 'Blunder', bg: '#c0392b'}}});
+    vm.runInContext(fn('function drawEvalBar(') + fn('function showOppAlert('), c);
+    vm.runInContext("drawEvalBar({frac: 0.6, text: '0.4', winningWhite: true, history: [1], stats: {}})", c);
+    const bar = placed.bar;
+    ok('CONTENT1-1 (3.1.337): drawEvalBar on ChessBase draws the bar instead of clearing it',
+        !!bar && calls.clear === 0, {bar: !!bar, clear: calls.clear});
+    ok('CONTENT1-1 (3.1.337): the bar sits left of the canvas board in document coordinates',
+        !!bar && bar.style.left === '164px' && bar.style.top === '150px' && bar.style.height === '480px', bar && bar.style);
+    ok('CONTENT1-1 (3.1.337): the eval graph and Live Stats are drawn from the same frame',
+        calls.hist === 1 && calls.stats === 1, calls);
+    vm.runInContext("showOppAlert('blunder', 12, 'Nf6', 'g8f6')", c);
+    ok('CONTENT1-1 (3.1.337): the opponent-mistake toast is placed over the ChessBase board',
+        !!placed.opp && placed.opp.style.cssText.includes('left: 440px') && placed.opp.style.cssText.includes('top: 60px'),
+        placed.opp && placed.opp.style.cssText);
+    // no board at all still clears (and the toast still bails)
+    c.clickableBoardBounds = () => null; placed = {}; calls.clear = 0;
+    vm.runInContext("drawEvalBar({frac: 0.6, text: '0.4', winningWhite: true})", c);
+    vm.runInContext("showOppAlert('blunder', 12, 'Nf6', 'g8f6')", c);
+    ok('CONTENT1-1 (3.1.337): no board still clears the bar and drops the toast',
+        calls.clear === 1 && !placed.bar && !placed.opp, {clear: calls.clear, keys: Object.keys(placed)});
+}
+// ---- audit 3.1.337 CONTENT2-1: the 400-entry puzzle-capture cap evicts the least recently captured, so a re-served puzzle survives ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const libChess = fs.existsSync(ROOT + '/lib/chess.js') ? ROOT + '/lib/chess.js' : ROOT + '/../tree/lib/chess.js';
+    const i = cs.indexOf('const puzzleCaptures = new Map();'), j = cs.indexOf('\n});\n', cs.indexOf('self.puzzleCaptureDebug')) + 5;
+    const c = vm.createContext({console: {log() {}}}); c.self = c;
+    vm.runInContext(fs.readFileSync(libChess, 'utf8'), c);
+    vm.runInContext('var config = null;\n' + cs.slice(i, j).replace(/^let puzSid = null;$/m, 'var puzSid = null;'), c);
+    // 450 distinct legal positions, each with a one-move solution, so each payload stores exactly one key
+    const items = vm.runInContext(`(() => {
+        const seen = new Set(), out = [];
+        const root = new Chess('chess');
+        for (const a of root.moves({verbose: true})) {
+            const c1 = new Chess('chess', root.fen()); c1.move(a);
+            for (const b of c1.moves({verbose: true})) {
+                const c2 = new Chess('chess', c1.fen()); c2.move(b);
+                for (const d of c2.moves({verbose: true})) {
+                    const c3 = new Chess('chess', c2.fen()); c3.move(d);
+                    const k = puzzleCaptureKey(c3.fen());
+                    if (seen.has(k)) continue;
+                    const r = c3.moves({verbose: true})[0];
+                    if (!r) continue;
+                    seen.add(k);
+                    out.push({fen: c3.fen(), line: r.from + r.to + (r.promotion || '')});
+                    if (out.length >= 450) return out;
+                }
+            }
+        }
+        return out;
+    })()`, c);
+    // run 1: 300 puzzles; run 2 re-serves the first 50 of them and brings 150 new ones (450 distinct > 400)
+    c.acceptPuzzleCaptures(items.slice(0, 300));
+    const run2 = items.slice(0, 50).concat(items.slice(300, 450));
+    c.acceptPuzzleCaptures(run2);
+    const hit = (it) => !!c.puzzleCaptureFor(it.fen);
+    const run2Hits = run2.filter(hit).length;
+    const staleHits = items.slice(50, 100).filter(hit).length;
+    ok('CONTENT2-1 (3.1.337): the fixture is 450 distinct positions and the map is capped at 400', items.length === 450 && c.puzzleCaptureDebug().size === 400,
+       [items.length, c.puzzleCaptureDebug().size]);
+    ok('CONTENT2-1 (3.1.337): every puzzle of the current run is still captured after the cap (re-served ones included)', run2Hits === 200, run2Hits);
+    ok('CONTENT2-1 (3.1.337): the 50 evicted are run 1 puzzles that run 2 did not re-serve', staleHits === 0, staleHits);
+}
+// ---- CONTENT3-1: a think drift squeezed into a short think keeps its drawn speed, not its length ----
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const plan = cs.slice(cs.indexOf('const THINK_DRIFT = true;'), cs.indexOf('// Arms the drift for one think'));
+    const planThinkDrift = new Function(plan + 'return planThinkDrift;')();
+    let s = 4242;
+    const rnd = () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    // speed of each run in squares per second; the drawn speed is lognormal around 3 sq/s, log-sd 0.35,
+    // so 3 sd up is ~8.6 sq/s. A run squeezed by a short think must stay inside that.
+    const speeds = (thinkMs) => {
+        const out = [];
+        for (let i = 0; i < 3000; i++) {
+            const p = planThinkDrift(thinkMs, rnd);
+            if (!p) continue;
+            const len = p.legs.reduce((a, l) => a + Math.hypot(l.dx, l.dy), 0);
+            const ms = p.legs.reduce((a, l) => a + l.ms, 0);
+            out.push(len / ms * 1000);
+        }
+        return out.sort((a, b) => a - b);
+    };
+    for (const t of [760, 900, 1200]) {
+        const sp = speeds(t);
+        const med = sp[sp.length >> 1], top = sp[Math.floor(sp.length * 0.99)];
+        ok(`CONTENT3-1 (3.1.337): a ${t} ms think drifts at the drawn speed (median near 3 sq/s)`, sp.length > 0 && med > 2.4 && med < 3.6, med);
+        ok(`CONTENT3-1 (3.1.337): ...and no squeezed run flicks past 9 sq/s at ${t} ms`, top < 9, top);
+    }
+    // a long think is untouched: the path still has its ~2.27 square median
+    const lens = [];
+    for (let i = 0; i < 6000; i++) { const p = planThinkDrift(2500, rnd); if (p) lens.push(p.legs.reduce((a, l) => a + Math.hypot(l.dx, l.dy), 0)); }
+    lens.sort((a, b) => a - b);
+    ok('CONTENT3-1 (3.1.337): a long think keeps the ~2.27 square median path', Math.abs(lens[lens.length >> 1] - 2.27) < 0.1, lens[lens.length >> 1]);
+})();
+// ---- CONTENT3-2: the resign/draw confirm is looked for after the first press lands, not once at 900 ms ----
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const p0 = cs.indexOf('\nfunction pressControl('), p1 = cs.indexOf('\n}\n', p0) + 3;
+    const i = cs.indexOf('const RESIGN_CHECK_MS'), j = cs.indexOf('\n}\n', cs.indexOf('function doGameAction(kind)')) + 3;
+    // workerMs: how long the worker takes to land a trusted click (1.4-1.6 s measured under load)
+    const run = (kind, workerMs) => {
+        const q = []; let now = 0;
+        const at = (ms, f) => q.push({t: now + ms, f});
+        const st = {resignShown: true, confirmShown: false, over: false, confirmPresses: 0, firstPresses: 0};
+        const mkEl = (name) => ({name, getBoundingClientRect: () => ({left: 0, top: 0, width: 10, height: 10}), click() {}, contains: (n) => n === this});
+        const btn = mkEl(kind), yes = mkEl('yes');
+        const c = vm.createContext({sent: [], console: {}, setTimeout: (f, ms) => at(ms || 0, f)});
+        c.Date = {now: () => 1e6 + now};
+        c.document = {contains: () => true, elementFromPoint: () => c.__target};
+        c.chrome = {runtime: {lastError: undefined, sendMessage: (m, cb) => {
+            const target = c.__target;
+            at(workerMs, () => {
+                if (target === btn) { st.firstPresses++; if (!st.over) { st.confirmShown = true; at(3000, () => { st.confirmShown = false; }); } }
+                if (target === yes && st.confirmShown) { st.confirmPresses++; st.confirmShown = false; st.over = true; st.resignShown = false; }
+                cb({ok: true});
+            });
+        }}};
+        c.__btn = btn; c.__yes = yes;
+        vm.runInContext(`var site = 'x', lastPushKey = 'k', lastDisplayKey = 'k', resumePush = false; const END_ACTION_GAP_MS = 0;
+            const endActionAt = {resign: 0, draw: 0};
+            function sendToPanel(m) { sent.push(m); } function schedulePush() {} function bgLogAlways() {}` + cs.slice(p0, p1) + cs.slice(i, j), c);
+        c.END_ACTION_SITES = {x: {
+            resign: () => (st.resignShown && !st.confirmShown) ? (c.__target = btn) : null,
+            draw: () => (c.__target = btn),
+            confirm: () => st.confirmShown ? (c.__target = yes) : null,
+        }};
+        vm.runInContext(`END_ACTION_SITES = globalThis.END_ACTION_SITES;`, c);
+        vm.runInContext(`doGameAction(${JSON.stringify(kind)})`, c);
+        for (let n = 0; n < 500 && q.length; n++) {
+            q.sort((a, b) => a.t - b.t);
+            const e = q.shift(); now = e.t; e.f();
+        }
+        return {first: st.firstPresses, confirm: st.confirmPresses, failed: c.sent.length};
+    };
+    const fast = run('resign', 50), slow = run('resign', 1400), slowDraw = run('draw', 1600);
+    ok('CONTENT3-2 (3.1.337): a fast worker: the resign is pressed and confirmed once', fast.first === 1 && fast.confirm === 1 && fast.failed === 0, fast);
+    ok('CONTENT3-2 (3.1.337): a worker that lands the press at 1.4 s still confirms the resign', slow.first === 1 && slow.confirm === 1, slow);
+    ok('CONTENT3-2 (3.1.337): ...and that confirmed resign is not reported as refused', slow.failed === 0, slow);
+    ok('CONTENT3-2 (3.1.337): a draw offer landing at 1.6 s is still confirmed, once', slowDraw.first === 1 && slowDraw.confirm === 1, slowDraw);
+})();
+// ---- CONTENT3-3: a crazyhouse drop is carried from the pocket lichess lets you use, not always the bottom one ----
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const p0 = cs.indexOf('const DROP_RE'), p1 = cs.indexOf('\n}\n', cs.indexOf('function pocketPieceBounds(')) + 3;
+    // A two-pocket lichess page as crazyView draws it: `div.pocket.pocket-<top|bottom>`, `usable` on the
+    // one you may drag from, one `piece[data-role][data-nb]` per role. A tiny selector matcher for
+    // "<pocket classes>" and "<pocket classes> piece[data-role=\"x\"]".
+    const page = (pockets) => ({querySelector: (sel) => {
+        const parts = sel.trim().split(/\s+/);
+        const cls = parts[0].split('.').filter(Boolean);
+        const pocket = pockets.find(p => cls.every(c => p.cls.includes(c)));
+        if (!pocket) return null;
+        if (parts.length === 1) return pocket;
+        const role = (parts[1].match(/data-role="(\w+)"/) || [])[1];
+        const pc = pocket.pieces[role];
+        return pc ? {dataset: {nb: String(pc)}, getBoundingClientRect: () => ({x: 0, y: pocket.y, width: 40, height: 40})} : null;
+    }});
+    const run = (pockets) => {
+        const c = vm.createContext({site: 'lichess', document: page(pockets)});
+        vm.runInContext(cs.slice(p0, p1), c);
+        const r = vm.runInContext("pocketPieceBounds('N')", c);
+        return r ? r.y : null;
+    };
+    const TOP = 10, BOTTOM = 900;
+    // flipped game: your pocket is drawn on top and is the usable one; the opponent's sits at the bottom
+    ok('CONTENT3-3 (3.1.337): a flipped board drags from your own (top, usable) pocket, not the opponent\'s at the bottom',
+       run([{cls: ['pocket', 'pocket-top', 'usable'], y: TOP, pieces: {knight: 1}}, {cls: ['pocket', 'pocket-bottom'], y: BOTTOM, pieces: {knight: 2}}]) === TOP);
+    ok('CONTENT3-3 (3.1.337): ...and finds no piece when your pocket is empty, even if the opponent\'s holds one',
+       run([{cls: ['pocket', 'pocket-top', 'usable'], y: TOP, pieces: {knight: 0}}, {cls: ['pocket', 'pocket-bottom'], y: BOTTOM, pieces: {knight: 1}}]) === null);
+    ok('CONTENT3-3 (3.1.337): an unflipped board still drags from the bottom pocket',
+       run([{cls: ['pocket', 'pocket-top'], y: TOP, pieces: {knight: 1}}, {cls: ['pocket', 'pocket-bottom', 'usable'], y: BOTTOM, pieces: {knight: 1}}]) === BOTTOM);
+    ok('CONTENT3-3 (3.1.337): a page with no usable mark falls back to the bottom pocket, as before',
+       run([{cls: ['pocket', 'pocket-top'], y: TOP, pieces: {knight: 1}}, {cls: ['pocket', 'pocket-bottom'], y: BOTTOM, pieces: {knight: 1}}]) === BOTTOM);
+})();
+// ---- CONTENT3-4: a lichess analyse tree at its root reads as the start on study, broadcast and game-analysis pages too ----
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const fnSrc = (name) => { const i = cs.indexOf(`function ${name}(`); return cs.slice(i, cs.indexOf('\n}\n', i) + 3); };
+    // the tree from the 3.1.319 check: 1.e4 e5 2.Nf3 with the sideline 1...c5, and no active node (the root)
+    const run = (pathname) => {
+        const mk = (san, p) => ({textContent: san, p, getAttribute: () => p});
+        const nodes = [mk('e4', '/?'), mk('e5', '/?WG'), mk('1...c5', '/?UE'), mk('Nf3', '/?WG)8')];
+        const tree = {querySelectorAll: () => nodes, querySelector: () => null};
+        const c = vm.createContext({document: {querySelector: () => tree}, location: {pathname}, site: 'lichess'});
+        vm.runInContext(fnSrc('isPuzzlePage') + fnSrc('hasSanText') + fnSrc('lichessTreePath'), c);
+        const r = vm.runInContext('lichessTreePath()', c); return r && r.map(n => n.textContent).join(' ');
+    };
+    const got = ['/study/abcd1234/efgh5678', '/broadcast/some-event/round-1/AbCdEfGh', '/analysis', '/analysis/standard'].map(run);
+    ok('CONTENT3-4 (3.1.337): at the root a study, a broadcast and /analysis read the start position',
+       got.every(r => r === ''), got);
+    // A finished game's page shows its LAST move with no node marked active (the harness's lichess game
+    // fixture): [] there read every finished game as its start position, so it scrapes as before.
+    const game = ['/AbCdEfGh/white', '/AbCdEfGh'].map(run);
+    ok('CONTENT3-4 (3.1.337): ...a finished game\'s page with no active node still hands the scrape back (null)', game.every(r => r === null), game);
+    const puz = ['/training/12345', '/training', '/streak'].map(run);
+    ok('CONTENT3-4 (3.1.337): ...while a puzzle page still hands the scrape back (null)', puz.every(r => r === null), puz);
+})();
+// ---- CONTENT3-5: Grind Mode re-arms after deferring to a rematch offer that then goes away ----
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cut = (from) => { const a = s.indexOf(from); return a < 0 ? '' : s.slice(a, s.indexOf('\n}\n', a) + 3); };
+    const mk = () => {
+        const timers = [];
+        const c = vm.createContext({console: {log() {}, warn() {}, debug() {}}, Math, Number, offer: true, clicks: [],
+            setTimeout: (f, ms) => { timers.push(f); return timers.length; }, clearTimeout: (id) => { timers[id - 1] = null; }});
+        vm.runInContext(`var site = 'lichess', grindTimer = null, grindSeenFollowUp = false, rematchTimer = null;
+            var config = {grind_mode: true, autoplay: true, accept_rematch: true, grind_delay: 5, background_play: true};
+            var self = {MephistoPanel: {isBooted: () => true}};
+            var btnEl = {getAttribute: () => '', getBoundingClientRect: () => ({left: 0, top: 0, width: 10, height: 10}), classList: {contains: () => offer}};
+            var document = {visibilityState: 'visible', hasFocus: () => true, contains: () => true};
+            var chrome = {runtime: {sendMessage(m, cb) { clicks.push('rematch'); cb && cb(); }, lastError: null}};
+            const GRIND_SITES = {lichess: {box: () => ({})}};
+            const REMATCH_PAUSE_MS = [1200, 2800], REMATCH_VERIFY_MS = 1500, REMATCH_REARM_MS = 6000;
+            function rematchOffer() { return offer ? btnEl : null; } function grindNewGameButton() { return btnEl; }
+            function grindClick() { clicks.push('grind'); } function clickLandsOn() { return true; }
+            function bgLogAlways() {}
+            ${cut('function tabActive() {')}
+            ${cut('function grindCancel(why) {')}
+            ${cut('function panelRunning() {')}
+            ${cut('function heldWhileAway() {')}
+            ${cut('function grindTick() {')}
+            ${cut('function rematchTick() {')}`, c);
+        return {c, timers, fire: (i) => { const f = timers[i]; timers[i] = null; f && f(); }};
+    };
+    {
+        const {c, timers, fire} = mk();
+        vm.runInContext('grindTick()', c);                 // the game ended: the grind countdown starts (timer 0)
+        vm.runInContext('rematchTick()', c);               // the opponent offers: rematch arms its pause (timer 1)
+        fire(0);                                           // grind comes due inside rematch's pause and defers to the offer
+        c.offer = false;                                   // ...and the opponent withdraws before rematch's timer fires
+        fire(1);                                           // rematch finds nothing to accept
+        vm.runInContext('grindTick(); rematchTick()', c);  // the next poll, the finished game still on screen
+        for (let i = 2; i < timers.length; i++) fire(i);
+        ok('CONTENT3-5 (3.1.337): a rematch offer withdrawn after grind deferred to it: the next poll grinds on', c.clicks.includes('grind'), c.clicks.slice());
+    }
+    {
+        const {c, timers, fire} = mk();
+        vm.runInContext('grindTick(); rematchTick()', c);
+        fire(0);                                           // grind defers, the offer still stands
+        vm.runInContext('grindTick()', c);                 // the re-armed countdown (timer 2)
+        fire(1);                                           // rematch accepts: it cancels grind
+        for (let i = 2; i < timers.length; i++) fire(i);
+        ok('CONTENT3-5 (3.1.337): ...an offer that stands is accepted and grind clicks nothing',
+           c.clicks.includes('rematch') && !c.clicks.includes('grind'), c.clicks.slice());
+    }
+    {   // follow-up FU-3: rematch fires first, cancels the pending grind countdown, and the offer is gone
+        // by the time it clicks (withdrawn); the finished game stays up
+        const {c, timers, fire} = mk();
+        vm.runInContext('grindTick(); rematchTick()', c);  // grind countdown (timer 0), rematch pause (timer 1)
+        fire(1);                                           // rematch: cancels grind, clicks, arms its check (timer 2)
+        c.offer = false;
+        fire(2);                                           // the check: no rematch started (arms the re-arm, timer 3)
+        vm.runInContext('grindTick()', c);                 // a poll right after the press: the accept may still be loading
+        ok('FU-3 (3.1.337): grind does not re-arm in the moments after the accept press', vm.runInContext('grindTimer', c) === null, vm.runInContext('grindTimer', c));
+        fire(3);                                           // REMATCH_REARM_MS later, still on the finished game
+        vm.runInContext('grindTick()', c);                 // the next poll
+        for (let i = 4; i < timers.length; i++) fire(i);
+        ok('FU-3 (3.1.337): a rematch that cancelled grind and then did not start lets grind count down again',
+           c.clicks.includes('grind'), c.clicks.slice());
+    }
+})();
+// ---- audit 3.1.337 PUZPROBE-1: a lichess user id shaped like a move is not taken as the puzzle's solution ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const pz = fs.readFileSync(ROOT + '/src/scripts/puz-probe.js', 'utf8');
+    // the baseline copy carries no lib/, so chess.js falls back to the working tree's
+    const libPath = fs.existsSync(ROOT + '/lib/chess.js') ? ROOT + '/lib/chess.js' : ROOT.replace(/\/snap$/, '/tree') + '/lib/chess.js';
+    const i = cs.indexOf('const puzzleCaptures = new Map();'), j = cs.indexOf('\n});\n', cs.indexOf('self.puzzleCaptureDebug')) + 5;
+    // the real probe, in its own world, turns a payload into the `found` array the content side receives
+    const probe = (payload) => {
+        const ls = {}, ev = [];
+        const doc = {addEventListener: (t, f) => (ls[t] = ls[t] || []).push(f), querySelectorAll: () => [],
+            dispatchEvent: (e) => { ev.push(e); for (const f of ls[e.type] || []) f(e); return true; }};
+        const w = vm.createContext({document: doc, JSON, CustomEvent: function (t, o) { this.type = t; this.detail = o && o.detail; },
+            MutationObserver: class { observe() {} }, setInterval: () => 0, clearInterval() {}, XMLHttpRequest: function () {}});
+        w.window = w; w.addEventListener = () => {}; w.XMLHttpRequest.prototype = {open() {}};
+        vm.runInContext(pz, w);
+        const sid = JSON.parse(ev[0].detail).s, n = ev.length;
+        doc.dispatchEvent({type: sid + 'c', detail: JSON.stringify(payload)});
+        return ev.slice(n).filter(e => e.type === sid + 'p').flatMap(e => JSON.parse(e.detail).found);
+    };
+    const accept = (found) => {
+        const c = vm.createContext({console: {log() {}}}); c.self = c;
+        vm.runInContext(fs.readFileSync(libPath, 'utf8'), c);
+        vm.runInContext('var config = null;\n' + cs.slice(i, j).replace(/^let puzSid = null;$/m, 'var puzSid = null;'), c);
+        c.acceptPuzzleCaptures(found);
+        return c;
+    };
+    // lichess /training shape: game moves + puzzle.solution, no fen, and the logged-in user AFTER the puzzle.
+    // After this pgn White is to move with the e-pawn unmoved, so a user id of 'e2e4' is a legal one-move "line".
+    const pgn = 'd4 d5 c4 e6 Nc3 Nf6 Bg5 Be7 Nf3 O-O';
+    const payload = {
+        game: {id: 'abcd1234', pgn, players: [{userId: 'p1', rating: 2015, color: 'white'}, {userId: 'p2', rating: 1990, color: 'black'}]},
+        puzzle: {id: 'K69di', rating: 1321, plays: 4000, solution: ['c4d5', 'e6d5'], themes: ['short'], initialPly: 10},
+        user: {id: 'e2e4', rating: 1700}
+    };
+    const found = probe(payload);
+    const lines = found.map(f => f.line);
+    ok('PUZPROBE-1 (3.1.337): only the solution array becomes a line; the user id e2e4 does not',
+       JSON.stringify(lines) === '["c4d5 e6d5"]', lines);
+    {   // follow-up FU-4: a string of two or more moves under any key is still a line (an empty `solution`
+        // gets the payload past the probe's cheap pre-filter, which only knows solution-like key names)
+        const pv = probe({game: payload.game, puzzle: {id: 'K69dj', rating: 1400, solution: [], pv: 'c4d5 e6d5', initialPly: 10}});
+        ok('FU-4 (3.1.337): a two-move string under a key like `pv` is still read as a line',
+           pv.map(f => f.line).includes('c4d5 e6d5'), pv.map(f => f.line));
+    }
+    ok('PUZPROBE-1 (3.1.337): the record carries the puzzle\'s rating, not the logged-in user\'s',
+       found.length === 1 && found[0].rating === 1321, found.map(f => f.rating));
+    const c = accept(found);
+    const start = (() => { const g = new c.Chess('chess'); for (const m of pgn.split(' ')) g.move(m); return g.fen(); })();
+    const got = c.puzzleCaptureFor(start);
+    ok('PUZPROBE-1 (3.1.337): the stored answer for the puzzle position is the real solution',
+       got && got.line === 'c4d5 e6d5' && got.rating === 1321, got);
+    // a solution shipped as one STRING under a solution-like key is still read, and a string id under a key
+    // that is not one is not, even when the id sits in the same object as the pgn
+    const f2 = probe({game: {pgn, id: 'g1f3'}, puzzle: {solution: 'c4d5 e6d5', rating: 1500}});
+    ok('PUZPROBE-1 (3.1.337): a string solution under a solution key is still a line; a string id beside it is not',
+       JSON.stringify(f2.map(f => f.line)) === '["c4d5 e6d5"]' && f2[0].rating === 1500, f2);
+}
+// ---- audit 3.1.337 PANELBOARD-1: a second finger cannot take over a running drag; only the pointer that pressed moves or drops it ----
+{
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const pb = fs.readFileSync(ROOT + '/src/scripts/panel-board.js', 'utf8');
+    const el = (tag) => ({tag, style: {}, classList: [], children: [], on: {}, className: '',
+        appendChild(c) { this.children.push(c); return c; }, addEventListener(t, f) { this.on[t] = f; }, remove() { this.gone = true; }});
+    const host = el('div'); host.clientWidth = 400;
+    Object.defineProperty(host, 'innerHTML', {set() { host.children = []; }});
+    const win = {};
+    const body = el('body');
+    let under = null;
+    const c = vm.createContext({Math, requestAnimationFrame() {},
+        window: {addEventListener: (t, f) => { (win[t] = win[t] || []).push(f); }, removeEventListener: (t, f) => { win[t] = (win[t] || []).filter(x => x !== f); }},
+        document: {createElement: el, body,
+                   elementFromPoint: () => under && {closest: () => ({classList: ['square-55d63', 'square-' + under]})}}});
+    c.self = c;
+    vm.runInContext(pb, c);
+    const log = [];
+    c.MephistoBoard(host, {position: 'start', onMove: (f, t) => { log.push(f + t); return true; }});
+    const sq = (alg) => host.children[0].children[8 - +alg[1]].children['abcdefgh'.indexOf(alg[0])];   // white at the bottom
+    const fire = (t, e) => { for (const f of [...(win[t] || [])]) f(e); };
+    const down = (alg, id, x, y) => sq(alg).on.pointerdown({button: 0, pointerId: id, clientX: x, clientY: y, preventDefault() {}});
+    const n = (t) => (win[t] || []).length;
+    // finger 1 on the g1 knight, finger 2 rests on the f1 bishop a square away
+    down('g1', 1, 300, 380);
+    down('f1', 2, 250, 380);
+    ok('PANELBOARD-1 (3.1.337): a second finger pressing a piece mid-drag adds no second set of window listeners',
+       n('pointermove') === 1 && n('pointerup') === 1 && n('pointercancel') === 1, [n('pointermove'), n('pointerup'), n('pointercancel')]);
+    fire('pointermove', {pointerId: 2, clientX: 250, clientY: 300});
+    ok('PANELBOARD-1 (3.1.337): the other finger moving draws no ghost', !body.children.some(x => x.tag === 'img'), body.children.length);
+    fire('pointermove', {pointerId: 1, clientX: 270, clientY: 300});
+    under = 'f3';
+    fire('pointerup', {pointerId: 2, clientX: 250, clientY: 300});
+    ok('PANELBOARD-1 (3.1.337): the other finger lifting plays nothing and leaves the drag armed', log.length === 0 && n('pointerup') === 1, [log, n('pointerup')]);
+    fire('pointerup', {pointerId: 1, clientX: 270, clientY: 300});
+    ok('PANELBOARD-1 (3.1.337): lifting the dragging finger over f3 plays the knight it dragged, g1f3 (was f1f3)', log.join() === 'g1f3', log);
+    ok('PANELBOARD-1 (3.1.337): ...and the drag is fully unhooked afterwards', !n('pointermove') && !n('pointerup') && !n('pointercancel'),
+       [n('pointermove'), n('pointerup'), n('pointercancel')]);
+    // a pointercancel from another finger does not abort the running drag
+    log.length = 0;
+    down('b1', 5, 75, 380);
+    fire('pointermove', {pointerId: 5, clientX: 125, clientY: 300});
+    fire('pointercancel', {pointerId: 6, clientX: 0, clientY: 0});
+    under = 'c3';
+    fire('pointerup', {pointerId: 5, clientX: 125, clientY: 300});
+    ok('PANELBOARD-1 (3.1.337): another finger\'s pointercancel leaves the drag alone, b1c3 still plays', log.join() === 'b1c3', log);
+    // the same pointer pressing again (its release was lost) restarts cleanly instead of being locked out
+    log.length = 0;
+    down('d2', 1, 175, 330);
+    fire('pointermove', {pointerId: 1, clientX: 175, clientY: 250});
+    const ghost1 = body.children.filter(x => x.tag === 'img' && !x.gone)[0];
+    down('e2', 1, 225, 330);
+    ok('PANELBOARD-1 (3.1.337): the same pointer pressing again drops the stale drag and its ghost, one listener set left',
+       ghost1 && ghost1.gone && n('pointerup') === 1, [!!ghost1, ghost1 && ghost1.gone, n('pointerup')]);
+    fire('pointermove', {pointerId: 1, clientX: 225, clientY: 250});
+    under = 'e4';
+    fire('pointerup', {pointerId: 1, clientX: 225, clientY: 250});
+    ok('PANELBOARD-1 (3.1.337): ...and its new drag plays e2e4', log.join() === 'e2e4', log);
+}
+// ---- audit 3.1.337 STORES-1: Blink's legacy textInput from a panel field is stopped like the other text events ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    // key-guard.js, real file: a window CAPTURE listener for textInput that calls the hook
+    const reg = [];
+    const g = vm.createContext({window: {addEventListener: (t, f, cap) => reg.push([t, f, cap])}});
+    g.self = g;
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/key-guard.js', 'utf8'), g);
+    const ti = reg.find(r => r[0] === 'textInput');
+    let hooked = 0; g.MephistoPanelTextGuard = () => { hooked++; };
+    if (ti) ti[1]({});
+    ok('STORES-1 (3.1.337): key-guard.js guards textInput on window in the capture phase and hands it to the hook',
+       !!ti && ti[2] === true && hooked === 1, reg.map(r => r[0]));
+    // the root's bubble-phase stop, real source
+    const a = cs.indexOf('function getOverlayRoot()'), b = cs.indexOf('// look up one of our overlay nodes', a);
+    const handlers = {};
+    const root = {activeElement: null, addEventListener: (t, f) => { (handlers[t] ||= []).push(f); }};
+    const c = vm.createContext({overlayRoot: null, overlayHost: null,
+        document: {createElement: () => ({isConnected: true, attachShadow: () => root}), body: {appendChild() {}}}});
+    vm.runInContext(cs.slice(a, b) + '; getOverlayRoot();', c);
+    const fire = (focused) => { root.activeElement = focused; let stopped = false; for (const f of handlers.textInput || []) f({stopPropagation: () => { stopped = true; }}); return stopped; };
+    ok('STORES-1 (3.1.337): a textInput from a focused panel field stops at the root',
+       fire({tagName: 'INPUT'}) && fire({tagName: 'TEXTAREA'}), Object.keys(handlers));
+    ok('STORES-1 (3.1.337): ...and passes when nothing editable in the panel has focus', !fire({tagName: 'BUTTON'}) && !fire(null));
+    // the hook, real source: TextEvent has no constructor, so the copy throws; the original must still be stopped
+    const ts = cs.indexOf('function isTextEntry(el) {'), gs = cs.indexOf('const PANEL_EVENT_FIELDS');
+    const ge = cs.indexOf('\n};\n', gs) + 4;
+    const host = {tagName: 'DIV'}, sroot = {activeElement: null};
+    const h = vm.createContext({overlayHost: host, overlayRoot: sroot});
+    h.self = h;
+    vm.runInContext(cs.slice(ts, cs.indexOf('\n}\n', ts) + 3) + cs.slice(gs, ge), h);
+    const got = [];
+    sroot.activeElement = {tagName: 'INPUT', type: 'text', dispatchEvent: (ev) => got.push(ev)};
+    function TextEvent() { throw new TypeError('Illegal constructor'); }
+    const e = {type: 'textInput', isTrusted: true, target: host, bubbles: true, cancelable: true, composed: true,
+        data: 'rnbqkbnr', constructor: TextEvent, stopped: false, defaultPrevented: false,
+        stopImmediatePropagation() { this.stopped = true; }, preventDefault() { this.defaultPrevented = true; }};
+    let threw = false;
+    try { h.MephistoPanelTextGuard(e); } catch (_) { threw = true; }
+    ok('STORES-1 (3.1.337): the guard stops a trusted textInput from the host before the page, keeps its insertion, and does not throw',
+       !threw && e.stopped && !e.defaultPrevented && got.length === 0, {threw, stopped: e.stopped, got: got.length});
+}
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rules = (css) => { css = css.replace(/\/\*[\s\S]*?\*\//g, ''); const out = []; const re = /([^{}]+)\{([^{}]*)\}/g; let m;
+        while ((m = re.exec(css))) out.push({ sels: m[1].trim().replace(/^@[^{]*$/, '').split(',').map(s => s.trim()), body: m[2], at: m.index }); return out; };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    // The real move into the title bar: which slot class it lands in and which inline props it gets.
+    const slotCls = (cs.match(/bar\.querySelector\('\.([\w-]+)'\)/) || [])[1];
+    const mv = cs.match(/barStatus\.style\.cssText = ([\s\S]*?);\n/);
+    const inline = mv ? vm.runInNewContext(mv[1]) : '';
+    ok('CSS-4 (3.1.337): the title-bar move is found (slot class and inline style)', !!slotCls && /color:/.test(inline), { slotCls, inline });
+    if (!slotCls) return;
+    // The moved node keeps its class (popup.js adds .unsupported) but lives outside #mephisto-panel-body,
+    // so only a rule reaching it through the slot, marked !important, can beat the inline colour.
+    let rehomed = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8').replace(/\bbody\.mephisto-/g, '#mephisto-panel-body.mephisto-').replace(/html,\s*body/g, '#mephisto-panel-body');
+    const rs = rules(rehomed);
+    const hits = rs.filter(r => r.sels.some(s => /#game-detection\.unsupported$/.test(s) && !/mephisto-panel-body/.test(s)
+        && (!/^[.#]/.test(s.split(/\s+/)[0]) || s.split(/\s+/)[0] === '.' + slotCls || s.split(/\s+/).length === 1)));
+    const colourImp = hits.find(r => /(^|;|\s)color:\s*#[0-9a-f]{3,6}\s*!important/i.test(r.body));
+    ok('CSS-4 (3.1.337): in the floating panel the unsupported warning has an !important colour that beats the inline grey', !!colourImp, hits.map(r => r.body.trim()));
+    const scoped = hits.find(r => r === colourImp && r.sels.some(s => s.startsWith('.' + slotCls + ' ')));
+    ok('CSS-4 (3.1.337): that override is scoped to the title-bar slot, so the toolbar popup keeps its own colours', !!scoped);
+    if (/font:/.test(inline)) ok('CSS-4 (3.1.337): the weight survives the inline font shorthand', !!colourImp && /font-weight:\s*\d+\s*!important/.test(colourImp.body));
+    // the bar background is fixed dark in both themes: the red must be the light one that reads on it
+    const lum = (h) => { const n = h.length === 4 ? h.slice(1).split('').map(x => parseInt(x + x, 16)) : [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+        const l = n.map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2]; };
+    const barBg = (cs.match(/bar\.style\.cssText = 'height: 24px; background: (#[0-9a-f]{3,6})/i) || [])[1];
+    const red = colourImp && (colourImp.body.match(/color:\s*(#[0-9a-f]{3,6})/i) || [])[1];
+    const cr = barBg && red ? (Math.max(lum(barBg), lum(red)) + 0.05) / (Math.min(lum(barBg), lum(red)) + 0.05) : 0;
+    ok('CSS-4 (3.1.337): the warning red reads on the title bar (>= 4.5:1)', cr >= 4.5, { barBg, red, cr: +cr.toFixed(2) });
+})();
+// ---- audit 3.1.337 follow-up FU-1: after a lost touch release, the next (primary) touch still works ----
+{
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const pb = fs.readFileSync(ROOT + '/src/scripts/panel-board.js', 'utf8');
+    const el = (tag) => ({tag, style: {}, classList: [], children: [], on: {}, className: '',
+        appendChild(c) { this.children.push(c); return c; }, addEventListener(t, f) { this.on[t] = f; }, remove() { this.gone = true; }});
+    const host = el('div'); host.clientWidth = 400;
+    Object.defineProperty(host, 'innerHTML', {set() { host.children = []; }});
+    const win = {};
+    const body = el('body');
+    let under = null;
+    const c = vm.createContext({Math, requestAnimationFrame() {},
+        window: {addEventListener: (t, f) => { (win[t] = win[t] || []).push(f); }, removeEventListener: (t, f) => { win[t] = (win[t] || []).filter(x => x !== f); }},
+        document: {createElement: el, body,
+                   elementFromPoint: () => under && {closest: () => ({classList: ['square-55d63', 'square-' + under]})}}});
+    c.self = c;
+    vm.runInContext(pb, c);
+    const log = [];
+    c.MephistoBoard(host, {position: 'start', onMove: (f, t) => { log.push(f + t); return true; }});
+    const sq = (alg) => host.children[0].children[8 - +alg[1]].children['abcdefgh'.indexOf(alg[0])];
+    const fire = (t, e) => { for (const f of [...(win[t] || [])]) f(e); };
+    const down = (alg, id, x, y, isPrimary) => sq(alg).on.pointerdown({button: 0, pointerId: id, isPrimary, clientX: x, clientY: y, preventDefault() {}});
+    const n = (t) => (win[t] || []).length;
+    // touch 7 drags the d2 pawn, and its release never arrives (window blur, the browser ate it)
+    down('d2', 7, 175, 330, true);
+    fire('pointermove', {pointerId: 7, clientX: 175, clientY: 250});
+    // a second finger during a live drag is not primary: still ignored
+    down('f1', 9, 250, 380, false);
+    ok('FU-1 (3.1.337): a non-primary second finger mid-drag still adds no second listener set', n('pointerup') === 1, n('pointerup'));
+    // the next touch is a new contact with a new id, and primary
+    down('e2', 8, 225, 330, true);
+    ok('FU-1 (3.1.337): the next primary touch drops the stale drag (was: ignored, board dead until reopened)', n('pointerup') === 1, n('pointerup'));
+    fire('pointermove', {pointerId: 8, clientX: 225, clientY: 250});
+    under = 'e4';
+    fire('pointerup', {pointerId: 8, clientX: 225, clientY: 250});
+    ok('FU-1 (3.1.337): ...and its own drag plays e2e4', log.join() === 'e2e4', log);
+}
+// G3: bot-games.js, the data itself: unique ids, a winner or a claimed draw on every entry
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const c = vm.createContext({});
+    c.self = c;
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/bot-games.js', 'utf8'), c);
+    const L = c.MephistoBotGames;
+    ok('G3: bot games have unique ids and names', new Set(L.map(g => g.id)).size === L.length && new Set(L.map(g => g.name)).size === L.length);
+    ok('G3: every bot game names a winning colour, or no winner with endWith draw',
+       L.every(g => (g.winner === 'white' || g.winner === 'black') ? !g.endWith : (g.winner === null && g.endWith === 'draw')),
+       L.filter(g => !(g.winner === 'white' || g.winner === 'black' || g.endWith === 'draw')).map(g => g.id));
+    ok('G3: every bot game is a non-empty list of SAN strings', L.every(g => Array.isArray(g.moves) && g.moves.length > 0 && g.moves.every(m => typeof m === 'string' && m.length >= 2)));
+}
+// G3: panel-board.js, the pure parts: fenToObj, fen4ToObj, the 4PC corners and seat rotations
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const pb = fs.readFileSync(ROOT + '/src/scripts/panel-board.js', 'utf8');
+    const c = vm.createContext({});
+    vm.runInContext(pb.slice(pb.indexOf('    const FILES = '), pb.indexOf('    function MephistoBoard(')), c);
+    vm.runInContext(pb.slice(pb.indexOf('    const F4 = '), pb.indexOf('    function MephistoBoard4PC(')), c);
+    const start = vm.runInContext("fenToObj('start')", c);
+    ok('G3: fenToObj(start) maps 32 pieces with the kings on e1/e8',
+       Object.keys(start).length === 32 && start.e1 === 'wK' && start.e8 === 'bK' && start.a7 === 'bP' && start.h1 === 'wR');
+    const obj = {e4: 'wP'};
+    ok('G3: fenToObj passes an object through, maps null to {}, and reads only the placement field',
+       vm.runInContext('(o) => fenToObj(o)', c)(obj) === obj && JSON.stringify(vm.runInContext('fenToObj(null)', c)) === '{}'
+       && JSON.stringify(vm.runInContext("fenToObj('8/8/8/8/4P3/8/8/k6K b - - 0 1')", c)) === JSON.stringify({e4: 'wP', a1: 'bK', h1: 'wK'}));
+    const f4 = vm.runInContext("fen4ToObj(\"R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-0-{'enPassant':('','','','')}-3,yR,10/14/3,rP,rK,9/\" + Array(11).fill('14').join('/'))", c);
+    ok('G3: fen4ToObj reads the board after the LAST dash, rank 14 first, with runs of empties',
+       JSON.stringify(f4) === JSON.stringify({d14: {seat: 'y', type: 'R'}, d12: {seat: 'r', type: 'P'}, e12: {seat: 'r', type: 'K'}}), f4);
+    ok('G3: fen4ToObj of nothing is empty', JSON.stringify(vm.runInContext("fen4ToObj('')", c)) === '{}' && JSON.stringify(vm.runInContext('fen4ToObj(null)', c)) === '{}');
+    const corner = vm.runInContext('isCorner', c);
+    ok('G3: the 3x3 cut corners are the only dead cells of the 14x14 board',
+       corner(0, 0) && corner(2, 2) && corner(13, 13) && corner(11, 1) && !corner(0, 3) && !corner(3, 0) && !corner(7, 7) && !corner(10, 13));
+    const V = vm.runInContext('VIEW', c);
+    ok('G3: each seat\'s view puts its own back rank at the bottom (Red rank 1, Yellow 14, Blue file a, Green file n)',
+       JSON.stringify(V.r(13, 5)) === '[5,0]' && JSON.stringify(V.y(13, 5)) === '[8,13]'
+       && JSON.stringify(V.b(5, 13)) === '[8,0]' && JSON.stringify(V.g(5, 13)) === '[5,13]');
+}
+// G3: panel-board.js MephistoBoard4PC: the arrows follow highlight(), and position() only resets on a change
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const pb = fs.readFileSync(ROOT + '/src/scripts/panel-board.js', 'utf8');
+    const el = (tag) => ({tag, style: {}, children: [], attrs: {}, className: '',
+        appendChild(k) { this.children.push(k); return k; }, setAttribute(k, v) { this.attrs[k] = v; }});
+    const host = el('div'); host.clientWidth = 280;
+    Object.defineProperty(host, 'innerHTML', {set() { host.children = []; }});
+    const c = vm.createContext({Math, requestAnimationFrame() {}, window: {},
+        document: {createElement: el, createElementNS: (ns, t) => el(t)}});
+    c.self = c;
+    vm.runInContext(pb, c);
+    const b = c.MephistoBoard4PC(host, {});
+    const svgOf = () => host.children[0].children.find(k => k.tag === 'svg');
+    const glyphs = () => host.children[0].children.flatMap(r => r.children || []).flatMap(s => s.children || []).filter(g => g.textContent);
+    b.position('R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-0-' + Array(13).fill('14').join('/') + '/3,rK,10');
+    ok('G3: 4PC position() draws one glyph per piece (a Red king on d1)', glyphs().length === 1 && glyphs()[0].textContent === '♚', glyphs().length);
+    b.highlight(['d1d2', {move: 'k14k13', color: '#f00', width: 0.3}, 'a1a2', 'junk']);
+    const svg = svgOf();
+    ok('G3: 4PC highlight() draws a line and a head per arrow on a real square, skipping corners and junk',
+       !!svg && svg.children.length === 4 && svg.children.filter(k => k.tag === 'line').length === 2, svg && svg.children.length);
+    ok('G3: 4PC arrows keep their own colour, and the default teal otherwise',
+       !!svg && svg.children.some(k => k.attrs.stroke === '#f00') && svg.children.some(k => k.attrs.stroke === '#14b8a6'));
+    const same = 'R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-0-' + Array(13).fill('14').join('/') + '/3,rK,10';
+    b.position(same);
+    ok('G3: 4PC position() with the same FEN4 keeps the arrows', !!svgOf());
+    b.position(same.replace('3,rK,10', '4,rK,9'));
+    ok('G3: 4PC position() with a new FEN4 drops them', !svgOf());
+    b.highlight('d1d2'); b.highlight(null);
+    ok('G3: 4PC highlight(null) clears the arrows', !svgOf());
+}
+// G3: panel-board.js MephistoBoard: API getters, orientation flip and notation
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const pb = fs.readFileSync(ROOT + '/src/scripts/panel-board.js', 'utf8');
+    const el = (tag) => ({tag, style: {}, classList: [], children: [], on: {}, className: '',
+        appendChild(k) { this.children.push(k); return k; }, addEventListener(t, f) { this.on[t] = f; }, remove() { this.gone = true; }});
+    const host = el('div'); host.clientWidth = 400;
+    Object.defineProperty(host, 'innerHTML', {set() { host.children = []; }});
+    const c = vm.createContext({Math, requestAnimationFrame() {}, window: {addEventListener() {}, removeEventListener() {}},
+        document: {createElement: el, body: el('body')}});
+    c.self = c;
+    vm.runInContext(pb, c);
+    const renders = [];
+    const b = c.MephistoBoard(host, {position: '4k3/8/8/8/8/8/8/4K3 w - - 0 1', showNotation: true, pieceTheme: 'img/{piece}.png',
+        onRender: (pos) => renders.push(pos)});
+    const p1 = b.position();
+    p1.e4 = 'wQ';
+    ok('G3: position() returns a copy the caller cannot use to edit the board', !('e4' in b.position()) && b.position().e1 === 'wK');
+    ok('G3: orientation() defaults to white and flips the first row to rank 1',
+       b.orientation() === 'white' && /square-a8/.test(host.children[0].children[0].children[0].className));
+    b.orientation('black');
+    ok('G3: ...and black puts h1 top-left', b.orientation() === 'black' && /square-h1/.test(host.children[0].children[0].children[0].className));
+    const labels = host.children[0].children.flatMap(r => r.children).flatMap(s => s.children).filter(n => /notation-322f9/.test(n.className)).map(n => String(n.textContent));
+    ok('G3: showNotation labels 8 ranks on the first file and 8 files on the last rank', labels.length === 16 && labels.includes('h') && labels.includes('1'), labels.length);
+    ok('G3: a piece image uses the theme path with {piece} filled in',
+       host.children[0].children.flatMap(r => r.children).flatMap(s => s.children).some(n => n.className === 'piece-417db' && n.src === 'img/wK.png'));
+    const before = renders.length;
+    b.position('4k3/8/8/8/8/8/8/4K3 b - - 3 9');
+    ok('G3: an identical placement re-renders with the same pos object (memo hit)', renders.length === before + 1 && renders[renders.length - 1] === renders[before - 1]);
+    b.position('start');
+    ok('G3: a new placement hands onRender a new pos object', renders[renders.length - 1] !== renders[before] && Object.keys(renders[renders.length - 1]).length === 32);
+}
+// G3: puz-probe.js shape extraction, end to end through the probe's own ingest channel
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const pz = fs.readFileSync(ROOT + '/src/scripts/puz-probe.js', 'utf8');
+    const boot = () => {
+        const ls = {}, ev = [];
+        const doc = {addEventListener: (t, f) => (ls[t] = ls[t] || []).push(f), querySelectorAll: () => [],
+            dispatchEvent: (e) => { ev.push(e); for (const f of ls[e.type] || []) f(e); return true; }};
+        const w = vm.createContext({document: doc, JSON, CustomEvent: function (t, o) { this.type = t; this.detail = o && o.detail; },
+            MutationObserver: class { observe() {} }, setInterval: () => 0, clearInterval() {}, XMLHttpRequest: function () {}});
+        w.window = w; w.addEventListener = () => {}; w.XMLHttpRequest.prototype = {open() {}};
+        vm.runInContext(pz, w);
+        const sid = JSON.parse(ev[0].detail).s;
+        const feed = (payload) => {
+            const n = ev.length;
+            doc.dispatchEvent({type: sid + 'c', detail: typeof payload === 'string' ? payload : JSON.stringify(payload)});
+            return ev.slice(n).filter(e => e.type === sid + 'p').flatMap(e => JSON.parse(e.detail).found);
+        };
+        return {sid, ev, doc, feed};
+    };
+    const FEN = 'r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR w KQkq - 2 3';
+    const p = boot();
+    ok('G3: puz-probe announces once at load on m9 with its own type and a random id',
+       p.ev[0].type === 'm9' && JSON.parse(p.ev[0].detail).t === 'puz' && /^m[a-z0-9]{1,8}$/.test(p.sid), p.ev[0].detail);
+    const arr = p.feed({puzzle: {id: 'A1', fen: FEN, solution: ['f3f7', 'e8e7'], rating: 1500}});
+    ok('G3: an array of UCI moves beside a fen is a line, with the sibling id and rating and the source',
+       arr.length === 1 && arr[0].line === 'f3f7 e8e7' && arr[0].id === 'A1' && arr[0].rating === 1500 && arr[0].where === 'cdp', arr);
+    const twice = boot();
+    twice.feed({p: {fen: FEN, line: 'f3f7'}});
+    ok('G3: the same payload twice is reported once', twice.feed({p: {fen: FEN, line: 'f3f7'}}).length === 0);
+    const str = boot().feed({data: {fen: FEN, moves: ' f3f7   e8e7 '}});
+    ok('G3: a space-separated UCI string is a line, trimmed and single-spaced', str.length === 1 && str[0].line === 'f3f7 e8e7', str);
+    const objs = boot().feed({p: {fen: '8/P7/8/8/8/8/8/k6K w - - 0 1', sol: [{move: {from: 'SQUARE_A7', to: 'SQUARE_A8', promotionPieceType: 'PROMOTION_PIECE_TYPE_QUEEN'}}]}});
+    ok('G3: move objects one level down, with enum squares and a promotion key, are offered as alts',
+       objs.length === 1 && objs[0].line === null && Array.isArray(objs[0].alts) && objs[0].alts.includes('a7a8q'), objs);
+    const idx = boot().feed({p: {fen: FEN, line2: [{from: 12, to: 28}]}});
+    ok('G3: square indices are offered from both corners (0 = a1 and 0 = a8)',
+       idx.length === 1 && JSON.stringify(idx[0].alts) === JSON.stringify(['e2e4', 'e7e5']), idx[0] && idx[0].alts);
+    const raw = boot().feed({p: {fen: FEN, tcnMoveList: 'mC0K'}});
+    ok('G3: an unreadable solution under a solution-like key travels whole as raw',
+       raw.length === 1 && raw[0].raw && raw[0].raw.key === 'tcnMoveList' && raw[0].raw.value === 'mC0K' && !raw[0].line, raw);
+    const boosted = boot().feed({puzzle: {fen: FEN, solution: ['f3f7']},
+        puzzleStats: {ratings: [{rating: 200, ratingType: 'STANDARD_RATING'}, {rating: 447, ratingType: 'SHADOW_RATING_BOOSTED_1600'}]}});
+    ok('G3: a capture with no rating of its own takes the payload\'s boosted rating over the standard one', boosted[0] && boosted[0].rating === 447, boosted);
+    const ambiguous = boot().feed({puzzle: {fen: FEN, solution: ['f3f7']}, a: {rating: 1200}, b: {rating: 1300}});
+    ok('G3: several different untyped ratings attach none', ambiguous[0] && ambiguous[0].rating === null, ambiguous);
+    const lone = boot().feed({puzzle: {fen: FEN, solution: ['f3f7']}, a: {rating: 1234}});
+    ok('G3: one lone payload rating is borrowed', lone[0] && lone[0].rating === 1234, lone);
+    const pgn = boot().feed({game: {pgn: 'e4 e5 Nf3 Nc6', players: [{rating: 2015}]}, puzzle: {solution: ['f1c4', 'g8f6'], rating: 1321, initialPly: 3}});
+    ok('G3: no fen at all pairs the game\'s SAN with the solution, the line-sibling rating first',
+       pgn.length === 1 && pgn[0].pgn === 'e4 e5 Nf3 Nc6' && pgn[0].line === 'f1c4 g8f6' && pgn[0].rating === 1321 && pgn[0].ply === 3, pgn);
+    const name = boot().feed({game: {pgn: 'e4 e5 Nf3 Nc6'}, user: {id: 'e2e4', name: 'e2e4'}});
+    ok('G3: a one-move UCI string under a non-solution key (a username) is not a line', name.length === 0, name);
+    ok('G3: text under 40 characters, or not JSON, is never parsed', boot().feed('{"fen":"8/8/8/8/8/8/8/8 w"}').length === 0 && boot().feed('x'.repeat(50)).length === 0);
+    const q = boot();
+    q.feed({p: {fen: FEN, line: 'f3f7'}});
+    const n = q.ev.length;
+    q.doc.dispatchEvent({type: q.sid + 'r'});
+    const replay = q.ev.slice(n).filter(e => e.type === q.sid + 'p');
+    ok('G3: the replay channel re-sends the whole buffer', replay.length === 1 && JSON.parse(replay[0].detail).found[0].line === 'f3f7');
+}
+// G3: content-script.js pure helpers, sliced from the real source
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const fn = (name) => { const a = cs.indexOf(`function ${name}(`); if (a < 0) throw new Error('G3: no ' + name);
+        return cs.slice(cs.lastIndexOf('\n', a) + 1, cs.indexOf('\n}\n', a) + 3); };
+    const stmt = (head) => { const a = cs.indexOf(head); if (a < 0) throw new Error('G3: no ' + head); return cs.slice(a, cs.indexOf(';\n', a) + 2); };
+    const c = vm.createContext({console, Chess: undefined});
+    vm.runInContext(['bgSafe', 'arrowAlpha', 'parseCgHash', 'parseClockText', 'tcBaseSeconds', 'figurineSan', 'variantsTurnFrom',
+        'variantsPlacement', 'chesscomSquareOf', 'puzBoard', 'chess960Start', 'puzzleCaptureKey', 'puzzleTcnToUci',
+        'fourPCTurnFrom', 'scrapeFailLabel', 'fenToPuzString', 'isTextEntry', 'fourPCDiff'].map(fn).join('\n')
+        + stmt('const squareIndex8 =') + stmt('const USER_ARROW_BRUSHES =') + stmt('const PUZ_TCN_ALPHABET =')
+        + stmt('const FOURPC_SEATS =') + cs.slice(cs.indexOf('const DEFAULT_POSITION ='), cs.indexOf(';\n', cs.indexOf('const DEFAULT_POSITION =')) + 2)
+        + '\nvar config = null;', c);
+    const R = (code) => vm.runInContext(code, c);
+    const cyc = {}; cyc.self = cyc;
+    ok('G3: bgSafe passes primitives, clones plain objects and stringifies what JSON cannot carry',
+       R('bgSafe')('x') === 'x' && R('bgSafe')(3) === 3 && R('bgSafe')(null) === null && R('bgSafe')(undefined) === 'undefined'
+       && JSON.stringify(R('bgSafe')({a: [1]})) === '{"a":[1]}' && R('bgSafe')(cyc) === '[object Object]');
+    const alpha = (v) => { c.config = v === 'none' ? null : {arrow_opacity: v}; return R('arrowAlpha()'); };
+    ok('G3: arrowAlpha: unset/NaN/negative is 75%, a fraction under 1 is a share, 1+ a percent, clamped 5%..100%',
+       alpha('none') === '0.750' && alpha(NaN) === '0.750' && alpha(-3) === '0.750' && alpha(0.5) === '0.500'
+       && alpha(50) === '0.500' && alpha(1) === '0.050' && alpha(200) === '1.000' && alpha('40') === '0.400',
+       ['none', NaN, -3, 0.5, 50, 1, 200, '40'].map(alpha));
+    ok('G3: squareIndex8 counts from the top-left, mirrored when flipped',
+       JSON.stringify(R("[squareIndex8('a8', false), squareIndex8('h1', false), squareIndex8('h1', true), squareIndex8('a8', true)]")) === '[[0,0],[7,7],[0,0],[7,7]]');
+    ok('G3: parseCgHash reads user arrows only (user brushes, two squares)',
+       R("parseCgHash('696,696,1,e2,e4,green')") === 'e2e4' && R("parseCgHash('696,696,1,e2,e4,paleBlue')") === null
+       && R("parseCgHash('696,696,1,e2,green')") === null && R('parseCgHash(null)') === null);
+    ok('G3: parseClockText reads h:mm:ss, m:ss, decimals with . or , and bare seconds',
+       R("parseClockText('1:23:45')") === 5025 && R("parseClockText('2:41')") === 161 && R("parseClockText(' 0:45.3 ')") === 45.3
+       && R("parseClockText('45,3')") === 45.3 && R("parseClockText('abc')") === null && R("parseClockText('')") === null && R('parseClockText(undefined)') === null);
+    ok('G3: tcBaseSeconds reads lichess, chess.com and fraction bases',
+       JSON.stringify(R("['5+3', '½+0', '1½+1', '1.5+1', '3 | 2', '10 min', '30 sec', '', 'Rated'].map(tcBaseSeconds)"))
+       === JSON.stringify([300, 30, 90, 90, 180, 600, 30, null, null]), R("['5+3', '½+0', '1½+1', '1.5+1', '3 | 2', '10 min', '30 sec', '', 'Rated'].map(tcBaseSeconds)"));
+    ok('G3: figurineSan prefixes the piece, or fills it in after = on a promotion',
+       R("figurineSan('N', 'e5')") === 'Ne5' && R("figurineSan('Q', 'e8=')") === 'e8=Q' && R("figurineSan(null, 'e4')") === 'e4');
+    ok('G3: variantsTurnFrom: White before any move, else the other side of the last mover\'s seat',
+       R("variantsTurnFrom([], 0)") === 'w' && R("variantsTurnFrom([{seat: 0}], 1)") === 'b' && R("variantsTurnFrom([{seat: 0}, {seat: 2}], 2)") === 'w'
+       && R("variantsTurnFrom([{seat: 0}, {seat: 2}], 1)") === 'b');
+    ok('G3: variantsPlacement writes runs of empties and pieces rank 8 first',
+       R("variantsPlacement({e1: 'K', e8: 'k', a2: 'P'})") === '4k3/8/8/8/8/8/P7/4K3' && R('variantsPlacement({})') === '8/8/8/8/8/8/8/8');
+    ok('G3: chesscomSquareOf turns square-54 into e4, anything else into null',
+       R("chesscomSquareOf({className: 'piece wp square-54'})") === 'e4' && R("chesscomSquareOf({className: 'highlight square-18'})") === 'a8'
+       && R("chesscomSquareOf({className: 'piece'})") === null && R('chesscomSquareOf(null)') === null);
+    ok('G3: puzBoard reads pieces and drops tokens, and two pieces on one square are not a board',
+       JSON.stringify(R("puzBoard('w*****w-k-e1*****b-k-e8*****lm-e2e4*****')")) === '{"e1":"K","e8":"k"}'
+       && R("puzBoard('w*****w-k-e1*****b-q-e1*****')") === null && R('puzBoard(null)') === null);
+    ok('G3: chess960Start of the standard array is DEFAULT_POSITION', R('chess960Start(puzBoard(DEFAULT_POSITION)) === DEFAULT_POSITION'));
+    ok('G3: chess960Start refuses same-coloured bishops, a king outside its rooks and a missing pawn',
+       R("chess960Start(puzBoard(DEFAULT_POSITION.replace('w-b-c1', 'w-b-X').replace('w-n-b1', 'w-b-b1').replace('w-b-X', 'w-n-c1').replace('b-b-c8', 'b-b-Y').replace('b-n-b8', 'b-b-b8').replace('b-b-Y', 'b-n-c8')))") === null
+       && R("chess960Start(puzBoard(DEFAULT_POSITION.replace('w-k-e1', 'w-k-X').replace('w-r-h1', 'w-k-h1').replace('w-k-X', 'w-r-e1').replace('b-k-e8', 'b-k-X').replace('b-r-h8', 'b-k-h8').replace('b-k-X', 'b-r-e8')))") === null
+       && R("chess960Start(puzBoard(DEFAULT_POSITION.replace('w-p-a2*****', '')))") === null);
+    ok('G3: puzzleCaptureKey keeps placement and side, defaulting to white',
+       R("puzzleCaptureKey('8/8/8/8/8/8/8/k6K b - - 0 1')") === '8/8/8/8/8/8/8/k6K b' && R("puzzleCaptureKey('8/8/8/8/8/8/8/k6K')") === '8/8/8/8/8/8/8/k6K w'
+       && R("puzzleCaptureKey('  8/8/8/8/8/8/8/k6K   x ')") === '8/8/8/8/8/8/8/k6K w');
+    ok('G3: puzzleTcnToUci decodes two characters per move and refuses odd or foreign input',
+       R("puzzleTcnToUci('mC')") === 'e2e4' && R("puzzleTcnToUci('mC0K')") === 'e2e4 e7e5' && R("puzzleTcnToUci('m')") === null
+       && R("puzzleTcnToUci('')") === null && R("puzzleTcnToUci('m ')") === null && R('puzzleTcnToUci(5)') === null, R("puzzleTcnToUci('mC0K')"));
+    ok('G3: puzzleTcnToUci reads promotions: straight to a queen, capturing left to a knight, and Black\'s downward',
+       R("puzzleTcnToUci('2~')") === 'g7g8q' && R("puzzleTcnToUci('2(')") === 'g7f8n' && R("puzzleTcnToUci('o~')") === 'g2g1q',
+       R("['2~', '2(', 'o~'].map(puzzleTcnToUci)"));
+    const alive = (dead) => (s) => !dead.includes(s);
+    ok('G3: fourPCTurnFrom: Red opens, the table\'s last column names the mover, the diff wins, dead seats are skipped',
+       c.fourPCTurnFrom(-1, null, alive([])) === 'R' && c.fourPCTurnFrom(-1, null, alive(['R'])) === 'B'
+       && c.fourPCTurnFrom(0, null, alive([])) === 'B' && c.fourPCTurnFrom(6, null, alive([])) === 'G'
+       && c.fourPCTurnFrom(0, 'Y', alive([])) === 'G' && c.fourPCTurnFrom(0, null, alive(['B'])) === 'Y'
+       && c.fourPCTurnFrom(3, null, alive(['R', 'B', 'Y', 'G'])) === 'R');
+    const d = c.fourPCDiff({e2: {seat: 'R', type: 'P'}, e4: {seat: 'R', type: 'P'}}, {e2: {seat: 'R', type: 'P'}, e3: {seat: 'R', type: 'P'}});
+    ok('G3: fourPCDiff names a single quiet ply with its origin', d && d.from === 'e3' && d.to === 'e4' && d.cleanPly && d.moved.seat === 'R', d);
+    ok('G3: fourPCDiff gives null with no previous board or no vacated square',
+       c.fourPCDiff({a1: {seat: 'R', type: 'K'}}, null) === null && c.fourPCDiff({a1: {seat: 'R', type: 'K'}, b1: {seat: 'B', type: 'P'}}, {a1: {seat: 'R', type: 'K'}}) === null);
+    const e = new Error('boom');
+    e.stack = 'Error: boom\n    at scrape (chrome-extension://abcdefghijklmnopabcdefghijklmnop/src/scripts/content-script.js:10:5)';
+    ok('G3: scrapeFailLabel keeps the message and the frame, minus the extension id',
+       c.scrapeFailLabel(e) === 'boom @ scrape (src/scripts/content-script.js:10:5)' && c.scrapeFailLabel(null) === 'null' && c.scrapeFailLabel({}) === 'undefined', c.scrapeFailLabel(e));
+    ok('G3: fenToPuzString of the standard start is DEFAULT_POSITION exactly',
+       R("fenToPuzString('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1') === DEFAULT_POSITION"));
+    ok('G3: fenToPuzString carries castling, the ep square and non-default counters as tokens',
+       R("fenToPuzString('4k3/8/8/3pP3/8/8/8/R3K3 w Q d6 4 30')") === 'w*****b-k-e8*****b-p-d5*****w-p-e5*****w-r-a1*****w-k-e1*****cr-Q*****lm-d7d5*****mc-4-30*****',
+       R("fenToPuzString('4k3/8/8/3pP3/8/8/8/R3K3 w Q d6 4 30')"));
+    ok('G3: fenToPuzString refuses a placement that is not eight full ranks',
+       R("fenToPuzString('8/8/8 w - - 0 1')") === null && R("fenToPuzString('9/8/8/8/8/8/8/8 w - - 0 1')") === null);
+    ok('G3: isTextEntry: text-like inputs, textareas and contenteditable only',
+       c.isTextEntry({tagName: 'INPUT'}) && c.isTextEntry({tagName: 'INPUT', type: 'Search'}) && c.isTextEntry({tagName: 'TEXTAREA'})
+       && c.isTextEntry({tagName: 'DIV', isContentEditable: true}) && !c.isTextEntry({tagName: 'INPUT', type: 'checkbox'})
+       && !c.isTextEntry({tagName: 'SELECT'}) && !c.isTextEntry(null));
+}
+// G3: content-script.js variant detection and puzzle routes, against a stubbed location
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const fn = (name) => { const a = cs.indexOf(`function ${name}(`); return cs.slice(cs.lastIndexOf('\n', a) + 1, cs.indexOf('\n}\n', a) + 3); };
+    const at = (site, pathname, meta) => {
+        const c = vm.createContext({site, location: {pathname, search: ''},
+            document: {querySelector: (s) => s === '.game__meta' ? meta : (s === 'a[href*="/variant/"]' && meta ? meta.link : null)}});
+        if (meta) meta.querySelector = (s) => meta.link;
+        vm.runInContext(['isChesscomVariants', 'detectVariant', 'detectLichessVariant', 'variantIsStated', 'detectChesscomVariant',
+            'isPuzzlePage', 'is4PC', 'is4PCGame'].map(fn).join('\n'), c);
+        return c;
+    };
+    ok('G3: chess.com variants slugs map to engine keys, a dashed spelling of a dashless key also reads, unknown is null',
+       at('chesscom', '/variants/3-check/game/1').detectVariant() === '3check' && at('chesscom', '/variants/chess-960/game/1').detectVariant() === 'fischerandom'
+       && at('chesscom', '/variants/kingofthehill/game/1').detectVariant() === null
+       && at('chesscom', '/variants/giveaway/game/1').detectVariant() === 'antichess' && at('chesscom', '/variants/setup-chess/game/1').detectVariant() === 'chess'
+       && at('chesscom', '/variants/nonsense/game/1').detectVariant() === null && at('chesscom', '/play/online').detectVariant() === null);
+    const link = (href) => ({link: {getAttribute: () => href}});
+    ok('G3: lichess reads the variant link in the game header; a header without one is standard; no header is unknown',
+       at('lichess', '/abc', link('/variant/threeCheck')).detectVariant() === '3check' && at('lichess', '/abc', link('/variant/chess960')).detectVariant() === 'fischerandom'
+       && at('lichess', '/abc', {link: null}).detectVariant() === 'chess' && at('lichess', '/abc', null).detectVariant() === null
+       && at('blitztactics', '/').detectVariant() === null);
+    ok('G3: variantIsStated: a lichess game header or a chess.com variants url',
+       at('lichess', '/abc', {link: null}).variantIsStated() === true && at('lichess', '/abc', null).variantIsStated() === false
+       && at('chesscom', '/variants/duck/game/1').variantIsStated() === true && at('chesscom', '/play').variantIsStated() === false);
+    ok('G3: isPuzzlePage per site',
+       at('lichess', '/storm').isPuzzlePage() && at('lichess', '/training/fork').isPuzzlePage() && !at('lichess', '/tv').isPuzzlePage()
+       && at('chesscom', '/puzzles/rated').isPuzzlePage() && at('chesscom', '/daily').isPuzzlePage() && !at('chesscom', '/game/daily/1').isPuzzlePage()
+       && at('blitztactics', '/anything').isPuzzlePage() && at('chessbase', '/en/solve').isPuzzlePage() && !at(undefined, '/').isPuzzlePage());
+    ok('G3: is4PC reads any 4-player url, is4PCGame only a game or the analysis board',
+       at('chesscom', '/variants/4-player-chess').is4PC() && !at('chesscom', '/variants/4-player-chess').is4PCGame()
+       && at('chesscom', '/variants/4-player-chess/game/123').is4PCGame() && at('chesscom', '/variants/4-player-chess/analysis').is4PCGame()
+       && !at('lichess', '/variants/4-player-chess/game/1').is4PC());
+}
+// G3: content-script.js planThinkDrift with a scripted random source
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const a = cs.indexOf('const THINK_DRIFT = true;'), b = cs.indexOf('// Arms the drift for one think');
+    const c = vm.createContext({Math});
+    vm.runInContext(cs.slice(a, b).replace(/^const /gm, 'var '), c);
+    const seq = (vals) => { let i = 0; return () => vals[i++ % vals.length]; };
+    ok('G3: no drift under 700 ms, or when the draw misses DRIFT_P',
+       c.planThinkDrift(699, seq([0])) === null && c.planThinkDrift(5000, seq([0.67])) === null && c.planThinkDrift(NaN, seq([0])) === null);
+    const plan = c.planThinkDrift(3000, seq([0.1, 0.5, 0.5, 0.5, 0.5, 0.3, 0.2, 0.9, 0.4]));
+    ok('G3: a drift starts after the rest gap, inside the think, in at least two legs of equal time',
+       plan && plan.startMs >= 300 && plan.legs.length >= 2 && plan.legs.every(l => l.ms === plan.legs[0].ms)
+       && plan.startMs + plan.legs.reduce((s, l) => s + l.ms, 0) <= 3000 - 300 + 1, plan);
+}
+// ==== END SUGGEST A HUMAN ERROR ====
+
+// ==== THINK WAKES ON A MOVED BOARD ====
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const a = csrc.indexOf('let wakeThink = null;'), b = csrc.indexOf('\n}\n', csrc.indexOf('function thinkWait(')) + 3;
+    const c = vm.createContext({setTimeout, clearTimeout});
+    vm.runInContext(csrc.slice(a, b).replace('let wakeThink', 'var wakeThink'), c);
+    const t0 = Date.now();
+    const woken = vm.runInContext('thinkWait(5000)', c);
+    vm.runInContext('wakeThink()', c);
+    Promise.all([woken, vm.runInContext('thinkWait(5)', c)]).then(([w, run]) => {
+        ok('the think wait ends at once when woken (true) and runs out by itself otherwise (false)',
+           w === true && run === false && Date.now() - t0 < 1000 && vm.runInContext('wakeThink', c) === null, {w, run, ms: Date.now() - t0});
+    });
+    ok('...a push during a move wakes the think, and the woken think re-asks the click guard and sleeps on when the board still matches',
+       /if \(moving\) \{\s*if \(wakeThink\) wakeThink\(\);/.test(csrc)
+       && /while \(await thinkWait\(until - Date\.now\(\)\)\) \{\s*if \(superseded\(\)\) return(?: cancelDrift\(\))?;[^\n]*\n\s*if \(!is4PC\(\) && pendingForPush && !boardStillMatchesAnalysis\(pendingForPush\)\) return(?: cancelDrift\(\))?;/.test(csrc)
+       && /async function performSimulatedMoveSequence\(\) \{\s*await waitOutThink\(getThinkTime\(\)\);/.test(csrc));
+}
+// ==== END THINK WAKES ON A MOVED BOARD ====
+
+// ==== PANEL CLICK-THROUGH ONLY UNDER THE PANEL ====
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const a = csrc.indexOf('function panelCoversPoint('), b = csrc.indexOf('\n}\n', csrc.indexOf('function withPanelClickThrough(')) + 3;
+    const el = () => ({style: {pointerEvents: ''}, querySelector() { return this.frame; },
+                       getBoundingClientRect: () => ({left: 1000, right: 1400, top: 0, bottom: 500})});
+    const run = (body) => {
+        const c = vm.createContext({PANEL_OVERLAY_ID: 'p', RESTORE_BADGE_ID: 'b', config: {python_autoplay_backend: false}, badge: null});
+        vm.runInContext('var useBackend = () => config.python_autoplay_backend;' + csrc.slice(a, b).replace('let clickThroughDepth', 'var clickThroughDepth'), c);
+        c.wrap = el(); c.wrap.frame = {style: {pointerEvents: ''}};
+        c.overlayEl = (id) => id === 'p' ? c.wrap : (id === 'b' ? c.badge : null);
+        return vm.runInContext(body, c);
+    };
+    // a click far from the panel never touches it; one under it does, for exactly the click
+    run(`const seen = []; withPanelClickThrough(() => seen.push(wrap.style.pointerEvents), [[200, 300]]);
+         withPanelClickThrough(() => seen.push(wrap.style.pointerEvents, wrap.frame.style.pointerEvents), [[1200, 300]])
+             .then(() => { seen.push(wrap.style.pointerEvents, wrap.frame.style.pointerEvents); return seen.join(','); })`)
+        .then(v => ok('a click the panel does not cover leaves it clickable; one under it goes click-through only while in flight', v === ',none,none,,', v));
+    // two clicks in flight together, finishing in order: the panel must end clickable
+    ok('...two overlapping clicks restore the panel once both are done (no click-through left behind)',
+       run(`let r1, r2; const p1 = withPanelClickThrough(() => new Promise(r => r1 = r), [[1200, 50]]);
+            const p2 = withPanelClickThrough(() => new Promise(r => r2 = r), [[1300, 60]]);
+            r1(); p1.then(() => { const mid = wrap.style.pointerEvents; r2();
+                return p2.then(() => [mid, wrap.style.pointerEvents, wrap.frame.style.pointerEvents].join(',')); })`)
+           .then(v => ok('...overlap result', v === 'none,,', v)));
+    ok('...the python backend (screen pixels) keeps the blanket click-through',
+       run(`config.python_autoplay_backend = true; let got; withPanelClickThrough(() => got = wrap.style.pointerEvents, [[5, 5]]); got`) === 'none');
+    run(`let r; const pr = withPanelClickThrough(() => new Promise(x => r = x), [[1200, 50]]); badge = {}; r(); pr.then(() => wrap.style.pointerEvents)`)
+        .then(v => ok('...a panel minimised mid-click stays click-through', v === 'none', v));
+    ok('...the autoplay click passes its own point',
+       /return withPanelClickThrough\(\(\) => dispatchSimulateClickInner\(x, y, travelMs\), \[\[x, y\]\]\);/.test(csrc));
+    ok('...and an autoplay drag passes both its squares',
+       /return withPanelClickThrough\(\(\) => dispatchSimulateDragInner\(x1, y1, x2, y2, travelMs\), \[\[x1, y1\], \[x2, y2\]\]\);/.test(csrc));
+}

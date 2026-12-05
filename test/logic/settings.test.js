@@ -1,0 +1,4302 @@
+// Logic checks: the options pages, config store and locales.
+// Run alone with: node test/logic/settings.test.js
+const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
+
+// ---- EVERY setting carries a hover description (user call 2026-08-15) ------------------------
+// A setting whose control has no tooltip in its row fails here, so a new row cannot ship mute.
+// The control is matched by its FULL suffix (_select/_input/_checkbox/_range/_picker) -- matching
+// the bare id also hit wrapper divs like id="compute_time_row" and produced false alarms.
+{
+    // the predicate itself, so it can be proven to FAIL on a muted row (a scan that only ever
+    // reports "all good" is worth nothing -- this is the RED half, run every time)
+    const rowHasTip = (html, key) => {
+        const ctl = new RegExp(`id="${key}_(?:select|input|checkbox|range|picker)"`).exec(html);
+        if (!ctl) return null;
+        const start = Math.max(...['<div class="set-row', '<div class="section',
+                                   '<div class="input-field', '<div class="row']
+            .map(tok => html.lastIndexOf(tok, ctl.index)));
+        return /data-tooltip|info-tooltip/.test(html.slice(start < 0 ? 0 : start, ctl.index));
+    };
+    const WITH = '<div class="set-row"><div class="set-lbl"><span class="tooltipped" data-tooltip="x">L</span></div><input id="demo_checkbox">';
+    const WITHOUT = '<div class="set-row"><div class="set-lbl"><span>L</span></div><input id="demo_checkbox">';
+    const OLD_SHAPE = '<div class="section"><label><span class="tooltipped" data-tooltip="x">L</span><input id="demo_input">';
+    if (rowHasTip(WITH, 'demo') === true && rowHasTip(WITHOUT, 'demo') === false
+        && rowHasTip(OLD_SHAPE, 'demo') === true && rowHasTip(WITH, 'nosuch') === null)
+        console.log('ok   the tooltip check itself passes a tipped row, FAILS a mute one, reads both markups');
+    else { fails++; console.log('FAIL the tooltip check does not discriminate -- the scan below proves nothing'); }
+
+    let checked = 0, mute = [];
+    // the Analysis page has settings of its own now, and they are held to the same rule
+    for (const [page, dir] of [['general', `${ROOT}/src/options/pages/settings/general/`],
+                               ['appearance', `${ROOT}/src/options/pages/settings/appearance/`],
+                               ['analysis', `${ROOT}/src/options/pages/analysis/`]]) {
+        const html = fs.readFileSync(dir + page + '.html', 'utf8');
+        const js = fs.readFileSync(dir + page + '.js', 'utf8');
+        const keys = [...js.matchAll(/registerFormElement\('([a-z0-9_]+)'/g)].map(m => m[1]);
+        for (const k of keys) {
+            // The window is the control's own ROW: nearest enclosing container start -> control.
+            // Two shapes exist: the .set-row grid on both trees, and an older Materialize
+            // .section/label form the fork still carries for a couple of rows.
+            const tip = rowHasTip(html, k);
+            if (tip === null) continue;               // registered but not on this page: FormElement warns
+            checked++;
+            if (!tip) mute.push(page + '/' + k);
+        }
+    }
+    if (checked >= 55 && !mute.length) console.log(`ok   every setting control (${checked}) has a hover description`);
+    else { fails++; console.log(`FAIL settings without a tooltip (${checked} checked): ${mute.join(', ')}`); }
+}
+
+// ---- the Analysis page is registered and self-contained ---------------------------------------
+{
+    const html = fs.readFileSync(ROOT + '/src/options/options.html', 'utf8');
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const ah = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.html', 'utf8');
+    const pins = [
+        ['the nav offers Analysis', /id="analysis" href="#analysis"/.test(html)],
+        ['the shared engine module is loaded before the pages', /util\/engines\.js/.test(html)],
+        ['the page shows BOTH engines, not one', /an_human_lines/.test(ah) && /an_engine_lines/.test(ah)],
+        // 3.1.255: ONE eval bar, with the number inside it, plus a win/draw/loss readout
+        ['the eval bar shows its number, and wdl has a home', /an_evalfill/.test(ah) && /an_evallabel/.test(ah) && /an_wdl_line/.test(ah)],
+        ['the rating bands have a home', /an_bands/.test(ah)],
+        ['it reuses the shared drivers rather than copying them', /self\.MephistoEngines/.test(aj)],
+        ['leaving the page disposes its engines', /location\.hash\.startsWith\('#analysis'\)/.test(aj)],
+        // CONTRACT CHANGE 3.1.290: the budget has two units. Time keeps the 3.1.254 shape (page-side
+        // stopwatch, last notch infinite); Depth caps the go command itself and stops there.
+        ['the budget offers both units', /an_limit_kind_select/.test(ah) && /an_depth_range/.test(ah)],
+        ['depth reaches the go command, not a stopwatch', /\{depth: wantDepth[,}]/.test(aj)],
+    ];
+    for (const [name, ok] of pins) {
+        if (ok) console.log('ok   analysis page: ' + name);
+        else { fails++; console.log('FAIL analysis page: ' + name); }
+    }
+    // Maia must be told how many lines to answer with, or the human column shows one move at 100%
+    const eng = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
+    const maiaMulti = /isMaia\(\)\)[\s\S]{0,900}?setoption name MultiPV value \$\{this\.opts\.multipv\}[\s\S]{0,900}?\}\s*else\s*\{[\s\S]{0,700}?setoption name MultiPV/.test(eng);
+    if (maiaMulti) console.log('ok   the human model is told how many lines to answer with');
+    else { fails++; console.log('FAIL Maia never receives MultiPV -- the human column will show one move'); }
+}
+
+// ---- every human model is offered wherever human models are offered --------------------------------
+{
+    console.log('\nhuman models:');
+    const eng = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
+    const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
+    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // Maia-2 was wired everywhere EXCEPT the two dropdowns -- KNOWN_HUMAN already accepted it and the
+    // offscreen adapter already took its ratings, so the only thing missing was being offerable.
+    ok('the review page offers Maia 2', /<option value="maia2">/.test(rv));
+    ok('...and so does the analysis page', /<option value="maia2">/.test(an));
+    for (const kind of ['maia', 'maia2', 'maia3']) {
+        ok(`${kind} is a known human model`, new RegExp(`KNOWN_HUMAN = \\[[^\\]]*'${kind}'`).test(eng));
+    }
+    const ctx = {console};
+    ctx.self = ctx;
+    vm.createContext(ctx);
+    vm.runInContext(eng.slice(eng.indexOf('// WHICH HUMAN MODELS TAKE A RATING'),
+                              eng.indexOf('const humanLabel =')), ctx);
+    // top-level `const` lives in the context's lexical scope, not on the global object -- read it by
+    // evaluating the name, the same way premove_certified's accessors are read above
+    const takesRating = vm.runInContext('takesRating', ctx);
+    eq('Maia 1 ships bands, not a dial', takesRating('maia'), false);
+    eq('Maia 2 takes a rating', takesRating('maia2'), true);
+    eq('...and so does Maia 3', takesRating('maia3'), true);
+    // Maia-2 buckets: <1100 is one bucket and >=2000 is another (offscreen/maia2.js eloBucket), so a
+    // dial that offered 600 or 2600 would report a rating the net cannot actually tell apart.
+    eq('Maia 2 is asked only where its buckets differ', [ctx.ratingSteps('maia2')[0], ctx.ratingSteps('maia2').at(-1), ctx.ratingSteps('maia2').length], ['1000', '2000', 11]);
+    eq('Maia 3 is asked across its whole range', [ctx.ratingSteps('maia3')[0], ctx.ratingSteps('maia3').at(-1)], ['600', '2600']);
+    eq('a stored rating is clamped to what the net can tell apart', ctx.ratingFor('maia2', 2600), '2000');
+    eq('...and kept when it is in range', ctx.ratingFor('maia3', 1700), '1700');
+    // The proxy that caused it: `kind === 'maia3'` meant "takes a rating" in ~20 places.
+    const proxies = [...an.matchAll(/=== 'maia3'/g)].length
+                  + [...fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8').matchAll(/=== 'maia3'/g)].length;
+    ok('no page still spells "takes a rating" as "is Maia 3"', proxies === 0, proxies);
+}
+// A macro step starts UNCHOSEN (lead's fix after headless testing): it used to default to ORDER[0],
+// "Play move (Manual Mode)", so a half-configured macro played a move. An empty step must be dropped
+// by the sanitizer, so it can never fire.
+{
+    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const ok2 = (n, c) => { if (c) console.log('ok   ' + n); else { fails++; console.log('FAIL ' + n); } };
+    ok2('new macro starts with an unchosen step', /macros\.push\(\{key: '', steps: \[''\]\}\)/.test(gj));
+    ok2('"+ Step" adds an unchosen step', /m\.steps\.push\(''\)/.test(gj));
+    ok2('no step defaults to ORDER[0] any more', !/steps: \[ORDER\[0\]\]|m\.steps\.push\(ORDER\[0\]\)/.test(gj));
+    // same stubbed context the hotkey block above uses for the real config-store.js
+    const sctx = {console, location: {protocol: 'https:'}, navigator: {},
+        chrome: {storage: {local: {get: async () => ({}), set() {}, remove() {}}, onChanged: {addListener() {}}}}};
+    sctx.self = sctx;
+    vm.createContext(sctx);
+    try {
+        vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8'), sctx);
+        const MC = sctx.MephistoConfig;
+        MC.set('hotkey_macros', JSON.stringify([{key: 'j', steps: ['', 'eval_bar', '']}]));
+        const got = MC.hotkeyMacros();
+        ok2('sanitizer drops unchosen steps, keeps the chosen one', got.length === 1 && got[0].steps.length === 1 && got[0].steps[0] === 'eval_bar');
+    } catch (e) { fails++; console.log('FAIL sanitizer check could not run: ' + String(e).slice(0, 80)); }
+}
+
+{
+    // Settings Import vs the hotkey / macro editor: initHotkeys read `bindings` and `macros` once,
+    // Import refreshed the form elements only, so the next rebind saved the pre-import objects back
+    // over the import. The REAL initHotkeys + pullConfigValues run here against a stub DOM and store.
+    console.log('\nhotkey editor after a settings import:');
+    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const g0 = gj.indexOf('    initHotkeys() {'), g1 = gj.indexOf('    initUiMode() {');
+    const el = () => ({kids: [], on: {}, className: '', textContent: '', set innerHTML(v) { this.kids = []; },
+        classList: {add() {}}, value: '',
+        appendChild(c) { this.kids.push(c); }, append(...c) { this.kids.push(...c); },
+        addEventListener(t, f) { this.on[t] = f; }, add() {}});
+    const store = {hotkeys: JSON.stringify({autoplay: 'a'}), hotkey_macros: JSON.stringify([{key: 'x', steps: ['autoplay']}])};
+    const els = {};
+    const hc = vm.createContext({store, keydown: [], queueMicrotask,
+        Option: function () {},
+        MephistoI18n: {t: (k, d) => d},
+        MephistoConfig: {HOTKEY_LABELS: {}, HOTKEY_MACRO_MAX_STEPS: 8, HOTKEY_CUSTOM: ['custom_1', 'custom_2'],
+            hotkeyCustom: () => JSON.parse(store.hotkey_custom || '[{"setting":""},{"setting":""}]'),
+            get: (k) => store[k], set: (k, v) => { store[k] = v; }, remove: (k) => { delete store[k]; },
+            hotkeys: () => JSON.parse(store.hotkeys || '{}'), hotkeyMacros: () => JSON.parse(store.hotkey_macros || '[]'),
+            hotkeyString: (e) => e.key, hotkeyOwner: () => null},
+        document: {getElementById: (id) => els[id] || (els[id] = el()), createElement: el,
+                   addEventListener(t, f) { if (t === 'keydown') hc.keydown.push(f); }}});
+    vm.runInContext('class Base { formElements = [{name: "background_play", desc: "Background Play:", type: "checkbox", default: false, elem: {}},'
+                    + ' {name: "humanize_guards", desc: "Guards:", type: "checkbox", default: true, elem: {}},'
+                    + ' {name: "move_time", desc: "Move Time:", type: "input", default: 400, elem: {}}]; pullConfigValues() {} }\n'
+                    + 'class Page extends Base {\n' + gj.slice(g0, g1) + '}\n'
+                    + 'var page = new Page(); page.initHotkeys();', hc);
+    // Import: the file's hotkeys land in storage, then the page re-reads the form
+    store.hotkeys = JSON.stringify({autoplay: 'z', copy_fen: 'q'});
+    store.hotkey_macros = JSON.stringify([{key: 'y', steps: ['copy_fen']}]);
+    vm.runInContext('page.pullConfigValues()', hc);
+    // then rebind the first action (manual_play) to "m"
+    els.hotkey_rows.kids[0].kids[1].on.click();
+    hc.keydown[0]({key: 'm', preventDefault() {}, stopPropagation() {}});
+    const saved = JSON.parse(store.hotkeys);
+    const okH = g0 > 0 && g1 > g0 && saved.autoplay === 'z' && saved.copy_fen === 'q' && saved.manual_play === 'm'
+        && JSON.parse(store.hotkey_macros)[0].key === 'y';
+    if (!okH) fails++;
+    console.log(`${okH ? 'ok  ' : 'FAIL'} a rebind after Import keeps the imported hotkeys and macros (got ${store.hotkeys})`);
+    // the custom toggles: their rows carry a setting picker (last child) that saves {setting, label, def}
+    const rows = els.hotkey_rows.kids;
+    const pickers = rows.map(r => r.kids[2]).filter(Boolean);
+    let okC = pickers.length === 2;
+    if (okC) {
+        pickers[1].value = 'humanize_guards'; pickers[1].on.change();
+        const sv = JSON.parse(store.hotkey_custom || '[]');
+        okC = sv[1] && sv[1].setting === 'humanize_guards' && sv[1].label === 'Guards' && sv[1].def === true && sv[0].setting === '';
+        pickers[0].value = 'move_time'; pickers[0].on.change();     // not a checkbox setting: never offered, so it clears
+        okC = okC && JSON.parse(store.hotkey_custom)[0].setting === '';
+    }
+    if (!okC) fails++;
+    console.log(`${okC ? 'ok  ' : 'FAIL'} Custom 1/2 rows pick an on/off setting and save it with its label and default, never an input setting (got ${store.hotkey_custom})`);
+}
+{
+    // FormElement.setValue on a select writes ONLY Materialize's own display input, never a neighbour
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/options/util/FormElement.js', 'utf8').replace(/^export /m, '');
+    const mk = (wrapper) => {
+        const neighbour = {value: '61'}, shown = {value: ''};
+        const parent = {classList: {contains: (k) => wrapper && k === 'select-wrapper'},
+                        querySelector: (q) => q === 'input.select-dropdown' ? (wrapper ? shown : null) : neighbour};
+        const sel = {options: [{value: 'time', innerText: 'Time per move'}], value: '', parentElement: parent, dispatchEvent() {}};
+        const c = vm.createContext({console, Event: class {}, document: {getElementById: () => sel}});
+        vm.runInContext(src + '; var fe = new FormElement("an_limit_kind", "", "select", "time"); fe.setValue("time");', c);
+        return {neighbour: neighbour.value, shown: shown.value};
+    };
+    const bare = mk(false), styled = mk(true);
+    ok('a browser-default select leaves the slider beside it alone; a styled one shows its option text',
+       bare.neighbour === '61' && styled.shown === 'Time per move' && styled.neighbour === '61', {bare, styled});
+}
+{
+    const ok = (name, cond) => { if (cond) console.log('ok   ' + name); else { fails++; console.log('FAIL ' + name); } };
+    const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
+    ok('Settings: the tablebase mini selects are browser-default, so Materialize does not draw a second dropdown over them',
+       /id="tb_download_men" class="set-mini-select browser-default"/.test(gh) && /id="tb_download_kind" class="set-mini-select browser-default"/.test(gh));
+}
+{
+    // 3.1.320: found by the fresh-install audit of the published zip
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
+    const ids = (gh.match(/\bid="[^"]+"/g) || []), dup = ids.filter((v, i) => ids.indexOf(v) !== i);
+    ok('Settings > General: no id appears twice (the page once shipped its last six sections two times)', dup.length === 0, dup.slice(0, 5));
+    ok('Settings > General: each section heading appears once', (gh.match(/class="set-h"[^>]*>Puzzles</g) || gh.match(/>Puzzles<\/h3>/g) || []).length === 1);
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const i = psrc.indexOf('async function request_remote_analysis('), fn = psrc.slice(i, psrc.indexOf('\n}\n', i) + 3);
+    ok('the native analyse call declares everything it uses (nodes is a parameter; ourTurn is declared or absent)',
+       /request_remote_analysis\(fen, time, moves = null, depth = null, nodes = null\)/.test(fn) && (!/\bourTurn\b/.test(fn) || /const ourTurn\b/.test(fn)));
+    const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
+    ok('the panel palette is declared on :host too, so it exists inside the shadow root', /:root, :host \{\s*--mp-bg:/.test(css));
+}
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
+    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const locs = fs.readdirSync(ROOT + '/src/i18n/locales').map(f => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8')));
+    ok('Humanize Guards: a settings row, registered ON by default, label and tip in all 14 locales',
+       /id="humanize_guards_checkbox"/.test(gh) && /registerFormElement\('humanize_guards', 'Humanize Guards:', 'checkbox', true\)/.test(gj)
+       && locs.length === 14 && locs.every(l => l['set.humanize_guards'] && l['set.tip.humanize_guards'])); }
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // ONE MAIA ENTRY: the one-time move of an old Maia-1 / Maia-2 selection onto the Play-like rating
+    const cs = fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8');
+    const migrate = async (stored) => {
+        const writes = {};
+        const c = vm.createContext({console, location: {protocol: 'https:'}, chrome: {storage: {local: {get: async () => ({...stored}), set: (o) => Object.assign(writes, o), remove() {}},
+                                                       onChanged: {addListener() {}}}}});
+        c.self = c; c.window = c;
+        vm.runInContext(cs, c);
+        await c.MephistoConfig.ready;
+        return {engine: c.MephistoConfig.get('engine'), elo: c.MephistoConfig.get('maia3_elo'), marked: c.MephistoConfig.get('__maia_merged')};
+    };
+    Promise.all([migrate({engine: '"maia"', maia_level: '"1300"'}), migrate({engine: '"maia2"', maia2_self_elo: '1700', maia3_elo: '1500'}),
+                 migrate({engine: '"maia"', maia_level: '"1300"', __maia_merged: '1'}), migrate({engine: '"stockfish-19-nnue"'})]).then(([m1, m2, done, sf]) => {
+        ok('an old Maia-1 pick becomes the Maia entry at its band; a Maia-2 pick keeps its own rating as the shared one; once only',
+           m1.engine === '"maia3"' && m1.elo === '1300' && m2.engine === '"maia2"' && m2.elo === '1700'
+           && done.engine === '"maia"' && sf.engine === '"stockfish-19-nnue"' && sf.marked === '1', {m1, m2, done, sf}); });
+    // ERR LIKE YOUR RATING BECAME THE DEFAULT: a tuned move mix keeps it off, once, never over a choice made
+    const mm = async (stored) => {
+        const c = vm.createContext({console, location: {protocol: 'https:'}, chrome: {storage: {local: {get: async () => ({...stored}), set() {}, remove() {}},
+                                                       onChanged: {addListener() {}}}}});
+        c.self = c; c.window = c;
+        vm.runInContext(cs, c);
+        await c.MephistoConfig.ready;
+        return {match: c.MephistoConfig.get('humanize_match') ?? null, marked: c.MephistoConfig.get('__match_default')};
+    };
+    Promise.all([mm({}), mm({humanize_blunder: '3'}), mm({humanize_blunder: '3', humanize_match: 'true'}),
+                 mm({humanize_top: '60', __match_default: '1'}), mm({humanize_cp_blunder: '500'})]).then(([fresh, tuned, chose, done, cpOnly]) => {
+        ok('a tuned move mix keeps Err Like Your Rating off; a fresh install, a choice already made, a second run and tuned thresholds alone do not',
+           fresh.match === null && fresh.marked === '1' && tuned.match === 'false' && chose.match === 'true'
+           && done.match === null && cpOnly.match === null, {fresh, tuned, chose, done, cpOnly}); });
+    const ph = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
+    const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
+    const opts = (h) => (h.match(/<option value="maia[23]?"[^>]*>/g) || []).join(' ');
+    ok('panel and settings list one pickable Maia entry; Maia-2 stays as a hidden option so a ticked box still shows its name',
+       [ph, gh].every(h => opts(h) === '<option value="maia3"> <option value="maia2" hidden>'), [opts(ph), opts(gh)]);
+    ok('...the panel has Play like, Use opponent\'s rating and the opponent box, and no Maia-1 level or Maia-2 your-Elo row',
+       /id="qs_maia3_row"/.test(ph) && /id="qs_maia_opp_row"/.test(ph) && /id="qs_maia2_oppo_row"/.test(ph)
+       && !/id="qs_maia_row"/.test(ph) && !/id="qs_maia2_row"/.test(ph));
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    ok('ticking Use opponent\'s rating switches the entry between Maia-3 and Maia-2 with an engine reload; Maia-2\'s own side is the Play-like rating',
+       /const want = maiaOpp\.checked \? 'maia2' : 'maia3';\s*if \(want === config\.engine\) return;\s*stop_current_engine\(\);[^\n]*\n\s*save\('engine', want\);\s*panel_reload\(\);/.test(psrc)
+       && /maia2_self_elo: JSON\.parse\(MephistoConfig\.get\('maia3_elo'\)\) \|\| 1500,/.test(psrc));
+    // the opponent's rating: read off the page only for Maia-2, rounded into the net's range
+    const a = psrc.indexOf('function set_maia2_oppo('), b = psrc.indexOf('\n}\n', a) + 3;
+    const sent = [], saved = {}, c = vm.createContext({config: {engine: 'maia2', maia2_oppo_elo: 1500}, PANEL_ROOT: null, last_eval: {fen: 'x'},
+        MephistoConfig: {set: (k, v) => { saved[k] = v; }}, send_engine_uci: (l) => sent.push(l), abandon_search() {}, push_config() {}});
+    vm.runInContext(psrc.slice(a, b), c);
+    vm.runInContext('set_maia2_oppo(1523)', c); vm.runInContext('set_maia2_oppo(1510)', c); vm.runInContext('set_maia2_oppo(3200)', c);
+    ok('the opponent rating is rounded to 50 and clamped to 600-2800, and an unchanged one sends nothing',
+       JSON.stringify(sent) === JSON.stringify(['setoption name OppoElo value 1500', 'setoption name OppoElo value 2800']) || JSON.stringify(sent) === JSON.stringify(['setoption name OppoElo value 2800']), sent);
+    ok('...and the new rating is stored through MephistoConfig, not the out-of-scope save (OPT-1)', saved.maia2_oppo_elo === '2800', saved);
+    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const r0 = csrc.indexOf('const OPP_RATING_SELECTORS'), r1 = csrc.indexOf('let streamerAsked');
+    const dc = vm.createContext({oppBox: (s) => s, document: {querySelector: (sel) => sel === '.ruser-top rating' ? {textContent: '2893'} : null}});
+    vm.runInContext(csrc.slice(r0, r1), dc);
+    ok('...the page reads lichess\'s <rating> off the top player row, and only sends it while Maia-2 is the engine',
+       vm.runInContext('opponentRating()', dc) === 2893
+       && (csrc.match(/oppRating: config\??\.engine === 'maia2' \? opponentRating\(\) : null/g) || []).length === 2
+       && /if \(config\.engine === 'maia2' && response\.oppRating > 0\) set_maia2_oppo\(response\.oppRating, false\);/.test(psrc));
+    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const locs = fs.readdirSync(ROOT + '/src/i18n/locales').map(f => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8')));
+    ok('Play Like Rating is a settings row on the maia3_elo key, live in an open panel, worded in all 14 locales',
+       /id="maia3_elo_input"/.test(gh) && /registerFormElement\('maia3_elo', 'Play Like Rating:', 'input', 1500\)/.test(gj)
+       && /'maia2_self_elo', 'maia2_oppo_elo', 'maia3_elo',/.test(psrc)
+       && locs.every(l => l['set.play_like_rating'] && l['panel.maia_use_opp'] && l['panel.tip.maia_use_opp'])); }
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // ---- ERROR CODES: the registry in i18n.js, its 14 locales, the README, and where each code is wired ----
+    const i18nSrc = fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8');
+    const load = () => { const c = vm.createContext({TypeError, Error, Object, String, RegExp}); c.self = c; vm.runInContext(i18nSrc, c); return c; };
+    const I = load().MephistoI18n, reg = Object.values(I.ERRORS);
+    const locDir = ROOT + '/src/i18n/locales/', langs = fs.readdirSync(locDir).map(f => f.replace(/\.json$/, '')).sort();
+    const loc = Object.fromEntries(langs.map(l => [l, JSON.parse(fs.readFileSync(locDir + l + '.json', 'utf8'))]));
+    const ph = (t) => (String(t).match(/\{\w+\}/g) || []).sort().join(',');
+    // a code written twice in the registry would silently collapse in Object.fromEntries, so count the source
+    const regSrc = i18nSrc.slice(i18nSrc.indexOf('const ERRORS = '), i18nSrc.indexOf('const ERROR_CODE_RE'));
+    const literals = regSrc.match(/\['MPH-[A-Z]\d{2}'/g) || [];
+    ok('error codes: every registry entry is written once, is MPH-<letter><2 digits>, and the registry and its entries are frozen',
+       literals.length === reg.length && new Set(literals).size === literals.length && reg.length >= 50
+       && reg.every(e => /^MPH-[A-Z]\d{2}$/.test(e.code) && Object.isFrozen(e)) && Object.isFrozen(I.ERRORS), {literals: literals.length, reg: reg.length});
+    ok('...no two codes share a message key (two codes with one text tell the user nothing apart)', new Set(reg.map(e => e.key)).size === reg.length);
+    const missing = [], phBad = [], same = [];
+    for (const e of reg) for (const l of langs) {
+        const t = loc[l][e.key];
+        if (typeof t !== 'string' || !t) { missing.push(l + ' ' + e.key); continue; }
+        if (ph(t) !== ph(e.en)) phBad.push(l + ' ' + e.key);
+        if (l !== 'en' && t === loc.en[e.key]) same.push(l + ' ' + e.key);
+    }
+    ok('...every message key exists in all 14 locales with the same {placeholders} as the English default', langs.length === 14 && missing.length === 0 && phBad.length === 0, {missing: missing.slice(0, 5), phBad: phBad.slice(0, 5)});
+    ok('...the English default in the registry is the text in en.json (one source, no drift), and no locale left the English in place', reg.every(e => loc.en[e.key] === e.en) && same.length === 0, same.slice(0, 5));
+    ok('...the helper keys are in all 14 locales too (Nothing was changed, the README pointer)', langs.every(l => loc[l]['err.nothing_changed'] && /<a href="https:\/\/github\.com\/IchNukeDichWeg\/Mephisto#error-codes">/.test(loc[l]['err.see_readme'])));
+    // every code token anywhere in the shipped source is a registered one, and every registered one is used outside the registry
+    const walk = (d) => fs.readdirSync(d, {withFileTypes: true}).flatMap(f => f.isDirectory() ? walk(d + '/' + f.name) : [d + '/' + f.name]);
+    const srcFiles = walk(ROOT + '/src').filter(f => /\.(js|html)$/.test(f) && !/i18n\.js$/.test(f));
+    const used = new Set(), unknown = [];
+    for (const f of srcFiles) for (const m of fs.readFileSync(f, 'utf8').matchAll(/\bMPH-[A-Z]\d{2}\b/g)) { used.add(m[0]); if (!I.ERRORS[m[0]]) unknown.push(f.slice(ROOT.length) + ' ' + m[0]); }
+    ok('...every MPH code written in src/ is registered, and every registered code is wired to a failure path', unknown.length === 0 && reg.every(e => used.has(e.code)), {unknown, unwired: reg.filter(e => !used.has(e.code)).map(e => e.code)});
+    const readme = fs.readFileSync(ROOT + '/README.md', 'utf8');
+    ok('...the README lists every code with its own table row', reg.every(e => new RegExp('^\\| `' + e.code + '` \\|', 'm').test(readme)) && /^## Error codes$/m.test(readme));
+    // the lookup itself: the code leads, the translation follows, a missing language falls back to English
+    const c2 = load(); c2.MephistoI18n.setFallback(loc.en); c2.MephistoI18n.setStrings('de', loc.de);
+    const de = c2.MephistoI18n.errText('MPH-U08', {status: 503});
+    ok('...errText is "<code>: <translation>" with the placeholders filled, and an unknown code comes back bare', de === 'MPH-U08: ' + loc.de['err.U08'].replace('{status}', '503') && /503/.test(de) && I.errText('MPH-X99') === 'MPH-X99', de);
+    ok('...fail() makes a throwable carrying code, vars and detail; errMsg shows the translation WITHOUT the detail, and also finds a code at the front of plain text',
+       (() => { const e = c2.MephistoI18n.fail('MPH-U08', {status: 404}, 'secret-detail.zip'); const shown = c2.MephistoI18n.errMsg(e);
+           return e.code === 'MPH-U08' && e.detail === 'secret-detail.zip' && /secret-detail\.zip/.test(e.message) && !/secret-detail/.test(shown) && shown.startsWith('MPH-U08: ')
+               && c2.MephistoI18n.errMsg('Error: MPH-N03: maia3.onnx failed its SHA-256 check').startsWith('MPH-N03: ' + loc.de['err.N03'].slice(0, 10))
+               && c2.MephistoI18n.errMsg(new Error('plain')) === 'plain'; })());
+}
+// ---- OPT-2: a settings export imports ----
+{
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8');
+    ok('the raw keys leave the export, are skipped on import and are kept on this machine',
+       /const MACHINE_KEYS = \[[^\]]*\.\.\.RAW_KEYS\];/.test(s) && /for \(const k of MACHINE_KEYS\) delete all\[k\];/.test(s) && /for \(const k of MACHINE_KEYS\) delete obj\[k\];/.test(s) && /\.\.\.RAW_KEYS\];/.test(s));
+    ok('...skipped before the JSON check that refused them', s.indexOf('delete obj[k]') < s.indexOf('const broken = Object.entries(obj)'));
+}
+// ---- SYS-15: the tablebase path stays on this machine ----
+{
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8');
+    ok('not exported, not cleared by an import', /for \(const k of MACHINE_KEYS\) delete all\[k\];/.test(s) && /'player_book_cache', 'tb_path', \.\.\.RAW_KEYS\]/.test(s));
+}
+// ---- SYS-7: a lapsed folder grant asks for a click ----
+{
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const g = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    ok('the autostart checks the grant without prompting', /if \(await MephistoUpdater\.folder\(\)\) runInstall\(\);\s*else say\('One click needed/.test(g));
+}
+// ---- OPT-6: a revisited page starts with no form elements ----
+{
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8');
+    ok('onInit resets the list before init() registers the page again',
+       /async onInit\(.*\) \{[\s\S]*?this\.formElements = \[\];[\s\S]*?this\.init\(\);/.test(src));
+}
+// ---- SIMP-UPDBTN: each updater button shows only in the state that needs it; the three notes are one ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
+    const a = gj.indexOf('function updater_buttons(s) {'), fnsrc = a < 0 ? '' : gj.slice(a, gj.indexOf('\n}\n', a) + 3);
+    const c = vm.createContext({}); vm.runInContext(fnsrc + ';this.f = updater_buttons;', c);
+    const show = (s) => { const w = c.f(s); return ['check', 'folder', 'install', 'rollback', 'resume'].filter(k => w[k]).join('+') || 'none'; };
+    const dir = {name: 'Mephisto'};
+    const got = {
+        off: show({on: false, granted: false}), noPermission: show({on: true, granted: false}),
+        noFolder: show({on: true, granted: true, dir: null, newer: true, asset: true}),
+        upToDate: show({on: true, granted: true, dir}), newer: show({on: true, granted: true, dir, newer: true, asset: true}),
+        newerNoArchive: show({on: true, granted: true, dir, newer: true, asset: false}),
+        afterFailure: show({on: true, granted: true, dir, newer: true, asset: true, forceFolder: true}),
+        rollBackOnly: show({on: true, granted: true, dir, back: {version: '1'}}),
+        interrupted: show({on: true, granted: true, dir, newer: true, asset: true, pending: {version: '2'}, back: {version: '1'}}),
+    };
+    ok('SIMP-UPDBTN: nothing with updates off; Check + Choose Folder with no folder; Check alone when current; Install only for a newer release with an archive',
+       JSON.stringify(got) === JSON.stringify({off: 'none', noPermission: 'none', noFolder: 'check+folder', upToDate: 'check', newer: 'check+install', newerNoArchive: 'check',
+           afterFailure: 'check+folder+install', rollBackOnly: 'check+rollback', interrupted: 'check+rollback+resume'}), got);
+    ok('SIMP-UPDBTN: Check, Choose Folder and Install start hidden in the markup, so the page never flashes buttons the state does not call for',
+       ['update_check_btn', 'update_folder_btn', 'update_install_btn'].every(id => new RegExp(`id="${id}" type="button" class="set-btn hidden"`).test(gh)));
+    ok('SIMP-UPDBTN: the three notes are one line, in all 14 locales',
+       (gh.match(/<p data-i18n(?:-html)?="set\.note\.(?:updates|updates_permission_scope|every_update_is_undoable|updates_are_applied_in_place)"/g) || []).join() === '<p data-i18n-html="set.note.updates"'
+       && fs.readdirSync(ROOT + '/src/i18n/locales').every(f => { const d = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8')); return d['set.note.updates'] && !('set.note.updates_permission_scope' in d) && !('set.note.every_update_is_undoable' in d) && !('set.note.updates_are_applied_in_place' in d); }));
+}
+// ---- SIMP-ADV4: Hotkeys, Verbose Logging and the per-site puzzle database buttons sit behind their section's Advanced ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
+    const sec = (id) => { const i = gh.indexOf(`<section id="${id}"`); return gh.slice(i, gh.indexOf('</section>', i)); };
+    const inAdv = (id, needle) => { const s = sec(id), a = s.indexOf(`<div class="set-adv-body" id="${id}_adv" hidden>`); return a >= 0 && s.indexOf(needle) > a; };
+    ok('SIMP-ADV4: the whole Hotkeys section (rows, notes, macros, reset) is inside its Advanced body',
+       ['hotkey_rows', 'hotkey_macro_add_btn', 'hotkey_reset_btn', 'hotkey_macros'].every(n => inAdv('hotkeys', `id="${n}"`)) && sec('hotkeys').indexOf('<div class="set-adv"') < sec('hotkeys').indexOf('id="hotkey_rows"'));
+    ok('SIMP-ADV4: Verbose Logging is inside Diagnostics\' Advanced; Copy Diagnostics stays outside it', inAdv('diagnostics', 'id="verbose_log_checkbox"') && !inAdv('diagnostics', 'id="copy_diag_btn"'));
+    ok('SIMP-ADV4: Remove Lichess and Remove Chess.com are inside Puzzles\' Advanced; Load and Remove all stay outside, every id still present once',
+       inAdv('puzzles', 'id="puzzle_db_clear_li_btn"') && inAdv('puzzles', 'id="puzzle_db_clear_cc_btn"') && !inAdv('puzzles', 'id="puzzle_db_btn"') && !inAdv('puzzles', 'id="puzzle_db_clear_btn"')
+       && ['puzzle_db_btn', 'puzzle_db_clear_btn', 'puzzle_db_clear_li_btn', 'puzzle_db_clear_cc_btn'].every(n => (gh.match(new RegExp(`id="${n}"`, 'g')) || []).length === 1));
+}
+// ---- SIMP-PUZZLENEXT: the Auto-Next row shows only while Puzzle Mode is on ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
+    const a = gj.indexOf('        const sync_puzzle_auto_next_row'), wiring = a < 0 ? '' : gj.slice(a, gj.indexOf('        sync_puzzle_auto_next_row();\n', a) + 36);
+    const ls = []; const puzzle_mode = {v: false, getValue: () => puzzle_mode.v, registerChangeListener: (f) => ls.push(f)};
+    let hidden = null;
+    vm.runInContext(wiring, vm.createContext({document: {getElementById: (id) => id === 'puzzle_auto_next_row' ? {classList: {toggle: (cl, on) => { if (cl === 'hidden') hidden = on; }}} : null}, puzzle_mode}));
+    const seq = [hidden]; puzzle_mode.v = true; ls.forEach(f => f()); seq.push(hidden); puzzle_mode.v = false; ls.forEach(f => f()); seq.push(hidden);
+    ok('SIMP-PUZZLENEXT: hidden with Puzzle Mode off, shown with it on, hidden again when it goes off', seq.join() === 'true,false,true', seq);
+    ok('SIMP-PUZZLENEXT: the row carries the id the wiring toggles, and its switch is still bound', /<div class="set-row set-toggle" id="puzzle_auto_next_row">[\s\S]*?id="puzzle_auto_next_checkbox"/.test(gh)
+       && /registerFormElement\('puzzle_auto_next'/.test(gj));
+}
+// ---- SIMP-PUZZLESRC: Read Solutions From The Page + Use The Debugger are one Solution source select ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
+    const i = gj.indexOf('    bindViewSelect(viewId, elems, read, write, onShow) {'), body = i < 0 ? '' : gj.slice(i, gj.indexOf('\n    }\n', i) + 7);
+    const a = gj.indexOf("        this.bindViewSelect('puzzle_source_view',"), wiring = a < 0 ? '' : gj.slice(a, gj.indexOf('            });\n', a) + 15);
+    const fe = (v) => { const ls = []; const o = {missing: false, v, getValue: () => o.v, setValue: (x) => { o.v = x; ls.forEach(f => f()); }, registerChangeListener: (f) => ls.push(f)}; return o; };
+    const run = (st, steps = []) => {
+        const puzzle_capture = fe(st[0]), puzzle_capture_cdp = fe(st[1]);
+        const sel = {value: '', ev: {}, parentElement: null, selectedOptions: [], addEventListener(t, f) { this.ev[t] = f; }};
+        const c = vm.createContext({document: {getElementById: () => sel}, puzzle_capture, puzzle_capture_cdp});
+        vm.runInContext(`const page = {${body}}; (function () { ${wiring} }).call(page);`, c);
+        const snap = () => [sel.value, puzzle_capture.v, puzzle_capture_cdp.v];
+        const out = [snap()];
+        for (const p of steps) { sel.value = p; sel.ev.change(); out.push(snap()); }
+        return out;
+    };
+    const T = true, F = false;
+    const shown = [[F, F], [T, F], [T, T], [F, T]].map(s => run(s)[0][0]);
+    ok('SIMP-PUZZLESRC: off, page, page + debugger; a stored debugger without the page read shows as off (it was inert already)', shown.join() === 'off,page,cdp,off', shown);
+    const st = run([F, T], ['page', 'cdp', 'off', 'cdp']);
+    ok('SIMP-PUZZLESRC: picking writes both legacy keys (page clears the debugger, off clears both)',
+       JSON.stringify(st) === JSON.stringify([['off', F, T], ['page', T, F], ['cdp', T, T], ['off', F, F], ['cdp', T, T]]), st);
+    ok('SIMP-PUZZLESRC: one row holds both hidden switches and the select; the worker keeps reading the two keys raw',
+       /<div class="set-row" id="puzzle_source_row">[\s\S]*?<input id="puzzle_capture_checkbox" type="checkbox" hidden[^>]*>\s*<input id="puzzle_capture_cdp_checkbox" type="checkbox" hidden[^>]*>\s*<select id="puzzle_source_view">/.test(gh)
+       && ['puzzle_capture', 'puzzle_capture_cdp'].every(k => (gh.match(new RegExp(`id="${k}_checkbox"`, 'g')) || []).length === 1)
+       && /on\('puzzle_mode'\) && on\('puzzle_capture'\) && on\('puzzle_capture_cdp'\)/.test(fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8')));
+    const locs = fs.readdirSync(ROOT + '/src/i18n/locales').map(f => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8')));
+    ok('SIMP-PUZZLESRC: label and three options in all 14 locales',
+       locs.length === 14 && locs.every(l => ['set.puzzle_solution_source', 'set.puzzle_source.off', 'set.puzzle_source.page', 'set.puzzle_source.cdp'].every(k => l[k])));
+}
+// ---- audit 3.1.328 SYS-5: finishing a stopped update names the version it installed ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const g = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const a = g.indexOf('const res = await MephistoUpdater.finishStaged(say);'), b = g.indexOf('setTimeout(() => chrome.runtime.reload()', a);
+    const block = g.slice(a, b);
+    ok('resume reads res.installed and leaves the whats-new and installed-version notes',
+       /v\$\{res\.installed\}/.test(block) && !/res\.version/.test(block) && /mephisto_whats_new/.test(block) && /mephisto_installed_version: res\.installed/.test(block));
+}
+// ---- audit 3.1.328 REVIEW-2: a native depth review is not capped at 8 s a position ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const en = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
+    const cap = Number(/const NATIVE_DEPTH_CAP_MS = (\d+);/.exec(en)?.[1]);
+    ok('the time sent beside a native depth is a backstop of minutes, not 8 s', cap >= 300000, cap);
+    ok('the request backstop outlives that cap instead of multiplying it',
+       /limitKind === 'depth' \? NATIVE_DEPTH_CAP_MS \+ 30000/.test(en));
+}
+// ---- audit 3.1.328 REVIEW-3: the WASM review backstop measures silence ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const en = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
+    const a = en.indexOf('    once(pred, timeoutMs, alive = null) {'), b = en.indexOf('\n    }\n', a) + 7;
+    const timers = [];
+    const c = vm.createContext({Number, Error, Promise, setTimeout: (f, ms) => { timers.push({f, ms, live: true}); return timers.length; }, clearTimeout: (id) => { timers[id - 1].live = false; }});
+    vm.runInContext('class E { constructor() { this.waiters = new Set(); this.listeners = []; }\n' + en.slice(a, b) + '\n}; e = new E();', c);
+    let state = 'pending';
+    vm.runInContext("p = e.once(m => /^bestmove/.test(m.line), 180000, m => /^info/.test(m.line))", c).then(() => { state = 'done'; }, () => { state = 'failed'; });
+    for (let i = 0; i < 5; i++) c.e.listeners.forEach(f => f({kind: 'line', line: 'info depth ' + (20 + i)}));
+    ok('each info line re-arms the timer, so only the newest one is live', timers.length === 6 && timers.filter(t => t.live).length === 1, timers.map(t => t.live));
+    const src = en.slice(en.indexOf('this.listeners.push(collect);'), en.indexOf('this.send(`position fen ${fen}`);'));
+    ok('analyse passes an info-line alive predicate to its bestmove wait', /searchTimeout\(\),\s*m => m\.kind === 'line' && \/\^info\\b\/\.test\(m\.line\)\)/.test(src), src);
+}
+// ---- audit 3.1.328 OPT-9: Restore Defaults on General keeps the lichess token and the tablebase folder ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const sp = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8');
+    const g = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const a = sp.indexOf('    clearConfigValues(keep = []) {'), b = sp.indexOf('\n    }\n', a) + 6;
+    const removed = [];
+    const c = vm.createContext({MephistoConfig: {remove: k => removed.push(k)}});
+    vm.runInContext('page = {formElements: [{name: "autoplay"}, {name: "lichess_token"}, {name: "tb_path"}, {name: "threads"}],\n' + sp.slice(a, b).trim() + '\n};', c);
+    c.page.clearConfigValues(['lichess_token', 'tb_path']);
+    ok('the kept names survive, the rest are cleared', removed.join() === 'autoplay,threads', removed);
+    ok('General\'s reset keeps exactly the two names Import keeps', /onResetConfigValues\(\) \{[\s\S]{0,500}?this\.clearConfigValues\(\['lichess_token', 'tb_path'\]\);/.test(g));
+}
+// ---- OPT-10: settings rows show their own tooltip ----
+// OPT-10: every settings row's tooltip key exists in every locale and matches its row (the Threads,
+// Memory and Line 1-3 Arrow rows showed another setting's tip), and no tag carries two class
+// attributes (the browser keeps the first, so the second class="tooltipped" never applied).
+{
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const path = require('path');
+    const locDir = path.join(ROOT, 'src/i18n/locales');
+    const locs = fs.readdirSync(locDir).filter(f => f.endsWith('.json')).map(f => [f, JSON.parse(fs.readFileSync(path.join(locDir, f), 'utf8'))]);
+    const htmls = ['src/popup/popup.html', ...fs.readdirSync(path.join(ROOT, 'src/options/pages/settings')).map(d => `src/options/pages/settings/${d}/${d}.html`)]
+        .filter(p => fs.existsSync(path.join(ROOT, p)));
+    const missing = [];
+    for (const p of htmls) {
+        const src = fs.readFileSync(path.join(ROOT, p), 'utf8');
+        for (const m of src.matchAll(/data-i18n-tip="([^"]+)"/g))
+            for (const [f, d] of locs) if (!(m[1] in d)) missing.push(`${p}:${m[1]}:${f}`);
+    }
+    ok('OPT-10: every data-i18n-tip key exists in every locale', missing.length === 0, missing.slice(0, 5));
+    const ap = fs.readFileSync(path.join(ROOT, 'src/options/pages/settings/appearance/appearance.html'), 'utf8');
+    const gen = fs.readFileSync(path.join(ROOT, 'src/options/pages/settings/general/general.html'), 'utf8');
+    const tipFor = (src, label) => (src.match(new RegExp(`data-i18n-tip="([^"]+)"[^>]*><span data-i18n="${label.replace(/\./g, '\\.')}"`)) || [])[1];
+    ok('OPT-10: Line 1-3 Arrow rows use their own tips',
+        [1, 2, 3].every(i => tipFor(ap, `set.arrow_color_line${i}`) === `set.tip.arrow_color_line${i}`),
+        [1, 2, 3].map(i => tipFor(ap, `set.arrow_color_line${i}`)));
+    ok('OPT-10: Threads and Memory rows use the threads and memory tips',
+        tipFor(gen, 'panel.threads') === 'panel.tip.threads' && tipFor(gen, 'panel.memory') === 'panel.tip.memory',
+        [tipFor(gen, 'panel.threads'), tipFor(gen, 'panel.memory')]);
+    const dup = [];
+    for (const p of htmls) {
+        const src = fs.readFileSync(path.join(ROOT, p), 'utf8');
+        for (const m of src.matchAll(/<[a-zA-Z][^>]*>/g)) if ((m[0].match(/\sclass=/g) || []).length > 1) dup.push(`${p}: ${m[0].slice(0, 60)}`);
+    }
+    ok('OPT-10: no tag carries two class attributes', dup.length === 0, dup);
+}
+// ---- audit 3.1.329 SYS-5: an extension page never reads back a key chrome.storage no longer has ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const mk = (getImpl) => {
+        const ls = new Map([['search_mode_before_depth_only', '"time"'], ['search_mode', '"time"']]);
+        const listeners = [];
+        const c = {console, location: {protocol: 'chrome-extension:'}, navigator: {},
+            localStorage: {getItem: k => ls.get(k) ?? null, setItem: (k, v) => ls.set(k, String(v)), removeItem: k => ls.delete(k),
+                get length() { return ls.size; }, key: i => [...ls.keys()][i]},
+            chrome: {storage: {local: {get: getImpl, set: async () => {}, remove: async () => {}},
+                onChanged: {addListener: f => listeners.push(f)}}}};
+        c.self = c;
+        vm.createContext(c);
+        vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8'), c);
+        return {c, listeners};
+    };
+    (async () => {
+        // The memo was in chrome.storage when this page loaded (and mirrored to localStorage); the
+        // panel then removed it from chrome.storage only, and the user set Budget to Nodes.
+        const {c, listeners} = mk(async () => ({__cfg_migrated: '1', search_mode: '"time"', search_mode_before_depth_only: '"time"'}));
+        await c.MephistoConfig.ready;
+        for (const f of listeners) f({search_mode_before_depth_only: {oldValue: '"time"'}, search_mode: {oldValue: '"time"', newValue: '"nodes"'}}, 'local');
+        ok('SYS-5: a memo removed elsewhere is gone in the options page too', c.MephistoConfig.get('search_mode_before_depth_only') === null,
+           c.MephistoConfig.get('search_mode_before_depth_only'));
+        ok('SYS-5: an engine switch in Settings keeps Budget at Nodes', c.MephistoConfig.applyEngineBudgetRule('stockfish-19-nnue') === 'nodes'
+           && c.MephistoConfig.get('search_mode') === '"nodes"');
+        // chrome.storage unreadable: the old localStorage backend is still the fallback
+        const bad = mk(async () => { throw new Error('no storage'); });
+        await bad.c.MephistoConfig.ready;
+        ok('SYS-5: with chrome.storage unreadable the localStorage fallback still answers', bad.c.MephistoConfig.get('search_mode') === '"time"');
+    })();
+}
+// ---- X1-3: disposing a native engine settles the analyse in flight (rejects, as the WASM engine does) ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // a port that, like Chrome's, does NOT fire its own onDisconnect when this end disconnects
+    const port = {posted: [], onMessage: {addListener() {}}, onDisconnect: {addListener() {}},
+                  postMessage(m) { this.posted.push(m); }, disconnect() {}};
+    const c = {console, self: {MephistoReviewCore: {MATE_CP: 100000}}, chrome: {runtime: {connect: () => port}},
+               setTimeout: (f, ms) => setTimeout(f, Math.min(ms, 50)), clearTimeout, setInterval, clearInterval, Promise};
+    vm.createContext(c);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8'), c);
+    const eng = new c.self.MephistoEngines.NativeEngine('stockfish18-native#options', {multipv: 1, threads: 1, hash: 16, limitKind: 'time', limitValue: 300});
+    eng.port = port;   // connected; start()'s configure is not under test
+    const verdict = eng.analyse('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', 'w')
+        .then(() => 'resolved', (e) => 'rejected: ' + e.message);
+    eng.dispose();
+    const got = await Promise.race([verdict, new Promise(r => setTimeout(() => r('still pending'), 300))]);
+    ok('X1-3: NativeEngine.dispose rejects the analyse it was waiting on ("engine disposed"), instead of leaving it pending forever',
+       got === 'rejected: engine disposed', got);
+})().catch(e => { fails++; console.log('FAIL X1-3 check threw: ' + (e && e.stack || e)); });
+// ---- audit 3.1.330 REVIEWA-3 / REGRESS-3: Stop on a native-engine review stops, it does not re-search ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // The real NativeEngine over a fake host that behaves like uci-native-host.py: a newer analyse
+    // bumps the request counter and the running one answers `superseded` with the lines it had.
+    const posted = [];
+    let held = null, listener = null;
+    const answer = (f) => Promise.resolve().then(() => listener(f));
+    const port = {
+        onMessage: {addListener: (f) => { listener = f; }}, onDisconnect: {addListener() {}},
+        postMessage: (m) => {
+            posted.push(m);
+            if (m.cmd !== 'analyse') return answer({id: m.id, ok: true});
+            if (m.time === 1) {   // the kill switch: supersede the running search
+                if (held != null) answer({id: held, superseded: true, lines: [{score: 31, pv: ['e2e4'], depth: 9}]});
+                held = null;
+                return answer({id: m.id, lines: []});
+            }
+            if (port.holdNext) { held = m.id; port.holdNext = false; return; }
+            if (port.supersedeNext) { port.supersedeNext = false; return answer({id: m.id, superseded: true, lines: []}); }
+            answer({id: m.id, lines: [{score: 20, pv: ['d2d4'], depth: 30}]});
+        },
+    };
+    const c = vm.createContext({console, Promise, Map, Error, Math, Array, Object, JSON, String, Number,
+        // the 1 s retry pause runs at once; the long backstops never fire in this test
+        setTimeout: (f, ms) => (ms <= 1000 ? setTimeout(f, 1) : 0), clearTimeout() {}, setInterval: () => 0, clearInterval() {},
+        chrome: {runtime: {connect: () => port}}});
+    c.self = c; c.MephistoReviewCore = {MATE_CP: 100000};
+    vm.runInContext(fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8'), c);
+    const e = new c.MephistoEngines.NativeEngine('sf19-native', {limitKind: 'time', limitValue: 300000, multipv: 1, threads: 1, hash: 16});
+    await e.start();
+    const full = () => posted.filter(m => m.cmd === 'analyse' && m.time !== 1).length;
+    port.holdNext = true;
+    const run = e.analyse('8/8/8/8/8/8/8/K6k w - - 0 1', 'w');
+    await new Promise(r => setTimeout(r, 5));
+    e.stopSearch();
+    const res = await Promise.race([run, new Promise(r => setTimeout(() => r('hung'), 200))]);
+    ok('REVIEWA-3: Stop resolves the running analyse with the lines it had', res !== 'hung' && res.lines?.[0]?.pv?.[0] === 'e2e4', res);
+    ok('REVIEWA-3: ...and the stopped position is not searched again at full budget', full() === 1, full());
+    // a supersede that is not this engine's Stop (a configure cut) is still asked again
+    port.supersedeNext = true;
+    const again = await e.analyse('8/8/8/8/8/8/8/K6k w - - 0 1', 'w');
+    ok('REVIEWA-3: a supersede that was not a Stop still re-asks the position', again.lines?.[0]?.pv?.[0] === 'd2d4' && full() === 3, [again, full()]);
+    const src = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
+    ok('REGRESS-3: the error no longer blames another tab, which per-port hosts ruled out', !/another tab is using this native engine/.test(src));
+})().catch(e => { fails++; console.log('FAIL REVIEWA-3 checks threw: ' + (e && e.stack || e)); });
+// ---- audit 3.1.330 follow-up L31: Settings' "DTZ only" download says it needs WDL (a DTZ-only folder never answers) ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const dir = ROOT + '/src/i18n/locales';
+    const bad = fs.readdirSync(dir).filter(f => f.endsWith('.json'))
+        .filter(f => !/WDL/.test(JSON.parse(fs.readFileSync(dir + '/' + f, 'utf8'))['set.tb_kind_dtz'] || ''));
+    ok('L31: every locale\'s "DTZ only" label names WDL as needed', bad.length === 0, bad);
+    const html = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
+    const opt = (/<option data-i18n="set\.tb_kind_dtz"[^>]*>([^<]*)</.exec(html) || [])[1];
+    ok('L31: ...and so does the page\'s own fallback text', /WDL/.test(opt || ''), opt);
+    ok('L31: the Settings tooltip no longer says either half works alone', !/Either alone works/.test(html));
+}
+// ---- audit 3.1.330 follow-up L42: native-host setup text fits the OS (Windows has no installer script) and names no script ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8');
+    const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
+    const load = (navigator) => { const c = vm.createContext({TypeError, Error, Object, String, RegExp, navigator}); c.self = c;
+        try { vm.runInContext(src, c); c.MephistoI18n.setFallback(en); } catch (e) { return null; } return c.MephistoI18n; };
+    const run = (I, f) => { try { return f(I); } catch (e) { return 'threw ' + e.message; } };
+    const win = load({userAgentData: {platform: 'Windows'}, platform: 'Win32'}), winOld = load({platform: 'Win32'}), mac = load({userAgentData: {platform: 'macOS'}, platform: 'MacIntel'}), none = load(undefined);
+    const e01 = (I) => run(I, I => I.errText('MPH-E01'));
+    ok('L42: on Windows MPH-E01 says to follow the README\'s Windows steps (there is no installer script there)',
+       /Windows steps/.test(e01(win)) && e01(win) === e01(winOld) && !/installer|\.sh/.test(e01(win)), e01(win));
+    ok('L42: ...on macOS/Linux it says to run the installer, without naming the script', /native-host installer/.test(e01(mac)) && !/\.sh/.test(e01(mac)) && e01(none) === e01(mac), e01(mac));
+    ok('L42: ...each OS\'s registry English is en.json\'s text', win && mac && en[win.ERRORS['MPH-E01'].key] === win.ERRORS['MPH-E01'].en && en[mac.ERRORS['MPH-E01'].key] === mac.ERRORS['MPH-E01'].en
+       && win.ERRORS['MPH-E01'].key !== mac.ERRORS['MPH-E01'].key);
+    ok('L42: nativeSetup/nativeUpdate give the per-OS step', run(win, I => I.nativeSetup()) === en['native.setup_win'] && run(mac, I => I.nativeSetup()) === en['native.setup']
+       && run(win, I => I.nativeUpdate()) === en['native.update_win'] && run(mac, I => I.nativeUpdate()) === en['native.update'], [run(win, I => I.nativeSetup()), run(mac, I => I.nativeUpdate())]);
+    const dir = ROOT + '/src/i18n/locales', keys = ['err.E01', 'err.E01_win', 'native.setup', 'native.setup_win', 'native.update', 'native.update_win', 'panel.native_host_down', 'set.tip.tb_path'];
+    const bad = fs.readdirSync(dir).flatMap(f => { const l = JSON.parse(fs.readFileSync(dir + '/' + f, 'utf8')); return keys.filter(k => !l[k] || /install\.sh/.test(l[k]) || (k === 'panel.native_host_down' && !/\{hint\}/.test(l[k]))).map(k => f + ' ' + k); });
+    ok('L42: every locale has the new keys, and none of the setup texts names install.sh', bad.length === 0, bad);
+    const code = ['/src/popup/popup.js', '/src/scripts/background-script.js', '/src/options/util/engines.js', '/src/options/pages/settings/general/general.html']
+        .flatMap(f => fs.readFileSync(ROOT + f, 'utf8').split('\n').filter(l => !/^\s*\/\//.test(l) && /run native-host\/install\.sh|re-run native-host\/install\.sh|needs native-host\/install\.sh|run its installer once/.test(l)).map(l => f + ': ' + l.trim().slice(0, 80)));
+    ok('L42: no panel, worker or options message names the script any more (they go through the per-OS step)', code.length === 0, code);
+}
+// ---- audit 3.1.331 REVIEW4PC-4: a PGN4 the host refuses names the move that broke, not only its token ----
+(async () => {
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const dir = ROOT + '/src/i18n/locales', locs = Object.fromEntries(fs.readdirSync(dir).map(f => [f.slice(0, -5), JSON.parse(fs.readFileSync(dir + '/' + f, 'utf8'))]));
+    // the REAL review-4pc.js; the fake host answers the pgn4 the way tetrarch-host.py do_pgn4 does
+    const shown = async (reply, lang) => {
+        const c = vm.createContext({console, setTimeout, Promise, Error, Map, Math, Array, Object, String, Number, JSON});
+        c.self = c;
+        c.chrome = {runtime: {connect() {
+            const L = [];
+            return {onMessage: {addListener: (f) => L.push(f)}, onDisconnect: {addListener() {}}, disconnect() {},
+                postMessage(m) { setTimeout(() => L.forEach(f => f({...reply, id: m.id, done: true})), 0); }};
+        }}};
+        if (lang) {
+            vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), c);
+            c.MephistoI18n.setFallback(locs.en); c.MephistoI18n.setStrings(lang, locs[lang]);
+        }
+        vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
+        vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-4pc.js', 'utf8'), c);
+        try { await c.Mephisto4PC.runReview('x'); return 'no error'; } catch (e) { return e.message; }
+    };
+    const exp = (lang) => locs[lang]['rv.4pc_error_at_ply'] ? locs[lang]['rv.4pc_error_at_ply'].replace('{error}', 'Qn8-m3 is not legal for G here').replace('{n}', '8') : 'no key';
+    const bad = {error: 'Qn8-m3 is not legal for G here', ply: 7};
+    let m = await shown(bad);
+    ok('REVIEW4PC-4: the host\'s error keeps its words and gains the move it broke at (the 8th written, 0-based ply 7)',
+       m.startsWith('Qn8-m3 is not legal for G here') && /\bmove 8\b/.test(m), m);
+    m = await shown(bad, 'en');
+    ok('REVIEW4PC-4: ...through i18n, English', m === exp('en'), m);
+    m = await shown(bad, 'de');
+    ok('REVIEW4PC-4: ...and in the page language', m === exp('de') && m !== exp('en'), m);
+    m = await shown({error: 'Tetrarch package unavailable (x): y', ply: null});
+    ok('REVIEW4PC-4: an error with no ply is passed through as it was', m === 'Tetrarch package unavailable (x): y', m);
+    const miss = Object.entries(locs).filter(([k, l]) => !/\{error\}/.test(l['rv.4pc_error_at_ply'] || '') || !/\{n\}/.test(l['rv.4pc_error_at_ply'])
+        || (k !== 'en' && l['rv.4pc_error_at_ply'] === locs.en['rv.4pc_error_at_ply'])).map(([k]) => k);
+    ok('REVIEW4PC-4: the message is translated in all 14 locales, each keeping {error} and {n}', Object.keys(locs).length === 14 && miss.length === 0, miss);
+})();
+// ---- audit 3.1.331 GENERAL-1: every settings -/+ stepper moves by exactly the input's own step ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
+    const i = gj.indexOf('    initSteppers() {'), body = i < 0 ? '' : gj.slice(i, gj.indexOf('\n    }\n', i) + 7);
+    const attr = (tag, a) => (new RegExp(`\\b${a}="([^"]*)"`).exec(tag) || [])[1];
+    // every <span class="set-step"> on the page: its two buttons and the number input between them
+    const rows = [...gh.matchAll(/<span class="set-step">([\s\S]*?)<\/span>/g)].map(m => {
+        const inTag = (/<input[^>]*>/.exec(m[1]) || [''])[0];
+        const input = {id: attr(inTag, 'id'), min: attr(inTag, 'min') ?? '', max: attr(inTag, 'max') ?? '', step: attr(inTag, 'step') ?? '', value: '', dispatchEvent() {}};
+        const btns = [...m[1].matchAll(/<button[^>]*class="set-step-btn"[^>]*>/g)].map(b => {
+            const btn = {dataset: {step: attr(b[0], 'data-step')}, parentElement: {querySelector: () => input}, addEventListener: (t, f) => { btn.click = f; }};
+            return btn;
+        });
+        return {input, btns};
+    });
+    const c = vm.createContext({Event: class { constructor(t) { this.type = t; } }, Math});
+    c.document = {querySelectorAll: () => rows.flatMap(r => r.btns)};
+    let bad = ['initSteppers not found'];
+    try {
+        vm.runInContext(`({${body}}).initSteppers()`, c);
+        bad = [];
+        for (const {input, btns} of rows) {
+            const step = +input.step || 1;
+            // start one step inside the range so the clamp cannot hide a wrong size
+            const start = (input.min !== '' ? +input.min : 0) + step;
+            for (const btn of btns) {
+                input.value = String(start);
+                btn.click();
+                const want = start + Math.sign(+btn.dataset.step) * step;
+                const lim = Math.min(input.max !== '' ? +input.max : Infinity, Math.max(input.min !== '' ? +input.min : -Infinity, want));
+                if (+input.value !== lim) bad.push(`${input.id} ${btn.dataset.step}: ${start} -> ${input.value}, want ${lim}`);
+            }
+        }
+    } catch (e) { bad = ['threw ' + e.message]; }
+    ok('GENERAL-1: every -/+ button on the settings page moves its field by one input step (not step*step)', rows.length >= 12 && bad.length === 0, bad.length ? bad : rows.length);
+    // Auto Resign's stepper is the "0 = off" view over auto_resign_cp now (SIMP-OFF), same step
+    const resign = rows.find(r => r.input.id === 'auto_resign_view');
+    if (resign) { resign.input.value = '900'; resign.btns[0].click(); }
+    ok('GENERAL-1: ...Auto Resign 900 with "-" gives 800, not 100', resign && +resign.input.value === 800, resign && resign.input.value);
+}
+// ---- audit 3.1.331 GENERAL-2: one tablebase download at a time (Stop then Download, double-click) ----
+(async () => {
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const a = gj.indexOf("        const TB_BASE = "), b = gj.indexOf('\n        sync();', a);
+    const body = a < 0 || b < 0 ? '' : gj.slice(a, b);
+    const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+    // the real download handler over a 12-file 3-4-5 WDL listing, a folder in memory and a fetch that
+    // honours its abort signal; `live` counts the file fetches in flight at once
+    const env = () => {
+        const log = [], els = {}, files = {}, st = {fetches: 0, live: 0, maxLive: 0};
+        const mk = (id) => (els[id] = els[id] || {id, textContent: '', value: '', disabled: false, handlers: {}, addEventListener(ev, fn) { this.handlers[ev] = fn; }});
+        mk('tb_download_men').value = '345'; mk('tb_download_kind').value = 'wdl';
+        const handle = {
+            requestPermission: async () => 'granted', removeEntry: async () => {},
+            getFileHandle: async (name, o) => {
+                if (!files[name] && !(o && o.create)) throw new Error('NotFoundError');
+                files[name] = files[name] || {size: 0};
+                return {getFile: async () => ({size: files[name].size}),
+                    createWritable: async () => ({write: async (buf) => { await sleep(2); files[name].size = buf.byteLength; }, close: async () => {}}),
+                    move: async (to) => { files[to] = {size: files[name].size}; delete files[name]; }};
+            },
+        };
+        const listing = Array.from({length: 12}, (_, i) => `<a href="K${i}vK.rtbw">K${i}vK.rtbw</a>   07-Dec-2013 02:14   100`).join('\n');
+        const fetchFn = async (url, opt = {}) => {
+            if (url.endsWith('/')) return {ok: true, text: async () => listing};
+            st.fetches++; st.live++; st.maxLive = Math.max(st.maxLive, st.live);
+            try {
+                await new Promise((res, rej) => {
+                    const t = setTimeout(res, 30);
+                    opt.signal?.addEventListener('abort', () => { clearTimeout(t); const e = new Error('aborted'); e.name = 'AbortError'; rej(e); });
+                });
+            } finally { st.live--; }
+            return {ok: true, arrayBuffer: async () => new ArrayBuffer(100)};
+        };
+        const ctx = {$: mk, say: (t, bad) => log.push((bad ? '[BAD] ' : '') + t), notifyWorker() {}, fetch: fetchFn, confirm: () => true,
+            console: {warn() {}, log() {}}, AbortController, self: {MephistoTbStore: {getHandle: async () => handle}},
+            chrome: {permissions: {request: async () => true}}, MephistoI18n: {errText: (c) => `ERR ${c}`}, tbDownload: {run: null}};
+        new Function(...Object.keys(ctx), body)(...Object.values(ctx));
+        const btn = els.tb_download;
+        return {log, st, files, btn, click: () => (btn.disabled ? Promise.resolve() : btn.handlers.click())};
+    };
+    const done = (e) => Object.keys(e.files).filter(k => !k.endsWith('.part') && e.files[k].size === 100).length;
+    const last = (e) => e.log[e.log.length - 1] || '';
+    if (!body) { ok('GENERAL-2: the download handler slices out of general.js', false); return; }
+    // (a) Stop mid-run, press Download at once, then again once the button is back
+    {
+        const e = env();
+        const r1 = e.click();
+        await sleep(45);                  // first run is fetching
+        e.click();                        // Stop
+        const afterStop = {disabled: e.btn.disabled, text: e.btn.textContent};
+        const r2 = e.click();             // Download again straight away
+        await Promise.all([r1, r2]);
+        await sleep(10);
+        const stoppedLine = last(e);
+        await e.click();                  // Download again once that run has settled: the resume
+        await sleep(10);
+        ok('GENERAL-2: right after Stop the button is disabled until the stopped run has settled', afterStop.disabled === true, afterStop);
+        ok('GENERAL-2: ...a Download pressed then does not start a second run beside the stopped one (never more than 4 fetches in flight)', e.st.maxLive <= 4, e.st.maxLive);
+        ok('GENERAL-2: ...the stopped run ends as "Stopped." with nothing failed (an aborted fetch is not a failed file)', /^Stopped\. /.test(stoppedLine) && !/failed/.test(stoppedLine), stoppedLine);
+        ok('GENERAL-2: ...the resume then finishes the set: "Done.", all 12 files whole, button usable', /^Done\. /.test(last(e)) && done(e) === 12 && !e.btn.disabled && e.btn.textContent === 'Download tables',
+           [last(e), done(e), e.btn.disabled, e.btn.textContent]);
+        ok('GENERAL-2: ...and fetched each file at most twice over both runs (no doubled run)', e.st.fetches <= 12 + 4, e.st.fetches);
+    }
+    // (b) a double-click: the second click lands while the first is still in its permission checks
+    {
+        const e = env();
+        await Promise.all([e.click(), e.click()]);
+        await sleep(10);
+        ok('GENERAL-2: a double-click downloads the set once (12 fetches for 12 files) and ends "Done."', e.st.fetches === 12 && /^Done\. 12 downloaded/.test(last(e)), [e.st.fetches, last(e)]);
+    }
+})();
+// ---- audit 3.1.331 GENERAL-3: a tablebase download that runs out of space ends on MPH-T06, not a plain "Stopped." ----
+(async () => {
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const a = gj.indexOf("        const TB_BASE = "), b = gj.indexOf('\n        sync();', a);
+    const body = a < 0 || b < 0 ? '' : gj.slice(a, b);
+    if (!body) { ok('GENERAL-3: the download handler slices out of general.js', false); return; }
+    const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+    // the real download handler over 12 files; the folder fills up on the 3rd write
+    const log = [], els = {}, files = {};
+    let writes = 0;
+    const mk = (id) => (els[id] = els[id] || {id, textContent: '', value: '', disabled: false, handlers: {}, addEventListener(ev, fn) { this.handlers[ev] = fn; }});
+    mk('tb_download_men').value = '345'; mk('tb_download_kind').value = 'wdl';
+    const handle = {
+        requestPermission: async () => 'granted', removeEntry: async () => {},
+        getFileHandle: async (name, o) => {
+            if (!files[name] && !(o && o.create)) throw new Error('NotFoundError');
+            files[name] = files[name] || {size: 0};
+            return {getFile: async () => ({size: files[name].size}),
+                createWritable: async () => ({write: async (buf) => {
+                    await sleep(2);
+                    if (++writes >= 3) { const e = new Error('quota'); e.name = 'QuotaExceededError'; throw e; }
+                    files[name].size = buf.byteLength;
+                }, close: async () => {}}),
+                move: async (to) => { files[to] = {size: files[name].size}; delete files[name]; }};
+        },
+    };
+    const listing = Array.from({length: 12}, (_, i) => `<a href="K${i}vK.rtbw">K${i}vK.rtbw</a>   07-Dec-2013 02:14   100`).join('\n');
+    const fetchFn = async (url) => {
+        if (url.endsWith('/')) return {ok: true, text: async () => listing};
+        await sleep(10);
+        return {ok: true, arrayBuffer: async () => new ArrayBuffer(100)};
+    };
+    const ctx = {$: mk, say: (t, bad) => log.push((bad ? '[BAD] ' : '') + t), notifyWorker() {}, fetch: fetchFn, confirm: () => true,
+        console: {warn() {}, log() {}}, AbortController, self: {MephistoTbStore: {getHandle: async () => handle}},
+        chrome: {permissions: {request: async () => true}}, MephistoI18n: {errText: (c) => `ERR ${c}`}, tbDownload: {run: null}};
+    new Function(...Object.keys(ctx), body)(...Object.values(ctx));
+    await els.tb_download.handlers.click();
+    await sleep(10);
+    const last = log[log.length - 1] || '';
+    ok('GENERAL-3: out of space, the line left on screen is MPH-T06 (marked bad), with the counts after it', /^\[BAD\] ERR MPH-T06 \d+ downloaded/.test(last) && /failed\. Press Check to verify\.$/.test(last), last);
+    ok('GENERAL-3: ...not the "Stopped." summary a pressed Stop gives', !/Stopped\./.test(last), last);
+})();
+// ---- audit 3.1.331 APPEARANCE-1: the colour-blind palette gives every arrow family its own colour ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/settings/appearance/appearance.js', 'utf8');
+    // the table moved to config-store.js when the button became the Arrow Palette select (SIMP-PAL)
+    const csrc = fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8');
+    const CB = vm.runInNewContext('(' + /ARROW_COLORBLIND: (\{[\s\S]*?\}),/.exec(csrc)[1] + ')');
+    const fams = [...aj.matchAll(/\['(arrow_color_\w+)', '#[0-9a-f]{6}'\]/g)].map(m => m[1]);
+    ok('APPEARANCE-1: the palette sets exactly the families the page has', fams.length === 15
+       && Object.keys(CB).sort().join() === fams.sort().join(), Object.keys(CB));
+    const by = {};
+    for (const [k, v] of Object.entries(CB)) (by[v.toLowerCase()] ||= []).push(k);
+    const dup = Object.values(by).filter(ks => ks.length > 1);
+    ok('APPEARANCE-1: no two families share a colour (tablebase was line 3, refutation was the threat)', !dup.length, dup);
+    const rgb = (h) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+    const dist = (a, b) => Math.hypot(...rgb(CB[a]).map((x, n) => x - rgb(CB[b])[n]));
+    ok('APPEARANCE-1: ...and the greys sit well apart (forced-theirs vs human reply was 22.5 RGB units)',
+       dist('arrow_color_forced_theirs', 'arrow_color_human_reply') > 60 && dist('arrow_color_pv_walk', 'arrow_color_human_reply') > 60,
+       [dist('arrow_color_forced_theirs', 'arrow_color_human_reply'), dist('arrow_color_pv_walk', 'arrow_color_human_reply')]);
+}
+// ---- audit 3.1.331 APPEARANCE-2 / OPTIONSFRAMEWORK-3: a language (re)apply keeps the 250 ms tooltip delay ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const osrc = fs.readFileSync(ROOT + '/src/options/options.js', 'utf8');
+    const ssrc = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8');
+    const i = osrc.indexOf('async function applyLanguage(');
+    const delays = [];
+    const c = vm.createContext({
+        MephistoI18n: {lang: 'de', use: async () => {}, apply: () => {}},
+        MephistoConfig: {get: () => '"de"'},
+        document: {documentElement: {}, querySelectorAll: () => []},
+        M: {Tooltip: {init: (els, opts) => delays.push(opts && opts.enterDelay)}},
+    });
+    vm.runInContext(osrc.slice(i, osrc.indexOf('\n}\n', i) + 3) + '\nthis.applyLanguage = applyLanguage;', c);
+    const page = /decorateTooltips\(\) \{[\s\S]*?M\.Tooltip\.init\([^,]+, \{enterDelay: (\d+)\}\)/.exec(ssrc);
+    (async () => {
+        await c.applyLanguage('de');
+        ok('APPEARANCE-2: re-applying the language (which the Appearance page does while filling its form) rebuilds tooltips at the settings pages\' own delay',
+           page && delays.length === 1 && delays[0] === Number(page[1]) && delays[0] <= 250, [delays, page && page[1]]);
+    })();
+}
+// ---- audit 3.1.331 OPTIONSFRAMEWORK-1: an options-page load superseded by a newer one touches nothing ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const osrc = fs.readFileSync(ROOT + '/src/options/options.js', 'utf8').replace(/^import .*$/m, '');
+    const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+    // every pending step is a microtask or a 0 ms timer (the hashchange event), so a few 5 ms waits
+    // drain it whatever else the suite has running
+    const settle = async () => { for (let i = 0; i < 6; i++) await sleep(5); };
+    // the real options.js shell on a stub DOM; require() answers at once, except for the pages in
+    // `hold`, which wait for release()
+    const shell = (hash, hold) => {
+        const doc = {}, win = {}, calls = [], held = new Set(hold), waiting = [];
+        const on = (m) => (t, f) => (m[t] = m[t] || []).push(f);
+        const cls = {add() {}, remove() {}, contains: () => false, toggle() {}};
+        const navUl = {id: 'nav-mobile', tagName: 'UL', classList: cls};
+        const anchors = {};
+        for (const p of ['settings/general', 'analysis', 'about']) {
+            const li = {id: '', tagName: 'LI', classList: cls, parentElement: navUl};
+            anchors[p] = {id: p, tagName: 'A', hash: '#' + p, classList: cls, parentElement: li, addEventListener(t, f) { this.onclick = f; }};
+        }
+        const content = {innerHTML: ''}, title = {innerText: ''};
+        const loc = {h: hash, get hash() { return this.h; }, set hash(v) {
+            v = v.startsWith('#') ? v : '#' + v; if (v === this.h) return; this.h = v;
+            setTimeout(() => (win.hashchange || []).forEach(f => f({})), 0); }};
+        const titles = {'settings/general': 'General Settings', analysis: 'Analysis', about: 'About'};
+        const c = vm.createContext({console, setTimeout, Promise, JSON, Array, location: loc,
+            M: {Sidenav: {init() {}}, ScrollSpy: {init: () => []}, Tooltip: {init() {}}},
+            MephistoConfig: {get: () => null, ready: Promise.resolve(), themeIsDark: () => false},
+            chrome: {storage: {onChanged: {addListener() {}}}},   // UPDATER-5's focus listener
+            MephistoI18n: {use: async () => {}, apply() {}, lang: 'en'},
+            document: {addEventListener: on(doc), documentElement: {classList: cls},
+                getElementById: (id) => anchors[id] || ({title, header: {scrollIntoView() {}}})[id] || null,
+                querySelector: (s) => s === 'head' ? {appendChild() {}} : content,
+                querySelectorAll: (s) => s === '#nav-mobile a.menu-item' ? Object.values(anchors) : [],
+                getElementsByClassName: () => []},
+            require: async (path, type = 'js') => {
+                const p = path.replace(/^pages\//, '').replace(/\/[^/]+$/, '');
+                if (held.has(p)) await new Promise(r => waiting.push(r));
+                if (type === 'html') return {innerHTML: 'html:' + p};
+                if (type === 'css') return {};
+                return {title: titles[p], page: {onInit() { calls.push(p + ' on ' + content.innerHTML); }}};
+            }});
+        c.window = c; c.addEventListener = on(win);
+        vm.runInContext(osrc, c);
+        doc.DOMContentLoaded.forEach(f => f());
+        const click = (p) => { const a = anchors[p]; a.onclick({target: a}); loc.hash = a.hash; };  // handler, then the link's own navigation
+        const release = () => { held.clear(); waiting.splice(0).forEach(r => r()); };
+        return {calls, click, release, title, content};
+    };
+    (async () => {
+        const a = shell('#about', []);
+        await settle();
+        a.click('settings/general'); a.click('settings/general');
+        await settle();
+        ok('OPTIONSFRAMEWORK-1: a double-click on Settings initialises the page once, not once per click (two exports per Export click)',
+           JSON.stringify(a.calls) === JSON.stringify(['about on html:about', 'settings/general on html:settings/general']), a.calls);
+        const b = shell('#analysis', ['analysis']);
+        b.click('settings/general');
+        await settle();
+        b.release();
+        await settle();
+        ok('...a click on Settings while Analysis is still loading: Analysis never initialises on the General markup, and the title is General\'s',
+           JSON.stringify(b.calls) === JSON.stringify(['settings/general on html:settings/general']) && b.title.innerText === 'General Settings'
+           && b.content.innerHTML === 'html:settings/general', {calls: b.calls, title: b.title.innerText, html: b.content.innerHTML});
+    })();
+    // SettingsPage.onInit: a load superseded during its awaits wires no listener and builds nothing
+    const spsrc = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8').replace(/^import .*$/m, '').replace('export class', 'class');
+    (async () => {
+        const wired = [];
+        const el = (id) => ({addEventListener: (t) => wired.push(id + ':' + t)});
+        const c = vm.createContext({console, Promise, MephistoConfig: {ready: Promise.resolve(), get: () => null}, MephistoI18n: {apply() {}},
+            M: {Tooltip: {init() {}}},
+            document: {getElementById: (id) => ['reset_btn', 'export_btn', 'import_btn', 'import_file'].includes(id) ? el(id) : null,
+                querySelectorAll: () => []}});
+        c.window = c;
+        vm.runInContext(spsrc + '; class P extends SettingsPage { init() { this.built = (this.built || 0) + 1; } pullConfigValues() {} }; var page = new P();', c);
+        await c.page.onInit(() => false);
+        const stale = {wired: wired.length, built: c.page.built || 0};
+        await c.page.onInit(() => true);
+        ok('OPTIONSFRAMEWORK-1: SettingsPage.onInit superseded while it waited wires no Reset/Export/Import listener and runs no init()',
+           stale.wired === 0 && stale.built === 0, stale);
+        ok('...the current load still wires all four and builds the page once', wired.length === 4 && c.page.built === 1, {wired, built: c.page.built});
+    })();
+}
+// ---- audit 3.1.331 OPTIONSFRAMEWORK-2: browser Back/Forward on the options page loads the page the URL names ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const osrc = fs.readFileSync(ROOT + '/src/options/options.js', 'utf8').replace(/^import .*$/m, '');
+    const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+    const settle = async () => { for (let i = 0; i < 6; i++) await sleep(5); };   // microtasks and 0 ms hashchange timers only
+    // the real options.js shell on a stub DOM: `pushes` counts history entries a hash write added,
+    // traverse() is the browser's Back/Forward (the URL changes, then hashchange fires)
+    const doc = {}, win = {}, calls = [];
+    const on = (m) => (t, f) => (m[t] = m[t] || []).push(f);
+    const cls = {add() {}, remove() {}, contains: () => false, toggle() {}};
+    const navUl = {id: 'nav-mobile', tagName: 'UL', classList: cls};
+    const anchors = {};
+    for (const p of ['settings/general', 'analysis', 'about']) {
+        const li = {id: '', tagName: 'LI', classList: cls, parentElement: navUl};
+        anchors[p] = {id: p, tagName: 'A', hash: '#' + p, classList: cls, parentElement: li, addEventListener(t, f) { this.onclick = f; }};
+    }
+    const content = {innerHTML: ''}, title = {innerText: ''};
+    const fire = () => setTimeout(() => (win.hashchange || []).forEach(f => f({})), 0);
+    const loc = {h: '#settings/general', pushes: 0, get hash() { return this.h; }, set hash(v) {
+        v = v.startsWith('#') ? v : '#' + v; if (v === this.h) return; this.h = v; this.pushes++; fire(); }};
+    const titles = {'settings/general': 'General Settings', analysis: 'Analysis', about: 'About'};
+    const c = vm.createContext({console, setTimeout, Promise, JSON, Array, location: loc,
+        history: {replaceState: (s, t, u) => { loc.h = u; }},
+        M: {Sidenav: {init() {}}, ScrollSpy: {init: () => []}, Tooltip: {init() {}}},
+        MephistoConfig: {get: () => null, ready: Promise.resolve(), themeIsDark: () => false},
+        chrome: {storage: {onChanged: {addListener() {}}}},   // UPDATER-5's focus listener
+        MephistoI18n: {use: async () => {}, apply() {}, lang: 'en'},
+        document: {addEventListener: on(doc), documentElement: {classList: cls},
+            getElementById: (id) => anchors[id] || ({title, header: {scrollIntoView() {}}})[id] || null,
+            querySelector: (s) => s === 'head' ? {appendChild() {}} : content,
+            querySelectorAll: (s) => s === '#nav-mobile a.menu-item' ? Object.values(anchors) : [],
+            getElementsByClassName: () => []},
+        require: async (path, type = 'js') => {
+            const p = path.replace(/^pages\//, '').replace(/\/[^/]+$/, '');
+            if (type === 'html') return {innerHTML: 'html:' + p};
+            if (type === 'css') return {};
+            return {title: titles[p], page: {onInit() { calls.push(p); }}};
+        }});
+    c.window = c; c.addEventListener = on(win);
+    vm.runInContext(osrc, c);
+    const click = (p) => { const a = anchors[p]; a.onclick({target: a}); loc.hash = a.hash; };  // handler, then the link's own navigation
+    const traverse = (h) => { loc.h = h; fire(); };
+    (async () => {
+        doc.DOMContentLoaded.forEach(f => f());
+        await settle();
+        click('analysis');
+        await settle();
+        const clicked = calls.join();
+        traverse('#settings/general');
+        await settle();
+        const back = {calls: calls.join(), title: title.innerText, html: content.innerHTML};
+        traverse('#analysis');
+        await settle();
+        ok('OPTIONSFRAMEWORK-2: a nav click still loads its page exactly once', clicked === 'settings/general,analysis', clicked);
+        ok('...Back from Analysis puts General on screen under its own title, Forward brings Analysis back',
+           back.calls === 'settings/general,analysis,settings/general' && back.title === 'General Settings' && back.html === 'html:settings/general'
+           && calls.join() === 'settings/general,analysis,settings/general,analysis' && title.innerText === 'Analysis', {back, now: calls.join()});
+        const pushes = loc.pushes;
+        traverse('#no-such-page');
+        await settle();
+        ok('...Back onto a hash no page has shows the default and REPLACES that entry, so the next Back is not bounced forward',
+           calls[calls.length - 1] === 'settings/general' && loc.h === '#settings/general' && loc.pushes === pushes, {last: calls[calls.length - 1], hash: loc.h, pushed: loc.pushes - pushes});
+    })();
+}
+// ---- audit 3.1.331 ENGINES-1: a native engine is configured for the variant it analyses, or refuses it ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const ports = [];
+    const mkPort = () => {
+        let listener = null;
+        const p = {posted: [], onMessage: {addListener: (f) => { listener = f; }}, onDisconnect: {addListener() {}}, disconnect() {},
+            postMessage: (m) => { p.posted.push(m); Promise.resolve().then(() => listener({id: m.id, ok: true, lines: []})); }};
+        ports.push(p);
+        return p;
+    };
+    const c = vm.createContext({console, Promise, Map, Error, Math, Array, Object, JSON, String, Number,
+        setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {},
+        chrome: {runtime: {connect: mkPort}}});
+    c.self = c; c.MephistoReviewCore = {MATE_CP: 100000};
+    vm.runInContext(fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8'), c);
+    const opts = (variant) => ({variant, limitKind: 'depth', limitValue: 22, multipv: 3, threads: 1, hash: 16});
+    const zh = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR[] w KQkq - 0 1';
+    const fairy = c.MephistoEngines.makeEngine('fairy-native', opts('crazyhouse'));
+    await fairy.start();
+    const conf = ports[0].posted[0];
+    ok('ENGINES-1: Fairy-Stockfish (native) under Crazyhouse is configured with UCI_Variant crazyhouse, not chess',
+       conf.cmd === 'configure' && conf.options.UCI_Variant === 'crazyhouse', conf);
+    await fairy.analyse(zh, 'w');
+    fairy.stopSearch();
+    const kill = ports[0].posted[ports[0].posted.length - 1];
+    ok('ENGINES-1: ...and its Stop kill switch asks the position it was analysing, which the variant\'s board accepts',
+       kill.time === 1 && kill.fen === zh, kill);
+    const std = c.MephistoEngines.makeEngine('sf-native', opts('chess'));
+    await std.start();
+    ok('ENGINES-1: standard chess still configures UCI_Variant chess', ports[1].posted[0].options.UCI_Variant === 'chess', ports[1].posted[0]);
+    const before = ports.length;
+    let err = null;
+    try { await c.MephistoEngines.makeEngine('sf-native', opts('antichess')).start(); } catch (e) { err = e; }
+    ok('ENGINES-1: a native engine that is not Fairy refuses a variant at start, with the reason, and opens no host',
+       err && /standard chess only/.test(err.message) && /antichess/.test(err.message) && ports.length === before, err && err.message);
+    const dir = ROOT + '/src/i18n/locales', locs = Object.fromEntries(fs.readdirSync(dir).map(f => [f.slice(0, -5), JSON.parse(fs.readFileSync(dir + '/' + f, 'utf8'))]));
+    const bad = Object.entries(locs).filter(([k, l]) => !/\{engine\}/.test(l['native.chess_only'] || '') || !/\{variant\}/.test(l['native.chess_only'])
+        || (k !== 'en' && l['native.chess_only'] === locs.en['native.chess_only'])).map(([k]) => k);
+    ok('ENGINES-1: ...the refusal is translated in all 14 locales with both placeholders', Object.keys(locs).length === 14 && bad.length === 0, bad);
+})().catch(e => { fails++; console.log('FAIL ENGINES-1 checks threw: ' + (e && e.stack || e)); });
+// ---- audit 3.1.331 ENGINES-2: a failed native infinite search reaches the Analysis column instead of "thinking..." for ever ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    let listener = null, mode = 'error';
+    const port = {onMessage: {addListener: (f) => { listener = f; }}, onDisconnect: {addListener() {}}, disconnect() {},
+        postMessage: (m) => Promise.resolve().then(() => {
+            if (m.cmd !== 'analyse') return listener({id: m.id, ok: true});
+            if (mode === 'error') return listener({id: m.id, error: "invalid character in position part of fen: 'x'"});
+            if (mode === 'fatal') return listener({fatal: 'Stockfish 19 (native) native host unavailable'});
+            /* 'hold': the search runs until the kill switch, then answers superseded */
+            if (m.time === 1) listener({id: m.id - 1, superseded: true, lines: []});
+        })};
+    const c = vm.createContext({console, Promise, Map, Error, Math, Array, Object, JSON, String, Number,
+        setTimeout: (f, ms) => (ms <= 8000 ? setTimeout(f, 1) : 0), clearTimeout() {}, setInterval: () => 0, clearInterval() {},
+        chrome: {runtime: {connect: () => port}}});
+    c.self = c; c.MephistoReviewCore = {MATE_CP: 100000};
+    vm.runInContext(fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8'), c);
+    const e = new c.MephistoEngines.NativeEngine('sf19-native', {variant: 'chess', limitKind: 'depth', limitValue: 22, multipv: 1, threads: 1, hash: 16});
+    await e.start();
+    const run = async () => {
+        const got = {errors: [], updates: 0};
+        const s = e.startInfinite('8/8/8/8/8/8/8/K6k w - - 0 1', 'w', () => { got.updates++; }, {onError: (err) => got.errors.push(err.message)});
+        await new Promise(r => setTimeout(r, 20));
+        return [got, s];
+    };
+    const [err] = await run();
+    ok('ENGINES-2: a host {error} frame reaches the caller\'s onError with its message', err.errors.length === 1 && /invalid character/.test(err.errors[0]), err);
+    mode = 'fatal';
+    const [fat] = await run();
+    ok('ENGINES-2: ...so does a {fatal} (host gone)', fat.errors.length === 1 && /native host unavailable/.test(fat.errors[0]), fat);
+    mode = 'hold';
+    const [held, s] = await run();
+    await s.stop();
+    e.dispose();
+    await new Promise(r => setTimeout(r, 20));
+    ok('ENGINES-2: our own Stop (and a dispose after it) reports nothing', held.errors.length === 0, held);
+    // the page half: analyseNow shows the failure the way a failed start does
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const i = aj.indexOf('async function analyseNow(gen) {'), body = aj.slice(i, aj.indexOf('\n}\n', i) + 3);
+    const els = {}, $ = (id) => (els[id] = els[id] || {id, textContent: '', innerHTML: '', classList: {toggle() {}}});
+    const st = [];
+    const fake = (msg) => ({startInfinite: (fen, turn, onUpdate, o) => { Promise.resolve().then(() => o.onError?.(new Error(msg))); return {stop: () => Promise.resolve()}; }});
+    const store = {an_time: 999, an_limit_kind: 'time', an_depth: 20, an_engine2: 'sf18-native'};
+    const pc = vm.createContext({Math, String, Promise, Error, console, $, cfg: (k) => store[k], CFG: {an_depth: 20}, AN_DEPTH_MAX: 99, AN_INFINITE: 999,
+        pageGen: 1, match: null, largeGame: () => false, cursor: 0, positions: [{fen: 'f', turn: 'w'}], stopSearch: () => Promise.resolve(),
+        ensureEngine: async () => fake('engine event loop dead'), ensureEngine2: async () => fake('second host gone'),
+        status: (t, k) => st.push([t, k]), engineFen: (p) => p.fen, evalCache: new Map(), evalCache2: new Map(), humanCache: new Map(),
+        humanCacheKey: (f) => f, renderEval() {}, renderEngineLines() {}, renderEngine2Lines() {}, renderArrows() {},
+        humanFor: () => Promise.resolve(), render() {}, renderBands() {}, renderBook() {}, liveSearch: null, liveSearch2: null, searchTimer: null});
+    vm.runInContext(body, pc);
+    await vm.runInContext('analyseNow(1)', pc);
+    await new Promise(r => setTimeout(r, 20));
+    ok('ENGINES-2: the Analysis column says "not running" and the status line gives the host\'s reason',
+       els.an_engine_meta.textContent === 'not running' && /not running/.test(els.an_engine_lines?.innerHTML || '')
+       && st.some(([t, k]) => /engine event loop dead/.test(t) && k === 'err'), [els.an_engine_meta?.textContent, st]);
+    ok('ENGINES-2: ...and the second column says it too', els.an_engine2_meta?.textContent === 'not running'
+       && st.some(([t]) => /Second engine unavailable \(second host gone\)/.test(t)), [els.an_engine2_meta?.textContent, st]);
+})().catch(e => { fails++; console.log('FAIL ENGINES-2 checks threw: ' + (e && e.stack || e)); });
+// ---- audit 3.1.331 ENGINES-3: after a {fatal} the relaunched host is configured again before it searches ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // the relay as ensureNative runs it: the page port stays, the next message after a host exit
+    // starts a fresh process that knows none of the options
+    let listener = null, host = null, down = false;
+    const hosts = [];
+    const port = {onMessage: {addListener: (f) => { listener = f; }}, onDisconnect: {addListener() {}}, disconnect() {},
+        postMessage: (m) => {
+            if (!host) { host = {got: [], answered: []}; hosts.push(host); }
+            const h = host;
+            h.got.push(m);
+            Promise.resolve().then(() => {
+                if (down) { host = null; return listener({fatal: 'Stockfish 19 (native) native host unavailable'}); }
+                h.answered.push(m.cmd);
+                listener(m.cmd === 'configure' ? {id: m.id, ok: true} : {id: m.id, lines: [{score: 20, pv: ['d2d4'], depth: 12, multipv: 1}]});
+            });
+        }};
+    const c = vm.createContext({console, Promise, Map, Error, Math, Array, Object, JSON, String, Number,
+        setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {},
+        chrome: {runtime: {connect: () => port}}});
+    c.self = c; c.MephistoReviewCore = {MATE_CP: 100000};
+    vm.runInContext(fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8'), c);
+    const e = new c.MephistoEngines.NativeEngine('sf19-native', {variant: 'chess', limitKind: 'depth', limitValue: 22, multipv: 3, threads: 2, hash: 64});
+    await e.start();
+    const fen = '8/8/8/8/8/8/8/K6k w - - 0 1';
+    await e.analyse(fen, 'w');
+    // the host process exits: the relay broadcasts {fatal} and forgets it
+    host = null; listener({fatal: 'Stockfish 19 (native) native host unavailable'});
+    await e.analyse(fen, 'w');
+    const fresh = hosts[1] || {got: []};
+    const conf = fresh.got[0] || {};
+    ok('ENGINES-3: the relaunched host gets the configure again (MultiPV, Threads, Hash, full strength) before the analyse',
+       hosts.length === 2 && conf.cmd === 'configure' && JSON.stringify(conf.options) === JSON.stringify(hosts[0].got[0].options)
+       && conf.options.MultiPV === 3 && conf.options.UCI_LimitStrength === false && fresh.got[1]?.cmd === 'analyse', fresh.got.map(m => m.cmd));
+    ok('ENGINES-3: ...and the analyse is sent only after the configure was answered (the host runs messages on threads)',
+       fresh.answered[0] === 'configure', fresh.answered);
+    await e.analyse(fen, 'w');
+    ok('ENGINES-3: one configure per relaunch, not one per request', fresh.got.filter(m => m.cmd === 'configure').length === 1, fresh.got.map(m => m.cmd));
+    // a relaunch that fails again: the request fails with the reason, and the next one configures again
+    host = null; listener({fatal: 'Stockfish 19 (native) native host unavailable'});
+    down = true;
+    let err = null;
+    try { await e.analyse(fen, 'w'); } catch (x) { err = x; }
+    down = false;
+    await e.analyse(fen, 'w');
+    const last = hosts[hosts.length - 1];
+    ok('ENGINES-3: a configure the dead host never answered fails the request, and the next request configures again',
+       err && /native host unavailable/.test(err.message) && last.got[0]?.cmd === 'configure' && last.got[1]?.cmd === 'analyse', [err && err.message, last.got.map(m => m.cmd)]);
+})().catch(e => { fails++; console.log('FAIL ENGINES-3 checks threw: ' + (e && e.stack || e)); });
+// ---- audit 3.1.331 UPDATER-5: the panel's click to install reaches an options tab already open, and a stale flag never installs ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const g = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const ga = g.indexOf('const AUTOSTART_MS'), gb = g.indexOf('render().then(autostart);', ga);
+    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    ok('UPDATER-5: the worker arms the autostart with the click\'s time', /if \(msg\.startUpdate\) \{[\s\S]{0,200}mephisto_autostart_update: Date\.now\(\)/.test(bg));
+    if (ga < 0 || gb < 0) return ok('UPDATER-5: Settings > General has a time-bounded autostart', false);
+    // the page's autostart over a shared chrome.storage.local and a Web Locks stand-in that serialises
+    const store = {};
+    let chain = Promise.resolve();
+    const locks = {request: (name, fn) => { const p = chain.then(() => fn()); chain = p.catch(() => {}); return p; }};
+    const mk = () => {
+        const c = vm.createContext({Date, Object, Promise, navigator: {locks}, installs: 0,
+            chrome: {storage: {local: {get: async (keys) => { await null; return Object.fromEntries(keys.filter(k => k in store).map(k => [k, store[k]])); },
+                                       remove: async (keys) => { await null; for (const k of [].concat(keys)) delete store[k]; }}}},
+            document: {getElementById: () => ({scrollIntoView() {}})},
+            MephistoUpdater: {isReady: async () => true, folder: async () => ({})}, say() {}});
+        vm.runInContext('var render = () => Promise.resolve(); var runInstall = () => { installs++; };\n' + g.slice(ga, gb) + '\nvar run = autostart;', c);
+        return c;
+    };
+    const run = async (flag) => { store.mephisto_autostart_update = flag; const c = mk(); await c.run(); return c.installs; };
+    const fresh = await run(Date.now()), stale = await run(Date.now() - 10 * 60 * 1000), bare = await run(true);
+    ok('UPDATER-5: a fresh flag installs, one left from ten minutes ago (or a bare true) does not, and every one is cleared',
+       fresh === 1 && stale === 0 && bare === 0 && !('mephisto_autostart_update' in store), [fresh, stale, bare, store]);
+    store.mephisto_autostart_update = Date.now();
+    const a = mk(), b = mk();
+    await Promise.all([a.run(), b.run()]);
+    ok('UPDATER-5: two open options tabs taking the same flag start one install between them', a.installs + b.installs === 1, [a.installs, b.installs]);
+    // options.js: the tab that comes to the front goes to Settings > General
+    const o = fs.readFileSync(ROOT + '/src/options/options.js', 'utf8');
+    const oa = o.indexOf('chrome.storage.onChanged.addListener((ch, area) => {'), ob = o.indexOf('\n    });\n', oa);
+    if (oa < 0 || ob < 0) return ok('UPDATER-5: options.js reacts to the flag', false);
+    const tab = (vis) => {
+        const ls = {}, c = vm.createContext({DEFAULT_PAGE: 'settings/general', pages: [], timers: [],
+            setTimeout: (f) => c.timers.push(f),
+            document: {visibilityState: vis, addEventListener: (e, f) => { ls[e] = f; }, removeEventListener: (e, f) => { if (ls[e] === f) delete ls[e]; }},
+            chrome: {storage: {onChanged: {addListener: (f) => { c.fire = f; }}}}});
+        c.ls = ls;
+        vm.runInContext('var injectPage = (p) => pages.push(p);\n' + o.slice(oa, ob + 8), c);
+        return c;
+    };
+    const front = tab('visible'); front.fire({mephisto_autostart_update: {newValue: 1}}, 'local');
+    front.fire({mephisto_autostart_update: {oldValue: 1}}, 'local'); front.fire({mephisto_focus_updates: {newValue: true}}, 'sync');
+    const late = tab('hidden'); late.fire({mephisto_autostart_update: {newValue: 1}}, 'local');
+    late.document.visibilityState = 'visible'; late.ls.visibilitychange && late.ls.visibilitychange();
+    const behind = tab('hidden'); behind.fire({mephisto_focus_updates: {newValue: true}}, 'local'); behind.timers.forEach(f => f());
+    behind.document.visibilityState = 'visible'; behind.ls.visibilitychange && behind.ls.visibilitychange();
+    ok('UPDATER-5: an open options tab in front, or brought to the front at once, goes to Settings > General; one left behind does not, nor does a cleared flag',
+       front.pages.join() === 'settings/general' && late.pages.join() === 'settings/general' && behind.pages.length === 0,
+       [front.pages, late.pages, behind.pages]);
+})().catch(e => { fails++; console.log('FAIL UPDATER-5 checks threw: ' + (e && e.stack || e)); });
+// ---- audit 3.1.331 UPDATER-7: Roll Back rewrites the record of what is on disk, so the panel offers the release again ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const g = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const a = g.indexOf("rollbackBtn?.addEventListener('click', async () => {"), b = g.indexOf('\n        });\n', a);
+    if (a < 0 || b < 0) return ok('UPDATER-7: the Roll Back handler is where the check expects it', false);
+    const store = {mephisto_installed_version: '3.1.332'}, reloads = [];
+    const c = vm.createContext({store, reloads, buttons: [], say() {}, oops: () => '', failed: async () => {},
+        setTimeout: (f) => f(), MephistoUpdater: {rollback: async () => ({version: '3.1.331', files: 5, removed: 0})},
+        chrome: {runtime: {reload: () => reloads.push(Object.assign({}, store))}, storage: {local: {set: async (o) => { Object.assign(store, o); }}}}});
+    vm.runInContext('var rollbackBtn = {addEventListener: (ev, f) => { rollbackBtn.click = f; }};\n' + g.slice(a, b + 12), c);
+    await c.rollbackBtn.click();
+    ok('UPDATER-7: after Roll Back to v3.1.331 the installed-version record says v3.1.331, written before the reload',
+       store.mephisto_installed_version === '3.1.331' && reloads.length === 1 && reloads[0].mephisto_installed_version === '3.1.331', [store, reloads]);
+    // the panel suppresses its update notice only on equality with the release: with the record rewritten it offers v3.1.332 again
+    const p = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    ok('UPDATER-7: ...which is the record the panel compares with the newest release', /got\?\.mephisto_installed_version === res\.latest\) return;/.test(p));
+})().catch(e => { fails++; console.log('FAIL UPDATER-7 checks threw: ' + (e && e.stack || e)); });
+// ---- audit 3.1.331 CONFIGSTORE-1: a hotkey added in a later version never takes a key the user already bound ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const c = {console, location: {protocol: 'https:'}, navigator: {},
+        chrome: {storage: {local: {get: async () => ({}), set() {}, remove() {}}, onChanged: {addListener() {}}}}};
+    c.self = c;
+    vm.createContext(c);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8'), c);
+    const C = c.MephistoConfig;
+    // what the rebind UI stored before Bot Tricks existed: every action of that version, Panic moved to W
+    const old = Object.fromEntries(Object.entries(C.HOTKEY_DEFAULTS).filter(([a]) => !['bot_trick', 'shortcuts', 'custom_1', 'custom_2'].includes(a)));
+    const press = (b, k) => { for (const a in b) if (b[a] && b[a] === k) return a; return null; };   // the listener's first-match rule
+    C.set('hotkeys', JSON.stringify({...old, panic: 'w'}));
+    let b = C.hotkeys();
+    ok('CONFIGSTORE-1: Panic rebound to W before Bot Tricks existed still fires on W; Bot Tricks starts unbound',
+       press(b, 'w') === 'panic' && b.bot_trick === '' && C.hotkeyOwner('w') === 'panic', [press(b, 'w'), b.bot_trick]);
+    ok('CONFIGSTORE-1: ...a new action whose letter nobody uses still gets its default', b.shortcuts === '?', b.shortcuts);
+    C.set('hotkeys', JSON.stringify({...old, autoplay: 'Shift+w'}));
+    ok('CONFIGSTORE-1: ...a saved key that only looks alike (Shift+W) does not unbind it', C.hotkeys().bot_trick === 'w');
+    // an action the user saved on purpose keeps its key even when it equals a default (no clash with itself)
+    C.set('hotkeys', JSON.stringify({...old, bot_trick: 'w', panic: 'x'}));
+    ok('CONFIGSTORE-1: ...a saved action is never unbound by the rule', C.hotkeys().bot_trick === 'w' && C.hotkeys().panic === 'x');
+    // a macro on W made before Bot Tricks existed, nothing rebound
+    C.remove('hotkeys');
+    C.set('hotkey_macros', JSON.stringify([{key: 'w', steps: ['autoplay']}]));
+    b = C.hotkeys();
+    ok('CONFIGSTORE-1: a macro key made before Bot Tricks existed stays the macro\'s', b.bot_trick === '' && C.hotkeyOwner('w') === 'macro:0', b.bot_trick);
+    // Settings > Hotkeys > Reset still restores every default and clears the clashing macro key (the real handler)
+    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const i = gj.indexOf("resetBtn.addEventListener('click', () => {"), body = gj.slice(gj.indexOf('{', i + 30) + 1, gj.indexOf('\n        });', i));
+    C.set('hotkey_macros', JSON.stringify([{key: 'a', steps: ['humanize']}, {key: 'j', steps: ['premove']}]));
+    const rc = vm.createContext({MephistoConfig: C, macros: C.hotkeyMacros(), bindings: null, capturing: 'x', said: []});
+    vm.runInContext(`var saveMacros = () => MephistoConfig.set('hotkey_macros', JSON.stringify(macros)), say = (s) => said.push(s),
+        t = (k, d) => d, render = () => {}; (() => {${body}})();`, rc);
+    const after = C.hotkeys();
+    ok('CONFIGSTORE-1: Reset gives a macro-held default letter back to its action and clears only that macro key',
+       rc.bindings && rc.bindings.autoplay === 'a' && after.autoplay === 'a' && C.hotkeyMacros()[0].key === '' && C.hotkeyMacros()[1].key === 'j'
+       && Object.keys(C.HOTKEY_DEFAULTS).every(a => after[a] === C.canonHotkey(C.HOTKEY_DEFAULTS[a])), [rc.bindings && rc.bindings.autoplay, C.hotkeyMacros()]);
+    C.remove('hotkeys'); C.remove('hotkey_macros');
+}
+// ---- audit 3.1.331 CONFIGSTORE-2: the stockfish.online Budget memo never brings an old Budget back ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const c = {console, location: {protocol: 'https:'}, navigator: {},
+        chrome: {storage: {local: {get: async () => ({__cfg_migrated: '1', __maia_merged: '1', __match_default: '1'}), set: async () => {}, remove: async () => {}},
+            onChanged: {addListener() {}}}}};
+    c.self = c;
+    vm.createContext(c);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8'), c);
+    const C = c.MephistoConfig, SO = 'cloud-stockfish-online', mode = () => C.get('search_mode');
+    (async () => {
+        await C.ready;
+        // the round trip still works: Nodes -> stockfish.online (Depth) -> another engine (Nodes back)
+        C.set('search_mode', '"nodes"');
+        const r1 = [C.applyEngineBudgetRule(SO), C.applyEngineBudgetRule('stockfish-19-nnue'), mode(), C.get(C.BUDGET_MEMO_KEY)];
+        ok('CONFIGSTORE-2: picking stockfish.online and leaving it again puts Nodes back', JSON.stringify(r1) === '["depth","nodes","\\"nodes\\"",null]', r1);
+        // Settings Reset while on stockfish.online (search_mode removed, the memo not), then an engine switch
+        C.set('search_mode', '"nodes"'); C.applyEngineBudgetRule(SO); C.remove('search_mode');
+        const r2 = C.applyEngineBudgetRule('stockfish-19-nnue');
+        ok('CONFIGSTORE-2: after a reset Budget, the next engine switch keeps the default, not the old Nodes',
+           r2 !== 'nodes' && mode() !== '"nodes"' && C.get(C.BUDGET_MEMO_KEY) === null, [r2, mode()]);
+        // a Budget picked by hand on stockfish.online is the user's latest choice
+        C.set('search_mode', '"nodes"'); C.applyEngineBudgetRule(SO); C.set('search_mode', '"time"');
+        ok('CONFIGSTORE-2: Time chosen by hand on stockfish.online stays Time when switching away',
+           C.applyEngineBudgetRule('stockfish-19-nnue') === 'time' && mode() === '"time"');
+        // a stale memo left over never wins over the Budget in force when stockfish.online is picked again
+        C.set(C.BUDGET_MEMO_KEY, '"nodes"'); C.set('search_mode', '"time"');
+        const r3 = [C.applyEngineBudgetRule(SO), C.applyEngineBudgetRule('stockfish-19-nnue')];
+        ok('CONFIGSTORE-2: an old memo is replaced by the Budget in force when stockfish.online is picked', r3[1] === 'time', r3);
+        C.remove('search_mode'); C.remove(C.BUDGET_MEMO_KEY);
+        // Settings > General > Reset removes the memo along with the Budget it stood for
+        const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+        const i = gj.indexOf('onResetConfigValues() {'), body = gj.slice(i, gj.indexOf('\n    }\n', i));
+        const removed = [];
+        const rc = vm.createContext({MephistoConfig: {remove: (k) => removed.push(k), BUDGET_MEMO_KEY: C.BUDGET_MEMO_KEY},
+            chrome: {storage: {local: {remove() {}}}}, location: {}});
+        vm.runInContext(`(${body.replace('onResetConfigValues() {', 'function () {')}\n}).call({clearConfigValues() {}})`, rc);
+        ok('CONFIGSTORE-2: Settings Reset removes the Budget memo', removed.includes(C.BUDGET_MEMO_KEY), removed.slice(-3));
+    })();
+}
+// ---- audit 3.1.331 CONFIGSTORE-3: a second init() during the first read shares it, so the panel boots on the migrated engine ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // chrome.storage.local as Chrome orders it: each call answered in its own later task, in issue
+    // order, and onChanged for a write delivered in a task after that
+    const boot = async (lateSecond) => {
+        const store = {engine: '"maia"', maia_level: '"1100"', maia3_elo: '2000', __cfg_migrated: '1', __match_default: '1'};
+        const listeners = [], q = [], gets = [];
+        const enqueue = (fn) => { q.push(fn); setImmediate(() => q.shift()()); };
+        const c = {console, location: {protocol: 'https:'}, navigator: {}, chrome: {storage: {
+            onChanged: {addListener: (f) => listeners.push(f)},
+            local: {
+                get: () => { gets.push(1); return new Promise(r => enqueue(() => r(JSON.parse(JSON.stringify(store))))); },
+                set: (o) => new Promise(r => enqueue(() => { const ch = {}; for (const k in o) { ch[k] = {oldValue: store[k], newValue: o[k]}; store[k] = o[k]; }
+                    r(); setImmediate(() => listeners.forEach(l => l(ch, 'local'))); })),
+                remove: (k) => new Promise(r => enqueue(() => { const ch = {[k]: {oldValue: store[k]}}; delete store[k]; r();
+                    setImmediate(() => listeners.forEach(l => l(ch, 'local'))); })),
+            }}}};
+        c.self = c;
+        vm.createContext(c);
+        vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8'), c);
+        if (lateSecond) await c.MephistoConfig.ready;
+        else await Promise.resolve();          // popup.js initPanel: one round trip, then init() again
+        await c.MephistoConfig.init();
+        return {engine: c.MephistoConfig.get('engine'), elo: c.MephistoConfig.get('maia3_elo'), gets: gets.length};
+    };
+    try {
+        const early = await boot(false), late = await boot(true);
+        ok('CONFIGSTORE-3: init() called while the first read is in flight returns the migrated engine (Maia-1 -> Maia-3 at its band)',
+           early.engine === '"maia3"' && early.elo === '1100', early);
+        ok('CONFIGSTORE-3: ...storage is read once however many callers init(), early or late', early.gets === 1 && late.gets === 1 && late.engine === '"maia3"',
+           [early.gets, late]);
+    } catch (e) { ok('CONFIGSTORE-3: the overlapping init() runs', false, String(e)); }
+})();
+// ---- audit 3.1.331 I18N-1: with no locale table loaded, apply() keeps the markup's English instead of writing raw keys ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const isrc = fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8');
+    // a minimal DOM: <label data-i18n="set.autoplay">Autoplay <i>info</i></label> plus a tooltip, a placeholder, a title and an html block
+    const mk = () => {
+        const attrNode = (ds, attrs) => ({dataset: ds, attrs, setAttribute(k, v) { this.attrs[k] = v; }});
+        const n = {
+            label: {dataset: {i18n: 'set.autoplay'}, childNodes: [{nodeType: 3, textContent: 'Autoplay '}, {nodeType: 1, textContent: 'info'}], firstElementChild: {}},
+            ph: attrNode({i18nPh: 'k.ph'}, {placeholder: 'Type here'}),
+            tip: attrNode({i18nTip: 'set.tip.autoplay'}, {'data-tooltip': 'Plays the best move for you.'}),
+            title: attrNode({i18nTitle: 'k.title'}, {title: 'Close'}),
+            html: {dataset: {i18nHtml: 'k.html'}, innerHTML: 'Read <b>this</b>.'},
+        };
+        const sel = {'[data-i18n]': n.label, '[data-i18n-ph]': n.ph, '[data-i18n-tip]': n.tip, '[data-i18n-title]': n.title, '[data-i18n-html]': n.html};
+        n.doc = {querySelectorAll: (s) => sel[s] ? [sel[s]] : []};
+        return n;
+    };
+    const ctxOf = (fetchImpl) => { const c = vm.createContext({navigator: {platform: 'MacIntel'}, fetch: fetchImpl}); c.self = c; vm.runInContext(isrc, c); return c.MephistoI18n; };
+    const english = (n) => [n.label.childNodes[0].textContent, n.ph.attrs.placeholder, n.tip.attrs['data-tooltip'], n.title.attrs.title, n.html.innerHTML];
+    const EN = ['Autoplay ', 'Type here', 'Plays the best move for you.', 'Close', 'Read <b>this</b>.'];
+    (async () => {
+        // every locale fetch fails (options page during an in-place update)
+        const I = ctxOf(async () => { throw new TypeError('Failed to fetch'); });
+        await I.use('de');
+        ok('I18N-1: a use() that loaded nothing does not report the failed language', I.lang === 'en', I.lang);
+        const a = mk(); I.apply(a.doc);
+        ok('I18N-1: ...and apply() then leaves every label, placeholder, tooltip, title and html block in English', JSON.stringify(english(a)) === JSON.stringify(EN), english(a));
+        // the panel of an English user never loads a table; a lost worker reply leaves both empty
+        const P = ctxOf(async () => { throw new Error('unused'); });
+        const b = mk(); P.apply(b.doc);
+        ok('I18N-1: empty tables in the panel keep the markup English too', JSON.stringify(english(b)) === JSON.stringify(EN), english(b));
+        // a key that is loaded still replaces the text, and t() keeps its key fallback for code call sites
+        P.setStrings('de', {'set.autoplay': 'Autom. Zug', 'set.tip.autoplay': 'Spielt den besten Zug.'});
+        const c = mk(); P.apply(c.doc);
+        ok('I18N-1: a loaded key still translates the label and the tooltip', c.label.childNodes[0].textContent === 'Autom. Zug' && c.tip.attrs['data-tooltip'] === 'Spielt den besten Zug.' && c.ph.attrs.placeholder === 'Type here',
+           [c.label.childNodes[0].textContent, c.tip.attrs['data-tooltip'], c.ph.attrs.placeholder]);
+        ok('I18N-1: t() unchanged: dflt first, then the key', P.t('nope', 'Fallback') === 'Fallback' && P.t('nope') === 'nope');
+        // a locale that loads with English failing still switches, as before
+        const D = ctxOf(async (url) => url.endsWith('de.json') ? {ok: true, json: async () => ({'set.autoplay': 'Autom. Zug'})} : {ok: false});
+        await D.use('de');
+        ok('I18N-1: use() still switches when only the requested locale loads', D.lang === 'de' && D.t('set.autoplay', 'Autoplay') === 'Autom. Zug', D.lang);
+        // English loads, the requested locale does not: report English, which is what is shown
+        const E = ctxOf(async (url) => url.endsWith('en.json') ? {ok: true, json: async () => ({'set.autoplay': 'Autoplay'})} : {ok: false});
+        await E.use('fr');
+        ok('I18N-1: a failed locale with English loaded reports en, not the failed code', E.lang === 'en' && E.t('set.autoplay', null) === 'Autoplay', E.lang);
+    })();
+}
+// ---- dependent settings rows hide with their parent ----
+{
+    const gjs = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const ghtml = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
+    // pv_walk_limit_row left this list when PV Arrows and its length became one "0 = off" stepper (SIMP-OFF)
+    for (const id of ['grind_delay_row', 'user_arrow_replies_row', 'mirror_ratio_row', 'arrow_eval_side_row']) {
+        const row = new RegExp(`<div class="set-row" id="${id}">`).test(ghtml);
+        const synced = new RegExp(`getElementById\\('${id}'\\)\\?\\.classList\\.toggle\\('hidden'`).test(gjs);
+        if (row && synced) console.log('ok   ROWS-1: ' + id + ' has an id and is hidden with its parent');
+        else { fails++; console.log(`FAIL ROWS-1: ${id} (row id ${row}, sync ${synced})`); }
+    }
+}
+// ---- SIMP-ADV: the per-section Advanced disclosure (SettingsPage.wireAdvanced) ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const sp = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8');
+    const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
+    const fn = sp.slice(sp.indexOf('    wireAdvanced() {'), sp.indexOf('    wireFilter() {'));
+    ok('SIMP-ADV: onInit wires the Advanced blocks before the filter', /this\.wireAdvanced\(\);\s*this\.wireFilter\(\);/.test(sp));
+    ok('SIMP-ADV: open state is per section in localStorage, every access guarded',
+       /try \{ open = localStorage\.getItem\(key\) === '1'; \} catch/.test(fn) && /try \{ localStorage\.setItem\(key, open \? '1' : '0'\); \} catch/.test(fn));
+    ok('SIMP-ADV: the button carries aria-expanded and the body is hidden while closed',
+       /btn\.setAttribute\('aria-expanded', String\(shown\)\)/.test(fn) && /body\.hidden = !shown/.test(fn));
+    ok('SIMP-ADV: the filter opens a block that holds a match and folds one that holds none',
+       /adv\.classList\.toggle\('set-adv-match', hit\)/.test(sp) && /adv\.classList\.toggle\('filter-hidden', !!q && !hit\)/.test(sp));
+    // every block in the markup: a closed button that names its body, translated label
+    const blocks = [...gh.matchAll(/<div class="set-adv" data-adv="(\w+)">\s*<button type="button" class="set-adv-btn" aria-expanded="false" aria-controls="(\w+)">[^\n]*data-i18n="set\.advanced"[^\n]*\n\s*<div class="set-adv-body" id="(\w+)" hidden>/g)];
+    ok('SIMP-ADV: every Advanced block starts closed, its button names its body', blocks.length >= 1 && blocks.length === (gh.match(/class="set-adv"/g) || []).length && blocks.every(m => m[2] === m[3]), blocks.map(m => m[1]));
+    const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
+    ok('SIMP-ADV: the label is translated', en['set.advanced'] === 'Advanced');
+}
+// ---- SIMP-MOVE: rows that left the Engine section sit in their own section (and Advanced where marked) ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
+    const sec = (id) => { const i = gh.indexOf(`<section id="${id}"`); return i < 0 ? '' : gh.slice(i, gh.indexOf('</section>', i)); };
+    const adv = (id) => { const s = sec(id), i = s.indexOf('<div class="set-adv"'); return i < 0 ? '' : s.slice(i); };
+    const where = {
+        panel: ['move_notation_select', 'live_stats_checkbox', 'session_stats_checkbox', 'streamer_alert_checkbox',
+                'pv_walk_checkbox', 'forced_lines_input', 'refute_checkbox', 'user_arrow_evals_checkbox'],
+        'panel adv': ['live_classify_which', 'game_log_checkbox', 'arrow_eval_side_select', 'user_arrow_replies_input'],
+        autoplay: ['auto_resign_checkbox', 'auto_resign_cp_input', 'auto_draw_checkbox'],
+        'autoplay adv': ['premove_plies_input'],
+        timing: ['time_trouble_checkbox', 'time_trouble_at_input', 'human_times_checkbox', 'complexity_clock_checkbox'],
+        'timing adv': ['mirror_ratio_input'],
+        beyond: ['second_opinion_checkbox', 'opp_prep_checkbox', 'player_book_checkbox', 'player_book_user_input'],
+        'beyond adv': ['human_error_checkbox', 'player_book_wins_checkbox'],
+    };
+    const bad = [];
+    for (const [k, ids] of Object.entries(where)) {
+        const [s, a] = k.split(' '), body = a ? adv(s) : sec(s);
+        for (const id of ids) if (!body.includes(`id="${id}"`) || sec('engine').includes(`id="${id}"`)) bad.push(k + ':' + id);
+    }
+    ok('SIMP-MOVE: every moved row is in its new section and no longer in Engine', bad.length === 0, bad);
+    const ah = fs.readFileSync(ROOT + '/src/options/pages/settings/appearance/appearance.html', 'utf8');
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/settings/appearance/appearance.js', 'utf8');
+    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    ok('SIMP-MOVE: Arrow Opacity lives with the arrow colours on Appearance, bound there and not on General',
+       /<section id="arrow_colours"[\s\S]*id="arrow_opacity_range"[\s\S]*<\/section>\s*<section id="language"/.test(ah)
+       && /registerFormElement\('arrow_opacity', 'Arrow Opacity:', 'range', 75\)/.test(aj) && /M\.Range\.init/.test(aj)
+       && !/arrow_opacity/.test(gh + gj));
+}
+// ---- SIMP-BUDGET: the settings page's Search Budget is one row, like the panel's ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
+    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const i = gh.indexOf('<div class="set-row" id="search_budget_row">'), row = i < 0 ? '' : gh.slice(i, gh.indexOf('\n                </div>\n', i));
+    ok('SIMP-BUDGET: the unit select and both steppers share one row; the old per-unit rows are gone',
+       /id="search_mode_select"/.test(row) && /id="compute_time_step"[\s\S]*id="compute_time_input"/.test(row)
+       && /id="compute_depth_step"[\s\S]*id="compute_depth_input"/.test(row) && !/compute_(time|depth)_row/.test(gh + gj));
+    ok('SIMP-BUDGET: the select shows the stepper for its unit and hides the other',
+       /row\('compute_time_step'\)\.style\.display = depth \? 'none' : ''/.test(gj) && /row\('compute_depth_step'\)\.style\.display = depth \? '' : 'none'/.test(gj));
+}
+// ---- SIMP-OFF: toggle + number pairs are one "0 = off" stepper; the stored pair is unchanged ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
+    const i = gj.indexOf('    bindOffStepper(toggle, number, viewId) {'), body = i < 0 ? '' : gj.slice(i, gj.indexOf('\n    }\n', i) + 7);
+    // a fake toggle/number pair with the FormElement surface the binder uses
+    const fe = (v, extra) => { const ls = []; const o = {missing: false, v, elem: extra || {}, getValue: () => o.v,
+        setValue: (x) => { o.v = typeof o.v === 'boolean' ? x : String(x); ls.forEach(f => f()); }, registerChangeListener: (f) => ls.push(f)}; return o; };
+    const run = (on, n, typed) => {
+        const tog = fe(on), num = fe(String(n), {min: '5', max: '120'});
+        const view = {value: '', ev: {}, addEventListener(t, f) { this.ev[t] = f; }, closest: () => ({querySelector: () => unit})};
+        const unit = {dataset: {unit: 's'}, textContent: ''};
+        const c = vm.createContext({document: {getElementById: () => view, activeElement: null}, MephistoI18n: {t: (k, d) => d}, tog, num});
+        vm.runInContext(`({${body}}).bindOffStepper(tog, num, 'x')`, c);
+        const shown = [view.value, unit.textContent];
+        for (const [t, v] of typed) { view.value = v; view.ev[t](); }
+        return {shown, on: tog.v, n: num.v, view: view.value, unit: unit.textContent};
+    };
+    const off = run(false, 30, []), on = run(true, 45, []);
+    ok('SIMP-OFF: off shows 0 and the unit reads Off; on shows the stored number with its unit',
+       off.shown.join() === '0,Off' && on.shown.join() === '45,s', {off, on});
+    const zero = run(true, 45, [['input', '0']]);
+    ok('SIMP-OFF: 0 switches the toggle off and keeps the stored number for next time', zero.on === false && zero.n === '45', zero);
+    const back = run(false, 45, [['input', '20']]);
+    ok('SIMP-OFF: a number in range switches it on and stores the number', back.on === true && back.n === '20', back);
+    const typing = run(false, 30, [['input', '1']]), left = run(false, 30, [['input', '1'], ['change', '1']]);
+    ok('SIMP-OFF: a first digit under the minimum waits; leaving the field clamps it to the minimum',
+       typing.on === false && typing.n === '30' && left.on === true && left.n === '5' && left.view === '5', {typing, left});
+    ok('SIMP-OFF: "+" from Off lands on the remembered number (set one step under it before the stepper adds one), and the binders run before initSteppers',
+       /if \(!toggle\.getValue\(\)\) view\.value = Number\(number\.getValue\(\)\) - \(Number\(view\.step\) \|\| 1\);/.test(body)
+       && gj.indexOf("'time_trouble_view');") < gj.indexOf('this.initSteppers();') && gj.indexOf("'auto_resign_view');") < gj.indexOf('this.initSteppers();')
+       && gj.indexOf("'pv_walk_view');") < gj.indexOf('this.initSteppers();'));
+    for (const [tog, num, view] of [['time_trouble', 'time_trouble_at', 'time_trouble_view'], ['auto_resign', 'auto_resign_cp', 'auto_resign_view'], ['pv_walk', 'pv_walk_limit', 'pv_walk_view']]) {
+        const r = gh.indexOf(`<div class="set-row" id="${tog}_row">`), row = r < 0 ? '' : gh.slice(r, gh.indexOf('\n                </div>\n', r));
+        ok(`SIMP-OFF: ${tog} is one row holding the hidden pair and a 0-min stepper, bound by bindOffStepper`,
+           new RegExp(`<input id="${tog}_checkbox" type="checkbox" hidden>`).test(row) && new RegExp(`<input id="${num}_input" [^>]*hidden>`).test(row)
+           && new RegExp(`<input id="${view}" type="number" min="0"`).test(row) && !gh.includes(`id="${num}_row"`)
+           && new RegExp(`registerFormElement\\('${tog}', [^\\n]*\\n\\s*this\\.registerFormElement\\('${num}', [^\\n]*'${view}'\\);`).test(gj));
+    }
+}
+// ---- SIMP-MODEL: the Error Model select is a view over humanize_match and humanize_target_acc ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
+    const i = gj.indexOf('    bindViewSelect(viewId, elems, read, write, onShow) {'), body = i < 0 ? '' : gj.slice(i, gj.indexOf('\n    }\n', i) + 7);
+    const a = gj.indexOf('        let last_target = 90;'), b = gj.indexOf('\n            });\n', a) + 16;
+    const wiring = a < 0 ? '' : gj.slice(a, b);
+    const fe = (v) => { const ls = []; const o = {missing: false, v, getValue: () => o.v, setValue: (x) => { o.v = x; ls.forEach(f => f()); }, registerChangeListener: (f) => ls.push(f)}; return o; };
+    // match, target as stored (target a string, as a number input's FormElement returns it)
+    const run = (m0, t0, picks = []) => {
+        const humanize_match = fe(m0), humanize_target = fe(String(t0)), hidden = {};
+        const sel = {value: '', ev: {}, parentElement: null, selectedOptions: [], addEventListener(t, f) { this.ev[t] = f; }};
+        const document = {getElementById: (id) => id === 'humanize_model_view' ? sel
+            : {classList: {toggle: (c, on) => { hidden[id] = on; }}}};
+        const c = vm.createContext({document, humanize_match, humanize_target, Number, String});
+        vm.runInContext(`const page = {${body}}; (function () { ${wiring} }).call(page);`, c);
+        const out = [{sel: sel.value, m: humanize_match.v, t: humanize_target.v, hid: {...hidden}}];
+        for (const p of picks) { sel.value = p; sel.ev.change(); out.push({sel: sel.value, m: humanize_match.v, t: humanize_target.v, hid: {...hidden}}); }
+        return out;
+    };
+    const shown = [run(true, 0), run(false, 0), run(true, 85), run(false, 85)].map(r => r[0].sel);
+    ok('SIMP-MODEL: the select shows what humanize_pick plays: a target over 0 first, then the rating, else the custom mix',
+       shown.join() === 'rating,custom,target,target', shown);
+    const r = run(true, 0, ['target', 'custom', 'target', 'rating', 'target']);
+    const st = r.map(x => [x.sel, x.m, x.t]);
+    ok('SIMP-MODEL: picking writes the pair (rating: on/0, target: on/N, custom: off/0) and a re-picked target comes back at the last one',
+       JSON.stringify(st) === JSON.stringify([['rating', true, '0'], ['target', true, '90'], ['custom', false, '0'], ['target', true, '90'], ['rating', true, '0'], ['target', true, '90']]), st);
+    const typed = run(true, 77, ['custom', 'target']).map(x => x.t);
+    ok('SIMP-MODEL: a typed target is the one Target accuracy returns to', typed.join() === '77,0,77', typed);
+    ok('SIMP-MODEL: the target row shows only under Target accuracy, the mix table and Scale Errors to the Clock only under Custom mix',
+       r[1].hid.humanize_target_row === false && r[1].hid.humanize_custom_block === true
+       && r[2].hid.humanize_target_row === true && r[2].hid.humanize_custom_block === false
+       && r[4].hid.humanize_target_row === true && r[4].hid.humanize_custom_block === true, r.map(x => x.hid));
+    ok('SIMP-MODEL: one row holds the hidden switch and the select; the target row and the custom block (table + Scale Errors to the Clock) carry their ids',
+       /<div class="set-row" id="humanize_model_row">[\s\S]*?<input id="humanize_match_checkbox" type="checkbox" hidden title="Err Like Your Rating" data-i18n-title="set\.humanize_match">\s*<select id="humanize_model_view">/.test(gh)
+       && /<div class="set-row" id="humanize_target_row">[\s\S]*?id="humanize_target_acc_input"/.test(gh)
+       && /<div id="humanize_custom_block">[\s\S]*?<table class="set-mix" id="humanize-mix">[\s\S]*?id="humanize_tc_scale_checkbox"[\s\S]*?set\.note\.giving_a_share_to_anything/.test(gh));
+    const locs = fs.readdirSync(ROOT + '/src/i18n/locales').map(f => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8')));
+    ok('SIMP-MODEL: the label, tip and three options are translated in all 14 locales',
+       locs.length === 14 && locs.every(l => ['set.humanize_model', 'set.tip.humanize_model', 'set.humanize_model.rating', 'set.humanize_model.target', 'set.humanize_model.custom'].every(k => l[k])));
+}
+// ---- SIMP-PACE: the Clock Pacing select is a view over clock_mode and mirror_mode ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const i = gj.indexOf('    bindViewSelect(viewId, elems, read, write, onShow) {'), body = i < 0 ? '' : gj.slice(i, gj.indexOf('\n    }\n', i) + 7);
+    const a = gj.indexOf("        this.bindViewSelect('clock_pacing_view',"), b = gj.indexOf('});\n', a) + 4;
+    const wiring = a < 0 ? '' : gj.slice(a, b);
+    const fe = (v) => { const ls = []; const o = {missing: false, v, getValue: () => o.v, setValue: (x) => { o.v = x; ls.forEach(f => f()); }, registerChangeListener: (f) => ls.push(f)}; return o; };
+    const run = (c0, m0, picks = []) => {
+        const clock_mode = fe(c0), mirror_mode = fe(m0);
+        const sel = {value: '', ev: {}, parentElement: null, selectedOptions: [], addEventListener(t, f) { this.ev[t] = f; }};
+        const c = vm.createContext({document: {getElementById: () => sel}, clock_mode, mirror_mode});
+        vm.runInContext(`const page = {${body}}; (function () { ${wiring} }).call(page);`, c);
+        const out = [[sel.value, clock_mode.v, mirror_mode.v]];
+        for (const p of picks) { sel.value = p; sel.ev.change(); out.push([sel.value, clock_mode.v, mirror_mode.v]); }
+        return out;
+    };
+    const shown = [run(false, false), run(true, false), run(false, true), run(true, true)].map(r => r[0][0]);
+    ok('SIMP-PACE: the select shows off / budget / mirror, and Mirror wins when both switches are on (as clock_aware and humanize_pick play it)',
+       shown.join() === 'off,budget,mirror,mirror' && /function clock_aware\(\) \{\n    return config\.clock_mode \|\| config\.mirror_mode;/.test(psrc), shown);
+    const st = run(true, true, ['off', 'budget', 'mirror', 'off']);
+    ok('SIMP-PACE: picking writes exactly one switch (or none for Off)',
+       JSON.stringify(st) === JSON.stringify([['mirror', true, true], ['off', false, false], ['budget', true, false], ['mirror', false, true], ['off', false, false]]), st);
+    ok('SIMP-PACE: one row holds both hidden switches (named for the custom-hotkey picker) and the select; the old rows and their settings-only tips are gone',
+       /<div class="set-row" id="clock_pacing_row">[\s\S]*?<input id="clock_mode_checkbox" type="checkbox" hidden title="Clock Mode" data-i18n-title="panel\.clock_mode">\s*<input id="mirror_mode_checkbox" type="checkbox" hidden title="Mirror Time" data-i18n-title="panel\.mirror_time">\s*<select id="clock_pacing_view">/.test(gh)
+       && (gh.match(/id="clock_mode_checkbox"/g) || []).length === 1 && (gh.match(/id="mirror_mode_checkbox"/g) || []).length === 1
+       && !/set\.tip\.read_the_game_clock_off|set\.tip\.pace_to_the_opponent_instead/.test(gh));
+    const locs = fs.readdirSync(ROOT + '/src/i18n/locales').map(f => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8')));
+    ok('SIMP-PACE: the label, tip and three options are translated in all 14 locales; the panel keeps its own two tips',
+       locs.length === 14 && locs.every(l => ['set.clock_pacing', 'set.tip.clock_pacing', 'set.clock_pacing.off', 'set.clock_pacing.budget', 'set.clock_pacing.mirror'].every(k => l[k])
+           && l['panel.tip.read_the_game_clock_off'] && l['panel.tip.pace_to_the_opponent_instead'] && !('set.tip.read_the_game_clock_off' in l)));
+}
+// ---- SIMP-MOVES: one Moves select over the four move owners; the panel keeps them exclusive ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const i = gj.indexOf('    bindViewSelect(viewId, elems, read, write, onShow) {'), body = i < 0 ? '' : gj.slice(i, gj.indexOf('\n    }\n', i) + 7);
+    const a = gj.indexOf("        this.bindViewSelect('moves_view',"), b = gj.indexOf("classList.toggle('hidden', v !== 'autoplay'));\n", a) + 47;
+    const wiring = a < 0 ? '' : gj.slice(a, b);
+    const fe = (v) => { const ls = []; const o = {missing: false, v, getValue: () => o.v, setValue: (x) => { o.v = x; ls.forEach(f => f()); }, registerChangeListener: (f) => ls.push(f)}; return o; };
+    const run = (st, picks = []) => {
+        const autoplay = fe(st[0]), help_mode = fe(st[1]), manual_mode = fe(st[2]), simon_says_mode = fe(st[3]);
+        let premoveHidden = null;
+        const sel = {value: '', ev: {}, parentElement: null, selectedOptions: [], addEventListener(t, f) { this.ev[t] = f; }};
+        const document = {getElementById: (id) => id === 'moves_view' ? sel : {classList: {toggle: (c, on) => { premoveHidden = on; }}}};
+        const c = vm.createContext({document, autoplay, help_mode, manual_mode, simon_says_mode});
+        vm.runInContext(`const page = {${body}}; (function () { ${wiring} }).call(page);`, c);
+        const snap = () => [sel.value, autoplay.v, help_mode.v, manual_mode.v, simon_says_mode.v, premoveHidden];
+        const out = [snap()];
+        for (const p of picks) { sel.value = p; sel.ev.change(); out.push(snap()); }
+        return out;
+    };
+    const F = false, T = true;
+    const shown = [[F, F, F, F], [T, F, F, F], [F, T, F, F], [F, F, T, F], [F, F, F, T], [T, T, F, F], [T, F, T, F], [F, T, T, F], [T, T, T, T]].map(s => run(s)[0][0]);
+    ok('SIMP-MOVES: the select shows the owner the panel obeys: Hand & Brain, then Help, then Manual, then Autoplay',
+       shown.join() === 'off,autoplay,help,manual,hand_brain,help,manual,help,hand_brain', shown);
+    const st = run([T, T, F, F], ['manual', 'autoplay', 'hand_brain', 'off', 'help']);
+    ok('SIMP-MOVES: picking writes exactly one owner on (none for Off), and Premove shows only under Autoplay',
+       JSON.stringify(st) === JSON.stringify([['help', T, T, F, F, T], ['manual', F, F, T, F, T], ['autoplay', T, F, F, F, F],
+           ['hand_brain', F, F, F, T, T], ['off', F, F, F, F, T], ['help', F, T, F, F, T]]), st);
+    ok('SIMP-MOVES: one row holds the four hidden switches (named for the custom-hotkey picker) and the select; the old rows are gone; Premove has its id',
+       /<div class="set-row" id="moves_row">[\s\S]*?<input id="autoplay_checkbox" type="checkbox" hidden title="Autoplay" data-i18n-title="panel\.autoplay">\s*<input id="help_mode_checkbox" type="checkbox" hidden[^>]*>\s*<input id="manual_mode_checkbox" type="checkbox" hidden[^>]*>\s*<input id="simon_says_mode_checkbox" type="checkbox" hidden[^>]*>\s*<select id="moves_view">/.test(gh)
+       && ['autoplay', 'help_mode', 'manual_mode', 'simon_says_mode'].every(k => (gh.match(new RegExp(`id="${k}_checkbox"`, 'g')) || []).length === 1)
+       && /<div class="set-row set-toggle" id="premove_row">/.test(gh));
+    // the panel: pure rule, and both write paths use it
+    const f = psrc.slice(psrc.indexOf('function move_owners_off('), psrc.indexOf('\n}\n', psrc.indexOf('function move_owners_off(')) + 3);
+    const c = vm.createContext({}); vm.runInContext(f, c);
+    const off = (k, on, cfg) => vm.runInContext(`move_owners_off(${JSON.stringify(k)}, ${on}, ${JSON.stringify(cfg)})`, c);
+    const all = {autoplay: true, help_mode: true, manual_mode: true, simon_says_mode: true, premove: true};
+    ok('SIMP-MOVES: panel rule: one owner switched on takes the others that are on off; switching off, or any other toggle, touches nothing',
+       off('autoplay', true, all).join() === 'help_mode,manual_mode,simon_says_mode' && off('help_mode', true, {autoplay: true}).join() === 'autoplay'
+       && off('simon_says_mode', true, {manual_mode: true, autoplay: false}).join() === 'manual_mode'
+       && off('autoplay', false, all).length === 0 && off('premove', true, all).length === 0, [off('autoplay', true, all), off('help_mode', true, {autoplay: true})]);
+    ok('SIMP-MOVES: the quick toggles (and so their hotkeys) and the custom toggles both apply it, before the keep-alive reads the owners',
+       /save\(key, elem\.checked\);\n\s*\/\/[^\n]*\n\s*\/\/[^\n]*\n\s*for \(const o of move_owners_off\(key, elem\.checked, config\)\) \{\n\s*config\[o\] = false;\n\s*save\(o, false\);[\s\S]{0,260}\n\s*\}\n\s*keep_alive\(keep_alive_wanted\(\), true\);/.test(psrc)
+       && /for \(const o of move_owners_off\(c\.setting, on, config\)\) \{\n\s*const ob = PANEL_ROOT\.getElementById\(HOTKEY_TOGGLES\[o\] \|\| ''\);\n\s*if \(ob\) \{ ob\.checked = false; ob\.dispatchEvent\(new Event\('change'\)\); \}/.test(psrc));
+    const locs = fs.readdirSync(ROOT + '/src/i18n/locales').map(f => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8')));
+    ok('SIMP-MOVES: label and tip in all 14 locales; the options reuse the panel names; the four per-row settings tips are gone',
+       locs.length === 14 && locs.every(l => l['set.moves'] && l['set.tip.moves'] && l['panel.autoplay'] && l['panel.help_mode'] && l['panel.manual_mode'] && l['set.hand_brain_mode']
+           && !('set.tip.instead_of_autoplaying_all_analysi' in l) && !('set.tip.mephisto_plays_as_the_brain' in l)));
+}
+// ---- SIMP-AFTER: one After the Game select over Grind Mode and Accept Rematch ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
+    const i = gj.indexOf('    bindPairSelect(viewId, a, b, values) {'), body = i < 0 ? '' : gj.slice(i, gj.indexOf('\n    }\n', i) + 7);
+    const a = gj.indexOf("        const grind_mode = this.registerFormElement('grind_mode',"), b = gj.indexOf('        sync_grind_row();\n', a) + 26;
+    const wiring = a < 0 ? '' : gj.slice(a, b);
+    const fe = (v) => { const ls = []; const o = {missing: false, v, getValue: () => o.v, setValue: (x) => { o.v = x; ls.forEach(f => f()); }, registerChangeListener: (f) => ls.push(f)}; return o; };
+    const run = (st, steps = []) => {
+        const autoplay = fe(st[0]), keys = {grind_mode: fe(st[1]), accept_rematch: fe(st[2]), grind_delay: fe(5)};
+        const hidden = {};
+        const sel = {value: '', ev: {}, parentElement: null, selectedOptions: [], addEventListener(t, f) { this.ev[t] = f; }};
+        const document = {getElementById: (id) => id === 'after_game_view' ? sel : {classList: {toggle: (c, on) => { hidden[id] = on; }}}};
+        const c = vm.createContext({document, autoplay, keys});
+        vm.runInContext(`const page = {${body}, registerFormElement: (k) => keys[k]}; (function () { ${wiring} }).call(page);`, c);
+        const snap = () => [sel.value, keys.grind_mode.v, keys.accept_rematch.v, hidden.after_game_row, hidden.grind_delay_row];
+        const out = [snap()];
+        for (const s of steps) {
+            if (s === 'autoplay_off') autoplay.setValue(false);
+            else if (s === 'autoplay_on') autoplay.setValue(true);
+            else { sel.value = s; sel.ev.change(); }
+            out.push(snap());
+        }
+        return out;
+    };
+    const F = false, T = true;
+    const shown = [[T, F, F], [T, F, T], [T, T, T], [T, T, F]].map(s => run(s)[0][0]);
+    ok('SIMP-AFTER: the select shows the stored pair: Stop, Accept rematches, Rematch else a new game, New game',
+       shown.join() === 'stop,rematch,both,new', shown);
+    const st = run([T, F, F], ['new', 'both', 'rematch', 'stop', 'new', 'autoplay_off', 'autoplay_on']);
+    ok('SIMP-AFTER: picking writes both keys; the row shows with Autoplay and the delay only when a new game would start',
+       JSON.stringify(st) === JSON.stringify([['stop', F, F, F, T], ['new', T, F, F, F], ['both', T, T, F, F], ['rematch', F, T, F, T],
+           ['stop', F, F, F, T], ['new', T, F, F, F], ['new', T, F, T, T], ['new', T, F, F, F]]), st);
+    ok('SIMP-AFTER: one row holds the two hidden switches (named for the custom-hotkey picker) and the select; the delay row stays; the old rows are gone',
+       /<div class="set-row" id="after_game_row">[\s\S]*?<input id="grind_mode_checkbox" type="checkbox" hidden title="Grind Mode" data-i18n-title="set\.grind_mode">\s*<input id="accept_rematch_checkbox" type="checkbox" hidden title="Accept Rematch" data-i18n-title="set\.accept_rematch">\s*<select id="after_game_view">/.test(gh)
+       && ['grind_mode', 'accept_rematch'].every(k => (gh.match(new RegExp(`id="${k}_checkbox"`, 'g')) || []).length === 1)
+       && /<div class="set-row" id="grind_delay_row">/.test(gh));
+    const locs = fs.readdirSync(ROOT + '/src/i18n/locales').map(f => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8')));
+    ok('SIMP-AFTER: label, tip and four options in all 14 locales; the two per-row tips are gone',
+       locs.length === 14 && locs.every(l => ['set.after_game', 'set.tip.after_game', 'set.after_game.stop', 'set.after_game.rematch', 'set.after_game.both', 'set.after_game.new'].every(k => l[k])
+           && !('set.tip.grind_mode' in l) && !('set.tip.accept_rematch' in l)));
+}
+// ---- SIMP-ADV2: the niche switches of Automated play, Timing and Humanize sit behind Advanced ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
+    const where = (sec, marker) => {
+        const i = gh.indexOf(`<section id="${sec}"`), j = gh.indexOf('</section>', i), b = gh.indexOf(`<div class="set-adv-body" id="${sec}_adv" hidden>`, i), m = gh.indexOf(marker, i);
+        return (gh.split(marker).length - 1) !== 1 ? 'count' : m < 0 || m > j ? 'outside' : b > 0 && b < m ? 'advanced' : 'normal';
+    };
+    const want = {autoplay: ['id="grind_delay_row"', 'id="background_play_checkbox"', 'id="python_autoplay_backend_checkbox"', 'id="bot_trick_delay_row"', 'id="bot_trick_pgn_row"'],
+                  timing: ['id="drag_moves_checkbox"'], humanize: ['id="humanize_guards_checkbox"', 'id="humanize_maia_checkbox"']};
+    const got = Object.entries(want).flatMap(([sec, ms]) => ms.map(m => [sec, m, where(sec, m)]));
+    ok('SIMP-ADV2: guards, Human-Like Mistakes, drag, background play, the python backend, grind delay, bot delay and bot PGN are in their section\'s Advanced block',
+       got.every(g => g[2] === 'advanced'), got.filter(g => g[2] !== 'advanced'));
+    ok('SIMP-ADV2: ...while the choices people make every game stay out of it',
+       [['autoplay', 'id="moves_view"'], ['autoplay', 'id="after_game_view"'], ['autoplay', 'id="bot_trick_game_row"'], ['timing', 'id="clock_pacing_view"'],
+        ['timing', 'id="think_time_input"'], ['humanize', 'id="humanize_model_view"'], ['humanize', 'id="humanize_think_tc_checkbox"']].every(([s, m]) => where(s, m) === 'normal'));
+}
+// ---- SIMP-SEL: one select over two switches writes the two existing keys (view only) ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
+    const i = gj.indexOf('    bindPairSelect(viewId, a, b, values) {'), body = i < 0 ? '' : gj.slice(i, gj.indexOf('\n    }\n', i) + 7);
+    const fe = (v) => { const ls = []; const o = {missing: false, v, getValue: () => o.v, setValue: (x) => { o.v = x; ls.forEach(f => f()); }, registerChangeListener: (f) => ls.push(f)}; return o; };
+    const VALUES = {off: [false, false], panel: [true, false], board: [false, true], both: [true, true]};
+    const run = (a0, b0, pick) => {
+        const a = fe(a0), b = fe(b0), sel = {value: '', ev: {}, parentElement: null, selectedOptions: [], addEventListener(t, f) { this.ev[t] = f; }};
+        const c = vm.createContext({document: {getElementById: () => sel}, a, b, VALUES});
+        vm.runInContext(`({${body}}).bindPairSelect('x', a, b, VALUES)`, c);
+        const shown = sel.value;
+        if (pick) { sel.value = pick; sel.ev.change(); }
+        return {shown, a: a.v, b: b.v, after: sel.value};
+    };
+    const shows = [run(false, false), run(true, false), run(false, true), run(true, true)].map(r => r.shown);
+    ok('SIMP-SEL: the select shows the combination the two stored switches hold', shows.join() === 'off,panel,board,both', shows);
+    const picks = ['off', 'panel', 'board', 'both'].map(p => { const r = run(true, true, p); return [r.a, r.b, r.after]; });
+    ok('SIMP-SEL: picking an option writes both switches, and the select stays on it',
+       JSON.stringify(picks) === JSON.stringify([[false, false, 'off'], [true, false, 'panel'], [false, true, 'board'], [true, true, 'both']]), picks);
+    ok('SIMP-SEL: classification badges and arrow labels each sit in one row over their hidden pair, bound by bindPairSelect',
+       /<div class="set-row" id="live_classify_row">[\s\S]*?<input id="live_classify_checkbox" type="checkbox" hidden[\s\S]*?<input id="class_on_board_checkbox" type="checkbox" hidden[\s\S]*?<select id="class_where_view">/.test(gh)
+       && /<div class="set-row" id="arrow_label_row">[\s\S]*?<input id="arrow_rank_checkbox" type="checkbox" hidden[\s\S]*?<input id="arrow_labels_checkbox" type="checkbox" hidden[\s\S]*?<select id="arrow_label_view">/.test(gh)
+       && /this\.bindPairSelect\('class_where_view', live_classify,/.test(gj) && /this\.bindPairSelect\('arrow_label_view', this\.registerFormElement\('arrow_rank'/.test(gj));
+    ok('SIMP-SEL: the custom-hotkey picker still names each switch (its hidden input\'s title)', /if \(fe\.elem\?\.hidden && fe\.elem\.title\) return fe\.elem\.title;/.test(gj));
+}
+// ---- SIMP-PVKEYS: Walk With Arrow Keys became two ordinary hotkeys, unbound by default ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8');
+    const boot = async (stored) => {
+        const c = vm.createContext({console, location: {protocol: 'https:'}, chrome: {storage: {local: {get: async () => ({...stored}), set() {}, remove() {}},
+                                                       onChanged: {addListener() {}}}}});
+        c.self = c; c.window = c;
+        vm.runInContext(cs, c);
+        await c.MephistoConfig.ready;
+        const h = c.MephistoConfig.hotkeys();
+        return {keys: [h.pv_back, h.pv_forward], custom: c.MephistoConfig.get('hotkey_custom') ?? null, marked: c.MephistoConfig.get('__pv_keys_hotkeys')};
+    };
+    const UI_SAVE = JSON.stringify({autoplay: 'a', pv_back: 'ArrowLeft', pv_forward: 'ArrowRight'});
+    Promise.all([boot({}), boot({pv_keys: 'true'}), boot({pv_keys: 'false', hotkeys: UI_SAVE}), boot({hotkeys: UI_SAVE}),
+                 boot({pv_keys: 'true', hotkeys: JSON.stringify({pv_back: 'Alt+j'})}),
+                 boot({pv_keys: 'true', hotkey_custom: JSON.stringify([{setting: 'pv_keys', label: 'Walk With Arrow Keys'}, {setting: 'refute', label: 'Refute'}])}),
+                 boot({hotkeys: UI_SAVE, __pv_keys_hotkeys: '1'})]).then(([fresh, on, off, offDefault, rebound, custom, done]) => {
+        ok('SIMP-PVKEYS: a fresh install has both walk keys unbound; the switch on keeps the arrow keys; off (saved by the rebind UI or never set) clears them',
+           fresh.keys.join() === ',' && fresh.marked === '1' && on.keys.join() === 'ArrowLeft,ArrowRight'
+           && off.keys.join() === ',' && offDefault.keys.join() === ',', {fresh, on, off, offDefault});
+        ok('SIMP-PVKEYS: an own rebinding survives, a custom toggle on the retired switch is unassigned, and it runs once',
+           rebound.keys.join() === 'Alt+j,ArrowRight' && JSON.parse(custom.custom).map(x => x.setting).join() === ',refute'
+           && done.keys.join() === 'ArrowLeft,ArrowRight', {rebound, custom, done});
+    });
+    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
+    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    ok('SIMP-PVKEYS: no pv_keys switch is left on the settings page or in the panel, and the walk actions are ungated',
+       !/pv_keys/.test(gh + gj + pj) && /if \(action === 'pv_back' \|\| action === 'pv_forward'\) \{\n\s+return action === 'pv_back' \? pv_walk_back\(\) : pv_walk_forward\(\);/.test(pj));
+}
+// ---- SIMP-VARIANT: the variant is the panel's (auto-applied, its own select and Detect), not a settings row ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
+    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const ph = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
+    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    ok('SIMP-VARIANT: the panel still auto-applies a stated variant and has its own Variant select and Detect button',
+       /id="qs_variant"/.test(ph) && /id="qs_variant_detect"/.test(ph) && /\n    maybe_autodetect_variant\(\);/.test(pj)
+       && /if \(key === 'variant'\) return apply_detected_variant\(parse\(elem\.value\)\);/.test(pj));
+    ok('SIMP-VARIANT: the settings page has no Variant row, reads the stored variant for Playstyle, and still resets a Fairy-only one on an engine change (never while populating)',
+       !/variant_select"/.test(gh) && !/variant_select/.test(gj) && /\['chess', 'fischerandom'\]\.includes\(stored_variant\(\)\);/.test(gj)
+       && /if \(!this\.populating && !\['fairy-stockfish-14-nnue', 'fairy-native'\]\.includes\(engine_select\.getValue\(\)\)\n\s+&& !\['chess', 'fischerandom'\]\.includes\(stored_variant\(\)\)\) \{\n\s+MephistoConfig\.set\('variant', JSON\.stringify\('chess'\)\);/.test(gj));
+}
+// ---- audit 3.1.332 GENERAL-1: a tablebase download / puzzle import survives a re-init of the General page ----
+(async () => {
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+    // (a) the real download handler, initialised twice over ONE folder and ONE module state, with the
+    // page's elements swapped in between the way options.js injectPage swaps #content
+    {
+        const a = gj.indexOf("        const TB_BASE = "), b = gj.indexOf('\n        sync();', a);
+        const body = a < 0 || b < 0 ? '' : gj.slice(a, b);
+        if (!body) { ok('GENERAL-1: the download handler slices out of general.js', false); return; }
+        const files = {}, st = {fetches: 0}, log = [];
+        let els = {};
+        const mk = (id) => (els[id] = els[id] || {id, textContent: id === 'tb_download' ? 'Download tables' : '', value: '', disabled: false,
+                                                   handlers: {}, addEventListener(ev, fn) { this.handlers[ev] = fn; }});
+        const handle = {
+            requestPermission: async () => 'granted', removeEntry: async () => {},
+            getFileHandle: async (name, o) => {
+                if (!files[name] && !(o && o.create)) throw new Error('NotFoundError');
+                files[name] = files[name] || {size: 0};
+                return {getFile: async () => ({size: files[name].size}),
+                    createWritable: async () => ({write: async (buf) => { files[name].size = buf.byteLength; }, close: async () => {}}),
+                    move: async (to) => { files[to] = {size: files[name].size}; delete files[name]; }};
+            },
+        };
+        const listing = Array.from({length: 12}, (_, i) => `<a href="K${i}vK.rtbw">K${i}vK.rtbw</a>   07-Dec-2013 02:14   100`).join('\n');
+        const fetchFn = async (url, opt = {}) => {
+            if (url.endsWith('/')) return {ok: true, text: async () => listing};
+            st.fetches++;
+            await new Promise((res, rej) => {
+                const t = setTimeout(res, 30);
+                opt.signal?.addEventListener('abort', () => { clearTimeout(t); const e = new Error('aborted'); e.name = 'AbortError'; rej(e); });
+            });
+            return {ok: true, arrayBuffer: async () => new ArrayBuffer(100)};
+        };
+        const tbDownload = {run: null};   // module scope: the same object on every init
+        const init = () => {
+            els = {};
+            mk('tb_download_men').value = '345'; mk('tb_download_kind').value = 'wdl';
+            const ctx = {$: mk, say: (t) => log.push(t), notifyWorker() {}, fetch: fetchFn, confirm: () => true,
+                console: {warn() {}, log() {}}, AbortController, self: {MephistoTbStore: {getHandle: async () => handle}},
+                chrome: {permissions: {request: async () => true}}, MephistoI18n: {errText: (c) => `ERR ${c}`}, tbDownload};
+            new Function(...Object.keys(ctx), body)(...Object.values(ctx));
+            return els.tb_download;
+        };
+        const b1 = init();
+        const r1 = b1.handlers.click();
+        await sleep(45);                          // the first run is fetching
+        const b2 = init();                        // nav away and back
+        const arrived = {text: b2.textContent, disabled: b2.disabled};
+        const r2 = b2.disabled ? Promise.resolve() : b2.handlers.click();   // the user presses what the page offers
+        await Promise.all([r1, r2]);
+        await sleep(10);
+        const last = log[log.length - 1] || '';
+        ok('GENERAL-1: back on General mid-download, the button reads Stop (the run is still going)', arrived.text === 'Stop' && !arrived.disabled, arrived);
+        ok('GENERAL-1: ...pressing it stops that run: no second run over the same files (at most 12 fetches)', st.fetches <= 12, st.fetches);
+        ok('GENERAL-1: ...the run ends "Stopped." and the new button is usable again', /^Stopped\. /.test(last) && !b2.disabled && b2.textContent === 'Download tables',
+           [last, b2.disabled, b2.textContent]);
+        ok('GENERAL-1: ...and the module state is released for the next Download', tbDownload.run === null);
+    }
+    // (b) the real initPuzzleDb, initialised twice while one import is still running
+    {
+        const a = gj.indexOf('    initPuzzleDb() {'), b = gj.indexOf('\n}\n\ndefine({', a);
+        if (a < 0 || b < 0) { ok('GENERAL-1: initPuzzleDb slices out of general.js', false); return; }
+        let els = {};
+        const el = (id) => (els[id] = els[id] || {id, textContent: '', disabled: false, files: [], value: '', handlers: {},
+                                                  addEventListener(ev, fn) { this.handlers[ev] = fn; }, click() {}});
+        let finish;
+        const PuzzleDB = {count: async (site) => site ? 5 : {li: 0, cc: 0}, clear: async () => {},
+            importCsv: (f, progress) => { progress({rows: 10, kept: 5}); return new Promise(r => { finish = () => r({kept: 5, rows: 10, site: 'li'}); }); }};
+        const c = vm.createContext({PuzzleDB, Chess: function () {}, MephistoI18n: {errText: (k) => `ERR ${k}`}, console: {warn() {}},
+            document: {getElementById: (id) => el(id)}, puzzleImport: {running: false, line: ''}, Date});
+        vm.runInContext('var P = class {\n' + gj.slice(a, b) + '\n};', c);
+        const init = () => { els = {}; vm.runInContext('new P().initPuzzleDb()', c); return els; };
+        const p1 = init();
+        p1.puzzle_db_file.files = [{name: 'lichess_db_puzzle.csv'}];
+        const run = p1.puzzle_db_file.handlers.change();
+        await sleep(5);
+        const p2 = init();                        // nav away and back mid-import
+        await sleep(5);
+        const arrived = {imp: p2.puzzle_db_btn.disabled, clr: p2.puzzle_db_clear_btn.disabled, line: p2.puzzle_db_status.textContent};
+        finish();
+        await run;
+        await sleep(5);
+        ok('GENERAL-1: back on General mid-import, Import and Remove are disabled', arrived.imp && arrived.clr, arrived);
+        ok('GENERAL-1: ...the status shows the running import, not the idle count', /^Importing/.test(arrived.line), arrived.line);
+        ok('GENERAL-1: ...its "Done" line lands on the page on screen, whose buttons come back', /^Done - /.test(p2.puzzle_db_status.textContent)
+           && !p2.puzzle_db_btn.disabled && !p2.puzzle_db_clear_btn.disabled, [p2.puzzle_db_status.textContent, p2.puzzle_db_btn.disabled]);
+    }
+})();
+// ---- audit 3.1.332 OPTIONSFRAMEWORK-1: a click on the nav entry of the page already shown re-runs nothing ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const osrc = fs.readFileSync(ROOT + '/src/options/options.js', 'utf8').replace(/^import .*$/m, '');
+    const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+    const settle = async () => { for (let i = 0; i < 6; i++) await sleep(5); };   // microtasks and 0 ms hashchange timers only
+    // the real options.js shell on a stub DOM (same stub as the 3.1.331 OPTIONSFRAMEWORK-1/2 checks)
+    const shell = (hash) => {
+        const doc = {}, win = {}, calls = [];
+        const on = (m) => (t, f) => (m[t] = m[t] || []).push(f);
+        const cls = {add() {}, remove() {}, contains: () => false, toggle() {}};
+        const navUl = {id: 'nav-mobile', tagName: 'UL', classList: cls};
+        const anchors = {};
+        for (const p of ['settings/general', 'analysis', 'review']) {
+            const li = {id: '', tagName: 'LI', classList: cls, parentElement: navUl};
+            anchors[p] = {id: p, tagName: 'A', hash: '#' + p, classList: cls, parentElement: li, addEventListener(t, f) { this.onclick = f; }};
+        }
+        const content = {innerHTML: ''}, title = {innerText: ''};
+        const loc = {h: hash, get hash() { return this.h; }, set hash(v) {
+            v = v.startsWith('#') ? v : '#' + v; if (v === this.h) return; this.h = v;
+            setTimeout(() => (win.hashchange || []).forEach(f => f({})), 0); }};
+        const titles = {'settings/general': 'General Settings', analysis: 'Analysis', review: 'Game Review'};
+        const c = vm.createContext({console, setTimeout, Promise, JSON, Array, location: loc,
+            history: {replaceState: (s, t, u) => { loc.h = u; }},
+            M: {Sidenav: {init() {}}, ScrollSpy: {init: () => []}, Tooltip: {init() {}}},
+            MephistoConfig: {get: () => null, ready: Promise.resolve(), themeIsDark: () => false},
+            chrome: {storage: {onChanged: {addListener() {}}}},
+            MephistoI18n: {use: async () => {}, apply() {}, lang: 'en'},
+            document: {addEventListener: on(doc), documentElement: {classList: cls},
+                getElementById: (id) => anchors[id] || ({title, header: {scrollIntoView() {}}})[id] || null,
+                querySelector: (s) => s === 'head' ? {appendChild() {}} : content,
+                querySelectorAll: (s) => s === '#nav-mobile a.menu-item' ? Object.values(anchors) : [],
+                getElementsByClassName: () => []},
+            require: async (path, type = 'js') => {
+                const p = path.replace(/^pages\//, '').replace(/\/[^/]+$/, '');
+                if (type === 'html') return {innerHTML: 'html:' + p};
+                if (type === 'css') return {};
+                return {title: titles[p], page: {onInit() { calls.push(p); }}};
+            }});
+        c.window = c; c.addEventListener = on(win);
+        vm.runInContext(osrc, c);
+        doc.DOMContentLoaded.forEach(f => f());
+        return {calls, anchors, loc, title, content};
+    };
+    (async () => {
+        const s = shell('#analysis');
+        await settle();
+        const a = s.anchors.analysis;
+        a.onclick({target: a, button: 0}); s.loc.hash = a.hash;   // handler, then the link's own (same-hash) navigation
+        await settle();
+        ok('OPTIONSFRAMEWORK-1 (3.1.332): re-clicking Analysis while it is shown does not run its onInit again (no leave hook runs, so its resize observer stayed on the old board)',
+           s.calls.join() === 'analysis', s.calls);
+        const r = s.anchors.review;
+        r.onclick({target: r, button: 0}); s.loc.hash = r.hash;
+        await settle();
+        ok('...a click on another page still loads it once', s.calls.join() === 'analysis,review' && s.title.innerText === 'Game Review', s.calls);
+    })();
+}
+// ---- audit 3.1.332 OPTIONSFRAMEWORK-2: a modifier-click on a nav entry leaves the current tab where it is ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const osrc = fs.readFileSync(ROOT + '/src/options/options.js', 'utf8').replace(/^import .*$/m, '');
+    const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+    const settle = async () => { for (let i = 0; i < 6; i++) await sleep(5); };   // microtasks and 0 ms hashchange timers only
+    // the real options.js shell on a stub DOM (same stub as the 3.1.331 OPTIONSFRAMEWORK-1/2 checks)
+    const shell = (hash) => {
+        const doc = {}, win = {}, calls = [];
+        const on = (m) => (t, f) => (m[t] = m[t] || []).push(f);
+        const cls = {add() {}, remove() {}, contains: () => false, toggle() {}};
+        const navUl = {id: 'nav-mobile', tagName: 'UL', classList: cls};
+        const anchors = {};
+        for (const p of ['settings/general', 'analysis', 'review']) {
+            const li = {id: '', tagName: 'LI', classList: cls, parentElement: navUl};
+            anchors[p] = {id: p, tagName: 'A', hash: '#' + p, classList: cls, parentElement: li, addEventListener(t, f) { this.onclick = f; }};
+        }
+        const content = {innerHTML: ''}, title = {innerText: ''};
+        const loc = {h: hash, get hash() { return this.h; }, set hash(v) {
+            v = v.startsWith('#') ? v : '#' + v; if (v === this.h) return; this.h = v;
+            setTimeout(() => (win.hashchange || []).forEach(f => f({})), 0); }};
+        const titles = {'settings/general': 'General Settings', analysis: 'Analysis', review: 'Game Review'};
+        const c = vm.createContext({console, setTimeout, Promise, JSON, Array, location: loc,
+            history: {replaceState: (s, t, u) => { loc.h = u; }},
+            M: {Sidenav: {init() {}}, ScrollSpy: {init: () => []}, Tooltip: {init() {}}},
+            MephistoConfig: {get: () => null, ready: Promise.resolve(), themeIsDark: () => false},
+            chrome: {storage: {onChanged: {addListener() {}}}},
+            MephistoI18n: {use: async () => {}, apply() {}, lang: 'en'},
+            document: {addEventListener: on(doc), documentElement: {classList: cls},
+                getElementById: (id) => anchors[id] || ({title, header: {scrollIntoView() {}}})[id] || null,
+                querySelector: (s) => s === 'head' ? {appendChild() {}} : content,
+                querySelectorAll: (s) => s === '#nav-mobile a.menu-item' ? Object.values(anchors) : [],
+                getElementsByClassName: () => []},
+            require: async (path, type = 'js') => {
+                const p = path.replace(/^pages\//, '').replace(/\/[^/]+$/, '');
+                if (type === 'html') return {innerHTML: 'html:' + p};
+                if (type === 'css') return {};
+                return {title: titles[p], page: {onInit() { calls.push(p); }}};
+            }});
+        c.window = c; c.addEventListener = on(win);
+        vm.runInContext(osrc, c);
+        doc.DOMContentLoaded.forEach(f => f());
+        return {calls, anchors, loc, title, content};
+    };
+    (async () => {
+        const s = shell('#analysis');
+        await settle();
+        const r = s.anchors.review;
+        const res = {};
+        for (const k of ['metaKey', 'ctrlKey', 'shiftKey', 'altKey']) {
+            r.onclick({target: r, button: 0, [k]: true});   // the browser's default opens the new tab/window; this tab's URL does not move
+            await settle();
+            res[k] = {calls: s.calls.join(), hash: s.loc.hash, title: s.title.innerText};
+        }
+        ok('OPTIONSFRAMEWORK-2 (3.1.332): Cmd/Ctrl/Shift/Alt-click on Game Review keeps Analysis loaded in this tab (no hash change, no load, so no teardown)',
+           Object.values(res).every(v => v.calls === 'analysis' && v.hash === '#analysis' && v.title === 'Analysis'), res);
+        r.onclick({target: r, button: 0}); s.loc.hash = r.hash;
+        await settle();
+        ok('...a plain click still navigates', s.calls.join() === 'analysis,review' && s.loc.hash === '#review', s.calls);
+    })();
+}
+// ---- audit 3.1.332 PUZZLEDB-1: every Remove button is disabled while a puzzle import runs, so a removal cannot be silently undone ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const a = gj.indexOf('    initPuzzleDb() {'), b = gj.indexOf('\n    }\n', a);
+    if (a < 0 || b < 0) { ok('PUZZLEDB-1 (3.1.332): initPuzzleDb slices out of general.js', false); return; }
+    const el = (id) => { const h = {}; return {id, disabled: false, textContent: '', value: '', files: [],
+        addEventListener: (t, f) => { h[t] = f; }, fire: (t) => h[t](), click() {}}; };
+    const els = {};
+    for (const id of ['puzzle_db_btn', 'puzzle_db_clear_btn', 'puzzle_db_clear_li_btn', 'puzzle_db_clear_cc_btn', 'puzzle_db_file', 'puzzle_db_status']) els[id] = el(id);
+    let finish;
+    const c = vm.createContext({console, Date, puzzleImport: {running: false, line: ''}, document: {getElementById: (id) => els[id] || null},
+        MephistoI18n: {errText: (k) => k},
+        PuzzleDB: {count: async () => ({li: 1, cc: 0}), clear: async () => {},
+                   importCsv: () => new Promise((r) => { finish = r; })}});
+    const init = vm.runInContext('(function ' + gj.slice(a + 4, b + 6) + ')', c);
+    init.call({});
+    const dis = () => ['puzzle_db_btn', 'puzzle_db_clear_btn', 'puzzle_db_clear_li_btn', 'puzzle_db_clear_cc_btn'].map((id) => els[id].disabled);
+    els.puzzle_db_file.files = [{name: 'lichess_db_puzzle.csv'}];
+    const run = els.puzzle_db_file.fire('change');
+    await new Promise((r) => setImmediate(r));
+    ok('PUZZLEDB-1 (3.1.332): during an import the Import, Remove all, Remove Lichess and Remove Chess.com buttons are all disabled',
+       dis().every(Boolean), dis());
+    finish({rows: 1, kept: 1, site: 'li'});
+    await run;
+    ok('PUZZLEDB-1 (3.1.332): ...and all four are enabled again when it ends', dis().every((d) => !d), dis());
+})();
+// ---- audit 3.1.333 LOCALEWEST-1: German 'mated in' no longer reads as 'mate in' ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const de = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
+    ok('LOCALEWEST-1 (3.1.333): de panel.tb.mated differs from panel.tb.mate beyond letter case',
+       de['panel.tb.mated'].toLowerCase() !== de['panel.tb.mate'].toLowerCase(), [de['panel.tb.mate'], de['panel.tb.mated']]); }
+// ---- audit 3.1.333 POPUP1-1: the panel Move Time tooltip describes the mouse time, not the think pause ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
+    const html = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
+    // the key is panel.tip.move_time since the variance was folded into the time (SIMP-VAR)
+    ok('POPUP1-1 (3.1.333): panel.tip.move_time names the mouse and the think pause, not a search inside the time',
+       /mouse/.test(en['panel.tip.move_time']) && /Simulated Think Time/.test(en['panel.tip.move_time']) && !/search happens inside/.test(en['panel.tip.move_time']));
+    ok('POPUP1-1 (3.1.333): the popup.html fallback matches en.json', html.includes('data-tooltip="' + en['panel.tip.move_time'] + '">Move Time')); }
+// ---- audit 3.1.333 CONFIGSTORE-1: every hotkey label has a hk.<action> key, and the readers use it ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8');
+    const blk = cs.slice(cs.indexOf('HOTKEY_LABELS: {'), cs.indexOf('},', cs.indexOf('HOTKEY_LABELS: {')));
+    const pairs = [...blk.matchAll(/(\w+): '([^']*)'/g)].map(m => [m[1], m[2]]);
+    const langs = fs.readdirSync(ROOT + '/src/i18n/locales').filter(f => f.endsWith('.json'));
+    const missing = [];
+    for (const f of langs) { const d = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8')); for (const [a] of pairs) if (!d['hk.' + a]) missing.push(f + ':' + a); }
+    ok('CONFIGSTORE-1 (3.1.333): every hotkey action has hk.<action> in every locale', pairs.length > 20 && missing.length === 0, missing.slice(0, 5));
+    const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
+    ok('CONFIGSTORE-1 (3.1.333): en.json says what HOTKEY_LABELS says', pairs.every(([a, l]) => en['hk.' + a] === l));
+    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    ok('CONFIGSTORE-1 (3.1.333): the settings page and the cheat sheet look labels up', /MephistoI18n\.t\('hk\.' \+ a, l\)/.test(gj) && /i18n\('hk\.' \+ a, l\)/.test(pj)); }
+// ---- audit 3.1.335 CONFIG-1: a custom hotkey slot on a removed switch reads as unassigned ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const mk = (stored) => {
+        const c = {console, location: {protocol: 'chrome-extension:'}, navigator: {},
+            chrome: {storage: {local: {get: async () => ({...stored}), set: async () => {}, remove: async () => {}},
+                onChanged: {addListener() {}}}}};
+        c.self = c;
+        vm.createContext(c);
+        vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8'), c);
+        return c.MephistoConfig;
+    };
+    (async () => {
+        // a v3.1.334 profile: both slots on switches removed since, every older migration already done
+        const C = mk({__cfg_migrated: '1', __pv_keys_hotkeys: '1', __clock_pace_retired: '1',
+            hotkey_custom: JSON.stringify([{setting: 'board_animation', label: 'Board Animation', def: true},
+                                           {setting: 'humanize_maia_where', label: 'Mistakes Where People Make Them', def: false}])});
+        await C.ready;
+        const cu = C.hotkeyCustom();
+        ok('CONFIG-1 (3.1.335): a slot on Board Animation or Mistakes Where People Make Them loads as unassigned',
+           cu.every(c => c.setting === '' && c.label === '' && c.def === false), cu);
+        // every removed switch, written after load too (an old options tab, a sync)
+        for (const s of ['board_animation', 'clock_pace', 'contempt', 'dark_mode', 'humanize_maia_where', 'pv_keys']) {
+            C.set('hotkey_custom', JSON.stringify([{setting: s, label: s}, {setting: 'background_play', label: 'Background Play'}]));
+            const r = C.hotkeyCustom();
+            ok('CONFIG-1 (3.1.335): a slot on ' + s + ' is refused, a live setting beside it is kept',
+               r[0].setting === '' && r[1].setting === 'background_play' && r[1].label === 'Background Play', r);
+        }
+        C.set('hotkey_custom', JSON.stringify([{setting: 'humanize_guards', def: true}, {setting: ''}]));
+        ok('CONFIG-1 (3.1.335): a live humanize_* switch is still accepted', C.hotkeyCustom()[0].setting === 'humanize_guards'
+           && C.hotkeyCustom()[0].def === true, C.hotkeyCustom());
+        // the popup's custom_hotkey bails on an empty slot, so the key goes back to the site
+        const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+        ok('CONFIG-1 (3.1.335): the panel ignores an unassigned slot (key not swallowed)',
+           /function custom_hotkey\(i\) \{\s*const c = MephistoConfig\.hotkeyCustom\(\)\[i\];\s*if \(!c \|\| !c\.setting\) return false;/.test(psrc));
+    })();
+}
+(async () => {
+    // A FAILED ENGINE START FREES WHAT IT ARMED. The Analysis page rebuilds its engine on every cursor
+    // move while the net will not load; each failed WasmEngine.start() used to leave its 15 s ping,
+    // its lease port and its onMessage listener running, and a NativeEngine whose configure was
+    // refused kept its host port open.
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
+    const intervals = new Set(); let nextId = 1;
+    const listeners = new Set(); const ports = [];
+    let initReply = {kind: 'error', error: 'net fetch failed'};
+    const mkPort = (name) => {
+        const p = {name, open: true, msg: [], disc: [], sent: [],
+            onMessage: {addListener: (f) => p.msg.push(f)}, onDisconnect: {addListener: (f) => p.disc.push(f)},
+            postMessage: (x) => { p.sent.push(x); if (x.cmd === 'configure') Promise.resolve().then(() => p.msg.forEach(f => f({id: x.id, error: 'configure refused'}))); },
+            disconnect: () => { p.open = false; }};
+        ports.push(p); return p;
+    };
+    const chrome = {runtime: {
+        sendMessage: async (m) => {
+            if (m && m.toOffscreen && m.cmd === 'init') {
+                const r = {fromOffscreen: true, clientId: m.clientId, ...initReply};
+                Promise.resolve().then(() => [...listeners].forEach(f => f(r)));
+            }
+            return undefined;
+        },
+        onMessage: {addListener: (f) => listeners.add(f), removeListener: (f) => listeners.delete(f)},
+        connect: ({name}) => mkPort(name),
+    }};
+    const ctx = {console: {log() {}, warn() {}}, chrome,
+        setInterval: () => { const id = nextId++; intervals.add(id); return id; },
+        clearInterval: (id) => intervals.delete(id),
+        setTimeout: () => 0, clearTimeout() {}};
+    ctx.self = ctx;
+    ctx.self.MephistoReviewCore = {parseInfo: () => null};
+    vm.createContext(ctx);
+    vm.runInContext(src, ctx);
+    const {makeEngine} = ctx.self.MephistoEngines;
+    const opts = {variant: 'chess', threads: 1, hash: 16, multipv: 1};
+    let threw = 0;
+    for (let i = 0; i < 3; i++) {
+        try { await makeEngine('stockfish-18-nnue', opts, 'analysis').start(); } catch (e) { threw++; }
+    }
+    const leaseOpen = ports.filter(p => p.open && /^mephisto-engine-lease:/.test(p.name)).length;
+    ok('ENGINES-1 (3.1.335): three failed WASM starts all throw', threw === 3, threw);
+    ok('ENGINES-1 (3.1.335): a failed WASM start leaves no keepAlive interval, lease port or onMessage listener behind',
+       intervals.size === 0 && leaseOpen === 0 && listeners.size === 0,
+       {intervals: intervals.size, ports: leaseOpen, listeners: listeners.size});
+
+    // a start that works keeps all three, and its dispose frees them
+    initReply = {kind: 'ready'};
+    const good = makeEngine('stockfish-18-nnue', opts, 'analysis');
+    const started = good.start();
+    // isready: answer readyok once the engine asks for it
+    const origSend = chrome.runtime.sendMessage;
+    chrome.runtime.sendMessage = async (m) => {
+        if (m && m.cmd === 'uci' && m.line === 'isready') Promise.resolve().then(() => [...listeners].forEach(f => f({fromOffscreen: true, clientId: m.clientId, kind: 'line', line: 'readyok'})));
+        return origSend(m);
+    };
+    await started;
+    ok('ENGINES-1 (3.1.335): a WASM start that succeeds keeps its ping, port and listener',
+       intervals.size === 1 && listeners.size === 1 && ports.filter(p => p.open).length === 1);
+    good.dispose();
+    ok('ENGINES-1 (3.1.335): ...and its dispose frees them', intervals.size === 0 && listeners.size === 0);
+
+    // a dispose DURING start (Stop pressed while the net loads) is not followed by a second one
+    initReply = null;
+    let disposes = 0;
+    const send2 = chrome.runtime.sendMessage;
+    chrome.runtime.sendMessage = async (m) => { if (m && m.cmd === 'dispose') disposes++; if (m && m.cmd === 'init') return; return send2(m); };
+    const mid = makeEngine('stockfish-18-nnue', opts, 'analysis');
+    const p = mid.start().catch(e => e);
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+    mid.dispose();
+    const err = await p;
+    ok('ENGINES-1 (3.1.335): a start cancelled by dispose rejects once and sends one dispose',
+       /disposed/.test(String(err && err.message)) && disposes === 1, [String(err && err.message), disposes]);
+
+    // native: a refused configure closes the host port
+    const nat = makeEngine('sf19-native', opts, 'analysis');
+    let nerr = null;
+    try { await nat.start(); } catch (e) { nerr = e; }
+    const np = ports.filter(p => p.name === 'sf19-native');
+    ok('ENGINES-1 (3.1.335): a native start whose configure is refused throws and disconnects its port',
+       nerr && /configure refused/.test(nerr.message) && np.length === 1 && !np[0].open && nat.port === null,
+       [nerr && nerr.message, np.map(p => p.open)]);
+})().catch(e => { fails++; console.log('FAIL ENGINES-1 checks threw: ' + (e && e.stack || e)); });
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // the REAL rebind capture listener from general.js, run against an AltGr press
+    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const a = gj.indexOf("document.addEventListener('keydown', (e) => {\n            if (!capturing) return;");
+    const b = gj.indexOf('}, true);', a);
+    ok('GENERALJS-1 (3.1.335): capture listener found', a > 0 && b > a, [a, b]);
+    if (!(a > 0 && b > a)) return;
+    const body = gj.slice(gj.indexOf('(e) => {', a), b + 1);
+    const cs = fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8');
+    const hs = cs.slice(cs.indexOf('        canonHotkey(k) {'), cs.indexOf('        hotkeyString(e) {'));
+    const hb = cs.slice(cs.indexOf('        hotkeyString(e) {'), cs.indexOf('return this.canonHotkey(parts.join(\'+\'));', cs.indexOf('        hotkeyString(e) {')) + 60);
+    const hbEnd = hb.slice(0, hb.indexOf('},', hb.indexOf('return this.canonHotkey')) + 2);
+    const ctx = vm.createContext({ stored: [] });
+    vm.runInContext(`
+        const MephistoConfig = { ${hs} ${hbEnd} hotkeyOwner: () => null };
+        let capturing = 'autoplay';
+        const macros = [], bindings = {};
+        const say = () => {}, render = () => {}, saveMacros = () => {}, t = (k, d) => d, pretty = (k) => k, ownerName = (o) => o;
+        const save = (o) => { stored.push(JSON.stringify(o)); };
+        const keyString = (e) => MephistoConfig.hotkeyString(e);
+        var onKey = ${body};
+        var ev = (o) => Object.assign({ ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, preventDefault() {}, stopPropagation() {} }, o);
+        var press = (o) => onKey(ev(o));
+        var state = () => ({ capturing, binding: bindings.autoplay });
+    `, ctx);
+    // Windows AltGr+2 on a Swiss/German layout: Control, then AltGraph, then '@' (ctrl+alt set)
+    vm.runInContext(`press({ key: 'Control', ctrlKey: true }); press({ key: 'AltGraph', ctrlKey: true, altKey: true });`, ctx);
+    let s = vm.runInContext('state()', ctx);
+    ok('GENERALJS-1 (3.1.335): the AltGraph keydown does not end the capture', s.capturing === 'autoplay' && s.binding === undefined, s);
+    vm.runInContext(`press({ key: '@', ctrlKey: true, altKey: true });`, ctx);
+    s = vm.runInContext('state()', ctx);
+    ok('GENERALJS-1 (3.1.335): the AltGr symbol itself is bound', s.capturing === null && s.binding === 'Ctrl+Alt+@', s);
+    // Linux ISO_Level3_Shift reports a bare AltGraph
+    vm.runInContext(`capturing = 'autoplay'; press({ key: 'AltGraph' });`, ctx);
+    s = vm.runInContext('state()', ctx);
+    ok('GENERALJS-1 (3.1.335): a bare AltGraph (Linux) keeps capturing', s.capturing === 'autoplay' && s.binding === 'Ctrl+Alt+@', s);
+    // the other modifiers still wait, and a plain key still binds
+    vm.runInContext(`press({ key: 'Shift', shiftKey: true }); press({ key: 'Meta', metaKey: true }); press({ key: 'k' });`, ctx);
+    s = vm.runInContext('state()', ctx);
+    ok('GENERALJS-1 (3.1.335): ordinary modifiers still wait and a plain key binds', s.capturing === null && s.binding === 'k', s);
+})();
+// ---- audit 3.1.335 GENERALJS-2: the Settings Elo field can hold the panel's full-strength value ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
+    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const max = +((gh.match(/<input id="elo_input"[^>]*max="(\d+)"/) || [])[1]);
+    const full = +((pj.match(/const FULL_STRENGTH_ELO = (\d+);/) || [])[1]);
+    ok('GENERALJS-2 (3.1.335): the Elo field max reaches FULL_STRENGTH_ELO, so an edit never turns full strength into a 3190 cap', max > 0 && full > 0 && max >= full, [max, full]);
+}
+// ---- audit 3.1.335 OPTIONSJS-1: a range value set from code (Restore Defaults) repaints its slider fill ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const osrc = fs.readFileSync(ROOT + '/src/options/options.js', 'utf8').replace(/^import .*$/m, '');
+    const fsrc = fs.readFileSync(ROOT + '/src/options/util/FormElement.js', 'utf8').replace(/^export class/m, 'class');
+    // the real options.js shell on a stub DOM; document listeners keep their capture flag so the
+    // range's dispatchEvent can follow the DOM rule: capture listeners on ancestors always run,
+    // bubble-phase ones only for an event built with {bubbles: true}
+    const docL = [], win = {};
+    const cls = {add() {}, remove() {}, contains: () => false, toggle() {}};
+    const flag = (o) => typeof o === 'boolean' ? o : !!(o && o.capture);
+    const range = {
+        type: 'range', min: '0', max: '100', value: '20', own: [], props: {},
+        style: {setProperty(k, v) { range.props[k] = v; }},
+        matches: (s) => s === 'input[type=range]',
+        addEventListener(t, f) { this.own.push([t, f]); },
+        dispatchEvent(ev) {
+            const e = {type: ev.type, bubbles: !!ev.bubbles, target: range};
+            docL.filter(l => l.t === e.type && l.capture).forEach(l => l.f(e));
+            this.own.filter(([t]) => t === e.type).forEach(([, f]) => f(e));
+            if (e.bubbles) docL.filter(l => l.t === e.type && !l.capture).forEach(l => l.f(e));
+            return true;
+        },
+    };
+    const doc = {addEventListener: (t, f, o) => docL.push({t, f, capture: flag(o)}), documentElement: {classList: cls},
+        getElementById: (id) => id === 'arrow_opacity_range' ? range : null,
+        querySelector: () => ({appendChild() {}}), querySelectorAll: () => [], getElementsByClassName: () => []};
+    const c = vm.createContext({console, setTimeout, Promise, JSON, Array, Event, location: {hash: '#about'},
+        history: {replaceState() {}},
+        M: {Sidenav: {init() {}}, ScrollSpy: {init: () => []}, Tooltip: {init() {}}},
+        MephistoConfig: {get: () => null, ready: Promise.resolve(), themeIsDark: () => false},
+        chrome: {storage: {onChanged: {addListener() {}}}},
+        MephistoI18n: {use: async () => {}, apply() {}, lang: 'en', t: (k, d) => d},
+        document: doc, require: () => new Promise(() => {})});   // the page load never finishes: only the listeners matter
+    c.window = c; c.addEventListener = (t, f) => (win[t] = win[t] || []).push(f);
+    vm.runInContext(osrc, c);
+    (doc.DOMContentLoaded || []).forEach(f => f());
+    docL.filter(l => l.t === 'DOMContentLoaded').forEach(l => l.f({}));
+    vm.runInContext(fsrc + '; var fe = new FormElement("arrow_opacity", "Arrow Opacity:", "range", 75);', c);
+    c.fe.setValue(75);   // what pullConfigValues does after Appearance's Restore Defaults
+    ok('OPTIONSJS-1 (3.1.335): FormElement.setValue on a range (Appearance Restore Defaults, 20 -> 75) repaints its fill to 75%',
+       range.value === 75 && range.props['--fill'] === '75%', {value: range.value, fill: range.props['--fill']});
+    range.value = '30'; range.dispatchEvent({type: 'input', bubbles: true});   // a user drag: the browser's input bubbles
+    ok('...a user drag still repaints the fill live', range.props['--fill'] === '30%', range.props['--fill']);
+}
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/options/util/dragdrop.js', 'utf8');
+    const start = src.indexOf('export function wirePgnDrop');
+    const code = src.slice(start).replace(/^export\s+/, '');
+    const ctx = vm.createContext({ console: { log() {}, warn() {} } });
+    vm.runInContext(code + '\nthis.wirePgnDrop = wirePgnDrop;', ctx);
+    const handlers = {}, got = [];
+    const zone = { addEventListener: (t, f) => { handlers[t] = f; } };
+    ctx.wirePgnDrop(zone, null, (text) => got.push(text));
+    const file = (name, type, text, reject) => ({ name, type, text: () => reject ? Promise.reject(new Error('NotReadableError')) : Promise.resolve(text) });
+    const drop = (files) => { let prevented = false; const p = handlers.drop({ dataTransfer: { types: ['Files'], files }, preventDefault: () => { prevented = true; } }); return { p, prevented: () => prevented }; };
+    (async () => {
+        got.length = 0;
+        const b = drop([file('book.bin', '', '\u0000\u0001binary')]); await b.p;
+        ok('OPTUTIL-1 (3.1.335): a dropped .bin book never reaches the PGN box', got.length === 0, got);
+        ok('OPTUTIL-1 (3.1.335): the ignored drop is still swallowed (the browser does not open the file)', b.prevented());
+        got.length = 0;
+        let threw = null;
+        try { await drop([file('game.pgn', '', '', true)]).p; } catch (e) { threw = String(e); }
+        ok('OPTUTIL-1 (3.1.335): an unreadable PGN file does not leave an unhandled rejection', threw === null, threw);
+        ok('OPTUTIL-1 (3.1.335): an unreadable PGN file delivers nothing', got.length === 0, got);
+        got.length = 0;
+        await drop([file('book.bin', '', 'x'), file('Game.PGN', '', '1. e4 e5')]).p;
+        ok('OPTUTIL-1 (3.1.335): the .pgn file is picked out of a mixed drop', got.length === 1 && got[0] === '1. e4 e5', got);
+        got.length = 0;
+        await drop([file('clip', 'text/plain', '1. d4')]).p;
+        ok('OPTUTIL-1 (3.1.335): a text/* file without an extension still loads', got.length === 1 && got[0] === '1. d4', got);
+    })();
+})();
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/options/framework/require.js', 'utf8');
+    const code = src.replace(/^export\s+/gm, '');
+    // Browser model per the HTML spec: a module that evaluates runs its define() and then fires 'load'
+    // in the same task; one that throws at top level reports the error and STILL fires 'load'; a fetch
+    // failure (404, missing import) fires only 'error'. A URL is evaluated once per document.
+    const pages = { general: 'define', review: 'throw', missing: '404' };
+    const evaluated = new Set();
+    let ctx;
+    const document = {
+        createElement: () => ({ setAttribute() {}, remove() { this.removed = true; } }),
+        body: {
+            appendChild(s) {
+                const name = s.src.replace(/\.js$/, '');
+                setTimeout(() => {
+                    const kind = pages[name];
+                    if (kind === '404') { s.onerror && s.onerror(); return; }
+                    if (!evaluated.has(s.src)) {
+                        evaluated.add(s.src);
+                        if (kind === 'define') ctx.define({ title: name[0].toUpperCase() + name.slice(1) });
+                    }
+                    s.onload && s.onload();
+                }, 0);
+            },
+        },
+    };
+    ctx = vm.createContext({ document, Promise, Error });
+    vm.runInContext(code + '\nthis.require = require; this.define = define;', ctx);
+    // counted in event-loop turns, not milliseconds: a wall-clock limit lost its race against a
+    // synchronous stretch of other suite work (see PUZZLEDB-3); a real hang never settles at all
+    const settle = async (p) => { let out = null; p.then(v => { out = { v }; }, e => { out = { e: String(e && e.message || e) }; });
+        for (let i = 0; i < 2000 && out === null; i++) await new Promise(r => setTimeout(r, 0));
+        return out ?? { hang: true }; };
+    (async () => {
+        const g = await settle(ctx.require('general'));
+        ok('OPTUTIL-2 (3.1.335): a page that defines itself resolves to its own module', g.v && g.v.title === 'General', g);
+        const r1 = await settle(ctx.require('review'));
+        ok('OPTUTIL-2 (3.1.335): a page that throws before define() is rejected, not given the previous page\'s module', 'e' in r1, r1);
+        const r2 = await settle(ctx.require('review'));
+        ok('OPTUTIL-2 (3.1.335): the wrong module is not cached for later visits', 'e' in r2, r2);
+        const m = await settle(ctx.require('missing'));
+        ok('OPTUTIL-2 (3.1.335): a module that fails to load rejects instead of hanging', 'e' in m, m);
+        const g2 = await settle(ctx.require('general'));
+        ok('OPTUTIL-2 (3.1.335): the cached good module still resolves after the failures', g2.v && g2.v.title === 'General', g2);
+    })();
+})();
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8').replace(/^import .*$/m, '').replace('export class', 'class');
+    const run = async (file) => { const set = {}, alerts = [];
+        const c = vm.createContext({console, alert: (m) => alerts.push(String(m)), chrome: {storage: {local: {get: async () => ({elo: '"1500"'})}}},
+            MephistoConfig: {set: (k, v) => { set[k] = v; }, remove: () => {}}});
+        c.self = c; vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), c);
+        vm.runInContext(src + '; class P extends SettingsPage { init() {} pullConfigValues() {} }; var page = new P();', c);
+        c.file = {text: async () => JSON.stringify(file)}; await vm.runInContext('page.onImportConfigValues(file)', c);
+        return {set: Object.keys(set).sort(), refused: alerts.some(a => /^MPH-S0/.test(a)), alerts}; };
+    (async () => {
+        // the shape Export Settings wrote from 17.07 to 15.08.2026: settings plus the worker's bookkeeping
+        const old = await run({elo: '2000', autoplay: 'true', mephisto_startup: [{t: 1}], mephisto_update_check: {at: 1},
+                               mephisto_focus_updates: true, mephisto_autostart_update: 1755000000000});
+        ok('SETTINGSPAGE-1 (3.1.335): a backup exported before v3.1.259 imports its settings and skips the non-string bookkeeping',
+           !old.refused && JSON.stringify(old.set) === '["autoplay","elo"]', old);
+        const junk = await run({a: 1, b: [2], c: {d: 3}});
+        const arr = await run([1, 2]);
+        ok('SETTINGSPAGE-1 (3.1.335): ...a file with no string value at all, or an array, is still refused as not ours (MPH-S02)',
+           junk.refused && /^MPH-S02/.test(junk.alerts[0]) && junk.set.length === 0 && arr.refused && /^MPH-S02/.test(arr.alerts[0]), {junk, arr});
+    })(); }
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const sp = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8');
+    const fn = sp.slice(sp.indexOf('    wireFilter() {'), sp.indexOf('    // `keep`: registered names'));
+    // a small DOM: enough of Element for wireFilter (class/attr/tag selectors, comma lists, closest)
+    class El {
+        constructor(tag, cls = '', attrs = {}, kids = []) { this.tag = tag; this.cls = new Set(cls.split(' ').filter(Boolean)); this.attrs = attrs; this.parent = null; this.childNodes = [];
+            const self = this; this.classList = {contains: c => self.cls.has(c), add: c => self.cls.add(c), toggle: (c, on) => { on ? self.cls.add(c) : self.cls.delete(c); }};
+            for (const k of kids) this.append(k); }
+        append(k) { if (typeof k === 'string') k = {nodeType: 3, nodeValue: k, parent: this}; else k.parent = this; this.childNodes.push(k); }
+        get nodeType() { return 1; }
+        get textContent() { return this.childNodes.map(n => n.nodeType === 3 ? n.nodeValue : n.textContent).join(''); }
+        getAttribute(a) { return a in this.attrs ? this.attrs[a] : null; }
+        matches(sel) { return sel.split(',').some(one => { one = one.trim();
+            const m = one.match(/^([a-z0-9]*)((?:\.[\w-]+)*)(?:\[([\w-]+)\])?$/); if (!m) throw new Error('selector ' + one);
+            return (!m[1] || m[1] === this.tag) && m[2].split('.').filter(Boolean).every(c => this.cls.has(c)) && (!m[3] || m[3] in this.attrs); }); }
+        querySelectorAll(sel) { const out = []; const walk = (e) => { for (const n of e.childNodes) if (n.nodeType === 1) { if (n.matches(sel)) out.push(n); walk(n); } }; walk(this); return out; }
+        querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+        closest(sel) { for (let e = this; e && e.nodeType === 1; e = e.parent) if (e.matches(sel)) return e; return null; }
+        cloneNode() { throw new Error('not needed'); }
+    }
+    const E = (tag, cls, attrs, ...kids) => new El(tag, cls, attrs, kids);
+    const tip = (t) => E('span', 'tooltipped', {'data-tooltip': t}, E('i', 'material-icons info-tooltip', {}, 'info'));
+    const keyRow = (label, key) => E('div', 'set-key', {}, E('span', '', {}, label), E('button', '', {}, key));
+    const box = E('input', '', {}); box.value = '';
+    let listener = null; box.addEventListener = (t, f) => { listener = f; };
+    const auto = E('section', 'set-sec', {}, E('h3', 'set-h', {}, 'Autoplay'),
+        E('div', 'set-row', {}, E('div', 'set-lbl', {}, E('span', '', {}, 'Autoplay'), tip('Plays the move for you; the hotkey toggles it.'))));
+    const adv = E('div', 'set-adv', {}, E('button', 'set-adv-btn', {}), E('div', 'set-adv-body', {},
+        E('div', 'set-keys', {}, keyRow('Flip board', 'F'), keyRow('Copy FEN', 'C')),
+        E('div', 'set-row', {}, E('div', 'set-lbl', {}, E('span', '', {}, 'Macros'), tip('One key that runs several of the actions above in order.')))));
+    const hot = E('section', 'set-sec', {}, E('h3', 'set-h', {}, 'Hotkeys'), adv);
+    const root = E('div', '', {}, auto, hot);
+    const c = vm.createContext({document: {getElementById: id => id === 'settings_filter' ? box : null, querySelectorAll: s => root.querySelectorAll(s)}});
+    vm.runInContext('var page = {' + fn.trim() + '};', c);
+    c.page.wireFilter();
+    const type = (q) => { box.value = q; listener(); return {
+        hotkeys: !hot.cls.has('filter-hidden'), autoplay: !auto.cls.has('filter-hidden'), advOpen: adv.cls.has('set-adv-match'),
+        keys: hot.querySelectorAll('.set-key').filter(r => !r.cls.has('filter-hidden')).map(r => r.textContent) }; };
+    const flip = type('flip'), fen = type('copy fen'), hk = type('hotkey'), mac = type('macro'), none = type('');
+    ok('SETTINGSPAGE-2 (3.1.335): searching a hotkey action ("flip", "copy fen") keeps the Hotkeys section and opens its Advanced block on that binding',
+       flip.hotkeys && flip.advOpen && JSON.stringify(flip.keys) === '["Flip boardF"]' && !flip.autoplay
+       && fen.hotkeys && JSON.stringify(fen.keys) === '["Copy FENC"]', {flip, fen});
+    ok('SETTINGSPAGE-2 (3.1.335): searching the section\'s own name ("hotkey") keeps the whole Hotkeys section, every binding included',
+       hk.hotkeys && hk.advOpen && hk.keys.length === 2, hk);
+    ok('SETTINGSPAGE-2 (3.1.335): ...a query that misses the bindings still hides them, and an empty box shows everything',
+       mac.hotkeys && mac.keys.length === 0 && none.hotkeys && none.autoplay && none.keys.length === 2 && !none.advOpen, {mac, none});
+}
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const sp = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8');
+    const fn = sp.slice(sp.indexOf('    wireFilter() {'), sp.indexOf('    // `keep`: registered names'));
+    // a small DOM: enough of Element for wireFilter (class/attr/tag selectors, comma lists, closest)
+    class El {
+        constructor(tag, cls = '', attrs = {}, kids = []) { this.tag = tag; this.cls = new Set(cls.split(' ').filter(Boolean)); this.attrs = attrs; this.parent = null; this.childNodes = [];
+            const self = this; this.classList = {contains: c => self.cls.has(c), add: c => self.cls.add(c), toggle: (c, on) => { on ? self.cls.add(c) : self.cls.delete(c); }};
+            for (const k of kids) this.append(k); }
+        append(k) { if (typeof k === 'string') k = {nodeType: 3, nodeValue: k, parent: this}; else k.parent = this; this.childNodes.push(k); }
+        get nodeType() { return 1; }
+        get textContent() { return this.childNodes.map(n => n.nodeType === 3 ? n.nodeValue : n.textContent).join(''); }
+        getAttribute(a) { return a in this.attrs ? this.attrs[a] : null; }
+        matches(sel) { return sel.split(',').some(one => { one = one.trim();
+            const m = one.match(/^([a-z0-9]*)((?:\.[\w-]+)*)(?:\[([\w-]+)\])?$/); if (!m) throw new Error('selector ' + one);
+            return (!m[1] || m[1] === this.tag) && m[2].split('.').filter(Boolean).every(c => this.cls.has(c)) && (!m[3] || m[3] in this.attrs); }); }
+        querySelectorAll(sel) { const out = []; const walk = (e) => { for (const n of e.childNodes) if (n.nodeType === 1) { if (n.matches(sel)) out.push(n); walk(n); } }; walk(this); return out; }
+        querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+        closest(sel) { for (let e = this; e && e.nodeType === 1; e = e.parent) if (e.matches(sel)) return e; return null; }
+        cloneNode() { throw new Error('not needed'); }
+    }
+    const E = (tag, cls, attrs, ...kids) => new El(tag, cls, attrs, kids);
+    const tip = (t) => E('span', 'tooltipped', {'data-tooltip': t}, E('i', 'material-icons info-tooltip', {}, 'info'));
+    const box = E('input', '', {}); box.value = '';
+    let listener = null; box.addEventListener = (t, f) => { listener = f; };
+    const a = E('div', 'set-row', {}, E('div', 'set-lbl', {}, E('span', '', {}, 'Autoplay'), tip('Plays the move for you.')));
+    const b = E('div', 'set-row', {}, E('div', 'set-lbl', {}, E('span', '', {}, 'Elo cap'), tip('Limits engine strength.')));
+    const d = E('div', 'set-row', {}, E('div', 'set-lbl', {}, E('span', '', {}, 'Debug info'), tip('Writes a log.')));
+    const sec = E('section', 'set-sec', {}, E('h3', 'set-h', {}, 'General'), a, b, d);
+    const root = E('div', '', {}, sec);
+    const c = vm.createContext({document: {getElementById: id => id === 'settings_filter' ? box : null, querySelectorAll: s => root.querySelectorAll(s)}});
+    vm.runInContext('var page = {' + fn.trim() + '};', c);
+    c.page.wireFilter();
+    const shown = (q) => { box.value = q; listener(); return [a, b, d].filter(r => !r.cls.has('filter-hidden')).map(r => r.querySelector('span').textContent); };
+    const info = shown('info'), inf = shown('inf'), auto = shown('auto'), eng = shown('engine strength');
+    ok('SETTINGSPAGE-3 (3.1.335): "info" and "inf" match only a row that says it, not every row carrying the info icon',
+       JSON.stringify(info) === '["Debug info"]' && JSON.stringify(inf) === '["Debug info"]', {info, inf});
+    ok('SETTINGSPAGE-3 (3.1.335): ...labels and tooltip text still match',
+       JSON.stringify(auto) === '["Autoplay"]' && JSON.stringify(eng) === '["Elo cap"]', {auto, eng});
+}
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8').replace(/^import .*$/m, '').replace('export class', 'class');
+    const run = async (file) => { const set = {}, alerts = [];
+        const c = vm.createContext({console, alert: (m) => alerts.push(String(m)), chrome: {storage: {local: {get: async () => ({})}}},
+            MephistoConfig: {set: (k, v) => { set[k] = v; }, remove: () => {}}});
+        c.self = c; vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), c);
+        vm.runInContext(src + '; class P extends SettingsPage { init() {} pullConfigValues() {} }; var page = new P();', c);
+        c.file = {text: async () => JSON.stringify(file)}; await vm.runInContext('page.onImportConfigValues(file)', c);
+        return {set: Object.keys(set).sort(), alerts}; };
+    (async () => {
+        const markers = ['__theme', '__variance_folded', '__arrow_palette', '__contempt_fighter', '__maia_merged', '__match_default', '__pv_keys_hotkeys', '__clock_pace_retired'];
+        const r = await run(Object.assign({elo: '2000', autoplay: 'true'}, Object.fromEntries(markers.map(k => [k, '1']))));
+        ok('SETTINGSPAGE-4 (3.1.335): a file with 2 settings and the 8 migration markers reports "Imported 2 settings"',
+           r.alerts.length === 1 && /^Imported 2 settings\./.test(r.alerts[0]), r.alerts);
+        ok('SETTINGSPAGE-4 (3.1.335): ...and the markers are still carried over', markers.every(k => r.set.includes(k)) && r.set.includes('elo'), r.set);
+    })(); }
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // The settings search keeps a section open while any row in it matches. A match that sits inside a
+    // `.hidden` block (Appearance's custom arrow colours under Palette = Default) is not on screen, so a
+    // section whose only matches are there showed a bare heading.
+    const sp = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8');
+    const a = sp.indexOf('    wireFilter() {'), b = sp.indexOf('\n    }\n', a);
+    const body = sp.slice(a, b + 7);
+    class CL { constructor(a) { this.s = new Set(a); } contains(c) { return this.s.has(c); } toggle(c, f) { f ? this.s.add(c) : this.s.delete(c); } }
+    const node = (cls, parent, text = '', tip = '') => {
+        const n = { nodeType: 1, classList: new CL(cls), parent, kids: [], textContent: text, style: {}, tip };
+        if (parent) parent.kids.push(n);
+        // wireFilter reads a row's words from childNodes (text nodes plus child elements)
+        Object.defineProperty(n, 'childNodes', { get: () => [{ nodeType: 3, nodeValue: text }, ...n.kids] });
+        n.all = () => n.kids.flatMap(k => [k, ...k.all()]);
+        n.querySelectorAll = (sel) => sel === '[data-tooltip]' ? n.all().filter(k => k.tip).map(k => ({ getAttribute: () => k.tip }))
+            : n.all().filter(k => sel.split(',').some(c => k.classList.contains(c.trim().slice(1))));
+        n.querySelector = (sel) => n.querySelectorAll(sel)[0] || null;
+        n.closest = (sel) => { for (let x = n; x; x = x.parent) if (x.classList.contains(sel.slice(1))) return x; return null; };
+        return n;
+    };
+    const root = node([]);
+    const board = node(['set-sec'], root);
+    node(['set-row'], board, 'Board brown');
+    const arrows = node(['set-sec'], root);
+    node(['set-row'], arrows, 'Arrow Palette Default');
+    const custom = node(['hidden'], arrows);
+    node(['set-row'], custom, 'Threat arrow colour');
+    const adv = node(['set-adv'], arrows);
+    node(['set-row'], adv, 'Arrow Opacity');
+    const selfHidden = node(['set-sec'], root);
+    node(['set-row', 'hidden'], selfHidden, 'Skill threat level');
+    let listener;
+    const box = { value: '', addEventListener: (e, f) => { listener = f; } };
+    const document = { getElementById: () => box, querySelectorAll: (sel) => root.querySelectorAll(sel) };
+    const obj = vm.runInNewContext('({' + body + '})', { document });
+    obj.wireFilter();
+    box.value = 'threat'; listener();
+    ok('SMALLPAGES-2 (3.1.335): a section whose only match is inside a hidden block folds', arrows.classList.contains('filter-hidden'));
+    ok('SMALLPAGES-2 (3.1.335): a section whose only match is a hidden row folds', selfHidden.classList.contains('filter-hidden'));
+    ok('SMALLPAGES-2 (3.1.335): an unrelated section folds as before', board.classList.contains('filter-hidden'));
+    custom.classList.toggle('hidden', false); listener();
+    ok('SMALLPAGES-2 (3.1.335): with the block shown, its match keeps the section open', !arrows.classList.contains('filter-hidden'));
+    custom.classList.toggle('hidden', true);
+    box.value = 'opacity'; listener();
+    ok('SMALLPAGES-2 (3.1.335): a visible match in an Advanced block still keeps section and block open',
+       !arrows.classList.contains('filter-hidden') && adv.classList.contains('set-adv-match'));
+    box.value = ''; listener();
+    ok('SMALLPAGES-2 (3.1.335): emptying the box unfolds every section', [board, arrows, selfHidden].every(s => !s.classList.contains('filter-hidden')));
+}
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // Materialize copies each <option>'s text into its own dropdown once, at FormSelect.init. A live
+    // language change re-translates the hidden <option>s only, so the Theme and Arrow Palette
+    // dropdowns stayed in the old language until the page was re-entered.
+    const src = fs.readFileSync(ROOT + '/src/options/pages/settings/appearance/appearance.js', 'utf8');
+    const a = src.indexOf('    init() {'), b = src.indexOf('\n}\n\ndefine(', a);
+    const body = src.slice(a, b);
+    const inits = [];
+    const listeners = {};
+    const sel = (id) => ({ id, value: '', options: [{}], add() {}, addEventListener() {}, dispatchEvent() {}, classList: { toggle() {} } });
+    const ctx = {
+        console,
+        MephistoI18n: { LANGUAGES: [], DEFAULT_LANG: 'en' },
+        M: { FormSelect: { init: (els) => inits.push([...(els.length !== undefined ? els : [els])].map(e => e.id)) }, Range: { init() {} } },
+        document: {
+            getElementById: (id) => sel(id),
+            querySelectorAll: (q) => q.split(',').map(s => s.trim()).map(s => s.startsWith('#') ? sel(s.slice(1)) : sel(s)),
+        },
+        window: { mephistoApplyTheme() {}, mephistoApplyLanguage: () => Promise.resolve() },
+        Base: class { registerFormElement(name) { return { name, missing: false, elem: null, getValue: () => name === 'arrow_palette' ? 'default' : 'de', registerChangeListener: (fn) => { (listeners[name] = listeners[name] || []).push(fn); } }; } },
+    };
+    let Page;
+    try { Page = vm.runInNewContext('(class extends Base {\n' + body + '\n})', ctx); } catch (e) { ok('SMALLPAGES-3 (3.1.335): appearance init slices and compiles', false, String(e)); return; }
+    new Page().init();
+    const before = inits.length;
+    for (const fn of listeners.language || []) fn();
+    setTimeout(() => {
+        const after = inits.slice(before).flat();
+        ok('SMALLPAGES-3 (3.1.335): a language change rebuilds the Theme dropdown', after.includes('theme_select'), inits);
+        ok('SMALLPAGES-3 (3.1.335): a language change rebuilds the Arrow Palette dropdown', after.includes('arrow_palette_select'), inits);
+    }, 20);
+})();
+// ---- GENERALJS-2: a forced re-init of General ends the earlier init's hotkey capture ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const g0 = gj.indexOf('    initHotkeys() {'), g1 = gj.indexOf('    initUiMode() {');
+    ok('GENERALJS-2 (3.1.337): initHotkeys found', g0 > 0 && g1 > g0, [g0, g1]);
+    if (!(g0 > 0 && g1 > g0)) return;
+    const el = () => ({kids: [], on: {}, className: '', textContent: '', set innerHTML(v) { this.kids = []; },
+        classList: {add() {}}, value: '',
+        appendChild(c) { this.kids.push(c); }, append(...c) { this.kids.push(...c); },
+        addEventListener(t, f) { this.on[t] = f; }, add() {}});
+    const store = {hotkeys: JSON.stringify({autoplay: 'a'}), hotkey_macros: '[]'};
+    let els = {};
+    const saves = [];
+    const hc = vm.createContext({store, keydown: [], queueMicrotask, Option: function () {},
+        MephistoI18n: {t: (k, d) => d},
+        MephistoConfig: {HOTKEY_LABELS: {}, HOTKEY_MACRO_MAX_STEPS: 8, HOTKEY_CUSTOM: [],
+            hotkeyCustom: () => [], get: (k) => store[k], set: (k, v) => { store[k] = v; saves.push([k, v]); }, remove: (k) => { delete store[k]; },
+            hotkeys: () => JSON.parse(store.hotkeys || '{}'), hotkeyMacros: () => JSON.parse(store.hotkey_macros || '[]'),
+            hotkeyString: (e) => e.key, hotkeyOwner: () => null},
+        document: {getElementById: (id) => els[id] || (els[id] = el()), createElement: el,
+                   addEventListener(t, f) { if (t === 'keydown') hc.keydown.push(f); }}});
+    vm.runInContext('class Base { formElements = []; pullConfigValues() {} }\nclass Page extends Base {\n' + gj.slice(g0, g1) + '}\n'
+                    + 'var page = new Page(); page.initHotkeys();', hc);
+    await Promise.resolve();                                        // initHotkeys renders in a microtask
+    // the button rows of the first init: ORDER starts manual_play, manual_mode, autoplay
+    els.hotkey_rows.kids[2].kids[1].on.click();                     // capture Autoplay
+    // the update flag lands: options.js injects fresh markup and re-runs init on the cached page
+    els = {};
+    vm.runInContext('page.initHotkeys();', hc);
+    await Promise.resolve();
+    const press = (key) => { let swallowed = false; for (const f of hc.keydown) f({key, preventDefault() { swallowed = true; }, stopPropagation() {}}); return swallowed; };
+    const n = saves.length;
+    const swallowed = press('k');                                   // typing in the filter box afterwards
+    const afterK = saves.slice(n);
+    els.hotkey_rows.kids[0].kids[1].on.click();                     // on the new page: rebind Play move to "m"
+    press('m');
+    ok('GENERALJS-2 (3.1.337): after a re-init the earlier capture is over: the next key is neither swallowed nor bound',
+       !swallowed && afterK.length === 0, {swallowed, saves: afterK});
+    ok('GENERALJS-2 (3.1.337): ...and the rebind made on the new page stands', JSON.parse(store.hotkeys).manual_play === 'm' && JSON.parse(store.hotkeys).autoplay === 'a', store.hotkeys);
+})();
+// ---- ENGINES-1 (3.1.337): overlapping WasmEngine.analyse() calls each get their OWN position's answer ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const ej = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
+    // A stub offscreen host shaped like maia.js: each `go` reads the position current at that moment and
+    // answers it later with its own info line and its own bestmove, in order.
+    const sent = [];
+    let cur = null, hold = false;
+    const jobs = [];
+    let c;
+    const answer = (fen) => {
+        const mv = 'mv-' + fen;
+        sent.push('answered ' + fen);
+        for (const line of [`info depth 1 multipv 1 score cp 10 pv ${mv}`, `bestmove ${mv}`]) {
+            c.E.onMessage({fromOffscreen: true, clientId: c.E.clientId, kind: 'line', line});
+        }
+    };
+    const pump = () => { while (!hold && jobs.length) { const f = jobs.shift(); Promise.resolve().then(() => answer(f)); } };
+    c = vm.createContext({console, setTimeout, clearTimeout, clearInterval, Promise, Error, Map, Math, Number,
+        LIMIT_INFINITE: 1e9, ONE_PASS_NETS: ['maia'],
+        Core: {
+            parseInfo: (l) => { const m = /^info depth (\d+) multipv (\d+) score cp (-?\d+) pv (\S+)/.exec(l); return m ? {depth: +m[1], multipv: +m[2], score: +m[3], pv: [m[4]], nodes: 0} : null; },
+            toWhiteCp: (s) => s,
+        },
+        chrome: {runtime: {sendMessage: (m) => {
+            sent.push(m.line || m.cmd);
+            if (m.cmd !== 'uci') return;
+            if (/^position fen /.test(m.line)) cur = m.line.slice(13);
+            else if (m.line === 'go') { jobs.push(cur); pump(); }
+        }}}});
+    vm.runInContext(ej.slice(ej.indexOf('class WasmEngine {'), ej.indexOf('class NativeEngine {'))
+        + ';this.E = new WasmEngine("maia", {multipv: 1}, "analysis-human"); this.E.disposed = false;', c);
+    // the burst after ensureHuman(): three positions asked back to back, none awaited before the next
+    const ps = ['F1', 'F2', 'F3'].map(f => c.E.analyse(f, 'w'));
+    const got = (await Promise.all(ps)).map(r => r.lines.map(l => l.pv[0]).join());
+    ok('ENGINES-1 (3.1.337): each of three overlapping analyse() calls returns its own position\'s move',
+       JSON.stringify(got) === '["mv-F1","mv-F2","mv-F3"]', got);
+    ok('ENGINES-1 (3.1.337): the next position is sent only after the previous search\'s bestmove',
+       JSON.stringify(sent) === '["position fen F1","go","answered F1","position fen F2","go","answered F2","position fen F3","go","answered F3"]', sent);
+    // a single call still sends at once (Review and the match loop await each search, nothing queues)
+    sent.length = 0;
+    const one = c.E.analyse('F4', 'w');
+    ok('ENGINES-1 (3.1.337): a lone analyse() sends its position synchronously', sent[0] === 'position fen F4', sent);
+    await one;
+    // a call queued behind a search that never ends must not hang when the engine is disposed
+    hold = true; sent.length = 0;
+    const a = c.E.analyse('F5', 'w').then(() => 'resolved', e => String(e && e.message));
+    const b = c.E.analyse('F6', 'w').then(() => 'resolved', e => String(e && e.message));
+    c.E.dispose();
+    const r = await Promise.all([a, b]);
+    ok('ENGINES-1 (3.1.337): dispose() rejects the running AND the queued analyse(), and the queued one sends nothing',
+       r[0] === 'engine disposed' && r[1] === 'engine disposed' && !sent.includes('position fen F6'), [r, sent]);
+})().catch(e => { fails++; console.log('FAIL ENGINES-1 (3.1.337) threw: ' + (e && e.stack || e)); });
+// ---- ENGINES-2 (3.1.337): two options tabs asking for the same engine slot get different offscreen clients ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const ej = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
+    // each tab is its own JS realm: load the REAL class twice, once per "tab"
+    const tab = () => {
+        const sent = [];
+        const c = vm.createContext({console, setTimeout, clearTimeout, clearInterval, Math, Promise, Error, Map, String,
+            chrome: {runtime: {sendMessage: (m) => { sent.push(m); }}}});
+        vm.runInContext(ej.slice(ej.indexOf('class WasmEngine {'), ej.indexOf('class NativeEngine {'))
+            + ';this.A = new WasmEngine("stockfish-18-nnue", {}, "analysis"); this.B = new WasmEngine("stockfish-18-nnue", {}, "analysis-b");'
+            + 'this.R = new WasmEngine("stockfish-18-nnue", {});', c);
+        return {c, sent};
+    };
+    const t1 = tab(), t2 = tab();
+    ok('ENGINES-2 (3.1.337): the same slot in two tabs is two offscreen clients',
+       t1.c.A.clientId !== t2.c.A.clientId && t1.c.R.clientId !== t2.c.R.clientId, [t1.c.A.clientId, t2.c.A.clientId]);
+    ok('ENGINES-2 (3.1.337): two slots in one tab stay two clients (one id per engine)',
+       t1.c.A.clientId !== t1.c.B.clientId, [t1.c.A.clientId, t1.c.B.clientId]);
+    ok('ENGINES-2 (3.1.337): the id keeps its slot name and never parses as a tab id (the worker relays numeric ids to tabs)',
+       [t1.c.A, t1.c.B, t1.c.R].every(e => Number.isNaN(parseInt(e.clientId, 10)))
+       && t1.c.A.clientId.startsWith('analysis') && t1.c.B.clientId.startsWith('analysis-b') && t1.c.R.clientId.startsWith('review'),
+       [t1.c.A.clientId, t1.c.B.clientId, t1.c.R.clientId]);
+    // tab 2's lines must not reach tab 1's listener, and tab 1's dispose must not name tab 2's client
+    let heard = 0;
+    t1.c.A.listeners.push(() => { heard++; });
+    t1.c.A.onMessage({fromOffscreen: true, clientId: t2.c.A.clientId, kind: 'line', line: 'bestmove e2e4'});
+    t1.c.A.dispose();
+    const disp = t1.sent.filter(m => m.cmd === 'dispose').map(m => m.clientId);
+    ok('ENGINES-2 (3.1.337): one tab neither hears nor disposes the other tab\'s engine',
+       heard === 0 && disp.length === 1 && disp[0] !== t2.c.A.clientId, [heard, disp]);
+}
+// ---- ENGINES-3 (3.1.337): a dispose() while start() waits for the offscreen document leaves nothing running ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
+    const intervals = new Set(); let nextId = 1;
+    const listeners = new Set(); const ports = []; const cmds = [];
+    let openDoc = null;   // resolves the ensureOffscreen round trip (the slow one: the document has to be created)
+    const chrome = {runtime: {
+        sendMessage: (m) => {
+            if (m && m.ensureOffscreen) return new Promise(r => { openDoc = r; });
+            if (m && m.toOffscreen) {
+                cmds.push(m.cmd);
+                // a live host: init answers ready, isready answers readyok
+                const reply = m.cmd === 'init' ? {kind: 'ready'} : (m.cmd === 'uci' && m.line === 'isready') ? {kind: 'line', line: 'readyok'} : null;
+                if (reply) Promise.resolve().then(() => [...listeners].forEach(f => f({fromOffscreen: true, clientId: m.clientId, ...reply})));
+            }
+            return Promise.resolve();
+        },
+        onMessage: {addListener: (f) => listeners.add(f), removeListener: (f) => listeners.delete(f)},
+        connect: ({name}) => { const p = {name, open: true, postMessage() {}, disconnect() { p.open = false; }}; ports.push(p); return p; },
+    }};
+    const ctx = {console: {log() {}, warn() {}}, chrome,
+        setInterval: () => { const id = nextId++; intervals.add(id); return id; },
+        clearInterval: (id) => intervals.delete(id),
+        setTimeout: () => 0, clearTimeout() {}};
+    ctx.self = ctx;
+    ctx.self.MephistoReviewCore = {parseInfo: () => null};
+    vm.createContext(ctx);
+    vm.runInContext(src, ctx);
+    const e = ctx.self.MephistoEngines.makeEngine('stockfish-18-nnue', {variant: 'chess', threads: 1, hash: 16, multipv: 1}, 'review-retry');
+    const started = e.start().then(() => 'resolved', err => String(err && err.message));
+    for (let i = 0; i < 3; i++) await Promise.resolve();
+    ok('ENGINES-3 (3.1.337): the start is parked on ensureOffscreen', typeof openDoc === 'function' && cmds.length === 0, cmds);
+    e.dispose();   // Try again / Back while the offscreen document is still being created
+    const disposesBefore = cmds.filter(c => c === 'dispose').length;
+    openDoc();
+    const res = await started;
+    ok('ENGINES-3 (3.1.337): a start cancelled before the document existed rejects as disposed', res === 'engine disposed', res);
+    ok('ENGINES-3 (3.1.337): ...and arms no listener, lease port or ping, and sends no init',
+       listeners.size === 0 && intervals.size === 0 && ports.filter(p => p.open).length === 0 && !cmds.includes('init'),
+       {listeners: listeners.size, intervals: intervals.size, ports: ports.filter(p => p.open).length, cmds});
+    ok('ENGINES-3 (3.1.337): ...and sends no second dispose', cmds.filter(c => c === 'dispose').length === disposesBefore, cmds);
+})().catch(e => { fails++; console.log('FAIL ENGINES-3 (3.1.337) threw: ' + (e && e.stack || e)); });
+// ---- CONFIG-1: a colour-blind set from an older version (pre-3.1.332 table, or 14 keys from before Human Error) is the Colour-blind palette ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8');
+    const boot = async (stored) => {
+        const c = vm.createContext({console, location: {protocol: 'https:'}, chrome: {storage: {local: {get: async () => ({...stored}), set() {}, remove() {}},
+                                                       onChanged: {addListener() {}}}}});
+        c.self = c; c.window = c;
+        vm.runInContext(cs, c);
+        await c.MephistoConfig.ready;
+        const g = (k) => c.MephistoConfig.get(k);
+        return {pal: g('arrow_palette'), flag: g('__arrow_palette'), tb: g('arrow_color_tb'), CB: c.MephistoConfig.ARROW_COLORBLIND};
+    };
+    const enc = (t) => Object.fromEntries(Object.entries(t).map(([k, v]) => [k, JSON.stringify(v)]));
+    boot({}).then(async (fresh) => {
+        const CB = fresh.CB;
+        // The tables the old 'Colour-blind safe' button wrote (fork appearance.js at 436f6757 and 9de09cfa).
+        const old15 = {...CB, arrow_color_forced_theirs: '#8c8c8c', arrow_color_tb: '#e69f00', arrow_color_refute: '#d55e00'};
+        const old14 = {...old15}; delete old14.arrow_color_human_error;
+        const upper = Object.fromEntries(Object.entries(old15).map(([k, v]) => [k, v.toUpperCase()]));
+        const migrated = {__arrow_palette: '1', arrow_palette: '"custom"'};
+        const [a, b, u, cur] = await Promise.all([boot(enc(old15)), boot(enc(old14)), boot(enc(upper)), boot(enc(CB))]);
+        ok('CONFIG-1 (3.1.337): a stored pre-3.1.332 colour-blind set (15 keys, 14 keys, any case) becomes Colour-blind safe on first load, and the current table still does',
+           [a, b, u, cur].every(r => r.pal === '"colorblind"'), [a.pal, b.pal, u.pal, cur.pal]);
+        ok('CONFIG-1 (3.1.337): ...the stored colours are kept for Custom', a.tb === '"#e69f00"', a.tb);
+        const [m15, m14] = await Promise.all([boot({...migrated, ...enc(old15)}), boot({...migrated, ...enc(old14)})]);
+        ok('CONFIG-1 (3.1.337): an install already filed as Custom by the old migration is re-checked once and moves to Colour-blind safe',
+           m15.pal === '"colorblind"' && m14.pal === '"colorblind"', [m15.pal, m14.pal]);
+        const tweaked = {...old15, arrow_color_line1: '#123456'};
+        const [t1, t2, t3, t4, t5] = await Promise.all([
+            boot(enc(tweaked)),                                                    // one colour of its own
+            boot({...enc(old14), arrow_color_human_error: '"#123456"'}),           // 14-key table plus an own colour
+            boot({...migrated, ...enc(CB)}),                                       // Custom picked over the current table
+            boot({__arrow_palette: '1', arrow_palette: '"default"', ...enc(old15)}), // a palette picked by hand
+            boot({...migrated, ...enc(tweaked)})]);
+        ok('CONFIG-1 (3.1.337): a set with any colour of its own stays Custom, and a palette already picked (Default, or Custom over the current table) is left alone',
+           t1.pal === '"custom"' && t2.pal === '"custom"' && t3.pal === '"custom"' && t4.pal === '"default"' && t5.pal === '"custom"',
+           [t1.pal, t2.pal, t3.pal, t4.pal, t5.pal]);
+        ok('CONFIG-1 (3.1.337): nothing stored stays Default and the flag is set', fresh.pal === null && fresh.flag === '1', fresh);
+    });
+}
+// ---- SETTINGSPAGE-1 (3.1.337): a row the page un-hides while a search is active unfolds its block and section ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const sp = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8');
+    // the real wireAdvanced + wireFilter, run together as the page runs them
+    const advFn = sp.slice(sp.indexOf('    wireAdvanced() {'), sp.indexOf('    // A SEARCH BOX OVER THE ROWS'));
+    const filterFn = sp.slice(sp.indexOf('    wireFilter() {'), sp.indexOf('    // `keep`: registered names'));
+    // A small DOM whose class changes queue MutationRecords the way a browser does: only a real change
+    // makes a record, and a callback runs later (flush), not inside the change.
+    const queue = [];
+    const observers = [];
+    class MO {
+        constructor(cb) { this.cb = cb; this.pending = []; this.root = null; this.live = true; observers.push(this); }
+        observe(root, opts) { this.root = root; this.opts = opts; }
+        takeRecords() { const r = this.pending; this.pending = []; return r; }
+        disconnect() { this.live = false; this.pending = []; }
+    }
+    const record = (target, attributeName) => {
+        for (const o of observers) {
+            if (!o.live || !o.root) continue;
+            if (o.opts.attributeFilter && !o.opts.attributeFilter.includes(attributeName)) continue;
+            for (let e = target; e; e = e.parent) if (e === o.root) { o.pending.push({type: 'attributes', target, attributeName}); break; }
+        }
+    };
+    const flush = () => { let rounds = 0;
+        while (observers.some(o => o.live && o.pending.length) && rounds < 50) { rounds++;
+            for (const o of observers) if (o.live && o.pending.length) { const r = o.takeRecords(); o.cb(r, o); } }
+        return rounds; };
+    class El {
+        constructor(tag, cls = '', attrs = {}, kids = []) {
+            this.tag = tag; this.cls = new Set(cls.split(' ').filter(Boolean)); this.attrs = attrs; this.parent = null; this.childNodes = [];
+            this.style = {}; this.dataset = {}; this._hidden = false;
+            const self = this;
+            this.classList = {
+                contains: c => self.cls.has(c),
+                add: c => { if (!self.cls.has(c)) { self.cls.add(c); record(self, 'class'); } },
+                remove: c => { if (self.cls.has(c)) { self.cls.delete(c); record(self, 'class'); } },
+                toggle: (c, on) => { if (on === undefined) on = !self.cls.has(c); if (on !== self.cls.has(c)) { on ? self.cls.add(c) : self.cls.delete(c); record(self, 'class'); } return on; },
+            };
+            for (const k of kids) this.append(k);
+        }
+        get hidden() { return this._hidden; }
+        set hidden(v) { if (!!v !== this._hidden) { this._hidden = !!v; record(this, 'hidden'); } }
+        append(k) { if (typeof k === 'string') k = {nodeType: 3, nodeValue: k, parent: this}; else k.parent = this; this.childNodes.push(k); }
+        get nodeType() { return 1; }
+        get textContent() { return this.childNodes.map(n => n.nodeType === 3 ? n.nodeValue : n.textContent).join(''); }
+        getAttribute(a) { return a in this.attrs ? this.attrs[a] : null; }
+        setAttribute(a, v) { this.attrs[a] = String(v); record(this, a); }
+        addEventListener(t, f) { (this.ls ||= {})[t] = f; }
+        matches(sel) { return sel.split(',').some(one => { one = one.trim();
+            const m = one.match(/^([a-z0-9]*)((?:\.[\w-]+)*)(?:\[([\w-]+)\])?$/); if (!m) throw new Error('selector ' + one);
+            return (!m[1] || m[1] === this.tag) && m[2].split('.').filter(Boolean).every(c => this.cls.has(c)) && (!m[3] || m[3] in this.attrs); }); }
+        querySelectorAll(sel) {
+            if (sel.startsWith(':scope > ')) { const s = sel.slice(9); return this.childNodes.filter(n => n.nodeType === 1 && n.matches(s)); }
+            const out = []; const walk = (e) => { for (const n of e.childNodes) if (n.nodeType === 1) { if (n.matches(sel)) out.push(n); walk(n); } }; walk(this); return out; }
+        querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+        closest(sel) { for (let e = this; e && e.nodeType === 1; e = e.parent) if (e.matches(sel)) return e; return null; }
+    }
+    const E = (tag, cls, attrs, ...kids) => new El(tag, cls, attrs, kids);
+    const tip = (t) => E('span', 'tooltipped', {'data-tooltip': t}, E('i', 'material-icons info-tooltip', {}, 'info'));
+    const row = (label, t, cls = '') => E('div', 'set-row ' + cls, {}, E('div', 'set-lbl', {}, E('span', '', {}, label), ...(t ? [tip(t)] : [])));
+    // General's Autoplay section: After the Game sits outside the Advanced block and its tooltip names
+    // the Grind Delay; Grind Delay sits inside it, hidden while After the Game = Stop.
+    const afterGame = row('After the Game', 'What happens after the game. A new game starts after the Grind Delay.');
+    const grindDelay = row('Grind Delay (s)', 'Seconds before the next game.', 'hidden');
+    const advBody = E('div', 'set-adv-body', {}, grindDelay, row('Autoplay Speed', 'How fast it moves.'));
+    const adv = E('div', 'set-adv', {}, E('button', 'set-adv-btn', {}), advBody); adv.dataset.adv = 'autoplay';
+    const auto = E('section', 'set-sec', {}, E('h3', 'set-h', {}, 'Autoplay'), row('Autoplay', 'Plays the move for you.'), afterGame, adv);
+    // a section whose only match is a row the page hides
+    const lonely = row('Threat colour', 'Colour of the threat arrow.', 'hidden');
+    const arrows = E('section', 'set-sec', {}, E('h3', 'set-h', {}, 'Arrows'), row('Arrow Opacity', 'How see-through the arrows are.'), lonely);
+    const content = E('main', '', {}, auto, arrows);
+    const box = E('input', '', {}); box.value = '';
+    const document = {getElementById: id => id === 'settings_filter' ? box : id === 'content' ? content : null,
+        querySelectorAll: s => content.querySelectorAll(s), body: content};
+    const c = vm.createContext({document, MutationObserver: MO, console});
+    vm.runInContext('var page = {' + advFn.trim() + ',\n' + filterFn.trim() + '};', c);
+    c.page.wireAdvanced(); c.page.wireFilter();
+    flush();
+    const type = (q) => { box.value = q; box.ls.input(); return flush(); };
+
+    const r1 = type('grind delay');
+    ok('SETTINGSPAGE-1 (3.1.337): "grind delay" with Grind Delay hidden keeps Autoplay (tooltip hit) and folds its Advanced block',
+       !auto.cls.has('filter-hidden') && adv.cls.has('filter-hidden') && !afterGame.cls.has('filter-hidden'), {sec: [...auto.cls], adv: [...adv.cls]});
+    ok('SETTINGSPAGE-1 (3.1.337): the filter\'s own folds do not re-trigger it (settles in at most one extra round)', r1 <= 1, r1);
+    // After the Game -> New game: sync_grind_row takes `hidden` off the row
+    grindDelay.classList.toggle('hidden', false);
+    const r2 = flush();
+    ok('SETTINGSPAGE-1 (3.1.337): once the page un-hides Grind Delay, its Advanced block unfolds and opens on the match',
+       !adv.cls.has('filter-hidden') && adv.cls.has('set-adv-match') && advBody.hidden === false, {adv: [...adv.cls], bodyHidden: advBody.hidden});
+    ok('SETTINGSPAGE-1 (3.1.337): ...and the observers settle', r2 < 5, r2);
+    grindDelay.classList.toggle('hidden', true); flush();
+    ok('SETTINGSPAGE-1 (3.1.337): hidden again, the block folds again', adv.cls.has('filter-hidden'), [...adv.cls]);
+
+    type('threat');
+    ok('SETTINGSPAGE-1 (3.1.337): a section whose only match is a hidden row folds', arrows.cls.has('filter-hidden'));
+    lonely.classList.toggle('hidden', false); flush();
+    ok('SETTINGSPAGE-1 (3.1.337): ...and unfolds once the page shows that row', !arrows.cls.has('filter-hidden'), [...arrows.cls]);
+
+    // an animating dropdown holds no row: no re-run
+    const dd = E('ul', 'dropdown-content', {}); content.append(dd);
+    const runs = []; const realQSA = document.querySelectorAll; document.querySelectorAll = (s) => { runs.push(s); return realQSA(s); };
+    dd.style.opacity = '0.5'; dd.classList.toggle('active', true); flush();
+    ok('SETTINGSPAGE-1 (3.1.337): a class change on an element that holds no row does not re-run the filter', runs.length === 0, runs);
+    // an empty box leaves the page alone
+    type(''); runs.length = 0;
+    grindDelay.classList.toggle('hidden', false); flush();
+    ok('SETTINGSPAGE-1 (3.1.337): with the box empty a page change runs no filter pass', runs.length === 0 && !adv.cls.has('filter-hidden'), runs);
+    document.querySelectorAll = realQSA;
+    // a route change leaves #content in place: a box that left the page disconnects its observer
+    type('opacity'); box.isConnected = false;
+    lonely.classList.toggle('hidden', true); flush();
+    const mine = observers.filter(o => o.opts && o.opts.attributeFilter && o.root === content);
+    ok('SETTINGSPAGE-1 (3.1.337): the filter observes #content, and a detached box disconnects it on the next change',
+       mine.length === 1 && mine[0].live === false, mine.map(o => o.live));
+}
+// ---- SETTINGSPAGE-2 (3.1.337): an older backup that still carries this machine's own keys does not overwrite them ----
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8').replace(/^import .*$/m, '').replace('export class', 'class');
+    const run = async (file, have) => { const removed = [], set = {}, alerts = [];
+        const c = vm.createContext({console, alert: (m) => alerts.push(m), chrome: {storage: {local: {get: async () => have}}},
+            MephistoConfig: {set: (k, v) => { set[k] = v; }, remove: (k) => removed.push(k)}});
+        c.self = c; vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), c);
+        vm.runInContext(src + '; class P extends SettingsPage { init() {} pullConfigValues() {} }; var page = new P();', c);
+        c.file = {text: async () => JSON.stringify(file)}; await vm.runInContext('page.onImportConfigValues(file)', c);
+        return {removed: removed.sort(), set, alerts: alerts.length, text: alerts[0]}; };
+    (async () => {
+        // an export from October 2026, made on another machine: it still names tb_path, and one from
+        // before 12.09.2026 also carries the session totals and the cached player book
+        const file = {elo: '1800', tb_path: '"/Users/other/tb"', session_totals: '{"games":3}', player_book_cache: '{"user":"x"}'};
+        const have = {elo: '2000', help_mode: 'true', tb_path: '"/Volumes/syzygy"', session_totals: '{"games":9}', player_book_cache: '{"user":"me"}', lichess_token: '"t"'};
+        const r = await run(file, have);
+        const keys = Object.keys(r.set).sort();
+        ok('SETTINGSPAGE-2 (3.1.337): importing a file that carries tb_path, session_totals, player_book_cache writes none of them',
+           JSON.stringify(keys) === '["elo"]', keys);
+        ok('SETTINGSPAGE-2 (3.1.337): ...and removes none of this machine\'s values either; settings still restore',
+           JSON.stringify(r.removed) === '["help_mode"]' && r.set.elo === '1800', r.removed);
+        ok('SETTINGSPAGE-2 (3.1.337): ...and the count names only the settings it imported', /Imported 1 settings/.test(r.text || ''), r.text);
+        // a broken value in one of these keys is not a setting, so it no longer refuses the backup
+        const b = await run({elo: '1800', tb_path: 'C:\\tb'}, {});
+        ok('SETTINGSPAGE-2 (3.1.337): a non-JSON tb_path in an old file is skipped, not a refusal of the whole backup',
+           b.set.elo === '1800' && !('tb_path' in b.set) && !/MPH-S03/.test(b.text || ''), b);
+    })();
+})();
+// ---- SETTINGSPAGE-3 (3.1.337): the one-time calibration and engine-advice flags describe this machine ----
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8').replace(/^import .*$/m, '').replace('export class', 'class');
+    const FLAGS = ['calibrate_pending', 'calibrated', 'engine_advised'];
+    const mk = (have, extra = {}) => { const removed = [], set = {}, alerts = [];
+        const c = vm.createContext({console, alert: (m) => alerts.push(m), chrome: {storage: {local: {get: async () => ({...have})}}},
+            MephistoConfig: {set: (k, v) => { set[k] = v; }, remove: (k) => removed.push(k)}, ...extra});
+        c.self = c; vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), c);
+        vm.runInContext(src + '; class P extends SettingsPage { init() {} pullConfigValues() {} }; var page = new P();', c);
+        return {c, removed, set, alerts}; };
+    (async () => {
+        // export on machine A, where the notice was spent and the advice given
+        let blobText = null;
+        const A = {elo: '1800', compute_time: '500', calibrate_pending: 'false', calibrated: 'true', engine_advised: 'true'};
+        const ex = mk(A, {Blob: class { constructor(parts) { blobText = parts.join(''); } },
+            URL: {createObjectURL: () => 'blob:x', revokeObjectURL: () => {}}, document: {createElement: () => ({click() {}})}});
+        await vm.runInContext('page.onExportConfigValues()', ex.c);
+        const out = blobText ? JSON.parse(blobText) : {};
+        ok('SETTINGSPAGE-3 (3.1.337): the export leaves out calibrate_pending, calibrated and engine_advised, settings stay',
+           FLAGS.every(k => !(k in out)) && out.elo === '1800' && out.compute_time === '500', Object.keys(out));
+        // import on a fresh machine B before its first panel: the worker armed the notice
+        const B = {calibrate_pending: 'true', help_mode: 'true'};
+        const withFlags = mk(B); withFlags.c.file = {text: async () => JSON.stringify(A)};
+        await vm.runInContext('page.onImportConfigValues(file)', withFlags.c);
+        ok('SETTINGSPAGE-3 (3.1.337): importing an older file that carries the flags writes none of them',
+           FLAGS.every(k => !(k in withFlags.set)) && withFlags.set.elo === '1800', Object.keys(withFlags.set));
+        const without = mk(B); without.c.file = {text: async () => JSON.stringify({elo: '1800'})};
+        await vm.runInContext('page.onImportConfigValues(file)', without.c);
+        ok('SETTINGSPAGE-3 (3.1.337): a file without them does not clear this machine\'s armed calibration offer',
+           !without.removed.includes('calibrate_pending') && without.removed.includes('help_mode'), without.removed);
+    })();
+})();
+// ---- audit 3.1.337 OPTUTIL-1: a second require() of a page whose module is still loading shares the first load ----
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/options/framework/require.js', 'utf8');
+    const code = src.replace(/^export\s+/gm, '');
+    // Browser model per the HTML spec: a URL is evaluated once per document, but EVERY <script type=module>
+    // element with that src still fires 'load' right after its own run step (a no-op for a repeat).
+    const pages = { general: 'define', review: 'throw' };
+    const evaluated = new Set();
+    let inserted = 0;
+    let ctx;
+    const document = {
+        createElement: () => ({ setAttribute() {}, remove() { this.removed = true; } }),
+        body: {
+            appendChild(s) {
+                inserted++;
+                const name = s.src.replace(/\.js$/, '');
+                setTimeout(() => {
+                    if (!evaluated.has(s.src)) {
+                        evaluated.add(s.src);
+                        if (pages[name] === 'define') ctx.define({ title: name[0].toUpperCase() + name.slice(1) });
+                    }
+                    s.onload && s.onload();
+                }, 0);
+            },
+        },
+    };
+    ctx = vm.createContext({ document, Promise, Error });
+    vm.runInContext(code + '\nthis.require = require; this.define = define;', ctx);
+    // counted in event-loop turns, not milliseconds
+    const settle = async (p) => { let out = null; p.then(v => { out = { v }; }, e => { out = { e: String(e && e.message || e) }; });
+        for (let i = 0; i < 2000 && out === null; i++) await new Promise(r => setTimeout(r, 0));
+        return out ?? { hang: true }; };
+    (async () => {
+        // A -> B -> A while A's module is still loading: the stale and the current load overlap
+        const p1 = ctx.require('general');
+        const p2 = ctx.require('general');
+        const [a, b] = await Promise.all([settle(p1), settle(p2)]);
+        ok('OPTUTIL-1 (3.1.337): the first of two overlapping loads of one page resolves to its module', a.v && a.v.title === 'General', a);
+        ok('OPTUTIL-1 (3.1.337): the overlapping second load resolves too instead of "did not define"', b.v && b.v.title === 'General', b);
+        ok('OPTUTIL-1 (3.1.337): the overlapping loads insert one script tag, not two', inserted === 1, inserted);
+        const c = await settle(ctx.require('general'));
+        ok('OPTUTIL-1 (3.1.337): a later visit gets the cached module', c.v && c.v.title === 'General' && inserted === 1, { c, inserted });
+        // a failed load is not cached: both overlapping callers see the failure, and a later visit tries again
+        const r1 = ctx.require('review'), r2 = ctx.require('review');
+        const [x, y] = await Promise.all([settle(r1), settle(r2)]);
+        ok('OPTUTIL-1 (3.1.337): both overlapping loads of a page that throws before define() reject', 'e' in x && 'e' in y, { x, y });
+        const before = inserted;
+        const z = await settle(ctx.require('review'));
+        ok('OPTUTIL-1 (3.1.337): a failed load is dropped from the cache, so the next visit loads it again', 'e' in z && inserted === before + 1, { z, inserted, before });
+    })();
+})();
+
+// G4: the explanation-engine sandbox relays boot / send / quit and wraps every reply with the request id.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/options/ee-sandbox.js', 'utf8');
+    const html = fs.readFileSync(ROOT + '/src/options/ee-sandbox.html', 'utf8');
+    let handler = null;
+    const workers = [];
+    class Worker { constructor(url) { this.url = url; this.sent = []; this.dead = false; workers.push(this); } postMessage(l) { this.sent.push(l); } terminate() { this.dead = true; } }
+    let blobs = 0;
+    const c = vm.createContext({Worker, Blob: class { constructor(parts, o) { this.type = o.type; } },
+        URL: {createObjectURL: (b) => `blob:${b.type}:${++blobs}`}, String, JSON,
+        window: {addEventListener: (t, f) => { if (t === 'message') handler = f; }}});
+    vm.runInContext(src, c);
+    const replies = [];
+    const source = {postMessage: (m, o) => replies.push([m, o])};
+    const send = (data) => handler({data, source});
+    send({cmd: 'boot', id: 7, js: 'JS', wasm: new ArrayBuffer(1), hashSuffix: ','});
+    ok('G4: sandbox boot starts a worker on the script blob with the wasm blob in its hash plus the suffix',
+        workers.length === 1 && workers[0].url === 'blob:text/javascript:2#blob:application/wasm:1,' && JSON.stringify(replies[0]) === JSON.stringify([{type: 'booted', id: 7}, '*']), [workers[0] && workers[0].url, replies]);
+    workers[0].onmessage({data: 'uciok'});
+    workers[0].onmessage({data: {a: 1}});
+    workers[0].onerror({message: 'boom', filename: 'f.js', lineno: 3});
+    ok('G4: sandbox relays worker lines as text (objects as JSON) and errors with their detail, each with the boot id',
+        JSON.stringify(replies.slice(1).map(r => r[0])) === JSON.stringify([{type: 'line', line: 'uciok', id: 7}, {type: 'line', line: '{"a":1}', id: 7},
+            {type: 'error', error: 'boom', detail: {msg: 'boom', file: 'f.js', line: 3}, id: 7}]), replies.slice(1));
+    send({cmd: 'send', id: 8, line: 'go depth 10'});
+    send({cmd: 'quit', id: 9});
+    ok('G4: sandbox send forwards the line and quit terminates the worker', workers[0].sent.join() === 'go depth 10' && workers[0].dead === true);
+    send({cmd: 'send', id: 10, line: 'x'});
+    ok('G4: sandbox send with no worker answers an error instead of throwing', replies[replies.length - 1][0].type === 'error' && replies[replies.length - 1][0].id === 10, replies[replies.length - 1]);
+    const before = replies.length;
+    send(null);
+    send({cmd: 'other'});
+    ok('G4: sandbox ignores an empty or unknown command', replies.length === before);
+    ok('G4: the sandbox page loads only its own script', /<script src="ee-sandbox\.js"><\/script>/.test(html) && (html.match(/<script/g) || []).length === 1);
+}
+// G5: i18n.js lookup, formatting, error registry (the real file, whole)
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const load = (extra = {}) => { const c = vm.createContext({...extra}); c.self = c; vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), c); return c.MephistoI18n; };
+    const I = load({navigator: {platform: 'MacIntel'}});
+    ok('G5: format fills known placeholders, leaves unknown ones, and passes text through with no vars',
+       I.format('{a} and {b}', {a: 1}) === '1 and {b}' && I.format('{a}', null) === '{a}' && I.format('{n}', {n: 0}) === '0');
+    I.setFallback({k: 'EN', only_en: 'EN only'});
+    I.setStrings('de', {k: 'DE'});
+    ok('G5: t prefers the active locale, then English, then the default, then the key',
+       I.t('k', 'dflt') === 'DE' && I.t('only_en', 'dflt') === 'EN only' && I.t('nope', 'dflt {x}', {x: 2}) === 'dflt 2' && I.t('nope') === 'nope');
+    ok('G5: the active language is the one set', I.lang === 'de');
+    I.setStrings('xx', {k: 'XX'});
+    ok('G5: an unknown language code is stored as English, and English also becomes the fallback', I.lang === 'en' && I.t('only_en', 'd') === 'd' && I.t('k') === 'XX');
+    ok('G5: errText prefixes the code and fills placeholders; an unknown code comes back bare',
+       I.errText('MPH-U08', {status: 503}) === 'MPH-U08: The download failed (HTTP 503). Try again in a minute.' && I.errText('MPH-Z99') === 'MPH-Z99');
+    const e = I.fail('MPH-U08', {status: 404}, 'GET x');
+    ok('G5: fail builds an Error with the English line, the code, the vars and the log-only detail',
+       typeof e.stack === 'string' && e.message === 'MPH-U08: The download failed (HTTP 404). Try again in a minute. [GET x]' && e.code === 'MPH-U08' && e.vars.status === 404 && e.detail === 'GET x', e.message);
+    const bare = I.fail('MPH-Q00');
+    ok('G5: fail with an unregistered code keeps the code as the message, with empty vars and detail', bare.message === 'MPH-Q00' && bare.vars === null && bare.detail === '', [bare.message, bare.vars, bare.detail]);
+    ok('G5: errMsg reads a coded error, a code carried in a plain message, and falls back to the message',
+       I.errMsg(e) === I.errText('MPH-U08', {status: 404}) && I.errMsg(new Error('boom MPH-U12 here')) === 'MPH-U12: There is nothing to roll back to.'
+       && I.errMsg(new Error('plain')) === 'plain' && I.errMsg('str') === 'str' && I.errMsg(null) === '', [I.errMsg(new Error('boom MPH-U12 here'))]);
+    ok('G5: every registry entry carries its own code, a key and English text', Object.entries(I.ERRORS).every(([k, v]) => v.code === k && v.key && v.en && Object.isFrozen(v)));
+    const W = load({navigator: {userAgentData: {platform: 'Windows'}}});
+    ok('G5: on Windows the host setup error and the setup phrases are the Windows ones',
+       W.ERRORS['MPH-E01'].key === 'err.E01_win' && /Windows steps/.test(W.nativeSetup()) && /Windows steps/.test(W.nativeUpdate())
+       && I.ERRORS['MPH-E01'].key === 'err.E01' && /installer/.test(I.nativeSetup()) && /re-run/.test(I.nativeUpdate()));
+    const fetched = [];
+    let missing = new Set();
+    const N = load({navigator: {}, fetch: async (u) => { fetched.push(u); return missing.has(u) ? {ok: false} : {ok: true, json: async () => ({k: u})}; }});
+    const out = await N.use('fr');
+    ok('G5: use(lang) loads English underneath the language and makes both active', N.lang === 'fr' && out.k === 'locales/fr.json' && N.t('k') === 'locales/fr.json'
+       && fetched.join() === 'locales/en.json,locales/fr.json', [N.lang, fetched]);
+    ok('G5: fetchLocale refuses a code not on the list (the path guard) without fetching', (await N.fetchLocale('../x')) === null && fetched.length === 2);
+    missing = new Set(['locales/de.json']);
+    await N.use('de');
+    ok('G5: a language that fails to load falls back to English as the active table', N.lang === 'en' && N.t('k') === 'locales/en.json', N.lang);
+    missing = new Set(['locales/en.json', 'locales/it.json']);
+    const kept = await N.use('it');
+    ok('G5: when nothing loads, the tables already active are kept', N.lang === 'en' && kept.k === 'locales/en.json', N.lang);
+})().catch(e => { fails++; console.log('FAIL G5: i18n checks threw: ' + (e && e.stack || e)); });
+// G5: config-store.js accessors (the real file, whole, over stubbed storage)
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const mk = (stored = {}, extra = {}) => {
+        const area = {...stored}, writes = [];
+        const c = vm.createContext({console, location: {protocol: 'https:'}, navigator: extra.navigator || {},
+            matchMedia: extra.matchMedia,
+            chrome: {storage: {local: {get: async () => ({...area}), set: (o) => { writes.push(o); Object.assign(area, o); }, remove: (k) => { delete area[k]; }},
+                               onChanged: {addListener() {}}}}});
+        c.self = c; c.globalThis = c;
+        vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8'), c);
+        return {C: c.MephistoConfig, area, writes};
+    };
+    const {C} = mk();
+    await C.ready;
+    ok('G5: canonHotkey drops Shift for a symbol (also behind Meta), keeps it for letters and Space, and maps a non-string to ""',
+       C.canonHotkey('Shift+?') === '?' && C.canonHotkey('Shift+Meta+!') === 'Meta+!' && C.canonHotkey('Shift+a') === 'Shift+a'
+       && C.canonHotkey('Shift+ ') === 'Shift+ ' && C.canonHotkey(null) === '' && C.canonHotkey('ArrowUp') === 'ArrowUp');
+    ok('G5: hotkeyString orders the modifiers Ctrl, Alt, Shift, Meta and keeps named keys whole',
+       C.hotkeyString({ctrlKey: true, altKey: true, shiftKey: true, metaKey: true, key: 'K'}) === 'Ctrl+Alt+Shift+Meta+k'
+       && C.hotkeyString({key: 'ArrowLeft'}) === 'ArrowLeft');
+    C.set('hotkeys', JSON.stringify({panic: 'w'}));
+    C.set('hotkey_macros', JSON.stringify([{key: 'e', steps: ['autoplay']}]));
+    const hk = C.hotkeys();
+    ok('G5: an action you did not save gives up a default letter you use elsewhere (saved key or macro key)',
+       hk.panic === 'w' && hk.bot_trick === '' && hk.eval_bar === '' && hk.autoplay === 'a', [hk.panic, hk.bot_trick, hk.eval_bar]);
+    C.set('hotkey_macros', JSON.stringify([{key: 'Shift+?', steps: ['autoplay', 'nope', 'premove', 'autoplay', 'autoplay', 'autoplay', 'autoplay', 'autoplay', 'autoplay', 'autoplay']},
+        null, {key: 'q'}, {key: 'j', steps: []}]));
+    const ms = C.hotkeyMacros();
+    ok('G5: hotkeyMacros drops entries with no step list, unknown steps and steps past 8, and canonicalises the key',
+       ms.length === 2 && ms[0].key === '?' && ms[0].steps.length === 8 && !ms[0].steps.includes('nope') && ms[1].key === 'j', ms);
+    C.set('hotkey_macros', '{"not": "a list"}');
+    ok('G5: hotkeyMacros on a non-list is empty', JSON.stringify(C.hotkeyMacros()) === '[]');
+    C.set('hotkey_macros', JSON.stringify([{key: 'k', steps: ['autoplay']}, {key: 'k', steps: ['premove']}]));
+    ok('G5: hotkeyOwner names an action, a macro by index, skips the macro being rebound, and knows no owner for ""',
+       C.hotkeyOwner('a') === 'autoplay' && C.hotkeyOwner('k') === 'macro:0' && C.hotkeyOwner('k', 0) === 'macro:1' && C.hotkeyOwner('') === null && C.hotkeyOwner('F9') === null,
+       [C.hotkeyOwner('k'), C.hotkeyOwner('k', 0)]);
+    C.set('hotkey_custom', JSON.stringify([{setting: 'autoplay', label: 'x'.repeat(100), def: 'yes'}, {setting: 'hotkeys'}]));
+    let cu = C.hotkeyCustom();
+    ok('G5: hotkeyCustom keeps a valid slot (label cut to 80, def only when true) and unassigns a reserved one',
+       cu.length === 2 && cu[0].setting === 'autoplay' && cu[0].label.length === 80 && cu[0].def === false && cu[1].setting === '' && cu[1].label === '', cu);
+    C.set('hotkey_custom', JSON.stringify([{setting: 'dark_mode', def: true}, {setting: 'Bad-Name'}]));
+    cu = C.hotkeyCustom();
+    ok('G5: hotkeyCustom unassigns a retired setting and a name that is not a setting key', cu.every(s => s.setting === ''), cu);
+    C.set('hotkey_custom', JSON.stringify([{setting: 'eval_bar', def: true}]));
+    cu = C.hotkeyCustom();
+    ok('G5: hotkeyCustom pads a short list and labels a slot with its setting when no label was saved',
+       cu.length === 2 && cu[0].label === 'eval_bar' && cu[0].def === true && cu[1].setting === '', cu);
+    ok('G5: liveEngine maps a retired engine and passes anything else through, falsy included',
+       C.liveEngine('stockfish-dev-nnue') === 'stockfish-19-nnue' && C.liveEngine('stockfish-19-nnue') === 'stockfish-19-nnue' && C.liveEngine(undefined) === undefined);
+    ok('G5: defaultThreads is half the cores, clamped 1..24, and 4 when the count is unknown',
+       mk({}, {navigator: {hardwareConcurrency: 8}}).C.defaultThreads() === 4 && mk({}, {navigator: {hardwareConcurrency: 1}}).C.defaultThreads() === 1
+       && mk({}, {navigator: {hardwareConcurrency: 64}}).C.defaultThreads() === 24 && C.defaultThreads() === 4);
+    const T = mk({}, {matchMedia: (q) => ({matches: q === '(prefers-color-scheme: dark)'})}).C;
+    await T.ready;
+    T.set('theme', '"light"');
+    const light = [T.theme(), T.themeIsDark()];
+    T.set('theme', 'not json'); T.set('dark_mode', 'true');
+    const fromDark = T.theme();
+    T.remove('dark_mode');
+    ok('G5: theme reads the stored theme, falls back to an old dark_mode, then System; System follows the OS',
+       light[0] === 'light' && light[1] === false && fromDark === 'dark' && T.theme() === 'system' && T.themeIsDark() === true && T.themeIsDark('dark') && !C.themeIsDark('system'),
+       [light, fromDark, T.theme()]);
+    const B = mk({search_mode: '"time"'}).C;
+    await B.ready;
+    const toDepth = B.applyEngineBudgetRule('cloud-stockfish-online');
+    const memo = B.get(B.BUDGET_MEMO_KEY);
+    const again = B.applyEngineBudgetRule('cloud-stockfish-online');
+    const back = B.applyEngineBudgetRule('stockfish-19-nnue');
+    ok('G5: a depth-only engine moves the budget to Depth and remembers Time once; leaving it restores Time and drops the memo',
+       toDepth === 'depth' && memo === '"time"' && again === 'depth' && B.get(B.BUDGET_MEMO_KEY) === null && back === 'time' && B.get('search_mode') === '"time"',
+       [toDepth, memo, again, back]);
+    B.applyEngineBudgetRule('cloud-stockfish-online');
+    B.set('search_mode', '"nodes"');
+    const chosen = B.applyEngineBudgetRule('stockfish-19-nnue');
+    ok('G5: a budget chosen while on the depth-only engine stays, and the memo goes', chosen === 'nodes' && B.get(B.BUDGET_MEMO_KEY) === null && B.get('search_mode') === '"nodes"', chosen);
+    ok('G5: with no memo the stored budget is left alone', B.applyEngineBudgetRule('stockfish-19-nnue') === 'nodes');
+})().catch(e => { fails++; console.log('FAIL G5: config-store checks threw: ' + (e && e.stack || e)); });
+// G5: config-store.js one-time migrations in loadOnce
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const boot = async (stored) => {
+        const area = {...stored};
+        const c = vm.createContext({console, location: {protocol: 'https:'}, navigator: {},
+            chrome: {storage: {local: {get: async () => ({...area}), set: (o) => { Object.assign(area, o); }, remove: (k) => { delete area[k]; }},
+                               onChanged: {addListener() {}}}}});
+        c.self = c;
+        vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8'), c);
+        await c.MephistoConfig.ready;
+        return area;
+    };
+    const m1 = await boot({engine: '"maia"', maia_level: '"1700"'}), m2 = await boot({engine: '"maia2"', maia2_self_elo: '1900'});
+    ok('G5: a Maia-1 selection moves to Maia-3 at its band; a Maia-2 one keeps its own rating', m1.engine === '"maia3"' && m1.maia3_elo === '1700'
+       && m2.engine === '"maia2"' && m2.maia3_elo === '1900' && m1.__maia_merged === '1', [m1, m2]);
+    const v = await boot({think_time: '300', think_variance: '600', move_time: '100'});
+    ok('G5: the variances fold into their times at the same average ((300 + 600/2) / 1.5 = 400; move 100 + 400/2 -> 200) and are removed',
+       v.think_time === '400' && v.move_time === '200' && !('think_variance' in v) && v.__variance_folded === '1', v);
+    const none = await boot({});
+    ok('G5: an install with no stored times gets the flag and no time keys', none.__variance_folded === '1' && !('think_time' in none) && !('move_time' in none), none);
+    const pc = await boot({arrow_color_line1: '"#123456"'}), pcb = await boot(Object.fromEntries(Object.entries({
+        arrow_color_line1: '#0072b2', arrow_color_line2: '#009e73', arrow_color_line3: '#e69f00', arrow_color_line4: '#56b4e9', arrow_color_line5: '#cc79a7',
+        arrow_color_forced_ours: '#f0e442', arrow_color_forced_theirs: '#bbbbbb', arrow_color_pv_walk: '#5a5a5a', arrow_color_threat: '#d55e00',
+        arrow_color_book: '#000000', arrow_color_human_reply: '#7f7f7f', arrow_color_safety_net: '#004c6d', arrow_color_tb: '#9900ff',
+        arrow_color_refute: '#772200', arrow_color_human_error: '#332288'}).map(([k, x]) => [k, JSON.stringify(x.toUpperCase())])));
+    ok('G5: stored arrow colours read as Custom, the full colour-blind table (any case) as Colorblind, none as no key',
+       pc.arrow_palette === '"custom"' && pcb.arrow_palette === '"colorblind"' && !('arrow_palette' in none) && none.__arrow_palette2 === '1', [pc.arrow_palette, pcb.arrow_palette]);
+    const f1 = await boot({contempt: 'true', contempt_cp: '40', hotkey_custom: JSON.stringify([{setting: 'contempt'}, {setting: 'autoplay'}])});
+    const f2 = await boot({contempt: 'true', playstyle: '"solid"'});
+    ok('G5: Play for the Win on Balanced becomes Fighter, beside another style the style stays; both keys and a custom slot on it go',
+       f1.playstyle === '"fighter"' && !('contempt' in f1) && !('contempt_cp' in f1) && JSON.parse(f1.hotkey_custom)[0].setting === '' && JSON.parse(f1.hotkey_custom)[1].setting === 'autoplay'
+       && f2.playstyle === '"solid"', [f1, f2.playstyle]);
+    const t1 = await boot({dark_mode: 'true'}), t2 = await boot({dark_mode: 'false', theme: '"system"'});
+    ok('G5: dark_mode true becomes the Dark theme; a theme already stored is kept; the old key goes',
+       t1.theme === '"dark"' && !('dark_mode' in t1) && t2.theme === '"system"' && !('dark_mode' in t2) && none.theme === '"light"', [t1.theme, t2.theme, none.theme]);
+    const pv1 = await boot({pv_keys: 'true'}), pv0 = await boot({pv_keys: 'false', hotkeys: JSON.stringify({pv_back: 'ArrowLeft', autoplay: 'a'})});
+    ok('G5: Walk With Arrow Keys on binds the arrows; off clears the saved ones',
+       JSON.parse(pv1.hotkeys).pv_back === 'ArrowLeft' && JSON.parse(pv1.hotkeys).pv_forward === 'ArrowRight'
+       && JSON.parse(pv0.hotkeys).pv_back === '' && JSON.parse(pv0.hotkeys).autoplay === 'a', [pv1.hotkeys, pv0.hotkeys]);
+    const cp = await boot({hotkeys: JSON.stringify({clock_pace: 'k', autoplay: 'a'})});
+    ok('G5: a saved clock_pace binding is dropped', JSON.parse(cp.hotkeys).clock_pace === undefined && JSON.parse(cp.hotkeys).autoplay === 'a', cp.hotkeys);
+})().catch(e => { fails++; console.log('FAIL G5: config-store migration checks threw: ' + (e && e.stack || e)); });
+
+// ---- G6: limits.js, the threads and hash warnings ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/options/util/limits.js', 'utf8').replace(/^export /gm, '');
+    const load = (nav, i18n) => {
+        const c = vm.createContext({navigator: nav, self: i18n ? {MephistoI18n: i18n} : {}});
+        vm.runInContext(src + '\nthis.L = {threadsWarning, hashWarning, refreshLimitWarnings};', c);
+        return c.L;
+    };
+    const L = load({hardwareConcurrency: 8, deviceMemory: 4});
+    ok('G6: limits: as many threads as cores is fine, one more is warned with both numbers',
+       L.threadsWarning(8) === '' && L.threadsWarning(9) === 'This machine has 8 cores - 9 threads will fight each other and search slower, not faster.',
+       [L.threadsWarning(8), L.threadsWarning(9)]);
+    ok('G6: limits: a thread count that is not a number, or a machine that reports no cores, warns about nothing',
+       L.threadsWarning(NaN) === '' && L.threadsWarning('x') === '' && load({}).threadsWarning(64) === '');
+    ok('G6: limits: under the 8 GB cap, a hash up to half the memory is fine and one MB more is warned',
+       L.hashWarning(2048) === '' && L.hashWarning(2049) === 'This machine reports 4GB of memory - a 2049MB hash will push it into swapping.',
+       [L.hashWarning(2048), L.hashWarning(2049)]);
+    ok('G6: limits: at the 8 GB spec cap (or no report) the hash is never warned', load({deviceMemory: 8}).hashWarning(1e6) === '' && load({}).hashWarning(1e6) === '');
+    const el = {textContent: 'stale'};
+    L.refreshLimitWarnings(el, '16', '4096');
+    const both = el.textContent;
+    L.refreshLimitWarnings(el, '2', '16');
+    const none = el.textContent;
+    L.refreshLimitWarnings(el, 'junk', undefined);
+    ok('G6: limits: refreshLimitWarnings joins both warnings with one space, clears when both are fine, reads junk as 0',
+       both === L.threadsWarning(16) + ' ' + L.hashWarning(4096) && none === '' && el.textContent === '', [both, none, el.textContent]);
+    let threw = false;
+    try { L.refreshLimitWarnings(null, 99, 99999); } catch (e) { threw = true; }
+    ok('G6: limits: a page without the warning element is left alone', !threw);
+    const asked = [];
+    const T = load({hardwareConcurrency: 2, deviceMemory: 2}, {t: (k, d, v) => { asked.push([k, v]); return 'T:' + k; }});
+    ok('G6: limits: with the locale layer loaded the text goes through set.warn_threads / set.warn_hash with its numbers',
+       T.threadsWarning(3) === 'T:set.warn_threads' && T.hashWarning(1025) === 'T:set.warn_hash'
+       && JSON.stringify(asked) === JSON.stringify([['set.warn_threads', {cores: 2, n: 3}], ['set.warn_hash', {gb: 2, mb: 1025}]]), asked);
+}
+
+// G7: shared fakes for the options-page checks below: a tiny element with real event dispatch and a
+// classList, an Event class, and loaders that run the real FormElement / SettingsPage / general.js
+// sources in a vm context with their imports stubbed out.
+const G7 = (() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    class Event { constructor(type, o) { this.type = type; this.bubbles = !!(o && o.bubbles); } }
+    const el = (props = {}) => {
+        const cls = new Set(), handlers = {};
+        const e = {
+            value: '', textContent: '', innerText: '', innerHTML: '', hidden: false, disabled: false, checked: false,
+            dataset: {}, attrs: {}, children: [], parentElement: null, handlers,
+            style: {setProperty(k, v) { this[k] = v; }},
+            addEventListener(t, f) { (handlers[t] = handlers[t] || []).push(f); },
+            dispatchEvent(ev) { (handlers[ev.type] || []).forEach(f => f(ev)); return true; },
+            fire(t, extra) { this.dispatchEvent(Object.assign({type: t, target: this}, extra)); },
+            setAttribute(k, v) { this.attrs[k] = String(v); },
+            getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; },
+            appendChild(c) { this.children.push(c); c.parentElement = this; return c; },
+            querySelector() { return null; },
+            querySelectorAll() { return []; },
+            closest() { return null; },
+            classList: {
+                add: (...k) => k.forEach(x => cls.add(x)), remove: (...k) => k.forEach(x => cls.delete(x)),
+                contains: (k) => cls.has(k),
+                toggle: (k, on) => { on = on === undefined ? !cls.has(k) : !!on; if (on) cls.add(k); else cls.delete(k); return on; },
+            },
+        };
+        return Object.assign(e, props);
+    };
+    const i18n = {t: (k, d, v) => String(d ?? k).replace(/\{(\w+)\}/g, (m, n) => (v && n in v) ? String(v[n]) : m),
+        errText: (code, v) => `ERR ${code}${v && v.key ? ' ' + v.key : ''}`, errMsg: (e) => `MSG ${e.code}`, apply() {}};
+    const formSrc = fs.readFileSync(ROOT + '/src/options/util/FormElement.js', 'utf8').replace(/^export /m, '');
+    const pageSrc = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8').replace(/^import .*$/m, '').replace('export class', 'class');
+    const generalSrc = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    // a FormElement over one element; `extra` lands in the context (document.activeElement, ...)
+    const form = (elem, name, type, dflt, extra = {}) => {
+        const warns = [];
+        const c = vm.createContext(Object.assign({console: {warn: (m) => warns.push(m), log() {}}, Event,
+            document: {getElementById: (id) => id === `${name}_${type}` ? elem : null}}, extra));
+        c.args = [name, name + ':', type, dflt];
+        vm.runInContext(formSrc + '; var fe = new FormElement(...args);', c);
+        return {fe: c.fe, warns, c};
+    };
+    // a SettingsPage subclass with the given store; `els` answers getElementById
+    const page = (opts = {}) => {
+        const store = Object.assign({}, opts.store), sets = [], removes = [], alerts = [], log = [];
+        const els = opts.els || {};
+        const doc = Object.assign({getElementById: (id) => els[id] || null, querySelectorAll: () => [], activeElement: null,
+            createElement: (t) => el({tagName: t.toUpperCase(), click() { log.push('click ' + this.download); }})}, opts.doc);
+        const c = vm.createContext(Object.assign({console, Event, Promise, JSON, alert: (m) => alerts.push(m),
+            document: doc, MephistoI18n: i18n, M: {Tooltip: {init: (els2, o) => log.push('tooltip ' + o.enterDelay)}},
+            MephistoConfig: {ready: Promise.resolve(), get: (k) => store[k], set: (k, v) => { store[k] = v; sets.push([k, v]); }, remove: (k) => { delete store[k]; removes.push(k); }},
+        }, opts.ctx));
+        c.window = c;
+        vm.runInContext(formSrc + '\n' + pageSrc + '; class P extends SettingsPage { init() {} }; var page = new P();', c);
+        return {c, page: c.page, store, sets, removes, alerts, log, doc};
+    };
+    // the whole real general.js, imports stubbed; `doc` is the document it sees
+    const general = (doc = {}, extra = {}) => {
+        const c = vm.createContext(Object.assign({console: {warn() {}, log() {}}, Event, Promise, JSON, Math, setTimeout: () => 0,
+            MephistoI18n: i18n, document: Object.assign({getElementById: () => null, querySelectorAll: () => [], addEventListener() {}}, doc)}, extra));
+        c.self = c;
+        const body = generalSrc.replace(/^import .*$/mg, '');
+        vm.runInContext('var __mod; const define = (m) => { __mod = m; }; const refreshLimitWarnings = () => {};'
+            + ' class SettingsPage { constructor() { this.formElements = []; } pullConfigValues() {} };\n' + body, c);
+        return {c, page: vm.runInContext('__mod.page', c), mod: vm.runInContext('__mod', c)};
+    };
+    // a slice of general.js between two exact anchors (the start anchor included)
+    const cut = (from, to) => { const a = generalSrc.indexOf(from), b = generalSrc.indexOf(to, a); return a < 0 || b < 0 ? '' : generalSrc.slice(a, b); };
+    return {ok, Event, el, i18n, form, page, general, cut, generalSrc};
+})();
+
+// ---- G7: FormElement ----
+{
+    const {ok, el, form} = G7;
+    const miss = form(null, 'gone', 'input', 7);
+    ok('G7: a FormElement with no control warns once, naming the id, and is marked missing',
+       miss.warns.length === 1 && /gone_input/.test(miss.warns[0]) && miss.fe.missing === true, miss.warns);
+    let threw = null;
+    try { miss.fe.setValue(3); miss.fe.registerChangeListener(() => {}); } catch (e) { threw = String(e); }
+    ok('G7: ...reads as its default, and setValue / registerChangeListener do nothing instead of throwing',
+       miss.fe.getValue() === 7 && threw === null, threw);
+    const t = form(el({type: 'text', value: 'abc'}), 'name', 'input', 'x');
+    ok('G7: FormElement keeps name, description, type, default and the default\'s type',
+       t.fe.name === 'name' && t.fe.desc === 'name:' && t.fe.type === 'input' && t.fe.default === 'x' && t.fe.valueType === 'string' && t.fe.missing === false);
+    ok('G7: a text input reads its raw value, unclamped', t.fe.getValue() === 'abc');
+    const seen = [];
+    t.fe.elem.addEventListener('input', () => seen.push(t.fe.elem.value));
+    t.fe.setValue('new');
+    ok('G7: setValue on an input writes the value and fires a (non-bubbling) input event', seen.join() === 'new' && t.fe.elem.value === 'new', seen);
+    const r = form(el({type: 'range', value: '400', min: '0', max: '100'}), 'r', 'range', 5);
+    ok('G7: a range reads its own value: only number fields are clamped', r.fe.getValue() === '400');
+    const cb = form(el({type: 'checkbox', checked: true}), 'cb', 'checkbox', false);
+    const cbEv = [];
+    cb.fe.elem.addEventListener('change', () => cbEv.push(cb.fe.elem.checked));
+    ok('G7: a checkbox reads .checked', cb.fe.getValue() === true);
+    cb.fe.setValue(false);
+    ok('G7: setValue on a checkbox sets .checked and fires change', cbEv.join() === 'false' && cb.fe.getValue() === false, cbEv);
+    // which DOM event each type persists on
+    const wired = {};
+    for (const type of ['input', 'range', 'checkbox', 'select', 'other']) {
+        const e = el({type: 'text'});
+        form(e, 'k', type, '').fe.registerChangeListener(() => {});
+        wired[type] = Object.keys(e.handlers).join();
+    }
+    ok('G7: registerChangeListener listens to input for input/range, change for checkbox/select, nothing for an unknown type',
+       wired.input === 'input' && wired.range === 'input' && wired.checkbox === 'change' && wired.select === 'change' && wired.other === '', wired);
+}
+{
+    const {ok, el, form} = G7;
+    const n = form(el({type: 'number', min: '0', max: '100', step: '1', value: ''}), 'n', 'input', 50).fe;
+    const clamp = (raw) => n.clampNumber(raw);
+    ok('G7: clampNumber: empty, null, undefined and junk read as the default, as a string',
+       clamp('') === '50' && clamp(null) === '50' && clamp(undefined) === '50' && clamp('abc') === '50' && clamp('Infinity') === '50',
+       [clamp(''), clamp(null), clamp('abc'), clamp('Infinity')]);
+    ok('G7: clampNumber: inside min/max, rounded on a whole step', clamp('150') === '100' && clamp('-3') === '0' && clamp('12.5') === '13' && clamp('7') === '7',
+       [clamp('150'), clamp('-3'), clamp('12.5'), clamp('7')]);
+    n.elem.step = '';
+    ok('G7: clampNumber: an empty step counts as whole', clamp('2.4') === '2');
+    n.elem.step = '0.5'; n.elem.min = ''; n.elem.max = '';
+    ok('G7: clampNumber: a decimal step keeps decimals, and an empty min/max is no bound', clamp('2.25') === '2.25' && clamp('-1e6') === '-1000000' && clamp('1e9') === '1000000000',
+       [clamp('2.25'), clamp('-1e6')]);
+    // the 'change' write-back on a number field
+    const e = el({type: 'number', min: '1', max: '10', step: '1', value: '99'});
+    const fe = form(e, 'w', 'input', 5).fe;
+    const inputs = [];
+    e.addEventListener('input', () => inputs.push(e.value));
+    e.fire('change');
+    const after = e.value;
+    e.fire('change');
+    ok('G7: leaving a number field writes the clamped value back and fires input once; an in-range value fires nothing',
+       after === '10' && inputs.join() === '10' && fe.getValue() === '10', {after, inputs});
+    const t = el({type: 'text', value: '99'});
+    form(t, 't', 'input', '');
+    ok('G7: a text field gets no clamp listener', !t.handlers.change);
+}
+{
+    const {ok, el, form} = G7;
+    const mkSel = (vals, wrap) => {
+        const shown = {value: ''};
+        const parent = {classList: {contains: (k) => wrap && k === 'select-wrapper'}, querySelector: (q) => q === 'input.select-dropdown' ? shown : null};
+        const s = el({type: 'select-one', options: vals.map(v => ({value: v, innerText: 'T:' + v})), value: vals[0], parentElement: parent});
+        return {s, shown};
+    };
+    const {s, shown} = mkSel(['a', 'b', 'q"x'], true);
+    const fe = form(s, 'sel', 'select', 'b').fe;
+    const changes = [];
+    s.addEventListener('change', () => changes.push(s.value));
+    fe.setValue('q"x');
+    ok('G7: select setValue finds a value holding a quote and shows its text in the Materialize box', s.value === 'q"x' && shown.value === 'T:q"x', [s.value, shown.value]);
+    fe.setValue('gone');
+    ok('G7: a stored value with no option falls back to the default option', s.value === 'b' && shown.value === 'T:b');
+    fe.setValue(3);
+    ok('G7: ...a number is compared as a string (no option "3": default again)', s.value === 'b');
+    const bad = mkSel(['a'], false);
+    const fe2 = form(bad.s, 'sel2', 'select', 'zz').fe;
+    const ch2 = [];
+    bad.s.addEventListener('change', () => ch2.push(1));
+    fe2.setValue('nope');
+    ok('G7: no stored option and no default option keeps the markup\'s value and fires no change', bad.s.value === 'a' && ch2.length === 0);
+    ok('G7: setValue on a select fires change once per successful write', changes.length === 3, changes);
+    ok('G7: a select reads its value as is', fe.getValue() === 'b');
+}
+
+// ---- G7: SettingsPage ----
+{
+    const {ok, page} = G7;
+    const p = page();
+    let abs = null, initErr = null;
+    try { vm.runInContext('new SettingsPage()', p.c); } catch (e) { abs = e.message; }
+    try { vm.runInContext('new (class Q extends SettingsPage {})().init()', p.c); } catch (e) { initErr = e.message; }
+    ok('G7: SettingsPage is abstract, and a subclass without init() says so', abs === "Can't instantiate abstract class!" && initErr === 'init() must be implemented!', [abs, initErr]);
+    const ser = (valueType, raw, dflt) => p.page.serializeValue({valueType, default: dflt, getValue: () => raw});
+    ok('G7: serializeValue: a number field that is empty or junk stores its default',
+       ser('number', '', 7) === '7' && ser('number', 'abc', 7) === '7' && ser('number', 'NaN', 3) === '3');
+    ok('G7: serializeValue: a number string stores as a JSON number', ser('number', '12', 7) === '12' && ser('number', '1e3', 7) === '1000' && ser('number', '-2.5', 0) === '-2.5');
+    ok('G7: serializeValue: a string is JSON-quoted, quotes and backslashes escaped', ser('string', 'a"b\\c', '') === JSON.stringify('a"b\\c') && ser('string', 5, '') === '"5"');
+    ok('G7: serializeValue: a checkbox stores true/false', ser('boolean', true, false) === 'true' && ser('boolean', false, true) === 'false');
+}
+{
+    const {ok, page} = G7;
+    const p = page({store: {a: '"x"', b: '0', c: ''}});
+    const got = [], during = [];
+    const fe = (name, dflt) => ({name, default: dflt, setValue: (v) => { got.push([name, v]); during.push(p.page.populating); }});
+    p.page.formElements = [fe('a', 'd'), fe('b', 5), fe('c', 'dc'), fe('missing', true)];
+    p.page.pullConfigValues();
+    ok('G7: pullConfigValues parses stored JSON and fills the default where nothing (or an empty string) is stored',
+       JSON.stringify(got) === JSON.stringify([['a', 'x'], ['b', 0], ['c', 'dc'], ['missing', true]]), got);
+    ok('G7: ...with populating set while filling and cleared after', during.every(Boolean) && p.page.populating === false, during);
+    p.page.formElements = [{name: 'boom', default: 1, setValue: () => { throw new Error('x'); }}];
+    let threw = false;
+    try { p.page.pullConfigValues(); } catch (e) { threw = true; }
+    ok('G7: ...and cleared even when a setValue throws', threw && p.page.populating === false);
+    const q = page({store: {a: '1', b: '2', c: '3'}});
+    q.page.formElements = ['a', 'b', 'c'].map(name => ({name}));
+    q.page.clearConfigValues(['b']);
+    ok('G7: clearConfigValues removes every registered key except the kept ones', q.removes.join() === 'a,c', q.removes);
+    const order = [];
+    q.page.clearConfigValues = () => order.push('clear');
+    q.page.pullConfigValues = () => order.push('pull');
+    q.page.onResetConfigValues();
+    ok('G7: Restore Defaults on a plain settings page clears, then re-reads', order.join() === 'clear,pull', order);
+}
+{
+    const {ok, el, page} = G7;
+    const num = el({type: 'number', value: '', min: '', max: '', step: '1'});
+    const box = el({type: 'checkbox', checked: false});
+    const p = page({els: {elo_input: num, flag_checkbox: box}});
+    const elo = p.page.registerFormElement('elo', 'Elo:', 'input', 1500);
+    const flag = p.page.registerFormElement('flag', 'Flag:', 'checkbox', false);
+    ok('G7: registerFormElement returns the FormElement and keeps it in formElements', p.page.formElements.length === 2 && p.page.formElements[0] === elo && flag.elem === box);
+    box.checked = true; box.fire('change');
+    ok('G7: an edit is saved as the serialized value', JSON.stringify(p.sets) === JSON.stringify([['flag', 'true']]), p.sets);
+    p.page.populating = true; box.fire('change'); p.page.populating = false;
+    ok('G7: ...but not while the form is being filled from storage', p.sets.length === 1, p.sets);
+    p.doc.activeElement = num; num.value = ''; num.fire('input');
+    ok('G7: an emptied number field still being typed into saves nothing', p.sets.length === 1, p.sets);
+    p.doc.activeElement = null; num.fire('input');
+    num.value = '1800'; p.doc.activeElement = num; num.fire('input');
+    ok('G7: ...an empty one that lost focus saves its default, and a typed number saves as typed',
+       JSON.stringify(p.sets.slice(1)) === JSON.stringify([['elo', '1500'], ['elo', '1800']]), p.sets);
+}
+(async () => {
+    const {ok, el, page} = G7;
+    const btns = {reset_btn: el(), export_btn: el(), import_btn: el(), import_file: el({files: [], click() { this.clicked = true; }})};
+    const p = page({els: btns});
+    const order = [];
+    p.page.init = () => order.push('init');
+    p.page.decorateTooltips = () => order.push('tooltips');
+    p.page.wireAdvanced = () => order.push('advanced');
+    p.page.wireFilter = () => order.push('filter');
+    p.page.pullConfigValues = () => order.push('pull');
+    p.c.mephistoApplyLanguage = async () => order.push('language');
+    p.page.formElements = ['stale'];
+    await p.page.onInit();
+    ok('G7: onInit translates, builds, then decorates, wires Advanced and the filter, then fills the form',
+       order.join() === 'language,init,tooltips,advanced,filter,pull' && p.page.formElements.length === 0, order);
+    btns.import_btn.fire('click');
+    ok('G7: the Import button opens the hidden file input', btns.import_file.clicked === true);
+    let imported = null;
+    p.page.onImportConfigValues = async (f) => { imported = f; };
+    btns.import_file.files = [{name: 'x.json'}]; btns.import_file.value = 'C:/x.json';
+    for (const f of btns.import_file.handlers.change) await f();
+    ok('G7: picking a file imports it and clears the input so the same file can be picked again', imported && imported.name === 'x.json' && btns.import_file.value === '', btns.import_file.value);
+    let reset = 0;
+    p.page.onResetConfigValues = () => reset++;
+    btns.reset_btn.fire('click');
+    ok('G7: Restore Defaults is wired to onResetConfigValues', reset === 1);
+})();
+{
+    const {ok, el, page} = G7;
+    const legacy = el({querySelector: (q) => q === '.info-tooltip' ? {} : null});
+    const plain = el({querySelector: () => null});
+    const p = page({doc: {querySelectorAll: (q) => q === '.tooltipped[data-tooltip]' ? [legacy, plain] : []}});
+    p.page.decorateTooltips();
+    ok('G7: decorateTooltips adds one info icon to a tooltipped label that has none, and none to one that has its own',
+       legacy.children.length === 0 && plain.children.length === 1 && plain.children[0].className === 'material-icons info-tooltip' && plain.children[0].textContent === 'info');
+    ok('G7: ...and initialises every tooltip at the 250 ms delay', p.log.includes('tooltip 250'), p.log);
+}
+{
+    const {ok, el, page} = G7;
+    // one Advanced block: button, body and two rows; the storage key comes from data-adv, else the section id, else 'page'
+    const mk = (dataAdv, secId) => {
+        const rows = [el(), el()];
+        const btn = el(), body = el({querySelectorAll: (q) => q === '.set-row' ? rows : []});
+        const adv = el({dataset: dataAdv ? {adv: dataAdv} : {},
+            querySelector: (q) => q === ':scope > .set-adv-btn' ? btn : q === ':scope > .set-adv-body' ? body : null,
+            closest: (q) => q === '.set-sec' && secId ? {id: secId} : null});
+        return {adv, btn, body, rows};
+    };
+    const blocks = [mk('engine'), mk(null, 'timing'), mk(null, null)];
+    const stored = {'mephisto.set_adv.engine': '1'}, writes = [];
+    const observers = [];
+    const p = page({doc: {querySelectorAll: (q) => q === '.set-adv' ? blocks.map(b => b.adv) : []},
+        ctx: {localStorage: {getItem: (k) => stored[k] ?? null, setItem: (k, v) => writes.push(k + '=' + v)},
+              MutationObserver: class { constructor(f) { this.f = f; observers.push(this); } observe() {} }}});
+    p.page.wireAdvanced();
+    ok('G7: wireAdvanced opens a block remembered as open and leaves the others closed',
+       blocks[0].body.hidden === false && blocks[0].btn.getAttribute('aria-expanded') === 'true'
+       && blocks[1].body.hidden === true && blocks[2].body.hidden === true && blocks[1].btn.getAttribute('aria-expanded') === 'false');
+    blocks[1].btn.fire('click'); blocks[0].btn.fire('click');
+    ok('G7: a click flips the block and remembers it under data-adv, else the section id',
+       writes.join() === 'mephisto.set_adv.timing=1,mephisto.set_adv.engine=0' && blocks[1].body.hidden === false && blocks[0].body.hidden === true, writes);
+    blocks[2].btn.fire('click');
+    ok('G7: ...else under "page"', writes[2] === 'mephisto.set_adv.page=1', writes);
+    blocks[2].adv.classList.add('set-adv-match'); blocks[2].btn.fire('click');
+    ok('G7: a click on a block opened by a search match closes it and drops the match', !blocks[2].adv.classList.contains('set-adv-match') && blocks[2].body.hidden === true);
+    blocks[0].rows[0].classList.add('hidden'); blocks[0].rows[1].style.display = 'none';
+    observers[0].f();
+    ok('G7: a block whose rows are all hidden (class or inline style) marks itself empty, and un-marks when one shows',
+       blocks[0].adv.classList.contains('set-adv-empty') && (blocks[0].rows[1].style.display = '', observers[0].f(), !blocks[0].adv.classList.contains('set-adv-empty')));
+    const q = page({doc: {querySelectorAll: (s) => s === '.set-adv' ? [mk('x').adv] : []},
+        ctx: {localStorage: {getItem() { throw new Error('denied'); }, setItem() { throw new Error('denied'); }}, MutationObserver: class { observe() {} }}});
+    let threw = null;
+    try { q.page.wireAdvanced(); } catch (e) { threw = e.message; }
+    ok('G7: a profile that refuses localStorage just starts closed', threw === null, threw);
+    ok('G7: wireAdvanced needs no instance (Game Review calls it with this = null)', !/this\./.test(vm.runInContext('SettingsPage.prototype.wireAdvanced.toString()', p.c)));
+}
+(async () => {
+    const {ok, page} = G7;
+    // the real export over a store holding every kind of key the worker leaves beside the settings
+    const store = {elo: '1800', theme: '"dark"', __cfg_migrated: '1', timings: [1, 2], last_check: {a: 1}, flag: true,
+        lichess_token: '"tok"', session_totals: '{}', player_book_cache: '{}', tb_path: '"/x"', calibrate_pending: 'true',
+        calibrated: 'true', engine_advised: 'true', ui_mode: 'popup', mephisto_installed_version: '3.1.0'};
+    const blobs = [], revoked = [];
+    const run = async (get) => {
+        const p = page({ctx: {chrome: {storage: {local: {get}}},
+            Blob: class { constructor(parts, o) { this.text = parts.join(''); this.type = o.type; blobs.push(this); } },
+            URL: {createObjectURL: (b) => 'blob:' + blobs.indexOf(b), revokeObjectURL: (u) => revoked.push(u)}}});
+        await p.page.onExportConfigValues();
+        return p;
+    };
+    const p = await run(async () => Object.assign({}, store));
+    const out = JSON.parse(blobs[0].text);
+    ok('G7: Export keeps only string settings that belong to no machine: no token, records, folder, calibration flags, raw keys or migration marker',
+       Object.keys(out).sort().join() === 'elo,theme', Object.keys(out));
+    ok('G7: ...pretty-printed JSON, downloaded as mephisto-settings.json, and the object URL is released',
+       blobs[0].type === 'application/json' && blobs[0].text.includes('\n  "elo": "1800"') && p.log.includes('click mephisto-settings.json') && revoked.join() === 'blob:0', p.log);
+    await run(async () => { throw new Error('no storage'); });
+    ok('G7: a storage read that fails still exports (an empty object)', blobs[1] && blobs[1].text === '{}', blobs[1] && blobs[1].text);
+})();
+(async () => {
+    const {ok, page} = G7;
+    const run = async (text, have = {}) => {
+        let reloaded = 0;
+        const p = page({ctx: {chrome: {storage: {local: {get: async () => have}}}, location: {reload: () => reloaded++}}});
+        let pulled = 0;
+        p.page.pullConfigValues = () => pulled++;
+        await p.page.onImportConfigValues({text: async () => text});
+        return {sets: p.sets, removes: p.removes, alerts: p.alerts, pulled, reloaded};
+    };
+    const badJson = await run('{not json');
+    ok('G7: Import of a file that is not JSON is refused as MPH-S01 and writes nothing', badJson.alerts.join() === 'ERR MPH-S01' && !badJson.sets.length && !badJson.removes.length, badJson);
+    const arr = await run('[1,2]'), nul = await run('null'), str = await run('"x"'), nonStr = await run('{"a": 1, "b": [2]}');
+    ok('G7: an array, null, a bare string or an object with no string value is refused as MPH-S02',
+       [arr, nul, str, nonStr].every(r => r.alerts.join() === 'ERR MPH-S02' && !r.sets.length), [arr.alerts, nul.alerts, str.alerts, nonStr.alerts]);
+    const empty = await run('{}', {elo: '1'});
+    ok('G7: an empty object is a valid (empty) backup: every stored setting goes back to default',
+       empty.alerts.length === 1 && /Imported 0 settings/.test(empty.alerts[0]) && empty.removes.join() === 'elo' && empty.reloaded === 1, empty);
+    const mixed = await run(JSON.stringify({elo: '1800', timings: [1], __marker: '1', lichess_token: '"x"', tb_path: '"/y"', ui_mode: 'popup',
+        calibrated: 'true', session_totals: '{}'}), {elo: '1500', tb_path: '"/mine"', lichess_token: '"mine"', other: 'true', counter: 5});
+    ok('G7: Import writes only the file\'s settings: non-strings, the token, folder, records, flags and raw keys are skipped',
+       mixed.sets.map(s => s[0]).sort().join() === '__marker,elo', mixed.sets);
+    ok('G7: ...a stored string setting the file does not name is removed; machine-local keys and non-strings are not',
+       mixed.removes.join() === 'other', mixed.removes);
+    ok('G7: ...the count leaves out __ markers, the form is re-read and the page reloads',
+       /Imported 1 settings/.test(mixed.alerts[0]) && mixed.pulled === 1 && mixed.reloaded === 1, mixed.alerts);
+    const broken = await run(JSON.stringify({elo: '1800', theme: 'dark'}));
+    ok('G7: one value that is not JSON refuses the whole file as MPH-S03 naming the key', broken.alerts.join() === 'ERR MPH-S03 theme' && !broken.sets.length, broken.alerts);
+    const noRead = await (async () => {
+        const p = page({ctx: {chrome: {storage: {local: {get: async () => { throw new Error('x'); }}}}}});
+        p.page.pullConfigValues = () => {};
+        await p.page.onImportConfigValues({text: async () => '{"elo": "1"}'});
+        return p;
+    })();
+    ok('G7: a storage read that fails during Import still applies the file (nothing to clear), and no location means no reload',
+       noRead.sets.length === 1 && noRead.removes.length === 0 && noRead.alerts.length === 1, noRead.sets);
+})();
+
+// ---- G7: general.js, module scope ----
+{
+    const {ok, general} = G7;
+    const {c} = general();
+    const q = (cp) => vm.runInContext(`moveQuality(${cp})`, c);
+    ok('G7: moveQuality(0) is a perfect move: 100% accuracy, no win drop', q(0).acc === 100 && q(0).drop === 0, q(0));
+    const d = [110, 230, 377].map(cp => q(cp).drop);
+    ok('G7: moveQuality: the default thresholds 110/230/377 cp sit at a 10/20/30% win drop from equal',
+       Math.abs(d[0] - 10) < 0.5 && Math.abs(d[1] - 20) < 0.5 && Math.abs(d[2] - 30) < 0.5, d);
+    const accs = [0, 40, 110, 230, 377, 600, 800].map(cp => q(cp).acc);
+    ok('G7: moveQuality: accuracy falls as the loss grows and stays inside 0..100',
+       accs.every((a, i) => i === 0 || a < accs[i - 1]) && accs.every(a => a >= 0 && a <= 100) && q(1e6).acc >= 0, accs);
+    const bands = vm.runInContext('HUMANIZE_BANDS', c);
+    ok('G7: HUMANIZE_BANDS pairs the seven mix shares with a threshold each, none for the top move',
+       bands.length === 7 && bands[0][0] === 'humanize_top' && bands[0][1] === null && bands.slice(1).every(([m, cp]) => cp === m.replace('humanize_', 'humanize_cp_')), bands);
+}
+{
+    const {ok, general} = G7;
+    const {c} = general();
+    const b = (s) => JSON.stringify(vm.runInContext('updater_buttons(' + JSON.stringify(s) + ')', c));
+    const none = JSON.stringify({check: false, folder: false, install: false, rollback: false, resume: false});
+    ok('G7: updater_buttons: updates off, or on without the permission, shows no button at all',
+       b({}) === none && b({on: true, dir: 'd', newer: true, asset: true, back: 1, pending: 1}) === none && b({granted: true, dir: 'd', back: 1}) === none);
+    ok('G7: updater_buttons: on with no folder offers Check and Choose Folder only',
+       b({on: true, granted: true}) === JSON.stringify({check: true, folder: true, install: false, rollback: false, resume: false}));
+    ok('G7: updater_buttons: a folder and a newer release with an archive offer Install, no folder button',
+       b({on: true, granted: true, dir: 'd', newer: true, asset: 'a'}) === JSON.stringify({check: true, folder: false, install: true, rollback: false, resume: false}));
+    ok('G7: updater_buttons: no archive, or an interrupted install pending, hides Install; pending offers Finish',
+       !JSON.parse(b({on: 1, granted: 1, dir: 'd', newer: 1})).install && JSON.parse(b({on: 1, granted: 1, dir: 'd', newer: 1, asset: 1, pending: 1})).install === false
+       && JSON.parse(b({on: 1, granted: 1, dir: 'd', pending: 1})).resume === true);
+    ok('G7: updater_buttons: a failed write brings Choose Folder back beside a set folder; a backup offers Roll Back',
+       JSON.parse(b({on: 1, granted: 1, dir: 'd', forceFolder: 1})).folder === true && JSON.parse(b({on: 1, granted: 1, dir: 'd', back: {}})).rollback === true);
+    const pd = (v) => vm.runInContext('panel_detail_of(' + JSON.stringify(v) + ')', c);
+    ok('G7: panel_detail_of names each preset and calls any other mix Custom',
+       pd([true, false, false, false]) === 'minimal' && pd([true, true, false, false]) === 'standard' && pd([true, true, true, true]) === 'full'
+       && pd([false, false, false, false]) === 'custom' && pd([true, false, true, false]) === 'custom' && pd([]) === 'custom');
+    ok('G7: the long-job state objects start idle', JSON.stringify(vm.runInContext('[tbDownload, puzzleImport]', c)) === JSON.stringify([{run: null}, {running: false, line: ''}]));
+}
+{
+    const {ok, el, general} = G7;
+    const opts = [];
+    const sel = el({options: opts, appendChild(o) { opts.push(o); }});
+    const {c} = general({getElementById: (id) => id === 'bot_trick_game_select' ? sel : null, createElement: () => ({})},
+        {MephistoBotGames: [{id: 'g1', name: 'Opera', winner: 'white', moves: new Array(33)},
+                            {id: 'g2', name: 'Loss', winner: 'black', moves: new Array(4)},
+                            {id: 'g3', name: 'Draw', winner: null, moves: []}]});
+    vm.runInContext('fill_bot_games()', c);
+    ok('G7: fill_bot_games lists Auto, every library game with its move count and result, then the pasted game',
+       opts.map(o => o.value).join() === 'auto,g1,g2,g3,pgn'
+       && opts.map(o => o.textContent).join('|') === 'Auto (fits your colour)|Opera - 17 (1-0)|Loss - 2 (0-1)|Draw - 0 (\u00bd-\u00bd)|Your pasted game',
+       opts.map(o => o.textContent));
+    vm.runInContext('fill_bot_games()', c);
+    ok('G7: ...and does nothing on a select that already has options', opts.length === 5);
+    const bare = general({getElementById: () => null});
+    let threw = null;
+    try { vm.runInContext('fill_bot_games()', bare.c); } catch (e) { threw = e.message; }
+    ok('G7: ...or on a page without the select', threw === null, threw);
+    const opts2 = [];
+    const sel2 = el({options: opts2, appendChild(o) { opts2.push(o); }});
+    const noLib = general({getElementById: () => sel2, createElement: () => ({})}, {MephistoI18n: undefined});
+    vm.runInContext('fill_bot_games()', noLib.c);
+    ok('G7: ...without the game library or the i18n layer it still offers Auto and the pasted game, in English',
+       opts2.map(o => o.value).join() === 'auto,pgn' && opts2[0].textContent === 'Auto (fits your colour)', opts2.map(o => o.value));
+}
+{
+    const {ok, cut, i18n} = G7;
+    const code = cut('        const ANALYSIS_LIMIT_MAX = 61;', '        const sync_analysis_limit = ');
+    const c = vm.createContext({MephistoI18n: i18n, Math, Number});
+    vm.runInContext(code + '\nthis.v = analysis_limit_value; this.l = analysis_limit_label;', c);
+    ok('G7: General analysis_limit_value: position 61 (and above, and junk) is no limit; time is seconds, depth is plies',
+       c.v('time', 61) === null && c.v('time', 99) === null && c.v('time', 'x') === null && c.v('time', 1) === 1000 && c.v('time', 30) === 30000 && c.v('depth', 20) === 20,
+       [c.v('time', 1), c.v('depth', 20)]);
+    ok('G7: General analysis_limit_value: 0 and negatives clamp (0 reads as the max, a negative as position 1)',
+       c.v('time', 0) === null && c.v('depth', -5) === 1 && c.v('depth', 2.6) === 3);
+    ok('G7: General analysis_limit_value: nodes run 1M to 1B on a log scale', c.v('nodes', 1) === 1e6 && c.v('nodes', 60) === 1e9 && c.v('nodes', 31) === 33529241, c.v('nodes', 31));
+    ok('G7: General analysis_limit_label: No Limit, Depth n, seconds, and nodes as M/B with one decimal under 10M',
+       c.l('time', 61) === 'No Limit' && c.l('depth', 12) === 'Depth 12' && c.l('time', 5) === '5s' && c.l('nodes', 1) === '1.0M nodes'
+       && c.l('nodes', 60) === '1.0B nodes' && /^\d\dM nodes$/.test(c.l('nodes', 30)), [c.l('nodes', 30), c.l('nodes', 60)]);
+}
+{
+    const {ok, cut} = G7;
+    const code = cut('        const TB_DIRS = {', '        const tbBtn = ');
+    const vals = {};
+    const c = vm.createContext({$: (id) => (id in vals ? {value: vals[id]} : null)});
+    vm.runInContext(code + '\nthis.dirs = tbChosenDirs; this.par = tbParallel; this.eta = tbEta; this.parse = tbParseIndex;', c);
+    ok('G7: tbChosenDirs defaults to the 3-4-5 WDL+DTZ pair when the selects are missing', JSON.stringify(c.dirs()) === JSON.stringify(['3-4-5-wdl', '3-4-5-dtz']));
+    Object.assign(vals, {tb_download_men: 'both', tb_download_kind: 'wdl'});
+    const both = JSON.stringify(c.dirs());
+    Object.assign(vals, {tb_download_men: '6', tb_download_kind: 'dtz'});
+    ok('G7: tbChosenDirs crosses the men and kind choices', both === JSON.stringify(['3-4-5-wdl', '6-wdl']) && JSON.stringify(c.dirs()) === JSON.stringify(['6-dtz']), both);
+    ok('G7: tbParallel runs four fetches, two while a six-man directory is in the run', c.par(['3-4-5-wdl']) === 4 && c.par(['3-4-5-wdl', '6-dtz']) === 2);
+    const MB = 1048576;
+    const e1 = c.eta(100 * MB, 300 * MB, 900 * MB, 10);
+    ok('G7: tbEta takes skipped bytes off the total and measures the rate on downloaded bytes only',
+       e1.mb === 100 && e1.totalMb === 600 && e1.rate === 10 && e1.eta === 50, e1);
+    const e2 = c.eta(0, 0, 50 * MB, 0), e3 = c.eta(0, 50 * MB, 50 * MB, 0), e4 = c.eta(10 * MB, 50 * MB, 40 * MB, 2);
+    ok('G7: tbEta: no rate with bytes left is no ETA (null); nothing left is 0; skipped over total never goes negative',
+       e2.eta === null && e3.eta === 0 && e4.totalMb === 0 && e4.eta === 0, [e2, e3, e4]);
+    const files = c.parse('<a href="KQvK.rtbw">KQvK.rtbw</a>   07-Dec-2013 02:14   12345\n<a href="../">../</a>\n<a href="KRvK.rtbz">KRvK.rtbz</a>  01-Jan-2014 00:00  678\n<a href="README.txt">README.txt</a> 01-Jan-2014 00:00 9');
+    ok('G7: tbParseIndex reads name and size of each .rtbw/.rtbz entry and nothing else',
+       JSON.stringify(files) === JSON.stringify([{name: 'KQvK.rtbw', size: 12345}, {name: 'KRvK.rtbz', size: 678}]), files);
+}
+
+// ---- G7: general.js, the hand-drawn rows ----
+{
+    const {ok, el, general} = G7;
+    const els = {}, set = [];
+    const mix = {humanize_top: 50, humanize_second: 40, humanize_third: 4, humanize_fourth: 0, humanize_inaccuracy: 0, humanize_mistake: 5, humanize_blunder: 1};
+    for (const k of Object.keys(mix)) els[`${k}_mixnum`] = el({type: 'number'});
+    els.humanize_mix_total = el();
+    els.humanize_mix_summary = el();
+    const store = {humanize_second: '30', humanize_third: 'junk'};
+    const {page} = general({getElementById: (id) => els[id] || null},
+        {MephistoConfig: {get: (k) => store[k], set: (k, v) => set.push([k, v])}});
+    page.initHumanizeMix();
+    ok('G7: Humanize mix: stored shares fill the table, junk falls back to the default, and opening writes nothing',
+       els.humanize_second_mixnum.value === 30 && els.humanize_third_mixnum.value === 4 && els.humanize_top_mixnum.value === 50 && set.length === 0,
+       [els.humanize_second_mixnum.value, els.humanize_third_mixnum.value]);
+    ok('G7: Humanize mix: the total shows the sum and what is off ("90 (-10)")', els.humanize_mix_total.textContent === '90 (-10)'
+       && els.humanize_mix_total.classList.contains('off') && !els.humanize_mix_total.classList.contains('ok'), els.humanize_mix_total.textContent);
+    els.humanize_second_mixnum.value = '40.4'; els.humanize_second_mixnum.fire('change');
+    ok('G7: Humanize mix: an edit is rounded, saved as a number, and a 100 total reads "100 ✓"',
+       JSON.stringify(set) === JSON.stringify([['humanize_second', 40]]) && els.humanize_mix_total.textContent === '100 ✓' && els.humanize_mix_total.classList.contains('ok'), [set, els.humanize_mix_total.textContent]);
+    els.humanize_top_mixnum.value = '250'; els.humanize_top_mixnum.fire('change');
+    els.humanize_blunder_mixnum.value = '-4'; els.humanize_blunder_mixnum.fire('change');
+    ok('G7: Humanize mix: a share is clamped to 0..100', els.humanize_top_mixnum.value === 100 && els.humanize_blunder_mixnum.value === 0 && els.humanize_mix_total.textContent === '149 (+49)',
+       els.humanize_mix_total.textContent);
+    const missing = general({getElementById: (id) => id === 'humanize_mix_total' ? null : els[id] || null}, {MephistoConfig: {get: () => null, set: () => set.push('x')}});
+    let threw = null;
+    try { missing.page.initHumanizeMix(); } catch (e) { threw = e.message; }
+    ok('G7: Humanize mix: a stale page without the total row builds nothing', threw === null && !set.includes('x'), threw);
+}
+{
+    const {ok, el, general} = G7;
+    const els = {}, set = [];
+    const CP = ['humanize_cp_second', 'humanize_cp_third', 'humanize_cp_fourth', 'humanize_cp_inaccuracy', 'humanize_cp_mistake', 'humanize_cp_blunder'];
+    for (const k of CP) { els[`${k}_num`] = el({type: 'number'}); els[`${k}_readout`] = el(); }
+    els.humanize_top_mixnum = el({value: '100'});
+    els.humanize_mix_summary = el();
+    const {page} = general({getElementById: (id) => els[id] || null},
+        {MephistoConfig: {get: (k) => (k === 'humanize_cp_blunder' ? '9999' : null), set: (k, v) => set.push([k, v])}});
+    page.initHumanizeThresholds();
+    ok('G7: Humanize thresholds: defaults fill in, a stored value over 800 is clamped, and opening writes nothing',
+       els.humanize_cp_second_num.value === 40 && els.humanize_cp_mistake_num.value === 377 && els.humanize_cp_blunder_num.value === 800 && set.length === 0,
+       [els.humanize_cp_second_num.value, els.humanize_cp_blunder_num.value]);
+    ok('G7: Humanize thresholds: each row reads out its accuracy and win drop', els.humanize_cp_inaccuracy_readout.textContent === '41% acc · 20% drop'
+       && /^\d+% acc · \d+% drop$/.test(els.humanize_cp_second_readout.textContent), els.humanize_cp_inaccuracy_readout.textContent);
+    els.humanize_cp_third_num.value = '-20'; els.humanize_cp_third_num.fire('change');
+    ok('G7: Humanize thresholds: an edit is clamped at 0 and saved', JSON.stringify(set) === JSON.stringify([['humanize_cp_third', 0]]) && els.humanize_cp_third_readout.textContent === '100% acc · 0% drop', set);
+    ok('G7: Humanize summary: a mix of only top moves reads 100% acc, 0% drop', els.humanize_mix_summary.textContent === '100% acc · 0% drop', els.humanize_mix_summary.textContent);
+    els.humanize_top_mixnum.value = '0';
+    page.updateHumanizeSummary();
+    ok('G7: Humanize summary: a mix whose shares are all 0 reads " - "', els.humanize_mix_summary.textContent === ' - ', els.humanize_mix_summary.textContent);
+    els.humanize_top_mixnum.value = '50'; els.humanize_mistake_mixnum = el({value: '50'});
+    page.updateHumanizeSummary();
+    ok('G7: Humanize summary: shares are weighted by the actual sum (half top, half 377 cp mistakes: 30/2 = 15% drop)',
+       / 15% drop$/.test(els.humanize_mix_summary.textContent), els.humanize_mix_summary.textContent);
+}
+{
+    const {ok, el, general} = G7;
+    const els = {live_classify_which: el(), live_classify_which_row: el(), live_classify_checkbox: el({checked: false}), class_on_board_checkbox: el({checked: false})};
+    const store = {}, set = [];
+    const {page} = general({getElementById: (id) => els[id] || null}, {MephistoConfig: {get: (k) => store[k], set: (k, v) => { store[k] = v; set.push(k); }}});
+    page.initClassifyChips();
+    const chips = () => [...els.live_classify_which.innerHTML.matchAll(/class="set-chip( on)?" data-k="(\w+)"/g)].map(m => (m[1] ? '+' : '-') + m[2]);
+    ok('G7: classification chips: all eleven verdicts, all on by default, in order', chips().join() === '+brilliant,+great,+best,+excellent,+good,+book,+forced,+inaccuracy,+mistake,+miss,+blunder', chips());
+    ok('G7: classification chips: the row is hidden while both classification switches are off', els.live_classify_which_row.style.display === 'none');
+    els.class_on_board_checkbox.checked = true; els.class_on_board_checkbox.fire('change');
+    ok('G7: ...and shows when classification on the board is on', els.live_classify_which_row.style.display === '');
+    const click = (k) => els.live_classify_which.fire('click', {target: {closest: () => ({dataset: {k}})}});
+    click('book'); click('miss'); click('book');
+    ok('G7: a chip click toggles that verdict and saves the list as JSON (a re-enabled one goes to the end)',
+       JSON.parse(store.live_classify_which).join() === 'brilliant,great,best,excellent,good,forced,inaccuracy,mistake,blunder,book' && set.length === 3, store.live_classify_which);
+    els.live_classify_which.fire('click', {target: {closest: () => null}});
+    ok('G7: a click beside the chips changes nothing', set.length === 3);
+    const els2 = {live_classify_which: el(), live_classify_which_row: el()};
+    const g2 = general({getElementById: (id) => els2[id] || null}, {MephistoConfig: {get: () => '{"not": "a list"}', set() {}}});
+    g2.page.initClassifyChips();
+    ok('G7: a stored value that is not a list reads as all verdicts on', (els2.live_classify_which.innerHTML.match(/set-chip on/g) || []).length === 11);
+}
+{
+    const {ok, el, general} = G7;
+    const sel = el({value: ''});
+    const writes = [];
+    let reply = {};
+    const {page} = general({getElementById: (id) => id === 'ui_mode_select' ? sel : null},
+        {M: {FormSelect: {init: () => { throw new Error('browser-default'); }}},
+         chrome: {storage: {local: {get: (k, cb) => cb(reply), set: (o) => writes.push(o)}}}});
+    page.initUiMode();
+    ok('G7: Panel Style reads Floating when nothing is stored, even when Materialize refuses the select', sel.value === 'floating');
+    reply = {ui_mode: 'popup'};
+    page.initUiMode();
+    ok('G7: Panel Style shows a stored Toolbar popup', sel.value === 'popup');
+    sel.value = 'floating'; sel.fire('change');
+    ok('G7: Panel Style writes the raw key on change', JSON.stringify(writes[0]) === JSON.stringify({ui_mode: 'floating'}), writes);
+}
+{
+    const {ok, general} = G7;
+    const removed = [];
+    let rawRemoved = null, reloaded = 0;
+    const {page} = general({}, {MephistoConfig: {remove: (k) => removed.push(k), BUDGET_MEMO_KEY: 'memo_key'},
+        chrome: {storage: {local: {remove: (k, cb) => { rawRemoved = k; cb(); }}}}, location: {reload: () => reloaded++}});
+    let kept = null;
+    page.clearConfigValues = (keep) => { kept = keep; };
+    page.onResetConfigValues();
+    ok('G7: General Restore Defaults keeps the lichess token and the tablebase folder', JSON.stringify(kept) === JSON.stringify(['lichess_token', 'tb_path']), kept);
+    ok('G7: ...clears the mix, thresholds, chips, hotkeys, macros, custom toggles and the budget memo',
+       removed.length === 18 && removed.includes('humanize_top') && removed.includes('humanize_cp_blunder') && removed.includes('hotkey_custom') && removed.at(-1) === 'memo_key', removed);
+    ok('G7: ...then removes the raw Panel Style key and reloads', rawRemoved === 'ui_mode' && reloaded === 1);
+    let refreshed = 0;
+    page.refreshHotkeys = () => refreshed++;
+    page.pullConfigValues();
+    ok('G7: General pullConfigValues also re-reads the hotkey editor', refreshed === 1);
+}
+(async () => {
+    const {ok, el, general} = G7;
+    const btn = el(), status = el();
+    let answer = null, clip = null, lastError = null;
+    const {page} = general({getElementById: (id) => ({copy_diag_btn: btn, copy_diag_status: status})[id] || null},
+        {navigator: {clipboard: {writeText: async (t) => { if (clip === 'refuse') throw new Error('denied'); clip = t; }}},
+         chrome: {runtime: {get lastError() { return lastError; }, sendMessage: (msg, cb) => { page._msg = msg; cb(answer); }}}});
+    page.initCopyDiagnostics();
+    answer = {report: 'a\nb\nc'};
+    btn.fire('click'); await new Promise(r => setTimeout(r, 0));
+    ok('G7: Copy Diagnostics asks the worker for the settings-page report and copies it, counting its lines',
+       page._msg.diagnostics.site === 'settings page' && clip === 'a\nb\nc' && status.textContent === 'Copied - 3 lines. Paste it into your report.', status.textContent);
+    answer = null; lastError = {message: 'gone'};
+    btn.fire('click'); await new Promise(r => setTimeout(r, 0));
+    ok('G7: Copy Diagnostics: no answer says why', status.textContent === 'Could not collect diagnostics: gone', status.textContent);
+    lastError = null; answer = {error: 'busy'};
+    btn.fire('click'); await new Promise(r => setTimeout(r, 0));
+    const e2 = status.textContent;
+    answer = {report: 'x'}; clip = 'refuse';
+    btn.fire('click'); await new Promise(r => setTimeout(r, 0));
+    ok('G7: Copy Diagnostics: a worker error and a refused clipboard are each reported',
+       e2 === 'Could not collect diagnostics: busy' && status.textContent === 'Collected, but the clipboard refused: denied', [e2, status.textContent]);
+})();
+(async () => {
+    const {ok, el, general} = G7;
+    const els = {own_book_status: el(), own_book_remove: el()};
+    let info = null;
+    const {page} = general({getElementById: (id) => els[id] || null}, {MephistoBooks: {info: async () => { if (info === 'throw') throw new Error('x'); return info; }}});
+    page.initOwnBook();
+    await new Promise(r => setTimeout(r, 0));
+    ok('G7: own book: no book says the online database is used, and hides Remove',
+       els.own_book_status.textContent === 'No book loaded - Book Moves uses the online database.' && els.own_book_remove.classList.contains('hidden'), els.own_book_status.textContent);
+    info = {name: 'gm.bin', entries: 123456, bytes: 2 * 1048576};
+    page.initOwnBook();
+    await new Promise(r => setTimeout(r, 0));
+    ok('G7: own book: a loaded book names itself, its size and move count, and shows Remove',
+       els.own_book_status.textContent === `gm.bin - ${(123456).toLocaleString()} book moves (2.0 MB). Book Moves uses this book.` && !els.own_book_remove.classList.contains('hidden'), els.own_book_status.textContent);
+    info = 'throw';
+    page.initOwnBook();
+    await new Promise(r => setTimeout(r, 0));
+    ok('G7: own book: a store that cannot be read counts as no book', /^No book loaded/.test(els.own_book_status.textContent));
+})();
+
+// ---- G7: options.js, require.js, dragdrop.js ----
+{
+    const {ok} = G7;
+    const osrc = fs.readFileSync(ROOT + '/src/options/options.js', 'utf8');
+    const i = osrc.indexOf('    function paintRange(r) {'), code = i < 0 ? '' : osrc.slice(i, osrc.indexOf('\n    }\n', i) + 6);
+    const c = vm.createContext({});
+    vm.runInContext(code + '\nthis.paint = paintRange;', c);
+    const r = (min, max, value) => { const props = {}; c.paint({min, max, value, style: {setProperty: (k, v) => { props[k] = v; }}}); return props['--fill']; };
+    ok('G7: options paintRange sets --fill to the value\'s share of min..max', r('0', '200', '50') === '25%' && r('10', '20', '20') === '100%', [r('0', '200', '50')]);
+    ok('G7: ...an empty min reads 0 and an empty max reads 100', r('', '', '30') === '30%');
+    const theme = osrc.slice(osrc.indexOf('function applyTheme() {'), osrc.indexOf('\n}\n', osrc.indexOf('function applyTheme() {')) + 3);
+    const cls = {};
+    let dark = true;
+    const t = vm.createContext({document: {documentElement: {classList: {toggle: (k, on) => { cls[k] = on; }}}}, MephistoConfig: {themeIsDark: () => dark}});
+    vm.runInContext(theme + '\nthis.apply = applyTheme;', t);
+    t.apply(); const a = cls.dark; dark = false; t.apply();
+    ok('G7: options applyTheme sets the dark class from MephistoConfig.themeIsDark', a === true && cls.dark === false);
+}
+(async () => {
+    const {ok} = G7;
+    const code = fs.readFileSync(ROOT + '/src/options/framework/require.js', 'utf8').replace(/^export\s+/gm, '');
+    const made = [];
+    const c = vm.createContext({Promise, Error, Object,
+        document: {createElement: (t) => { const e = {tag: t, attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }}; made.push(e); return e; }, body: {appendChild() {}}},
+        fetch: async (url) => ({text: async () => '<p>' + url + '</p>'})});
+    vm.runInContext(code + '\nthis.require = require;', c);
+    const css = await c.require('pages/about/about', 'css');
+    ok('G7: require(path, "css") builds a page stylesheet link',
+       css.tag === 'link' && css.id === 'pages/about/about-stylesheet' && css.rel === 'stylesheet' && css.href === 'pages/about/about.css' && css.className === 'page-stylesheet', css);
+    const html = await c.require('pages/about/about', 'html');
+    ok('G7: require(path, "html") fetches the page markup into a page-body div',
+       html.tag === 'div' && html.id === 'pages/about/about-body' && html.className === 'page-body' && html.innerHTML === '<p>pages/about/about.html</p>', html);
+    ok('G7: require with an unknown type answers undefined', (await c.require('x', 'png')) === undefined);
+    c.require('pages/x/x');
+    const s = made.at(-1);
+    ok('G7: require(path) inserts one async module script for the page',
+       s.tag === 'script' && s.id === 'pages/x/x-script' && s.src === 'pages/x/x.js' && s.type === 'module' && s.className === 'page-script' && 'async' in s.attrs && 'defer' in s.attrs, s);
+})();
+{
+    const {ok, el} = G7;
+    const code = fs.readFileSync(ROOT + '/src/options/util/dragdrop.js', 'utf8').replace(/^export\s+/m, '');
+    const c = vm.createContext({console: {warn() {}}});
+    vm.runInContext(code + '\nthis.wire = wirePgnDrop;', c);
+    let threw = null;
+    try { c.wire(null, null, () => {}); } catch (e) { threw = e.message; }
+    ok('G7: wirePgnDrop with no zone does nothing', threw === null, threw);
+    const zone = el(), box = el();
+    c.wire(zone, box, () => {});
+    let prevented = 0;
+    const ev = (types) => ({dataTransfer: {types}, preventDefault: () => prevented++});
+    zone.handlers.dragover[0](ev(['text/plain']));
+    ok('G7: a drag without files is left to the browser and lights nothing', prevented === 0 && !box.classList.contains('drop-ready'));
+    zone.handlers.dragover[0](ev(['Files']));
+    ok('G7: a file drag is accepted and lights the box', prevented === 1 && box.classList.contains('drop-ready'));
+    zone.handlers.dragleave[0]({});
+    ok('G7: leaving the zone puts the box back', !box.classList.contains('drop-ready'));
+    let threw2 = null;
+    const z2 = el();
+    c.wire(z2, null, () => {});
+    try { z2.handlers.dragover[0]({dataTransfer: null, preventDefault() {}}); z2.handlers.dragleave[0]({}); } catch (e) { threw2 = e.message; }
+    ok('G7: no highlight element and no dataTransfer are both fine', threw2 === null, threw2);
+}
+// ==== END STALE BESTMOVE KEEPS THE NEW SEARCH LIVE ====
+// ---- SIMP-NEST: no settings row sits inside another row (a row left unclosed swallows the next) ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const nested = (file) => {
+        const html = fs.readFileSync(ROOT + file, 'utf8').replace(/<!--[\s\S]*?-->/g, '');
+        const stack = [], bad = [];
+        for (const m of html.matchAll(/<(\/?)div\b([^>]*)>/g)) {
+            if (m[1]) { stack.pop(); continue; }
+            const row = /class="[^"]*\bset-row\b/.test(m[2]);
+            if (row && stack.some(Boolean)) bad.push((m[2].match(/id="([^"]+)"/) || [])[1] || html.slice(m.index, m.index + 60));
+            stack.push(row);
+        }
+        return {bad, open: stack.length};
+    };
+    for (const f of ['/src/options/pages/settings/general/general.html', '/src/options/pages/settings/appearance/appearance.html']) {
+        const r = nested(f);
+        ok(`SIMP-NEST: ${f.split('/').pop()}: every row closes before the next opens, and every div closes`, r.bad.length === 0 && r.open === 0, r);
+    }
+}
+// ---- SIMP-PAL: one Arrow Palette select (Default / Colour-blind safe / Custom); custom colours survive ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8');
+    const boot = async (stored) => {
+        const c = vm.createContext({console, location: {protocol: 'https:'}, chrome: {storage: {local: {get: async () => ({...stored}), set() {}, remove() {}},
+                                                       onChanged: {addListener() {}}}}});
+        c.self = c; c.window = c;
+        vm.runInContext(cs, c);
+        await c.MephistoConfig.ready;
+        return {pal: c.MephistoConfig.get('arrow_palette'), flag: c.MephistoConfig.get('__arrow_palette'), line1: c.MephistoConfig.get('arrow_color_line1'), CB: c.MephistoConfig.ARROW_COLORBLIND};
+    };
+    const cbAll = (CB) => Object.fromEntries(Object.entries(CB).map(([k, v]) => [k, JSON.stringify(v.toUpperCase())]));
+    boot({}).then(async (fresh) => {
+        const cb = await boot(cbAll(fresh.CB)), custom = await boot({arrow_color_line1: '"#123456"'}),
+              chosen = await boot({arrow_color_line1: '"#123456"', arrow_palette: '"default"'}), blank = await boot({arrow_color_line1: '""'});
+        ok('SIMP-PAL: once on load, a stored colour-blind set becomes that palette, any other stored colour Custom (kept), nothing stored stays Default',
+           fresh.pal === null && fresh.flag === '1' && cb.pal === '"colorblind"' && custom.pal === '"custom"' && custom.line1 === '"#123456"'
+           && chosen.pal === '"default"' && blank.pal === null, {fresh: fresh.pal, cb: cb.pal, custom, chosen: chosen.pal, blank: blank.pal});
+    });
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const i = psrc.indexOf('function palette_color(key) {'), body = psrc.slice(i, psrc.indexOf('function shade_hex(', i));
+    const draw = (palette) => {
+        const c = vm.createContext({HEX_COLOR_RE: /^#[0-9a-fA-F]{6}$/, MephistoConfig: {ARROW_COLORBLIND: {arrow_color_line1: '#0072b2'}},
+            config: {arrow_palette: palette, arrow_color_line1: '#123456', arrow_color_threat: 'junk'}});
+        vm.runInContext(body, c);
+        return [vm.runInContext("user_color('arrow_color_line1', '#0a5bd3')", c), vm.runInContext("user_color('arrow_color_threat', '#bf0000')", c)];
+    };
+    const got = ['default', 'colorblind', 'custom', 'bogus'].map(draw);
+    ok('SIMP-PAL: the panel draws the shipped colour under Default, the table under Colour-blind safe, the stored one only under Custom (junk falls back)',
+       JSON.stringify(got) === JSON.stringify([['#0a5bd3', '#bf0000'], ['#0072b2', '#bf0000'], ['#123456', '#bf0000'], ['#0a5bd3', '#bf0000']]), got);
+    ok('SIMP-PAL: the forced ramps follow the palette too, and an open panel picks a new palette up live',
+       /const base = palette_color\(ours \? 'arrow_color_forced_ours' : 'arrow_color_forced_theirs'\);/.test(psrc)
+       && /\.\.\.ARROW_COLOR_KEYS, 'arrow_palette',/.test(psrc) && /arrow_palette: \(\(\) => \{/.test(psrc));
+    const ah = fs.readFileSync(ROOT + '/src/options/pages/settings/appearance/appearance.html', 'utf8');
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/settings/appearance/appearance.js', 'utf8');
+    const blk = ah.slice(ah.indexOf('<div id="arrow_custom_block">'), ah.indexOf('<div class="set-adv" data-adv="arrow_colours">'));
+    ok('SIMP-PAL: one select row; the fifteen pickers sit in the Custom block; the Apply button is gone; Arrow Opacity is under Advanced',
+       /<select name="arrow_palette" id="arrow_palette_select">\s*<option value="default"[^>]*>[^<]*<\/option>\s*<option value="colorblind"[^>]*>[^<]*<\/option>\s*<option value="custom"/.test(ah)
+       && (blk.match(/type="color"/g) || []).length === 15 && !/arrow_colorblind|set\.apply/.test(ah + aj)
+       && /<div class="set-adv-body" id="arrow_colours_adv" hidden>[\s\S]*id="arrow_opacity_range"/.test(ah));
+    ok('SIMP-PAL: the page registers the palette and shows the block only under Custom',
+       /registerFormElement\('arrow_palette', 'Arrow Palette:', 'select', 'default'\)/.test(aj)
+       && /getElementById\('arrow_custom_block'\)\?\.classList\.toggle\('hidden', palette\.getValue\(\) !== 'custom'\)/.test(aj));
+    const locs = fs.readdirSync(ROOT + '/src/i18n/locales').map(f => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8')));
+    ok('SIMP-PAL: label, tip and three options in all 14 locales; the button\'s strings are gone',
+       locs.length === 14 && locs.every(l => ['set.arrow_palette', 'set.tip.arrow_palette', 'set.arrow_palette.default', 'set.arrow_palette.colorblind', 'set.arrow_palette.custom'].every(k => l[k])
+           && !('set.arrow_colorblind' in l) && !('set.tip.arrow_colorblind' in l) && !('set.apply' in l)));
+}
+// ---- SIMP-DETAIL: one Panel Detail preset over the four display-only switches; any other mix reads Custom ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
+    const i = gj.indexOf('    bindViewSelect(viewId, elems, read, write, onShow) {'), body = i < 0 ? '' : gj.slice(i, gj.indexOf('\n    }\n', i) + 7);
+    const top = gj.slice(gj.indexOf('const PANEL_DETAIL = {'), gj.indexOf("|| 'custom';", gj.indexOf('const panel_detail_of')) + 12);
+    const a = gj.indexOf('        const detail = [computer_evaluation'), wiring = a < 0 ? '' : gj.slice(a, gj.indexOf('\n', gj.indexOf("PANEL_DETAIL[v][i]); }); });", a)) + 1);
+    const fe = (v) => { const ls = []; const o = {missing: false, v, getValue: () => o.v, setValue: (x) => { o.v = x; ls.forEach(f => f()); }, registerChangeListener: (f) => ls.push(f)}; return o; };
+    const run = (st, picks = []) => {
+        const [computer_evaluation, material_balance, square_heatmap, move_reason] = st.map(fe);
+        const sel = {value: '', ev: {}, parentElement: null, selectedOptions: [], addEventListener(t, f) { this.ev[t] = f; }};
+        const c = vm.createContext({document: {getElementById: () => sel}, computer_evaluation, material_balance, square_heatmap, move_reason});
+        vm.runInContext(`${top}\nconst page = {${body}}; (function () { ${wiring} }).call(page);`, c);
+        const snap = () => [sel.value, ...[computer_evaluation, material_balance, square_heatmap, move_reason].map(e => e.v)];
+        const out = [snap()];
+        for (const p of picks) { sel.value = p; sel.ev.change(); out.push(snap()); }
+        return out;
+    };
+    const T = true, F = false;
+    const shown = [[T, F, F, F], [T, T, F, F], [T, T, T, T], [F, F, F, F], [T, F, T, F]].map(s => run(s)[0][0]);
+    ok('SIMP-DETAIL: the select shows the preset the four stored switches make, Custom for any other mix (the defaults read Minimal)',
+       shown.join() === 'minimal,standard,full,custom,custom', shown);
+    const st = run([F, F, T, F], ['full', 'standard', 'minimal', 'custom']);
+    ok('SIMP-DETAIL: picking a preset writes the four switches; Custom writes nothing',
+       JSON.stringify(st) === JSON.stringify([['custom', F, F, T, F], ['full', T, T, T, T], ['standard', T, T, F, F], ['minimal', T, F, F, F], ['minimal', T, F, F, F]]), st);
+    const sec = (id) => { const k = gh.indexOf(`<section id="${id}"`); return k < 0 ? '' : gh.slice(k, gh.indexOf('</section>', k)); };
+    const panel = sec('panel'), adv = panel.slice(panel.indexOf('<div class="set-adv"'));
+    ok('SIMP-DETAIL: the select row sits in the Panel section with a disabled Custom option; the four switches sit under its Advanced block',
+       /<div class="set-row" id="panel_detail_row">[\s\S]*?<select id="panel_detail_view">[\s\S]*?<option value="custom" data-i18n="set\.panel_detail\.custom" disabled>/.test(panel)
+       && ['computer_evaluation', 'material_balance', 'square_heatmap', 'move_reason'].every(k => adv.includes(`id="${k}_checkbox"`) && (gh.match(new RegExp(`id="${k}_checkbox"`, 'g')) || []).length === 1));
+    const locs = fs.readdirSync(ROOT + '/src/i18n/locales').map(f => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8')));
+    ok('SIMP-DETAIL: label, tip and four options in all 14 locales',
+       locs.length === 14 && locs.every(l => ['set.panel_detail', 'set.tip.panel_detail', 'set.panel_detail.minimal', 'set.panel_detail.standard', 'set.panel_detail.full', 'set.panel_detail.custom'].every(k => l[k])));
+}
+// ---- SIMP-THREAT: one Threat select over threat_analysis + threat_human ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
+    const i = gj.indexOf('    bindViewSelect(viewId, elems, read, write, onShow) {'), body = i < 0 ? '' : gj.slice(i, gj.indexOf('\n    }\n', i) + 7);
+    const a = gj.indexOf("        this.bindViewSelect('threat_view',"), wiring = a < 0 ? '' : gj.slice(a, gj.indexOf('\n            });\n', a) + 16);
+    const fe = (v) => { const ls = []; const o = {missing: false, v, getValue: () => o.v, setValue: (x) => { o.v = x; ls.forEach(f => f()); }, registerChangeListener: (f) => ls.push(f)}; return o; };
+    const run = (st, picks = []) => {
+        const threat_analysis = fe(st[0]), threat_human = fe(st[1]);
+        const sel = {value: '', ev: {}, parentElement: null, selectedOptions: [], addEventListener(t, f) { this.ev[t] = f; }};
+        const c = vm.createContext({document: {getElementById: () => sel}, threat_analysis, threat_human});
+        vm.runInContext(`const page = {${body}}; (function () { ${wiring} }).call(page);`, c);
+        const snap = () => [sel.value, threat_analysis.v, threat_human.v];
+        const out = [snap()];
+        for (const p of picks) { sel.value = p; sel.ev.change(); out.push(snap()); }
+        return out;
+    };
+    const T = true, F = false;
+    const shown = [[F, F], [T, F], [T, T], [F, T]].map(s => run(s)[0][0]);
+    ok('SIMP-THREAT: the select shows Off / Threat arrow / Arrow + human reply; a stored reply without the threat (inert in the panel) reads Off',
+       shown.join() === 'off,arrow,human,off', shown);
+    const st = run([F, T], ['human', 'arrow', 'off']);
+    ok('SIMP-THREAT: picking writes both switches; Off clears both',
+       JSON.stringify(st) === JSON.stringify([['off', F, T], ['human', T, T], ['arrow', T, F], ['off', F, F]]), st);
+    ok('SIMP-THREAT: one row holds both hidden switches (named for the custom-hotkey picker) and the select; the old rows are gone',
+       /<div class="set-row" id="threat_row">[\s\S]*?<input id="threat_analysis_checkbox" type="checkbox" hidden title="Show Threat Analysis" data-i18n-title="set\.show_threat_analysis">\s*<input id="threat_human_checkbox" type="checkbox" hidden title="Human Reply \(Maia\)" data-i18n-title="set\.threat_human">\s*<select id="threat_view">/.test(gh)
+       && ['threat_analysis', 'threat_human'].every(k => (gh.match(new RegExp(`id="${k}_checkbox"`, 'g')) || []).length === 1));
+    const locs = fs.readdirSync(ROOT + '/src/i18n/locales').map(f => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8')));
+    ok('SIMP-THREAT: label, tip and two options in all 14 locales; the two per-row tips are gone',
+       locs.length === 14 && locs.every(l => ['set.threat_view', 'set.tip.threat_view', 'set.threat_view.arrow', 'set.threat_view.human'].every(k => l[k])
+           && !('set.tip.threat_analysis' in l) && !('set.tip.threat_human' in l)));
+}
+// ---- SIMP-NET: Playing with a Net is one Off / Quiet / Live select; the fallback count is fixed at 3 ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const i = gj.indexOf('    bindViewSelect(viewId, elems, read, write, onShow) {'), body = i < 0 ? '' : gj.slice(i, gj.indexOf('\n    }\n', i) + 7);
+    const a = gj.indexOf("        this.bindViewSelect('safety_net_view',"), wiring = a < 0 ? '' : gj.slice(a, gj.indexOf("v === 'off'));\n", a) + 15);
+    const fe = (v) => { const ls = []; const o = {missing: false, v, getValue: () => o.v, setValue: (x) => { o.v = x; ls.forEach(f => f()); }, registerChangeListener: (f) => ls.push(f)}; return o; };
+    const run = (st, picks = []) => {
+        const safety_net = fe(st[0]), safety_net_mode = fe(st[1]);
+        let dropHidden = null;
+        const sel = {value: '', ev: {}, parentElement: null, selectedOptions: [], addEventListener(t, f) { this.ev[t] = f; }};
+        const c = vm.createContext({document: {getElementById: (id) => id === 'safety_net_view' ? sel : {classList: {toggle: (cl, on) => { dropHidden = on; }}}}, safety_net, safety_net_mode});
+        vm.runInContext(`const page = {${body}}; (function () { ${wiring} }).call(page);`, c);
+        const snap = () => [sel.value, safety_net.v, safety_net_mode.v, dropHidden];
+        const out = [snap()];
+        for (const p of picks) { sel.value = p; sel.ev.change(); out.push(snap()); }
+        return out;
+    };
+    const T = true, F = false;
+    const shown = [[F, 'quiet'], [F, 'live'], [T, 'quiet'], [T, 'live'], [T, 'junk']].map(s => run(s)[0][0]);
+    ok('SIMP-NET: the select shows Off while the net is off (whatever the mode), else the mode', shown.join() === 'off,off,quiet,live,quiet', shown);
+    const st = run([F, 'live'], ['quiet', 'live', 'off', 'live']);
+    ok('SIMP-NET: picking writes the switch and the mode; Off keeps the mode; the tolerance row shows only while it is on',
+       JSON.stringify(st) === JSON.stringify([['off', F, 'live', T], ['quiet', T, 'quiet', F], ['live', T, 'live', F], ['off', F, 'live', T], ['live', T, 'live', F]]), st);
+    ok('SIMP-NET: one row holds the hidden switch, a hidden browser-default mode select and the view; the tolerance row sits under Panel Advanced',
+       /<div class="set-row" id="safety_net_row">[\s\S]*?<input id="safety_net_checkbox" type="checkbox" hidden title="Playing with a Net" data-i18n-title="set\.safety_net">\s*<select name="safety_net_mode" id="safety_net_mode_select" class="browser-default hidden" hidden>[\s\S]*?<select id="safety_net_view">/.test(gh)
+       && /<div class="set-adv-body" id="panel_adv" hidden>[\s\S]*<div class="set-row" id="safety_net_drop_row">[\s\S]*<\/section>\s*<!-- =+ AUTOMATED PLAY/.test(gh) && !/safety_net_mode_row/.test(gh + gj));
+    const all = gj + gh + psrc + fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8');
+    ok('SIMP-NET: Warn When At Most is no setting any more; quiet mode falls back on SAFETY_NET_MAX = 3',
+       !/safety_net_max/.test(all) && /const SAFETY_NET_MAX = 3;/.test(psrc) && /const critical = SAFETY_NET_MAX;/.test(psrc));
+    const locs = fs.readdirSync(ROOT + '/src/i18n/locales').map(f => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8')));
+    ok('SIMP-NET: one tip in all 14 locales; the mode and fallback rows\' strings are gone',
+       locs.length === 14 && locs.every(l => l['set.tip.safety_net_view'] && l['set.net_quiet'] && l['set.net_live']
+           && ['set.tip.safety_net', 'set.tip.safety_net_mode', 'set.safety_net_mode', 'set.safety_net_max', 'set.tip.safety_net_max'].every(k => !(k in l))));
+}
+// ---- SIMP-BOOK: one Opening Book select over explorer + book_play; the database row only while one is on ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
+    const ph = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
+    const i = gj.indexOf('    bindPairSelect(viewId, a, b, values) {'), body = i < 0 ? '' : gj.slice(i, gj.indexOf('\n    }\n', i) + 7);
+    const a = gj.indexOf("        this.bindPairSelect('opening_book_view',"), wiring = a < 0 ? '' : gj.slice(a, gj.indexOf('        sync_explorer_db_row();\n', a) + 32);
+    const fe = (v) => { const ls = []; const o = {missing: false, v, getValue: () => o.v, setValue: (x) => { o.v = x; ls.forEach(f => f()); }, registerChangeListener: (f) => ls.push(f)}; return o; };
+    const run = (st, steps = []) => {
+        const explorer = fe(st[0]), book_play = fe(st[1]);
+        let dbHidden = null;
+        const sel = {value: '', ev: {}, parentElement: null, selectedOptions: [], addEventListener(t, f) { this.ev[t] = f; }};
+        const c = vm.createContext({document: {getElementById: (id) => id === 'opening_book_view' ? sel : {classList: {toggle: (cl, on) => { dbHidden = on; }}}}, explorer, book_play});
+        vm.runInContext(`const page = {${body}}; (function () { ${wiring} }).call(page);`, c);
+        const snap = () => [sel.value, explorer.v, book_play.v, dbHidden];
+        const out = [snap()];
+        for (const p of steps) {
+            if (p.startsWith('panel:')) { const [k, v] = p.slice(6).split('='); (k === 'explorer' ? explorer : book_play).setValue(v === 'true'); }
+            else { sel.value = p; sel.ev.change(); }
+            out.push(snap());
+        }
+        return out;
+    };
+    const T = true, F = false;
+    const shown = [[F, F], [T, F], [T, T], [F, T]].map(s => run(s)[0][0]);
+    ok('SIMP-BOOK: every stored pair has its option: Off, Show, Show + play, Play silently', shown.join() === 'off,show,both,play', shown);
+    const st = run([F, F], ['both', 'play', 'panel:explorer=true', 'panel:book_play=false', 'off']);
+    ok('SIMP-BOOK: picking writes both switches; a boolean written beside it (the panel\'s quick toggles) moves the select; the database row shows only while one is on',
+       JSON.stringify(st) === JSON.stringify([['off', F, F, T], ['both', T, T, F], ['play', F, T, F], ['both', T, T, F], ['show', T, F, F], ['off', F, F, T]]), st);
+    ok('SIMP-BOOK: one row holds both hidden switches (named for the custom-hotkey picker) and the select; the database row has its id; the panel keeps its two quick toggles',
+       /<div class="set-row" id="opening_book_row">[\s\S]*?<input id="explorer_checkbox" type="checkbox" hidden title="Explorer" data-i18n-title="set\.opening_explorer">\s*<input id="book_play_checkbox" type="checkbox" hidden title="Book Moves" data-i18n-title="set\.play_book_moves">\s*<select id="opening_book_view">/.test(gh)
+       && ['explorer', 'book_play'].every(k => (gh.match(new RegExp(`id="${k}_checkbox"`, 'g')) || []).length === 1)
+       && /<div class="set-row" id="explorer_db_row">/.test(gh) && /id="qs_explorer"/.test(ph) && /id="qs_book"/.test(ph));
+    const locs = fs.readdirSync(ROOT + '/src/i18n/locales').map(f => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8')));
+    ok('SIMP-BOOK: label, tip and three options in all 14 locales; the two per-row tips are gone (the panel keeps its own)',
+       locs.length === 14 && locs.every(l => ['set.opening_book', 'set.tip.opening_book', 'set.opening_book.show', 'set.opening_book.both', 'set.opening_book.play', 'panel.tip.show_how_humans_actually_played', 'panel.tip.play_the_opening_from_the'].every(k => l[k])
+           && !('set.tip.show_how_humans_actually_played' in l) && !('set.tip.play_the_opening_from_the' in l)));
+}
+// ---- SIMP-FIGHTER: Play For The Win is the Fighter playstyle, with a fixed 30cp ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8');
+    const boot = async (stored) => {
+        const removed = [];
+        const c = vm.createContext({console, location: {protocol: 'https:'}, chrome: {storage: {local: {get: async () => ({...stored}), set() {}, remove(k) { removed.push(k); }},
+                                                       onChanged: {addListener() {}}}}});
+        c.self = c; c.window = c;
+        vm.runInContext(cs, c);
+        await c.MephistoConfig.ready;
+        const g = (k) => c.MephistoConfig.get(k);
+        return {style: g('playstyle'), contempt: g('contempt'), cp: g('contempt_cp'), hk: g('hotkey_custom'), flag: g('__contempt_fighter'), removed: removed.sort().join()};
+    };
+    const hk = JSON.stringify([{setting: 'contempt', label: 'Play For The Win', def: false}, {setting: 'autoplay', label: 'Autoplay', def: false}]);
+    Promise.all([
+        boot({contempt: 'true', contempt_cp: '50'}), boot({contempt: 'true', playstyle: '"balanced"'}), boot({contempt: 'true', playstyle: '"attacking"'}),
+        boot({contempt: 'false', playstyle: '"quiet"', hotkey_custom: hk}), boot({}), boot({contempt: 'true', __contempt_fighter: '1'}),
+    ]).then(([on, onBal, onOther, off, fresh, done]) => {
+        ok('SIMP-FIGHTER: the switch on with Balanced or no style becomes Fighter; both old keys are dropped',
+           on.style === '"fighter"' && onBal.style === '"fighter"' && on.contempt === null && on.cp === null && on.removed === 'contempt,contempt_cp' && on.flag === '1',
+           {on, onBal});
+        ok('SIMP-FIGHTER: on beside another style, that style stays and contempt is dropped',
+           onOther.style === '"attacking"' && onOther.contempt === null, onOther);
+        ok('SIMP-FIGHTER: off leaves the style alone, and a custom hotkey on the switch is unassigned (the other slot kept)',
+           off.style === '"quiet"' && JSON.stringify(JSON.parse(off.hk)) === JSON.stringify([{setting: ''}, {setting: 'autoplay', label: 'Autoplay', def: false}]), off);
+        ok('SIMP-FIGHTER: a fresh install writes no style, and the migration runs once',
+           fresh.style === null && fresh.flag === '1' && done.style === null && done.contempt === 'true', {fresh, done});
+    }).catch(e => { fails++; console.log('FAIL SIMP-FIGHTER migration threw: ' + (e && e.stack || e)); });
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
+    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const ph = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
+    ok('SIMP-FIGHTER: the panel reads no contempt keys; contempt_pick runs on Fighter alone with a fixed 30; the other styles\' picker stands down for it',
+       !/config\.contempt|MephistoConfig\.get\('contempt|'contempt_cp'|'contempt',/.test(psrc)
+       && /function contempt_pick\(best\) \{\n(    \/\/.*\n)*    if \(config\.playstyle !== 'fighter' \|\| !best \|\| !playstyle_applies\(\)\) return best;\n    const margin = CONTEMPT_CP;/.test(psrc)
+       && /\nconst CONTEMPT_CP = 30;\n/.test(psrc) && /'ultra', 'fighter'\];/.test(psrc)
+       && /if \(!style \|\| style === 'balanced' \|\| style === 'fighter'\) return best;/.test(psrc));
+    ok('SIMP-FIGHTER: PGN modes and the diagnostics report still name it',
+       (psrc.match(/\.concat\(config\.playstyle === 'fighter' \? \['fighter'\] : \[\]\)/g) || []).length === 2);
+    ok('SIMP-FIGHTER: both style selects offer Fighter; the settings page has no contempt row or registration',
+       [gh, ph].every(h => /<option data-i18n="set\.style_fighter" value="fighter">Fighter<\/option>/.test(h)) && !/contempt/.test(gh + gj));
+    const locs = fs.readdirSync(ROOT + '/src/i18n/locales').map(f => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8')));
+    ok('SIMP-FIGHTER: the style name in all 14 locales, the tooltip describes it, the four contempt strings are gone',
+       locs.length === 14 && locs.every(l => l['set.style_fighter'] && /30/.test(l['set.tip.playstyle']) && !Object.keys(l).some(k => /contempt/.test(k))));
+}
+// ---- SIMP-TBSHOW: Tablebase Display lives in the panel alone, which covers everything the settings row did ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
+    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const ph = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
+    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    ok('SIMP-TBSHOW: the settings page has no Tablebase Display row or registration',
+       !/tb_show|tablebase_show/.test(gh) && !/registerFormElement\('tablebase_show'/.test(gj));
+    const opts = (h, id) => [...(h.slice(h.indexOf(`<select id="${id}"`), h.indexOf('</select>', h.indexOf(`<select id="${id}"`))).matchAll(/value="([a-z]+)"/g))].map(m => m[1]).join();
+    ok('SIMP-TBSHOW: the panel select offers the same three choices, writes tablebase_show, shows while the tablebase is on, and follows a change made elsewhere',
+       opts(ph, 'qs_tb_show') === 'both,tablebase,engine'
+       && /config\.tablebase_show = v;\n\s+save\('tablebase_show', v\);/.test(pj)
+       && /row\.style\.display = config\.tablebase \? '' : 'none';/.test(pj)
+       && /\['qs_tb_show', tb_show\(\)\]/.test(pj) && /'playstyle', 'tablebase_show',/.test(pj));
+}
+// ---- SIMP-BEYOND-ADV: the token, own book, local tablebases and host path rows sit under Beyond's Advanced ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
+    const sec = gh.slice(gh.indexOf('<section id="beyond"'), gh.indexOf('</section>', gh.indexOf('<section id="beyond"')));
+    const adv = sec.slice(sec.indexOf('<div class="set-adv-body" id="beyond_adv" hidden>'));
+    const ids = ['lichess_token_input', 'own_book_load', 'own_book_status', 'tb_choose', 'tb_path_status', 'tb_path_input'];
+    ok('SIMP-BEYOND-ADV: each of them is inside the Advanced body, once, and each status line follows its own row',
+       ids.every(id => adv.includes(`id="${id}"`) && (gh.match(new RegExp(`id="${id}"`, 'g')) || []).length === 1)
+       && adv.indexOf('id="own_book_load"') < adv.indexOf('id="own_book_status"') && adv.indexOf('id="own_book_status"') < adv.indexOf('id="tb_choose"')
+       && adv.indexOf('id="tb_choose"') < adv.indexOf('id="tb_path_status"') && adv.indexOf('id="tb_path_status"') < adv.indexOf('id="tb_path_input"'),
+       ids.filter(id => !adv.includes(`id="${id}"`)));
+    ok('SIMP-BEYOND-ADV: the Tablebase switch itself stays in view', sec.indexOf('id="tablebase_checkbox"') < sec.indexOf('id="beyond_adv"'));
+}
+// ---- SIMP-THEME: Dark Mode is a Light / Dark / System select; System follows prefers-color-scheme live ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8');
+    const boot = async (stored, osDark = false) => {
+        const removed = [];
+        const c = vm.createContext({console, location: {protocol: 'https:'}, matchMedia: (q) => ({matches: q === '(prefers-color-scheme: dark)' && osDark}),
+            chrome: {storage: {local: {get: async () => ({...stored}), set() {}, remove(k) { removed.push(k); }}, onChanged: {addListener() {}}}}});
+        c.self = c; c.window = c;
+        vm.runInContext(cs, c);
+        await c.MephistoConfig.ready;
+        const M = c.MephistoConfig;
+        return {theme: M.get('theme'), read: M.theme(), dark: M.themeIsDark(), dm: M.get('dark_mode'), hk: M.get('hotkey_custom'), removed: removed.join(), M};
+    };
+    const hk = JSON.stringify([{setting: 'autoplay', label: 'Autoplay', def: false}, {setting: 'dark_mode', label: 'Dark Mode', def: false}]);
+    Promise.all([
+        boot({dark_mode: 'true', hotkey_custom: hk}), boot({dark_mode: 'false'}), boot({autoplay: 'true'}), boot({theme: '"system"'}, true),
+        boot({theme: '"system"'}, false), boot({theme: '"bogus"', __theme: '1'}, true), boot({dark_mode: 'true', __theme: '1'}),
+    ]).then(([dk, lt, old, sysDark, sysLight, bogus, premig]) => {
+        ok('SIMP-THEME: once on load, dark_mode true is Dark, false or nothing stored is Light; the old key goes and a custom hotkey on it is unassigned',
+           dk.theme === '"dark"' && dk.dark && dk.dm === null && dk.removed === 'dark_mode'
+           && JSON.stringify(JSON.parse(dk.hk)) === JSON.stringify([{setting: 'autoplay', label: 'Autoplay', def: false}, {setting: ''}])
+           && lt.theme === '"light"' && !lt.dark && old.theme === '"light"', {dk, lt: lt.theme, old: old.theme});
+        ok('SIMP-THEME: a theme already stored (a fresh install\'s System) is kept, and System follows prefers-color-scheme',
+           sysDark.theme === '"system"' && sysDark.dark === true && sysLight.dark === false, [sysDark.dark, sysLight.dark]);
+        ok('SIMP-THEME: a corrupt value reads as System; before the migration a stored dark_mode still reads Dark',
+           bogus.read === 'system' && bogus.dark === true && premig.read === 'dark', [bogus.read, premig.read]);
+    }).catch(e => { fails++; console.log('FAIL SIMP-THEME migration threw: ' + (e && e.stack || e)); });
+    const oj = fs.readFileSync(ROOT + '/src/options/options.js', 'utf8');
+    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const ah = fs.readFileSync(ROOT + '/src/options/pages/settings/appearance/appearance.html', 'utf8');
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/settings/appearance/appearance.js', 'utf8');
+    ok('SIMP-THEME: the options pages (settings, review, analysis) apply it and re-apply on a system change',
+       /document\.documentElement\.classList\.toggle\('dark', MephistoConfig\.themeIsDark\(\)\);/.test(oj)
+       && /matchMedia\('\(prefers-color-scheme: dark\)'\)\.addEventListener\('change', applyTheme\)/.test(oj) && !/dark_mode/.test(oj));
+    // the panel: apply_theme follows config.theme, and the one listener re-applies on a system change
+    const fn = (name) => { const i = pj.indexOf('\nfunction ' + name + '(') + 1; return pj.slice(i, pj.indexOf('\n}\n', i) + 3); };
+    let listener = null; const cls = {on: null};
+    const c = vm.createContext({config: {theme: 'system'}, osDark: false,
+        MephistoConfig: {themeIsDark: (t) => t === 'dark' || (t === 'system' && c.osDark)},
+        panel_body: () => ({classList: {toggle: (k, on) => { if (k === 'mephisto-dark') cls.on = on; }}}),
+        matchMedia: () => ({addEventListener: (t, f) => { listener = f; }})});
+    vm.runInContext('let theme_mq = null;\n' + fn('apply_theme') + fn('watch_system_theme') + 'apply_theme(); watch_system_theme(); watch_system_theme();', c);
+    const before = cls.on; c.osDark = true; listener && listener(); const after = cls.on;
+    c.config.theme = 'light'; listener && listener();
+    ok('SIMP-THEME: the panel follows System live without a rebuild, wires one listener, and a fixed theme ignores the system',
+       before === false && after === true && cls.on === false && typeof listener === 'function', [before, after, cls.on]);
+    ok('SIMP-THEME: the panel reads theme at boot, rebuilds on a theme change, and no longer reads dark_mode',
+       /theme: MephistoConfig\.theme\(\),/.test(pj) && /\['pieces', 'board', 'coordinates', 'theme'\]\.some/.test(pj) && !/dark_mode/.test(pj));
+    ok('SIMP-THEME: a fresh install is written System; the Appearance page has the three-way select and no Dark Mode toggle',
+       /if \(details\.reason !== 'install'\) return;[\s\S]{0,400}chrome\.storage\.local\.set\(\{theme: '"system"'\}\)/.test(bg)
+       && /<select name="theme" id="theme_select">\s*<option value="light"[^>]*>Light<\/option>\s*<option value="dark"[^>]*>Dark<\/option>\s*<option value="system"[^>]*>System<\/option>/.test(ah)
+       && /registerFormElement\('theme', 'Theme:', 'select', 'system'\)/.test(aj) && !/dark_mode/.test(ah + aj));
+    const locs = fs.readdirSync(ROOT + '/src/i18n/locales').map(f => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8')));
+    ok('SIMP-THEME: label, tip and three options in all 14 locales; the Dark Mode strings are gone',
+       locs.length === 14 && locs.every(l => ['set.theme', 'set.tip.theme', 'set.theme.light', 'set.theme.dark', 'set.theme.system'].every(k => l[k]) && !('set.dark_mode' in l) && !('set.tip.dark_mode' in l)));
+}
+// ---- REVIEW-NEWGAME: every review game starts its engines clean, so a batch game reads as it does alone ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const ej = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
+    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const sent = [];
+    const c = vm.createContext({console, setTimeout, clearTimeout, chrome: {runtime: {sendMessage: (m) => { sent.push(m.line); }}}});
+    vm.runInContext(ej.slice(ej.indexOf('class WasmEngine {'), ej.indexOf('class NativeEngine {')) + ';this.E = new WasmEngine("sf", {}, "r1");', c);
+    const done = vm.runInContext('E.newGame().then(() => "resolved")', c);
+    const before = sent.slice();
+    c.E.onMessage({fromOffscreen: true, clientId: c.E.clientId, kind: 'line', line: 'readyok'});   // the id carries a per-page tag (ENGINES-2)
+    done.then((v) => {
+        ok('REVIEW-NEWGAME: newGame sends ucinewgame then isready, and resolves on readyok', JSON.stringify(before) === '["ucinewgame","isready"]' && v === 'resolved', [before, v]);
+    }).catch(e => { fails++; console.log('FAIL REVIEW-NEWGAME threw: ' + e); });
+    const i = rj.indexOf('async function runReview(game, rig, onProgress) {'), j = rj.indexOf('const enginePass = (async () => {', i);
+    ok('REVIEW-NEWGAME: runReview resets the whole pool and the human model before the first search of each game',
+       i > 0 && j > i && /await Promise\.all\(\[\.\.\.pool, rig\.human\]\.filter\(e => e && e\.newGame\)\.map\(e => e\.newGame\(\)\)\);/.test(rj.slice(i, j))
+       && /class NativeEngine \{[\s\S]*async newGame\(\) \{\}/.test(ej));
+    // ...and EVERY POSITION starts clean too: with several engines, which positions an engine had
+    // searched before (its hash) depended on timing, so a depth review graded differently run to run
+    const k = rj.indexOf('const worker = async (e) => {', j), m = rj.indexOf('searched++;', k);
+    ok('REVIEW-NEWGAME: the review search resets the engine before each position (reproducible with several engines)',
+       k > 0 && m > k && /try \{ if \(e\.newGame\) await e\.newGame\(\); r = await e\.analyse\(p\.efen \|\| p\.fen, p\.turn\); \}/.test(rj.slice(k, m)));
+}

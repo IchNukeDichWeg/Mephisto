@@ -1,0 +1,1330 @@
+// Logic checks: the native hosts and Python helpers.
+// Run alone with: node test/logic/native-host.test.js
+const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
+// ---- NATIVE-4 (audit 3.1.329): the native host relaunches a dead engine with the panel's options ----
+// (run end to end by killing the engine under a live host; this pins the shape the run checked)
+{
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const host = fs.readFileSync(ROOT + '/native-host/uci-native-host.py', 'utf8');
+    const ge = host.slice(host.indexOf('def get_engine'), host.indexOf('def _apply_variant_net'));
+    // UCIHOST-1 (3.1.335): the fast path also waits for the setup to finish, so a search cannot
+    // start between popen_uci and the Threads/Hash/WDL/net setoptions (each of which stopped it).
+    ok('NATIVE-4: get_engine reuses the cached engine only while its process is alive and its setup has finished',
+       /def _engine_dead\(e\):[\s\S]{0,80}?e\.protocol\.returncode\.done\(\)/.test(host)
+       && /e = engine\s*if e is not None and _engine_ready and not _engine_dead\(e\):\s*return e/.test(ge));
+    ok('...a dead one is closed and reopened under the init lock, and gets the panel\'s options back (Threads/Hash first, no 2048 MB detour)',
+       /with _engine_init_lock:[\s\S]*?relaunch = engine is not None and _engine_dead\(engine\)[\s\S]*?engine = None[\s\S]*?popen_uci/.test(ge)
+       && /engine_options\.get\('Threads', FULL_THREADS\)/.test(ge) && /engine_options\.get\('Hash', FULL_HASH_MB\)/.test(ge)
+       && /if relaunch:\s*for key, value in list\(engine_options\.items\(\)\):[\s\S]{0,80}?_apply_option\(key, value\)/.test(ge));
+    ok('...and a configure applies its options through the same _apply_option',
+       /engine_options\[key\] = value\s*_apply_option\(key, value\)/.test(host) && /def _apply_option\(key, value\):[\s\S]{0,300}?_apply_variant_net/.test(host));
+}
+// ---- NATIVE-8 (audit 3.1.329): the Fairy net fetch survives a Python with no CA certificates ----
+// (run end to end against a local HTTPS server with an empty CA store; this pins the shape the run checked)
+{
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const f = fs.readFileSync(ROOT + '/native-host/fetch-fairy-nets.py', 'utf8');
+    ok('NATIVE-8: every download uses one TLS context that falls back to certifi only when the default store is empty',
+       /urllib\.request\.urlopen\(url, timeout=60, context=ctx\)/.test(f) && /ctx, cert_hint = tls_context\(\)/.test(f)
+       && /cert_store_stats\(\)\.get\('x509_ca', 0\)/.test(f) && /create_default_context\(cafile=certifi\.where\(\)\)/.test(f));
+    ok('...a certificate failure names Install Certificates.command when the store is empty, and stops after the first net',
+       /Install Certificates\.command/.test(f) && /if cert_failure\(ex\):[\s\S]{0,120}?print\(cert_hint\)[\s\S]{0,80}?break/.test(f));
+}
+// ---- audit 3.1.330 NATIVEA-1: the Python clicker no longer folds a second display onto the primary's edge ----
+// (behaviour is run by a stubbed-pyautogui script outside the suite; these pin the source shape)
+{
+    const ok = (name, cond) => { if (cond) console.log('ok   ' + name); else { fails++; console.log('FAIL ' + name); } };
+    const py = fs.readFileSync(ROOT + '/src/scripts/mephisto-clicker.py', 'utf8');
+    ok('NATIVEA-1: no clamp to pyautogui.size() (the primary display only)', !/pyautogui\.size\(\)\s*\n/.test(py) && !/min\(int\(x\), SCREEN_W/.test(py));
+    ok('NATIVEA-1: the OS is asked whether any display holds the point (Windows and macOS)',
+       /MonitorFromPoint/.test(py) && /CGGetDisplaysWithPoint/.test(py));
+    ok('NATIVEA-1: a point on no display is refused (400), so the panel plays the move with its own clicks',
+       /abort\(400, f'\(\{x\}, \{y\}\) is not on any display/.test(py));
+}
+// ---- audit 3.1.330 SWALLOW-9: a Mac clicker without Accessibility refuses instead of answering OK ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const py = fs.readFileSync(ROOT + '/src/scripts/mephisto-clicker.py', 'utf8');
+    ok('SWALLOW-9: the clicker asks macOS whether it may post mouse events', /CGPreflightPostEventAccess/.test(py));
+    ok('SWALLOW-9: ...and refuses every click route with a 503 when it may not',
+       /request\.path\.startswith\('\/perform'\) and not may_post_events\(\):\s*\n\s*return \{'error': MAC_ACCESS_TEXT\}, 503/.test(py));
+    const m = py.match(/MAC_ACCESS_TEXT = \(((?:'[^']*'\s*)+)\)/);
+    const text = m ? m[1].replace(/'\s*'/g, '').replace(/^'|'$/g, '') : '';
+    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const a = s.indexOf('async function backend_clicked('), b = s.indexOf('async function request_backend_click(', a);
+    const c = vm.createContext({JSON, String, Error});
+    vm.runInContext(s.slice(a, b), c);
+    c.backend_clicked({ok: false, status: 503, text: async () => JSON.stringify({error: text})}).then(
+        () => ok('SWALLOW-9: a 503 is a refusal', false),
+        (e) => ok('SWALLOW-9: the panel carries the whole Accessibility text, not a cut-off part',
+                  text.length > 100 && e.backendStatus === 503 && e.backendReason === 'HTTP 503: ' + text, e.backendReason));
+}
+// ---- NATIVEA-3 / NATIVEB-5 (audit 3.1.330): hand-written Windows path files (UTF-16 from PowerShell's `>`,
+// quotes from Explorer's "Copy as path") are read, and an unreadable one is logged instead of killing the host ----
+(async () => {
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // run asynchronously: a blocking spawnSync here holds the event loop while the timer-raced async
+    // checks above (the CDP click rig's 1500 ms settle) are waiting, and fails them on a loaded machine
+    const pyRun = (args, opts) => new Promise(res => require('child_process').execFile('python3', args,
+        Object.assign({encoding: 'utf8', timeout: 60000}, opts),
+        (e, stdout, stderr) => res({error: e && e.code === 'ENOENT' ? e : null, status: e ? e.code : 0, stdout, stderr})));
+    // the two readers are lifted out of the hosts with ast (no python-chess, no engine) and fed every shape
+    const py = `import ast, json, os, shutil, sys, tempfile
+P = 'C:\\\\Program Files\\\\Stockfish\\\\stockfish.exe'
+shapes = {'utf16le': ('\\ufeff' + P + '\\r\\n').encode('utf-16-le'), 'utf16be': ('\\ufeff' + P + '\\r\\n').encode('utf-16-be'),
+          'quoted': ('"' + P + '"\\r\\n').encode(), 'bom+quoted': ('\\ufeff"' + P + '"\\n').encode(), 'plain': (P + '\\n').encode()}
+def lift(path, names, ns):
+    tree = ast.parse(open(path, encoding='utf-8-sig').read())
+    body = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in names]
+    exec(compile(ast.Module(body=body, type_ignores=[]), path, 'exec'), ns)
+    return ns
+out = {}
+for host, fn, fname in ((sys.argv[1], '_read_sibling', 'x.path'), (sys.argv[2], '_resolve_repo', 'tetrarch-path')):
+    for k, data in list(shapes.items()) + [('cp1252', b'C:\\\\J\\xfcrgen\\\\sf.exe\\r\\n')]:
+        d = tempfile.mkdtemp(); logs = []
+        open(os.path.join(d, fname), 'wb').write(data)
+        ns = lift(host, [fn], {'os': os, 'sys': sys, '_DIR': d, '_dbg': logs.append})
+        try:
+            got = ns[fn](fname) if fn == '_read_sibling' else ns[fn]()
+        except Exception as e:
+            got = 'RAISED ' + type(e).__name__
+        shutil.rmtree(d, ignore_errors=True)
+        out[os.path.basename(host) + ' ' + k] = [got, len(logs)]
+print(json.dumps(out))`;
+    const env = Object.assign({}, process.env); delete env.TETRARCH_DIR;
+    const r = await pyRun(['-I', '-B', '-c', py, ROOT + '/native-host/uci-native-host.py', ROOT + '/native-host/tetrarch-host.py'], {encoding: 'utf8', env});
+    if (r.error) console.log('ok   NATIVEA-3: skipped (no python3 here)');
+    else {
+        let res = {}; try { res = JSON.parse(r.stdout); } catch (e) { res = {err: (r.stderr || '').slice(-300)}; }
+        const P = 'C:\\Program Files\\Stockfish\\stockfish.exe';
+        for (const k of ['utf16le', 'utf16be', 'quoted', 'bom+quoted', 'plain'])
+            ok(`NATIVEA-3: a ${k} .path file reads as the bare path in both hosts`,
+               (res['uci-native-host.py ' + k] || [])[0] === P && (res['tetrarch-host.py ' + k] || [])[0] === P, [res['uci-native-host.py ' + k], res['tetrarch-host.py ' + k]]);
+        ok('NATIVEA-3: an undecodable .path is logged to host-debug.log, not raised at import',
+           JSON.stringify(res['uci-native-host.py cp1252']) === '[null,1]'
+           && (res['tetrarch-host.py cp1252'] || [])[1] === 1 && /Tetrarch$/.test((res['tetrarch-host.py cp1252'] || [])[0]), [res['uci-native-host.py cp1252'], res['tetrarch-host.py cp1252']]);
+    }
+})();
+// ---- NATIVEA-4 (audit 3.1.330): on Windows the native host opens its engine with CREATE_NO_WINDOW, elsewhere with no flags ----
+(async () => {
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // run asynchronously: a blocking spawnSync here holds the event loop while the timer-raced async
+    // checks above (the CDP click rig's 1500 ms settle) are waiting, and fails them on a loaded machine
+    const pyRun = (args, opts) => new Promise(res => require('child_process').execFile('python3', args,
+        Object.assign({encoding: 'utf8', timeout: 60000}, opts),
+        (e, stdout, stderr) => res({error: e && e.code === 'ENOENT' ? e : null, status: e ? e.code : 0, stdout, stderr})));
+    // get_engine lifted out with ast and run against a stub popen_uci that records its keyword arguments
+    const py = `import ast, json, subprocess, sys, threading, types
+tree = ast.parse(open(sys.argv[1], encoding='utf-8-sig').read())
+body = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'get_engine']
+out = {}
+for plat in ('win32', 'darwin', 'linux'):
+    seen = []
+    class SE:
+        @staticmethod
+        def popen_uci(path, **kw):
+            seen.append(kw); return object()
+    chess = types.SimpleNamespace(engine=types.SimpleNamespace(SimpleEngine=SE))
+    subprocess.CREATE_NO_WINDOW = 0x08000000   # absent off Windows; the host reads it with getattr
+    ns = {'engine': None, '_engine_dead': lambda e: False, '_engine_init_lock': threading.Lock(), '_dbg': lambda m: None,
+          'chess': chess, '_ENGINE_PATH': 'sf.exe', 'engine_options': {}, 'FULL_THREADS': 1, 'FULL_HASH_MB': 16,
+          '_set_if_declared': lambda k, v: None, '_apply_variant_net': lambda v: None, '_apply_option': lambda k, v: None,
+          'sys': types.SimpleNamespace(platform=plat), 'os': __import__('os')}
+    exec(compile(ast.Module(body=body, type_ignores=[]), sys.argv[1], 'exec'), ns)
+    ns['get_engine']()
+    out[plat] = seen
+print(json.dumps(out))`;
+    const r = await pyRun(['-I', '-B', '-c', py, ROOT + '/native-host/uci-native-host.py'], {encoding: 'utf8'});
+    if (r.error) console.log('ok   NATIVEA-4: skipped (no python3 here)');
+    else {
+        let res = {}; try { res = JSON.parse(r.stdout); } catch (e) { res = {err: (r.stderr || '').slice(-300)}; }
+        ok('NATIVEA-4: on win32 the engine is opened with creationflags CREATE_NO_WINDOW',
+           JSON.stringify(res.win32) === JSON.stringify([{creationflags: 0x08000000}]), res);
+        ok('...and with no creationflags on macOS and Linux (POSIX refuses any)',
+           JSON.stringify(res.darwin) === '[{}]' && JSON.stringify(res.linux) === '[{}]', res);
+    }
+})();
+// ---- BOUNDARY-1 (audit 3.1.330): the native host clamps a spin option (the Elo cap above all) to the engine's own min/max ----
+// (run end to end through the real host over a stand-in engine declaring Stockfish 14.1's ranges; this runs the same function)
+(async () => {
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // run asynchronously: a blocking spawnSync here holds the event loop while the timer-raced async
+    // checks above (the CDP click rig's 1500 ms settle) are waiting, and fails them on a loaded machine
+    const pyRun = (args, opts) => new Promise(res => require('child_process').execFile('python3', args,
+        Object.assign({encoding: 'utf8', timeout: 60000}, opts),
+        (e, stdout, stderr) => res({error: e && e.code === 'ENOENT' ? e : null, status: e ? e.code : 0, stdout, stderr})));
+    const py = `import ast, json, sys, types
+tree = ast.parse(open(sys.argv[1], encoding='utf-8-sig').read())
+body = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == '_apply_option']
+sent = []
+def configure(d):
+    k, v = next(iter(d.items())); o = opts[k]
+    if o.type == 'spin' and not (o.min <= int(v) <= o.max): raise ValueError('out of range')   # what python-chess does
+    sent.append([k, v])
+spin = lambda lo, hi: types.SimpleNamespace(type='spin', min=lo, max=hi)
+opts = {'UCI_Elo': spin(1350, 2850), 'Hash': spin(1, 1024), 'UCI_LimitStrength': types.SimpleNamespace(type='check', min=None, max=None)}
+ns = {'engine': types.SimpleNamespace(options=opts, configure=configure), 'MANAGED_OPTIONS': ['uci_chess960', 'uci_variant', 'multipv', 'ponder'],
+      '_apply_variant_net': lambda v: None, '_dbg': lambda m: None}
+exec(compile(ast.Module(body=body, type_ignores=[]), sys.argv[1], 'exec'), ns)
+for k, v in (('UCI_LimitStrength', True), ('UCI_Elo', 3000), ('UCI_Elo', 1320), ('UCI_Elo', 2000), ('Hash', 4096), ('Hash', 64)):
+    ns['_apply_option'](k, v)
+print(json.dumps(sent))`;
+    const r = await pyRun(['-I', '-B', '-c', py, ROOT + '/native-host/uci-native-host.py'], {encoding: 'utf8'});
+    if (r.error) console.log('ok   BOUNDARY-1: skipped (no python3 here)');
+    else {
+        let sent = null; try { sent = JSON.parse(r.stdout); } catch (e) { sent = (r.stderr || '').slice(-300); }
+        ok('BOUNDARY-1: an Elo cap of 3000 on a 1350-2850 engine is set at 2850, not dropped with LimitStrength already on',
+           JSON.stringify(sent) === JSON.stringify([['UCI_LimitStrength', true], ['UCI_Elo', 2850], ['UCI_Elo', 1350], ['UCI_Elo', 2000], ['Hash', 1024], ['Hash', 64]]), sent);
+    }
+})();
+// ---- SWALLOW-2 (audit 3.1.330): remote-engine.py clamps an Elo cap (any spin) to the engine's own min/max instead of dropping it ----
+// (run end to end: remote-engine.py over a stand-in engine with Stockfish 14.1's ranges, /configure and -o; this runs the same function)
+(async () => {
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // run asynchronously: a blocking spawnSync here holds the event loop while the timer-raced async
+    // checks above (the CDP click rig's 1500 ms settle) are waiting, and fails them on a loaded machine
+    const pyRun = (args, opts) => new Promise(res => require('child_process').execFile('python3', args,
+        Object.assign({encoding: 'utf8', timeout: 60000}, opts),
+        (e, stdout, stderr) => res({error: e && e.code === 'ENOENT' ? e : null, status: e ? e.code : 0, stdout, stderr})));
+    const py = `import ast, json, sys, types
+tree = ast.parse(open(sys.argv[1], encoding='utf-8-sig').read())
+body = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'set_option']
+sent = []
+def configure(d):
+    k, v = next(iter(d.items())); o = opts[k]
+    if o.type == 'spin' and not (o.min <= int(v) <= o.max): raise ValueError('out of range')   # what python-chess does
+    sent.append([k, v])
+spin = lambda lo, hi: types.SimpleNamespace(type='spin', min=lo, max=hi)
+opts = {'UCI_Elo': spin(1350, 2850), 'Skill Level': spin(0, 20), 'UCI_LimitStrength': types.SimpleNamespace(type='check', min=None, max=None)}
+ns = {'engine': types.SimpleNamespace(options=opts, configure=configure), 'engine_options': {}, 'print': lambda *a: None,
+      'MANAGED_OPTIONS': ['uci_chess960', 'uci_variant', 'multipv', 'ponder']}
+exec(compile(ast.Module(body=body, type_ignores=[]), sys.argv[1], 'exec'), ns)
+for k, v in (('UCI_LimitStrength', True), ('UCI_Elo', 3000), ('UCI_Elo', 1320), ('UCI_Elo', 2200), ('Skill Level', '25'), ('Skill Level', '15')):
+    ns['set_option'](k, v)
+print(json.dumps([sent, ns['engine_options']]))`;
+    const r = await pyRun(['-I', '-B', '-c', py, ROOT + '/src/scripts/remote-engine.py'], {encoding: 'utf8'});
+    if (r.error) console.log('ok   SWALLOW-2: skipped (no python3 here)');
+    else {
+        let res = null; try { res = JSON.parse(r.stdout); } catch (e) { res = [(r.stderr || '').slice(-300)]; }
+        ok('SWALLOW-2: an Elo cap of 3000 on a 1350-2850 engine is set at 2850 (1320 at 1350), and a CLI "-o Skill Level:25" at 20',
+           JSON.stringify(res[0]) === JSON.stringify([['UCI_LimitStrength', true], ['UCI_Elo', 2850], ['UCI_Elo', 1350], ['UCI_Elo', 2200], ['Skill Level', 20], ['Skill Level', '15']]), res);
+        ok('...while /config still reports the value the panel sent', res[1] && res[1].UCI_Elo === 2200 && res[1]['Skill Level'] === '15', res);
+    }
+})();
+// ---- REGRESS-2 (audit 3.1.330): a fresh native host opens its engine at the first configure's Threads/Hash, not all cores and 2048 MB ----
+// (run end to end through the real host over a stand-in engine that logs its setoption lines; this runs the same two functions)
+(async () => {
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // run asynchronously: a blocking spawnSync here holds the event loop while the timer-raced async
+    // checks above (the CDP click rig's 1500 ms settle) are waiting, and fails them on a loaded machine
+    const pyRun = (args, opts) => new Promise(res => require('child_process').execFile('python3', args,
+        Object.assign({encoding: 'utf8', timeout: 60000}, opts),
+        (e, stdout, stderr) => res({error: e && e.code === 'ENOENT' ? e : null, status: e ? e.code : 0, stdout, stderr})));
+    const py = `import ast, json, sys, threading, types
+tree = ast.parse(open(sys.argv[1], encoding='utf-8-sig').read())
+body = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ('get_engine', 'do_configure')]
+log = []
+class SE:
+    @staticmethod
+    def popen_uci(path, **kw):
+        log.append(['open']); return types.SimpleNamespace()
+ns = {'engine': None, '_engine_dead': lambda e: False, '_engine_init_lock': threading.Lock(), 'engine_lock': threading.Lock(),
+      'request_lock': threading.Lock(), 'current_analysis': None, 'configure_cut': None, '_dbg': lambda m: None,
+      'chess': types.SimpleNamespace(engine=types.SimpleNamespace(SimpleEngine=SE)), '_ENGINE_PATH': 'sf', 'engine_options': {},
+      'FULL_THREADS': 18, 'FULL_HASH_MB': 2048, 'sys': types.SimpleNamespace(platform='darwin'), 'os': __import__('os'),
+      '_set_if_declared': lambda k, v: log.append(['open-set', k, v]), '_apply_variant_net': lambda v: None,
+      '_apply_option': lambda k, v: log.append(['set', k, v])}
+exec(compile(ast.Module(body=body, type_ignores=[]), sys.argv[1], 'exec'), ns)
+ns['do_configure']({'options': {'MultiPV': 1, 'Threads': 2, 'Hash': 64}})
+ns['do_configure']({'options': {'Threads': 4, 'Hash': 128}})
+print(json.dumps(log))`;
+    const r = await pyRun(['-I', '-B', '-c', py, ROOT + '/native-host/uci-native-host.py'], {encoding: 'utf8'});
+    if (r.error) console.log('ok   REGRESS-2: skipped (no python3 here)');
+    else {
+        let log = null; try { log = JSON.parse(r.stdout); } catch (e) { log = (r.stderr || '').slice(-300); }
+        const opened = Array.isArray(log) ? log.filter(x => x[0] === 'open-set' && x[1] !== 'UCI_ShowWDL') : [];
+        ok('REGRESS-2: the engine is opened once, at the first configure\'s Threads 2 / Hash 64 (no 18-thread / 2048 MB start)',
+           Array.isArray(log) && log.filter(x => x[0] === 'open').length === 1
+           && JSON.stringify(opened) === JSON.stringify([['open-set', 'Threads', 2], ['open-set', 'Hash', 64]]), log);
+        ok('...and a later configure on the open engine still applies its new Threads/Hash',
+           Array.isArray(log) && JSON.stringify(log.slice(-2)) === JSON.stringify([['set', 'Threads', 4], ['set', 'Hash', 128]]), log);
+    }
+})();
+// ---- BOUNDARY-3 (audit 3.1.330): the Tetrarch host runs uci.py under its own (installer-pinned) Python, and an engine
+// that dies at start is reported with its own stderr, not a bare "Broken pipe" ----
+(async () => {
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // run asynchronously: a blocking spawnSync here holds the event loop while the timer-raced async
+    // checks above (the CDP click rig's 1500 ms settle) are waiting, and fails them on a loaded machine
+    const pyRun = (args, opts) => new Promise(res => require('child_process').execFile('python3', args,
+        Object.assign({encoding: 'utf8', timeout: 60000}, opts),
+        (e, stdout, stderr) => res({error: e && e.code === 'ENOENT' ? e : null, status: e ? e.code : 0, stdout, stderr})));
+    // 1. the interpreter choice, lifted out with ast: a venv/pyenv Python running the host must win over the fixed paths
+    const pick = `import ast, json, sys, types
+tree = ast.parse(open(sys.argv[1], encoding='utf-8-sig').read())
+body = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == '_resolve_python']
+ns = {'sys': types.SimpleNamespace(executable='/home/u/.venvs/tetrarch/bin/python'),
+      'os': types.SimpleNamespace(path=types.SimpleNamespace(isfile=lambda p: True))}
+exec(compile(ast.Module(body=body, type_ignores=[]), sys.argv[1], 'exec'), ns)
+print(json.dumps(ns['_resolve_python']()))`;
+    // 2. the real host (stdlib only) over a stand-in uci.py that dies on a missing import
+    const run = `import json, os, shutil, struct, subprocess, sys, tempfile
+d = tempfile.mkdtemp(); repo = os.path.join(d, 'Tetrarch'); os.mkdir(repo)
+open(os.path.join(repo, 'uci.py'), 'w').write('import numpy_missing_in_this_python\\n')
+shutil.copy(sys.argv[1], os.path.join(d, 'tetrarch-host.py')); open(os.path.join(d, 'tetrarch-path'), 'w').write(repo + '\\n')
+env = dict(os.environ); env.pop('TETRARCH_DIR', None)
+p = subprocess.Popen([sys.executable, '-I', os.path.join(d, 'tetrarch-host.py')], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env)
+b = json.dumps({'id': 1, 'cmd': 'configure', 'options': {'Mode': 'teams'}}).encode(); p.stdin.write(struct.pack('<I', len(b)) + b); p.stdin.flush()
+h = p.stdout.read(4); r = json.loads(p.stdout.read(struct.unpack('<I', h)[0])) if len(h) == 4 else None
+p.stdin.close(); p.wait(10); shutil.rmtree(d, ignore_errors=True)
+print(json.dumps(r))`;
+    const a = await pyRun(['-I', '-B', '-c', pick, ROOT + '/native-host/tetrarch-host.py'], {encoding: 'utf8'});
+    if (a.error) console.log('ok   BOUNDARY-3: skipped (no python3 here)');
+    else {
+        ok('BOUNDARY-3: uci.py runs under the host\'s own interpreter before any fixed path', (a.stdout || '').trim() === '"/home/u/.venvs/tetrarch/bin/python"', [a.stdout, (a.stderr || '').slice(-200)]);
+        const b = await pyRun(['-I', '-B', '-c', run, ROOT + '/native-host/tetrarch-host.py'], {encoding: 'utf8', timeout: 30000});
+        let r = null; try { r = JSON.parse(b.stdout); } catch (e) { r = (b.stderr || '').slice(-300); }
+        ok('...and an engine that dies at start answers with its own last stderr line, not "Broken pipe"',
+           r && typeof r.error === 'string' && /^Tetrarch did not start under /.test(r.error) && /ModuleNotFoundError: No module named 'numpy_missing_in_this_python'/.test(r.error), r);
+    }
+})();
+// ---- NATIVEB-1 (audit 3.1.330): the public installer survives an empty SPECS under set -u on macOS's bash 3.2 ----
+// (run with /bin/bash 3.2 and bash 5.3 in a sandboxed HOME: a Tetrarch-only install now registers Tetrarch; fork-only file)
+{
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const p = ROOT + '/native-host/install-native.sh';
+    if (!fs.existsSync(p)) console.log('ok   NATIVEB-1: skipped (install-native.sh is the public fork\'s installer)');
+    else {
+        const sh = fs.readFileSync(p, 'utf8');
+        ok('NATIVEB-1: the UCI-host loop expands SPECS with the bash-3.2-safe ${SPECS[@]+...} form, since SPECS=() without python-chess',
+           /\[ -n "\$PYBIN" \] \|\| SPECS=\(\)/.test(sh) && /for spec in \$\{SPECS\[@\]\+"\$\{SPECS\[@\]\}"\}; do/.test(sh) && !/for spec in "\$\{SPECS\[@\]\}"/.test(sh));
+    }
+}
+// ---- NATIVEB-4 (audit 3.1.330): the public installer's skip hint names a flag its own parser accepts ----
+{
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const p = ROOT + '/native-host/install-native.sh';
+    if (!fs.existsSync(p)) console.log('ok   NATIVEB-4: skipped (install-native.sh is the public fork\'s installer)');
+    else {
+        const sh = fs.readFileSync(p, 'utf8');
+        const parsed = [...sh.matchAll(/^\s+(--[a-z-]+)\) /gm)].map(m => m[1]);
+        const specs = (sh.match(/^SPECS=\((.*)\)$/m) || ['', ''])[1];
+        const flags = [...specs.matchAll(/"[a-z-]+\|[^"]*\|(--[a-z-]*)?"/g)].map(m => m[1]).filter(Boolean);
+        ok('NATIVEB-4: each spec\'s hint flag is one the installer parses (--stockfish, --fairy), and the hint uses it',
+           JSON.stringify(flags) === '["--stockfish","--fairy"]' && flags.every(f => parsed.includes(f))
+           && /pass \$flag \/path/.test(sh) && !/--\$\{slug%-native\}/.test(sh), [flags, parsed]);
+    }
+}
+// ---- NATIVEB-7 (audit 3.1.330): the public installer's usage header quotes the same Fairy net size as its block comment and the README ----
+{
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const p = ROOT + '/native-host/install-native.sh';
+    if (!fs.existsSync(p)) console.log('ok   NATIVEB-7: skipped (install-native.sh is the public fork\'s installer)');
+    else {
+        const sh = fs.readFileSync(p, 'utf8'), readme = fs.readFileSync(ROOT + '/README.md', 'utf8');
+        const head = (sh.match(/--no-fairy-nets : [^\n]*\((\d+) MB/) || [])[1];
+        const inner = (sh.match(/the nets \((\d+) MB\) are FETCHED/) || [])[1];
+        const rd = (readme.match(/Fairy-Stockfish nets the zip leaves out \((\d+) MB/) || [])[1];
+        ok('NATIVEB-7: --no-fairy-nets in the usage header quotes the same size as the block comment and the README',
+           head && head === inner && head === rd, [head, inner, rd]);
+    }
+}
+// ---- audit 3.1.330 follow-up L30: the native host's tbprobe answers a WDL-only folder's verdict instead of "missing table" ----
+// (runs the host's own do_tbprobe over a stand-in KRvK set: WDL present, every DTZ lookup missing, as python-chess raises it)
+(async () => {
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const pyRun = (args, opts) => new Promise(res => require('child_process').execFile('python3', args,
+        Object.assign({encoding: 'utf8', timeout: 60000}, opts),
+        (e, stdout, stderr) => res({error: e && e.code === 'ENOENT' ? e : null, status: e ? e.code : 0, stdout, stderr})));
+    const py = `import ast, json, sys
+try:
+    import chess, chess.syzygy as S
+except Exception:
+    print('NOCHESS'); sys.exit(0)
+tree = ast.parse(open(sys.argv[1], encoding='utf-8-sig').read())
+body = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'do_tbprobe']
+class TB:
+    def __init__(s, dtz, wdl=True): s.dtz, s.wdl = dtz, wdl
+    def probe_wdl(s, b):
+        if not s.wdl: raise S.MissingTableError('did not find wdl table KRvK')
+        return 2 if b.pieces(chess.ROOK, b.turn) else -2
+    def probe_dtz(s, b):
+        if s.dtz is None: raise S.MissingTableError('did not find dtz table KRvK')
+        return s.dtz(b)
+ns = {'_TB_CATEGORY': {2: 'win', 1: 'cursed-win', 0: 'draw', -1: 'blessed-loss', -2: 'loss'}}
+exec(compile(ast.Module(body=body, type_ignores=[]), sys.argv[1], 'exec'), ns)
+F = '8/8/8/8/8/8/R7/K6k w - - 0 1'
+out = []
+for tb in (TB(None), TB(None, wdl=False), TB(lambda b: 9 if not b.move_stack else (-5 if b.peek().uci() == 'a2a3' else -9))):
+    ns['_tb_open'] = lambda p, tb=tb: tb
+    r = ns['do_tbprobe']({'fen': F, 'path': '/x'})
+    out.append({'error': r.get('error'), 'category': r.get('category'), 'dtz': r.get('dtz'),
+                'moves': [[m['uci'], m['category'], m['dtz']] for m in r.get('moves', [])]})
+print(json.dumps(out))`;
+    const r = await pyRun(['-I', '-B', '-c', py, ROOT + '/native-host/uci-native-host.py'], {encoding: 'utf8'});
+    if (r.error || (r.stdout || '').trim() === 'NOCHESS') console.log('ok   L30: skipped (no python3 with python-chess here)');
+    else {
+        let res = null; try { res = JSON.parse(r.stdout); } catch (e) { console.log('L30 python said: ' + (r.stderr || '').slice(-300)); res = []; }
+        const [wdlOnly, noWdl, full] = res;
+        ok('L30: a folder with the KRvK .rtbw and no .rtbz answers the verdict locally (it said "missing table" and went online)',
+           wdlOnly && !wdlOnly.error && wdlOnly.category === 'win' && wdlOnly.dtz === null, wdlOnly);
+        ok('L30: ...and every move keeps its verdict, with no distance',
+           wdlOnly?.moves?.length > 0 && wdlOnly.moves.every(m => m[2] === null) && wdlOnly.moves.some(m => m[1] === 'loss'), wdlOnly && wdlOnly.moves);
+        ok('L30: a missing WDL table still fails the probe (no verdict to give)', noWdl && /missing table/.test(noWdl.error || ''), noWdl);
+        ok('L30: a full set still ranks by dtz (the shortest win first)', full && !full.error && full.moves?.[0]?.[0] === 'a2a3' && full.dtz === 9, full?.moves?.slice(0, 3));
+    }
+})();
+// ---- audit 3.1.330 follow-up L36: a Tetrarch that dies mid-game is reported with its own stderr, not a bare "stopped responding" ----
+(async () => {
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const pyRun = (args, opts) => new Promise(res => require('child_process').execFile('python3', args,
+        Object.assign({encoding: 'utf8', timeout: 60000}, opts),
+        (e, stdout, stderr) => res({error: e && e.code === 'ENOENT' ? e : null, status: e ? e.code : 0, stdout, stderr})));
+    // the real host (stdlib only) over a stand-in uci.py that starts fine and crashes on its first `go`
+    const run = `import json, os, shutil, struct, subprocess, sys, tempfile
+d = tempfile.mkdtemp(); repo = os.path.join(d, 'Tetrarch'); os.mkdir(repo)
+open(os.path.join(repo, 'uci.py'), 'w').write('''import sys
+for line in sys.stdin:
+    c = line.split()
+    if c[:1] == ['uci']: print('uciok', flush=True)
+    elif c[:1] == ['isready']: print('readyok', flush=True)
+    elif c[:1] == ['go']: raise MemoryError('search table too large for this machine')
+''')
+shutil.copy(sys.argv[1], os.path.join(d, 'tetrarch-host.py')); open(os.path.join(d, 'tetrarch-path'), 'w').write(repo + '\\n')
+env = dict(os.environ); env.pop('TETRARCH_DIR', None)
+p = subprocess.Popen([sys.executable, '-I', os.path.join(d, 'tetrarch-host.py')], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env)
+out = []
+for m in ({'id': 1, 'cmd': 'configure', 'options': {'Mode': 'teams'}}, {'id': 2, 'cmd': 'analyse', 'setup': 'classic', 'time': 100}):
+    b = json.dumps(m).encode(); p.stdin.write(struct.pack('<I', len(b)) + b); p.stdin.flush()
+    h = p.stdout.read(4); out.append(json.loads(p.stdout.read(struct.unpack('<I', h)[0])) if len(h) == 4 else None)
+p.stdin.close(); p.wait(10); shutil.rmtree(d, ignore_errors=True)
+print(json.dumps(out))`;
+    const b = await pyRun(['-I', '-B', '-c', run, ROOT + '/native-host/tetrarch-host.py'], {encoding: 'utf8', timeout: 30000});
+    if (b.error) console.log('ok   L36: skipped (no python3 here)');
+    else {
+        let r = null; try { r = JSON.parse(b.stdout); } catch (e) { r = [null, (b.stderr || '').slice(-300)]; }
+        ok('L36: the stand-in engine starts (configure answers ok)', r && r[0] && r[0].ok === true, r && r[0]);
+        ok('L36: an engine crash mid-search answers "stopped responding" WITH its last stderr line',
+           r && r[1] && /^Tetrarch stopped responding: /.test(r[1].error || '') && /MemoryError: search table too large for this machine/.test(r[1].error), r && r[1]);
+    }
+})();
+// ---- audit 3.1.330 follow-up L37: the native host's setup hints name what exists on each OS (no installer on Windows) ----
+(async () => {
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const pyRun = (args, opts) => new Promise(res => require('child_process').execFile('python3', args,
+        Object.assign({encoding: 'utf8', timeout: 60000}, opts),
+        (e, stdout, stderr) => res({error: e && e.code === 'ENOENT' ? e : null, status: e ? e.code : 0, stdout, stderr})));
+    // _resolve_engine (+ its helper) and _apply_variant_net lifted out with ast; no .path, no net in the nets folder
+    const py = `import ast, glob, json, os, sys, types
+tree = ast.parse(open(sys.argv[1], encoding='utf-8-sig').read())
+body = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ('_setup_hint', '_resolve_engine', '_apply_variant_net')]
+out = {}
+for plat in ('win32', 'darwin', 'linux'):
+    logs = []
+    ns = {'sys': types.SimpleNamespace(platform=plat), 'os': os, 'glob': glob, '_SLUG': 'sf-native', '_dbg': logs.append,
+          '_read_sibling': lambda name: None, '_NNUE_DIR': '/nonexistent-nets', '_set_if_declared': lambda k, v: None}
+    exec(compile(ast.Module(body=body, type_ignores=[]), sys.argv[1], 'exec'), ns)
+    try:
+        ns['_resolve_engine'](); exit_text = None
+    except SystemExit as e:
+        exit_text = str(e)
+    ns['_apply_variant_net']('crazyhouse')
+    out[plat] = [exit_text, logs]
+print(json.dumps(out))`;
+    const r = await pyRun(['-I', '-B', '-c', py, ROOT + '/native-host/uci-native-host.py'], {encoding: 'utf8'});
+    if (r.error) console.log('ok   L37: skipped (no python3 here)');
+    else {
+        let res = {}; try { res = JSON.parse(r.stdout); } catch (e) { res = {err: (r.stderr || '').slice(-300)}; }
+        const w = res.win32 || [], m = res.darwin || [];
+        ok('L37: on Windows a missing engine path says to write sf-native.path, not to re-run an installer that does not exist there',
+           /sf-native\.path/.test(w[0] || '') && !/installer/.test(w[0] || '') && (w[1] || []).some(l => /sf-native\.path beside this host/.test(l)), w);
+        ok('L37: ...and a missing variant net points at fetch-fairy-nets.py', (w[1] || []).some(l => /no net for crazyhouse.*fetch-fairy-nets\.py/.test(l)), w[1]);
+        ok('L37: macOS and Linux keep "re-run the native installer"', /re-run the native installer/.test(m[0] || '')
+           && /re-run the native installer/.test((res.linux || [])[0] || '') && (m[1] || []).some(l => /no net for crazyhouse.*re-run the installer/.test(l)), [m, res.linux]);
+    }
+})();
+// ---- audit 3.1.330 follow-up L18: remote-engine.py answers a wrong route or method in JSON, so the panel does not
+// call it "something other than remote-engine.py" (MPH-E03 stays for HTML from a foreign server) ----
+(async () => {
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // Flask's test client; no engine is started, since a 404/405 never reaches one. Not -I: flask is often a
+    // user-site install, which -I hides; -E and a temp cwd keep the environment and the tree out of the imports.
+    const py = `import importlib.util, json, sys
+try:
+    import flask, chess
+except ImportError:
+    print('null'); sys.exit(0)
+src = sys.argv[1]; sys.argv = ['remote-engine.py', 'no-engine']
+spec = importlib.util.spec_from_file_location('re_l18', src); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+c = m.app.test_client(); out = []
+for meth, url in (('post', '/nope'), ('get', '/analyse')):
+    r = getattr(c, meth)(url)
+    out.append([r.status_code, r.content_type, r.get_json(silent=True), r.headers.get('Allow', '')])
+print(json.dumps(out))`;
+    const r = await new Promise(res => require('child_process').execFile('python3', ['-E', '-B', '-c', py, ROOT + '/src/scripts/remote-engine.py'],
+        {encoding: 'utf8', timeout: 60000, cwd: require('os').tmpdir()}, (e, stdout, stderr) => res({e, stdout, stderr})));
+    let got = null; try { got = JSON.parse(r.stdout); } catch (e) { got = (r.stderr || String(r.e)).slice(-300); }
+    if (got === null) console.log('ok   L18: skipped (no python3 with flask + python-chess here)');
+    else {
+        const [nf, na] = Array.isArray(got) ? got : [[], []];
+        ok('L18: a wrong route answers 404 as JSON with an error', nf[0] === 404 && /json/.test(nf[1]) && /^404 Not Found/.test(nf[2]?.error || ''), got);
+        ok('L18: a wrong method answers 405 as JSON and keeps its Allow header', na[0] === 405 && /json/.test(na[1]) && /^405 /.test(na[2]?.error || '') && /POST/.test(na[3]), got);
+    }
+})();
+// ---- audit 3.1.330 follow-up L19: remote-engine.py says the extension only calls 9090 (help, startup, port in use) ----
+{
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const py = fs.readFileSync(ROOT + '/src/scripts/remote-engine.py', 'utf8');
+    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const relayed = [...bg.matchAll(/'http:\/\/localhost:(\d+)\/(?:configure|analyse)'/g)].map(m => m[1]);
+    ok('L19: the worker relays the Remote Engine on 9090 only (what the messages below promise)', relayed.length === 2 && relayed.every(p => p === '9090'), relayed);
+    ok('L19: --port help says the extension only calls 9090', /'--port'[\s\S]{0,200}The extension only calls 9090/.test(py));
+    ok('L19: another port prints a NOTE at startup', /if args\.port != 9090:\s*\n\s*print\(f'NOTE: the extension only calls port 9090/.test(py));
+    ok('L19: a port in use no longer advises moving to another port', !/Try another port/.test(py) && /except SystemExit as ex:/.test(py));
+}
+// ---- audit 3.1.330 follow-up L38: remote-engine.py reports the options its engine did not take, and the panel stops
+// showing an Elo cap the engine has no UCI_Elo for (Lc0 played at full strength under a "1500" label) ----
+(async () => {
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // 1. the server, over two stand-in UCI engines: one without UCI_Elo (like Lc0), one with it (like Stockfish)
+    const py = `import importlib.util, json, os, sys, tempfile
+try:
+    import flask, chess.engine
+except ImportError:
+    print('null'); sys.exit(0)
+ENG = '''import sys
+OPTS = %r
+for l in sys.stdin:
+    l = l.strip()
+    if l == "uci":
+        print("id name stand-in"); [print(o) for o in OPTS]; print("option name MultiPV type spin default 1 min 1 max 50"); print("uciok")
+    elif l == "isready": print("readyok")
+    elif l == "quit": break
+    sys.stdout.flush()
+'''
+src = sys.argv[1]; d = tempfile.mkdtemp(); out = {}
+for name, opts in (('noelo', []), ('elo', ['option name UCI_LimitStrength type check default false',
+                                         'option name UCI_Elo type spin default 1350 min 1350 max 2850'])):
+    eng = os.path.join(d, name + '.py'); open(eng, 'w').write(ENG % (opts,))
+    sys.argv = ['remote-engine.py', eng]
+    spec = importlib.util.spec_from_file_location('re_l38_' + name, src); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+    m.engine = chess.engine.SimpleEngine.popen_uci([sys.executable, '-E', eng])
+    r = m.app.test_client().post('/configure', json={'MultiPV': 3, 'UCI_LimitStrength': True, 'UCI_Elo': 1500})
+    out[name] = [r.status_code, (r.get_json() or {}).get('refused_options')]
+    m.engine.quit()
+print(json.dumps(out))`;
+    const r = await new Promise(res => require('child_process').execFile('python3', ['-E', '-B', '-c', py, ROOT + '/src/scripts/remote-engine.py'],
+        {encoding: 'utf8', timeout: 60000, cwd: require('os').tmpdir()}, (e, stdout, stderr) => res({e, stdout, stderr})));
+    let got = null; try { got = JSON.parse(String(r.stdout).trim().split('\n').pop()); } catch (e) { got = (r.stderr || String(r.e)).slice(-300); }
+    if (got === null) console.log('ok   L38: server half skipped (no python3 with flask + python-chess here)');
+    else {
+        ok('L38: an engine with no UCI_Elo gets the cap refused in the /configure answer', got?.noelo?.[0] === 200
+           && JSON.stringify([...(got.noelo[1] || [])].sort()) === '["UCI_Elo","UCI_LimitStrength"]', got);
+        ok('L38: ...and an engine that has it refuses nothing', got?.elo?.[0] === 200 && JSON.stringify(got.elo[1]) === '[]', got);
+    }
+    // 2. the panel: the label follows the answer, only for the Remote Engine and only while a cap is set
+    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const cut = (from, to) => { const a = s.indexOf(from), b = s.indexOf(to, a); return (a < 0 || b < 0) ? '' : s.slice(a, b); };
+    const label = {textContent: ''}, slider = {value: '0', max: '1'};
+    const c = vm.createContext({i18n: (k, d) => d, PANEL_ROOT: {getElementById: (id) => id === 'qs_elo_val' ? label : id === 'qs_elo' ? slider : null},
+        config: {engine: 'remote', elo: 1500}, remote_elo_refused: false});
+    vm.runInContext(cut('const ELO_RANGE = {', 'let turn = ') + cut('function engine_elo() {', 'function abandon_search() {')
+        + ';var remote_elo_refused = false;', c);
+    const note = c.note_remote_elo || (() => {});
+    note({refused_options: ['UCI_LimitStrength', 'UCI_Elo']});
+    ok('L38: a refused cap shows full strength, not the cap', /no Elo setting/.test(label.textContent), label.textContent);
+    note({refused_options: []});
+    ok('L38: ...and a cap the engine took shows its number again', label.textContent === 1500 || label.textContent === '1500', label.textContent);
+    note({refused_options: ['UCI_Elo']}); note({});
+    ok('L38: an older remote-engine.py (no list) leaves the label as it was', /no Elo setting/.test(label.textContent), label.textContent);
+    vm.runInContext('config.engine = "sf18-native"; sync_elo_slider();', c);
+    ok('L38: another engine never shows the Remote Engine\'s refusal', String(label.textContent) === '1500', label.textContent);
+    ok('L38: both configures that carry the cap read the answer', (s.match(/\.then\(note_remote_elo\)/g) || []).length === 2);
+})();
+// ---- audit 3.1.330 follow-up L17: the HTTP Remote Engine's search carries its own MultiPV, so a configure beside it
+// cannot lose the race and leave the first search at the old width ----
+(async () => {
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // 1. the server: a recording stand-in for python-chess's engine, so no engine process is needed
+    const py = `import importlib.util, json, sys, types
+try:
+    import flask, chess
+except ImportError:
+    print('null'); sys.exit(0)
+src = sys.argv[1]; sys.argv = ['remote-engine.py', 'no-engine']
+spec = importlib.util.spec_from_file_location('re_l17', src); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+seen = []
+class Search:
+    multipv = []
+    def __enter__(self): return self
+    def __exit__(self, *a): return False
+    def __iter__(self): return iter(())
+    def wait(self): return types.SimpleNamespace(move=None)
+    def stop(self): pass
+def analysis(board, limit, multipv=1): seen.append(multipv); return Search()
+opt = types.SimpleNamespace(min=1, max=500)   # both spellings: python-chess's options are case-insensitive
+m.engine = types.SimpleNamespace(options={'MultiPV': opt, 'multipv': opt}, analysis=analysis)
+m.engine_options['MultiPV'] = 1                     # what the last /configure stored
+c = m.app.test_client(); fen = chess.STARTING_FEN
+c.post('/analyse', json={'fen': fen, 'time': 50, 'multipv': 4})   # the new width rides on the request
+c.post('/analyse', json={'fen': fen, 'time': 50})                 # a request without it keeps the newest width
+c.post('/analyse', json={'fen': fen, 'time': 50, 'multipv': True}) # not a width
+print(json.dumps(seen))`;
+    const r = await new Promise(res => require('child_process').execFile('python3', ['-E', '-B', '-c', py, ROOT + '/src/scripts/remote-engine.py'],
+        {encoding: 'utf8', timeout: 60000, cwd: require('os').tmpdir()}, (e, stdout, stderr) => res({e, stdout, stderr})));
+    let got = null; try { got = JSON.parse(String(r.stdout).trim().split('\n').pop()); } catch (e) { got = (r.stderr || String(r.e)).slice(-300); }
+    if (got === null) console.log('ok   L17: server half skipped (no python3 with flask + python-chess here)');
+    else ok('L17: remote-engine.py searches at the width the request carries over its stored MultiPV, and keeps it',
+            JSON.stringify(got) === '[4,4,4]', got);
+    // 2. the panel: /analyse carries the width the configure beside it pushes
+    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const i = s.indexOf('async function request_remote_analysis('), j = s.indexOf('\n}\n', i) + 3;
+    const c = vm.createContext({posted: []});
+    vm.runInContext(`var config = {engine: 'remote'}; var remote_multipv_set = 5;
+        function uses_native() { return false; } function uses_cloud() { return false; }
+        async function call_backend(url, data) { posted.push([url, data]); return {}; }
+        function parse_backend_json(x) { return x; } function remote_engine_options() { return {}; } ${s.slice(i, j)}`, c);
+    await vm.runInContext(`request_remote_analysis('startfen', 300, 'e2e4')`, c);
+    ok('L17: the HTTP /analyse request carries multipv', (c.posted[0] || [])[1]?.multipv === 5, c.posted[0]);
+    vm.runInContext('remote_multipv_set = null', c); c.posted.length = 0;
+    await vm.runInContext(`request_remote_analysis('startfen', 300, 'e2e4')`, c);
+    ok('L17: ...and leaves the key out when no width is known (the server keeps its own)', c.posted[0] && !('multipv' in JSON.parse(JSON.stringify(c.posted[0][1]))), c.posted[0]);
+    // 3. the panel's own Humanize switch takes the Multi Lines path (the HTTP search waits for the configure there)
+    const h = s.indexOf("if (key === 'humanize') {"), blk = s.slice(h, s.indexOf('\n            }\n', h));
+    ok('L17: the panel\'s Humanize switch re-searches through search_again_at_new_width', h > 0 && /search_again_at_new_width\(\);/.test(blk)
+       && !/request_remote_configure\(/.test(blk), blk.slice(0, 200));
+})();
+// ---- audit 3.1.330 follow-up L43: a Tetrarch that dies during configure is an error, not {ok: true} ----
+(async () => {
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const pyRun = (args, opts) => new Promise(res => require('child_process').execFile('python3', args,
+        Object.assign({encoding: 'utf8', timeout: 60000}, opts),
+        (e, stdout, stderr) => res({error: e && e.code === 'ENOENT' ? e : null, status: e ? e.code : 0, stdout, stderr})));
+    // the real host (stdlib only) over a stand-in uci.py that starts fine and dies on a free-for-all Mode
+    const run = `import json, os, shutil, struct, subprocess, sys, tempfile
+d = tempfile.mkdtemp(); repo = os.path.join(d, 'Tetrarch'); os.mkdir(repo)
+open(os.path.join(repo, 'uci.py'), 'w').write('''import sys
+for line in sys.stdin:
+    c = line.split()
+    if c[:1] == ['uci']: print('uciok', flush=True)
+    elif c[:1] == ['isready']: print('readyok', flush=True)
+    elif c[:5] == ['setoption', 'name', 'Mode', 'value', 'ffa']: raise ValueError('no FFA tables in this build')
+''')
+shutil.copy(sys.argv[1], os.path.join(d, 'tetrarch-host.py')); open(os.path.join(d, 'tetrarch-path'), 'w').write(repo + '\\n')
+env = dict(os.environ); env.pop('TETRARCH_DIR', None)
+p = subprocess.Popen([sys.executable, '-I', os.path.join(d, 'tetrarch-host.py')], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env)
+out = []
+for m in ({'id': 1, 'cmd': 'configure', 'options': {'Mode': 'teams'}}, {'id': 2, 'cmd': 'configure', 'options': {'Mode': 'ffa'}}):
+    b = json.dumps(m).encode(); p.stdin.write(struct.pack('<I', len(b)) + b); p.stdin.flush()
+    h = p.stdout.read(4); out.append(json.loads(p.stdout.read(struct.unpack('<I', h)[0])) if len(h) == 4 else None)
+p.stdin.close(); p.wait(10); shutil.rmtree(d, ignore_errors=True)
+print(json.dumps(out))`;
+    const b = await pyRun(['-I', '-B', '-c', run, ROOT + '/native-host/tetrarch-host.py'], {encoding: 'utf8', timeout: 30000});
+    if (b.error) console.log('ok   L43: skipped (no python3 here)');
+    else {
+        let r = null; try { r = JSON.parse(b.stdout); } catch (e) { r = [null, (b.stderr || '').slice(-300)]; }
+        ok('L43: a configure the engine survives still answers ok', r && r[0] && r[0].ok === true && !r[0].error, r && r[0]);
+        ok('L43: an engine that dies during configure answers an error with its last stderr line, not ok',
+           r && r[1] && !r[1].ok && /^Tetrarch stopped during configure: /.test(r[1].error || '') && /ValueError: no FFA tables in this build/.test(r[1].error), r && r[1]);
+    }
+})();
+// ---- audit 3.1.330 follow-up L49: remote-engine.py's GET /config lists only the options its engine took ----
+(async () => {
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const py = `import importlib.util, json, os, sys, tempfile
+try:
+    import flask, chess.engine
+except ImportError:
+    print('null'); sys.exit(0)
+ENG = '''import sys
+OPTS = %r
+for l in sys.stdin:
+    l = l.strip()
+    if l == "uci":
+        print("id name stand-in"); [print(o) for o in OPTS]; print("option name MultiPV type spin default 1 min 1 max 50"); print("uciok")
+    elif l == "isready": print("readyok")
+    elif l == "quit": break
+    sys.stdout.flush()
+'''
+src = sys.argv[1]; d = tempfile.mkdtemp(); out = {}
+for name, opts in (('noelo', []), ('elo', ['option name UCI_LimitStrength type check default false',
+                                         'option name UCI_Elo type spin default 1350 min 1350 max 2850'])):
+    eng = os.path.join(d, name + '.py'); open(eng, 'w').write(ENG % (opts,))
+    sys.argv = ['remote-engine.py', eng]
+    spec = importlib.util.spec_from_file_location('re_l49_' + name, src); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+    m.engine = chess.engine.SimpleEngine.popen_uci([sys.executable, '-E', eng])
+    c = m.app.test_client()
+    c.post('/configure', json={'MultiPV': 3, 'UCI_LimitStrength': True, 'UCI_Elo': 3000, 'Premove': False})
+    cfg = c.get('/config').get_json()
+    out[name] = {k: cfg.get(k) for k in ('MultiPV', 'UCI_LimitStrength', 'UCI_Elo', 'Premove')}
+    m.engine.quit()
+print(json.dumps(out))`;
+    const r = await new Promise(res => require('child_process').execFile('python3', ['-E', '-B', '-c', py, ROOT + '/src/scripts/remote-engine.py'],
+        {encoding: 'utf8', timeout: 60000, cwd: require('os').tmpdir()}, (e, stdout, stderr) => res({e, stdout, stderr})));
+    let got = null; try { got = JSON.parse(String(r.stdout).trim().split('\n').pop()); } catch (e) { got = (r.stderr || String(r.e)).slice(-300); }
+    if (got === null) console.log('ok   L49: skipped (no python3 with flask + python-chess here)');
+    else {
+        ok('L49: an engine without UCI_Elo: /config has no Elo keys and no Premove, only what it took',
+           JSON.stringify(got?.noelo) === '{"MultiPV":3,"UCI_LimitStrength":null,"UCI_Elo":null,"Premove":null}', got);
+        ok('L49: an engine with UCI_Elo: /config has the cap at the value it took (3000 clamped to its 2850)',
+           JSON.stringify(got?.elo) === '{"MultiPV":3,"UCI_LimitStrength":true,"UCI_Elo":2850,"Premove":null}', got);
+    }
+})();
+// ---- audit 3.1.330 follow-up L50: remote-engine.py's /configure stops the running search before it takes the engine lock,
+// so a new line count does not wait out a whole search; the stopped search answers superseded ----
+(async () => {
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // a stand-in engine that searches until its movetime or a `stop`, streaming info lines meanwhile
+    const py = `import importlib.util, json, os, sys, tempfile, threading, time
+try:
+    import flask, chess.engine
+except ImportError:
+    print('null'); sys.exit(0)
+ENG = '''import sys, threading, time
+stop = threading.Event()
+def search(ms):
+    t0 = time.time(); d = 0
+    while not stop.is_set() and time.time() - t0 < ms / 1000:
+        d += 1; print("info depth %d score cp 10 pv e2e4" % d, flush=True); time.sleep(0.05)
+    print("bestmove e2e4", flush=True)
+for l in sys.stdin:
+    l = l.strip()
+    if l == "uci": print("id name stand-in\\\\noption name MultiPV type spin default 1 min 1 max 50\\\\nuciok", flush=True)
+    elif l == "isready": print("readyok", flush=True)
+    elif l.startswith("go"):
+        w = l.split(); stop.clear(); threading.Thread(target=search, args=(int(w[w.index("movetime") + 1]),)).start()
+    elif l == "stop": stop.set()
+    elif l == "quit": break
+'''
+d = tempfile.mkdtemp(); eng = os.path.join(d, 'eng.py'); open(eng, 'w').write(ENG)
+src = sys.argv[1]; sys.argv = ['remote-engine.py', eng]
+spec = importlib.util.spec_from_file_location('re_l50', src); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+m.engine = chess.engine.SimpleEngine.popen_uci([sys.executable, '-E', eng])
+c = m.app.test_client(); fen = chess.STARTING_FEN; out = {}
+c.post('/configure', json={'MultiPV': 1, 'Premove': False})
+def run(kind):
+    res = {}
+    def search():
+        t0 = time.time(); res['a'] = c.post('/analyse', json={'fen': fen, 'time': 3000}).get_json(); res['at'] = time.time() - t0
+    t = threading.Thread(target=search); t.start(); time.sleep(0.4)
+    t0 = time.time(); r = c.post('/configure', json={'MultiPV': 1, 'Premove': False} if kind == 'same' else {'MultiPV': 3}).get_json()
+    ct = time.time() - t0; t.join()
+    out[kind] = {'configure_s': round(ct, 2), 'search_s': round(res['at'], 2), 'superseded': bool(res['a'].get('superseded')),
+                 'refused': r.get('refused_options')}
+run('same'); run('change')
+m.engine.quit()
+print(json.dumps(out))`;
+    const r = await new Promise(res => require('child_process').execFile('python3', ['-E', '-B', '-c', py, ROOT + '/src/scripts/remote-engine.py'],
+        {encoding: 'utf8', timeout: 60000, cwd: require('os').tmpdir()}, (e, stdout, stderr) => res({e, stdout, stderr})));
+    let got = null; try { got = JSON.parse(String(r.stdout).trim().split('\n').pop()); } catch (e) { got = (r.stderr || String(r.e)).slice(-300); }
+    if (got === null) console.log('ok   L50: skipped (no python3 with flask + python-chess here)');
+    else {
+        const ch = got?.change || {}, same = got?.same || {};
+        ok('L50: a /configure that changes something stops the 3 s search and answers at once', ch.configure_s < 1.5 && ch.search_s < 1.5, got);
+        ok('L50: ...and the stopped search answers superseded, so the panel searches again', ch.superseded === true, got);
+        ok('L50: a /configure that changes nothing leaves the search alone and still answers at once',
+           same.configure_s < 1.5 && same.search_s > 2.5 && same.superseded === false, got);
+        ok('L50: ...and still names the keys the engine did not take (L38)', JSON.stringify(same.refused) === '["Premove"]', got);
+    }
+})();
+// ---- TETRARCHHOST-1 (audit 3.1.331): a position Tetrarch rejects does not leave its `go` output in the pipe to answer the NEXT analyse ----
+// (run end to end through the real host over a stand-in uci.py that, like Tetrarch's dispatch guard, reports a bad
+// `position` as `info string error handling 'position'` and then searches the OLD board on the `go` that follows)
+(async () => {
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const pyRun = (args, opts) => new Promise(res => require('child_process').execFile('python3', args,
+        Object.assign({encoding: 'utf8', timeout: 60000}, opts),
+        (e, stdout, stderr) => res({error: e && e.code === 'ENOENT' ? e : null, status: e ? e.code : 0, stdout, stderr})));
+    const run = `import json, os, shutil, struct, subprocess, sys, tempfile
+d = tempfile.mkdtemp(); repo = os.path.join(d, 'Tetrarch'); os.mkdir(repo)
+open(os.path.join(repo, 'uci.py'), 'w').write('''import sys
+board = 'start'
+for raw in sys.stdin:
+    t = raw.split()
+    if not t: continue
+    if t[0] == 'uci': print('uciok')
+    elif t[0] == 'isready': print('readyok')
+    elif t[0] == 'position':
+        if t[2].startswith('BAD'): print("info string error handling 'position': ValueError: bad turn")
+        else: board = t[2]
+    elif t[0] == 'go':
+        print('info depth 1 score cp 0 pv mv' + board); print('bestmove mv' + board)
+    sys.stdout.flush()
+''')
+shutil.copy(sys.argv[1], os.path.join(d, 'tetrarch-host.py')); open(os.path.join(d, 'tetrarch-path'), 'w').write(repo + '\\n')
+env = dict(os.environ); env.pop('TETRARCH_DIR', None)
+p = subprocess.Popen([sys.executable, '-I', os.path.join(d, 'tetrarch-host.py')], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env)
+def ask(o):
+    b = json.dumps(o).encode(); p.stdin.write(struct.pack('<I', len(b)) + b); p.stdin.flush()
+    while True:
+        h = p.stdout.read(4)
+        if len(h) < 4: return None
+        m = json.loads(p.stdout.read(struct.unpack('<I', h)[0]))
+        if 'info' not in m: return m
+out = [ask({'id': i, 'cmd': 'analyse', 'fen4': f, 'time': 50}) for i, f in enumerate(('P1', 'BAD2', 'P3', 'P4'), 1)]
+p.stdin.close(); p.wait(10); shutil.rmtree(d, ignore_errors=True)
+print(json.dumps(out))`;
+    const r = await pyRun(['-I', '-B', '-c', run, ROOT + '/native-host/tetrarch-host.py'], {encoding: 'utf8', timeout: 30000});
+    if (r.error) console.log('ok   TETRARCHHOST-1: skipped (no python3 here)');
+    else {
+        let out = null; try { out = JSON.parse(r.stdout); } catch (e) { out = (r.stderr || '').slice(-300); }
+        const best = Array.isArray(out) ? out.map(m => m && (m.bestmove || (m.error ? 'error' : null))) : out;
+        ok('TETRARCHHOST-1: the rejected position answers with the engine\'s own error',
+           Array.isArray(out) && out[1] && /^Tetrarch: error handling 'position'/.test(out[1].error || ''), out);
+        ok('...and the next two analyses get their OWN bestmove, not the abandoned search\'s (mvP1) one request late',
+           JSON.stringify(best) === JSON.stringify(['mvP1', 'error', 'mvP3', 'mvP4']), best);
+    }
+})();
+// ---- TETRARCHHOST-2 (audit 3.1.331): the Tetrarch host searches each analyse under the Mode configured just before it ----
+// (run end to end through the real host over a stand-in uci.py whose bestmove names the Mode it searched under; the panel
+// sends configure and analyse back to back, and one thread per message let about 1 search in 9 reach the engine first)
+(async () => {
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const pyRun = (args, opts) => new Promise(res => require('child_process').execFile('python3', args,
+        Object.assign({encoding: 'utf8', timeout: 60000}, opts),
+        (e, stdout, stderr) => res({error: e && e.code === 'ENOENT' ? e : null, status: e ? e.code : 0, stdout, stderr})));
+    const run = `import json, os, shutil, struct, subprocess, sys, tempfile, time
+d = tempfile.mkdtemp(); repo = os.path.join(d, 'Tetrarch'); os.mkdir(repo)
+open(os.path.join(repo, 'uci.py'), 'w').write('''import sys, time
+board, mode = 'start', 'teams'
+for raw in sys.stdin:
+    t = raw.split()
+    if not t: continue
+    if t[0] == 'uci': print('uciok')
+    elif t[0] == 'isready': print('readyok')
+    elif t[0] == 'setoption' and t[2] == 'Mode': mode = t[4]
+    elif t[0] == 'position': board = t[2]
+    elif t[0] == 'go':
+        if board.startswith('SLOW'): sys.stdout.flush(); time.sleep(0.5)
+        print('bestmove mv%s@%s' % (board, mode))
+    sys.stdout.flush()
+''')
+shutil.copy(sys.argv[1], os.path.join(d, 'tetrarch-host.py')); open(os.path.join(d, 'tetrarch-path'), 'w').write(repo + '\\n')
+env = dict(os.environ); env.pop('TETRARCH_DIR', None)
+p = subprocess.Popen([sys.executable, '-I', os.path.join(d, 'tetrarch-host.py')], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env)
+def send(o):
+    b = json.dumps(o).encode(); p.stdin.write(struct.pack('<I', len(b)) + b); p.stdin.flush()
+def recv():
+    h = p.stdout.read(4)
+    return json.loads(p.stdout.read(struct.unpack('<I', h)[0])) if len(h) == 4 else None
+wrong = []
+for k in range(100):
+    mode = 'ffa' if k % 2 else 'teams'
+    send({'id': 2 * k, 'cmd': 'configure', 'options': {'Mode': mode}})
+    send({'id': 2 * k + 1, 'cmd': 'analyse', 'fen4': 'K%d' % k, 'time': 10})
+    got = {}
+    while len(got) < 2:
+        m = recv(); got[m['id']] = m
+    if got[2 * k + 1].get('bestmove') != 'mvK%d@%s' % (k, mode): wrong.append([k, mode, got[2 * k + 1].get('bestmove')])
+# a search in flight, two more positions behind it and a ping: the ping is answered at once and the middle position is superseded
+send({'id': 900, 'cmd': 'analyse', 'fen4': 'SLOW', 'time': 10}); time.sleep(0.2); send({'id': 901, 'cmd': 'analyse', 'fen4': 'MID', 'time': 10})
+send({'id': 902, 'cmd': 'analyse', 'fen4': 'LAST', 'time': 10}); send({'id': 903, 'cmd': 'ping'})
+order = []
+while len(order) < 4:
+    m = recv(); order.append([m['id'], m.get('bestmove') or ('superseded' if m.get('superseded') else m.get('protocol'))])
+p.stdin.close(); p.wait(10); shutil.rmtree(d, ignore_errors=True)
+print(json.dumps({'wrong': wrong, 'order': order}))`;
+    const r = await pyRun(['-I', '-B', '-c', run, ROOT + '/native-host/tetrarch-host.py'], {encoding: 'utf8', timeout: 45000});
+    if (r.error) console.log('ok   TETRARCHHOST-2: skipped (no python3 here)');
+    else {
+        let res = null; try { res = JSON.parse(r.stdout); } catch (e) { res = (r.stderr || '').slice(-300); }
+        ok('TETRARCHHOST-2: 100 back-to-back configure + analyse pairs, alternating Mode: every search ran under its own Mode',
+           res && Array.isArray(res.wrong) && res.wrong.length === 0, res && res.wrong);
+        const order = res && res.order || [];
+        ok('...a ping is answered while a search runs, the position queued behind the newest one is superseded, the newest is searched',
+           order.length === 4 && order[0][0] === 903
+           && JSON.stringify(order.slice(1).sort((a, b) => a[0] - b[0])) === JSON.stringify([[900, 'mvSLOW@ffa'], [901, 'superseded'], [902, 'mvLAST@ffa']]), order);
+    }
+})();
+// ---- TETRARCHHOST-3 (audit 3.1.331): Tetrarch's "search failed" fallback move is an error, not the engine's best move ----
+// (the host run end to end over a stand-in uci.py that answers like Tetrarch's cmd_go on a refused search; the 4-player
+// review's analyse() run in a vm over a stub port)
+(async () => {
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const pyRun = (args, opts) => new Promise(res => require('child_process').execFile('python3', args,
+        Object.assign({encoding: 'utf8', timeout: 60000}, opts),
+        (e, stdout, stderr) => res({error: e && e.code === 'ENOENT' ? e : null, status: e ? e.code : 0, stdout, stderr})));
+    const run = `import json, os, shutil, struct, subprocess, sys, tempfile
+d = tempfile.mkdtemp(); repo = os.path.join(d, 'Tetrarch'); os.mkdir(repo)
+open(os.path.join(repo, 'uci.py'), 'w').write('''import sys
+board = 'start'
+for raw in sys.stdin:
+    t = raw.split()
+    if not t: continue
+    if t[0] == 'uci': print('uciok')
+    elif t[0] == 'isready': print('readyok')
+    elif t[0] == 'position': board = t[2]
+    elif t[0] == 'go':
+        if board.startswith('DEAD'):
+            print('info string search failed: ValueError: Teams ends when a seat is mated'); print('bestmove first' + board)
+        else:
+            print('info depth 1 score cp 5 pv mv' + board); print('bestmove mv' + board)
+    sys.stdout.flush()
+''')
+shutil.copy(sys.argv[1], os.path.join(d, 'tetrarch-host.py')); open(os.path.join(d, 'tetrarch-path'), 'w').write(repo + '\\n')
+env = dict(os.environ); env.pop('TETRARCH_DIR', None)
+p = subprocess.Popen([sys.executable, '-I', os.path.join(d, 'tetrarch-host.py')], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env)
+def ask(o):
+    b = json.dumps(o).encode(); p.stdin.write(struct.pack('<I', len(b)) + b); p.stdin.flush()
+    while True:
+        h = p.stdout.read(4)
+        if len(h) < 4: return None
+        m = json.loads(p.stdout.read(struct.unpack('<I', h)[0]))
+        if 'info' not in m: return m
+out = [ask({'id': i, 'cmd': 'analyse', 'fen4': f, 'time': 50}) for i, f in enumerate(('DEAD1', 'P2'), 1)]
+p.stdin.close(); p.wait(10); shutil.rmtree(d, ignore_errors=True)
+print(json.dumps(out))`;
+    const r = await pyRun(['-I', '-B', '-c', run, ROOT + '/native-host/tetrarch-host.py'], {encoding: 'utf8', timeout: 30000});
+    if (r.error) console.log('ok   TETRARCHHOST-3: skipped (no python3 here)');
+    else {
+        let out = null; try { out = JSON.parse(r.stdout); } catch (e) { out = (r.stderr || '').slice(-300); }
+        ok('TETRARCHHOST-3: a refused search answers with the engine\'s "search failed" reason and no bestmove (not its first legal move)',
+           Array.isArray(out) && out[0] && !out[0].bestmove && /^Tetrarch: search failed: ValueError: Teams ends/.test(out[0].error || ''), out);
+        ok('...and the next position still gets its own searched move',
+           Array.isArray(out) && out[1] && out[1].bestmove === 'mvP2', out);
+    }
+    // the review: a refused frame is ungraded (analyse resolves {}), any other host error still ends the run
+    const vm = require('vm');
+    const replyFor = {analyse: null};
+    const sb = {self: {}, chrome: {runtime: {connect: () => {
+        const ls = [];
+        return {onMessage: {addListener: f => ls.push(f)}, onDisconnect: {addListener: () => {}},
+                postMessage: m => setTimeout(() => ls.forEach(f => f({id: m.id, error: replyFor.analyse}))), disconnect() {}};
+    }}}, setTimeout};
+    vm.createContext(sb);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-4pc.js', 'utf8'), sb);
+    const A = sb.self.Mephisto4PC;
+    replyFor.analyse = 'Tetrarch: search failed: ValueError: Teams ends when a seat is mated';
+    const a = await A.analyse('DEAD', 100).then(v => JSON.stringify(v), e => 'rejected: ' + e.message);
+    ok('TETRARCHHOST-3: the 4-player review grades a refused frame as nothing instead of ending the review', a === '{}', a);
+    replyFor.analyse = "Tetrarch: error handling 'position': ValueError: bad turn";
+    const b = await A.analyse('BAD', 100).then(v => JSON.stringify(v), e => 'rejected: ' + e.message);
+    ok('...while any other host error still rejects', /^rejected: Tetrarch: error handling/.test(b), b);
+})();
+// ---- audit 3.1.331 REMOTEENGINE-1: the panel's settings ride on every HTTP /analyse, so a remote-engine.py started
+// after the panel (or restarted) still gets the Elo cap and the variant: a Chess960 castle no longer reaches the engine
+// as a standard position (which killed Stockfish) ----
+(async () => {
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // 1. the server, over a stand-in UCI engine that logs what it is told; it never sees a /configure
+    const py = `import importlib.util, json, os, sys, tempfile
+try:
+    import flask, chess.engine
+except ImportError:
+    print('null'); sys.exit(0)
+ENG = '''import sys
+LOG = %r
+for l in sys.stdin:
+    l = l.strip()
+    if l.startswith(("setoption", "position")): open(LOG, "a").write(l + "\\\\n")
+    if l == "uci":
+        print("id name stand-in")
+        print("option name UCI_LimitStrength type check default false")
+        print("option name UCI_Elo type spin default 1350 min 1320 max 3190")
+        print("option name UCI_Chess960 type check default false")
+        print("option name MultiPV type spin default 1 min 1 max 50")
+        print("option name Hash type spin default 16 min 1 max 1024")
+        print("option name Threads type spin default 1 min 1 max 64")
+        print("uciok")
+    elif l == "isready": print("readyok")
+    elif l.startswith("go"): print("bestmove 0000")
+    elif l == "quit": break
+    sys.stdout.flush()
+'''
+src = sys.argv[1]; d = tempfile.mkdtemp(); log = os.path.join(d, 'log.txt'); eng = os.path.join(d, 'eng.py')
+open(eng, 'w').write(ENG % (log,)); open(log, 'w').close()
+sys.argv = ['remote-engine.py', eng]
+spec = importlib.util.spec_from_file_location('re_r1', src); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+m.engine = chess.engine.SimpleEngine.popen_uci([sys.executable, '-E', eng])
+c = m.app.test_client()
+opts = {'Hash': 32, 'Threads': 2, 'UCI_Chess960': True, 'UCI_Variant': 'fischerandom',
+        'UCI_LimitStrength': True, 'UCI_Elo': 1500}
+start = 'nrbkqbrn/pppppppp/8/8/8/8/PPPPPPPP/NRBKQBRN w KQkq - 0 1'
+moves = 'g2g3 g7g6 f1g2 f8g7 f2f4 f7f5 e1f2 e8f7 d1g1 d8g8'
+r1 = c.post('/analyse', json={'fen': start, 'moves': moves, 'time': 50, 'options': opts})
+n1 = len(open(log).read().splitlines())
+r2 = c.post('/analyse', json={'fen': start, 'moves': moves, 'time': 50, 'options': opts})
+m.engine.quit()
+lines = open(log).read().splitlines()
+print(json.dumps({'s1': r1.status_code, 'refused1': (r1.get_json() or {}).get('refused_options'),
+                  's2': r2.status_code, 'refused2': (r2.get_json() or {}).get('refused_options', 'absent'),
+                  'set': [l for l in lines if l.startswith('setoption')], 'pos': [l for l in lines if l.startswith('position')],
+                  'set_after_first': [l for l in lines[n1:] if l.startswith('setoption')]}))`;
+    const r = await new Promise(res => require('child_process').execFile('python3', ['-E', '-B', '-c', py, ROOT + '/src/scripts/remote-engine.py'],
+        {encoding: 'utf8', timeout: 60000, cwd: require('os').tmpdir()}, (e, stdout, stderr) => res({e, stdout, stderr})));
+    let got = null; try { got = JSON.parse(String(r.stdout).trim().split('\n').pop()); } catch (e) { got = (r.stderr || String(r.e)).slice(-300); }
+    if (got === null) console.log('ok   REMOTEENGINE-1: server half skipped (no python3 with flask + python-chess here)');
+    else {
+        const set = (got && got.set) || [];
+        ok('REMOTEENGINE-1: an /analyse on a server that never saw a /configure applies the Elo cap it carries',
+           got.s1 === 200 && set.includes('setoption name UCI_LimitStrength value true') && set.includes('setoption name UCI_Elo value 1500'), got);
+        ok('REMOTEENGINE-1: ...and builds the Chess960 position: the castle goes out with castling rights, not as "- -"',
+           (got.pos || []).length === 2 && got.pos.every(p => /moves .* d1g1 d8g8$/.test(p) && !/ w - - 0 1 moves/.test(p)), got.pos);
+        ok('REMOTEENGINE-1: the first answer lists the refused keys (none here), so the panel\'s Elo label can follow it',
+           JSON.stringify(got.refused1) === '[]', got.refused1);
+        ok('REMOTEENGINE-1: a second search with the same settings sets nothing and lists nothing',
+           got.s2 === 200 && got.set_after_first.length === 0 && got.refused2 === 'absent', got);
+    }
+    // 2. the panel: the HTTP /analyse carries the whole configure but MultiPV, from config at send time
+    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const fn = (name) => { const i = s.indexOf('function ' + name + '('); return i < 0 ? '' : s.slice(i, s.indexOf('\n}\n', i) + 3); };
+    const c = vm.createContext({posted: []});
+    vm.runInContext(`var config = {engine: 'remote', variant: 'fischerandom', memory: 64, threads: 2, elo: 1500, premove: false};
+        var remote_multipv_set = 3, NO_ELO_ENGINES = [], ELO_RANGE = {}, SKILL_ENGINES = [], RODENT_ENGINES = [];
+        function effective_multipv() { return 7; } function engine_elo() { return config.elo; }
+        function uses_native() { return false; } function uses_cloud() { return false; }
+        async function call_backend(url, data) { posted.push([url, JSON.parse(JSON.stringify(data))]); return {}; }
+        function parse_backend_json(x) { return x; }
+        ${fn('remote_engine_options')} async ${fn('request_remote_analysis')}`, c);
+    await vm.runInContext(`request_remote_analysis('startfen', 300, 'e2e4')`, c);
+    const o = (c.posted[0] || [])[1]?.options || {};
+    ok('REMOTEENGINE-1: the panel\'s /analyse carries the variant and the Elo cap',
+       o.UCI_Variant === 'fischerandom' && o.UCI_Chess960 === true && o.UCI_LimitStrength === true && o.UCI_Elo === 1500
+       && o.Hash === 64 && o.Threads === 2, c.posted[0]);
+    ok('REMOTEENGINE-1: ...but not MultiPV: the request\'s own multipv key is the width in force', !('MultiPV' in o) && c.posted[0][1].multipv === 3, c.posted[0]);
+    vm.runInContext(`config.elo = 0; config.variant = 'chess'; posted.length = 0`, c);
+    await vm.runInContext(`request_remote_analysis('startfen', 300, 'e2e4')`, c);
+    const o2 = (c.posted[0] || [])[1]?.options || {};
+    ok('REMOTEENGINE-1: a setting changed since the panel started rides on the next search (cap off, Standard)',
+       o2.UCI_LimitStrength === false && !('UCI_Elo' in o2) && o2.UCI_Variant === 'chess' && o2.UCI_Chess960 === false, o2);
+    ok('REMOTEENGINE-1: initialize_engine configures from the same builder', /request_remote_configure\(remote_engine_options\(\)\)\.then\(note_remote_elo\)/.test(s));
+    ok('REMOTEENGINE-1: a search answer that lists refused keys updates the Elo label', /if \(Array\.isArray\(res\?\.refused_options\)\) note_remote_elo\(res\);/.test(fn('on_remote_result')));
+})();
+// ---- audit 3.1.331 REMOTEENGINE-2: remote-engine.py refuses an illegal move or position with a 400 before the engine
+// sees it, and starts a dead engine again (with its options) instead of answering 500 "engine event loop dead" for good ----
+(async () => {
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // a stand-in UCI engine that logs what it is told and exits, as Stockfish does on a CRITICAL ERROR, when asked to
+    // search a position whose move list has h2h3
+    const py = `import importlib.util, json, os, sys, tempfile
+try:
+    import flask, chess.engine
+except ImportError:
+    print('null'); sys.exit(0)
+ENG = '''import sys
+LOG = %r
+pos = ""
+for l in sys.stdin:
+    l = l.strip()
+    if l.startswith(("uci", "setoption", "position")): open(LOG, "a").write(l + "\\\\n")
+    if l == "uci":
+        print("id name stand-in")
+        print("option name UCI_LimitStrength type check default false")
+        print("option name UCI_Elo type spin default 1350 min 1320 max 3190")
+        print("uciok")
+    elif l == "isready": print("readyok")
+    elif l.startswith("position"): pos = l
+    elif l.startswith("go"):
+        if "h2h3" in pos: sys.exit(1)
+        print("bestmove 0000")
+    elif l == "quit": break
+    sys.stdout.flush()
+'''
+src = sys.argv[1]; d = tempfile.mkdtemp(); log = os.path.join(d, 'log.txt'); eng = os.path.join(d, 'eng.py')
+open(eng, 'w').write(ENG % (log,)); open(log, 'w').close()
+sys.argv = ['remote-engine.py', eng]
+spec = importlib.util.spec_from_file_location('re_r2', src); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+m.args.executable = [sys.executable, '-E', eng]   # what a relaunch starts
+m.engine = chess.engine.SimpleEngine.popen_uci(m.args.executable)
+c = m.app.test_client(); S = chess.STARTING_FEN; out = {}
+def go(name, path, body):
+    r = c.post(path, json=body); out[name] = [r.status_code, (r.get_json() or {}).get('error')]
+go('cfg', '/configure', {'UCI_LimitStrength': True, 'UCI_Elo': 1500})
+go('illegal', '/analyse', {'fen': S, 'moves': 'e2e4 e2e4', 'time': 50})
+go('nonpseudo', '/analyse', {'fen': S, 'moves': 'e2e5', 'time': 50})
+go('null', '/analyse', {'fen': S, 'moves': '0000', 'time': 50})
+go('oppcheck', '/analyse', {'fen': '4k3/8/8/8/8/8/4R3/4K3 w - - 0 1', 'time': 50})
+go('nokings', '/analyse', {'fen': '8/8/8/8/8/8/4R3/8 w - - 0 1', 'time': 50})
+go('stalecastle', '/analyse', {'fen': 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBN1 w KQkq - 0 1', 'time': 50})
+go('castle', '/analyse', {'fen': S, 'moves': 'e2e4 e7e5 g1f3 b8c6 f1c4 f8c5 e1g1', 'time': 50})
+before = open(log).read().splitlines().count('uci')
+go('dies', '/analyse', {'fen': S, 'moves': 'h2h3', 'time': 50})
+go('after', '/analyse', {'fen': S, 'time': 50})
+lines = open(log).read().splitlines()
+go('dies2', '/analyse', {'fen': S, 'moves': 'h2h3', 'time': 50})
+go('cfg_dead', '/configure', {'UCI_Elo': 1600})
+try:
+    m.engine.quit()
+except Exception:
+    pass
+out['positions'] = [l for l in lines if l.startswith('position')]
+out['launches'] = [before, lines.count('uci')]
+at = [i for (i, l) in enumerate(lines) if l == 'uci']
+out['reapplied'] = lines[at[before]:] if len(at) > before else []
+print(json.dumps(out))`;
+    const r = await new Promise(res => require('child_process').execFile('python3', ['-E', '-B', '-c', py, ROOT + '/src/scripts/remote-engine.py'],
+        {encoding: 'utf8', timeout: 60000, cwd: require('os').tmpdir()}, (e, stdout, stderr) => res({e, stdout, stderr})));
+    let got = null; try { got = JSON.parse(String(r.stdout).trim().split('\n').pop()); } catch (e) { got = (r.stderr || String(r.e)).slice(-300); }
+    if (got === null) { console.log('ok   REMOTEENGINE-2: skipped (no python3 with flask + python-chess here)'); return; }
+    const st = (k) => (got && got[k] || [])[0];
+    ok('REMOTEENGINE-2: a move list with an illegal move is a 400 naming the move, never sent to the engine',
+       st('illegal') === 400 && /move 2 \(e2e4\) is not legal/.test(got.illegal[1]) && st('nonpseudo') === 400 && st('null') === 400
+       && !(got.positions || []).some(p => / e2e5$| 0000$| e2e4 e2e4$/.test(p)), got);
+    ok('REMOTEENGINE-2: a position that is not chess (side not to move in check, no kings) is a 400',
+       st('oppcheck') === 400 && /opposite check/.test(got.oppcheck[1]) && st('nokings') === 400, [got.oppcheck, got.nokings]);
+    ok('REMOTEENGINE-2: ...while stale castling rights and a real castle still search', st('stalecastle') === 200 && st('castle') === 200, [got.stalecastle, got.castle]);
+    ok('REMOTEENGINE-2: an engine that dies on a search answers 503, and the next request starts it again and searches',
+       st('dies') === 503 && st('after') === 200 && got.launches[1] === got.launches[0] + 1, [got.dies, got.after, got.launches]);
+    ok('REMOTEENGINE-2: ...with the Elo cap the panel set on the old process',
+       (got.reapplied || []).includes('setoption name UCI_LimitStrength value true') && got.reapplied.includes('setoption name UCI_Elo value 1500'), got.reapplied);
+    ok('REMOTEENGINE-2: a /configure after the engine died starts it again too, not a 500', st('dies2') === 503 && st('cfg_dead') === 200, [got.dies2, got.cfg_dead]);
+})();
+// ---- audit 3.1.331 REMOTEENGINE-3: remote-engine.py no longer recommends -o UCI_Variant:crazyhouse (the panel replaced
+// it with "chess" at once) and says at startup which -o options the panel sets itself ----
+(async () => {
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/scripts/remote-engine.py', 'utf8');
+    const header = src.slice(0, src.indexOf('\nimport '));
+    ok('REMOTEENGINE-3: the header has no -o UCI_Variant example any more', !/^#\s+python remote-engine\.py .*-o UCI_Variant/m.test(header), header);
+    ok('REMOTEENGINE-3: ...and says the extension sets the variant itself', /The extension sets the variant/.test(header));
+    const py = `import importlib.util, json, sys
+try:
+    import flask, chess
+except ImportError:
+    print('null'); sys.exit(0)
+src = sys.argv[1]; sys.argv = ['remote-engine.py', 'no-engine']
+spec = importlib.util.spec_from_file_location('re_r3', src); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+print(json.dumps([m.panel_owned(['UCI_Variant:crazyhouse', 'Hash:128', 'Skill Level:15', 'SyzygyPath:C:\\\\tb', 'uci_elo:1500', 'junk']),
+                  m.panel_owned(None)]))`;
+    const r = await new Promise(res => require('child_process').execFile('python3', ['-E', '-B', '-c', py, ROOT + '/src/scripts/remote-engine.py'],
+        {encoding: 'utf8', timeout: 60000, cwd: require('os').tmpdir()}, (e, stdout, stderr) => res({e, stdout, stderr})));
+    let got = null; try { got = JSON.parse(String(r.stdout).trim().split('\n').pop()); } catch (e) { got = (r.stderr || String(r.e)).slice(-300); }
+    if (got === null) console.log('ok   REMOTEENGINE-3: server half skipped (no python3 with flask + python-chess here)');
+    else ok('REMOTEENGINE-3: the startup note names the -o keys the panel replaces, and only those',
+            JSON.stringify(got) === JSON.stringify([['UCI_Variant', 'Hash', 'uci_elo'], []]), got);
+    ok('REMOTEENGINE-3: the note is printed at startup', /replaced = panel_owned\(args\.options\)\s*\n\s*if replaced:\s*\n\s*print\(f"NOTE: the extension sets/.test(src));
+})();
+// ---- UCINATIVEHOST-1 (audit 3.1.332): the native host refuses boards Stockfish 19 rejects for having more
+// promoted pieces than missing pawns (it exits on them), with the same budget formula as its FEN parser ----
+(async () => {
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const pyRun = (args, opts) => new Promise(res => require('child_process').execFile('python3', args,
+        Object.assign({encoding: 'utf8', timeout: 60000}, opts),
+        (e, stdout, stderr) => res({error: e && e.code === 'ENOENT' ? e : null, status: e ? e.code : 0, stdout, stderr})));
+    const host = fs.readFileSync(ROOT + '/native-host/uci-native-host.py', 'utf8');
+    const da = host.slice(host.indexOf('def do_analyse('), host.indexOf("board = chess.variant.find_variant"));
+    ok('UCINATIVEHOST-1: do_analyse refuses an over-budget standard board as an illegal position',
+       /if _over_promotion_budget\(board\):[\s\S]{0,200}raise ValueError\('illegal position'\)/.test(da));
+    // the budget function is lifted out of the host with ast and fed boards SF19 was run on (1 = refused)
+    const py = `import ast, json, sys
+try:
+    import chess
+except ImportError:
+    print('null'); sys.exit(0)
+tree = ast.parse(open(sys.argv[1], encoding='utf-8-sig').read())
+body = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == '_over_promotion_budget']
+ns = {'chess': chess}
+exec(compile(ast.Module(body=body, type_ignores=[]), sys.argv[1], 'exec'), ns)
+print(json.dumps([int(ns['_over_promotion_budget'](chess.Board(f))) for f in sys.argv[2:]]))`;
+    const fens = {
+        '4k3/8/8/8/8/8/PPPPPPPP/QQ2K3 w - - 0 1': 1, 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNQ w Qkq - 0 1': 1,
+        '4k3/8/8/8/8/8/PPPPPPPP/NNN1K3 w - - 0 1': 1, '4k3/8/8/8/8/8/1PPPPPPP/QQQ1K3 w - - 0 1': 1,
+        '4k3/8/8/8/8/8/1PPPPPPP/NNNBBBK1 w - - 0 1': 1, '4k3/pppppppp/8/8/8/8/8/1qq1K3 w - - 0 1': 1,
+        '4k3/8/8/8/8/8/PPPPPPP1/QQ2K3 w - - 0 1': 0, '4k3/8/8/8/8/8/2PPPPPP/QQQ1K3 w - - 0 1': 0,
+        '4k3/8/8/8/8/8/PPPPPPPP/RR2K3 w - - 0 1': 0, 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1': 0,
+        '4k3/8/8/8/8/R7/2PPPPPP/QQ2K2R w - - 0 1': 0, 'qqk5/8/8/8/8/8/8/4K3 w - - 0 1': 0};
+    const r = await pyRun(['-I', '-B', '-c', py, ROOT + '/native-host/uci-native-host.py', ...Object.keys(fens)]);
+    if (r.error) console.log('ok   UCINATIVEHOST-1: skipped (no python3 here)');
+    else if (r.stdout.trim() === 'null') console.log('ok   UCINATIVEHOST-1: skipped (no python-chess here)');
+    else {
+        let got = null; try { got = JSON.parse(r.stdout); } catch (e) { got = r.stdout + r.stderr; }
+        ok('UCINATIVEHOST-1: the promotion budget refuses exactly the boards Stockfish 19 refuses',
+           Array.isArray(got) && JSON.stringify(got) === JSON.stringify(Object.values(fens)), got);
+    }
+})();
+// ---- REMOTE-1 (audit 3.1.335): remote-engine.py runs the over-promotion guard for UCI_Variant 'chess', the value the
+// panel sends for every standard game, not only with no variant set or for Chess960 ----
+(async () => {
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const pyRun = (args, opts) => new Promise(res => require('child_process').execFile('python3', args,
+        Object.assign({encoding: 'utf8', timeout: 60000}, opts),
+        (e, stdout, stderr) => res({error: e && e.code === 'ENOENT' ? e : null, status: e ? e.code : 0, stdout, stderr})));
+    // build_board, over_promotion_budget and PLAYABLE_ANYWAY are lifted out of the real file with ast; each variant
+    // value the panel can send is stored in engine_options as set_option would, then the board is built
+    const py = `import ast, json, sys
+try:
+    import chess, chess.variant
+except ImportError:
+    print('null'); sys.exit(0)
+tree = ast.parse(open(sys.argv[1], encoding='utf-8-sig').read())
+keep = {'build_board', 'over_promotion_budget', 'PLAYABLE_ANYWAY'}
+body = [n for n in tree.body if (isinstance(n, ast.FunctionDef) and n.name in keep)
+        or (isinstance(n, ast.Assign) and any(getattr(t, 'id', '') in keep for t in n.targets))]
+ns = {'chess': chess, 'engine_options': {}}
+exec(compile(ast.Module(body=body, type_ignores=[]), sys.argv[1], 'exec'), ns)
+out = {}
+for variant, fen in json.loads(sys.argv[2]):
+    ns['engine_options'].clear()
+    if variant is not None: ns['engine_options']['UCI_Variant'] = variant
+    try:
+        ns['build_board'](fen, '')
+        out[str(variant) + ' ' + fen] = 'accepted'
+    except ValueError as e:
+        out[str(variant) + ' ' + fen] = str(e)
+print(json.dumps(out))`;
+    const OVER = '1QQ5/8/8/8/8/8/PPPPPPPP/k3K3 w - - 0 1', START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+    const cases = [[null, OVER], ['chess', OVER], ['standard', OVER], ['fischerandom', OVER], ['chess', START], ['crazyhouse', START]];
+    const r = await pyRun(['-I', '-B', '-c', py, ROOT + '/src/scripts/remote-engine.py', JSON.stringify(cases)]);
+    if (r.error) { console.log('ok   REMOTE-1 (3.1.335): skipped (no python3 here)'); return; }
+    if (r.stdout.trim() === 'null') { console.log('ok   REMOTE-1 (3.1.335): skipped (no python-chess here)'); return; }
+    let got = null; try { got = JSON.parse(r.stdout); } catch (e) { got = r.stdout + r.stderr; }
+    const refused = (v, f) => got && /more promoted pieces than missing pawns/.test(got[(v === null ? 'None' : v) + ' ' + f] || '');
+    ok('REMOTE-1 (3.1.335): UCI_Variant chess (the panel default) refuses an over-promoted board', refused('chess', OVER), got);
+    ok('REMOTE-1 (3.1.335): ...and so does its alias standard', refused('standard', OVER), got);
+    ok('REMOTE-1 (3.1.335): no variant and fischerandom still refuse it', refused(null, OVER) && refused('fischerandom', OVER), got);
+    ok('REMOTE-1 (3.1.335): the start position is still accepted under chess and under a variant',
+       got && got['chess ' + START] === 'accepted' && got['crazyhouse ' + START] === 'accepted', got);
+})();
+{
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // The race itself was run with python-chess and a fake UCI engine (a search started in the
+    // window came back at depth 6-7, unflagged; after the fix it waits and runs to its limit).
+    // This pins the shape: the lock-free fast path needs the ready flag, which goes False before a
+    // new engine is published and True only after every setoption of the open or relaunch.
+    const host = fs.readFileSync(ROOT + '/native-host/uci-native-host.py', 'utf8');
+    const ge = host.slice(host.indexOf('def get_engine'), host.indexOf('def _apply_variant_net'));
+    ok('UCIHOST-1 (3.1.335): the fast path returns the engine only once its setup has finished',
+       /^_engine_ready = False$/m.test(host)
+       && /e = engine\s*if e is not None and _engine_ready and not _engine_dead\(e\):\s*return e/.test(ge), ge.slice(0, 160));
+    const open = ge.indexOf('if engine is None:');
+    const off = ge.indexOf('_engine_ready = False', open), pub = ge.indexOf('popen_uci', open);
+    ok('UCIHOST-1 (3.1.335): ...the flag is cleared before a new engine is published', open > 0 && off > open && off < pub, [open, off, pub]);
+    const on = ge.indexOf('_engine_ready = True');
+    ok('UCIHOST-1 (3.1.335): ...and set only after the net and a relaunch\'s re-applied options',
+       on > ge.indexOf('_apply_variant_net(None)') && on > ge.indexOf('_apply_option(key, value)') && on > pub, on);
+}
+// ---- CLICKER-1 (audit 3.1.337): a gesture that fails after the press (pyautogui's corner fail-safe) releases the button ----
+(async () => {
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // asynchronous for the same reason as the NATIVEA-3 block: a blocking spawnSync stalls timer-raced checks
+    const pyRun = (args, opts) => new Promise(res => require('child_process').execFile('python3', args,
+        Object.assign({encoding: 'utf8', timeout: 60000}, opts),
+        (e, stdout, stderr) => res({error: e && e.code === 'ENOENT' ? e : null, status: e ? e.code : 0, stdout, stderr})));
+    // The gesture functions are lifted out of the clicker with ast and driven by a stub pyautogui that
+    // keeps the real library's order: dragTo = mouseDown, a tween that runs the fail-safe check on every
+    // step, mouseUp; mouseUp() runs the fail-safe check before it posts the release.
+    const py = `import ast, json, sys
+class FailSafeException(Exception): pass
+class G:
+    FailSafeException = FailSafeException
+    def __init__(self, corner_at): self.FAILSAFE, self.ev, self.corner, self.corner_at = True, [], False, corner_at
+    def _check(self):
+        if self.FAILSAFE and self.corner: raise FailSafeException('fail-safe triggered from mouse moving to a corner')
+    def moveTo(self, x, y, duration=0.0, **kw):
+        self._check(); self.ev.append('move')
+    def mouseDown(self, button='primary', **kw):
+        self._check(); self.ev.append('down:' + button)
+        if self.corner_at == 'after_down': self.corner = True     # the user reaches a corner in the PAUSE after the press
+    def mouseUp(self, button='primary', **kw):
+        self._check(); self.ev.append('up:' + button)
+    def dragTo(self, x, y, duration=0.0, button='primary', **kw):
+        self._check(); self.ev.append('down:' + button)
+        for step in range(3):
+            if self.corner_at == 'mid_carry' and step == 1: self.corner = True
+            self._check(); self.ev.append('drag')
+        self.mouseUp(button=button)
+    def sleep(self, s): pass
+class A: drag_time, drag_variance = 100, 20
+class L:
+    def exception(self, *a): pass
+class App: logger = L()
+src = open(sys.argv[1], encoding='utf-8').read()
+tree = ast.parse(src)
+body = [n for n in tree.body if isinstance(n, ast.FunctionDef) and (n.name.startswith('perform_') and not n.name.endswith('_api') or n.name == '_release_button')]
+out = {}
+for name, call, corner_at in (('drag_mid_carry', lambda ns: ns['perform_drag'](1, 2, 3, 4, 250), 'mid_carry'),
+                              ('click_after_down', lambda ns: ns['perform_click'](1, 2), 'after_down'),
+                              ('drag_ok', lambda ns: ns['perform_drag'](1, 2, 3, 4, 250), None),
+                              ('click_ok', lambda ns: ns['perform_click'](1, 2), None)):
+    g = G(corner_at)
+    ns = {'pyautogui': g, 'args': A(), 'random': lambda: 0.5, 'app': App()}
+    exec(compile(ast.Module(body=body, type_ignores=[]), sys.argv[1], 'exec'), ns)
+    try:
+        call(ns); raised = None
+    except Exception as e:
+        raised = type(e).__name__
+    out[name] = {'ev': g.ev, 'raised': raised, 'failsafe': g.FAILSAFE}
+print(json.dumps(out))`;
+    const r = await pyRun(['-I', '-B', '-c', py, ROOT + '/src/scripts/mephisto-clicker.py']);
+    if (r.error) { console.log('ok   CLICKER-1 (3.1.337): skipped (no python3 here)'); return; }
+    let res = {}; try { res = JSON.parse(r.stdout); } catch (e) { res = {err: (r.stderr || '').slice(-400)}; }
+    const ups = ev => (ev || []).filter(e => e.startsWith('up')).length, downs = ev => (ev || []).filter(e => e.startsWith('down')).length;
+    const last = ev => (ev || [])[(ev || []).length - 1];
+    const dm = res.drag_mid_carry || {}, ca = res.click_after_down || {}, dk = res.drag_ok || {}, ck = res.click_ok || {};
+    ok('CLICKER-1 (3.1.337): a drag stopped by the fail-safe mid-carry still releases the left button', last(dm.ev) === 'up:left' && ups(dm.ev) === 1, dm);
+    ok('CLICKER-1 (3.1.337): ...and still fails, so the panel replays the move by CDP', dm.raised === 'FailSafeException', dm);
+    ok('CLICKER-1 (3.1.337): a click whose mouseUp() trips the fail-safe still releases the button', /^up/.test(last(ca.ev) || '') && ups(ca.ev) === 1 && downs(ca.ev) === 1, ca);
+    ok('CLICKER-1 (3.1.337): ...and still fails', ca.raised === 'FailSafeException', ca);
+    ok('CLICKER-1 (3.1.337): the fail-safe is switched back on after the forced release', dm.failsafe === true && ca.failsafe === true, [dm.failsafe, ca.failsafe]);
+    ok('CLICKER-1 (3.1.337): a drag that succeeds posts exactly one press and one release',
+       JSON.stringify(dk.ev) === JSON.stringify(['move', 'down:left', 'drag', 'drag', 'drag', 'up:left']) && dk.raised === null, dk);
+    ok('CLICKER-1 (3.1.337): a click that succeeds posts exactly one press and one release',
+       JSON.stringify(ck.ev) === JSON.stringify(['move', 'down:primary', 'up:primary']) && ck.raised === null, ck);
+})().catch(e => { fails++; console.log('FAIL CLICKER-1 checks threw: ' + (e && e.stack || e)); });
+// G5: remote-engine.py response shaping and option clamping, run under python3 with python-chess
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const pyRun = (args) => new Promise(res => require('child_process').execFile('python3', args, {encoding: 'utf8', timeout: 60000},
+        (e, stdout, stderr) => res({error: e && e.code === 'ENOENT' ? e : null, stdout, stderr})));
+    const py = `import ast, json, sys, types
+try:
+    import chess, chess.engine
+except ImportError:
+    print('null'); sys.exit(0)
+tree = ast.parse(open(sys.argv[1], encoding='utf-8-sig').read())
+keep = {'format_line', 'format_lines', 'format_score', 'apply_option', 'set_option', 'panel_owned', 'PANEL_SETS'}
+body = [n for n in tree.body if (isinstance(n, ast.FunctionDef) and n.name in keep)
+        or (isinstance(n, ast.Assign) and any(getattr(t, 'id', '') in keep for t in n.targets))]
+sent = []
+spin = lambda lo, hi: types.SimpleNamespace(type='spin', min=lo, max=hi)
+opts = {'Hash': spin(1, 1024), 'Threads': spin(1, None), 'Style': types.SimpleNamespace(type='combo', min=None, max=None)}
+ns = {'chess': chess, 'engine_options': {}, 'print': lambda *a: None, 'MANAGED_OPTIONS': ['multipv', 'uci_variant'],
+      'engine': types.SimpleNamespace(options=opts, configure=lambda d: sent.append(list(d.items())[0]))}
+exec(compile(ast.Module(body=body, type_ignores=[]), sys.argv[1], 'exec'), ns)
+S = chess.engine.PovScore
+def info(**k): return k
+out = {}
+line = info(pv=[chess.Move.from_uci('e2e4'), chess.Move.from_uci('e7e5')], score=S(chess.engine.Cp(-30), chess.BLACK), depth=12, multipv=1, lowerbound=True,
+            wdl=chess.engine.PovWdl(chess.engine.Wdl(100, 800, 100), chess.WHITE))
+out['line'] = ns['format_line'](line, False, None)
+out['mate'] = ns['format_line'](info(pv=[chess.Move.from_uci('h5f7')], score=S(chess.engine.Mate(1), chess.WHITE)), False, None)
+out['terminal_mate'] = ns['format_line'](info(score=S(chess.engine.Mate(0), chess.BLACK), depth=0), True, None)
+out['stalemate'] = ns['format_line'](info(), True, None)
+out['book'] = ns['format_line'](info(depth=3), False, chess.Move.from_uci('g1f3'))
+out['none'] = ns['format_line'](info(), False, chess.Move.null())
+out['lines'] = ns['format_lines']([line], False, chess.Move.from_uci('d2d4'))
+out['lines_same'] = ns['format_lines']([line], False, chess.Move.from_uci('e2e4'))
+out['lines_empty'] = ns['format_lines'](None, True, None)
+out['score'] = [ns['format_score'](chess.engine.Mate(-2), 5), ns['format_score'](chess.engine.Cp(15), 7)]
+for k, v in (('Hash', 4096), ('Hash', '0'), ('Threads', 99), ('Style', 'x'), ('MultiPV', 3), ('Nope', 1), (' ', 1)):
+    ns['set_option'](k, v)
+for o in ('Hash:64', 'bad', None, 'SyzygyPath:C:\\\\tb'):
+    ns['apply_option'](o)
+out['sent'] = sent
+out['options'] = ns['engine_options']
+out['owned'] = ns['panel_owned'](['hash:1', 'UCI_Elo : 1500', 'Contempt:0', 'nocolon'])
+print(json.dumps(out))`;
+    const r = await pyRun(['-I', '-B', '-c', py, ROOT + '/src/scripts/remote-engine.py']);
+    if (r.error) { console.log('ok   G5: remote-engine.py checks skipped (no python3 here)'); return; }
+    let o = null; try { o = JSON.parse(r.stdout); } catch (e) { o = {err: (r.stderr || '').slice(-400)}; }
+    if (o === null) { console.log('ok   G5: remote-engine.py checks skipped (no python-chess here)'); return; }
+    const L = o.line || {};
+    ok('G5: format_line reports a pv line white-relative with a side-to-move rawScore, the bound flag and the WDL triple',
+       L.move === 'e2e4' && L.pv?.join() === 'e2e4,e7e5' && L.score === 30 && L.rawScore === 'cp -30' && L.bound === true && L.wdl?.join() === '100,800,100' && L.depth === 12 && !('mate' in L), o);
+    ok('G5: format_line reports a mate line with mate and no score', o.mate?.mate === 1 && o.mate?.rawScore === 'mate #+1' && !('score' in o.mate), o.mate);
+    ok('G5: format_line on a terminal position: checkmate reads mate, stalemate cp 0',
+       o.terminal_mate?.move === '(none)' && o.terminal_mate?.rawScore === 'mate #-0' && o.stalemate?.rawScore === 'cp 0' && o.stalemate?.score === 0, [o.terminal_mate, o.stalemate]);
+    ok('G5: format_line plays a book move given with no info line, and gives a placeholder for a superseded request',
+       o.book?.move === 'g1f3' && o.book?.pv?.join() === 'g1f3' && o.book?.depth === 3 && o.none?.move === '(none)' && o.none?.rawScore === 'cp 0', [o.book, o.none]);
+    ok('G5: format_lines lets the final bestmove win over the first pv move, and keeps the pv threat when they agree',
+       o.lines?.bestmove === 'd2d4' && o.lines?.threat === '(none)' && o.lines_same?.bestmove === 'e2e4' && o.lines_same?.threat === 'e7e5', [o.lines?.bestmove, o.lines_same?.threat]);
+    ok('G5: format_lines with no lines answers "(none)" with one placeholder line',
+       o.lines_empty?.bestmove === '(none)' && o.lines_empty?.lines?.length === 1 && o.lines_empty.lines[0].move === '(none)', o.lines_empty);
+    ok('G5: format_score reads a mate as is_mate with the distance, and a cp score as its value',
+       JSON.stringify(o.score) === JSON.stringify([{is_mate: true, value: -2, depth: 5}, {is_mate: false, value: 15, depth: 7}]), o.score);
+    ok('G5: set_option clamps a spin to its range (an open end unclamped), passes a combo through, and skips an unknown or empty key',
+       JSON.stringify(o.sent) === JSON.stringify([['Hash', 1024], ['Hash', 1], ['Threads', 99], ['Style', 'x'], ['Hash', '64']]), o.sent);
+    ok('G5: engine_options holds what was taken (clamped), the managed MultiPV as sent, and nothing refused',
+       o.options?.Hash === '64' && o.options?.Threads === 99 && o.options?.MultiPV === 3 && !('Nope' in (o.options || {})) && !('SyzygyPath' in (o.options || {})), o.options);
+    ok('G5: panel_owned names the -o keys the panel replaces, as typed', JSON.stringify(o.owned) === '["hash","UCI_Elo"]', o.owned);
+})().catch(e => { fails++; console.log('FAIL G5: remote-engine checks threw: ' + (e && e.stack || e)); });

@@ -1,0 +1,2573 @@
+// Logic checks: the Analysis page.
+// Run alone with: node test/logic/analysis.test.js
+const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
+
+// ---- analysis runs until you move on, and sweeps every rating band ---------------------------
+{
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const eng = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
+    const pins = [
+        ['the driver can search without a budget, or to a depth',
+            /startInfinite\(fen, turn, onUpdate, opts = \{\}\)/.test(eng)],
+        ['...and uncapped really is `go infinite`, capped really is `go depth`',
+            /this\.send\(this\.isMaia\(\) \? 'go' : \(capDepth \? `go depth \$\{capDepth\}` : 'go infinite'\)\);/.test(eng)],
+        // 3.1.255: stop() now RESOLVES on bestmove -- a search told to stop keeps emitting until
+        // then, and those lines describe the previous position
+        ['...and stopping waits for the engine to really stop', /this\.send\('stop'\);\n\s+return done;/.test(eng)],
+        // 3.1.290: a depth-capped search that already answered must not wait 8s for a second bestmove
+        ['...unless the engine already answered', /this\.isMaia\(\) \|\| finished\)/.test(eng)],
+        ['the depth setting has its own key, so switching units never reinterprets a number',
+            /an_depth: 22/.test(aj) && /an_limit_kind: 'time'/.test(aj)],
+        ['moving on waits for the old search before starting the new one',
+            /function stopSearch\(\)/.test(aj) && /await stopSearch\(\);/.test(aj)],
+        // the engine is fed engineFen(pos) -- the node's full state (crazyhouse pockets, 3check
+        // counts) -- while the page keys its caches by the plain fen the board renders
+        ['results stream in rather than arriving once', /startInfinite\(engineFen\(pos\), pos\.turn, \(res\) =>/.test(aj)],
+        ['Maia 1 sweeps its own bands', /: MAIA_BANDS\.slice\(\);/.test(aj)],
+        // The steps used to be spelled out here AND in the review page. They moved to engines.js
+        // when Maia 2 was added, because the two nets do not take the same dial -- the values
+        // themselves are pinned in the human-models section below.
+        ['the dial models sweep the steps engines.js gives them',
+            /takesRating\(kind\) \? ratingSteps\(kind\) : MAIA_BANDS\.slice\(\)/.test(aj)],
+        ['the Maia 3 sweep reuses one net rather than loading twenty-one',
+            /setoption name SelfElo value \$\{band\}/.test(aj) && /shared\?\.dispose/.test(aj)],
+        ['a sweep whose position left the board is dropped', /run !== bandRun/.test(aj)],
+    ];
+    for (const [name, ok] of pins) {
+        if (ok) console.log('ok   analysis: ' + name);
+        else { fails++; console.log('FAIL analysis: ' + name); }
+    }
+}
+
+{
+    // Shogi / xiangqi board after a route change: the router re-injects the page HTML on every visit
+    // but require.js caches the module, so a module-level `wired = true` left the second visit's
+    // board with no click listeners. The REAL wire() runs against two fresh DOMs here.
+    console.log('\nlarge board rewires a re-injected page:');
+    const lj = fs.readFileSync(ROOT + '/src/options/pages/analysis/large-board.js', 'utf8');
+    const w0 = lj.indexOf('function wire()'), w1 = lj.indexOf('// Show the large board');
+    const dom = () => {
+        const els = {};
+        return {els, getElementById: (id) => els[id] || (els[id] = {n: 0, addEventListener() { this.n++; }})};
+    };
+    const wctx = vm.createContext({document: dom()});
+    vm.runInContext('let wiredTo = null; const $ = (id) => document.getElementById(id);'
+                    + 'function onBoardClick() {} function onHandClick() {}\n' + lj.slice(w0, w1), wctx);
+    vm.runInContext('wire(); wire();', wctx);
+    const first = wctx.document.els.an_lg_board.n;
+    wctx.document = dom();                         // the route came back: a brand new copy of the page
+    vm.runInContext('wire();', wctx);
+    const second = wctx.document.els.an_lg_board?.n;
+    const okW = w0 > 0 && w1 > w0 && first === 1 && second === 1;
+    if (!okW) fails++;
+    console.log(`${okW ? 'ok  ' : 'FAIL'} wire() attaches once per DOM and again to a re-injected one (got ${first}, ${second})`);
+}
+
+{
+    // Leaving Analysis while its engine is still loading: teardown() only disposed `engine` if it was
+    // already set, and the in-flight build assigned it afterwards (then analyseNow ran go infinite on
+    // it). The REAL builders and teardown run here with a start() that finishes after the page left.
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const cut = (a, b) => { const i = aj.indexOf(a), j = aj.indexOf(b, i); if (i < 0 || j < 0) throw new Error('slice ' + a); return aj.slice(i, j); };
+    const made = [];
+    const ac = vm.createContext({made, Promise,
+        makeEngine: () => { const e = {disposed: false, dispose() { this.disposed = true; }, send() {}};
+                            e.start = () => new Promise(r => { e.finish = r; }); made.push(e); return e; },
+        cfg: (k) => k === 'an_engine2' || k === 'an_human' ? 'x' : (k === 'an_wdl' ? false : 'y'),
+        engineOpts: () => ({}), CFG: {an_band: 1500}, engineFor: (id) => id,
+        hideLargeGame() {}, stopMatch() {}, stopSearch() {}, $: () => null});
+    (async () => {
+        vm.runInContext('let engine = null, human = null, humanKey = null, boardResizeObs = null, bandRun = 0, prefetchTimer = null;\n'
+            + cut('let engineChain', '// Reload ONLY the analysis engine') + cut('// teardown() bumps this', '// Returns a promise'), ac);
+        const got = vm.runInContext('[ensureEngine(), ensureEngine2(), ensureHuman()]', ac);
+        await new Promise(r => setImmediate(r));                  // the builders are now awaiting start()
+        vm.runInContext('teardown()', ac);                         // the route changed
+        for (const e of made) e.finish();                          // ...and only now did the engines load
+        const res = await Promise.all(got);
+        const left = vm.runInContext('[engine, engine2, human]', ac);
+        console.log('\nanalysis engine loaded after the page was left (async, prints late):');
+        const okE = made.length === 3 && made.every(e => e.disposed) && res.every(r => r === null) && left.every(x => x === null);
+        if (!okE) fails++;
+        console.log(`${okE ? 'ok  ' : 'FAIL'} an engine, second engine or human model that finishes loading after teardown is disposed, not kept (${made.filter(e => e.disposed).length}/${made.length} disposed)`);
+        // a build in the SAME generation still lands
+        const p = vm.runInContext('ensureEngine()', ac);
+        await new Promise(r => setImmediate(r));
+        made[made.length - 1].finish();
+        const e = await p;
+        const okF = e && !e.disposed && vm.runInContext('engine', ac) === e;
+        if (!okF) fails++;
+        console.log(`${okF ? 'ok  ' : 'FAIL'} ...while a build that finishes on the live page is kept`);
+    })().catch(e => { fails++; console.log('FAIL analysis engine teardown check threw: ' + (e && e.stack || e)); });
+}
+
+// ==== AGENT ANALYSIS CHECKS (engine vs engine, shogi / xiangqi) ====
+{
+    // The match's rules, executed: the REAL block sliced out of analysis.js, the real chess.js, and
+    // the real PGN parser for the round trip. The loop itself needs engines; this pins what decides
+    // a game and what gets written down about it.
+    console.log('\nengine vs engine match:');
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s0 = aj.indexOf('// ---- ENGINE VS ENGINE'), s1 = aj.indexOf('function matchStatus(');
+    ok('the match block can be sliced', s0 > 0 && s1 > s0);
+    const mctx = {console};
+    mctx.self = mctx;
+    vm.createContext(mctx);
+    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), mctx);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), mctx);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), mctx);
+    vm.runInContext(aj.slice(s0, s1), mctx);
+    const run = (code) => vm.runInContext(code, mctx);
+    const out = (fen, moves, plies = 0, v = 'chess') => run(`(() => { const c = new Chess('${v}'${fen ? `, '${fen}'` : ''});
+        for (const m of ${JSON.stringify(moves)}) c.move(m); return matchOutcome(c, ${plies}); })()`);
+    eq('match: checkmate ends it for the mating side', out('', ['f3', 'e5', 'g4', 'Qh4#']), {result: '0-1', reason: 'checkmate'});
+    eq('match: stalemate', out('7k/5Q2/6K1/8/8/8/8/8 b - - 0 1', []), {result: '1/2-1/2', reason: 'stalemate'});
+    eq('match: insufficient material', out('8/8/8/8/8/5k2/8/5K2 w - - 0 1', []), {result: '1/2-1/2', reason: 'insufficient material'});
+    eq('match: threefold repetition', out('', ['Nf3', 'Nf6', 'Ng1', 'Ng8', 'Nf3', 'Nf6', 'Ng1', 'Ng8']), {result: '1/2-1/2', reason: 'threefold repetition'});
+    eq('match: the 50-move rule', out('7k/8/8/8/8/8/R7/K7 w - - 99 80', ['Ra3']), {result: '1/2-1/2', reason: '50-move rule'});
+    eq('match: a mate on the hundredth quiet ply is a mate, not a draw', out('7k/8/6K1/8/8/8/8/R7 w - - 99 80', ['Ra8#']), {result: '1-0', reason: 'checkmate'});
+    eq('match: the move cap adjudicates a draw', out('', [], run('MATCH_MAX_PLIES')), {result: '1/2-1/2', reason: 'move cap (200 moves)'});
+    eq('match: a game still on is null', out('', ['e4']), null);
+    const mv = (v, fen, uci) => run(`(() => { const m = matchMove(new Chess('${v}', '${fen}'), '${uci}'); return m ? m.san : null; })()`);
+    const castle = 'r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1';
+    eq('match: a standard castle plays', mv('chess', castle, 'e1g1'), 'O-O');
+    eq('match: a Chess960 engine castles king-takes-rook, and it is translated', [mv('fischerandom', castle, 'e1h1'), mv('fischerandom', castle, 'e1a1')], ['O-O', 'O-O-O']);
+    eq('match: a promotion keeps its piece', mv('chess', '8/P6k/8/8/8/8/8/K7 w - - 0 1', 'a7a8n'), 'a8=N');
+    eq('match: an illegal engine move is refused, not played', mv('chess', castle, 'e1e3'), null);
+    eq('match: the score is kept from engine A\'s side', run(`matchScore([{white: 'A', result: '1-0'}, {white: 'B', result: '1-0'},
+        {white: 'A', result: '1/2-1/2'}, {white: 'B', result: '*'}])`), {a: 1.5, b: 1.5, w: 1, d: 1, l: 1});
+    const ENG = JSON.stringify([{id: 'w1', kind: 'wasm'}, {id: 'n1', kind: 'native'}, {id: 'n2', kind: 'native'}]);
+    ok('match: the same WASM engine may play itself (two client ids, two instances)', run(`matchRefusal('w1', 'w1', 'chess', ${ENG})`) === null);
+    // audit 3.1.337 ANALYSIS-6: every options-page port is its own host process, so the two sides are two processes
+    ok('match: ...a native engine may play itself too (one port, one host process per side)', run(`matchRefusal('n1', 'n1', 'chess', ${ENG})`) === null);
+    ok('match: ...two different native engines are fine', run(`matchRefusal('n1', 'n2', 'chess', ${ENG})`) === null);
+    ok('match: a variant chess.js cannot end is refused', !!run(`matchRefusal('w1', 'w1', 'crazyhouse', ${ENG})`));
+    ok('match: Chess960 on a native host is refused', !!run(`matchRefusal('w1', 'n1', 'fischerandom', ${ENG})`));
+    ok('match: the two sides really get two client ids', /'analysis-match-a'/.test(aj) && /'analysis-match-b'/.test(aj));
+    ok('match: one thread per engine', /multipv: 1, threads: 1, hash: MATCH_HASH/.test(aj));
+    ok('match: the page\'s own analysis stands down while it plays',
+       /async function analyseNow\(gen\) \{\n\s+if \(gen !== pageGen\) return;[^\n]*\n\s+if \(match\?\.running\) return;/.test(aj) && /if \(!pos \|\| match\?\.running\) return false;/.test(aj));
+    // the PGN goes back through the page's own parser and replays to the same moves -- from a start
+    // position with black to move, which is where move numbering goes wrong
+    const rt = run(`(() => {
+        const std = new Chess('chess').fen();
+        const start = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1';
+        const c = new Chess('chess', start);
+        const sans = ['e5', 'Nf3', 'Nc6', 'Bb5'].map(m => c.move(m).san);
+        const g = {round: 3, white: 'B', startFen: start, sans, result: '*', reason: 'stopped'};
+        const pgn = matchPgn(g, {A: 'SF "A"', B: 'SF B'}, 'ev', 'chess', std);
+        const back = self.MephistoReviewCore.parsePgn(pgn)[0];
+        const r = new Chess('chess', back.startFen);
+        const ok = back.moves.every(m => r.move(typeof m === 'string' ? m : m.san));
+        return {ok, n: r.history().length, fen: back.startFen === start, num: /\\n1\\.\\.\\. e5 2\\. Nf3/.test(pgn),
+                white: /\\[White "SF B"\\]/.test(pgn), reason: /\\{stopped\\} \\*$/.test(pgn), quote: /\\[Black "SF 'A'"\\]/.test(pgn)};
+    })()`);
+    eq('match: a game\'s PGN round-trips through the page\'s parser', rt, {ok: true, n: 4, fen: true, num: true, white: true, reason: true, quote: true});
+}
+{
+    // SHOGI / XIANGQI. The page knows no rules (the large Fairy build is the authority); what it DOES
+    // own is the FEN gate in front of the engine, the move-notation reader and the click->move
+    // mapping. The REAL pure block of large-board.js runs here; the wiring is pinned from the sources.
+    console.log('\nshogi / xiangqi (large board):');
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const lj = fs.readFileSync(ROOT + '/src/options/pages/analysis/large-board.js', 'utf8');
+    const p0 = lj.indexOf('// ---- PURE'), p1 = lj.indexOf('// ---- END PURE');
+    ok('large: the pure block can be sliced', p0 > 0 && p1 > p0);
+    const lctx = {};
+    vm.createContext(lctx);
+    vm.runInContext(lj.slice(p0, p1) + ';this.P = {LARGE_GAMES, parseLargeFen, parseLargeMove, largeCandidates};', lctx);
+    const P = lctx.P;
+    const pieces = (v) => P.parseLargeFen(v, P.LARGE_GAMES[v].start).cells.flat().filter(Boolean).length;
+    eq('large: both start positions parse, 40 shogi pieces and 32 xiangqi pieces, first player to move',
+       [pieces('shogi'), pieces('xiangqi'), P.parseLargeFen('shogi', P.LARGE_GAMES.shogi.start).turn], [40, 32, 'w']);
+    const s = P.parseLargeFen('shogi', 'lnsgkgsnl/1r5+B1/pppppp1pp/6p2/9/2P6/PP1PPPPPP/7R1/LNSGKGSNL[Bbpp] b - - 0 2');
+    eq('large: a promoted piece and both hands read as the engine printed them',
+       [s.cells[7][7], s.hand, s.turn], ['+B', {w: {B: 1}, b: {b: 1, p: 2}}, 'b']);
+    const why = (v, fen) => { try { P.parseLargeFen(v, fen); return 'accepted'; } catch (e) { return e.key; } };
+    eq('large: the gate refuses what would crash or mislead the engine', [
+        why('shogi', 'lnsg1gsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL[] w - - 0 1'),     // no gote king
+        why('shogi', 'lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/LNSGKGSNL[] w - - 0 1'),          // 8 ranks
+        why('shogi', 'lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSN[] w - - 0 1'),     // 8 files
+        why('shogi', 'lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5Q1/LNSGKGSNL[] w - - 0 1'),    // a queen
+        why('shogi', 'lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5+G1/LNSGKGSNL[] w - - 0 1'),   // gold never promotes
+        why('xiangqi', P.LARGE_GAMES.xiangqi.start.replace(' w ', '[P] w ')),                      // xiangqi has no hand
+        why('xiangqi', P.LARGE_GAMES.xiangqi.start.replace(' w ', ' x ')),                         // side to move
+    ], ['kings', 'shape', 'shape', 'piece', 'piece', 'hand', 'turn']);
+    eq('large: Fairy move notation (promotion, drop, the xiangqi tenth rank, junk)',
+       [P.parseLargeMove('b2h8+'), P.parseLargeMove('B@e5'), P.parseLargeMove('c10e8'), P.parseLargeMove('e2e4q'), P.parseLargeMove('')],
+       [{from: [1, 1], to: [7, 7], promo: true}, {drop: 'B', to: [4, 4]}, {from: [2, 9], to: [4, 7], promo: false}, null, null]);
+    const legal = ['b2g7', 'b2h8', 'b2h8+', 'B@h8', 'h2h3'];
+    eq('large: a click can only mean moves on the engine\'s own list (optional promotion offers both)',
+       [P.largeCandidates(legal, [1, 1], [7, 7]), P.largeCandidates(legal, 'B', [7, 7]), P.largeCandidates(legal, [1, 1], [0, 0])],
+       [['b2h8', 'b2h8+'], ['B@h8'], []]);
+    // wiring
+    const oj = fs.readFileSync(ROOT + '/src/offscreen/offscreen.js', 'utf8');
+    const mapped = /'fairy-stockfish-14-large-nnue': '([^']+)'/.exec(oj)?.[1];
+    ok('large: the offscreen loader maps the engine to a shipped file', !!mapped && fs.existsSync(ROOT + '/lib/engine/' + mapped), mapped);
+    ok('large: ...and runs Fairy\'s variant + per-variant net path for it',
+       /engineName === 'fairy-stockfish-14-nnue' \|\| engineName === 'fairy-stockfish-14-large-nnue'/.test(oj));
+    const netDir = ROOT + '/lib/engine/fairy-stockfish-14-large/nnue/';
+    const nets = ['shogi', 'xiangqi'].map(v => new RegExp(`'${v}': '([^']+)'`).exec(oj)?.[1]);
+    // A net over GitHub's 100 MB file limit lives in the repo as .part0.. pieces (the loader joins them),
+    // so read it whole OR reassembled. The whole-file-only version crashed the suite in the public
+    // repo, where the 160 MB shogi net is four parts -- and a crash reads as "fewer checks", not a FAIL.
+    const netBytes = (n) => {
+        if (fs.existsSync(netDir + n)) return fs.readFileSync(netDir + n);
+        const parts = []; for (let i = 0; fs.existsSync(`${netDir}${n}.part${i}`); i++) parts.push(fs.readFileSync(`${netDir}${n}.part${i}`));
+        return parts.length ? Buffer.concat(parts) : null;
+    };
+    ok('large: shogi and xiangqi each map to a net that is in the large build\'s nnue folder',
+       nets.every(n => n && netBytes(n)), nets);
+    const man = JSON.parse(fs.readFileSync(ROOT + '/src/offscreen/engine-assets.json', 'utf8')).files;
+    const crypto = require('crypto');
+    ok('large: both nets are in the assets manifest with their real size and sha256',
+       nets.every(n => man[n] && man[n].dir === 'lib/engine/fairy-stockfish-14-large/nnue' && man[n].tag === 'engines-v1'
+           && man[n].size === netBytes(n).length
+           && man[n].sha256 === crypto.createHash('sha256').update(netBytes(n)).digest('hex')));
+    // Fairy names its nets <variant>-<first 12 hex of sha256>, so the file name is its own checksum
+    ok('large: ...and each net\'s bytes match the hash in its name', nets.every(n => man[n]?.sha256.startsWith(n.replace(/^.*-|\.nnue$/g, ''))));
+    const ej = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
+    ok('large: Analysis page only -- not in the shared ENGINES list the panel/settings parity checks read',
+       !/\{id: 'fairy-stockfish-14-large-nnue'/.test(ej) && /'fairy-stockfish-14-large-nnue'/.test(lj));
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    ok('large: the chess analysis stands down while a large game is shown',
+       /if \(largeGame\(\)\) return;/.test(aj) && /hideLargeGame\(\);\n\s+stopMatch\(\);/.test(aj));
+    ok('large: moves are played only off the engine\'s perft list, positions only off its `d`',
+       /if \(!legal\.includes\(uci\)\) return;/.test(lj) && /'go perft 1'/.test(lj) && /\/\^Fen: \//.test(lj));
+    // every string the large board shows, in all 14 locales, same placeholders as English
+    const ah = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.html', 'utf8');
+    const keys = [...new Set([...ah.matchAll(/data-i18n(?:-tip)?="(an\.(?:game[^"]*|tip\.game|lg_[^"]+))"/g), ...lj.matchAll(/'(an\.(?:game_|lg_)[^']+)'/g)].map(m => m[1]))];
+    const locDir = ROOT + '/src/i18n/locales/';
+    const en = JSON.parse(fs.readFileSync(locDir + 'en.json', 'utf8'));
+    const ph = (s) => JSON.stringify((String(s).match(/\{\w+\}/g) || []).sort());
+    const missing = [];
+    for (const f of fs.readdirSync(locDir).filter(f => f.endsWith('.json'))) {
+        const j = JSON.parse(fs.readFileSync(locDir + f, 'utf8'));
+        for (const k of keys) if (!j[k] || ph(j[k]) !== ph(en[k])) missing.push(`${f}:${k}`);
+    }
+    ok(`large: all ${keys.length} strings translated in all 14 locales with matching placeholders`,
+       keys.length >= 25 && fs.readdirSync(locDir).filter(f => f.endsWith('.json')).length === 14 && !missing.length, missing);
+}
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    ok('an Analysis engine that fails to start stops saying "thinking…" in its column and its lines, and says why on the status line',
+       /try \{ e = await ensureEngine\(\); \} catch \(err\) \{[\s\S]{0,500}?meta\.textContent = 'not running';[\s\S]{0,300}?an_engine_lines[\s\S]{0,300}?return status\(String\(err\.message \|\| err\), 'err'\);/.test(an)); }
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // Compare nets asks Maia-1 only for a band it has (F15)
+    const asrc = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8'), esrc = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
+    const bands = esrc.match(/const MAIA_BANDS = (\[[^\]]*\]);/)[1];
+    const a = asrc.indexOf('function nearestMaia1Band('), b = asrc.indexOf('\n}\n', a) + 3;
+    const c = vm.createContext({}); vm.runInContext(`var MAIA_BANDS = ${bands}; ${asrc.slice(a, b)}`, c);
+    const nb = (r) => vm.runInContext(`nearestMaia1Band(${JSON.stringify(r)})`, c);
+    const got = [nb('2600'), nb('2000'), nb('2100'), nb('1500'), nb('600'), nb('x')];
+    ok('Compare nets plays Maia-1 at its nearest shipped band: 2600->2200, 2000->1900, 2100->2200, a band stays itself, 600->1100',
+       JSON.stringify(got) === JSON.stringify(['2200', '1900', '2200', '1500', '1100', '1100']), got);
+    ok('...the Maia-2 column says when it is Maia-3\'s opening answer, on the same ply limit as offscreen/maia2.js',
+       asrc.match(/const MAIA2_FIRST_PLY = (\d+);/)[1] === fs.readFileSync(ROOT + '/src/offscreen/maia2.js', 'utf8').match(/export const MAIA2_FIRST_PLY = (\d+);/)[1]
+       && /net\.id === 'maia2' && fenPly\(pos\.fen\) < MAIA2_FIRST_PLY\) \? `\$\{net\.label\} \(Maia-3 in the opening\)`/.test(asrc));
+    ok('...and the column is labelled with the band it actually played (Maia-2 at the rating it can tell apart, ANALYSIS-6)', /const netBand = net\.id === 'maia' \? nearestMaia1Band\(band\)\s*: net\.id === 'maia2' \? ratingFor\('maia2', band\) : band;/.test(asrc) && /maiaLevel: netBand,\s*elos: \[netBand, netBand\]/.test(asrc)); }
+// ---- OPT-5: analyses queued on a left page do not run ----
+{
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    ok('a call keeps the generation it was queued under', /const gen = pageGen;\s*const run = \(\) => analyseNow\(gen\);/.test(src));
+    ok('analyseNow leaves on a moved generation, on entry and after the stop',
+       /async function analyseNow\(gen\) \{\s*if \(gen !== pageGen\) return;/.test(src)
+       && /await stopSearch\(\);[^\n]*\n\s*if \(gen !== pageGen\) return;\s*let e;/.test(src));
+}
+// ---- OPT-7: the Analysis tablebase line reads like the panel ----
+{
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const a = src.indexOf('function tbWords(tb)');
+    const tbWords = vm.runInNewContext('(' + src.slice(a, src.indexOf('\n}\n', a) + 2) + ')');
+    ok('dtm is plies: 17 is a mate in 9', tbWords({category: 'win', dtm: 17, dtz: 3}) === 'mate in 9');
+    ok('...and from the losing side too', tbWords({category: 'loss', dtm: -16}) === 'mated in 8');
+    ok('dtz alone is said as DTZ', tbWords({category: 'win', dtz: 27}) === 'winning, DTZ 27');
+    ok('no count is no number', tbWords({category: 'win'}) === 'winning' && tbWords({category: 'cursed-win'}) === 'winning (50-move drawn)');
+    ok('a draw stays a draw', tbWords({category: 'draw', dtz: 0}) === 'draw');
+}
+// ---- OPT-17: Crazyhouse drop lines play and draw ----
+{
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const cut = (from, to) => src.slice(src.indexOf(from), src.indexOf(to));
+    const calls = [];
+    const c = {playMove: (...a) => calls.push(a), flipped: false, Core: {clamp: (v, a, b) => Math.min(b, Math.max(a, v))}};
+    vm.runInNewContext(cut('function playUci(uci)', 'function playMove(from') + cut('function rankBadge(', '// ---- moves by rating')
+        + ';this.playUci = playUci; this.arrow = arrow;', c);
+    c.playUci('N@f3'); c.playUci('e7e8q');
+    ok('a drop goes to playMove as a drop, a normal line as squares',
+       JSON.stringify(calls[0]) === '[null,"f3",null,"N"]' && JSON.stringify(calls[1]) === '["e7","e8","q"]', calls);
+    const svg = c.arrow('N@f3', '#111', 0.1, 0.8, 2);
+    ok('a drop draws a ring on the target (f3 = 5.5, 5.5) with its rank', /<circle cx="5.5" cy="5.5" r="0.36"/.test(svg) && />2<\/text>/.test(svg), svg);
+    ok('a normal move still draws an arrow with its badge', /<polygon/.test(c.arrow('e2e4', '#111', 0.1, 0.8, 1)) && />1<\/text>/.test(c.arrow('e2e4', '#111', 0.1, 0.8, 1)));
+    ok('every line click and the space key go through playUci',
+       /row\.addEventListener\('click', \(\) => playUci\(uci\)\)/.test(src) && /if \(uci\) \{ playUci\(uci\); e\.preventDefault\(\); \}/.test(src));
+}
+// ---- OPT-18: an export only carries this position's chart ----
+{
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const a = src.indexOf('function bandsFor(pos)');
+    const run = (last, human) => vm.runInNewContext(src.slice(a, src.indexOf('\n}\n', a) + 3) + '; bandsFor({fen: "A"})',
+        {lastBands: last, cfg: () => human});
+    const mine = {pos: {fen: 'A'}, kind: 'maia'};
+    ok('same position, same model: the chart goes in', run(mine, 'maia') === mine);
+    ok('another position, or another model, or none: it stays out',
+       run({pos: {fen: 'B'}, kind: 'maia'}, 'maia') === null && run(mine, '') === null && run(null, 'maia') === null);
+    ok('the export reads that, for the picture and the table',
+       /const bands = bandsFor\(pos\);/.test(src) && /\$\{bands \? \$\('an_bands_wrap'\)/.test(src) && /exportBandTable\(bands\)/.test(src));
+}
+// ---- OPT-19: one bad move ends one book game ----
+{
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    ok('the move is caught singly', /let mv = null;\s*try \{ mv = c\.move\(san\); \} catch \(e\) \{[^}]*\}\s*if \(!mv\) break;/.test(src));
+}
+// ---- OPT-20: the Analysis move list numbers from the start FEN ----
+{
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const core = {console: {log() {}}, URLSearchParams};
+    core.self = core;
+    vm.createContext(core);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), core);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), core);
+    const body = src.slice(src.indexOf('function moveNumberOf(node)'), src.indexOf('function highlightMove()'));
+    const list = (fen, sans) => {
+        const root = {fen, parent: null, children: []}; let n = root, id = 0;
+        for (const san of sans) { const k = {san, id: ++id, parent: n, children: []}; n.children.push(k); n = k; }
+        const alt = {san: 'alt', id: 99, parent: root.children[0], children: []};
+        if (root.children[0].children[0]) root.children[0].children.push(alt);
+        const el = {innerHTML: '', querySelectorAll: () => []};
+        vm.runInNewContext(body + '; renderMoves();', {Core: core.MephistoReviewCore, treeRoot: root, nodeIndex: new Map(),
+            $: () => el, esc: s => s});
+        return el.innerHTML;
+    };
+    let h = list('4k3/8/8/8/8/8/8/4K3 b - - 0 30', ['Ke7', 'Ke2', 'Ke6']);
+    ok('Black to move on move 30: White cell empty, row 30, reply on 31',
+       /an-mnum">30<\/span><span class="an-mcell" >\.\.\.<\/span><span class="an-mcell" data-node="1">Ke7/.test(h)
+       && /an-mnum">31<\/span><span class="an-mcell" data-node="2">Ke2<\/span><span class="an-mcell" data-node="3">Ke6/.test(h), h);
+    ok('a variation on it is numbered from the FEN too', /31\. alt/.test(h), h);
+    h = list('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', ['e4', 'e5', 'Nf3']);
+    ok('a normal game is unchanged',
+       /an-mnum">1<\/span><span class="an-mcell" data-node="1">e4<\/span><span class="an-mcell" data-node="2">e5/.test(h)
+       && /an-mnum">2<\/span><span class="an-mcell" data-node="3">Nf3/.test(h), h);
+}
+// ---- audit 3.1.328 ANALYSIS-1: a disposed human net ends the band sweep ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const a = an.indexOf('let bandChain = Promise.resolve();'), b = an.indexOf('// SWEEP THE NEXT PLY', a);
+    const c = vm.createContext({Promise, Math, bandRun: 1, calls: 0, built: 0, bandCache: new Map(), bandKey: (f, k) => f + k, cfg: () => 1500,
+        bandSteps: () => [600, 700, 800, 900], takesRating: () => true, BAND_MULTIPV: 12, makeEngine: () => { c.built++; return {start: async () => {}}; }});
+    c.human = {send() {}, analyse: async () => { c.calls++; if (c.calls === 1) c.human = null; return {lines: [{pv: ['e2e4'], prob: 1}]}; }};
+    c.ensureHuman = async () => c.human;
+    vm.runInContext(an.slice(a, b), c);
+    vm.runInContext('sweepBands({fen: "x", turn: "w"}, "maia3", bandRun, null)', c).then(r => {
+        ok('the sweep stops at the next band once its borrowed net is gone', r === null && c.calls === 1 && c.built === 0, [r, c.calls, c.built]);
+        c.bandRun = 2;
+        return vm.runInContext('sweepBands({fen: "y", turn: "w"}, "maia3", 1, null)', c);
+    }).then(r => ok('a sweep queued under an older run builds nothing', r === null && c.built === 0, [r, c.built]));
+    ok('teardown, reloadHuman and the large-game switch all bump bandRun',
+       /function teardown\(\) \{\s*pageGen\+\+;\s*bandRun\+\+;/.test(an) && /async function reloadHuman\(\) \{\s*bandRun\+\+;/.test(an) && /bandRun\+\+;   \/\/ see reloadHuman\s*showLargeGame/.test(an));
+}
+// ---- audit 3.1.328 ANALYSIS-8: a human-model build asked for before leaving Analysis builds nothing after ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const cut = (x, y) => an.slice(an.indexOf(x), an.indexOf(y, an.indexOf(x)));
+    const made = [];
+    let band = 1500;
+    const c = vm.createContext({Promise, made, cfg: (k) => (k === 'an_band' ? band : 'maia3'), CFG: {an_band: 1500}, engineOpts: () => ({}),
+        makeEngine: () => { const e = {dispose() { e.disposed = true; }}; e.start = () => new Promise(r => { e.finish = r; }); made.push(e); return e; },
+        hideLargeGame() {}, stopMatch() {}, stopSearch() {}, clearTimeout() {}});
+    vm.runInContext('let human = null, humanKey = null, engine = null, engine2 = null, boardResizeObs = null, bandRun = 0, prefetchTimer = 7;\n'
+        + cut('let humanChain = Promise.resolve();', '// Reload ONLY the analysis engine') + cut('// teardown() bumps this', '// Returns a promise'), c);
+    (async () => {
+        const first = vm.runInContext('ensureHuman()', c);
+        await new Promise(r => setImmediate(r));
+        band = 1900;                                            // a second build is queued behind the first
+        const second = vm.runInContext('ensureHuman()', c);
+        vm.runInContext('teardown()', c);                       // the page is left
+        made[0].finish();
+        const [a, b] = await Promise.all([first, second]);
+        ok('the build queued before leaving loads nothing afterwards, and the prefetch timer is cleared',
+           a === null && b === null && made.length === 1 && made[0].disposed && vm.runInContext('prefetchTimer', c) === null, [a, b, made.length]);
+    })().catch(e => { fails++; console.log('FAIL ANALYSIS-8 check threw: ' + (e && e.stack || e)); });
+}
+// ---- audit 3.1.328 ANALYSIS-2: a finished position says so instead of "thinking…" ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const c = {console}; c.self = c; vm.createContext(c);
+    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    vm.runInContext('var Chess = self.Chess || Chess;', c);
+    const els = {an_evalfill: {style: {}}, an_evallabel: {textContent: '', classList: {toggle() {}}}, an_engine_lines: {innerHTML: '', querySelectorAll: () => []}};
+    Object.assign(c, {wireLineClicks() {}, $: id => els[id] || null, cfg: () => 3, anVariant: () => 'chess', Core: {MATE_CP: 100000, isMateScore: cp => Math.abs(cp) > 90000, clamp: (v, a, b) => Math.max(a, Math.min(b, v)), winPercent: () => 50}});
+    vm.runInContext(an.slice(an.indexOf('function newChess('), an.indexOf('\n', an.indexOf('function newChess('))) + '\n'
+        + an.slice(an.indexOf('// A FINISHED POSITION SAYS SO.'), an.indexOf('const RANK_COLOURS = ')) + '\n'
+        + an.slice(an.indexOf('function legalHere('), an.indexOf('// the second engine\'s column')), c);
+    const mate = {fen: 'rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3', turn: 'w'};
+    vm.runInContext('renderEval', c)(mate, {lines: [], done: true});
+    vm.runInContext('renderEngineLines', c)(mate, {lines: [], done: true});
+    ok('Fool\'s mate: the bar fills to Black, and the column says Checkmate', els.an_evalfill.style.height === '0%' && /Checkmate/.test(els.an_engine_lines.innerHTML), [els.an_evalfill.style.height, els.an_engine_lines.innerHTML]);
+    const stale = {fen: '7k/5Q2/6K1/8/8/8/8/8 b - - 0 1', turn: 'b'};
+    ok('stalemate is named, a finished search with no lines is "game over", a running one still "thinking…"',
+       c.emptyColumnWord(stale, false) === 'Stalemate' && c.emptyColumnWord({fen: '8/8/8/8/8/8/8/K6k w - - 0 1', turn: 'w'}, true) === 'game over'
+       && c.emptyColumnWord({fen: '8/8/8/8/8/8/8/K6k w - - 0 1', turn: 'w'}, false) === 'thinking…');
+}
+// ---- audit 3.1.328 ANALYSIS-3: Copy FEN, Export and Copy PGN keep pockets and check counts ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const cut = (x, y) => an.slice(an.indexOf(x), an.indexOf(y, an.indexOf(x)));
+    let variant = 'crazyhouse';
+    const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+    const c = vm.createContext({anVariant: () => variant, AN_VARIANTS: [['crazyhouse', 'Crazyhouse'], ['3check', 'Three-check']],
+        newChess: () => ({fen: () => START}), Core: {plyMove: () => ({num: 1, white: true})}, positions: []});
+    vm.runInContext(cut('function threeCheckCounts(', 'function newChess(') + cut('function engineFen(pos)', 'let engine = null;')
+        + cut('// THE FULL FEN EVERYWHERE IT LEAVES THE PAGE.', 'async function copyOut('), c);
+    const zh = {fen: 'rnbqkb1r/pppppppp/8/8/8/8/PPPPPPPP/RNBQKB1R w KQkq - 0 4', holdings: {w: 'n', b: 'n'}, checksLeft: {w: 3, b: 3}};
+    ok('crazyhouse: the copied FEN carries both pockets', c.fullFen(zh) === 'rnbqkb1r/pppppppp/8/8/8/8/PPPPPPPP/RNBQKB1R[Nn] w KQkq - 0 4', c.fullFen(zh));
+    c.positions = [zh];
+    ok('crazyhouse: the PGN [FEN] tag carries them too', /\[FEN "rnbqkb1r\/pppppppp\/8\/8\/8\/8\/PPPPPPPP\/RNBQKB1R\[Nn\] w KQkq - 0 4"\]/.test(c.pgnText()), c.pgnText());
+    c.positions = [{fen: START, holdings: {w: '', b: ''}, checksLeft: {w: 3, b: 3}}];
+    ok('the plain start still writes no FEN tag', !/\[FEN/.test(c.pgnText()), c.pgnText());
+    variant = '3check';
+    const tc = {fen: START, holdings: {w: '', b: ''}, checksLeft: {w: 2, b: 3}};
+    const out = c.fullFen(tc);
+    ok('three-check: the copied FEN carries the counts and reads back to the same counts',
+       out === 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 2+3 0 1' && c.threeCheckCounts(out).left.w === 2 && c.threeCheckCounts(out).fen === START, out);
+    ok('Copy FEN and the export use the full FEN, and the export picture includes the pockets',
+       /copyOut\(fullFen\(positions\[cursor\]\), 'FEN'\)/.test(an) && /an-export-fen">\$\{esc\(fullFen\(pos\)\)\}/.test(an) && /\$\('an_pocket_top'\), document\.querySelector\('\.an-boardrow'\), \$\('an_pocket_bottom'\)/.test(an));
+}
+// ---- audit 3.1.328 ANALYSIS-4: a native engine on a Chess960 board runs as its WASM build ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const en = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
+    const ids = [...en.matchAll(/\{id: '([^']+)', label: '[^']*', kind: '(\w+)'/g)].map(m => ({id: m[1], kind: m[2]}));
+    let v = 'fischerandom';
+    const c = vm.createContext({anVariant: () => v, ENGINES: ids});
+    vm.runInContext(an.slice(an.indexOf('const NATIVE_960_WASM'), an.indexOf('let engineChain = Promise.resolve();')), c);
+    const wasm = new Set(ids.filter(x => x.kind === 'wasm').map(x => x.id));
+    ok('Chess960: every native engine resolves to a WASM build that exists, WASM picks are kept',
+       ids.filter(x => x.kind === 'native').every(x => wasm.has(c.engineFor(x.id))) && c.engineFor('fairy-native') === 'fairy-stockfish-14-nnue' && c.engineFor('stockfish-19-nnue') === 'stockfish-19-nnue');
+    v = 'chess';
+    ok('standard chess keeps the native pick, and nothing is saved', c.engineFor('sf19-native') === 'sf19-native' && !/setCfg\('an_engine', NATIVE_960_WASM|setCfg\('an_engine', engineFor/.test(an));
+    ok('both builders resolve through engineFor', /makeEngine\(engineFor\(cfg\('an_engine'\)\)/.test(an) && /makeEngine\(engineFor\(cfg\('an_engine2'\)\)/.test(an));
+}
+// ---- audit 3.1.328 ANALYSIS-6: a failed tablebase lookup is asked again ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const a = an.indexOf('    if (tbEl) {'), b = an.indexOf('\n    }\n}\n', a) + 7;
+    const POS = {fen: '8/8/8/8/8/8/k7/K6Q w - - 0 1'};
+    let answer = {error: 'lichess cooling down'}, asked = 0;
+    const c = vm.createContext({tbCache: new Map(), TB_MAX_MEN: 7, pieceCount: () => 3, positions: [POS], cursor: 0, sanOf: () => 'Qb7', tbWords: () => 'mate in 3',
+        tbEl: {textContent: ''}, pos: POS, Promise,
+        chrome: {runtime: {lastError: null, sendMessage: (m, cb) => { asked++; cb(answer); }}}});
+    vm.runInContext('run = async () => {\n' + an.slice(a, b) + '\n};', c);
+    c.run().then(() => {
+        const first = c.tbCache.size;
+        answer = {category: 'win', dtm: 5, moves: [{uci: 'h1b7'}]};
+        return c.run().then(() => ok('an error answer is not cached, and the next visit asks and shows the verdict',
+            first === 0 && asked === 2 && /Tablebase: mate in 3 - Qb7/.test(c.tbEl.textContent), [first, asked, c.tbEl.textContent]));
+    });
+}
+// ---- audit 3.1.328 ANALYSIS-7: arrow keys and Space leave the hidden chess board alone ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const a = an.indexOf('function onKey(e) {'), b = an.indexOf('\n}\n', a) + 3;
+    let large = 'shogi';
+    const did = [];
+    const c = vm.createContext({$: () => ({}), largeGame: () => large, cursor: 3, go: (i) => did.push('go' + i), playUci: (u) => did.push(u), topEngineUci: () => 'e2e4'});
+    vm.runInContext(an.slice(a, b), c);
+    const key = (k) => c.onKey({key: k, target: {tagName: 'BODY'}, preventDefault() {}});
+    key('ArrowLeft'); key(' ');
+    const onLarge = did.length;
+    large = null; key('ArrowLeft');
+    ok('on shogi/xiangqi the keys do nothing; on chess they still step', onLarge === 0 && did.join() === 'go2', did);
+}
+// ---- audit 3.1.329 ANALYSIS-1: a crazyhouse PGN's [FEN] tag keeps its pockets when it is read back ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const cut = (a, b) => { const i = aj.indexOf(a), j = aj.indexOf(b, i); if (i < 0 || j < 0) throw new Error('slice ' + a); return aj.slice(i, j); };
+    const c = {console};
+    c.self = c;
+    vm.createContext(c);
+    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
+    c.box = {value: ''};
+    let res = null;
+    try {
+        vm.runInContext(`const Core = self.MephistoReviewCore; let nodeSeq = 0, treeRoot = null, treeNode = null, cursor = 0;
+            const anVariant = () => 'crazyhouse'; const $ = (id) => (id === 'an_pgn' ? box : null); function status() {}
+            const evalCache = new Map(), evalCache2 = new Map(), humanCache = new Map(), bandCache = new Map();
+            function relinkLine() {} function buildBoard() {} function renderMoves() {} function renderPockets() {} function go() {}
+            function setCfg() {} function onVariantChange() {} const PGN_VARIANTS = {crazyhouse: 'crazyhouse'};
+            ${cut('function threeCheckCounts', '// crazyhouse only')}
+            ${cut('function mkNode', '// the flat view')}
+            ${cut('function loadFromInput', '// The line as it stands')}`, c);
+        const fen = 'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R[Nq] w KQkq - 0 1';
+        const load = (text) => { c.box.value = text; vm.runInContext('loadFromInput()', c); return vm.runInContext('treeRoot', c); };
+        const pgnRoot = load(`[Variant "Crazyhouse"]\n[SetUp "1"]\n[FEN "${fen}"]\n\n1. N@d5 Q@h4 *`);
+        res = {root: pgnRoot.holdings, afterDrop: pgnRoot.children[0]?.holdings, fen: pgnRoot.fen, fenBox: load(fen).holdings};
+    } catch (e) { res = {err: String(e.message || e)}; }
+    ok('ANALYSIS-1: the PGN branch lifts the [Nq] pocket out of the [FEN] tag onto the root, and a drop spends it',
+       JSON.stringify(res) === JSON.stringify({root: {w: 'n', b: 'q'}, afterDrop: {w: '', b: 'q'},
+           fen: 'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 1', fenBox: {w: 'n', b: 'q'}}), res);
+}
+// ---- audit 3.1.329 ANALYSIS-2: an Antichess or Horde win is not read as "Stalemate" ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const c = {console, variant: 'chess'}; c.self = c; vm.createContext(c);
+    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    Object.assign(c, {anVariant: () => c.variant, Core: {MATE_CP: 100000}});
+    vm.runInContext(an.slice(an.indexOf('function newChess('), an.indexOf('\n', an.indexOf('function newChess('))) + '\n'
+        + an.slice(an.indexOf('// A FINISHED POSITION SAYS SO.'), an.indexOf('function renderEval(')), c);
+    const word = (variant, fen, turn) => { c.variant = variant; return [c.emptyColumnWord({fen, turn}, true), c.gameOverAt({fen, turn})?.cp ?? null]; };
+    ok('ANALYSIS-2: Antichess, the side to move has no pieces: "game over", no 0.0',
+       JSON.stringify(word('antichess', '8/8/8/8/8/8/8/7q w - - 0 1', 'w')) === '["game over",null]', word('antichess', '8/8/8/8/8/8/8/7q w - - 0 1', 'w'));
+    ok('...Horde with White wiped out: the same', JSON.stringify(word('horde', 'rnbqkbnr/pppppppp/8/8/8/8/8/8 w kq - 0 1', 'w')) === '["game over",null]');
+    ok('...standard stalemate and a Three-check mate still say so',
+       word('chess', '7k/5Q2/6K1/8/8/8/8/8 b - - 0 1', 'b')[0] === 'Stalemate'
+       && JSON.stringify(word('3check', 'rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3', 'w')) === '["Checkmate",-100000]');
+}
+// ---- audit 3.1.329 ANALYSIS-3: the engine swap note on a variant change survives the reload ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const cut = (a, b) => { const i = an.indexOf(a), j = an.indexOf(b, i); if (i < 0 || j < 0) throw new Error('slice ' + a); return an.slice(i, j); };
+    const el = {textContent: '', className: ''};
+    const conf = {};
+    const c = vm.createContext({el, conf, loadLine: ['Position loaded.']});
+    vm.runInContext(`const $ = (id) => (id === 'an_status' ? el : null);
+        const cfg = (k) => conf[k]; const setCfg = (k, v) => { conf[k] = v; }; const anVariant = () => conf.an_variant;
+        const ENGINES = [{id: 'sf18-native', label: 'Stockfish 18 (native)', kind: 'native'}, {id: 'stockfish-18-nnue', label: 'Stockfish 18', kind: 'wasm'},
+                         {id: 'fairy-stockfish-14-nnue', label: 'Fairy-Stockfish', kind: 'wasm'}];
+        const FAIRY_ONLY = ['crazyhouse']; const FAIRY_ENGINE = 'fairy-stockfish-14-nnue';
+        const AN_VARIANTS = [['crazyhouse', 'Crazyhouse']];
+        function syncBandRow() {} function reloadEngine() {} function reloadEngine2() {} let human = null;
+        function loadFromInput() { status(...loadLine); }
+        ${cut('function status(', '\n}\n')}
+        }
+        ${cut('const NATIVE_960_WASM', 'let engineChain')}
+        ${cut('function onVariantChange(', '// One box takes either')}`, c);
+    Object.assign(conf, {an_variant: 'fischerandom', an_engine: 'sf18-native', an_engine2: ''});
+    c.onVariantChange(false);
+    ok('ANALYSIS-3: native engine + Chess960: the swap note is on the status line after the reload, with the load line after it',
+       el.textContent === 'Stockfish 18 (native) cannot castle in Chess960; using Stockfish 18 here. Position loaded.' && el.className === 'an-status', [el.textContent, el.className]);
+    Object.assign(conf, {an_variant: 'crazyhouse', an_engine: 'stockfish-18-nnue'});
+    c.loadLine = ['illegal move in the PGN: Qxx9', 'err'];
+    c.onVariantChange(false);
+    ok('...a Fairy switch note too, and a load error keeps its error colour',
+       /^Engine switched to Fairy-Stockfish: only it plays Crazyhouse\. illegal move/.test(el.textContent) && el.className === 'an-status an-err', [el.textContent, el.className]);
+    Object.assign(conf, {an_variant: 'chess', an_engine: 'sf18-native'});
+    c.loadLine = [''];
+    c.onVariantChange(false);
+    ok('...no swap, no note: the load line stands alone', el.textContent === '' && el.className === 'an-status', [el.textContent, el.className]);
+}
+// ---- audit 3.1.329 ANALYSIS-4: the tablebase line is cleared while a new position's lookup is out ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const a = an.indexOf('async function renderExtras('), b = an.indexOf('\n}\n', a) + 3;
+    const tbEl = {textContent: 'Tablebase: mate in 7 - Kd6'};
+    const pending = [];
+    const c = vm.createContext({tbEl, pending, positions: [{fen: 'K7/8/8/8/8/8/8/k6q b - - 0 1'}], cursor: 0, tbCache: new Map(), TB_MAX_MEN: 7,
+        chrome: {runtime: {sendMessage: (m, cb) => pending.push(cb), lastError: null}}});
+    vm.runInContext(`const $ = (id) => (id === 'an_tb' ? tbEl : null); const anVariant = () => 'chess';
+        const pieceCount = () => 3; const sanOf = () => 'Qh8'; const tbWords = () => 'win';
+        ${an.slice(a, b)}`, c);
+    const p = c.renderExtras(c.positions[0]);
+    ok('ANALYSIS-4: a cache miss blanks the old verdict before the lookup answers', pending.length === 1 && tbEl.textContent === '', [pending.length, tbEl.textContent]);
+    pending[0]({category: 'win', moves: [{uci: 'h1h8'}]});
+    p.then(() => ok('...and the answer, when it lands, is written', tbEl.textContent === 'Tablebase: win - Qh8', tbEl.textContent));
+}
+// ---- audit 3.1.329 ANALYSIS-5: a sweep whose wait for the borrowed net outlived the page builds no private net ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const a = an.indexOf('let bandChain = Promise.resolve();'), b = an.indexOf('// SWEEP THE NEXT PLY', a);
+    const c = vm.createContext({Promise, Math, bandRun: 1, built: 0, human: null, bandCache: new Map(), bandKey: (f, k) => f + k, cfg: () => 1500,
+        bandSteps: () => [600, 700], takesRating: () => true, BAND_MULTIPV: 12,
+        makeEngine: () => { c.built++; return {start: async () => {}, send() {}, dispose() {}, analyse: async () => ({lines: [{pv: ['e2e4'], prob: 1}]})}; }});
+    // the page is left while the sweep waits on the human build: teardown bumps bandRun, the build hands back null
+    c.ensureHuman = async () => { c.bandRun++; return null; };
+    vm.runInContext(an.slice(a, b), c);
+    vm.runInContext('sweepBands({fen: "x", turn: "w"}, "maia3", bandRun, null)', c).then(r => {
+        ok('ANALYSIS-5: the sweep ends without building its own copy of the net', r === null && c.built === 0, [r, c.built]);
+        // the same null with the run still current (no human column) still sweeps on a private net
+        c.ensureHuman = async () => null;
+        return vm.runInContext('sweepBands({fen: "y", turn: "w"}, "maia3", bandRun, null)', c);
+    }).then(r => ok('...with the run still current, a null still means "no shared net": one private net sweeps', !!r && c.built === 1 && r[600]?.[0]?.uci === 'e2e4', [r, c.built]));
+}
+// ---- audit 3.1.329 ANALYSIS-6: no human net or ratings sweep under a saved Shogi / Xiangqi game ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const fn = (head) => { const a = an.indexOf(head), b = an.indexOf('\n}\n', a) + 3; if (a < 0) throw new Error('slice ' + head); return an.slice(a, b); };
+    const c = vm.createContext({Promise, game: 'shogi', asked: 0, swept: 0, made: []});
+    vm.runInContext(`let bandRun = 0, human = null, humanKey = null, engine = null, engine2 = null, analyseChain = Promise.resolve(), humanChain = Promise.resolve();
+        const cursor = 0, positions = [{fen: 'start', turn: 'w'}], humanCache = new Map(), bandCache = new Map(), CFG = {an_band: 1500};
+        const cfg = (k) => (k === 'an_human' ? 'maia3' : k === 'an_game' ? game : 1500); const anVariant = () => 'chess';
+        const $ = () => null; function syncBandRow() {} function stopMatch() {} async function stopSearch() {} function showLargeGame() {}
+        function largeOpts() {} function hideLargeGame() {} function takesRating() { return true; } function ratingFor(k, b) { return b; }
+        function renderHumanLines() {} function render() {} function status() {}
+        function ensureHuman() { asked++; return Promise.resolve({}); } async function humanFor() {} function renderBands() { swept++; }
+        ${fn('function largeGame()')}
+        ${fn('function applyGame(')}
+        ${fn('async function reloadHuman()')}`, c);
+    (async () => {
+        await vm.runInContext('reloadHuman()', c);
+        ok('ANALYSIS-6: the human selects firing on a Shogi page load build no net and run no sweep', c.asked === 0 && c.swept === 0, [c.asked, c.swept]);
+        c.game = 'chess';
+        await vm.runInContext('reloadHuman()', c);
+        ok('...on chess the same change still builds the model and draws the bands', c.asked === 1 && c.swept === 1, [c.asked, c.swept]);
+        // a build already loading when the game switches to Xiangqi: it lands after applyGame's dispose ran
+
+        vm.runInContext('humanChain = new Promise(r => { landHuman = () => { human = {dispose() { made.push("disposed"); }}; humanKey = "maia3|1500"; r(human); }; })', c);
+        const land = vm.runInContext('landHuman', c);
+        c.game = 'xiangqi';
+        vm.runInContext('applyGame(true)', c);
+        await vm.runInContext('analyseChain', c);
+        land();
+        await vm.runInContext('humanChain', c);
+        ok('...a net still loading when Xiangqi is picked is disposed once it lands', c.made.join() === 'disposed' && vm.runInContext('human', c) === null, [c.made, vm.runInContext('human === null', c)]);
+    })().catch(e => { fails++; console.log('FAIL ANALYSIS-6 check threw: ' + (e && e.stack || e)); });
+}
+// ---- X1-1: a PGN's [Variant "Chess960"] tag (a quiet variant change) still names the engine swap ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const cut = (a, b) => { const i = an.indexOf(a), j = an.indexOf(b, i); if (i < 0 || j < 0) throw new Error('slice ' + a); return an.slice(i, j); };
+    const el = {textContent: '', className: ''};
+    const conf = {};
+    const c = vm.createContext({el, conf, loadLine: ['Loaded 12 moves.']});
+    vm.runInContext(`const $ = (id) => (id === 'an_status' ? el : null);
+        const cfg = (k) => conf[k]; const setCfg = (k, v) => { conf[k] = v; }; const anVariant = () => conf.an_variant;
+        const ENGINES = [{id: 'sf18-native', label: 'Stockfish 18 (native)', kind: 'native'}, {id: 'stockfish-18-nnue', label: 'Stockfish 18', kind: 'wasm'},
+                         {id: 'fairy-stockfish-14-nnue', label: 'Fairy-Stockfish', kind: 'wasm'}];
+        const FAIRY_ONLY = ['crazyhouse']; const FAIRY_ENGINE = 'fairy-stockfish-14-nnue';
+        const AN_VARIANTS = [['crazyhouse', 'Crazyhouse']];
+        function syncBandRow() {} function reloadEngine() {} function reloadEngine2() {} let human = null;
+        function loadFromInput() { status(...loadLine); }
+        ${cut('function status(', '\n}\n')}
+        }
+        ${cut('const NATIVE_960_WASM', 'let engineChain')}
+        ${cut('function onVariantChange(', '// One box takes either')}`, c);
+    Object.assign(conf, {an_variant: 'fischerandom', an_engine: 'sf18-native', an_engine2: ''});
+    c.onVariantChange(true);
+    ok('X1-1: a quiet change to Chess960 (PGN tag) with a native engine still shows the swap note before the load line',
+       el.textContent === 'Stockfish 18 (native) cannot castle in Chess960; using Stockfish 18 here. Loaded 12 moves.', el.textContent);
+    Object.assign(conf, {an_variant: 'crazyhouse', an_engine: 'stockfish-18-nnue'});
+    c.onVariantChange(true);
+    ok('...a quiet Fairy switch stays quiet (the Engine select itself shows Fairy-Stockfish)',
+       el.textContent === 'Loaded 12 moves.' && conf.an_engine === 'fairy-stockfish-14-nnue', [el.textContent, conf.an_engine]);
+}
+// ---- X1-2: a crazyhouse FEN with a promoted-piece mark (Q~) loads as a FEN, and the mark is kept ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const cut = (a, b) => { const i = aj.indexOf(a), j = aj.indexOf(b, i); if (i < 0 || j < 0) throw new Error('slice ' + a); return aj.slice(i, j); };
+    const c = {console};
+    c.self = c;
+    vm.createContext(c);
+    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
+    c.box = {value: ''};
+    c.st = [];
+    let res = null;
+    try {
+        vm.runInContext(`const Core = self.MephistoReviewCore; let nodeSeq = 0, treeRoot = null, treeNode = null, cursor = 0;
+            const anVariant = () => 'crazyhouse'; const $ = (id) => (id === 'an_pgn' ? box : null); function status(t, k) { st.push([t, k]); }
+            const evalCache = new Map(), evalCache2 = new Map(), humanCache = new Map(), bandCache = new Map();
+            function relinkLine() {} function buildBoard() {} function renderMoves() {} function renderPockets() {} function go() {}
+            function setCfg() {} function onVariantChange() {} const PGN_VARIANTS = {crazyhouse: 'crazyhouse'};
+            ${cut('function threeCheckCounts', '// crazyhouse only')}
+            ${cut('function mkNode', '// the flat view')}
+            ${cut('function loadFromInput', '// The line as it stands')}`, c);
+        const fen = 'r1bqkbnr/pppp1ppp/2n1p3/3Q~4/8/8/PPPP1PPP/RNB1KBNR[Nn] b KQkq - 0 1';
+        const load = (text) => { c.st.length = 0; c.box.value = text; vm.runInContext('treeRoot = null; loadFromInput()', c); return vm.runInContext('treeRoot', c); };
+        const fr = load(fen);
+        const fenRes = {status: c.st[0]?.[0], fen: fr?.fen, promoted: fr?.promoted, holdings: fr?.holdings};
+        const pr = load(`[Variant "Crazyhouse"]\n[SetUp "1"]\n[FEN "${fen}"]\n\n1... exd5 *`);
+        res = {fenRes, pgnRoot: pr?.promoted, afterCapture: pr?.children[0]?.holdings};
+    } catch (e) { res = {err: String(e.message || e)}; }
+    ok('X1-2: the FEN box takes a crazyhouse FEN with "Q~": loaded as a position, the mark lifted onto the node, the placement intact',
+       JSON.stringify(res?.fenRes) === JSON.stringify({status: 'Position loaded.', fen: 'r1bqkbnr/pppp1ppp/2n1p3/3Q4/8/8/PPPP1PPP/RNB1KBNR b KQkq - 0 1',
+           promoted: 'd5', holdings: {w: 'n', b: 'n'}}), res);
+    ok('...the same FEN in a PGN [FEN] tag keeps the mark, and capturing the promoted queen pockets a pawn',
+       res?.pgnRoot === 'd5' && JSON.stringify(res?.afterCapture) === JSON.stringify({w: 'n', b: 'np'}), res);
+}
+// ---- X1-6: capturing the last promoted piece leaves no promoted square behind ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const cut = (a, b) => { const i = aj.indexOf(a), j = aj.indexOf(b, i); if (i < 0 || j < 0) throw new Error('slice ' + a); return aj.slice(i, j); };
+    const c = {console};
+    c.self = c;
+    vm.createContext(c);
+    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
+    c.box = {value: ''};
+    let res = null;
+    try {
+        vm.runInContext(`const Core = self.MephistoReviewCore; let nodeSeq = 0, treeRoot = null, treeNode = null, cursor = 0;
+            const anVariant = () => 'crazyhouse'; const $ = (id) => (id === 'an_pgn' ? box : null); function status() {}
+            const evalCache = new Map(), evalCache2 = new Map(), humanCache = new Map(), bandCache = new Map();
+            function relinkLine() {} function buildBoard() {} function renderMoves() {} function renderPockets() {} function go() {}
+            function setCfg() {} function onVariantChange() {} const PGN_VARIANTS = {crazyhouse: 'crazyhouse'};
+            ${cut('function threeCheckCounts', '// crazyhouse only')}
+            ${cut('function mkNode', '// the flat view')}
+            ${cut('function loadFromInput', '// The line as it stands')}`, c);
+        // a promoted queen on d5, taken by the e6 pawn; then the pawn that took it moves on to d4
+        c.box.value = '[Variant "Crazyhouse"]\n[SetUp "1"]\n[FEN "r1bqkbnr/pppp1ppp/2n1p3/3Q~4/8/8/PPPP1PPP/RNB1KBNR[Nn] b KQkq - 0 1"]\n\n1... exd5 2. N@c3 d4 *';
+        vm.runInContext('loadFromInput()', c);
+        const r = vm.runInContext('treeRoot', c);
+        res = {root: r.promoted, afterCapture: r.children[0]?.promoted, afterPawnMove: r.children[0]?.children[0]?.children[0]?.promoted};
+    } catch (e) { res = {err: String(e.message || e)}; }
+    ok('X1-6: once the only promoted piece is captured no square stays marked, and the capturing pawn does not carry a mark on',
+       JSON.stringify(res) === JSON.stringify({root: 'd5', afterCapture: '', afterPawnMove: ''}), res);
+}
+// ---- X1-7: the crazyhouse engine FEN marks promoted pieces (Q~), as Fairy writes and reads them ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const cut = (a, b) => { const i = aj.indexOf(a), j = aj.indexOf(b, i); if (i < 0 || j < 0) throw new Error('slice ' + a); return aj.slice(i, j); };
+    const c = {console};
+    c.self = c;
+    vm.createContext(c);
+    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
+    c.box = {value: ''};
+    let res = null;
+    try {
+        vm.runInContext(`const Core = self.MephistoReviewCore; let nodeSeq = 0, treeRoot = null, treeNode = null, cursor = 0;
+            const anVariant = () => 'crazyhouse'; const $ = (id) => (id === 'an_pgn' ? box : null); function status() {}
+            const evalCache = new Map(), evalCache2 = new Map(), humanCache = new Map(), bandCache = new Map();
+            function relinkLine() {} function buildBoard() {} function renderMoves() {} function renderPockets() {} function go() {}
+            function setCfg() {} function onVariantChange() {} const PGN_VARIANTS = {crazyhouse: 'crazyhouse'};
+            ${cut('function threeCheckCounts', '// crazyhouse only')}
+            ${cut('function mkNode', '// the flat view')}
+            ${cut('function engineFen', 'let engine = null')}
+            ${cut('function loadFromInput', '// The line as it stands')}`, c);
+        // b7xa8=Q: Fairy-Stockfish 14.0.1 itself answers "Q~6k/8/8/8/8/8/8/K7[R] b - - 0 1" for this line
+        c.box.value = '[Variant "Crazyhouse"]\n[SetUp "1"]\n[FEN "r6k/1P6/8/8/8/8/8/K7[] w - - 0 1"]\n\n1. bxa8=Q *';
+        vm.runInContext('loadFromInput()', c);
+        const promo = vm.runInContext('engineFen(treeRoot.children[0])', c);
+        // and a loaded Q~ comes back out with its mark, so Copy FEN round-trips
+        const fen = 'r1bqkbnr/pppp1ppp/2n1p3/3Q~4/8/8/PPPP1PPP/RNB1KBNR[Nn] b KQkq - 0 1';
+        c.box.value = fen;
+        vm.runInContext('loadFromInput()', c);
+        res = {promo, roundTrip: vm.runInContext('engineFen(treeRoot)', c) === fen,
+               plain: vm.runInContext(`engineFen({fen: '${'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'}', holdings: {w: '', b: ''}, promoted: ''})`, c)};
+    } catch (e) { res = {err: String(e.message || e)}; }
+    ok('X1-7: after b7xa8=Q the engine FEN is the one Fairy writes for that line, promoted queen marked',
+       res?.promo === 'Q~6k/8/8/8/8/8/8/K7[R] b - - 0 1', res);
+    ok('...a loaded Q~ FEN comes back out unchanged, and a position with no promoted piece carries no mark',
+       res?.roundTrip === true && res?.plain === 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR[] w KQkq - 0 1', res);
+}
+// ---- audit 3.1.330 ANALYSISA-1: the panel's own Copy PGN tags load under their rules on Analysis and Review ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const cut = (a, b) => { const i = aj.indexOf(a), j = aj.indexOf(b, i); if (i < 0 || j < 0) throw new Error('slice ' + a); return aj.slice(i, j); };
+    const c = {console};
+    c.self = c;
+    vm.createContext(c);
+    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
+    c.box = {value: ''};
+    c.st = [];
+    c.conf = {an_variant: 'chess'};
+    let res = null;
+    try {
+        // onVariantChange is stood in by what it does here: re-enter loadFromInput under the new rules
+        vm.runInContext(`const Core = self.MephistoReviewCore; let nodeSeq = 0, treeRoot = null, treeNode = null, cursor = 0;
+            const anVariant = () => conf.an_variant; const $ = (id) => (id === 'an_pgn' ? box : null); function status(t, k) { st.push([t, k]); }
+            const evalCache = new Map(), evalCache2 = new Map(), humanCache = new Map(), bandCache = new Map();
+            function relinkLine() {} function buildBoard() {} function renderMoves() {} function renderPockets() {} function go() {}
+            function setCfg(k, v) { conf[k] = v; } function onVariantChange() { loadFromInput(); }
+            ${cut('const PGN_VARIANTS = {', '\n};\n')}
+};
+            ${cut('function threeCheckCounts', '// crazyhouse only')}
+            ${cut('function mkNode', '// the flat view')}
+            ${cut('function loadFromInput', '// The line as it stands')}`, c);
+        const load = (from, text) => { c.conf.an_variant = from; c.st.length = 0; c.box.value = text; vm.runInContext('loadFromInput()', c);
+            return {variant: c.conf.an_variant, last: c.st[c.st.length - 1]}; };
+        res = {
+            three: load('chess', '[Variant "3check"]\n\n1. e4 e5 2. Bc4 Nc6 3. Bxf7+ *'),
+            std: load('crazyhouse', '[Variant "chess"]\n\n1. e4 e5 2. Nf3 *'),
+            duck: load('crazyhouse', '[Variant "duck"]\n\n1. e4 e5 2. Nf3 *'),
+            duckStd: load('chess', '[Variant "duck"]\n\n1. e4 e5 2. Nf3 *'),
+            lichess: load('chess', '[Variant "Three-check"]\n\n1. e4 e5 2. Bc4 Nc6 3. Bxf7+ *'),
+        };
+        res.checks = vm.runInContext('treeRoot.children[0].children[0].children[0].children[0].children[0].checksLeft', c);
+    } catch (e) { res = {err: String(e.message || e)}; }
+    ok('ANALYSISA-1: a panel Copy PGN tagged "3check" loads as Three-check, the check counted',
+       res?.three?.variant === '3check' && JSON.stringify(res.three.last) === JSON.stringify(['Loaded 3 moves.', null])
+       && JSON.stringify(res.checks) === JSON.stringify({w: 2, b: 3}), res);
+    ok('...one tagged "chess" loads as standard from a Crazyhouse board',
+       res?.std?.variant === 'chess' && JSON.stringify(res.std.last) === JSON.stringify(['Loaded 2 moves.', null]), res?.std);
+    ok('...an unknown tag really switches to standard, and its warning survives the load line',
+       res?.duck?.variant === 'chess' && res.duckStd?.variant === 'chess'
+       && JSON.stringify(res.duck.last) === JSON.stringify(['Variant "duck" is not one this board can play -- loading as standard. Loaded 2 moves.', 'err'])
+       && JSON.stringify(res.duckStd.last) === JSON.stringify(res.duck.last), [res?.duck, res?.duckStd]);
+    ok('...the lichess spelling still maps', res?.lichess?.variant === '3check', res?.lichess);
+    const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const a = rv.indexOf('const RV_PGN_VARIANTS = {'), b = rv.indexOf('};', a) + 2;
+    const rmap = vm.runInNewContext(rv.slice(a, b).replace('const RV_PGN_VARIANTS =', '(').replace(/};$/, '})'));
+    const amap = vm.runInContext('PGN_VARIANTS', c);
+    const ids = ['chess', 'fischerandom', 'crazyhouse', '3check', 'kingofthehill', 'antichess', 'atomic', 'horde', 'racingkings'];
+    ok('...every variant id the panel writes maps to itself on Analysis and on Review',
+       ids.every(id => amap?.[id] === id && rmap[id] === id), ids.map(id => [id, amap?.[id], rmap[id]]));
+}
+// ---- audit 3.1.330 ANALYSISA-2: a human net loading when Shogi / Xiangqi is picked is not rebuilt and swept ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const fn = (head) => { const a = an.indexOf(head), b = an.indexOf('\n}\n', a) + 3; if (a < 0) throw new Error('slice ' + head); return an.slice(a, b); };
+    const c = vm.createContext({Promise, game: 'chess', built: 0, swept: 0, firstStart: null});
+    vm.runInContext(`let bandRun = 0, human = null, humanKey = null, engine = null, engine2 = null, analyseChain = Promise.resolve(), humanChain = Promise.resolve();
+        let pageGen = 0, lastBands = null; const cursor = 0, positions = [{fen: 'start', turn: 'w'}], humanCache = new Map(), bandCache = new Map(), CFG = {an_band: 1500};
+        const cfg = (k) => (k === 'an_human' ? 'maia1' : k === 'an_game' ? game : 1500);
+        const el = () => ({style: {}, textContent: ''}); const $ = (id) => (['an_bands_wrap', 'an_bands', 'an_bands_meta'].includes(id) ? el() : null);
+        function syncBandRow() {} function stopMatch() {} async function stopSearch() {} function showLargeGame() {}
+        function largeOpts() {} function hideLargeGame() {} function takesRating() { return false; } function ratingFor(k, b) { return b; }
+        function renderHumanLines() {} function render() {} function status() {} function engineOpts() { return {}; }
+        function leftDuringLoad() { return false; } const anVariant = () => 'chess'; const humanCacheKey = (f) => f;
+        const bandKey = (f, k) => f + k; function bandSteps() { return [1100, 1900]; } async function queueSweep(f) { return f(); }
+        async function sweepBands() { swept++; return null; }
+        function makeEngine() {
+            built++;
+            const start = !firstStart ? new Promise(r => { firstStart = r; }) : Promise.resolve();
+            return {start: () => start, dispose() {}, analyse: async () => ({lines: []})};
+        }
+        ${fn('function largeGame()')}
+        ${fn('function applyGame(')}
+        ${fn('function ensureHuman(')}
+        ${fn('async function buildHuman(')}
+        ${fn('async function reloadHuman()')}
+        ${fn('async function humanFor(')}
+        ${fn('async function renderBands(')}`, c);
+    (async () => {
+        const settle = async () => { for (let i = 0; i < 50; i++) await null; };
+        const done = vm.runInContext('reloadHuman()', c);   // the net starts loading on chess
+        await settle();
+        c.game = 'xiangqi';
+        vm.runInContext('applyGame(true)', c);              // ...and Xiangqi is picked before it lands
+        c.firstStart();
+        await done; await settle();
+        await vm.runInContext('humanChain', c); await settle();
+        const res = {built: c.built, swept: c.swept, human: vm.runInContext('human === null', c)};
+        ok('ANALYSISA-2: the net that lands after Xiangqi was picked is not rebuilt, and no ratings sweep runs',
+           res.built === 1 && res.swept === 0 && res.human === true, res);
+        c.game = 'chess'; c.built = 0; c.swept = 0;
+        await vm.runInContext('reloadHuman()', c); await settle();
+        ok('...back on chess the model builds and the bands sweep', c.built === 1 && c.swept === 1, [c.built, c.swept]);
+    })().catch(e => { fails++; console.log('FAIL ANALYSISA-2 check threw: ' + (e && e.stack || e)); });
+}
+// ---- audit 3.1.330 ANALYSISA-3 / REGRESS-1: a variant pick the box's [Variant] tag overrides swaps nothing for the rules not kept ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const cut = (a, b) => { const i = aj.indexOf(a), j = aj.indexOf(b, i); if (i < 0 || j < 0) throw new Error('slice ' + a); return aj.slice(i, j); };
+    const c = {console};
+    c.self = c;
+    vm.createContext(c);
+    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
+    c.el = {textContent: '', className: ''};
+    c.box = {value: ''};
+    c.conf = {};
+    let res = null;
+    try {
+        vm.runInContext(`const Core = self.MephistoReviewCore; let nodeSeq = 0, treeRoot = null, treeNode = null, cursor = 0;
+            const $ = (id) => (id === 'an_pgn' ? box : id === 'an_status' ? el : null);
+            const cfg = (k) => conf[k]; const setCfg = (k, v) => { conf[k] = v; }; const anVariant = () => conf.an_variant;
+            const ENGINES = [{id: 'sf18-native', label: 'Stockfish 18 (native)', kind: 'native'}, {id: 'stockfish-18-nnue', label: 'Stockfish 18', kind: 'wasm'},
+                             {id: 'fairy-stockfish-14-nnue', label: 'Fairy-Stockfish', kind: 'wasm'}];
+            const FAIRY_ONLY = ['crazyhouse', '3check']; const FAIRY_ENGINE = 'fairy-stockfish-14-nnue';
+            const evalCache = new Map(), evalCache2 = new Map(), humanCache = new Map(), bandCache = new Map();
+            function relinkLine() {} function buildBoard() {} function renderMoves() {} function renderPockets() {} function go() {}
+            function syncBandRow() {} function reloadEngine() {} function reloadEngine2() {} let human = null;
+            ${cut('const AN_VARIANTS = [', '// the variants only Fairy')}
+            ${cut('function status(', '\n}\n')}
+            }
+            ${cut('const PGN_VARIANTS = {', '\n};\n')}
+            };
+            ${cut('const NATIVE_960_WASM', 'let engineChain')}
+            ${cut('function threeCheckCounts', '// crazyhouse only')}
+            ${cut('function mkNode', '// the flat view')}
+            ${cut('function onVariantChange(', '// One box takes either')}
+            ${cut('function loadFromInput', '// The line as it stands')}`, c);
+        const pick = (variant, engine, text) => {
+            Object.assign(c.conf, {an_variant: variant, an_engine: engine, an_engine2: ''});
+            c.box.value = text; c.el.textContent = '';
+            vm.runInContext('onVariantChange()', c);
+            return {variant: c.conf.an_variant, engine: c.conf.an_engine, status: c.el.textContent};
+        };
+        res = {
+            // a lichess game in the box, Crazyhouse picked: the tag keeps Standard
+            zh: pick('crazyhouse', 'stockfish-18-nnue', '[Variant "Standard"]\n\n1. e4 e5 2. Nf3 *'),
+            // REGRESS-1: native engine, a Crazyhouse game in the box, Chess960 picked
+            c960: pick('fischerandom', 'sf18-native', '[Variant "Crazyhouse"]\n\n1. e4 e5 2. Nf3 *'),
+            // no tag: the pick stands and its notes are given as before
+            plain: pick('fischerandom', 'sf18-native', '1. e4 e5 2. Nf3 *'),
+        };
+    } catch (e) { res = {err: String(e.message || e)}; }
+    ok('ANALYSISA-3: Crazyhouse picked over a Standard-tagged game: the engine is not switched to Fairy and no note names crazyhouse',
+       res?.zh?.variant === 'chess' && res.zh.engine === 'stockfish-18-nnue' && !/Fairy|crazyhouse/.test(res.zh.status)
+       && res.zh.status === 'The game in the box is tagged [Variant "Standard"], so it is analysed as Standard; clear the box to analyse Crazyhouse. Loaded 2 moves.', res?.zh);
+    ok('...REGRESS-1: Chess960 picked over a Crazyhouse-tagged game says nothing about Chess960 castling, and the Fairy switch it did make is named',
+       res?.c960?.variant === 'crazyhouse' && res.c960.engine === 'fairy-stockfish-14-nnue' && !/castle/.test(res.c960.status)
+       && /^The game in the box is tagged \[Variant "Crazyhouse"\], so it is analysed as Crazyhouse; clear the box to analyse Chess960\. Engine switched to Fairy-Stockfish: only it plays Crazyhouse\. Loaded 2 moves\.$/.test(res.c960.status), res?.c960);
+    ok('...an untagged game keeps the pick and its Chess960 swap note',
+       res?.plain?.variant === 'fischerandom' && res.plain.status === 'Stockfish 18 (native) cannot castle in Chess960; using Stockfish 18 here. Loaded 2 moves.', res?.plain);
+}
+// ---- audit 3.1.330 ANALYSISA-4: picking a native engine on a Chess960 board says it runs the WASM build ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const cut = (a, b) => { const i = aj.indexOf(a), j = aj.indexOf(b, i); if (i < 0 || j < 0) throw new Error('slice ' + a); return aj.slice(i, j); };
+    const c = vm.createContext({conf: {}, said: [], reloads: 0, handlers: {}});
+    let res = null;
+    try {
+        vm.runInContext(`const $ = (id) => ({addEventListener: (ev, f) => { handlers[id] = f; }});
+            const cfg = (k) => conf[k]; const anVariant = () => conf.an_variant;
+            function status(t, k) { said.push([t, k]); } function reloadEngine() { reloads++; }
+            const ENGINES = [{id: 'sf18-native', label: 'Stockfish 18 (native)', kind: 'native'}, {id: 'stockfish-18-nnue', label: 'Stockfish 18', kind: 'wasm'}];
+            ${cut('const NATIVE_960_WASM', 'let engineChain')}
+            ${aj.includes('function swapNote(') ? cut('function swapNote(', '// One box takes either') : ''}
+            const FAIRY_ENGINE = 'fairy-stockfish-14-nnue', FAIRY_ONLY = ['crazyhouse'];
+            ${aj.includes('function refuseFairyOnly(') ? cut('function refuseFairyOnly(', '// The line for an engine engineFor()') : ''}
+            ${cut("$('an_engine_select')?.addEventListener('change', ", "this.registerFormElement('an_game'")}`, c);
+        const pick = (variant, engine) => { c.said.length = 0; Object.assign(c.conf, {an_variant: variant, an_engine: engine}); c.handlers.an_engine_select(); return c.said.slice(); };
+        res = {c960: pick('fischerandom', 'sf18-native'), std: pick('chess', 'sf18-native'), wasm: pick('fischerandom', 'stockfish-18-nnue'), reloads: c.reloads};
+    } catch (e) { res = {err: String(e.message || e)}; }
+    ok('ANALYSISA-4: native Stockfish picked on Chess960: the status line names the WASM build that runs',
+       JSON.stringify(res?.c960) === JSON.stringify([['Stockfish 18 (native) cannot castle in Chess960; using Stockfish 18 here.', null]]), res);
+    ok('...on standard chess, or a WASM pick on Chess960, nothing is said; every pick still reloads the engine',
+       res?.std?.length === 0 && res.wasm?.length === 0 && res.reloads === 3, res);
+}
+// ---- audit 3.1.330 ANALYSISB-3: the Analysis page answers a Polyglot book off its raw bytes, never parsing it into a Map ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const cut = (from, to) => { const a = an.indexOf(from), b = an.indexOf(to, a); return (a < 0 || b < 0) ? '' : an.slice(a, b); };
+    const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+    const AFTER_E4 = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1';
+    const els = {};
+    const el = (id) => els[id] || (els[id] = {id, textContent: '', innerHTML: '', classList: {hidden: false, toggle(k, v) { this.hidden = !!v; }}});
+    const c = vm.createContext({console, $: el, cfg: (k) => k === 'an_book', anVariant: () => 'chess', status: (t) => { c.said = t; },
+        positions: [{fen: START}], cursor: 0, sanOf: (fen, uci) => uci, wireLineClicks: () => {},
+        lineRow: (i, col, san, pv, val) => `<${san} ${val}>`, Core: {clamp: (x) => x}});
+    c.self = c;
+    vm.runInContext(fs.readFileSync(ROOT + '/lib/polyglot-random.js', 'utf8'), c);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/options/util/polyglot.js', 'utf8'), c);
+    const P = c.MephistoPolyglot;
+    let parsed = 0;
+    const realRead = P.readBook;
+    P.readBook = (b) => { parsed++; return realRead(b); };
+    // a real sorted book: two moves from the start, one after 1.e4
+    const enc = (u) => ((u.charCodeAt(1) - 49) << 9) | ((u.charCodeAt(0) - 97) << 6) | ((u.charCodeAt(3) - 49) << 3) | (u.charCodeAt(2) - 97);
+    const rows = [[START, 'e2e4', 30], [START, 'd2d4', 10], [AFTER_E4, 'e7e5', 7]]
+        .map(([f, u, w]) => ({k: P.polyglotKey(f), m: enc(u), w})).sort((a, b) => (a.k < b.k ? -1 : a.k > b.k ? 1 : b.w - a.w));
+    const buf = new ArrayBuffer(16 * rows.length), v = new DataView(buf);
+    rows.forEach((r, i) => { v.setBigUint64(i * 16, r.k); v.setUint16(i * 16 + 8, r.m); v.setUint16(i * 16 + 10, r.w); });
+    try { vm.runInContext('var bookMoves = null;\n' + cut('// polyglot.js is a classic script now', 'import {wirePgnDrop}')
+        + cut('async function onBookFile(e)', '// ---- move list'), c); } catch (e) { console.log('slice threw: ' + e.message); }
+    (async () => {
+        try { await c.onBookFile({target: {files: [{name: 'big.bin', arrayBuffer: async () => buf}], value: 'x'}}); } catch (e) { c.said = 'threw ' + e.message; }
+        ok('ANALYSISB-3: loading a .bin does not expand it entry by entry into a Map', parsed === 0, parsed);
+        ok('ANALYSISB-3: ...the status still counts distinct positions (2, from 3 entries)', /big\.bin, 2 positions/.test(c.said || ''), c.said);
+        ok('ANALYSISB-3: ...and the start position shows its two book moves, heaviest first',
+           /^<e2e4 75%><d2d4 25%>$/.test(els.an_book_lines?.innerHTML || ''), els.an_book_lines?.innerHTML);
+        c.positions = [{fen: AFTER_E4}];
+        try { c.renderBook(); } catch (e) { /* reported below */ }
+        ok('ANALYSISB-3: ...and 1.e4 shows its reply', els.an_book_lines?.innerHTML === '<e7e5 100%>', els.an_book_lines?.innerHTML);
+    })();
+}
+// ---- audit 3.1.330 ANALYSISB-4: a JSON book written by another tool finds positions after a double pawn push ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const cut = (from, to) => { const a = an.indexOf(from), b = an.indexOf(to, a); return (a < 0 || b < 0) ? '' : an.slice(a, b); };
+    const els = {};
+    const el = (id) => els[id] || (els[id] = {id, textContent: '', innerHTML: '', classList: {toggle() {}}});
+    const c = vm.createContext({console, $: el, cfg: (k) => k === 'an_book', anVariant: () => 'chess', status: (t) => { c.said = t; },
+        positions: [], cursor: 0, sanOf: (fen, uci) => uci, wireLineClicks: () => {},
+        lineRow: (i, col, san) => `<${san}>`, Core: {clamp: (x) => x, parsePgn: () => []}});
+    c.self = c;
+    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    try { vm.runInContext('var bookMoves = null; const lookupPolyglot = () => [];\n' + cut('async function onBookFile(e)', '// ---- move list'), c); }
+    catch (e) { console.log('slice threw: ' + e.message); }
+    // keys as lichess / python-chess / Stockfish write them: '-' unless a capture is possible
+    const book = {
+        'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1': ['c7c5', 'e7e5'],
+        'rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2': ['g1f3'],
+        'rnbqkbnr/ppp1p1pp/8/3pPp2/8/8/PPPP1PPP/RNBQKBNR w KQkq f6 0 3': ['e5f6'],
+    };
+    const board = new c.Chess();
+    const after = (...sans) => { const g = new c.Chess(); sans.forEach(s => g.move(s)); return g.fen(); };
+    const show = (fen) => { c.positions = [{fen}]; try { c.renderBook(); } catch (e) { return 'threw ' + e.message; } return els.an_book_lines?.innerHTML; };
+    (async () => {
+        try { await c.onBookFile({target: {files: [{name: 'repertoire.json', text: async () => JSON.stringify(book)}], value: 'x'}}); }
+        catch (e) { c.said = 'threw ' + e.message; }
+        ok('ANALYSISB-4: after 1.e4 (board FEN names e3) the book written with "-" answers', show(after('e4')) === '<c7c5><e7e5>', show(after('e4')));
+        ok('ANALYSISB-4: ...and after 1.e4 c5 too', show(after('e4', 'c5')) === '<g1f3>', show(after('e4', 'c5')));
+        ok('ANALYSISB-4: an en-passant square a pawn CAN take still keys the position (1.e4 d5 2.e5 f5: exf6 e.p.)',
+           show(after('e4', 'd5', 'e5', 'f5')) === '<e5f6>', show(after('e4', 'd5', 'e5', 'f5')));
+        ok('ANALYSISB-4: the key drops an en-passant square no pawn can take and keeps one it can (board and book keys alike)',
+           /^[^ ]+ b KQkq -$/.test(c.keyOf(after('e4'))) && /f6$/.test(c.keyOf(after('e4', 'd5', 'e5', 'f5'))), c.keyOf(after('e4')));
+    })();
+}
+// ---- audit 3.1.330 ANALYSISB-5: the Analysis book is standard chess only ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const cut = (from, to) => { const a = an.indexOf(from), b = an.indexOf(to, a); return (a < 0 || b < 0) ? '' : an.slice(a, b); };
+    const els = {};
+    const el = (id) => els[id] || (els[id] = {id, textContent: '', innerHTML: '', classList: {hidden: false, toggle(k, v) { this.hidden = !!v; }}});
+    const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+    const c = vm.createContext({console, $: el, cfg: (k) => k === 'an_book' || k === 'an_variant' ? (k === 'an_book' ? true : c.variant) : null,
+        positions: [{fen: START}], cursor: 0, sanOf: (fen, uci) => uci, wireLineClicks: () => {},
+        lineRow: (i, col, san) => `<${san}>`, Core: {clamp: (x) => x}, variant: 'chess'});
+    try {
+        vm.runInContext(cut('function anVariant()', '\n') + '\nconst lookupPolyglot = () => [];\nvar bookMoves = {name: "b.json", entries: new Map()};\n'
+            + cut('function keyOf(fen)', '// ---- move list'), c);
+        vm.runInContext(`bookMoves.entries.set(keyOf('${START}'), [{uci: 'e2e4', weight: 1}]);`, c);
+    } catch (e) { console.log('slice threw: ' + e.message); }
+    const show = (v) => { c.variant = v; els.an_book_lines && (els.an_book_lines.innerHTML = ''); try { c.renderBook(); } catch (e) { return 'threw ' + e.message; }
+        return els.an_book_wrap?.classList.hidden ? 'hidden' : els.an_book_lines?.innerHTML; };
+    ok('ANALYSISB-5: standard chess shows the book move', show('chess') === '<e2e4>', show('chess'));
+    for (const v of ['crazyhouse', '3check', 'kingofthehill', 'atomic', 'fischerandom']) {
+        ok(`ANALYSISB-5: ${v} hides the standard-chess book at the same placement`, show(v) === 'hidden', show(v));
+    }
+}
+// ---- audit 3.1.330 follow-up L5: a human answer landing after Xiangqi was picked does not redraw the hidden chess board ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const fn = (head) => { const a = an.indexOf(head), b = an.indexOf('\n}\n', a) + 3; if (a < 0) throw new Error('slice ' + head); return an.slice(a, b); };
+    const c = vm.createContext({Promise, game: 'chess', extras: 0, firstStart: null});
+    vm.runInContext(`let bandRun = 0, match = null, human = null, humanKey = null, humanChain = Promise.resolve(), board = {position() {}};
+        let pageGen = 0; const cursor = 0, positions = [{fen: 'start', turn: 'w'}], humanCache = new Map(), bandCache = new Map(), evalCache = new Map(), evalCache2 = new Map(), CFG = {an_band: 1500};
+        const cfg = (k) => (k === 'an_human' ? 'maia1' : k === 'an_game' ? game : k === 'an_engine2' ? false : 1500);
+        const $ = () => null; function syncBandRow() {} function takesRating() { return false; } function ratingFor(k, b) { return b; }
+        function renderHumanLines() {} function status() {} function engineOpts() { return {}; } function leftDuringLoad() { return false; }
+        const anVariant = () => 'chess'; const humanCacheKey = (f) => f; const bandKey = (f, k) => f + k;
+        function buildBoard() {} function renderExtras() { extras++; } function renderEval() {} function renderEngineLines() {}
+        function renderEngine2Lines() {} function renderArrows() {} function renderBook() {} function highlightMove() {} async function renderBands() {}
+        function makeEngine() {
+            const start = !firstStart ? new Promise(r => { firstStart = r; }) : Promise.resolve();
+            return {start: () => start, dispose() {}, analyse: async () => ({lines: []})};
+        }
+        ${fn('function largeGame()')}
+        ${fn('function ensureHuman(')}
+        ${fn('async function buildHuman(')}
+        ${fn('async function reloadHuman()')}
+        ${fn('async function humanFor(')}
+        ${fn('function render()')}`, c);
+    (async () => {
+        const settle = async () => { for (let i = 0; i < 50; i++) await null; };
+        const done = vm.runInContext('reloadHuman()', c);   // the net starts loading on chess
+        await settle();
+        c.game = 'xiangqi';                                  // ...Xiangqi is picked before it lands
+        c.firstStart();
+        await done; await settle();
+        ok('L5: reloadHuman finishing under Xiangqi does not render the hidden chess board (no opening/tablebase lookup)', c.extras === 0, c.extras);
+        c.game = 'chess';
+        vm.runInContext('render()', c);
+        ok('...back on chess render() draws as before', c.extras === 1, c.extras);
+    })().catch(e => { fails++; console.log('FAIL L5 check threw: ' + (e && e.stack || e)); });
+}
+// ---- audit 3.1.330 follow-up L33: Analysis's tablebase line says when the local folder needs Re-allow, as the panel does ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const a = an.indexOf('async function renderExtras('), b = an.indexOf('\n}\n', a) + 3;
+    const tbEl = {textContent: ''}, keys = [];
+    const P1 = {fen: 'K7/8/8/8/8/8/8/k6q b - - 0 1'}, P2 = {fen: 'K7/8/8/8/8/8/8/k6r b - - 0 1'};
+    const answers = {[P1.fen]: {category: 'win', moves: [{uci: 'h1h8'}], localNeedsAllow: true}, [P2.fen]: {category: 'win', moves: [{uci: 'h1h8'}]}};
+    const c = vm.createContext({tbEl, positions: [P1], cursor: 0, tbCache: new Map(), TB_MAX_MEN: 7, Promise,
+        MephistoI18n: {t: (k, d) => { keys.push(k); return '(ALLOW)'; }},
+        chrome: {runtime: {sendMessage: (m, cb) => cb(answers[m.tablebaseLookup.fen]), lastError: null}}});
+    vm.runInContext(`const $ = (id) => (id === 'an_tb' ? tbEl : null); const anVariant = () => 'chess';
+        const pieceCount = () => 3; const sanOf = () => 'Qh8'; const tbWords = () => 'win';
+        ${an.slice(a, b)}`, c);
+    (async () => {
+        await c.renderExtras(P1);
+        ok('L33: an online answer flagged localNeedsAllow carries the panel\'s Re-allow note (same i18n key)',
+           tbEl.textContent === 'Tablebase: win - Qh8 (ALLOW)' && keys.join() === 'panel.tb.local_allow', [tbEl.textContent, keys]);
+        c.positions[0] = P2;
+        await c.renderExtras(P2);
+        ok('...an answer without the flag reads as before', tbEl.textContent === 'Tablebase: win - Qh8', tbEl.textContent);
+    })().catch(e => { fails++; console.log('FAIL L33 check threw: ' + (e && e.stack || e)); });
+}
+// ---- audit 3.1.330 follow-up L40/L41: a PGN with an illegal move keeps the loaded game and says "illegal move in the PGN" ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const cut = (a, b) => { const i = aj.indexOf(a), j = aj.indexOf(b, i); if (i < 0 || j < 0) throw new Error('slice ' + a); return aj.slice(i, j); };
+    const c = {console};
+    c.self = c;
+    vm.createContext(c);
+    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
+    c.box = {value: ''};
+    c.st = [];
+    let res = null;
+    try {
+        vm.runInContext(`const Core = self.MephistoReviewCore; let nodeSeq = 0, treeRoot = null, treeNode = null, cursor = 0;
+            const anVariant = () => 'chess'; const $ = (id) => (id === 'an_pgn' ? box : null); function status(t, k) { st.push([t, k]); }
+            const evalCache = new Map(), evalCache2 = new Map(), humanCache = new Map(), bandCache = new Map();
+            function relinkLine() {} function buildBoard() {} function renderMoves() {} function renderPockets() {} function go() {}
+            function setCfg() {} function onVariantChange() {} const PGN_VARIANTS = {};
+            ${cut('function newChess', '\n')}
+            ${cut('function threeCheckCounts', '// crazyhouse only')}
+            ${cut('function mkNode', '// the flat view')}
+            ${cut('function loadFromInput', '// The line as it stands')}`, c);
+        const load = (text) => { c.st.length = 0; c.box.value = text; vm.runInContext('loadFromInput()', c); return vm.runInContext('[treeRoot, treeNode]', c); };
+        const [good] = load('1. e4 e5 2. Nf3 Nc6 3. Bb5 a6');
+        const [root, node] = load('1. e4 f6 2. Qh5 a6');
+        res = {kept: root === good && node === good, said: c.st[0]};
+    } catch (e) { res = {err: String(e.message || e)}; }
+    ok('L40: a PGN that stops on an illegal move leaves the loaded game\'s tree in place', res?.kept === true, res);
+    ok('L41: ...and the page\'s own line reaches the user', JSON.stringify(res?.said) === JSON.stringify(['illegal move in the PGN: a6', 'err']), res?.said);
+}
+// ---- audit 3.1.331 ANALYSIS-1: a start position whose side NOT to move is in check never reaches the engine (FEN box and PGN [FEN]) ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const cut = (a, b) => { const i = aj.indexOf(a), j = aj.indexOf(b, i); if (i < 0 || j < 0) throw new Error('slice ' + a); return aj.slice(i, j); };
+    const c = {console, MephistoI18n: {t: (k, d) => d}};
+    c.self = c;
+    vm.createContext(c);
+    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
+    c.box = {value: ''}; c.st = []; c.sent = []; c.v = 'chess';
+    const load = (variant, text) => {
+        c.v = variant; c.st.length = 0; c.sent.length = 0; c.box.value = text;
+        try { vm.runInContext('treeRoot = null; loadFromInput()', c); } catch (e) { return {threw: String(e.message || e)}; }
+        return {status: c.st[0]?.[0], kind: c.st[0]?.[1], engine: c.sent.length};
+    };
+    let res = {};
+    try {
+        vm.runInContext(`const Core = self.MephistoReviewCore; let nodeSeq = 0, treeRoot = null, treeNode = null, cursor = 0;
+            const anVariant = () => v; const $ = (id) => (id === 'an_pgn' ? box : null); function status(t, k) { st.push([t, k]); }
+            const evalCache = new Map(), evalCache2 = new Map(), humanCache = new Map(), bandCache = new Map();
+            function relinkLine() {} function buildBoard() {} function renderMoves() {} function renderPockets() {}
+            function go() { sent.push(treeRoot.fen); }
+            function setCfg() {} function onVariantChange() {} const PGN_VARIANTS = {};
+            function newChess(fen) { return fen === undefined ? new Chess(anVariant()) : new Chess(anVariant(), fen); }
+            ${cut('function threeCheckCounts', '// crazyhouse only')}
+            ${cut('function mkNode', '// the flat view')}
+            ${cut('function loadFromInput', '// The line as it stands')}`, c);
+        const enPrise = '4k3/8/8/8/8/8/8/4R1K1 w - - 0 1';   // white to move with the black king in check from e1
+        res = {fen: load('chess', enPrise), pgn: load('chess', `[SetUp "1"]\n[FEN "${enPrise}"]\n\n1. Kf2 *`),
+               pgnNoKing: load('chess', '[SetUp "1"]\n[FEN "8/8/8/8/8/8/8/4K3 w - - 0 1"]\n\n1. Kf2 *'),
+               zh: load('crazyhouse', '4k3/8/8/8/8/8/8/4R1K1[N] w - - 0 1'),
+               legal: load('chess', '4k3/8/8/8/8/8/8/4R1K1 b - - 0 1'),
+               legalPgn: load('chess', '[SetUp "1"]\n[FEN "4k3/8/8/8/8/8/8/4R1K1 b - - 0 1"]\n\n1... Kd7 *'),
+               anti: load('antichess', '4k3/8/8/8/8/8/8/4R1K1 w - - 0 1')};
+    } catch (e) { res = {err: String(e.message || e)}; }
+    ok('331 ANALYSIS-1: a FEN with the side not to move in check is refused with a reason, and nothing goes to the engine',
+       res.fen?.kind === 'err' && /not to move is in check/.test(res.fen?.status) && res.fen?.engine === 0, res);
+    ok('331 ANALYSIS-1: ...the same position as a PGN [FEN] start is refused too (it was loaded as "Only 1 move understood")',
+       res.pgn?.kind === 'err' && /not to move is in check/.test(res.pgn?.status) && res.pgn?.engine === 0, res.pgn);
+    ok('331 ANALYSIS-1: a PGN [FEN] start now gets the FEN box\'s standard-chess checks (a missing king)',
+       res.pgnNoKing?.kind === 'err' && /exactly one king/.test(res.pgnNoKing?.status) && res.pgnNoKing?.engine === 0, res.pgnNoKing);
+    ok('331 ANALYSIS-1: ...and Crazyhouse, whose kings are royal, refuses it as well', res.zh?.kind === 'err' && res.zh?.engine === 0, res.zh);
+    ok('331 ANALYSIS-1: the side TO move in check still loads, as a FEN and as a PGN start; antichess (no royal king) is not checked',
+       res.legal?.status === 'Position loaded.' && res.legal?.engine === 1 && res.legalPgn?.engine === 1 && res.legalPgn?.kind !== 'err'
+       && res.anti?.status === 'Position loaded.' && res.anti?.engine === 1, res);
+}
+// ---- audit 3.1.331 ANALYSIS-2: a crazyhouse drop is held to the rules (board, PGN replay, engine line) ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const cut = (a, b) => { const i = aj.indexOf(a), j = aj.indexOf(b, i); if (i < 0 || j < 0) throw new Error('slice ' + a); return aj.slice(i, j); };
+    const c = {console, MephistoI18n: {t: (k, d) => d}};
+    c.self = c;
+    vm.createContext(c);
+    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
+    c.box = {value: ''}; c.st = [];
+    let res = {};
+    try {
+        vm.runInContext(`const Core = self.MephistoReviewCore; let nodeSeq = 0, treeRoot = null, treeNode = null, cursor = 0, positions = [], match = null;
+            const anVariant = () => 'crazyhouse'; const $ = (id) => (id === 'an_pgn' ? box : null); function status(t, k) { st.push([t, k]); }
+            const evalCache = new Map(), evalCache2 = new Map(), humanCache = new Map(), bandCache = new Map();
+            function relinkLine() { positions = [treeNode]; cursor = 0; } function buildBoard() {} function renderMoves() {} function renderPockets() {}
+            function go() {} function armDrop() {} function setCfg() {} function onVariantChange() {} const PGN_VARIANTS = {crazyhouse: 'crazyhouse'};
+            function newChess(fen) { return fen === undefined ? new Chess(anVariant()) : new Chess(anVariant(), fen); }
+            ${cut('function threeCheckCounts', '// crazyhouse only')}
+            ${cut('function mkNode', '// the flat view')}
+            ${cut('function loadFromInput', '// The line as it stands')}
+            ${cut('function playMove(', 'function panelPromotes(')}
+            ${cut('function legalHere(', 'function renderEngineLines(')}`, c);
+        const drop = (fen, piece, sq) => { c.box.value = fen; vm.runInContext('loadFromInput()', c);
+            return {played: vm.runInContext(`playMove(null, ${JSON.stringify(sq)}, null, ${JSON.stringify(piece)})`, c), fen: vm.runInContext('treeNode.fen', c)}; };
+        const check = '4r2k/8/8/8/8/8/8/4K3[N] w - - 0 1';   // white in check from e8, a knight in hand
+        res.inCheckElsewhere = drop(check, 'n', 'a3');
+        res.block = drop(check, 'n', 'e4');
+        res.pawnLast = drop('7k/8/8/8/8/8/8/4K3[P] w - - 0 1', 'p', 'e8');
+        res.pawnFirst = drop('7k/8/8/8/8/8/8/4K3[P] w - - 0 1', 'p', 'a1');
+        res.pawnOk = drop('7k/8/8/8/8/8/8/4K3[P] w - - 0 1', 'p', 'e4');
+        const pgn = (mv) => { c.st.length = 0; c.box.value = `[Variant "Crazyhouse"]\n[SetUp "1"]\n[FEN "${check}"]\n\n1. ${mv} *`;
+            vm.runInContext('loadFromInput()', c); return c.st[0]; };
+        res.pgnBad = pgn('N@a3'); res.pgnGood = pgn('N@e4');
+        res.legal = ['N@a3', 'N@e4', 'P@e1', 'P@e8'].map(u => vm.runInContext(`legalHere(${JSON.stringify(check)}, ${JSON.stringify(u)})`, c));
+    } catch (e) { res = {err: String(e.message || e)}; }
+    ok('331 ANALYSIS-2: a drop that leaves the own king in check is refused, a drop that blocks the check is played',
+       res.inCheckElsewhere?.played === false && res.block?.played === true && /^4r2k\/8\/8\/8\/4N3\//.test(res.block?.fen), res);
+    ok('331 ANALYSIS-2: a pawn cannot be dropped on the last or the first rank, and still can in between',
+       res.pawnLast?.played === false && res.pawnFirst?.played === false && res.pawnOk?.played === true, res);
+    ok('331 ANALYSIS-2: a PGN replaying an illegal drop is refused, a legal one loads',
+       res.pgnBad?.[1] === 'err' && /illegal move in the PGN: N@a3/.test(res.pgnBad?.[0]) && res.pgnGood?.[1] !== 'err', [res.pgnBad, res.pgnGood]);
+    ok('331 ANALYSIS-2: an engine drop line is legal here only when the drop is (not into check, not onto the king, not a back-rank pawn)',
+       JSON.stringify(res.legal) === JSON.stringify([false, true, false, false]), res.legal);
+}
+// ---- audit 3.1.331 ANALYSIS-3: turning the human model Off clears its rating chart and its arrow at once ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const fn = (head) => { const a = an.indexOf(head), b = an.indexOf('\n}\n', a) + 3; if (a < 0) throw new Error('slice ' + head); return an.slice(a, b); };
+    const c = vm.createContext({Promise, kind: '', calls: []});
+    vm.runInContext(`let bandRun = 0, human = {dispose() {}}, humanKey = 'maia|1500', humanChain = Promise.resolve();
+        const cursor = 0, positions = [{fen: 'start', turn: 'w'}], humanCache = new Map(), bandCache = new Map(), CFG = {an_band: 1500};
+        const evalCache = new Map([['start', {lines: [{pv: ['e2e4']}]}]]);
+        const cfg = (k) => (k === 'an_human' ? kind : 1500); const anVariant = () => 'chess';
+        function syncBandRow() {} function largeGame() { return false; } function takesRating() { return false; } function ratingFor(k, b) { return b; }
+        function renderHumanLines() {} function render() { calls.push('render'); } function status() {}
+        function ensureHuman() { return Promise.resolve(null); } async function humanFor() {}
+        function renderArrows(pos, ev, hum) { calls.push('arrows:' + (ev ? 'engine' : '-') + ':' + (hum ? 'human' : 'none')); }
+        function renderBands(pos) { calls.push('bands:' + (kind || 'off')); }
+        ${fn('async function reloadHuman()')}`, c);
+    (async () => {
+        await vm.runInContext('reloadHuman()', c);
+        ok('331 ANALYSIS-3: Off redraws the arrows without the human one (engine arrows kept) and lets renderBands hide the chart',
+           c.calls.join() === 'arrows:engine:none,bands:off', c.calls);
+        // a build that came back null with a model still chosen is the page being left mid-load: no sweep for it
+        c.calls.length = 0; c.kind = 'maia';
+        vm.runInContext("human = null; humanKey = null", c);
+        await vm.runInContext('reloadHuman()', c);
+        ok('331 ANALYSIS-3: ...a null build with a model still chosen (the page left mid-load) draws nothing and starts no sweep', c.calls.length === 0, c.calls);
+    })().catch(e => { fails++; console.log('FAIL 331 ANALYSIS-3 check threw: ' + (e && e.stack || e)); });
+}
+// ---- audit 3.1.331 LARGEBOARD-1: no move is played off a perft list the board has already left ----
+// The REAL large-board.js runs in a vm against a stub DOM and a stub engine that answers like Fairy:
+// `d` prints the FEN after the moves it accepts and stops at the first one it rejects, `go perft 1`
+// lists that position's moves. Answers are queued, so a check can land a click between two of them.
+// The harness is shared with the LARGEBOARD-2/3/4 blocks below.
+globalThis.largeBoardHarness = (table, {failStart = false} = {}) => {
+    const src = fs.readFileSync(ROOT + '/src/options/pages/analysis/large-board.js', 'utf8').replace(/^export \{[^}]*\};?\s*$/m, '');
+    const els = {};
+    const el = (id) => els[id] || (els[id] = {id, h: {}, value: '', textContent: '', innerHTML: '', className: '',
+        classList: {toggle() {}}, setAttribute() {}, addEventListener(t, f) { (this.h[t] = this.h[t] || []).push(f); },
+        fire(t, ev) { for (const f of this.h[t] || []) f(ev || {}); }});
+    const queue = [], sent = [];
+    class Eng {
+        constructor(name, opts) { this.variant = opts.variant; this.listeners = []; this.pos = []; }
+        async start() { if (failStart) throw new Error('Failed to fetch dynamically imported module'); }
+        dispose() {}
+        emit(lines) { for (const line of lines) for (const f of this.listeners.slice()) f({kind: 'line', line}); }
+        once(pred) { return new Promise((res) => { const f = (m) => { if (pred(m)) { this.listeners.splice(this.listeners.indexOf(f), 1); res(m); } }; this.listeners.push(f); }); }
+        at() {
+            const T = table[this.variant]; let key = '';
+            for (const m of this.pos) { const k = key ? key + ' ' + m : m; if (!T[key].legal.includes(m) || !T[k]) break; key = k; }
+            return T[key];
+        }
+        send(c) {
+            sent.push(c);
+            const p = /^position fen .+?(?: moves (.*))?$/.exec(c);
+            if (p) { this.pos = p[1] ? p[1].split(' ') : []; return; }
+            const pos = this.at();
+            if (c === 'd') queue.push(() => this.emit(['Fen: ' + pos.fen, 'Checkers: ']));
+            if (c === 'go perft 1') queue.push(() => this.emit([...pos.legal.map(m => m + ': 1'), 'Nodes searched: ' + pos.legal.length]));
+        }
+        startInfinite() { return {stop: async () => {}}; }
+    }
+    const ctx = vm.createContext({document: {getElementById: el, activeElement: null}, window: {confirm: () => false},
+                                  setTimeout, clearTimeout, console});
+    ctx.self = ctx;
+    ctx.MephistoEngines = {WasmEngine: Eng};
+    ctx.MephistoReviewCore = {isMateScore: () => false};
+    vm.runInContext(src + '\n;this.L = {showLargeGame, hideLargeGame};', ctx);
+    const tick = () => new Promise(r => setTimeout(r, 0));
+    return {
+        L: ctx.L, el, queue, sent, tick,
+        // deliver queued answers until nothing new has been asked for a few ticks
+        settle: async () => { for (let idle = 0, i = 0; idle < 5 && i < 500; i++) { await tick(); if (queue.length) { queue.shift()(); idle = 0; } else idle++; } },
+        until: async (cond) => { for (let i = 0; i < 500 && !cond(); i++) { await tick(); if (!cond() && queue.length) queue.shift()(); } return cond(); },
+        sq: (f, r) => el('an_lg_board').fire('click', {target: {closest: (s) => s === '.an-lg-hit' ? {dataset: {f: String(f), r: String(r)}} : null}}),
+        row: (mv) => el('an_lg_lines').fire('click', {target: {closest: (s) => s === '[data-move]' ? {dataset: {move: mv}} : null}}),
+        text: (id) => el(id).innerHTML.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim(),
+        opts: () => ({multipv: 2, threads: 1, hash: 16, depth: 0, secs: 0}),
+    };
+};
+// a few real positions; the page knows no rules, so only the FENs need to parse
+globalThis.largeBoardTable = () => {
+    const S0 = 'lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL[] w - - 0 1';
+    const S1 = 'lnsgkgsnl/1r5b1/ppppppppp/9/9/2P6/PP1PPPPPP/1B5R1/LNSGKGSNL[] b - - 1 1';
+    const S2 = 'lnsgkgsnl/1r5b1/pppppp1pp/6p2/9/2P6/PP1PPPPPP/1B5R1/LNSGKGSNL[] w - - 0 2';
+    const X0 = 'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w - - 0 1';
+    return {S0, S1, S2, X0, shogi: {'': {fen: S0, legal: ['c3c4', 'h3h4']}, 'c3c4': {fen: S1, legal: ['g7g6']},
+                                    'c3c4 g7g6': {fen: S2, legal: []}},       // S2 stands in for a mate: no moves
+            xiangqi: {'': {fen: X0, legal: ['h3e3']}}};
+};
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const T = largeBoardTable();
+    try {
+        // a board move, then at once a click on an engine-line row from the position before it
+        let h = largeBoardHarness(T);
+        h.L.showLargeGame('shogi', h.opts); await h.settle();
+        h.sq(2, 2); h.sq(2, 3); h.row('h3h4'); await h.settle();
+        ok('LARGEBOARD-1: a line-row click before the refresh lands is not recorded as a move the engine then drops',
+           h.text('an_lg_moves') === '1. c3c4' && h.el('an_lg_fen').value === T.S1, [h.text('an_lg_moves'), h.el('an_lg_fen').value]);
+        // Prev while the refresh for c3c4 is still asking: that refresh's answer must not re-arm the board
+        h = largeBoardHarness(T);
+        h.L.showLargeGame('shogi', h.opts); await h.settle();
+        h.sq(2, 2); h.sq(2, 3);
+        await h.until(() => h.sent.filter(c => c === 'go perft 1').length === 2);
+        h.el('an_lg_prev').fire('click');
+        h.queue.shift()();                          // the c3c4 perft answer arrives after the Prev
+        for (let i = 0; i < 5; i++) await h.tick();
+        h.sq(6, 6); h.sq(6, 5);                     // Gote g7g6 off the superseded list
+        await h.settle();
+        ok('LARGEBOARD-1: ...nor off the answer of a refresh a newer one (Prev) has superseded',
+           h.text('an_lg_moves') === '1. c3c4' && h.el('an_lg_fen').value === T.S0, [h.text('an_lg_moves'), h.el('an_lg_fen').value]);
+        // Shogi -> Xiangqi: a click on the shogi board while the xiangqi engine loads
+        h = largeBoardHarness(T);
+        h.L.showLargeGame('shogi', h.opts); await h.settle();
+        h.L.showLargeGame('xiangqi', h.opts);
+        let threw = null;
+        try { h.sq(2, 2); h.sq(2, 3); } catch (e) { threw = e.message; }
+        await h.settle();
+        ok('LARGEBOARD-1: a click on the old game\'s board during a game switch neither throws nor records a move',
+           threw === null && h.text('an_lg_moves') === '' && h.el('an_lg_fen').value === T.X0 && h.el('an_lg_turn').textContent === 'Red to move',
+           [threw, h.text('an_lg_moves'), h.el('an_lg_turn').textContent]);
+    } catch (e) { fails++; console.log('FAIL LARGEBOARD-1: the harness threw ' + e.message); }
+})();
+// ---- audit 3.1.331 LARGEBOARD-2: the game-over line and a refused Load do not outlive their position ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    if (!globalThis.largeBoardHarness) { fails++; return console.log('FAIL LARGEBOARD-2: the LARGEBOARD-1 harness is missing'); }
+    const T = largeBoardTable();
+    try {
+        let h = largeBoardHarness(T);
+        h.L.showLargeGame('shogi', h.opts); await h.settle();
+        h.sq(2, 2); h.sq(2, 3); await h.settle();
+        h.sq(6, 6); h.sq(6, 5); await h.settle();          // into the no-moves position
+        const over = h.el('an_lg_status').textContent;
+        h.el('an_lg_prev').fire('click'); await h.settle();
+        ok('LARGEBOARD-2: Prev from a game-over position clears "No legal moves" once the live position is drawn',
+           /No legal moves/.test(over) && h.el('an_lg_status').textContent === '' && h.el('an_lg_fen').value === T.S1,
+           [over, h.el('an_lg_status').textContent]);
+        h = largeBoardHarness(T);
+        h.L.showLargeGame('shogi', h.opts); await h.settle();
+        h.el('an_lg_fen').value = 'lnsgkgsnl/9 w - - 0 1';
+        h.el('an_lg_load').fire('click');
+        const refused = h.el('an_lg_status').textContent;
+        h.sq(2, 2); h.sq(2, 3); await h.settle();
+        ok('LARGEBOARD-2: a refused Load\'s message goes once a move is played on the board below it',
+           /^Not a Shogi FEN/.test(refused) && h.el('an_lg_status').textContent === '' && h.text('an_lg_moves') === '1. c3c4',
+           [refused, h.el('an_lg_status').textContent]);
+    } catch (e) { fails++; console.log('FAIL LARGEBOARD-2: the harness threw ' + e.message); }
+})();
+// ---- audit 3.1.331 LARGEBOARD-3: the engine-lines column stops saying "thinking…" when nothing will search ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    if (!globalThis.largeBoardHarness) { fails++; return console.log('FAIL LARGEBOARD-3: the LARGEBOARD-1 harness is missing'); }
+    const T = largeBoardTable();
+    try {
+        let h = largeBoardHarness(T);
+        h.L.showLargeGame('shogi', h.opts); await h.settle();
+        const live = h.text('an_lg_lines');
+        h.sq(2, 2); h.sq(2, 3); await h.settle();
+        h.sq(6, 6); h.sq(6, 5); await h.settle();          // into the no-moves position
+        ok('LARGEBOARD-3: a game-over position shows "not running" in the lines column and meta, not "thinking…"',
+           live === 'thinking…' && h.text('an_lg_lines') === 'not running' && h.el('an_lg_meta').textContent === 'not running',
+           [live, h.text('an_lg_lines'), h.el('an_lg_meta').textContent]);
+        h = largeBoardHarness(T, {failStart: true});
+        h.L.showLargeGame('xiangqi', h.opts); await h.settle();
+        ok('LARGEBOARD-3: ...and so does an engine that failed to start, with the reason in the status line',
+           h.el('an_lg_status').textContent === 'Failed to fetch dynamically imported module' && h.text('an_lg_lines') === 'not running'
+           && h.el('an_lg_meta').textContent === 'not running', [h.el('an_lg_status').textContent, h.text('an_lg_lines')]);
+    } catch (e) { fails++; console.log('FAIL LARGEBOARD-3: the harness threw ' + e.message); }
+})();
+// ---- audit 3.1.331 LARGEBOARD-4: a FEN with UCI tokens after it is refused, not sent ahead of the page's moves ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const lj = fs.readFileSync(ROOT + '/src/options/pages/analysis/large-board.js', 'utf8');
+    const lctx = vm.createContext({});
+    vm.runInContext(lj.slice(lj.indexOf('// ---- PURE'), lj.indexOf('// ---- END PURE')) + ';this.P = {LARGE_GAMES, parseLargeFen};', lctx);
+    const P = lctx.P, S0 = P.LARGE_GAMES.shogi.start, X0 = P.LARGE_GAMES.xiangqi.start;
+    const why = (v, fen) => { try { P.parseLargeFen(v, fen); return 'accepted'; } catch (e) { return e.key; } };
+    ok('LARGEBOARD-4: "<fen> moves c3c4", a seventh field, or a moves token in a short FEN is refused; the six-field and two-field forms still load',
+       JSON.stringify([why('shogi', S0 + ' moves c3c4'), why('xiangqi', X0 + ' 7'), why('shogi', S0.split(' ').slice(0, 2).join(' ') + ' moves c3c4'),
+                       why('shogi', S0), why('xiangqi', X0), why('shogi', S0.split(' ').slice(0, 2).join(' '))])
+       === JSON.stringify(['extra', 'extra', 'extra', 'accepted', 'accepted', 'accepted']),
+       [why('shogi', S0 + ' moves c3c4'), why('xiangqi', X0 + ' 7')]);
+    const dir = ROOT + '/src/i18n/locales', locs = Object.fromEntries(fs.readdirSync(dir).map(f => [f.slice(0, -5), JSON.parse(fs.readFileSync(dir + '/' + f, 'utf8'))]));
+    const miss = Object.entries(locs).filter(([k, l]) => !l['an.lg_err_extra'] || (k !== 'en' && l['an.lg_err_extra'] === locs.en['an.lg_err_extra'])).map(([k]) => k);
+    ok('LARGEBOARD-4: ...its reason is translated in every locale', /extra: \['an\.lg_err_extra', /.test(lj) && miss.length === 0, miss);
+    if (!globalThis.largeBoardHarness) { fails++; return console.log('FAIL LARGEBOARD-4: the LARGEBOARD-1 harness is missing'); }
+    try {
+        const h = largeBoardHarness(largeBoardTable());
+        h.L.showLargeGame('shogi', h.opts); await h.settle();
+        h.el('an_lg_fen').value = S0 + ' moves c3c4';
+        h.el('an_lg_load').fire('click'); await h.settle();
+        const st = h.el('an_lg_status').textContent;
+        h.sq(2, 2); h.sq(2, 3); await h.settle();
+        const pos = h.sent.filter(c => /^position /.test(c)).pop();
+        ok('LARGEBOARD-4: Load refuses it with a reason, and the next board move is sent after the old start, once',
+           /^Not a Shogi FEN: /.test(st) && pos === `position fen ${S0} moves c3c4` && h.text('an_lg_moves') === '1. c3c4', [st, pos]);
+    } catch (e) { fails++; console.log('FAIL LARGEBOARD-4: the harness threw ' + e.message); }
+})();
+// ---- audit 3.1.332 ANALYSIS-1: the Engine / Second-engine selects refuse a mainline Stockfish under a Fairy-only variant ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const cut = (a, b) => { const i = aj.indexOf(a); return i < 0 ? '' : aj.slice(i, aj.indexOf(b, i)); };
+    const store = {}, sels = {an_engine_select: {value: ''}, an_engine2_select: {value: ''}};
+    const c = vm.createContext({CFG: {an_variant: 'chess', an_engine: 'stockfish-18-nnue', an_engine2: ''},
+        MephistoConfig: {get: (k) => store[k], set: (k, v) => { store[k] = v; }},
+        MephistoI18n: {t: (k, d, vars) => d.replace(/\{(\w+)\}/g, (_, n) => vars[n])},
+        ENGINES: [{id: 'stockfish-18-nnue', label: 'Stockfish 18'}, {id: 'fairy-stockfish-14-nnue', label: 'Fairy-Stockfish 14'}],
+        $: (id) => sels[id] || null});
+    try {
+        vm.runInContext(cut('const AN_VARIANTS', '// Three-check counters') + cut('function cfg(key)', '\n\n')
+            + cut('function refuseFairyOnly', '\n}\n') + '\n}\n', c);
+    } catch (e) { console.log('ANALYSIS-1 slice threw: ' + e.message); }
+    const set = (k, v) => { store[k] = JSON.stringify(v); };
+    const run = (k, fb) => { try { return vm.runInContext(`refuseFairyOnly(${JSON.stringify(k)}, ${JSON.stringify(fb)})`, c); } catch (e) { return 'threw ' + e.message; } };
+    set('an_variant', '3check'); set('an_engine', 'stockfish-18-nnue');
+    const n1 = run('an_engine', 'fairy-stockfish-14-nnue');
+    ok('ANALYSIS-1: picking Stockfish 18 as Engine under Three-check puts Fairy back and says why',
+       /Three-check/.test(n1) && /Stockfish 18/.test(n1) && store.an_engine === '"fairy-stockfish-14-nnue"' && sels.an_engine_select.value === 'fairy-stockfish-14-nnue', [n1, store.an_engine]);
+    set('an_variant', 'crazyhouse'); set('an_engine2', 'stockfish-18-nnue');
+    const n2 = run('an_engine2', '');
+    ok('ANALYSIS-1: ...a mainline Second engine under Crazyhouse is cleared', !!n2 && store.an_engine2 === '""' && sels.an_engine2_select.value === '', [n2, store.an_engine2]);
+    set('an_engine', 'fairy-stockfish-14-nnue');
+    ok('ANALYSIS-1: ...Fairy itself stands', run('an_engine', 'fairy-stockfish-14-nnue') === '');
+    set('an_variant', 'fischerandom'); set('an_engine', 'stockfish-18-nnue');
+    ok('ANALYSIS-1: ...and any engine stands under Chess960 / standard', run('an_engine', 'fairy-stockfish-14-nnue') === '' && store.an_engine === '"stockfish-18-nnue"');
+    ok('ANALYSIS-1: ...both select handlers run the check before loading',
+       /an_engine_select'\)\?\.addEventListener\('change', \(\) => \{\s*const refused = refuseFairyOnly\('an_engine', FAIRY_ENGINE\)/.test(aj)
+       && /an_engine2_select'\)\?\.addEventListener\('change', \(\) => \{\s*const refused = refuseFairyOnly\('an_engine2', ''\)/.test(aj));
+}
+// ---- audit 3.1.332 ANALYSIS-2: a compare-nets table is discarded when the user steps along the same line meanwhile ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const i = aj.indexOf('async function compareNets()'), j = aj.indexOf('function renderCmp(', i);
+    const els = {an_cmp_out: {innerHTML: ''}, an_cmp_meta: {textContent: ''}, an_cmp: {disabled: false}};
+    const c = vm.createContext({els, drawn: [], step: null});
+    vm.runInContext(`var positions = [], cursor = 0, pageGen = 0; const $ = (id) => els[id];
+        const CMP_NETS = [{id: 'maia3', label: 'Maia-3'}]; const CFG = {an_band: '1500'}; const MAIA2_FIRST_PLY = 0;
+        const anVariant = () => 'chess', cfg = () => '1500', nearestMaia1Band = (b) => b, fenPly = () => 9, engineOpts = () => ({});
+        const makeEngine = () => ({start: async () => {}, dispose() {}, analyse: async () => { if (step) step(); return {lines: [{pv: ['e2e4'], prob: 0.5}]}; }});
+        function renderCmp(pos, cols) { drawn.push(pos.ply); }
+        ${i < 0 ? '' : aj.slice(i, j)}`, c);
+    // one line of nodes; stepping rebuilds nothing, it only moves the cursor (go() keeps the same node objects)
+    const run = async (from, to) => {
+        c.drawn.length = 0; els.an_cmp_meta.textContent = '';
+        vm.runInContext(`positions = Array.from({length: 12}, (_, k) => ({ply: k, fen: 'f' + k, turn: 'w'})); cursor = ${from};`, c);
+        c.step = () => vm.runInContext(`cursor = ${to};`, c);
+        await vm.runInContext('compareNets()', c);
+        return {drawn: c.drawn.slice(), meta: els.an_cmp_meta.textContent};
+    };
+    const moved = await run(5, 10), stayed = await run(5, 5);
+    ok('ANALYSIS-2: asked at ply 5, the board stepped to ply 10 on the same line: the table is discarded, not drawn',
+       moved.drawn.length === 0 && /discarded/.test(moved.meta), moved);
+    ok('ANALYSIS-2: ...a board still at ply 5 gets its table', JSON.stringify(stayed.drawn) === '[5]' && /ply 5/.test(stayed.meta), stayed);
+})().catch(e => { fails++; console.log('FAIL ANALYSIS-2 checks threw: ' + (e && e.stack || e)); });
+// ---- audit 3.1.332 ANALYSIS-3: a pasted FEN with '-' for en passant after a double step still gets its opening name ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const cut = (a, b) => { const i = aj.indexOf(a), j = aj.indexOf(b, i); if (i < 0 || j < 0) throw new Error('slice ' + a); return aj.slice(i, j); };
+    const table = fs.readFileSync(ROOT + '/src/options/pages/review/openings.json', 'utf8');
+    const opEl = {textContent: 'x'};
+    const c = vm.createContext({opEl, table});
+    vm.runInContext(`let openingBook = null, tbCache = new Map(); var positions = [], cursor = 0;
+        const $ = (id) => id === 'an_opening' ? opEl : null, anVariant = () => 'chess';
+        const chrome = {runtime: {getURL: (p) => p}}; const fetch = async () => ({ok: true, json: async () => JSON.parse(table)});
+        ${cut('async function loadOpeningBook()', 'function pieceCount(')}
+        ${cut('async function renderExtras(pos)', '    if (tbEl) {')}}
+        ${cut('function keyOf(fen)', '\n}\n')}\n}`, c);
+    const name = async (fens) => {
+        vm.runInContext(`positions = ${JSON.stringify(fens.map(f => ({fen: f})))}; cursor = positions.length - 1;`, c);
+        opEl.textContent = 'x';
+        await vm.runInContext('renderExtras(positions[cursor])', c);
+        return opEl.textContent;
+    };
+    const lichessE4 = await name(['rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1']);
+    const played = await name(['rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1']);
+    const sicilian = await name(['rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2']);
+    ok('ANALYSIS-3: the lichess FEN after 1.e4 (ep "-") is named like 1.e4 played on the board',
+       lichessE4 !== '' && lichessE4 === played && /^B00/.test(played), [lichessE4, played]);
+    ok('ANALYSIS-3: ...and the lichess FEN after 1.e4 c5 reads the Sicilian', /^B20 Sicilian/.test(sicilian), sicilian);
+})().catch(e => { fails++; console.log('FAIL ANALYSIS-3 checks threw: ' + (e && e.stack || e)); });
+// ---- audit 3.1.332 ANALYSIS-4: no human net is built, or kept, for a chess-variant board ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const fn = (sig) => { const i = aj.indexOf(sig); if (i < 0) throw new Error('slice ' + sig); let d = 0, j = aj.indexOf('{', i);
+        for (; j < aj.length; j++) { if (aj[j] === '{') d++; else if (aj[j] === '}' && !--d) break; } return aj.slice(i, j + 1); };
+    const store = {an_variant: '"crazyhouse"', an_human: '"maia3"', an_band: '"1500"', an_game: ''};
+    const c = vm.createContext({store, started: []});
+    vm.runInContext(`const MephistoConfig = {get: (k) => store[k]}; const CFG = {an_band: '1500', an_variant: 'chess'};
+        ${fn('function cfg(key)')}
+        let pageGen = 0, human = null, humanKey = null, bandRun = 0, cursor = 0, positions = [{fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'}];
+        const humanCache = new Map(), bandCache = new Map(); let humanChain = Promise.resolve();
+        function syncBandRow() {} function renderHumanLines() {} function render() {} function renderBands() {} function renderArrows() {} function status() {}
+        function takesRating(k) { return k === 'maia3'; } function ratingFor(k, b) { return b; } function engineOpts() { return {}; } function leftDuringLoad() { return false; }
+        function humanCacheKey(f) { return f; } function bandKey(f, k) { return f + k; } const evalCache = new Map();
+        function makeEngine(kind) { return {start: async () => { started.push(['start', kind]); }, dispose() { started.push(['dispose']); }, send() {}, analyse: async () => ({lines: []})}; }
+        ${['function anVariant()', 'function largeGame()', 'function ensureHuman(', 'async function buildHuman(', 'async function reloadHuman('].map(fn).join('\n')}`, c);
+    await vm.runInContext('reloadHuman()', c);
+    await vm.runInContext('humanChain', c);
+    ok('ANALYSIS-4: the page-open change event under a saved Crazyhouse loads no human net',
+       !c.started.some(x => x[0] === 'start') && vm.runInContext('human', c) === null, c.started);
+    vm.runInContext(`human = {dispose() { started.push(['dispose']); }, send() {}}; humanKey = 'maia3|1500';`, c);
+    c.started.length = 0;
+    await vm.runInContext('reloadHuman()', c);
+    ok('ANALYSIS-4: ...a net loaded on chess is freed once the board is a variant, not retuned and kept',
+       JSON.stringify(c.started) === '[["dispose"]]' && vm.runInContext('human', c) === null, c.started);
+    ok('ANALYSIS-4: ...and a variant change frees the loaded net', /if \(v !== 'chess' && human\) reloadHuman\(\);/.test(fn('function onVariantChange(')));
+})().catch(e => { fails++; console.log('FAIL ANALYSIS-4 checks threw: ' + (e && e.stack || e)); });
+// ---- audit 3.1.333 ANALYSIS-1: Lines/Threads/Memory rebuild the Second engine too ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const asrc = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    ok('ANALYSIS-1 (3.1.333): a Lines/Threads/Memory change drops the Second engine as well as the first',
+       /\['an_lines_input', 'an_threads_input', 'an_hash_input'\]\)\s*\$\(id\)\?\.addEventListener\('change', \(\) => \{ reloadEngine2\(false\); reloadEngine\(\); \}\)/.test(asrc));
+    ok('ANALYSIS-1 (3.1.333): reloadEngine2(false) drops the engine without a second analyse', /function reloadEngine2\(rerun = true\)[\s\S]*?if \(rerun\) go\(cursor\);\n\}/.test(asrc)); }
+// ---- audit 3.1.335 ANALYSIS-1: analyseNow stands down when the page was left while the second engine loaded ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const i = aj.indexOf('async function analyseNow(gen) {'), body = aj.slice(i, aj.indexOf('\n}\n', i) + 3);
+    const els = {}, $ = (id) => (els[id] = els[id] || {id, textContent: '', innerHTML: '', classList: {toggle() {}}});
+    const calls = [];
+    let release2 = null;
+    const fake = {startInfinite: () => ({stop: () => Promise.resolve()})};
+    const store = {an_time: 5, an_limit_kind: 'time', an_depth: 20, an_engine2: 'sf18'};
+    const run = async (mode) => {
+        calls.length = 0;
+        const pc = vm.createContext({Math, String, Promise, Error, console, $, cfg: (k) => store[k], CFG: {an_depth: 20}, AN_DEPTH_MAX: 99, AN_INFINITE: 999,
+            pageGen: 0, match: null, largeGame: () => false, cursor: 0, positions: [{fen: 'f', turn: 'w'}], stopSearch: () => Promise.resolve(),
+            ensureEngine: async () => fake,
+            // the second engine is still loading when the page is left; it then resolves null (disposed) or throws
+            ensureEngine2: () => new Promise((res, rej) => { release2 = () => (mode === 'throw' ? rej(new Error('gone')) : res(null)); }),
+            status: (t) => calls.push('status'), engineFen: (p) => p.fen, evalCache: new Map(), evalCache2: new Map(), humanCache: new Map(),
+            humanCacheKey: (f) => f, renderEval() {}, renderEngineLines() {}, renderEngine2Lines() {}, renderArrows() {},
+            humanFor: () => { calls.push('humanFor'); return Promise.resolve(); }, render() {}, renderBands: () => calls.push('renderBands'),
+            renderBook() {}, liveSearch: null, liveSearch2: null, searchTimer: null,
+            setTimeout: (f, ms) => { calls.push('timer'); return 1; }});
+        vm.runInContext(body, pc);
+        const p = vm.runInContext('analyseNow(0)', pc);
+        for (let k = 0; k < 20; k++) await null;
+        pc.pageGen = 1;                       // teardown: the page was left
+        release2();
+        await p;
+        return calls.slice();
+    };
+    const a = await run('null');
+    ok('ANALYSIS-1 (3.1.335): a second engine disposed mid-load does not lead on to humanFor (no Maia net behind Settings)', !a.includes('humanFor') && !a.includes('renderBands'), a);
+    ok('ANALYSIS-1 (3.1.335): ...nor arms the search timer for a page nobody is on', !a.includes('timer'), a);
+    const b = await run('throw');
+    ok('ANALYSIS-1 (3.1.335): a second engine that throws after the page was left does not lead on to humanFor either', !b.includes('humanFor') && !b.includes('renderBands'), b);
+    // control: the same visit with the page still open reaches humanFor as before
+    calls.length = 0;
+    {
+        const pc = vm.createContext({Math, String, Promise, Error, console, $, cfg: (k) => store[k], CFG: {an_depth: 20}, AN_DEPTH_MAX: 99, AN_INFINITE: 999,
+            pageGen: 0, match: null, largeGame: () => false, cursor: 0, positions: [{fen: 'f', turn: 'w'}], stopSearch: () => Promise.resolve(),
+            ensureEngine: async () => fake, ensureEngine2: async () => null,
+            status() {}, engineFen: (p) => p.fen, evalCache: new Map(), evalCache2: new Map(), humanCache: new Map(),
+            humanCacheKey: (f) => f, renderEval() {}, renderEngineLines() {}, renderEngine2Lines() {}, renderArrows() {},
+            humanFor: () => { calls.push('humanFor'); return Promise.resolve(); }, render() {}, renderBands: () => calls.push('renderBands'),
+            renderBook() {}, liveSearch: null, liveSearch2: null, searchTimer: null, setTimeout: () => 1});
+        vm.runInContext(body, pc);
+        await vm.runInContext('analyseNow(0)', pc);
+    }
+    ok('ANALYSIS-1 (3.1.335): ...while on the page the human column still runs', calls.includes('humanFor') && calls.includes('renderBands'), calls);
+})().catch(e => { fails++; console.log('FAIL ANALYSIS-1 checks threw: ' + (e && e.stack || e)); });
+// ---- audit 3.1.335 ANALYSIS-2: Flip redraws the crazyhouse pockets onto the sides they belong to ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const fn = (sig) => { const i = aj.indexOf(sig); return aj.slice(i, aj.indexOf('\n}\n', i) + 3); };
+    const a = aj.indexOf("$('an_flip')?.addEventListener('click', "), flipLine = aj.slice(a, aj.indexOf('\n', a));
+    const els = {};
+    const mk = (id) => ({id, innerHTML: '', listeners: {}, classList: {toggle() {}}, querySelectorAll: () => [], addEventListener(t, f) { this.listeners[t] = f; }});
+    const $ = (id) => (els[id] = els[id] || mk(id));
+    const c = vm.createContext({$, flipped: false, cursor: 0, armedDrop: null,
+        positions: [{fen: 'f', turn: 'w', holdings: {w: 'p', b: 'n'}}], anVariant: () => 'crazyhouse',
+        pocketHtml: (side, held) => `${side}:${held}`, armDrop() {}, buildBoard() {}, render() {}});
+    vm.runInContext(fn('function renderPockets()') + '\n' + flipLine, c);
+    vm.runInContext('renderPockets()', c);
+    const before = [els.an_pocket_top.innerHTML, els.an_pocket_bottom.innerHTML];
+    els.an_flip.listeners.click();
+    const after = [els.an_pocket_top.innerHTML, els.an_pocket_bottom.innerHTML];
+    ok('ANALYSIS-2 (3.1.335): before the flip Black\'s pocket is on top and White\'s at the bottom', /b:n/.test(before[0]) && /w:p/.test(before[1]), before);
+    ok('ANALYSIS-2 (3.1.335): after Flip the strips swap with the board (White on top, Black at the bottom)', c.flipped === true && /w:p/.test(after[0]) && /b:n/.test(after[1]), after);
+}
+// ---- audit 3.1.335 ANALYSIS-3: render() during an engine match redraws the match's board, not the analysis position and its arrows ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const fn = (sig) => { const i = aj.indexOf(sig); if (i < 0) throw new Error('slice ' + sig); return aj.slice(i, aj.indexOf('\n}\n', i) + 3); };
+    const calls = [];
+    const c = vm.createContext({calls, cursor: 0, positions: [{fen: 'ANALYSIS', turn: 'w'}],
+        board: {position: (f) => calls.push('position ' + f)}, buildBoard() {}, largeGame: () => false,
+        evalCache: new Map([['ANALYSIS', {lines: [{pv: ['e2e4']}]}]]), evalCache2: new Map(), humanCache: new Map(),
+        humanCacheKey: (f) => f, cfg: () => '', $: () => null,
+        renderExtras: () => calls.push('extras'), renderEval: () => calls.push('eval'), renderEngineLines: () => calls.push('lines'),
+        renderEngine2Lines() {}, renderHumanLines: () => calls.push('human'), renderArrows: () => calls.push('arrows'),
+        renderBook: () => calls.push('book'), highlightMove() {}});
+    vm.runInContext('var match = {running: true, fen: "MATCH"};\n' + fn('function render() {'), c);
+    vm.runInContext('render()', c);
+    const during = calls.splice(0);
+    ok('ANALYSIS-3 (3.1.335): mid-match render() (Flip, resize, band change) puts the match position back on the board', during.includes('position MATCH') && !during.includes('position ANALYSIS'), during);
+    ok('ANALYSIS-3 (3.1.335): ...and draws no analysis eval or arrows over it', !during.includes('arrows') && !during.includes('eval'), during);
+    // runMatch records the position it shows, so render() has something to put back
+    const rm = fn('async function runMatch() {');
+    ok('ANALYSIS-3 (3.1.335): runMatch keeps the board\'s position on `match` at each game start and each move',
+       /match\.fen = startFen;/.test(rm) && /match\.fen = c\.fen\(\);/.test(rm), null);
+    vm.runInContext('match = {running: false, fen: "MATCH"}; render()', c);
+    const after = calls.splice(0);
+    ok('ANALYSIS-3 (3.1.335): with no match running render() draws the analysis as before', after.includes('position ANALYSIS') && after.includes('arrows') && after.includes('eval'), after);
+}
+// ---- audit 3.1.335 ANALYSIS-4: a human model that fails to load says "not running" in its column, not "thinking…" ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const fn = (sig) => { const i = aj.indexOf(sig); if (i < 0) throw new Error('slice ' + sig); return aj.slice(i, aj.indexOf('\n}\n', i) + 3); };
+    const settle = async () => { for (let k = 0; k < 50; k++) await null; };
+    const mkEls = () => { const els = {}; return [els, (id) => (els[id] = els[id] || {id, textContent: '', innerHTML: '', classList: {toggle() {}}})]; };
+    const extra = aj.includes('function humanUnavailable(') ? fn('function humanUnavailable(') : '';
+    // analyseNow: the swallowed rejection of humanFor
+    {
+        const [els, $] = mkEls();
+        const st = [];
+        const fake = {startInfinite: () => ({stop: () => Promise.resolve()})};
+        const store = {an_time: 999, an_limit_kind: 'time', an_depth: 20, an_engine2: '', an_human: 'maia3', an_band: 1500};
+        const pc = vm.createContext({Math, String, Promise, Error, console, $, cfg: (k) => store[k], CFG: {an_depth: 20}, AN_DEPTH_MAX: 99, AN_INFINITE: 999,
+            pageGen: 0, match: null, largeGame: () => false, cursor: 0, positions: [{fen: 'f', turn: 'w'}], stopSearch: () => Promise.resolve(),
+            ensureEngine: async () => fake, ensureEngine2: async () => null,
+            status: (t, k) => st.push([t, k]), engineFen: (p) => p.fen, evalCache: new Map(), evalCache2: new Map(), humanCache: new Map(),
+            humanCacheKey: (f) => f, renderEval() {}, renderEngineLines() {}, renderEngine2Lines() {}, renderArrows() {},
+            humanFor: () => Promise.reject(new Error('maia3 weights missing')), render() {}, renderBands() {}, renderBook() {},
+            liveSearch: null, liveSearch2: null, searchTimer: null});
+        vm.runInContext(fn('async function analyseNow(gen) {') + '\n' + extra, pc);
+        $('an_human_lines').innerHTML = '<span class="an-lval">thinking…</span>';
+        await vm.runInContext('analyseNow(0)', pc);
+        await settle();
+        ok('ANALYSIS-4 (3.1.335): a failed human model load turns the column to "not running"', /not running/.test(els.an_human_lines.innerHTML) && !/thinking/.test(els.an_human_lines.innerHTML), els.an_human_lines.innerHTML);
+        ok('ANALYSIS-4 (3.1.335): ...and the status line says why', st.some(([t, k]) => /Human model unavailable \(maia3 weights missing\)/.test(t) && k === 'err'), st);
+    }
+    // reloadHuman: a band or model change whose load fails
+    {
+        const [els, $] = mkEls();
+        const st = [];
+        const c = vm.createContext({Promise, Error, String, $, st, els});
+        vm.runInContext(`let bandRun = 0, human = null, humanKey = null, match = null;
+            const cursor = 0, positions = [{fen: 'f', turn: 'w'}], humanCache = new Map(), bandCache = new Map(), evalCache = new Map(), CFG = {an_band: 1500};
+            const cfg = (k) => (k === 'an_human' ? 'maia3' : 1500);
+            function syncBandRow() {} function largeGame() { return false; } function anVariant() { return 'chess'; } function takesRating() { return true; }
+            function renderHumanLines() { $('an_human_lines').innerHTML = '<span class="an-lval">thinking…</span>'; }
+            function status(t, k) { st.push([t, k]); } function render() {} function renderBands() {} function renderArrows() {}
+            function ensureHuman() { return Promise.reject(new Error('offscreen load failed')); } function humanFor() { return Promise.resolve(); }
+            ${fn('async function reloadHuman() {')}
+            ${extra}`, c);
+        await vm.runInContext('reloadHuman()', c);
+        ok('ANALYSIS-4 (3.1.335): reloadHuman\'s failed load also leaves the column on "not running"', /not running/.test(els.an_human_lines.innerHTML), els.an_human_lines.innerHTML);
+        ok('ANALYSIS-4 (3.1.335): ...with its status line as before', st.some(([t, k]) => /Human model unavailable \(offscreen load failed\)/.test(t) && k === 'err'), st);
+    }
+})().catch(e => { fails++; console.log('FAIL ANALYSIS-4 checks threw: ' + (e && e.stack || e)); });
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // A var() with no fallback naming an undefined property is invalid at computed-value time: the
+    // background silently falls back to transparent. Every --mp-* the analysis page uses without a
+    // fallback must be declared by options.css (the page's palette) or by the page itself.
+    const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+    const acss = strip(fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.css', 'utf8'));
+    const ocss = strip(fs.readFileSync(ROOT + '/src/options/options.css', 'utf8'));
+    const defined = new Set([...(ocss + acss).matchAll(/(--mp-[\w-]+)\s*:/g)].map(m => m[1]));
+    const used = [...new Set([...acss.matchAll(/var\(\s*(--mp-[\w-]+)\s*\)/g)].map(m => m[1]))];
+    const missing = used.filter(v => !defined.has(v));
+    ok('CSS-3 (3.1.335): every --mp-* the analysis page uses without a fallback is defined', used.length > 0 && missing.length === 0, missing);
+    const bg = (sel) => { const m = acss.match(new RegExp(sel.replace(/[.]/g, '\\.') + '\\s*\\{([^}]*)\\}')); return m && (m[1].match(/background:\s*([^;]+);/) || [])[1]; };
+    ok('CSS-3 (3.1.335): the current mainline move is washed like Game Review\'s selected move', bg('.an-mcell.an-sel') === 'var(--mp-on-soft)', bg('.an-mcell.an-sel'));
+    ok('CSS-3 (3.1.335): the current large-board move is marked the same way', bg('.an-lg-mv.an-lg-cur') === 'var(--mp-on-soft)', bg('.an-lg-mv.an-lg-cur'));
+    ok('CSS-3 (3.1.335): hovering a move or an engine line shows the hairline wash',
+       ['.an-lrow:hover', '.an-mcell:hover', '.an-lg-mv:hover'].every(s => bg(s) === 'var(--mp-hair)'),
+       ['.an-lrow:hover', '.an-mcell:hover', '.an-lg-mv:hover'].map(bg));
+})();
+// ---- audit 3.1.335 LARGEBOARD-1: a Load or a game switch clears the old move list, and a stale click cannot set ply past the line ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // the REAL large-board.js against a stub DOM and a stub Fairy (the same shape as the 3.1.331 LARGEBOARD harness)
+    const src = fs.readFileSync(ROOT + '/src/options/pages/analysis/large-board.js', 'utf8').replace(/^export \{[^}]*\};?\s*$/m, '');
+    const S0 = 'lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL[] w - - 0 1';
+    const S1 = 'lnsgkgsnl/1r5b1/ppppppppp/9/9/2P6/PP1PPPPPP/1B5R1/LNSGKGSNL[] b - - 1 1';
+    const S2 = 'lnsgkgsnl/1r5b1/pppppp1pp/6p2/9/2P6/PP1PPPPPP/1B5R1/LNSGKGSNL[] w - - 0 2';
+    const X0 = 'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w - - 0 1';
+    const table = {shogi: {'': {fen: S0, legal: ['c3c4', 'h3h4']}, 'c3c4': {fen: S1, legal: ['g7g6']}, 'c3c4 g7g6': {fen: S2, legal: ['a3a4']}},
+                   xiangqi: {'': {fen: X0, legal: ['h3e3']}}};
+    const harness = () => {
+        const els = {};
+        const el = (id) => els[id] || (els[id] = {id, h: {}, value: '', textContent: '', innerHTML: '', className: '',
+            classList: {toggle() {}}, setAttribute() {}, addEventListener(t, f) { (this.h[t] = this.h[t] || []).push(f); },
+            fire(t, ev) { for (const f of this.h[t] || []) f(ev || {}); }});
+        const queue = [], sent = [];
+        class Eng {
+            constructor(name, opts) { this.variant = opts.variant; this.listeners = []; this.pos = []; }
+            async start() {}
+            dispose() {}
+            emit(lines) { for (const line of lines) for (const f of this.listeners.slice()) f({kind: 'line', line}); }
+            once(pred) { return new Promise((res) => { const f = (m) => { if (pred(m)) { this.listeners.splice(this.listeners.indexOf(f), 1); res(m); } }; this.listeners.push(f); }); }
+            at() {
+                const T = table[this.variant]; let key = '';
+                for (const m of this.pos) { const k = key ? key + ' ' + m : m; if (!T[key].legal.includes(m) || !T[k]) break; key = k; }
+                return T[key];
+            }
+            send(c) {
+                sent.push(c);
+                const p = /^position fen .+?(?: moves (.*))?$/.exec(c);
+                if (p) { this.pos = p[1] ? p[1].split(' ') : []; return; }
+                const pos = this.at();
+                if (c === 'd') queue.push(() => this.emit(['Fen: ' + pos.fen, 'Checkers: ']));
+                if (c === 'go perft 1') queue.push(() => this.emit([...pos.legal.map(m => m + ': 1'), 'Nodes searched: ' + pos.legal.length]));
+            }
+            startInfinite() { return {stop: async () => {}}; }
+        }
+        const ctx = vm.createContext({document: {getElementById: el, activeElement: null}, window: {confirm: () => false}, setTimeout, clearTimeout, console});
+        ctx.self = ctx;
+        ctx.MephistoEngines = {WasmEngine: Eng};
+        ctx.MephistoReviewCore = {isMateScore: () => false};
+        vm.runInContext(src + '\n;this.L = {showLargeGame, hideLargeGame};', ctx);
+        const tick = () => new Promise(r => setTimeout(r, 0));
+        return {L: ctx.L, el, sent,
+            settle: async () => { for (let idle = 0, i = 0; idle < 5 && i < 500; i++) { await tick(); if (queue.length) { queue.shift()(); idle = 0; } else idle++; } },
+            sq: (f, r) => el('an_lg_board').fire('click', {target: {closest: (s) => s === '.an-lg-hit' ? {dataset: {f: String(f), r: String(r)}} : null}}),
+            mv: (n) => el('an_lg_moves').fire('click', {target: {closest: (s) => s === '[data-ply]' ? {dataset: {ply: String(n)}} : null}}),
+            text: (id) => el(id).innerHTML.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim(),
+            opts: () => ({multipv: 2, threads: 1, hash: 16, depth: 0, secs: 0})};
+    };
+    const lastPos = (h) => h.sent.filter(c => /^position /.test(c)).pop();
+    try {
+        // a two-move shogi line, then Xiangqi: the shogi list must go at once, not when the new engine is up
+        let h = harness();
+        h.L.showLargeGame('shogi', h.opts); await h.settle();
+        h.sq(2, 2); h.sq(2, 3); await h.settle();
+        h.sq(6, 6); h.sq(6, 5); await h.settle();
+        const before = h.text('an_lg_moves');
+        h.L.showLargeGame('xiangqi', h.opts);
+        const during = h.text('an_lg_moves');
+        h.mv(2);                                   // a click on the old list's 2nd move while the switch is loading
+        await h.settle();
+        h.el('an_lg_next').fire('click'); await h.settle();
+        ok('LARGEBOARD-1 (3.1.335): a game switch clears the old move list at once, and a click on it leaves ply inside the new (empty) line',
+           before === '1. c3c4 g7g6' && during === '' && lastPos(h) === `position fen ${X0}` && h.text('an_lg_moves') === '',
+           [before, during, lastPos(h)]);
+        // Start position inside one game: same thing, the old list goes with the Load
+        h = harness();
+        h.L.showLargeGame('shogi', h.opts); await h.settle();
+        h.sq(2, 2); h.sq(2, 3); await h.settle();
+        h.el('an_lg_start').fire('click');
+        const afterLoad = h.text('an_lg_moves');
+        h.mv(1); await h.settle();
+        ok('LARGEBOARD-1 (3.1.335): ...and so does Start position, so its old list cannot put a move back on an empty line',
+           afterLoad === '' && lastPos(h) === `position fen ${S0}` && h.text('an_lg_moves') === '', [afterLoad, lastPos(h)]);
+    } catch (e) { fails++; console.log('FAIL LARGEBOARD-1 (3.1.335): the harness threw ' + (e && e.stack || e)); }
+})();
+// ---- audit 3.1.335 LARGEBOARD-2: a search that ends on the time budget says "done", like the chess side ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // the REAL large-board.js against a stub DOM and a stub engine whose search behaves like WasmEngine.startInfinite:
+    // it streams one info frame, and once stop() has been called the bestmove's done frame is never delivered
+    const src = fs.readFileSync(ROOT + '/src/options/pages/analysis/large-board.js', 'utf8').replace(/^export \{[^}]*\};?\s*$/m, '');
+    const S0 = 'lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL[] w - - 0 1';
+    const harness = (opts) => {
+        const els = {};
+        const el = (id) => els[id] || (els[id] = {id, h: {}, value: '', textContent: '', innerHTML: '', className: '',
+            classList: {toggle() {}}, setAttribute() {}, addEventListener(t, f) { (this.h[t] = this.h[t] || []).push(f); },
+            fire(t, ev) { for (const f of this.h[t] || []) f(ev || {}); }});
+        const searches = [];
+        class Eng {
+            constructor() { this.listeners = []; }
+            async start() {}
+            dispose() {}
+            emit(lines) { for (const line of lines) for (const f of this.listeners.slice()) f({kind: 'line', line}); }
+            once(pred) { return new Promise((res) => { const f = (m) => { if (pred(m)) { this.listeners.splice(this.listeners.indexOf(f), 1); res(m); } }; this.listeners.push(f); }); }
+            send(c) {
+                if (c === 'd') setTimeout(() => this.emit(['Fen: ' + S0, 'Checkers: ']), 0);
+                if (c === 'go perft 1') setTimeout(() => this.emit(['c3c4: 1', 'h3h4: 1', 'Nodes searched: 2']), 0);
+            }
+            startInfinite(fen, turn, onUpdate) {
+                let stopped = false;
+                const s = {stopped: () => stopped, stop: async () => { stopped = true; }};
+                // the first info frame on a microtask, not a 0 ms timer: under load Node fired the 50 ms
+                // budget timer first (trace start, stop, info skipped in 2 of 12 suite runs at load ~27),
+                // the search ended before any depth was shown, and the check below read an empty meta
+                Promise.resolve().then(() => { if (!stopped) onUpdate({depth: 17, nodes: 4210000, lines: [{pv: ['c3c4'], cp: 20}], done: false}); });
+                searches.push(s);
+                return s;
+            }
+        }
+        const ctx = vm.createContext({document: {getElementById: el, activeElement: null}, window: {confirm: () => false}, setTimeout, clearTimeout, console});
+        ctx.self = ctx;
+        ctx.MephistoEngines = {WasmEngine: Eng};
+        ctx.MephistoReviewCore = {isMateScore: () => false};
+        vm.runInContext(src + '\n;this.L = {showLargeGame, hideLargeGame};', ctx);
+        return {L: ctx.L, el, searches, opts: () => opts};
+    };
+    const wait = (ms) => new Promise(r => setTimeout(r, ms));
+    try {
+        let h = harness({multipv: 1, threads: 1, hash: 16, depth: 0, secs: 0.05});
+        h.L.showLargeGame('shogi', h.opts);
+        // waits on STATE, not on a fixed sleep: under load the search can start late or the 50 ms
+        // timer can fire late, and a sleep-then-read check flaked at load average 15
+        for (let i = 0; i < 1000 && !(h.searches.length && h.searches[0].stopped() && /done/.test(h.el('an_lg_meta').textContent)); i++) await wait(10);
+        const end = h.el('an_lg_meta').textContent;
+        ok('LARGEBOARD-2 (3.1.335): a time-budget search marks the meta "done" once the timer stops it',
+           h.searches.length === 1 && h.searches[0].stopped() && end === 'depth 17 · 4210k · done (0.05s)', end);
+        // the infinite notch (secs 0) never stops on its own, so it never claims to be done
+        h = harness({multipv: 1, threads: 1, hash: 16, depth: 0, secs: 0});
+        h.L.showLargeGame('shogi', h.opts);
+        // wait for the search to be showing its depth (a fixed 120 ms sleep read an empty meta under
+        // load), then give a wrong "done" time to appear
+        for (let i = 0; i < 1000 && !/^depth /.test(h.el('an_lg_meta').textContent); i++) await wait(10);
+        await wait(120);
+        ok('LARGEBOARD-2 (3.1.335): ...while an infinite search keeps its live meta with no "done"',
+           h.el('an_lg_meta').textContent === 'depth 17 · 4210k' && !h.searches[0].stopped(), h.el('an_lg_meta').textContent);
+    } catch (e) { fails++; console.log('FAIL LARGEBOARD-2 (3.1.335): the harness threw ' + (e && e.stack || e)); }
+})();
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // A <label> with no `for` activates its FIRST labelable descendant on any click on its text. If that
+    // is a stepper's '-' button, clicking the field name lowers the setting and restarts both engines.
+    const ah = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.html', 'utf8');
+    const stack = [];
+    const bad = [];
+    const re = /<(\/?)(label|button|input|select|textarea|meter|output|progress)\b([^>]*)>/gi;
+    let m;
+    while ((m = re.exec(ah))) {
+        const close = m[1] === '/', tag = m[2].toLowerCase(), attrs = m[3];
+        if (tag === 'label') {
+            if (close) stack.pop();
+            else stack.push({ hasFor: /\sfor="/.test(attrs), first: null, at: ah.slice(0, m.index).split('\n').length });
+            continue;
+        }
+        if (close) continue;
+        if (tag === 'input' && /type="hidden"/.test(attrs)) continue;
+        for (const l of stack) if (!l.first) l.first = { tag, attrs };
+        const top = stack[stack.length - 1];
+        if (top && !top.hasFor && top.first && top.first.tag === 'button' && !top.reported) {
+            top.reported = true;
+            bad.push('line ' + top.at);
+        }
+    }
+    ok('SMALLPAGES-1 (3.1.335): no Analysis label without for= has a button as its labelled control', bad.length === 0, bad);
+    for (const id of ['an_lines_input', 'an_threads_input', 'an_hash_input'])
+        ok(`SMALLPAGES-1 (3.1.335): the ${id} row label is bound to its number field`,
+           new RegExp(`<label class="an-f an-f-num" for="${id}">`).test(ah));
+}
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // The match budget field took 1..60000 for both units while runMatch clamps depth to 1..40 and
+    // milliseconds to 10..60000, so a typed depth 50 played at 40 without a word.
+    const ah = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.html', 'utf8');
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const tag = (ah.match(/<input id="an_match_value"[^>]*>/) || [''])[0];
+    const depthMax = +(aj.match(/const AN_DEPTH_MAX = (\d+);/) || [])[1];
+    const msMax = +(aj.match(/const MATCH_MAX_MS = (\d+);/) || [])[1];
+    ok('SMALLPAGES-4 (3.1.335): the field starts with the depth bounds (the select starts on Depth)',
+       /min="1"/.test(tag) && new RegExp(`max="${depthMax}"`).test(tag), tag);
+    // the real kind-change handler, run against a fake field
+    const a = aj.indexOf("$('an_match_kind')?.addEventListener('change'");
+    const b = aj.indexOf('\n        });', a);
+    const src = aj.slice(a, b + 12);
+    const field = { min: '1', max: '60000', value: '8' };
+    let handler;
+    const ctx = { AN_DEPTH_MAX: depthMax, MATCH_MAX_MS: msMax,
+        $: (id) => id === 'an_match_value' ? field : { addEventListener: (e, f) => { handler = f; } } };
+    vm.runInNewContext(src, ctx);
+    handler({ target: { value: 'time' } });
+    ok('SMALLPAGES-4 (3.1.335): Milliseconds sets the field to 10..MATCH_MAX_MS',
+       field.min === '10' && field.max === String(msMax) && field.value === '500', field);
+    handler({ target: { value: 'depth' } });
+    ok('SMALLPAGES-4 (3.1.335): Depth sets the field to 1..AN_DEPTH_MAX',
+       field.min === '1' && field.max === String(depthMax) && field.value === '8', field);
+    // a typed out-of-range number is still accepted by the browser: runMatch shows what it plays
+    const r = aj.slice(aj.indexOf('async function runMatch()'), aj.indexOf('async function runMatch()') + 1500);
+    ok('SMALLPAGES-4 (3.1.335): runMatch writes the clamped budget back into the field',
+       /const value = kind === 'depth' \? Core\.clamp[^\n]*\n[\s\S]{0,400}\.value = String\(value\)/.test(r));
+}
+// ---- audit 3.1.337 ANALYSIS-1: reloadHuman does not redraw a position the board has already left ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const fn = (head) => { const a = an.indexOf(head), b = an.indexOf('\n}\n', a) + 3; if (a < 0) throw new Error('slice ' + head); return an.slice(a, b); };
+    const c = vm.createContext({Promise, kind: 'maia3', calls: [], gate: null});
+    vm.runInContext(`let bandRun = 0, human = null, humanKey = null, humanChain = Promise.resolve(), cursor = 0;
+        const P = {fen: 'P', turn: 'w'}, Q = {fen: 'Q', turn: 'b'}, positions = [P, Q];
+        const humanCache = new Map(), bandCache = new Map(), CFG = {an_band: 1500}, evalCache = new Map();
+        const cfg = (k) => (k === 'an_human' ? kind : 1600); const anVariant = () => 'chess';
+        function syncBandRow() {} function largeGame() { return false; } function takesRating(k) { return k === 'maia3'; } function ratingFor(k, b) { return b; }
+        function renderHumanLines() {} function render() { calls.push('render'); } function status() {} function humanUnavailable() { calls.push('unavailable'); }
+        function ensureHuman() { return new Promise(r => { gate = () => r(kind ? human || {send() {}, dispose() {}} : null); }); }
+        function humanFor() { return new Promise(r => { gate = () => r([]); }); }
+        function renderArrows(pos) { calls.push('arrows:' + pos.fen); }
+        function renderBands(pos) { calls.push('bands:' + pos.fen); }
+        ${fn('async function reloadHuman()')}`, c);
+    const stepDuring = async (setup) => {
+        c.calls.length = 0; c.gate = null;
+        vm.runInContext(`cursor = 0; ${setup}`, c);
+        const done = vm.runInContext('reloadHuman()', c);
+        for (let k = 0; k < 20 && !c.gate; k++) await null;
+        vm.runInContext('cursor = 1', c);   // the user steps to Q while P's pass is in flight
+        c.gate();
+        for (let k = 0; k < 20 && !c.gate; k++) await null;
+        await done;
+        return c.calls.slice();
+    };
+    // Maia 3 dial: human pass in flight for P, user steps to Q
+    const dial = await stepDuring(`kind = 'maia3'; human = {send() {}, dispose() {}}; humanKey = 'maia3|1500';`);
+    ok('ANALYSIS-1 (3.1.337): a Maia 3 dial change whose pass lands after a step draws nothing for the old position',
+       !dial.some(x => /:P$/.test(x)) && !dial.includes('render'), dial);
+    // net change (Maia 1 band): the new net lands after the step
+    c.calls.length = 0; c.gate = null;
+    vm.runInContext(`cursor = 0; kind = 'maia1'; human = null; humanKey = null;`, c);
+    let done = vm.runInContext('reloadHuman()', c);
+    for (let k = 0; k < 20 && !c.gate; k++) await null;
+    vm.runInContext('cursor = 1', c);
+    c.gate(); c.gate = null;
+    for (let k = 0; k < 20 && !c.gate; k++) await null;
+    if (c.gate) c.gate();
+    await done;
+    ok('ANALYSIS-1 (3.1.337): ...a new net that lands after a step draws nothing for the old position', !c.calls.some(x => /:P$/.test(x)), c.calls);
+    // turned Off while the old load is still queued: no old-position arrows on the new board
+    c.calls.length = 0; c.gate = null;
+    vm.runInContext(`cursor = 0; kind = ''; human = null; humanKey = null;`, c);
+    done = vm.runInContext('reloadHuman()', c);
+    for (let k = 0; k < 20 && !c.gate; k++) await null;
+    vm.runInContext('cursor = 1', c);
+    c.gate();
+    await done;
+    ok('ANALYSIS-1 (3.1.337): ...Off landing after a step draws no arrows for the old position', !c.calls.some(x => /:P$/.test(x)), c.calls);
+    // still on P: everything is drawn as before
+    c.calls.length = 0; c.gate = null;
+    vm.runInContext(`cursor = 0; kind = 'maia3'; human = {send() {}, dispose() {}}; humanKey = 'maia3|1500';`, c);
+    done = vm.runInContext('reloadHuman()', c);
+    for (let k = 0; k < 20 && !c.gate; k++) await null;
+    c.gate();
+    await done;
+    ok('ANALYSIS-1 (3.1.337): ...a board still on the position gets its column and chart', c.calls.join() === 'render,bands:P', c.calls);
+})().catch(e => { fails++; console.log('FAIL ANALYSIS-1 (3.1.337) checks threw: ' + (e && e.stack || e)); });
+// ---- audit 3.1.337 ANALYSIS-2: the time-budget stop goes through the analysis queue, so the next search waits for the drain ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const fn = (head) => { const a = aj.indexOf(head); if (a < 0) throw new Error('slice ' + head); return aj.slice(a, aj.indexOf('\n}\n', a) + 3); };
+    const els = {}, $ = (id) => (els[id] = els[id] || {id, textContent: '', innerHTML: '', classList: {toggle() {}}});
+    const log = [], timers = [], drains = [];
+    let busy = 0;
+    // a WASM-like engine: stop() resolves only when the old search's bestmove arrives (drain())
+    const fake = {startInfinite: (fen) => {
+        log.push((busy ? 'OVERLAP ' : '') + 'start:' + fen); busy++;
+        let stopped = null;
+        return {stop: () => stopped || (stopped = new Promise(r => drains.push(() => { busy--; log.push('drained:' + fen); r(); })))};
+    }};
+    const store = {an_time: 5, an_limit_kind: 'time', an_depth: 20, an_engine2: ''};
+    const c = vm.createContext({Math, String, Promise, Error, $, store, fake, timers,
+        setTimeout: (f) => { timers.push(f); return timers.length; }, clearTimeout: () => {}});
+    vm.runInContext(`let pageGen = 0, match = null, cursor = 0, liveSearch = null, liveSearch2 = null, searchTimer = null;
+        const positions = [{fen: 'p0', turn: 'w'}, {fen: 'p1', turn: 'b'}];
+        const cfg = (k) => store[k], CFG = {an_depth: 20}, AN_DEPTH_MAX = 99, AN_INFINITE = 61;
+        const largeGame = () => false, ensureEngine = async () => fake, ensureEngine2 = async () => null, status = () => {}, engineFen = (p) => p.fen;
+        const evalCache = new Map(), evalCache2 = new Map(), humanCache = new Map(), humanCacheKey = (f) => f;
+        function renderEval() {} function renderEngineLines() {} function renderEngine2Lines() {} function renderArrows() {} function render() {}
+        function humanFor() { return Promise.resolve(); } function renderBands() {} function renderBook() {} function humanUnavailable() {}
+        ${fn('function stopSearch()')}
+        let analyseChain = Promise.resolve();
+        ${fn('function analyseCurrent()')}
+        ${fn('async function analyseNow(gen) {')}`, c);
+    const settle = async () => { for (let k = 0; k < 50; k++) await null; };
+    vm.runInContext('analyseCurrent()', c); await settle();
+    const fire = timers.pop();
+    ok('ANALYSIS-2 (3.1.337): a 5 s budget arms the stop timer', typeof fire === 'function', timers.length);
+    if (typeof fire !== 'function') return;
+    fire();                                              // the budget runs out: `stop` is sent
+    vm.runInContext('cursor = 1; analyseCurrent();', c);  // the user steps before the bestmove has drained
+    await settle();
+    ok('ANALYSIS-2 (3.1.337): a step inside the drain window does not start the next search on a busy engine',
+       !log.some(x => /^OVERLAP/.test(x)) && !log.includes('start:p1'), log);
+    drains.splice(0).forEach(d => d()); await settle();
+    ok('ANALYSIS-2 (3.1.337): ...the next search starts once the old one has drained', log.join() === 'start:p0,drained:p0,start:p1', log);
+    // control: no step, the budget stop still marks the row done
+    els.an_engine_meta.textContent = 'depth 18';
+    timers.pop()();
+    await settle();
+    drains.splice(0).forEach(d => d()); await settle();
+    ok('ANALYSIS-2 (3.1.337): ...with no step, the budget stop still marks the meta "done (5s)"', /depth 18 · done \(5s\)$/.test(els.an_engine_meta.textContent), els.an_engine_meta.textContent);
+})().catch(e => { fails++; console.log('FAIL ANALYSIS-2 (3.1.337) checks threw: ' + (e && e.stack || e)); });
+// ---- audit 3.1.337 ANALYSIS-3: a human net disposed on purpose mid-pass is not reported as "Human model unavailable" ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const fn = (head) => { const a = aj.indexOf(head); if (a < 0) throw new Error('slice ' + head); return aj.slice(a, aj.indexOf('\n}\n', a) + 3); };
+    const c = vm.createContext({Promise, Error, Math, kind: 'maia1'});
+    // a WasmEngine-like net: dispose() rejects every pending analyse with 'engine disposed' (engines.js once/bail)
+    vm.runInContext(`let human = null, humanKey = null, pending = [], failNext = null;
+        const makeNet = () => ({analyse: () => new Promise((res, rej) => { if (failNext) { const e = failNext; failNext = null; return rej(e); } pending.push(rej); }),
+            dispose() { pending.splice(0).forEach(r => r(new Error('engine disposed'))); }});
+        const humanCache = new Map(), bandCache = new Map();
+        const cfg = (k) => (k === 'an_human' ? kind : '1500'), anVariant = () => 'chess', largeGame = () => false;
+        const bandKey = (f, k) => f + '|' + k, takesRating = (k) => k === 'maia3', queueSweep = (f) => Promise.resolve().then(f);
+        function ensureHuman() { return Promise.resolve(human); }
+        ${fn('function humanCacheKey(fen)')}
+        ${fn('async function humanFor(pos) {')}`, c);
+    const settle = async () => { for (let k = 0; k < 30; k++) await null; };
+    const outcome = (p) => p.then((v) => ({v}), (e) => ({err: String(e && e.message || e)}));
+    for (const k of ['maia1', 'maia3']) {
+        c.kind = k;
+        vm.runInContext('human = makeNet(); humanCache.clear(); bandCache.clear();', c);
+        const p = outcome(vm.runInContext(`humanFor({fen: 'f-${k}', turn: 'w'})`, c));
+        await settle();
+        // reloadHuman / buildHuman replace the net: human is cleared, the old one disposed
+        vm.runInContext('{ const old = human; human = null; old.dispose(); }', c);
+        const r = await p;
+        ok(`ANALYSIS-3 (3.1.337): ${k}: a pass whose net is disposed on purpose answers null, not an "engine disposed" error`, !r.err && r.v === null, r);
+    }
+    // control: a net that is still current and really fails still reports the failure
+    c.kind = 'maia1';
+    vm.runInContext("human = makeNet(); humanCache.clear(); failNext = new Error('maia1 weights missing');", c);
+    const r = await outcome(vm.runInContext("humanFor({fen: 'g', turn: 'w'})", c));
+    ok('ANALYSIS-3 (3.1.337): ...a real failure of the current net still throws', r.err === 'maia1 weights missing', r);
+})().catch(e => { fails++; console.log('FAIL ANALYSIS-3 (3.1.337) checks threw: ' + (e && e.stack || e)); });
+// ---- audit 3.1.337 ANALYSIS-4: a human net that finishes loading after a switch to a chess variant is freed, not kept ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const fn = (sig) => { const i = aj.indexOf(sig); if (i < 0) throw new Error('slice ' + sig); let d = 0, j = aj.indexOf('{', i);
+        for (; j < aj.length; j++) { if (aj[j] === '{') d++; else if (aj[j] === '}' && !--d) break; } return aj.slice(i, j + 1); };
+    const store = {an_variant: '"chess"', an_human: '"maia3"', an_band: '"1500"', an_game: ''};
+    const c = vm.createContext({store, log: [], land: null});
+    vm.runInContext(`const MephistoConfig = {get: (k) => store[k]}; const CFG = {an_band: '1500', an_variant: 'chess'};
+        ${fn('function cfg(key)')}
+        let pageGen = 0, human = null, humanKey = null, humanChain = Promise.resolve();
+        function engineOpts() { return {}; }
+        ${fn('function leftDuringLoad(')}
+        function makeEngine(kind) { const id = log.length; log.push('make'); return {id, start: () => new Promise(r => { land = r; }), dispose() { log.push('dispose'); }}; }
+        ${['function anVariant()', 'function largeGame()', 'function ensureHuman(', 'async function buildHuman('].map(fn).join('\n')}`, c);
+    const settle = async () => { for (let k = 0; k < 30; k++) await null; };
+    // Maia 3 saved on chess: the 92MB net starts loading; a pasted [Variant "Crazyhouse"] lands meanwhile
+    let p = vm.runInContext('ensureHuman()', c); await settle();
+    store.an_variant = '"crazyhouse"';
+    c.land(); const got = await p;
+    ok('ANALYSIS-4 (3.1.337): a net that lands after a switch to Crazyhouse is disposed and not kept',
+       got === null && vm.runInContext('human', c) === null && c.log.join() === 'make,dispose', [got === null, c.log]);
+    // control: switched back to chess before it landed, the net is kept
+    c.log.length = 0; store.an_variant = '"chess"'; vm.runInContext('human = null; humanKey = null;', c);
+    p = vm.runInContext('ensureHuman()', c); await settle();
+    store.an_variant = '"atomic"'; store.an_variant = '"chess"';
+    c.land(); await p;
+    ok('ANALYSIS-4 (3.1.337): ...a net that lands on chess is kept', vm.runInContext('human !== null && humanKey === "maia3|1500"', c) && c.log.join() === 'make', c.log);
+})().catch(e => { fails++; console.log('FAIL ANALYSIS-4 (3.1.337) checks threw: ' + (e && e.stack || e)); });
+// ---- audit 3.1.337 ANALYSIS-5: Compare nets stops loading nets once the page is left ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const i = aj.indexOf('async function compareNets()'), j = aj.indexOf('function renderCmp(', i);
+    if (i < 0 || j < 0) { ok('ANALYSIS-5 (3.1.337): compareNets slices out of analysis.js', false); return; }
+    const els = {an_cmp_out: {innerHTML: ''}, an_cmp_meta: {textContent: ''}, an_cmp: {disabled: false}};
+    const c = vm.createContext({els, log: [], onStart: null});
+    vm.runInContext(`let pageGen = 0; var positions = [{ply: 0, fen: 'f0', turn: 'w'}], cursor = 0; const $ = (id) => els[id];
+        const CMP_NETS = [{id: 'maia', label: 'Maia-1'}, {id: 'maia2', label: 'Maia-2'}, {id: 'maia3', label: 'Maia-3'}, {id: 'elite-leela', label: 'Elite Leela'}];
+        const CFG = {an_band: '1500'}; const MAIA2_FIRST_PLY = 0;
+        const anVariant = () => 'chess', cfg = () => '1500', nearestMaia1Band = (b) => b, ratingFor = (k, b) => b, fenPly = () => 9, engineOpts = () => ({});
+        const makeEngine = (id) => { log.push('make:' + id); return {start: async () => { log.push('start:' + id); if (onStart) onStart(id); },
+            dispose() { log.push('dispose:' + id); }, analyse: async () => { log.push('analyse:' + id); return {lines: [{pv: ['e2e4'], prob: 0.5}]}; }}; };
+        function renderCmp() { log.push('render'); }
+        ${aj.slice(i, j)}`, c);
+    // the user leaves for Settings while Maia-2 loads (teardown bumps pageGen)
+    c.onStart = (id) => { if (id === 'maia2') vm.runInContext('pageGen++', c); };
+    await vm.runInContext('compareNets()', c);
+    const left = c.log.slice();
+    ok('ANALYSIS-5 (3.1.337): leaving the page mid-run loads no further net (no Maia-3, no Elite Leela)',
+       !left.some(x => /maia3|elite/.test(x)), left);
+    ok('ANALYSIS-5 (3.1.337): ...the net that was loading is disposed and nothing is drawn',
+       left.includes('dispose:maia2') && !left.includes('analyse:maia2') && !left.includes('render'), left);
+    ok('ANALYSIS-5 (3.1.337): ...and the button is released', els.an_cmp.disabled === false);
+    // control: a run on a page still open loads all four and draws the table
+    c.log.length = 0; c.onStart = null;
+    await vm.runInContext('compareNets()', c);
+    ok('ANALYSIS-5 (3.1.337): ...a run on the open page still loads all four nets and draws',
+       c.log.filter(x => /^analyse:/.test(x)).length === 4 && c.log[c.log.length - 1] === 'render', c.log);
+})().catch(e => { fails++; console.log('FAIL ANALYSIS-5 (3.1.337) checks threw: ' + (e && e.stack || e)); });
+// ---- audit 3.1.337 ANALYSIS-6: a native engine may play itself in a match (each side is its own host process) ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const fn = (head) => { const a = aj.indexOf(head); if (a < 0) throw new Error('slice ' + head); return aj.slice(a, aj.indexOf('\n}\n', a) + 3); };
+    const c = vm.createContext({});
+    vm.runInContext(`const MATCH_VARIANTS = ['chess', 'fischerandom'];\n${fn('function matchRefusal(')}`, c);
+    const ENG = [{id: 'n1', kind: 'native'}, {id: 'n2', kind: 'native'}, {id: 'w1', kind: 'wasm'}];
+    c.ENG = ENG;
+    // the premise: the worker keys every options-page port on its own, so each side gets its own process
+    ok('ANALYSIS-6 (3.1.337): the service worker still gives each options-page port its own relay key',
+       /const name = fromOptions \? `\$\{port\.name\}#options\$\{\+\+optionsPortSeq\}` : port\.name;/.test(bg));
+    ok('ANALYSIS-6 (3.1.337): the same native engine on both sides is not refused', vm.runInContext("matchRefusal('n1', 'n1', 'chess', ENG)", c) === null,
+       vm.runInContext("matchRefusal('n1', 'n1', 'chess', ENG)", c));
+    ok('ANALYSIS-6 (3.1.337): ...Chess960 on a native host is still refused', !!vm.runInContext("matchRefusal('n1', 'n1', 'fischerandom', ENG)", c));
+    ok('ANALYSIS-6 (3.1.337): ...no comment still claims one process per engine name', !/ONE process per (host|engine) name/.test(aj));
+}
+// ---- audit 3.1.337 LARGEBOARD-1: a large-board engine that died is replaced, not reused for every later position ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // The REAL large-board.js against a stub DOM and a stub Fairy. The stub's once() and dispose() keep
+    // WasmEngine's contract: dispose() rejects every pending once() with "engine disposed". A killed
+    // stub answers nothing, and its once() rejects at once with the timeout text instead of after 20 s,
+    // so no check waits on a clock.
+    const src = fs.readFileSync(ROOT + '/src/options/pages/analysis/large-board.js', 'utf8').replace(/^export \{[^}]*\};?\s*$/m, '');
+    const S0 = 'lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL[] w - - 0 1';
+    const harness = () => {
+        const els = {};
+        const el = (id) => els[id] || (els[id] = {id, h: {}, value: '', textContent: '', innerHTML: '', className: '',
+            classList: {toggle() {}}, setAttribute() {}, addEventListener(t, f) { (this.h[t] = this.h[t] || []).push(f); },
+            fire(t, ev) { for (const f of this.h[t] || []) f(ev || {}); }});
+        const queue = [], engines = [], stops = [];
+        class Eng {
+            constructor() { this.listeners = []; this.waiters = new Set(); this.dead = false; this.disposed = false; engines.push(this); }
+            async start() {}
+            dispose() { this.disposed = true; for (const b of [...this.waiters]) b(); this.waiters.clear(); this.listeners = []; }
+            emit(msg) { for (const f of this.listeners.slice()) f(msg); }
+            once(pred) {
+                if (this.dead) return Promise.reject(new Error('the engine stopped answering after 20s'));
+                return new Promise((res, rej) => {
+                    const off = () => { this.waiters.delete(bail); const i = this.listeners.indexOf(f); if (i >= 0) this.listeners.splice(i, 1); };
+                    const f = (m) => { if (pred(m)) { off(); res(m); } };
+                    const bail = () => { off(); rej(new Error('engine disposed')); };
+                    this.waiters.add(bail); this.listeners.push(f);
+                });
+            }
+            send(c) {
+                if (this.dead || this.disposed) return;
+                if (c === 'd') queue.push(() => this.emit({kind: 'line', line: 'Fen: ' + S0}) || this.emit({kind: 'line', line: 'Checkers: '}));
+                if (c === 'go perft 1') queue.push(() => ['c3c4: 1', 'h3h4: 1', 'Nodes searched: 2'].forEach(line => this.emit({kind: 'line', line})));
+            }
+            // the search shows one depth, then its bestmove never comes once the engine is dead
+            startInfinite(fen, turn, onUpdate) {
+                queue.push(() => onUpdate({depth: 17, nodes: 4210000, lines: [{pv: ['c3c4'], cp: 20}], done: false}));
+                return {stop: () => {
+                    stops.push(this);
+                    const done = this.once(m => m.kind === 'line' && /^bestmove/.test(m.line)).catch(() => null);
+                    if (!this.dead) queue.push(() => this.emit({kind: 'line', line: 'bestmove c3c4'}));
+                    return done;
+                }};
+            }
+            // the offscreen host's frame for an aborted WASM instance (offscreen.js engine.onError)
+            die() { this.dead = true; this.emit({kind: 'error', error: 'RuntimeError: memory access out of bounds'}); }
+        }
+        const ctx = vm.createContext({document: {getElementById: el, activeElement: null}, window: {confirm: () => false}, setTimeout, clearTimeout, console});
+        ctx.self = ctx;
+        ctx.MephistoEngines = {WasmEngine: Eng};
+        ctx.MephistoReviewCore = {isMateScore: () => false};
+        vm.runInContext(src + '\n;this.L = {showLargeGame, hideLargeGame};', ctx);
+        const tick = () => new Promise(r => setTimeout(r, 0));
+        return {L: ctx.L, el, engines, stops, queue,
+            settle: async () => { for (let idle = 0, i = 0; idle < 5 && i < 500; i++) { await tick(); if (queue.length) { queue.shift()(); idle = 0; } else idle++; } },
+            text: (id) => el(id).innerHTML.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim(),
+            opts: () => ({multipv: 2, threads: 1, hash: 16, depth: 0, secs: 0})};
+    };
+    try {
+        // 1. the engine goes silent without an error frame: the refresh times out, and the next action must build a fresh engine
+        let h = harness();
+        h.L.showLargeGame('shogi', h.opts); await h.settle();
+        h.engines[0].dead = true;
+        h.el('an_lg_next').fire('click'); h.el('an_lg_start').fire('click'); await h.settle();
+        const st1 = h.el('an_lg_status').textContent;
+        h.el('an_lg_start').fire('click'); await h.settle();
+        ok('LARGEBOARD-1 (3.1.337): after a refresh timed out on a silent engine, the next action builds a fresh engine and answers',
+           h.engines.length === 2 && h.engines[0].disposed && h.el('an_lg_fen').value === S0 && h.el('an_lg_status').textContent === ''
+           && h.el('an_lg_meta').textContent === 'depth 17 · 4210k',
+           [h.engines.length, h.engines[0].disposed, st1, h.el('an_lg_status').textContent, h.el('an_lg_meta').textContent]);
+        // 2. the WASM instance aborts during a live search: said at once, and the next action neither waits on its bestmove nor reuses it
+        h = harness();
+        h.L.showLargeGame('shogi', h.opts); await h.settle();
+        const liveMeta = h.el('an_lg_meta').textContent;
+        h.engines[0].die();
+        const st2 = h.el('an_lg_status').textContent, meta2 = h.el('an_lg_meta').textContent;
+        ok('LARGEBOARD-1 (3.1.337): an engine error frame during a live search shows the error and "not running" at once, not the last depth',
+           liveMeta === 'depth 17 · 4210k' && st2 === 'RuntimeError: memory access out of bounds' && meta2 === 'not running'
+           && h.text('an_lg_lines') === 'not running' && h.engines[0].disposed, [liveMeta, st2, meta2, h.text('an_lg_lines')]);
+        h.el('an_lg_start').fire('click'); await h.settle();
+        ok('LARGEBOARD-1 (3.1.337): ...and the next action runs on a fresh engine without stopping the dead search',
+           h.engines.length === 2 && !h.stops.includes(h.engines[0]) && h.el('an_lg_status').textContent === ''
+           && h.el('an_lg_meta').textContent === 'depth 17 · 4210k', [h.engines.length, h.stops.length, h.el('an_lg_status').textContent]);
+        // 3. the abort lands while a refresh is asking: the status keeps the real reason, not "engine disposed"
+        h = harness();
+        h.L.showLargeGame('shogi', h.opts); await h.settle();
+        h.el('an_lg_start').fire('click');
+        // deliver the old search's bestmove, then stop once the refresh has asked `d`
+        let asked = false;
+        for (let i = 0; i < 50 && !asked; i++) { await new Promise(r => setTimeout(r, 0)); if (h.queue.length) { asked = !/bestmove/.test(String(h.queue[0])); if (!asked) h.queue.shift()(); } }
+        h.engines[0].die();
+        await h.settle();
+        ok('LARGEBOARD-1 (3.1.337): an abort while a refresh is asking names the abort in the status, with "not running"',
+           asked && h.el('an_lg_status').textContent === 'RuntimeError: memory access out of bounds' && h.el('an_lg_meta').textContent === 'not running',
+           [asked, h.el('an_lg_status').textContent, h.el('an_lg_meta').textContent]);
+    } catch (e) { fails++; console.log('FAIL LARGEBOARD-1 (3.1.337): the harness threw ' + (e && e.stack || e)); }
+})();
+// ---- audit 3.1.337 LARGEBOARD-2: a position where the side not to move is in check is refused, never searched ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // The REAL large-board.js against a stub DOM and a stub Fairy that answers `d` and `go perft 1` from a
+    // table. The page knows no rules, so the table's perft lists stand in for the engine's: with the wrong
+    // turn letter the side to move can take the king, which Fairy lists like any other capture.
+    const src = fs.readFileSync(ROOT + '/src/options/pages/analysis/large-board.js', 'utf8').replace(/^export \{[^}]*\};?\s*$/m, '');
+    const X0 = 'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w - - 0 1';
+    const WRONG = '4k4/9/9/9/9/4R4/9/9/9/3K5 w - - 0 1';      // Red to move, its chariot already checks Black's king on e10
+    const FACING = '4k4/9/9/9/9/9/9/9/9/4K4 w - - 0 1';       // the two generals face each other on an open file
+    const SHOGI = '4k4/9/9/9/9/9/9/4R4/4K4[] w - - 0 1';      // Sente to move, its rook already checks Gote's king
+    const table = {[X0]: ['h3e3', 'b3e3'], [WRONG]: ['e5e10', 'e5e6', 'd1d2'], [FACING]: ['e1d1', 'e1f1'],
+                   [SHOGI]: ['e2e9', 'e2e3', 'e1d1']};
+    const harness = () => {
+        const els = {};
+        const el = (id) => els[id] || (els[id] = {id, h: {}, value: '', textContent: '', innerHTML: '', className: '',
+            classList: {toggle() {}}, setAttribute() {}, addEventListener(t, f) { (this.h[t] = this.h[t] || []).push(f); },
+            fire(t, ev) { for (const f of this.h[t] || []) f(ev || {}); }});
+        const queue = [], searched = [];
+        class Eng {
+            constructor() { this.listeners = []; this.fen = ''; }
+            async start() {}
+            dispose() {}
+            emit(lines) { for (const line of lines) for (const f of this.listeners.slice()) f({kind: 'line', line}); }
+            once(pred) { return new Promise((res) => { const f = (m) => { if (pred(m)) { this.listeners.splice(this.listeners.indexOf(f), 1); res(m); } }; this.listeners.push(f); }); }
+            send(c) {
+                const p = /^position fen (.+?)(?: moves .*)?$/.exec(c);
+                if (p) { this.fen = p[1]; return; }
+                const fen = this.fen, legal = table[fen] || [];
+                if (c === 'd') queue.push(() => this.emit(['Fen: ' + fen, 'Checkers: ']));
+                if (c === 'go perft 1') queue.push(() => this.emit([...legal.map(m => m + ': 1'), 'Nodes searched: ' + legal.length]));
+            }
+            startInfinite(fen) { searched.push(fen); return {stop: async () => {}}; }
+        }
+        const ctx = vm.createContext({document: {getElementById: el, activeElement: null}, window: {confirm: () => false}, setTimeout, clearTimeout, console});
+        ctx.self = ctx;
+        ctx.MephistoEngines = {WasmEngine: Eng};
+        ctx.MephistoReviewCore = {isMateScore: () => false};
+        vm.runInContext(src + '\n;this.L = {showLargeGame, hideLargeGame};', ctx);
+        const tick = () => new Promise(r => setTimeout(r, 0));
+        return {L: ctx.L, el, searched,
+            settle: async () => { for (let idle = 0, i = 0; idle < 5 && i < 500; i++) { await tick(); if (queue.length) { queue.shift()(); idle = 0; } else idle++; } },
+            sq: (f, r) => el('an_lg_board').fire('click', {target: {closest: (s) => s === '.an-lg-hit' ? {dataset: {f: String(f), r: String(r)}} : null}}),
+            text: (id) => el(id).innerHTML.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim(),
+            opts: () => ({multipv: 2, threads: 1, hash: 16, depth: 0, secs: 0})};
+    };
+    const load = async (h, fen) => { h.el('an_lg_fen').value = fen; h.el('an_lg_load').fire('click'); await h.settle(); };
+    const refusedMsg = /^Not a (Xiangqi|Shogi) FEN: the side not to move is in check/;
+    try {
+        let h = harness();
+        h.L.showLargeGame('xiangqi', h.opts); await h.settle();
+        const okStart = h.searched.length === 1 && h.searched[0] === X0;
+        await load(h, WRONG);
+        const st = h.el('an_lg_status').textContent;
+        h.sq(4, 4); h.sq(4, 9); await h.settle();           // the king capture the engine listed
+        ok('LARGEBOARD-2 (3.1.337): a xiangqi FEN with the wrong turn letter (Red can take the king) is refused: no search, no move off its list',
+           okStart && h.searched.length === 1 && refusedMsg.test(st) && h.el('an_lg_meta').textContent === 'not running'
+           && h.text('an_lg_moves') === '' && h.el('an_lg_fen').value === WRONG, [h.searched, st, h.el('an_lg_meta').textContent, h.text('an_lg_moves')]);
+        await load(h, FACING);
+        ok('LARGEBOARD-2 (3.1.337): ...so are two generals facing on an open file',
+           h.searched.length === 1 && refusedMsg.test(h.el('an_lg_status').textContent), [h.searched, h.el('an_lg_status').textContent]);
+        await load(h, X0);
+        ok('LARGEBOARD-2 (3.1.337): ...and a legal position loaded after them is searched again with no error left up',
+           h.searched.length === 2 && h.searched[1] === X0 && h.el('an_lg_status').textContent === '', [h.searched, h.el('an_lg_status').textContent]);
+        h = harness();
+        h.L.showLargeGame('shogi', h.opts); await h.settle();
+        await load(h, SHOGI);
+        ok('LARGEBOARD-2 (3.1.337): ...and the same holds in shogi (Sente to move with Gote\'s king already in check)',
+           !h.searched.includes(SHOGI) && refusedMsg.test(h.el('an_lg_status').textContent), [h.searched, h.el('an_lg_status').textContent]);
+    } catch (e) { fails++; console.log('FAIL LARGEBOARD-2 (3.1.337): the harness threw ' + (e && e.stack || e)); }
+})();
+// ---- audit 3.1.337 LARGEBOARD-3: the move list numbers from the FEN's side to move and move number ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // The REAL large-board.js against a stub DOM and a stub Fairy answering from a table keyed by the moves played.
+    const src = fs.readFileSync(ROOT + '/src/options/pages/analysis/large-board.js', 'utf8').replace(/^export \{[^}]*\};?\s*$/m, '');
+    const X0 = 'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w - - 0 1';
+    const XB = 'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR b - - 0 30';
+    const XW = 'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w - - 0 12';
+    const line = {'': ['h3e3', 'h8e8'], 'h3e3': ['h8e8'], 'h8e8': ['h3e3'], 'h3e3 h8e8': ['b3e3'], 'h8e8 h3e3': ['b8e8'],
+                  'h3e3 h8e8 b3e3': [], 'h8e8 h3e3 b8e8': []};
+    const harness = () => {
+        const els = {};
+        const el = (id) => els[id] || (els[id] = {id, h: {}, value: '', textContent: '', innerHTML: '', className: '',
+            classList: {toggle() {}}, setAttribute() {}, addEventListener(t, f) { (this.h[t] = this.h[t] || []).push(f); },
+            fire(t, ev) { for (const f of this.h[t] || []) f(ev || {}); }});
+        const queue = [];
+        class Eng {
+            constructor() { this.listeners = []; this.fen = ''; this.pos = ''; }
+            async start() {}
+            dispose() {}
+            emit(lines) { for (const l of lines) for (const f of this.listeners.slice()) f({kind: 'line', line: l}); }
+            once(pred) { return new Promise((res) => { const f = (m) => { if (pred(m)) { this.listeners.splice(this.listeners.indexOf(f), 1); res(m); } }; this.listeners.push(f); }); }
+            send(c) {
+                const p = /^position fen (.+?)(?: moves (.*))?$/.exec(c);
+                if (p) { this.fen = p[1]; this.pos = p[2] || ''; return; }
+                // the board itself does not matter to the numbering: the start FEN stands for every position
+                const fen = this.fen, legal = line[this.pos] || [];
+                if (c === 'd') queue.push(() => this.emit(['Fen: ' + fen, 'Checkers: ']));
+                if (c === 'go perft 1') queue.push(() => this.emit([...legal.map(m => m + ': 1'), 'Nodes searched: ' + legal.length]));
+            }
+            startInfinite() { return {stop: async () => {}}; }
+        }
+        const ctx = vm.createContext({document: {getElementById: el, activeElement: null}, window: {confirm: () => false}, setTimeout, clearTimeout, console});
+        ctx.self = ctx;
+        ctx.MephistoEngines = {WasmEngine: Eng};
+        ctx.MephistoReviewCore = {isMateScore: () => false};
+        vm.runInContext(src + '\n;this.L = {showLargeGame, hideLargeGame};', ctx);
+        const tick = () => new Promise(r => setTimeout(r, 0));
+        return {L: ctx.L, el,
+            settle: async () => { for (let idle = 0, i = 0; idle < 5 && i < 500; i++) { await tick(); if (queue.length) { queue.shift()(); idle = 0; } else idle++; } },
+            row: (mv) => el('an_lg_lines').fire('click', {target: {closest: (s) => s === '[data-move]' ? {dataset: {move: mv}} : null}}),
+            text: (id) => el(id).innerHTML.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim(),
+            opts: () => ({multipv: 2, threads: 1, hash: 16, depth: 0, secs: 0})};
+    };
+    const run = async (fen, mvs) => {
+        const h = harness();
+        h.L.showLargeGame('xiangqi', h.opts); await h.settle();
+        if (fen !== X0) { h.el('an_lg_fen').value = fen; h.el('an_lg_load').fire('click'); await h.settle(); }
+        for (const m of mvs) { h.row(m); await h.settle(); }
+        return {list: h.text('an_lg_moves'), plies: [...h.el('an_lg_moves').innerHTML.matchAll(/data-ply="(\d+)"/g)].map(x => +x[1])};
+    };
+    try {
+        const b = await run(XB, ['h8e8', 'h3e3', 'b8e8']);
+        ok('LARGEBOARD-3 (3.1.337): a FEN with Black to move at move 30 lists "30… h8e8 31. h3e3 b8e8", with the clicks still on plies 1-3',
+           b.list === '30… h8e8 31. h3e3 b8e8' && b.plies.join() === '1,2,3', b);
+        const w = await run(XW, ['h3e3', 'h8e8', 'b3e3']);
+        ok('LARGEBOARD-3 (3.1.337): ...a FEN with Red to move at move 12 starts at 12',
+           w.list === '12. h3e3 h8e8 13. b3e3', w);
+        const s = await run(X0, ['h3e3', 'h8e8']);
+        ok('LARGEBOARD-3 (3.1.337): ...and the start position still reads "1. h3e3 h8e8"', s.list === '1. h3e3 h8e8', s);
+    } catch (e) { fails++; console.log('FAIL LARGEBOARD-3 (3.1.337): the harness threw ' + (e && e.stack || e)); }
+})();
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+    const acss = strip(fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.css', 'utf8'));
+    const ocss = strip(fs.readFileSync(ROOT + '/src/options/options.css', 'utf8'));
+    const block = (css, sel) => { const m = css.match(new RegExp('(^|\\})\\s*' + sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\{([^}]*)\\}')); return m ? m[2] : ''; };
+    const vars = (body) => Object.fromEntries([...body.matchAll(/(--mp-[\w-]+)\s*:\s*([^;]+);/g)].map(m => [m[1], m[2].trim()]));
+    const light = vars(block(ocss, ':root')), dark = Object.assign({}, light, vars(block(ocss, 'html.dark')));
+    const res = (v, pal) => { v = v.trim(); const m = v.match(/^var\(\s*(--mp-[\w-]+)\s*(?:,\s*([^)]+))?\)$/); return m ? (pal[m[1]] || (m[2] || '').trim()) : v; };
+    const lum = (h) => { const n = h.length === 4 ? h.slice(1).split('').map(x => parseInt(x + x, 16)) : [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+        const l = n.map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2]; };
+    const named = { '#fff': '#ffffff', white: '#ffffff', black: '#000000' };
+    const cr = (a, b) => { a = named[a] || a; b = named[b] || b; if (!/^#[0-9a-f]{3,6}$/i.test(a) || !/^#[0-9a-f]{3,6}$/i.test(b)) return 0;
+        return (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05); };
+    const badge = block(acss, '.an-pk i');
+    const bg = (badge.match(/background:\s*([^;]+);/) || [])[1], fg = (badge.match(/(?:^|;|\s)color:\s*([^;]+);/) || [])[1];
+    ok('CSS-5 (3.1.337): the crazyhouse pocket count badge rule is found', !!bg && !!fg, badge.trim());
+    if (!bg || !fg) return;
+    for (const [name, pal] of [['light', light], ['dark', dark]]) {
+        const b = res(bg, pal), f = res(fg, pal), c = cr(f, b);
+        ok(`CSS-5 (3.1.337): the pocket count reads on its badge in the ${name} theme (>= 4.5:1)`, c >= 4.5, { bg: b, fg: f, cr: +c.toFixed(2) });
+    }
+})();
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const css = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const rules = []; const re = /([^{}]+)\{([^{}]*)\}/g; let m;
+    while ((m = re.exec(css))) rules.push({ sels: m[1].trim().replace(/^@[^{]*\{?\s*/, '').split(',').map(s => s.trim()), body: m[2], media: /@media[^{]*\{[^}]*$/.test(css.slice(0, m.index)) });
+    const props = (sel) => { const out = {}; for (const r of rules) if (r.sels.includes(sel)) for (const d of r.body.matchAll(/([\w-]+)\s*:\s*([^;]+);/g)) out[d[1]] = d[2].trim(); return out; };
+    // the first grid track resolved for one element, at the base width and inside every media query
+    const firstTrack = (sel, inMedia) => {
+        const vars = props(sel);
+        const r = rules.filter(x => x.sels.includes(sel) && /grid-template-columns/.test(x.body) && x.media === inMedia).pop();
+        if (!r) return null;
+        let t = r.body.match(/grid-template-columns:\s*([^;]+);/)[1].trim().split(/\s+(?![^(]*\))/)[0];
+        const v = t.match(/^var\(\s*(--[\w-]+)\s*\)$/); if (v) t = vars[v[1]];
+        return t;
+    };
+    const gap = (sel) => props(sel).gap;
+    const board = firstTrack('.an-boardrow', false), boardNarrow = firstTrack('.an-boardrow', true), pocket = firstTrack('.an-pocket', false);
+    ok('CSS-6 (3.1.337): the board row and pocket grids are found', !!board && !!pocket, { board, pocket });
+    ok('CSS-6 (3.1.337): the pocket\'s gutter is the board row\'s bar column, so pieces in hand start at the a-file',
+       board === pocket && (!boardNarrow || boardNarrow === pocket) && gap('.an-boardrow') === gap('.an-pocket'),
+       { board, boardNarrow, pocket, gaps: [gap('.an-boardrow'), gap('.an-pocket')] });
+})();
+// ---- G6: large-board.js, the pure move and position helpers ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const lj = fs.readFileSync(ROOT + '/src/options/pages/analysis/large-board.js', 'utf8');
+    const c = vm.createContext({});
+    vm.runInContext(lj.slice(lj.indexOf('// ---- PURE'), lj.indexOf('// ---- END PURE')) + ';this.P = {parseLargeFen, parseLargeMove, kingEnPrise, largeCandidates, sqName};', c);
+    const P = c.P;
+    const j = (x) => JSON.stringify(x);
+    ok('G6: large: parseLargeMove reads a drop, a two-digit xiangqi rank and a shogi promotion; anything else is null',
+       j(P.parseLargeMove('B@e5')) === j({drop: 'B', to: [4, 4]}) && j(P.parseLargeMove('c10e8')) === j({from: [2, 9], to: [4, 7], promo: false})
+       && P.parseLargeMove('b2h8+').promo === true && P.parseLargeMove('j1j2') === null && P.parseLargeMove('') === null && P.parseLargeMove(undefined) === null
+       && P.sqName([2, 9]) === 'c10');
+    const err = (g, f) => { try { P.parseLargeFen(g, f); return 'ok'; } catch (e) { return e.key; } };
+    ok('G6: large: parseLargeFen refuses a hand in xiangqi, a "moves" tail, a bad side to move, a missing king and a bad piece',
+       err('xiangqi', 'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR[P] w - - 0 1') === 'hand'
+       && err('xiangqi', 'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR[] w - - 0 1') === 'ok'
+       && err('xiangqi', 'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w - - 0 1 moves c3c4') === 'extra'
+       && err('xiangqi', 'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR x - - 0 1') === 'turn'
+       && err('xiangqi', 'rnba1abnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w - - 0 1') === 'kings'
+       && err('shogi', 'lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNS+GKGSNL[] w - - 0 1') === 'piece'
+       && err('shogi', 'lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL[K] w - - 0 1') === 'piece');
+    const xq = (f) => P.parseLargeFen('xiangqi', f);
+    ok('G6: large: kingEnPrise: xiangqi generals facing on an open file, not with a piece between, not on different files',
+       P.kingEnPrise('xiangqi', xq('4k4/9/9/9/9/9/9/9/9/4K4 w - - 0 1'), []) === true
+       && P.kingEnPrise('xiangqi', xq('4k4/9/9/9/4p4/9/9/9/9/4K4 w - - 0 1'), []) === false
+       && P.kingEnPrise('xiangqi', xq('3k5/9/9/9/9/9/9/9/9/4K4 w - - 0 1'), []) === false);
+    ok('G6: large: kingEnPrise: a move on the perft list that lands on the other king means the position cannot happen',
+       P.kingEnPrise('xiangqi', xq('3k5/9/9/9/9/9/9/9/9/4K4 w - - 0 1'), ['e1e2', 'e1d10']) === true
+       && P.kingEnPrise('xiangqi', xq('3k5/9/9/9/9/9/9/9/9/4K4 w - - 0 1'), ['e1e2']) === false);
+    const legal = ['h2c2', 'b2h8+', 'b2h8', 'B@e5', 'P@e5'];
+    ok('G6: large: largeCandidates: both promotion choices of a board move, and only the drop of the chosen letter',
+       j(P.largeCandidates(legal, [1, 1], [7, 7])) === j(['b2h8+', 'b2h8']) && j(P.largeCandidates(legal, 'B', [4, 4])) === j(['B@e5'])
+       && P.largeCandidates(legal, [0, 0], [7, 7]).length === 0);
+}
+// ---- G6: analysis.js, the pure helpers (FEN fields, book keys, tablebase words, the match) ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const fn = (name) => { const i = an.indexOf(name); if (i < 0) throw new Error('G6: no ' + name); return an.slice(i, an.indexOf('\n}\n', i) + 3); };
+    const cut = (x, y) => { const i = an.indexOf(x); return an.slice(i, an.indexOf(y, i)); };
+    const c = vm.createContext({console: {log() {}}, variant: 'chess'});
+    c.self = c; c.window = c;
+    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
+    vm.runInContext(`const Core = self.MephistoReviewCore; const MAIA_BANDS = ['1100', '1200', '1300', '1400', '1500', '1600', '1700', '1800', '1900', '2200'];
+        function anVariant() { return variant; } function newChess(fen) { return fen === undefined ? new Chess(anVariant()) : new Chess(anVariant(), fen); }
+        const AN_DEPTH_MAX = 40; const $ = () => null;
+        ${['function threeCheckCounts(', 'function liftHoldings(', 'function keyOf(', 'function polyglotPositions(', 'function tbWords(',
+           'function nearestMaia1Band(', 'function fmtCp(', 'function uciOfMove(', 'function nodeExtras(', 'function playDrop(', 'function engineFen('].map(fn).join('\n')}
+        ${cut('const MAIA2_FIRST_PLY = 10;', '// The Maia-1 band closest')}
+        ${cut('const MATCH_VARIANTS', 'function matchStatus(')}`, c);
+    const R = (s) => vm.runInContext(s, c);
+    const j = (x) => JSON.stringify(x);
+    const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+    ok('G6: analysis: threeCheckCounts reads the X-FEN "checks left" field and the lichess "+given" tail, and strips either',
+       j(R(`threeCheckCounts('${START.replace(' 0 1', '')} 2+3 0 1')`)) === j({left: {w: 2, b: 3}, fen: START})
+       && j(R(`threeCheckCounts('${START} +1+0')`)) === j({left: {w: 2, b: 3}, fen: START})
+       && j(R(`threeCheckCounts('${START}')`)) === j({left: {w: 3, b: 3}, fen: START}));
+    const zh = R(`liftHoldings('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR[QNpp] w KQkq - 0 1')`);
+    const zhp = R(`liftHoldings('rnbQ~kbnr/ppppp1pp/8/8/8/8/PPPPPPPP/RNB1KBNR[] b KQkq - 0 1')`);
+    ok('G6: analysis: liftHoldings lifts the crazyhouse pockets (white lower-cased) and the promoted "~" marks out of a FEN',
+       j(zh) === j({holdings: {w: 'qn', b: 'pp'}, promoted: '', fen: START}) && zhp.promoted === 'd8' && zhp.fen === 'rnbQkbnr/ppppp1pp/8/8/8/8/PPPPPPPP/RNB1KBNR b KQkq - 0 1'
+       && j(R(`liftHoldings('${START}')`).holdings) === j({w: '', b: ''}), [zh, zhp]);
+    ok('G6: analysis: keyOf keeps an en-passant square only with a capturing pawn beside it, and drops the move counters',
+       R(`keyOf('rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1')`) === 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq -'
+       && R(`keyOf('rnbqkbnr/ppp1pppp/8/8/3pP3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 3')`) === 'rnbqkbnr/ppp1pppp/8/8/3pP3/8/PPPP1PPP/RNBQKBNR b KQkq e3'
+       && R(`keyOf('rnbqkbnr/pppp1ppp/8/3Pp3/8/8/PPP1PPPP/RNBQKBNR w KQkq e6 0 3')`) === 'rnbqkbnr/pppp1ppp/8/3Pp3/8/8/PPP1PPPP/RNBQKBNR w KQkq e6'
+       && R(`keyOf('8/8/8/8/8/8/8/K6k w')`) === '8/8/8/8/8/8/8/K6k w  -' && R(`keyOf('${START}')`) === START.replace(' 0 1', ''));
+    const pbook = (keys, extra = 0) => { const b = new ArrayBuffer(16 * keys.length + extra), v = new DataView(b); keys.forEach((k, i) => { v.setUint32(i * 16, k[0]); v.setUint32(i * 16 + 4, k[1]); }); return b; };
+    c.pb1 = pbook([[0, 1], [0, 1], [0, 2], [1, 2], [1, 2], [1, 2]]); c.pb2 = pbook([[5, 5]], 4); c.pb3 = new ArrayBuffer(10);
+    ok('G6: analysis: polyglotPositions counts distinct 64-bit keys (both halves), ignoring a trailing partial entry',
+       R('polyglotPositions(pb1)') === 3 && R('polyglotPositions(pb2)') === 1 && R('polyglotPositions(pb3)') === 0);
+    const tb = (o) => R(`tbWords(${j(o)})`);
+    ok('G6: analysis: tbWords: DTM is plies (mate in ceil(n/2)), DTZ is said as DTZ, no count says no count',
+       j([tb({category: 'win', dtm: 17}), tb({category: 'win', dtz: 5}), tb({category: 'win'}), tb({category: 'loss', dtm: -10}),
+          tb({category: 'loss', dtz: -4}), tb({category: 'loss'})])
+       === j(['mate in 9', 'winning, DTZ 5', 'winning', 'mated in 5', 'losing, DTZ 4', 'losing']));
+    ok('G6: analysis: tbWords: the 50-move categories, the syzygy ones, draw, and an unknown category is empty',
+       j([tb({category: 'cursed-win', dtz: 101}), tb({category: 'cursed-win'}), tb({category: 'blessed-loss', dtz: -101}),
+          tb({category: 'maybe-win'}), tb({category: 'maybe-loss'}), tb({category: 'syzygy-win', dtz: 3}), tb({category: 'syzygy-loss'}),
+          tb({category: 'draw'}), tb({category: 'unknown'})])
+       === j(['winning, DTZ 101 (50-move drawn)', 'winning (50-move drawn)', 'loss (50-move drawn)', 'winning, or drawn by the 50-move rule',
+              'losing, or drawn by the 50-move rule', 'winning, DTZ 3', 'losing', 'draw', '']));
+    ok('G6: analysis: fenPly mirrors maia2 plyOfFen; nearestMaia1Band picks the closest shipped band, ties down, junk to the lowest',
+       R(`fenPly('${START}')`) === 0 && R(`fenPly('x b - - 0 5')`) === 9 && R('MAIA2_FIRST_PLY') === 10
+       && j(['1500', 2050, 2600, 1000, 'x', 1949, 2051].map(b => R(`nearestMaia1Band(${j(b)})`))) === j(['1500', '1900', '2200', '1100', '1100', '1900', '2200']));
+    const MATE = R('Core.MATE_CP');
+    ok('G6: analysis: fmtCp signs pawns to two places and writes mates as M<n>',
+       j([null, 123, -50, 0, MATE - 3, -(MATE - 2)].map(v => R(`fmtCp(${v})`))) === j(['', '+1.23', '-0.50', '0.00', 'M3', '-M2']));
+    ok('G6: analysis: uciOfMove: a drop is its SAN without check marks, a move is from+to+promotion',
+       R(`uciOfMove({san: 'N@f3+'})`) === 'N@f3' && R(`uciOfMove({from: 'e7', to: 'e8', promotion: 'q', san: 'e8=Q+'})`) === 'e7e8q'
+       && R(`uciOfMove({from: 'g1', to: 'f3', san: 'Nf3'})`) === 'g1f3');
+    c.variant = 'crazyhouse';
+    const ext = (parent, mv) => R(`nodeExtras(${j(parent)}, ${j(mv)})`);
+    ok('G6: analysis: nodeExtras (crazyhouse): a capture pockets the piece, a captured promoted piece goes back as a pawn',
+       j(ext({holdings: {w: '', b: 'n'}, promoted: 'd8'}, {color: 'w', from: 'e7', to: 'd8', captured: 'q', flags: 'c', san: 'Bxd8'})) === j({holdings: {w: 'p', b: 'n'}, promoted: ''})
+       && j(ext({holdings: {w: 'q', b: ''}, promoted: ''}, {color: 'b', from: 'd8', to: 'd1', captured: 'q', flags: 'c', san: 'Qxd1'})) === j({holdings: {w: 'q', b: 'q'}, promoted: ''}));
+    ok('G6: analysis: nodeExtras (crazyhouse): a drop spends one piece, a promotion and a promoted piece\'s move carry the mark',
+       j(ext({holdings: {w: '', b: 'nn'}, promoted: ''}, {color: 'b', san: 'N@f3'})) === j({holdings: {w: '', b: 'n'}, promoted: ''})
+       && j(ext({holdings: {w: 'p', b: ''}, promoted: ''}, {color: 'w', san: 'P@e4'})) === j({holdings: {w: '', b: ''}, promoted: ''})
+       && ext({holdings: {w: '', b: ''}, promoted: 'd8'}, {color: 'w', from: 'a7', to: 'a8', promotion: 'q', flags: 'p', san: 'a8=Q'}).promoted === 'd8,a8'
+       && ext({holdings: {w: '', b: ''}, promoted: 'd8,a8'}, {color: 'w', from: 'd8', to: 'd1', flags: 'n', san: 'Qd1'}).promoted === 'a8,d1');
+    ok('G6: analysis: nodeExtras (crazyhouse): an en-passant capture looks for a promoted piece on the pawn\'s square, not on `to`',
+       j(ext({holdings: {w: '', b: ''}, promoted: 'd5'}, {color: 'w', from: 'e5', to: 'd6', captured: 'p', flags: 'e', san: 'exd6'})) === j({holdings: {w: 'p', b: ''}, promoted: ''})
+       && ext({holdings: {w: '', b: ''}, promoted: 'd6'}, {color: 'w', from: 'e5', to: 'd6', captured: 'p', flags: 'e', san: 'exd6'}).promoted === 'd6');
+    c.variant = '3check';
+    ok('G6: analysis: nodeExtras (three-check): the mover\'s count drops on + or #, never below 0, and a quiet move copies the counts',
+       j(ext({checksLeft: {w: 3, b: 1}}, {color: 'b', san: 'Qh4+'})) === j({checksLeft: {w: 3, b: 0}})
+       && j(ext({checksLeft: {w: 0, b: 1}}, {color: 'w', san: 'Qf7#'})) === j({checksLeft: {w: 0, b: 1}})
+       && j(ext({checksLeft: {w: 2, b: 2}}, {color: 'w', san: 'e4'})) === j({checksLeft: {w: 2, b: 2}}) && j(ext({}, {color: 'w', san: 'Bb5+'})) === j({checksLeft: {w: 2, b: 3}}));
+    ok('G6: analysis: engineFen adds the crazyhouse pockets (white upper-case) and the three-check "W+B" field Fairy reads',
+       R(`variant = 'crazyhouse'; engineFen({fen: '${START}', holdings: {w: 'qn', b: 'p'}, promoted: ''})`) === 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR[QNp] w KQkq - 0 1'
+       && R(`variant = '3check'; engineFen({fen: '${START}', checksLeft: {w: 1, b: 2}})`) === 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 1+2 0 1'
+       && R(`variant = 'chess'; engineFen({fen: '${START}', holdings: {w: 'q', b: ''}})`) === START);
+    c.variant = 'chess';
+    const ENG = [{id: 'a', kind: 'wasm'}, {id: 'n', kind: 'native'}];
+    c.ENG = ENG;
+    ok('G6: analysis: matchRefusal: both sides need an engine, only chess and 960 can end a game here, and 960 runs on WASM only',
+       R(`matchRefusal('a', 'zz', 'chess', ENG)`) === 'Pick an engine for both sides.' && /^A match needs to know when a game is over/.test(R(`matchRefusal('a', 'a', 'crazyhouse', ENG)`))
+       && /native hosts are set up for standard chess only/.test(R(`matchRefusal('a', 'n', 'fischerandom', ENG)`))
+       && R(`matchRefusal('a', 'n', 'chess', ENG)`) === null && R(`matchRefusal('a', 'a', 'fischerandom', ENG)`) === null);
+    const out = (fen, plies = 0) => j(R(`matchOutcome(new Chess('chess', ${j(fen)}), ${plies})`));
+    ok('G6: analysis: matchOutcome: checkmate (scored for the side that gave it), stalemate, bare kings, the 50-move rule, the move cap',
+       out('rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3') === j({result: '0-1', reason: 'checkmate'})
+       && out('7k/5Q2/6K1/8/8/8/8/8 b - - 0 1') === j({result: '1/2-1/2', reason: 'stalemate'})
+       && out('7k/8/8/8/8/8/8/K7 w - - 0 1') === j({result: '1/2-1/2', reason: 'insufficient material'})
+       && out('7k/8/8/8/8/8/8/KQ6 w - - 100 80') === j({result: '1/2-1/2', reason: '50-move rule'})
+       && out('7k/8/8/8/8/8/8/KQ6 w - - 0 1', 400) === j({result: '1/2-1/2', reason: 'move cap (200 moves)'}) && out(START, 399) === 'null');
+    const mm = (fen, uci) => R(`(() => { const m = matchMove(new Chess('chess', ${j(fen)}), ${j(uci)}); return m ? m.san : null; })()`);
+    ok('G6: analysis: matchMove plays a legal UCI move, reads king-takes-own-rook as castling, and refuses an illegal one',
+       mm(START, 'e2e4') === 'e4' && mm('r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1', 'e1h1') === 'O-O' && mm('r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1', 'e1a1') === 'O-O-O'
+       && mm('r3k2r/8/8/8/8/8/8/R3K2R b KQkq - 0 1', 'e8h8') === 'O-O' && mm('7k/P7/8/8/8/8/8/K7 w - - 0 1', 'a7a8n') === 'a8=N' && mm(START, 'e2e5') === null);
+    const sc = R(`matchScore([{result: '1-0', white: 'A'}, {result: '0-1', white: 'A'}, {result: '1/2-1/2', white: 'B'}, {result: '1-0', white: 'B'}, {result: '*', white: 'A'}])`);
+    ok('G6: analysis: matchScore scores from A\'s side: wins, losses and half points per draw, an unfinished game counts for nobody',
+       j(sc) === j({a: 1.5, b: 2.5, w: 1, d: 1, l: 2}), sc);
+    const g1 = {round: 1, white: 'A', startFen: START, sans: ['e4', 'e5', 'Nf3'], result: '*', reason: 'stopped'};
+    const g2 = {round: 2, white: 'B', startFen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 7', sans: ['e5', 'Nf3'], result: '1-0', reason: ''};
+    c.g1 = g1; c.g2 = g2;
+    const pg1 = R(`matchPgn(g1, {A: 'X', B: 'Y "q"'}, 'Ev', 'chess', ${j(START)})`), pg2 = R(`matchPgn(g2, {A: 'X', B: 'Y'}, 'Ev', 'fischerandom', ${j(START)})`);
+    ok('G6: analysis: matchPgn writes the seven tags, quotes swapped for apostrophes, numbered moves and the reason as a closing comment',
+       pg1 === '[Event "Ev"]\n[Site "Mephisto Analysis"]\n[Round "1"]\n[White "X"]\n[Black "Y \'q\'"]\n[Result "*"]\n\n1. e4 e5 2. Nf3 {stopped} *', pg1);
+    ok('G6: analysis: matchPgn from a set-up Black-to-move position: Chess960 tag, SetUp/FEN tags and "7... e5"',
+       pg2 === '[Event "Ev"]\n[Site "Mephisto Analysis"]\n[Round "2"]\n[White "Y"]\n[Black "X"]\n[Result "1-0"]\n[Variant "Chess960"]\n[SetUp "1"]\n'
+            + '[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 7"]\n\n7... e5 8. Nf3 1-0', pg2);
+    ok('G6: analysis: playDrop refuses an occupied square, a pawn on the back rank and a drop that leaves the king in check',
+       R(`playDrop(new Chess('crazyhouse', 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'), 'N@e2')`) === null
+       && R(`playDrop(new Chess('crazyhouse', '4k3/8/8/8/8/8/8/4K3 w - - 0 1'), 'P@a8')`) === null
+       && R(`playDrop(new Chess('crazyhouse', '4k3/8/8/8/8/8/8/4K2r w - - 0 1'), 'N@a1')`) === null
+       && R(`playDrop(new Chess('crazyhouse', '4k3/8/8/8/8/8/8/4K2r w - - 0 1'), 'N@f1')?.san`) === 'N@f1');
+}
