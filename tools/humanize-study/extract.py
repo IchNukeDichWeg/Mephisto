@@ -90,6 +90,14 @@ SLIDER_DIRS = {chess.BISHOP: ((1, 1), (1, -1), (-1, 1), (-1, -1)),
 SLIDER_DIRS[chess.QUEEN] = SLIDER_DIRS[chess.BISHOP] + SLIDER_DIRS[chess.ROOK]
 
 
+def _captured_value(board, move):
+    """Pawns the move takes off the board: en passant takes a pawn from a square the move does not land on."""
+    if board.is_en_passant(move):
+        return 1
+    cap = board.piece_type_at(move.to_square)
+    return VAL[cap] if cap else 0
+
+
 def see(board, move):
     """Net material (pawns) the side to move wins by capture `move`, then the cheapest-attacker swap
     on that square with each side free to stop. classify-core.js sacrificesMaterial, ported: legal
@@ -97,11 +105,7 @@ def see(board, move):
     en passant gains its pawn here, where the JS reads the empty target square as 0 (checked against
     the JS on 26,846 moves of the 2017-04 pilot: identical except 25 cases, all en passant)."""
     to = move.to_square
-    if board.is_en_passant(move):
-        gain = 1
-    else:
-        cap = board.piece_type_at(to)
-        gain = VAL[cap] if cap else 0
+    gain = _captured_value(board, move)
     board.push(move)
     pushed = 1
     on_square = VAL[board.piece_type_at(to)]      # the promoted piece if it promoted, as in the JS
@@ -132,12 +136,7 @@ def see(board, move):
 
 def best_capture_see(board):
     """Largest SEE among the side to move's legal captures (0 if none wins anything)."""
-    best = 0
-    for m in board.generate_legal_captures():
-        s = see(board, m)
-        if s > best:
-            best = s
-    return best
+    return max([0] + [see(board, m) for m in board.generate_legal_captures()])
 
 
 def _val(pt):
@@ -384,11 +383,7 @@ def error_type(board, i, moves, cb, ca, drops, evals, n, white):
     mo = ''
     best_before = best_capture_see(board)
     played_see = see(board, mv) if board.is_capture(mv) else 0
-    if board.is_en_passant(mv):
-        captured = 1
-    else:
-        cpt = board.piece_type_at(mv.to_square)
-        captured = VAL[cpt] if cpt else 0
+    captured = _captured_value(board, mv)
     board.push(mv)
     try:
         opp_best = best_capture_see(board)
@@ -717,15 +712,16 @@ def main():
             cell = f'{sc.rating_band((welo + belo) // 2)}|{sc.tc_class(base, inc)}'
             h = int.from_bytes(hashlib.blake2b(gid.encode(), digest_size=8, key=key).digest(), 'little')
             heap = heaps.setdefault(cell, [])
-            if args.per_cell and len(heap) >= args.per_cell:
-                if h >= -heap[0][0]:
-                    stats['skipped_by_cap'] += 1
-                    continue
-                heapq.heapreplace(heap, (-h, gid, tags.get(b'White', b'').decode('utf-8', 'replace').lower(),
-                                         tags.get(b'Black', b'').decode('utf-8', 'replace').lower()))
+            full = args.per_cell and len(heap) >= args.per_cell
+            if full and h >= -heap[0][0]:
+                stats['skipped_by_cap'] += 1
+                continue
+            entry = (-h, gid, tags.get(b'White', b'').decode('utf-8', 'replace').lower(),
+                     tags.get(b'Black', b'').decode('utf-8', 'replace').lower())
+            if full:
+                heapq.heapreplace(heap, entry)
             else:
-                heapq.heappush(heap, (-h, gid, tags.get(b'White', b'').decode('utf-8', 'replace').lower(),
-                                      tags.get(b'Black', b'').decode('utf-8', 'replace').lower()))
+                heapq.heappush(heap, entry)
             batch.append((gid, b'[Event ' + part))
             stats['dispatched'] += 1
             if len(batch) >= args.batch:

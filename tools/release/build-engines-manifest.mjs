@@ -73,8 +73,8 @@ function collect(root) {
         if (m[2] === undefined) f.whole = abs; else f.parts[+m[2]] = abs;
     }
     for (const [name, f] of Object.entries(found)) {
-        // Array.from: a missing part is a hole in the sparse array, which .some() never visits, so the
-        // check passed and hashing died on createReadStream(undefined) (audit 3.1.331 RELEASETOOLS-3)
+        // Array.from: a missing part is a hole in the sparse array, which .some() never visits, and an
+        // unnoticed hole kills hashing on createReadStream(undefined)
         const gap = Array.from(f.parts).findIndex(p => !p);
         if (!f.whole && gap >= 0) throw new Error(`${name}: .partN files are not contiguous (no .part${gap})`);
         f.sources = f.whole ? [f.whole] : f.parts;
@@ -155,7 +155,7 @@ async function main() {
         }
         // THE BYTES MUST BE ON THE TAG. Matching the disk proves nothing about the release a fresh
         // slim install downloads from: a rebuilt net pinned under an old tag, or a tag not published
-        // yet, passed here and then failed every install with MPH-N03 or a 404.
+        // yet, would pass here and then fail every install with MPH-N03 or a 404.
         const tags = [...new Set(Object.values(have).map(e => e.tag))].sort();
         const published = {};
         for (const t of tags) published[t] = await releaseAssets(t);
@@ -168,10 +168,10 @@ async function main() {
             console.error(`\n!! ${MANIFEST} names bytes its releases do not hold -- publish them, or rebuild with a new --tag:\n  ` + missing.join('\n  '));
             process.exit(1);
         }
-        // "LATEST" MUST BE A VERSION RELEASE (audit 3.1.330 BOUNDARY-5). Every install's update check
-        // reads /releases/latest and takes its tag as the newest version. An assets release published
-        // without --latest=false becomes "Latest", `engines-v2` is no newer than anything, and every
-        // install sees no update (and caches that for 12 h) until a version release takes it back.
+        // "LATEST" MUST BE A VERSION RELEASE. Every install's update check reads /releases/latest and
+        // takes its tag as the newest version. An assets release published without --latest=false
+        // becomes "Latest", `engines-v2` is no newer than anything, and every install sees no update
+        // (and caches that for 12 h) until a version release takes it back.
         const latest = await latestTag();
         if (latest !== null && !/^v\d+(\.\d+)*$/.test(latest)) {
             console.error(`\n!! the repository's "Latest" release is ${latest}, not a version, and every install's update check reads it.`
@@ -215,8 +215,7 @@ async function main() {
         const e = files[n], src = found[n].sources;
         if (e.parts) {
             // re-split the joined bytes at PART_BYTES, whatever the git split was. Streamed: this branch is
-            // for files over 2 GiB, which fs.readFileSync refuses (ERR_FS_FILE_TOO_LARGE), so a whole net
-            // that size died here after the manifest above was written (audit 3.1.331 RELEASETOOLS-4)
+            // for files over 2 GiB, which fs.readFileSync refuses (ERR_FS_FILE_TOO_LARGE)
             let p = 0, fd = null, left = 0;
             try {
                 for (const s of src) for await (let chunk of fs.createReadStream(s)) {

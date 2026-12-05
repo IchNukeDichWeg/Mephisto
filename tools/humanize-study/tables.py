@@ -81,27 +81,24 @@ def check(rows, pred, k, label):
     print(f'  {label} {k}: ' + '; '.join(out))
 
 
+def _tc_mean(rows, tc, weighted):
+    """sum(weighted(r)) / sum(n) over one TC's rows: an n-weighted mean, 1.0 when the TC has none."""
+    num = den = 0.0
+    for r in rows:
+        if r['tc'] == tc:
+            num += weighted(r); den += r['n']
+    return num / den if den else 1.0
+
+
 def tables(rows, fits):
     """Per class: level[band][tc] relative to that band's blitz mean, clock[tc][bin], phase[tc][ph]."""
     out = {}
     for k in CLASSES:
-        f, pred = fits[k]
-        n_tc = C.defaultdict(float); wbar = {}
-        for tc in TCS:
-            num = den = 0.0
-            for r in rows:
-                if r['tc'] == tc:
-                    num += r['n'] * f[('tc', 'win')][(tc, r['win'])]; den += r['n']
-            wbar[tc] = num / den if den else 1.0
+        f = fits[k][0]
+        wbar = {tc: _tc_mean(rows, tc, lambda r: r['n'] * f[('tc', 'win')][(r['tc'], r['win'])]) for tc in TCS}
         # mean phase*clock factor in each TC over its own move mix -> clock/phase shipped relative to it
-        mix = {}
-        for tc in TCS:
-            num = den = 0.0
-            for r in rows:
-                if r['tc'] == tc:
-                    num += r['n'] * f[('tc', 'ph')][(tc, r['ph'])] * f[('tc', 'clk')][(tc, r['clk'])]
-                    den += r['n']
-            mix[tc] = num / den if den else 1.0
+        mix = {tc: _tc_mean(rows, tc, lambda r: r['n'] * f[('tc', 'ph')][(r['tc'], r['ph'])] * f[('tc', 'clk')][(r['tc'], r['clk'])])
+               for tc in TCS}
         bands = sorted({r['band'] for r in rows})
         nbt = C.defaultdict(float)
         for r in rows:
@@ -124,7 +121,7 @@ def tables(rows, fits):
         for b in raw:
             level[b] = {tc: round(raw[b][tc] if nbt[(b, tc)] >= MIN_CELL and tc in raw[b] else pooled[tc], 3)
                         for tc in TCS}
-        clock = {tc: [round(f[('tc', 'clk')][(tc, i)] / mix[tc] * 1, 4) for i in range(8)] for tc in TCS}
+        clock = {tc: [round(f[('tc', 'clk')][(tc, i)] / mix[tc], 4) for i in range(8)] for tc in TCS}
         phase = {tc: [round(f[('tc', 'ph')][(tc, p)], 4) for p in PHASES] for tc in TCS}
         # clock*phase are only meaningful as a product relative to mix; renormalise the pair so that
         # the n-weighted mean of clock[c]*phase[p] in each TC is exactly 1

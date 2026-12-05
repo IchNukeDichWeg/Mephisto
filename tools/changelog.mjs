@@ -42,7 +42,7 @@ function releaseBreaks(body) {
 // open with a versioned heading (the preamble, "Second pass: ...") are narrative and dropped.
 // A chunk that opens with no "## " heading at all is the rest of the entry above it, cut at a `---`
 // rule inside its own notes (3.1.135 and 3.1.136 have one before their install line and Full
-// Changelog link), so it is joined back on rather than dropped (audit 3.1.331 RELEASETOOLS-1).
+// Changelog link), so it is joined back on rather than dropped.
 function archiveEntries(text) {
     const chunks = [];
     for (const chunk of String(text || '').replace(/\r\n?/g, '\n').split(/^-{3,}[ \t]*$/m)) {
