@@ -26651,6 +26651,36 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('CSS-3 (3.1.337): number fields still get the accent border on focus in dark mode',
        !!dark && /border-color:\s*var\(--mp-on\)/.test(dark.body), dark && dark.sels);
 })();
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rules = (css) => { css = css.replace(/\/\*[\s\S]*?\*\//g, ''); const out = []; const re = /([^{}]+)\{([^{}]*)\}/g; let m;
+        while ((m = re.exec(css))) out.push({ sels: m[1].trim().replace(/^@[^{]*$/, '').split(',').map(s => s.trim()), body: m[2], at: m.index }); return out; };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    // The real move into the title bar: which slot class it lands in and which inline props it gets.
+    const slotCls = (cs.match(/bar\.querySelector\('\.([\w-]+)'\)/) || [])[1];
+    const mv = cs.match(/barStatus\.style\.cssText = ([\s\S]*?);\n/);
+    const inline = mv ? vm.runInNewContext(mv[1]) : '';
+    ok('CSS-4 (3.1.337): the title-bar move is found (slot class and inline style)', !!slotCls && /color:/.test(inline), { slotCls, inline });
+    if (!slotCls) return;
+    // The moved node keeps its class (popup.js adds .unsupported) but lives outside #mephisto-panel-body,
+    // so only a rule reaching it through the slot, marked !important, can beat the inline colour.
+    let rehomed = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8').replace(/\bbody\.mephisto-/g, '#mephisto-panel-body.mephisto-').replace(/html,\s*body/g, '#mephisto-panel-body');
+    const rs = rules(rehomed);
+    const hits = rs.filter(r => r.sels.some(s => /#game-detection\.unsupported$/.test(s) && !/mephisto-panel-body/.test(s)
+        && (!/^[.#]/.test(s.split(/\s+/)[0]) || s.split(/\s+/)[0] === '.' + slotCls || s.split(/\s+/).length === 1)));
+    const colourImp = hits.find(r => /(^|;|\s)color:\s*#[0-9a-f]{3,6}\s*!important/i.test(r.body));
+    ok('CSS-4 (3.1.337): in the floating panel the unsupported warning has an !important colour that beats the inline grey', !!colourImp, hits.map(r => r.body.trim()));
+    const scoped = hits.find(r => r === colourImp && r.sels.some(s => s.startsWith('.' + slotCls + ' ')));
+    ok('CSS-4 (3.1.337): that override is scoped to the title-bar slot, so the toolbar popup keeps its own colours', !!scoped);
+    if (/font:/.test(inline)) ok('CSS-4 (3.1.337): the weight survives the inline font shorthand', !!colourImp && /font-weight:\s*\d+\s*!important/.test(colourImp.body));
+    // the bar background is fixed dark in both themes: the red must be the light one that reads on it
+    const lum = (h) => { const n = h.length === 4 ? h.slice(1).split('').map(x => parseInt(x + x, 16)) : [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+        const l = n.map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2]; };
+    const barBg = (cs.match(/bar\.style\.cssText = 'height: 24px; background: (#[0-9a-f]{3,6})/i) || [])[1];
+    const red = colourImp && (colourImp.body.match(/color:\s*(#[0-9a-f]{3,6})/i) || [])[1];
+    const cr = barBg && red ? (Math.max(lum(barBg), lum(red)) + 0.05) / (Math.min(lum(barBg), lum(red)) + 0.05) : 0;
+    ok('CSS-4 (3.1.337): the warning red reads on the title bar (>= 4.5:1)', cr >= 4.5, { barBg, red, cr: +cr.toFixed(2) });
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====

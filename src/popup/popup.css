@@ -1233,6 +1233,10 @@ body.mephisto-compact #alt-lines {
 
 /* A variant chess.js can't replay: say so rather than showing a confident wrong analysis. */
 #game-detection.unsupported { color: #c0392b; font-weight: 500; }
+/* Floating panel: content-script moves the status into the title bar with an inline grey colour and a
+   `font:` shorthand, which beat the rule above, so the warning showed as a normal grey status. Only
+   !important outranks inline style. The bar is #2d2d2d in both themes, so it takes the dark-theme red. */
+.mephisto-bar-slot #game-detection.unsupported { color: #ff7a70 !important; font-weight: 500 !important; }
 
 /* Update notice: hidden unless a newer release exists, so it costs nothing in the normal case. */
 #update-notice {
