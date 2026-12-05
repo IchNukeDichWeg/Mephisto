@@ -33,8 +33,8 @@ def _reject_foreign_origins():
 
 
 # type=int on all three: without it a value given on the command line stayed a str, and the duration
-# sum raised TypeError on every click, so `-d 150` turned the clicker into a 500 for every move (audit
-# 3.1.330 NATIVEA-2). Only the int defaults had ever been run.
+# sum raised TypeError on every click, so `-d 150` turned the clicker into a 500 for every move.
+# Only the int defaults had ever been run.
 parser = argparse.ArgumentParser(description='A backend to perform simulated clicks for the Mephisto chrome extension.')
 parser.add_argument('--port', '-p', dest='port', action='store', type=int, default=8080,
                     help='The port to run the server on. The extension only calls 8080, so any other '
@@ -49,7 +49,7 @@ args = parser.parse_args()
 @app.errorhandler(Exception)
 def _error_as_json(e):
     # The panel shows this text (backend_clicked), so a failure here says what went wrong instead of
-    # the panel guessing "not running" from a bare 500 page (audit 3.1.330 SWALLOW-8).
+    # the panel guessing "not running" from a bare 500 page.
     if isinstance(e, HTTPException):
         return {'error': e.description}, e.code
     app.logger.exception('click failed')
@@ -60,8 +60,8 @@ def _display_test():
     # ON ANY DISPLAY, NOT THE PRIMARY ONE. The issue #36 clamp cut every point to pyautogui.size(),
     # which is the primary display only on Windows and macOS, while the extension sends virtual-desktop
     # coordinates (window.screenX spans every display). A board on a second display was clicked at the
-    # primary display's edge, on whatever app sat there, and the clicker still answered OK (audit
-    # 3.1.330 NATIVEA-1). These ask the OS whether a display holds the point, in the same space
+    # primary display's edge, on whatever app sat there, and the clicker still answered OK.
+    # These ask the OS whether a display holds the point, in the same space
     # pyautogui moves in. On X11 the root window pyautogui.size() reads already spans every monitor.
     try:
         if sys.platform == 'win32':
@@ -95,7 +95,7 @@ def _mac_event_access():
     # MACOS DROPS THE CLICKS WITHOUT A WORD. Until the app running this script is allowed under
     # Privacy & Security > Accessibility, the OS discards every synthetic mouse event, pyautogui raises
     # nothing, and the clicker answered OK to clicks that never happened while Autoplay re-sent the
-    # move forever (audit 3.1.330 SWALLOW-9). Returns (check, ask): whether events may be posted now,
+    # move forever. Returns (check, ask): whether events may be posted now,
     # and a call that raises the OS permission prompt. Elsewhere, or where macOS cannot tell, as before.
     if sys.platform == 'darwin':
         try:
@@ -138,7 +138,7 @@ def _target(data, kx, ky):
 # right then. Two overlapping requests (a superseded premove's to-click still running when the real
 # move's from-click arrives, or two game windows) pulled the cursor away mid-gesture: both presses
 # landed on one square, or a press landed between squares and released on the other target, a drag
-# across the board, and both answered OK (audit 3.1.331 CLICKER-1). Held by the routes around the
+# across the board, and both answered OK. Held by the routes around the
 # whole gesture, so a queued request waits for the one before it to finish.
 gesture_lock = threading.Lock()
 
@@ -147,7 +147,7 @@ def _release_button(**button):
     # NO PRESS IS LEFT OPEN. pyautogui's fail-safe (the pointer in a screen corner) can raise after the
     # press and before the release: inside dragTo's carry, or in the PAUSE after mouseDown() and the check
     # mouseUp() runs first. The button then stayed down at OS level and the site kept the piece picked
-    # up while the panel replayed the move by CDP (audit 3.1.337 CLICKER-1). The fail-safe is off for
+    # up while the panel replayed the move by CDP. The fail-safe is off for
     # this one call because the pointer is usually still in that corner and would refuse the release.
     failsafe, pyautogui.FAILSAFE = pyautogui.FAILSAFE, False
     try:
@@ -180,8 +180,8 @@ def perform_move(x0, y0, x1, y1):
 def perform_drag(x0, y0, x1, y1, ms=0):
     # ONE GESTURE: press on the piece, carry it with the button held, release on the target. Boards
     # that ignore click-click (chess.com /variants/ captures, ChessBase's dragOnly board) got two
-    # clicks from this backend, answered OK, and the move looped until the clock ran out (audit
-    # 3.1.330 CLICKA-3). The carry lasts at least `ms`, the floor the content script asks for
+    # clicks from this backend, answered OK, and the move looped until the clock ran out.
+    # The carry lasts at least `ms`, the floor the content script asks for
     # (DRAG_MIN_MS there: a snapped drag dropped captures), capped so a bad value cannot hold the mouse.
     pyautogui.moveTo(x0, y0, duration=(args.drag_variance * random() + args.drag_time) / 1000)
     carry = max((args.drag_variance * random() + args.drag_time) / 1000, min(max(ms, 0), 2000) / 1000)
@@ -222,7 +222,7 @@ def perform_drag_api():
 
 if __name__ == '__main__':
     if args.port != 8080:
-        # the worker's relay allowlist (background-script.js BACKEND_URLS) pins 8080 (audit 3.1.330 CLICKA-4)
+        # the worker's relay allowlist (background-script.js BACKEND_URLS) pins 8080
         print(f'NOTE: the extension only calls port 8080; on port {args.port} it cannot reach this server.')
     if not may_post_events():
         print('WARNING: ' + MAC_ACCESS_TEXT)
