@@ -683,7 +683,9 @@ def main():
             tagend = part.find(b'\n\n')
             if tagend < 0:
                 continue
-            tags = dict(TAG_RE.findall(part[:tagend]))
+            # iter_games cut the leading '[Event ' off: put it back, or TAG_RE never sees the Event
+            # tag and every census row reads 'casual' (the bias facet then compared nothing).
+            tags = dict(TAG_RE.findall(b'[Event ' + part[:tagend]))
             reason, base, inc, welo, belo = header_filter(tags)
             if reason:
                 if analysed:
