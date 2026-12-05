@@ -26681,6 +26681,29 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const cr = barBg && red ? (Math.max(lum(barBg), lum(red)) + 0.05) / (Math.min(lum(barBg), lum(red)) + 0.05) : 0;
     ok('CSS-4 (3.1.337): the warning red reads on the title bar (>= 4.5:1)', cr >= 4.5, { barBg, red, cr: +cr.toFixed(2) });
 })();
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+    const acss = strip(fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.css', 'utf8'));
+    const ocss = strip(fs.readFileSync(ROOT + '/src/options/options.css', 'utf8'));
+    const block = (css, sel) => { const m = css.match(new RegExp('(^|\\})\\s*' + sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\{([^}]*)\\}')); return m ? m[2] : ''; };
+    const vars = (body) => Object.fromEntries([...body.matchAll(/(--mp-[\w-]+)\s*:\s*([^;]+);/g)].map(m => [m[1], m[2].trim()]));
+    const light = vars(block(ocss, ':root')), dark = Object.assign({}, light, vars(block(ocss, 'html.dark')));
+    const res = (v, pal) => { v = v.trim(); const m = v.match(/^var\(\s*(--mp-[\w-]+)\s*(?:,\s*([^)]+))?\)$/); return m ? (pal[m[1]] || (m[2] || '').trim()) : v; };
+    const lum = (h) => { const n = h.length === 4 ? h.slice(1).split('').map(x => parseInt(x + x, 16)) : [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+        const l = n.map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2]; };
+    const named = { '#fff': '#ffffff', white: '#ffffff', black: '#000000' };
+    const cr = (a, b) => { a = named[a] || a; b = named[b] || b; if (!/^#[0-9a-f]{3,6}$/i.test(a) || !/^#[0-9a-f]{3,6}$/i.test(b)) return 0;
+        return (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05); };
+    const badge = block(acss, '.an-pk i');
+    const bg = (badge.match(/background:\s*([^;]+);/) || [])[1], fg = (badge.match(/(?:^|;|\s)color:\s*([^;]+);/) || [])[1];
+    ok('CSS-5 (3.1.337): the crazyhouse pocket count badge rule is found', !!bg && !!fg, badge.trim());
+    if (!bg || !fg) return;
+    for (const [name, pal] of [['light', light], ['dark', dark]]) {
+        const b = res(bg, pal), f = res(fg, pal), c = cr(f, b);
+        ok(`CSS-5 (3.1.337): the pocket count reads on its badge in the ${name} theme (>= 4.5:1)`, c >= 4.5, { bg: b, fg: f, cr: +c.toFixed(2) });
+    }
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
