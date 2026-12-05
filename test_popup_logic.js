@@ -26704,6 +26704,28 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok(`CSS-5 (3.1.337): the pocket count reads on its badge in the ${name} theme (>= 4.5:1)`, c >= 4.5, { bg: b, fg: f, cr: +c.toFixed(2) });
     }
 })();
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const css = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const rules = []; const re = /([^{}]+)\{([^{}]*)\}/g; let m;
+    while ((m = re.exec(css))) rules.push({ sels: m[1].trim().replace(/^@[^{]*\{?\s*/, '').split(',').map(s => s.trim()), body: m[2], media: /@media[^{]*\{[^}]*$/.test(css.slice(0, m.index)) });
+    const props = (sel) => { const out = {}; for (const r of rules) if (r.sels.includes(sel)) for (const d of r.body.matchAll(/([\w-]+)\s*:\s*([^;]+);/g)) out[d[1]] = d[2].trim(); return out; };
+    // the first grid track resolved for one element, at the base width and inside every media query
+    const firstTrack = (sel, inMedia) => {
+        const vars = props(sel);
+        const r = rules.filter(x => x.sels.includes(sel) && /grid-template-columns/.test(x.body) && x.media === inMedia).pop();
+        if (!r) return null;
+        let t = r.body.match(/grid-template-columns:\s*([^;]+);/)[1].trim().split(/\s+(?![^(]*\))/)[0];
+        const v = t.match(/^var\(\s*(--[\w-]+)\s*\)$/); if (v) t = vars[v[1]];
+        return t;
+    };
+    const gap = (sel) => props(sel).gap;
+    const board = firstTrack('.an-boardrow', false), boardNarrow = firstTrack('.an-boardrow', true), pocket = firstTrack('.an-pocket', false);
+    ok('CSS-6 (3.1.337): the board row and pocket grids are found', !!board && !!pocket, { board, pocket });
+    ok('CSS-6 (3.1.337): the pocket\'s gutter is the board row\'s bar column, so pieces in hand start at the a-file',
+       board === pocket && (!boardNarrow || boardNarrow === pocket) && gap('.an-boardrow') === gap('.an-pocket'),
+       { board, boardNarrow, pocket, gaps: [gap('.an-boardrow'), gap('.an-pocket')] });
+})();
 // ==== END FIX CHECKS ====
 
 // ==== SUGGEST A HUMAN ERROR ====
