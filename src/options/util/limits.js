@@ -2,10 +2,10 @@
 // searchers fight each other for the same cores -- and hash beyond memory thrashes to disk. Both are
 // knowable, so a field that quietly makes things worse gets one amber sentence instead.
 //
-// The honesty caveat, written down so nobody re-derives it: navigator.deviceMemory is CAPPED AT 8 by
-// spec. A machine reporting 8 may have 64GB, so the hash warning only fires when the report is UNDER
-// the cap -- there it is a real ceiling. Cores are reported truthfully and always checked.
-// Translated through set.warn_threads / set.warn_hash, English when the tables are absent (audit 3.1.333 OPTIONSPAGES-7).
+// navigator.deviceMemory is CAPPED AT 8 by spec. A machine reporting 8 may have 64GB, so the hash
+// warning only fires when the report is UNDER the cap -- there it is a real ceiling. Cores are
+// reported truthfully and always checked.
+// Translated through set.warn_threads / set.warn_hash; English when the tables are absent.
 const t = (k, d, v) => (self.MephistoI18n ? self.MephistoI18n.t(k, d, v) : d.replace(/\{(\w+)\}/g, (m, x) => (x in v ? v[x] : m)));
 export function threadsWarning(n) {
     const cores = navigator.hardwareConcurrency || 0;

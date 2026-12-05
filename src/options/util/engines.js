@@ -40,15 +40,13 @@ const ENGINES = [
 
 // The human model. Its own list because it answers its own question, and because the bands are the
 // nets that ACTUALLY SHIP -- lib/engine/maia holds maia-1100 through maia-1900 and maia-2200,
-// and nothing else. 2000 and 2100 were offered here and have never existed: picking one failed to
-// load, and the Analysis page's moves-by-rating chart drew both as a dive to zero in the middle of
-// every line, which is how they were finally noticed.
+// and nothing else (no 2000 or 2100: a band with no net fails to load, and the moves-by-rating
+// chart draws it as a dive to zero in the middle of every line).
 const MAIA_BANDS = ['1100', '1200', '1300', '1400', '1500', '1600', '1700', '1800', '1900', '2200'];
 
 // WHICH HUMAN MODELS TAKE A RATING RATHER THAN A BAND. Maia-1 ships one net per band and can only be
 // asked for the bands it has. Maia-2 and Maia-3 are single nets conditioned on Elo, so they take a
-// dial. Every page spelled this as `kind === 'maia3'`, which is why Maia-2 could not simply be added
-// to a dropdown: it would have been handed Maia-1's band list and Maia-1's wiring.
+// dial. Every page asks this list, never `kind === 'maia3'`.
 const MAIA_RATING_KINDS = ['maia2', 'maia3'];
 const takesRating = (kind) => MAIA_RATING_KINDS.includes(kind);
 
@@ -107,8 +105,7 @@ const CFG_DEFAULTS = {
     // (cpuLevels in review.js), and these three defaults ARE its Normal level, so a fresh page names
     // a level instead of reading Custom. HOW MANY ENGINES SEARCH AT ONCE: the positions of a game
     // are independent, so N engines cut the pass to about 1/N of the wall clock -- what chess.com's
-    // review does. The threads are SPLIT between them, one each; it used to default to half the
-    // cores, two per engine here.
+    // review does. The threads are SPLIT between them, one each.
     rv_threads: REVIEW_NORMAL,
     rv_workers: REVIEW_NORMAL,
     rv_hash: 256,
@@ -160,10 +157,9 @@ let batchReports = null;    // every game's report, when a batch was run
 // closes (keyed by tab id) and this client is deliberately not one, so a run abandoned by closing
 // the tab would leave a multi-threaded search burning cores with nobody watching it.
 let activeEngine = null;
-// ...and the WHOLE pool, for the same reason. Stop and the tab-close handler used to address
-// `activeEngine` alone, which is engines[0]: with the default two workers, pressing Stop left the
-// second engine searching out its full budget (up to 300 s per position in Time mode) after the page
-// had already said "Stopped.".
+// ...and the WHOLE pool, for the same reason: Stop and the tab-close handler address every engine,
+// not just engines[0], or the second worker would search out its full budget (up to 300 s per
+// position in Time mode) after the page had already said "Stopped.".
 let activeEngines = [];
 
 const $ = (id) => document.getElementById(id);
@@ -178,10 +174,9 @@ const $ = (id) => document.getElementById(id);
 // must not try to deliver ours to a tab (see background-script.js).
 class WasmEngine {
     // ONE TAG PER PAGE. The slot names ('review', 'analysis-human', ...) are fixed strings, and every
-    // options tab shares the one offscreen host, so a second Review or Analysis tab's init disposed
-    // the first tab's engine and both tabs then read one engine's lines; when either tab disposed,
-    // the other's next search waited forever (audit 3.1.337 ENGINES-2). The slot name stays in front,
-    // so the id still never parses as a tab id.
+    // options tab shares the one offscreen host, so without the tag a second Review or Analysis tab's
+    // init would dispose the first tab's engine. The slot name stays in front, so the id still never
+    // parses as a tab id.
     static PAGE_TAG = Math.random().toString(36).slice(2, 8);
 
     constructor(name, opts, clientId) {
@@ -189,11 +184,9 @@ class WasmEngine {
         this.opts = opts;
         // ONE ID PER ENGINE. The offscreen host keys everything on this: a second `init` with the
         // same id DISPOSES the first engine and replaces it, and both listeners then see the
-        // survivor's output. That is fine when the two run one after the other, and it was -- until
-        // the batch refactor started the analysis engine and the human model together, at which
-        // point Maia's init silently killed Stockfish and answered in its place. Every eval after
-        // that was a depth-1 human-likelihood score, which reads as a sawtooth on the graph and as
-        // a perfect game in the numbers.
+        // survivor's output. Started together under one id, Maia's init silently kills Stockfish and
+        // answers in its place: every eval a depth-1 human-likelihood score, a sawtooth on the graph
+        // and a perfect game in the numbers.
         this.clientId = `${clientId || 'review'}@${WasmEngine.PAGE_TAG}`;
         this.listeners = [];
         this.waiters = new Set();   // the reject halves of pending once() promises -- see dispose()
@@ -208,10 +201,9 @@ class WasmEngine {
         try { await this.boot(); }
         catch (e) {
             // A FAILED START CLEANS UP AFTER ITSELF. boot() arms the listener, the lease port and the
-            // 15 s ping before it knows the engine loads, and most callers just drop an
-            // engine whose start threw: the Analysis page rebuilt one on every cursor move while the
-            // net would not load, each leaving one more of all three running until the tab closed
-            // (audit 3.1.335 ENGINES-1). Skipped when a dispose() during the start is what threw.
+            // 15 s ping before it knows the engine loads, and most callers just drop an engine whose
+            // start threw (the Analysis page rebuilds one on every cursor move while the net will not
+            // load). Skipped when a dispose() during the start is what threw.
             if (!this.disposed) this.dispose();
             throw e;
         }
@@ -220,8 +212,8 @@ class WasmEngine {
     async boot() {
         await chrome.runtime.sendMessage({ensureOffscreen: true});
         // A dispose() while the document was being created had no waiter to reject, so without this
-        // the start went on to arm the listener, lease port and ping and to init an engine nobody
-        // would ever dispose (Game Review's Try again during a retry's start; audit 3.1.337 ENGINES-3).
+        // the start would go on to arm the listener, lease port and ping and to init an engine nobody
+        // would ever dispose (Game Review's Try again during a retry's start).
         if (this.disposed) throw new Error('engine disposed');
         chrome.runtime.onMessage.addListener(this.onMessage);
         // THE PAGE'S HANDLE. A closed tab sends no dispose; the browser closes this port with the
@@ -230,18 +222,16 @@ class WasmEngine {
         try { this.leasePort = chrome.runtime.connect({name: `mephisto-engine-lease:${this.clientId}`}); }
         catch (e) { /* no runtime: the ping lease below still ends a search */ }
         // THE LEASE. The host stops any search whose client has said nothing for 60 s and throws the
-        // engine away after 5 minutes of silence (offscreen.js, LEASE_MS / ABANDON_MS). Only the
-        // panel ever renewed it, so the Analysis page's "No limit" search ended itself at 60-80 s,
-        // a Review time budget over a minute was cut short, and a page left open for 5 minutes lost
-        // its engine. A page that holds an engine is alive, so it says so for as long as it holds it.
+        // engine away after 5 minutes of silence (offscreen.js, LEASE_MS / ABANDON_MS). A page that
+        // holds an engine is alive, so it says so for as long as it holds it; otherwise a "No limit"
+        // search ends at 60-80 s and a page left open for 5 minutes loses its engine.
         this.keepAlive = setInterval(() => {
             try { chrome.runtime.sendMessage({toOffscreen: true, clientId: this.clientId, cmd: 'ping'}); }
             catch (e) { /* the worker or the offscreen doc is gone */ }
         }, 15000);
         // 120 s of SILENCE, not 120 s in total: Review and Analysis default to Stockfish 18, whose
-        // nets are a separate 112 MB download from the panel's, and on a connection under about
-        // 7.5 Mbit/s the first run failed with "the engine stopped answering after 120s" while the
-        // download was still coming in.
+        // nets are a separate 112 MB download from the panel's, which takes longer than 120 s on a
+        // connection under about 7.5 Mbit/s.
         const ready = this.once(m => m.kind === 'ready' || m.kind === 'error', 120000,
                                 m => m.kind === 'line' && /mephisto-download/.test(m.line || ''));
         chrome.runtime.sendMessage({
@@ -265,18 +255,16 @@ class WasmEngine {
             }
         } else {
             // Maia has no threads and no hash -- it is one forward pass -- but it DOES read MultiPV,
-            // and without this it answers with a single line. That made the human model look like it
-            // had exactly one idea in every position (found on the Analysis page, 2026-08-15: the
-            // human column showed one move at 100%). Game Review's human column gets the same fix.
+            // and without this it answers with a single line: the human column would show one move
+            // at 100% in every position.
             this.send(`setoption name MultiPV value ${this.opts.multipv}`);
         }
         this.send('ucinewgame');
         await this.isready();
     }
 
-    // Every net that answers in ONE forward pass: no threads, no hash, no MultiPV, no depth to wait
-    // for. Named for what it tests rather than for Maia -- Elite Leela and Maia-2 are the same shape
-    // and were silently sent Threads/Hash/MultiPV they do not have.
+    // Every net that answers in ONE forward pass: no threads, no hash, no depth to wait for. Not only
+    // Maia -- Elite Leela and Maia-2 are the same shape.
     isMaia() { return ONE_PASS_NETS.includes(this.name); }
 
     send(line) {
@@ -310,8 +298,7 @@ class WasmEngine {
             };
             // dispose() calls this: a cleared listener list would otherwise leave the promise
             // PENDING FOREVER -- and anything serialised behind it (the Maia-3 sweep queue, most
-            // painfully) hangs with it. Found live: turning the Maia 3 dial wedged the human
-            // column for good, with the offscreen host perfectly healthy underneath.
+            // painfully) hangs with it.
             const bail = () => { off(); reject(new Error('engine disposed')); };
             this.waiters.add(bail);
             this.listeners.push(fn);
@@ -336,10 +323,9 @@ class WasmEngine {
     // returns when `bestmove` arrives -- which is the only reliable "the search is over" signal UCI
     // has.
     // ONE SEARCH AT A TIME. Nothing in a UCI reply says which `go` it answers, so two overlapping
-    // calls both collected the first search's lines and both resolved on its bestmove: the Analysis
-    // page's human column, whose lookups park on the net load and then fire together, cached one
-    // position's moves under the others (audit 3.1.337 ENGINES-1). A call that arrives while one is
-    // running waits for it; a lone call still sends at once.
+    // calls would both collect the first search's lines and both resolve on its bestmove (the
+    // Analysis page's human column parks its lookups on the net load and then fires them together).
+    // A call that arrives while one is running waits for it; a lone call still sends at once.
     analyse(fen, turn) {
         const run = this.searching
             ? this.searching.then(() => {
@@ -356,13 +342,13 @@ class WasmEngine {
     async analyseOne(fen, turn) {
         const acc = {slots: new Map(), depth: 0, nodes: 0};
         const collect = (msg) => { if (msg.kind === 'line') this.absorb(acc, msg.line); };
-        // UNBOUNDED SEARCH means exactly `go infinite` (user call 2026-08-15): nothing here decides
+        // UNBOUNDED SEARCH means exactly `go infinite`: nothing here decides
         // it has thought long enough. It ends when something ASKS it to -- stopSearch(), which the
         // Stop button calls -- and until then the position keeps getting deeper.
         this.listeners.push(collect);
-        // SILENCE, NOT TOTAL TIME. Without `alive` the 180 s depth backstop was a wall clock, so one
-        // sharp position at depth 26+ on a modest machine failed the whole run although info lines
-        // were still arriving (audit 3.1.328 REVIEW-3; the defect OPT-8 fixed in ee-host.js).
+        // SILENCE, NOT TOTAL TIME. Without `alive` the 180 s depth backstop is a wall clock, and one
+        // sharp position at depth 26+ on a modest machine would fail the whole run although info
+        // lines were still arriving (the same rule as ee-host.js).
         const done = this.once(m => m.kind === 'line' && /^bestmove\b/.test(m.line), this.searchTimeout(),
                                m => m.kind === 'line' && /^info\b/.test(m.line));
         this.send(`position fen ${fen}`);
@@ -423,8 +409,8 @@ class WasmEngine {
             // STOP MEANS "STOPPED", NOT "ASKED TO STOP". A search that has been told to stop keeps
             // emitting info lines until its `bestmove` arrives, and those lines describe the OLD
             // position -- start the next search before it lands and they are collected as if they
-            // were the new one. It showed as an engine line that is illegal in the position on the
-            // board (d2d4 after 1.d4). So stop() resolves on bestmove, and the caller awaits it.
+            // were the new one (an engine line illegal on the board, d2d4 after 1.d4). So stop()
+            // resolves on bestmove, and the caller awaits it.
             stop: () => {
                 if (stopped) return Promise.resolve();
                 stopped = true;
@@ -501,10 +487,10 @@ class WasmEngine {
 // The native hosts, over the service worker's port relay. The host answers a whole `analyse` with
 // its final line list, already white-relative, so there is no UCI parsing on this path at all.
 // The `time` sent beside `depth`. Every current host applies it as a CEILING with the depth
-// (Limit(depth=, time=)), so at 8 s it cut each hard position short while the header said "depth
-// 26" and one report mixed depths (audit 3.1.328 REVIEW-2). It is a backstop now, not a budget: ten
-// minutes is far past any review depth the box allows on a native engine. A host old enough to
-// ignore `depth` would spend all of it; those predate the depth field by many releases.
+// (Limit(depth=, time=)), so a short one cuts each hard position short while the header says "depth
+// 26" and one report mixes depths. It is a backstop, not a budget: ten minutes is far past any
+// review depth the box allows on a native engine. A host old enough to ignore `depth` would spend
+// all of it; those predate the depth field by many releases.
 const NATIVE_DEPTH_CAP_MS = 600000;
 // The native stand-in for `go infinite`. A host's `analyse` always carries a budget, so unbounded
 // analysis is one very long request that streams its info frames; this is a ceiling, not a target
@@ -524,10 +510,9 @@ class NativeEngine {
     }
 
     async start() {
-        // THE VARIANT GOES TO THE HOST. It builds its board from the configured UCI_Variant, and this
-        // always said 'chess': Fairy-Stockfish (native) under Crazyhouse or Three-check got a FEN its
-        // standard board refused, and under Antichess or KOTH searched the position as standard
-        // chess (audit 3.1.331 ENGINES-1). A host that is not Fairy's cannot play the variant at all.
+        // THE VARIANT GOES TO THE HOST. It builds its board from the configured UCI_Variant; told
+        // 'chess', Fairy-Stockfish (native) refuses a Crazyhouse or Three-check FEN and searches
+        // Antichess or KOTH as standard chess. A host that is not Fairy's cannot play the variant at all.
         const variant = this.opts.variant || 'chess';
         if (variant !== 'chess' && !NATIVE_VARIANT_ENGINES.includes(this.name)) {
             const label = ENGINES.find(e => e.id === this.name)?.label || this.name;
@@ -540,9 +525,8 @@ class NativeEngine {
                 for (const {reject} of this.pending.values()) reject(new Error(frame.fatal));
                 this.pending.clear();
                 // THE HOST PROCESS IS GONE, the port is not: the relay launches a fresh host on our
-                // next message, with none of the configure below, so it ran MultiPV 1, all cores, 2 GB
-                // and the engine's own strength defaults (audit 3.1.331 ENGINES-3). request() sends
-                // the same configure again first.
+                // next message, with none of the configure below (MultiPV 1, all cores, 2 GB and the
+                // engine's own strength defaults). request() sends the same configure again first.
                 if (this.configured) this.reconfigure = true;
                 return;
             }
@@ -555,7 +539,7 @@ class NativeEngine {
             else p.resolve(frame);
         });
         this.port.onDisconnect.addListener(() => {
-            // the setup step for this OS: Windows has no installer script (audit 3.1.330 follow-up L42)
+            // the setup step for this OS: Windows has no installer script
             const err = new Error('the native host disconnected -- '
                 + (self.MephistoI18n?.nativeSetup?.() || 'run the native-host installer once (see the README)'));
             for (const {reject} of this.pending.values()) reject(err);
@@ -565,14 +549,14 @@ class NativeEngine {
         // A NEUTRAL ENGINE, said out loud. The host keeps whatever it was last configured with and an
         // engine can boot weakened (Rodent IV starts with UCI_LimitStrength on), so a review or
         // analysis states full strength and no style; options the engine does not declare are
-        // dropped by the host (audit 3.1.328 OPT-2). No Skill Level: its top differs by engine, and
-        // with its own host process nothing here ever lowered it.
+        // dropped by the host. No Skill Level: its top differs by engine, and with its own host
+        // process nothing here ever lowers it.
         this.configured = {
             MultiPV: this.opts.multipv, Threads: this.opts.threads, Hash: this.opts.hash,
             UCI_Variant: variant, UCI_Chess960: false, UCI_LimitStrength: false, Personality: '---',
         };
         // A refused configure leaves the port open, and the relay holds a host process per options
-        // port: the caller drops this engine, so close it here (audit 3.1.335 ENGINES-1).
+        // port: the caller drops this engine, so close it here.
         try { await this.request('configure', {options: this.configured}); }
         catch (e) { this.dispose(); throw e; }
     }
@@ -588,7 +572,7 @@ class NativeEngine {
     request(cmd, data, extra = {}) {
         // After a {fatal}: the configure goes first and every request waits on it, since the host
         // runs each message on its own thread and an analyse sent beside it could build its board
-        // before UCI_Variant is set (ENGINES-3). A configure that fails leaves the flag for the next.
+        // before UCI_Variant is set. A configure that fails leaves the flag for the next.
         if (this.reconfigure && cmd !== 'configure') {
             this.reconfigure = false;
             this.reconfiguring = this.request('configure', {options: this.configured}).then(
@@ -635,17 +619,17 @@ class NativeEngine {
         // the field ignores it and uses `time` exactly as before, so an old install keeps working
         // rather than silently doing something else. In depth mode `time` is the safety cap.
         const depthMode = this.opts.limitKind === 'depth';
-        this.lastFen = fen;   // stopSearch's kill switch: a position the variant's board accepts (ENGINES-1)
+        this.lastFen = fen;   // stopSearch's kill switch: a position the variant's board accepts
         const ask = () => this.request('analyse', {
             fen,
             time: depthMode ? NATIVE_DEPTH_CAP_MS : this.opts.limitValue,
             depth: depthMode ? this.opts.limitValue : undefined,
         });
-        // A SUPERSEDED FRAME IS SHORT. Every options-page port has its own host process now, so
-        // what supersedes a search here is this engine's own stopSearch() (Stop) or a configure cut.
-        // A Stop is answered with the lines the search had: re-asking the position the user stopped
-        // searched it again at the full budget, up to five minutes a worker, before the run ended
-        // (audit 3.1.330 REVIEWA-3, REGRESS-3). Anything else is asked again, as before.
+        // A SUPERSEDED FRAME IS SHORT. Every options-page port has its own host process, so what
+        // supersedes a search here is this engine's own stopSearch() (Stop) or a configure cut. A
+        // Stop is answered with the lines the search had: re-asking the position the user stopped
+        // would search it again at the full budget, up to five minutes a worker. Anything else is
+        // asked again.
         const stopsAtStart = this.stops;
         const stopped = () => this.stops !== stopsAtStart;
         let frame = await ask();
@@ -705,8 +689,8 @@ class NativeEngine {
             settled = true;
             clearTimer();
             // A REAL FAILURE IS SAID. A host error frame, a {fatal} and a disconnect all land here
-            // beside our own Stop, and all were dropped: the Analysis column sat on "thinking..." with
-            // no reason anywhere (audit 3.1.331 ENGINES-2). After stop() there is nothing to report.
+            // beside our own Stop; dropped, the Analysis column would sit on "thinking..." with no
+            // reason anywhere. After stop() there is nothing to report.
             if (!stopped) opts.onError?.(err);
         });
         return {
@@ -734,9 +718,9 @@ class NativeEngine {
     }
 
     // Interrupt a running one-shot analyse (Game Review's Stop): same kill switch as
-    // startInfinite's stop() and for the same reason -- `{cmd:'stop'}` was always a silent no-op,
-    // so Stop used to leave the host searching out its whole budget. The superseded request still
-    // resolves, with whatever lines it had, and `stops` tells analyse() not to re-ask it.
+    // startInfinite's stop() and for the same reason -- `{cmd:'stop'}` is a silent no-op on every
+    // host. The superseded request still resolves, with whatever lines it had, and `stops` tells
+    // analyse() not to re-ask it.
     stopSearch() {
         this.stops++;
         this.request('analyse', {
@@ -749,7 +733,7 @@ class NativeEngine {
         this.port = null;
         // Reject, as WasmEngine.dispose does: a port closed from THIS end never fires our own
         // onDisconnect, and the backstop timer returns early once the id has left `pending`, so a
-        // cleared map left every analyse in flight pending forever (X1-3).
+        // cleared map alone would leave every analyse in flight pending forever.
         for (const {reject} of this.pending.values()) { try { reject(new Error('engine disposed')); } catch (e) { /* */ } }
         this.pending.clear();
     }
@@ -763,11 +747,9 @@ const ONE_PASS_NETS = KNOWN_HUMAN;
 
 function makeEngine(id, opts, clientId) {
     const spec = ENGINES.find(e => e.id === id);
-    // AN UNKNOWN ID USED TO BECOME A WASM ENGINE and the offscreen loader then fetched
-    // `/lib/engine/undefined` -- which is what a stale stored selection (an engine dropped in a
-    // later version, or a panel-only engine like a cloud/remote entry) looked like on screen:
-    // "Failed to fetch dynamically imported module ... /lib/engine/undefined". Fall back to a
-    // shipped engine and SAY so, rather than failing on a path built from a typo.
+    // AN UNKNOWN ID (a stale stored selection: an engine dropped in a later version, or a
+    // panel-only engine like a cloud/remote entry) has no file, and as a WASM engine the offscreen
+    // loader would fetch `/lib/engine/undefined`. Fall back to a shipped engine and SAY so.
     if (!spec && !KNOWN_HUMAN.includes(id)) {
         console.warn(`Mephisto: unknown engine "${id}" - falling back to ${ENGINE_FALLBACK}`);
         id = ENGINE_FALLBACK;

@@ -98,12 +98,11 @@ function threeCheckCounts(fen) {
 // A crazyhouse FEN carries its pockets in brackets after the placement; the local rules engine keeps
 // no pockets (load() reads the bracket letters as off-board junk), so they are lifted out here and
 // tracked on the node instead. Both the FEN box and a PGN's [FEN] tag go through it: Copy PGN writes
-// the bracketed FEN, and a reader that skipped the lift reloaded the line with empty pockets
-// (audit 3.1.329 ANALYSIS-1).
+// the bracketed FEN, and a reader that skipped the lift reloaded the line with empty pockets.
 // The promoted-piece mark "~" after a piece letter (Q~, the Fairy/lichess crazyhouse spelling) is
 // lifted the same way, into the node's promoted squares: chess.js read the "~" as a placement
 // character and shifted the rest of the rank, and the FEN box did not even recognise such a FEN
-// as one (X1-2). Core.liftPromoted is shared with Game Review (audit 3.1.330 REVIEWB-1).
+// as one. Core.liftPromoted is shared with Game Review.
 function liftHoldings(fen) {
     const lifted = Core.liftPromoted(fen);
     const promoted = lifted.promoted.join(',');
@@ -153,7 +152,7 @@ function engineFen(pos) {
         // Promoted pieces carry their "~" mark (Q~), the spelling Fairy writes after a promotion
         // and reads back. Without it Fairy took a promoted queen for a real one and pocketed it as
         // a queen when captured, not as the pawn it was (measured on Fairy-Stockfish 14.0.1; X1-7).
-        // Core.markPromoted is shared with Game Review (audit 3.1.330 REVIEWB-1).
+        // Core.markPromoted is shared with Game Review.
         const marks = (pos.promoted || '').split(',').filter(Boolean);
         if (marks.length) parts[0] = Core.markPromoted(parts[0], marks);
         const held = (pos.holdings?.w || '').toUpperCase() + (pos.holdings?.b || '').toLowerCase();
@@ -164,7 +163,7 @@ function engineFen(pos) {
         const parts = pos.fen.split(' ');
         const c = pos.checksLeft || {w: 3, b: 3};
         // "W+B" checks still needed; a leading "+" here made Fairy shift the move counters onto the
-        // check field (start position = mate in 6; v3.1.321 audit F3)
+        // check field (start position = mate in 6)
         parts.splice(4, 0, `${c.w}+${c.b}`);
         return parts.join(' ');
     }
@@ -212,7 +211,7 @@ class AnalysisPage extends SettingsPage {
             if (refused) { status(refused); return; }
             // Picking a native engine on a Chess960 board swaps it to the WASM build just as a variant
             // change does, but only that door said so: the select read the native engine while the
-            // first column, whose header names no engine, ran the WASM one (audit 3.1.330 ANALYSISA-4).
+            // first column, whose header names no engine, ran the WASM one.
             const note = swapNote(cfg('an_engine'));
             if (note) status(note);
         });
@@ -227,7 +226,7 @@ class AnalysisPage extends SettingsPage {
             if (refused) status(refused);
         });
         // Both engines are built from the same engineOpts(), so both rebuild: the Second engine kept
-        // its old MultiPV, threads and hash for the rest of the visit (audit 3.1.333 ANALYSIS-1).
+        // its old MultiPV, threads and hash for the rest of the visit.
         for (const id of ['an_lines_input', 'an_threads_input', 'an_hash_input'])
             $(id)?.addEventListener('change', () => { reloadEngine2(false); reloadEngine(); });
         // The -/+ boxes beside those three. SettingsPage.initSteppers does this for the settings
@@ -277,7 +276,7 @@ class AnalysisPage extends SettingsPage {
         $('an_next')?.addEventListener('click', () => go(cursor + 1));
         $('an_last')?.addEventListener('click', () => go(positions.length - 1));
         // renderPockets too: it is the only thing that reads `flipped` for the strips, and render() does not
-        // call it, so each pocket sat on the wrong side until the next move (audit 3.1.335 ANALYSIS-2)
+        // call it, so each pocket sat on the wrong side until the next move
         $('an_flip')?.addEventListener('click', () => { flipped = !flipped; buildBoard(); render(); renderPockets(); });
         $('an_copy_fen')?.addEventListener('click', () => copyOut(fullFen(positions[cursor]), 'FEN'));
         $('an_copy_pgn')?.addEventListener('click', () => copyOut(pgnText(), 'PGN'));
@@ -341,7 +340,7 @@ function applyGame(initial) {
             if (human) { try { human.dispose?.(); } catch (e) { /* */ } human = null; humanKey = null; }
         }, () => {});
         // A human build already loading runs on humanChain, not analyseChain: the dispose above found
-        // `human` still null and the net was assigned afterwards (ANALYSIS-6). Queued behind it, this
+        // `human` still null and the net was assigned afterwards. Queued behind it, this
         // one sees what it landed.
         humanChain = humanChain.then(() => {
             if (largeGame() && human) { try { human.dispose?.(); } catch (e) { /* */ } human = null; humanKey = null; }
@@ -360,7 +359,7 @@ function applyGame(initial) {
 function onKey(e) {
     if (!$('an_board') || /input|textarea|select/i.test(e.target?.tagName || '')) return;
     // the chess board is only HIDDEN under shogi/xiangqi, so the keys stepped and played moves into
-    // a line nobody could see (audit 3.1.328 ANALYSIS-7)
+    // a line nobody could see
     if (largeGame()) return;
     if (e.key === 'ArrowLeft') { go(cursor - 1); e.preventDefault(); }
     else if (e.key === 'ArrowRight') { go(cursor + 1); e.preventDefault(); }
@@ -491,7 +490,7 @@ const PGN_VARIANTS = {
     'atomic': 'atomic', 'horde': 'horde', 'racing kings': 'racingkings', 'racingkings': 'racingkings',
     // the panel's own Copy PGN writes its config ids; "chess" and "3check" were missing, so its
     // Three-check games loaded as standard and its standard games under whatever variant the board
-    // was on (audit 3.1.330 ANALYSISA-1). lichess's custom-start games are standard rules too.
+    // was on. lichess's custom-start games are standard rules too.
     'chess': 'chess', '3check': '3check', 'from position': 'chess',
 };
 
@@ -512,14 +511,14 @@ function onVariantChange(quiet) {
     let v = anVariant();
     // The notes are written AFTER loadFromInput: every one of its branches sets its own status line
     // synchronously ("Position loaded.", "Loaded N moves.", or '' for the start position), so a note
-    // set before it never painted and the engine swap was silent (audit 3.1.329 ANALYSIS-3).
+    // set before it never painted and the engine swap was silent.
     const notes = [];
     const name = (id) => (AN_VARIANTS.find(x => x[0] === id) || [id, id])[1];
     // A GAME IN THE BOX TAGGED WITH ITS OWN VARIANT DECIDES THE RULES: loadFromInput below switches
     // straight back to it. Settled here, before the engine swaps: a pick it overrode swapped the
     // engine for rules that never took effect (Fairy kept on a Standard game, the user's engine gone)
-    // and its notes named them ("only it plays crazyhouse" over a standard board) (audit 3.1.330
-    // ANALYSISA-3, REGRESS-1). Same lookup as loadFromInput: an unknown tag loads as standard.
+    // and its notes named them ("only it plays crazyhouse" over a standard board). Same lookup as
+    // loadFromInput: an unknown tag loads as standard.
     const tag = /\[Variant\s+"([^"]+)"\]/.exec($('an_pgn')?.value || '')?.[1];
     const forced = tag ? (PGN_VARIANTS[tag.trim().toLowerCase()] || 'chess') : null;
     if (forced && forced !== v) {
@@ -534,7 +533,7 @@ function onVariantChange(quiet) {
             setCfg('an_engine', FAIRY_ENGINE);
             const es = $('an_engine_select');
             if (es) es.value = FAIRY_ENGINE;
-            // the label, not the config id ('3check' -> 'Three-check'), as the notes beside this one do (audit 3.1.333 ANALYSIS-7)
+            // the label, not the config id ('3check' -> 'Three-check'), as the notes beside this one do
             if (!quiet) notes.push(`Engine switched to Fairy-Stockfish: only it plays ${name(v)}.`);
         }
         if (cfg('an_engine2') && cfg('an_engine2') !== FAIRY_ENGINE) {
@@ -551,7 +550,7 @@ function onVariantChange(quiet) {
         if (note) notes.push(note);
     }
     syncBandRow();
-    if (v !== 'chess' && human) reloadHuman();   // frees the net the variant cannot use (ANALYSIS-4)
+    if (v !== 'chess' && human) reloadHuman();   // frees the net the variant cannot use
     reloadEngine2();
     reloadEngine();   // clears the eval caches and re-analyses via go(cursor)
     loadFromInput();  // reload whatever is in the box under the new rules (empty box = start position)
@@ -565,7 +564,7 @@ function onVariantChange(quiet) {
 
 // The Engine and Second-engine selects apply the rule onVariantChange applies: under a Fairy-only
 // variant a mainline Stockfish gets no UCI_Variant (offscreen sets it for the Fairy builds only) and
-// reads the pocket / check-counter FEN as standard chess, or dies on it (audit 3.1.332 ANALYSIS-1).
+// reads the pocket / check-counter FEN as standard chess, or dies on it.
 // A refused pick is put back to `fallback` (Fairy for the first engine, none for the second) and the
 // note is returned; '' when the pick stands.
 function refuseFairyOnly(key, fallback) {
@@ -575,13 +574,13 @@ function refuseFairyOnly(key, fallback) {
     const sel = $(key + '_select');
     if (sel) sel.value = fallback;
     // "(WASM)": the native Fairy host is refused here too, and the note named it as the only engine
-    // that plays the variant (audit 3.1.333 ANALYSIS-3)
+    // that plays the variant
     return MephistoI18n.t('an.fairy_only_pick', 'Only Fairy-Stockfish (WASM) plays {variant}; {engine} was not loaded.',
         {variant: (AN_VARIANTS.find(x => x[0] === v) || [v, v])[1], engine: ENGINES.find(e => e.id === id)?.label || id});
 }
 
 // The line for an engine engineFor() swaps on this board, '' for one it runs as picked. Given on a
-// variant change and on an Engine pick alike (audit 3.1.330 ANALYSISA-4).
+// variant change and on an Engine pick alike.
 function swapNote(id) {
     const use = engineFor(id);
     return use === id ? '' : `${ENGINES.find(e => e.id === id)?.label || id} cannot castle in Chess960; using ${ENGINES.find(e => e.id === use)?.label || use} here.`;
@@ -592,8 +591,7 @@ function loadFromInput() {
     const text = ($('an_pgn')?.value || '').trim();
     if (!text) return loadStart();
     // An unknown tag's warning is put IN FRONT of the load's own line: written on its own it was
-    // overwritten by "Loaded N moves." in this same call, so nothing said the tag was not understood
-    // (audit 3.1.330 ANALYSISA-1).
+    // overwritten by "Loaded N moves." in this same call, so nothing said the tag was not understood.
     let warn = '';
     const say = (t, kind) => status(warn ? `${warn} ${t}`.trim() : t, warn ? 'err' : kind);
     try {
@@ -605,7 +603,7 @@ function loadFromInput() {
             const known = PGN_VARIANTS[tagged[1].trim().toLowerCase()];
             // an unknown tag (the panel's Duck, Seirawan, ...) is loaded as standard for real: it
             // fell through to the board's current variant, a Crazyhouse board replaying a standard
-            // game with pockets filling (audit 3.1.330 ANALYSISA-1)
+            // game with pockets filling
             const v = known || 'chess';
             if (v !== anVariant()) {
                 setCfg('an_variant', v);
@@ -639,11 +637,11 @@ function loadFromInput() {
             if (start && anVariant() === '3check') ({left: checksLeft, fen: start} = threeCheckCounts(start));
             const c = newChess(start);
             // a [FEN] start is the same pasted position the FEN branch checks, and went to the engine
-            // unchecked (audit 3.1.331 ANALYSIS-1)
+            // unchecked
             if (start) checkStartPos(c, start.split(/\s+/)[0]);
             // Built in a local and adopted only once every move replayed: assigned up front, a failed
             // load left treeRoot on the partial game while the board and `positions` kept the old one,
-            // and the next move-list redraw showed the wreck (audit 3.1.330 follow-up L40).
+            // and the next move-list redraw showed the wreck.
             const root = mkNode(c.fen(), c.turn(), null, null, null,
                                 {holdings, promoted, checksLeft});
             let at = root;
@@ -664,7 +662,7 @@ function loadFromInput() {
             // half-copied game silently
             let n = 0;
             for (let x = treeRoot; x.children[0]; x = x.children[0]) n++;
-            // n counts plies (half-moves); the page counts moves as Math.ceil(plies / 2) elsewhere (audit 3.1.333 ANALYSIS-5)
+            // n counts plies (half-moves); the page counts moves as Math.ceil(plies / 2) elsewhere
             const moves = Math.ceil(n / 2);
             say(n === 0 ? 'No moves were understood in that text.'
                  : n < 3 ? `Only ${moves} move${moves === 1 ? '' : 's'} understood -- check the text.`
@@ -686,7 +684,7 @@ function loadFromInput() {
 // can be wedged by it (more than 32 pieces). The side NOT to move standing in check is the same
 // kind: Stockfish rejects it and its process exits, the wasm build crashes out of bounds, and the
 // column then read "thinking…" for every later position too -- the guard popup.js has for a
-// scraped board (audit 3.1.331 ANALYSIS-1). Antichess kings are not royal and atomic kings that
+// scraped board. Antichess kings are not royal and atomic kings that
 // touch may stand "attacked", so those two skip the en-prise test. `placement` is the board field
 // with any pockets and promoted marks already lifted.
 function checkStartPos(c, placement) {
@@ -713,7 +711,7 @@ function uciOfMove(mv) {
 // A crazyhouse drop played by the rules. This chess.js plays ANY drop: onto an occupied square (the
 // king's included), a pawn onto the first or last rank, and a drop that leaves the mover's own king
 // in check. Such a drop was played and sent to Fairy, which then offered the king capture as its
-// best move (audit 3.1.331 ANALYSIS-2). Returns the move, or null when the drop is not legal -- the
+// best move. Returns the move, or null when the drop is not legal -- the
 // board `c` is spent then, every caller discards it.
 function playDrop(c, san) {
     const sq = /@([a-h][1-8])/.exec(san)?.[1];
@@ -771,7 +769,7 @@ function nodeExtras(parent, mv) {
 // position carries the FEN tags, or it is not the same game when it is read back.
 // THE FULL FEN EVERYWHERE IT LEAVES THE PAGE. chess.js fen() carries no crazyhouse pockets and no
 // three-check counts; only engineFen() adds them, so Copy FEN, the export and this [FEN] tag all
-// described a different position (audit 3.1.328 ANALYSIS-3).
+// described a different position.
 function fullFen(pos) { return pos ? engineFen(pos) : ''; }
 
 function pgnText() {
@@ -957,8 +955,7 @@ function engineOpts() {
 // Serialising the builder is the whole fix: the second caller waits and gets the first one's engine.
 // CHESS960 RUNS ON WASM. The native hosts build a non-960 python-chess board, which drops every
 // castling right that is not a corner rook with the king on e1/e8, so a native engine analysed the
-// same placement with castling gone, and said nothing (audit 3.1.328 ANALYSIS-4; the match already
-// refuses the pair). The WASM build of the same engine plays 960 through UCI_Chess960. Resolved per
+// same placement with castling gone, and said nothing (the match already refuses the pair). The WASM build of the same engine plays 960 through UCI_Chess960. Resolved per
 // build, not saved: back on standard chess the stored pick is used again.
 const NATIVE_960_WASM = {'sf19-native': 'stockfish-19-nnue', 'sf18-native': 'stockfish-18-nnue',
                          'sf11-native': 'stockfish-11-hce', 'fairy-native': 'fairy-stockfish-14-nnue'};
@@ -1021,7 +1018,7 @@ function reloadEngine2(rerun = true) {
 // Same shape, same reason: humanFor() is called without being awaited, so two of them overlap freely.
 // THE GENERATION OF THE ASK, not of the build. buildHuman read pageGen when its turn came, so a
 // build queued before the page was left ran under the new generation, passed leftDuringLoad, and a
-// Maia net loaded and stayed loaded behind Settings (audit 3.1.328 ANALYSIS-8).
+// Maia net loaded and stayed loaded behind Settings.
 let humanChain = Promise.resolve();
 function ensureHuman(gen = pageGen) {
     humanChain = humanChain.then(() => buildHuman(gen), () => buildHuman(gen));
@@ -1040,9 +1037,8 @@ async function buildHuman(askedGen = pageGen) {
     await h.start();
     if (leftDuringLoad(gen, h)) return null;
     // Switched to a chess variant while it loaded: onVariantChange found no net to free yet, and
-    // humanFor never asks for one under a variant, so it stayed loaded for the visit, unused (audit
-    // 3.1.337 ANALYSIS-4; the same leak as 3.1.332 ANALYSIS-4 through the load race). Back on chess,
-    // humanFor builds it again.
+    // humanFor never asks for one under a variant, so it would stay loaded for the visit, unused (the
+    // same leak as onVariantChange's, through the load race). Back on chess, humanFor builds it again.
     if (anVariant() !== 'chess') { try { h.dispose?.(); } catch (e) { /* */ } return null; }
     human = h;
     humanKey = key;
@@ -1065,18 +1061,18 @@ function reloadEngine() {
 
 // Reload ONLY the human model; the engine keeps thinking about the position it is on.
 async function reloadHuman() {
-    bandRun++;   // a sweep in flight is for the model being replaced (ANALYSIS-1)
+    bandRun++;   // a sweep in flight is for the model being replaced
     syncBandRow();
     humanCache.clear();
     bandCache.clear();
     // NO HUMAN NET UNDER SHOGI OR XIANGQI. Populating the form fires this (the human selects' change)
     // before applyGame stands the chess side down, so opening the page with one saved loaded the net
-    // and ran a ratings sweep on the hidden chess board (audit 3.1.329 ANALYSIS-6). Switching back
+    // and ran a ratings sweep on the hidden chess board. Switching back
     // to chess rebuilds it on the first position asked about.
     if (largeGame()) return;
     // NOR UNDER A CHESS VARIANT: the nets know standard chess only and humanFor answers null there, so
     // a saved Crazyhouse + Maia 3 loaded the 92MB net on every page open and kept it for the visit,
-    // unused (audit 3.1.332 ANALYSIS-4). A loaded one is freed; back on chess, humanFor rebuilds it.
+    // unused. A loaded one is freed; back on chess, humanFor rebuilds it.
     if (anVariant() !== 'chess') {
         if (human) { try { human.dispose?.(); } catch (e) { /* */ } human = null; humanKey = null; }
         if (positions[cursor]) renderHumanLines(positions[cursor], null);
@@ -1099,7 +1095,7 @@ async function reloadHuman() {
             await humanFor(pos);
             // STEPPED AWAY MEANWHILE: analyseNow has drawn the new position and queued its sweep, and
             // renderBands(pos) here would bump bandRun, cancel that sweep and leave the old chart up
-            // under the new board (audit 3.1.337 ANALYSIS-1).
+            // under the new board.
             if (positions[cursor]?.fen !== pos.fen) return;
             render();
             renderBands(pos);
@@ -1112,13 +1108,13 @@ async function reloadHuman() {
     renderHumanLines(pos, null);
     try {
         const h = await ensureHuman();
-        if (positions[cursor]?.fen !== pos.fen) return;   // stepped away during the load (ANALYSIS-1 above)
+        if (positions[cursor]?.fen !== pos.fen) return;   // stepped away during the load
         if (!h) {
             renderHumanLines(pos, null);
             // Turned Off: the old model's rating chart and its pink arrow stayed up until the next
-            // position, since only renderBands hides the chart and only renderArrows clears the arrow
-            // (audit 3.1.331 ANALYSIS-3). Not when the page was left mid-load (kind still set): that
-            // renderBands would start a sweep for a page nobody is on.
+            // position, since only renderBands hides the chart and only renderArrows clears the arrow.
+            // Not when the page was left mid-load (kind still set): that renderBands would start a
+            // sweep for a page nobody is on.
             if (!cfg('an_human')) { renderArrows(pos, evalCache.get(pos.fen), null); renderBands(pos); }
             return;
         }
@@ -1142,8 +1138,8 @@ function leftDuringLoad(gen, e) {
 
 function teardown() {
     pageGen++;
-    bandRun++;   // ends a running sweep at its next band and every queued one before it builds (ANALYSIS-1/-8)
-    if (prefetchTimer) { clearTimeout(prefetchTimer); prefetchTimer = null; }   // ANALYSIS-8
+    bandRun++;   // ends a running sweep at its next band and every queued one before it builds
+    if (prefetchTimer) { clearTimeout(prefetchTimer); prefetchTimer = null; }
     hideLargeGame();
     stopMatch();
     stopSearch();
@@ -1223,7 +1219,7 @@ async function analyseNow(gen) {
     try { e = await ensureEngine(); } catch (err) {
         // The reason goes to the status line, and the column must stop claiming a search: an engine
         // that never started (a native host that is not installed) left "thinking…" up for good
-        // while the status line already said why (3.1.321 audit F1).
+        // while the status line already said why.
         if (meta) meta.textContent = 'not running';
         const lines = $('an_engine_lines');
         if (lines) lines.innerHTML = '<div class="an-lrow"><span></span><span class="an-lval">not running</span><span></span></div>';
@@ -1259,7 +1255,7 @@ async function analyseNow(gen) {
         if (m) m.textContent = meta1(res);
     }, {depth: wantDepth, onError: (err) => {
         // a native search that failed (host error, crash, host gone) says so as a failed start does,
-        // instead of leaving "thinking…" up with no reason (audit 3.1.331 ENGINES-2)
+        // instead of leaving "thinking…" up with no reason
         if (cursor !== at || positions[at]?.fen !== pos.fen) return;
         notRunning('engine');
         status(String(err.message || err), 'err');
@@ -1269,7 +1265,7 @@ async function analyseNow(gen) {
         try {
             const e2 = await ensureEngine2();
             if (e2 && cursor === at && positions[at]?.fen === pos.fen) {
-                // the header still showed the previous position's depth (audit 3.1.333 ANALYSIS-2)
+                // the header still showed the previous position's depth
                 const m2 = $('an_engine2_meta');
                 if (m2) m2.textContent = 'thinking…';
                 liveSearch2 = e2.startInfinite(engineFen(pos), pos.turn, (res) => {
@@ -1286,13 +1282,12 @@ async function analyseNow(gen) {
             }
         } catch (err) {
             // a second engine that never started stops claiming a search, as the first one does
-            // (3.1.321 F1; audit 3.1.333 ANALYSIS-2)
             notRunning('engine2');
             status(`Second engine unavailable (${err.message || err})`, 'err');
         }
         // The page was left while the second engine loaded: it came back null (disposed) or threw, and
         // humanFor below would then build a Maia net under the NEW generation, which every guard in
-        // buildHuman passes, so it stayed loaded behind Settings (audit 3.1.335 ANALYSIS-1).
+        // buildHuman passes, so it stayed loaded behind Settings.
         if (gen !== pageGen) return;
     }
     // THE BUDGET IS A CHOICE (user call 2026-08-15). The last notch means the search runs until the
@@ -1307,14 +1302,14 @@ async function analyseNow(gen) {
             // THROUGH THE QUEUE, like every other planned stop. stopSearch nulls liveSearch at once but
             // the WASM search drains only at its bestmove; a step landing in that window found nothing
             // live, started on the still-busy engine and read the old search's bestmove as its own
-            // done, so its own stop() never sent `stop` (audit 3.1.337 ANALYSIS-2).
+            // done, so its own stop() never sent `stop`.
             const stop = () => (liveSearch === search ? stopSearch().then(() => true) : false);
             analyseChain = analyseChain.then(stop, stop);
             analyseChain.then((stopped) => {
                 if (!stopped || cursor !== at || positions[at]?.fen !== pos.fen) return;
                 const m = $('an_engine_meta');
                 if (m && !/done/.test(m.textContent)) m.textContent += ` · done (${secs}s)`;
-                // stop() sets stopped=true, so the second engine's own done frame never arrives; mark its row here (audit 3.1.333 ANALYSIS-8)
+                // stop() sets stopped=true, so the second engine's own done frame never arrives; mark its row here
                 const m2 = $('an_engine2_meta');
                 if (m2 && /^depth /.test(m2.textContent) && !/done/.test(m2.textContent)) m2.textContent += ` · done (${secs}s)`;
             }, () => {});
@@ -1332,8 +1327,8 @@ async function humanFor(pos) {
     if (anVariant() !== 'chess') return null;   // the nets know one game
     // Nor under Shogi or Xiangqi. A reloadHuman already past its own largeGame() check when the game
     // switched resumed with the landed net and came here; the ensureHuman below then queued a build
-    // behind applyGame's dispose, and a fresh net loaded on the hidden chess board (audit 3.1.330
-    // ANALYSISA-2). renderBands has the same guard for the sweep that came next.
+    // behind applyGame's dispose, and a fresh net loaded on the hidden chess board. renderBands has
+    // the same guard for the sweep that came next.
     if (largeGame()) return null;
     const key = humanCacheKey(pos.fen);
     if (humanCache.has(key)) return humanCache.get(key);
@@ -1367,7 +1362,7 @@ async function humanFor(pos) {
     } catch (err) {
         // A NET REPLACED ON PURPOSE (a band or model change) rejects its pending pass with 'engine
         // disposed'. That is not a failure: the red "Human model unavailable" line stayed up after the
-        // new net had filled the column (audit 3.1.337 ANALYSIS-3). Its replacement answers instead.
+        // new net had filled the column. Its replacement answers instead.
         if (h !== human) return null;
         throw err;
     }
@@ -1427,7 +1422,7 @@ function nearestMaia1Band(rating) {
 async function compareNets() {
     const pos = positions[cursor], atPly = cursor;
     // Left mid-run, the loop went on loading Maia-3 and Elite Leela behind Settings: teardown cannot
-    // reach a net held in a local (audit 3.1.337 ANALYSIS-5). It stops at the next await instead.
+    // reach a net held in a local. It stops at the next await instead.
     const gen = pageGen;
     const out = $('an_cmp_out'), meta = $('an_cmp_meta'), btn = $('an_cmp');
     if (!pos || !out) return;
@@ -1441,9 +1436,9 @@ async function compareNets() {
             meta.textContent = `loading ${net.label}...`;
             // MAIA-1 HAS ONLY ITS BANDS. The rating comes from a dial that reaches 2600, and a band
             // with no net behind it came back as a raw "maia-2600.onnx is not in this build" in the
-            // Maia-1 column (3.1.321 audit F15). That column plays the nearest band it has and says so.
+            // Maia-1 column. That column plays the nearest band it has and says so.
             // Maia-2 buckets: 600 or 2600 would answer as "<1100" or ">=2000" while the header read as
-            // a precise rating, so it gets the rating it can tell apart, and says so (audit 3.1.333 ANALYSIS-6)
+            // a precise rating, so it gets the rating it can tell apart, and says so
             const netBand = net.id === 'maia' ? nearestMaia1Band(band)
                 : net.id === 'maia2' ? ratingFor('maia2', band) : band;
             // Maia-2 hands its first plies to Maia-3 (offscreen/maia2.js), so there the two columns
@@ -1479,7 +1474,7 @@ async function compareNets() {
     // for sanOf), so it looks right and says nothing. The ply is stamped either way, so a stale
     // table is self-identifying even if this guard is ever lost. Compared with the board's position,
     // not with positions[atPly]: stepping along the same line keeps that node in place, so the old
-    // test passed and the ply-5 table was drawn under a ply-10 board (audit 3.1.332 ANALYSIS-2).
+    // test passed and the ply-5 table was drawn under a ply-10 board.
     if (positions[cursor] !== pos) {
         meta.textContent = `discarded - the board moved on (was ply ${atPly}, at ${band})`;
         return;
@@ -1687,12 +1682,12 @@ function buildBoard() {
 function render() {
     // NOT UNDER SHOGI OR XIANGQI. Late callers (reloadHuman after humanFor answered null, the human
     // column's .then in analyseNow) redrew the hidden chess board and sent its opening and tablebase
-    // lookups (audit 3.1.330 follow-up L5). applyGame redraws it on the way back to chess.
+    // lookups. applyGame redraws it on the way back to chess.
     if (largeGame()) return;
     // THE MATCH OWNS THE BOARD, as go/playMove/analyseNow already know. Flip, a board resize and a
     // human-band change still land here mid-match, and drew the analysis position with its eval and
     // numbered arrows; the next match move put the pieces back but the arrows stayed until the match
-    // ended (audit 3.1.335 ANALYSIS-3). Only the match's own position is redrawn.
+    // ended. Only the match's own position is redrawn.
     if (match?.running) {
         if (!board) buildBoard();
         if (match.fen) board?.position(match.fen);
@@ -1721,13 +1716,13 @@ function render() {
 // A FINISHED POSITION SAYS SO. Stockfish answers mate or stalemate with a pv-less `info depth 0`
 // and `bestmove (none)`, Maia with the bestmove alone, so every column got "no lines" and read it as
 // "still searching": "thinking…" for ever under "depth 0 · done", and a level bar for the mated
-// side (audit 3.1.328 ANALYSIS-2). The rules decide mate and stalemate here; a search that finished
+// side. The rules decide mate and stalemate here; a search that finished
 // with nothing to say (a variant's own ending, which this chess.js does not know) says "game over".
 // ONLY WHERE "NO MOVES" MEANS MATE OR DRAW. chess.js tests "no legal moves, in check or not", which
 // is the standard rule: an Antichess side with no pieces left, or Horde's White with none, has no
 // king and no moves and read "Stalemate" with a 0.0 bar although that side had won or lost; Atomic
 // and Racing Kings end on other conditions, Crazyhouse can answer a check with a drop chess.js does
-// not generate, and King of the Hill can be over by the hill (audit 3.1.329 ANALYSIS-2). Three-check
+// not generate, and King of the Hill can be over by the hill. Three-check
 // keeps the standard meaning (a third check is a win the engine reports itself).
 const GAME_OVER_BY_RULES = ['chess', 'fischerandom', '3check'];
 function gameOverAt(pos) {
@@ -1859,9 +1854,8 @@ function renderHumanLines(pos, hum) {
     wireLineClicks(host);
 }
 
-// A model that failed to load says so, as the engine columns do (3.1.321 F1). The error used to be
-// swallowed, or only reach the status line, and the column claimed "thinking…" on every position
-// while no human search ran (audit 3.1.335 ANALYSIS-4).
+// A model that failed to load says so, as the engine columns do; otherwise the column would claim
+// "thinking…" on every position while no human search ran.
 function humanUnavailable(pos, err) {
     status(`Human model unavailable (${err?.message || err})`, 'err');
     if (positions[cursor]?.fen !== pos.fen) return;
@@ -2100,7 +2094,6 @@ async function sweepBands(pos, kind, run, onStep) {
                 // null is ALSO what ensureHuman hands back when the page was left (or the model
                 // replaced) during the wait; read as "no shared net", that built a private 92 MB copy
                 // behind the next page and loaded it before the loop's check threw it away
-                // (audit 3.1.329 ANALYSIS-5)
                 if (run !== bandRun) return null;
                 shared = makeEngine(kind, {variant: 'chess', multipv: BAND_MULTIPV, maiaLevel: steps[0],
                                               limitKind: 'depth', limitValue: 1, threads: 1, hash: 16}, 'analysis-band');
@@ -2111,7 +2104,7 @@ async function sweepBands(pos, kind, run, onStep) {
             // A BORROWED NET THAT WAS DISPOSED ENDS THE SWEEP. dispose() rejects only the waits that
             // exist at that moment, so the next band's analyse() on the dead engine waited out the
             // whole 180 s backstop, band after band, with every later human column and chart
-            // queued behind it in bandChain (audit 3.1.328 ANALYSIS-1).
+            // queued behind it in bandChain.
             if (run !== bandRun || (borrowed && shared !== human)) return null;
             onStep?.(i + 1, steps.length);
             const band = steps[i];
@@ -2169,7 +2162,7 @@ function schedulePrefetch() {
         prefetchTimer = null;
         const kind = cfg('an_human');
         const next = positions[cursor + 1];
-        // a prefetch armed on the chess board must not sweep it once shogi/xiangqi hides it (ANALYSIS-6)
+        // a prefetch armed on the chess board must not sweep it once shogi/xiangqi hides it
         if (!kind || !next || largeGame()) return;
         if (bandCache.has(bandKey(next.fen, kind))) return;
         const run = bandRun;                       // a newer visible sweep supersedes this one
@@ -2178,7 +2171,7 @@ function schedulePrefetch() {
 }
 
 async function renderBands(pos) {
-    // the same late caller then swept every band of the hidden board (audit 3.1.330 ANALYSISA-2)
+    // the same late caller then swept every band of the hidden board
     if (largeGame()) return;
     const wrap = $('an_bands_wrap'), host = $('an_bands'), meta = $('an_bands_meta');
     if (!wrap || !host) return;
@@ -2221,7 +2214,7 @@ async function loadOpeningBook() {
         const r = await fetch(chrome.runtime.getURL('src/options/pages/review/openings.json'));
         // Keyed through keyOf on both sides: the table carries this chess.js's en-passant square
         // after every double step, while a FEN pasted from lichess, python-chess or Stockfish has '-',
-        // so the loaded position itself (1.e4, 1.e4 c5) had no name (audit 3.1.332 ANALYSIS-3). No
+        // so the loaded position itself (1.e4, 1.e4 c5) had no name. No
         // two of the 3,810 keys fold onto one.
         const table = r.ok ? await r.json() : {};
         openingBook = new Map(Object.entries(table).map(([k, name]) => [keyOf(k), name]));
@@ -2264,7 +2257,7 @@ async function renderExtras(pos) {
         if (!tbCache.has(pos.fen)) {
             // the line still holds the PREVIOUS position's verdict and move; for the round trip (up
             // to the worker's 4 s abort, on every revisit of a failing position) it read as this
-            // one's (audit 3.1.329 ANALYSIS-4)
+            // one's
             tbEl.textContent = '';
             const res = await new Promise(resolve => {
                 try {
@@ -2274,8 +2267,8 @@ async function renderExtras(pos) {
                 } catch (e) { resolve(null); }
             });
             // NEVER CACHE A FAILURE, as the worker does not: offline, a lichess cooldown or a timeout
-            // used to blank this position's verdict until the options tab was reloaded (audit 3.1.328
-            // ANALYSIS-6). The next visit asks again.
+            // would blank this position's verdict until the options tab was reloaded. The next visit
+            // asks again.
             if (res) tbCache.set(pos.fen, res);
         }
         if (positions[cursor]?.fen !== pos.fen) return;
@@ -2284,7 +2277,7 @@ async function renderExtras(pos) {
         const best = tb.moves?.[0]?.uci;
         const san = best ? sanOf(pos.fen, best) : '';
         // A chosen local folder Chrome no longer lets the worker read answered online in silence here,
-        // while the panel says so (audit 3.1.330 CONTEXT-3, follow-up L33): the same note, same string.
+        // while the panel says so: the same note, same string.
         const allow = tb.localNeedsAllow
             ? ' ' + MephistoI18n.t('panel.tb.local_allow', '(online: the local folder needs Re-allow in Settings)') : '';
         const words = tbWords(tb);
@@ -2305,7 +2298,6 @@ function tbWords(tb) {
     if (c === 'cursed-win') return hasDtz ? `winning, DTZ ${n} (50-move drawn)` : 'winning (50-move drawn)';
     if (c === 'blessed-loss') return 'loss (50-move drawn)';
     // lichess's other categories in words, not their raw tokens; 'unknown' says nothing at all
-    // (audit 3.1.333 ANALYSIS-9)
     if (c === 'maybe-win') return 'winning, or drawn by the 50-move rule';
     if (c === 'maybe-loss') return 'losing, or drawn by the 50-move rule';
     if (c === 'syzygy-win') return hasDtz ? `winning, DTZ ${n}` : 'winning';
@@ -2328,7 +2320,7 @@ async function onBookFile(e) {
             // this branch is not a text format at all. The bytes are KEPT AS THEY ARE: the entries
             // are sorted by key, so bufferLookup answers a position by binary search, as the panel's
             // book does. Expanding them into a Map cost ~150 bytes of heap per 16-byte entry and hung
-            // or crashed this tab on a big book (audit 3.1.330 ANALYSISB-3).
+            // or crashed this tab on a big book.
             const buffer = await file.arrayBuffer();
             const count = polyglotPositions(buffer);
             if (!count) throw new Error('that .bin has no readable entries');
@@ -2376,8 +2368,7 @@ async function onBookFile(e) {
 // A book position's key: placement, turn, castling and the en-passant square ONLY when a pawn of
 // the side to move stands beside it (the polyglotKey rule). This chess.js writes the square after
 // every double step, lichess, python-chess and Stockfish write '-' unless a capture is possible, so
-// a JSON book from any of them missed every position after 1.e4, 1.d4, 1...c5 (audit 3.1.330
-// ANALYSISB-4). Board and book keys both pass through here, so they agree whichever wrote them.
+// a JSON book from any of them missed every position after 1.e4, 1.d4, 1...c5. Board and book keys both pass through here, so they agree whichever wrote them.
 function keyOf(fen) {
     const [placement = '', turn = '', castling = '', ep = '-'] = String(fen).trim().split(/\s+/);
     let keep = '-';
@@ -2416,8 +2407,8 @@ function renderBook() {
     const pos = positions[cursor];
     // A book is standard-chess theory (Polyglot keys and the PGN reader are standard chess), and a
     // variant's opening shares placement, turn and castling with it, so its moves showed as "Book
-    // moves" under Crazyhouse or Atomic. Standard only, like renderExtras and the panel's own book
-    // (audit 3.1.330 ANALYSISB-5); Chess960 is out too, its castling is not the book's.
+    // moves" under Crazyhouse or Atomic. Standard only, like renderExtras and the panel's own book;
+    // Chess960 is out too, its castling is not the book's.
     const on = !!(cfg('an_book') && bookMoves && pos && anVariant() === 'chess');
     wrap.classList.toggle('hidden', !on);
     if (!on) return;
@@ -2426,7 +2417,7 @@ function renderBook() {
                                    : (bookMoves.entries?.get(keyOf(pos.fen)) || []);
     const list = raw.slice().sort((a, b) => b.weight - a.weight).slice(0, 5);
     if (meta) meta.textContent = bookMoves.name;
-    // a share of the whole book entry, not of the five rows shown (audit 3.1.333 ANALYSIS-4)
+    // a share of the whole book entry, not of the five rows shown
     const total = raw.reduce((a, b) => a + b.weight, 0) || 1;
     host.innerHTML = list.length ? list.map((m, i) =>
         lineRow(i, '#7d8a91', sanOf(pos.fen, m.uci), '', `${Math.round(m.weight / total * 100)}%`,
@@ -2520,7 +2511,7 @@ function highlightMove() {
 // is the same now: the service worker gives every options-page port its own host process
 // (background-script.js, "ONE PROCESS PER OPTIONS-PAGE PORT"), and each side opens its own port. The
 // old refusal said both sides would share one process and one hash table, which stopped being true
-// with that change (audit 3.1.337 ANALYSIS-6).
+// with that change.
 //
 // Standard chess and Chess960 only. chess.js's game-over methods know nothing of a variant's own
 // ending (the hill, the third check, an exploded king), so a match in a variant would play on past
@@ -2748,7 +2739,7 @@ async function runMatch() {
         // The page's own analysis resumes. Its engines were never touched: each match side had its
         // own port and so its own host process, native or WASM, and the match's one-thread, one-line
         // settings went to those processes only. The native rebuild that used to run here assumed one
-        // process per engine name, shared with the page (audit 3.1.337 ANALYSIS-6).
+        // process per engine name, shared with the page.
         // ...unless the page has been left: teardown() already freed its engines, and resuming here
         // would build a fresh one behind a page nobody is looking at
         if (location.hash.startsWith('#analysis')) go(cursor);

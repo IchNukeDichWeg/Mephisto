@@ -67,8 +67,8 @@ function parseLargeFen(game, fen) {
     const turn = fields[1];
     if (turn !== 'w' && turn !== 'b') bad('turn');
     // Six fields at most and no `moves`: loadFen sends the whole text as `position fen <text> moves …`,
-    // so a pasted "… 0 1 moves c3c4" had Fairy play c3c4 and then stop at the page's own second
-    // `moves` token, dropping every move played on the board (audit 3.1.331 LARGEBOARD-4).
+    // so a pasted "… 0 1 moves c3c4" would have Fairy play c3c4 and then stop at the page's own second
+    // `moves` token, dropping every move played on the board.
     if (fields.length > 6 || fields.includes('moves')) bad('extra');
     return {cells, hand, turn};
 }
@@ -177,9 +177,8 @@ async function ensureEngine() {
     let unsupported = false, up = false;
     e.listeners.push((m) => {
         // An error frame after the start is the WASM instance dying (an abort, out of memory). Nothing
-        // else here reads one, so a live search kept its last "depth N" and every later position waited
-        // out ask()'s 20 s on the same dead engine (audit 3.1.337 LARGEBOARD-1). One during the start
-        // is start()'s to report.
+        // else here reads one, so a live search would keep its last "depth N" and every later position
+        // wait out ask()'s 20 s on the same dead engine. One during the start is start()'s to report.
         if (m.kind === 'error' && up && engine === e) return engineDied(m.error);
         if (m.kind !== 'line') return;
         if (/^info string mephisto-unsupported-variant/.test(m.line)) unsupported = true;
@@ -250,7 +249,7 @@ function refresh() {
     // The board on screen is no longer the position being asked about, so until the engine's answer
     // for THIS one is in, nothing may be played off the old perft list. A move taken from it is
     // illegal here, Fairy stops parsing `position ... moves` at the first move it rejects, and that
-    // move and every later one were listed but never played (audit 3.1.331 LARGEBOARD-1).
+    // move and every later one would be listed but never played.
     const gen = ++posGen;
     legal = []; selected = null;
     chain = chain.then(() => refreshNow(want, gen)).catch(e => {
@@ -267,8 +266,7 @@ async function refreshNow(want, gen) {
     const stale = () => !game || game !== want || gen !== posGen;
     if (stale()) return;
     // A status describes the position it was set for: the game-over line or an error (a refused
-    // Load, a failed refresh) stayed up after stepping back to a live position, since only a new
-    // engine or a good Load cleared it (audit 3.1.331 LARGEBOARD-2).
+    // Load, a failed refresh) must not stay up after stepping back to a live position.
     status('');
     await stopSearch();
     lastLines = [];
@@ -282,7 +280,7 @@ async function refreshNow(want, gen) {
     curFen = (d.find(l => /^Fen: /.test(l)) || '').slice(5).trim() || startFen;
     view = parseLargeFen(game, curFen);
     legal = perft.map(l => /^(\S+): \d+$/.exec(l)?.[1]).filter(Boolean);
-    // drawn so the paste can be checked, but nothing is played or searched on it (audit 3.1.337 LARGEBOARD-2)
+    // drawn so the paste can be checked, but nothing is played or searched on it
     const impossible = kingEnPrise(game, view, legal);
     if (impossible) legal = [];
     const fenBox = $('an_lg_fen');
@@ -307,8 +305,8 @@ async function refreshNow(want, gen) {
         drawArrow();
     }, {depth: o.depth});
     // stop() sets stopped=true before the bestmove lands, so the engine's own done frame never reaches
-    // renderLines and a budget-ended search looked live for good; mark it here, as analysis.js does for
-    // the chess board (audit 3.1.335 LARGEBOARD-2). Not after a newer refresh: its meta is its own.
+    // renderLines and a budget-ended search would look live for good; mark it here, as analysis.js
+    // does for the chess board. Not after a newer refresh: its meta is its own.
     if (!o.depth && o.secs) budgetTimer = setTimeout(() => {
         stopSearch().then(() => {
             if (gen !== posGen || live) return;
@@ -424,9 +422,8 @@ function drawArrow() {
 }
 
 // `idle` names an end state (no search will run) for the empty column: renderLines(null) alone says
-// "thinking…", which stayed up for good on a game-over position and after the engine failed to
-// start, while the status line already said why (audit 3.1.331 LARGEBOARD-3; analysis.js has the
-// same "not running" row since 3.1.321 F1).
+// "thinking…", which would stay up for good on a game-over position and after the engine failed to
+// start, while the status line already said why (analysis.js has the same "not running" row).
 function renderLines(res, idle) {
     const host = $('an_lg_lines'), meta = $('an_lg_meta');
     if (meta) meta.textContent = idle || (res ? `depth ${res.depth}${res.nodes ? ` · ${(res.nodes / 1000).toFixed(0)}k` : ''}${res.done ? ' · done' : ''}` : '');
@@ -448,8 +445,8 @@ function renderMoves() {
     const el = $('an_lg_moves');
     if (!el) return;
     // Numbered from the start FEN's side to move and move number: counting from "1." on every even index
-    // paired Black's/Gote's reply with the next Red/Sente move for a FEN with b to move, and lost a FEN's
-    // real move number (audit 3.1.337 LARGEBOARD-3). The FEN already passed parseLargeFen in loadFen.
+    // would pair Black's/Gote's reply with the next Red/Sente move for a FEN with b to move, and lose a
+    // FEN's real move number. The FEN already passed parseLargeFen in loadFen.
     let first = 0, n0 = 1;
     try { first = parseLargeFen(game, startFen).turn === 'b' ? 1 : 0; } catch (e) { /* drawn as from move 1 */ }
     const fm = parseInt(String(startFen).trim().split(/\s+/)[5], 10);
@@ -504,9 +501,8 @@ function loadFen(text) {
         return status(t('an.lg_bad_fen', 'Not a {game} FEN: {why}', {game: gameName(), why}), 'err');
     }
     startFen = fen; moves = []; ply = 0;
-    // Only refreshNow redrew the list, after the engine's answer (on a game switch, the whole engine
-    // load, or never if it fails), so the old line stayed clickable over an empty one and a click set
-    // ply past its end (audit 3.1.335 LARGEBOARD-1).
+    // Redrawn now, not after the engine's answer (on a game switch, the whole engine load, or never
+    // if it fails): the old line would stay clickable over an empty one and a click set ply past its end.
     renderMoves();
     status('');
     refresh();
@@ -548,8 +544,8 @@ function showLargeGame(g, opts) {
     wire();
     if (game !== g) {
         game = g;
-        // the old game's board must not stay clickable while the new engine loads: render() drew the
-        // 9x9 shogi view in the 9x10 xiangqi shape and threw (audit 3.1.331 LARGEBOARD-1)
+        // the old game's board must not stay clickable while the new engine loads: render() would draw
+        // the 9x9 shogi view in the 9x10 xiangqi shape and throw
         view = null;
         // its hands and "Sente to move" are just as stale until the new engine answers
         for (const id of ['an_lg_board', 'an_lg_hand_top', 'an_lg_hand_bottom']) { const el = $(id); if (el) el.innerHTML = ''; }
