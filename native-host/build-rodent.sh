@@ -21,7 +21,8 @@
 #    _NSGetExecutablePath, the macOS twin of what the Linux branch does with /proc/self/exe.
 #
 # The opening books (books/, 68 MB) are NOT staged: in an analysis panel a book move arrives with
-# no score and no line. Copy upstream's books/ beside the binary to get them back.
+# no score and no line. Copy upstream's books/ beside the binary to get them back. A rebuild
+# replaces only the files it stages, so a books/ copied there survives it.
 set -euo pipefail
 cd "$(dirname "$0")"
 REPO=https://github.com/nescitus/rodent-iv.git
@@ -81,7 +82,9 @@ PATCH
 # multithreading to use std::thread" and the engine aborts on its first search. Harmless on macOS.
 ( cd "$WORK/sources" && c++ -std=c++14 -O3 -DNDEBUG -fno-rtti -w -pipe -pthread src/*.cpp -o "$WORK/rodent-iv" )
 
-rm -rf "$OUT"; mkdir -p "$OUT/personalities"
+# Only what this script stages: engines/rodent-iv is also the one place a user-copied books/ lasts
+# (install-native.sh wipes the runtime copy and re-copies this folder), so wiping all of $OUT lost it.
+rm -rf "$OUT/rodent-iv" "$OUT/personalities" "$OUT/LICENSE"; mkdir -p "$OUT/personalities"
 cp "$WORK/rodent-iv" "$OUT/rodent-iv"
 cp "$WORK"/personalities/*.txt "$WORK/personalities/basic.ini" "$OUT/personalities/"
 cp "$WORK/LICENSE" "$OUT/LICENSE"
