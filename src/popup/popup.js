@@ -5461,13 +5461,9 @@ function human_error_lines() {
 function effective_multipv() {
     const floor = Math.max(multipv_floor(), human_error_lines());
     if (!config.humanize) return Math.max(floor, parseInt(config.multiple_lines) || 1);
-    const rates = humanize_rates();
-    const t = humanize_thresholds();
     // The list must reach the deepest band with a share: a third/fourth-line move ranks ~8-13 too,
     // and with 6 lines those rolls fell back to the top move (a 60%-non-top mix played at 96%).
-    let deepest = 0;
-    for (const cat of ['second', 'third', 'fourth', 'inaccuracy', 'mistake', 'blunder'])
-        if ((rates[cat] || 0) > 0) deepest = Math.max(deepest, t[cat]);
+    const deepest = humanize_max_loss(humanize_rates(), false);
     // Err Like Your Rating draws mistakes and blunders on every move
     const wantsDeep = deepest > HUMANIZE_SHALLOW_REACH_CP || humanize_flag('humanize_match', HZ_MATCH_DEFAULT);
     return Math.max(wantsDeep ? HUMANIZE_DEEP_MULTIPV : 6, parseInt(config.multiple_lines) || 1, floor);
@@ -5498,15 +5494,10 @@ function humanize_flag(key, dflt) {
 
 // Humanize move mix in percent, normalized to 100, read fresh on every pick from the options page's store.
 function humanize_rates() {
-    const r = {
-        top: humanize_get('humanize_top', 50),
-        second: humanize_get('humanize_second', 40),
-        third: humanize_get('humanize_third', 4),
-        fourth: humanize_get('humanize_fourth', 0),
-        inaccuracy: humanize_get('humanize_inaccuracy', 0),
-        mistake: humanize_get('humanize_mistake', 5),
-        blunder: humanize_get('humanize_blunder', 1),
-    };
+    const defaults = {humanize_top: 50, humanize_second: 40, humanize_third: 4, humanize_fourth: 0,
+                      humanize_inaccuracy: 0, humanize_mistake: 5, humanize_blunder: 1};
+    const r = Object.fromEntries(Object.entries(defaults)
+        .map(([key, d]) => [key.replace('humanize_', ''), humanize_get(key, d)]));
     const sum = HUMANIZE_ORDER.reduce((a, k) => a + r[k], 0);
     if (sum > 0) for (const k in r) r[k] = r[k] * 100 / sum;
     return r;
@@ -5515,14 +5506,10 @@ function humanize_rates() {
 // Each threshold is a band's upper bound. Defaults trace Lichess's WinPercent/Advice: from equal, 110cp
 // is a 10% win drop, 230cp 20%, 377cp 30%. Clamped ascending so a hand-edited store can't invert a band.
 function humanize_thresholds() {
-    const t = {
-        second: humanize_get('humanize_cp_second', 40),
-        third: humanize_get('humanize_cp_third', 75),
-        fourth: humanize_get('humanize_cp_fourth', 110),
-        inaccuracy: humanize_get('humanize_cp_inaccuracy', 230),
-        mistake: humanize_get('humanize_cp_mistake', 377),
-        blunder: humanize_get('humanize_cp_blunder', 600),
-    };
+    const defaults = {humanize_cp_second: 40, humanize_cp_third: 75, humanize_cp_fourth: 110,
+                      humanize_cp_inaccuracy: 230, humanize_cp_mistake: 377, humanize_cp_blunder: 600};
+    const t = Object.fromEntries(Object.entries(defaults)
+        .map(([key, d]) => [key.replace('humanize_cp_', ''), humanize_get(key, d)]));
     let prev = 0;
     for (const k of HUMANIZE_ORDER.slice(1)) {
         t[k] = Math.max(prev + 1, t[k]);
@@ -5776,9 +5763,7 @@ let search_start = 0; // when the current autoplay search was issued (for the re
 const OPENING_MOVES = 8;       // fullmoves; the reel-off Humanize already used for its 'quick' kind
 const OPENING_PACE_MS = 750;   // top of the 'quick' band (250-750 ms)
 function in_opening(fen) {
-    let fullmove = 999;
-    try { fullmove = parseInt(fen.split(' ')[5]) || 999; } catch (e) { /* variant fen */ }
-    if (fullmove >= OPENING_MOVES) return false;
+    if ((parseInt(String(fen).split(' ')[5]) || 999) >= OPENING_MOVES) return false;
     const start = premove_tracker.moves ? (premove_tracker.startFen || '') : fen;
     return String(start).split(' ')[0] === INITIAL_PLACEMENT;
 }
@@ -5789,9 +5774,7 @@ function in_opening(fen) {
 const FIRST_MOVE_SEARCH_MS = 100;
 const FIRST_MOVE_PACE_MS = FIRST_MOVE_SEARCH_MS + MOVE_MARGIN;
 function first_move(fen) {
-    let fullmove = 0;
-    try { fullmove = parseInt(fen.split(' ')[5]) || 0; } catch (e) { /* variant fen */ }
-    return fullmove === 1 && in_opening(fen);
+    return parseInt(String(fen).split(' ')[5]) === 1 && in_opening(fen);
 }
 
 // The intended total ms for this move from the clock-aware modes, before the search (Mirror = their
@@ -5888,35 +5871,23 @@ function style_score(fen, uci, style, cp, bestCp) {
             ? (PLAYSTYLE_PIECE_VAL[mv.piece] || 0) - (PLAYSTYLE_PIECE_VAL[mv.captured] || 0) : 0;
         // king-moves from where the move lands to their king; null with no king of theirs on the board
         const their_king_dist = () => {
-            let king = null;
-            for (const row of c.board()) {
-                for (const sq of row) if (sq && sq.type === 'k' && sq.color === them) king = sq.square;
-            }
+            const king = c.board().flat().findLast(sq => sq && sq.type === 'k' && sq.color === them)?.square;
             return king ? Math.max(Math.abs(king.charCodeAt(0) - mv.to.charCodeAt(0)),
                                    Math.abs(Number(king[1]) - Number(mv.to[1]))) : null;
         };
-        if (style === 'sacrifice' || style === 'safe') {
-            const exposed = offered();
-            return style === 'sacrifice' ? exposed : -exposed;
-        }
+        if (style === 'sacrifice') return offered();
+        if (style === 'safe') return -offered();
         if (style === 'drawish') return Number.isFinite(cp) ? -Math.abs(cp) : 0;
         if (style === 'attacking') return forcing;
         if (style === 'quiet') return -forcing;
-        if (style === 'greedy') {
-            return (PLAYSTYLE_PIECE_VAL[mv.captured] || 0)
-                + (mv.promotion ? PLAYSTYLE_PIECE_VAL[mv.promotion] || 0 : 0);
-        }
+        if (style === 'greedy') return (PLAYSTYLE_PIECE_VAL[mv.captured] || 0)
+            + (mv.promotion ? PLAYSTYLE_PIECE_VAL[mv.promotion] || 0 : 0);
         if (style === 'disrespect') {
             const us = white ? 'w' : 'b';
             let score = 0;
             // a second queen when one is already there
-            if (mv.promotion === 'q') {
-                let queens = 0;
-                for (const row of c.board()) {
-                    for (const sq of row) if (sq && sq.type === 'q' && sq.color === us) queens++;
-                }
-                if (queens > 1) score += 5;
-            }
+            if (mv.promotion === 'q'
+                && c.board().flat().filter(sq => sq && sq.type === 'q' && sq.color === us).length > 1) score += 5;
             const winning = Number.isFinite(bestCp) && bestCp >= PLAYSTYLE_WINNING_CP
                 && Number.isFinite(cp) && cp >= PLAYSTYLE_WINNING_AFTER_CP;
             if (winning) score += Math.max(0, offered());
@@ -6645,9 +6616,8 @@ function humanize_rates_now(fen, log = false) {
     if (!humanize_flag('humanize_tc_scale', false)) return rates;
     const x = humanize_tc_inputs(fen);
     if (!x) return rates;
-    const elo = config.maia3_elo;
     const mult = Object.fromEntries(['inaccuracy', 'mistake', 'blunder']
-        .map(cls => [cls, hz_tc_mult(cls, x.tc, x.frac, x.phase, elo)]));
+        .map(cls => [cls, hz_tc_mult(cls, x.tc, x.frac, x.phase, config.maia3_elo)]));
     if (log) console.log(`Humanize clock scale: ${x.tc}, ${Math.round(x.frac * 100)}% clock, phase ${x.phase}:`
         + ` inaccuracy x${mult.inaccuracy.toFixed(2)}, mistake x${mult.mistake.toFixed(2)}, blunder x${mult.blunder.toFixed(2)}`);
     return hz_scale_rates(rates, mult);
@@ -6683,14 +6653,10 @@ function humanize_pick(best, overridden = false) {
     const lastOpp = last_eval.lastMove; // opponent's move that produced this position (lan)
     // only a true recapture: their move captured (halfmove 0) and we take back on that square; a piece
     // that merely moved in to attack is not a reflex
-    let halfmove = 1;
-    try { halfmove = parseInt(fen.split(' ')[4]); } catch (e) { /* variant fen: leave >0, no false reflex */ }
+    const halfmove = parseInt(String(fen).split(' ')[4]);   // NaN for an unreadable fen: no false reflex
     const recapture = lastOpp && halfmove === 0 && best.slice(2, 4) === lastOpp.slice(2, 4);
     let forced = false;
-    try {
-        const chess = new Chess(config.variant, fen);
-        forced = chess.moves().length === 1;
-    } catch (e) { /* variant fen chess.js can't parse */ }
+    try { forced = new Chess(config.variant, fen).moves().length === 1; } catch (e) { /* variant fen chess.js can't parse */ }
 
     // WHAT to play (only Humanize deviates). The swing is read before last_our_eval moves on: the
     // punish guard and the think need it.
@@ -6940,8 +6906,7 @@ function estimated_move_total_ms(fen) {
         return {ms: pace.ms, source: config.mirror_mode ? 'Mirror Time' : 'Clock Mode'};
     }
     const hz = humanize_presearch_ms(fen);
-    if (hz != null) return {ms: hz, source: 'Humanize'};
-    return null;
+    return (hz != null) ? {ms: hz, source: 'Humanize'} : null;
 }
 
 // The square the last move captured on, or null; the list is just squares, so replay it.
@@ -6984,18 +6949,11 @@ const CLOCK_STEPS = [
 // `info` is {fen, uci, mate, legalCount, lastCapture}; anything missing does not apply.
 function situational_k(info) {
     if (!info || !info.uci) return 1;
-    let k = 1;
-    const to = info.uci.slice(2, 4);
-    if (info.lastCapture && info.lastCapture === to) return SITUATION.recapture;
+    if (info.lastCapture && info.lastCapture === info.uci.slice(2, 4)) return SITUATION.recapture;
     if (info.legalCount === 1) return SITUATION.forced;
-    if (info.mate != null && Math.abs(info.mate) > 0) k *= SITUATION.mateSeen;
-    const piece = (info.piece || '').toLowerCase();
-    if (piece === 'q') k *= SITUATION.queen;
-    else if (piece === 'r') k *= SITUATION.rook;
-    else if (piece === 'n' || piece === 'b') k *= SITUATION.minor;
-    else if (piece === 'p') k *= SITUATION.pawn;
-    else if (piece === 'k') k *= SITUATION.king;
-    return k;
+    const pieceK = {q: SITUATION.queen, r: SITUATION.rook, n: SITUATION.minor, b: SITUATION.minor, p: SITUATION.pawn,
+                    k: SITUATION.king}[(info.piece || '').toLowerCase()] ?? 1;
+    return (info.mate != null && Math.abs(info.mate) > 0 ? SITUATION.mateSeen : 1) * pieceK;
 }
 
 function clock_k(secondsLeft) {
@@ -7330,8 +7288,7 @@ function opp_alert_maybe_fire() {
     const san = uci_to_san(opp_alert_armed.beforeFen, uci);
     // The classifier's verdict when it graded this ply (the strip and report say the same, and it knows
     // Miss); else the drop label.
-    const classes = classify_history();
-    const graded = classes.length ? classes[classes.length - 1] : null;
+    const graded = classify_history().at(-1);
     // a graded ply outside ALERT_CLASSES (Best, Forced, Good...) stays silent
     const label = graded ? (ALERT_CLASSES.includes(graded) ? graded : null) : win_drop_label(drop);
     opp_alert_armed = null; // fire at most once per opponent move
@@ -7384,20 +7341,24 @@ const HOTKEY_HINT_CSS = 'opacity:0.5;font-size:0.82em;margin-left:3px';
 // Shows the bound key on each toggle label, e.g. "Autoplay (A)", from the live bindings.
 function annotate_hotkey_labels() {
     const keys = MephistoConfig.hotkeys();
+    // the hint span inside `host`, made on first use
+    const hint_in = (host, cls) => {
+        let s = host.querySelector(`.${cls}`);
+        if (!s) {
+            s = document.createElement('span');
+            s.className = cls;
+            s.style.cssText = HOTKEY_HINT_CSS;
+            host.appendChild(s);
+        }
+        return s;
+    };
     for (const action in HOTKEY_TOGGLES) {
         const input = PANEL_ROOT.getElementById(HOTKEY_TOGGLES[action]);
         const label = input?.closest('.qs-row')?.querySelector('.qs-label');
         if (!label) continue;
         if (!keys[action]) { label.querySelector('.qs-hk')?.remove(); continue; }
         // updated, not skipped if present: a rebound key must not advertise the old one
-        let s = label.querySelector('.qs-hk');
-        if (!s) {
-            s = document.createElement('span');
-            s.className = 'qs-hk';
-            s.style.cssText = HOTKEY_HINT_CSS;
-            label.appendChild(s);
-        }
-        s.textContent = `(${hotkey_pretty(keys[action])})`;
+        hint_in(label, 'qs-hk').textContent = `(${hotkey_pretty(keys[action])})`;
     }
     // the title bar's two buttons: the content script's markup, in the same shadow root
     for (const [action, cls] of [['compact', 'mephisto-overlay-compact'],
@@ -7410,15 +7371,9 @@ function annotate_hotkey_labels() {
             continue;
         }
         const key = hotkey_pretty(keys[action]);
-        let hk = el.querySelector('.mephisto-bar-hk');
-        if (!hk) {
-            hk = document.createElement('span');
-            hk.className = 'mephisto-bar-hk';
-            hk.style.cssText = HOTKEY_HINT_CSS;
-            // fixed: the two glyphs differ in size, so 0.82em gave 10.7px and 14.8px
-            hk.style.fontSize = '10.5px';
-            el.appendChild(hk);
-        }
+        const hk = hint_in(el, 'mephisto-bar-hk');
+        // fixed: the two glyphs differ in size, so 0.82em gave 10.7px and 14.8px
+        hk.style.fontSize = '10.5px';
         hk.textContent = `(${key})`;
         // from the original title each time, or rebinds grow "(V) (V) (V)"
         if (el.dataset.baseTitle === undefined) el.dataset.baseTitle = el.title || '';
@@ -7467,41 +7422,37 @@ function toggle_shortcut_sheet() {
     const host = panel_body();
     if (!host) return false;
     const keys = MephistoConfig.hotkeys();
-    const sheet = document.createElement('div');
-    sheet.id = 'mp-shortcuts';
+    const el = (tag, css, text = '') => {
+        const e = document.createElement(tag);
+        e.style.cssText = css;
+        e.textContent = text;
+        return e;
+    };
     // Inline, every colour a theme variable with its light value as fallback (:root matches nothing in
     // a shadow root). Fixed inside the transformed panel box pins it to that box. z 1000: over the
     // arrow layers (50/51), under the tooltips.
-    sheet.style.cssText = 'position:fixed;inset:0;z-index:1000;overflow:auto;box-sizing:border-box;' +
+    const sheet = el('div', 'position:fixed;inset:0;z-index:1000;overflow:auto;box-sizing:border-box;' +
         'padding:10px 14px;background:var(--mp-bg,#fff);color:var(--mp-text,#14171a);' +
-        'font:12px/18px Roboto,sans-serif;text-align:left;white-space:normal;cursor:default';
-    const title = document.createElement('div');
-    title.style.cssText = 'font-weight:bold;font-size:14px;line-height:22px;margin-bottom:4px';
-    title.textContent = i18n('panel.shortcuts_title', 'Keyboard shortcuts');
-    const grid = document.createElement('div');
-    grid.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:0 18px';
+        'font:12px/18px Roboto,sans-serif;text-align:left;white-space:normal;cursor:default');
+    sheet.id = 'mp-shortcuts';
+    const title = el('div', 'font-weight:bold;font-size:14px;line-height:22px;margin-bottom:4px',
+        i18n('panel.shortcuts_title', 'Keyboard shortcuts'));
+    const grid = el('div', 'display:grid;grid-template-columns:1fr 1fr;gap:0 18px');
     // translated per action; a custom toggle is listed under the setting it flips
     const labels = Object.fromEntries(Object.entries(MephistoConfig.HOTKEY_LABELS).map(([a, l]) => [a, i18n('hk.' + a, l)]));
     MephistoConfig.hotkeyCustom().forEach((c, i) => {
         if (c.setting) labels[MephistoConfig.HOTKEY_CUSTOM[i]] = i18n('panel.shortcuts_custom', 'Toggle {name}', {name: c.label});
     });
     for (const [label, key] of shortcut_sheet_rows(keys, MephistoConfig.hotkeyMacros(), labels)) {
-        const row = document.createElement('div');
-        row.style.cssText = 'display:flex;gap:8px;border-bottom:1px solid var(--mp-hair,#f0f1f2)';
-        const l = document.createElement('span');
-        l.style.cssText = 'flex:1 1 auto;min-width:0';
-        l.textContent = label;
-        const k = document.createElement('span');
-        k.style.cssText = 'flex:none;font:11px/18px ui-monospace,Menlo,monospace;color:var(--mp-dim,#4a5058)';
-        k.textContent = key;
-        row.append(l, k);
+        const row = el('div', 'display:flex;gap:8px;border-bottom:1px solid var(--mp-hair,#f0f1f2)');
+        row.append(el('span', 'flex:1 1 auto;min-width:0', label),
+                   el('span', 'flex:none;font:11px/18px ui-monospace,Menlo,monospace;color:var(--mp-dim,#4a5058)', key));
         grid.appendChild(row);
     }
-    const hint = document.createElement('div');
-    hint.style.cssText = 'margin-top:6px;color:var(--mp-dim,#4a5058)';
-    hint.textContent = i18n('panel.shortcuts_hint', '{key} or Esc closes this list. Rebind keys and build macros under Settings - Hotkeys.',
-        // unbound (only reachable from a macro): a click closes it too
-        {key: hotkey_pretty(keys.shortcuts) || i18n('panel.shortcuts_click', 'A click')});
+    const hint = el('div', 'margin-top:6px;color:var(--mp-dim,#4a5058)',
+        i18n('panel.shortcuts_hint', '{key} or Esc closes this list. Rebind keys and build macros under Settings - Hotkeys.',
+            // unbound (only reachable from a macro): a click closes it too
+            {key: hotkey_pretty(keys.shortcuts) || i18n('panel.shortcuts_click', 'A click')}));
     sheet.append(title, grid, hint);
     sheet.addEventListener('click', close_shortcut_sheet);
     host.appendChild(sheet);
@@ -7598,21 +7549,15 @@ function custom_hotkey(i) {
 // Puzzle Mode follows the page (lichess/training, chess.com/puzzles), switched back off on leaving
 // only if we switched it on: a manual choice is never overridden. The record is STORED: the panel is
 // rebuilt on every load, tab switch and worker wake, and a variable lost it, latching Puzzle Mode on.
-function auto_puzzle_flag() {
-    return MephistoConfig.get('auto_puzzle_mode') === 'true';
+// 'auto_puzzle_mode': we switched it on. 'puzzle_follow_done': Puzzle Mode has been on during this
+// visit to the puzzle pages, so off is your doing and stays off (every poll switched it back on).
+// Stored, as the toolbar popup starts fresh; one record for all tabs.
+function stored_flag(key) {
+    return MephistoConfig.get(key) === 'true';
 }
-function set_auto_puzzle_flag(on) {
-    if (auto_puzzle_flag() === !!on) return;   // no write per poll
-    MephistoConfig.set('auto_puzzle_mode', on ? 'true' : 'false');
-}
-// Has Puzzle Mode been on during this visit to the puzzle pages? Then off is your doing and stays off
-// (every poll switched it back on). Stored, as the toolbar popup starts fresh; one record for all tabs.
-function puzzle_follow_done() {
-    return MephistoConfig.get('puzzle_follow_done') === 'true';
-}
-function set_puzzle_follow_done(on) {
-    if (puzzle_follow_done() === !!on) return;
-    MephistoConfig.set('puzzle_follow_done', on ? 'true' : 'false');
+function set_stored_flag(key, on) {
+    if (stored_flag(key) === !!on) return;   // no write per poll
+    MephistoConfig.set(key, on ? 'true' : 'false');
 }
 
 // `onPuzzlePage` is the content script's isPuzzlePage(): one predicate decides both directions, with no
@@ -7621,19 +7566,19 @@ function sync_puzzle_mode_to_page(onPuzzlePage) {
     if (onPuzzlePage == null) return;              // site the content-script does not classify
     // One setting, possibly two panels flapping it each second: only the visible tab gets a say.
     if (typeof document !== 'undefined' && document.hidden) return;
-    if (!onPuzzlePage) set_puzzle_follow_done(false);   // left the puzzle pages: the next one is followed
+    if (!onPuzzlePage) set_stored_flag('puzzle_follow_done', false);   // left the puzzle pages: the next one is followed
     if (onPuzzlePage === !!config.puzzle_mode) {   // already where it should be
         // on a puzzle page the stored flag alone tells our doing from yours: leave it
-        if (!onPuzzlePage) set_auto_puzzle_flag(false);
-        else set_puzzle_follow_done(true);
+        if (!onPuzzlePage) set_stored_flag('auto_puzzle_mode', false);
+        else set_stored_flag('puzzle_follow_done', true);
         return;
     }
-    if (!onPuzzlePage && !auto_puzzle_flag()) return; // you turned it on yourself -- leave it alone
-    if (onPuzzlePage && puzzle_follow_done()) return;  // you turned it off on this puzzle page -- leave it off
+    if (!onPuzzlePage && !stored_flag('auto_puzzle_mode')) return; // you turned it on yourself -- leave it alone
+    if (onPuzzlePage && stored_flag('puzzle_follow_done')) return;  // you turned it off on this puzzle page -- leave it off
     const box = PANEL_ROOT.getElementById('qs_puzzle');
     if (!box) return;
-    set_auto_puzzle_flag(onPuzzlePage);
-    if (onPuzzlePage) set_puzzle_follow_done(true);
+    set_stored_flag('auto_puzzle_mode', onPuzzlePage);
+    if (onPuzzlePage) set_stored_flag('puzzle_follow_done', true);
     // the checkbox's change event saves, pushes and re-renders, as the hotkeys do
     box.checked = onPuzzlePage;
     box.dispatchEvent(new Event('change'));
@@ -7841,8 +7786,7 @@ function on_new_pos_4pc(payload) {
     // seat's own terms), so it is shown unflipped.
     const team = (seat) => (seat === 'R' || seat === 'Y') ? 0 : 1;
     const flip = (mode !== 'ffa' && ourSeat !== '?' && team(turn) !== team(ourSeat)) ? -1 : 1;
-    set_detection_status(i18n('panel.fourpc_detected', '4-player chess - {seat} to move',
-        {seat: FOURPC_SEAT_NAME[turn] || turn}));
+    set_detection_status(i18n('panel.fourpc_detected', '4-player chess - {seat} to move', {seat: seatName}));
     if (!is_fourpc_engine()) {
         update_best_move(i18n('panel.fourpc_needs_engine',
             'Select the Tetrarch engine to analyse 4-player chess'));
@@ -7853,21 +7797,23 @@ function on_new_pos_4pc(payload) {
     // (every position is a full FEN4). MultiPV is the lines SHOWN: effective_multipv() is the two-player
     // width, and Tetrarch splits the movetime over every line. The host skips unchanged values.
     request_remote_configure({Mode: mode || 'teams', MultiPV: Math.max(1, parseInt(config.multiple_lines) || 1)}).catch(() => {});
+    // the readout, from a streamed frame or the final line: the score flipped to your team
+    const show_eval = (x, depth) => {
+        if ('mate' in x) update_evaluation(i18n('panel.msg.mate_in', 'Checkmate in {n}', {n: flip * x.mate}));
+        else if (Number.isFinite(x.score) && Number.isFinite(depth)) {
+            update_evaluation(i18n('panel.msg.score_at_depth', 'Score: {score} at depth {depth}',
+                {score: (flip * x.score / 100).toFixed(2), depth}));
+        }
+    };
+    const show_best = (move) => update_best_move(i18n('panel.msg.fourpc_to_play', '{seat} to play, best move is {move}',
+        {seat: seatName, move}));
     toggle_calculating(true);
     native_send('analyse', {fen4, time: Math.max(200, config.compute_time || 1000)}, (info) => {
         if (!info || fen4 !== fourpc_last) return;
         const npsEl = PANEL_ROOT.getElementById('nps');
         if (npsEl && Number.isFinite(info.nps) && info.nps > 0) npsEl.textContent = format_nps(info.nps);
-        if ('mate' in info) {
-            update_evaluation(i18n('panel.msg.mate_in', 'Checkmate in {n}', {n: flip * info.mate}));
-        } else if (Number.isFinite(info.score) && Number.isFinite(info.depth)) {
-            update_evaluation(i18n('panel.msg.score_at_depth', 'Score: {score} at depth {depth}',
-                {score: (flip * info.score / 100).toFixed(2), depth: info.depth}));
-        }
-        if (info.move) {
-            update_best_move(i18n('panel.msg.fourpc_to_play', '{seat} to play, best move is {move}',
-                {seat: seatName, move: info.move}));
-        }
+        show_eval(info, info.depth);
+        if (info.move) show_best(info.move);
     })
         .then((res) => {
             fourpc_busy = false;
@@ -7881,14 +7827,8 @@ function on_new_pos_4pc(payload) {
             }
             const line = res.lines && res.lines[0];
             toggle_calculating(false);
-            update_best_move(i18n('panel.msg.fourpc_to_play', '{seat} to play, best move is {move}',
-                {seat: seatName, move: best}));
-            if (line && 'mate' in line) {
-                update_evaluation(i18n('panel.msg.mate_in', 'Checkmate in {n}', {n: flip * line.mate}));
-            } else if (line && Number.isFinite(line.score)) {
-                update_evaluation(i18n('panel.msg.score_at_depth', 'Score: {score} at depth {depth}',
-                    {score: (flip * line.score / 100).toFixed(2), depth: line.depth ?? 0}));
-            }
+            show_best(best);
+            if (line) show_eval(line, line.depth ?? 0);
             // not gated on config.eval_bar (the page overlay's toggle), as in the normal path
             if (line) update_eval_bar_4pc(line, flip, ourSeat);
             // Arrows deduped on the move (lines can transpose), built once for the page board, the
@@ -8109,19 +8049,15 @@ function game_phases(startFen, movesStr) {
         const c = new Chess(config.variant, startFen || undefined);
         const moves = (movesStr || '').trim().split(/\s+/).filter(Boolean);
         for (let i = 0; i <= moves.length; i++) {
-            if (i > 0) {
-                const m = moves[i - 1];
-                c.move({from: m.slice(0, 2), to: m.slice(2, 4), promotion: m[4]});
-            }
+            const m = moves[i - 1];   // none before the first position
+            if (m) c.move({from: m.slice(0, 2), to: m.slice(2, 4), promotion: m[4]});
             const {majorsMinors, backrankSparse, mixedness} = phase_metrics(c);
             if (out.mid === null
                 && (majorsMinors <= PHASE_MIDGAME_PIECES || backrankSparse
                     || mixedness > PHASE_MIXEDNESS_THRESHOLD)) {
                 out.mid = i;
             }
-            if (out.mid !== null && out.end === null && majorsMinors <= PHASE_ENDGAME_PIECES) {
-                out.end = i;
-            }
+            if (out.mid !== null && out.end === null && majorsMinors <= PHASE_ENDGAME_PIECES) out.end = i;
         }
         if (out.mid !== null && out.end !== null && !(out.mid < out.end)) out.mid = null;
     } catch (e) {
@@ -8348,11 +8284,8 @@ function set_turn_switch(turn) {
     const thumb = el.querySelector('.turn-thumb');
     if (thumb) thumb.innerHTML = black ? '&#9818;' : '&#9812;'; // ♚ / ♔
     const side = PANEL_ROOT.getElementById('qs_turn_side');
-    if (side) {
-        side.textContent = black
-            ? i18n('panel.black_to_move', 'Black to move')
-            : i18n('panel.white_to_move', 'White to move');
-    }
+    if (side) side.textContent = black ? i18n('panel.black_to_move', 'Black to move')
+                                       : i18n('panel.white_to_move', 'White to move');
 }
 // Translated here, not by data-i18n: a language pass rewrote it to "White to move" with Black to move,
 // and users flipped the analysis to the wrong side. The thumb's class holds the side shown.
@@ -8589,6 +8522,8 @@ function watch_config_changes() {
                 return panel_reload();
             }
             let touched = false;
+            // the position is asked for again after the loop (see resync_after_config_change)
+            const resync = () => { last_eval.fen = ''; resync_after_config_change = true; };
             for (const key of LIVE_CONFIG_KEYS) {
                 if (!(key in changes)) continue;
                 // Hotkeys: only the hints redraw. Before the parse: a reset removes the key and
@@ -8618,8 +8553,9 @@ function watch_config_changes() {
                 if (key === 'variant') update_playstyle_row();
                 // the searched width, as the panel's own Lines stepper does
                 if (key === 'multiple_lines' || key === 'humanize' || key === 'playstyle') search_again_at_new_width();
-                if (key === 'live_stats' || key === 'live_classify' || key === 'class_on_board'
-                    || key === 'opp_alert') ensure_classifier();
+                // refute and game_log read the graded history too
+                if (['live_stats', 'live_classify', 'class_on_board', 'opp_alert', 'refute', 'game_log']
+                    .includes(key)) ensure_classifier();
                 if (key === 'tablebase') { tablebase_data = null; update_tb_show_row(); }
                 // look the position up now: on_new_pos's dedupe skips the re-pushed FEN
                 if (key === 'tablebase' && last_eval.fen) request_tablebase(last_eval.fen);
@@ -8636,7 +8572,6 @@ function watch_config_changes() {
                 if (key === 'refute' || key === 'second_opinion' || key === 'human_error') {
                     draw_moves(); update_best_move(null);
                 }
-                if (key === 'refute' || key === 'game_log') ensure_classifier();   // both read the graded history
                 // a different player or filter is a different book
                 if (key === 'player_book' || key === 'player_book_user' || key === 'player_book_wins') {
                     player_book = null; player_book_for = ''; player_book_games = 0;
@@ -8656,8 +8591,7 @@ function watch_config_changes() {
                         send_engine_uci(`setoption name UCI_LimitStrength value ${cap}`);
                         if (cap) send_engine_uci(`setoption name UCI_Elo value ${engine_elo()}`);
                     }
-                    last_eval.fen = '';
-                    resync_after_config_change = true;
+                    resync();
                 }
                 if (key === 'maia3_elo') {
                     config.maia2_self_elo = config.maia3_elo;
@@ -8669,23 +8603,20 @@ function watch_config_changes() {
                         send_engine_uci(`setoption name SelfElo value ${config.maia3_elo}`);
                         if (config.engine === 'maia3') send_engine_uci(`setoption name OppoElo value ${config.maia3_elo}`);
                         search_maia2_elos_set = null;   // re-sent for the turn by the next search (MAIA-1)
-                        last_eval.fen = '';
-                        resync_after_config_change = true;
+                        resync();
                     }
                 }
                 if ((key === 'maia2_self_elo' || key === 'maia2_oppo_elo') && config.engine === 'maia2') {
                     abandon_search();
                     send_engine_uci(`setoption name ${key === 'maia2_self_elo' ? 'SelfElo' : 'OppoElo'} value ${config[key]}`);
                     search_maia2_elos_set = null;   // re-sent for the turn by the next search (MAIA-1)
-                    last_eval.fen = '';
-                    resync_after_config_change = true;
+                    resync();
                 }
                 if (key === 'rodent_personality' && RODENT_ENGINES.includes(config.engine)) {
                     config.rodent_personality = value || '---';
                     request_remote_configure({'Personality': config.rodent_personality}).catch(() => {});
                     abandon_search();
-                    last_eval.fen = '';
-                    resync_after_config_change = true;
+                    resync();
                 }
                 // a reply at the old rating must not sit under the new label
                 if (key === 'threat_human' || key === 'threat_human_elo') {
@@ -8706,8 +8637,7 @@ function watch_config_changes() {
                 if (['help_mode', 'autoplay', 'clock_mode', 'mirror_mode', 'manual_mode', 'human_error',
                      'analysis_limit', 'analysis_limit_mode'].includes(key)) {
                     abandon_search();
-                    last_eval.fen = '';
-                    resync_after_config_change = true;
+                    resync();
                 }
             }
             if (!touched) return;
@@ -9057,9 +8987,8 @@ function draw_book_moves(fen) {
     const layer = clear_book_annotations();
     if (!layer || !config.explorer) return;
     // the caller passes the position: during on_new_pos last_eval is still the previous one
-    const at = fen || last_eval.fen;
-    if (explorer_data?.fen !== at) return;
-    for (const a of book_arrow_specs(at)) draw_move(a.move, a.color, layer, a.width);
+    // (book_arrow_specs is empty for any other position)
+    for (const a of book_arrow_specs(fen || last_eval.fen)) draw_move(a.move, a.color, layer, a.width);
 }
 
 // WHAT A HUMAN WOULD REPLY to our best move: Maia-3 (live 600-2600 rating dial) in the offscreen
@@ -9071,8 +9000,7 @@ let threat_human_ready = null;   // the in-flight init, so two asks share one lo
 let threat_human_cache = new Map();   // fen-after-our-move -> {uci, prob}, valid for ONE rating
 
 function threat_human_elo() {
-    const want = Number(config.threat_human_elo) || 1500;
-    return Math.max(600, Math.min(2600, Math.round(want)));
+    return Math.max(600, Math.min(2600, Math.round(Number(config.threat_human_elo) || 1500)));
 }
 
 function ensure_threat_human() {
@@ -9166,23 +9094,28 @@ function human_in_turn(ask) {
     return p;
 }
 
-async function threat_human_ask(fenAfter) {
-    const ready = ensure_threat_human();
-    await ready;
-    const answer = await human_in_turn(() => new Promise((resolve) => {
+// One pass on the shared client: Maia's [{uci, prob}] indexed by multipv (0 = its top move), null on a timeout.
+function human_list_pass(ready, fen) {
+    return human_in_turn(() => new Promise((resolve) => {
         const timer = setTimeout(() => { cleanup(); threat_human_lost(ready); resolve(null); }, 15000);
-        let top = null;
+        const list = [];
         const onMsg = (m) => {
             if (!m || !m.fromOffscreen || m.clientId !== threat_human_id || m.kind !== 'line') return;
-            const info = /info .*multipv 1 .*maiaprob (\d+) pv ([a-h][1-8][a-h][1-8][qrbn]?)/.exec(m.line || '');
-            if (info) top = {uci: info[2], prob: Number(info[1]) / 10000};
-            if (/^bestmove\b/.test(m.line || '')) { cleanup(); resolve(top); }
+            const info = /info .*multipv (\d+) .*maiaprob (\d+) pv ([a-h][1-8][a-h][1-8][qrbn]?)/.exec(m.line || '');
+            if (info) list[Number(info[1]) - 1] = {uci: info[3], prob: Number(info[2]) / 10000};
+            if (/^bestmove\b/.test(m.line || '')) { cleanup(); resolve(list); }
         };
         const cleanup = () => { clearTimeout(timer); chrome.runtime.onMessage.removeListener(onMsg); };
         chrome.runtime.onMessage.addListener(onMsg);
-        chrome.runtime.sendMessage({toOffscreen: true, clientId: threat_human_id, cmd: 'uci', line: `position fen ${fenAfter}`});
+        chrome.runtime.sendMessage({toOffscreen: true, clientId: threat_human_id, cmd: 'uci', line: `position fen ${fen}`});
         chrome.runtime.sendMessage({toOffscreen: true, clientId: threat_human_id, cmd: 'uci', line: 'go nodes 1'});
     }));
+}
+
+async function threat_human_ask(fenAfter) {
+    const ready = ensure_threat_human();
+    await ready;
+    const answer = (await human_list_pass(ready, fenAfter))?.[0] || null;
     if (answer) threat_human_cache.set(fenAfter, answer);
     return answer;
 }
@@ -9382,20 +9315,7 @@ async function safety_human_choices(fen) {
 async function safety_human_ask(fen) {
     const ready = ensure_threat_human();
     await ready;
-    const answer = await human_in_turn(() => new Promise((resolve) => {
-        const timer = setTimeout(() => { cleanup(); threat_human_lost(ready); resolve(null); }, 15000);
-        const list = [];
-        const onMsg = (m) => {
-            if (!m || !m.fromOffscreen || m.clientId !== threat_human_id || m.kind !== 'line') return;
-            const info = /info .*multipv (\d+) .*maiaprob (\d+) pv ([a-h][1-8][a-h][1-8][qrbn]?)/.exec(m.line || '');
-            if (info) list[Number(info[1]) - 1] = {uci: info[3], prob: Number(info[2]) / 10000};
-            if (/^bestmove\b/.test(m.line || '')) { cleanup(); resolve(list.filter(Boolean)); }
-        };
-        const cleanup = () => { clearTimeout(timer); chrome.runtime.onMessage.removeListener(onMsg); };
-        chrome.runtime.onMessage.addListener(onMsg);
-        chrome.runtime.sendMessage({toOffscreen: true, clientId: threat_human_id, cmd: 'uci', line: `position fen ${fen}`});
-        chrome.runtime.sendMessage({toOffscreen: true, clientId: threat_human_id, cmd: 'uci', line: 'go nodes 1'});
-    }));
+    const answer = (await human_list_pass(ready, fen))?.filter(Boolean);
     if (answer?.length) safety_human_cache.set(fen, answer);
     return answer || [];
 }
@@ -9518,7 +9438,7 @@ const OPP_PREP_MAX_PLY = 24;        // prep is an opening question; past ply 24 
 let game_max_clock_s = 0;
 let opp_prep_for = '';              // the opponent we already asked about
 let opp_prep_book = null;           // 'placement turn' -> {uci: count} from THEIR games, their colour
-let opp_prep_games = 0;
+let opp_prep_games = 0;           // never read: kept only for the game-reset line, which still assigns it
 // A failed lookup waits before asking again: retrying on every push re-downloaded a failing archive each
 // move and kept chess.com's 429 going. Short next to a rapid game. Shared with the Player Book.
 const LOOKUP_RETRY_MS = 2 * 60 * 1000;
@@ -9535,7 +9455,6 @@ function maybe_opponent_prep(name) {
     if (lookup_cooling(opp_prep_failed, name)) return;   // failed under LOOKUP_RETRY_MS ago
     opp_prep_for = name;
     opp_prep_book = null;
-    opp_prep_games = 0;
     const site = detected_prefix === 'li' ? 'lichess' : detected_prefix === 'cc' ? 'chesscom' : null;
     if (!site) return;
     chrome.runtime.sendMessage({oppPrepLookup: {site, username: name}}, (res) => {
@@ -9589,9 +9508,7 @@ function build_moves_book(games, name, {maxPly, winsOnly}) {
 }
 
 function build_opp_prep_book(name, games) {
-    const built = build_moves_book(games, name, {maxPly: OPP_PREP_MAX_PLY, winsOnly: false});
-    opp_prep_book = built.book;
-    opp_prep_games = built.used;
+    opp_prep_book = build_moves_book(games, name, {maxPly: OPP_PREP_MAX_PLY, winsOnly: false}).book;
 }
 
 // The readout line. Only on THEIR turn: prep is about what they are about to do.
@@ -9781,8 +9698,7 @@ function game_fullmove() {
         const board = game_board();
         if (board) fromBoard = parseInt(String(board.fen()).split(' ')[5]) || 0;
     } catch (e) { /* a position the replay cannot reproduce simply does not vote */ }
-    let fromFen = 0;
-    try { fromFen = parseInt(String(last_eval.fen).split(' ')[5]) || 0; } catch (e) { /* variant fen */ }
+    const fromFen = parseInt(String(last_eval.fen).split(' ')[5]) || 0;
     const plies = String(last_pos.moves || '').trim().split(/\s+/).filter(Boolean).length;
     return Math.max(fromBoard, fromFen, Math.floor(plies / 2) + 1);
 }
@@ -9982,13 +9898,10 @@ function second_opinion_disagrees(o) {
 function second_opinion_label() {
     const o = config.second_opinion ? last_eval.secondOpinion : null;
     if (!o) return '';
-    const move = notate(last_eval.fen, o.uci);
-    const pct = (o.prob * 100).toFixed(0);
+    const vars = {elo: threat_human_elo(), move: notate(last_eval.fen, o.uci), pct: (o.prob * 100).toFixed(0)};
     return second_opinion_disagrees(o)
-        ? i18n('panel.msg.second_opinion_off', 'A {elo} plays {move} ({pct}%) - and almost never the engine\'s',
-               {elo: threat_human_elo(), move, pct})
-        : i18n('panel.msg.second_opinion', 'A {elo} plays {move} ({pct}%)',
-               {elo: threat_human_elo(), move, pct});
+        ? i18n('panel.msg.second_opinion_off', 'A {elo} plays {move} ({pct}%) - and almost never the engine\'s', vars)
+        : i18n('panel.msg.second_opinion', 'A {elo} plays {move} ({pct}%)', vars);
 }
 
 // Suggest a Human Error, panel half: computed once per position when settled (the first frame at this
@@ -10178,12 +10091,6 @@ function draw_move(move, color, overlay, stroke_width = 0.225, rank = 0, label =
         return (board.orientation() === 'white') ? {x, y} : {x: 9 - x, y: 9 - y};
     }
 
-    function get_coords(move) {
-        const {x: x0, y: y0} = get_coord(move.substring(0, 2));
-        const {x: x1, y: y1} = get_coord(move.substring(2, 4));
-        return {x0, y0, x1, y1}
-    }
-
     if (move.includes('@')) {
         const coord = get_coord(move.substring(2, 4));
         const x = 0.5 + (coord.x - 1);
@@ -10205,11 +10112,11 @@ function draw_move(move, color, overlay, stroke_width = 0.225, rank = 0, label =
             </svg>
         `);
     } else {
-        const coords = get_coords(move);
-        const x0 = 0.5 + (coords.x0 - 1);
-        const y0 = 8 - (0.5 + (coords.y0 - 1));
-        const x1 = 0.5 + (coords.x1 - 1);
-        const y1 = 8 - (0.5 + (coords.y1 - 1));
+        const from = get_coord(move.substring(0, 2)), to = get_coord(move.substring(2, 4));
+        const x0 = 0.5 + (from.x - 1);
+        const y0 = 8 - (0.5 + (from.y - 1));
+        const x1 = 0.5 + (to.x - 1);
+        const y1 = 8 - (0.5 + (to.y - 1));
 
         const dx = x1 - x0;
         const dy = y1 - y0;
@@ -10234,8 +10141,8 @@ function draw_move(move, color, overlay, stroke_width = 0.225, rank = 0, label =
         `);
 
         if (move.length === 5) {
-            const imgX = 43 * (coords.x1 - 1);
-            const imgY = 43 * (8 - coords.y1);
+            const imgX = 43 * (to.x - 1);
+            const imgY = 43 * (8 - to.y);
             const pieceIdentifier = side + move[4].toUpperCase();   // 'q' -> wQ, the file / asset name
             const piecePath = arrow_piece_src(pieceIdentifier);
             if (piecePath) overlay.insertAdjacentHTML('beforeend', `
@@ -10410,10 +10317,6 @@ async function backend_clicked(res) {
 
 async function request_backend_click(x, y) {
     return call_backend(`http://localhost:8080/performClick`, {x, y}).then(backend_clicked);
-}
-
-async function request_backend_move(x0, y0, x1, y1) {
-    return call_backend('http://localhost:8080/performMove', {x0, y0, x1, y1}).then(backend_clicked);
 }
 
 async function request_backend_drag(x0, y0, x1, y1, ms) {
@@ -10644,7 +10547,6 @@ function check_for_update() {
 }
 
 function check_for_update_assets(el) {
-    if (!el) return;
     // Missing engines outrank an available update: the build cannot run, and the fix is the FULL archive.
     try {
         chrome.runtime.sendMessage({assetsCheck: true}, (res) => {

@@ -371,7 +371,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
         + 'function humanize_thresholds() { return {}; }\nvar flags = {};\nfunction humanize_flag(k, d) { return k in flags ? flags[k] : d; }\n'
         + 'function playstyle_applies() { return config.variant === "chess"; }\n'   // a style lifts the floor only where it applies (POPUP3-5)
         + pj.match(/const HZ_MATCH_DEFAULT = (true|false);/)[0].replace('const', 'var') + '\n'
-        + (declsOf(pj, ['HUMANIZE_DEEP_MULTIPV', 'HUMANIZE_SHALLOW_REACH_CP', 'MULTIPV_FLOOR_MODES', 'style_needs_lines', 'BOOK_MULTIPV', 'multipv_floor', 'human_error_lines', 'effective_multipv']) + '\n'), m);
+        + (declsOf(pj, ['HUMANIZE_DEEP_MULTIPV', 'HUMANIZE_SHALLOW_REACH_CP', 'MULTIPV_FLOOR_MODES', 'style_needs_lines', 'BOOK_MULTIPV', 'multipv_floor', 'human_error_lines', 'HUMANIZE_ORDER', 'humanize_max_loss', 'effective_multipv']) + '\n'), m);
     const mpv = (cfg) => { m.config = cfg; return m.effective_multipv(); };
     eq('nothing switched on: the slider is the line count', mpv({multiple_lines: 1}), 1);
     eq('Fighter cannot choose without a second line', mpv({multiple_lines: 1, playstyle: 'fighter', variant: 'chess'}), 2);
@@ -1469,7 +1469,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const ok = (name, cond) => { if (cond) console.log('ok   ' + name); else { fails++; console.log('FAIL ' + name); } };
     const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
     const w = psrc.slice(psrc.indexOf('function watch_config_changes()'), psrc.indexOf('function watch_config_changes()') + 12000);
-    const br = (k) => { const i = w.indexOf(`if (key === '${k}'`); return i < 0 ? '' : w.slice(i, w.indexOf('resync_after_config_change = true;', i)); };
+    const br = (k) => { const i = w.indexOf(`if (key === '${k}'`); return i < 0 ? '' : w.slice(i, w.indexOf('resync();', i)); };
     const elo = br('elo'), m2 = w.slice(w.indexOf("if ((key === 'maia2_self_elo'"), w.indexOf("if ((key === 'maia2_self_elo'") + 600);
     { const c = vm.createContext({PANEL_BOOTED: true, reloads: 0, pending: [], clearTimeout: () => { c.pending.length = 0; }, setTimeout: (f) => c.pending.push(f), panel_reload: () => c.reloads++});
       vm.runInContext((declsOf(psrc, ['RESET_RELOAD_MS', 'reset_reload_timer', 'reload_after_reset']) + '\n'), c);
@@ -1677,7 +1677,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        /if \(response\.resume\) puzzle_last_sent = \{key: null, at: 0\};\s*if \(last_eval\.fen !== fen/.test(psrc)); }
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     // the hidden-tab return comes before anything, the POPUP4-1 latch clear included: a hidden game tab must not lift it
-    ok('Puzzle Mode follows the page only from the visible tab', /if \(typeof document !== 'undefined' && document\.hidden\) return;\s*if \(!onPuzzlePage\) set_puzzle_follow_done\(false\);[^\n]*\n\s*if \(onPuzzlePage === !!config\.puzzle_mode\)/.test(psrc)); }
+    ok('Puzzle Mode follows the page only from the visible tab', /if \(typeof document !== 'undefined' && document\.hidden\) return;\s*if \(!onPuzzlePage\) set_stored_flag\('puzzle_follow_done', false\);[^\n]*\n\s*if \(onPuzzlePage === !!config\.puzzle_mode\)/.test(psrc)); }
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const live = psrc.slice(psrc.indexOf('const LIVE_CONFIG_KEYS = ['), psrc.indexOf('];', psrc.indexOf('const LIVE_CONFIG_KEYS = [')));
     const missing = ['grind_mode', 'grind_delay', 'accept_rematch', 'streamer_alert', 'puzzle_capture', 'puzzle_capture_cdp'].filter(k => !live.includes(`'${k}'`));
@@ -1869,7 +1869,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('Game Review: the study URL field is styled like its neighbours and "Review with" is as wide as its text',
        /id="rv_li_study" class="rv-input rv-study-url browser-default"/.test(rh) && /#rv_mode \{ width: 290px; max-width: none; \}/.test(rc)); }
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    ok('the two title-bar hotkey hints are one size', /hk\.style\.cssText = HOTKEY_HINT_CSS;[\s\S]{0,260}hk\.style\.fontSize = '10\.5px';/.test(psrc)); }
+    ok('the two title-bar hotkey hints are one size', /s\.style\.cssText = HOTKEY_HINT_CSS;/.test(psrc) && /const hk = hint_in\(el, 'mephisto-bar-hk'\);[\s\S]{0,260}hk\.style\.fontSize = '10\.5px';/.test(psrc)); }
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const dir = ROOT + '/src/i18n/locales/', bad = [];
     for (const f of fs.readdirSync(dir)) { const j = JSON.parse(fs.readFileSync(dir + f, 'utf8'));
@@ -7191,7 +7191,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     try {
         const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
-        const a = psrc.indexOf('function auto_puzzle_flag()');
+        const a = psrc.indexOf('function stored_flag(key)');
         const b = psrc.indexOf('\n}\n', psrc.indexOf('function sync_puzzle_mode_to_page(')) + 3;
         const store = {};   // chrome.storage, shared across panel reloads
         // one panel = one fresh module context (a toolbar-popup reload re-runs the module)
@@ -8659,14 +8659,13 @@ const G1 = (() => {
         const calls = [];
         const c = mk({call_backend: (url, data) => { calls.push([url, data]); return Promise.resolve('R'); }, backend_clicked: (r) => r,
                       send_to_active_tab: (m) => calls.push(m)},
-            [fnSrc('request_backend_click'), fnSrc('request_backend_move'), fnSrc('request_backend_drag'), fnSrc('request_draw_hint'),
+            [fnSrc('request_backend_click'), fnSrc('request_backend_drag'), fnSrc('request_draw_hint'),
              fnSrc('request_clear_hint'), fnSrc('request_console_log'), fnSrc('request_double_premove').replace('fresh_timing()', "'T'")]);
-        c.request_backend_click(1, 2); c.request_backend_move(1, 2, 3, 4); c.request_backend_drag(1, 2, 3, 4, 250); c.request_backend_drag(1, 2, 3, 4, NaN);
+        c.request_backend_click(1, 2); c.request_backend_drag(1, 2, 3, 4, 250); c.request_backend_drag(1, 2, 3, 4, NaN);
         c.request_draw_hint(['a']); c.request_draw_hint(['b'], {x: 1}); c.request_clear_hint(); c.request_console_log('hi');
         c.request_double_premove(['e2e4', 'e7e5']);
         ok('G2: backend and hint requests keep their exact payloads', JSON.stringify(calls) === JSON.stringify([
             ['http://localhost:8080/performClick', {x: 1, y: 2}],
-            ['http://localhost:8080/performMove', {x0: 1, y0: 2, x1: 3, y1: 4}],
             ['http://localhost:8080/performDrag', {x0: 1, y0: 2, x1: 3, y1: 4, ms: 250}],
             ['http://localhost:8080/performDrag', {x0: 1, y0: 2, x1: 3, y1: 4, ms: 0}],
             {drawHint: true, arrows: ['a'], region: null}, {drawHint: true, arrows: ['b'], region: {x: 1}},
