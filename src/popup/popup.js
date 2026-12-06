@@ -282,19 +282,14 @@ async function initPanel(root, tabId) {
     last_eval_string = null;   // same for the evaluation row: a mode change must not paint the old panel's score
     await MephistoConfig.init(); // load config from chrome.storage.local into the sync cache first
     const computeTime = JSON.parse(MephistoConfig.get('compute_time'));
-    const thinkTime = JSON.parse(MephistoConfig.get('think_time'));
-    const moveTime = JSON.parse(MephistoConfig.get('move_time'));
     const analysisLimitMode = (() => { try { return JSON.parse(MephistoConfig.get('analysis_limit_mode')); }
                                        catch (e) { return null; } })();
-    const autoplay = JSON.parse(MephistoConfig.get('autoplay'));
-    const computerEval = JSON.parse(MephistoConfig.get('computer_evaluation'));
     // engines dropped in this version: migrate stale selections to the default
     const REMOVED_ENGINES = ['stockfish-6', 'stockfish-16-nnue-40', 'stockfish-16-nnue-7', 'lc0', 'stockfish-17-nnue-79'];
     let storedEngine = JSON.parse(MephistoConfig.get('engine'));
     if (REMOVED_ENGINES.includes(storedEngine)) storedEngine = null;
     config = {
         engine: MephistoConfig.liveEngine(storedEngine) || 'stockfish-19-nnue',
-        variant: JSON.parse(MephistoConfig.get('variant')) || 'chess',
         // 4PC mode override: 'auto' reads chess.com's mode chip; the mode changes the rules, so a wrong read needs a manual fix.
         fourpc_mode: JSON.parse(MephistoConfig.get('fourpc_mode')) || 'auto',
         elo: JSON.parse(MephistoConfig.get('elo')) || 0, // strength cap; 0 = full strength (no UCI_LimitStrength)
@@ -313,26 +308,18 @@ async function initPanel(root, tabId) {
         maia3_elo: JSON.parse(MephistoConfig.get('maia3_elo')) || 1500, // Maia-3 target Elo (600-2600, live input, not a reload)
         // Maia-2 takes both players' ratings; ours is the one Play-like rating (maia3_elo).
         maia2_self_elo: JSON.parse(MephistoConfig.get('maia3_elo')) || 1500,
-        maia2_oppo_elo: JSON.parse(MephistoConfig.get('maia2_oppo_elo')) || 1500,
         compute_time: (computeTime != null) ? clamp_compute_time(computeTime) : 300,
         // Time or depth, both kept as separate keys: a depth is reproducible on any machine, a ms budget is not.
         search_mode: (JSON.parse(MephistoConfig.get('search_mode')) === 'depth') ? 'depth' : 'time',
-        // The content script only sees keys listed here; an unlisted setting silently does nothing.
-        grind_mode: JSON.parse(MephistoConfig.get('grind_mode')) || false,
         grind_delay: Math.max(0, Math.min(600, JSON.parse(MephistoConfig.get('grind_delay') ?? '5') ?? 5)),
-        accept_rematch: JSON.parse(MephistoConfig.get('accept_rematch')) || false,
         move_notation: (JSON.parse(MephistoConfig.get('move_notation')) === 'uci') ? 'uci' : 'san',
-        arrow_labels: JSON.parse(MephistoConfig.get('arrow_labels')) || false,
         // drawn unconditionally before it became a setting, so ON by default
         arrow_rank: (JSON.parse(MephistoConfig.get('arrow_rank')) !== false),
-        // Evals on Your Arrows (see USER ARROWS): off by default, it is a second engine
-        user_arrow_evals: JSON.parse(MephistoConfig.get('user_arrow_evals')) || false,
         user_arrow_replies: Math.max(0, Math.min(5, JSON.parse(MephistoConfig.get('user_arrow_replies')) || 0)),
         arrow_eval_side: arrow_eval_side_of(JSON.parse(MephistoConfig.get('arrow_eval_side'))),
         // plies of a FORCED continuation drawn ahead; past 5 the arrows stop being readable
         forced_lines: Math.max(0, Math.min(5, JSON.parse(MephistoConfig.get('forced_lines')) || 0)),
         // the whole PV, grey and numbered (a revisable suggestion, not certainty); past 50 plies it is just ink
-        pv_walk: JSON.parse(MephistoConfig.get('pv_walk')) || false,
         pv_walk_limit: Math.max(1, Math.min(50, JSON.parse(MephistoConfig.get('pv_walk_limit')) || 5)),
         arrow_palette: (() => {
             try {
@@ -349,73 +336,23 @@ async function initPanel(root, tabId) {
         premove_plies: Math.max(1, Math.min(5, JSON.parse(MephistoConfig.get('premove_plies')) || 2)),
         // percentage 1..100; values <= 1 are the old 0..1 fraction (exactly 1 stays full opacity), see read_arrow_opacity
         arrow_opacity: read_arrow_opacity(),
-        live_stats: JSON.parse(MephistoConfig.get('live_stats')) || false,
-        live_classify: JSON.parse(MephistoConfig.get('live_classify')) || false,
-        material_balance: JSON.parse(MephistoConfig.get('material_balance')) || false,
-        square_heatmap: JSON.parse(MephistoConfig.get('square_heatmap')) || false,
-        // the verdict badge on the SITE's board, independent of the panel board's toggle
-        class_on_board: JSON.parse(MephistoConfig.get('class_on_board')) || false,
-        streamer_alert: JSON.parse(MephistoConfig.get('streamer_alert')) || false,
         live_classify_which: (() => {
             try {
                 const v = JSON.parse(MephistoConfig.get('live_classify_which'));
                 return Array.isArray(v) ? v : null;
             } catch (e) { return null; }
         })(),
-        compute_depth: JSON.parse(MephistoConfig.get('compute_depth')) || 16,
-        multiple_lines: JSON.parse(MephistoConfig.get('multiple_lines')) || 1,
         threads: JSON.parse(MephistoConfig.get('threads')) || MephistoConfig.defaultThreads(),
-        memory: JSON.parse(MephistoConfig.get('memory')) || 512,
-        think_time: (thinkTime != null) ? thinkTime : 0,
-        move_time: (moveTime != null) ? moveTime : 400, // ms of cursor travel to the target square (M2)
-        humanize: JSON.parse(MephistoConfig.get('humanize')) || false,
-        clock_mode: JSON.parse(MephistoConfig.get('clock_mode')) || false,
-        puzzle_auto_next: JSON.parse(MephistoConfig.get('puzzle_auto_next')) || false,
-        drag_moves: JSON.parse(MephistoConfig.get('drag_moves')) || false,
-        // diagnostics: forces the worker trace on even while the tab is focused
-        verbose_log: JSON.parse(MephistoConfig.get('verbose_log')) || false,
-        mirror_mode: JSON.parse(MephistoConfig.get('mirror_mode')) || false,
+        think_time: JSON.parse(MephistoConfig.get('think_time')) ?? 0,
+        move_time: JSON.parse(MephistoConfig.get('move_time')) ?? 400, // ms of cursor travel to the target square (M2)
         mirror_ratio: JSON.parse(MephistoConfig.get('mirror_ratio')) || 90, // % of the opponent's spend
-        human_times: JSON.parse(MephistoConfig.get('human_times')) || false,
-        session_stats: JSON.parse(MephistoConfig.get('session_stats')) || false,
-        auto_resign: JSON.parse(MephistoConfig.get('auto_resign')) || false,
-        auto_resign_cp: JSON.parse(MephistoConfig.get('auto_resign_cp')) || 900,
-        auto_draw: JSON.parse(MephistoConfig.get('auto_draw')) || false,
-        complexity_clock: JSON.parse(MephistoConfig.get('complexity_clock')) || false,
-        time_trouble: JSON.parse(MephistoConfig.get('time_trouble')) || false,
         time_trouble_at: JSON.parse(MephistoConfig.get('time_trouble_at')) || 30, // seconds
-        // Manual Mode: search until the play-move hotkey; overrides clock pacing, never auto-fires
-        manual_mode: JSON.parse(MephistoConfig.get('manual_mode')) || false,
-        // flags opponent inaccuracies/mistakes/blunders (Lichess win%), only at trustworthy depth
-        opp_alert: JSON.parse(MephistoConfig.get('opp_alert')) || false,
-        computer_evaluation: (computerEval != null) ? computerEval : true,
-        threat_analysis: JSON.parse(MephistoConfig.get('threat_analysis')) || false,
-        // the HUMAN's likely reply beside the engine's (Maia, standard chess only)
-        threat_human: JSON.parse(MephistoConfig.get('threat_human')) || false,
-        safety_net: JSON.parse(MephistoConfig.get('safety_net')) || false,
-        safety_net_mode: JSON.parse(MephistoConfig.get('safety_net_mode')) || 'quiet',
-        safety_net_drop: JSON.parse(MephistoConfig.get('safety_net_drop')) || 10,
-        bot_tricks: JSON.parse(MephistoConfig.get('bot_tricks')) || false,
-        bot_trick_game: JSON.parse(MephistoConfig.get('bot_trick_game')) || 'auto',
+        computer_evaluation: JSON.parse(MephistoConfig.get('computer_evaluation')) ?? true,
         bot_trick_delay: JSON.parse(MephistoConfig.get('bot_trick_delay')) ?? 500,
-        bot_trick_pgn: JSON.parse(MephistoConfig.get('bot_trick_pgn')) || '',
-        threat_human_elo: JSON.parse(MephistoConfig.get('threat_human_elo')) || 1500,
-        simon_says_mode: JSON.parse(MephistoConfig.get('simon_says_mode')) || false,
-        autoplay: (autoplay != null) ? autoplay : false,
-        premove: JSON.parse(MephistoConfig.get('premove')) || false,
-        // Pondering: full-thread search on the opponent's turn; off, that search is capped to 1 thread
-        ponder: JSON.parse(MephistoConfig.get('ponder')) || false,
+        autoplay: JSON.parse(MephistoConfig.get('autoplay')) ?? false,
         // budget of the open-ended search (Autoplay off / Help / Manual / ponder); 61 = infinite
         analysis_limit_mode: ANALYSIS_LIMIT_MODES.includes(analysisLimitMode) ? analysisLimitMode : 'time',
         analysis_limit: JSON.parse(MephistoConfig.get('analysis_limit')) ?? 61,
-        tablebase: JSON.parse(MephistoConfig.get('tablebase')) || false,
-        move_reason: JSON.parse(MephistoConfig.get('move_reason')) || false,
-        eval_history: JSON.parse(MephistoConfig.get('eval_history')) || false,
-        // blur the opponent's name and avatar, for screenshots and screen sharing
-        hide_opponent: JSON.parse(MephistoConfig.get('hide_opponent')) || false,
-        // `explorer` draws the overlay, `book_play` plays a book move: independent, the overlay never changes play
-        explorer: JSON.parse(MephistoConfig.get('explorer')) || false,
-        book_play: JSON.parse(MephistoConfig.get('book_play')) || false,
         explorer_db: JSON.parse(MephistoConfig.get('explorer_db') || '"masters"'),
         playstyle: (() => {
             try {
@@ -423,16 +360,54 @@ async function initPanel(root, tabId) {
                 return PLAYSTYLE_STYLES.includes(v) ? v : 'balanced';
             } catch (e) { return 'balanced'; }
         })(),
-        puzzle_mode: JSON.parse(MephistoConfig.get('puzzle_mode')) || false,
-        // listed so try_puzzle_capture sees them (the panel builds its config from named keys)
-        puzzle_capture: JSON.parse(MephistoConfig.get('puzzle_capture')) || false,
-        puzzle_capture_cdp: JSON.parse(MephistoConfig.get('puzzle_capture_cdp')) || false,
-        language: JSON.parse(MephistoConfig.get('language')) || 'en',
-        help_mode: JSON.parse(MephistoConfig.get('help_mode')) || false,
-        eval_bar: JSON.parse(MephistoConfig.get('eval_bar')) || false,
-        python_autoplay_backend: JSON.parse(MephistoConfig.get('python_autoplay_backend')) || false,
-        // off: only move while the game tab is focused and visible
-        background_play: JSON.parse(MephistoConfig.get('background_play')) || false,
+        theme: MephistoConfig.theme(),
+        // the stored value, or this default when it is unset or falsy (`||`)
+        ...Object.fromEntries(Object.entries({
+            variant: 'chess', maia2_oppo_elo: 1500, compute_depth: 16, multiple_lines: 1, memory: 512,
+            auto_resign_cp: 900, safety_net_mode: 'quiet', safety_net_drop: 10, bot_trick_game: 'auto',
+            bot_trick_pgn: '', threat_human_elo: 1500, language: 'en', pieces: 'wikipedia.svg', board: 'brown',
+        }).map(([k, d]) => [k, JSON.parse(MephistoConfig.get(k)) || d])),
+        // Switches, off unless stored on. The content script only sees keys listed here; an unlisted setting
+        // silently does nothing.
+        ...Object.fromEntries([
+            'grind_mode', 'accept_rematch', 'arrow_labels',
+            // Evals on Your Arrows (see USER ARROWS): off by default, it is a second engine
+            'user_arrow_evals',
+            'pv_walk', 'live_stats', 'live_classify', 'material_balance', 'square_heatmap',
+            // the verdict badge on the SITE's board, independent of the panel board's toggle
+            'class_on_board',
+            'streamer_alert', 'humanize', 'clock_mode', 'puzzle_auto_next', 'drag_moves',
+            // diagnostics: forces the worker trace on even while the tab is focused
+            'verbose_log',
+            'mirror_mode', 'human_times', 'session_stats', 'auto_resign', 'auto_draw', 'complexity_clock', 'time_trouble',
+            // Manual Mode: search until the play-move hotkey; overrides clock pacing, never auto-fires
+            'manual_mode',
+            // flags opponent inaccuracies/mistakes/blunders (Lichess win%), only at trustworthy depth
+            'opp_alert',
+            'threat_analysis',
+            // the HUMAN's likely reply beside the engine's (Maia, standard chess only)
+            'threat_human',
+            'safety_net', 'bot_tricks', 'simon_says_mode', 'premove',
+            // Pondering: full-thread search on the opponent's turn; off, that search is capped to 1 thread
+            'ponder',
+            'tablebase',
+            'refute',           // draw the punishing line after a bad move
+            'game_log',         // write evals into the copied PGN
+            'second_opinion',   // a human net beside the engine
+            'human_error',      // one plausible human error, shown and never played
+            'opp_prep',         // their own recent games, long games only
+            'player_book', 'move_reason', 'eval_history',
+            // blur the opponent's name and avatar, for screenshots and screen sharing
+            'hide_opponent',
+            // `explorer` draws the overlay, `book_play` plays a book move: independent, the overlay never changes play
+            'explorer', 'book_play',
+            'puzzle_mode',
+            // listed so try_puzzle_capture sees them (the panel builds its config from named keys)
+            'puzzle_capture', 'puzzle_capture_cdp',
+            'help_mode', 'eval_bar', 'python_autoplay_backend', 'coordinates', 'compact',
+            // off: only move while the game tab is focused and visible
+            'background_play',
+        ].map(k => [k, JSON.parse(MephistoConfig.get(k)) || false])),
     };
     // Here, not at boot: the config hand-off lands after boot, and nothing else would ask for it.
     ensure_classifier();
@@ -441,13 +416,6 @@ async function initPanel(root, tabId) {
         config.variant = 'chess';
         MephistoConfig.set('variant', JSON.stringify('chess'));
     }
-    Object.assign(config, {
-        pieces: JSON.parse(MephistoConfig.get('pieces')) || 'wikipedia.svg',
-        board: JSON.parse(MephistoConfig.get('board')) || 'brown',
-        coordinates: JSON.parse(MephistoConfig.get('coordinates')) || false,
-        theme: MephistoConfig.theme(),
-        compact: JSON.parse(MephistoConfig.get('compact')) || false,
-    });
     apply_theme();   // Light / Dark / System (set in Appearance)
     watch_system_theme();
     apply_compact();
@@ -756,8 +724,7 @@ async function initPanel(root, tabId) {
         // The recogniser maps the image's top-left to a8, so both the data and the view turn round.
         setup_view = (setup_view === 'black') ? 'white' : 'black';
         snap_flipped = !snap_flipped;   // and every FOLLOWED read from here on is rotated to match
-        const flipped = rotate_fen_180(current);
-        if (box) box.value = flipped;
+        if (box) box.value = rotate_fen_180(current);
         apply_setup_fen(true);   // the same board turned round: a follow keeps going
     });
     PANEL_ROOT.getElementById('setup_fen_input')?.addEventListener('keydown', (e) => {
@@ -978,14 +945,12 @@ function init_quick_settings() {
             if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); flip(); }
         });
     }
-    for (const [id, key] of [['qs_move', 'move_time']]) {
-        const elem = PANEL_ROOT.getElementById(id);
-        if (!elem) continue;
-        elem.value = config[key];
-        elem.addEventListener('change', () => {
-            const value = Math.max(0, parseInt(elem.value) || 0);
-            config[key] = value;
-            save(key, value);
+    const moveEl = PANEL_ROOT.getElementById('qs_move');
+    if (moveEl) {
+        moveEl.value = config.move_time;
+        moveEl.addEventListener('change', () => {
+            config.move_time = Math.max(0, parseInt(moveEl.value) || 0);
+            save('move_time', config.move_time);
             push_config();
         });
     }
@@ -1208,10 +1173,8 @@ function init_quick_settings() {
         config.bot_trick_game = botSel.value;
         MephistoConfig.set('bot_trick_game', JSON.stringify(botSel.value));
     });
-    const botPlay = PANEL_ROOT.getElementById('qs_bot_play');
-    if (botPlay) botPlay.addEventListener('click', () => run_bot_trick('mate'));
-    const botDraw = PANEL_ROOT.getElementById('qs_bot_draw');
-    if (botDraw) botDraw.addEventListener('click', () => run_bot_trick('draw'));
+    PANEL_ROOT.getElementById('qs_bot_play')?.addEventListener('click', () => run_bot_trick('mate'));
+    PANEL_ROOT.getElementById('qs_bot_draw')?.addEventListener('click', () => run_bot_trick('draw'));
     const detectBtn = PANEL_ROOT.getElementById('qs_variant_detect');
     if (detectBtn) {
         detectBtn.addEventListener('click', () => {
@@ -1231,12 +1194,11 @@ function init_quick_settings() {
         eloSlider.addEventListener('change', () => { save('elo', elo_stops(config.engine)[+eloSlider.value]); panel_reload(); });
     }
     // Memory is the last value slider: its label follows the drag (Threads/Lines steppers show it in the field)
-    for (const id of ['qs_memory']) {
-        const slider = PANEL_ROOT.getElementById(id);
-        const label = PANEL_ROOT.getElementById(`${id}_val`);
-        if (!slider || !label) continue;
-        label.textContent = slider.value;
-        slider.addEventListener('input', () => { label.textContent = slider.value; });
+    const memSlider = PANEL_ROOT.getElementById('qs_memory');
+    const memLabel = PANEL_ROOT.getElementById('qs_memory_val');
+    if (memSlider && memLabel) {
+        memLabel.textContent = memSlider.value;
+        memSlider.addEventListener('input', () => { memLabel.textContent = memSlider.value; });
     }
     // The fill up to the thumb (`--fill`) is per value, which CSS can't compute. Runs last, after the
     // Elo and Maia sliders got their real ranges.
@@ -1726,17 +1688,13 @@ function variant_result(fen, variant, startFen = null, moves = '') {
         }
         if (variant === 'horde') {
             // ANY white piece: horde pawns promote
-            const hordeLeft = rows.flat().some(p => p && p.color === 'w');
-            if (!hordeLeft) return {winner: 'b', reason: 'the horde is gone'};
+            if (!rows.flat().some(p => p && p.color === 'w')) return {winner: 'b', reason: 'the horde is gone'};
         }
         if (variant === 'antichess') {
             const left = (color) => rows.flat().some(p => p && p.color === color);
             if (!left('w')) return {winner: 'w', reason: 'all pieces given away'};
             if (!left('b')) return {winner: 'b', reason: 'all pieces given away'};
-            if (board.moves().length === 0) {
-                const stm = fen.split(' ')[1];
-                return {winner: stm, reason: 'no moves left'};
-            }
+            if (board.moves().length === 0) return {winner: fen.split(' ')[1], reason: 'no moves left'};
         }
         if (variant === '3check') {
             // the counter in the FEN's extra field, e.g. "+2+1" (white's, then black's)
@@ -1829,12 +1787,8 @@ function on_engine_best_move(best, threat, isTerminal=false) {
     }
     if (config.simon_says_mode) {
         if (toplay_side === our_side()) {
-            const startSquare = best.substring(0, 2);
-            const startPiece = board.position()[startSquare];
-            const startPieceType = (startPiece) ? startPiece.substring(1) : null;
-            if (startPieceType) {
-                update_best_move(piece_name_map[startPieceType]);
-            }
+            const startPiece = board.position()[best.substring(0, 2)];
+            if (startPiece) update_best_move(piece_name_map[startPiece.substring(1)]);
         } else {
             update_best_move('');
         }
@@ -1854,15 +1808,13 @@ function on_engine_best_move(best, threat, isTerminal=false) {
         request_second_opinion(last_eval.fen, best);
         request_safety_net_human(last_eval.fen);
         if (config.simon_says_mode) {
-            const startSquare = best.substring(0, 2);
-            if (board.position()[startSquare] == null) {
-                // stale best move: the opponent moved mid-evaluation and this is their move
-                return;
-            }
-            const startPiece = board.position()[startSquare].substring(1);
+            const startPiece = board.position()[best.substring(0, 2)];
+            // stale best move: the opponent moved mid-evaluation and this is their move
+            if (startPiece == null) return;
             const l0 = last_eval.lines[0];
             if (l0 != null) {
-                request_console_log(`${piece_name_map[startPiece]} ==> ${'mate' in l0 ? `#${l0.mate}` : l0.score / 100.0}`);
+                const score = 'mate' in l0 ? `#${l0.mate}` : l0.score / 100.0;
+                request_console_log(`${piece_name_map[startPiece.substring(1)]} ==> ${score}`);
             }
             if (config.threat_analysis) {
                 clear_annotations();
@@ -1911,31 +1863,25 @@ function on_engine_best_move(best, threat, isTerminal=false) {
                 // Move priority: Puzzle DB > Tablebase > Book > Humanize > engine. Each only replaces WHICH
                 // move; timing stays with Clock/Mirror/Humanize. A puzzle has one right answer, so book and
                 // playstyle (contempt included) are off there (PLAY-4).
+                // a pick that is not ours/legal here is dropped, and said so
+                const playable = (move, what) => {
+                    const ok = premove_reply_playable(last_eval.fen, move);
+                    if (!ok) console.warn(`Mephisto: ignoring a ${what} move that is not ours/legal here:`, move);
+                    return ok;
+                };
                 const book = config.puzzle_mode ? null : book_pick(last_eval.fen);
-                if (book && !premove_reply_playable(last_eval.fen, book)) {
-                    console.warn('Mephisto: ignoring a book move that is not ours/legal here:', book);
-                }
+                // book_ok, not book: each log names the pick actually played
+                const book_ok = !!book && playable(book, 'book');
                 // the tablebase outranks everything: at <=7 men the position is SOLVED
                 const tb = tablebase_pick(last_eval.fen);
-                if (tb && !premove_reply_playable(last_eval.fen, tb)) {
-                    console.warn('Mephisto: ignoring a tablebase move that is not ours/legal here:', tb);
-                }
                 // no puzzle-database branch: maybe_play_puzzle_move plays a known position before any search
-                const tb_ok = tb && premove_reply_playable(last_eval.fen, tb);
+                const tb_ok = !!tb && playable(tb, 'tablebase');
                 // a style is a preference between moves the engine called equal, so it sits under the two facts
                 const styled = config.puzzle_mode ? best : playstyle_pick(best);
-                if (styled !== best && !premove_reply_playable(last_eval.fen, styled)) {
-                    console.warn('Mephisto: ignoring a playstyle move that is not ours/legal here:', styled);
-                }
-                const style_ok = styled !== best && premove_reply_playable(last_eval.fen, styled);
+                const style_ok = styled !== best && playable(styled, 'playstyle');
                 // contempt sits above the styles: it decides how the GAME ends
                 const fought = config.puzzle_mode ? best : contempt_pick(best);
-                const fight_ok = fought !== best && premove_reply_playable(last_eval.fen, fought);
-                if (fought !== best && !fight_ok) {
-                    console.warn('Mephisto: ignoring a contempt move that is not ours/legal here:', fought);
-                }
-                // book_ok, not book: each log names the pick actually played
-                const book_ok = !!book && premove_reply_playable(last_eval.fen, book);
+                const fight_ok = fought !== best && playable(fought, 'contempt');
                 const played = tb_ok ? tb
                     : book_ok ? book
                     : fight_ok ? fought
@@ -1955,8 +1901,7 @@ function on_engine_best_move(best, threat, isTerminal=false) {
                     if (pick.move !== best) console.log(`Humanize: playing ${pick.move} over ${best}`);
                     hz_note_played(pick.move);
                     // the search already spent most of the think (on_new_pos sized it): wait out only the residual
-                    const elapsed = Date.now() - search_start;
-                    const residual = Math.max(0, Math.round(pick.think - elapsed));
+                    const residual = Math.max(0, Math.round(pick.think - (Date.now() - search_start)));
                     // re-anchor the countdown to the authoritative total so the move fires at zero
                     set_move_countdown(search_start + pick.think, pick.source, pick.category);
                     request_automove(pick.move, residual);
@@ -1993,9 +1938,7 @@ function set_eval_bar_fill(bar, frac) {
         if (wrap) wrap.style.background = '';
     }
     const flipped = board.orientation() === 'black';
-    bar.style.top = flipped ? '0' : 'auto';
-    bar.style.bottom = flipped ? 'auto' : '0';
-    bar.style.height = `${frac * 100}%`;
+    Object.assign(bar.style, {top: flipped ? '0' : 'auto', bottom: flipped ? 'auto' : '0', height: `${frac * 100}%`});
 }
 
 // A bar for a position no engine evaluated (a database-answered puzzle). Not record_eval_history:
@@ -2090,12 +2033,8 @@ function on_engine_evaluation(info) {
         // calibration samples: same filter, plus depth >= 12 so the machine is measured at speed
         if (Number.isFinite(l0.depth) && l0.depth >= 12) { record_nps_sample(l0.nps); record_advice_nps(l0.nps); }
     }
-    if ('mate' in l0) {
-        update_evaluation(i18n('panel.msg.mate_in', 'Checkmate in {n}', {n: l0.mate}));
-    } else {
-        update_evaluation(i18n('panel.msg.score_at_depth', 'Score: {score} at depth {depth}',
-            {score: l0.score / 100.0, depth: l0.depth}));
-    }
+    update_evaluation(('mate' in l0) ? i18n('panel.msg.mate_in', 'Checkmate in {n}', {n: l0.mate})
+        : i18n('panel.msg.score_at_depth', 'Score: {score} at depth {depth}', {score: l0.score / 100.0, depth: l0.depth}));
     render_wdl(l0);
     render_alt_lines();
 
@@ -2114,11 +2053,9 @@ function render_wdl(line) {
     const wdl = line?.wdl;
     if (!Array.isArray(wdl) || wdl.length !== 3) { el.textContent = ''; el.style.display = 'none'; return; }
     el.style.display = '';
-    const whitePct = (wdl[0] / 10).toFixed(1);
-    const drawPct = (wdl[1] / 10).toFixed(1);
-    const blackPct = (100 - wdl[0] / 10 - wdl[1] / 10).toFixed(1); // derive third -> always sums to 100
-    const w = `${i18n('color.white', 'White')} ${whitePct}%`, d = `${i18n('panel.msg.draw', 'Draw')} ${drawPct}%`,
-        b = `${i18n('color.black', 'Black')} ${blackPct}%`;
+    const w = `${i18n('color.white', 'White')} ${(wdl[0] / 10).toFixed(1)}%`;
+    const d = `${i18n('panel.msg.draw', 'Draw')} ${(wdl[1] / 10).toFixed(1)}%`;
+    const b = `${i18n('color.black', 'Black')} ${(100 - wdl[0] / 10 - wdl[1] / 10).toFixed(1)}%`; // derive third -> always sums to 100
     el.textContent = (board.orientation() === 'black') ? `${b} | ${d} | ${w}` : `${w} | ${d} | ${b}`;
 }
 
@@ -2400,9 +2337,7 @@ function render_alt_lines() {
 }
 
 // Fairy ignores an unknown UCI_Variant and answers standard chess: say so in the status line.
-let unsupported_variant = null;
 function note_unsupported_variant(name) {
-    unsupported_variant = name;
     const el = PANEL_ROOT.getElementById('game-detection');
     if (el) {
         el.classList.add('unsupported');
@@ -2554,10 +2489,7 @@ function on_engine_response(message) {
             line.pvFull = pv_moves(lineInfo.pv);   // for the deep premove chain
             if (lineInfo.depth === premove_cert_prev()) line.dPrev = `${pred} ${reply}`;
             if (lineInfo.depth === premove_cert_last()) line.dLast = `${pred} ${reply}`;
-            line.latest = `${pred} ${reply}`;
-            line.pred = pred;
-            line.reply = reply;
-            line.depth = lineInfo.depth;
+            Object.assign(line, {latest: `${pred} ${reply}`, pred, reply, depth: lineInfo.depth});
             if (pvIdx === 0) maybe_premove_forced_reply(line);
             if (pvIdx === 0) maia2_kick(line); // Maia lines have no reply; ask the net for ours
         }
@@ -2571,8 +2503,7 @@ function on_engine_response(message) {
 
     if (is_calculating) {
         prog++;
-        const progMapping = 100 * (1 - Math.exp(-prog / 30));
-        PANEL_ROOT.getElementById('progBar')?.setAttribute('value', `${Math.round(progMapping)}`);
+        PANEL_ROOT.getElementById('progBar')?.setAttribute('value', `${Math.round(100 * (1 - Math.exp(-prog / 30)))}`);
     }
 }
 
@@ -2586,8 +2517,7 @@ function page_published_placement() {
     try {
         // lichess keeps the live FEN in a copyable input, some pages in a data attribute; any placement will do
         const el = document.querySelector('input.copyable[value*="/"], input[name="fen"], [data-fen]');
-        const raw = el?.value || el?.getAttribute?.('data-fen') || '';
-        const m = FEN_PLACEMENT_RE.exec(raw);
+        const m = FEN_PLACEMENT_RE.exec(el?.value || el?.getAttribute?.('data-fen') || '');
         return m ? m[1] : null;
     } catch (e) {
         return null;
@@ -2786,8 +2716,7 @@ function maybe_premove_forced_reply(line) {
     if (premove_tracker.premoved || !config.autoplay) return;
     // taketaketake premoves are on (its board has its own premove system); if the queen blunder recurs, gate on 'tt'
     if (config.help_mode || config.puzzle_mode || config.simon_says_mode || config.manual_mode) return;
-    if (!premove_certified(line)) return;
-    if (!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(line.reply ?? '')) return;
+    if (!premove_certified(line)) return;   // which also proves line.reply is a move
     const mover = (premove_tracker.fen.split(' ')[1] === 'w') ? 'white' : 'black';
     if (mover === our_side()) return; // only on the opponent's move
     if (premove_tracker.safe === undefined) {
@@ -2942,8 +2871,7 @@ function premove_instant_reply(new_fen, new_moves) {
     let certified = 0;
     for (let idx = 0; idx < premove_lines; idx++) {
         const line = premove_tracker.lines[idx];
-        if (!premove_certified(line)) continue;
-        if (!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(line.reply ?? '')) continue;
+        if (!premove_certified(line)) continue;   // which also proves line.reply is a move
         certified++;
         // match the exact MOVE (fen reconstruction proved fragile); Humanize holds non-reflex replies
         const held = config.humanize && !premove_human_reflex(premove_tracker.fen, line.pred, line.reply);
@@ -3019,10 +2947,7 @@ function restore_setup_state() {
         snap_crop = raw.crop || null;
         setup_view = (raw.view === 'white' || raw.view === 'black') ? raw.view : null;
         snap_flipped = !!raw.flipped;
-        const row = PANEL_ROOT.getElementById('setup-fen-row');
-        if (row) row.style.display = '';
-        const input = PANEL_ROOT.getElementById('setup_fen_input');
-        if (input) input.value = setup_fen;
+        show_setup_fen(setup_fen);
         setup_fen_msg(i18n('panel.fen.restored', 'Restored the position you had set - Re-detect to follow the page again'));
         update_snap_follow_button();
         try {
@@ -3215,9 +3140,7 @@ function puzzle_expand(fen, solution) {
 // (opt-in `puzzle_capture`). Checked before the database: no round trip, and it is the answer the page
 // scores. Keyed by the board position after a legality replay, so another run's capture only misses.
 function puzzle_capture_enabled() {
-    return config.puzzle_mode && config.puzzle_capture
-        && PUZZLE_DB_SITES.includes(detected_prefix)
-        && (!config.variant || config.variant === 'chess');
+    return config.puzzle_capture && puzzle_db_enabled();   // the database's own gate: mode, site and variant
 }
 
 // The toolbar popup asks the tab (self.puzzleCaptureFor is undefined there). A hit is cached for its
@@ -3589,6 +3512,14 @@ function panel_line_push(san, uci, fen) {
     render_panel_line();
 }
 
+// open the set-position row with this FEN in its box
+function show_setup_fen(fen) {
+    const row = PANEL_ROOT.getElementById('setup-fen-row');
+    if (row) row.style.display = '';
+    const input = PANEL_ROOT.getElementById('setup_fen_input');
+    if (input) input.value = fen;
+}
+
 // jump to a point in the line; -1 is the base
 function panel_line_goto(idx) {
     if (idx < -1 || idx >= panel_line.length) return;
@@ -3600,10 +3531,7 @@ function panel_line_goto(idx) {
     // kept so Follow can be switched back on. Stashed, or a rebuild restored the line's tip.
     snap_follow_stop();
     stash_setup_state();
-    const input = PANEL_ROOT.getElementById('setup_fen_input');
-    if (input) input.value = fen;
-    const row = PANEL_ROOT.getElementById('setup-fen-row');
-    if (row) row.style.display = '';
+    show_setup_fen(fen);
     setup_fen_msg(i18n('panel.fen.walking_line', 'Walking the panel line - play a move to continue from here, Re-detect to follow the page'));
     last_eval.fen = ''; prev_ply_count = 0;
     explorer_out_of_book = false; explorer_data = null; explorer_empty_streak = 0;   // walking back can be in book again
@@ -3702,10 +3630,7 @@ function play_on_panel_board(from, to, promotion) {
     // to move); snap_crop is kept so Follow can resume. The row shows the "not following" message and FEN.
     snap_follow_stop();
     stash_setup_state();
-    const row = PANEL_ROOT.getElementById('setup-fen-row');
-    if (row) row.style.display = '';
-    const input = PANEL_ROOT.getElementById('setup_fen_input');
-    if (input) input.value = next;
+    show_setup_fen(next);
     setup_fen_msg(i18n('panel.fen.panel_board', 'Playing on the panel board - Re-detect to follow the page again'));
     last_eval.fen = ''; prev_ply_count = 0;
     opp_spend = opp_clock_mark = last_our_eval = null; opp_turn_at = 0;
@@ -3848,21 +3773,14 @@ function sync_bot_row() {
     if (sig === bot_row_signature) return;
     bot_row_signature = sig;
     sel.innerHTML = '';
-    const auto = document.createElement('option');
-    auto.value = 'auto';
     // an empty list means the library script was never injected (updated without a reload): say so
-    auto.textContent = games.length
+    sel.appendChild(new Option(games.length
         ? i18n('panel.bot.auto', 'Auto (fits your colour)')
-        : i18n('panel.bot.no_library', 'No games loaded - reload the extension');
-    sel.appendChild(auto);
+        : i18n('panel.bot.no_library', 'No games loaded - reload the extension'), 'auto'));
     for (const g of games) {
-        const o = document.createElement('option');
-        o.value = g.id;
         // the move count says how long it takes; the result, because a drawn line doesn't win
         const n = Math.ceil(g.moves.length / 2);
-        o.textContent = i18n('panel.bot.opt', '{name} - {n} ({res})',
-            {name: g.name, n, res: bot_result(g.winner)});
-        sel.appendChild(o);
+        sel.appendChild(new Option(i18n('panel.bot.opt', '{name} - {n} ({res})', {name: g.name, n, res: bot_result(g.winner)}), g.id));
     }
     sel.value = games.some(g => g.id === want) ? want : 'auto';
     const play = PANEL_ROOT.getElementById('qs_bot_play');
@@ -3887,8 +3805,7 @@ function run_bot_trick(what, retried) {
     };
     if (what === 'draw') { send({what: 'draw'}); return; }
 
-    const want = config.bot_trick_game || 'auto';
-    const game = bot_pick(want, retried || our_side());
+    const game = bot_pick(config.bot_trick_game || 'auto', retried || our_side());
     if (!game) {
         // only a chosen PGN that stopped parsing gets here: say which
         const custom = bot_pgn_line(config.bot_trick_pgn);
@@ -3996,8 +3913,7 @@ function snap_follow_start() {
         await snap_follow_tick();
         if (snap_follow_timer === null) return;
         // straight back in, no faster than the quota, measured from the start of the last read
-        const since = Date.now() - t0;
-        snap_follow_timer = setTimeout(loop, Math.max(0, SNAP_QUOTA_MS - since));
+        snap_follow_timer = setTimeout(loop, Math.max(0, SNAP_QUOTA_MS - (Date.now() - t0)));
     };
     snap_follow_timer = setTimeout(loop, 0);
     update_snap_follow_button();
@@ -4291,15 +4207,10 @@ function apply_setup_fen(keep_follow = false) {
     const fen = (input?.value || '').trim();
     if (!fen) return clear_setup_fen();
     // validate first: an illegal position crashes the wasm engine
-    let parsed;
-    try {
-        parsed = new Chess(config.variant, fen).fen();
-    } catch (e) {
-        setup_fen_msg(i18n('panel.fen.not_valid', 'Not a valid FEN'));
-        return;
-    }
+    let parsed = null;
+    try { parsed = new Chess(config.variant, fen).fen(); } catch (e) { /* refused below */ }
     // chess.js silently loads the standard start for junk: the placement must round-trip
-    if (parsed.split(' ')[0] !== fen.split(/\s+/)[0]) {
+    if (!parsed || parsed.split(' ')[0] !== fen.split(/\s+/)[0]) {
         setup_fen_msg(i18n('panel.fen.not_valid', 'Not a valid FEN'));
         return;
     }
@@ -4678,11 +4589,7 @@ function on_new_pos(fen, startFen, moves) {
                 search_maia2_elos_set = `${self_elo}/${oppo_elo}`;
             }
         }
-        if (moves) {
-            send_engine_uci(`position fen ${startFen} moves ${moves}`);
-        } else {
-            send_engine_uci(`position fen ${fen}`);
-        }
+        send_engine_uci(moves ? `position fen ${startFen} moves ${moves}` : `position fen ${fen}`);
         // Manual Mode and pondering are open-ended too; abandon_search cuts a ponder off when they move
         if (config.help_mode || !config.autoplay || config.manual_mode || (config.ponder && !our_turn)) {
             // no move is owed: search to the Analysis Limit, infinite unless set
@@ -4700,11 +4607,9 @@ function on_new_pos(fen, startFen, moves) {
         if (is_one_pass()) one_pass_owed++;
     }
 
-    if (config.simon_says_mode) {
-        if (((turn === 'w') ? 'white' : 'black') !== our_side()) {
-            draw_moves();
-            request_console_log('Best Move: ' + notate(last_eval.fen, last_eval.bestmove));
-        }
+    if (config.simon_says_mode && ((turn === 'w') ? 'white' : 'black') !== our_side()) {
+        draw_moves();
+        request_console_log('Best Move: ' + notate(last_eval.fen, last_eval.bestmove));
     }
     last_eval = {fen, activeLines: 0, lines: new Array(config.multiple_lines), shallow: new Map(),
         lastMove: moves ? moves.trim().split(' ').pop() : null}; // opp's last move (humanize recapture check)
@@ -4819,13 +4724,7 @@ function apply_ep_square(fen, lastMove) {
 }
 
 function parse_position_from_response(txt) {
-    const prefixMap = {
-        li: i18n('panel.detected_on', 'Game detected on {site}', {site: 'Lichess.org'}),
-        cc: i18n('panel.detected_on', 'Game detected on {site}', {site: 'Chess.com'}),
-        bt: i18n('panel.detected_on', 'Game detected on {site}', {site: 'BlitzTactics.com'}),
-        tt: i18n('panel.detected_on', 'Game detected on {site}', {site: 'TakeTakeTake'}),
-        cb: i18n('panel.position_detected_on', 'Position detected on {site}', {site: 'ChessBase Tactics'}),
-    };
+    const siteNames = {li: 'Lichess.org', cc: 'Chess.com', bt: 'BlitzTactics.com', tt: 'TakeTakeTake'};
 
     function parse_position_from_moves(txt, startFen = null) {
         const directKey = (startFen) ? `${startFen}_${txt}` : txt;
@@ -4837,8 +4736,7 @@ function parse_position_from_response(txt) {
 
         let record;
         const lastMoveRegex = /([\w-+=#]+[*]+)$/;
-        const indirectKey = directKey.replace(lastMoveRegex, '');
-        const indirectHit = fen_cache.get(indirectKey);
+        const indirectHit = fen_cache.get(directKey.replace(lastMoveRegex, ''));
         if (indirectHit) { // append newest move
             const chess = new Chess(config.variant, indirectHit.fen);
             const moveReceipt = chess.move(txt.match(lastMoveRegex)[0].split('*****')[0]);
@@ -4848,10 +4746,7 @@ function parse_position_from_response(txt) {
             const chess = new Chess(config.variant, startFen);
             const sans = txt.split('*****').slice(0, -1);
             let moves = '';
-            for (const san of sans) {
-                const moveReceipt = chess.move(san);
-                moves += moveReceipt.lan + ' ';
-            }
+            for (const san of sans) moves += chess.move(san).lan + ' ';
             turn = chess.turn();
             record = {fen: chess.fen(), startFen: chess.startFen(), moves: moves.trim()};
         }
@@ -4919,7 +4814,9 @@ function parse_position_from_response(txt) {
     const metaTag = txt.substring(3, 8);
     const prefix = metaTag.substring(0, 2);
     detected_prefix = prefix;
-    set_detection_status(prefixMap[prefix]);
+    set_detection_status(prefix === 'cb'
+        ? i18n('panel.position_detected_on', 'Position detected on {site}', {site: 'ChessBase Tactics'})
+        : siteNames[prefix] && i18n('panel.detected_on', 'Game detected on {site}', {site: siteNames[prefix]}));
     txt = txt.substring(11);
 
     if (metaTag.includes('var')) {
@@ -4927,8 +4824,7 @@ function parse_position_from_response(txt) {
             const puzTxt = txt.substring(0, txt.indexOf('&'));
             const fenTxt = txt.substring(txt.indexOf('&') + 6);
             // `true` = move-0 position, so castling rights are inferred from the board
-            const startFen = parse_position_from_pieces(puzTxt, true).fen;
-            return parse_position_from_moves(fenTxt, startFen);
+            return parse_position_from_moves(fenTxt, parse_position_from_pieces(puzTxt, true).fen);
         }
         return parse_position_from_moves(txt);
     } else if (metaTag.includes('puz')) { // chess.com & blitztactics.com puzzle pages
@@ -5020,8 +4916,7 @@ function tablebase_reason(fen, uci) {
     }
     if (root === 'draw') {
         if (!holds(me)) return '';
-        const pool = moves.filter(holds);
-        return pool.length === 1 ? 'only move that draws' : 'holds the draw';
+        return moves.filter(holds).length === 1 ? 'only move that draws' : 'holds the draw';
     }
     if (root === 'loss' || root === 'blessed-loss') {
         // everything loses: the reason is that this one loses SLOWEST

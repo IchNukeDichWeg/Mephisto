@@ -1694,7 +1694,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('...and Grind Mode stands down for an offered rematch', /if \(config\.accept_rematch && rematchOffer\(\)\) \{ grindSeenFollowUp = false; return; \}[^\n]*\n\s*const btn = grindNewGameButton\(\);/.test(cs)
        && /grindCancel\('the opponent offered a rematch'\);/.test(rm));
     ok('...off by default in the panel and on the Settings page',
-       /accept_rematch: JSON\.parse\(MephistoConfig\.get\('accept_rematch'\)\) \|\| false,/.test(psrc)
+       /\.\.\.Object\.fromEntries\(\[[^\]]*'accept_rematch'[^\]]*\]\.map\(k => \[k, JSON\.parse\(MephistoConfig\.get\(k\)\) \|\| false\]\)\)/.test(psrc)
        && /registerFormElement\('accept_rematch', 'Accept Rematch:', 'checkbox', false\)/.test(fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8'))); }
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const msrc = fs.readFileSync(ROOT + '/src/offscreen/maia.js', 'utf8');
@@ -5127,7 +5127,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             var PANEL_ROOT = {getElementById: () => null}, board = {position() {}, orientation() {}};
             var setup_fen_msg = () => {}, abandon_search = () => {}, update_turn_badge = () => {}, render_panel_line = () => {},
                 update_snap_follow_button = () => {}, is_legal_position = () => true, on_new_pos = (f) => { shown = f; }, snap_follow_stop = () => {};`
-            + ['stash_setup_state', 'restore_setup_state', 'panel_line_goto'].map(fn).join('\n'), c);
+            + ['stash_setup_state', 'restore_setup_state', 'panel_line_goto', 'show_setup_fen'].map(fn).join('\n'), c);
         vm.runInContext('stash_setup_state(); panel_line_goto(0); setup_fen = null; shown = null; restore_setup_state();', c);
     } catch (e) { err = e.message; }
     const back = err ? err : vm.runInContext('[setup_fen, shown]', c);
@@ -5529,7 +5529,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             function panel_line_push(san, uci, fen) { panel_line.push({san, uci, fen}); panel_line_idx = panel_line.length - 1; }
             function panel_line_reset(base) { panel_line = []; panel_line_base = base; panel_line_idx = -1; }
             var follow = (fen) => { setup_fen = fen; snap_follow_timer = 7; snap_crop = {x: 1}; };`
-            + ['snap_following', 'snap_follow_stop', 'play_on_panel_board', 'panel_line_goto', 'apply_setup_fen'].map(fn).join('\n'), c);
+            + ['snap_following', 'snap_follow_stop', 'play_on_panel_board', 'panel_line_goto', 'apply_setup_fen', 'show_setup_fen'].map(fn).join('\n'), c);
     } catch (e) { err = e.message; }
     const run = (code) => { if (err) return err; try { return vm.runInContext(code, c); } catch (e) { return 'threw: ' + e.message; } };
     ok('POPUP2-1: a move played on the panel board while following stops the follow (it read the paused screen back over it)',
@@ -5708,7 +5708,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
     const fnSrc = (head) => { try { return declSrc(psrc, headName(head)) + '\n'; } catch (e) { return ''; } };
     const a = psrc.indexOf('        if (want_multipv !== search_multipv_set) {');
-    const block = psrc.slice(a, psrc.indexOf('        if (moves) {', a));   // the per-search setoption gap, real source
+    const block = psrc.slice(a, psrc.indexOf('        send_engine_uci(moves ? `position fen', a));   // the per-search setoption gap, real source
     const sent = [];
     const c = vm.createContext({config: {engine: 'maia2', maia2_self_elo: 1500, maia2_oppo_elo: 1900},
         search_multipv_set: 1, search_maia2_elos_set: null, want_multipv: 1, our_turn: true,
@@ -8923,7 +8923,7 @@ const G1 = (() => {
     ok('Suggest a Human Error is OFF by default (page and panel), has its settings row, and applies live to an open panel',
        /registerFormElement\('human_error', '[^']+:', 'checkbox', false\)/.test(gj) && /id="human_error_checkbox"/.test(gh)
        && /data-i18n-tip="set\.tip\.human_error"/.test(gh) && /data-i18n="set\.human_error"/.test(gh)
-       && /human_error: JSON\.parse\(MephistoConfig\.get\('human_error'\)\) \|\| false,/.test(psrc) && /'human_error'/.test(live));
+       && /\.\.\.Object\.fromEntries\(\[[^\]]*'human_error'[^\]]*\]\.map\(k => \[k, JSON\.parse\(MephistoConfig\.get\(k\)\) \|\| false\]\)\)/.test(psrc) && /'human_error'/.test(live));
     ok('...its arrow colour is a real family: in ARROW_COLOR_KEYS, with a picker and a default on the Appearance page',
        /ARROW_COLOR_KEYS = \[[^\]]*'arrow_color_human_error'/.test(psrc) && /id="arrow_color_human_error_picker"/.test(ah)
        && /\['arrow_color_human_error', '#a0522d'\]/.test(aj) && /HUMAN_ERROR_COLOR = '#a0522d'/.test(psrc));
@@ -9015,7 +9015,7 @@ const G1 = (() => {
     ok('OFF by default (page and panel), replies 0, both rows on the page, both live in an open panel',
        /registerFormElement\('user_arrow_evals', '[^']+:', 'checkbox', false\)/.test(gj) && /registerFormElement\('user_arrow_replies', '[^']+:', 'input', 0\)/.test(gj)
        && /id="user_arrow_evals_checkbox"/.test(gh) && /id="user_arrow_replies_input"/.test(gh)
-       && /user_arrow_evals: JSON\.parse\(MephistoConfig\.get\('user_arrow_evals'\)\) \|\| false,/.test(psrc)
+       && /\.\.\.Object\.fromEntries\(\[[^\]]*'user_arrow_evals'[^\]]*\]\.map\(k => \[k, JSON\.parse\(MephistoConfig\.get\(k\)\) \|\| false\]\)\)/.test(psrc)
        && /'user_arrow_evals'/.test(live) && /'user_arrow_replies'/.test(live));
     ok('...its own engine client (<tab>:ua, never the main search) is freed with the tab and with the panel',
        /ua_id = ENGINE_CLIENT \+ ':ua'/.test(psrc) && /for \(const sub of \[[^\]]*':ua'[^\]]*\]\) \{\s*chrome\.runtime\.sendMessage\(\{toOffscreen: true, clientId: String\(tabId\) \+ sub, cmd: 'dispose'\}/.test(bg) && /ua_dispose\(\); user_arrows = \[\];/.test(psrc));
