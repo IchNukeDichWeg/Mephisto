@@ -82,8 +82,7 @@ function stopOrphanedSearches(now = Date.now()) {
     }
     // a failed download's parked instance is not in clients[]; its initArgs stay for a respawn
     for (const id of Object.keys(spare)) {
-        if (clients[id] || loading.has(id) || now - (lastSeen[id] || 0) <= ABANDON_MS) continue;
-        dropSpare(id);
+        if (!clients[id] && !loading.has(id) && now - (lastSeen[id] || 0) > ABANDON_MS) dropSpare(id);
     }
 }
 setInterval(stopOrphanedSearches, LEASE_SWEEP_MS);
@@ -135,14 +134,12 @@ if (canTrackWorkers) {
             this.__pthread = !!opts && opts.name === 'em-pthread';
         }
         postMessage(msg, ...rest) {
-            if (this.__pthread && !this.__memory && msg && typeof msg === 'object') {
-                for (const v of Object.values(msg)) {
-                    if (!(v instanceof WebAssembly.Memory)) continue;
-                    this.__memory = v;
-                    if (!workersByMemory.has(v)) workersByMemory.set(v, new Set());
-                    workersByMemory.get(v).add(this);
-                    break;
-                }
+            const v = this.__pthread && !this.__memory && msg && typeof msg === 'object'
+                && Object.values(msg).find(x => x instanceof WebAssembly.Memory);
+            if (v) {
+                this.__memory = v;
+                if (!workersByMemory.has(v)) workersByMemory.set(v, new Set());
+                workersByMemory.get(v).add(this);
             }
             return super.postMessage(msg, ...rest);
         }
@@ -187,10 +184,7 @@ function dropSpare(clientId) {
 function forgetClient(clientId) {
     disposeClient(clientId);
     dropSpare(clientId);
-    delete pending[clientId];
-    delete lastSeen[clientId];
-    delete initArgs[clientId];
-    delete sticky[clientId];
+    for (const map of [pending, lastSeen, initArgs, sticky]) delete map[clientId];
 }
 
 function disposeClient(clientId) {
@@ -262,12 +256,7 @@ async function loadEngine(clientId, engineName, variant, maiaLevel, elos) {
     const superseded = () => epoch[clientId] !== gen;
     // a replaced load's progress, handshake and notes must not reach the engine that replaced it
     const say = (payload) => { if (!superseded()) send(clientId, payload); };
-    // `keep`: a failed download's instance is parked for reuse, so it is only stopped
-    const abandon = (engine, keep = false) => {
-        if (keep) { try { engine?.uci?.('stop'); } catch (e) { /* */ } }
-        else freeEngine(engine);
-        maybeGoIdle();
-    };
+    const abandon = (engine) => { freeEngine(engine); maybeGoIdle(); };
     // a parked instance of ANOTHER engine is never taken back, so free it now
     if (spare[clientId] && spare[clientId].name !== engineName) dropSpare(clientId);
     // Maia family: a UCI adapter running one onnxruntime forward pass, driven like any engine.
@@ -286,10 +275,7 @@ async function loadEngine(clientId, engineName, variant, maiaLevel, elos) {
         return publishEngine(clientId, engine);
     }
     // a name with no file is a bug upstream: say which engine, not a module-fetch TypeError
-    if (!engineMap[engineName]) {
-        send(clientId, {kind: 'error', error: `no such engine: ${engineName}`});
-        return;
-    }
+    if (!engineMap[engineName]) return send(clientId, {kind: 'error', error: `no such engine: ${engineName}`});
     const enginePath = `/lib/engine/${engineMap[engineName]}`;
     const base = enginePath.substring(0, enginePath.lastIndexOf('/'));
     const module = await import(enginePath);
@@ -332,21 +318,20 @@ async function loadEngine(clientId, engineName, variant, maiaLevel, elos) {
             } else {
                 const nets = [];
                 for (let i = 0; ; i++) { const n = engine.getRecommendedNnue(i); if (!n || nets.includes(n)) break; nets.push(n); }
-                for (let i = 0; i < nets.length; i++) {
-                    engine.setNnueBuffer(new Uint8Array(await fetchNet(base, nets[i])), i);
-                }
+                for (const [i, n] of nets.entries()) engine.setNnueBuffer(new Uint8Array(await fetchNet(base, n)), i);
             }
         }
     } catch (e) {
         // silenced first: the bestmove its stop flushes would pass for an answer
         engine.listen = () => {}; engine.onError = () => {};
-        // only a CURRENT load parks: a disposed client would keep a stopped instance nobody inits again
-        const keep = downloadFailed && !superseded();
-        abandon(engine, keep);
-        if (keep) {
+        // a failed download's instance is parked for reuse, so it is only stopped; only a CURRENT load
+        // parks: a disposed client would keep a stopped instance nobody inits again
+        if (downloadFailed && !superseded()) {
+            try { engine.uci('stop'); } catch (e2) { /* */ }
             dropSpare(clientId);   // one parked instance per client
             spare[clientId] = {name: engineName, engine};
-        }
+        } else freeEngine(engine);
+        maybeGoIdle();
         throw e;
     }
     if (superseded()) return abandon(engine);

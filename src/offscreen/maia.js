@@ -97,9 +97,7 @@ export async function createMaiaEngine(level, listen, net = null) {
     // download progress as `info string`, so the panel does not read a first download as silence
     const note = (msg) => { try { listen(`info string ${msg}`); } catch (e) { /* no listener yet */ } };
     await loadTable(note);
-    const Chess = self.Chess;
-    const dir = net ? net.dir : '/lib/engine/maia';
-    const file = net ? net.file : `maia-${level}.onnx`;
+    const {dir, file} = net || {dir: '/lib/engine/maia', file: `maia-${level}.onnx`};
     const bytes = new Uint8Array(await fetchModel(dir, file, note));
     const session = await ort.InferenceSession.create(bytes);
     console.log(`[lc0 net] ${file} loaded (${bytes.length} bytes), onnxruntime ready`);
@@ -107,7 +105,7 @@ export async function createMaiaEngine(level, listen, net = null) {
     let history = [], legalUcis = [], castles = new Set(), black = false, multipv = 1;
 
     function setPosition(fen, moves) {
-        const chess = new Chess('chess', fen || undefined);
+        const chess = new self.Chess('chess', fen || undefined);
         // Repetition key as lc0 compares: placement, side, castling, and the ep square only when an ep
         // capture is legal (chess.js prints it after every double push, which would hide repeats).
         const repKey = () => {
@@ -144,8 +142,7 @@ export async function createMaiaEngine(level, listen, net = null) {
         const cp = valueToCp(Array.from(out['/output/wdl'].data)); // one position eval (same for every line)
         // `multipv` is required (no arrows without it) and best-first (multipv 1 resets the panel's
         // lines). `maiaprob` (ten-thousandths) goes before `pv`, which parseInfo reads to the end.
-        const n = Math.min(lines, scored.length);
-        for (let i = 0; i < n; i++)
+        for (let i = 0; i < Math.min(lines, scored.length); i++)
             listen(`info depth 1 multipv ${i + 1} score cp ${cp} `
                  + `maiaprob ${Math.round(scored[i][1] * 10000)} pv ${scored[i][0]}`);
         console.log(`[Maia] ${net ? file : `level ${level}`} played ${scored[0][0]} (${(scored[0][1] * 100).toFixed(1)}%) - net pass ${(performance.now() - t0).toFixed(1)}ms`);
@@ -162,10 +159,8 @@ export async function createMaiaEngine(level, listen, net = null) {
                 if (m) multipv = Math.max(1, parseInt(m[1]) || 1);
             }
             else if (line.startsWith('position')) {
-                const fenM = /position\s+fen\s+(.+?)(?:\s+moves\s+(.*))?$/.exec(line);
-                const startM = /position\s+startpos(?:\s+moves\s+(.*))?$/.exec(line);
-                if (fenM) setPosition(fenM[1], fenM[2]);
-                else if (startM) setPosition(null, startM[1]);
+                const m = /position\s+(?:fen\s+(.+?)|startpos)(?:\s+moves\s+(.*))?$/.exec(line);
+                if (m) setPosition(m[1], m[2]);
             }
             // A failed pass still owes a `bestmove`, or the panel sits on "calculating" for good (the
             // watchdog stands down because `isready` is answered locally).

@@ -49,26 +49,19 @@ async function download(urls, entry, file, onNote) {
         const arm = () => { clearTimeout(timer); timer = setTimeout(() => ctl.abort(), STALL_MS); };
         arm();
         try {
-            let r;
-            try {
-                r = await fetch(url, {signal: ctl.signal});
-            } catch (e) {
+            const r = await fetch(url, {signal: ctl.signal}).catch(() => {
                 throw coded('MPH-N01', ctl.signal.aborted ? `${file}: no answer from the download host in ${STALL_MS / 1000} s`
                     : `${file} is not bundled and could not be downloaded (offline, or the download host is blocked)`);
-            }
+            });
             if (!r.ok) throw coded('MPH-N01', `${file} could not be downloaded: HTTP ${r.status}`);
             const reader = r.body.getReader();
             for (;;) {
-                let chunk;
-                try {
-                    chunk = await reader.read();
-                } catch (e) {
+                const {done, value} = await reader.read().catch(e => {
                     // a cut after the headers is a bare TypeError; same "try again" case as a stall
                     throw coded('MPH-N02', ctl.signal.aborted
                         ? `${file} download stalled at ${got} of ${entry.size} bytes (nothing for ${STALL_MS / 1000} s)`
                         : `${file} download broke off at ${got} of ${entry.size} bytes (${e})`);
-                }
-                const {done, value} = chunk;
+                });
                 if (done) break;
                 arm();
                 if (got + value.byteLength > entry.size) {

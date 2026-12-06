@@ -87,17 +87,11 @@ export async function createMaia2Engine(listen, initialSelf, initialOppo) {
 
     let fen = null, moves = '', selfElo = initialSelf || 1500, oppoElo = initialOppo || 1500, multipv = 1;
 
-    function position(startFen, moveList) {
-        const chess = new Chess('chess', startFen && startFen !== 'startpos' ? startFen : undefined);
-        for (const uci of (moveList || '').trim().split(/\s+/).filter(Boolean)) {
-            chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
-        }
-        return chess;
-    }
-
     let opening = null;   // Maia-3, built the first time an opening position is asked about
     async function go(fen, moves) {
-        const board = position(fen, moves);
+        const board = new Chess('chess', fen && fen !== 'startpos' ? fen : undefined);
+        for (const uci of (moves || '').trim().split(/\s+/).filter(Boolean))
+            board.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
         if (plyOfFen(board.fen()) < MAIA2_FIRST_PLY) {
             // the promise is kept, so two gos build one session; a failed one is not, so the next retries
             const loading = !opening;
@@ -144,11 +138,9 @@ export async function createMaia2Engine(listen, initialSelf, initialOppo) {
         // view, which here read White a queen up as -4.62 with Black to move.
         const win = Math.min(1, Math.max(0, Number(out.logits_value.data[0]) / 2 + 0.5));
         const cp = Math.round(-Math.log10(1 / Math.min(0.9999, Math.max(0.0001, win)) - 1) * 400);
-        const n = Math.min(multipv, scored.length);
-        for (let i = 0; i < n; i++) {
+        for (let i = 0; i < Math.min(multipv, scored.length); i++)
             listen(`info depth 1 multipv ${i + 1} score cp ${cp} `
                 + `maiaprob ${Math.round(scored[i][1] * 10000)} pv ${scored[i][0]}`);
-        }
         listen(`bestmove ${scored[0][0]}`);
     }
 

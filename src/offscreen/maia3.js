@@ -47,7 +47,6 @@ function wdlToCp(wdl) {                    // [loss, draw, win] logits (side to 
 }
 
 export async function createMaia3Engine(listen, initialElo) {
-    const Chess = self.Chess;
     const note = (msg) => { try { listen(`info string ${msg}`); } catch (e) { /* no listener yet */ } };
     const bytes = new Uint8Array(await fetchModel('/lib/engine/maia3', 'maia3-23m.onnx', note));
     const session = await ort.InferenceSession.create(bytes);
@@ -56,7 +55,7 @@ export async function createMaia3Engine(listen, initialElo) {
     let fen = null, moves = '', selfElo = initialElo || 1500, oppoElo = initialElo || 1500, multipv = 1;
 
     async function go() {
-        const chess = new Chess('chess', fen || undefined);
+        const chess = new self.Chess('chess', fen || undefined);
         for (const u of moves.split(/\s+/).filter(Boolean))
             chess.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] });
         const cur = chess.fen();
@@ -104,10 +103,8 @@ export async function createMaia3Engine(listen, initialElo) {
                 }
             }
             else if (line.startsWith('position')) {
-                const fm = /position\s+fen\s+(.+?)(?:\s+moves\s+(.*))?$/.exec(line);
-                const sm = /position\s+startpos(?:\s+moves\s+(.*))?$/.exec(line);
-                if (fm) { fen = fm[1]; moves = fm[2] || ''; }
-                else if (sm) { fen = null; moves = sm[1] || ''; }
+                const m = /position\s+(?:fen\s+(.+?)|startpos)(?:\s+moves\s+(.*))?$/.exec(line);
+                if (m) { fen = m[1] || null; moves = m[2] || ''; }
             }
             // see maia.js: a failed pass still owes the panel a `bestmove`
             else if (line.startsWith('go')) go().catch((e) => {

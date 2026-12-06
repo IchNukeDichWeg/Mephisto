@@ -81,13 +81,10 @@ const LOW_CONFIDENCE_MAX = 0.9; // only mention a square the model was not alrea
 
 // softmax over one square's 13 logits, max subtracted first (raw exp() overflows to NaN)
 function squareProbs(logits, base) {
-    let max = logits[base];
-    for (let k = 1; k < 13; k++) if (logits[base + k] > max) max = logits[base + k];
-    let sum = 0;
-    const p = new Array(13);
-    for (let k = 0; k < 13; k++) { p[k] = Math.exp(logits[base + k] - max); sum += p[k]; }
-    for (let k = 0; k < 13; k++) p[k] /= sum;
-    return p;
+    const sq = Array.from({length: 13}, (_, k) => logits[base + k]);
+    const max = Math.max(...sq);
+    const e = sq.map(v => Math.exp(v - max)), sum = e.reduce((a, v) => a + v, 0);
+    return e.map(v => v / sum);
 }
 
 const pieceCount = (read) => (read.placement.match(/[pnbrqk]/gi) || []).length;
@@ -326,11 +323,9 @@ async function readBoard(bitmap, box) {
     for (let r = 0; r < 8; r++) {
         for (let f = 0; f < 8; f++) {
             const base = (r * 8 + f) * 13;
-            let best = 0;
-            for (let k = 1; k < 13; k++) if (logits[base + k] > logits[base + best]) best = k;
+            // a stable sort: on a tie the lower class index wins, for the best and the runner-up alike
+            const [best, second] = [...Array(13).keys()].sort((a, b) => logits[base + b] - logits[base + a]);
             const probs = squareProbs(logits, base);
-            let second = best === 0 ? 1 : 0;
-            for (let k = 0; k < 13; k++) if (k !== best && logits[base + k] > logits[base + second]) second = k;
             squares.push({
                 square: String.fromCharCode(97 + f) + (8 - r), // r=0 is rank 8, f=0 is file a
                 piece: sym(best),
@@ -347,16 +342,14 @@ async function readBoard(bitmap, box) {
     // there is swapped for a tagged copy, or the panel would offer the illegal reading as the likelier one.
     for (const fx of fixed) {
         const at = low.findIndex(sq => sq.square === fx.square);
-        if (at >= 0) { low[at] = {...low[at], repaired: fx.rule}; continue; }
-        const sq = squares.find(s => s.square === fx.square);
-        if (sq) low.push({...sq, repaired: fx.rule});
+        if (at >= 0) low[at] = {...low[at], repaired: fx.rule};
+        else low.push({...squares.find(s => s.square === fx.square), repaired: fx.rule});   // fixed squares come from squares
     }
     const placement = placementOf(squares);
-    // upsideDown is reported, not applied: the panel owns the flip (it also rotates its arrows)
-    const result = {placement, low, fixed, unresolved, lowCount: allLow.length, upsideDown: looksUpsideDown(placement)};
     lastCropHash = hash;
-    lastRead = result;
-    return result;
+    // upsideDown is reported, not applied: the panel owns the flip (it also rotates its arrows)
+    lastRead = {placement, low, fixed, unresolved, lowCount: allLow.length, upsideDown: looksUpsideDown(placement)};
+    return lastRead;
 }
 
 // The last detected box is reused while the image keeps its shape (no current caller reaches this: a
@@ -395,20 +388,15 @@ export async function recognize({dataUri, crop, clientId, fresh}, onNote) {
                                         cachedRead: true, cachedFrame: true, uriHits,
                                         totalMs: Math.round(performance.now() - t0)}};
     }
-    const blob = await (await fetch(dataUri)).blob();
-    const bitmap = await createImageBitmap(blob);
+    const bitmap = await createImageBitmap(await (await fetch(dataUri)).blob());
     const tDecode = performance.now();
     const key = boxKey(clientId, bitmap.width, bitmap.height);
-    let box = crop, cached = false, tDetect = tDecode;
+    const cached = !crop && !fresh && boxCache.has(key);
+    let box = cached ? boxCache.get(key) : crop, tDetect = tDecode;
     if (!box) {
-        if (!fresh && boxCache.has(key)) {
-            box = boxCache.get(key);
-            cached = true;
-        } else {
-            box = await detectBoard(bitmap);
-            tDetect = performance.now();
-            if (box) boxCacheSet(key, box);
-        }
+        box = await detectBoard(bitmap);
+        tDetect = performance.now();
+        if (box) boxCacheSet(key, box);
     }
     if (!box) return {error: 'no board found'};
     const tBefore = performance.now();
