@@ -1741,7 +1741,10 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
       ok('with the panel open, Puzzle Next, Grind Mode and Accept Rematch press their buttons', pressedWith(true, true) === 'grind,next,rematch', pressedWith(true, true));
       ok('with the panel closed they press nothing', pressedWith(false, false) === '', pressedWith(false, false));
       ok('a panel closed during the wait calls the press off', pressedWith(true, false) === '', pressedWith(true, false)); }
-    ok('closing the panel (toolbar, panic key or popup mode) is recorded, so it stays closed', (csrc.match(/notePanelState\('closed'\)/g) || []).length === 3);
+    ok('closing the panel (toolbar, panic key or popup mode) is recorded, so it stays closed', (csrc.match(/notePanelState\('closed'\)/g) || []).length === 1
+       && /function closePanel\(\) \{\s*removeOverlay\(\);\s*notePanelState\('closed'\);/.test(csrc)
+       && /if \(overlayEl\(PANEL_OVERLAY_ID\)\) return closePanel\(\);/.test(csrc)
+       && /response\.closeOverlay\) return void closePanel\(\);/.test(csrc) && /closePanel: \(\) => closePanel\(\),/.test(csrc));
     ok('the X in the title bar takes the same path: the count above passed while it only removed the panel',
        /querySelector\('\.mephisto-overlay-close'\)\.addEventListener\('click', \(\) => self\.MephistoContent\.closePanel\(\)\);/.test(csrc)); }
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');

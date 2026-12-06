@@ -90,9 +90,7 @@
             // A touch drag taken as a pan ends in pointercancel: put the piece back, submit nothing.
             // end() unhooks the drag and reports whether the piece was actually dragged.
             const end = () => {
-                window.removeEventListener('pointermove', move, true);
-                window.removeEventListener('pointerup', up, true);
-                window.removeEventListener('pointercancel', cancel, true);
+                for (const [type, fn] of hooks) window.removeEventListener(type, fn, true);
                 dragFrom = null; dragEnd = null;
                 if (!dragGhost) return false;
                 dragGhost.remove(); dragGhost = null;
@@ -116,9 +114,8 @@
                 }
                 else render();
             };
-            window.addEventListener('pointermove', move, true);
-            window.addEventListener('pointerup', up, true);
-            window.addEventListener('pointercancel', cancel, true);
+            const hooks = [['pointermove', move], ['pointerup', up], ['pointercancel', cancel]];
+            for (const [type, fn] of hooks) window.addEventListener(type, fn, true);
             dragEnd = end;
         }
 

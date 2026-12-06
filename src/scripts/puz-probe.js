@@ -21,9 +21,7 @@
 
     // An array of UCI moves or one space-separated string of them; other encodings travel as `raw`.
     const asLine = (v) => {
-        if (Array.isArray(v) && v.length && v.every(x => typeof x === 'string' && UCI_RE.test(x))) {
-            return v.join(' ');
-        }
+        if (Array.isArray(v) && v.length && v.every(x => typeof x === 'string' && UCI_RE.test(x))) return v.join(' ');
         if (typeof v === 'string' && v.trim()) {
             const parts = v.trim().split(/\s+/);
             if (parts.length && parts.every(x => UCI_RE.test(x))) return parts.join(' ');
@@ -364,8 +362,5 @@
     window.addEventListener('load', announce);
     // For the full ~20s, not until the first ack: another listener can answer first (seen live).
     let tries = 0;
-    const beat = setInterval(() => {
-        if (++tries > 40) { clearInterval(beat); return; }
-        announce();
-    }, 500);
+    const beat = setInterval(() => (++tries > 40 ? clearInterval(beat) : announce()), 500);
 })();

@@ -37,12 +37,15 @@ function tabActive() {
 // When the tab becomes active again after a move was held, re-push the unchanged position as a resume,
 // which bypasses both dedupes (ours on lastPushKey, the popup's on last_eval.fen).
 let resumePush = false; // next push is a resume: both dedupes must be bypassed for it
+function repushAsResume(push = schedulePush) {
+    lastPushKey = lastDisplayKey = null;
+    resumePush = true;
+    push();
+}
 function resumeIfDeferred() {
     if (deferredWhileHidden && tabActive()) {
         deferredWhileHidden = false;
-        resumePush = true;
-        lastPushKey = lastDisplayKey = null;
-        schedulePush();
+        repushAsResume();
     }
 }
 document.addEventListener('visibilitychange', resumeIfDeferred);
@@ -129,33 +132,15 @@ if (document.readyState === 'complete') setTimeout(bootContentScript, 0);
 else window.addEventListener('load', bootContentScript);
 
 function handleExtensionMessage(response, sender, sendResponse) {
-    if (response.toggleOverlay) {
-        toggleOverlay();
-        return;
-    }
-    if (response.closeOverlay) { // sent to every tab when the user switches to toolbar-popup mode
-        removeOverlay();
-        notePanelState('closed');
-        return;
-    }
-    if (response.dragSelect) {
-        startDragSelect();
-        return;
-    }
+    if (response.toggleOverlay) return void toggleOverlay();
+    // sent to every tab when the user switches to toolbar-popup mode
+    if (response.closeOverlay) return void closePanel();
+    if (response.dragSelect) return void startDragSelect();
     // the panel decided this game is over (Auto Resign / Auto Draw)
-    if (response.gameAction) {
-        doGameAction(response.gameAction);
-        return;
-    }
-    if (response.detectVariant) {
-        sendResponse({variant: detectVariant(), href: location.href, stated: variantIsStated()});
-        return;
-    }
+    if (response.gameAction) return void doGameAction(response.gameAction);
+    if (response.detectVariant) return void sendResponse(variantFacts());
     // the toolbar popup is an extension page, where self.puzzleCaptureFor does not exist
-    if (response.puzzleCaptureFor) {
-        sendResponse(puzzleCaptureFor(response.puzzleCaptureFor));
-        return;
-    }
+    if (response.puzzleCaptureFor) return void sendResponse(puzzleCaptureFor(response.puzzleCaptureFor));
     // Copy Diagnostics from the toolbar popup: the page-side fields only this world can fill
     if (response.diagContext) {
         let content;
@@ -223,9 +208,7 @@ function handleExtensionMessage(response, sender, sendResponse) {
             mismatchAborts++;
             console.warn(`Mephisto: board changed since the analysed position -- move dropped, re-scraping (${mismatchAborts} so far)`);
             // a resume, so the popup's own dedupe does not swallow the (often identical) re-push
-            lastPushKey = lastDisplayKey = null;
-            resumePush = true;
-            pushWhenSettled();
+            repushAsResume(pushWhenSettled);
             return;
         }
         // the think/move timing the popup read fresh for this move, so slider changes apply at once
@@ -236,9 +219,7 @@ function handleExtensionMessage(response, sender, sendResponse) {
             console.warn('Mephisto: automove failed:', e);
             // a click Chrome refuses is refused on every retry; the panel shows the reason
             if (e?.clickRefused) return;
-            lastPushKey = lastDisplayKey = null;
-            resumePush = true;
-            schedulePush();
+            repushAsResume();
         };
         try {
             // Dispatch on the SHAPE of the message, never on our own config copy: the two copies can
@@ -345,7 +326,7 @@ self.MephistoContent = {
         `overlay=${overlayDraws}/${overlayMsgs} drawn/asked`,
         `scrape=${scrapeCount} avg ${scrapeCount ? (scrapeMs / scrapeCount).toFixed(1) : 0}ms`,
     ].filter(Boolean).join('  '),
-    detectVariant: () => ({variant: detectVariant(), href: location.href, stated: variantIsStated()}),
+    detectVariant: () => variantFacts(),
         // apply_explorer: the fixed-size box grows to fit the book block (the overlay never scrolls)
     setPanelBook: (on) => setPanelBook(on),
     // the title bar's minimize button lives out here, so its hotkey is answered here too
@@ -361,8 +342,13 @@ self.MephistoContent = {
     // an engine/variant/elo change rebuilds the panel (a page reload would reload the SITE)
     reopenPanel: async () => { removeOverlay(); await toggleOverlay(); },
     // the panic key and the panel's own X; a tab that closed it keeps it closed
-    closePanel: () => { removeOverlay(); notePanelState('closed'); },
+    closePanel: () => closePanel(),
 };
+function closePanel() {
+    removeOverlay();
+    notePanelState('closed');
+}
+const variantFacts = () => ({variant: detectVariant(), href: location.href, stated: variantIsStated()});
 
 // Hotkeys land on the GAME page, so the listener lives here and hands the action to the panel
 // (do_hotkey in popup.js). Bindings and the combo rule live in config-store.js.
@@ -514,24 +500,21 @@ function applyPanelStyle() {
     wrap.style.left = '0px';
 }
 
+// `box` is plain stored data (JSON), so nothing below can throw
 function readOverlayBox() {
-    try {
-        const box = siteValues?.box;
-        if (!box || !(box.width > 0)) return null;
-        // validated here: junk in storage must not draw an invisible panel with no way back
-        panelOpacity = (typeof box.opacity === 'number' && box.opacity >= 40 && box.opacity <= 100)
-            ? box.opacity : 100;
-        panelDock = ['free', 'left', 'right'].includes(box.dock) ? box.dock : 'free';
-        // a non-numeric left/top would put the fixed box below the fold: refuse the geometry only
-        if (!Number.isFinite(box.left) || !Number.isFinite(box.top)) return null;
-        // clamp back into the viewport (saved on a bigger screen / window since resized)
-        const width = Math.min(Math.max(box.width, 340), Math.round(window.innerWidth * 0.95));
-        const left = Math.min(Math.max(box.left, 0), window.innerWidth - 60);
-        const top = Math.min(Math.max(box.top, 0), window.innerHeight - 40);
-        return {left, top, width};
-    } catch (e) {
-        return null;
-    }
+    const box = siteValues?.box;
+    if (!box || !(box.width > 0)) return null;
+    // validated here: junk in storage must not draw an invisible panel with no way back
+    panelOpacity = (typeof box.opacity === 'number' && box.opacity >= 40 && box.opacity <= 100)
+        ? box.opacity : 100;
+    panelDock = ['free', 'left', 'right'].includes(box.dock) ? box.dock : 'free';
+    // a non-numeric left/top would put the fixed box below the fold: refuse the geometry only
+    if (!Number.isFinite(box.left) || !Number.isFinite(box.top)) return null;
+    // clamp back into the viewport (saved on a bigger screen / window since resized)
+    const width = Math.min(Math.max(box.width, 340), Math.round(window.innerWidth * 0.95));
+    const left = Math.min(Math.max(box.left, 0), window.innerWidth - 60);
+    const top = Math.min(Math.max(box.top, 0), window.innerHeight - 40);
+    return {left, top, width};
 }
 
 // Drag a box around the board when auto-detection misses. The capture is in device pixels, so the
@@ -805,13 +788,6 @@ function setPanelCompact(on) {
     resizePanelBox();
 }
 
-// Called once the panel's markup is in place: from then on the box follows its content.
-function startPanelGrowth() {
-    const wrap = overlayEl(PANEL_OVERLAY_ID);
-    const frame = wrap?.querySelector('.mephisto-panel-box');
-    if (frame) { watchPanelContent(frame); resizePanelBox(); }
-}
-
 // the opening-explorer overlay adds a block under the alternative lines
 function setPanelBook(on) {
     panelBook = !!on;
@@ -864,11 +840,7 @@ function notePanelState(state) {
 }
 
 async function toggleOverlay() {
-    if (overlayEl(PANEL_OVERLAY_ID)) {
-        removeOverlay();
-        notePanelState('closed');
-        return;
-    }
+    if (overlayEl(PANEL_OVERLAY_ID)) return closePanel();
     notePanelState('open');
     // The panel's markup and CSS arrive as BYTES: a chrome-extension:// URL would hand the page our id
     // and land in its Resource Timing.
@@ -1011,7 +983,9 @@ async function toggleOverlay() {
     // need web_accessible_resources and leak the id via Resource Timing).
     try {
         self.MephistoPanel.initPanel(overlayRoot, mephistoTabId);
-        startPanelGrowth();
+        // the markup is in place: from then on the box follows its content
+        watchPanelContent(frame);
+        resizePanelBox();
     } catch (e) {
         console.warn('Mephisto: panel failed to start', e);
     }
@@ -1481,6 +1455,18 @@ function overlayFollow(kind, payload) {
 }
 function dropPendingOverlay(kind) { delete pendingOverlay[kind]; }
 
+// An eval bar, graph or stats box in page coordinates under the panel, made (and `init`ed) on first use.
+function overlayBox(id, css, init) {
+    let box = overlayEl(id);
+    if (box) return box;
+    box = document.createElement('div');
+    box.id = id;
+    box.style.cssText = `position: absolute; z-index: ${BOARD_OVERLAY_Z}; pointer-events: none; ${css}`;
+    init?.(box);
+    getOverlayRoot().appendChild(box);
+    return box;
+}
+
 function clearEvalBar() {
     overlayEl(LIVESTATS_OVERLAY_ID)?.remove();
     overlayEl(EVALHIST_OVERLAY_ID)?.remove();
@@ -1502,27 +1488,20 @@ function drawEvalBar({frac, text, winningWhite, history, phases, stats, bar: wan
         drawLiveStats(stats, bounds);
         return;
     }
-    let bar = overlayEl(EVALBAR_OVERLAY_ID);
-    let white, num;
-    if (!bar) {
-        bar = document.createElement('div');
-        bar.id = EVALBAR_OVERLAY_ID;
-        bar.style.cssText = `position: absolute; z-index: ${BOARD_OVERLAY_Z}; pointer-events: none; ` +
-            'background: #403d39; border-radius: 3px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.4);';
-        white = document.createElement('div');
-        white.className = 'mephisto-evalbar-white';
-        white.style.cssText = 'position: absolute; left: 0; width: 100%; background: #f0f0f0; ' +
-            'transition: height 0.2s, top 0.2s, bottom 0.2s;';
-        num = document.createElement('div');
-        num.className = 'mephisto-evalbar-num';
-        num.style.cssText = 'position: absolute; left: 0; width: 100%; text-align: center; ' +
-            'font: 700 12px/1.4 Roboto, Arial, sans-serif;';
-        bar.append(white, num);
-        getOverlayRoot().appendChild(bar);
-    } else {
-        white = bar.querySelector('.mephisto-evalbar-white');
-        num = bar.querySelector('.mephisto-evalbar-num');
-    }
+    const bar = overlayBox(EVALBAR_OVERLAY_ID,
+        'background: #403d39; border-radius: 3px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.4);', (box) => {
+            const fill = document.createElement('div');
+            fill.className = 'mephisto-evalbar-white';
+            fill.style.cssText = 'position: absolute; left: 0; width: 100%; background: #f0f0f0; ' +
+                'transition: height 0.2s, top 0.2s, bottom 0.2s;';
+            const label = document.createElement('div');
+            label.className = 'mephisto-evalbar-num';
+            label.style.cssText = 'position: absolute; left: 0; width: 100%; text-align: center; ' +
+                'font: 700 12px/1.4 Roboto, Arial, sans-serif;';
+            box.append(fill, label);
+        });
+    const white = bar.querySelector('.mephisto-evalbar-white');
+    const num = bar.querySelector('.mephisto-evalbar-num');
 
     bar.style.left = `${bounds.left + window.scrollX - GAP - BAR_W}px`;
     bar.style.top = `${bounds.top + window.scrollY}px`;
@@ -1549,16 +1528,10 @@ function drawEvalBar({frac, text, winningWhite, history, phases, stats, bar: wan
 function drawLiveStats(stats, bounds) {
     // gated on the stats, not the graph's history: Live Stats has its own toggle
     if (!stats || !stats.plies) { overlayEl(LIVESTATS_OVERLAY_ID)?.remove(); return; }
-    let box = overlayEl(LIVESTATS_OVERLAY_ID);
-    if (!box) {
-        box = document.createElement('div');
-        box.id = LIVESTATS_OVERLAY_ID;
-        box.style.cssText = `position: absolute; z-index: ${BOARD_OVERLAY_Z}; pointer-events: none; ` +
-            'background: #262421; border-radius: 3px; box-shadow: 0 1px 3px rgba(0,0,0,0.4); ' +
-            'font: 11px system-ui, sans-serif; color: #d8d8d8; padding: 4px 6px; ' +
-            'display: flex; justify-content: space-between; gap: 8px;';
-        getOverlayRoot().appendChild(box);
-    }
+    const box = overlayBox(LIVESTATS_OVERLAY_ID,
+        'background: #262421; border-radius: 3px; box-shadow: 0 1px 3px rgba(0,0,0,0.4); ' +
+        'font: 11px system-ui, sans-serif; color: #d8d8d8; padding: 4px 6px; ' +
+        'display: flex; justify-content: space-between; gap: 8px;');
     box.style.left = `${bounds.left + window.scrollX}px`;
     // under the graph (itself 8px under the board) when the graph is there, else directly under the board
     const graph = overlayEl(EVALHIST_OVERLAY_ID);
@@ -1599,15 +1572,8 @@ function drawEvalHistory(history, bounds, flipped, phases) {
         overlayEl(EVALHIST_OVERLAY_ID)?.remove();
         return;
     }
-    let box = overlayEl(EVALHIST_OVERLAY_ID);
-    if (!box) {
-        box = document.createElement('div');
-        box.id = EVALHIST_OVERLAY_ID;
-        box.style.cssText = `position: absolute; z-index: ${BOARD_OVERLAY_Z}; pointer-events: none; ` +
-            'background: #262421; border-radius: 3px; overflow: hidden; ' +
-            'box-shadow: 0 1px 3px rgba(0,0,0,0.4);';
-        getOverlayRoot().appendChild(box);
-    }
+    const box = overlayBox(EVALHIST_OVERLAY_ID,
+        'background: #262421; border-radius: 3px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.4);');
     const W = Math.max(1, Math.round(bounds.width));
     box.style.left = `${bounds.left + window.scrollX}px`;
     box.style.top = `${bounds.top + window.scrollY + bounds.height + 8}px`;
@@ -1731,28 +1697,10 @@ function isGeometricVariantsBoard() {
     return CC_GEOMETRIC_VARIANTS.includes(slug);
 }
 
-// An 8x8-only twin of fourPCGeometry (which is hardcoded to 14x14); fold them together once this has
-// run on real games.
+// The 8x8 twin of fourPCGeometry; null when the labels are not an 8x8 board's (4PC has its own).
 function variantsGeometry() {
-    const svg = [...document.querySelectorAll('svg')]
-        .find(e => /Coordinates/.test(String(e.getAttribute('class') || '')));
-    if (!svg) return null;
-    const labels = [...svg.querySelectorAll('text')].map(t => ({
-        v: (t.textContent || '').trim(), x: parseFloat(t.getAttribute('x')), y: parseFloat(t.getAttribute('y')),
-    })).filter(t => isFinite(t.x) && isFinite(t.y));
-    const digits = labels.filter(t => /^\d+$/.test(t.v));
-    const letters = labels.filter(t => /^[a-h]$/.test(t.v));
-    if (digits.length !== 8 || letters.length !== 8) return null; // not an 8x8 board; 4PC has its own
-    const spread = (a, k) => new Set(a.map(t => Math.floor(t[k]))).size;
-    const rankAxis = spread(digits, 'x') > spread(digits, 'y') ? 'x' : 'y';
-    const fileAxis = rankAxis === 'x' ? 'y' : 'x';
-    const rankAt = {}, fileAt = {};
-    for (const t of digits) rankAt[Math.floor(t[rankAxis])] = parseInt(t.v, 10);
-    for (const t of letters) fileAt[Math.floor(t[fileAxis])] = t.v;
-    const host = document.querySelector('.TheBoard-squares') || svg.parentElement;
-    const rect = host.getBoundingClientRect();
-    if (!rect.width) return null;
-    return {rankAxis, fileAxis, rankAt, fileAt, size: rect.width / 8, rect};
+    const geo = labelGeometry(8);
+    return (typeof geo === 'object' && geo.rect.width) ? geo : null;
 }
 
 // piece elements -> {square: 'K'|'k'|...}, board squares only.
@@ -2010,14 +1958,9 @@ function scrapePositionFen(moves = getMoveRecords()) {
             // skip a childless placeholder: a TypeError would fail the WHOLE scrape, and a gap
             // only makes the popup's SAN replay throw (safe), unlike a silently truncated prefix
             if (!move) continue;
-            if (move.lastElementChild?.classList.contains('icon-font-chess')) {
-                res += figurineSan(move.lastElementChild.getAttribute('data-figurine'), move.innerText) + '*****';
-            } else {
-                res += move.innerText + '*****';
-            }
-            if (!config.simon_says_mode && !toLatest && move === selectedMove) {
-                break;
-            }
+            const icon = move.lastElementChild?.classList.contains('icon-font-chess') ? move.lastElementChild : null;
+            res += (icon ? figurineSan(icon.getAttribute('data-figurine'), move.innerText) : move.innerText) + '*****';
+            if (!config.simon_says_mode && !toLatest && move === selectedMove) break;
         }
     } else if (site === 'lichess') {
         // The live game list always reads to the latest move: lichess's obfuscated selected-move
@@ -2028,9 +1971,7 @@ function scrapePositionFen(moves = getMoveRecords()) {
             // a sideline's first move carries its number inside the node ("1...c5"); the SAN is the <san>
             const san = move.querySelector?.('san');
             res += (san ? san.textContent : move.innerText.replace(/\n.*/, '')) + '*****';
-            if (!config.simon_says_mode && !isLiveGame && move === selectedMove) {
-                break;
-            }
+            if (!config.simon_says_mode && !isLiveGame && move === selectedMove) break;
         }
     }
     return res;
@@ -2062,17 +2003,13 @@ function isPuzzlePage() {
 }
 
 function scrapePositionPuz() {
-    if (isAnimating() && !animationStalled()) {
-        throw Error("Board is animating. Can't scrape.")
-    }
+    if (isAnimating() && !animationStalled()) throw Error("Board is animating. Can't scrape.");
     let res = '';
     const occupied = new Set(); // squares holding a piece, for the torn-read guard below
     if (site === 'chesscom') {
         for (const piece of getPieces()) {
             let [colorTypeClass, coordsClass] = [piece.classList[1], piece.classList[2]];
-            if (!coordsClass.includes('square')) {
-                [colorTypeClass, coordsClass] = [coordsClass, colorTypeClass];
-            }
+            if (!coordsClass.includes('square')) [colorTypeClass, coordsClass] = [coordsClass, colorTypeClass];
             const [color, type] = colorTypeClass;
             const coordsStr = coordsClass.split('-')[1];
             const coords = String.fromCharCode('a'.charCodeAt(0) + parseInt(coordsStr[0]) - 1) + coordsStr[1];
@@ -2095,9 +2032,7 @@ function scrapePositionPuz() {
                 if (lastPuzPlacement && placement === lastPuzPlacement && highlightKey !== lastPuzHighlight) {
                     puzTearCount = (puzTearKey === tearKey) ? puzTearCount + 1 : 1;
                     puzTearKey = tearKey;
-                    if (puzTearCount <= PUZ_TEAR_RETRIES) {
-                        throw Error('Board mid-update (highlight moved but no piece did).');
-                    }
+                    if (puzTearCount <= PUZ_TEAR_RETRIES) throw Error('Board mid-update (highlight moved but no piece did).');
                 } else {
                     puzTearKey = ''; puzTearCount = 0;
                 }
@@ -2105,9 +2040,7 @@ function scrapePositionPuz() {
                 // piece is still on its origin, a legal position that never existed (the "didn't wait
                 // for the opponent and blundered" bug). Only `from` occupied proves it: requiring `to`
                 // too would reject a settled castle highlighted by the rook's squares forever.
-                if (occupied.has(from)) {
-                    throw Error('Board mid-update (piece still on the last move\'s origin square).');
-                }
+                if (occupied.has(from)) throw Error('Board mid-update (piece still on the last move\'s origin square).');
                 if (occupied.has(to)) res += `lm-${from}${to}*****`;
             }
         } catch (e) {
@@ -2125,14 +2058,15 @@ function scrapePositionPuz() {
         const sqName = (file, rank) => (getOrientation() === 'black')
             ? String.fromCharCode('h'.charCodeAt(0) - file + 1) + rank
             : String.fromCharCode('a'.charCodeAt(0) + file - 1) + (9 - rank);
+        // a translate(x, y) in squares, 1-based
+        const cellOf = (t) => t.substring(t.indexOf('(') + 1, t.length - 1).replaceAll('px', '').replace(' ', '')
+            .split(',').map(num => Number(num) / squarePx + 1);
         for (const piece of getPieces()) {
             if (piece.classList[0] === 'ghost') continue; // the drag placeholder
             const transform = piece.classList.contains('dragging')
                 ? document.querySelector('.ghost')?.style.transform ?? piece.style.transform
                 : piece.style.transform;
-            const xyCoords = transform.substring(transform.indexOf('(') + 1, transform.length - 1)
-                .replaceAll('px', '').replace(' ', '').split(',')
-                .map(num => Number(num) / squarePx + 1);
+            const xyCoords = cellOf(transform);
             // fractional = mid-animation, which chessground no longer tags `.anim`: scraping now
             // emits a corrupt partial position ("8/8/8/8/8/8/8/NB1QBN1R")
             const file = Math.round(xyCoords[0]);
@@ -2150,9 +2084,7 @@ function scrapePositionPuz() {
         if (site === 'lichess' || site === 'blitztactics') {
             try {
                 const sqOf = el => {
-                    const t = el?.style?.transform || '';
-                    const [x, y] = t.substring(t.indexOf('(') + 1, t.length - 1).replaceAll('px', '').replace(' ', '')
-                        .split(',').map(n => Math.round(Number(n) / squarePx + 1));
+                    const [x, y] = cellOf(el?.style?.transform || '').map(Math.round);
                     if (!(x >= 1 && x <= 8 && y >= 1 && y <= 8)) return null;
                     return sqName(x, y);
                 };
@@ -2219,9 +2151,7 @@ function boardFlippedFromSide() {
 
 function getOrientation() {
     let orientedBlack = true;
-    if (site === 'taketaketake') {
-        return (ttQuery()?.myColor === 'black') ? 'black' : 'white';
-    }
+    if (site === 'taketaketake') return (ttQuery()?.myColor === 'black') ? 'black' : 'white';
     if (site === 'chessbase') {
         // from the model, else from the side to move
         const geo = cbGeometry();
@@ -2255,11 +2185,11 @@ function getOrientation() {
 function getChesscomVariantsOrientation() {
     const pieces = [...document.querySelectorAll('.piece.BasePiece-component:not([data-dead])')];
     const yOf = (p) => parseFloat((/,\s*(-?\d+(?:\.\d+)?)px/.exec(p.getAttribute('style')) || [0, 0])[1]);
+    const avg = a => a.reduce((x, y) => x + y, 0) / a.length;
     const two = pieces.filter(p => CC_VARIANTS_COLORS[p.getAttribute('data-color')]);
     if (two.length >= 2) {
         const ys = {w: [], b: []};
         for (const p of two) ys[CC_VARIANTS_COLORS[p.getAttribute('data-color')]].push(yOf(p));
-        const avg = a => a.reduce((x, y) => x + y, 0) / a.length;
         if (ys.w.length && ys.b.length) return (avg(ys.w) > avg(ys.b)) ? 'white' : 'black';
     }
     const groups = {}; // colour code -> {ys:[...], light}
@@ -2269,10 +2199,9 @@ function getChesscomVariantsOrientation() {
     }
     const sides = Object.values(groups).filter(g => g.light != null);
     if (sides.length < 2) return 'white';
-    const avgY = g => g.ys.reduce((a, b) => a + b, 0) / g.ys.length;
     const white = sides.reduce((a, b) => (b.light > a.light ? b : a));
     const black = sides.reduce((a, b) => (b.light < a.light ? b : a));
-    return (avgY(white) > avgY(black)) ? 'white' : 'black';
+    return (avg(white.ys) > avg(black.ys)) ? 'white' : 'black';
 }
 
 // mean luminance of the fill colours in a variants piece's data-URI SVG sprite (0=black..1=white)
@@ -2435,14 +2364,9 @@ function acceptPuzzleCaptures(found) {
         puzzleSeen++;
         // Every reading that might be the solution (TCN and SAN are decoded here); only one that
         // replays legally survives, so offering several costs nothing.
-        const lineStrs = [];
-        if (f.line) lineStrs.push(f.line);
-        if (Array.isArray(f.alts)) for (const a of f.alts) if (a) lineStrs.push(a);
+        const lineStrs = [f.line, ...(Array.isArray(f.alts) ? f.alts : [])].filter(Boolean);
         if (!lineStrs.length && f.raw && typeof f.raw.value === 'string') {
-            const tcn = puzzleTcnToUci(f.raw.value.trim());
-            if (tcn) lineStrs.push(tcn);
-            const san = puzzleSanToUci(f.fen, f.raw.value);
-            if (san) lineStrs.push(san);
+            lineStrs.push(...[puzzleTcnToUci(f.raw.value.trim()), puzzleSanToUci(f.fen, f.raw.value)].filter(Boolean));
         }
         if (!lineStrs.length) {
             if (f.raw) {
@@ -2479,9 +2403,7 @@ function acceptPuzzleCaptures(found) {
                 if (cut > san.length) continue;
                 try {
                     const c = new Chess('chess');
-                    let ok = true;
-                    for (let i = 0; i < cut; i++) if (!puzzleTryMove(c, san[i])) { ok = false; break; }
-                    if (ok) cands.push(c.fen());
+                    if (san.slice(0, cut).every(m => puzzleTryMove(c, m))) cands.push(c.fen());
                 } catch (e) { /* not a game we can replay */ }
             }
         }
@@ -2632,21 +2554,22 @@ function fourPCTurnFrom(lastFilled, movedSeat, isAlive) {
     return isAlive('R') ? 'R' : nextLiving('R');
 }
 
-// The board's own coordinate labels -> which screen axis carries ranks, and what sits at each index.
-// viewBox is "0 0 14 14", so one SVG unit is one square and Math.floor(x) is the column.
-function fourPCGeometry() {
+// The board's own coordinate labels (n files, n ranks) -> which screen axis carries ranks, and what sits
+// at each index; a string says why not. The 4PC viewBox is "0 0 14 14", so one SVG unit is one square
+// and Math.floor(x) is the column.
+function labelGeometry(n) {
     const svg = [...document.querySelectorAll('svg')]
         .find(e => /Coordinates/.test(String(e.getAttribute('class') || '')));
-    if (!svg) return fourPCFail('no Coordinates svg on the page') || null;
+    if (!svg) return 'no Coordinates svg on the page';
     const labels = [...svg.querySelectorAll('text')].map(t => ({
         v: (t.textContent || '').trim(), x: parseFloat(t.getAttribute('x')), y: parseFloat(t.getAttribute('y')),
     })).filter(t => isFinite(t.x) && isFinite(t.y));
     const digits = labels.filter(t => /^\d+$/.test(t.v));
-    const letters = labels.filter(t => /^[a-n]$/.test(t.v));
-    if (digits.length !== 14 || letters.length !== 14) {
-        return fourPCFail(`coordinate labels: ${digits.length} digits, ${letters.length} letters (want 14/14)`) || null;
+    const letters = labels.filter(t => new RegExp(`^[a-${FOURPC_FILES[n - 1]}]$`).test(t.v));
+    if (digits.length !== n || letters.length !== n) {
+        return `coordinate labels: ${digits.length} digits, ${letters.length} letters (want ${n}/${n})`;
     }
-    // ranks vary along whichever axis has 14 distinct values; files take the other
+    // ranks vary along whichever axis has n distinct values; files take the other
     const spread = (a, k) => new Set(a.map(t => Math.floor(t[k]))).size;
     const rankAxis = spread(digits, 'x') > spread(digits, 'y') ? 'x' : 'y';
     const fileAxis = rankAxis === 'x' ? 'y' : 'x';
@@ -2655,7 +2578,12 @@ function fourPCGeometry() {
     for (const t of letters) fileAt[Math.floor(t[fileAxis])] = t.v;
     const host = document.querySelector('.TheBoard-squares') || svg.parentElement;
     const rect = host.getBoundingClientRect();
-    return {rankAxis, fileAxis, rankAt, fileAt, size: rect.width / 14, rect};
+    return {rankAxis, fileAxis, rankAt, fileAt, size: rect.width / n, rect};
+}
+
+function fourPCGeometry() {
+    const geo = labelGeometry(14);
+    return (typeof geo === 'string') ? fourPCFail(geo) || null : geo;
 }
 
 // piece elements -> {square: {seat, type}}. Corners carry data-invisible and are skipped; FEN4
@@ -2836,9 +2764,9 @@ function scrapePosition4PC() {
     // The diff names the mover only on the first scrape of a new board (fourPCPrev advances then), so
     // that mover stands while the board AND the table are unchanged; a table change hands it back.
     let movedSeat = d?.moved && d.cleanPly ? d.moved.seat : null;
-    const moverKey = Object.keys(board).sort().map(k => k + board[k].seat + board[k].type).join();
-    if (movedSeat) fourPCLastMover = {seat: movedSeat, lastFilled, key: moverKey};
-    else if (fourPCLastMover?.lastFilled === lastFilled && fourPCLastMover.key === moverKey) movedSeat = fourPCLastMover.seat;
+    const boardKey = Object.keys(board).sort().map(k => k + board[k].seat + board[k].type).join();
+    if (movedSeat) fourPCLastMover = {seat: movedSeat, lastFilled, key: boardKey};
+    else if (fourPCLastMover?.lastFilled === lastFilled && fourPCLastMover.key === boardKey) movedSeat = fourPCLastMover.seat;
     else fourPCLastMover = null;
     const turn = fourPCTurnFrom(lastFilled, movedSeat, alive);
     if (turn !== fourPCTurn) {
@@ -2852,7 +2780,6 @@ function scrapePosition4PC() {
     if (lastFilled < 0) fourPCCastleMem = null;
     const {short, long} = fourPCCastling(board);
     // Only a real change advances this. A second scrape of the same board lost the ep right.
-    const boardKey = Object.keys(board).sort().map(k => k + board[k].seat + board[k].type).join();
     if (boardKey !== fourPCPrevKey) {
         fourPCEp = fourPCEnPassant(board, fourPCPrev, fourPCEp);
         fourPCPrev = board;
@@ -2911,10 +2838,6 @@ function fourPCOurSeat(geo = fourPCGeometry()) {
 const FOURPC_PROMO_ORDER = ['q', 'b', 'r', 'n'];
 const FOURPC_PROMO_WAIT_MS = 1800;
 
-function fourPCFindPromoPicker() {
-    return findTheBoardPromoPicker(fourPCGeometry());
-}
-
 // The promotion picker on chess.com's TheBoard, found by shape: a 2x2 grid of four similar children
 // over the board. Shared by the 4PC lane and the 8x8 variants boards.
 function findTheBoardPromoPicker(geo) {
@@ -2951,7 +2874,7 @@ async function promote4PC(piece) {
     const deadline = Date.now() + FOURPC_PROMO_WAIT_MS;
     let found = null;
     while (!found && Date.now() < deadline) {
-        found = fourPCFindPromoPicker();
+        found = findTheBoardPromoPicker(fourPCGeometry());
         if (!found) await promiseTimeout(120);
     }
     if (!found) {
@@ -3017,9 +2940,7 @@ function simulateMove4PC(move, think = null, sessionGen = undefined) {
         };
         if (await click(m[1], total * 0.25) === false) return;
         if (await click(m[2], total * 0.75) === false) return;
-        if (m[3] && !superseded()) {
-            await promote4PC(m[3]);
-        }
+        if (m[3] && !superseded()) await promote4PC(m[3]);
     })();
 }
 
@@ -3466,20 +3387,16 @@ function lichessTreePath() {
 
 function getMoveRecords() {
     let moves;
-    if (site === 'taketaketake') {
-        return ttQuery()?.moves || []; // move-count verification reads .length
-    }
+    if (site === 'taketaketake') return ttQuery()?.moves || []; // move-count verification reads .length
     if (isChesscomVariants()) {
         // one cell per ply; real moves only (no placeholders or result markers)
         return Array.from(document.querySelectorAll('.moves-table-cell.moves-move')).filter(hasSanText);
     }
     if (site === 'chesscom') {  // wc-chess-board
-        moves = document.querySelectorAll('.node'); // vs player + computer (new)
-        if (moves.length === 0) {
-            moves = document.querySelectorAll('.move-text-component'); // vs player + computer (old)
-        }
-        if (moves.length === 0) {
-            moves = document.querySelectorAll('.move-text'); // analysis
+        // vs player + computer (new), the same (old), analysis
+        for (const sel of ['.node', '.move-text-component', '.move-text']) {
+            moves = document.querySelectorAll(sel);
+            if (moves.length) break;
         }
     } else if (site === 'lichess') { // cg-board
         const liveMoves = getLichessMovesApp(); // live game (real-time + correspondence)
@@ -3580,38 +3497,24 @@ function getLastMoveHighlights() {
         let highlights = Array.from(document.querySelectorAll('.highlight'));
         if (highlights.length === 3) {
             // three highlights: one is a user action (a dragged piece, or a clicked and released one)
-            const dragPiece = board.querySelector('.piece.dragging');
-            const hoverSquare = board.querySelector('.hover-square');
-            if (dragPiece) {
-                const dragSquareId = dragPiece.className.match('square-[0-9][0-9]')?.[0];
-                if (dragSquareId) highlights = highlights.filter(ht => !ht.classList.contains(dragSquareId));
-            } else if (hoverSquare) {
-                const hoverSquareId = hoverSquare.className.match('square-[0-9][0-9]')?.[0];
-                if (hoverSquareId) highlights = highlights.filter(ht => !ht.classList.contains(hoverSquareId));
-            }
+            const held = board.querySelector('.piece.dragging') || board.querySelector('.hover-square');
+            const heldSquareId = held?.className.match('square-[0-9][0-9]')?.[0];
+            if (heldSquareId) highlights = highlights.filter(ht => !ht.classList.contains(heldSquareId));
         }
         [fromSquare, toSquare] = [highlights[0], highlights[1]];
         if (!fromSquare || !toSquare) return [];
         const toPiece = document.querySelector(`.piece.${toSquare.classList[1]}`);
-        if (!toPiece) {
-            [fromSquare, toSquare] = [toSquare, fromSquare];
-        }
+        if (!toPiece) [fromSquare, toSquare] = [toSquare, fromSquare];
     } else if (site === 'lichess') {
         [toSquare, fromSquare] = Array.from(document.querySelectorAll('.last-move'));
         if (!toSquare || !fromSquare) return [];
-        const toPiece = Array.from(document.querySelectorAll('.main-board piece'))
-            .filter(piece => !!piece.classList[1])
-            .find(piece => piece.style.transform === toSquare.style.transform);
-        if (!toPiece) {
-            [toSquare, fromSquare] = [fromSquare, toSquare];
-        }
+        const toPiece = getPieces().find(piece => piece.style.transform === toSquare.style.transform);
+        if (!toPiece) [toSquare, fromSquare] = [fromSquare, toSquare];
     } else if (site === 'blitztactics') {
         [fromSquare, toSquare] = [document.querySelector('.move-from'), document.querySelector('.move-to')];
     }
 
-    if (!fromSquare || !toSquare) {
-        throw Error('Last move highlights not found');
-    }
+    if (!fromSquare || !toSquare) throw Error('Last move highlights not found');
     return [fromSquare, toSquare];
 }
 
@@ -3630,18 +3533,14 @@ function getTurn() {
             } else if (site === 'chesscom') {
                 firstTurn = chesscomUrlFenTurn() || 'w';
             }
-            const secondTurn = (firstTurn === 'w') ? 'b' : 'w';
-            return (getMoveRecords().length % 2 === 0) ? firstTurn : secondTurn;
+            if (getMoveRecords().length % 2 === 0) return firstTurn;
+            return (firstTurn === 'w') ? 'b' : 'w';
         }
         // No move list: a lichess GAME at its start, so White moves first whatever colour you play.
-        if (site === 'lichess') {
-            return 'w';
-        }
+        if (site === 'lichess') return 'w';
         // The same on chess.com outside puzzles (Play Computer ships no move list at all), unless the
         // page was opened on a `?fen=`, which states the side to move.
-        if (site === 'chesscom' && !isPuzzlePage()) {
-            return chesscomUrlFenTurn() || 'w';
-        }
+        if (site === 'chesscom' && !isPuzzlePage()) return chesscomUrlFenTurn() || 'w';
         // the Daily Puzzle starts on the SOLVER's move, unlike a rated puzzle (opponent's move first)
         if (site === 'chesscom' && /^\/daily(-chess-puzzle)?(\/|$)/.test(location.pathname)) {
             return (getOrientation() === 'black') ? 'b' : 'w';
@@ -3658,11 +3557,7 @@ function getTurn() {
 
     // an empty read ([], e.g. no `.last-move` at the start of a game) goes to turnFromContext
     let toSquare;
-    try {
-        toSquare = getLastMoveHighlights()[1];
-    } catch (e) {
-        toSquare = undefined;   // blitztactics still throws
-    }
+    try { toSquare = getLastMoveHighlights()[1]; } catch (e) { /* blitztactics still throws */ }
     if (!toSquare) return turnFromContext();
 
     let turn;
@@ -3671,10 +3566,7 @@ function getTurn() {
         const hlColorType = hlPiece && Array.from(hlPiece.classList).find(c => c.match(/[wb][prnbkq]/));
         turn = hlColorType ? ((hlColorType[0] === 'w') ? 'b' : 'w') : null;
     } else if (site === 'lichess' || site === 'blitztactics') {
-        const scope = (site === 'lichess') ? '.main-board piece' : '.board-area piece';
-        const toPiece = Array.from(document.querySelectorAll(scope))
-            .filter(piece => !!piece.classList[1])
-            .find(piece => piece.style.transform === toSquare.style.transform);
+        const toPiece = getPieces().find(piece => piece.style.transform === toSquare.style.transform);
         turn = toPiece ? (toPiece.classList.contains('white') ? 'b' : 'w') : null;
     }
     return turn || turnFromContext();
@@ -3752,16 +3644,9 @@ function getPromotionSelection(promotion) {
 }
 
 function isAnimating() {
-    let anim;
-    if (site === 'taketaketake') {
-        return false; // state-based scrape, no animating DOM
-    }
-    if (site === 'chesscom') {
-        anim = getBoard().getAttribute('data-test-animating');
-    } else if (site === 'lichess' || site === 'blitztactics') {
-        anim = getBoard().querySelector('piece.anim');
-    }
-    return !!anim;
+    if (site === 'chesscom') return !!getBoard().getAttribute('data-test-animating');
+    if (site === 'lichess' || site === 'blitztactics') return !!getBoard().querySelector('piece.anim');
+    return false; // taketaketake: state-based scrape, no animating DOM
 }
 
 function loadStartPosCache() {
@@ -4065,9 +3950,7 @@ function pressControl(el, landed = () => {}) {
         if (!document.contains(el)) return;          // gone already: nothing left to press
         try { el.click(); } catch (e) { /* silent by design */ }
     };
-    let hit = null;
-    try { if (r.width && r.height) hit = document.elementFromPoint(x, y); } catch (e) { /* treated as covered */ }
-    if (!hit || !(hit === el || el.contains(hit))) { direct(); landed(); return; }
+    if (!r.width || !r.height || !clickLandsOn(el, x, y)) { direct(); landed(); return; }   // covered
     try {
         chrome.runtime.sendMessage({cdpClick: true, x, y, travelMs: 0}, (res) => {
             void chrome.runtime.lastError;
@@ -4087,9 +3970,7 @@ const CONFIRM_POLL_MS = 150, CONFIRM_TRIES = 10;
 // reason: 'not-found' (no rules or no control) or 'no-effect' (pressed, the game went on)
 function resignFailed(reason = 'not-found') {
     try { sendToPanel({gameActionFailed: 'resign', reason}); } catch (e) { /* panel not booted */ }
-    lastPushKey = lastDisplayKey = null;
-    resumePush = true;
-    schedulePush();
+    repushAsResume();
 }
 function doGameAction(kind) {
     const rules = END_ACTION_SITES[site];
@@ -4120,19 +4001,13 @@ function doGameAction(kind) {
 }
 
 function grindTick() {
-    if (!panelRunning() || !GRIND_SITES[site] || !config || !config.grind_mode || !config.autoplay) {
-        grindCancel('mode off');
-        grindSeenFollowUp = false;
-        return;
-    }
-    if (heldWhileAway()) {            // the countdown starts over, in full, when you are back
-        grindCancel('the tab is inactive and Background Play is off');
-        grindSeenFollowUp = false;
-        return;
-    }
-    const box = GRIND_SITES[site].box();
-    if (!box) {                       // back in a game (or never finished one): reset and wait
-        grindCancel('the game is not over');
+    const stop = (!panelRunning() || !GRIND_SITES[site] || !config || !config.grind_mode || !config.autoplay) ? 'mode off'
+        // the countdown starts over, in full, when you are back
+        : heldWhileAway() ? 'the tab is inactive and Background Play is off'
+        // back in a game (or never finished one): reset and wait
+        : !GRIND_SITES[site].box() ? 'the game is not over' : null;
+    if (stop) {
+        grindCancel(stop);
         grindSeenFollowUp = false;
         return;
     }
@@ -4396,9 +4271,7 @@ function onPositionLoad(retries = 10) {
         return;
     }
     // only lichess has From-Position games; elsewhere a wrong-turn scrape of the standard start could be filed
-    if (site === 'lichess' && position !== DEFAULT_POSITION) {
-        writeStartPos(startPosKey(), {position, timestamp: Date.now()});
-    }
+    if (site === 'lichess' && position !== DEFAULT_POSITION) writeStartPos(startPosKey(), {position, timestamp: Date.now()});
 }
 
 // Resolves with the time that ACTUALLY passed: a hidden tab clamps timers to one a second, so
@@ -4406,9 +4279,7 @@ function onPositionLoad(retries = 10) {
 // move watchdog, on real time, tore the move down). DevTools disables the clamp, hiding it.
 function promiseTimeout(time) {
     const started = Date.now();
-    return new Promise((resolve) => {
-        setTimeout(() => resolve(Date.now() - started), time);
-    });
+    return new Promise((resolve) => setTimeout(() => resolve(Date.now() - started), time));
 }
 
 // CSS pixels -> click coordinates. CDP clicks in CSS pixels; the Python backend moves the OS cursor
@@ -4749,9 +4620,7 @@ function simulateMove(move, deselect, think = null, sessionGen = undefined) {
 
     function getBoundsFromCoords(coords) {
         const squareSide = boardBounds.width / 8;
-        const [xIdx, yIdx] = (orientation === 'white')
-            ? [coords[0].charCodeAt(0) - 'a'.charCodeAt(0), 8 - parseInt(coords[1])]
-            : ['h'.charCodeAt(0) - coords[0].charCodeAt(0), parseInt(coords[1]) - 1];
+        const [xIdx, yIdx] = squareIndex8(coords, orientation !== 'white');
         return new DOMRect(boardBounds.x + xIdx * squareSide, boardBounds.y + yIdx * squareSide, squareSide, squareSide);
     }
 
@@ -4786,9 +4655,7 @@ function simulateMove(move, deselect, think = null, sessionGen = undefined) {
             mismatchAborts++;
             lastAimed = `${move}->NOT CLICKED (board moved on during the think)`;
             // same recovery as the arrival-time drop: clear both dedupes and re-push
-            lastPushKey = lastDisplayKey = null;
-            resumePush = true;
-            pushWhenSettled();
+            repushAsResume(pushWhenSettled);
             return false;
         }
         const held = moveHeldBack();
@@ -4903,15 +4770,12 @@ function simulateMove(move, deselect, think = null, sessionGen = undefined) {
     // time within 8%, which is not a hand). Clamped both ways so the setting stays recognisable.
     const FITTS_REF_ID = 2;          // log2(3 + 1): a three-square move, the reference
     const FITTS_MIN = 0.6, FITTS_MAX = 1.6;
-    function fittsId(distPx, widthPx) {
-        return Math.log2(Math.max(distPx, 0) / Math.max(widthPx, 1) + 1);
-    }
     function fittsScale(fromSq, toSq) {
         try {
             const a = getBoundsFromCoords(fromSq), b2 = getBoundsFromCoords(toSq);
             const d = Math.hypot((b2.x - a.x), (b2.y - a.y));
             const w = Math.max(1, boardBounds.width / 8);
-            const id = fittsId(d, w);
+            const id = Math.log2(Math.max(d, 0) / w + 1);
             return Math.max(FITTS_MIN, Math.min(FITTS_MAX, id / FITTS_REF_ID));
         } catch (e) { return 1; }   // no geometry -> the setting behaves exactly as it always did
     }
@@ -4988,9 +4852,7 @@ async function simulateMoveVerified(move, deselect, verify, think = null, retrie
     console.warn(`Mephisto: move '${move}' failed to register after retries`);
     // Giving up must re-push: the unchanged board makes the same key, which lastPushKey and the
     // panel's `last_eval.fen !== fen` guard both swallow, leaving the answer unplayed.
-    lastPushKey = lastDisplayKey = null;
-    resumePush = true;
-    schedulePush();
+    repushAsResume();
 }
 
 // Double premove: click each of our forced moves from->to back-to-back, no verify and no waiting for
@@ -5041,12 +4903,8 @@ function simulatePvMoves(pv, sessionGen = undefined) {
             runtime += await promiseTimeout(50);
             try {
                 const observedLastMove = deriveLastMove();
-                if (observedLastMove !== lastMove) {
-                    return observedLastMove === move;
-                }
-            } catch (error) {
-                // retry on failure
-            }
+                if (observedLastMove !== lastMove) return observedLastMove === move;
+            } catch (error) { /* retry on failure */ }
         }
         return false;
     }
@@ -5058,12 +4916,10 @@ function simulatePvMoves(pv, sessionGen = undefined) {
                 bgLog('puzzle line superseded: remaining plies abandoned', {left: pv.length - i});
                 return;
             }
-            const lastMove = pv[i - 1];
-            const move = pv[i];
             if (i % 2 === 0) { // even index -> my move
-                await simulateMove(move, false, null, sessionGen);
-            } else { // odd index -> their move
-                if (!await confirmResponse(move, lastMove)) return;
+                await simulateMove(pv[i], false, null, sessionGen);
+            } else if (!await confirmResponse(pv[i], pv[i - 1])) { // odd index -> their move
+                return;
             }
         }
     }

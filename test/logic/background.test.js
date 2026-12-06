@@ -683,6 +683,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     vm.runInContext(`var backendDownUntil = 0, BACKEND_RETRY_MS = 30000, lastPushKey = 'k', lastDisplayKey = 'k', resumePush = false;
         function schedulePush() { pushes++; }
         ${declSrc(csrc, 'backendRefused')}
+        ${declSrc(csrc, 'repushAsResume')}
         ${declSrc(csrc, 'failed').trimStart()}`, c);
     const thrown = (() => { try { vm.runInContext(`backendRefused({clickRefused: 'x'})`, c); return null; } catch (e) { return e; } })();
     ok('SWALLOW-1: the page turns a refused click into a rejection marked clickRefused', thrown && thrown.clickRefused === true);
