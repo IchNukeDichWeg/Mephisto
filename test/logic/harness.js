@@ -42,4 +42,22 @@ function eq(name, got, want) {
 // text is this harness plus the shard the check runs in.
 const suiteSource = (shardFile) => fs.readFileSync(__filename, 'utf8') + '\n' + fs.readFileSync(shardFile, 'utf8');
 
-module.exports = {fs, vm, ROOT, eq, suiteSource};
+// ONE declaration's source, found by NAME rather than by the text around it, so a check survives
+// comment and code edits next to its subject: `function NAME(`, `async function NAME(`,
+// `const|let|var NAME =` or `class NAME`, at any indent. It runs to the line that closes it at the
+// declaration's own indent (a one-line declaration is that line). Throws unless declared exactly once.
+function declSrc(src, name) {
+    const lines = src.split('\n');
+    const re = new RegExp(`^(\\s*)(?:async\\s+)?(?:function\\*?\\s+${name}\\s*\\(|(?:const|let|var)\\s+${name}\\s*=|class\\s+${name}\\b)`);
+    const hits = lines.flatMap((l, i) => re.test(l) ? [i] : []);
+    if (hits.length !== 1) throw new Error(`declSrc: ${name} is declared ${hits.length} times`);
+    const i = hits[0], ind = lines[i].match(re)[1].length;
+    const indentOf = (l) => l.match(/^\s*/)[0].length;
+    let j = i + 1;
+    while (j < lines.length && (!lines[j].trim() || indentOf(lines[j]) > ind)) j++;
+    if (j < lines.length && indentOf(lines[j]) === ind && /^[}\])]/.test(lines[j].trim())) j++;
+    while (j > i + 1 && !lines[j - 1].trim()) j--;
+    return lines.slice(i, j).join('\n');
+}
+
+module.exports = {fs, vm, ROOT, eq, suiteSource, declSrc};

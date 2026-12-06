@@ -130,3 +130,14 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
     const dtm = S.sortMovesLikeLichess([{uci: 'a', category: 'loss', dtz: -3, dtm: -9}, {uci: 'b', category: 'loss', dtz: -5, dtm: -3}]).map(m => m.uci);
     ok('G5: when every move has a mate distance it outranks dtz', dtm.join() === 'b,a', dtm);
 }
+
+{
+    // declSrc: the by-name extractor the slice checks use. A whole function, a one-line const, and a
+    // throw (never a silent first match) for a missing or twice-declared name.
+    const {declSrc} = require('./harness');
+    const src = 'const A = 1;\nfunction f(x) {\n    if (x) {\n        return 1;\n    }\n    return 2;\n}\n\nfunction g() { return 3; }\nfunction d() {}\nfunction d() {}\n';
+    eq('declSrc: a whole function, closing brace included', declSrc(src, 'f'), 'function f(x) {\n    if (x) {\n        return 1;\n    }\n    return 2;\n}');
+    eq('declSrc: a one-line declaration', [declSrc(src, 'A'), declSrc(src, 'g')], ['const A = 1;', 'function g() { return 3; }']);
+    const throws = (n) => { try { declSrc(src, n); return false; } catch { return true; } };
+    eq('declSrc: a missing or twice-declared name throws', [throws('nope'), throws('d')], [true, true]);
+}
