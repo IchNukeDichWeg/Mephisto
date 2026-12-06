@@ -7,16 +7,13 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc} = require('./harness');
 // Good, Inaccuracy, Mistake, Miss, Blunder. Bands are win% LOST: <2 excellent, <5 good, <10
 // inaccuracy, <20 mistake, 20+ blunder. Brilliant/Great/Miss are specifiers on top.
 {
-    const core = fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8');
-    const cs = core.indexOf('function isMateScore');
-    const ce = core.indexOf('// ---- per-game statistics');
     const rctx = {console: {log() {}}};
     rctx.self = rctx;
     vm.createContext(rctx);
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), rctx);
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), rctx);
     vm.runInContext('const {classify, sacrificesMaterial, winPercent, CLASS_ORDER} = self.MephistoClassify;'
-                    + '\nconst MATE_CP = 100000;\n' + core.slice(cs, ce), rctx);
+                    + '\nconst MATE_CP = 100000;\n', rctx);
     const K = (o) => vm.runInContext(`classify(${JSON.stringify(o)})`, rctx);
 
     const cases = [
