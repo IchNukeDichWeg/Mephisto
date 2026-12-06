@@ -1,6 +1,6 @@
 // Logic checks: release tools, docs and the manifest.
 // Run alone with: node test/logic/tooling.test.js
-const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
+const {fs, vm, ROOT, eq, suiteSource, declSrc} = require('./harness');
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // the move classifier is injected into the page and Read from Screen captures the tab: both need host access to the page itself,
     // which lichess never had (Refute + class badges dead there) and captureVisibleTab only accepts as <all_urls> or a fresh toolbar click
@@ -13,8 +13,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const man = JSON.parse(fs.readFileSync(ROOT + '/manifest.json', 'utf8'));
     ok('no static entry', !JSON.stringify(man.content_scripts).includes('puz-probe') && man.permissions.includes('scripting'));
     const src = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
-    const a = src.indexOf("const PUZ_PROBE_ID = 'pz';");
-    const body = src.slice(a, src.indexOf('syncPuzProbe();\nchrome.runtime.onInstalled'));
+    const body = ['PUZ_PROBE_ID', 'PUZZLE_ROUTES', 'PUZ_PROBE_MATCHES', 'PUZZLE_PAGE_URL', 'puzProbeChain', 'syncPuzProbe'].map(n => declSrc(src, n)).join('\n');
     const world = (stored, registered) => {
         const log = []; let M = [];
         const chrome = {storage: {local: {get: async () => stored}}, scripting: {
@@ -112,7 +111,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const cl = fs.readFileSync(ROOT + '/tools/changelog.mjs', 'utf8'), c = vm.createContext({});
-    vm.runInContext(cl.slice(cl.indexOf('// ==== pure'), cl.indexOf('// ==== end pure ====')), c);
+    vm.runInContext(['versionOf', 'byVersionDesc', 'releaseBreaks', 'archiveEntries', 'renderChangelog'].map(n => declSrc(cl, n)).join('\n'), c);
     const entries = vm.runInContext('archiveEntries', c);
     // the shape of 3.1.135 / 3.1.136 in docs/RELEASES-ARCHIVE.md: a rule before the install line, then the next entry
     const arch = '# Archived release notes\n\nintro\n\n---\n\n## Mephisto 3.1.135 — x\n\nnotes\n\n---\n\nUnpacked extension — load it.\n\n'
@@ -202,7 +201,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     // Drive the REAL row loop with canned clicks whose hold/dwell are right-skewed like a lognormal.
     const src = fs.readFileSync(ROOT + '/test/cursor-oracle.mjs', 'utf8');
     const cut = (from, to) => { const a = src.indexOf(from), b = src.indexOf(to, a); if (a < 0 || b < 0) throw new Error('anchor ' + (a < 0 ? from : to)); return src.slice(a, b); };
-    const helpers = cut('const mean = (a)', '// The clock is stubbed');
+    const helpers = ['mean', 'sd', 'median', 'f'].map(n => declSrc(src, n)).join('\n') + '\n';
     const loop = cut('for (const travelMs of [8, 120, 300, 600])', "console.log('\\n  a hand");
     const lines = [];
     const holds = [80, 82, 84, 86, 300], dwells = [40, 45, 50, 55, 200];   // p50 84 / 50, means 126.4 / 78
@@ -228,8 +227,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     // print dt 0.0 / sd 0.00, the very "perfect grid" signature the oracle exists to flag.
     const src = fs.readFileSync(ROOT + '/test/cursor-oracle.mjs', 'utf8');
     const cut = (from, to) => { const a = src.indexOf(from), b = src.indexOf(to, a); if (a < 0 || b < 0) throw new Error('anchor ' + (a < 0 ? from : to)); return src.slice(a, b); };
-    const helpers = cut('const mean = (a)', '// The clock is stubbed');
-    const dtShapeSrc = cut('function dtShape(all)', "console.log('\\nthe click at the end");
+    const helpers = ['mean', 'sd', 'median', 'f'].map(n => declSrc(src, n)).join('\n') + '\n';
+    const dtShapeSrc = declSrc(src, 'dtShape') + '\n';
     const loop = cut('for (const travelMs of [8, 120, 300, 600])', "console.log('\\n  a hand");
     const lines = [];
     let travel = 0;
@@ -256,15 +255,15 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // 13 samples 16 ms apart, the first at t=0: 12 gaps over 192 ms is 62.5 events/s. Counting all 13
     // points over the span of 12 gaps read 67.7/s, n/(n-1) too high. Both instruments must agree.
-    const cut = (file, from, to) => { const s = fs.readFileSync(ROOT + '/' + file, 'utf8'); const a = s.indexOf(from), b = s.indexOf(to, a); if (a < 0 || b < 0) throw new Error(file + ' anchor ' + (a < 0 ? from : to)); return s.slice(a, b); };
+    const decl = (file, name) => declSrc(fs.readFileSync(ROOT + '/' + file, 'utf8'), name);
     const pts = Array.from({length: 13}, (_, i) => ({t: i * 16, x: i * 10, y: 0}));
     const want = 12 / 0.192;
     const oc = vm.createContext({Math});
-    vm.runInContext(cut('test/cursor-oracle.mjs', 'function shape(pts, dist)', '\nconst mean = '), oc);
+    vm.runInContext(decl('test/cursor-oracle.mjs', 'shape'), oc);
     const o = oc.shape(pts, 120);
     ok('CURSORORACLE-3 (3.1.335): oracle rate/s counts gaps, not points', Math.abs(o.rate - want) < 1e-9, o.rate);
     const rc = vm.createContext({Math, MIN_MOVES: 5, MIN_DIST: 30, OVERSHOOT_PX: 3});
-    vm.runInContext(cut('test/record-cursor.html', 'function shape(moves, tr)', '\n// The last unbroken run'), rc);
+    vm.runInContext(decl('test/record-cursor.html', 'shape'), rc);
     const r = rc.shape(pts.map(p => ({t: p.t + 1000, x: p.x, y: p.y})), {ox: 0, oy: 0, cx: 120, cy: 0, dist: 120});
     ok('CURSORORACLE-3 (3.1.335): recorder event_rate_per_s uses the same (n-1)/T', r && Math.abs(r.rate - want) < 1e-9, r && r.rate);
 })();
@@ -273,12 +272,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 (() => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/test/record-cursor.html', 'utf8');
-    const fn = (name) => {
-        const s = src.indexOf('\nfunction ' + name + '(');
-        const e = src.indexOf('\n}', s);
-        if (s < 0 || e < 0) throw new Error('could not slice ' + name);
-        return src.slice(s, e + 2);
-    };
+    const fn = (name) => '\n' + declSrc(src, name);
     const PAUSE = Number((src.match(/const PAUSE_MS = (\d+);/) || [])[1]);
     const run = (log, nowMs) => {
         const ctx = {log, gJourney: {startIdx: 0}, gTurnStart: 0, gThinks: [], gMoveNo: 0, PAUSE_MS: PAUSE,
@@ -321,12 +315,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 (() => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/test/record-cursor.html', 'utf8');
-    const fn = (name) => {
-        const s = src.indexOf('\nfunction ' + name + '(');
-        const e = src.indexOf('\n}', s);
-        if (s < 0 || e < 0) throw new Error('could not slice ' + name);
-        return src.slice(s, e + 2);
-    };
+    const fn = (name) => '\n' + declSrc(src, name);
     const line = (re) => { const m = src.match(re); if (!m) throw new Error('missing ' + re); return m[0] + '\n'; };
     const code = ['SQ', 'OVERSHOOT_PX', 'PAUSE_MS', 'MIN_MOVES', 'MIN_DIST', 'DIST_BANDS']
         .map(n => line(new RegExp('const ' + n + ' = [^;]+;'))).join('')
@@ -373,12 +362,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 (() => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/test/record-cursor.html', 'utf8');
-    const fn = (name) => {
-        const s = src.indexOf('\nfunction ' + name + '(');
-        const e = src.indexOf('\n}', s);
-        if (s < 0 || e < 0) throw new Error('could not slice ' + name);
-        return src.slice(s, e + 2);
-    };
+    const fn = (name) => '\n' + declSrc(src, name);
     const hs = src.indexOf("boardEl.addEventListener('pointerdown',");
     const handler = src.slice(hs, src.indexOf('\n});', hs) + 4);
     const cls = () => ({add() {}, remove() {}});
@@ -417,12 +401,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 (() => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/test/record-cursor.html', 'utf8');
-    const fn = (name) => {
-        const s = src.indexOf('\nfunction ' + name + '(');
-        const e = src.indexOf('\n}', s);
-        if (s < 0 || e < 0) throw new Error('could not slice ' + name);
-        return src.slice(s, e + 2);
-    };
+    const fn = (name) => '\n' + declSrc(src, name);
     const line = (re) => { const m = src.match(re); return m ? m[0] + '\n' : ''; };
     const code = ['SQ', 'OVERSHOOT_PX', 'PAUSE_MS', 'MIN_MOVES', 'MIN_DIST', 'DIST_BANDS', 'HOLD_DRAG_PX']
         .map(n => line(new RegExp('const ' + n + ' = [^;]+;'))).join('')
@@ -458,12 +437,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 (() => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/test/record-cursor.html', 'utf8');
-    const fn = (name) => {
-        const s = src.indexOf('\nfunction ' + name + '(');
-        const e = src.indexOf('\n}', s);
-        if (s < 0 || e < 0) throw new Error('could not slice ' + name);
-        return src.slice(s, e + 2);
-    };
+    const fn = (name) => '\n' + declSrc(src, name);
     let now = 0;
     const el = {classList: {toggle() {}, remove() {}}};
     const ctx = {
@@ -492,12 +466,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 (() => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/test/record-cursor.html', 'utf8');
-    const fn = (name) => {
-        const s = src.indexOf('\nfunction ' + name + '(');
-        const e = src.indexOf('\n}', s);
-        if (s < 0 || e < 0) throw new Error('could not slice ' + name);
-        return src.slice(s, e + 2);
-    };
+    const fn = (name) => '\n' + declSrc(src, name);
     const el = {classList: {toggle() {}, remove() {}}};
     const b = new Array(64).fill(null);
     const CH = 'abcdefgh';
@@ -526,12 +495,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 (() => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/test/record-cursor.html', 'utf8');
-    const fn = (name) => {
-        const s = src.indexOf('\nfunction ' + name + '(');
-        const e = src.indexOf('\n}', s);
-        if (s < 0 || e < 0) throw new Error('could not slice ' + name);
-        return src.slice(s, e + 2);
-    };
+    const fn = (name) => '\n' + declSrc(src, name);
     let now = 0;
     const el = {classList: {add() {}, remove() {}}};
     const mk = (w) => {
@@ -571,12 +535,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 (() => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/test/record-cursor.html', 'utf8');
-    const fn = (name) => {
-        const s = src.indexOf('\nfunction ' + name + '(');
-        const e = src.indexOf('\n}', s);
-        if (s < 0 || e < 0) throw new Error('could not slice ' + name);
-        return src.slice(s, e + 2);
-    };
+    const fn = (name) => '\n' + declSrc(src, name);
     const line = (re) => { const m = src.match(re); if (!m) throw new Error('missing ' + re); return m[0] + '\n'; };
     const code = ['SQ', 'OVERSHOOT_PX', 'PAUSE_MS', 'MIN_MOVES', 'MIN_DIST', 'DIST_BANDS']
         .map(n => line(new RegExp('const ' + n + ' = [^;]+;'))).join('')
@@ -605,12 +564,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 (() => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/test/record-cursor.html', 'utf8');
-    const fn = (name) => {
-        const s = src.indexOf('\nfunction ' + name + '(');
-        const e = src.indexOf('\n}', s);
-        if (s < 0 || e < 0) throw new Error('could not slice ' + name);
-        return src.slice(s, e + 2);
-    };
+    const fn = (name) => '\n' + declSrc(src, name);
     const line = (re) => { const m = src.match(re); if (!m) throw new Error('missing ' + re); return m[0] + '\n'; };
     const code = ['SQ', 'OVERSHOOT_PX', 'PAUSE_MS', 'MIN_MOVES', 'MIN_DIST', 'DIST_BANDS']
         .map(n => line(new RegExp('const ' + n + ' = [^;]+;'))).join('')
@@ -640,12 +594,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 (() => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/test/record-cursor.html', 'utf8');
-    const fn = (name) => {
-        const s = src.indexOf('\nfunction ' + name + '(');
-        const e = src.indexOf('\n}', s);
-        if (s < 0 || e < 0) throw new Error('could not slice ' + name);
-        return src.slice(s, e + 2);
-    };
+    const fn = (name) => '\n' + declSrc(src, name);
     let status = '';
     const el = {classList: {toggle() {}, remove() {}}};
     const ctx = {
@@ -670,13 +619,13 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const T = 'TESTRIG-1 (3.1.335): ';
     const src = fs.readFileSync(ROOT + '/test/screenshots.mjs', 'utf8');
-    const a = src.indexOf('const SEED = {');
-    const b = src.indexOf('};', a);
+    let seed = null;
+    try { seed = declSrc(src, 'SEED'); } catch (e) { /* reported below */ }
     const j = src.match(/const jsonValues = [^\n]*;/);
-    if (a < 0 || b < 0 || !j) { fails++; console.log('FAIL ' + T + 'could not slice SEED/jsonValues'); return; }
+    if (!seed || !j) { fails++; console.log('FAIL ' + T + 'could not slice SEED/jsonValues'); return; }
     const c = {};
     vm.createContext(c);
-    vm.runInContext(src.slice(a, b + 2) + '\n' + j[0] + '\nthis.SEED = SEED; this.jsonValues = jsonValues;', c);
+    vm.runInContext(seed + '\n' + j[0] + '\nthis.SEED = SEED; this.jsonValues = jsonValues;', c);
     const seeded = c.jsonValues(c.SEED);
     ok(T + 'SEED carries a theme the theme select knows', /^"(dark|light|system)"$/.test(seeded.theme || ''), seeded.theme);
     ok(T + 'SEED no longer relies on the retired dark_mode key', !('dark_mode' in c.SEED), Object.keys(c.SEED));
@@ -782,7 +731,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/test/think-oracle.mjs', 'utf8');
     const cut = (from, to) => { const a = src.indexOf(from), b = src.indexOf(to, a); if (a < 0 || b < 0) throw new Error('think-oracle anchor moved: ' + (a < 0 ? from : to)); return src.slice(a, b); };
-    const stats = cut('// --- statistics', '// --- 1. the emitted think');
+    const stats = ['mean', 'q', 'logsd', 'lag1', 'share', 'RAIL_JITTER', 'onRail', 'tableMean', 'n0', 'pct', 'clk'].map(n => declSrc(src, n)).join('\n') + '\n';
     const sec5 = cut('// --- 5. the move-class multiplier', '// --- 6. the other think path');
     const FACT = [0.90, 1.14, 1.28, 1.39, 1.41];
     const lines = [];
@@ -837,15 +786,15 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     // oracle's clock 0. The rate must be the cadence of the points themselves, (n-1) gaps over the
     // span from the first point to the last, as test/record-cursor.html measures it. Dividing by a
     // span that included the lead-in read the 80px row ~7.7% low.
-    const cut = (file, from, to) => { const s = fs.readFileSync(ROOT + '/' + file, 'utf8'); const a = s.indexOf(from), b = s.indexOf(to, a); if (a < 0 || b < 0) throw new Error(file + ' anchor ' + (a < 0 ? from : to)); return s.slice(a, b); };
+    const decl = (file, name) => declSrc(fs.readFileSync(ROOT + '/' + file, 'utf8'), name);
     // a canned stream with a 14 ms lead-in: 13 points 14 ms apart, from t=14 to t=182
     const pts = Array.from({length: 13}, (_, i) => ({t: 14 + i * 14, x: i * 10, y: 0}));
     const oc = vm.createContext({Math});
-    vm.runInContext(cut('test/cursor-oracle.mjs', 'function shape(pts, dist)', '\nconst mean = '), oc);
+    vm.runInContext(decl('test/cursor-oracle.mjs', 'shape'), oc);
     const o = oc.shape(pts, 120);
     ok('CURSORORACLE-1 (3.1.337): oracle rate/s ignores the lead-in before the first mousemove', Math.abs(o.rate - 12 / 0.168) < 1e-9, o.rate);
     const rc = vm.createContext({Math, MIN_MOVES: 5, MIN_DIST: 30, OVERSHOOT_PX: 3});
-    vm.runInContext(cut('test/record-cursor.html', 'function shape(moves, tr)', '\n// The last unbroken run'), rc);
+    vm.runInContext(decl('test/record-cursor.html', 'shape'), rc);
     const r = rc.shape(pts, {ox: 0, oy: 0, cx: 120, cy: 0, dist: 120});
     ok('CURSORORACLE-1 (3.1.337): oracle and recorder rate agree on the same samples', r && Math.abs(o.rate - r.rate) < 1e-9, [o.rate, r && r.rate]);
 
@@ -859,7 +808,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         pacedCalls: 0, pacedTotalMs: 0, stepCostMs: () => 16,
         moveStalled: new Map(), lastDrawn: new Map(),
     });
-    vm.runInContext(cut('src/scripts/background-script.js', 'function pathSteps(travelMs)', '// How long to let the page settle'), ctx);
+    vm.runInContext(['pathSteps', 'CDP_SNAP_MS', 'CDP_STEP_JITTER', 'STEP_JITTER', 'STEP_SKIP', 'easeAim', 'bezPoint', 'cdpMove', 'hoverRuns', 'driftTargets', 'stopHover', 'cdpHover']
+        .map(n => decl('src/scripts/background-script.js', n)).join('\n'), ctx);
     let worst = 0, lead = 0;
     for (let i = 0; i < 30; i++) {
         points.length = 0; clock = 0;
@@ -889,12 +839,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 (() => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/test/record-cursor.html', 'utf8');
-    const fn = (name) => {
-        const s = src.indexOf('\nfunction ' + name + '(');
-        const e = src.indexOf('\n}', s);
-        if (s < 0 || e < 0) throw new Error('could not slice ' + name);
-        return src.slice(s, e + 2);
-    };
+    const fn = (name) => '\n' + declSrc(src, name);
     const handler = (type) => {
         const s = src.indexOf("boardEl.addEventListener('" + type + "',");
         if (s < 0) throw new Error('missing ' + type + ' handler');
@@ -937,12 +882,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 (() => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/test/record-cursor.html', 'utf8');
-    const fn = (name) => {
-        const s = src.indexOf('\nfunction ' + name + '(');
-        const e = src.indexOf('\n}', s);
-        if (s < 0 || e < 0) return '';
-        return src.slice(s, e + 2);
-    };
+    const fn = (name) => { try { return '\n' + declSrc(src, name); } catch (e) { return ''; } };
     const PAUSE = Number((src.match(/const PAUSE_MS = (\d+);/) || [])[1]);
     const run = (log, turnStart) => {
         const ctx = {log, gJourney: {startIdx: 0, ox: 0, oy: 0, tOpen: turnStart}, gTurnStart: turnStart, gThinks: [], gMoveNo: 0,
@@ -987,12 +927,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 (() => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/test/record-cursor.html', 'utf8');
-    const fn = (name) => {
-        const s = src.indexOf('\nfunction ' + name + '(');
-        const e = src.indexOf('\n}', s);
-        if (s < 0 || e < 0) throw new Error('could not slice ' + name);
-        return src.slice(s, e + 2);
-    };
+    const fn = (name) => '\n' + declSrc(src, name);
     const mk = () => {
         const ctx = {
             Math, log: [], capped: false, MAX_EVENTS: 4, openTrial: null, lastPos: null, mode: 'game',
@@ -1028,12 +963,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 (() => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/test/record-cursor.html', 'utf8');
-    const fn = (name) => {
-        const s = src.indexOf('\nfunction ' + name + '(');
-        const e = src.indexOf('\n}', s);
-        if (s < 0 || e < 0) throw new Error('could not slice ' + name);
-        return src.slice(s, e + 2);
-    };
+    const fn = (name) => '\n' + declSrc(src, name);
     const board = {};
     'abcdefgh'.split('').forEach((f, c) => { for (let r = 1; r <= 8; r++) board[f + r] = {el: {classList: {add() {}, remove() {}}}, c, r}; });
     const ctx = {
@@ -1061,12 +991,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 (() => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/test/record-cursor.html', 'utf8');
-    const fn = (name) => {
-        const s = src.indexOf('\nfunction ' + name + '(');
-        const e = src.indexOf('\n}', s);
-        if (s < 0 || e < 0) return '';
-        return src.slice(s, e + 2);
-    };
+    const fn = (name) => { try { return '\n' + declSrc(src, name); } catch (e) { return ''; } };
     const line = (re) => { const m = src.match(re); return m ? m[0] + '\n' : ''; };
     // the timer: no redraw while the hand moved within PAUSE_MS, a redraw once it rests
     let now = 0, draws = 0;
@@ -1103,12 +1028,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 (() => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/test/record-cursor.html', 'utf8');
-    const fn = (name) => {
-        const s = src.indexOf('\nfunction ' + name + '(');
-        const e = src.indexOf('\n}', s);
-        if (s < 0 || e < 0) throw new Error('could not slice ' + name);
-        return src.slice(s, e + 2);
-    };
+    const fn = (name) => '\n' + declSrc(src, name);
     const line = (re) => { const m = src.match(re); if (!m) throw new Error('missing ' + re); return m[0] + '\n'; };
     const code = ['SQ', 'OVERSHOOT_PX', 'PAUSE_MS', 'MIN_MOVES', 'MIN_DIST', 'DIST_BANDS', 'HOLD_DRAG_PX']
         .map(n => line(new RegExp('const ' + n + ' = [^;]+;'))).join('')
@@ -1134,12 +1054,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 (() => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/test/record-cursor.html', 'utf8');
-    const fn = (name) => {
-        const s = src.indexOf('\nfunction ' + name + '(');
-        const e = src.indexOf('\n}', s);
-        if (s < 0 || e < 0) throw new Error('could not slice ' + name);
-        return src.slice(s, e + 2);
-    };
+    const fn = (name) => '\n' + declSrc(src, name);
     const hs = src.indexOf("document.getElementById('reset').addEventListener(");
     const handler = src.slice(hs, src.indexOf('\n});', hs) + 4);
     const gameLine = {textContent: 'move 14  your turn   you 0:41.2   engine 0:50.0', className: 'warn'};
@@ -1321,8 +1236,7 @@ print(json.dumps(out))
     const js = vm.createContext({});
     js.self = js;
     vm.runInContext(cc, js);
-    const pr = rc.indexOf('function phaseRegionScore(');
-    vm.runInContext(rc.slice(pr, rc.indexOf('\n}\n', pr) + 3), js);
+    vm.runInContext(declSrc(rc, 'phaseRegionScore') + '\n', js);
     js.winPercent = js.MephistoClassify.winPercent;
     const CPS = [-100000, -99990, -3000, -2000, -500, -100, -1, 0, 1, 37, 100, 500, 1999, 2000, 2500, 99001, 100000];
     const jsWin = CPS.map(c => Math.round(js.winPercent(c) * 1e9) / 1e9);
@@ -1402,7 +1316,7 @@ print(json.dumps(out))
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const cl = fs.readFileSync(ROOT + '/tools/changelog.mjs', 'utf8'), c = vm.createContext({});
-    vm.runInContext(cl.slice(cl.indexOf('// ==== pure'), cl.indexOf('// ==== end pure ====')), c);
+    vm.runInContext(['versionOf', 'byVersionDesc', 'releaseBreaks', 'archiveEntries', 'renderChangelog'].map(n => declSrc(cl, n)).join('\n'), c);
     const J = JSON.stringify;
     const vo = vm.runInContext('versionOf', c), rb = vm.runInContext('releaseBreaks', c), render = vm.runInContext('renderChangelog', c);
     ok('G8: versionOf reads v-tags and release names, never asset tags or a version glued to a word',
@@ -1472,9 +1386,8 @@ print(json.dumps(out))
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/test/screenshots.mjs', 'utf8');
-    const cut = (from, to) => { const a = src.indexOf(from), b = src.indexOf(to, a); if (a < 0 || b < 0) throw new Error('screenshots anchor moved: ' + (a < 0 ? from : to)); return src.slice(a, b); };
     const c = vm.createContext({setTimeout, Date, Math, fs: {readFileSync: (f) => 'tok-' + f + '\n'}, path: require('path'), ROOT: '/R'});
-    vm.runInContext(cut('function args(argv)', '// id -> nodeId') + cut('async function findNode(cdp, id)', 'async function panelText(cdp)')
+    vm.runInContext(['args', 'sleep', 'until', 'findNode', 'boxOf'].map(n => declSrc(src, n)).join('\n')
         + '\nthis.args = args; this.until = until; this.findNode = findNode; this.boxOf = boxOf;', c);
     const tree = {nodeId: 1, children: [
         {nodeId: 2, attributes: ['class', 'x', 'id', 'top'], children: [{nodeId: 3, attributes: ['id', 'mephisto-panel-body']}]},
@@ -1501,11 +1414,10 @@ print(json.dumps(out))
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/test/think-oracle.mjs', 'utf8');
-    const cut = (from, to) => { const a = src.indexOf(from), b = src.indexOf(to, a); if (a < 0 || b < 0) throw new Error('think-oracle anchor moved: ' + (a < 0 ? from : to)); return src.slice(a, b); };
     const c = vm.createContext({Math, Number, vm: {runInContext: () => 0.25}, ctx: {hz_clock_bin: (f) => (f < 0.5 ? 0 : 1)},
         TBL: {mean: {bullet: {m: [100, 50]}, blitz: {m: [200, 80]}}}, rnd: null});
-    vm.runInContext(cut('function rngFrom(seed)', 'let rnd = rngFrom') + cut('const KIND_MIX = ', 'function setClock(')
-        + cut('// --- statistics', '// --- 1. the emitted think') + '\nthis.S = {rngFrom, pickKind, mean, q, logsd, lag1, share, onRail, tableMean, n0, pct, clk};', c);
+    vm.runInContext(['rngFrom', 'KIND_MIX', 'pickKind', 'mean', 'q', 'logsd', 'lag1', 'share', 'RAIL_JITTER', 'onRail', 'tableMean', 'n0', 'pct', 'clk']
+        .map(n => declSrc(src, n)).join('\n') + '\nthis.S = {rngFrom, pickKind, mean, q, logsd, lag1, share, onRail, tableMean, n0, pct, clk};', c);
     const S = c.S, r = S.rngFrom(20261128);
     ok('G8: think-oracle rngFrom is the same mulberry32 stream on every run', JSON.stringify([r(), r(), r()]) === JSON.stringify([0.9627261769492179, 0.18837198405526578, 0.3504589442163706]));
     const kinds = [0, 0.085, 0.087, 0.748, 0.75, 0.9999, 1].map(u => { c.rnd = () => u; return S.pickKind(); });
@@ -1529,9 +1441,8 @@ print(json.dumps(out))
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/test/cursor-oracle.mjs', 'utf8');
-    const cut = (from, to) => { const a = src.indexOf(from), b = src.indexOf(to, a); if (a < 0 || b < 0) throw new Error('cursor-oracle anchor moved: ' + (a < 0 ? from : to)); return src.slice(a, b); };
     const c = vm.createContext({Math});
-    vm.runInContext(cut('const mean = (a)', '// The clock is stubbed') + cut('function dtShape(all)', "console.log('\\nthe click at the end")
+    vm.runInContext(['mean', 'sd', 'median', 'f', 'dtShape'].map(n => declSrc(src, n)).join('\n')
         + '\nthis.S = {mean, sd, median, f, dtShape};', c);
     const S = c.S;
     ok('G8: cursor-oracle sd is the population standard deviation', S.sd([2, 4, 4, 4, 5, 5, 7, 9]) === 2 && S.sd([3]) === 0);
@@ -1547,11 +1458,10 @@ print(json.dumps(out))
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const html = fs.readFileSync(ROOT + '/test/harness.html', 'utf8');
-    const a = html.indexOf('const results = [];'), b = html.indexOf('\n// Everything the content-script touches', a);
     const els = {results: {kids: [], appendChild(li) { this.kids.push(li); }}, summary: {textContent: ''}};
     const doc = {title: '', getElementById: (id) => els[id], createElement: () => ({className: '', textContent: ''})};
     const c = vm.createContext({document: doc, String});
-    vm.runInContext(html.slice(a, b) + '\nthis.check = check; this.finish = finish; this.results = results;', c);
+    vm.runInContext(['results', 'check', 'finish'].map(n => declSrc(html, n)).join('\n') + '\nthis.check = check; this.finish = finish; this.results = results;', c);
     c.check('one', true); c.check('two', 0, 7); c.check('three', false);
     c.finish();
     const lis = els.results.kids.map(li => li.className + ':' + li.textContent);

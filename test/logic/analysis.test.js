@@ -1,6 +1,10 @@
 // Logic checks: the Analysis page.
 // Run alone with: node test/logic/analysis.test.js
-const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
+const {fs, vm, ROOT, eq, suiteSource, declSrc} = require('./harness');
+// Whole declarations by name, in source order, so a check does not hang on comment text.
+const decls = (src, ...names) => names.map((n) => declSrc(src, n)).join('\n') + '\n';
+// The declaration a source head such as 'function name(' starts.
+const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const\s+|let\s+|var\s+|class\s+)([\w$]+)/)[1]) + '\n';
 
 // ---- analysis runs until you move on, and sweeps every rating band ---------------------------
 {
@@ -68,7 +72,6 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
     // already set, and the in-flight build assigned it afterwards (then analyseNow ran go infinite on
     // it). The REAL builders and teardown run here with a start() that finishes after the page left.
     const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
-    const cut = (a, b) => { const i = aj.indexOf(a), j = aj.indexOf(b, i); if (i < 0 || j < 0) throw new Error('slice ' + a); return aj.slice(i, j); };
     const made = [];
     const ac = vm.createContext({made, Promise,
         makeEngine: () => { const e = {disposed: false, dispose() { this.disposed = true; }, send() {}};
@@ -78,7 +81,7 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
         hideLargeGame() {}, stopMatch() {}, stopSearch() {}, $: () => null});
     (async () => {
         vm.runInContext('let engine = null, human = null, humanKey = null, boardResizeObs = null, bandRun = 0, prefetchTimer = null;\n'
-            + cut('let engineChain', '// Reload ONLY the analysis engine') + cut('// teardown() bumps this', '// Returns a promise'), ac);
+            + decls(aj, 'engineChain', 'ensureEngine', 'startEngine', 'buildEngine', 'engine2', 'liveSearch2', 'evalCache2', 'engine2Chain', 'ensureEngine2', 'buildEngine2', 'reloadEngine2', 'humanChain', 'ensureHuman', 'buildHuman') + decls(aj, 'pageGen', 'leftDuringLoad', 'teardown'), ac);
         const got = vm.runInContext('[ensureEngine(), ensureEngine2(), ensureHuman()]', ac);
         await new Promise(r => setImmediate(r));                  // the builders are now awaiting start()
         vm.runInContext('teardown()', ac);                         // the route changed
@@ -256,8 +259,7 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
     // Compare nets asks Maia-1 only for a band it has (F15)
     const asrc = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8'), esrc = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
     const bands = esrc.match(/const MAIA_BANDS = (\[[^\]]*\]);/)[1];
-    const a = asrc.indexOf('function nearestMaia1Band('), b = asrc.indexOf('\n}\n', a) + 3;
-    const c = vm.createContext({}); vm.runInContext(`var MAIA_BANDS = ${bands}; ${asrc.slice(a, b)}`, c);
+    const c = vm.createContext({}); vm.runInContext(`var MAIA_BANDS = ${bands}; ${decls(asrc, 'nearestMaia1Band')}`, c);
     const nb = (r) => vm.runInContext(`nearestMaia1Band(${JSON.stringify(r)})`, c);
     const got = [nb('2600'), nb('2000'), nb('2100'), nb('1500'), nb('600'), nb('x')];
     ok('Compare nets plays Maia-1 at its nearest shipped band: 2600->2200, 2000->1900, 2100->2200, a band stays itself, 600->1100',
@@ -279,8 +281,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
-    const a = src.indexOf('function tbWords(tb)');
-    const tbWords = vm.runInNewContext('(' + src.slice(a, src.indexOf('\n}\n', a) + 2) + ')');
+    const tbWords = vm.runInNewContext('(' + declSrc(src, 'tbWords') + ')');
     ok('dtm is plies: 17 is a mate in 9', tbWords({category: 'win', dtm: 17, dtz: 3}) === 'mate in 9');
     ok('...and from the losing side too', tbWords({category: 'loss', dtm: -16}) === 'mated in 8');
     ok('dtz alone is said as DTZ', tbWords({category: 'win', dtz: 27}) === 'winning, DTZ 27');
@@ -291,10 +292,9 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
-    const cut = (from, to) => src.slice(src.indexOf(from), src.indexOf(to));
     const calls = [];
     const c = {playMove: (...a) => calls.push(a), flipped: false, Core: {clamp: (v, a, b) => Math.min(b, Math.max(a, v))}};
-    vm.runInNewContext(cut('function playUci(uci)', 'function playMove(from') + cut('function rankBadge(', '// ---- moves by rating')
+    vm.runInNewContext(decls(src, 'playUci') + decls(src, 'rankBadge', 'arrow')
         + ';this.playUci = playUci; this.arrow = arrow;', c);
     c.playUci('N@f3'); c.playUci('e7e8q');
     ok('a drop goes to playMove as a drop, a normal line as squares',
@@ -309,8 +309,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
-    const a = src.indexOf('function bandsFor(pos)');
-    const run = (last, human) => vm.runInNewContext(src.slice(a, src.indexOf('\n}\n', a) + 3) + '; bandsFor({fen: "A"})',
+    const run = (last, human) => vm.runInNewContext(decls(src, 'bandsFor') + '; bandsFor({fen: "A"})',
         {lastBands: last, cfg: () => human});
     const mine = {pos: {fen: 'A'}, kind: 'maia'};
     ok('same position, same model: the chart goes in', run(mine, 'maia') === mine);
@@ -334,7 +333,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     vm.createContext(core);
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), core);
     vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), core);
-    const body = src.slice(src.indexOf('function moveNumberOf(node)'), src.indexOf('function highlightMove()'));
+    const body = decls(src, 'moveNumberOf', 'varLineHtml', 'renderMoves');
     const list = (fen, sans) => {
         const root = {fen, parent: null, children: []}; let n = root, id = 0;
         for (const san of sans) { const k = {san, id: ++id, parent: n, children: []}; n.children.push(k); n = k; }
@@ -359,12 +358,11 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
-    const a = an.indexOf('let bandChain = Promise.resolve();'), b = an.indexOf('// SWEEP THE NEXT PLY', a);
     const c = vm.createContext({Promise, Math, bandRun: 1, calls: 0, built: 0, bandCache: new Map(), bandKey: (f, k) => f + k, cfg: () => 1500,
         bandSteps: () => [600, 700, 800, 900], takesRating: () => true, BAND_MULTIPV: 12, makeEngine: () => { c.built++; return {start: async () => {}}; }});
     c.human = {send() {}, analyse: async () => { c.calls++; if (c.calls === 1) c.human = null; return {lines: [{pv: ['e2e4'], prob: 1}]}; }};
     c.ensureHuman = async () => c.human;
-    vm.runInContext(an.slice(a, b), c);
+    vm.runInContext(decls(an, 'bandChain', 'queueSweep', 'sweepBands'), c);
     vm.runInContext('sweepBands({fen: "x", turn: "w"}, "maia3", bandRun, null)', c).then(r => {
         ok('the sweep stops at the next band once its borrowed net is gone', r === null && c.calls === 1 && c.built === 0, [r, c.calls, c.built]);
         c.bandRun = 2;
@@ -377,14 +375,13 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
-    const cut = (x, y) => an.slice(an.indexOf(x), an.indexOf(y, an.indexOf(x)));
     const made = [];
     let band = 1500;
     const c = vm.createContext({Promise, made, cfg: (k) => (k === 'an_band' ? band : 'maia3'), CFG: {an_band: 1500}, engineOpts: () => ({}),
         makeEngine: () => { const e = {dispose() { e.disposed = true; }}; e.start = () => new Promise(r => { e.finish = r; }); made.push(e); return e; },
         hideLargeGame() {}, stopMatch() {}, stopSearch() {}, clearTimeout() {}});
     vm.runInContext('let human = null, humanKey = null, engine = null, engine2 = null, boardResizeObs = null, bandRun = 0, prefetchTimer = 7;\n'
-        + cut('let humanChain = Promise.resolve();', '// Reload ONLY the analysis engine') + cut('// teardown() bumps this', '// Returns a promise'), c);
+        + decls(an, 'humanChain', 'ensureHuman', 'buildHuman') + decls(an, 'pageGen', 'leftDuringLoad', 'teardown'), c);
     (async () => {
         const first = vm.runInContext('ensureHuman()', c);
         await new Promise(r => setImmediate(r));
@@ -406,9 +403,9 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     vm.runInContext('var Chess = self.Chess || Chess;', c);
     const els = {an_evalfill: {style: {}}, an_evallabel: {textContent: '', classList: {toggle() {}}}, an_engine_lines: {innerHTML: '', querySelectorAll: () => []}};
     Object.assign(c, {wireLineClicks() {}, $: id => els[id] || null, cfg: () => 3, anVariant: () => 'chess', Core: {MATE_CP: 100000, isMateScore: cp => Math.abs(cp) > 90000, clamp: (v, a, b) => Math.max(a, Math.min(b, v)), winPercent: () => 50}});
-    vm.runInContext(an.slice(an.indexOf('function newChess('), an.indexOf('\n', an.indexOf('function newChess('))) + '\n'
-        + an.slice(an.indexOf('// A FINISHED POSITION SAYS SO.'), an.indexOf('const RANK_COLOURS = ')) + '\n'
-        + an.slice(an.indexOf('function legalHere('), an.indexOf('// the second engine\'s column')), c);
+    vm.runInContext(declSrc(an, 'newChess') + '\n'
+        + decls(an, 'GAME_OVER_BY_RULES', 'gameOverAt', 'emptyColumnWord', 'renderEval') + '\n'
+        + decls(an, 'legalHere', 'engineRowsHtml', 'renderEngineLines'), c);
     const mate = {fen: 'rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3', turn: 'w'};
     vm.runInContext('renderEval', c)(mate, {lines: [], done: true});
     vm.runInContext('renderEngineLines', c)(mate, {lines: [], done: true});
@@ -422,13 +419,12 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
-    const cut = (x, y) => an.slice(an.indexOf(x), an.indexOf(y, an.indexOf(x)));
     let variant = 'crazyhouse';
     const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
     const c = vm.createContext({anVariant: () => variant, AN_VARIANTS: [['crazyhouse', 'Crazyhouse'], ['3check', 'Three-check']],
         newChess: () => ({fen: () => START}), Core: {plyMove: () => ({num: 1, white: true})}, positions: []});
-    vm.runInContext(cut('function threeCheckCounts(', 'function newChess(') + cut('function engineFen(pos)', 'let engine = null;')
-        + cut('const variantName', 'const engineLabel') + cut('function fullFen(', 'async function copyOut('), c);
+    vm.runInContext(decls(an, 'threeCheckCounts', 'liftHoldings') + decls(an, 'engineFen')
+        + decls(an, 'variantName') + decls(an, 'fullFen', 'pgnText'), c);
     const zh = {fen: 'rnbqkb1r/pppppppp/8/8/8/8/PPPPPPPP/RNBQKB1R w KQkq - 0 4', holdings: {w: 'n', b: 'n'}, checksLeft: {w: 3, b: 3}};
     ok('crazyhouse: the copied FEN carries both pockets', c.fullFen(zh) === 'rnbqkb1r/pppppppp/8/8/8/8/PPPPPPPP/RNBQKB1R[Nn] w KQkq - 0 4', c.fullFen(zh));
     c.positions = [zh];
@@ -451,7 +447,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ids = [...en.matchAll(/\{id: '([^']+)', label: '[^']*', kind: '(\w+)'/g)].map(m => ({id: m[1], kind: m[2]}));
     let v = 'fischerandom';
     const c = vm.createContext({anVariant: () => v, ENGINES: ids});
-    vm.runInContext(an.slice(an.indexOf('const NATIVE_960_WASM'), an.indexOf('let engineChain = Promise.resolve();')), c);
+    vm.runInContext(decls(an, 'NATIVE_960_WASM', 'engineFor'), c);
     const wasm = new Set(ids.filter(x => x.kind === 'wasm').map(x => x.id));
     ok('Chess960: every native engine resolves to a WASM build that exists, WASM picks are kept',
        ids.filter(x => x.kind === 'native').every(x => wasm.has(c.engineFor(x.id))) && c.engineFor('fairy-native') === 'fairy-stockfish-14-nnue' && c.engineFor('stockfish-19-nnue') === 'stockfish-19-nnue');
@@ -481,11 +477,10 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
-    const a = an.indexOf('function onKey(e) {'), b = an.indexOf('\n}\n', a) + 3;
     let large = 'shogi';
     const did = [];
     const c = vm.createContext({$: () => ({}), largeGame: () => large, cursor: 3, go: (i) => did.push('go' + i), playUci: (u) => did.push(u), topEngineUci: () => 'e2e4'});
-    vm.runInContext(an.slice(a, b), c);
+    vm.runInContext(decls(an, 'onKey'), c);
     const key = (k) => c.onKey({key: k, target: {tagName: 'BODY'}, preventDefault() {}});
     key('ArrowLeft'); key(' ');
     const onLarge = did.length;
@@ -496,7 +491,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
-    const cut = (a, b) => { const i = aj.indexOf(a), j = aj.indexOf(b, i); if (i < 0 || j < 0) throw new Error('slice ' + a); return aj.slice(i, j); };
     const c = {console};
     c.self = c;
     vm.createContext(c);
@@ -511,10 +505,10 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             const evalCache = new Map(), evalCache2 = new Map(), humanCache = new Map(), bandCache = new Map();
             function relinkLine() {} function buildBoard() {} function renderMoves() {} function renderPockets() {} function go() {}
             function setCfg() {} function onVariantChange() {} const PGN_VARIANTS = {crazyhouse: 'crazyhouse'};
-            ${cut('function threeCheckCounts', '// crazyhouse only')}
-            ${cut('function mkNode', '// the flat view')}
-            ${cut('const variantName', '// Three-check counters')}
-            ${cut('function loadFromInput', '// The line as it stands')}`, c);
+            ${decls(aj, 'threeCheckCounts', 'liftHoldings', 'newChess')}
+            ${decls(aj, 'mkNode')}
+            ${decls(aj, 'variantName', 'engineLabel', 'setPick')}
+            ${decls(aj, 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras')}`, c);
         const fen = 'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R[Nq] w KQkq - 0 1';
         const load = (text) => { c.box.value = text; vm.runInContext('loadFromInput()', c); return vm.runInContext('treeRoot', c); };
         const pgnRoot = load(`[Variant "Crazyhouse"]\n[SetUp "1"]\n[FEN "${fen}"]\n\n1. N@d5 Q@h4 *`);
@@ -531,8 +525,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const c = {console, variant: 'chess'}; c.self = c; vm.createContext(c);
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
     Object.assign(c, {anVariant: () => c.variant, Core: {MATE_CP: 100000}});
-    vm.runInContext(an.slice(an.indexOf('function newChess('), an.indexOf('\n', an.indexOf('function newChess('))) + '\n'
-        + an.slice(an.indexOf('// A FINISHED POSITION SAYS SO.'), an.indexOf('function renderEval(')), c);
+    vm.runInContext(declSrc(an, 'newChess') + '\n'
+        + decls(an, 'GAME_OVER_BY_RULES', 'gameOverAt', 'emptyColumnWord'), c);
     const word = (variant, fen, turn) => { c.variant = variant; return [c.emptyColumnWord({fen, turn}, true), c.gameOverAt({fen, turn})?.cp ?? null]; };
     ok('ANALYSIS-2: Antichess, the side to move has no pieces: "game over", no 0.0',
        JSON.stringify(word('antichess', '8/8/8/8/8/8/8/7q w - - 0 1', 'w')) === '["game over",null]', word('antichess', '8/8/8/8/8/8/8/7q w - - 0 1', 'w'));
@@ -545,7 +539,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
-    const cut = (a, b) => { const i = an.indexOf(a), j = an.indexOf(b, i); if (i < 0 || j < 0) throw new Error('slice ' + a); return an.slice(i, j); };
     const el = {textContent: '', className: ''};
     const conf = {};
     const c = vm.createContext({el, conf, loadLine: ['Position loaded.']});
@@ -557,11 +550,10 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         const AN_VARIANTS = [['crazyhouse', 'Crazyhouse']];
         function syncBandRow() {} function reloadEngine() {} function reloadEngine2() {} let human = null;
         function loadFromInput() { status(...loadLine); }
-        ${cut('function status(', '\n}\n')}
-        }
-        ${cut('const NATIVE_960_WASM', 'let engineChain')}
-        ${cut('const variantName', '// Three-check counters')}
-        ${cut('function onVariantChange(', '// One box takes either')}`, c);
+        ${declSrc(an, 'status')}
+        ${decls(an, 'NATIVE_960_WASM', 'engineFor')}
+        ${decls(an, 'variantName', 'engineLabel', 'setPick')}
+        ${decls(an, 'onVariantChange', 'refuseFairyOnly', 'swapNote')}`, c);
     Object.assign(conf, {an_variant: 'fischerandom', an_engine: 'sf18-native', an_engine2: ''});
     c.onVariantChange(false);
     ok('ANALYSIS-3: native engine + Chess960: the swap note is on the status line after the reload, with the load line after it',
@@ -580,14 +572,13 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
-    const a = an.indexOf('async function renderExtras('), b = an.indexOf('\n}\n', a) + 3;
     const tbEl = {textContent: 'Tablebase: mate in 7 - Kd6'};
     const pending = [];
     const c = vm.createContext({tbEl, pending, positions: [{fen: 'K7/8/8/8/8/8/8/k6q b - - 0 1'}], cursor: 0, tbCache: new Map(), TB_MAX_MEN: 7,
         chrome: {runtime: {sendMessage: (m, cb) => pending.push(cb), lastError: null}}});
     vm.runInContext(`const $ = (id) => (id === 'an_tb' ? tbEl : null); const anVariant = () => 'chess';
         const pieceCount = () => 3; const sanOf = () => 'Qh8'; const tbWords = () => 'win';
-        ${an.slice(a, b)}`, c);
+        ${decls(an, 'renderExtras')}`, c);
     const p = c.renderExtras(c.positions[0]);
     ok('ANALYSIS-4: a cache miss blanks the old verdict before the lookup answers', pending.length === 1 && tbEl.textContent === '', [pending.length, tbEl.textContent]);
     pending[0]({category: 'win', moves: [{uci: 'h1h8'}]});
@@ -597,13 +588,12 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
-    const a = an.indexOf('let bandChain = Promise.resolve();'), b = an.indexOf('// SWEEP THE NEXT PLY', a);
     const c = vm.createContext({Promise, Math, bandRun: 1, built: 0, human: null, bandCache: new Map(), bandKey: (f, k) => f + k, cfg: () => 1500,
         bandSteps: () => [600, 700], takesRating: () => true, BAND_MULTIPV: 12,
         makeEngine: () => { c.built++; return {start: async () => {}, send() {}, dispose() {}, analyse: async () => ({lines: [{pv: ['e2e4'], prob: 1}]})}; }});
     // the page is left while the sweep waits on the human build: teardown bumps bandRun, the build hands back null
     c.ensureHuman = async () => { c.bandRun++; return null; };
-    vm.runInContext(an.slice(a, b), c);
+    vm.runInContext(decls(an, 'bandChain', 'queueSweep', 'sweepBands'), c);
     vm.runInContext('sweepBands({fen: "x", turn: "w"}, "maia3", bandRun, null)', c).then(r => {
         ok('ANALYSIS-5: the sweep ends without building its own copy of the net', r === null && c.built === 0, [r, c.built]);
         // the same null with the run still current (no human column) still sweeps on a private net
@@ -615,7 +605,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
-    const fn = (head) => { const a = an.indexOf(head), b = an.indexOf('\n}\n', a) + 3; if (a < 0) throw new Error('slice ' + head); return an.slice(a, b); };
+    const fn = (head) => declOf(an, head);
     const c = vm.createContext({Promise, game: 'shogi', asked: 0, swept: 0, made: []});
     vm.runInContext(`let bandRun = 0, human = null, humanKey = null, engine = null, engine2 = null, analyseChain = Promise.resolve(), humanChain = Promise.resolve();
         const cursor = 0, positions = [{fen: 'start', turn: 'w'}], humanCache = new Map(), bandCache = new Map(), CFG = {an_band: 1500};
@@ -625,6 +615,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         function renderHumanLines() {} function render() {} function status() {}
         function ensureHuman() { asked++; return Promise.resolve({}); } async function humanFor() {} function renderBands() { swept++; }
         ${fn('function largeGame()')}
+        ${fn('function largeOpts(')}
         ${fn('function applyGame(')}
         ${fn('async function reloadHuman()')}`, c);
     (async () => {
@@ -649,7 +640,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
-    const cut = (a, b) => { const i = an.indexOf(a), j = an.indexOf(b, i); if (i < 0 || j < 0) throw new Error('slice ' + a); return an.slice(i, j); };
     const el = {textContent: '', className: ''};
     const conf = {};
     const c = vm.createContext({el, conf, loadLine: ['Loaded 12 moves.']});
@@ -661,11 +651,10 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         const AN_VARIANTS = [['crazyhouse', 'Crazyhouse']];
         function syncBandRow() {} function reloadEngine() {} function reloadEngine2() {} let human = null;
         function loadFromInput() { status(...loadLine); }
-        ${cut('function status(', '\n}\n')}
-        }
-        ${cut('const NATIVE_960_WASM', 'let engineChain')}
-        ${cut('const variantName', '// Three-check counters')}
-        ${cut('function onVariantChange(', '// One box takes either')}`, c);
+        ${declSrc(an, 'status')}
+        ${decls(an, 'NATIVE_960_WASM', 'engineFor')}
+        ${decls(an, 'variantName', 'engineLabel', 'setPick')}
+        ${decls(an, 'onVariantChange', 'refuseFairyOnly', 'swapNote')}`, c);
     Object.assign(conf, {an_variant: 'fischerandom', an_engine: 'sf18-native', an_engine2: ''});
     c.onVariantChange(true);
     ok('X1-1: a quiet change to Chess960 (PGN tag) with a native engine still shows the swap note before the load line',
@@ -679,7 +668,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
-    const cut = (a, b) => { const i = aj.indexOf(a), j = aj.indexOf(b, i); if (i < 0 || j < 0) throw new Error('slice ' + a); return aj.slice(i, j); };
     const c = {console};
     c.self = c;
     vm.createContext(c);
@@ -695,10 +683,10 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             const evalCache = new Map(), evalCache2 = new Map(), humanCache = new Map(), bandCache = new Map();
             function relinkLine() {} function buildBoard() {} function renderMoves() {} function renderPockets() {} function go() {}
             function setCfg() {} function onVariantChange() {} const PGN_VARIANTS = {crazyhouse: 'crazyhouse'};
-            ${cut('function threeCheckCounts', '// crazyhouse only')}
-            ${cut('function mkNode', '// the flat view')}
-            ${cut('const variantName', '// Three-check counters')}
-            ${cut('function loadFromInput', '// The line as it stands')}`, c);
+            ${decls(aj, 'threeCheckCounts', 'liftHoldings', 'newChess')}
+            ${decls(aj, 'mkNode')}
+            ${decls(aj, 'variantName', 'engineLabel', 'setPick')}
+            ${decls(aj, 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras')}`, c);
         const fen = 'r1bqkbnr/pppp1ppp/2n1p3/3Q~4/8/8/PPPP1PPP/RNB1KBNR[Nn] b KQkq - 0 1';
         const load = (text) => { c.st.length = 0; c.box.value = text; vm.runInContext('treeRoot = null; loadFromInput()', c); return vm.runInContext('treeRoot', c); };
         const fr = load(fen);
@@ -716,7 +704,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
-    const cut = (a, b) => { const i = aj.indexOf(a), j = aj.indexOf(b, i); if (i < 0 || j < 0) throw new Error('slice ' + a); return aj.slice(i, j); };
     const c = {console};
     c.self = c;
     vm.createContext(c);
@@ -731,10 +718,10 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             const evalCache = new Map(), evalCache2 = new Map(), humanCache = new Map(), bandCache = new Map();
             function relinkLine() {} function buildBoard() {} function renderMoves() {} function renderPockets() {} function go() {}
             function setCfg() {} function onVariantChange() {} const PGN_VARIANTS = {crazyhouse: 'crazyhouse'};
-            ${cut('function threeCheckCounts', '// crazyhouse only')}
-            ${cut('function mkNode', '// the flat view')}
-            ${cut('const variantName', '// Three-check counters')}
-            ${cut('function loadFromInput', '// The line as it stands')}`, c);
+            ${decls(aj, 'threeCheckCounts', 'liftHoldings', 'newChess')}
+            ${decls(aj, 'mkNode')}
+            ${decls(aj, 'variantName', 'engineLabel', 'setPick')}
+            ${decls(aj, 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras')}`, c);
         // a promoted queen on d5, taken by the e6 pawn; then the pawn that took it moves on to d4
         c.box.value = '[Variant "Crazyhouse"]\n[SetUp "1"]\n[FEN "r1bqkbnr/pppp1ppp/2n1p3/3Q~4/8/8/PPPP1PPP/RNB1KBNR[Nn] b KQkq - 0 1"]\n\n1... exd5 2. N@c3 d4 *';
         vm.runInContext('loadFromInput()', c);
@@ -748,7 +735,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
-    const cut = (a, b) => { const i = aj.indexOf(a), j = aj.indexOf(b, i); if (i < 0 || j < 0) throw new Error('slice ' + a); return aj.slice(i, j); };
     const c = {console};
     c.self = c;
     vm.createContext(c);
@@ -763,11 +749,11 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             const evalCache = new Map(), evalCache2 = new Map(), humanCache = new Map(), bandCache = new Map();
             function relinkLine() {} function buildBoard() {} function renderMoves() {} function renderPockets() {} function go() {}
             function setCfg() {} function onVariantChange() {} const PGN_VARIANTS = {crazyhouse: 'crazyhouse'};
-            ${cut('function threeCheckCounts', '// crazyhouse only')}
-            ${cut('function mkNode', '// the flat view')}
-            ${cut('function engineFen', 'let engine = null')}
-            ${cut('const variantName', '// Three-check counters')}
-            ${cut('function loadFromInput', '// The line as it stands')}`, c);
+            ${decls(aj, 'threeCheckCounts', 'liftHoldings', 'newChess')}
+            ${decls(aj, 'mkNode')}
+            ${decls(aj, 'engineFen')}
+            ${decls(aj, 'variantName', 'engineLabel', 'setPick')}
+            ${decls(aj, 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras')}`, c);
         // b7xa8=Q: Fairy-Stockfish 14.0.1 itself answers "Q~6k/8/8/8/8/8/8/K7[R] b - - 0 1" for this line
         c.box.value = '[Variant "Crazyhouse"]\n[SetUp "1"]\n[FEN "r6k/1P6/8/8/8/8/8/K7[] w - - 0 1"]\n\n1. bxa8=Q *';
         vm.runInContext('loadFromInput()', c);
@@ -788,7 +774,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
-    const cut = (a, b) => { const i = aj.indexOf(a), j = aj.indexOf(b, i); if (i < 0 || j < 0) throw new Error('slice ' + a); return aj.slice(i, j); };
     const c = {console};
     c.self = c;
     vm.createContext(c);
@@ -806,12 +791,11 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             const evalCache = new Map(), evalCache2 = new Map(), humanCache = new Map(), bandCache = new Map();
             function relinkLine() {} function buildBoard() {} function renderMoves() {} function renderPockets() {} function go() {}
             function setCfg(k, v) { conf[k] = v; } function onVariantChange() { loadFromInput(); }
-            ${cut('const PGN_VARIANTS = {', '\n};\n')}
-};
-            ${cut('function threeCheckCounts', '// crazyhouse only')}
-            ${cut('function mkNode', '// the flat view')}
-            ${cut('const variantName', '// Three-check counters')}
-            ${cut('function loadFromInput', '// The line as it stands')}`, c);
+            ${declSrc(aj, 'PGN_VARIANTS')}
+            ${decls(aj, 'threeCheckCounts', 'liftHoldings', 'newChess')}
+            ${decls(aj, 'mkNode')}
+            ${decls(aj, 'variantName', 'engineLabel', 'setPick')}
+            ${decls(aj, 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras')}`, c);
         const load = (from, text) => { c.conf.an_variant = from; c.st.length = 0; c.box.value = text; vm.runInContext('loadFromInput()', c);
             return {variant: c.conf.an_variant, last: c.st[c.st.length - 1]}; };
         res = {
@@ -834,8 +818,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        && JSON.stringify(res.duckStd.last) === JSON.stringify(res.duck.last), [res?.duck, res?.duckStd]);
     ok('...the lichess spelling still maps', res?.lichess?.variant === '3check', res?.lichess);
     const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const a = rv.indexOf('const RV_PGN_VARIANTS = {'), b = rv.indexOf('};', a) + 2;
-    const rmap = vm.runInNewContext(rv.slice(a, b).replace('const RV_PGN_VARIANTS =', '(').replace(/};$/, '})'));
+    const rmap = vm.runInNewContext(declSrc(rv, 'RV_PGN_VARIANTS').replace('const RV_PGN_VARIANTS =', '(').replace(/};$/, '})'));
     const amap = vm.runInContext('PGN_VARIANTS', c);
     const ids = ['chess', 'fischerandom', 'crazyhouse', '3check', 'kingofthehill', 'antichess', 'atomic', 'horde', 'racingkings'];
     ok('...every variant id the panel writes maps to itself on Analysis and on Review',
@@ -845,7 +828,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
-    const fn = (head) => { const a = an.indexOf(head), b = an.indexOf('\n}\n', a) + 3; if (a < 0) throw new Error('slice ' + head); return an.slice(a, b); };
+    const fn = (head) => declOf(an, head);
     const c = vm.createContext({Promise, game: 'chess', built: 0, swept: 0, firstStart: null});
     vm.runInContext(`let bandRun = 0, human = null, humanKey = null, engine = null, engine2 = null, analyseChain = Promise.resolve(), humanChain = Promise.resolve();
         let pageGen = 0, lastBands = null; const cursor = 0, positions = [{fen: 'start', turn: 'w'}], humanCache = new Map(), bandCache = new Map(), CFG = {an_band: 1500};
@@ -863,6 +846,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             return {start: () => start, dispose() {}, analyse: async () => ({lines: []})};
         }
         ${fn('function largeGame()')}
+        ${fn('function largeOpts(')}
         ${fn('function applyGame(')}
         ${fn('function ensureHuman(')}
         ${fn('async function buildHuman(')}
@@ -890,7 +874,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
-    const cut = (a, b) => { const i = aj.indexOf(a), j = aj.indexOf(b, i); if (i < 0 || j < 0) throw new Error('slice ' + a); return aj.slice(i, j); };
     const c = {console};
     c.self = c;
     vm.createContext(c);
@@ -911,17 +894,15 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             const evalCache = new Map(), evalCache2 = new Map(), humanCache = new Map(), bandCache = new Map();
             function relinkLine() {} function buildBoard() {} function renderMoves() {} function renderPockets() {} function go() {}
             function syncBandRow() {} function reloadEngine() {} function reloadEngine2() {} let human = null;
-            ${cut('const AN_VARIANTS = [', '// the variants only Fairy')}
-            ${cut('function status(', '\n}\n')}
-            }
-            ${cut('const PGN_VARIANTS = {', '\n};\n')}
-            };
-            ${cut('const NATIVE_960_WASM', 'let engineChain')}
-            ${cut('function threeCheckCounts', '// crazyhouse only')}
-            ${cut('function mkNode', '// the flat view')}
-            ${cut('const variantName', '// Three-check counters')}
-            ${cut('function onVariantChange(', '// One box takes either')}
-            ${cut('function loadFromInput', '// The line as it stands')}`, c);
+            ${decls(aj, 'AN_VARIANTS')}
+            ${declSrc(aj, 'status')}
+            ${declSrc(aj, 'PGN_VARIANTS')}
+            ${decls(aj, 'NATIVE_960_WASM', 'engineFor')}
+            ${decls(aj, 'threeCheckCounts', 'liftHoldings', 'newChess')}
+            ${decls(aj, 'mkNode')}
+            ${decls(aj, 'variantName', 'engineLabel', 'setPick')}
+            ${decls(aj, 'onVariantChange', 'refuseFairyOnly', 'swapNote')}
+            ${decls(aj, 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras')}`, c);
         const pick = (variant, engine, text) => {
             Object.assign(c.conf, {an_variant: variant, an_engine: engine, an_engine2: ''});
             c.box.value = text; c.el.textContent = '';
@@ -958,11 +939,11 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             const cfg = (k) => conf[k]; const anVariant = () => conf.an_variant;
             function status(t, k) { said.push([t, k]); } function reloadEngine() { reloads++; }
             const ENGINES = [{id: 'sf18-native', label: 'Stockfish 18 (native)', kind: 'native'}, {id: 'stockfish-18-nnue', label: 'Stockfish 18', kind: 'wasm'}];
-            ${cut('const NATIVE_960_WASM', 'let engineChain')}
-            ${cut('const variantName', '// Three-check counters')}
-            ${aj.includes('function swapNote(') ? cut('function swapNote(', '// One box takes either') : ''}
+            ${decls(aj, 'NATIVE_960_WASM', 'engineFor')}
+            ${decls(aj, 'variantName', 'engineLabel', 'setPick')}
+            ${aj.includes('function swapNote(') ? decls(aj, 'swapNote') : ''}
             const FAIRY_ENGINE = 'fairy-stockfish-14-nnue', FAIRY_ONLY = ['crazyhouse'];
-            ${aj.includes('function refuseFairyOnly(') ? cut('function refuseFairyOnly(', '// The line for an engine engineFor()') : ''}
+            ${aj.includes('function refuseFairyOnly(') ? decls(aj, 'refuseFairyOnly') : ''}
             ${cut("$('an_engine_select')?.addEventListener('change', ", "this.registerFormElement('an_game'")}`, c);
         const pick = (variant, engine) => { c.said.length = 0; Object.assign(c.conf, {an_variant: variant, an_engine: engine}); c.handlers.an_engine_select(); return c.said.slice(); };
         res = {c960: pick('fischerandom', 'sf18-native'), std: pick('chess', 'sf18-native'), wasm: pick('fischerandom', 'stockfish-18-nnue'), reloads: c.reloads};
@@ -998,7 +979,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const buf = new ArrayBuffer(16 * rows.length), v = new DataView(buf);
     rows.forEach((r, i) => { v.setBigUint64(i * 16, r.k); v.setUint16(i * 16 + 8, r.m); v.setUint16(i * 16 + 10, r.w); });
     try { vm.runInContext('var bookMoves = null;\n' + cut('const {bufferLookup', 'import {wirePgnDrop}')
-        + cut('async function onBookFile(e)', '// ---- move list'), c); } catch (e) { console.log('slice threw: ' + e.message); }
+        + decls(an, 'onBookFile', 'keyOf', 'polyglotPositions', 'renderBook'), c); } catch (e) { console.log('slice threw: ' + e.message); }
     (async () => {
         try { await c.onBookFile({target: {files: [{name: 'big.bin', arrayBuffer: async () => buf}], value: 'x'}}); } catch (e) { c.said = 'threw ' + e.message; }
         ok('ANALYSISB-3: loading a .bin does not expand it entry by entry into a Map', parsed === 0, parsed);
@@ -1014,7 +995,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
-    const cut = (from, to) => { const a = an.indexOf(from), b = an.indexOf(to, a); return (a < 0 || b < 0) ? '' : an.slice(a, b); };
     const els = {};
     const el = (id) => els[id] || (els[id] = {id, textContent: '', innerHTML: '', classList: {toggle() {}}});
     const c = vm.createContext({console, $: el, cfg: (k) => k === 'an_book', anVariant: () => 'chess', status: (t) => { c.said = t; },
@@ -1022,7 +1002,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         lineRow: (i, col, san) => `<${san}>`, Core: {clamp: (x) => x, parsePgn: () => []}});
     c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
-    try { vm.runInContext('var bookMoves = null; const lookupPolyglot = () => [];\n' + cut('async function onBookFile(e)', '// ---- move list'), c); }
+    try { vm.runInContext('var bookMoves = null; const lookupPolyglot = () => [];\n' + decls(an, 'onBookFile', 'keyOf', 'polyglotPositions', 'renderBook'), c); }
     catch (e) { console.log('slice threw: ' + e.message); }
     // keys as lichess / python-chess / Stockfish write them: '-' unless a capture is possible
     const book = {
@@ -1048,7 +1028,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
-    const cut = (from, to) => { const a = an.indexOf(from), b = an.indexOf(to, a); return (a < 0 || b < 0) ? '' : an.slice(a, b); };
     const els = {};
     const el = (id) => els[id] || (els[id] = {id, textContent: '', innerHTML: '', classList: {hidden: false, toggle(k, v) { this.hidden = !!v; }}});
     const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -1056,8 +1035,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         positions: [{fen: START}], cursor: 0, sanOf: (fen, uci) => uci, wireLineClicks: () => {},
         lineRow: (i, col, san) => `<${san}>`, Core: {clamp: (x) => x}, variant: 'chess'});
     try {
-        vm.runInContext(cut('function anVariant()', '\n') + '\nconst lookupPolyglot = () => [];\nvar bookMoves = {name: "b.json", entries: new Map()};\n'
-            + cut('function keyOf(fen)', '// ---- move list'), c);
+        vm.runInContext(declSrc(an, 'anVariant') + '\nconst lookupPolyglot = () => [];\nvar bookMoves = {name: "b.json", entries: new Map()};\n'
+            + decls(an, 'keyOf', 'polyglotPositions', 'renderBook'), c);
         vm.runInContext(`bookMoves.entries.set(keyOf('${START}'), [{uci: 'e2e4', weight: 1}]);`, c);
     } catch (e) { console.log('slice threw: ' + e.message); }
     const show = (v) => { c.variant = v; els.an_book_lines && (els.an_book_lines.innerHTML = ''); try { c.renderBook(); } catch (e) { return 'threw ' + e.message; }
@@ -1071,7 +1050,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
-    const fn = (head) => { const a = an.indexOf(head), b = an.indexOf('\n}\n', a) + 3; if (a < 0) throw new Error('slice ' + head); return an.slice(a, b); };
+    const fn = (head) => declOf(an, head);
     const c = vm.createContext({Promise, game: 'chess', extras: 0, firstStart: null});
     vm.runInContext(`let bandRun = 0, match = null, human = null, humanKey = null, humanChain = Promise.resolve(), board = {position() {}};
         let pageGen = 0; const cursor = 0, positions = [{fen: 'start', turn: 'w'}], humanCache = new Map(), bandCache = new Map(), evalCache = new Map(), evalCache2 = new Map(), CFG = {an_band: 1500};
@@ -1086,6 +1065,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             return {start: () => start, dispose() {}, analyse: async () => ({lines: []})};
         }
         ${fn('function largeGame()')}
+        ${fn('function largeOpts(')}
         ${fn('function ensureHuman(')}
         ${fn('async function buildHuman(')}
         ${fn('async function reloadHuman()')}
@@ -1108,7 +1088,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
-    const a = an.indexOf('async function renderExtras('), b = an.indexOf('\n}\n', a) + 3;
     const tbEl = {textContent: ''}, keys = [];
     const P1 = {fen: 'K7/8/8/8/8/8/8/k6q b - - 0 1'}, P2 = {fen: 'K7/8/8/8/8/8/8/k6r b - - 0 1'};
     const answers = {[P1.fen]: {category: 'win', moves: [{uci: 'h1h8'}], localNeedsAllow: true}, [P2.fen]: {category: 'win', moves: [{uci: 'h1h8'}]}};
@@ -1117,7 +1096,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         chrome: {runtime: {sendMessage: (m, cb) => cb(answers[m.tablebaseLookup.fen]), lastError: null}}});
     vm.runInContext(`const $ = (id) => (id === 'an_tb' ? tbEl : null); const anVariant = () => 'chess';
         const pieceCount = () => 3; const sanOf = () => 'Qh8'; const tbWords = () => 'win';
-        ${an.slice(a, b)}`, c);
+        ${decls(an, 'renderExtras')}`, c);
     (async () => {
         await c.renderExtras(P1);
         ok('L33: an online answer flagged localNeedsAllow carries the panel\'s Re-allow note (same i18n key)',
@@ -1131,7 +1110,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
-    const cut = (a, b) => { const i = aj.indexOf(a), j = aj.indexOf(b, i); if (i < 0 || j < 0) throw new Error('slice ' + a); return aj.slice(i, j); };
     const c = {console};
     c.self = c;
     vm.createContext(c);
@@ -1147,11 +1125,11 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             const evalCache = new Map(), evalCache2 = new Map(), humanCache = new Map(), bandCache = new Map();
             function relinkLine() {} function buildBoard() {} function renderMoves() {} function renderPockets() {} function go() {}
             function setCfg() {} function onVariantChange() {} const PGN_VARIANTS = {};
-            ${cut('function newChess', '\n')}
-            ${cut('function threeCheckCounts', '// crazyhouse only')}
-            ${cut('function mkNode', '// the flat view')}
-            ${cut('const variantName', '// Three-check counters')}
-            ${cut('function loadFromInput', '// The line as it stands')}`, c);
+            ${declSrc(aj, 'newChess')}
+            ${decls(aj, 'threeCheckCounts', 'liftHoldings', 'newChess')}
+            ${decls(aj, 'mkNode')}
+            ${decls(aj, 'variantName', 'engineLabel', 'setPick')}
+            ${decls(aj, 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras')}`, c);
         const load = (text) => { c.st.length = 0; c.box.value = text; vm.runInContext('loadFromInput()', c); return vm.runInContext('[treeRoot, treeNode]', c); };
         const [good] = load('1. e4 e5 2. Nf3 Nc6 3. Bb5 a6');
         const [root, node] = load('1. e4 f6 2. Qh5 a6');
@@ -1164,7 +1142,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
-    const cut = (a, b) => { const i = aj.indexOf(a), j = aj.indexOf(b, i); if (i < 0 || j < 0) throw new Error('slice ' + a); return aj.slice(i, j); };
     const c = {console, MephistoI18n: {t: (k, d) => d}};
     c.self = c;
     vm.createContext(c);
@@ -1186,10 +1163,10 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             function go() { sent.push(treeRoot.fen); }
             function setCfg() {} function onVariantChange() {} const PGN_VARIANTS = {};
             function newChess(fen) { return fen === undefined ? new Chess(anVariant()) : new Chess(anVariant(), fen); }
-            ${cut('function threeCheckCounts', '// crazyhouse only')}
-            ${cut('function mkNode', '// the flat view')}
-            ${cut('const variantName', '// Three-check counters')}
-            ${cut('function loadFromInput', '// The line as it stands')}`, c);
+            ${decls(aj, 'threeCheckCounts', 'liftHoldings', 'newChess')}
+            ${decls(aj, 'mkNode')}
+            ${decls(aj, 'variantName', 'engineLabel', 'setPick')}
+            ${decls(aj, 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras')}`, c);
         const enPrise = '4k3/8/8/8/8/8/8/4R1K1 w - - 0 1';   // white to move with the black king in check from e1
         res = {fen: load('chess', enPrise), pgn: load('chess', `[SetUp "1"]\n[FEN "${enPrise}"]\n\n1. Kf2 *`),
                pgnNoKing: load('chess', '[SetUp "1"]\n[FEN "8/8/8/8/8/8/8/4K3 w - - 0 1"]\n\n1. Kf2 *'),
@@ -1213,7 +1190,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
-    const cut = (a, b) => { const i = aj.indexOf(a), j = aj.indexOf(b, i); if (i < 0 || j < 0) throw new Error('slice ' + a); return aj.slice(i, j); };
     const c = {console, MephistoI18n: {t: (k, d) => d}};
     c.self = c;
     vm.createContext(c);
@@ -1229,12 +1205,12 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             function relinkLine() { positions = [treeNode]; cursor = 0; } function buildBoard() {} function renderMoves() {} function renderPockets() {}
             function go() {} function armDrop() {} function setCfg() {} function onVariantChange() {} const PGN_VARIANTS = {crazyhouse: 'crazyhouse'};
             function newChess(fen) { return fen === undefined ? new Chess(anVariant()) : new Chess(anVariant(), fen); }
-            ${cut('function threeCheckCounts', '// crazyhouse only')}
-            ${cut('function mkNode', '// the flat view')}
-            ${cut('const variantName', '// Three-check counters')}
-            ${cut('function loadFromInput', '// The line as it stands')}
-            ${cut('function playMove(', 'function panelPromotes(')}
-            ${cut('function legalHere(', 'function renderEngineLines(')}`, c);
+            ${decls(aj, 'threeCheckCounts', 'liftHoldings', 'newChess')}
+            ${decls(aj, 'mkNode')}
+            ${decls(aj, 'variantName', 'engineLabel', 'setPick')}
+            ${decls(aj, 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras')}
+            ${decls(aj, 'playMove')}
+            ${decls(aj, 'legalHere', 'engineRowsHtml')}`, c);
         const drop = (fen, piece, sq) => { c.box.value = fen; vm.runInContext('loadFromInput()', c);
             return {played: vm.runInContext(`playMove(null, ${JSON.stringify(sq)}, null, ${JSON.stringify(piece)})`, c), fen: vm.runInContext('treeNode.fen', c)}; };
         const check = '4r2k/8/8/8/8/8/8/4K3[N] w - - 0 1';   // white in check from e8, a knight in hand
@@ -1261,7 +1237,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
-    const fn = (head) => { const a = an.indexOf(head), b = an.indexOf('\n}\n', a) + 3; if (a < 0) throw new Error('slice ' + head); return an.slice(a, b); };
+    const fn = (head) => declOf(an, head);
     const c = vm.createContext({Promise, kind: '', calls: []});
     vm.runInContext(`let bandRun = 0, human = {dispose() {}}, humanKey = 'maia|1500', humanChain = Promise.resolve();
         const cursor = 0, positions = [{fen: 'start', turn: 'w'}], humanCache = new Map(), bandCache = new Map(), CFG = {an_band: 1500};
@@ -1431,7 +1407,7 @@ globalThis.largeBoardTable = () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const lj = fs.readFileSync(ROOT + '/src/options/pages/analysis/large-board.js', 'utf8');
     const lctx = vm.createContext({});
-    vm.runInContext(lj.slice(lj.indexOf('// ---- PURE'), lj.indexOf('// ---- END PURE')) + ';this.P = {LARGE_GAMES, parseLargeFen};', lctx);
+    vm.runInContext(decls(lj, 'LARGE_GAMES', 'parseLargeFen', 'parseLargeMove', 'sqName', 'kingEnPrise', 'largeCandidates') + ';this.P = {LARGE_GAMES, parseLargeFen};', lctx);
     const P = lctx.P, S0 = P.LARGE_GAMES.shogi.start, X0 = P.LARGE_GAMES.xiangqi.start;
     const why = (v, fen) => { try { P.parseLargeFen(v, fen); return 'accepted'; } catch (e) { return e.key; } };
     ok('LARGEBOARD-4: "<fen> moves c3c4", a seventh field, or a moves token in a short FEN is refused; the six-field and two-field forms still load',
@@ -1459,7 +1435,6 @@ globalThis.largeBoardTable = () => {
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
-    const cut = (a, b) => { const i = aj.indexOf(a); return i < 0 ? '' : aj.slice(i, aj.indexOf(b, i)); };
     const store = {}, sels = {an_engine_select: {value: ''}, an_engine2_select: {value: ''}};
     const c = vm.createContext({CFG: {an_variant: 'chess', an_engine: 'stockfish-18-nnue', an_engine2: ''},
         MephistoConfig: {get: (k) => store[k], set: (k, v) => { store[k] = v; }},
@@ -1467,8 +1442,8 @@ globalThis.largeBoardTable = () => {
         ENGINES: [{id: 'stockfish-18-nnue', label: 'Stockfish 18'}, {id: 'fairy-stockfish-14-nnue', label: 'Fairy-Stockfish 14'}],
         $: (id) => sels[id] || null});
     try {
-        vm.runInContext(cut('const AN_VARIANTS', '// Three-check counters') + cut('function cfg(key)', '\n\n')
-            + cut('function refuseFairyOnly', '\n}\n') + '\n}\n', c);
+        vm.runInContext(decls(aj, 'AN_VARIANTS', 'FAIRY_ONLY', 'FAIRY_ENGINE', 'anVariant', 'variantName', 'engineLabel', 'setPick') + decls(aj, 'cfg', 'setCfg')
+            + declSrc(aj, 'refuseFairyOnly') + '\n', c);
     } catch (e) { console.log('ANALYSIS-1 slice threw: ' + e.message); }
     const set = (k, v) => { store[k] = JSON.stringify(v); };
     const run = (k, fb) => { try { return vm.runInContext(`refuseFairyOnly(${JSON.stringify(k)}, ${JSON.stringify(fb)})`, c); } catch (e) { return 'threw ' + e.message; } };
@@ -1524,9 +1499,9 @@ globalThis.largeBoardTable = () => {
     vm.runInContext(`let openingBook = null, tbCache = new Map(); var positions = [], cursor = 0;
         const $ = (id) => id === 'an_opening' ? opEl : null, anVariant = () => 'chess';
         const chrome = {runtime: {getURL: (p) => p}}; const fetch = async () => ({ok: true, json: async () => JSON.parse(table)});
-        ${cut('async function loadOpeningBook()', 'function pieceCount(')}
+        ${decls(aj, 'loadOpeningBook')}
         ${cut('async function renderExtras(pos)', '    if (tbEl) {')}}
-        ${cut('function keyOf(fen)', '\n}\n')}\n}`, c);
+        ${declSrc(aj, 'keyOf')}`, c);
     const name = async (fens) => {
         vm.runInContext(`positions = ${JSON.stringify(fens.map(f => ({fen: f})))}; cursor = positions.length - 1;`, c);
         opEl.textContent = 'x';
@@ -1544,8 +1519,7 @@ globalThis.largeBoardTable = () => {
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
-    const fn = (sig) => { const i = aj.indexOf(sig); if (i < 0) throw new Error('slice ' + sig); let d = 0, j = aj.indexOf('{', i);
-        for (; j < aj.length; j++) { if (aj[j] === '{') d++; else if (aj[j] === '}' && !--d) break; } return aj.slice(i, j + 1); };
+    const fn = (sig) => declOf(aj, sig).slice(0, -1);
     const store = {an_variant: '"crazyhouse"', an_human: '"maia3"', an_band: '"1500"', an_game: ''};
     const c = vm.createContext({store, started: []});
     vm.runInContext(`const MephistoConfig = {get: (k) => store[k]}; const CFG = {an_band: '1500', an_variant: 'chess'};
@@ -1578,7 +1552,7 @@ globalThis.largeBoardTable = () => {
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
-    const i = aj.indexOf('async function analyseNow(gen) {'), body = aj.slice(i, aj.indexOf('\n}\n', i) + 3);
+    const body = decls(aj, 'analyseNow');
     const els = {}, $ = (id) => (els[id] = els[id] || {id, textContent: '', innerHTML: '', classList: {toggle() {}}});
     const calls = [];
     let release2 = null;
@@ -1628,7 +1602,7 @@ globalThis.largeBoardTable = () => {
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
-    const fn = (sig) => { const i = aj.indexOf(sig); return aj.slice(i, aj.indexOf('\n}\n', i) + 3); };
+    const fn = (sig) => declOf(aj, sig);
     const a = aj.indexOf("$('an_flip')?.addEventListener('click', "), flipLine = aj.slice(a, aj.indexOf('\n', a));
     const els = {};
     const mk = (id) => ({id, innerHTML: '', listeners: {}, classList: {toggle() {}}, querySelectorAll: () => [], addEventListener(t, f) { this.listeners[t] = f; }});
@@ -1648,7 +1622,7 @@ globalThis.largeBoardTable = () => {
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
-    const fn = (sig) => { const i = aj.indexOf(sig); if (i < 0) throw new Error('slice ' + sig); return aj.slice(i, aj.indexOf('\n}\n', i) + 3); };
+    const fn = (sig) => declOf(aj, sig);
     const calls = [];
     const c = vm.createContext({calls, cursor: 0, positions: [{fen: 'ANALYSIS', turn: 'w'}],
         board: {position: (f) => calls.push('position ' + f)}, buildBoard() {}, largeGame: () => false,
@@ -1674,7 +1648,7 @@ globalThis.largeBoardTable = () => {
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
-    const fn = (sig) => { const i = aj.indexOf(sig); if (i < 0) throw new Error('slice ' + sig); return aj.slice(i, aj.indexOf('\n}\n', i) + 3); };
+    const fn = (sig) => declOf(aj, sig);
     const settle = async () => { for (let k = 0; k < 50; k++) await null; };
     const mkEls = () => { const els = {}; return [els, (id) => (els[id] = els[id] || {id, textContent: '', innerHTML: '', classList: {toggle() {}}})]; };
     const extra = aj.includes('function humanUnavailable(') ? fn('function humanUnavailable(') : '';
@@ -1941,7 +1915,7 @@ globalThis.largeBoardTable = () => {
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
-    const fn = (head) => { const a = an.indexOf(head), b = an.indexOf('\n}\n', a) + 3; if (a < 0) throw new Error('slice ' + head); return an.slice(a, b); };
+    const fn = (head) => declOf(an, head);
     const c = vm.createContext({Promise, kind: 'maia3', calls: [], gate: null});
     vm.runInContext(`let bandRun = 0, human = null, humanKey = null, humanChain = Promise.resolve(), cursor = 0;
         const P = {fen: 'P', turn: 'w'}, Q = {fen: 'Q', turn: 'b'}, positions = [P, Q];
@@ -2002,7 +1976,7 @@ globalThis.largeBoardTable = () => {
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
-    const fn = (head) => { const a = aj.indexOf(head); if (a < 0) throw new Error('slice ' + head); return aj.slice(a, aj.indexOf('\n}\n', a) + 3); };
+    const fn = (head) => declOf(aj, head);
     const els = {}, $ = (id) => (els[id] = els[id] || {id, textContent: '', innerHTML: '', classList: {toggle() {}}});
     const log = [], timers = [], drains = [];
     let busy = 0;
@@ -2049,7 +2023,7 @@ globalThis.largeBoardTable = () => {
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
-    const fn = (head) => { const a = aj.indexOf(head); if (a < 0) throw new Error('slice ' + head); return aj.slice(a, aj.indexOf('\n}\n', a) + 3); };
+    const fn = (head) => declOf(aj, head);
     const c = vm.createContext({Promise, Error, Math, kind: 'maia1'});
     // a WasmEngine-like net: dispose() rejects every pending analyse with 'engine disposed' (engines.js once/bail)
     vm.runInContext(`let human = null, humanKey = null, pending = [], failNext = null;
@@ -2083,8 +2057,7 @@ globalThis.largeBoardTable = () => {
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
-    const fn = (sig) => { const i = aj.indexOf(sig); if (i < 0) throw new Error('slice ' + sig); let d = 0, j = aj.indexOf('{', i);
-        for (; j < aj.length; j++) { if (aj[j] === '{') d++; else if (aj[j] === '}' && !--d) break; } return aj.slice(i, j + 1); };
+    const fn = (sig) => declOf(aj, sig).slice(0, -1);
     const store = {an_variant: '"chess"', an_human: '"maia3"', an_band: '"1500"', an_game: ''};
     const c = vm.createContext({store, log: [], land: null});
     vm.runInContext(`const MephistoConfig = {get: (k) => store[k]}; const CFG = {an_band: '1500', an_variant: 'chess'};
@@ -2144,7 +2117,7 @@ globalThis.largeBoardTable = () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
     const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
-    const fn = (head) => { const a = aj.indexOf(head); if (a < 0) throw new Error('slice ' + head); return aj.slice(a, aj.indexOf('\n}\n', a) + 3); };
+    const fn = (head) => declOf(aj, head);
     const c = vm.createContext({});
     vm.runInContext(`const MATCH_VARIANTS = ['chess', 'fischerandom'];\n${fn('function matchRefusal(')}`, c);
     const ENG = [{id: 'n1', kind: 'native'}, {id: 'n2', kind: 'native'}, {id: 'w1', kind: 'wasm'}];
@@ -2437,7 +2410,7 @@ globalThis.largeBoardTable = () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const lj = fs.readFileSync(ROOT + '/src/options/pages/analysis/large-board.js', 'utf8');
     const c = vm.createContext({});
-    vm.runInContext(lj.slice(lj.indexOf('// ---- PURE'), lj.indexOf('// ---- END PURE')) + ';this.P = {parseLargeFen, parseLargeMove, kingEnPrise, largeCandidates, sqName};', c);
+    vm.runInContext(decls(lj, 'LARGE_GAMES', 'parseLargeFen', 'parseLargeMove', 'sqName', 'kingEnPrise', 'largeCandidates') + ';this.P = {parseLargeFen, parseLargeMove, kingEnPrise, largeCandidates, sqName};', c);
     const P = c.P;
     const j = (x) => JSON.stringify(x);
     ok('G6: large: parseLargeMove reads a drop, a two-digit xiangqi rank and a shogi promotion; anything else is null',
@@ -2470,8 +2443,7 @@ globalThis.largeBoardTable = () => {
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
-    const fn = (name) => { const i = an.indexOf(name); if (i < 0) throw new Error('G6: no ' + name); return an.slice(i, an.indexOf('\n}\n', i) + 3); };
-    const cut = (x, y) => { const i = an.indexOf(x); return an.slice(i, an.indexOf(y, i)); };
+    const fn = (name) => declOf(an, name);
     const c = vm.createContext({console: {log() {}}, variant: 'chess'});
     c.self = c; c.window = c;
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
@@ -2482,8 +2454,8 @@ globalThis.largeBoardTable = () => {
         const AN_DEPTH_MAX = 40; const $ = () => null;
         ${['function threeCheckCounts(', 'function liftHoldings(', 'function keyOf(', 'function polyglotPositions(', 'function tbWords(',
            'function nearestMaia1Band(', 'function fmtCp(', 'function uciOfMove(', 'function nodeExtras(', 'function playDrop(', 'function engineFen('].map(fn).join('\n')}
-        ${cut('const MAIA2_FIRST_PLY = 10;', '// The Maia-1 band closest')}
-        ${cut('const MATCH_VARIANTS', 'function matchStatus(')}`, c);
+        ${decls(an, 'MAIA2_FIRST_PLY', 'fenPly')}
+        ${decls(an, 'MATCH_VARIANTS', 'MATCH_MAX_PLIES', 'MATCH_HASH', 'MATCH_MAX_MS', 'match', 'matchRefusal', 'matchOutcome', 'matchMove', 'matchScore', 'matchPgn')}`, c);
     const R = (s) => vm.runInContext(s, c);
     const j = (x) => JSON.stringify(x);
     const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';

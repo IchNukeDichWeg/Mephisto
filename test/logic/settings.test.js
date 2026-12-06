@@ -1,6 +1,6 @@
 // Logic checks: the options pages, config store and locales.
 // Run alone with: node test/logic/settings.test.js
-const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
+const {fs, vm, ROOT, eq, suiteSource, declSrc} = require('./harness');
 
 // ---- EVERY setting carries a hover description (user call 2026-08-15) ------------------------
 // A setting whose control has no tooltip in its row fails here, so a new row cannot ship mute.
@@ -95,8 +95,7 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
     const ctx = {console};
     ctx.self = ctx;
     vm.createContext(ctx);
-    vm.runInContext(eng.slice(eng.indexOf('// WHICH HUMAN MODELS TAKE A RATING'),
-                              eng.indexOf('const humanLabel =')), ctx);
+    vm.runInContext(['MAIA_RATING_KINDS', 'takesRating', 'ratingSteps', 'ratingFor', 'HUMAN_LABELS'].map(n => declSrc(eng, n)).join('\n'), ctx);
     // top-level `const` lives in the context's lexical scope, not on the global object -- read it by
     // evaluating the name, the same way premove_certified's accessors are read above
     const takesRating = vm.runInContext('takesRating', ctx);
@@ -222,7 +221,7 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
     ok('Settings > General: no id appears twice (the page once shipped its last six sections two times)', dup.length === 0, dup.slice(0, 5));
     ok('Settings > General: each section heading appears once', (gh.match(/class="set-h"[^>]*>Puzzles</g) || gh.match(/>Puzzles<\/h3>/g) || []).length === 1);
     const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
-    const i = psrc.indexOf('async function request_remote_analysis('), fn = psrc.slice(i, psrc.indexOf('\n}\n', i) + 3);
+    const fn = declSrc(psrc, 'request_remote_analysis');
     ok('the native analyse call declares everything it uses (nodes is a parameter; ourTurn is declared or absent)',
        /request_remote_analysis\(fen, time, moves = null, depth = null, nodes = null\)/.test(fn) && (!/\bourTurn\b/.test(fn) || /const ourTurn\b/.test(fn)));
     const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
@@ -279,18 +278,16 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
        /const want = maiaOpp\.checked \? 'maia2' : 'maia3';\s*if \(want === config\.engine\) return;\s*stop_current_engine\(\);[^\n]*\n\s*save\('engine', want\);\s*panel_reload\(\);/.test(psrc)
        && /maia2_self_elo: JSON\.parse\(MephistoConfig\.get\('maia3_elo'\)\) \|\| 1500,/.test(psrc));
     // the opponent's rating: read off the page only for Maia-2, rounded into the net's range
-    const a = psrc.indexOf('function set_maia2_oppo('), b = psrc.indexOf('\n}\n', a) + 3;
     const sent = [], saved = {}, c = vm.createContext({config: {engine: 'maia2', maia2_oppo_elo: 1500}, PANEL_ROOT: null, last_eval: {fen: 'x'},
         MephistoConfig: {set: (k, v) => { saved[k] = v; }}, send_engine_uci: (l) => sent.push(l), abandon_search() {}, push_config() {}});
-    vm.runInContext(psrc.slice(a, b), c);
+    vm.runInContext(declSrc(psrc, 'set_maia2_oppo'), c);
     vm.runInContext('set_maia2_oppo(1523)', c); vm.runInContext('set_maia2_oppo(1510)', c); vm.runInContext('set_maia2_oppo(3200)', c);
     ok('the opponent rating is rounded to 50 and clamped to 600-2800, and an unchanged one sends nothing',
        JSON.stringify(sent) === JSON.stringify(['setoption name OppoElo value 1500', 'setoption name OppoElo value 2800']) || JSON.stringify(sent) === JSON.stringify(['setoption name OppoElo value 2800']), sent);
     ok('...and the new rating is stored through MephistoConfig, not the out-of-scope save (OPT-1)', saved.maia2_oppo_elo === '2800', saved);
     const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const r0 = csrc.indexOf('const OPP_RATING_SELECTORS'), r1 = csrc.indexOf('let streamerAsked');
     const dc = vm.createContext({oppBox: (s) => s, document: {querySelector: (sel) => sel === '.ruser-top rating' ? {textContent: '2893'} : null}});
-    vm.runInContext(csrc.slice(r0, r1), dc);
+    vm.runInContext(['OPP_RATING_SELECTORS', 'opponentRating'].map(n => declSrc(csrc, n)).join('\n'), dc);
     ok('...the page reads lichess\'s <rating> off the top player row, and only sends it while Maia-2 is the engine',
        vm.runInContext('opponentRating()', dc) === 2893
        && (csrc.match(/oppRating: config\??\.engine === 'maia2' \? opponentRating\(\) : null/g) || []).length === 2
@@ -310,7 +307,7 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
     const loc = Object.fromEntries(langs.map(l => [l, JSON.parse(fs.readFileSync(locDir + l + '.json', 'utf8'))]));
     const ph = (t) => (String(t).match(/\{\w+\}/g) || []).sort().join(',');
     // a code written twice in the registry would silently collapse in Object.fromEntries, so count the source
-    const regSrc = i18nSrc.slice(i18nSrc.indexOf('const ERRORS = '), i18nSrc.indexOf('const ERROR_CODE_RE'));
+    const regSrc = declSrc(i18nSrc, 'ERRORS');
     const literals = regSrc.match(/\['MPH-[A-Z]\d{2}'/g) || [];
     ok('error codes: every registry entry is written once, is MPH-<letter><2 digits>, and the registry and its entries are frozen',
        literals.length === reg.length && new Set(literals).size === literals.length && reg.length >= 50
@@ -376,7 +373,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
-    const a = gj.indexOf('function updater_buttons(s) {'), fnsrc = a < 0 ? '' : gj.slice(a, gj.indexOf('\n}\n', a) + 3);
+    const fnsrc = declSrc(gj, 'updater_buttons');
     const c = vm.createContext({}); vm.runInContext(fnsrc + ';this.f = updater_buttons;', c);
     const show = (s) => { const w = c.f(s); return ['check', 'folder', 'install', 'rollback', 'resume'].filter(k => w[k]).join('+') || 'none'; };
     const dir = {name: 'Mephisto'};
@@ -889,7 +886,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const osrc = fs.readFileSync(ROOT + '/src/options/options.js', 'utf8');
     const ssrc = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8');
-    const i = osrc.indexOf('async function applyLanguage(');
     const delays = [];
     const c = vm.createContext({
         MephistoI18n: {lang: 'de', use: async () => {}, apply: () => {}},
@@ -897,7 +893,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         document: {documentElement: {}, querySelectorAll: () => []},
         M: {Tooltip: {init: (els, opts) => delays.push(opts && opts.enterDelay)}},
     });
-    vm.runInContext(osrc.slice(i, osrc.indexOf('\n}\n', i) + 3) + '\nthis.applyLanguage = applyLanguage;', c);
+    vm.runInContext(declSrc(osrc, 'applyLanguage') + '\nthis.applyLanguage = applyLanguage;', c);
     const page = /decorateTooltips\(\) \{[\s\S]*?M\.Tooltip\.init\([^,]+, \{enterDelay: (\d+)\}\)/.exec(ssrc);
     (async () => {
         await c.applyLanguage('de');
@@ -1133,7 +1129,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('ENGINES-2: our own Stop (and a dispose after it) reports nothing', held.errors.length === 0, held);
     // the page half: analyseNow shows the failure the way a failed start does
     const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
-    const i = aj.indexOf('async function analyseNow(gen) {'), body = aj.slice(i, aj.indexOf('\n}\n', i) + 3);
+    const body = declSrc(aj, 'analyseNow');
     const els = {}, $ = (id) => (els[id] = els[id] || {id, textContent: '', innerHTML: '', classList: {toggle() {}}});
     const st = [];
     const fake = (msg) => ({startInfinite: (fen, turn, onUpdate, o) => { Promise.resolve().then(() => o.onError?.(new Error(msg))); return {stop: () => Promise.resolve()}; }});
@@ -1221,7 +1217,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
                                        remove: async (keys) => { await null; for (const k of [].concat(keys)) delete store[k]; }}}},
             document: {getElementById: () => ({scrollIntoView() {}})},
             MephistoUpdater: {isReady: async () => true, folder: async () => ({})}, say() {}});
-        vm.runInContext('var render = () => Promise.resolve(); var runInstall = () => { installs++; };\n' + g.slice(ga, gb) + '\nvar run = autostart;', c);
+        vm.runInContext('var render = () => Promise.resolve(); var runInstall = () => { installs++; };\n' + ['AUTOSTART_MS', 'autostart'].map(n => declSrc(g, n)).join('\n') + '\nvar run = autostart;', c);
         return c;
     };
     const run = async (flag) => { store.mephisto_autostart_update = flag; const c = mk(); await c.run(); return c.installs; };
@@ -1661,7 +1657,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        && ['autoplay', 'help_mode', 'manual_mode', 'simon_says_mode'].every(k => (gh.match(new RegExp(`id="${k}_checkbox"`, 'g')) || []).length === 1)
        && /<div class="set-row set-toggle" id="premove_row">/.test(gh));
     // the panel: pure rule, and both write paths use it
-    const f = psrc.slice(psrc.indexOf('function move_owners_off('), psrc.indexOf('\n}\n', psrc.indexOf('function move_owners_off(')) + 3);
+    const f = declSrc(psrc, 'move_owners_off');
     const c = vm.createContext({}); vm.runInContext(f, c);
     const off = (k, on, cfg) => vm.runInContext(`move_owners_off(${JSON.stringify(k)}, ${on}, ${JSON.stringify(cfg)})`, c);
     const all = {autoplay: true, help_mode: true, manual_mode: true, simon_says_mode: true, premove: true};
@@ -2390,7 +2386,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     })(); }
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const sp = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8');
-    const fn = sp.slice(sp.indexOf('    wireFilter() {'), sp.indexOf('    // `keep`: registered names'));
+    const fa = sp.indexOf('    wireFilter() {'), fn = sp.slice(fa, sp.indexOf('\n    }\n', fa) + 7);
     // a small DOM: enough of Element for wireFilter (class/attr/tag selectors, comma lists, closest)
     class El {
         constructor(tag, cls = '', attrs = {}, kids = []) { this.tag = tag; this.cls = new Set(cls.split(' ').filter(Boolean)); this.attrs = attrs; this.parent = null; this.childNodes = [];
@@ -2437,7 +2433,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const sp = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8');
-    const fn = sp.slice(sp.indexOf('    wireFilter() {'), sp.indexOf('    // `keep`: registered names'));
+    const fa = sp.indexOf('    wireFilter() {'), fn = sp.slice(fa, sp.indexOf('\n    }\n', fa) + 7);
     // a small DOM: enough of Element for wireFilter (class/attr/tag selectors, comma lists, closest)
     class El {
         constructor(tag, cls = '', attrs = {}, kids = []) { this.tag = tag; this.cls = new Set(cls.split(' ').filter(Boolean)); this.attrs = attrs; this.parent = null; this.childNodes = [];
@@ -2644,7 +2640,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             if (/^position fen /.test(m.line)) cur = m.line.slice(13);
             else if (m.line === 'go') { jobs.push(cur); pump(); }
         }}}});
-    vm.runInContext(ej.slice(ej.indexOf('class WasmEngine {'), ej.indexOf('class NativeEngine {'))
+    vm.runInContext(['WasmEngine', 'NATIVE_DEPTH_CAP_MS', 'NATIVE_INFINITE_MS', 'NATIVE_VARIANT_ENGINES'].map(n => declSrc(ej, n)).join('\n')
         + ';this.E = new WasmEngine("maia", {multipv: 1}, "analysis-human"); this.E.disposed = false;', c);
     // the burst after ensureHuman(): three positions asked back to back, none awaited before the next
     const ps = ['F1', 'F2', 'F3'].map(f => c.E.analyse(f, 'w'));
@@ -2676,7 +2672,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         const sent = [];
         const c = vm.createContext({console, setTimeout, clearTimeout, clearInterval, Math, Promise, Error, Map, String,
             chrome: {runtime: {sendMessage: (m) => { sent.push(m); }}}});
-        vm.runInContext(ej.slice(ej.indexOf('class WasmEngine {'), ej.indexOf('class NativeEngine {'))
+        vm.runInContext(['WasmEngine', 'NATIVE_DEPTH_CAP_MS', 'NATIVE_INFINITE_MS', 'NATIVE_VARIANT_ENGINES'].map(n => declSrc(ej, n)).join('\n')
             + ';this.A = new WasmEngine("stockfish-18-nnue", {}, "analysis"); this.B = new WasmEngine("stockfish-18-nnue", {}, "analysis-b");'
             + 'this.R = new WasmEngine("stockfish-18-nnue", {});', c);
         return {c, sent};
@@ -2788,8 +2784,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const sp = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8');
     // the real wireAdvanced + wireFilter, run together as the page runs them
-    const advFn = sp.slice(sp.indexOf('    wireAdvanced() {'), sp.indexOf('    // A SEARCH BOX OVER THE ROWS'));
-    const filterFn = sp.slice(sp.indexOf('    wireFilter() {'), sp.indexOf('    // `keep`: registered names'));
+    const aa = sp.indexOf('    wireAdvanced() {'), advFn = sp.slice(aa, sp.indexOf('\n    }\n', aa) + 7);
+    const fa = sp.indexOf('    wireFilter() {'), filterFn = sp.slice(fa, sp.indexOf('\n    }\n', fa) + 7);
     // A small DOM whose class changes queue MutationRecords the way a browser does: only a real change
     // makes a record, and a callback runs later (flush), not inside the change.
     const queue = [];
@@ -3320,8 +3316,7 @@ const G7 = (() => {
         return {c, page: vm.runInContext('__mod.page', c), mod: vm.runInContext('__mod', c)};
     };
     // a slice of general.js between two exact anchors (the start anchor included)
-    const cut = (from, to) => { const a = generalSrc.indexOf(from), b = generalSrc.indexOf(to, a); return a < 0 || b < 0 ? '' : generalSrc.slice(a, b); };
-    return {ok, Event, el, i18n, form, page, general, cut, generalSrc};
+    return {ok, Event, el, i18n, form, page, general, generalSrc};
 })();
 
 // ---- G7: FormElement ----
@@ -3690,8 +3685,8 @@ const G7 = (() => {
        opts2.map(o => o.value).join() === 'auto,pgn' && opts2[0].textContent === 'Auto (fits your colour)', opts2.map(o => o.value));
 }
 {
-    const {ok, cut, i18n} = G7;
-    const code = cut('        const ANALYSIS_LIMIT_MAX = 61;', '        const sync_analysis_limit = ');
+    const {ok, i18n, generalSrc} = G7;
+    const code = ['ANALYSIS_LIMIT_MAX', 'analysis_limit_value', 'analysis_limit_label'].map(n => declSrc(generalSrc, n)).join('\n');
     const c = vm.createContext({MephistoI18n: i18n, Math, Number});
     vm.runInContext(code + '\nthis.v = analysis_limit_value; this.l = analysis_limit_label;', c);
     ok('G7: General analysis_limit_value: position 61 (and above, and junk) is no limit; time is seconds, depth is plies',
@@ -3705,8 +3700,8 @@ const G7 = (() => {
        && c.l('nodes', 60) === '1.0B nodes' && /^\d\dM nodes$/.test(c.l('nodes', 30)), [c.l('nodes', 30), c.l('nodes', 60)]);
 }
 {
-    const {ok, cut} = G7;
-    const code = cut('        const TB_DIRS = {', '        const tbBtn = ');
+    const {ok, generalSrc} = G7;
+    const code = ['TB_DIRS', 'tbChosenDirs', 'tbParallel', 'tbEta', 'minSec', 'tbParseIndex'].map(n => declSrc(generalSrc, n)).join('\n');
     const vals = {};
     const c = vm.createContext({$: (id) => (id in vals ? {value: vals[id]} : null)});
     vm.runInContext(code + '\nthis.dirs = tbChosenDirs; this.par = tbParallel; this.eta = tbEta; this.parse = tbParseIndex;', c);
@@ -3886,13 +3881,13 @@ const G7 = (() => {
 {
     const {ok} = G7;
     const osrc = fs.readFileSync(ROOT + '/src/options/options.js', 'utf8');
-    const i = osrc.indexOf('    function paintRange(r) {'), code = i < 0 ? '' : osrc.slice(i, osrc.indexOf('\n    }\n', i) + 6);
+    const code = declSrc(osrc, 'paintRange');
     const c = vm.createContext({});
     vm.runInContext(code + '\nthis.paint = paintRange;', c);
     const r = (min, max, value) => { const props = {}; c.paint({min, max, value, style: {setProperty: (k, v) => { props[k] = v; }}}); return props['--fill']; };
     ok('G7: options paintRange sets --fill to the value\'s share of min..max', r('0', '200', '50') === '25%' && r('10', '20', '20') === '100%', [r('0', '200', '50')]);
     ok('G7: ...an empty min reads 0 and an empty max reads 100', r('', '', '30') === '30%');
-    const theme = osrc.slice(osrc.indexOf('function applyTheme() {'), osrc.indexOf('\n}\n', osrc.indexOf('function applyTheme() {')) + 3);
+    const theme = declSrc(osrc, 'applyTheme');
     const cls = {};
     let dark = true;
     const t = vm.createContext({document: {documentElement: {classList: {toggle: (k, on) => { cls[k] = on; }}}}, MephistoConfig: {themeIsDark: () => dark}});
@@ -3985,7 +3980,7 @@ const G7 = (() => {
            && chosen.pal === '"default"' && blank.pal === null, {fresh: fresh.pal, cb: cb.pal, custom, chosen: chosen.pal, blank: blank.pal});
     });
     const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
-    const i = psrc.indexOf('function palette_color(key) {'), body = psrc.slice(i, psrc.indexOf('function shade_hex(', i));
+    const body = ['palette_color', 'user_color'].map(n => declSrc(psrc, n)).join('\n');
     const draw = (palette) => {
         const c = vm.createContext({HEX_COLOR_RE: /^#[0-9a-fA-F]{6}$/, MephistoConfig: {ARROW_COLORBLIND: {arrow_color_line1: '#0072b2'}},
             config: {arrow_palette: palette, arrow_color_line1: '#123456', arrow_color_threat: 'junk'}});
@@ -4019,7 +4014,7 @@ const G7 = (() => {
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const i = gj.indexOf('    bindViewSelect(viewId, elems, read, write, onShow) {'), body = i < 0 ? '' : gj.slice(i, gj.indexOf('\n    }\n', i) + 7);
-    const top = gj.slice(gj.indexOf('const PANEL_DETAIL = {'), gj.indexOf("|| 'custom';", gj.indexOf('const panel_detail_of')) + 12);
+    const top = ['PANEL_DETAIL', 'panel_detail_of'].map(n => declSrc(gj, n)).join('\n');
     const a = gj.indexOf('        const detail = [computer_evaluation'), wiring = a < 0 ? '' : gj.slice(a, gj.indexOf('\n', gj.indexOf("PANEL_DETAIL[v][i]); }); });", a)) + 1);
     const fe = (v) => { const ls = []; const o = {missing: false, v, getValue: () => o.v, setValue: (x) => { o.v = x; ls.forEach(f => f()); }, registerChangeListener: (f) => ls.push(f)}; return o; };
     const run = (st, picks = []) => {
@@ -4270,7 +4265,7 @@ const G7 = (() => {
        /document\.documentElement\.classList\.toggle\('dark', MephistoConfig\.themeIsDark\(\)\);/.test(oj)
        && /matchMedia\('\(prefers-color-scheme: dark\)'\)\.addEventListener\('change', applyTheme\)/.test(oj) && !/dark_mode/.test(oj));
     // the panel: apply_theme follows config.theme, and the one listener re-applies on a system change
-    const fn = (name) => { const i = pj.indexOf('\nfunction ' + name + '(') + 1; return pj.slice(i, pj.indexOf('\n}\n', i) + 3); };
+    const fn = (name) => declSrc(pj, name) + '\n';
     let listener = null; const cls = {on: null};
     const c = vm.createContext({config: {theme: 'system'}, osDark: false,
         MephistoConfig: {themeIsDark: (t) => t === 'dark' || (t === 'system' && c.osDark)},
@@ -4298,7 +4293,7 @@ const G7 = (() => {
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const sent = [];
     const c = vm.createContext({console, setTimeout, clearTimeout, chrome: {runtime: {sendMessage: (m) => { sent.push(m.line); }}}});
-    vm.runInContext(ej.slice(ej.indexOf('class WasmEngine {'), ej.indexOf('class NativeEngine {')) + ';this.E = new WasmEngine("sf", {}, "r1");', c);
+    vm.runInContext(['WasmEngine', 'NATIVE_DEPTH_CAP_MS', 'NATIVE_INFINITE_MS', 'NATIVE_VARIANT_ENGINES'].map(n => declSrc(ej, n)).join('\n') + ';this.E = new WasmEngine("sf", {}, "r1");', c);
     const done = vm.runInContext('E.newGame().then(() => "resolved")', c);
     const before = sent.slice();
     c.E.onMessage({fromOffscreen: true, clientId: c.E.clientId, kind: 'line', line: 'readyok'});   // the id carries a per-page tag (ENGINES-2)

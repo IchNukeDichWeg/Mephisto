@@ -1,6 +1,6 @@
 // Logic checks: the content scripts (content-script.js, panel-board.js, bot-games.js).
 // Run alone with: node test/logic/content-script.test.js
-const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
+const {fs, vm, ROOT, eq, suiteSource, declSrc} = require('./harness');
 
 // From-Position start capture (content-script): the page's initialFen -- or, on vs-AI pages that
 // ship no round JSON, the variant-link editor href (turn included!) -- must win over the piece
@@ -28,12 +28,7 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
 // /analysis/fromPosition/r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R_b_KQ_-_4_4.
 {
     const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const slice = (name) => {
-        const start = cs.indexOf('\nfunction ' + name + '(');
-        const end = cs.indexOf('\n}', start);
-        if (start < 0 || end < 0) throw new Error('could not slice ' + name);
-        return cs.slice(start, end + 2);
-    };
+    const slice = (name) => '\n' + declSrc(cs, name);
     const lctx = {console};
     vm.createContext(lctx);
     vm.runInContext(slice('hasSanText') + slice('lichessUrlFen'), lctx);
@@ -72,7 +67,7 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
     console.log('\nopening turn:');
     const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const fn = cs.slice(cs.indexOf('function turnFromContext()'), cs.indexOf('// Storm and Racer never need the guess'));
+    const fn = declSrc(cs, 'turnFromContext');
     // With no move list and no last-move highlight -- a game at its STARTING position -- the turn was
     // read off the board ORIENTATION, which is a PUZZLE rule: a puzzle is a set-up position drawn
     // from the solver's side, a game at move 0 is not. lichess was fixed for this once; chess.com was
@@ -112,7 +107,7 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
     console.log('\nscrape failure label:');
     const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const src = cs.slice(cs.indexOf('function scrapeFailLabel'), cs.indexOf('\n}', cs.indexOf('function scrapeFailLabel')) + 2);
+    const src = declSrc(cs, 'scrapeFailLabel');
     const label = new Function(src + '; return scrapeFailLabel;')();
     // A MADE-UP ID ON PURPOSE. This file is in a public repo; the real unpacked id is a fingerprint
     // and is exactly what the code under test exists to strip, so it must not be the fixture.
@@ -135,9 +130,9 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const i = csrc.indexOf('function boardShowsBlack(');
+    const fnText = declSrc(csrc, 'boardShowsBlack') + '\n';
     const c = vm.createContext({});
-    vm.runInContext(csrc.slice(i, csrc.indexOf('\n}\n', i) + 3), c);
+    vm.runInContext(fnText, c);
     // a fake chess.com board: pieces with square-FR classes at a screen y
     const board = (flipped, pieces) => ({classList: {contains: (k) => k === 'flipped' && flipped},
         querySelectorAll: () => pieces.map(([sq, top]) => ({className: `piece wp square-${sq}`, getBoundingClientRect: () => ({top})}))});
@@ -151,8 +146,8 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const i = csrc.indexOf('function figurineSan(');
-    const c = vm.createContext({}); vm.runInContext(csrc.slice(i, csrc.indexOf('\n}\n', i) + 3), c);
+    const fnText = declSrc(csrc, 'figurineSan') + '\n';
+    const c = vm.createContext({}); vm.runInContext(fnText, c);
     const f = (a, b) => vm.runInContext('figurineSan', c)(a, b);
     const got = [f('N', 'f3'), f('Q', 'e8='), f('Q', 'e8=+'), f('N', 'exd8=#'), f('B', 'xe5+')];
     ok('figurine notation: the piece goes in front, except a promotion where it follows the "="',
@@ -162,10 +157,10 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
     // the Python backend at 125% zoom: a CSS point scales by Chrome's zoom before the screen offset
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const i = csrc.indexOf('const BACKEND_RETRY_MS'), j = csrc.indexOf('\n}\n', csrc.indexOf('function toClickXY(')) + 3;
+    const span = ['BACKEND_RETRY_MS', 'backendDownUntil', 'useBackend', 'backendRefused', 'BACKEND_PHYSICAL_PX', 'toClickXY'].map(n => declSrc(csrc, n)).join('\n') + '\n';
     const c = vm.createContext({window: {screenX: 100, screenY: 50, outerHeight: 1000, innerHeight: 720},
         config: {python_autoplay_backend: true}, page_zoom: 1.25, refreshPageZoom() {}, tabActive: () => true});
-    vm.runInContext('var page_zoom = 1.25;' + csrc.slice(i, j), c);
+    vm.runInContext('var page_zoom = 1.25;' + span, c);
     const got = vm.runInContext('toClickXY(400, 200)', c);
     // toolbar = 1000 - 720 * 1.25 = 100 screen px; x = 100 + 400*1.25, y = 50 + 100 + 200*1.25
     ok('Python backend: CSS coordinates scale by the page zoom before the window offset', got[0] === 600 && got[1] === 400, got);
@@ -177,7 +172,7 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
     // audit 3.1.319: chess.com positions with no last-move highlight
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const fnSrc = (name) => { const i = csrc.indexOf(`function ${name}(`); return csrc.slice(i, csrc.indexOf('\n}\n', i) + 3); };
+    const fnSrc = (name) => declSrc(csrc, name) + '\n';
     const at = (href) => { const u = new URL(href); const c = vm.createContext({URLSearchParams, location: {search: u.search, pathname: u.pathname}, site: 'chesscom'});
         vm.runInContext(fnSrc('chesscomUrlFenTurn') + fnSrc('isPuzzlePage'), c); return [vm.runInContext('chesscomUrlFenTurn()', c), vm.runInContext('isPuzzlePage()', c)]; };
     const b = at('https://www.chess.com/analysis?fen=r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R%20b%20KQkq%20-%203%203&tab=analysis');
@@ -191,7 +186,7 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
     // audit 3.1.319: lichess analysis tree with a sideline (real markup: <move p="..."> with two path characters per ply)
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const fnSrc = (name) => { const i = csrc.indexOf(`function ${name}(`); return csrc.slice(i, csrc.indexOf('\n}\n', i) + 3); };
+    const fnSrc = (name) => declSrc(csrc, name) + '\n';
     const run = (active, pathname = '/analysis') => {
         const mk = (san, p) => ({textContent: san, p, getAttribute: () => p});
         const nodes = [mk('e4', '/?'), mk('e5', '/?WG'), mk('1...c5', '/?UE'), mk('Nf3', '/?WG)8')];
@@ -209,8 +204,8 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
     // audit 3.1.319: lichess variants ran as standard chess; the Variant select left Stockfish loaded
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8'), psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
-    const cfn = (name) => { const i = csrc.indexOf(`function ${name}(`); return csrc.slice(i, csrc.indexOf('\n}\n', i) + 3); };
-    const pfn = (name) => { const i = psrc.indexOf(`function ${name}(`); return psrc.slice(i, psrc.indexOf('\n}\n', i) + 3); };
+    const cfn = (name) => declSrc(csrc, name) + '\n';
+    const pfn = (name) => declSrc(psrc, name) + '\n';
     const page = (metaHref, otherHref) => { const link = (h) => h ? {getAttribute: () => h} : null;
         const meta = metaHref === undefined ? null : {querySelector: () => link(metaHref)};
         const c = vm.createContext({site: 'lichess', location: {pathname: '/abc'}, document: {querySelector: (q) => q === '.game__meta' ? meta : link(otherHref)}});
@@ -226,7 +221,7 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
         const FAIRY_ENGINES = ['fairy-stockfish-14-nnue', 'fairy-native'];
         const MephistoConfig = {set: (k, v) => { store[k] = v; if (k === 'engine') config.engine = JSON.parse(v); }, get: (k) => store[k] ?? null};
         function panel_reload() { reloads++; } async function preferred_fairy_engine() { return 'fairy-stockfish-14-nnue'; }
-        ${pfn('needs_fairy_engine')} ${psrc.slice(psrc.indexOf('async function apply_detected_variant('), psrc.indexOf('\n}\n', psrc.indexOf('async function apply_detected_variant(')) + 3)}`, c);
+        ${pfn('needs_fairy_engine')} ${declSrc(psrc, 'apply_detected_variant')}`, c);
     vm.runInContext(`var out = []; (async () => { await apply_detected_variant('atomic'); out.push(config.engine); await apply_detected_variant('chess'); out.push(config.engine, JSON.parse(store.variant)); })()`, c);
     setTimeout(() => { const out = vm.runInContext('out', c);
         ok('choosing a variant loads the variant engine, and going back to standard chess restores the engine that was loaded',
@@ -237,7 +232,7 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     // ChessBase: squares start nMarginW inside the model's origin, the board ignores click-click, and a Puzzle Mode move (a one-move line) must not need a board ELEMENT
     const probe = fs.readFileSync(ROOT + '/src/scripts/cb-probe.js', 'utf8');
-    const a = probe.indexOf('function curGeometry()'), geoSrc = probe.slice(a, probe.indexOf('\n    }\n', a) + 6);
+    const geoSrc = declSrc(probe, 'curGeometry');
     const c = vm.createContext({window: {V35s: {gameKernel: {boardWin: {x0: 34, y0: 94, nMarginW: 20, nSqPix: 82, blackIsBottom: false, singleClickDisabled: true},
         boardArea: {cbcanvas: {canvas: {width: 777, getBoundingClientRect: () => ({left: 1, top: 65, width: 777})}}}}}}});
     vm.runInContext(geoSrc, c);
@@ -249,24 +244,24 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
        && /function simulatePvMoves\(pv, sessionGen = undefined\) \{[\s\S]{0,600}?if \(!clickableBoardBounds\(\)\)/.test(csrc)); }
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     // Auto-Next on lichess Training: Continue after the end, View the solution after a wrong move, nothing mid-puzzle or on Storm
-    const a = csrc.indexOf('const LICHESS_TRAINING_RE'), b = csrc.indexOf('\n}\n', csrc.indexOf('function lichessTrainingButton()')) + 3;
+    const span = ['LICHESS_TRAINING_RE', 'shown', 'lichessTrainingButton'].map(n => declSrc(csrc, n)).join('\n') + '\n';
     const btn = (id) => ({id, disabled: false, offsetWidth: 10, offsetHeight: 10});
     const run = (path, state) => { const c = vm.createContext({site: 'lichess', location: {pathname: path}, document: {
             querySelector: (sel) => state === 'after' && sel === '.puzzle__feedback.after button.continue' ? btn('continue') : null,
             querySelectorAll: (sel) => state === 'fail' && sel === '.puzzle__feedback.fail .view_solution button' ? [btn('hint'), btn('solution')] : []}});
-        vm.runInContext(csrc.slice(a, b), c); return vm.runInContext('lichessTrainingButton()', c)?.id ?? null; };
+        vm.runInContext(span, c); return vm.runInContext('lichessTrainingButton()', c)?.id ?? null; };
     const got = [run('/training', 'after'), run('/training/mix', 'fail'), run('/training/aBc12', 'play'), run('/storm', 'after'), run('/training/', 'after')];
     ok('lichess Training: Continue once a puzzle is over, View the solution after a wrong move, nothing mid-puzzle, never on Storm',
        JSON.stringify(got) === JSON.stringify(['continue', 'solution', null, null, 'continue']), got);
     ok('...and puzzleNextButton routes lichess there', /if \(site === 'lichess'\) return lichessTrainingButton\(\);/.test(csrc)); }
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     // Auto-Next on ChessBase Tactics Solve: Next Position (command id 2) once #tpiPosmsg is PosFinished, never on Sprint
-    const sh = csrc.slice(csrc.indexOf('const shown = (el)'), csrc.indexOf('\n', csrc.indexOf('const shown = (el)')) + 1);
-    const a = csrc.indexOf('const CHESSBASE_SOLVE_RE'), b = csrc.indexOf('\n}\n', csrc.indexOf('function chessbaseSolveButton()')) + 3;
+    const sh = declSrc(csrc, 'shown') + '\n';
+    const span = ['CHESSBASE_SOLVE_RE', 'chessbaseSolveButton'].map(n => declSrc(csrc, n)).join('\n') + '\n';
     const next = {id: '2', disabled: false, offsetWidth: 80, offsetHeight: 30};
     const run = (path, finished) => { const c = vm.createContext({site: 'chessbase', location: {pathname: path}, document: {
             querySelector: (sel) => sel === '#tpiPosmsg.PosFinished' ? (finished ? {} : null) : sel === '.ribbonBtnTextR[id="2"]' ? next : null}});
-        vm.runInContext(sh + csrc.slice(a, b), c); return vm.runInContext('chessbaseSolveButton()', c)?.id ?? null; };
+        vm.runInContext(sh + span, c); return vm.runInContext('chessbaseSolveButton()', c)?.id ?? null; };
     const got = [run('/en/Solve', true), run('/de/Solve/', true), run('/en/Solve', false), run('/en/Sprint', true)];
     ok('ChessBase Solve: Next Position once the status box is PosFinished, nothing mid-position, never on Sprint',
        JSON.stringify(got) === JSON.stringify(['2', '2', null, null]), got);
@@ -281,7 +276,7 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
        && (csrc.match(/boardSvg\((HINT|USER_ARROW|MOVECLASS)_OVERLAY_ID, bounds\)/g) || []).length === 3, {z, panelZ, stray}); }
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     // a promotion choice is clicked only once it is on screen (BlitzTactics mounts its picker at 0x0)
-    const a = csrc.indexOf('async function simulatePromotionClicks('), b = csrc.indexOf('\n}\n', a) + 3;
+    const fnText = declSrc(csrc, 'simulatePromotionClicks') + '\n';
     const clicks = [], c = vm.createContext({site: 'blitztactics', PROMO_MIN_MS: 0, console: {warn() {}}});
     let polls = 0;
     c.getPromotionSelection = () => ({getBoundingClientRect: () => (++polls < 4 ? {x: 0, y: 0, width: 0, height: 0} : {x: 575, y: 57, width: 80, height: 80})});
@@ -290,7 +285,7 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
     // left it 2 polls and no click with the code unchanged.
     let now = 0; c.Date = {now: () => now};
     c.promiseTimeout = (ms) => { now += ms; return Promise.resolve(); }; c.simulateClickSquare = (r) => { clicks.push(r); return Promise.resolve(); };
-    vm.runInContext(csrc.slice(a, b), c);
+    vm.runInContext(fnText, c);
     vm.runInContext("simulatePromotionClicks('q', 0)", c).then(() => {
         ok('the promotion click waits for a picker with a size and never clicks a 0x0 one',
            clicks.length === 1 && clicks[0].width === 80 && polls >= 4, {clicks, polls}); });
@@ -301,10 +296,10 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
-    const a = csrc.indexOf('const BACKEND_RETRY_MS'), b = csrc.indexOf('function getRandomSampledXY');
+    const span = ['BACKEND_RETRY_MS', 'backendDownUntil', 'useBackend', 'backendRefused', 'BACKEND_PHYSICAL_PX', 'toClickXY'].map(n => declSrc(csrc, n)).join('\n') + '\n';
     const c = vm.createContext({console: {log() {}, warn() {}}, config: {python_autoplay_backend: true}, page_zoom: 1,
         window: {outerHeight: 900, innerHeight: 800, screenX: 10, screenY: 20}, refreshPageZoom() {}, tabActive: () => true});
-    vm.runInContext(csrc.slice(a, b) + `; var now = Date.now; Date.now = () => now() + (globalThis.skew || 0);`, c);
+    vm.runInContext(span + `; var now = Date.now; Date.now = () => now() + (globalThis.skew || 0);`, c);
     const xy = () => vm.runInContext('toClickXY(100, 50)', c);
     ok('backend up: screen pixels', JSON.stringify(xy()) === '[110,170]', xy());
     vm.runInContext(`try { backendRefused({backendFailed: true}); } catch (e) { globalThis.threw = true; }`, c);
@@ -312,13 +307,13 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
     ok('...and the retry aims in viewport pixels for the debugger', JSON.stringify(xy()) === '[100,50]', xy());
     vm.runInContext('skew = BACKEND_RETRY_MS + 1', c);
     ok('...and the backend is asked again after the window', vm.runInContext('useBackend()', c) === true);
-    const d = psrc.indexOf('function backend_refused(e)'), e = psrc.indexOf('function resolve_click_tab');
+    const pspan = ['backend_refused', 'debugger_refused', 'dispatch_click_event', 'dispatch_drag_event'].map(n => declSrc(psrc, n)).join('\n') + '\n';
     const pc = vm.createContext({console: {log() {}, warn() {}}, Date, Number, bgTrace() {}, idle: []});
     vm.runInContext(`let idle_hold_until = 0; function set_idle_reason(t) { idle.push(t); }
         async function request_backend_click() { throw new TypeError('Failed to fetch'); }
         async function request_debugger_click() { return {viaDebugger: true}; }
         async function resolve_click_tab() { return 1; }
-        var chrome = {runtime: {sendMessage: async () => ({})}};` + psrc.slice(d, e), pc);
+        var chrome = {runtime: {sendMessage: async () => ({})}};` + pspan, pc);
     (async () => {
         const r1 = await vm.runInContext('dispatch_click_event(1, 2, 3, 0, 0, true)', pc);
         const r2 = await vm.runInContext('dispatch_click_event(1, 2, 3, 0, 0, false)', pc);
@@ -333,9 +328,9 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
-    const i = psrc.indexOf('function watch_config_changes() {');
+    const fnText = declSrc(psrc, 'watch_config_changes') + '\n';
     const c = vm.createContext({n: 0, chrome: {storage: {onChanged: {addListener() { c.n++; }}}}});
-    vm.runInContext('var config_watch_on = false;' + psrc.slice(i, psrc.indexOf('\n}\n', i) + 3) + 'watch_config_changes(); watch_config_changes();', c);
+    vm.runInContext('var config_watch_on = false;' + fnText + 'watch_config_changes(); watch_config_changes();', c);
     ok('the config listener goes on once however often the panel opens', c.n === 1, c.n);
     ok('the fallback poll is cleared before a new one starts, and on close',
        /clearInterval\(fen_poll_timer\);\s*fen_poll_timer = setInterval\(/.test(psrc)
@@ -349,9 +344,9 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const i = csrc.indexOf('function moveHeldBack()');
+    const fnText = declSrc(csrc, 'moveHeldBack') + '\n';
     const c = vm.createContext({});
-    vm.runInContext('var site = \'lichess\', config = {autoplay: true, background_play: false}, pendingManual = false, active = true; const tabActive = () => active;' + csrc.slice(i, csrc.indexOf('\n}\n', i) + 3), c);
+    vm.runInContext('var site = \'lichess\', config = {autoplay: true, background_play: false}, pendingManual = false, active = true; const tabActive = () => active;' + fnText, c);
     const held = (o) => vm.runInContext(`config.autoplay = ${o.ap}; config.background_play = ${!!o.bg}; pendingManual = ${!!o.manual}; active = ${o.active !== false}; moveHeldBack()`, c);
     ok('a move still wanted plays', held({ap: true}) === null);
     ok('Autoplay switched off during the think stops it', held({ap: false}) === 'autoplay');
@@ -363,11 +358,11 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const i = csrc.indexOf('async function simulateMoveVerified(');
+    const fnText = declSrc(csrc, 'simulateMoveVerified') + '\n';
     const c = vm.createContext({console: {warn() {}}, setTimeout});
     vm.runInContext(`var DROP_RE = /@/, UCI_RE = /^[a-h][1-8][a-h][1-8][qrbnk]?$/, polls = 0, clicks = 0, lastPushKey = 'k', lastDisplayKey = 'k', resumePush = false, answer;
         function getMoveRecords() { return []; } async function promiseTimeout() { polls++; } function schedulePush() {} function leftSelected() { return null; }
-        async function simulateMove() { clicks++; return answer; }` + csrc.slice(i, csrc.indexOf('\n}\n', i) + 3), c);
+        async function simulateMove() { clicks++; return answer; }` + fnText, c);
     (async () => {
         await vm.runInContext(`answer = false; simulateMoveVerified('e2e4', null, true)`, c);
         ok('a dropped or superseded move is not polled or retried, and the panel\'s re-push is left alone',
@@ -390,11 +385,11 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const i = csrc.indexOf('function getPromotionSelection('), j = csrc.indexOf('function isAnimating()');
+    const span = declSrc(csrc, 'getPromotionSelection') + '\n';
     const pieces = ['wr', 'wn', 'wq', 'wb'].map(k => ({k, classList: {contains: (x) => x === k}}));
     const c = vm.createContext({pieces, site: 'chesscom', isChesscomVariants: () => false, is4PC: () => false,
         document: {querySelectorAll: () => pieces, querySelector: () => null}});
-    vm.runInContext(csrc.slice(i, j).replace(/\n\s*\/\/[^\n]*/g, ''), c);
+    vm.runInContext(span.replace(/\n\s*\/\/[^\n]*/g, ''), c);
     ok('chess.com: the queen is found by her class in any picker order', vm.runInContext("getPromotionSelection('q')", c)?.k === 'wq', vm.runInContext("getPromotionSelection('q')", c)?.k);
     ok('chess.com variants: the piece comes from the sorted list, not the picker\'s raw children', /const r = found\.kids\[idx\];/.test(csrc) && !/found\.el\.children\[idx\]/.test(csrc));
 }
@@ -402,9 +397,9 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const a = csrc.indexOf('let halfClicked = null;'), b = csrc.indexOf('function moveHeldBack()');
+    const span = ['halfClicked', 'fromClickInFlight', 'leftSelected', 'HISTORY_HOLD_MS', 'chesscomViewingHistory'].map(n => declSrc(csrc, n)).join('\n') + '\n';
     const d = vm.createContext({site: 'lichess', sel: {}, document: {querySelector: () => d.sel}});
-    vm.runInContext(csrc.slice(a, b).replace('let halfClicked', 'var halfClicked'), d);
+    vm.runInContext(span.replace('let halfClicked', 'var halfClicked'), d);
     const left = (half, mv) => { d.halfClicked = half; return vm.runInContext(`leftSelected('${mv}')`, d); };
     ok('a half-click on the real move\'s from-square earns a lead click', left('e2', 'e2e4') === 'e2');
     ok('...once', vm.runInContext("leftSelected('e2e4')", d) === null);
@@ -417,7 +412,7 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
-    const i = csrc.indexOf('const RESIGN_CHECK_MS'), j = csrc.indexOf('\n}\n', csrc.indexOf('function doGameAction(kind)')) + 3;
+    const span = ['RESIGN_CHECK_MS', 'CONFIRM_POLL_MS', 'resignFailed', 'doGameAction'].map(n => declSrc(csrc, n)).join('\n') + '\n';
     const run = (button, gone) => {
         const later = [];
         const c = vm.createContext({sent: [], pushes: 0, later, setTimeout: (f) => { later.push(f); }, Date, console: {}});
@@ -426,7 +421,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         vm.runInContext(`var site = 'x', endActionAt = 0, lastPushKey = 'k', lastDisplayKey = 'k', resumePush = false; const END_ACTION_GAP_MS = 0;
             const END_ACTION_SITES = {x: {resign: () => rule(), draw: () => rule(), confirm: () => null}};
             function sendToPanel(m) { sent.push(m); } function schedulePush() { pushes++; } function bgLogAlways() {}
-            function pressControl(b, landed) { globalThis.pressed = true; if (landed) landed(); }` + csrc.slice(i, j), c);
+            function pressControl(b, landed) { globalThis.pressed = true; if (landed) landed(); }` + span, c);
         vm.runInContext(`doGameAction('resign')`, c);
         presses = 1; later.forEach(f => f());
         return {sent: c.sent.length, pushes: c.pushes, resume: c.resumePush};
@@ -446,7 +441,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const a = src.indexOf('function onProbeAnnounce(e)');
-    const body = src.slice(a, src.indexOf('// --- captured puzzle solutions'));
+    const body = src.slice(a, src.indexOf('const puzzleCaptures = new Map();'));
     const run = (hostname, stored, detail) => {
         const added = [], fired = [];
         const document = {addEventListener: (n, f) => added.push([n, f]), dispatchEvent: (ev) => fired.push(ev.type)};
@@ -468,8 +463,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const cut = (a, b) => src.slice(src.indexOf(a), src.indexOf(b, src.indexOf(a)));
-    const body = cut('function applyPanelStyle()', 'function readOverlayBox()') + cut('function restoreOverlay(wrap, badge)', '// Hotkey entry point');
+    const body = ['applyPanelStyle', 'restoreOverlay'].map(n => declSrc(src, n)).join('\n');
     const wrap = {style: {opacity: '0'}, querySelector: () => null, getBoundingClientRect: () => ({width: 300})};
     let badge = {remove() { badge = null; }};
     const c = {panelOpacity: 60, panelDock: 'free', window: {innerWidth: 1000}, PANEL_OVERLAY_ID: 'p', RESTORE_BADGE_ID: 'b',
@@ -484,7 +478,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const a = src.indexOf('// Only a real change advances this.');
+    const a = src.indexOf('const boardKey = Object.keys(board)');
     const body = src.slice(a, src.indexOf('const ep = fourPCEp;', a));
     const calls = [];
     const c = {fourPCPrev: null, fourPCPrevKey: null, fourPCEp: null, board: null, Object,
@@ -537,8 +531,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const a = src.indexOf("const SITE_KEYS = {box:");
-    const body = src.slice(a, src.indexOf('const DEFAULT_POSITION', a));
+    const body = ['SITE_KEYS', 'SITE_LEGACY', 'siteValues', 'loadSiteValues', 'saveSiteValue'].map(n => declSrc(src, n)).join('\n') + '\n';
     const world = (ls, stored) => {
         const writes = {}, removed = [];
         const c = {location: {hostname: 'lichess.org'}, Object, JSON, console,
@@ -568,8 +561,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const a = src.indexOf('async function simulateMoveVerified(');
-    const body = src.slice(a, src.indexOf('// Double premove:', a));
+    const body = declSrc(src, 'simulateMoveVerified');
     const run = async (boards) => {
         let clicks = 0, i = 0;
         const c = {UCI_RE: /^[a-h][1-8][a-h][1-8]/, DROP_RE: /^[A-Z]@/, leftSelected: () => false, console: {warn() {}},
@@ -586,8 +578,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const a = src.indexOf('const CC_GAME_PATH =');
-    const body = src.slice(a, src.indexOf('function getOrientation()', a));
+    const body = ['CC_GAME_PATH', 'sidePin', 'bottomColor', 'playerColor', 'boardFlippedFromSide'].map(n => declSrc(src, n)).join('\n') + '\n';
     const lichess = (start) => {
         const st = {bottom: start, plies: 10, path: '/abcd1234/white'};
         const c = {site: 'lichess', location: {get pathname() { return st.path; }}, isChesscomVariants: () => false, getOrientation: () => st.bottom,
@@ -613,8 +604,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const a = src.indexOf('const overlayPlaced =');
-    const body = src.slice(a, src.indexOf('function dropPendingOverlay(kind)', a));
+    const body = ['overlayPlaced', 'overlayFollowTimer', 'boardPlace', 'overlayFollow'].map(n => declSrc(src, n)).join('\n') + '\n';
     let rect = {left: 10, top: 10, width: 400, height: 400}, tick = null, cleared = 0;
     const log = [];
     const c = {window: {scrollX: 0, scrollY: 0}, Math, clickableBoardBounds: () => rect, getOrientation: () => 'white',
@@ -638,8 +628,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const a = src.indexOf('function chesscomViewingHistory()');
-    const body = src.slice(a, src.indexOf('function moveHeldBack()', a));
+    const body = declSrc(src, 'chesscomViewingHistory') + '\n';
     const run = (path, selIn, nodes = 5) => {
         const list = Array.from({length: nodes}, (_, i) => ({i, contains: (x) => x === 'sel' + i}));
         return vm.runInNewContext(body + ';chesscomViewingHistory()', {site: 'chesscom', isChesscomVariants: () => false,
@@ -680,10 +669,10 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const i = s.indexOf('function boardPlace() {'), j = s.indexOf('\n}\n', i) + 3;
+    const fnText = declSrc(s, 'boardPlace') + '\n';
     const c = vm.createContext({window: {scrollX: 0, scrollY: 0}, Math, getOrientation: () => 'white',
         clickableBoardBounds: () => ({left: 10, top: 20, width: 400, height: 400}), getBoard: () => undefined});
-    vm.runInContext(s.slice(i, j), c);
+    vm.runInContext(fnText, c);
     ok('boardPlace measures through clickableBoardBounds (ChessBase has no board element)', vm.runInContext('boardPlace()', c) === '10,20,400,400white', vm.runInContext('boardPlace()', c));
     ok('the hint key measures the same way', /const r = region \? null : clickableBoardBounds\(\);/.test(s));
 }
@@ -691,12 +680,12 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const i = s.indexOf('function scrapePositionFen('), j = s.indexOf('\n}\n', i) + 3;
+    const fnText = declSrc(s, 'scrapePositionFen') + '\n';
     const node = (san, sel) => { const m = {innerText: san, lastElementChild: null, classList: {contains: () => false}}; return {m, w: {lastElementChild: m}}; };
     const n = ['e4', 'e5', 'Nf3'].map(x => node(x));
     const c = vm.createContext({site: 'chesscom', config: {autoplay: true, simon_says_mode: false}, location: {pathname: '/game/123'},
         CC_GAME_PATH: /^\/(game|play)(\/|$)/, isChesscomVariants: () => false, chesscomGameOver: () => false, getSelectedMoveRecord: () => n[0].m, getMoveRecords: () => n.map(x => x.w), figurineSan: (a, b) => b});
-    vm.runInContext(s.slice(i, j), c);
+    vm.runInContext(fnText, c);
     ok('chess.com game, Autoplay on, stepped back: the scrape reads to the latest move', vm.runInContext('scrapePositionFen()', c) === 'e4*****e5*****Nf3*****', vm.runInContext('scrapePositionFen()', c));
     c.config.autoplay = false;
     ok('...with Autoplay off it still follows the viewed move (history review)', vm.runInContext('scrapePositionFen()', c) === 'e4*****');
@@ -707,8 +696,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const i = s.indexOf('function hasSanText(el) {'), j = s.indexOf('\n}\n', i) + 3;
-    const c = vm.createContext({}); vm.runInContext(s.slice(i, j), c);
+    const fnText = declSrc(s, 'hasSanText') + '\n';
+    const c = vm.createContext({}); vm.runInContext(fnText, c);
     const mv = (text, san) => ({textContent: text, querySelector: q => q === 'san' && san ? {textContent: san} : null});
     const f = el => vm.runInContext('hasSanText', c)(el);
     ok('castle with inline number, glyph or eval counts as a move', f(mv('12.O-O', 'O-O')) && f(mv('O-O?!', 'O-O')) && f(mv('O-O-O+0.4', 'O-O-O')));
@@ -718,7 +707,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const i = s.indexOf('function scrapePositionPuz()'), j = s.indexOf('\nfunction boardShowsBlack', i);
+    const span = declSrc(s, 'scrapePositionPuz') + '\n';
     const sq = (f, r) => ({style: {transform: `translate(${(f - 1) * 50}px, ${(8 - r) * 50}px)`}});
     const pc = (c, t, f, r) => ({classList: Object.assign([c, t], {contains: () => false}), style: sq(f, r).style});
     let hl = [sq(4, 7), sq(4, 5)];
@@ -726,7 +715,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         getBoard: () => ({getBoundingClientRect: () => ({width: 400})}), getOrientation: () => 'white', getTurn: () => 'w',
         getPieces: () => [pc('white', 'king', 5, 1), pc('black', 'king', 5, 8), pc('black', 'pawn', 4, 5), pc('white', 'pawn', 5, 5)],
         getLastMoveHighlights: () => hl, document: {querySelector: () => null}, Math, Number, String});
-    vm.runInContext(s.slice(i, j), ctx);
+    vm.runInContext(span, ctx);
     const r1 = vm.runInContext('scrapePositionPuz()', ctx);
     ok('lichess Storm/Racer: d7-d5 just played ships lm-d7d5', /lm-d7d5\*{5}$/.test(r1), r1);
     hl = [sq(4, 5), sq(4, 4)];
@@ -737,12 +726,12 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const a = cs.indexOf('function getOverlayRoot()'), b = cs.indexOf('// look up one of our overlay nodes', a);
+    const ovl = ['getOverlayRoot', 'isTextEntry'].map(n => declSrc(cs, n)).join('\n');
     const handlers = {};
     const root = {activeElement: null, addEventListener: (t, f) => { (handlers[t] ||= []).push(f); }};
     const c = vm.createContext({overlayRoot: null, overlayHost: null,
         document: {createElement: () => ({isConnected: true, attachShadow: () => root}), body: {appendChild() {}}}});
-    vm.runInContext(cs.slice(a, b) + '; getOverlayRoot();', c);
+    vm.runInContext(ovl + '\n; getOverlayRoot();', c);
     const fire = (type, focused) => { root.activeElement = focused; let stopped = false; for (const f of handlers[type] || []) f({stopPropagation: () => { stopped = true; }}); return stopped; };
     ok('keydown/keyup/keypress in the FEN box stop at the panel root',
        ['keydown', 'keyup', 'keypress'].every(t => fire(t, {tagName: 'INPUT'})) && fire('keydown', {tagName: 'TEXTAREA'}));
@@ -753,7 +742,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const a = cs.indexOf('let ttState = null, ttSid = null;'), b = cs.indexOf('// --- captured puzzle solutions', a);
+    const a = cs.indexOf('let ttState = null, ttSid = null;'), b = cs.indexOf('const puzzleCaptures = new Map();', a);
     const run = (host) => {
         const listening = [], sent = [];
         const c = vm.createContext({location: {hostname: host}, JSON, puzSid: null, config: null, schedulePush() {}, acceptPuzzleCaptures() {},
@@ -772,7 +761,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const i = s.indexOf('function simulateMove4PC('), j = s.indexOf('\n}\n', i) + 3;
+    const fnText = declSrc(s, 'simulateMove4PC') + '\n';
     const c = vm.createContext({console: {warn() {}}, Math, RegExp, Promise, clicks: [], asks: [],
         window: {innerHeight: 800}, DOMRect: function (x, y, w, h) { Object.assign(this, {x, y, width: w, height: h, left: x, top: y}); }});
     vm.runInContext(`var config = {think_time: 0, think_variance: 0, move_time: 0, move_variance: 0}, moveGen = 1, deferredWhileHidden = false, heldAt = [];
@@ -781,7 +770,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         async function promote4PC() {}
         async function simulateClickSquare(r) { clicks.push(r.x); }
         function moveHeldBack() { asks.push(clicks.length); return heldAt.includes(clicks.length) ? 'hidden' : null; }
-        ${s.slice(i, j)}`, c);
+        ${fnText}`, c);
     (async () => {
         // the tab goes hidden after the from-click: the pair is finished, nothing is deferred
         vm.runInContext('heldAt = [1]', c);
@@ -800,11 +789,10 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const d = s.indexOf('const DEFAULT_POSITION ='), de = s.indexOf(';', d) + 1;
     const i = s.indexOf('let seen960Start = null;'), j = s.indexOf('function readStartPos(url) {');
     const c = vm.createContext({Date, written: [], board: null, startPosKey: () => 'k', isChesscomVariants: () => false,
         writeStartPos: (k, v) => c.written.push([k, v.position]), scrapePositionPuz: () => { if (c.board === 'throw') throw new Error('x'); return c.board; }});
-    try { vm.runInContext(s.slice(d, de) + s.slice(i, j) + ';this.seen = () => seen960Start;', c); } catch (e) { console.log('slice threw: ' + e.message); }
+    try { vm.runInContext(declSrc(s, 'DEFAULT_POSITION') + s.slice(i, j) + ';this.seen = () => seen960Start;', c); } catch (e) { console.log('slice threw: ' + e.message); }
     // a chess.com scrape: h-file first, any turn, maybe a last-move token. `moves` edits the board.
     const scrape = (back, moves = {}, turn = 'b', extra = '') => {
         const b = {};
@@ -852,7 +840,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const cut = (from, to) => { const a = s.indexOf(from), b = s.indexOf(to, a); return (a < 0 || b < 0) ? '' : s.slice(a, b); };
-    const fn = (name) => { const a = s.indexOf(`function ${name}(`); return a < 0 ? '' : s.slice(a, s.indexOf('\n}\n', a) + 3); };
+    const fn = (name) => declSrc(s, name) + '\n';
     const SQ = 50;
     let pieces = [];
     const sprite = (hex) => `url("data:image/svg+xml;base64,${Buffer.from(`<svg><path fill="${hex}"/></svg>`).toString('base64')}")`;
@@ -864,7 +852,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         scrapePositionPuz: () => { throw new Error('the main-site reader was used'); },
         document: {querySelectorAll: (sel) => pieces.filter(p => !(/:not\(\[data-dead\]\)/.test(sel) && p.attrs['data-dead'] !== undefined))}});
     try {
-        vm.runInContext(cut('const DEFAULT_POSITION =', '\n\n') + cut('const CC_VARIANTS_COLORS =', '\n') + fn('variants960Board')
+        vm.runInContext(declSrc(s, 'DEFAULT_POSITION') + declSrc(s, 'CC_VARIANTS_COLORS') + fn('variants960Board')
             + fn('getChesscomVariantsOrientation') + fn('spriteLightness') + cut('let seen960Start = null;', 'function readStartPos(url) {')
             + ';this.seen = () => seen960Start;', c);
     } catch (e) { console.log('slice threw: ' + e.message); }
@@ -908,14 +896,14 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const r = s.indexOf('const RESULT_IN_TEXT ='), i = s.indexOf('function scrapePositionFen('), j = s.indexOf('\n}\n', i) + 3;
+    const span = ['RESULT_IN_TEXT', 'chesscomGameOver', 'scrapePositionFen'].map(n => declSrc(s, n)).join('\n') + '\n';
     const node = (san) => { const m = {innerText: san, lastElementChild: null, classList: {contains: () => false}}; return {m, w: {lastElementChild: m}}; };
     const n = ['e4', 'e5', 'Nf3'].map(x => node(x));
     let modal = false, listText = '';
     const c = vm.createContext({site: 'chesscom', config: {autoplay: true, simon_says_mode: false}, location: {pathname: '/game/live/123'},
         CC_GAME_PATH: /^\/(game|play)(\/|$)/, isChesscomVariants: () => false, getSelectedMoveRecord: () => n[0].m, getMoveRecords: () => n.map(x => x.w), figurineSan: (a, b) => b,
         document: {querySelector: (sel) => (modal && /game-over-modal/.test(sel)) ? {} : null}, knownMoveContainer: () => ({textContent: listText})});
-    try { vm.runInContext((r < 0 ? '' : s.slice(r, i)) + s.slice(i, j), c); } catch (e) { console.log('slice threw: ' + e.message); }
+    try { vm.runInContext(span, c); } catch (e) { console.log('slice threw: ' + e.message); }
     const run = () => { try { return vm.runInContext('scrapePositionFen()', c); } catch (e) { return 'threw ' + e.message; } };
     listText = ' 1. e4 e5 2. Nf3 ';
     ok('live game, Autoplay on, stepped back: still read to the latest move', run() === 'e4*****e5*****Nf3*****', run());
@@ -937,13 +925,13 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const ps = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
-    const i = cs.indexOf('function scrapeStorming() {'), j = cs.indexOf('\n}\n', i) + 3;
-    const pa = ps.indexOf('const DIAG_ROUTE_WORDS'), pb = ps.indexOf('\n}\n', ps.indexOf('function diagnostics_path_shape(')) + 3;
+    const fnText = declSrc(cs, 'scrapeStorming') + '\n';
+    const pspan = ['DIAG_ROUTE_WORDS', 'diagnostics_path_shape'].map(n => declSrc(ps, n)).join('\n') + '\n';
     const logged = [];
     const c = vm.createContext({Date, location: {pathname: '/game/live/123456789'}, site: 'chesscom',
         bgLogAlways: (...a) => logged.push(a), scrapeThrottledUntil: 0, scrapeTimes: [], scrapeThrottleReported: false,
         SCRAPE_BURST_MAX: 2, SCRAPE_COOLDOWN_MS: 1000});
-    vm.runInContext(ps.slice(pa, pb).replace(/^const /, 'var ') + cs.slice(i, j), c);
+    vm.runInContext(pspan.replace(/^const /, 'var ') + fnText, c);
     for (let k = 0; k < 4; k++) vm.runInContext('scrapeStorming()', c);
     const line = JSON.stringify(logged);
     ok('PAGE-3: a scrape storm on a game page logs the route shape, not the game id',
@@ -953,12 +941,12 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const a = cs.indexOf('function getOverlayRoot()'), b = cs.indexOf('// look up one of our overlay nodes', a);
+    const ovl = ['getOverlayRoot', 'isTextEntry'].map(n => declSrc(cs, n)).join('\n');
     const handlers = {};
     const root = {activeElement: null, addEventListener: (t, f) => { (handlers[t] ||= []).push(f); }};
     const c = vm.createContext({overlayRoot: null, overlayHost: null,
         document: {createElement: () => ({isConnected: true, attachShadow: () => root}), body: {appendChild() {}}}});
-    vm.runInContext(cs.slice(a, b) + '; getOverlayRoot();', c);
+    vm.runInContext(ovl + '\n; getOverlayRoot();', c);
     const fire = (type, focused) => { root.activeElement = focused; let stopped = false; for (const f of handlers[type] || []) f({stopPropagation: () => { stopped = true; }}); return stopped; };
     const types = ['beforeinput', 'input', 'paste', 'cut', 'copy', 'compositionstart', 'compositionupdate', 'compositionend'];
     const leaked = types.filter(t => !fire(t, {tagName: 'INPUT'}));
@@ -969,7 +957,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const cut = (from, to) => { const a = s.indexOf(from), b = s.indexOf(to, a); return (a < 0 || b < 0) ? '' : s.slice(a, b); };
     const lru = fs.readFileSync(ROOT + '/lib/lru.min.js', 'utf8');
     const back = 'NRKBBQRN';
     let board = 'b*****';   // a chess.com scrape of a 960 start, h-file first
@@ -983,7 +970,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         const c = vm.createContext({Date, site: 'chesscom', location: {pathname: path, search: '', href: 'https://www.chess.com' + path},
             siteValues: {cache: saved}, saveSiteValue: (k, v) => { saved = v; }, isChesscomVariants: () => false, scrapePositionPuz: () => board});
         try {
-            vm.runInContext(lru + ';\n' + cut('const DEFAULT_POSITION =', '\n\n') + cut('function loadStartPosCache()', '// --- GRIND MODE')
+            vm.runInContext(lru + ';\n' + declSrc(s, 'DEFAULT_POSITION') + s.slice(s.indexOf('function loadStartPosCache()'), s.indexOf('\n}\n', s.indexOf('function writeStartPos(')) + 3)
                 + ';startPosCache = loadStartPosCache();', c);
             if (capture) vm.runInContext('capture960Start()', c);
             return vm.runInContext('chess960Start(puzBoard(readStartPos(startPosKey())?.position)) || seen960Start || null', c);
@@ -1022,7 +1009,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         siteValues: {cache: []}, saveSiteValue: () => {}, isChesscomVariants: () => false, moves: [], cur: '',
         getMoveRecords: () => c.moves, scrapePositionPuz: () => c.cur});
     try {
-        vm.runInContext(lru + ';\n' + cut('const DEFAULT_POSITION =', '\n\n') + cut('function loadStartPosCache()', '// --- GRIND MODE')
+        vm.runInContext(lru + ';\n' + declSrc(s, 'DEFAULT_POSITION') + s.slice(s.indexOf('function loadStartPosCache()'), s.indexOf('\n}\n', s.indexOf('function writeStartPos(')) + 3)
             + ';startPosCache = loadStartPosCache();\nthis.scrape = () => { let res; ' + branch + ' return res; };', c);
     } catch (e) { console.log('slice threw: ' + e.message); }
     const go = (path, moves, back) => {
@@ -1064,7 +1051,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         siteValues: {cache: []}, saveSiteValue: () => {}, isChesscomVariants: () => false, moves: [], cur: '',
         getMoveRecords: () => c.moves, scrapePositionPuz: () => c.cur});
     try {
-        vm.runInContext(lru + ';\n' + cut('const DEFAULT_POSITION =', '\n\n') + cut('function loadStartPosCache()', '// --- GRIND MODE')
+        vm.runInContext(lru + ';\n' + declSrc(s, 'DEFAULT_POSITION') + s.slice(s.indexOf('function loadStartPosCache()'), s.indexOf('\n}\n', s.indexOf('function writeStartPos(')) + 3)
             + ';startPosCache = loadStartPosCache();\nthis.scrape = () => { let res; ' + branch + ' return res; };', c);
     } catch (e) { console.log('slice threw: ' + e.message); }
     const go = (plies, cur) => {
@@ -1111,7 +1098,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             siteValues: {cache: saved}, saveSiteValue: (k, v) => { saved = v; }, isChesscomVariants: () => false, moves: [], cur: '',
             getMoveRecords: () => c.moves, scrapePositionPuz: () => c.cur});
         try {
-            vm.runInContext(lru + ';\n' + cut('const DEFAULT_POSITION =', '\n\n') + cut('function loadStartPosCache()', '// --- GRIND MODE')
+            vm.runInContext(lru + ';\n' + declSrc(s, 'DEFAULT_POSITION') + s.slice(s.indexOf('function loadStartPosCache()'), s.indexOf('\n}\n', s.indexOf('function writeStartPos(')) + 3)
                 + ';startPosCache = loadStartPosCache();\nthis.scrape = () => { let res; ' + branch + ' return res; };', c);
         } catch (e) { console.log('slice threw: ' + e.message); }
         c.go = (path, plies, back) => {
@@ -1156,10 +1143,9 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.330 SCRAPEB-2: move 0 of a lichess From Position game ships the page's stated start ----
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const cut = (from, to) => { const a = csrc.indexOf(from), b = csrc.indexOf(to, a); return (a < 0 || b < 0) ? '' : csrc.slice(a, b); };
     const c = vm.createContext({Date, site: 'lichess', location: {pathname: '/abcd1234', search: '', href: ''}, siteValues: {cache: []}, saveSiteValue: () => {}});
-    vm.runInContext(fs.readFileSync(ROOT + '/lib/lru.min.js', 'utf8') + ';\n' + cut('const DEFAULT_POSITION =', '\n\n')
-        + cut('function fenToPuzString(fen)', '\n}\n') + '\n}\n' + cut('function loadStartPosCache()', '// --- GRIND MODE') + ';startPosCache = loadStartPosCache();', c);
+    vm.runInContext(fs.readFileSync(ROOT + '/lib/lru.min.js', 'utf8') + ';\n' + declSrc(csrc, 'DEFAULT_POSITION')
+        + declSrc(csrc, 'fenToPuzString') + '\n' + csrc.slice(csrc.indexOf('function loadStartPosCache()'), csrc.indexOf('\n}\n', csrc.indexOf('function writeStartPos(')) + 3) + ';startPosCache = loadStartPosCache();', c);
     const START = '4k3/8/8/8/8/8/4P3/R3K3 b Q - 3 40';
     const start = vm.runInContext(`fenToPuzString(${JSON.stringify(START)})`, c);
     // the piece scrape of that board: turn guessed 'w', pieces in DOM order, no rights or counters
@@ -1178,8 +1164,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.330 SCRAPEB-3: ChessBase Tactics is a puzzle page, so Puzzle Mode (and Auto-Next) stays on there ----
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const i = csrc.indexOf('function isPuzzlePage() {'), j = csrc.indexOf('\n}\n', i) + 3;
-    const isPuz = (site, pathname) => { const x = vm.createContext({site, location: {pathname}}); vm.runInContext(csrc.slice(i, j), x); return vm.runInContext('isPuzzlePage()', x); };
+    const fnText = declSrc(csrc, 'isPuzzlePage') + '\n';
+    const isPuz = (site, pathname) => { const x = vm.createContext({site, location: {pathname}}); vm.runInContext(fnText, x); return vm.runInContext('isPuzzlePage()', x); };
     ok('SCRAPEB-3: tactics.chessbase.com is a puzzle page, like BlitzTactics', isPuz('chessbase', '/') === true && isPuz('blitztactics', '/') === true, isPuz('chessbase', '/'));
     ok('SCRAPEB-3: game pages still are not', isPuz('lichess', '/abcd1234') === false && isPuz('chesscom', '/game/live/1') === false && isPuz('taketaketake', '/') === false);
 }
@@ -1187,7 +1173,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const i = s.indexOf('function scrapePositionPuz()'), j = s.indexOf('\nfunction boardShowsBlack', i);
+    const span = declSrc(s, 'scrapePositionPuz') + '\n';
     const sq = (f, r) => ({style: {transform: `translate(${(f - 1) * 50}px, ${(8 - r) * 50}px)`}});
     const pc = (c, t, f, r) => ({classList: Object.assign([c, t], {contains: () => false}), style: sq(f, r).style});
     let hl = [sq(4, 7), sq(4, 5)], orient = 'white';
@@ -1195,7 +1181,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         getBoard: () => ({getBoundingClientRect: () => ({width: 400})}), getOrientation: () => orient, getTurn: () => 'w',
         getPieces: () => [pc('white', 'king', 5, 1), pc('black', 'king', 5, 8), pc('black', 'pawn', 4, 5), pc('white', 'pawn', 5, 5)],
         getLastMoveHighlights: () => hl, document: {querySelector: () => null}, Math, Number, String});
-    vm.runInContext(s.slice(i, j), ctx);
+    vm.runInContext(span, ctx);
     const r1 = vm.runInContext('scrapePositionPuz()', ctx);
     ok('SCRAPEB-4: BlitzTactics, d7-d5 just played (.move-from/.move-to) ships lm-d7d5', /lm-d7d5\*{5}$/.test(r1), r1);
     hl = [sq(4, 5), sq(4, 4)];
@@ -1210,8 +1196,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const r = s.indexOf('const RESULT_IN_TEXT ='), re = s.indexOf('\n}\n', r) + 3;
-    const i = s.indexOf('function moveHeldBack()'), ie = s.indexOf('\n}\n', i) + 3;
+    const span = ['RESULT_IN_TEXT', 'chesscomGameOver', 'moveHeldBack'].map(n => declSrc(s, n)).join('\n') + '\n';
     let modal = false;
     const c = vm.createContext({site: 'chesscom', location: {pathname: '/game/live/123'}, CC_GAME_PATH: /^\/(game|play)(\/|$)/,
         isChesscomVariants: () => false, tabActive: () => true, listText: ' 1. e4 e5 2. Nf3 ',
@@ -1219,7 +1204,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     c.knownMoveContainer = () => ({textContent: c.listText});
     try {
         vm.runInContext('var config = {autoplay: true, background_play: false}, pendingManual = false;'
-            + s.slice(r, re) + s.slice(i, ie), c);
+            + span, c);
     } catch (e) { console.log('slice threw: ' + e.message); }
     const held = (manual = false) => { try { return vm.runInContext(`pendingManual = ${manual}; moveHeldBack()`, c); } catch (e) { return 'threw ' + e.message; } };
     ok('SCRAPEA-1: a live chess.com game with Autoplay on still plays', held() === null, held());
@@ -1264,7 +1249,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             siteValues: {cache: saved}, saveSiteValue: (k, v) => { saved = v; }, isChesscomVariants: () => false, moves: [], cur: '',
             getMoveRecords: () => c.moves, scrapePositionPuz: () => { if (c.cur === 'throw') throw new Error('torn'); return c.cur; }});
         try {
-            vm.runInContext(lru + ';\n' + cut('const DEFAULT_POSITION =', '\n\n') + cut('function loadStartPosCache()', '// --- GRIND MODE')
+            vm.runInContext(lru + ';\n' + declSrc(s, 'DEFAULT_POSITION') + s.slice(s.indexOf('function loadStartPosCache()'), s.indexOf('\n}\n', s.indexOf('function writeStartPos(')) + 3)
                 + ';startPosCache = loadStartPosCache();\nthis.scrape = () => { let res; ' + branch + ' return res; };', c);
         } catch (e) { console.log('slice threw: ' + e.message); }
         c.go = (path, plies, cur) => {
@@ -1328,7 +1313,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             siteValues: {cache: saved}, saveSiteValue: (k, v) => { saved = v; }, isChesscomVariants: () => false, moves: [], cur: '',
             getMoveRecords: () => c.moves, scrapePositionPuz: () => c.cur});
         try {
-            vm.runInContext(lru + ';\n' + cut('const DEFAULT_POSITION =', '\n\n') + cut('function loadStartPosCache()', '// --- GRIND MODE')
+            vm.runInContext(lru + ';\n' + declSrc(s, 'DEFAULT_POSITION') + s.slice(s.indexOf('function loadStartPosCache()'), s.indexOf('\n}\n', s.indexOf('function writeStartPos(')) + 3)
                 + ';startPosCache = loadStartPosCache();\nthis.scrape = () => { let res; ' + branch + ' return res; };', c);
         } catch (e) { console.log('slice threw: ' + e.message); }
         c.go = (path, plies, cur) => {
@@ -1364,8 +1349,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const cut = (from) => { const a = s.indexOf(from); return s.slice(a, s.indexOf('\n}\n', a) + 3); };
-    const ha = s.indexOf('let halfClicked = null;'), hb = s.indexOf('function moveHeldBack()');
+    const half = ['halfClicked', 'fromClickInFlight', 'leftSelected', 'HISTORY_HOLD_MS', 'chesscomViewingHistory'].map(n => declSrc(s, n)).join('\n') + '\n';
     const c = vm.createContext({console: {log() {}, warn() {}}, setTimeout, Promise, Date, Math, clicks: [], sel: null,
         DOMRect: function (x, y, w, h) { Object.assign(this, {x, y, width: w, height: h}); }});
     vm.runInContext(`var site = 'lichess', moveGen = 0, pendingForPush = null, lastAimed = null, slowFrom = 0;
@@ -1391,9 +1375,9 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             if (first) await promiseTimeout(slowFrom);   // the premove's from-click round trip, still pending
             if (sq === 'e2') sel = sel ? null : {};      // lichess: a click on the piece toggles its selection
         }
-        ${s.slice(ha, hb).replace('let halfClicked', 'var halfClicked').replace('let fromClickInFlight', 'var fromClickInFlight')}
-        ${cut('function simulateMove(move, deselect')}
-        ${s.slice(s.indexOf('async function simulateMoveVerified('), s.indexOf('// Double premove:'))}`, c);
+        ${half.replace('let halfClicked', 'var halfClicked').replace('let fromClickInFlight', 'var fromClickInFlight')}
+        ${declSrc(s, 'simulateMove') + '\n'}
+        ${declSrc(s, 'simulateMoveVerified')}`, c);
     (async () => {
         // the blind premove e2e4 (session 1) is superseded during its 120 ms from-click by the real e2e4 (session 2)
         vm.runInContext('slowFrom = 120; moveGen = 1', c);
@@ -1416,7 +1400,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const a = cs.indexOf('let ttState = null, ttSid = null;'), b = cs.indexOf('// --- captured puzzle solutions', a);
+    const a = cs.indexOf('let ttState = null, ttSid = null;'), b = cs.indexOf('const puzzleCaptures = new Map();', a);
     // a page script's own announce, the install check: does anything answer on the name it chose?
     const answers = (url) => {
         const u = new URL(url), listening = [], sent = [];
@@ -1428,8 +1412,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         for (const [n, f] of listening.slice()) if (n === 'm9') f({detail: JSON.stringify({t: 'puz', s: 'zz'})});
         return sent.includes('zzr');
     };
-    const i = cs.indexOf('function isPuzzlePage() {'), j = cs.indexOf('\n}\n', i) + 3;
-    const isPuz = (url) => { const u = new URL(url); const c = vm.createContext({site: /lichess/.test(u.host) ? 'lichess' : 'chesscom', location: {pathname: u.pathname}}); vm.runInContext(cs.slice(i, j), c); return vm.runInContext('isPuzzlePage()', c); };
+    const fnText = declSrc(cs, 'isPuzzlePage') + '\n';
+    const isPuz = (url) => { const u = new URL(url); const c = vm.createContext({site: /lichess/.test(u.host) ? 'lichess' : 'chesscom', location: {pathname: u.pathname}}); vm.runInContext(fnText, c); return vm.runInContext('isPuzzlePage()', c); };
     const games = ['https://lichess.org/abcdEFGH', 'https://lichess.org/', 'https://lichess.org/tv', 'https://lichess.org/analysis',
         'https://www.chess.com/game/live/123456789', 'https://www.chess.com/game/daily/123', 'https://www.chess.com/play/online'];
     const puzzles = ['https://lichess.org/training', 'https://lichess.org/training/mateIn2', 'https://lichess.org/storm', 'https://lichess.org/racer/abcd',
@@ -1446,7 +1430,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const i = cs.indexOf('function maybeAdvancePuzzle() {'), j = cs.indexOf('\n}\n', i) + 3;
+    const fnText = declSrc(cs, 'maybeAdvancePuzzle') + '\n';
     const run = (refuse) => {
         const rect = {x: 100, y: 200, left: 100, top: 200, width: 80, height: 30};
         const btn = {untrusted: 0, click() { this.untrusted++; }, getBoundingClientRect: () => rect, getAttribute: () => 'Next'};
@@ -1456,7 +1440,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             panelRunning: () => true, puzzleNextButton: () => btn, puzzleNextDelayMs: () => 0, bgLogAlways() {}, heldWhileAway: () => false,
             setTimeout: (f) => { f(); return 0; },
             simulateClickSquare: (r, range, travel) => { trusted.push([r, range, travel]); return refuse ? Promise.reject(new Error('backend click refused')) : Promise.resolve({}); }});
-        vm.runInContext(cs.slice(i, j).replace(/^let /gm, 'var '), c);
+        vm.runInContext(fnText.replace(/^let /gm, 'var '), c);
         vm.runInContext('maybeAdvancePuzzle()', c);
         return {c, btn, trusted, rect};
     };
@@ -1474,13 +1458,13 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const a = s.indexOf('const BACKEND_RETRY_MS'), b = s.indexOf('function getRandomSampledXY(');
+    const span = ['BACKEND_RETRY_MS', 'backendDownUntil', 'useBackend', 'backendRefused', 'BACKEND_PHYSICAL_PX', 'toClickXY'].map(n => declSrc(s, n)).join('\n') + '\n';
     // screenX 200, chrome bar 80 DIP above a 900-DIP viewport; the point is 100,50 CSS px into the page
     const at = (platform, dpr, zoom, uaPlatform) => {
         const c = vm.createContext({Date, config: {python_autoplay_backend: true}, tabActive: () => true, refreshPageZoom: () => {},
             page_zoom: zoom, navigator: {platform, userAgentData: uaPlatform ? {platform: uaPlatform} : undefined},
             window: {screenX: 200, screenY: 40, outerHeight: 80 + 900 * zoom, innerHeight: 900, devicePixelRatio: dpr}});
-        try { vm.runInContext(s.slice(a, b) + ';this.f = toClickXY;', c); return c.f(100, 50).map(v => Math.round(v * 1000) / 1000); }
+        try { vm.runInContext(span + ';this.f = toClickXY;', c); return c.f(100, 50).map(v => Math.round(v * 1000) / 1000); }
         catch (e) { return 'threw ' + e.message; }
     };
     ok('BOUNDARY-4: Windows at 150% scaling clicks in physical pixels', JSON.stringify(at('Win32', 1.5, 1)) === '[450,255]', at('Win32', 1.5, 1));
@@ -1494,12 +1478,12 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     // the root stop: real getOverlayRoot (and the typing test beside it) against a fake closed root
-    const a = cs.indexOf('function getOverlayRoot()'), b = cs.indexOf('// look up one of our overlay nodes', a);
+    const ovl = ['getOverlayRoot', 'isTextEntry'].map(n => declSrc(cs, n)).join('\n');
     const handlers = {};
     const root = {activeElement: null, addEventListener: (t, f) => { (handlers[t] ||= []).push(f); }};
     const c = vm.createContext({overlayRoot: null, overlayHost: null,
         document: {createElement: () => ({isConnected: true, attachShadow: () => root}), body: {appendChild() {}}}});
-    vm.runInContext(cs.slice(a, b) + '; getOverlayRoot();', c);
+    vm.runInContext(ovl + '\n; getOverlayRoot();', c);
     const fire = (type, focused) => { root.activeElement = focused; let stopped = false; for (const f of handlers[type] || []) f({stopPropagation: () => { stopped = true; }}); return stopped; };
     const checkbox = {tagName: 'INPUT', type: 'checkbox'}, select = {tagName: 'SELECT'}, range = {tagName: 'INPUT', type: 'range'};
     ok('CLICKB-1: keys pass the root while a panel checkbox, select or slider has focus',
@@ -1511,7 +1495,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        fire('input', checkbox) && fire('input', select));
     // the hotkey listener itself, real source
     const ls = cs.indexOf("document.addEventListener('keydown', (e) => {\n    if (!self.MephistoPanel?.isBooted?.()) return;");
-    const le = cs.indexOf('\n}, true);', ls) + 10, ts = cs.indexOf('function isTextEntry(el) {');
+    const le = cs.indexOf('\n}, true);', ls) + 10;
     let handler = null, calls = [];
     const host = {tagName: 'DIV'}, hroot = {activeElement: null};
     const h = vm.createContext({overlayHost: host, overlayRoot: hroot,
@@ -1519,7 +1503,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         MephistoPanel: {isBooted: () => true, hotkey: (x) => { calls.push(x); return true; }},
         document: {addEventListener: (t, f) => { if (t === 'keydown') handler = f; }}});
     h.self = h;
-    vm.runInContext(cs.slice(ts, cs.indexOf('\n}\n', ts) + 3) + cs.slice(ls, le), h);
+    vm.runInContext(declSrc(cs, 'isTextEntry') + '\n' + cs.slice(ls, le), h);
     const press = (key, target, focused) => { calls = []; hroot.activeElement = focused || null;
         handler({key, target, preventDefault() {}, stopPropagation() {}}); return calls.join(','); };
     ok('CLICKB-1: e fires after a click on a Quick Settings checkbox (focus held inside the panel)', press('e', host, checkbox) === 'eval_bar');
@@ -1551,12 +1535,12 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('PAGEA-5: ...each one hands the event to the content script, and does nothing before it loads',
        hooked === reg.length && (() => { delete g.MephistoPanelTextGuard; try { reg[0][1]({}); return true; } catch (_) { return false; } })());
     // the hook, real source (typing test + guard)
-    const ts = cs.indexOf('function isTextEntry(el) {'), gs = cs.indexOf('const PANEL_EVENT_FIELDS');
+    const gs = cs.indexOf('const PANEL_EVENT_FIELDS');
     const ge = cs.indexOf('\n};\n', gs) + 4;
     const host = {tagName: 'DIV'}, root = {activeElement: null};
     const c = vm.createContext({overlayHost: host, overlayRoot: root});
     c.self = c;
-    vm.runInContext(cs.slice(ts, cs.indexOf('\n}\n', ts) + 3) + cs.slice(gs, ge), c);
+    vm.runInContext(declSrc(cs, 'isTextEntry') + '\n' + cs.slice(gs, ge), c);
     function FakeEvent(type, init) { Object.assign(this, init); this.type = type; this.defaultPrevented = false; }
     FakeEvent.prototype.preventDefault = function () { this.defaultPrevented = true; };
     const send = (o, focused, onCopy) => {
@@ -1591,7 +1575,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const body = src.slice(src.indexOf('function applyPanelStyle()'), src.indexOf('function readOverlayBox()'));
+    const body = declSrc(src, 'applyPanelStyle') + '\n';
     const run = (dock) => {
         const wrap = {style: {opacity: '1', left: '12px', right: 'auto'}, getBoundingClientRect: () => ({width: 300, left: 12})};
         // innerWidth 1000 includes a 17 px classic scrollbar: the visible viewport is 983 px wide
@@ -1623,7 +1607,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
                 var PANEL_OVERLAY_ID = 'p'; function overlayEl(id) { return ${panelOpen ? '{}' : 'null'}; }
                 function dropPendingOverlay() {} function clearEvalBar() {} function clearHintArrow() {} function clearMoveClass() {}
                 function overlayFollow() {} function drawUserArrows() {}
-                ${csrc.slice(csrc.indexOf('function clearPageDraws() {'), csrc.indexOf('\n}\n', csrc.indexOf('function clearPageDraws() {')) + 3)}
+                ${declSrc(csrc, 'clearPageDraws')}
                 ${csrc.slice(s, e)}`, c);
             onConn({name: 'mephisto-toolbar-popup', onDisconnect: {addListener: (f) => onDisc = f}});
             onDisc();
@@ -1639,14 +1623,14 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const s = cs.indexOf('\nfunction onPositionLoad('), e = cs.indexOf('\n}\n', s);
+    const span = '\n' + declSrc(cs, 'onPositionLoad') + '\n';
     const filed = [];
     const ctx = {console: {log() {}}, site: 'lichess', DEFAULT_POSITION: 'w*****std*****', location: {pathname: '/'},
         getMoveRecords: () => [], readInitialFenFromPage: () => null, readStartPos: () => null,
         scrapePositionPuz: () => 'w*****w-k-e1*****b-k-e8*****', startPosKey: () => ctx.location.pathname,
         writeStartPos: (k, v) => filed.push(k), setTimeout() {}};
     vm.createContext(ctx);
-    vm.runInContext(cs.slice(s, e + 3), ctx);
+    vm.runInContext(span, ctx);
     for (const p of ['/storm', '/racer/AbCd1234']) { ctx.location.pathname = p; ctx.onPositionLoad(); }
     ok('L1: a Storm or Racer board is not filed as a From-Position start', filed.length === 0, filed);
     ctx.location.pathname = '/abcd1234';
@@ -1657,7 +1641,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const s = cs.indexOf('\nfunction pressControl('), e = cs.indexOf('\n}\n', s);
+    const span = '\n' + declSrc(cs, 'pressControl') + '\n';
     // the control never leaves the document (a chess.com button behind its modal); `top` is what sits at its centre
     const run = (top, answer) => {
         const c = vm.createContext({cdp: 0, clicks: 0, END_ACTION_VERIFY_MS: 400, setTimeout: (f) => f(), console: {}});
@@ -1665,7 +1649,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         c.el = el;
         c.document = {contains: () => true, elementFromPoint: () => top === 'el' ? el : top};
         c.chrome = {runtime: {lastError: undefined, sendMessage: (m, cb) => { c.cdp++; cb && cb(answer); }}};
-        vm.runInContext(cs.slice(s, e + 3), c);
+        vm.runInContext(span, c);
         vm.runInContext('pressControl(el)', c);
         return {cdp: c.cdp, clicks: c.clicks};
     };
@@ -1706,9 +1690,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const i = cs.indexOf('function handleExtensionMessage(');
-    let src = '';
-    for (let d = 0, k = cs.indexOf('{', i); k < cs.length; k++) { if (cs[k] === '{') d++; else if (cs[k] === '}' && !--d) { src = cs.slice(i, k + 1); break; } }
+    const src = declSrc(cs, 'handleExtensionMessage');
     // the real handler, every free name it reaches resolved through one scope: explicit state below,
     // any other non-global name a no-op that returns a settled promise (the click simulators chain .catch/.finally)
     const vars = {moving: false, movingSince: 0, movingSpeculative: false, config: null, location: {pathname: '/game/1', href: ''},
@@ -1733,7 +1715,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const fn = (name) => { const i = cs.indexOf('function ' + name + '('); for (let d = 0, k = cs.indexOf('{', i); k < cs.length; k++) { if (cs[k] === '{') d++; else if (cs[k] === '}' && !--d) return cs.slice(i, k + 1); } return ''; };
+    const fn = (name) => declSrc(cs, name);
     // the real pushPosition + maybeCheckStreamer; free names resolve through one scope (globals natively)
     let now = 1e12, fen = 'start', topName = 'Opponent', answer = {live: false}, asks = [];
     const vars = {config: {streamer_alert: true}, moving: false, lastPushKey: null, lastDisplayKey: null, resumePush: false,
@@ -1771,9 +1753,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const i = cs.indexOf('function drawLiveStats(');
-    let src = '';
-    for (let d = 0, k = cs.indexOf('{', i); k < cs.length; k++) { if (cs[k] === '{') d++; else if (cs[k] === '}' && !--d) { src = cs.slice(i, k + 1); break; } }
+    const src = declSrc(cs, 'drawLiveStats');
     const box = {style: {}, innerHTML: ''};
     const strip = (cls, white, black) => {
         const c = vm.createContext({LIVESTATS_OVERLAY_ID: 'x', EVALHIST_OVERLAY_ID: 'y', EVALHIST_H: 96, BOARD_OVERLAY_Z: 1,
@@ -1800,9 +1780,9 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const a = csrc.indexOf('const FOURPC_SEATS = '), e = csrc.indexOf('function fourPCEnPassant('), b = csrc.indexOf('\n}\n', e) + 3;
+    const span = ['FOURPC_SEATS', 'FOURPC_FILES', 'FOURPC_BACK', 'fourPCPrev', 'fourPCPrevKey', 'fourPCTurn', 'fourPCLastMover', 'fourPCCastleMem', 'fourPCPrevPath', 'fourPCResetIfNavigated', 'fourPCSeen', 'fourPCFail', 'is4PC', 'is4PCGame', 'fourPCTurnFrom', 'fourPCGeometry', 'fourPCBoard', 'fourPCSquare', 'fourPCCastling', 'fourPCDiff', 'fourPCEnPassant'].map(n => declSrc(csrc, n)).join('\n') + '\n';
     const c = vm.createContext({console, Set, Math, parseInt, JSON, location: {pathname: '/variants/4-player-chess/game/1'}, site: 'chesscom'});
-    vm.runInContext('var lastScrapeFail;' + csrc.slice(a, b), c);
+    vm.runInContext('var lastScrapeFail;' + span, c);
     const ep = (board, prev) => vm.runInContext(`fourPCEnPassant(${JSON.stringify(board)}, ${JSON.stringify(prev)})`, c);
     const P = (seat) => ({seat, type: 'P'});
     const red = ep({f3: P('R'), h1: {seat: 'R', type: 'K'}}, {e2: P('R'), f3: {seat: 'B', type: 'N'}, h1: {seat: 'R', type: 'K'}});
@@ -1816,10 +1796,10 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const a = csrc.indexOf('const FOURPC_SEATS = '), e = csrc.indexOf('function fourPCCastling('), b = csrc.indexOf('\n}\n', e) + 3;
+    const span = ['FOURPC_SEATS', 'FOURPC_FILES', 'FOURPC_BACK', 'fourPCPrev', 'fourPCPrevKey', 'fourPCTurn', 'fourPCLastMover', 'fourPCCastleMem', 'fourPCPrevPath', 'fourPCResetIfNavigated', 'fourPCSeen', 'fourPCFail', 'is4PC', 'is4PCGame', 'fourPCTurnFrom', 'fourPCGeometry', 'fourPCBoard', 'fourPCSquare', 'fourPCCastling'].map(n => declSrc(csrc, n)).join('\n') + '\n';
     const loc = {pathname: '/variants/4-player-chess/game/1'};
     const c = vm.createContext({console, Set, Math, parseInt, JSON, Object, location: loc, site: 'chesscom'});
-    vm.runInContext('var lastScrapeFail;' + csrc.slice(a, b), c);
+    vm.runInContext('var lastScrapeFail;' + span, c);
     const castle = (board) => JSON.stringify(vm.runInContext(`fourPCCastling(${JSON.stringify(board)})`, c));
     const sq = (i) => vm.runInContext(`fourPCSquare('R', ${i})`, c);
     // classic Red back row: R d1, K h1 (index 8), R k1; the knight, bishop and queen between them gone
@@ -1841,15 +1821,14 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const g0 = csrc.indexOf('const END_ACTION_GAP_MS'), g1 = csrc.indexOf('// chess.com hangs its in-game controls', g0);
-    const i = csrc.indexOf('const RESIGN_CHECK_MS'), j = csrc.indexOf('\n}\n', csrc.indexOf('function doGameAction(kind)')) + 3;
+        const span = ['RESIGN_CHECK_MS', 'CONFIRM_POLL_MS', 'resignFailed', 'doGameAction'].map(n => declSrc(csrc, n)).join('\n') + '\n';
     const run = (seq) => {
         const c = vm.createContext({pressed: [], sent: [], clock: {t: 1e6}, setTimeout: () => {}});
         c.Date = {now: () => c.clock.t};
         vm.runInContext(`var site = 'x', lastPushKey = 'k', lastDisplayKey = 'k', resumePush = false;
             const END_ACTION_SITES = {x: {resign: () => 'resign', draw: () => 'draw', confirm: () => null}};
             function sendToPanel(m) { sent.push(m); } function schedulePush() {} function bgLogAlways() {}
-            function pressControl(b) { pressed.push(b); }` + csrc.slice(g0, g1) + csrc.slice(i, j), c);
+            function pressControl(b) { pressed.push(b); }` + ['END_ACTION_GAP_MS', 'endActionAt'].map(n => declSrc(csrc, n)).join('\n') + '\n' + span, c);
         for (const [at, kind] of seq) { c.clock.t = 1e6 + at; vm.runInContext(`doGameAction(${JSON.stringify(kind)})`, c); }
         return c.pressed.join(',');
     };
@@ -2107,7 +2086,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const probe = fs.readFileSync(ROOT + '/src/scripts/cb-probe.js', 'utf8');
-    const grab = (start) => { const a = csrc.indexOf(start); return a < 0 ? '' : csrc.slice(a, csrc.indexOf('\n}\n', a) + 3); };
     // the real probe and the real content-script side over a synchronous fake event bus
     const listeners = {};
     const document = {
@@ -2123,7 +2101,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         DOMRect: class { constructor(x, y, w, h) { Object.assign(this, {x, y, width: w, height: h, left: x, top: y}); } },
         config: null, schedulePush() {}, site: 'chessbase', getBoard: () => null});
     vm.runInContext(`let ttState = null, ttSid = null, puzSid = null, cbState = null, cbSid = null; const PROBE_TYPES = ['cb'];`
-        + ['function onProbeAnnounce(e)', 'function cbQuery()', 'function cbFen()', 'function cbGeometry()', 'function clickableBoardBounds()'].map(grab).join('\n')
+        + ['onProbeAnnounce', 'cbQuery', 'cbFen', 'cbGeometry', 'clickableBoardBounds'].map(n => declSrc(csrc, n) + '\n').join('\n')
         + `document.addEventListener('m9', onProbeAnnounce);`, c);
     vm.runInContext(probe, c);
     vm.runInContext('cbQuery()', c);   // the scrape the move was computed from
@@ -2137,10 +2115,10 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const a = cs.indexOf('function puzzleSanToUci('), b = cs.indexOf('// Does this whole line replay from this position?', a);
+    const pz = declSrc(cs, 'puzzleSanToUci');
     const c = vm.createContext({console}); c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
-    try { vm.runInContext(cs.slice(a, b), c); } catch (e) { ok('CONTENT1-1: puzzleSanToUci slice loads', false, e.message); }
+    try { vm.runInContext(pz, c); } catch (e) { ok('CONTENT1-1: puzzleSanToUci slice loads', false, e.message); }
     const fen = '6k1/5pp1/7p/8/8/8/5PPP/R2R2K1 w - - 0 1', want = 'd1d8 g8h7 a1b1';
     const run = (t) => { try { return c.puzzleSanToUci(fen, t); } catch (e) { return 'threw ' + e.message; } };
     ok('CONTENT1-1: a plain SAN line still decodes', run('Rd8+ Kh7 Rb1') === want, run('Rd8+ Kh7 Rb1'));
@@ -2156,12 +2134,12 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const a = cs.indexOf('let movingWatchdog = null;'), b = cs.indexOf('// ASK THE PANEL, AND KEEP ASKING.', a);
+    const mv = ['movingWatchdog', 'movingSince', 'movingBudget', 'movingSpeculative', 'moveGen', 'beginMoving', 'endMoving'].map(n => declSrc(cs, n)).join('\n');
     let T = 0, timers = [], pushes = 0;
     const c = vm.createContext({console, Number, Date: {now: () => T},
         setTimeout: (f, ms) => { timers.push({at: T + ms, f}); return timers.length; }, clearTimeout: (id) => { if (timers[id - 1]) timers[id - 1].f = null; },
         schedulePush: () => { pushes++; }});
-    try { vm.runInContext('var moving = false; var config;\n' + cs.slice(a, b) + '\nthis.st = () => ({moving, movingBudget});', c); }
+    try { vm.runInContext('var moving = false; var config;\n' + mv + '\nthis.st = () => ({moving, movingBudget});', c); }
     catch (e) { ok('CONTENT1-2: beginMoving slice loads', false, e.message); }
     const runTo = (t) => { T = t; for (const x of timers) if (x.f && x.at <= t) { const f = x.f; x.f = null; f(); } };
     try {
@@ -2191,9 +2169,9 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const a = csrc.indexOf('const FOURPC_SEATS = '), e = csrc.indexOf('function fourPCEnPassant('), b = csrc.indexOf('\n}\n', e) + 3;
+    const span = ['FOURPC_SEATS', 'FOURPC_FILES', 'FOURPC_BACK', 'fourPCPrev', 'fourPCPrevKey', 'fourPCTurn', 'fourPCLastMover', 'fourPCCastleMem', 'fourPCPrevPath', 'fourPCResetIfNavigated', 'fourPCSeen', 'fourPCFail', 'is4PC', 'is4PCGame', 'fourPCTurnFrom', 'fourPCGeometry', 'fourPCBoard', 'fourPCSquare', 'fourPCCastling', 'fourPCDiff', 'fourPCEnPassant'].map(n => declSrc(csrc, n)).join('\n') + '\n';
     const c = vm.createContext({console, Set, Math, parseInt, JSON, Array, location: {pathname: '/variants/4-player-chess/game/1'}, site: 'chesscom'});
-    vm.runInContext('var lastScrapeFail;' + csrc.slice(a, b), c);
+    vm.runInContext('var lastScrapeFail;' + span, c);
     const P = (seat) => ({seat, type: 'P'});
     // the same bookkeeping scrapePosition4PC does: each board change feeds the previous field back in
     let prev = null, field = null;
@@ -2223,7 +2201,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const a = csrc.indexOf('const FOURPC_SEATS = '), b = csrc.indexOf('// --- 4PC promotion picker');
+    const fourPC = ['FOURPC_SEATS', 'FOURPC_FILES', 'FOURPC_BACK', 'fourPCPrev', 'fourPCPrevKey', 'fourPCTurn', 'fourPCLastMover', 'fourPCCastleMem', 'fourPCPrevPath', 'fourPCResetIfNavigated', 'fourPCSeen', 'fourPCFail', 'is4PC', 'is4PCGame', 'fourPCTurnFrom', 'fourPCGeometry', 'fourPCBoard', 'fourPCSquare', 'fourPCCastling', 'fourPCDiff', 'fourPCEnPassant', 'fourPCModeCache', 'fourPCMode', 'fourPCModeDetect', 'fourPCModeLast', 'fourPCModeLog', 'scrapePosition4PC', 'fourPCSquareXY', 'fourPCOurSeat'].map(n => declSrc(csrc, n)).join('\n');
     // a fake chess.com 4PC DOM: coordinate labels, translated .piece nodes, the four-column move table
     const SZ = 50, files = 'abcdefghijklmn', seatIdx = {R: 0, B: 1, Y: 2, G: 3};
     let pieces = {}, cells = [];
@@ -2251,7 +2229,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         bgLogAlways: () => {}, getComputedStyle: () => ({transform: 'none'})});
     let turns = null;
     try {
-        vm.runInContext('var lastScrapeFail;' + csrc.slice(a, b), c);
+        vm.runInContext('var lastScrapeFail;' + fourPC, c);
         const turn = () => { const f = vm.runInContext('scrapePosition4PC()', c); return f ? f.split(':')[3].split('-')[0] : f; };
         pieces = {h1: ['R', 'K'], e2: ['R', 'P'], a8: ['B', 'K'], b5: ['B', 'P'], g14: ['Y', 'K'], e13: ['Y', 'P'], n7: ['G', 'K'], m6: ['G', 'P']};
         cells = ['e4', 'b6', 'e12'];   // Red, Blue, Yellow played: Green to move
@@ -2273,8 +2251,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const c0 = csrc.indexOf('function tcBaseSeconds('), c1 = csrc.indexOf('\n}\n', c0) + 3;
-    const cc = vm.createContext({}); vm.runInContext(csrc.slice(c0, c1), cc);
+    const fnText = declSrc(csrc, 'tcBaseSeconds') + '\n';
+    const cc = vm.createContext({}); vm.runInContext(fnText, cc);
     const got = vm.runInContext("[tcBaseSeconds('1.5+1 • Casual • Bullet'), tcBaseSeconds('1.5+0'), tcBaseSeconds('\\n 1.5+1\\n • Rated • Bullet')].join()", cc);
     ok('CONTENT2-3: lichess 1.5+1 / 1.5+0 read as a 90 s base', got === '90,90,90', got);
     const old = vm.runInContext("[tcBaseSeconds('5+3 • Rated • Blitz'), tcBaseSeconds('½+0'), tcBaseSeconds('1½+1'), tcBaseSeconds('¾+0'), tcBaseSeconds('3 | 2'), tcBaseSeconds('10 min'), tcBaseSeconds('30 sec'), tcBaseSeconds('')].join()", cc);
@@ -2284,7 +2262,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const cut = (from, to) => { const i = csrc.indexOf(from); return csrc.slice(i, csrc.indexOf(to, i)); };
     const panel = {id: 'panel', contains: () => false};
     const mkBtn = () => { const b = {clicks: 0, click() { b.clicks++; }, getBoundingClientRect: () => ({left: 100, top: 200, width: 40, height: 20}),
         contains: (n) => n === b, classList: {contains: () => true}, offsetParent: {}, disabled: false}; return b; };
@@ -2296,8 +2273,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             setTimeout: (f) => { timers.push(f); return timers.length; }, clearTimeout() {},
             GRIND_SITES: {lichess: {box: () => ({})}}, panelRunning: () => true, heldWhileAway: () => false,
             config: {accept_rematch: true, autoplay: true}, rematchOffer: () => btn, REMATCH_PAUSE_MS: [0, 0], REMATCH_VERIFY_MS: 0, REMATCH_REARM_MS: 0});
-        vm.runInContext('var rematchTimer = null; const GRIND_VERIFY_MS = 0;' + cut('function clickLandsOn(', 'function grindClick(')
-            + cut('function grindClick(', '\n}\n') + '\n}\n' + cut('function rematchTick() {', 'setInterval(rematchTick'), c);
+        vm.runInContext('var rematchTimer = null; const GRIND_VERIFY_MS = 0;' + ['clickLandsOn', 'grindClick', 'rematchTick'].map(n => declSrc(csrc, n)).join('\n') + '\n', c);
         if (which === 'grind') vm.runInContext('grindClick', c)(btn);
         else { vm.runInContext('rematchTick()', c); timers.shift()(); }
         const cdp = sent.filter(m => m.cdpClick).length;
@@ -2448,7 +2424,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('CONTENT1-1 (3.1.335): a free panel dragged again does not re-sync the select', pushed === 0, pushed);
     // the panel side: the hook is exported and re-reads the dock into #qs_dock
     ok('CONTENT1-1 (3.1.335): MephistoPanel exports panelStyleChanged', /self\.MephistoPanel = \{[\s\S]*?panelStyleChanged: \(\) =>/.test(psrc));
-    const s1 = psrc.indexOf('function read_panel_style()');
     const s2 = psrc.indexOf('function sync_panel_style_rows()');
     const e2 = s2 < 0 ? -1 : psrc.indexOf('\n}\n', s2);
     const dk = {value: 'right'};
@@ -2456,22 +2431,15 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
                 PANEL_ROOT: {getElementById: (id) => id === 'qs_dock' ? dk : null}};
     vm.createContext(pc);
     try {
-        vm.runInContext(psrc.slice(s1, psrc.indexOf('\n}\n', s1) + 3) + (s2 < 0 ? '' : psrc.slice(s2, e2 + 3)) + ';sync_panel_style_rows();', pc);
+        vm.runInContext(declSrc(psrc, 'read_panel_style') + '\n' + (s2 < 0 ? '' : psrc.slice(s2, e2 + 3)) + ';sync_panel_style_rows();', pc);
     } catch (e) { console.log('  threw ' + e.message); }
     ok('CONTENT1-1 (3.1.335): the sync sets the Dock select to the content script\'s value', dk.value === 'free', dk.value);
 }
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     // the real blur selector + applyHideOpponent, and the real pushPosition, with the page stubbed
-    const fnEnd = (start) => csrc.indexOf('\n}\n', start) + 3;
-    const h1 = csrc.indexOf('const HIDE_OPP_SELECTORS = [');
-    const h2 = csrc.indexOf('].join(\', \');', h1) + 13;
-    const ob = csrc.indexOf('const oppBox = (sel) =>');
-    const ob2 = csrc.indexOf('\n', ob) + 1;
-    const hs = csrc.indexOf('let hideOppStyle = null;');
-    const ha = fnEnd(csrc.indexOf('function applyHideOpponent(on)'));
-    const pp = csrc.indexOf('function pushPosition() {');
-    const code = csrc.slice(h1, h2) + '\n' + csrc.slice(ob, ob2) + 'let hideOppMatched = null;\n' + csrc.slice(hs, ha) + csrc.slice(pp, fnEnd(pp))
+    const D = (n) => declSrc(csrc, n) + '\n';
+    const code = D('HIDE_OPP_SELECTORS') + D('oppBox') + 'let hideOppMatched = null;\n' + ['hideOppStyle', 'hideOppSelector', 'applyHideOpponent', 'pushPosition'].map(D).join('')
         + '\n;globalThis.apply = applyHideOpponent; globalThis.push = pushPosition; globalThis.styleText = () => hideOppStyle && hideOppStyle.textContent;';
     let flipped = false, orient = 'white', sent = 0;
     const head = {appendChild: (el) => { el.isConnected = true; }};
@@ -2504,9 +2472,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     // the real onProbeAnnounce wires the tt/cb update listeners; fire them with the panel open and closed
-    const a = csrc.indexOf('function onProbeAnnounce(e) {');
     const code = 'let ttState = null, ttSid = null, cbState = null, cbSid = null, puzSid = null;\n'
-        + csrc.slice(a, csrc.indexOf('\n}\n', a) + 3) + ';globalThis.announce = onProbeAnnounce;';
+        + declSrc(csrc, 'onProbeAnnounce') + '\n;globalThis.announce = onProbeAnnounce;';
     const listeners = {};
     let pushes = 0;
     const c = {PROBE_TYPES: ['tt', 'cb'], config: {engine: 'sf'}, positionObserver: {},
@@ -2533,10 +2500,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     // the real getOverlayRoot + startDragSelect, on a tiny fake DOM
-    const fnEnd = (start) => csrc.indexOf('\n}\n', start) + 3;
-    const g = csrc.indexOf('function getOverlayRoot() {');
-    const d = csrc.indexOf('function startDragSelect() {');
-    const code = 'let overlayHost = null, overlayRoot = null, dragVeil = null;\n' + csrc.slice(g, fnEnd(g)) + csrc.slice(d, fnEnd(d))
+    const code = 'let overlayHost = null, overlayRoot = null, dragVeil = null;\n' + ['getOverlayRoot', 'startDragSelect'].map(n => declSrc(csrc, n) + '\n').join('')
         + ';globalThis.start = startDragSelect; globalThis.st = () => ({host: overlayHost, root: overlayRoot, veil: dragVeil});'
         + 'globalThis.closeWhileVeil = () => { if (!dragVeil) { overlayHost?.remove(); overlayHost = null; overlayRoot = null; } };';
     class El {
@@ -2572,8 +2536,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const cut = (from) => { const a = s.indexOf(from); return s.slice(a, s.indexOf('\n}\n', a) + 3); };
-    const ha = s.indexOf('let halfClicked = null;'), hb = s.indexOf('function moveHeldBack()');
+    const half = ['halfClicked', 'fromClickInFlight', 'leftSelected', 'HISTORY_HOLD_MS', 'chesscomViewingHistory'].map(n => declSrc(s, n)).join('\n') + '\n';
     // the real pushConfig branch of handle(), and the real line that applies one move's timing
     const pa = s.indexOf('} else if (response.pushConfig) {'), pb = s.indexOf('} else if (response.drawHint) {', pa);
     const pushBody = s.slice(s.indexOf('{', pa) + 1, pb);
@@ -2601,8 +2564,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         async function simulateDragSquares(f, t, r, ms) { inputs.push('drag'); dragMs.push(ms); }
         function onPushConfig(response) { ${pushBody} }
         function onTiming(response) { ${timingLine} }
-        ${s.slice(ha, hb).replace('let halfClicked', 'var halfClicked').replace('let fromClickInFlight', 'var fromClickInFlight')}
-        ${cut('function simulateMove(move, deselect')}`, c);
+        ${half.replace('let halfClicked', 'var halfClicked').replace('let fromClickInFlight', 'var fromClickInFlight')}
+        ${declSrc(s, 'simulateMove') + '\n'}`, c);
     const play = async (setting, paced) => {
         c.inputs.length = 0;
         vm.runInContext('onPushConfig', c)({pushConfig: true, config: {drag_moves: true, think_time: 0, think_variance: 0, move_time: setting, move_variance: setting}});
@@ -2624,7 +2587,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const cut = (from) => { const a = s.indexOf(from); return a < 0 ? '' : s.slice(a, s.indexOf('\n}\n', a) + 3); };
     const timers = [];
     const c = vm.createContext({console: {log() {}, warn() {}, debug() {}}, Math, Number,
         setTimeout: (f, ms) => { timers.push(f); return timers.length; }, clearTimeout: (id) => { timers[id - 1] = null; },
@@ -2647,13 +2609,13 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         function puzzleNextButton() { return btnEl; } function puzzleNextDelayMs() { return 0; }
         function simulateClickSquare() { clicks.push('next'); return Promise.resolve(); }
         function bgLogAlways() {}
-        ${cut('function tabActive() {')}
-        ${cut('function grindCancel(why) {')}
-        ${cut('function panelRunning() {')}
-        ${cut('function heldWhileAway() {')}
-        ${cut('function grindTick() {')}
-        ${cut('function rematchTick() {')}
-        ${cut('function maybeAdvancePuzzle() {')}
+        ${declSrc(s, 'tabActive') + '\n'}
+        ${declSrc(s, 'grindCancel') + '\n'}
+        ${declSrc(s, 'panelRunning') + '\n'}
+        ${declSrc(s, 'heldWhileAway') + '\n'}
+        ${declSrc(s, 'grindTick') + '\n'}
+        ${declSrc(s, 'rematchTick') + '\n'}
+        ${declSrc(s, 'maybeAdvancePuzzle') + '\n'}
         ${(s.match(/^const advanceOnReturn[^\n]*\n(?:document|window)\.addEventListener[^\n]*\n(?:document|window)\.addEventListener[^\n]*\n/m) || [''])[0]}`, c);
     const tick = () => { vm.runInContext('grindTick(); rematchTick(); maybeAdvancePuzzle()', c); run(); run(); };
     // the countdowns start while the tab is in front, and the user tabs away before they fire
@@ -2683,7 +2645,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const cut = (from) => { const a = s.indexOf(from); return a < 0 ? '' : s.slice(a, s.indexOf('\n}\n', a) + 3); };
     // fake clock: timers run in due order
     let now = 0; const q = [];
     const c = vm.createContext({console: {log() {}, warn() {}}, performance: {now: () => now},
@@ -2695,8 +2656,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         function scrapeStorming() { return false; } function bgLog() {} function getOrientation() { return 'white'; }
         function tryScrapePosition() { return scrapes.length ? scrapes.shift() : 'FEN'; }
         function maybeAdvancePuzzle() { seen.push(buttonUp); }
-        ${cut('function schedulePush() {')}
-        ${cut('function pushPosition() {')}`, c);
+        ${declSrc(s, 'schedulePush') + '\n'}
+        ${declSrc(s, 'pushPosition') + '\n'}`, c);
     // our last move animates: three scrapes say 'no', then the board settles
     c.scrapes.push('no', 'no', 'no');
     vm.runInContext('schedulePush()', c);
@@ -2812,7 +2773,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const fn = (head) => { const i = s.indexOf(head); const j = s.indexOf('\n}\n', i) + 3; return i < 0 ? '' : s.slice(i, j); };
     const mkEl = () => {
         const kids = [];
         const el = {style: {}, id: '', className: '', textContent: '', innerHTML: '', kids,
@@ -2832,7 +2792,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         document: {createElement: mkEl}, requestAnimationFrame: () => {}, setTimeout: () => 0, clearTimeout: () => {},
         EVALBAR_OVERLAY_ID: 'bar', OPP_ALERT_ID: 'opp', BOARD_OVERLAY_Z: 9, oppAlertTimer: null,
         OPP_ALERT_STYLE: {blunder: {text: 'Blunder', bg: '#c0392b'}}});
-    vm.runInContext(fn('function drawEvalBar(') + fn('function showOppAlert('), c);
+    vm.runInContext(declSrc(s, 'drawEvalBar') + '\n' + declSrc(s, 'showOppAlert') + '\n', c);
     vm.runInContext("drawEvalBar({frac: 0.6, text: '0.4', winningWhite: true, history: [1], stats: {}})", c);
     const bar = placed.bar;
     ok('CONTENT1-1 (3.1.337): drawEvalBar on ChessBase draws the bar instead of clearing it',
@@ -2899,7 +2859,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 (() => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const plan = cs.slice(cs.indexOf('const THINK_DRIFT = true;'), cs.indexOf('// Arms the drift for one think'));
+    const plan = ['THINK_DRIFT', 'DRIFT_MIN_THINK_MS', 'DRIFT_SQ_MED', 'DRIFT_SPEED_SQ_S', 'DRIFT_REST_MS', 'DRIFT_LEG_MS', 'planThinkDrift'].map(n => declSrc(cs, n)).join('\n') + '\n';
     const planThinkDrift = new Function(plan + 'return planThinkDrift;')();
     let s = 4242;
     const rnd = () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -2932,8 +2892,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 (() => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const p0 = cs.indexOf('\nfunction pressControl('), p1 = cs.indexOf('\n}\n', p0) + 3;
-    const i = cs.indexOf('const RESIGN_CHECK_MS'), j = cs.indexOf('\n}\n', cs.indexOf('function doGameAction(kind)')) + 3;
+    const press = '\n' + declSrc(cs, 'pressControl') + '\n';
+    const span = ['RESIGN_CHECK_MS', 'CONFIRM_POLL_MS', 'resignFailed', 'doGameAction'].map(n => declSrc(cs, n)).join('\n') + '\n';
     // workerMs: how long the worker takes to land a trusted click (1.4-1.6 s measured under load)
     const run = (kind, workerMs) => {
         const q = []; let now = 0;
@@ -2955,7 +2915,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         c.__btn = btn; c.__yes = yes;
         vm.runInContext(`var site = 'x', lastPushKey = 'k', lastDisplayKey = 'k', resumePush = false; const END_ACTION_GAP_MS = 0;
             const endActionAt = {resign: 0, draw: 0};
-            function sendToPanel(m) { sent.push(m); } function schedulePush() {} function bgLogAlways() {}` + cs.slice(p0, p1) + cs.slice(i, j), c);
+            function sendToPanel(m) { sent.push(m); } function schedulePush() {} function bgLogAlways() {}` + press + span, c);
         c.END_ACTION_SITES = {x: {
             resign: () => (st.resignShown && !st.confirmShown) ? (c.__target = btn) : null,
             draw: () => (c.__target = btn),
@@ -2979,7 +2939,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 (() => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const p0 = cs.indexOf('const DROP_RE'), p1 = cs.indexOf('\n}\n', cs.indexOf('function pocketPieceBounds(')) + 3;
+    const span = ['DROP_RE', 'POCKET_ROLE', 'pocketPieceBounds'].map(n => declSrc(cs, n)).join('\n') + '\n';
     // A two-pocket lichess page as crazyView draws it: `div.pocket.pocket-<top|bottom>`, `usable` on the
     // one you may drag from, one `piece[data-role][data-nb]` per role. A tiny selector matcher for
     // "<pocket classes>" and "<pocket classes> piece[data-role=\"x\"]".
@@ -2995,7 +2955,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     }});
     const run = (pockets) => {
         const c = vm.createContext({site: 'lichess', document: page(pockets)});
-        vm.runInContext(cs.slice(p0, p1), c);
+        vm.runInContext(span, c);
         const r = vm.runInContext("pocketPieceBounds('N')", c);
         return r ? r.y : null;
     };
@@ -3014,7 +2974,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 (() => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const fnSrc = (name) => { const i = cs.indexOf(`function ${name}(`); return cs.slice(i, cs.indexOf('\n}\n', i) + 3); };
+    const fnSrc = (name) => declSrc(cs, name) + '\n';
     // the tree from the 3.1.319 check: 1.e4 e5 2.Nf3 with the sideline 1...c5, and no active node (the root)
     const run = (pathname) => {
         const mk = (san, p) => ({textContent: san, p, getAttribute: () => p});
@@ -3038,7 +2998,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 (() => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const cut = (from) => { const a = s.indexOf(from); return a < 0 ? '' : s.slice(a, s.indexOf('\n}\n', a) + 3); };
     const mk = () => {
         const timers = [];
         const c = vm.createContext({console: {log() {}, warn() {}, debug() {}}, Math, Number, offer: true, clicks: [],
@@ -3054,12 +3013,12 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             function rematchOffer() { return offer ? btnEl : null; } function grindNewGameButton() { return btnEl; }
             function grindClick() { clicks.push('grind'); } function clickLandsOn() { return true; }
             function bgLogAlways() {}
-            ${cut('function tabActive() {')}
-            ${cut('function grindCancel(why) {')}
-            ${cut('function panelRunning() {')}
-            ${cut('function heldWhileAway() {')}
-            ${cut('function grindTick() {')}
-            ${cut('function rematchTick() {')}`, c);
+            ${declSrc(s, 'tabActive') + '\n'}
+            ${declSrc(s, 'grindCancel') + '\n'}
+            ${declSrc(s, 'panelRunning') + '\n'}
+            ${declSrc(s, 'heldWhileAway') + '\n'}
+            ${declSrc(s, 'grindTick') + '\n'}
+            ${declSrc(s, 'rematchTick') + '\n'}`, c);
         return {c, timers, fire: (i) => { const f = timers[i]; timers[i] = null; f && f(); }};
     };
     {
@@ -3232,23 +3191,23 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('STORES-1 (3.1.337): key-guard.js guards textInput on window in the capture phase and hands it to the hook',
        !!ti && ti[2] === true && hooked === 1, reg.map(r => r[0]));
     // the root's bubble-phase stop, real source
-    const a = cs.indexOf('function getOverlayRoot()'), b = cs.indexOf('// look up one of our overlay nodes', a);
+    const ovl = ['getOverlayRoot', 'isTextEntry'].map(n => declSrc(cs, n)).join('\n');
     const handlers = {};
     const root = {activeElement: null, addEventListener: (t, f) => { (handlers[t] ||= []).push(f); }};
     const c = vm.createContext({overlayRoot: null, overlayHost: null,
         document: {createElement: () => ({isConnected: true, attachShadow: () => root}), body: {appendChild() {}}}});
-    vm.runInContext(cs.slice(a, b) + '; getOverlayRoot();', c);
+    vm.runInContext(ovl + '\n; getOverlayRoot();', c);
     const fire = (focused) => { root.activeElement = focused; let stopped = false; for (const f of handlers.textInput || []) f({stopPropagation: () => { stopped = true; }}); return stopped; };
     ok('STORES-1 (3.1.337): a textInput from a focused panel field stops at the root',
        fire({tagName: 'INPUT'}) && fire({tagName: 'TEXTAREA'}), Object.keys(handlers));
     ok('STORES-1 (3.1.337): ...and passes when nothing editable in the panel has focus', !fire({tagName: 'BUTTON'}) && !fire(null));
     // the hook, real source: TextEvent has no constructor, so the copy throws; the original must still be stopped
-    const ts = cs.indexOf('function isTextEntry(el) {'), gs = cs.indexOf('const PANEL_EVENT_FIELDS');
+    const gs = cs.indexOf('const PANEL_EVENT_FIELDS');
     const ge = cs.indexOf('\n};\n', gs) + 4;
     const host = {tagName: 'DIV'}, sroot = {activeElement: null};
     const h = vm.createContext({overlayHost: host, overlayRoot: sroot});
     h.self = h;
-    vm.runInContext(cs.slice(ts, cs.indexOf('\n}\n', ts) + 3) + cs.slice(gs, ge), h);
+    vm.runInContext(declSrc(cs, 'isTextEntry') + '\n' + cs.slice(gs, ge), h);
     const got = [];
     sroot.activeElement = {tagName: 'INPUT', type: 'text', dispatchEvent: (ev) => got.push(ev)};
     function TextEvent() { throw new TypeError('Illegal constructor'); }
@@ -3345,8 +3304,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const pb = fs.readFileSync(ROOT + '/src/scripts/panel-board.js', 'utf8');
     const c = vm.createContext({});
-    vm.runInContext(pb.slice(pb.indexOf('    const FILES = '), pb.indexOf('    function MephistoBoard(')), c);
-    vm.runInContext(pb.slice(pb.indexOf('    const F4 = '), pb.indexOf('    function MephistoBoard4PC(')), c);
+    vm.runInContext(['FILES', 'START', 'fenToObj'].map(n => declSrc(pb, n)).join('\n') + '\n', c);
+    vm.runInContext(['F4', 'SEAT_FILL', 'GLYPH', 'isCorner', 'VIEW', 'fen4ToObj'].map(n => declSrc(pb, n)).join('\n') + '\n', c);
     const start = vm.runInContext("fenToObj('start')", c);
     ok('G3: fenToObj(start) maps 32 pieces with the kings on e1/e8',
        Object.keys(start).length === 32 && start.e1 === 'wK' && start.e8 === 'bK' && start.a7 === 'bP' && start.h1 === 'wR');
@@ -3494,15 +3453,14 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const fn = (name) => { const a = cs.indexOf(`function ${name}(`); if (a < 0) throw new Error('G3: no ' + name);
-        return cs.slice(cs.lastIndexOf('\n', a) + 1, cs.indexOf('\n}\n', a) + 3); };
+    const fn = (name) => declSrc(cs, name) + '\n';
     const stmt = (head) => { const a = cs.indexOf(head); if (a < 0) throw new Error('G3: no ' + head); return cs.slice(a, cs.indexOf(';\n', a) + 2); };
     const c = vm.createContext({console, Chess: undefined});
     vm.runInContext(['bgSafe', 'arrowAlpha', 'parseCgHash', 'parseClockText', 'tcBaseSeconds', 'figurineSan', 'variantsTurnFrom',
         'variantsPlacement', 'chesscomSquareOf', 'puzBoard', 'chess960Start', 'puzzleCaptureKey', 'puzzleTcnToUci',
         'fourPCTurnFrom', 'scrapeFailLabel', 'fenToPuzString', 'isTextEntry', 'fourPCDiff'].map(fn).join('\n')
         + stmt('const squareIndex8 =') + stmt('const USER_ARROW_BRUSHES =') + stmt('const PUZ_TCN_ALPHABET =')
-        + stmt('const FOURPC_SEATS =') + cs.slice(cs.indexOf('const DEFAULT_POSITION ='), cs.indexOf(';\n', cs.indexOf('const DEFAULT_POSITION =')) + 2)
+        + stmt('const FOURPC_SEATS =') + declSrc(cs, 'DEFAULT_POSITION') + '\n'
         + '\nvar config = null;', c);
     const R = (code) => vm.runInContext(code, c);
     const cyc = {}; cyc.self = cyc;
@@ -3582,7 +3540,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const fn = (name) => { const a = cs.indexOf(`function ${name}(`); return cs.slice(cs.lastIndexOf('\n', a) + 1, cs.indexOf('\n}\n', a) + 3); };
+    const fn = (name) => declSrc(cs, name) + '\n';
     const at = (site, pathname, meta) => {
         const c = vm.createContext({site, location: {pathname, search: ''},
             document: {querySelector: (s) => s === '.game__meta' ? meta : (s === 'a[href*="/variant/"]' && meta ? meta.link : null)}});
@@ -3621,9 +3579,9 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const a = cs.indexOf('const THINK_DRIFT = true;'), b = cs.indexOf('// Arms the drift for one think');
+    const drift = ['THINK_DRIFT', 'DRIFT_MIN_THINK_MS', 'DRIFT_SQ_MED', 'DRIFT_SPEED_SQ_S', 'DRIFT_REST_MS', 'DRIFT_LEG_MS', 'planThinkDrift'].map(n => declSrc(cs, n)).join('\n');
     const c = vm.createContext({Math});
-    vm.runInContext(cs.slice(a, b).replace(/^const /gm, 'var '), c);
+    vm.runInContext(drift.replace(/^const /gm, 'var '), c);
     const seq = (vals) => { let i = 0; return () => vals[i++ % vals.length]; };
     ok('G3: no drift under 700 ms, or when the draw misses DRIFT_P',
        c.planThinkDrift(699, seq([0])) === null && c.planThinkDrift(5000, seq([0.67])) === null && c.planThinkDrift(NaN, seq([0])) === null);
@@ -3638,9 +3596,9 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const a = csrc.indexOf('let wakeThink = null;'), b = csrc.indexOf('\n}\n', csrc.indexOf('function thinkWait(')) + 3;
+    const span = ['wakeThink', 'thinkWait'].map(n => declSrc(csrc, n)).join('\n') + '\n';
     const c = vm.createContext({setTimeout, clearTimeout});
-    vm.runInContext(csrc.slice(a, b).replace('let wakeThink', 'var wakeThink'), c);
+    vm.runInContext(span.replace('let wakeThink', 'var wakeThink'), c);
     const t0 = Date.now();
     const woken = vm.runInContext('thinkWait(5000)', c);
     vm.runInContext('wakeThink()', c);
@@ -3659,12 +3617,12 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const a = csrc.indexOf('function panelCoversPoint('), b = csrc.indexOf('\n}\n', csrc.indexOf('function withPanelClickThrough(')) + 3;
+    const span = ['panelCoversPoint', 'clickThroughDepth', 'withPanelClickThrough'].map(n => declSrc(csrc, n)).join('\n') + '\n';
     const el = () => ({style: {pointerEvents: ''}, querySelector() { return this.frame; },
                        getBoundingClientRect: () => ({left: 1000, right: 1400, top: 0, bottom: 500})});
     const run = (body) => {
         const c = vm.createContext({PANEL_OVERLAY_ID: 'p', RESTORE_BADGE_ID: 'b', config: {python_autoplay_backend: false}, badge: null});
-        vm.runInContext('var useBackend = () => config.python_autoplay_backend;' + csrc.slice(a, b).replace('let clickThroughDepth', 'var clickThroughDepth'), c);
+        vm.runInContext('var useBackend = () => config.python_autoplay_backend;' + span.replace('let clickThroughDepth', 'var clickThroughDepth'), c);
         c.wrap = el(); c.wrap.frame = {style: {pointerEvents: ''}};
         c.overlayEl = (id) => id === 'p' ? c.wrap : (id === 'b' ? c.badge : null);
         return vm.runInContext(body, c);

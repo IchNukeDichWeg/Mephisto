@@ -1,6 +1,6 @@
 // Logic checks: the native hosts and Python helpers.
 // Run alone with: node test/logic/native-host.test.js
-const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
+const {fs, vm, ROOT, eq, suiteSource, declSrc} = require('./harness');
 // ---- NATIVE-4 (audit 3.1.329): the native host relaunches a dead engine with the panel's options ----
 // (run end to end by killing the engine under a live host; this pins the shape the run checked)
 {
@@ -51,9 +51,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const m = py.match(/MAC_ACCESS_TEXT = \(((?:'[^']*'\s*)+)\)/);
     const text = m ? m[1].replace(/'\s*'/g, '').replace(/^'|'$/g, '') : '';
     const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
-    const a = s.indexOf('async function backend_clicked('), b = s.indexOf('async function request_backend_click(', a);
     const c = vm.createContext({JSON, String, Error});
-    vm.runInContext(s.slice(a, b), c);
+    vm.runInContext(declSrc(s, 'backend_clicked'), c);
     c.backend_clicked({ok: false, status: 503, text: async () => JSON.stringify({error: text})}).then(
         () => ok('SWALLOW-9: a 503 is a refusal', false),
         (e) => ok('SWALLOW-9: the panel carries the whole Accessibility text, not a cut-off part',
@@ -524,12 +523,11 @@ print(json.dumps(out))`;
     }
     // 2. the panel: the label follows the answer, only for the Remote Engine and only while a cap is set
     const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
-    const cut = (from, to) => { const a = s.indexOf(from), b = s.indexOf(to, a); return (a < 0 || b < 0) ? '' : s.slice(a, b); };
     const label = {textContent: ''}, slider = {value: '0', max: '1'};
     const c = vm.createContext({i18n: (k, d) => d, PANEL_ROOT: {getElementById: (id) => id === 'qs_elo_val' ? label : id === 'qs_elo' ? slider : null},
         config: {engine: 'remote', elo: 1500}, remote_elo_refused: false});
-    vm.runInContext(cut('const ELO_RANGE = {', 'let turn = ') + cut('function engine_elo() {', 'function abandon_search() {')
-        + ';var remote_elo_refused = false;', c);
+    vm.runInContext(['ELO_RANGE', 'FULL_STRENGTH_ELO', 'elo_stops', 'engine_elo', 'sync_elo_slider', 'note_remote_elo', 'paint_elo_slider']
+        .map(n => declSrc(s, n)).join('\n') + ';var remote_elo_refused = false;', c);
     const note = c.note_remote_elo || (() => {});
     note({refused_options: ['UCI_LimitStrength', 'UCI_Elo']});
     ok('L38: a refused cap shows full strength, not the cap', /no Elo setting/.test(label.textContent), label.textContent);
@@ -578,12 +576,12 @@ print(json.dumps(seen))`;
             JSON.stringify(got) === '[4,4,4]', got);
     // 2. the panel: /analyse carries the width the configure beside it pushes
     const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
-    const i = s.indexOf('async function request_remote_analysis('), j = s.indexOf('\n}\n', i) + 3;
     const c = vm.createContext({posted: []});
     vm.runInContext(`var config = {engine: 'remote'}; var remote_multipv_set = 5;
         function uses_native() { return false; } function uses_cloud() { return false; }
         async function call_backend(url, data) { posted.push([url, data]); return {}; }
-        function parse_backend_json(x) { return x; } function remote_engine_options() { return {}; } ${s.slice(i, j)}`, c);
+        function parse_backend_json(x) { return x; } function remote_engine_options() { return {}; } ${declSrc(s, 'request_remote_analysis')}
+`, c);
     await vm.runInContext(`request_remote_analysis('startfen', 300, 'e2e4')`, c);
     ok('L17: the HTTP /analyse request carries multipv', (c.posted[0] || [])[1]?.multipv === 5, c.posted[0]);
     vm.runInContext('remote_multipv_set = null', c); c.posted.length = 0;
@@ -967,7 +965,7 @@ print(json.dumps({'s1': r1.status_code, 'refused1': (r1.get_json() or {}).get('r
     }
     // 2. the panel: the HTTP /analyse carries the whole configure but MultiPV, from config at send time
     const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
-    const fn = (name) => { const i = s.indexOf('function ' + name + '('); return i < 0 ? '' : s.slice(i, s.indexOf('\n}\n', i) + 3); };
+    const fn = (name) => declSrc(s, name) + '\n';
     const c = vm.createContext({posted: []});
     vm.runInContext(`var config = {engine: 'remote', variant: 'fischerandom', memory: 64, threads: 2, elo: 1500, premove: false};
         var remote_multipv_set = 3, NO_ELO_ENGINES = [], ELO_RANGE = {}, SKILL_ENGINES = [], RODENT_ENGINES = [];
@@ -975,7 +973,7 @@ print(json.dumps({'s1': r1.status_code, 'refused1': (r1.get_json() or {}).get('r
         function uses_native() { return false; } function uses_cloud() { return false; }
         async function call_backend(url, data) { posted.push([url, JSON.parse(JSON.stringify(data))]); return {}; }
         function parse_backend_json(x) { return x; }
-        ${fn('remote_engine_options')} async ${fn('request_remote_analysis')}`, c);
+        ${fn('remote_engine_options')} ${fn('request_remote_analysis')}`, c);
     await vm.runInContext(`request_remote_analysis('startfen', 300, 'e2e4')`, c);
     const o = (c.posted[0] || [])[1]?.options || {};
     ok('REMOTEENGINE-1: the panel\'s /analyse carries the variant and the Elo cap',

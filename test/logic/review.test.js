@@ -1,6 +1,6 @@
 // Logic checks: Game Review and classify-core.js.
 // Run alone with: node test/logic/review.test.js
-const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
+const {fs, vm, ROOT, eq, suiteSource, declSrc} = require('./harness');
 
 // ---- Game Review move classification, executed against the real core -------------------------
 // The published chess.com scheme (user call 2026-08-15): Brilliant, Great, Book, Best, Excellent,
@@ -109,20 +109,19 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
 // other class). Runs the REAL assemble() from review.js against the real review-core + chess.js.
 {
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const as = rj.indexOf('function assemble(game, positions, moves, book, opts) {');
-    const ae = rj.indexOf('function countClasses(moves, color) {');
-    const fs0 = rj.indexOf('const RV_FAIRY_ONLY =');
+    let asmSrc = '', fairySrc = '';
+    try { asmSrc = declSrc(rj, 'assemble'); fairySrc = declSrc(rj, 'RV_FAIRY_ONLY'); } catch (e) { /* reported just below */ }
     const actx = {console: {log() {}}};
     actx.self = actx;
     vm.createContext(actx);
-    if (as < 0 || ae < as || fs0 < 0) { fails++; console.log('FAIL could not slice assemble'); }
+    if (!asmSrc || !fairySrc) { fails++; console.log('FAIL could not slice assemble'); }
     else {
         vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), actx);
         vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), actx);
         vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), actx);
         vm.runInContext('const Core = self.MephistoReviewCore; function cfg() { return null; }\n'
             + 'function countClasses() { return {}; }\n'
-            + rj.slice(fs0, rj.indexOf('\n', fs0)) + '\n' + rj.slice(as, ae), actx);
+            + fairySrc + '\n' + asmSrc, actx);
         // one move from `fen`, scored cp (white-positive) before and after, with `multipv` lines asked
         const run = (fen, uci, cp, multipv, variant) => vm.runInContext(`(() => {
             const b = new Chess(${JSON.stringify(variant || 'chess')}, ${JSON.stringify(fen)});
@@ -186,19 +185,19 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
     const cc = fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8');   // CLASS_ORDER lives here now
     const order = JSON.parse((/const CLASS_ORDER = (\[[^\]]+\])/.exec(cc) || [])[1]
         .replace(/'/g, '"').replace(/,\s*\]/, ']'));
-    const badgeBlock = rj.slice(rj.indexOf('const CLASS_BADGE = {'), rj.indexOf('// One badge as an SVG'));
+    const badgeBlock = declSrc(rj, 'CLASS_BADGE');
     const missing = order.filter(k => !new RegExp(`\\b${k}\\s*:`).test(badgeBlock));
     if (!missing.length) console.log(`ok   every one of the ${order.length} classes has a board badge`);
     else { fails++; console.log('FAIL classes with no badge: ' + missing.join(', ')); }
 
-    const labelBlock = rj.slice(rj.indexOf('const CLASS_LABEL = {'), rj.indexOf('function renderReport'));
+    const labelBlock = ['CLASS_LABEL', 'UNGRADED', 'shownClass', 'shownLabel', 'FIT_ORDER', 'fitHumanize'].map(n => declSrc(rj, n)).join('\n');
     const noLabel = order.filter(k => !new RegExp(`\\b${k}\\s*:`).test(labelBlock));
     if (!noLabel.length) console.log('ok   ...and a label to go with it');
     else { fails++; console.log('FAIL classes with no label: ' + noLabel.join(', ')); }
 
     // the badge geometry, executed: it must produce a circle and stay inside the board box
     const bctx = vm.createContext({Math});
-    vm.runInContext(rj.slice(rj.indexOf('const CLASS_BADGE = {'), rj.indexOf('function renderDetail')), bctx);
+    vm.runInContext(['CLASS_BADGE', 'classBadge', 'classIcon', 'arrow'].map(n => declSrc(rj, n)).join('\n'), bctx);
     const svg = vm.runInContext("classBadge('brilliant', 4.3, 3.7, 0.26)", bctx);
     const okSvg = /<circle cx="4.3" cy="3.7" r="0.26"/.test(svg) && /#1aada6/.test(svg) && /!!/.test(svg);
     if (okSvg) console.log('ok   a badge draws its circle, its colour and its glyph at board coordinates');
@@ -232,18 +231,18 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
     ok('picking a preset switches the budget to depth', /\$\('rv_limit_kind'\)\.value = 'depth';/.test(rj));
     ok('...and fills the box, which stays the source of truth', /\$\('rv_limit_num'\)\.value = v;/.test(rj));
     // the real syncDepthPreset over a fake select: a preset depth, another depth, a time
-    const fnp = (head) => { const a = rj.indexOf(head); return rj.slice(a, rj.indexOf('\n}\n', a) + 3); };
+    const fnp = (name) => declSrc(rj, name) + '\n';
     const sel = {value: '', options: opts.map(value => ({value, hidden: value === ''}))};
     const els = {rv_depth_preset: sel, rv_limit_kind: {value: 'depth'}, rv_limit_num: {value: '16'}};
     const pc = vm.createContext({String, parseInt, document: {getElementById: (id) => els[id]}});
-    vm.runInContext(fnp('function syncDepthPreset() {'), pc);
+    vm.runInContext(fnp('syncDepthPreset'), pc);
     const look = () => { vm.runInContext('syncDepthPreset()', pc); return [sel.value, sel.options[3].hidden]; };
     const fresh = look();
     els.rv_limit_num.value = '24'; const typed = look();
     els.rv_limit_kind.value = 'time'; els.rv_limit_num.value = '16'; const time = look();
     ok('a fresh depth 16 reads Standard with Custom unlisted; depth 24 and any time read Custom, listed',
        JSON.stringify([fresh, typed, time]) === JSON.stringify([['16', true], ['', false], ['', false]]), [fresh, typed, time]);
-    ok('the preset stays on screen in Time mode, where it reads Custom', !/sel\.style\.display/.test(fnp('function syncDepthPreset() {')));
+    ok('the preset stays on screen in Time mode, where it reads Custom', !/sel\.style\.display/.test(fnp('syncDepthPreset')));
     // and the budget must still reach the engine as a real depth limit
     const ej = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
     ok('a depth budget is sent as `go depth N`', /if \(limitKind === 'depth'\) return `go depth \$\{limitValue\}`;/.test(ej));
@@ -351,9 +350,8 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
 
     // both grades: the real moveCell / coachGrade, run with and without Explain the moves
     const mctx = vm.createContext({Math});
-    const cut = (from, to) => { const a = rj.indexOf(from), b = rj.indexOf(to, a); if (a < 0 || b < 0) throw new Error('slice ' + from); return rj.slice(a, b); };
-    vm.runInContext(cut('const esc = ', 'function scoreText') + cut('const CLASS_LABEL = {', '// ---- FIT HUMANIZE')
-                    + cut('const CLASS_BADGE = {', 'function renderDetail') + cut('// chess.com\'s coach grade for a move', 'function renderIndicators')
+    vm.runInContext(['esc', 'evalLabel'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['CLASS_LABEL', 'UNGRADED', 'shownClass', 'shownLabel'].map(n => declSrc(rj, n)).join('\n') + '\n'
+                    + ['CLASS_BADGE', 'classBadge', 'classIcon', 'arrow'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['coachGrade', 'moveCell'].map(n => declSrc(rj, n)).join('\n') + '\n'
                     + '\nvar report = null;', mctx);
     const cell = (prose, m) => { mctx.__p = prose; mctx.__m = m; return vm.runInContext('report = {prose: __p}; moveCell(__m)', mctx); };
     const alt = {ply: 4, color: 'w', san: 'Nc3', klass: 'mistake', classAlt: 'inaccuracy', cpLoss: 80};
@@ -383,7 +381,7 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
         return r;
     };
     const sctx = vm.createContext({Math, String});
-    vm.runInContext(cut('function drawShareCard', 'function shareCanvas'), sctx);
+    vm.runInContext(['drawShareCard'].map(n => declSrc(rj, n)).join('\n') + '\n', sctx);
     const order = ['brilliant', 'great', 'best', 'excellent', 'good', 'book', 'forced', 'inaccuracy', 'mistake', 'miss', 'blunder'];
     const all = Object.fromEntries(order.map((k, i) => [k, i + 1]));
     const data = {white: 'GM Maximilian Very-Long-Surname-For-Testing (2850)', black: 'Bob (1500)', result: '1/2-1/2',
@@ -483,7 +481,7 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
     // be stopped. Pinned from the source (onInit needs the whole page).
     console.log('\nreview page revisited mid-run:');
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const init = rj.slice(rj.indexOf('class ReviewPage'), rj.indexOf('function stopOnUnload'));
+    const init = ['ReviewPage', 'takePanelGame'].map(n => declSrc(rj, n)).join('\n');
     const okR = /if \(running\) \{\s*\$\('rv_run'\)\.disabled = true;\s*if \(\$\('rv_run_all'\)\) \$\('rv_run_all'\)\.disabled = true;\s*\$\('rv_stop'\)\.disabled = false;/.test(init);
     if (!okR) fails++;
     console.log(`${okR ? 'ok  ' : 'FAIL'} onInit re-enables Stop and disables Analyse while a run is live`);
@@ -496,7 +494,6 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
     // fitHumanize and renderReport run here with the DOM stubbed.
     console.log('\nchess.com online review report:');
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const cut = (a, b) => { const i = rj.indexOf(a), j = rj.indexOf(b, i); if (i < 0 || j < 0) throw new Error('slice ' + a); return rj.slice(i, j); };
     const c = {console};
     c.self = c;
     vm.createContext(c);
@@ -511,9 +508,9 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
         + 'const document = {querySelector: () => null};'
         + 'for (const f of ["renderHeader", "renderCards", "renderGraph", "renderTurning", "renderTimeCards", "renderMoves",'
         + ' "renderIndicators", "renderHumanReport", "renderStrength", "ensureBoard", "showPly"]) this[f] = () => calls.push(f);\n'
-        + cut('const FIT_ORDER', 'function renderReport') + cut('function renderReport', '// "GM Carlsen')
-        + cut('const CCR_CLASS', '// ---- chess.com\'s classifier, run locally') + cut('function renderCcrReport', 'function buildCcrGame')
-        + cut('function countClasses(moves, color) {', '// ---- rendering'), c);
+        + ['FIT_ORDER', 'fitHumanize'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['renderReport'].map(n => declSrc(rj, n)).join('\n') + '\n'
+        + ['CCR_CLASS', 'renderCcrReview', 'ccrLines', 'buildCcrReport'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['renderCcrReport'].map(n => declSrc(rj, n)).join('\n') + '\n'
+        + ['countClasses'].map(n => declSrc(rj, n)).join('\n') + '\n', c);
     const pgn = '[White "A"]\n[Black "B"]\n\n1. e4 e5 2. Nf3 Nc6 *';
     const review = {moves: [{classification: 1, cp: 30}, {classification: 1, cp: 25}, {classification: 1, cp: 30}, {classification: 1, cp: 20}]};
     c.review = review; c.pgn = pgn;
@@ -551,7 +548,7 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
     vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
     const t0 = ej.indexOf('    toLine(l, turn) {'), t1 = ej.indexOf('\n    }\n', t0);
     vm.runInContext('const Core = self.MephistoReviewCore;\n'
-        + rj.slice(rj.indexOf('function scoreText'), rj.indexOf('// The same eleven colours'))
+        + declSrc(rj, 'scoreText')
         + 'function ' + ej.slice(t0, t1).trim() + '\n}', c);
     const wasmCp = vm.runInContext('Core.toWhiteCp(undefined, 3, "b")', c);             // UCI: score mate 3
     const nativeCp = vm.runInContext('toLine({mate: -3, pv: []}, "b").cp', c);           // host: .white() -> -3
@@ -575,7 +572,7 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
     vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
     vm.runInContext('const Core = self.MephistoReviewCore; const RV_FAIRY_ONLY = [];\n'
-        + rj.slice(rj.indexOf('function buildPositions'), rj.indexOf('function incrementFromTimeControl')), c);
+        + ['buildPositions', 'fillThinkTime'].map(n => declSrc(rj, n)).join('\n'), c);
     const secs = (pgn) => vm.runInContext(`(() => { const {moves} = buildPositions(Core.parsePgn(${JSON.stringify(pgn)})[0]);
         fillThinkTime(moves, 0); return moves.map(m => [m.clk, m.seconds]); })()`, c);
     const emt = secs('1. e4 {[%emt 0:00:05]} e5 {[%emt 0:00:03]} 2. Nf3 {[%emt 0:00:12]} *');
@@ -586,8 +583,8 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // three-check: Fairy wants "W+B" checks-left after the en-passant square; "+W+B" there shifted the move counters (start = mate in 6)
     for (const f of ['/src/options/pages/review/review.js', '/src/options/pages/analysis/analysis.js']) {
-        const s = fs.readFileSync(ROOT + f, 'utf8'), a = s.indexOf('function threeCheckCounts(fen)');
-        const c = vm.createContext({}); vm.runInContext(s.slice(a, s.indexOf('\n}\n', a) + 3), c);
+        const s = fs.readFileSync(ROOT + f, 'utf8');
+        const c = vm.createContext({}); vm.runInContext(declSrc(s, 'threeCheckCounts') + '\n', c);
         const t = (fen) => JSON.stringify(vm.runInContext(`threeCheckCounts(${JSON.stringify(fen)})`, c));
         const S = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -';
         ok(`${f.split('/').pop()}: three-check counters read as checks LEFT from both spellings, and stripped for chess.js`,
@@ -599,7 +596,7 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const body = src.slice(src.indexOf('function updateEngineOptions()'), src.indexOf('function bindNumber('));
+    const body = declSrc(src, 'updateEngineOptions');
     const run = (nativeAvailable, stored) => {
         const writes = [];
         const ENGINES = [{id: 'sf19', label: 'a', kind: 'wasm'}, {id: 'sf18', label: 'b', kind: 'wasm'}, {id: 'nat', label: 'c', kind: 'native'}];
@@ -641,8 +638,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const a = src.indexOf('async function fetchChesscom(user)');
-    const fn = vm.runInNewContext('(' + src.slice(a, src.indexOf('\n}\n', a) + 2) + ')', {
+    const fetchSrc = declSrc(src, 'fetchChesscom');
+    const fn = vm.runInNewContext('(' + fetchSrc + ')', {
         fetch: async (u) => ({ok: true, json: async () => /archives$/.test(u) ? {archives: ['m9', 'm10']}
             : u === 'm10' ? {games: [{pgn: 'new1'}, {pgn: 'new2'}]}
             : {games: Array.from({length: 45}, (_, i) => ({pgn: 'old' + i}))}})});
@@ -662,8 +659,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const a = src.indexOf('function detectVariantFrom(game)');
-    const body = src.slice(a, src.indexOf('\n}\n', a) + 3);
+    const body = declSrc(src, 'detectVariantFrom') + '\n';
     const run = (variant, tag) => {
         let store = variant, syncs = 0;
         const ctx = {cfg: () => store, setCfg: (k, v) => { store = v; }, syncGameTypeUi: () => { syncs++; },
@@ -715,7 +711,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const a = rv.indexOf('async function onRun(all = false) {'), b = rv.indexOf('// ---- chess.com online review', a);
+    const onRunSrc = declSrc(rv, 'onRun');
     const el = () => ({disabled: false, value: '', classList: {add() {}, remove() {}}, scrollIntoView() {}});
     const run = (bad) => {
         const c = vm.createContext({notes: [], rendered: 0, String, Error, console,
@@ -723,7 +719,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             cfg: k => (k === 'rv_variant' ? 'chess' : false), gameText: g => g.id, eeCached: async () => null,
             renderReport: () => { c.rendered++; }, renderBatch() {}, selectedGame: () => null,
             runReview: async (g) => { if (bad.includes(g.id)) throw Object.assign(new Error('Move 3. Nf6 is not legal'), {replayFailed: true}); return {id: g.id}; }});
-        vm.runInContext('var running = false, cancel = false, is4pcGame = false, batchReports = null, report = null; var games = [{id: 1}, {id: 2}, {id: 3}];\n' + rv.slice(a, b), c);
+        vm.runInContext('var running = false, cancel = false, is4pcGame = false, batchReports = null, report = null; var games = [{id: 1}, {id: 2}, {id: 3}];\n' + onRunSrc, c);
         return vm.runInContext('onRun(true)', c).then(() => c);
     };
     Promise.all([run([2]), run([1, 2, 3])]).then(([one, all]) => {
@@ -741,7 +737,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
     vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
     vm.runInContext('const Core = self.MephistoReviewCore; const RV_FAIRY_ONLY = [];\n'
-        + rj.slice(rj.indexOf('function buildPositions'), rj.indexOf('function incrementFromTimeControl')), c);
+        + ['buildPositions', 'fillThinkTime'].map(n => declSrc(rj, n)).join('\n'), c);
     const overs = (pgn) => vm.runInContext(`buildPositions(Core.parsePgn(${JSON.stringify(pgn)})[0]).positions.map(p => p.over)`, c);
     // threefold after 4...Ng8 (start position a third time), then the game goes on
     const on = overs('1. Nf3 Nf6 2. Ng1 Ng8 3. Nf3 Nf6 4. Ng1 Ng8 5. e4 *');
@@ -755,11 +751,11 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const a = rv.indexOf('async function onRun(all = false) {'), b = rv.indexOf('// ---- chess.com online review', a);
+    const onRunSrc = declSrc(rv, 'onRun');
     const hidden = new Set();
     const c = vm.createContext({String, $: (id) => ({classList: {add: (k) => hidden.add(id)}}), cfg: () => 'chess', note() {}, ran4: 0});
     vm.runInContext('var running = false, cancel = false, is4pcGame = true, batchReports = [1], report = {old: 1}; var games = [{}];\n'
-        + 'function run4pcReview() { ran4++; }\n' + rv.slice(a, b), c);
+        + 'function run4pcReview() { ran4++; }\n' + onRunSrc, c);
     vm.runInContext('onRun()', c);
     ok('the old report sections are hidden and the report dropped before the 4-player lane runs',
        c.ran4 === 1 && ['rv-report', 'rv-indicators', 'rv-human', 'rv-strength', 'rv-batch'].every(id => hidden.has(id))
@@ -769,12 +765,12 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const a = rv.indexOf('function syncLimitUi('), b = rv.indexOf('// A native engine is disabled for ONE reason only', a);
+    const syncSrc = declSrc(rv, 'syncLimitUi');
     const els = {rv_limit_kind: {value: 'time'}, rv_limit_num: {value: ''}, rv_limit_value: {value: ''}};
     const saved = {};
     const c = vm.createContext({$: id => els[id], isFinite, parseFloat, Math, String, storedFor: () => 1000, DEPTH_DEFAULT: 20, TIME_DEFAULT_MS_UI: 1000,
         setCfg: (k, v) => { saved[k] = v; }, PER_KIND_KEY: {time: 'rv_limit_time', depth: 'rv_limit_depth'}, updateEngineOptions() {}});
-    vm.runInContext(rv.slice(a, b), c);
+    vm.runInContext(syncSrc, c);
     const type = (v) => { els.rv_limit_num.value = v; c.syncLimitUi(true, true); return els.rv_limit_num.value; };
     ok('typing 0 leaves the box at 0 (not 0.1) and stores the clamped 100 ms', type('0') === '0' && saved.rv_limit_value === 100, [els.rv_limit_num.value, saved.rv_limit_value]);
     ok('typing 1.5 stores 1500 ms with the box untouched', type('1.5') === '1.5' && saved.rv_limit_value === 1500, saved.rv_limit_value);
@@ -787,10 +783,10 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const a = rv.indexOf('function fitHumanize('), b = rv.indexOf('function renderReport()', a);
+    const fitSrc = declSrc(rv, 'fitHumanize');
     const c = vm.createContext({MephistoConfig: {get: () => undefined}, Number, Math, parseFloat,
         FIT_ORDER: ['second', 'third', 'fourth', 'inaccuracy', 'mistake', 'blunder']});
-    vm.runInContext(rv.slice(a, b), c);
+    vm.runInContext(fitSrc, c);
     const moves = [{color: 'w', cpLoss: 6, rank: 1}, {color: 'w', cpLoss: 0, rank: 1}, {color: 'w', cpLoss: 12, rank: 2}, {color: 'w', cpLoss: 3, rank: null}];
     const r = c.fitHumanize(moves, 'w');
     ok('a rank-1 move with a few cp of drift is top, a rank-2 move still lands in second', r.pct.top === 50 && r.pct.second === 50, r.pct);
@@ -835,13 +831,13 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const a = rv.indexOf('function exportMoveTable() {'), b = rv.indexOf('\n}\n', a) + 3;
+    const exportSrc = declSrc(rv, 'exportMoveTable') + '\n';
     const c = vm.createContext({esc: s => String(s), moveLabel: m => m.san, CLASS_LABEL: {}, scoreText: cp => (cp >= 0 ? '+' : '') + (cp / 100).toFixed(2),
         uciToSan: () => '', Core: {phaseOf: () => ''}, String,
         report: {phases: {}, positions: [{lines: [{cp: 200}]}, {lines: [{cp: 200}]}],
                  moves: [{ply: 0, san: 'e4', color: 'w', evalBefore: 200}, {ply: 1, san: 'e5', color: 'b', evalBefore: -200}]}});
-    const u0 = rv.indexOf('const UNGRADED ='), u1 = rv.indexOf('\n', rv.indexOf('const shownLabel ='));
-    vm.runInContext(rv.slice(u0, u1) + '\n' + rv.slice(a, b), c);
+    const ungradedSrc = ['UNGRADED', 'shownClass', 'shownLabel'].map(n => declSrc(rv, n)).join('\n');
+    vm.runInContext(ungradedSrc + '\n' + exportSrc, c);
     const html = String(vm.runInContext('exportMoveTable()', c));
     ok('White +2 reads +2.00 on both rows', (html.match(/\+2\.00/g) || []).length === 2 && !/-2\.00/.test(html), html.slice(0, 300));
     // REVIEW-UNGRADED: a move with no grade reads "Not graded" in the neutral class, never Good
@@ -856,10 +852,10 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const a = rv.indexOf('function onKey(e) {'), b = rv.indexOf('\n}\n', a) + 3;
+    const onKeySrc = declSrc(rv, 'onKey') + '\n';
     let present = false, stepped = 0, prevented = 0;
     const c = vm.createContext({report: {positions: [1, 2, 3]}, cursor: 1, $: () => (present ? {} : null), showPly: () => { stepped++; }});
-    vm.runInContext(rv.slice(a, b), c);
+    vm.runInContext(onKeySrc, c);
     const key = (k) => c.onKey({key: k, target: {matches: () => false}, preventDefault: () => { prevented++; }});
     key('Home'); key('End');
     ok('on another page Home/End are left to that page', stepped === 0 && prevented === 0, [stepped, prevented]);
@@ -889,7 +885,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const run = rv.slice(rv.indexOf('async function onRun(all = false) {'), rv.indexOf('// ---- chess.com online review'));
+    const run = declSrc(rv, 'onRun');
     ok('a batch run keeps the box text it started from', /if \(batch\) batchInputText = \$\('rv_pgn'\)\?\.value \|\| '';/.test(run));
     const line = /\$\('rv_pgn'\)\.value = (\(batchReports\?\.length && batchInputText\) \|\| report\.pgnText \|\| '');/.exec(rv)?.[1];
     const pick = (batchReports, batchInputText, report) => vm.runInNewContext(line, {batchReports, batchInputText, report});
@@ -900,15 +896,15 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const a = rv.indexOf('const RV_PGN_VARIANTS = {'), b = rv.indexOf('};', a) + 2;
-    const map = vm.runInNewContext(rv.slice(a, b).replace('const RV_PGN_VARIANTS =', '(') .replace(/};$/, '})'));
+    const pgnVarSrc = declSrc(rv, 'RV_PGN_VARIANTS');
+    const map = vm.runInNewContext(pgnVarSrc.replace('const RV_PGN_VARIANTS =', '(') .replace(/};$/, '})'));
     ok('"From Position" maps to standard chess', map['from position'] === 'chess', map['from position']);
 }
 // ---- audit 3.1.329 REVIEW-2: a batch skips only a game that will not replay; an engine failure ends it ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const fn = (head) => { const a = rj.indexOf(head), b = rj.indexOf('\n}\n', a) + 3; return rj.slice(a, b); };
+    const fn = (name) => declSrc(rj, name) + '\n';
     const el = () => ({disabled: false, value: '', classList: {add() {}, remove() {}, toggle() {}}, scrollIntoView() {}});
     const els = {};
     const mk = (extra, withRunReview = false) => {
@@ -917,7 +913,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             note: (t, err) => { c.notes.push([t, !!err]); }, progress() {}, renderReport() {}, renderBatch() {}, disposeRig() {}, settleStopNote() {}, gameText: () => '',
             run4pcReview() {}, selectedGame: () => c.games[0], notes: [], ...extra});
         vm.runInContext('var running = false, cancel = false, report = null, batchReports = null, batchInputText = "", is4pcGame = false;\n'
-            + fn('async function onRun(all = false) {') + (withRunReview ? '\n' + fn('async function runReview(game, rig, onProgress) {') : ''), c);
+            + fn('onRun') + (withRunReview ? '\n' + fn('runReview') : ''), c);
         return c;
     };
     (async () => {
@@ -955,7 +951,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const a = rj.indexOf('async function onRun(all = false) {'), b = rj.indexOf('\n}\n', a) + 3;
+    const onRunSrc = declSrc(rj, 'onRun') + '\n';
     const run = (batch, runReview) => {
         const els = {};
         const c = vm.createContext({console, Promise, Error, String, notes: [], seenDuringRun: null,
@@ -966,7 +962,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         els.rv_export = {disabled: false, classList: {add() {}, remove() {}}};   // game A's report is on screen: Export is live
         els.rv_fit = {disabled: false, classList: {add() {}, remove() {}}};
         vm.runInContext('var running = false, cancel = false, is4pcGame = false, batchInputText = "", report = {game: "A", pgnText: "A"}, batchReports = [{game: "A"}];\n'
-            + 'var games = [{id: 1}, {id: 2}];\n' + rj.slice(a, b), c);
+            + 'var games = [{id: 1}, {id: 2}];\n' + onRunSrc, c);
         return vm.runInContext(`onRun(${batch})`, c).then(() => ({c, els}));
     };
     Promise.all([
@@ -985,7 +981,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const fnOf = (head) => { const a = rj.indexOf(head), b = rj.indexOf('\n}\n', a) + 3; return rj.slice(a, b); };
+    const fnOf = (name) => declSrc(rj, name) + '\n';
     const ms = rj.indexOf('        const rvModeSync = () => {'), me = rj.indexOf('\n        };\n', ms) + 11;
     const is = rj.indexOf('        updateEngineOptions();\n', me), ie = rj.indexOf('        syncLimitUi();', is);
     // a select that behaves like the real one: a value it has no option for leaves it on ''
@@ -999,7 +995,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         nativeAvailable: null, esc: (s) => s, cfg: (k) => store[k], setCfg: (k, v) => { writes.push(k); store[k] = v; },
         $: (id) => (id === 'rv_engine' ? sel : null), document: {querySelectorAll: () => []},
         RV_FAIRY_ONLY: ['crazyhouse', '3check'], RV_FAIRY_ENGINE: 'fairy-stockfish-14-nnue', syncLimitUi() {}, syncBudgetFor4pc() {}, nativeHostAvailable: async () => true});
-    vm.runInContext(fnOf('function rvChessVariant() {') + fnOf('function updateEngineOptions() {')
+    vm.runInContext(fnOf('rvChessVariant') + fnOf('updateEngineOptions')
         + rj.slice(ms, me) + '\n        rvModeSync();\n' + rj.slice(is, ie), c);
     ok('REVIEW-4: with crazyhouse saved, a fresh page shows Fairy-Stockfish in Review with', sel.value === 'fairy-stockfish-14-nnue', sel.value);
     ok('...and the stored engine is not overwritten', store.rv_engine === 'sf19-native' && !writes.includes('rv_engine'), [store.rv_engine, writes]);
@@ -1012,7 +1008,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const a = rj.indexOf('async function onRun(all = false) {'), b = rj.indexOf('\n}\n', a) + 3;
+    const onRunSrc = declSrc(rj, 'onRun') + '\n';
     const els = {};
     const c = vm.createContext({console, Promise, Error, String, seen: null,
         $: (id) => (els[id] = els[id] || {disabled: false, value: '', classList: {add() {}, remove() {}}}),
@@ -1021,7 +1017,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     els.rv_export = {disabled: false, classList: {add() {}, remove() {}}};   // a two-player report is on screen: Export is live
     els.rv_fit = {disabled: false, classList: {add() {}, remove() {}}};
     vm.runInContext('var running = false, cancel = false, is4pcGame = true, batchInputText = "", report = {game: "A"}, batchReports = null;\n'
-        + 'var games = [{id: 1}];\n' + rj.slice(a, b), c);
+        + 'var games = [{id: 1}];\n' + onRunSrc, c);
     vm.runInContext('onRun()', c).then(() => {
         ok('X1-4: a four-player run starts with no report and Export and Fit off (a click there did nothing)',
            c.seen && c.seen.report === null && c.seen.exp === true && c.seen.fit === true, c.seen);
@@ -1040,7 +1036,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     let res = null;
     try {
         vm.runInContext("const Core = self.MephistoReviewCore; const RV_FAIRY_ONLY = ['crazyhouse'];\n"
-            + rj.slice(rj.indexOf('function threeCheckCounts'), rj.indexOf('// Seconds spent')), c);
+            + ['threeCheckCounts', 'buildPositions'].map(n => declSrc(rj, n)).join('\n'), c);
         const efens = (pgn) => vm.runInContext(`buildPositions(Core.parsePgn(${JSON.stringify(pgn)})[0], 'crazyhouse').positions.map(p => p.efen)`, c);
         // b7xa8=Q: Fairy-Stockfish 14.0.1 itself answers "Q~6k/8/8/8/8/8/8/K7[R] b - - 0 1" for this line
         const promo = efens('[Variant "Crazyhouse"]\n[SetUp "1"]\n[FEN "r6k/1P6/8/8/8/8/8/K7[] w - - 0 1"]\n\n1. bxa8=Q Kh7 2. Qb7 *');
@@ -1079,7 +1075,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const fn = (head) => { const a = rj.indexOf(head), b = rj.indexOf('\n}\n', a) + 3; return rj.slice(a, b); };
+    const fn = (name) => declSrc(rj, name) + '\n';
     // the REAL runReview, with an engine that answers at once and a table that names every game
     const run = async (variant) => {
         const c = vm.createContext({console, Promise, Error, Object, Math, String,
@@ -1088,7 +1084,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             fillThinkTime() {}, incrementFromTimeControl: () => 0,
             lookupOpening: async () => ({name: 'Zukertort Opening', plies: 1}),
             assemble: (g, p, m, book) => ({book}), strengthPass: async () => null, strengthKind: () => null});
-        vm.runInContext(fn('async function runReview(game, rig, onProgress) {'), c);
+        vm.runInContext(fn('runReview'), c);
         const e = {analyse: async () => ({lines: [], depth: 1})};
         try { return (await c.runReview({tags: {}}, {opts: {variant}, engine: e}, () => {})).book; }
         catch (err) { return {err: String(err.message || err)}; }
@@ -1131,8 +1127,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     let res = null;
     try {
         vm.runInContext('const Core = self.MephistoReviewCore; function cfg() { return null; } function countClasses() { return {}; }\n'
-            + rj.slice(rj.indexOf('const RV_FAIRY_ONLY ='), rj.indexOf('\n', rj.indexOf('const RV_FAIRY_ONLY ='))) + '\n'
-            + rj.slice(rj.indexOf('function assemble(game, positions, moves, book, opts) {'), rj.indexOf('function countClasses(moves, color) {')), c);
+            + declSrc(rj, 'RV_FAIRY_ONLY') + '\n'
+            + declSrc(rj, 'assemble'), c);
         // 29 moves where the think time grows with the gap between the engine's two lines (a human
         // slowing down for the hard ones), then one fast move in a position whose first line is a mate
         res = vm.runInContext(`(() => {
@@ -1157,7 +1153,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const fn = (head) => { const a = rj.indexOf(head), b = rj.indexOf('\n}\n', a) + 3; return rj.slice(a, b); };
+    const fn = (name) => declSrc(rj, name) + '\n';
     const el = () => ({disabled: false, value: '', classList: {add() {}, remove() {}, toggle() {}}, scrollIntoView() {}});
     // the REAL onRun, one game, Explain on and the explanation engine downloaded
     const run = async (variant) => {
@@ -1171,7 +1167,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             eeCached: async () => ({}), eeCommands: () => [], eeElo: () => 1500,
             eeRun: async () => { asked.push(variant); return {}; }, applyEeProse: (b) => { b.prose = {ok: true}; }});
         vm.runInContext('var running = false, cancel = false, report = null, batchReports = null, batchInputText = "", is4pcGame = false;\n'
-            + fn('async function onRun(all = false) {'), c);
+            + fn('onRun'), c);
         await c.onRun();
         const report = vm.runInContext('report', c);
         return {asked: asked.length, prose: report ? report.prose || null : 'no report'};
@@ -1298,7 +1294,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const a = rj.indexOf('async function startRig(override'), b = rj.indexOf('\n}\n', a) + 3;
+    const startRigSrc = declSrc(rj, 'startRig') + '\n';
     // failAt: the engine indexes whose start fails. The pool is made first and started all at once,
     // so the index is taken when the engine is made, not when it starts.
     const run = async (failAt) => {
@@ -1313,7 +1309,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
                            start: async () => { if (failAt.includes(n)) throw new Error('net did not load'); }};
                 made.push(e); return e;
             }});
-        vm.runInContext('var activeEngine = null, activeEngines = [];' + rj.slice(a, b), c);
+        vm.runInContext('var activeEngine = null, activeEngines = [];' + startRigSrc, c);
         let rig = null, err = null;
         try { rig = await c.startRig(); } catch (e) { err = e; }
         return {made, rig, err};
@@ -1333,7 +1329,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const fn = (head) => { const a = rj.indexOf(head); return rj.slice(a, rj.indexOf('\n}\n', a) + 3); };
+    const fn = (name) => declSrc(rj, name) + '\n';
     // the real strengthPass, Stop pressed on the third move of the sweep
     const moves = Array.from({length: 8}, (_, i) => ({uci: 'e2e4', ply: i, color: i % 2 ? 'b' : 'w'}));
     const positions = moves.map(() => ({fen: 'x', turn: 'w'}));
@@ -1342,7 +1338,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const sc = vm.createContext({Math, Number, String, cfg: (k) => (k === 'rv_human' ? 'maia3' : k === 'rv_strength' ? true : 1500),
         takesRating: () => true, ratingSteps: () => [1100, 1500, 1900], ratingFor: () => 1500, MAIA_BANDS: [],
         STRENGTH_MULTIPV: 64, strengthBands: () => [1100, 1500, 1900], strengthUsable: (m) => !!m.uci, Core: {gamePhases: () => []}, strengthForSide: () => null, makeEngine() { throw new Error('no'); }});
-    vm.runInContext('var cancel = false;' + fn('function strengthKind(rig)') + fn('async function strengthPass('), sc);
+    vm.runInContext('var cancel = false;' + fn('strengthKind') + fn('strengthPass'), sc);
     const prog = {plan() {}, tick() {}};
     const res = await sc.strengthPass(positions, moves, prog, {opts: {variant: 'chess'}, human});
     ok('REVIEWA-5: a Stop inside the strength sweep is marked as a stop, not "no estimate"', res === null && prog.stopped === true, [res, prog.stopped]);
@@ -1353,7 +1349,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('REVIEWA-5: runReview carries the stop onto the built report',
        /built\.strength = await strengthPass\(positions, moves, sprog, humanFailed \? \{\.\.\.rig, human: null\} : rig\);[\s\S]{0,300}?if \(sprog\.stopped\) built\.strengthStopped = true;/.test(rj));
     // the real onRun: single game and the last game of a batch end with a note that says so
-    const a = rj.indexOf('async function onRun(all = false) {'), b = rj.indexOf('\n}\n', a) + 3;
+    const onRunSrc = declSrc(rj, 'onRun') + '\n';
     const run = (batch) => {
         const els = {};
         const c = vm.createContext({console, Promise, Error, String, notes: [],
@@ -1363,7 +1359,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             selectedGame: () => ({id: 'B'}),
             runReview: async (g) => { if (g.id === 2 || !batch) { vm.runInContext('cancel = true', c); return {strengthStopped: true}; } return {}; }});
         vm.runInContext('var running = false, cancel = false, is4pcGame = false, batchInputText = "", report = null, batchReports = null;\n'
-            + 'var games = [{id: 1}, {id: 2}];\n' + rj.slice(a, b), c);
+            + 'var games = [{id: 1}, {id: 2}];\n' + onRunSrc, c);
         return vm.runInContext(`onRun(${batch})`, c).then(() => c.notes.filter(Boolean));
     };
     const single = await run(false), batch = await run(true);
@@ -1375,7 +1371,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const fn = (head) => { const a = rj.indexOf(head); return rj.slice(a, rj.indexOf('\n}\n', a) + 3); };
+    const fn = (name) => declSrc(rj, name) + '\n';
     const ra = rj.indexOf('        // Coming back to this page after visiting another one'), rb = rj.indexOf('        // ...and a run the module is still driving.', ra);
     // the real onRun, note and renderReport; once the first game starts another options page is on screen ($ finds nothing),
     // then the real revisit block of init() on a re-injected Review page
@@ -1388,8 +1384,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             gameText: (g) => 'pgn' + g.id, run4pcReview() {}, startRig: async () => ({}), selectedGame: () => ({id: 1}), eeCached: async () => null,
             renderCcrReport() {}, runReview: (g) => { dom = null; return runReview(g); }, parsePgnBox: () => c.note(`${batch ? 3 : 1} games read.`)});
         vm.runInContext('var running = false, cancel = false, is4pcGame = false, batchInputText = "", report = null, batchReports = null;\n'
-            + 'var games = [{id: 1}, {id: 2}, {id: 3}], lastNote = null, fourpcReport = null, board4pc = null;\n' + fn('function note(text, bad) {')
-            + fn('function renderReport() {') + fn('async function onRun(all = false) {'), c);
+            + 'var games = [{id: 1}, {id: 2}, {id: 3}], lastNote = null, fourpcReport = null, board4pc = null;\n' + fn('note')
+            + fn('renderReport') + fn('onRun'), c);
         let threw = null;
         try { await vm.runInContext(`onRun(${batch})`, c); } catch (e) { threw = e; }
         dom = {};   // back on the Review page (drawing the report itself is not under test here)
@@ -1414,7 +1410,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const fn = (head) => { const a = rj.indexOf(head); return rj.slice(a, rj.indexOf('\n}\n', a) + 3); };
+    const fn = (name) => declSrc(rj, name) + '\n';
     // the real syncDepthPreset, syncLimitUi and Budget kind handler over a stored depth of 24 and time of 2 s
     const handlers = {};
     const els = {rv_limit_kind: {value: 'time'}, rv_limit_num: {value: ''}, rv_limit_value: {value: ''},
@@ -1424,7 +1420,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const c = vm.createContext({Math, String, isFinite, parseFloat, parseInt, $: (id) => els[id], document: {getElementById: (id) => els[id]},
         cfg: (k) => store[k], setCfg: (k, v) => { store[k] = v; }, updateEngineOptions() {}, DEPTH_DEFAULT: 20, TIME_DEFAULT_MS_UI: 500,
         PER_KIND_KEY: {depth: 'rv_limit_depth', time: 'rv_limit_time'}, storedFor: (k) => store[k === 'depth' ? 'rv_limit_depth' : 'rv_limit_time']});
-    vm.runInContext(fn('function syncDepthPreset() {') + fn('function syncLimitUi('), c);
+    vm.runInContext(fn('syncDepthPreset') + fn('syncLimitUi'), c);
     const h = rj.indexOf("        $('rv_limit_kind').addEventListener('change', () => {"), he = rj.indexOf('\n        });\n', h) + 12;
     vm.runInContext(rj.slice(h, he), c);
     els.rv_limit_kind.value = 'depth';
@@ -1485,7 +1481,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const fn = (head) => { const a = rj.indexOf(head); return rj.slice(a, rj.indexOf('\n}\n', a) + 3); };
+    const fn = (name) => declSrc(rj, name) + '\n';
     const ra = rj.indexOf('        // Coming back to this page after visiting another one'), rb = rj.indexOf('        // ...and a run the module is still driving.', ra);
     let dom = {};
     const el = (id) => (dom[id] = dom[id] || {id, value: '', textContent: '', disabled: false, classList: {add() {}, remove() {}, toggle() {}}, scrollIntoView() {}});
@@ -1495,7 +1491,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         drawn: [], render4pc: () => { c.drawn.push({box: dom.rv_pgn?.value, board: vm.runInContext('typeof board4pc === "undefined" ? null : board4pc', c)}); },
         parsePgnBox() {}, renderReport() {}, renderBatch() {}});
     vm.runInContext('var running = false, cancel = false, report = null, batchReports = null, batchInputText = "", lastNote = null;\n'
-        + 'var fourpcReport = null, fourpcPly = 0, fourpcText = "", board4pc = null;\n' + fn('async function run4pcReview() {'), c);
+        + 'var fourpcReport = null, fourpcPly = 0, fourpcText = "", board4pc = null;\n' + fn('run4pcReview'), c);
     // the real 4-player run, then the board it drew with is left behind on the old page
     el('rv_pgn').value = '[Variant "Teams"]\n1. h2-h3 .. ';
     await c.run4pcReview();
@@ -1514,7 +1510,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const fn = (head) => { const a = rj.indexOf(head); return a < 0 ? '' : rj.slice(a, rj.indexOf('\n}\n', a) + 3); };
+    const fn = (name) => declSrc(rj, name) + '\n';
     // a stored Depth 24 budget and a Time budget of 2 s, with the real Budget-row functions
     const opts = [{value: 'depth', disabled: false}, {value: 'time', disabled: false}];
     const els = {rv_limit_kind: {value: 'depth', options: opts}, rv_limit_num: {value: '24'}, rv_limit_value: {value: ''},
@@ -1524,14 +1520,14 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         cfg: (k) => store[k], setCfg: (k, v) => { store[k] = v; }, updateEngineOptions() {}, DEPTH_DEFAULT: 20, TIME_DEFAULT_MS_UI: 500,
         PER_KIND_KEY: {depth: 'rv_limit_depth', time: 'rv_limit_time'}, storedFor: (k) => store[k === 'depth' ? 'rv_limit_depth' : 'rv_limit_time']});
     const helper = rj.indexOf('let budgetKindBefore4pc');
-    vm.runInContext(fn('function syncDepthPreset() {') + fn('function syncLimitUi(')
-        + (helper < 0 ? '' : rj.slice(helper, rj.indexOf('\n}\n', helper) + 3)), c);
+    vm.runInContext(fn('syncDepthPreset') + fn('syncLimitUi')
+        + (helper < 0 ? '' : fn('budgetKindBefore4pc') + fn('syncBudgetFor4pc')), c);
     ok('L25: 4-player puts the Budget row on Time, the time it searches (2 s), with Depth greyed out',
        helper > 0 && (vm.runInContext('syncBudgetFor4pc(true)', c), els.rv_limit_kind.value === 'time' && store.rv_limit_kind === 'time'
                       && els.rv_limit_num.value === '2' && store.rv_limit_value === 2000 && opts[0].disabled === true),
        [els.rv_limit_kind.value, els.rv_limit_num.value, store.rv_limit_value, opts[0].disabled]);
     // the movetime run4pcReview sends, read from its own line, for a Depth budget and a Time one
-    const r4 = fn('async function run4pcReview() {');
+    const r4 = fn('run4pcReview');
     const m0 = r4.indexOf('const movetime = '), stmt = r4.slice(m0, r4.indexOf(';\n', m0) + 1);
     const mt = (kind, value) => { store.rv_limit_kind = kind; store.rv_limit_value = value;
                                   return vm.runInContext(`(() => { ${stmt} return movetime; })()`, c); };
@@ -1554,7 +1550,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const has = rj.includes('const awayStatus = {};') && rj.includes("        // ...and the classifier's and chess.com's lines");
     if (!has) return ok('L45: Review keeps the status lines of a run that ended on another options page', false);
-    const fn = (head) => { const a = rj.indexOf(head); return rj.slice(a, rj.indexOf('\n}\n', a) + 3); };
+    const fn = (name) => declSrc(rj, name) + '\n';
     const handler = (head) => { const a = rj.indexOf(head); return rj.slice(a, rj.indexOf('\n        });\n', a) + 12); };
     const ra = rj.indexOf("        // ...and the classifier's and chess.com's lines"), rb = rj.indexOf('\n    }\n}\n', ra) + 1;
     const el = (hidden) => { const s = new Set(hidden ? ['hidden'] : []);
@@ -1574,7 +1570,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ccrConsent: async () => true, buildCcrGame: () => ({}), MephistoI18n: {errText: (k) => k}, CCR_TIER_SENT: 'Standard',
         chrome: {runtime: {sendMessage: async () => { dom = null; return {frames: ['AAA', 'BBB'], closeCode: 1000}; }}}});
     vm.runInContext('var running = false, cancel = false, report = null, batchReports = null, ccrJson = "", ccrLastError = "", ccrLastDetail = "";\n'
-        + rj.slice(rj.indexOf('const awayStatus = {};'), rj.indexOf('\n}\n', rj.indexOf('function ccrPane(')) + 3) + '\n'
+        + ['awayStatus', 'statusLine', 'ccrPaneAway', 'ccrPane'].map(n => declSrc(rj, n)).join('\n') + '\n\n'
         + rj.match(/^ {8}const eeSay = [^\n]*$/m)[0] + '\n'
         + handler("$('rv_ee_run')?.addEventListener('click', async () => {")
         + handler("$('rv_ccr_run')?.addEventListener('click', async () => {"), c);
@@ -1618,7 +1614,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         chrome: {runtime: {sendMessage: () => new Promise(r => { answer = r; })}}});
     vm.runInContext('var running = false, report = null, batchReports = null, ccrJson = "", ccrLastError = "", ccrLastDetail = "";\n'
         + (rj.includes('let ccrInFlight') ? 'let ccrInFlight = false;\n' : '')
-        + rj.slice(rj.indexOf('const awayStatus = {};'), rj.indexOf('\n}\n', rj.indexOf('function ccrPane(')) + 3) + '\n'
+        + ['awayStatus', 'statusLine', 'ccrPaneAway', 'ccrPane'].map(n => declSrc(rj, n)).join('\n') + '\n\n'
         + handler("$('rv_ccr_run')?.addEventListener('click', async () => {"), c);
     const done = dom.rv_ccr_run.click();
     await new Promise(r => setTimeout(r, 0));
@@ -1652,7 +1648,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const fn = (head) => { const a = rj.indexOf(head); return a < 0 ? '' : rj.slice(a, rj.indexOf('\n}\n', a) + 3); };
+    const fn = (name) => declSrc(rj, name) + '\n';
     const el = () => ({disabled: false, value: '', classList: {add() {}, remove() {}, toggle() {}}, scrollIntoView() {}});
     // the REAL game-type code (detectVariantFrom, rvChessVariant, looks960, the PGN maps) and the REAL
     // onRun; startRig stands in with the variant the real one resolves (its own line is pinned below)
@@ -1667,8 +1663,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             eeCached: async () => null,
             runReview: async (g, rig) => { seen.push(rig.opts.variant); return {positions: [], moves: [], opts: rig.opts}; }});
         vm.runInContext('var running = false, cancel = false, report = null, batchReports = null, batchInputText = "", games = [];\n'
-            + rj.slice(rj.indexOf('const RV_FAIRY_ONLY ='), rj.indexOf('// ---- the run ----'))
-            + fn('function selectedGame() {') + fn('async function onRun(all = false) {')
+            + ['RV_FAIRY_ONLY', 'RV_FAIRY_ENGINE', 'RV_PGN_VARIANTS', 'RV_PGN4_VARIANTS', 'is4pcGame', 'rvChessVariant', 'reportVariant', 'syncGameTypeUi', 'looks960', 'variantLabel', 'detectVariantFrom', 'markGameRules'].map(n => declSrc(rj, n)).join('\n') + '\n'
+            + fn('selectedGame') + fn('onRun')
             + 'var startRig = async (o, rules) => { starts.push(rules || null); return {opts: {variant: o ? "chess" : (rules || rvChessVariant())}}; };', c);
         c.starts = starts;
         c.games = tags.map(t => ({tags: t ? {Variant: t} : {}, moves: []}));
@@ -1706,7 +1702,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const sl = (s, e) => rj.slice(rj.indexOf(s), rj.indexOf(e));
     // the REAL runReview + buildPositions + assemble, two WASM-like engines: a search takes 30 ms and
     // reaches depth 16, stopSearch() answers the one in flight at once at depth 2 (WasmEngine.stopSearch)
     const run = async (stopAt) => {
@@ -1717,8 +1712,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             const MephistoConfig = {get: k => store[k]}; function cfg(k){ return CFG_DEFAULTS[k]; } function setCfg(){}
             let report = null, running = false, cancel = false; const ENGINES = [];
             function note(){} async function lookupOpening(){ return {name: null, plies: 0}; } async function strengthPass(){ return null; } function strengthKind(){ return null; }
-            ` + sl('const RV_FAIRY_ONLY =', 'function looks960(') + sl('function threeCheckCounts(fen)', '// ---- strength estimate')
-            + sl('function assemble(game, positions, moves, book, opts) {', '// ---- rendering ----') + `
+            ` + ['RV_FAIRY_ONLY', 'RV_FAIRY_ENGINE', 'RV_PGN_VARIANTS', 'RV_PGN4_VARIANTS', 'is4pcGame', 'rvChessVariant', 'reportVariant', 'syncGameTypeUi'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['threeCheckCounts', 'buildPositions', 'fillThinkTime', 'incrementFromTimeControl', 'runReview'].map(n => declSrc(rj, n)).join('\n') + '\n'
+            + ['assemble', 'countClasses'].map(n => declSrc(rj, n)).join('\n') + '\n' + `
             class Fake { analyse(){ return new Promise(res => { const r = (d) => { clearTimeout(t); this.cur = null;
                     res({lines: [{cp: d === 16 ? 30 : -250, mate: null, pv: ['e2e4'], depth: d}], depth: d}); };
                 const t = setTimeout(() => r(16), 30); this.cur = r; }); }
@@ -1747,7 +1742,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const sl = (s, e) => rj.slice(rj.indexOf(s), rj.indexOf(e));
     // the REAL note, run4pcReview and render4pc; the page goes away while the host searches
     const c = vm.createContext({console: {log() {}}, setTimeout}); c.self = c;
     vm.runInContext(`
@@ -1764,7 +1758,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
                         accuracy: [90, 80], moves: [{ply: 0, seatName: 'Red', token: 'e2-e4', klass: 'best', teamCpAfter: 10}],
                         evals: [{}, {}], seatName: {r: 'Red', b: 'Blue'}}; },
             disconnect(){ disconnects++; } };
-        ` + sl('let lastNote = null;', 'const awayStatus = {};') + sl('let fourpcReport = null', 'function disposeRig(rig)') + `
+        ` + ['lastNote', 'STOPPING_NOTE', 'settleStopNote', 'note'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['fourpcReport', 'fourpcText', 'run4pcReview', 'board4pc', 'render4pc', 'show4pcPly'].map(n => declSrc(rj, n)).join('\n') + '\n' + `
         $('rv_pgn').value = '[Variant "Teams"] 1. e2-e4';
         self.st = () => ({lastNote, disconnects, running, kept: !!fourpcReport});`, c);
     let threw = null;
@@ -1779,7 +1773,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const sl = (s, e) => rj.slice(rj.indexOf(s), rj.indexOf(e));
     // the REAL note, run4pcReview and render4pc: run A succeeds, run B is stopped
     const c = vm.createContext({console: {log() {}}, setTimeout}); c.self = c;
     vm.runInContext(`
@@ -1797,7 +1790,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
                         evals: [{}, {}], seatName: {r: 'Red', b: 'Blue'}}; },
             scoreText: (cp) => cp == null ? null : String(cp),   // render4pc prints through it (REVIEW4PC-1)
             disconnect(){} };
-        ` + sl('let lastNote = null;', 'const awayStatus = {};') + sl('let fourpcReport = null', 'function disposeRig(rig)') + `
+        ` + ['lastNote', 'STOPPING_NOTE', 'settleStopNote', 'note'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['fourpcReport', 'fourpcText', 'run4pcReview', 'board4pc', 'render4pc', 'show4pcPly'].map(n => declSrc(rj, n)).join('\n') + '\n' + `
         self.st = () => ({head: $('rv4_head').textContent, hidden: hidden.has('rv-4pc'), status: $('rv_pgn_status').textContent,
                           report: !!fourpcReport, text: fourpcText});
         self.paste = (t) => { $('rv_pgn').value = t; };`, c);
@@ -1976,7 +1969,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
            r.evals[3].mover === 'R' && r.evals[2].mover === 'Y' && r.evals[5].mover === 'Y', r.evals.map(e => e.mover));
     } catch (e) { fails++; console.log('FAIL REVIEW4PC-2: threw ' + e.message); }
     const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const i = rv.indexOf('function show4pcPly('), body = rv.slice(i, rv.indexOf('\n}\n', i));
+    const body = declSrc(rv, 'show4pcPly');
     ok('REVIEW4PC-2: the 4-player eval line names the mover the review resolved, not the frame\'s stuck seat',
        /const side = ev\.mover \|\| f\.turn;/.test(body) && !/seatName\[f\.turn\]/.test(body));
 })();
@@ -2180,7 +2173,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         note: t => { status.textContent = t || ''; }});
     vm.runInContext('var games = [], running = false;'
         + 'function selectedGame() { return games[+$("rv_game_select").value] || games[0]; }'
-        + src.slice(src.indexOf('function cfg(key)'), src.indexOf('// ---- the run ---'))
+        + ['cfg', 'setCfg', 'RV_FAIRY_ONLY', 'RV_FAIRY_ENGINE', 'RV_PGN_VARIANTS', 'RV_PGN4_VARIANTS', 'is4pcGame', 'rvChessVariant', 'reportVariant', 'syncGameTypeUi', 'looks960', 'variantLabel', 'detectVariantFrom', 'markGameRules'].map(n => declSrc(src, n)).join('\n') + '\n'
         + ';(function () {' + wiring + '})();', c);
     const drain = () => { while (timers.length) timers.shift()(); };
     const scenario = (pgn) => {
@@ -2211,8 +2204,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const a = src.indexOf('const STRENGTH_MULTIPV'), b = src.indexOf('// A maximum-likelihood rating over a SET');
-    ok('the strength pass is found', a > 0 && b > a);
+    const strengthSrc = ['STRENGTH_MULTIPV', 'strengthModel', 'humanJudgedBy', 'strengthBands', 'strengthUsable', 'strengthKind', 'strengthPass'].map(n => declSrc(src, n)).join('\n');
+    ok('the strength pass is found', /function strengthPass\(/.test(strengthSrc));
     const made = [];
     const c = {console, cancel: false, MAIA_BANDS: [1100, 1200, 1300], takesRating: k => k === 'maia3',
         ratingSteps: () => [1500], ratingFor: () => 1500, cfg: k => ({rv_human: 'maia', rv_strength: true})[k],
@@ -2223,7 +2216,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             made.push(e);
             return e;
         }};
-    vm.runInNewContext(src.slice(a, b) + ';this.strengthPass = strengthPass;', c);
+    vm.runInNewContext(strengthSrc + ';this.strengthPass = strengthPass;', c);
     (async () => {
         const moves = Array.from({length: 10}, (_, i) => ({ply: i, color: i % 2 ? 'b' : 'w', san: 'x', uci: 'e2e4', isBook: false, onlyMove: false}));
         const positions = Array.from({length: 11}, () => ({fen: 'f', turn: 'w'}));
@@ -2504,7 +2497,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const rsrc = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const finals = rsrc.split('} finally {').length - 1, settled = (rsrc.match(/settleStopNote\(\);/g) || []).length;
     ok('REVIEW-8 (3.1.333): all three review runs settle the Stop note in their finally', settled === 3, {finals, settled});
-    const fn = (name) => { const i = rsrc.indexOf('function ' + name + '('); return i < 0 ? '' : rsrc.slice(i, rsrc.indexOf('\n}\n', i) + 3); };
+    const fn = (name) => declSrc(rsrc, name) + '\n';
     const el = {textContent: 'Stopping after this position...', classList: {toggle() {}}};
     const c = vm.createContext({STOPPING_NOTE: 'Stopping after this position...', $: () => el, report: null, lastNote: null});
     vm.runInContext(fn('note') + fn('settleStopNote'), c);
@@ -2526,11 +2519,11 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const rsrc = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const css = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8');
     const kinds = [...css.matchAll(/^\.rv-c-(\w+)\s*\{ --rv-c: (#[0-9a-f]{6})/gm)].map(m => [m[1], m[2]]);
-    const cc = rsrc.slice(rsrc.indexOf('const CLASS_COLOUR = {'), rsrc.indexOf('};', rsrc.indexOf('const CLASS_COLOUR = {')));
+    const cc = declSrc(rsrc, 'CLASS_COLOUR');
     const missing = kinds.filter(([k, c]) => !cc.includes(k + ": '" + c + "'")).map(([k]) => k);
     // eleven verdicts plus the neutral "Not graded" (REVIEW-UNGRADED)
     ok('REVIEW-10 (3.1.333): CLASS_COLOUR has every review.css verdict colour', kinds.length === 12 && !missing.length, missing);
-    const dark = rsrc.slice(rsrc.indexOf('const EXPORT_RESET'), rsrc.indexOf('`;', rsrc.indexOf('const EXPORT_RESET')));
+    const dark = declSrc(rsrc, 'EXPORT_RESET');
     const darkMissing = kinds.map(([k]) => k).filter(k => !dark.includes('.rv-c-' + k + ' {'));
     ok('REVIEW-10 (3.1.333): ...and the exported dark block covers them all', !darkMissing.length, darkMissing); }
 // ---- audit 3.1.333 REVIEW-11/12/13: move count, think-time label, the rating a borrowed Maia gets back ----
@@ -2547,7 +2540,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.333 REVIEW-16: variant messages use the dropdown's names ----
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rsrc = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const fn = (name) => { const i = rsrc.indexOf('function ' + name + '('); return i < 0 ? '' : rsrc.slice(i, rsrc.indexOf('\n}\n', i) + 3); };
+    const fn = (name) => declSrc(rsrc, name) + '\n';
     const c = vm.createContext({String, $: () => ({options: [{value: 'kingofthehill', textContent: 'King of the Hill'}, {value: '3check', textContent: 'Three-check'}]})});
     vm.runInContext(fn('variantLabel'), c);
     ok('REVIEW-16 (3.1.333): a chess.js id prints as its dropdown label', c.variantLabel('kingofthehill') === 'King of the Hill' && c.variantLabel('fischerandom') === 'Chess960' && c.variantLabel('xyz') === 'xyz', [c.variantLabel('kingofthehill'), c.variantLabel('fischerandom')]);
@@ -2629,13 +2622,11 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 (() => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const a = rj.indexOf('const eta = {t0: 0, last: 1};');
-    const b = rj.indexOf('function progress(frac, text) {', a);
-    const c = rj.indexOf('\n}\n', b) + 3;
+    const etaSrc = ['eta', 'etaText', 'progress'].map(n => declSrc(rj, n)).join('\n') + '\n';
     const now = {t: 1e9};
     const els = {rv_progress_text: {textContent: ''}, rv_progress_bar: {style: {}}};
     const ctx = vm.createContext({Date: {now: () => now.t}, Math, String, $: (id) => els[id] || null});
-    vm.runInContext(rj.slice(a, c).replace('const eta', 'var eta'), ctx);
+    vm.runInContext(etaSrc.replace('const eta', 'var eta'), ctx);
     const P = (f, t) => { vm.runInContext(`progress(${f}, ${JSON.stringify(t)})`, ctx); return els.rv_progress_text.textContent; };
     // run A: stopped at 8% after 20 s; the catch resets with progress(0, '')
     P(0, 'starting the engine');
@@ -2653,14 +2644,14 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('REVIEW1-1 (3.1.335): the same run at 50% after 200 s reads ~3m 20s, not the old run\'s clock',
        / ~3m 20s left$/.test(at50), at50);
     // a 4-player run that stops ends the clock the same way onRun's and the classifier's catches do
-    const r4 = rj.slice(rj.indexOf('async function run4pcReview() {'), rj.indexOf('\n}\n', rj.indexOf('async function run4pcReview() {')));
+    const r4 = declSrc(rj, 'run4pcReview');
     const r4catch = r4.slice(r4.indexOf('} catch (e) {'), r4.indexOf('} finally {'));
     ok('REVIEW1-1 (3.1.335): run4pcReview\'s catch ends the progress line (and its clock)', /progress\(0, ''\)/.test(r4catch));
 })();
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const fn = (head) => { const a = rj.indexOf(head); return rj.slice(a, rj.indexOf('\n}\n', a) + 3); };
+    const fn = (name) => declSrc(rj, name) + '\n';
     // the run started Maia 1 at 1500; the dropdown was moved to Maia 3 while it ran
     const moves = Array.from({length: 8}, (_, i) => ({uci: 'e2e4', ply: i, color: i % 2 ? 'b' : 'w'}));
     const positions = moves.map(() => ({fen: 'x', turn: 'w'}));
@@ -2672,7 +2663,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         strengthBands: (k) => (k === 'maia3' ? [1100, 1500, 1900] : ['1100', '1500', '1900']),
         strengthUsable: (m) => !!m.uci, Core: {gamePhases: () => []}, strengthForSide: () => ({best: 1}), strengthModel: (k) => k,
         makeEngine(kind, o) { made.push([kind, o.maiaLevel]); return {start: async () => {}, send() {}, dispose() {}, analyse: async () => ({lines: [{pv: ['e2e4'], prob: 0.5}]})}; }});
-    vm.runInContext('var cancel = false;' + fn('function strengthKind(rig)') + fn('async function strengthPass('), sc);
+    vm.runInContext('var cancel = false;' + fn('strengthKind') + fn('strengthPass'), sc);
     const rig = {opts: {variant: 'chess', humanKind: 'maia', humanLevel: '1500'}, human};
     ok('REVIEW1-2 (3.1.335): strengthKind is the model the run started, not the dial now', sc.strengthKind(rig) === 'maia', sc.strengthKind(rig));
     const res = await sc.strengthPass(positions, moves, {plan() {}, tick() {}}, rig);
@@ -2685,7 +2676,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     // startRig records the model next to its rating, and the report stores it from there
     ok('REVIEW1-2 (3.1.335): startRig records opts.humanKind',
        /const humanKind = \(override \|\| variant !== 'chess'\) \? '' : cfg\('rv_human'\);\s*opts\.humanKind = humanKind;/.test(rj));
-    const asm = fn('function assemble(game, positions, moves, book, opts) {');
+    const asm = fn('assemble');
     ok('REVIEW1-2 (3.1.335): assemble stores the run\'s model, not the live dial',
        /humanKind: opts\.humanKind \?\? cfg\('rv_human'\)/.test(asm) && !/humanKind: cfg\('rv_human'\)/.test(asm));
 })().catch(e => { fails++; console.log('FAIL REVIEW1-2 threw: ' + (e && e.stack || e)); });
@@ -2694,7 +2685,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     // sign it by the side that just moved, or a Black checkmate reads as White winning outright.
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const cut = (a, b) => { const i = rj.indexOf(a), j = rj.indexOf(b, i); if (i < 0 || j < 0) throw new Error('slice ' + a); return rj.slice(i, j); };
     const libChess = fs.existsSync(ROOT + '/lib/chess.js') ? ROOT + '/lib/chess.js' : ROOT + '/../tree/lib/chess.js';
     const c = {console};
     c.self = c;
@@ -2703,8 +2693,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
     vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
     vm.runInContext('const Core = self.MephistoReviewCore;\n'
-        + cut('const CCR_CLASS', '\n\n') + '\n' + cut('function ccrLines', 'function buildCcrGame')
-        + cut('function countClasses(moves, color) {', '// ---- rendering'), c);
+        + ['CCR_CLASS', 'renderCcrReview'].map(n => declSrc(rj, n)).join('\n') + '\n' + '\n' + ['ccrLines', 'buildCcrReport', 'EE_DEPTH', 'EE_MULTIPV', 'EE_THREADS', 'EE_ENGINE', 'eeEngineLabel', 'eeElo', 'applyEeVerdict', 'applyEeProse', 'renderCcrReport'].map(n => declSrc(rj, n)).join('\n') + '\n'
+        + ['countClasses'].map(n => declSrc(rj, n)).join('\n') + '\n', c);
     const lastCp = (pgn, moves) => {
         c.pgn = pgn; c.review = {moves};
         const r = vm.runInContext('buildCcrReport(review, pgn)', c);
@@ -2726,7 +2716,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     // must stay alive. Ending it first left a dead Retry panel whose Back button threw on retry.ply.
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const fn = (head) => { const a = rv.indexOf(head), b = rv.indexOf('\n}\n', a) + 3; if (a < 0) throw new Error('slice ' + head); return rv.slice(a, b); };
+    const fn = (name) => declSrc(rv, name) + '\n';
     const handlers = rv.split('\n').filter(l => /\$\('rv_run(_all)?'\)\??\.addEventListener\('click'/.test(l)).join('\n');
     const mk = (games, is4pc) => {
         const els = {};
@@ -2739,7 +2729,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             + `var games = ${JSON.stringify(games)}, is4pcGame = ${is4pc}, report = {old: 1};\n`
             + 'var retry = {ply: 5}, retryEngine = {dispose() { disposed++; }};\n'
             + 'function showPly(n) { return n; }\n'
-            + fn('function endRetry(rebuild = true) {') + '\n' + fn('async function onRun(all = false) {') + '\n' + handlers, c);
+            + fn('endRetry') + '\n' + fn('onRun') + '\n' + handlers, c);
         return c;
     };
     ok('REVIEW2-2 (3.1.335): both Analyse handlers were found', (handlers.match(/addEventListener/g) || []).length === 2, handlers);
@@ -2761,7 +2751,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     // Flip during Retry: the board turns, so the player strips have to swap with it.
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const fn = (head) => { const a = rv.indexOf(head), b = rv.indexOf('\n}\n', a) + 3; if (a < 0) throw new Error('slice ' + head); return rv.slice(a, b); };
+    const fn = (name) => declSrc(rv, name) + '\n';
     const a = rv.indexOf("$('rv_flip').addEventListener('click', () => {"), b = rv.indexOf('\n        });', a) + 12;
     const handler = rv.slice(a, b);
     const els = {};
@@ -2771,7 +2761,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         + 'var flipped = false, cursor = 3, retry = {ply: 4}, report = {game: {tags: {White: "Alice", Black: "Bob"}}};\n'
         + 'const esc = (s) => String(s);\n'
         + 'function renderRetry() { retried++; }\nfunction showPly() { plied++; renderPlayers(); }\n'
-        + fn('function renderPlayers() {') + '\nrenderPlayers();\n' + handler, c);
+        + fn('renderPlayers') + '\nrenderPlayers();\n' + handler, c);
     const before = els.rv_player_top.innerHTML.includes('Bob');
     els.rv_flip.on.click();
     const top = els.rv_player_top.innerHTML, bottom = els.rv_player_bottom.innerHTML;
@@ -2785,7 +2775,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const nl = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/nl.json', 'utf8'));
-    const trLine = rv.slice(rv.indexOf('const tr = (key, dflt, vars)'), rv.indexOf('\n\n', rv.indexOf('const tr = (key, dflt, vars)')));
+    const trLine = declSrc(rv, 'tr');
     const a = rv.indexOf("$('rv_fit').addEventListener('click', () => {"), b = rv.indexOf('\n        });', a) + 12;
     const run = (fit) => {
         const els = {};
@@ -2812,16 +2802,15 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     // <text> inside the arrows SVG, so the export stylesheet must not hide that text.
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const i = rv.indexOf('const EXPORT_RESET = `'), j = rv.indexOf('`;', i);
-    const css = vm.runInNewContext(rv.slice(i, j + 2) + '\nEXPORT_RESET');
+    const css = vm.runInNewContext(declSrc(rv, 'EXPORT_RESET') + '\nEXPORT_RESET');
     const hiders = [];
     for (const m of css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
         if (!/display\s*:\s*none/.test(m[2])) continue;
         for (const sel of m[1].split(',').map(x => x.trim())) if (/\.rv-arrows\b/.test(sel) && /(^|\s)(text|\*)$/.test(sel)) hiders.push(sel);
     }
     ok('REVIEW2-5 (3.1.335): the export stylesheet does not hide the text inside the arrows SVG', hiders.length === 0, hiders);
-    const a = rv.indexOf('function rankTag'), b = rv.indexOf('\n}\n', a) + 3;
-    const tag = vm.runInNewContext(rv.slice(a, b) + '\nrankTag({uci: "e2e4", rank: 1, color: "#3fa45b", opacity: 1})',
+    const rankTagSrc = declSrc(rv, 'rankTag') + '\n';
+    const tag = vm.runInNewContext(rankTagSrc + '\nrankTag({uci: "e2e4", rank: 1, color: "#3fa45b", opacity: 1})',
         {flipped: false, Math});
     ok('REVIEW2-5 (3.1.335): the rank disc still carries its digit as SVG text', /<circle[^>]*\/><text[^>]*>1<\/text>/.test(tag), tag);
 }
@@ -2945,7 +2934,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const fn = (head) => { const a = rj.indexOf(head); return a < 0 ? '' : rj.slice(a, rj.indexOf('\n}\n', a) + 3); };
+    const fn = (name) => declSrc(rj, name) + '\n';
     const el = () => ({disabled: false, value: '', classList: {add() {}, remove() {}, toggle() {}}, scrollIntoView() {}});
     // the REAL game-type code (detectVariantFrom, rvChessVariant, looks960, the PGN maps) and the REAL
     // onRun; startRig stands in with the variant the real one resolves for a single game
@@ -2959,8 +2948,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             disposeRig() {}, settleStopNote() {}, eeCached: async () => null,
             runReview: async (g, rig) => { seen.push(rig.opts.variant); return {positions: [], moves: [], opts: rig.opts}; }});
         vm.runInContext('var running = false, cancel = false, report = null, batchReports = null, batchInputText = "", games = [];\n'
-            + rj.slice(rj.indexOf('const RV_FAIRY_ONLY ='), rj.indexOf('// ---- the run ----'))
-            + fn('function selectedGame() {') + fn('async function onRun(all = false) {')
+            + ['RV_FAIRY_ONLY', 'RV_FAIRY_ENGINE', 'RV_PGN_VARIANTS', 'RV_PGN4_VARIANTS', 'is4pcGame', 'rvChessVariant', 'reportVariant', 'syncGameTypeUi', 'looks960', 'variantLabel', 'detectVariantFrom', 'markGameRules'].map(n => declSrc(rj, n)).join('\n') + '\n'
+            + fn('selectedGame') + fn('onRun')
             + 'var startRig = async (o, rules) => ({opts: {variant: o ? "chess" : (rules || rvChessVariant())}});', c);
         c.syncGameTypeUi = () => { syncs++; };
         vm.runInContext('syncGameTypeUi = this.syncGameTypeUi;', c);
@@ -2990,7 +2979,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const fn = (head) => { const a = rj.indexOf(head); return a < 0 ? '' : rj.slice(a, rj.indexOf('\n}\n', a) + 3); };
+    const fn = (name) => declSrc(rj, name) + '\n';
     const moves = Array.from({length: 8}, (_, i) => ({uci: 'e2e4', ply: i, color: i % 2 ? 'b' : 'w'}));
     const positions = moves.map(() => ({fen: 'x', turn: 'w'}));
     // the REAL strengthPass; every analyse rejects at once, standing in for a silence timeout
@@ -3005,7 +2994,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             strengthUsable: (m) => !!m.uci, Core: {gamePhases: () => []}, strengthForSide: () => ({best: 1}), strengthModel: (k) => k,
             makeEngine() { const e = {disposed: false, start: async () => {}, send() {}, dispose() { e.disposed = true; },
                 analyse: async () => { asked++; throw new Error('engine did not answer in time'); }}; made.push(e); return e; }});
-        vm.runInContext('var cancel = false;' + fn('function strengthKind(rig)') + fn('async function strengthPass('), sc);
+        vm.runInContext('var cancel = false;' + fn('strengthKind') + fn('strengthPass'), sc);
         const res = await sc.strengthPass(positions, moves, {plan() {}, tick() {}},
             {opts: {variant: 'chess', humanKind: kind, humanLevel: 1500}, human: kind === 'maia3' ? dead : null});
         return {res, asked, made};
@@ -3027,7 +3016,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             lookupOpening: async () => ({name: null, plies: 0}), strengthBands: () => [1100],
             assemble: () => ({}), strengthKind: () => 'maia3',
             strengthPass: async (p, m, prog, rig) => { swept = rig.human; return null; }});
-        vm.runInContext(fn('async function runReview(game, rig, onProgress) {'), c);
+        vm.runInContext(fn('runReview'), c);
         const human = {analyse: async () => { if (!humanOk) throw new Error('engine did not answer in time'); return {lines: []}; }};
         const e = {analyse: async () => ({lines: [], depth: 1})};
         await c.runReview({tags: {}}, {opts: {variant: 'chess'}, engine: e, human}, () => {});
@@ -3042,7 +3031,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const fn = (head) => { const a = rj.indexOf(head); return a < 0 ? '' : rj.slice(a, rj.indexOf('\n}\n', a) + 3); };
+    const fn = (name) => declSrc(rj, name) + '\n';
     // snap has no lib/: fall back to the tree's chess.js (the bug is in review.js, not the lib)
     const libChess = fs.existsSync(ROOT + '/lib/chess.js') ? ROOT + '/lib/chess.js' : ROOT + '/../tree/lib/chess.js';
     const c = {console, crypto: globalThis.crypto};
@@ -3051,7 +3040,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     vm.runInContext(fs.readFileSync(libChess, 'utf8'), c);
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
     vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
-    vm.runInContext('const Core = self.MephistoReviewCore; const CCR_TIER = {Standard: 2}; const CCR_TIER_SENT = "Standard";\n' + fn('function buildCcrGame('), c);
+    vm.runInContext('const Core = self.MephistoReviewCore; const CCR_TIER = {Standard: 2}; const CCR_TIER_SENT = "Standard";\n' + fn('buildCcrGame'), c);
     const call = (pgn) => { c.pgn = pgn; try { return vm.runInContext('buildCcrGame(pgn)', c); } catch (e) { return {thrown: String(e)}; } };
     const bad = call('[SetUp "1"]\n[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR"]\n\n1... e5 *');
     ok('REVIEW2-1 (3.1.337): a board-only [FEN] gives an error the handler can show, not a TypeError',
@@ -3068,7 +3057,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
   try {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const fn = (head) => { const a = rj.indexOf(head); if (a < 0) throw new Error('slice ' + head); return rj.slice(a, rj.indexOf('\n}\n', a) + 3); };
+    const fn = (name) => declSrc(rj, name) + '\n';
     const handler = (head) => { const a = rj.indexOf(head); if (a < 0) throw new Error('slice ' + head); return rj.slice(a, rj.indexOf('\n        });\n', a) + 12); };
     const cut = (a, b) => { const i = rj.indexOf(a), j = rj.indexOf(b, i); if (i < 0 || j < 0) throw new Error('slice ' + a); return rj.slice(i, j); };
     const libChess = fs.existsSync(ROOT + '/lib/chess.js') ? ROOT + '/lib/chess.js' : ROOT + '/../tree/lib/chess.js';
@@ -3093,8 +3082,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             + 'function renderReport() {} function renderBatch() {} function render4pc() {} function run4pcReview() {}'
             + 'function eeSay() {} const eeCached = async () => ({}); function eeSync() {} const eeTier = () => ({movetime: 1000, build: "x", label: "Card"});'
             + 'const sfCached = pending;\n'
-            + fn('function parsePgnBox(') + fn('function syncRunAll(') + fn('function selectedGame(')
-            + cut('let batchInputText', '// ---- chess.com online review')
+            + fn('parsePgnBox') + fn('syncRunAll') + fn('selectedGame')
+            + ['batchInputText', 'runInputText', 'onRun'].map(n => declSrc(rj, n)).join('\n') + '\n'
             + 'function revisit() {\n' + cut('        const said = lastNote;', "        // ...and the classifier's and chess.com's lines") + '}\n'
             + handler("$('rv_ee_run')?.addEventListener('click', async () => {"), c);
         vm.runInContext('$("rv_pgn")', c).value = pgn;
@@ -3148,7 +3137,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const a = rj.indexOf('<p class="rv-status">Generated ${'), b = rj.indexOf('\n by the Mephisto Chess Extension', a);
     const expr = a > 0 && b > a ? rj.slice(a + '<p class="rv-status">Generated ${'.length, b - 1) : 'null';
     // the expression is sliced alone, so it may only lean on a top-level helper, sliced beside it
-    const helper = /function localPgnDate\([^)]*\) \{[\s\S]*?\n\}\n/.exec(rj)?.[0] || '';
+    const helper = declSrc(rj, 'localPgnDate') + '\n';
     const c = vm.createContext({String,
         Core: {formatDate: (s) => { const m = /^(\d{4})\.(\d{2})\.(\d{2})$/.exec(s); return m ? `${m[3]}.${m[2]}.${m[1]}` : 'bad:' + s; }},
         esc: (s) => String(s)});
@@ -3352,7 +3341,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok('REVIEW4PC-1 (3.1.337): review-4pc.js has the from-square reader', at >= 0);
         if (at >= 0) {
             const c = vm.createContext({});
-            vm.runInContext("const SEATS = ['R', 'B', 'Y', 'G'];\n" + src.slice(at, src.indexOf('\n}\n', at) + 2), c);
+            vm.runInContext("const SEATS = ['R', 'B', 'Y', 'G'];\n" + declSrc(src, 'seatOfMove'), c);
             const START = 'R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-0-3,yR,yN,yB,yK,yQ,yB,yN,yR,3/3,yP,yP,yP,yP,yP,yP,yP,yP,3/14/' +
                 'bR,bP,10,gP,gR/bN,bP,10,gP,gN/bB,bP,10,gP,gB/bK,bP,10,gP,gQ/bQ,bP,10,gP,gK/bB,bP,10,gP,gB/' +
                 'bN,bP,10,gP,gN/bR,bP,10,gP,gR/14/3,rP,rP,rP,rP,rP,rP,rP,rP,3/3,rR,rN,rB,rQ,rK,rB,rN,rR,3';
@@ -3365,15 +3354,16 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 (() => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const js = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const a = js.indexOf('function renderIndicators()'), b = js.indexOf('\n}\n', a);
-    ok('CSS-7 (3.1.337): renderIndicators is found', a >= 0 && b > a);
-    if (a < 0 || b < 0) return;
+    let indSrc = '';
+    try { indSrc = declSrc(js, 'renderIndicators'); } catch (e) { /* reported just below */ }
+    ok('CSS-7 (3.1.337): renderIndicators is found', indSrc !== '');
+    if (!indSrc) return;
     const out = {};
     const mk = (evid) => {
         const ctx = { report: { indicators: { w: {}, b: {} } }, esc: (s) => String(s), playerName: (c) => c,
             $: (id) => (out[id] = out[id] || { innerHTML: '' }),
             Core: { LEVELS: [{ key: 'low', label: 'L', what: 'w' }], evidence: () => evid, estimate: () => ({ level: 'low', text: 't' }) } };
-        vm.createContext(ctx); vm.runInContext(js.slice(a, b + 2) + '\nrenderIndicators();', ctx);
+        vm.createContext(ctx); vm.runInContext(indSrc + '\nrenderIndicators();', ctx);
         return out.rv_indicators.innerHTML;
     };
     // top-level children of the first .rv-ind-col as {tag, cls}
@@ -3671,8 +3661,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const fnSrc = (name) => { const s = rj.indexOf('\nfunction ' + name + '('); const e = rj.indexOf('\n}\n', s); if (s < 0 || e < 0) throw new Error('slice ' + name); return rj.slice(s, e + 3); };
-    const constSrc = (name) => { const s = rj.indexOf('const ' + name + ' ='); const e = rj.indexOf(';\n', s); if (s < 0 || e < 0) throw new Error('slice ' + name); return rj.slice(s, e + 2); };
+    const fnSrc = (name) => '\n' + declSrc(rj, name) + '\n';
+    const constSrc = (name) => declSrc(rj, name) + '\n';
     const r = vm.createContext({console, crypto: {randomUUID: () => 'U'}, Date});
     r.self = r;
     for (const f of ['/lib/chess.js', '/src/scripts/classify-core.js', '/src/options/pages/review/review-core.js'])
@@ -3683,7 +3673,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         + ['RV_FAIRY_ONLY', 'RV_PGN_VARIANTS', 'RV_PGN4_VARIANTS', 'CCR_CLASS', 'CCR_TIER', 'CCR_TIER_SENT', 'esc'].map(constSrc).join('\n')
         + ['looks960', 'threeCheckCounts', 'fillThinkTime', 'incrementFromTimeControl', 'markGameRules', 'variantLabel', 'buildPositions', 'detectVariantFrom',
            'evalLabel', 'scoreText', 'maiaBuckets', 'cpuLevelOf', 'localPgnDate', 'ccrLines', 'eeElo', 'countClasses', 'strengthEstimateOver', 'strengthForSide',
-           'renderCcrReview', 'strengthUsable', 'strengthModel', 'buildCcrReport', 'buildCcrGame', 'applyEeVerdict', 'applyEeProse'].map(fnSrc).join('\n'), r);
+           'renderCcrReview', 'strengthUsable', 'strengthKind', 'strengthModel', 'humanJudgedBy', 'buildCcrReport', 'buildCcrGame', 'applyEeVerdict', 'applyEeProse'].map(fnSrc).join('\n'), r);
     const E = (s) => vm.runInContext(s, r);
     const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
     const S960 = 'bbqnnrkr/pppppppp/8/8/8/8/PPPPPPPP/BBQNNRKR w KQkq - 0 1';
@@ -3912,7 +3902,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const c = vm.createContext({console}); c.self = c;
     for (const f of ['/lib/chess.js', '/src/scripts/classify-core.js', '/src/options/pages/review/review-core.js']) vm.runInContext(fs.readFileSync(ROOT + f, 'utf8'), c);
     vm.runInContext('const Core = self.MephistoReviewCore; const RV_FAIRY_ONLY = [];\n'
-        + rj.slice(rj.indexOf('function buildPositions'), rj.indexOf('function incrementFromTimeControl')), c);
+        + ['buildPositions', 'fillThinkTime'].map(n => declSrc(rj, n)).join('\n'), c);
     // knights out and back twice: the second trip's four moves return to positions already seen
     const rep = vm.runInContext(`buildPositions(Core.parsePgn('1. Nf3 Nf6 2. Ng1 Ng8 3. Nf3 Nf6 4. Ng1 Ng8 *')[0]).moves.map(m => m.isRepeat)`, c);
     ok('REVIEW-FAIRPLAY: a move back to a position already on the board is flagged, the first trip is not',
@@ -3934,9 +3924,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const ej = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
     const c = vm.createContext({});
-    vm.runInContext(ej.slice(ej.indexOf('const MAIA_RATING_KINDS'), ej.indexOf('const takesRating')) + ej.slice(ej.indexOf('const takesRating'), ej.indexOf('\n', ej.indexOf('const takesRating')))
-        + '\n' + ej.slice(ej.indexOf('const HUMAN_LABELS'), ej.indexOf('const CFG_DEFAULTS'))
-        + rj.slice(rj.indexOf('function strengthModel(kind)'), rj.indexOf('function strengthBands(kind)')), c);
+    vm.runInContext(['MAIA_RATING_KINDS', 'takesRating', 'HUMAN_LABELS', 'humanLabel', 'reviewEngines', 'REVIEW_NORMAL'].map(n => declSrc(ej, n)).join('\n')
+        + '\n' + ['strengthModel', 'humanJudgedBy'].map(n => declSrc(rj, n)).join('\n'), c);
     const say = (k, b) => vm.runInContext(`humanJudgedBy(${JSON.stringify(k)}, ${JSON.stringify(b)})`, c);
     ok('REVIEW-HUMANNAME: Maia 3 and Maia 1 are named with their rating, Elite Leela without one',
        say('maia3', '1700').startsWith('Judged against Maia 3 at 1700.') && say('maia', '1500').startsWith('Judged against Maia 1 at 1500.')
@@ -3950,7 +3939,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const fn = (head) => { const a = rj.indexOf(head), b = rj.indexOf('\n}\n', a) + 3; return rj.slice(a, b); };
+    const fn = (name) => declSrc(rj, name) + '\n';
     // the REAL runReview + strengthKind: 6 positions, 5 moves, a human model, a 3-band sweep over the 2 moves left after book
     const fracs = [];
     const c = vm.createContext({console, Promise, Error, Object, Math, String, cancel: false, note() {},
@@ -3959,7 +3948,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         fillThinkTime() {}, incrementFromTimeControl: () => 0, lookupOpening: async () => ({name: null, plies: 0}),
         assemble: () => ({}), strengthBands: () => [1100, 1500, 1900],
         strengthPass: async (p, m, prog) => { prog.plan(3 * 2); for (let k = 0; k < 6; k++) prog.tick('sweep'); return null; }});
-    vm.runInContext(fn('function strengthKind(rig)') + fn('async function runReview(game, rig, onProgress) {'), c);
+    vm.runInContext(fn('strengthKind') + fn('runReview'), c);
     const e = {analyse: async () => ({lines: [], depth: 1})};
     const h = {analyse: async () => ({lines: []})};
     await c.runReview({tags: {}}, {opts: {variant: 'chess'}, engines: [e], human: h}, (f) => fracs.push(f));
@@ -3971,13 +3960,13 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const a = rj.indexOf('async function startRig(override, rules) {'), b = rj.indexOf('\n}\n', a) + 3;
+    const startRigSrc = declSrc(rj, 'startRig') + '\n';
     const rig = async (store, override) => {
         const made = [];
         const c = vm.createContext({Math, String, cfg: (k) => store[k], note() {}, ENGINES: [], RV_FAIRY_ONLY: [], RV_FAIRY_ENGINE: 'f',
             rvChessVariant: () => 'chess', variantLabel: String, takesRating: () => false, ratingFor: String,
             makeEngine: (id, o) => { made.push(o.threads); return {start: async () => {}, dispose() {}}; }});
-        vm.runInContext('var activeEngine = null, activeEngines = [];' + rj.slice(a, b), c);
+        vm.runInContext('var activeEngine = null, activeEngines = [];' + startRigSrc, c);
         await c.startRig(override);
         return made;
     };
@@ -3992,9 +3981,9 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const fn = (head) => { const a = rj.indexOf(head); return rj.slice(a, rj.indexOf('\n}\n', a) + 3); };
+    const fn = (name) => declSrc(rj, name) + '\n';
     const c = vm.createContext({Math, Promise, Error, String});
-    vm.runInContext(fn('function evalLabel(cp)') + fn('async function fetchChesscom(user)'), c);
+    vm.runInContext(fn('evalLabel') + fn('fetchChesscom'), c);
     const labels = [-4, -5, 0, 4, 37, -37, -250].map(x => c.evalLabel(x));
     ok('REVIEW-COSMETIC: -4, -5 and 0 read 0.0, other scores keep their sign', JSON.stringify(labels) === JSON.stringify(['0.0', '0.0', '0.0', '0.0', '0.4', '-0.4', '-2.5']), labels);
     c.fetch = async () => ({ok: false, status: 404});
@@ -4006,13 +3995,13 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const html = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
-    const a = rj.indexOf('async function startRig(override, rules) {'), b = rj.indexOf('\n}\n', a) + 3;
+    const startRigSrc = declSrc(rj, 'startRig') + '\n';
     const pv = async (store, override) => {
         let got = null;
         const c = vm.createContext({Math, String, cfg: (k) => store[k], note() {}, ENGINES: [], RV_FAIRY_ONLY: [], RV_FAIRY_ENGINE: 'f',
             rvChessVariant: () => 'chess', variantLabel: String, takesRating: () => false, ratingFor: String,
             makeEngine: (id, o) => { got = o.multipv; return {start: async () => {}, dispose() {}}; }});
-        vm.runInContext('var activeEngine = null, activeEngines = [];' + rj.slice(a, b), c);
+        vm.runInContext('var activeEngine = null, activeEngines = [];' + startRigSrc, c);
         await c.startRig(override);
         return got;
     };
@@ -4057,8 +4046,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const html = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
-    const t = rj.indexOf('const CCR_TIER = '), te = rj.indexOf('\n', rj.indexOf('const CCR_TIER_SENT', t));
-    const sent = vm.runInContext(rj.slice(t, te) + '\nCCR_TIER[CCR_TIER_SENT]', vm.createContext({}));
+    const tierSrc = ['CCR_TIER', 'CCR_TIER_SENT'].map(n => declSrc(rj, n)).join('\n');
+    const sent = vm.runInContext(tierSrc + '\nCCR_TIER[CCR_TIER_SENT]', vm.createContext({}));
     ok('REVIEW-CCRTIER: the request carries Standard, ordinal 2', sent === 2 && /tier: CCR_TIER\[CCR_TIER_SENT\],/.test(rj), sent);
     ok('REVIEW-CCRTIER: no tier select on the page and none read', !/rv_ccr_strength/.test(html) && !/rv_ccr_strength/.test(rj));
 }
@@ -4068,11 +4057,11 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const html = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
     const ej = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
-    const fn = (head) => { const a = rj.indexOf(head); return rj.slice(a, rj.indexOf('\n}\n', a) + 3); };
+    const fn = (name) => declSrc(rj, name) + '\n';
     const cls = (on) => { const s = new Set(on ? ['hidden'] : []); return {toggle: (k, v) => (v ? s.add(k) : s.delete(k)), contains: (k) => s.has(k)}; };
     const els = {rv_run_all: {classList: cls(true)}, rv_run: {classList: cls(false)}};
     const c = vm.createContext({$: (id) => els[id]});
-    vm.runInContext('var games = [];' + fn('function syncRunAll() {'), c);
+    vm.runInContext('var games = [];' + fn('syncRunAll'), c);
     const look = (n, runHidden) => { vm.runInContext(`games = new Array(${n}).fill({})`, c); els.rv_run.classList.toggle('hidden', runHidden);
                                      vm.runInContext('syncRunAll()', c); return els.rv_run_all.classList.contains('hidden'); };
     const got = [look(1, false), look(3, false), look(3, true)];
@@ -4090,16 +4079,16 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const html = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
     const ej = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
-    const fn = (head) => { const a = rj.indexOf(head); return rj.slice(a, rj.indexOf('\n}\n', a) + 3); };
+    const fn = (name) => declSrc(rj, name) + '\n';
     const store = {}, handlers = [];
     const opts = ['low', 'normal', 'high', ''].map(value => ({value, hidden: value === ''}));
     const sel = {value: '', options: opts, addEventListener: (ev, f) => handlers.push(f)};
     let warned = null;
-    const ea = ej.indexOf('function reviewEngines('), reviewEnginesSrc = ej.slice(ea, ej.indexOf('\n}\n', ea) + 3);
+    const reviewEnginesSrc = declSrc(ej, 'reviewEngines') + '\n';
     const c = vm.createContext({Object, Math, navigator: {hardwareConcurrency: 10}, $: (id) => id === 'rv_cpu' ? sel : {},
         cfg: (k) => k in store ? store[k] : {rv_workers: 2, rv_threads: 2, rv_hash: 256}[k], setCfg: (k, v) => { store[k] = v; },
         tr: (k, d, v) => d.replace('{n}', v.n), refreshLimitWarnings: (el, t, h) => { warned = [t, h]; }});
-    vm.runInContext(reviewEnginesSrc + fn('function cpuLevels(') + fn('function cpuLevelOf(') + fn('function wireCpuUse() {'), c);
+    vm.runInContext(reviewEnginesSrc + fn('cpuLevels') + fn('cpuLevelOf') + fn('wireCpuUse'), c);
     vm.runInContext('wireCpuUse()', c);
     const fresh = [sel.value, opts[3].hidden];
     sel.value = 'high'; handlers[0]();
@@ -4234,7 +4223,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const fn = (head) => { const a = rj.indexOf(head); return rj.slice(a, rj.indexOf('\n}\n', a) + 3); };
+    const fn = (name) => declSrc(rj, name) + '\n';
     const c = {console};
     c.self = c;
     vm.createContext(c);
@@ -4245,7 +4234,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     c.host = host;
     vm.runInContext('const Core = self.MephistoReviewCore; let report = null; const $ = (id) => id === "rv_clock" ? host : null;'
         + 'const esc = (s) => String(s); const shownClass = (m) => m.klass || "ungraded"; const moveLabel = (m) => m.san;'
-        + fn('function incrementFromTimeControl(') + fn('function fillThinkTime(') + fn('function renderClock(') + fn('function buildClockSvg('), c);
+        + fn('incrementFromTimeControl') + fn('fillThinkTime') + fn('renderClock') + fn('buildClockSvg'), c);
     // 3+2 blitz: 1.e4 (180) e5 (180) 2.Nf3 (175: 7s used with the 2s back) Nc6 (181: 1s used) 3.Bc4 blunder (150: 27s)
     const moves = [['e4', 180, 'book'], ['e5', 180, 'book'], ['Nf3', 175, 'best'], ['Nc6', 181, 'best'], ['Bc4', 150, 'blunder']]
         .map(([san, clk, klass], ply) => ({san, clk, klass, ply, color: ply % 2 ? 'b' : 'w'}));

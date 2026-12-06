@@ -1,6 +1,6 @@
 // Logic checks: the offscreen document (engines, models, vision).
 // Run alone with: node test/logic/offscreen.test.js
-const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
+const {fs, vm, ROOT, eq, suiteSource, declSrc} = require('./harness');
 
 // =================================================================================================
 // REBUILT 2026-09-05. The suite this file used to be was damaged beyond repair while reconciling it
@@ -20,8 +20,7 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
     const cs = fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8');
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const map = {};
-    const mStart = off.indexOf('const engineMap = {');
-    for (const m of off.slice(mStart, off.indexOf('};', mStart)).matchAll(/'([\w-]+)':\s*'([^']+)'/g)) map[m[1]] = m[2];
+    for (const m of declSrc(off, 'engineMap').matchAll(/'([\w-]+)':\s*'([^']+)'/g)) map[m[1]] = m[2];
 
     ok('the loader knows the engines this build ships', Object.keys(map).length >= 4, Object.keys(map));
     ok('...and every file it names is on disk',
@@ -69,8 +68,7 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
     const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     {
         const hosts = {};
-        const hStart = bg.indexOf('const NATIVE_HOSTS');
-        for (const m of bg.slice(hStart, bg.indexOf('};', hStart)).matchAll(/'([\w-]+)': \{app: '([\w.]+)'/g)) hosts[m[1]] = m[2];
+        for (const m of declSrc(bg, 'NATIVE_HOSTS').matchAll(/'([\w-]+)': \{app: '([\w.]+)'/g)) hosts[m[1]] = m[2];
         const nativeOffered = [...fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8')
             .matchAll(/<option value="([\w-]+)"/g)].map(m => m[1]).filter(id => /-native$/.test(id));
         ok('every native engine the panel offers has a host app registered',
@@ -118,13 +116,11 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
     ok('...byte for byte: size and sha256 match what is bundled', drift.length === 0, drift);
     ok('...each with a release tag the loader accepts', Object.values(man).every(e => /^[a-z]+-v\d+$/.test(e.tag)));
     const off = fs.readFileSync(ROOT + '/src/offscreen/offscreen.js', 'utf8');
-    const vStart = off.indexOf('const variantNnueMap = {');
-    const variantNets = [...off.slice(vStart, off.indexOf('};', vStart)).matchAll(/:\s*'([^']+\.nnue)'/g)].map(m => m[1]);
+    const variantNets = [...declSrc(off, 'variantNnueMap').matchAll(/:\s*'([^']+\.nnue)'/g)].map(m => m[1]);
     ok('every Fairy net the loader can ask for is in the manifest', variantNets.length > 5 && variantNets.every(n => man[n]),
         variantNets.filter(n => !man[n]));
-    const fnStart = off.indexOf('async function fetchNnue(');
     ok('the Stockfish/Fairy net loader goes through the shared model fetcher',
-        fnStart > 0 && off.slice(fnStart, off.indexOf('\n}\n', fnStart)).includes("import('/src/offscreen/model-fetch.js')"));
+        declSrc(off, 'fetchNnue').includes("import('/src/offscreen/model-fetch.js')"));
 
     console.log('\nfetchModel (bundled -> cache -> release, sha256-checked):');
     const good = Buffer.from('the right net bytes. '.repeat(50));
@@ -182,9 +178,8 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
 
     // the panel half: the move-line text for a download in progress
     const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
-    const dStart = pj.indexOf('function download_progress_text(');
     const dctx = vm.createContext({});
-    vm.runInContext(pj.slice(dStart, pj.indexOf('\n}\n', dStart) + 2), dctx);
+    vm.runInContext(declSrc(pj, 'download_progress_text'), dctx);
     const dl = (m) => vm.runInContext('download_progress_text', dctx)(m);
     ok('the panel turns a download note into a percentage of the size',
         dl('info string mephisto-download nn-1a298aa575a0.nnue 49255592 98511183')
@@ -196,7 +191,7 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
     console.log('\nchangelog (tools/changelog.mjs):');
     const cl = fs.readFileSync(ROOT + '/tools/changelog.mjs', 'utf8');
     const cctx = vm.createContext({});
-    vm.runInContext(cl.slice(cl.indexOf('// ==== pure'), cl.indexOf('// ==== end pure ====')), cctx);
+    vm.runInContext(['versionOf', 'byVersionDesc', 'releaseBreaks', 'archiveEntries', 'renderChangelog'].map(n => declSrc(cl, n)).join('\n'), cctx);
     const render = vm.runInContext('renderChangelog', cctx);
     const releases = [
         {tag_name: 'v3.1.2', name: 'v3.1.2 - two', body: '**two**\r\nChecks | 1\r\nHarness | 2', published_at: '2026-09-02T00:00:00Z'},
@@ -307,7 +302,7 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // Maia-2 never trained on the first 10 plies (upstream first_n_moves: 10, counted in plies): those go to Maia-3
     const m2 = fs.readFileSync(ROOT + '/src/offscreen/maia2.js', 'utf8');
-    const a = m2.indexOf('export const MAIA2_FIRST_PLY'), code = m2.slice(a, m2.indexOf('\n}\n', a) + 3).replace(/export /g, '');
+    const m2d = m2.replace(/^export /gm, ''), code = ['MAIA2_FIRST_PLY', 'plyOfFen'].map(n => declSrc(m2d, n)).join('\n');
     const c = vm.createContext({}); vm.runInContext(code, c);
     const ply = (f) => vm.runInContext(`plyOfFen(${JSON.stringify(f)})`, c);
     ok('the ply of a position is read from its FEN: start 0, after 1.e4 1, white at move 6 = 10, black at move 5 = 9',
@@ -321,8 +316,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('a go counts up, a bestmove counts down, a stop waits for its bestmove',
        /searching\[clientId\] = \(searching\[clientId\] \|\| 0\) \+ 1;/.test(osrc) && /searching\[clientId\] = Math\.max\(0, \(searching\[clientId\] \|\| 0\) - 1\);/.test(osrc)
        && !/\(stop\|quit\)\\b\/\.test\(line\)\) searching/.test(osrc));
-    const i = osrc.indexOf('function orphanedSearches'), c = vm.createContext({LEASE_MS: 100});
-    vm.runInContext(`var searching = {a: 1}, lastSeen = {a: 0};` + osrc.slice(i, osrc.indexOf('\n}\n', i) + 3), c);
+    const c = vm.createContext({LEASE_MS: 100});
+    vm.runInContext(`var searching = {a: 1}, lastSeen = {a: 0};` + declSrc(osrc, 'orphanedSearches') + '\n', c);
     vm.runInContext(`searching.a++; searching.a--;`, c);   // the superseded search's flush after the new go
     ok('after a position change the live search is still seen as an orphan', vm.runInContext('orphanedSearches(500)', c).join() === 'a');
 }
@@ -330,11 +325,10 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const osrc = fs.readFileSync(ROOT + '/src/offscreen/offscreen.js', 'utf8');
-    const i = osrc.indexOf('function disposeClient(clientId)'), c = vm.createContext({heard: []});
-    const j = osrc.indexOf('function freeEngine(engine)');
+    const c = vm.createContext({heard: []});
     vm.runInContext(`var epoch = {}, searching = {}, lastSeen = {}, engine = {uci() { this.listen('bestmove e2e4'); }, listen: (l) => heard.push(l)}, clients = {x: engine};
         var memoryOf = new WeakMap(), workersByMemory = new Map();
-        function maybeGoIdle() {}` + osrc.slice(j, osrc.indexOf('\n}\n', j) + 3) + osrc.slice(i, osrc.indexOf('\n}\n', i) + 3) + `disposeClient('x');`, c);
+        function maybeGoIdle() {}` + declSrc(osrc, 'freeEngine') + '\n' + declSrc(osrc, 'disposeClient') + '\n' + `disposeClient('x');`, c);
     ok('the old search\'s flush never reaches the panel', c.heard.length === 0, c.heard);
 }
 // ---- a disposed WASM engine is FREED: its own pthread workers end, nobody else's ----
@@ -493,10 +487,9 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('...and the ply-10 answer is for the position set before ITS go', legal10((best[1] || '').split(' ')[1]), best);
     // premove_is_safe: a reply illegal after every opponent move is not "bound to the prediction"
     const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
-    const ss = psrc.indexOf('function premove_is_safe'), se = psrc.indexOf('\n}', ss) + 2;
     const sc = vm.createContext({}); sc.self = sc;
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), sc);
-    vm.runInContext("var config = {variant: 'chess'};" + psrc.slice(ss, se), sc);
+    vm.runInContext("var config = {variant: 'chess'};" + declSrc(psrc, 'premove_is_safe'), sc);
     const safe = (fen, pred, reply) => vm.runInContext(`premove_is_safe(${JSON.stringify(fen)}, ${JSON.stringify(pred)}, ${JSON.stringify(reply)})`, sc);
     ok('PLAY-2: a reply legal after no opponent move at all (another position\'s answer) is not safe',
        safe('rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1', 'e7e5', 'g1g5') === false);
@@ -867,8 +860,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     // the panel's press asks for fresh, in the page and in the toolbar popup; the worker forwards it
     const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
     const fn = (head, end) => { const i = s.indexOf(head), j = s.indexOf(end, i); return i < 0 || j < 0 ? '' : s.slice(i, j); };
-    const code = fn('async function with_panel_hidden(', '\n}\n') + '\n}\n'
-        + fn('function download_progress_text(', '\n}\n') + '\n}\n'
+    const code = declSrc(s, 'with_panel_hidden') + '\n'
+        + declSrc(s, 'download_progress_text') + '\n'
         + fn('async function snap_position(', '\n    // The recogniser reports placement only') + '\n}\n';
     const sent = async (inPage) => {
         const wrap = {style: {opacity: '1'}}, out = [];
@@ -892,9 +885,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const v = fs.readFileSync(ROOT + '/src/offscreen/vision.js', 'utf8');
-    const sl = (a, b) => { const i = v.indexOf(a), j = v.indexOf(b, i); return i < 0 || j < 0 ? '' : v.slice(i, j); };
     const c = vm.createContext({});
-    vm.runInContext(sl('function placementViolations(', 'function countHoles(') + sl('function placementOf(', 'async function readBoard('), c);
+    vm.runInContext(['placementViolations', 'repairPlacement', 'flood', 'placementOf'].map(n => declSrc(v, n)).join('\n'), c);
     vm.runInContext(`function board(spec) { const sq = []; for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) {
         const n = String.fromCharCode(97 + f) + (8 - r);
         sq.push(Object.assign({square: n, piece: '', prob: 0.85, alt: 'P', altProb: 0.05}, spec[n] || {})); } return sq; }`, c);
@@ -1029,8 +1021,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('...and the next load downloads it again', again === good.length, again);
     // the panel half: that exact text is shown as the translated "cut short, try again" line, not MPH-E05
     const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
-    const hs = psrc.indexOf('const err_line ='), helpers = psrc.slice(hs, psrc.indexOf('// Background-play tracing from the PANEL side', hs));
-    const ia = psrc.indexOf('function on_engine_error('), onErr = psrc.slice(ia, psrc.indexOf('\n}\n', ia) + 3);
+    const helpers = ['err_line', 'err_code_line', 'err_fail'].map(n => declSrc(psrc, n)).join('\n'), onErr = declSrc(psrc, 'on_engine_error') + '\n';
     const pc = vm.createContext({console: {error() {}, warn() {}, log() {}}, String, Object, Error, RegExp, TypeError}); pc.self = pc;
     vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), pc);
     vm.runInContext(`var shown = null, engine_restarting = false, engine_ready = true, engine_restarts = 0, engine = {}, last_engine_crash_at = 0;
@@ -1045,9 +1036,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const v = fs.readFileSync(ROOT + '/src/offscreen/vision.js', 'utf8');
-    const sl = (a, b) => { const i = v.indexOf(a), j = v.indexOf(b, i); return i < 0 || j < 0 ? '' : v.slice(i, j); };
     const c = vm.createContext({});
-    vm.runInContext(sl('function placementViolations(', 'function countHoles(') + sl('function placementOf(', 'async function readBoard('), c);
+    vm.runInContext(['placementViolations', 'repairPlacement', 'flood', 'placementOf'].map(n => declSrc(v, n)).join('\n'), c);
     // every square read confidently, runner-up empty; spec overrides squares
     vm.runInContext(`function board(fen, spec) { const sq = [], rows = fen.split('/');
         for (let r = 0; r < 8; r++) { let f = 0; for (const ch of rows[r]) { const k = /\\d/.test(ch) ? +ch : 1;
