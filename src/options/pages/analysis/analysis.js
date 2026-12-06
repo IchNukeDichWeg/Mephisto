@@ -6,7 +6,7 @@ import {SettingsPage} from "../../util/SettingsPage.js";
 const {bufferLookup: lookupPolyglot} = self.MephistoPolyglot;
 import {wirePgnDrop} from "../../util/dragdrop.js";
 import {refreshLimitWarnings} from "../../util/limits.js";
-import {showLargeGame, hideLargeGame} from "./large-board.js";
+import {showLargeGame, hideLargeGame, esc} from "./large-board.js";
 
 const Core = self.MephistoReviewCore;
 const {ENGINES, MAIA_BANDS, makeEngine, nativeHostAvailable,
@@ -108,8 +108,7 @@ function mkNode(fen, turn, san, uci, parent, extra = {}) {
 // the flat view: back through the parents, forward down the FIRST children
 function relinkLine() {
     const back = [];
-    for (let n = treeNode; n; n = n.parent) back.push(n);
-    back.reverse();
+    for (let n = treeNode; n; n = n.parent) back.unshift(n);
     let tip = treeNode;
     const fwd = [];
     while (tip.children[0]) { tip = tip.children[0]; fwd.push(tip); }
@@ -156,17 +155,14 @@ let tbCache = new Map(); // fen -> tablebase answer
 class AnalysisPage extends SettingsPage {
     init() {
         fillSelects();
-        this.registerFormElement('an_engine', 'Engine:', 'select', CFG.an_engine);
-        this.registerFormElement('an_human', 'Human model:', 'select', CFG.an_human);
-        this.registerFormElement('an_band', 'Rating:', 'select', CFG.an_band);
-        this.registerFormElement('an_lines', 'Lines:', 'input', CFG.an_lines);
-        this.registerFormElement('an_threads', 'Threads:', 'input', CFG.an_threads);
-        this.registerFormElement('an_hash', 'Hash:', 'input', CFG.an_hash);
-        this.registerFormElement('an_wdl', 'Win / draw / loss:', 'checkbox', CFG.an_wdl);
-        this.registerFormElement('an_book', 'Opening book:', 'checkbox', CFG.an_book);
-        this.registerFormElement('an_time', 'Search time:', 'range', CFG.an_time);
-        this.registerFormElement('an_limit_kind', 'Budget kind:', 'select', CFG.an_limit_kind);
-        this.registerFormElement('an_depth', 'Search depth:', 'range', CFG.an_depth);
+        for (const [key, label, type] of [
+            ['an_engine', 'Engine:', 'select'], ['an_human', 'Human model:', 'select'], ['an_band', 'Rating:', 'select'],
+            ['an_lines', 'Lines:', 'input'], ['an_threads', 'Threads:', 'input'], ['an_hash', 'Hash:', 'input'],
+            ['an_wdl', 'Win / draw / loss:', 'checkbox'], ['an_book', 'Opening book:', 'checkbox'],
+            ['an_time', 'Search time:', 'range'], ['an_limit_kind', 'Budget kind:', 'select'],
+            ['an_depth', 'Search depth:', 'range'], ['an_game', 'Game:', 'select'], ['an_variant', 'Variant:', 'select'],
+            ['an_engine2', 'Second engine:', 'select'],
+        ]) this.registerFormElement(key, label, type, CFG[key]);
 
         // THE TWO ENGINES ARE INDEPENDENT: a human-model switch must not restart the analysis
         $('an_human_select')?.addEventListener('change', () => { syncBandRow(); reloadHuman(); });
@@ -178,10 +174,7 @@ class AnalysisPage extends SettingsPage {
             const note = swapNote(cfg('an_engine'));
             if (note) status(note);
         });
-        this.registerFormElement('an_game', 'Game:', 'select', CFG.an_game);
         $('an_game_select')?.addEventListener('change', () => applyGame());
-        this.registerFormElement('an_variant', 'Variant:', 'select', CFG.an_variant);
-        this.registerFormElement('an_engine2', 'Second engine:', 'select', CFG.an_engine2);
         $('an_variant_select')?.addEventListener('change', () => onVariantChange());
         $('an_engine2_select')?.addEventListener('change', () => {
             const refused = refuseFairyOnly('an_engine2', '');
@@ -207,17 +200,14 @@ class AnalysisPage extends SettingsPage {
         }
         // a number the machine cannot honour gets one amber sentence, live as it is typed
         const anWarn = () => refreshLimitWarnings($('an_limits_warn'), $('an_threads_input')?.value, $('an_hash_input')?.value);
-        $('an_threads_input')?.addEventListener('input', anWarn);
-        $('an_hash_input')?.addEventListener('input', anWarn);
+        for (const id of ['an_threads_input', 'an_hash_input']) $(id)?.addEventListener('input', anWarn);
         setTimeout(anWarn, 300);   // once the stored values have been pulled into the form
         $('an_wdl_checkbox')?.addEventListener('change', () => reloadEngine());
         $('an_book_checkbox')?.addEventListener('change', () => renderBook());
         // the budget needs no engine reload (it is never a setoption); letting go restarts the search
-        $('an_time_range')?.addEventListener('input', () => syncTimeUi());
-        $('an_time_range')?.addEventListener('change', () => { syncTimeUi(); go(cursor); });
-        $('an_depth_range')?.addEventListener('input', () => syncTimeUi());
-        $('an_depth_range')?.addEventListener('change', () => { syncTimeUi(); go(cursor); });
-        $('an_limit_kind_select')?.addEventListener('change', () => { syncTimeUi(); go(cursor); });
+        for (const id of ['an_time_range', 'an_depth_range']) $(id)?.addEventListener('input', () => syncTimeUi());
+        for (const id of ['an_time_range', 'an_depth_range', 'an_limit_kind_select'])
+            $(id)?.addEventListener('change', () => { syncTimeUi(); go(cursor); });
 
         $('an_load')?.addEventListener('click', () => loadFromInput());
         wirePgnDrop(document.getElementById('an-form'), $('an_pgn'), (text) => {
@@ -350,9 +340,7 @@ function fillSelects() {
     }
     const hs = $('an_human_select');
     if (hs && !hs.options.length) {
-        hs.innerHTML = '<option value="maia">Maia 1</option>'
-                     + '<option value="maia2">Maia 2</option>'
-                     + '<option value="maia3">Maia 3</option>'
+        hs.innerHTML = ['maia', 'maia2', 'maia3'].map(k => `<option value="${k}">${humanLabel(k)}</option>`).join('')
                      + '<option value="">Off</option>';
     }
     const bs = $('an_band_select');
@@ -365,17 +353,11 @@ function syncTimeUi() {
     const t = $('an_time_range'), d = $('an_depth_range'), out = $('an_time_unit');
     t?.classList.toggle('hidden', kind === 'depth');
     d?.classList.toggle('hidden', kind !== 'depth');
-    if (kind === 'depth') {
-        if (!d) return;
-        const plies = Math.max(1, Math.min(AN_DEPTH_MAX, +d.value || CFG.an_depth));
-        if (out) out.textContent = String(plies);
-        d.style.setProperty('--fill', `${((plies - 1) / (AN_DEPTH_MAX - 1)) * 100}%`);
-        return;
-    }
-    if (!t) return;
-    const secs = Math.max(1, Math.min(AN_INFINITE, +t.value || AN_INFINITE));
-    if (out) out.textContent = secs >= AN_INFINITE ? '∞' : `${secs}s`;
-    t.style.setProperty('--fill', `${((secs - 1) / (AN_INFINITE - 1)) * 100}%`);
+    const depth = kind === 'depth', el = depth ? d : t, max = depth ? AN_DEPTH_MAX : AN_INFINITE;
+    if (!el) return;
+    const v = Math.max(1, Math.min(max, +el.value || (depth ? CFG.an_depth : AN_INFINITE)));
+    if (out) out.textContent = depth ? String(v) : v >= AN_INFINITE ? '∞' : `${v}s`;
+    el.style.setProperty('--fill', `${((v - 1) / (max - 1)) * 100}%`);
 }
 
 function syncBandRow() {
@@ -392,8 +374,8 @@ function syncBandRow() {
     }
 }
 
-function status(text, kind) {
-    const el = $('an_status');
+function status(text, kind, id = 'an_status') {
+    const el = $(id);
     if (!el) return;
     el.textContent = text;
     el.className = 'an-status' + (kind ? ` an-${kind}` : '');
@@ -401,8 +383,7 @@ function status(text, kind) {
 
 function loadStart() {
     const c = newChess();
-    treeRoot = mkNode(c.fen(), c.turn(), null, null, null,
-                      {holdings: {w: '', b: ''}, promoted: '', checksLeft: {w: 3, b: 3}});
+    treeRoot = mkNode(c.fen(), c.turn(), null, null, null);   // a root's pockets and check counts start empty and full
     treeNode = treeRoot;
     relinkLine();
     evalCache.clear(); evalCache2.clear(); humanCache.clear(); bandCache.clear();
@@ -604,8 +585,7 @@ function nodeExtras(parent, mv) {
     const out = {};
     if (v === 'crazyhouse') {
         let {w, b} = parent.holdings || {w: '', b: ''};
-        let promoted = parent.promoted || '';
-        const squares = promoted ? promoted.split(',').filter(Boolean) : [];
+        const squares = (parent.promoted || '').split(',').filter(Boolean);
         const drop = mv.san?.includes('@');
         if (drop) {
             const type = mv.san[1] === '@' ? mv.san[0].toLowerCase() : 'p';
@@ -703,9 +683,7 @@ async function inlineImage(url) {
     try {
         const r = await fetch(url);
         if (!r.ok) return null;
-        const buf = new Uint8Array(await r.arrayBuffer());
-        let bin = '';
-        for (let i = 0; i < buf.length; i++) bin += String.fromCharCode(buf[i]);
+        const bin = Array.from(new Uint8Array(await r.arrayBuffer()), b => String.fromCharCode(b)).join('');
         return `data:${r.headers.get('content-type') || 'image/png'};base64,${btoa(bin)}`;
     } catch (e) { return null; }
 }
@@ -909,37 +887,29 @@ async function reloadHuman() {
     // MAIA 3 IS ONE NET WITH A DIAL: a band change retunes the LIVE engine (SelfElo/OppoElo) instead
     // of reloading 92MB, as the panel does
     const dialKind = cfg('an_human');
-    if (human && takesRating(dialKind) && String(humanKey || '').startsWith(`${dialKind}|`)) {
+    const dial = human && takesRating(dialKind) && String(humanKey || '').startsWith(`${dialKind}|`);
+    if (dial) {
         const band = ratingFor(dialKind, cfg('an_band') || CFG.an_band);
         human.send(`setoption name SelfElo value ${band}`);
         human.send(`setoption name OppoElo value ${band}`);
         humanKey = `${dialKind}|${band}`;
-        const pos = positions[cursor];
-        if (!pos) return;
-        renderHumanLines(pos, null);
-        try {
-            await humanFor(pos);
-            // stepped away: renderBands(pos) would cancel the new position's sweep
-            if (positions[cursor]?.fen !== pos.fen) return;
-            render();
-            renderBands(pos);
-        } catch (e) { humanUnavailable(pos, e); }
-        return;
-    }
-    if (human) { try { human.dispose?.(); } catch (e) { /* */ } human = null; humanKey = null; }
+    } else if (human) { try { human.dispose?.(); } catch (e) { /* */ } human = null; humanKey = null; }
     const pos = positions[cursor];
     if (!pos) return;
     renderHumanLines(pos, null);
     try {
-        const h = await ensureHuman();
-        if (positions[cursor]?.fen !== pos.fen) return;   // stepped away during the load
-        if (!h) {
-            renderHumanLines(pos, null);
-            // turned Off: clear its chart and arrow (not when the page was left mid-load)
-            if (!cfg('an_human')) { renderArrows(pos, evalCache.get(pos.fen), null); renderBands(pos); }
-            return;
+        if (!dial) {
+            const h = await ensureHuman();
+            if (positions[cursor]?.fen !== pos.fen) return;   // stepped away during the load
+            if (!h) {
+                renderHumanLines(pos, null);
+                // turned Off: clear its chart and arrow (not when the page was left mid-load)
+                if (!cfg('an_human')) { renderArrows(pos, evalCache.get(pos.fen), null); renderBands(pos); }
+                return;
+            }
         }
         await humanFor(pos);
+        // stepped away: renderBands(pos) would cancel the new position's sweep
         if (positions[cursor]?.fen !== pos.fen) return;
         render();
         renderBands(pos);
@@ -1021,14 +991,18 @@ async function analyseNow(gen) {
     if (!pos) return;
     const meta = $('an_engine_meta');
     if (meta) meta.textContent = 'thinking…';
+    // a column whose engine failed stops claiming a search (col: 'engine' | 'engine2')
+    const notRunning = (col) => {
+        const m = $(`an_${col}_meta`), l = $(`an_${col}_lines`);
+        if (m) m.textContent = 'not running';
+        if (l) l.innerHTML = '<div class="an-lrow"><span></span><span class="an-lval">not running</span><span></span></div>';
+    };
     await stopSearch();                 // the previous search must be finished, not merely told to stop
     if (gen !== pageGen) return;
     let e;
     try { e = await ensureEngine(); } catch (err) {
         // the column stops claiming a search; the status line says why
-        if (meta) meta.textContent = 'not running';
-        const lines = $('an_engine_lines');
-        if (lines) lines.innerHTML = '<div class="an-lrow"><span></span><span class="an-lval">not running</span><span></span></div>';
+        notRunning('engine');
         return status(String(err.message || err), 'err');
     }
     if (!e) return;                      // the page was left while it loaded; it has been disposed
@@ -1039,27 +1013,24 @@ async function analyseNow(gen) {
     const wantDepth = String(cfg('an_limit_kind')) === 'depth'
         ? Math.max(1, Math.min(AN_DEPTH_MAX, +cfg('an_depth') || CFG.an_depth)) : 0;
     const meta1 = (res) => `depth ${res.depth}${res.nodes ? ` · ${(res.nodes / 1000).toFixed(0)}k` : ''}${res.done ? ' · done' : ''}`;
-    // a column whose engine failed stops claiming a search (col: 'engine' | 'engine2')
-    const notRunning = (col) => {
-        const m = $(`an_${col}_meta`), l = $(`an_${col}_lines`);
-        if (m) m.textContent = 'not running';
-        if (l) l.innerHTML = '<div class="an-lrow"><span></span><span class="an-lval">not running</span><span></span></div>';
-    };
-    // the engine sees the node's FULL state; the caches stay keyed by the plain fen
-    const search = e.startInfinite(engineFen(pos), pos.turn, (res) => {
+    // One column's search. The engine sees the node's FULL state; the caches stay keyed by the plain
+    // fen. A native search that failed says so, as a failed start does.
+    const startColumn = (eng, col, cache, draw, failed) => eng.startInfinite(engineFen(pos), pos.turn, (res) => {
         if (cursor !== at || positions[at]?.fen !== pos.fen) return;
-        evalCache.set(pos.fen, res);
+        cache.set(pos.fen, res);
+        draw(res);
+        const m = $(`an_${col}_meta`);
+        if (m) m.textContent = meta1(res);
+    }, {depth: wantDepth, onError: (err) => {
+        if (cursor !== at || positions[at]?.fen !== pos.fen) return;
+        notRunning(col);
+        status(failed(err), 'err');
+    }});
+    const search = startColumn(e, 'engine', evalCache, (res) => {
         renderEval(pos, res);
         renderEngineLines(pos, res);
         renderArrows(pos, res, humanCache.get(humanCacheKey(pos.fen)));
-        const m = $('an_engine_meta');
-        if (m) m.textContent = meta1(res);
-    }, {depth: wantDepth, onError: (err) => {
-        // a native search that failed says so, as a failed start does
-        if (cursor !== at || positions[at]?.fen !== pos.fen) return;
-        notRunning('engine');
-        status(String(err.message || err), 'err');
-    }});
+    }, (err) => String(err.message || err));
     liveSearch = search;
     if (cfg('an_engine2')) {
         try {
@@ -1067,17 +1038,8 @@ async function analyseNow(gen) {
             if (e2 && cursor === at && positions[at]?.fen === pos.fen) {
                 const m2 = $('an_engine2_meta');
                 if (m2) m2.textContent = 'thinking…';
-                liveSearch2 = e2.startInfinite(engineFen(pos), pos.turn, (res) => {
-                    if (cursor !== at || positions[at]?.fen !== pos.fen) return;
-                    evalCache2.set(pos.fen, res);
-                    renderEngine2Lines(pos, res);
-                    const m2 = $('an_engine2_meta');
-                    if (m2) m2.textContent = meta1(res);
-                }, {depth: wantDepth, onError: (err) => {
-                    if (cursor !== at || positions[at]?.fen !== pos.fen) return;
-                    notRunning('engine2');
-                    status(`Second engine unavailable (${err.message || err})`, 'err');
-                }});
+                liveSearch2 = startColumn(e2, 'engine2', evalCache2, (res) => renderEngineLines(pos, res, true),
+                                          (err) => `Second engine unavailable (${err.message || err})`);
             }
         } catch (err) {
             notRunning('engine2');
@@ -1118,14 +1080,11 @@ async function humanFor(pos) {
     if (anVariant() !== 'chess' || largeGame()) return null;   // the nets know one game
     const key = humanCacheKey(pos.fen);
     if (humanCache.has(key)) return humanCache.get(key);
+    const keep = (out) => { humanCache.set(key, out); return out; };
     const kind = cfg('an_human');
     // the sweep's answer for the selected band IS this column: no second forward pass
     const swept = bandCache.get(bandKey(pos.fen, kind))?.[cfg('an_band')];
-    if (swept?.length) {
-        const out = swept.slice(0, 5);
-        humanCache.set(key, out);
-        return out;
-    }
+    if (swept?.length) return keep(swept.slice(0, 5));
     const h = await ensureHuman();
     if (!h) return null;
     // A dial net's sweep runs on THIS engine, so its call goes through the sweep queue (mid-sweep it
@@ -1146,20 +1105,14 @@ async function humanFor(pos) {
         throw err;
     }
     if (!res) return null;
-    if (res.cached) {
-        const out = res.cached.slice(0, 5);
-        humanCache.set(key, out);
-        return out;
-    }
+    if (res.cached) return keep(res.cached.slice(0, 5));
     // THE NET'S OWN PROBABILITY (`maiaprob`), never renormalised over the lines shown: it is a share
     // of EVERY legal move. A rank decay, normalised, is the fallback for an older adapter.
     const raw = (res.lines || []).filter(l => l.pv?.[0]);
     const real = raw.every(l => l.prob != null);
     const w = raw.map((l, i) => real ? l.prob : Math.max(0.0001, Math.exp(-i * 0.9)));
     const total = real ? 1 : (w.reduce((a, b) => a + b, 0) || 1);
-    const out = raw.map((l, i) => ({uci: l.pv[0], prob: w[i] / total}));
-    humanCache.set(key, out);
-    return out;
+    return keep(raw.map((l, i) => ({uci: l.pv[0], prob: w[i] / total})));
 }
 
 // COMPARE NETS: the same position through every human model we ship, side by side. A BUTTON, never
@@ -1179,10 +1132,10 @@ function fenPly(fen) {
     return 2 * (Math.max(1, parseInt(full, 10) || 1) - 1) + (stm === 'b' ? 1 : 0);
 }
 
-// The Maia-1 band closest to a rating (ties go down); a rating that is already a band is itself.
+// The Maia-1 band closest to a rating (ties go down); a rating that is already a band is itself, and
+// junk (NaN, no distance is smaller) is the lowest band.
 function nearestMaia1Band(rating) {
     const r = Number(rating);
-    if (!Number.isFinite(r)) return MAIA_BANDS[0];
     return MAIA_BANDS.reduce((best, b) => Math.abs(b - r) < Math.abs(best - r) ? b : best, MAIA_BANDS[0]);
 }
 
@@ -1338,20 +1291,15 @@ function renderPockets() {
     const top = $('an_pocket_top'), bottom = $('an_pocket_bottom');
     if (!top || !bottom) return;
     const zh = anVariant() === 'crazyhouse';
-    top.classList.toggle('hidden', !zh);
-    bottom.classList.toggle('hidden', !zh);
+    for (const el of [top, bottom]) el.classList.toggle('hidden', !zh);
     if (!zh) { armedDrop = null; return; }
     const pos = positions[cursor];
     if (!pos) return;
-    const bottomSide = flipped ? 'b' : 'w';
-    const topSide = flipped ? 'w' : 'b';
     // arming only on the side TO MOVE; an-pk-row puts the pieces in the grid's board column
     const row = (html) => `<div class="an-pk-row">${html || '<span class="an-pk-none">no pieces in hand</span>'}</div>`;
-    top.innerHTML = row(pocketHtml(topSide, pos.holdings?.[topSide], pos.turn === topSide));
-    bottom.innerHTML = row(pocketHtml(bottomSide, pos.holdings?.[bottomSide], pos.turn === bottomSide));
-    for (const host of [top, bottom]) {
-        host.querySelectorAll('[data-drop]').forEach(el =>
-            el.addEventListener('click', () => armDrop(el.dataset.drop)));
+    for (const [host, side] of [[top, flipped ? 'w' : 'b'], [bottom, flipped ? 'b' : 'w']]) {
+        host.innerHTML = row(pocketHtml(side, pos.holdings?.[side], pos.turn === side));
+        host.querySelectorAll('[data-drop]').forEach(el => el.addEventListener('click', () => armDrop(el.dataset.drop)));
     }
 }
 
@@ -1434,7 +1382,7 @@ function render() {
     const col2 = $('an_engine2_col');
     if (col2) col2.classList.toggle('hidden', !cfg('an_engine2'));
     col2?.parentElement?.classList.toggle('an-cols-3', !!cfg('an_engine2'));
-    if (cfg('an_engine2')) renderEngine2Lines(pos, evalCache2.get(pos.fen));
+    if (cfg('an_engine2')) renderEngineLines(pos, evalCache2.get(pos.fen), true);
     renderHumanLines(pos, hum);
     renderArrows(pos, ev, hum);
     renderBook();
@@ -1475,10 +1423,8 @@ function renderEval(pos, ev) {
         else {
             // permille, side-to-move relative -> white-first, each number named
             const [w, d, l] = pos.turn === 'w' ? wdl : [wdl[2], wdl[1], wdl[0]];
-            wdlEl.innerHTML =
-                `<span class="an-wdl-seg an-wdl-w">White ${(w / 10).toFixed(1)}%</span>`
-              + `<span class="an-wdl-seg an-wdl-d">Draw ${(d / 10).toFixed(1)}%</span>`
-              + `<span class="an-wdl-seg an-wdl-b">Black ${(l / 10).toFixed(1)}%</span>`;
+            wdlEl.innerHTML = [['w', 'White', w], ['d', 'Draw', d], ['b', 'Black', l]]
+                .map(([k, name, v]) => `<span class="an-wdl-seg an-wdl-${k}">${name} ${(v / 10).toFixed(1)}%</span>`).join('');
         }
     }
 }
@@ -1527,27 +1473,18 @@ function engineRowsHtml(pos, ev, second) {
     }).join('') : `<div class="an-lrow"><span></span><span class="an-lval">${emptyColumnWord(pos, ev?.done)}</span><span></span></div>`;
 }
 
-function renderEngineLines(pos, ev) {
-    const host = $('an_engine_lines');
+// `second`: the second engine's column, titled with the engine that runs
+function renderEngineLines(pos, ev, second = false) {
+    const host = $(second ? 'an_engine2_lines' : 'an_engine_lines');
     if (!host) return;
-    host.innerHTML = engineRowsHtml(pos, ev, false);
+    const title = second && $('an_engine2_title');
+    if (title) title.textContent = ENGINES.find(x => x.id === engineFor(cfg('an_engine2')))?.label || 'Second engine';
+    host.innerHTML = engineRowsHtml(pos, ev, second);
     wireLineClicks(host);
 }
 
 // the second engine's column: same rows, its own palette
 const RANK_COLOURS_B = ['#c98a2d', '#b0925c', '#a88865', '#8f8f8f', '#7f8b95'];
-
-function renderEngine2Lines(pos, ev) {
-    const host = $('an_engine2_lines');
-    if (!host) return;
-    const title = $('an_engine2_title');
-    if (title) {
-        const id = engineFor(cfg('an_engine2'));
-        title.textContent = ENGINES.find(x => x.id === id)?.label || 'Second engine';
-    }
-    host.innerHTML = engineRowsHtml(pos, ev, true);
-    wireLineClicks(host);
-}
 
 function renderHumanLines(pos, hum) {
     const host = $('an_human_lines');
@@ -1584,13 +1521,9 @@ function renderArrows(pos, ev, hum) {
         svg.style.width = `${inner.clientWidth}px`;
         svg.style.height = `${inner.clientHeight}px`;
     }
-    const out = [];
-    (ev?.lines || []).filter(l => legalHere(pos.fen, l.pv?.[0]))
-        .slice(0, Math.max(1, +cfg('an_lines'))).forEach((l, i) => {
-        if (!l.pv?.[0]) return;
-        out.push(arrow(l.pv[0], RANK_COLOURS[Math.min(i, 4)], Math.max(0.08, 0.15 - i * 0.02),
-                       Math.max(0.35, 0.85 - i * 0.15), i + 1));
-    });
+    const out = (ev?.lines || []).filter(l => legalHere(pos.fen, l.pv?.[0]))
+        .slice(0, Math.max(1, +cfg('an_lines'))).map((l, i) => arrow(l.pv[0], RANK_COLOURS[Math.min(i, 4)],
+            Math.max(0.08, 0.15 - i * 0.02), Math.max(0.35, 0.85 - i * 0.15), i + 1));
     if (hum?.[0]) out.push(arrow(hum[0].uci, '#a8657f', 0.12, 0.8, null));
     svg.innerHTML = out.filter(Boolean).join('');
 }
@@ -1766,6 +1699,8 @@ function queueSweep(fn) { bandChain = bandChain.then(fn, fn); return bandChain; 
 // asked for (`bandRun`), so stepping through a game queues no stale ones.
 async function sweepBands(pos, kind, run, onStep) {
     const steps = bandSteps(kind);
+    const opts = (level) => ({variant: 'chess', multipv: BAND_MULTIPV, maiaLevel: level,
+                              limitKind: 'depth', limitValue: 1, threads: 1, hash: 16});
     const acc = {};
     let shared = null;
     let borrowed = false;
@@ -1780,8 +1715,7 @@ async function sweepBands(pos, kind, run, onStep) {
             } else {
                 // null also means the page was left or the model replaced during the wait
                 if (run !== bandRun) return null;
-                shared = makeEngine(kind, {variant: 'chess', multipv: BAND_MULTIPV, maiaLevel: steps[0],
-                                              limitKind: 'depth', limitValue: 1, threads: 1, hash: 16}, 'analysis-band');
+                shared = makeEngine(kind, opts(steps[0]), 'analysis-band');
                 await shared.start();
             }
         }
@@ -1793,9 +1727,7 @@ async function sweepBands(pos, kind, run, onStep) {
             try {
                 let e = shared;
                 if (!e) {
-                    e = makeEngine('maia', {variant: 'chess', multipv: BAND_MULTIPV, maiaLevel: band,
-                                            limitKind: 'depth', limitValue: 1, threads: 1, hash: 16},
-                                   `analysis-band-${band}`);
+                    e = makeEngine('maia', opts(band), `analysis-band-${band}`);
                     await e.start();
                 } else {
                     // MAIA 2 AND 3 TAKE SelfElo/OppoElo, NOT UCI_Elo (offscreen/maia3.js), both ends
@@ -2214,10 +2146,7 @@ function matchPgn(g, names, event, variant, standardFen) {
     return tags.map(([k, v]) => `[${k} "${String(v).replace(/"/g, "'")}"]`).join('\n') + '\n\n' + body.join(' ');
 }
 
-function matchStatus(text, kind) {
-    const el = $('an_match_status');
-    if (el) { el.textContent = text; el.className = 'an-status' + (kind ? ` an-${kind}` : ''); }
-}
+const matchStatus = (text, kind) => status(text, kind, 'an_match_status');
 
 function syncMatchUi() {
     const running = !!match?.running;
@@ -2289,9 +2218,8 @@ async function runMatch() {
     const standardFen = rules().fen();
     const startFen = $('an_match_from')?.value === 'current' ? (positions[cursor]?.fen || standardFen) : standardFen;
     if (matchOutcome(rules(startFen), 0)) return matchStatus('That position is already over; there is no game to play from it.', 'err');
-    const label = (id) => ENGINES.find(e => e.id === id)?.label || id;
     // the same engine on both sides still needs two names
-    const names = a === b ? {A: `${label(a)} (A)`, B: `${label(b)} (B)`} : {A: label(a), B: label(b)};
+    const names = a === b ? {A: `${engineLabel(a)} (A)`, B: `${engineLabel(b)} (B)`} : {A: engineLabel(a), B: engineLabel(b)};
     match = {running: true, stopped: false, engines: [], games: [], names, variant, standardFen,
              budget: {kind, value}, error: null};
     syncMatchUi();
@@ -2388,11 +2316,6 @@ function pvText(fen, pv, n) {
         }
         return out.slice(1).join(' ');
     } catch (e) { return ''; }
-}
-
-function esc(s) {
-    return String(s ?? '').replace(/[&<>"']/g, c =>
-        ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 }
 
 define({

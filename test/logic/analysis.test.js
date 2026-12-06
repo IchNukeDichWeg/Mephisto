@@ -111,7 +111,7 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
     console.log('\nengine vs engine match:');
     const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s0 = aj.indexOf('// ENGINE VS ENGINE'), s1 = aj.indexOf('function matchStatus(');
+    const s0 = aj.indexOf('// ENGINE VS ENGINE'), s1 = aj.indexOf('const matchStatus =');
     ok('the match block can be sliced', s0 > 0 && s1 > s0);
     const mctx = {console};
     mctx.self = mctx;
@@ -254,7 +254,8 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
     ok('an Analysis engine that fails to start stops saying "thinking…" in its column and its lines, and says why on the status line',
-       /try \{ e = await ensureEngine\(\); \} catch \(err\) \{[\s\S]{0,500}?meta\.textContent = 'not running';[\s\S]{0,300}?an_engine_lines[\s\S]{0,300}?return status\(String\(err\.message \|\| err\), 'err'\);/.test(an)); }
+       /const notRunning = \(col\) => \{\s*const m = \$\(`an_\$\{col\}_meta`\), l = \$\(`an_\$\{col\}_lines`\);\s*if \(m\) m\.textContent = 'not running';\s*if \(l\) l\.innerHTML = '[^']*not running/.test(an)
+       && /try \{ e = await ensureEngine\(\); \} catch \(err\) \{[\s\S]{0,300}?notRunning\('engine'\);[\s\S]{0,100}?return status\(String\(err\.message \|\| err\), 'err'\);/.test(an)); }
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // Compare nets asks Maia-1 only for a band it has (F15)
     const asrc = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8'), esrc = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
@@ -944,7 +945,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             ${aj.includes('function swapNote(') ? decls(aj, 'swapNote') : ''}
             const FAIRY_ENGINE = 'fairy-stockfish-14-nnue', FAIRY_ONLY = ['crazyhouse'];
             ${aj.includes('function refuseFairyOnly(') ? decls(aj, 'refuseFairyOnly') : ''}
-            ${cut("$('an_engine_select')?.addEventListener('change', ", "this.registerFormElement('an_game'")}`, c);
+            ${cut("$('an_engine_select')?.addEventListener('change', ", "$('an_game_select')")}`, c);
         const pick = (variant, engine) => { c.said.length = 0; Object.assign(c.conf, {an_variant: variant, an_engine: engine}); c.handlers.an_engine_select(); return c.said.slice(); };
         res = {c960: pick('fischerandom', 'sf18-native'), std: pick('chess', 'sf18-native'), wasm: pick('fischerandom', 'stockfish-18-nnue'), reloads: c.reloads};
     } catch (e) { res = {err: String(e.message || e)}; }

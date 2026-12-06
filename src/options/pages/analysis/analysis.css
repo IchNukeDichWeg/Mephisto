@@ -5,8 +5,8 @@
 
 /* THE SETUP CONTROLS ARE STACKED, one per line, label left and the control in the settings pages'
    fixed right-hand block. These grids are display:block, so no flex weight on their rows applies. */
-.an-grid:not(.an-grid-budget):not(.an-grid-load) { display: block; }
-.an-grid:not(.an-grid-budget):not(.an-grid-load) > .an-f {
+.an-grid:not(.an-grid-load) { display: block; }
+.an-grid:not(.an-grid-load) > .an-f {
     display: flex;
     flex-direction: row;
     align-items: center;
@@ -19,16 +19,11 @@
 }
 .an-grid:not(.an-grid-budget):not(.an-grid-load) > .an-f:last-child { border-bottom: 0; }
 /* the label takes the slack, the control keeps the 234px block used everywhere else */
-.an-grid:not(.an-grid-budget):not(.an-grid-load) > .an-f > span:first-child { flex: 1 1 auto; white-space: normal; overflow: visible; font-weight: 500; }
+.an-grid:not(.an-grid-load) > .an-f > span:first-child { flex: 1 1 auto; white-space: normal; overflow: visible; font-weight: 500; }
 .an-grid:not(.an-grid-budget):not(.an-grid-load) > .an-f > *:not(span:first-child) { flex: 0 0 234px; }
 /* the budget: the SAME row shape as every settings slider, hairlines above and below */
-.an-grid-budget { display: block; margin-top: 14px; }
-.an-grid-budget > .an-f {
-    display: flex; flex-direction: row; align-items: center; gap: 16px;
-    padding: 9px 2px; min-height: 46px; font-size: 13.5px; color: var(--mp-text);
-    border-top: 1px solid var(--mp-hair); border-bottom: 1px solid var(--mp-hair);
-}
-.an-grid-budget > .an-f > span:first-child { flex: 1 1 auto; white-space: normal; overflow: visible; font-weight: 500; }
+.an-grid-budget { margin-top: 14px; }
+.an-grid-budget > .an-f { border-top: 1px solid var(--mp-hair); }
 .an-grid-load { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; align-items: center; }
 .an-grid-load > * { flex: 0 0 auto; }
 .an-f { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--mp-dim); min-width: 0; }
@@ -123,12 +118,9 @@
 }
 .an-topbar-info { min-width: 0; }
 .an-topbar-btns { display: flex; gap: 6px; flex: 0 0 auto; }
-.an-topbar .an-wdl { margin-top: 0; }
-.an-topbar .an-extras { margin-top: 4px; }
 
 /* WDL, each number NAMED */
-.an-wdl { display: flex; gap: 14px; margin-top: 8px; font-size: 12px; font-variant-numeric: tabular-nums; }
-.an-wdl:empty { margin-top: 0; }
+.an-wdl { display: flex; gap: 14px; font-size: 12px; font-variant-numeric: tabular-nums; }
 .an-wdl-seg { display: flex; align-items: center; gap: 5px; color: var(--mp-dim); }
 .an-wdl-seg::before { content: ''; width: 8px; height: 8px; border-radius: 2px; border: 1px solid var(--mp-line); }
 .an-wdl-w::before { background: #e8e8e2; }
@@ -136,8 +128,7 @@
 .an-wdl-b::before { background: #2b2b2b; }
 
 /* the opening's name and the tablebase's verdict, in the WDL row's style */
-.an-extras { display: flex; gap: 16px; margin-top: 6px; font-size: 12px; color: var(--mp-dim); }
-.an-extras:empty { margin-top: 0; }
+.an-extras { display: flex; gap: 16px; margin-top: 4px; font-size: 12px; color: var(--mp-dim); }
 .an-extras span:empty { display: none; }
 #an_opening { font-weight: 600; color: var(--mp-text); }
 

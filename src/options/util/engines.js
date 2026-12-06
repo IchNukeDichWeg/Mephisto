@@ -200,8 +200,7 @@ class WasmEngine {
         if (!this.isMaia() && this.opts.variant === 'fischerandom' && this.name !== 'fairy-stockfish-14-nnue') {
             this.send('setoption name UCI_Chess960 value true');
         }
-        this.send('ucinewgame');
-        await this.isready();
+        await this.newGame();
     }
 
     // Every net that answers in ONE forward pass (Maia, Maia-2, Elite Leela): no threads, hash or depth.

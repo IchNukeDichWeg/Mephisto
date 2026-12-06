@@ -88,7 +88,7 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc} = require('./harness');
     // Maia-2 was wired everywhere EXCEPT the two dropdowns -- KNOWN_HUMAN already accepted it and the
     // offscreen adapter already took its ratings, so the only thing missing was being offerable.
     ok('the review page offers Maia 2', /<option value="maia2">/.test(rv));
-    ok('...and so does the analysis page', /<option value="maia2">/.test(an));
+    ok('...and so does the analysis page', /\['maia', 'maia2', 'maia3'\]\.map\(k => `<option value="\$\{k\}">/.test(an));
     for (const kind of ['maia', 'maia2', 'maia3']) {
         ok(`${kind} is a known human model`, new RegExp(`KNOWN_HUMAN = \\[[^\\]]*'${kind}'`).test(eng));
     }
