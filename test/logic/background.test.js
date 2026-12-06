@@ -433,7 +433,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const probe = decls(b, ['PUZ_PROBE_ID', 'PUZZLE_ROUTES', 'PUZ_PROBE_MATCHES', 'PUZZLE_PAGE_URL', 'puzProbeChain', 'syncPuzProbe']);
+    const probe = decls(b, ['storedJson', 'PUZ_PROBE_ID', 'PUZZLE_ROUTES', 'PUZ_PROBE_MATCHES', 'PUZZLE_PAGE_URL', 'puzProbeChain', 'syncPuzProbe']);
     const calls = [];
     const mk = (existing) => {
         calls.length = 0;
@@ -1023,7 +1023,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     }
     ok('SYSB-1: install() records the version it installs over (marker `from`, backup `to`)',
        /JSON\.stringify\(\{version: rel\.latest, from: installed\.version, paths:/.test(upSrc) && /backupCurrent\(dir, installed\.version, files\.map\(f => f\.path\), onStatus, rel\.latest\)/.test(upSrc)
-       && /JSON\.stringify\(\{version, to, saved, added,/.test(upSrc));
+       && /backupCurrent\(dir, version, paths, onStatus, to\) \{[\s\S]{0,150}?\{version, to, saved: \[\], added: \[\],/.test(upSrc)
+       && /JSON\.stringify\(\{\.\.\.m, to, saved, added\}/.test(upSrc));
 })().catch(e => { fails++; console.log('FAIL SYSB-1 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.330 SYSB-2: a staged update with a missing file is dropped, so Install downloads again (and keeps the good backup) ----
 (async () => {
@@ -1358,10 +1359,10 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const rel = (tag, extra) => ({tag_name: tag, html_url: 'u', name: tag, body: '', assets: [{name: `mephisto-${tag.replace(/^v/, '')}-update.zip`, browser_download_url: 'zip', size: 1}], ...extra});
     const run = (latest, list) => {
-        const c = vm.createContext({AbortController, setTimeout, clearTimeout, Date, String, Array, parseInt, UPDATE_REPO: 'o/r', UPDATE_TTL_MS: 1,
+        const c = vm.createContext({AbortController, AbortSignal, setTimeout, clearTimeout, Date, String, Array, parseInt, UPDATE_REPO: 'o/r', UPDATE_TTL_MS: 1,
             asked: [], chrome: {runtime: {getManifest: () => ({version: '3.1.330'})}, storage: {local: {get: async () => ({}), set: async () => {}}}}});
         c.fetch = async (u) => { c.asked.push(u.replace(/^.*\/releases/, '')); return u.endsWith('/latest') ? {ok: true, json: async () => latest} : {ok: true, json: async () => list}; };
-        vm.runInContext(decls(bg, ['versionParts', 'isNewer']) + decls(bg, ['VERSION_TAG', 'updateCheck']), c);
+        vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8') + '\n' + decls(bg, ['isNewer']) + decls(bg, ['VERSION_TAG', 'updateCheck']), c);
         return vm.runInContext('updateCheck(true)', c).then(r => ({...r, asked: c.asked}));
     };
     const list = [rel('engines-v2'), rel('v3.1.331'), rel('v3.1.332', {prerelease: true}), rel('v3.1.330'), rel('4pc-nets')];
@@ -1590,7 +1591,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('SYZYGY-1: with no DTZ table (WDL only) the clock cannot apply and the WDL verdict stands',
        rw.category === 'loss' && rw.moves?.every(m => m.category === 'win' && m.dtz === null), [rw.category, rw.moves?.[0]]);
     // a WDL-only local answer whose distances come from the online merge is judged by the clock too
-    Object.assign(c, {setTimeout, clearTimeout, AbortController});
+    Object.assign(c, {setTimeout, clearTimeout, AbortController, AbortSignal});
     try { vm.runInContext(`var TABLEBASE_HOST = 'https://tb', lichess_blocked = () => false, lichess_note_response = () => {};
         var fetch = async () => ({ok: true, json: async () => ({dtm: -21, dtz: -9, category: 'blessed-loss', moves: [
             {uci: 'b4b3', category: 'win', dtz: 7, dtm: 21}, {uci: 'a5a4', category: 'cursed-win', dtz: 8, dtm: 19}]})});\n`
@@ -2161,7 +2162,7 @@ print(r['category'], r['moves'][0]['uci'] if r['moves'] else '-', ','.join(sorte
     ok('SYZYGY-1 (332): halfmoveCategory keeps a mate a loss and still demotes a non-mate',
        S.halfmoveCategory('loss', -1, 100, true) === 'loss' && S.halfmoveCategory('loss', -1, 100) === 'blessed-loss');
     // the online merge into a WDL-only local answer: lichess sends dtz -1 and dtm null for the mate
-    Object.assign(c, {setTimeout, clearTimeout, AbortController});
+    Object.assign(c, {setTimeout, clearTimeout, AbortController, AbortSignal});
     try { vm.runInContext(`var TABLEBASE_HOST = 'https://tb', lichess_blocked = () => false, lichess_note_response = () => {};
         var fetch = async () => ({ok: true, json: async () => ({dtm: 1, dtz: 1, category: 'win', moves: [
             {uci: 'a7a8', category: 'loss', dtz: -1, dtm: null, checkmate: true}, {uci: 'd1d2', category: 'loss', dtz: -2, dtm: -2, zeroing: true},
@@ -2727,11 +2728,11 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
     const fn = (name) => declSrc(bg, name) + '\n';
     const c = vm.createContext({console: {warn() {}, log() {}}, Date, TextEncoder, TextDecoder, Map, Set,
         chrome: {runtime: {id: 'abcdefghijklmnopabcdefghijklmnop'}, tabs: {get: async (id) => ({id})}}});
-    vm.runInContext(['cloudEnvelope', 'versionParts', 'isNewer', 'traceLineBody', 'lichess_blocked', 'lichess_note_response', 'splitPgnGames', 'capMap', 'askerTabId', 'tabOfAsker', 'archiveGamesLookup']
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8') + '\n' + ['cloudEnvelope', 'isNewer', 'traceLineBody', 'lichess_blocked', 'lichess_note_response', 'splitPgnGames', 'capMap', 'askerTabId', 'tabOfAsker', 'archiveGamesLookup']
         .map(fn).join('\n') + decls(bg, ['CLOUD_PROVIDERS']) + 'var LICHESS_COOLDOWN_MS = 60000, lichess_blocked_until = 0;\n'
         + decls(bg, ['ccrVarint', 'ccrTag', 'ccrVf', 'ccrBf', 'ccrSf', 'ccrMf', 'ccrSquare', 'ccrEncodeGameReview'])
         + decls(bg, ['ccrWalk', 'ccrSub', 'ccrSubs', 'ccrNum', 'ccrStr', 'ccrAlg', 'ccrZig', 'ccrSigned', 'ccrIsMsg', 'ccrText', 'ccrDecodeReview', 'ccrDecodeFrames'])
-        + '\nthis.CP = CLOUD_PROVIDERS; this.zig = ccrZig; this.signed = ccrSigned; this.alg = ccrAlg; this.blockedUntil = () => lichess_blocked_until;', c);
+        + '\nthis.versionParts = MephistoUpdater._vparts; this.CP = CLOUD_PROVIDERS; this.zig = ccrZig; this.signed = ccrSigned; this.alg = ccrAlg; this.blockedUntil = () => lichess_blocked_until;', c);
     const env = c.cloudEnvelope(['e2e4', 'e7e5'], null, 35, 15, 'b');
     ok('G5: cloudEnvelope keeps a white-relative cp and flips the side-to-move rawScore for Black',
        env.bestmove === 'e2e4' && env.threat === 'e7e5' && env.lines[0].score === 35 && env.lines[0].rawScore === 'cp -35' && env.lines[0].depth === 15, env);

@@ -13,7 +13,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const man = JSON.parse(fs.readFileSync(ROOT + '/manifest.json', 'utf8'));
     ok('no static entry', !JSON.stringify(man.content_scripts).includes('puz-probe') && man.permissions.includes('scripting'));
     const src = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
-    const body = ['PUZ_PROBE_ID', 'PUZZLE_ROUTES', 'PUZ_PROBE_MATCHES', 'PUZZLE_PAGE_URL', 'puzProbeChain', 'syncPuzProbe'].map(n => declSrc(src, n)).join('\n');
+    const body = ['storedJson', 'PUZ_PROBE_ID', 'PUZZLE_ROUTES', 'PUZ_PROBE_MATCHES', 'PUZZLE_PAGE_URL', 'puzProbeChain', 'syncPuzProbe'].map(n => declSrc(src, n)).join('\n');
     const world = (stored, registered) => {
         const log = []; let M = [];
         const chrome = {storage: {local: {get: async () => stored}}, scripting: {

@@ -8,13 +8,9 @@ function mark(what) { startupMarks.push(`${what} +${Date.now() - WORKER_T0}ms`);
 // the panel (the panel's isolated world sees the SITE's). Same files the options page imports with.
 importScripts('/src/scripts/puzzle-db.js');
 mark('puzzle-db');
-importScripts('/lib/polyglot-random.js');
-importScripts('/src/options/util/polyglot.js');
-importScripts('/src/scripts/book-store.js');
-importScripts('/lib/chess.js');   // the in-browser Syzygy decoder's board
-importScripts('/src/scripts/syzygy.js');
-importScripts('/src/scripts/tb-store.js');
-mark('book-store');   // also covers chess.js, syzygy.js and tb-store.js
+importScripts('/lib/polyglot-random.js', '/src/options/util/polyglot.js', '/src/scripts/book-store.js',
+              '/lib/chess.js', '/src/scripts/syzygy.js', '/src/scripts/tb-store.js');
+mark('book-store');   // also covers chess.js (the in-browser Syzygy decoder's board), syzygy.js and tb-store.js
 importScripts('/src/i18n/i18n.js');
 mark('i18n');
 // The updater only answers "is it set up" and "start it" here: the install needs a page's showDirectoryPicker.
@@ -123,6 +119,12 @@ function editPanelTabs(edit) {
   })).catch(() => {});
 }
 
+// A setting as stored (a JSON string), parsed; `d` when it is unset or corrupt. A storage error rejects.
+async function storedJson(key, d) {
+  const v = (await chrome.storage.local.get(key))[key];
+  try { return JSON.parse(v ?? JSON.stringify(d)); } catch { return d; }
+}
+
 // The tab a request acts on: sender.tab (authenticated by Chrome), or a msg.tabId only from one of OUR
 // pages (the toolbar popup has no sender.tab). A content script's sender.url is the site's, so a page
 // cannot forge this.
@@ -161,10 +163,9 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
     catch { sendResponse(1); }
     return true;
   }
-  if (msg.ensureOffscreen) {   // reply when ready, so 'init' only goes to a live listener
-    ensureOffscreen().then(() => sendResponse({ok: true}));
-    return true;
-  }
+  // reply when ready, so 'init' only goes to a live listener
+  // no reply on a failed create: the caller's await rejects at once instead of waiting out a load
+  if (msg.ensureOffscreen) { ensureOffscreen().then(() => sendResponse({ok: true})); return true; }
   // Panel assets are shipped as bytes, so the page never sees a chrome-extension:// URL (Resource
   // Timing, issue #35 §3.4).
   if (msg.getPanelAssets) return reply(buildPanelAssets(msg.getPanelAssets?.board));
@@ -175,19 +176,14 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
   if (msg.oppPrepLookup) return reply(oppPrepLookup(msg.oppPrepLookup));
   if (msg.playerBookLookup) return reply(playerBookLookup(msg.playerBookLookup));
   // Is this a COMPLETE install? The update-only archive omits lib/engine and lib/ort.
-  if (msg.assetsCheck) {
-    checkBundledAssets().then(sendResponse);
-    return true;
-  }
+  if (msg.assetsCheck) { checkBundledAssets().then(sendResponse); return true; }
   // `ok` = can install right now; `enabled` = auto-update switched on (a half set-up switch sends the
   // notice to the Updates section, not the release page).
   if (msg.updateReady) {
-    Promise.all([
+    return reply(Promise.all([
       MephistoUpdater.isReady().catch(() => false),
       MephistoUpdater.enabled().catch(() => false),
-    ]).then(([ok, enabled]) => sendResponse({ok, enabled}))
-      .catch(() => sendResponse({ok: false, enabled: false}));
-    return true;
+    ]).then(([ok, enabled]) => ({ok, enabled})));
   }
   // openUpdates: the Updates section only. startUpdate: the install runs on the settings page (it holds
   // the folder permission), armed with a time so it is honoured only briefly.
@@ -278,17 +274,13 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
   if (msg.puzzleDbCount) return reply(PuzzleDB.count(msg.puzzleDbCount?.site).then(count => ({count})));
   // The panel cannot fetch extension URLs (web_accessible_resources is empty); English rides along.
   if (msg.i18nStrings) {
-    (async () => {
-      const lang = msg.i18nStrings.lang;
-      const [strings, en] = await Promise.all([
-        MephistoI18n.fetchLocale(lang).catch(() => null),
-        lang === MephistoI18n.DEFAULT_LANG
-          ? Promise.resolve(null)
-          : MephistoI18n.fetchLocale(MephistoI18n.DEFAULT_LANG).catch(() => null),
-      ]);
-      sendResponse({strings, en});
-    })();
-    return true;
+    const lang = msg.i18nStrings.lang;
+    return reply(Promise.all([
+      MephistoI18n.fetchLocale(lang).catch(() => null),
+      lang === MephistoI18n.DEFAULT_LANG
+        ? Promise.resolve(null)
+        : MephistoI18n.fetchLocale(MephistoI18n.DEFAULT_LANG).catch(() => null),
+    ]).then(([strings, en]) => ({strings, en})));
   }
   if (msg.cloudAnalyse) {
     (async () => {
@@ -331,9 +323,8 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
         }
       };
       const key = `${engine}|${want}|${thinkMs || 0}|${asked}`;
-      const now = Date.now();
       const hit = cloudCache.get(key);
-      if (hit && now - hit.at < CLOUD_CACHE_MS) return sendResponse(hit.value);
+      if (hit && Date.now() - hit.at < CLOUD_CACHE_MS) return sendResponse(hit.value);
       const pending = cloudInFlight.get(key);
       if (pending) return sendResponse(await pending);
 
@@ -365,38 +356,33 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
 
   // Capture here (only the worker can), recognise in the offscreen document (it has onnxruntime).
   if (msg.captureAndRecognize) {
-    (async () => {
-      try {
-        // Only the ASKER's own window, and only while it shows the asker: with no windowId a
-        // Follow-screen loop in a background tab read another tab's board.
-        const tab = await tabOfAsker(msg, sender);
-        if (!tab || tab.id == null) return sendResponse({error: 'no sender tab'});
-        if (!tab.active) return sendResponse({error: 'tab is not visible'});
-        // JPEG, not PNG: megabytes of lossless encode for a frame downsampled to 256x256 (see
-        // SNAP_JPEG_QUALITY).
-        const t0 = Date.now();
-        const dataUri = await chrome.tabs.captureVisibleTab(tab.windowId,
-                                                           {format: 'jpeg', quality: SNAP_JPEG_QUALITY});
-        const tCap = Date.now() - t0;
-        // a panel that hid itself for the frame can come back now, not after the read
-        const notify = msg.captureAndRecognize.notify;
-        if (typeof notify === 'string') chrome.tabs.sendMessage(tab.id, {snapCaptured: notify}, () => void chrome.runtime.lastError);
-        await ensureOffscreen();
-        const t1 = Date.now();
-        // clientId: the cached board box is per panel, or same-sized windows shared one crop
-        const res = await chrome.runtime.sendMessage({recognizeBoard: {
-            dataUri, crop: msg.captureAndRecognize.crop, fresh: msg.captureAndRecognize.fresh === true,
-            clientId: String(tab.id)}});
-        // Split: the encoder and the model need different fixes. Bytes, not base64 characters.
-        snapCaptureMs = tCap; snapRecogniseMs = Date.now() - t1;
-        snapStages = res?.timing || null;
-        snapBytes = Math.round((dataUri.length - dataUri.indexOf(',') - 1) * 3 / 4);
-        sendResponse(res || {error: 'no response from recogniser'});
-      } catch (e) {
-        sendResponse({error: String(e)});
-      }
-    })();
-    return true;
+    return reply((async () => {
+      // Only the ASKER's own window, and only while it shows the asker: with no windowId a
+      // Follow-screen loop in a background tab read another tab's board.
+      const tab = await tabOfAsker(msg, sender);
+      if (!tab || tab.id == null) return {error: 'no sender tab'};
+      if (!tab.active) return {error: 'tab is not visible'};
+      // JPEG, not PNG: megabytes of lossless encode for a frame downsampled to 256x256 (see
+      // SNAP_JPEG_QUALITY).
+      const t0 = Date.now();
+      const dataUri = await chrome.tabs.captureVisibleTab(tab.windowId,
+                                                         {format: 'jpeg', quality: SNAP_JPEG_QUALITY});
+      const tCap = Date.now() - t0;
+      // a panel that hid itself for the frame can come back now, not after the read
+      const notify = msg.captureAndRecognize.notify;
+      if (typeof notify === 'string') chrome.tabs.sendMessage(tab.id, {snapCaptured: notify}, () => void chrome.runtime.lastError);
+      await ensureOffscreen();
+      const t1 = Date.now();
+      // clientId: the cached board box is per panel, or same-sized windows shared one crop
+      const res = await chrome.runtime.sendMessage({recognizeBoard: {
+          dataUri, crop: msg.captureAndRecognize.crop, fresh: msg.captureAndRecognize.fresh === true,
+          clientId: String(tab.id)}});
+      // Split: the encoder and the model need different fixes. Bytes, not base64 characters.
+      snapCaptureMs = tCap; snapRecogniseMs = Date.now() - t1;
+      snapStages = res?.timing || null;
+      snapBytes = Math.round((dataUri.length - dataUri.indexOf(',') - 1) * 3 / 4);
+      return res || {error: 'no response from recogniser'};
+    })());
   }
   if (msg.getPieces) return reply(buildPieces(msg.pieceSet, msg.pieceExt).then(pieces => ({pieces})));
   // LOCAL BACKENDS GO THROUGH HERE: from the page a JSON POST needs a CORS preflight neither server
@@ -521,16 +507,7 @@ chrome.runtime.onInstalled.addListener((details) => {
 const UPDATE_REPO = 'IchNukeDichWeg/Mephisto';
 const UPDATE_TTL_MS = 12 * 60 * 60 * 1000;
 
-function versionParts(v) {   // "v3.1.133" -> [3, 1, 133]
-  return String(v || '').replace(/^v/, '').split('.').map(n => parseInt(n, 10) || 0);
-}
-function isNewer(candidate, current) {
-  const [a, b] = [versionParts(candidate), versionParts(current)];
-  for (let i = 0; i < Math.max(a.length, b.length); i++) {
-    if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0);
-  }
-  return false;
-}
+function isNewer(a, b) { return MephistoUpdater.isNewer(a, b); }   // "v3.1.133" vs "3.1.9", numerically
 
 const STARTUP_KEEP = 5;   // enough to tell a one-off from a pattern
 
@@ -576,8 +553,8 @@ async function buildDiagnostics(ctx = {}) {
   const assets = await checkBundledAssets();
   const perm = await chrome.permissions.getAll().catch(() => ({origins: []}));
   const {mephisto_startup: starts = []} = await chrome.storage.local.get('mephisto_startup').catch(() => ({}));
-  const {lichess_token: tok} = await chrome.storage.local.get('lichess_token').catch(() => ({}));   // only whether it is set
-  const hasToken = !!(() => { try { return JSON.parse(tok ?? '""'); } catch { return ''; } })();
+  const hasToken = !!(await storedJson('lichess_token', '').catch(() => ''));   // only whether it is set
+  const field = (k) => ctx[k] ? `${k.padEnd(9)} ${ctx[k]}` : null;   // "engine    <value>"
   const lines = [
     `Mephisto ${m.version}  (${m.name})`,
     `chrome    ${(navigator.userAgent.match(/Chrome\/[\d.]+/) || ['?'])[0]}  ${navigator.platform}`,
@@ -587,13 +564,9 @@ async function buildDiagnostics(ctx = {}) {
     `perms     ${(perm.origins || []).length} host permission(s) granted (all required)`,
     `lichess   API token ${hasToken ? 'set' : 'not set'}`,
     ctx.site ? `site      ${ctx.site}${ctx.path ? '  ' + ctx.path : ''}` : null,
-    ctx.engine ? `engine    ${ctx.engine}` : null,
-    ctx.detection ? `detection ${ctx.detection}` : null,
-    ctx.reason ? `reason    ${ctx.reason}` : null,
-    ctx.search ? `search    ${ctx.search}` : null,
+    ...['engine', 'detection', 'reason', 'search'].map(field),
     `host      ${await offscreenStat()}`,
-    ctx.toggles ? `toggles   ${ctx.toggles}` : null,
-    ctx.content ? `content   ${ctx.content}` : null,
+    ...['toggles', 'content'].map(field),
     // beside `lastAimed` in `content`: tells a wrong ANSWER from a right one aimed at wrong squares
     ctx.puzzleAnswer ? `puzzle    ${ctx.puzzleAnswer}` : null,
     `worker    ${workerLoadLine()}`,
@@ -646,10 +619,9 @@ async function updateCheck(force = false) {   // force: the Updates page's butto
   }
   let result = {latest: null};
   try {
-    const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), 5000);
+    const signal = AbortSignal.timeout(5000);   // one deadline for both requests
     const gh = (path) => fetch(`https://api.github.com/repos/${UPDATE_REPO}/releases${path}`, {
-      headers: {'Accept': 'application/vnd.github+json'}, signal: ctl.signal,
+      headers: {'Accept': 'application/vnd.github+json'}, signal,
     });
     const res = await gh('/latest');
     let json = res.ok ? await res.json() : null;
@@ -661,7 +633,6 @@ async function updateCheck(force = false) {   // force: the Updates page's butto
         .filter(r => r && !r.draft && !r.prerelease && VERSION_TAG.test(r.tag_name || ''))
         .reduce((best, r) => (!best || isNewer(r.tag_name, best.tag_name)) ? r : best, null);
     }
-    clearTimeout(timer);
     if (json) {
       const latest = String(json.tag_name || '').replace(/^v/, '');
       // BY NAME: "the smaller asset" would start the full download for a full-only release
@@ -784,8 +755,7 @@ function tbNative(app, msg) {
 }
 
 async function tbLocalFolder() {
-  const {tb_path} = await chrome.storage.local.get('tb_path').catch(() => ({}));
-  try { return JSON.parse(tb_path ?? '""') || null; } catch { return null; }
+  return (await storedJson('tb_path', '').catch(() => '')) || null;
 }
 
 async function tbHost() {
@@ -825,16 +795,9 @@ async function tbMergeOnlineDtm(local, fen, path) {
     const men = (fen.split(' ')[0].match(/[a-zA-Z]/g) || []).length;
     const noDtz = local.dtz == null || local.moves.some(m => m.dtz == null);
     if ((men > 5 && !noDtz) || lichess_blocked()) return;
-    const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), 4000);
-    let online;
-    try {
-      const r = await fetch(`${TABLEBASE_HOST}/${path}?fen=${encodeURIComponent(fen)}`, {signal: ctl.signal});
-      lichess_note_response(r, 'tablebase');
-      online = r.ok ? await r.json() : null;
-    } finally {
-      clearTimeout(timer);
-    }
+    const r = await fetch(`${TABLEBASE_HOST}/${path}?fen=${encodeURIComponent(fen)}`, {signal: AbortSignal.timeout(4000)});
+    lichess_note_response(r, 'tablebase');
+    const online = r.ok ? await r.json() : null;
     if (!online || !Array.isArray(online.moves)) return;
     const byUci = new Map(online.moves.map(m => [m.uci, m]));
     const withDtm = typeof online.dtm === 'number';
@@ -1298,13 +1261,8 @@ function cacheAdd(map, max, key, value) {
 // Lichess's explorer needs OAuth (401 without), and its ACAO * forbids cookies: a per-user token is
 // the only way in. No token is normal; the caller reports the 401.
 async function lichessAuthHeader() {
-  try {
-    const {lichess_token} = await chrome.storage.local.get('lichess_token');
-    const t = JSON.parse(lichess_token ?? '""');
-    return t ? {Authorization: `Bearer ${t}`} : {};
-  } catch (e) {
-    return {};
-  }
+  const t = await storedJson('lichess_token', '').catch(() => '');
+  return t ? {Authorization: `Bearer ${t}`} : {};
 }
 
 async function explorerLookup({fen, db}) {
@@ -1648,91 +1606,79 @@ async function cdpHover(tabId, legs, rect) {
 // How long to let the page settle after the debugger infobar appears. Only ever paid once per tab.
 const ATTACH_SETTLE_MS = 450;
 
-function cdpClick(tabId, x, y, travelMs = 0) {
-  return new Promise((resolve, reject) => {
-    if (!tabId) return reject(new Error('no tabId'));
-    cdpInputTabs.add(tabId);
-    const target = {tabId};
-    const send = async () => {
-      try {
-        await stopHover(tabId);   // a think-time drift ends where the reach for this square begins
-        // first click on a fresh tab: no known cursor pos -- start a short hop away so there's still travel
-        const from = lastPos.get(tabId) || {x: x - 40 - Math.random() * 40, y: y - 30 - Math.random() * 30};
-        const opts = {x, y, button: 'left', clickCount: 1};
-        // A SNAP's events go out in one task (CDP keeps order per session): each await can wait
-        // hundreds of ms for an idle, deprioritised worker (measured workerMs 1365, 19 in the debugger).
-        const deadline = Date.now() + Math.max(0, travelMs) + CDP_CLICK_GRACE_MS;
-        const expired = () => Date.now() > deadline;
-        if (travelMs <= CDP_SNAP_MS) {
-          const evts = (travelMs > 0 && !moveStalled.has(tabId)) ? [{type: 'mouseMoved', x, y, button: 'none'}] : [];
-          evts.push({...opts, type: 'mousePressed'});
-          lastPos.set(tabId, {x, y});
-          await Promise.all(evts.map(e => cdpDispatch(target, e)));
-          // the one slot worth paying: the hold
-          await cdpSleep(clickHoldMs());
-          await cdpDispatch(target, {...opts, type: 'mouseReleased'});
-          return resolve();
-        }
-        const dwell = clickDwellMs(), hold = clickHoldMs();
-        const drawn = await cdpMove(target, from.x, from.y, x, y, carvePath(Math.max(0, travelMs), dwell, hold), false, expired);
-        lastPos.set(tabId, {x, y});
-        // The path may have been parked on a hidden tab until now; see CDP_CLICK_GRACE_MS.
-        if (expired()) throw new Error('click expired before it was pressed');
-        await cdpSleep(dwell);                    // the hand lands and settles before it presses
-        // Press where the cursor IS, but only after a full path: one cut short stopped near the
-        // PREVIOUS click's square and selected last turn's piece.
-        const end = (CDP_PRESS_AT_PATH_END && drawn && drawn !== true) ? drawn : {x, y};
-        const press = {...opts, x: end.x, y: end.y};
-        await cdpDispatch(target, {...press, type: 'mousePressed'});
-        await cdpSleep(hold);
-        await cdpDispatch(target, {...press, type: 'mouseReleased'});
-        resolve();
-      } catch (e) { reject(e); }
-    };
-    cdpAttach(tabId).then(send, reject);
-  });
+async function cdpClick(tabId, x, y, travelMs = 0) {
+  if (!tabId) throw new Error('no tabId');
+  cdpInputTabs.add(tabId);
+  const target = {tabId};
+  await cdpAttach(tabId);
+  await stopHover(tabId);   // a think-time drift ends where the reach for this square begins
+  // first click on a fresh tab: no known cursor pos -- start a short hop away so there's still travel
+  const from = lastPos.get(tabId) || {x: x - 40 - Math.random() * 40, y: y - 30 - Math.random() * 30};
+  const opts = {x, y, button: 'left', clickCount: 1};
+  // A SNAP's events go out in one task (CDP keeps order per session): each await can wait
+  // hundreds of ms for an idle, deprioritised worker (measured workerMs 1365, 19 in the debugger).
+  const deadline = Date.now() + Math.max(0, travelMs) + CDP_CLICK_GRACE_MS;
+  const expired = () => Date.now() > deadline;
+  if (travelMs <= CDP_SNAP_MS) {
+    const evts = (travelMs > 0 && !moveStalled.has(tabId)) ? [{type: 'mouseMoved', x, y, button: 'none'}] : [];
+    evts.push({...opts, type: 'mousePressed'});
+    lastPos.set(tabId, {x, y});
+    await Promise.all(evts.map(e => cdpDispatch(target, e)));
+    // the one slot worth paying: the hold
+    await cdpSleep(clickHoldMs());
+    await cdpDispatch(target, {...opts, type: 'mouseReleased'});
+    return;
+  }
+  const dwell = clickDwellMs(), hold = clickHoldMs();
+  const drawn = await cdpMove(target, from.x, from.y, x, y, carvePath(Math.max(0, travelMs), dwell, hold), false, expired);
+  lastPos.set(tabId, {x, y});
+  // The path may have been parked on a hidden tab until now; see CDP_CLICK_GRACE_MS.
+  if (expired()) throw new Error('click expired before it was pressed');
+  await cdpSleep(dwell);                    // the hand lands and settles before it presses
+  // Press where the cursor IS, but only after a full path: one cut short stopped near the
+  // PREVIOUS click's square and selected last turn's piece.
+  const end = (CDP_PRESS_AT_PATH_END && drawn && drawn !== true) ? drawn : {x, y};
+  const press = {...opts, x: end.x, y: end.y};
+  await cdpDispatch(target, {...press, type: 'mousePressed'});
+  await cdpSleep(hold);
+  await cdpDispatch(target, {...press, type: 'mouseReleased'});
 }
 
 // Press at the origin, travel with the button DOWN, release at the destination: chess.com's variants
 // board takes a CAPTURE only as a drag.
-function cdpDrag(tabId, x1, y1, x2, y2, travelMs = 0) {
-  return new Promise((resolve, reject) => {
-    if (!tabId) return reject(new Error('no tabId'));
-    cdpInputTabs.add(tabId);
-    const target = {tabId};
-    const send = async () => {
-      let pressed = false, released = false;
-      try {
-        await stopHover(tabId);   // as in cdpClick
-        const from = lastPos.get(tabId) || {x: x1 - 40 - Math.random() * 40, y: y1 - 30 - Math.random() * 30};
-        const deadline = Date.now() + Math.max(0, travelMs) + CDP_CLICK_GRACE_MS;
-        const expired = () => Date.now() > deadline;
-        const reach = Math.max(0, travelMs) * 0.35, carry = Math.max(0, travelMs) * 0.65;   // one budget
-        await cdpMove(target, from.x, from.y, x1, y1, reach, false, expired);
-        if (expired()) throw new Error('drag expired before it was pressed');
-        pressed = true;
-        await cdpDispatch(target, {type: 'mousePressed', x: x1, y: y1, button: 'left', buttons: 1, clickCount: 1});
-        await cdpMove(target, x1, y1, x2, y2, carry, true, expired);
-        const [rx, ry] = expired() ? [x1, y1] : [x2, y2];   // a stale drag lets go where it picked up
-        // land ON the destination first (the eased path stops a hair short), unless the tab is stalled
-        if (!expired() && !moveStalled.has(tabId)) {
-          await cdpDispatch(target, {type: 'mouseMoved', x: x2, y: y2, button: 'left', buttons: 1});
-        }
-        released = true;
-        await cdpDispatch(target, {type: 'mouseReleased', x: rx, y: ry, button: 'left', buttons: 0, clickCount: 1});
-        lastPos.set(tabId, {x: rx, y: ry});
-        resolve();
-      } catch (e) {
-        // never leave the button down: release at the origin, best effort
-        if (pressed && !released) {
-          cdpDispatch(target, {type: 'mouseReleased', x: x1, y: y1, button: 'left', buttons: 0, clickCount: 1})
-            .catch(() => { /* already gone */ });
-        }
-        reject(e);
-      }
-    };
-    cdpAttach(tabId).then(send, reject);
-  });
+async function cdpDrag(tabId, x1, y1, x2, y2, travelMs = 0) {
+  if (!tabId) throw new Error('no tabId');
+  cdpInputTabs.add(tabId);
+  const target = {tabId};
+  await cdpAttach(tabId);
+  let pressed = false, released = false;
+  try {
+    await stopHover(tabId);   // as in cdpClick
+    const from = lastPos.get(tabId) || {x: x1 - 40 - Math.random() * 40, y: y1 - 30 - Math.random() * 30};
+    const deadline = Date.now() + Math.max(0, travelMs) + CDP_CLICK_GRACE_MS;
+    const expired = () => Date.now() > deadline;
+    const reach = Math.max(0, travelMs) * 0.35, carry = Math.max(0, travelMs) * 0.65;   // one budget
+    await cdpMove(target, from.x, from.y, x1, y1, reach, false, expired);
+    if (expired()) throw new Error('drag expired before it was pressed');
+    pressed = true;
+    await cdpDispatch(target, {type: 'mousePressed', x: x1, y: y1, button: 'left', buttons: 1, clickCount: 1});
+    await cdpMove(target, x1, y1, x2, y2, carry, true, expired);
+    const [rx, ry] = expired() ? [x1, y1] : [x2, y2];   // a stale drag lets go where it picked up
+    // land ON the destination first (the eased path stops a hair short), unless the tab is stalled
+    if (!expired() && !moveStalled.has(tabId)) {
+      await cdpDispatch(target, {type: 'mouseMoved', x: x2, y: y2, button: 'left', buttons: 1});
+    }
+    released = true;
+    await cdpDispatch(target, {type: 'mouseReleased', x: rx, y: ry, button: 'left', buttons: 0, clickCount: 1});
+    lastPos.set(tabId, {x: rx, y: ry});
+  } catch (e) {
+    // never leave the button down: release at the origin, best effort
+    if (pressed && !released) {
+      cdpDispatch(target, {type: 'mouseReleased', x: x1, y: y1, button: 'left', buttons: 0, clickCount: 1})
+        .catch(() => { /* already gone */ });
+    }
+    throw e;
+  }
 }
 
 // Attach, resolving once the page has settled under the infobar (it shrinks the viewport and the board
@@ -1806,9 +1752,7 @@ let puzProbeChain = Promise.resolve();   // one at a time: a quick off-on must n
 function syncPuzProbe() {
   puzProbeChain = puzProbeChain.then(async () => {
     try {
-      const {puzzle_capture: v} = await chrome.storage.local.get('puzzle_capture');
-      let want = false;
-      try { want = JSON.parse(v ?? 'false') === true; } catch { /* not a value we wrote */ }
+      const want = (await storedJson('puzzle_capture', false)) === true;
       const reg = await chrome.scripting.getRegisteredContentScripts({ids: [PUZ_PROBE_ID]});
       const have = reg.length > 0;
       const sameMatches = have && [...(reg[0].matches || [])].sort().join() === [...PUZ_PROBE_MATCHES].sort().join();

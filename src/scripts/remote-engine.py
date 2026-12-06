@@ -90,11 +90,8 @@ def set_option(key, value):
         except (TypeError, ValueError):
             number = None
         if number is not None:
-            clamped = number
-            if opt.max is not None:
-                clamped = min(clamped, opt.max)
-            if opt.min is not None:
-                clamped = max(clamped, opt.min)
+            clamped = min(number, opt.max) if opt.max is not None else number
+            clamped = max(clamped, opt.min) if opt.min is not None else clamped
             if clamped != number:
                 print(f"{key} = {value} is outside this engine's range {opt.min}-{opt.max} - using {clamped}")
                 value = clamped
@@ -312,10 +309,9 @@ def analyse():
         data = request.get_json(silent=True)
         if not isinstance(data, dict):
             return {'error': 'expected a JSON object in the request body'}, 400
-        if 'fen' not in data:
-            return {'error': "Parameter 'fen' is required"}, 400
-        if 'time' not in data:
-            return {'error': "Parameter 'time' is required"}, 400
+        for name in ('fen', 'time'):
+            if name not in data:
+                return {'error': f"Parameter '{name}' is required"}, 400
         try:
             time_ms = float(data.get('time'))
         except (TypeError, ValueError):
@@ -361,10 +357,8 @@ def analyse():
         else:
             # Clamp to the engine's range, or python-chess rejects it (Humanize asks for 20).
             opt = engine.options['MultiPV']
-            if opt.max is not None:
-                multipv = min(multipv, opt.max)
-            if opt.min is not None:
-                multipv = max(multipv, opt.min)
+            multipv = min(multipv, opt.max) if opt.max is not None else multipv
+            multipv = max(multipv, opt.min) if opt.min is not None else multipv
 
         terminal = not any(board.legal_moves) # authoritative game-over signal
         try:

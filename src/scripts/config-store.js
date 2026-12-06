@@ -118,11 +118,8 @@
         },
         // A keydown's combo ("Alt+a", " ", "ArrowUp", "?"): what is stored is exactly what is compared.
         hotkeyString(e) {
-            const parts = [];
-            if (e.ctrlKey) parts.push('Ctrl');
-            if (e.altKey) parts.push('Alt');
-            if (e.shiftKey) parts.push('Shift');
-            if (e.metaKey) parts.push('Meta');
+            const mods = {ctrlKey: 'Ctrl', altKey: 'Alt', shiftKey: 'Shift', metaKey: 'Meta'};
+            const parts = Object.keys(mods).filter(k => e[k]).map(k => mods[k]);
             parts.push(e.key.length === 1 ? e.key.toLowerCase() : e.key);
             return this.canonHotkey(parts.join('+'));
         },

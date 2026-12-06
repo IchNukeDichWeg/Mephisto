@@ -315,31 +315,22 @@ const MephistoUpdater = (function () {
     // One generation, deliberately. `to` is the version being installed over it.
     async function backupCurrent(dir, version, paths, onStatus, to) {
         await removeEntry(dir, BACKUP);
-        const backup = await dir.getDirectoryHandle(BACKUP, {create: true});
-        const gen = await backup.getDirectoryHandle(version, {create: true});
-        const saved = [], added = [];
-        let n = 0;
-        for (const p of paths) {
-            const bytes = await readFileAt(dir, p);
-            if (bytes) { await writeFile(gen, p, bytes); saved.push(p); }
-            else added.push(p); // a file this update introduces: rolling back has to DELETE it
-            if (++n % 40 === 0) onStatus(`Backing up… ${n}/${paths.length}`);
-        }
-        await writeFile(backup, 'manifest.json', new TextEncoder().encode(
-            JSON.stringify({version, to, saved, added, at: new Date().toISOString()}, null, 2)));
-        return {saved: saved.length, added: added.length};
+        await dir.getDirectoryHandle(BACKUP, {create: true});
+        return extendBackup(dir, {version, to, saved: [], added: [], at: new Date().toISOString()}, paths, to, onStatus);
     }
     // A cut-off update's kept backup, extended to another release's files: a path it does not list was
     // not written since, so the folder still holds the old copy (or none).
-    async function extendBackup(dir, m, paths, to) {
+    async function extendBackup(dir, m, paths, to, onStatus = () => {}) {
         const backup = await dir.getDirectoryHandle(BACKUP);
         const gen = await backup.getDirectoryHandle(m.version, {create: true});
         const saved = [...m.saved], added = [...(m.added || [])], known = new Set([...saved, ...added]);
+        let n = 0;
         for (const p of paths) {
             if (known.has(p)) continue;
             const bytes = await readFileAt(dir, p);
             if (bytes) { await writeFile(gen, p, bytes); saved.push(p); }
-            else added.push(p);
+            else added.push(p); // a file this update introduces: rolling back has to DELETE it
+            if (++n % 40 === 0) onStatus(`Backing up… ${n}/${paths.length}`);
         }
         await writeFile(backup, 'manifest.json', new TextEncoder().encode(
             JSON.stringify({...m, to, saved, added}, null, 2)));
@@ -482,10 +473,7 @@ const MephistoUpdater = (function () {
         return err;
     }
     async function writeFile(root, relPath, bytes) {
-        const parts = relPath.split('/');
-        const name = parts.pop();
-        let dir = root;
-        for (const part of parts) dir = await dir.getDirectoryHandle(part, {create: true});
+        const [dir, name] = await parentAt(root, relPath, true);
         const w = await (await dir.getFileHandle(name, {create: true})).createWritable();
         await w.write(bytes);
         await w.close();
@@ -569,11 +557,11 @@ const MephistoUpdater = (function () {
         enabled, setEnabled, isReady,
         // `folder` is null when the write grant lapsed; `savedFolder` says whether one was ever chosen
         pickFolder, folder, savedFolder: handleGet, verifyFolder,
-        check, install,
+        check, install, isNewer,
         rollback, rollbackInfo, pendingInstall, finishStaged,
         // for the test suite
         _readZip: readZip, _readUpdateArchive: readUpdateArchive,
-        _carryKey: carryKey, _checkGlue: checkGlue, _GLUE: GLUE,
+        _carryKey: carryKey, _checkGlue: checkGlue, _GLUE: GLUE, _vparts: vparts,
         _STAGING: STAGING, _BACKUP: BACKUP, _STAGED_MARKER: STAGED_MARKER,
     };
 })();

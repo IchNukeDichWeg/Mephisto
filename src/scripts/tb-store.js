@@ -30,17 +30,13 @@ function idb(mode, fn) {
     }));
 }
 
-async function saveHandle(handle) {
-    await idb('readwrite', s => s.put(handle, KEY));
-}
+function saveHandle(handle) { return idb('readwrite', s => s.put(handle, KEY)); }
 
 async function getHandle() {
     try { return (await idb('readonly', s => s.get(KEY))) || null; } catch { return null; }
 }
 
-async function remove() {
-    await idb('readwrite', s => s.delete(KEY));
-}
+function remove() { return idb('readwrite', s => s.delete(KEY)); }
 
 // 'granted' | 'prompt' | 'missing' without a gesture. Without queryPermission (a worker) a real read
 // probes it. 'denied' reads as 'prompt', since callers treat anything but 'prompt' as usable.

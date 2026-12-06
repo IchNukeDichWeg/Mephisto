@@ -3905,7 +3905,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
                 permissions: {getAll: async () => ({origins: []})}, storage: {local: {get: async () => ({})}}},
             navigator: {userAgent: 'Chrome/152.0', platform: 'Mac'}, nativePorts: {}, traceRing: [],
             checkBundledAssets: async () => ({ok: true}), offscreenStat: async () => 'ok', workerLoadLine: () => ''});
-        vm.runInContext(cut(bg, 'async function buildDiagnostics', 'let bundledAssets = null;'), c);
+        vm.runInContext(declSrc(bg, 'storedJson') + '\n' + cut(bg, 'async function buildDiagnostics', 'let bundledAssets = null;'), c);
         return (await c.buildDiagnostics({site: ID, path: '/x', content: `chrome-extension://${ID}/a.js`})).report;
     };
     (async () => {

@@ -20,7 +20,6 @@ const PFACTOR = [[6, 6, 6, 6], [252, 180, 108, 36], [5201, 2645, 953, 125], [703
 const WDL_TO_MAP = [1, 3, 0, 2, 0];
 const PA_FLAGS = [8, 0, 0, 0, 4];
 const WDL_TO_DTZ = [-1, -101, 0, 101, 1];
-const MFACTOR = [10, 294, 6162, 98222, 1239386];
 const TBW_MAGIC = [113, 232, 35, 93];
 const TBZ_MAGIC = [215, 102, 12, 165];
 
@@ -143,19 +142,10 @@ class ShimBoard {
     isEp(m) { return m.flags.includes('e'); }
 }
 
-function calcKeyFromCounts(counts, mirror) {
-    // counts = {wK,wQ,...,bP}; returns e.g. "KQvK"
-    const side = (pref) => 'KQRBNP'.split('').map(t => t.repeat(counts[pref + t] || 0)).join('');
-    return mirror ? side('b') + 'v' + side('w') : side('w') + 'v' + side('b');
-}
-
-function calcKey(board, mirror = false) {
-    const counts = {};
-    for (let pt = 1; pt <= 6; pt++) {
-        counts['w' + 'PNBRQK'[pt - 1]] = board.squaresOf(pt, true).length;
-        counts['b' + 'PNBRQK'[pt - 1]] = board.squaresOf(pt, false).length;
-    }
-    return calcKeyFromCounts(counts, mirror);
+// the board's material as a table name, white first: e.g. "KQvK"
+function calcKey(board) {
+    const side = (white) => [...'KQRBNP'].map(t => t.repeat(board.squaresOf('PNBRQK'.indexOf(t) + 1, white).length)).join('');
+    return side(true) + 'v' + side(false);
 }
 
 function recalcKey(pieces, mirror = false) {
@@ -171,7 +161,6 @@ class MissingTableError extends Error {}
 class DtzAbsentError extends Error {}
 
 
-class PairsData {}
 class PawnFileData { constructor() { this.precomp = {}; this.factor = {}; this.pieces = {}; this.norm = {}; } }
 
 class Table {
@@ -250,15 +239,13 @@ class Table {
     }
 
     setupPairs(dataPtr, tbSize, sizeIdx, wdl) {
-        const d = new PairsData();
+        const d = {};
         this._flags = this.buf[dataPtr];
         if (this.buf[dataPtr] & 0x80) {
             d.idxbits = 0;
             d.minLen = wdl ? this.buf[dataPtr + 1] : 0;   // captures_compulsory is suicide-only
             this._next = dataPtr + 2;
-            this.size[sizeIdx + 0] = 0;
-            this.size[sizeIdx + 1] = 0;
-            this.size[sizeIdx + 2] = 0;
+            this.size.fill(0, sizeIdx, sizeIdx + 3);
             return d;
         }
 
@@ -538,83 +525,62 @@ class WdlTable extends Table {
 
         this.tbSize = new Array(8).fill(0);
         this.size = new Array(24).fill(0);
-        this.precomp = {};
         this.pieces = {};
         this.factor = [new Array(TBPIECES).fill(0), new Array(TBPIECES).fill(0)];
         this.norm = [new Array(this.num).fill(0), new Array(this.num).fill(0)];
         this.files = [new PawnFileData(), new PawnFileData(), new PawnFileData(), new PawnFileData()];
 
         const split = this.buf[4] & 0x01;
-        const files = (this.buf[4] & 0x02) ? 4 : 1;
+        // a table without pawns is laid out like one pawn file: its pairs land in files[0]
+        const files = !this.hasPawns ? 1 : (this.buf[4] & 0x02) ? 4 : 1;
 
         let dataPtr = 5;
 
         if (!this.hasPawns) {
             this.setupPiecesPiece(dataPtr);
             dataPtr += this.num + 1;
-            dataPtr += dataPtr & 0x01;
-
-            this.precomp[0] = this.setupPairs(dataPtr, this.tbSize[0], 0, true);
-            dataPtr = this._next;
-            if (split) {
-                this.precomp[1] = this.setupPairs(dataPtr, this.tbSize[1], 3, true);
-                dataPtr = this._next;
-            }
-
-            this.precomp[0].indextable = dataPtr;
-            dataPtr += this.size[0];
-            if (split) { this.precomp[1].indextable = dataPtr; dataPtr += this.size[3]; }
-
-            this.precomp[0].sizetable = dataPtr;
-            dataPtr += this.size[1];
-            if (split) { this.precomp[1].sizetable = dataPtr; dataPtr += this.size[4]; }
-
-            dataPtr = (dataPtr + 0x3f) & ~0x3f;
-            this.precomp[0].data = dataPtr;
-            dataPtr += this.size[2];
-            if (split) {
-                dataPtr = (dataPtr + 0x3f) & ~0x3f;
-                this.precomp[1].data = dataPtr;
-            }
-
-            this.key = recalcKey(this.pieces[0]);
-            this.mirroredKey = recalcKey(this.pieces[0], true);
         } else {
             const s = 1 + (this.pawns[1] > 0 ? 1 : 0);
             for (let f = 0; f < 4; f++) {
                 this.setupPiecesPawn(dataPtr, 2 * f, f);
                 dataPtr += this.num + s;
             }
-            dataPtr += dataPtr & 0x01;
+        }
+        dataPtr += dataPtr & 0x01;
 
-            for (let f = 0; f < files; f++) {
-                this.files[f].precomp[0] = this.setupPairs(dataPtr, this.tbSize[2 * f], 6 * f, true);
+        for (let f = 0; f < files; f++) {
+            this.files[f].precomp[0] = this.setupPairs(dataPtr, this.tbSize[2 * f], 6 * f, true);
+            dataPtr = this._next;
+            if (split) {
+                this.files[f].precomp[1] = this.setupPairs(dataPtr, this.tbSize[2 * f + 1], 6 * f + 3, true);
                 dataPtr = this._next;
-                if (split) {
-                    this.files[f].precomp[1] = this.setupPairs(dataPtr, this.tbSize[2 * f + 1], 6 * f + 3, true);
-                    dataPtr = this._next;
-                }
             }
-            for (let f = 0; f < files; f++) {
-                this.files[f].precomp[0].indextable = dataPtr;
-                dataPtr += this.size[6 * f];
-                if (split) { this.files[f].precomp[1].indextable = dataPtr; dataPtr += this.size[6 * f + 3]; }
-            }
-            for (let f = 0; f < files; f++) {
-                this.files[f].precomp[0].sizetable = dataPtr;
-                dataPtr += this.size[6 * f + 1];
-                if (split) { this.files[f].precomp[1].sizetable = dataPtr; dataPtr += this.size[6 * f + 4]; }
-            }
-            for (let f = 0; f < files; f++) {
+        }
+        for (let f = 0; f < files; f++) {
+            this.files[f].precomp[0].indextable = dataPtr;
+            dataPtr += this.size[6 * f];
+            if (split) { this.files[f].precomp[1].indextable = dataPtr; dataPtr += this.size[6 * f + 3]; }
+        }
+        for (let f = 0; f < files; f++) {
+            this.files[f].precomp[0].sizetable = dataPtr;
+            dataPtr += this.size[6 * f + 1];
+            if (split) { this.files[f].precomp[1].sizetable = dataPtr; dataPtr += this.size[6 * f + 4]; }
+        }
+        for (let f = 0; f < files; f++) {
+            dataPtr = (dataPtr + 0x3f) & ~0x3f;
+            this.files[f].precomp[0].data = dataPtr;
+            dataPtr += this.size[6 * f + 2];
+            if (split) {
                 dataPtr = (dataPtr + 0x3f) & ~0x3f;
-                this.files[f].precomp[0].data = dataPtr;
-                dataPtr += this.size[6 * f + 2];
-                if (split) {
-                    dataPtr = (dataPtr + 0x3f) & ~0x3f;
-                    this.files[f].precomp[1].data = dataPtr;
-                    dataPtr += this.size[6 * f + 5];
-                }
+                this.files[f].precomp[1].data = dataPtr;
+                dataPtr += this.size[6 * f + 5];
             }
+        }
+
+        if (!this.hasPawns) {
+            this.precomp = this.files[0].precomp;
+            this.key = recalcKey(this.pieces[0]);
+            this.mirroredKey = recalcKey(this.pieces[0], true);
         }
 
         this.initialized = true;
@@ -832,19 +798,13 @@ class Tablebase {
         if (!isTablename(normalizeTablename(name)) && name !== normalizeTablename(name)) {
             throw new Error(`not a syzygy table name: ${filename}`);
         }
-        if (ext === 'rtbw') {
-            const table = new WdlTable(name, buffer);
-            table.checkMagic(TBW_MAGIC);   // validate at the door, not mid-game
-            this.wdl[table.key] = table;
-            this.wdl[table.mirroredKey] = table;
-        } else if (ext === 'rtbz') {
-            const table = new DtzTable(name, buffer);
-            table.checkMagic(TBZ_MAGIC);
-            this.dtz[table.key] = table;
-            this.dtz[table.mirroredKey] = table;
-        } else {
-            throw new Error(`not a syzygy table file: ${filename}`);
-        }
+        const [Kind, magic, tables] = ext === 'rtbw' ? [WdlTable, TBW_MAGIC, this.wdl]
+            : ext === 'rtbz' ? [DtzTable, TBZ_MAGIC, this.dtz] : [];
+        if (!Kind) throw new Error(`not a syzygy table file: ${filename}`);
+        const table = new Kind(name, buffer);
+        table.checkMagic(magic);   // validate at the door, not mid-game
+        tables[table.key] = table;
+        tables[table.mirroredKey] = table;
     }
 
 
