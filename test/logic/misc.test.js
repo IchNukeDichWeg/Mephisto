@@ -141,3 +141,18 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
     const throws = (n) => { try { declSrc(src, n); return false; } catch { return true; } };
     eq('declSrc: a missing or twice-declared name throws', [throws('nope'), throws('d')], [true, true]);
 }
+
+{
+    // declSrc never cuts a declaration short where the indent lies: a column-0 template literal or
+    // comment, a multi-line parameter list, a chain continued on the next line. A regex character
+    // in the name is literal.
+    const {declSrc} = require('./harness');
+    const tpl = 'function a() {\n    const s = `\nline\n`;\n// note\n    return s;\n}';
+    const params = 'function b(\n    p,\n    q\n) {\n    return p;\n}';
+    const chain = 'const c = foo\n.bar()\n.baz();\nconst z = 1;';
+    eq('declSrc: template literal and column-0 comment stay inside', declSrc(tpl, 'a'), tpl);
+    eq('declSrc: a multi-line parameter list keeps its body', declSrc(params, 'b'), params);
+    eq('declSrc: a chain continued on the next line', declSrc(chain, 'c'), 'const c = foo\n.bar()\n.baz();');
+    let threw = false; try { declSrc('function aXb() {}', 'a.b'); } catch { threw = true; }
+    eq('declSrc: `.` in a name matches only a dot', threw, true);
+}

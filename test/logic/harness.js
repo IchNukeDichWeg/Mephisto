@@ -44,20 +44,30 @@ const suiteSource = (shardFile) => fs.readFileSync(__filename, 'utf8') + '\n' + 
 
 // ONE declaration's source, found by NAME rather than by the text around it, so a check survives
 // comment and code edits next to its subject: `function NAME(`, `async function NAME(`,
-// `const|let|var NAME =` or `class NAME`, at any indent. It runs to the line that closes it at the
-// declaration's own indent (a one-line declaration is that line). Throws unless declared exactly once.
+// `const|let|var NAME =` or `class NAME`, at any indent. The slice is the SHORTEST run of lines from
+// there that parses on its own and is not continued on the next line (`.x`, `? :`, operators), so
+// a template literal, a column-0 comment or a multi-line parameter list cannot cut it short. Throws
+// unless the name is declared exactly once and some run parses.
 function declSrc(src, name) {
     const lines = src.split('\n');
-    const re = new RegExp(`^(\\s*)(?:async\\s+)?(?:function\\*?\\s+${name}\\s*\\(|(?:const|let|var)\\s+${name}\\s*=|class\\s+${name}\\b)`);
+    const esc = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const re = new RegExp(`^\\s*(?:async\\s+)?(?:function\\*?\\s+${esc}\\s*\\(|(?:const|let|var)\\s+${esc}\\s*=|class\\s+${esc}(?![\\w$]))`);
     const hits = lines.flatMap((l, i) => re.test(l) ? [i] : []);
     if (hits.length !== 1) throw new Error(`declSrc: ${name} is declared ${hits.length} times`);
-    const i = hits[0], ind = lines[i].match(re)[1].length;
-    const indentOf = (l) => l.match(/^\s*/)[0].length;
-    let j = i + 1;
-    while (j < lines.length && (!lines[j].trim() || indentOf(lines[j]) > ind)) j++;
-    if (j < lines.length && indentOf(lines[j]) === ind && /^[}\])]/.test(lines[j].trim())) j++;
-    while (j > i + 1 && !lines[j - 1].trim()) j--;
-    return lines.slice(i, j).join('\n');
+    const i = hits[0];
+    const continues = (j) => {
+        let k = j + 1;
+        while (k < lines.length && (!lines[k].trim() || /^\s*\/\//.test(lines[k]))) k++;
+        return k < lines.length && /^\s*(\.[^.]|\?|:|&&|\|\||\+|-|\*|\/(?!\/)|,|=>)/.test(lines[k]);
+    };
+    for (let j = i; j < lines.length; j++) {
+        const t = lines[j].trim();
+        if (!t || t.startsWith('//') || continues(j)) continue;
+        const text = lines.slice(i, j + 1).join('\n');
+        // inside an async function, so a nested declaration's `await` parses too
+        try { new vm.Script(`(async function () {\n${text}\n})`); return text; } catch { /* not whole yet */ }
+    }
+    throw new Error(`declSrc: no run of lines from ${name} parses`);
 }
 
 module.exports = {fs, vm, ROOT, eq, suiteSource, declSrc};
