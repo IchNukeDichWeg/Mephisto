@@ -8676,12 +8676,10 @@ function sync_quick_settings() {
     // a stale row let stepping Multi Lines jump more than one line or undo the change
     for (const [id, v] of [['qs_playstyle', config.playstyle || 'balanced'], ['qs_tb_show', tb_show()],
                            ['qs_fourpc_mode', config.fourpc_mode || 'auto'], ['qs_lines', config.multiple_lines],
-                           ['qs_skill', config.skill_level], ['qs_maia2_oppo', config.maia2_oppo_elo]]) {
+                           ['qs_maia2_oppo', config.maia2_oppo_elo]]) {
         const el = PANEL_ROOT.getElementById(id);
         if (el && v != null && String(el.value) !== String(v)) el.value = v;
     }
-    const skLbl = PANEL_ROOT.getElementById('qs_skill_val');
-    if (skLbl && config.skill_level != null) skLbl.textContent = skill_label(config.skill_level);
     apply_search_mode_ui();
     mark_autoplay_overridden();
 }

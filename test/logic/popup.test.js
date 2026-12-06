@@ -2917,16 +2917,14 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const src = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
     const sync_quick_settings_src = declSrc(src, 'sync_quick_settings') + '\n';
     const els = {};
-    for (const id of ['qs_playstyle', 'qs_tb_show', 'qs_fourpc_mode', 'qs_lines', 'qs_skill', 'qs_maia2_oppo']) els[id] = {value: 'old'};
-    els.qs_skill_val = {textContent: 'old'};
+    for (const id of ['qs_playstyle', 'qs_tb_show', 'qs_fourpc_mode', 'qs_lines', 'qs_maia2_oppo']) els[id] = {value: 'old'};
     const c = vm.createContext({HOTKEY_TOGGLES: {}, PANEL_ROOT: {getElementById: id => els[id] || null}, String,
-        config: {playstyle: 'aggressive', fourpc_mode: 'ffa', multiple_lines: 4, skill_level: 12, maia2_oppo_elo: 1800},
-        tb_show: () => 'engine', skill_label: v => 'Skill ' + v, apply_search_mode_ui() {}, mark_autoplay_overridden() {}});
+        config: {playstyle: 'aggressive', fourpc_mode: 'ffa', multiple_lines: 4, maia2_oppo_elo: 1800},
+        tb_show: () => 'engine', apply_search_mode_ui() {}, mark_autoplay_overridden() {}});
     vm.runInContext(sync_quick_settings_src, c);
     c.sync_quick_settings();
-    const got = ['qs_playstyle', 'qs_tb_show', 'qs_fourpc_mode', 'qs_lines', 'qs_skill', 'qs_maia2_oppo'].map(id => String(els[id].value));
-    ok('all six rows follow config, and the skill label with them',
-       got.join() === 'aggressive,engine,ffa,4,12,1800' && els.qs_skill_val.textContent === 'Skill 12', [got, els.qs_skill_val.textContent]);
+    const got = ['qs_playstyle', 'qs_tb_show', 'qs_fourpc_mode', 'qs_lines', 'qs_maia2_oppo'].map(id => String(els[id].value));
+    ok('all five rows follow config', got.join() === 'aggressive,engine,ffa,4,1800', got);
 }
 // ---- audit 3.1.328 OPT-4, superseded: the Playstyle row no longer follows Multi Lines ----
 // A chosen style raises the search to two lines itself (style_needs_lines), so the row shows at the
