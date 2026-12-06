@@ -506,7 +506,7 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc} = require('./harness');
         + 'for (const f of ["renderHeader", "renderCards", "renderGraph", "renderTurning", "renderTimeCards", "renderMoves",'
         + ' "renderIndicators", "renderHumanReport", "renderStrength", "ensureBoard", "showPly"]) this[f] = () => calls.push(f);\n'
         + ['FIT_ORDER', 'fitHumanize'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['renderReport'].map(n => declSrc(rj, n)).join('\n') + '\n'
-        + ['CCR_CLASS', 'renderCcrReview', 'ccrLines', 'buildCcrReport'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['renderCcrReport'].map(n => declSrc(rj, n)).join('\n') + '\n'
+        + ['CCR_CLASS', 'renderCcrReview', 'ccrLines', 'tryMove', 'buildCcrReport'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['renderCcrReport'].map(n => declSrc(rj, n)).join('\n') + '\n'
         + ['countClasses'].map(n => declSrc(rj, n)).join('\n') + '\n', c);
     const pgn = '[White "A"]\n[Black "B"]\n\n1. e4 e5 2. Nf3 Nc6 *';
     const review = {moves: [{classification: 1, cp: 30}, {classification: 1, cp: 25}, {classification: 1, cp: 30}, {classification: 1, cp: 20}]};
@@ -569,7 +569,7 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc} = require('./harness');
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
     vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
     vm.runInContext('const Core = self.MephistoReviewCore; const RV_FAIRY_ONLY = [];\n'
-        + ['buildPositions', 'fillThinkTime'].map(n => declSrc(rj, n)).join('\n'), c);
+        + ['buildPositions', 'tryMove', 'fillThinkTime'].map(n => declSrc(rj, n)).join('\n'), c);
     const secs = (pgn) => vm.runInContext(`(() => { const {moves} = buildPositions(Core.parsePgn(${JSON.stringify(pgn)})[0]);
         fillThinkTime(moves, 0); return moves.map(m => [m.clk, m.seconds]); })()`, c);
     const emt = secs('1. e4 {[%emt 0:00:05]} e5 {[%emt 0:00:03]} 2. Nf3 {[%emt 0:00:12]} *');
@@ -734,7 +734,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
     vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
     vm.runInContext('const Core = self.MephistoReviewCore; const RV_FAIRY_ONLY = [];\n'
-        + ['buildPositions', 'fillThinkTime'].map(n => declSrc(rj, n)).join('\n'), c);
+        + ['buildPositions', 'tryMove', 'fillThinkTime'].map(n => declSrc(rj, n)).join('\n'), c);
     const overs = (pgn) => vm.runInContext(`buildPositions(Core.parsePgn(${JSON.stringify(pgn)})[0]).positions.map(p => p.over)`, c);
     // threefold after 4...Ng8 (start position a third time), then the game goes on
     const on = overs('1. Nf3 Nf6 2. Ng1 Ng8 3. Nf3 Nf6 4. Ng1 Ng8 5. e4 *');
@@ -1033,7 +1033,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     let res = null;
     try {
         vm.runInContext("const Core = self.MephistoReviewCore; const RV_FAIRY_ONLY = ['crazyhouse'];\n"
-            + ['threeCheckCounts', 'buildPositions'].map(n => declSrc(rj, n)).join('\n'), c);
+            + ['threeCheckCounts', 'buildPositions', 'tryMove'].map(n => declSrc(rj, n)).join('\n'), c);
         const efens = (pgn) => vm.runInContext(`buildPositions(Core.parsePgn(${JSON.stringify(pgn)})[0], 'crazyhouse').positions.map(p => p.efen)`, c);
         // b7xa8=Q: Fairy-Stockfish 14.0.1 itself answers "Q~6k/8/8/8/8/8/8/K7[R] b - - 0 1" for this line
         const promo = efens('[Variant "Crazyhouse"]\n[SetUp "1"]\n[FEN "r6k/1P6/8/8/8/8/8/K7[] w - - 0 1"]\n\n1. bxa8=Q Kh7 2. Qb7 *');
@@ -1709,7 +1709,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             const MephistoConfig = {get: k => store[k]}; function cfg(k){ return CFG_DEFAULTS[k]; } function setCfg(){}
             let report = null, running = false, cancel = false; const ENGINES = [];
             function note(){} async function lookupOpening(){ return {name: null, plies: 0}; } async function strengthPass(){ return null; } function strengthKind(){ return null; }
-            ` + ['RV_FAIRY_ONLY', 'RV_FAIRY_ENGINE', 'RV_PGN_VARIANTS', 'RV_PGN4_VARIANTS', 'is4pcGame', 'rvChessVariant', 'reportVariant', 'syncGameTypeUi'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['threeCheckCounts', 'buildPositions', 'fillThinkTime', 'incrementFromTimeControl', 'runReview'].map(n => declSrc(rj, n)).join('\n') + '\n'
+            ` + ['RV_FAIRY_ONLY', 'RV_FAIRY_ENGINE', 'RV_PGN_VARIANTS', 'RV_PGN4_VARIANTS', 'is4pcGame', 'rvChessVariant', 'reportVariant', 'syncGameTypeUi'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['threeCheckCounts', 'buildPositions', 'tryMove', 'fillThinkTime', 'incrementFromTimeControl', 'runReview'].map(n => declSrc(rj, n)).join('\n') + '\n'
             + ['assemble', 'countClasses'].map(n => declSrc(rj, n)).join('\n') + '\n' + `
             class Fake { analyse(){ return new Promise(res => { const r = (d) => { clearTimeout(t); this.cur = null;
                     res({lines: [{cp: d === 16 ? 30 : -250, mate: null, pv: ['e2e4'], depth: d}], depth: d}); };
@@ -2690,7 +2690,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
     vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
     vm.runInContext('const Core = self.MephistoReviewCore;\n'
-        + ['CCR_CLASS', 'renderCcrReview'].map(n => declSrc(rj, n)).join('\n') + '\n' + '\n' + ['ccrLines', 'buildCcrReport', 'EE_DEPTH', 'EE_MULTIPV', 'EE_THREADS', 'EE_ENGINE', 'eeEngineLabel', 'eeElo', 'applyEeVerdict', 'applyEeProse', 'renderCcrReport'].map(n => declSrc(rj, n)).join('\n') + '\n'
+        + ['CCR_CLASS', 'renderCcrReview'].map(n => declSrc(rj, n)).join('\n') + '\n' + '\n' + ['ccrLines', 'tryMove', 'buildCcrReport', 'EE_DEPTH', 'EE_MULTIPV', 'EE_THREADS', 'EE_ENGINE', 'eeEngineLabel', 'eeElo', 'applyEeVerdict', 'applyEeProse', 'renderCcrReport'].map(n => declSrc(rj, n)).join('\n') + '\n'
         + ['countClasses'].map(n => declSrc(rj, n)).join('\n') + '\n', c);
     const lastCp = (pgn, moves) => {
         c.pgn = pgn; c.review = {moves};
@@ -2806,7 +2806,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         for (const sel of m[1].split(',').map(x => x.trim())) if (/\.rv-arrows\b/.test(sel) && /(^|\s)(text|\*)$/.test(sel)) hiders.push(sel);
     }
     ok('REVIEW2-5 (3.1.335): the export stylesheet does not hide the text inside the arrows SVG', hiders.length === 0, hiders);
-    const rankTagSrc = declSrc(rv, 'rankTag') + '\n';
+    const rankTagSrc = declSrc(rv, 'squareXY') + '\n' + declSrc(rv, 'rankTag') + '\n';
     const tag = vm.runInNewContext(rankTagSrc + '\nrankTag({uci: "e2e4", rank: 1, color: "#3fa45b", opacity: 1})',
         {flipped: false, Math});
     ok('REVIEW2-5 (3.1.335): the rank disc still carries its digit as SVG text', /<circle[^>]*\/><text[^>]*>1<\/text>/.test(tag), tag);
@@ -3037,7 +3037,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     vm.runInContext(fs.readFileSync(libChess, 'utf8'), c);
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
     vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
-    vm.runInContext('const Core = self.MephistoReviewCore; const CCR_TIER = {Standard: 2}; const CCR_TIER_SENT = "Standard";\n' + fn('buildCcrGame'), c);
+    vm.runInContext('const Core = self.MephistoReviewCore; const CCR_TIER = {Standard: 2}; const CCR_TIER_SENT = "Standard";\n' + fn('tryMove') + fn('buildCcrGame'), c);
     const call = (pgn) => { c.pgn = pgn; try { return vm.runInContext('buildCcrGame(pgn)', c); } catch (e) { return {thrown: String(e)}; } };
     const bad = call('[SetUp "1"]\n[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR"]\n\n1... e5 *');
     ok('REVIEW2-1 (3.1.337): a board-only [FEN] gives an error the handler can show, not a TypeError',
@@ -3668,7 +3668,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         + 'function cfg(k) { return CFG[k]; } function setCfg(k, v) { CFG[k] = v; } function $() { return null; } function takesRating(k) { return k === "maia3"; }\n'
         + "const EE_CLASS = {greatFind: 'great', best: 'best', blunder: 'blunder', mistake: 'mistake'};\n"
         + ['RV_FAIRY_ONLY', 'RV_PGN_VARIANTS', 'RV_PGN4_VARIANTS', 'CCR_CLASS', 'CCR_TIER', 'CCR_TIER_SENT', 'esc'].map(constSrc).join('\n')
-        + ['looks960', 'threeCheckCounts', 'fillThinkTime', 'incrementFromTimeControl', 'markGameRules', 'variantLabel', 'buildPositions', 'detectVariantFrom',
+        + ['looks960', 'threeCheckCounts', 'fillThinkTime', 'incrementFromTimeControl', 'markGameRules', 'variantLabel', 'buildPositions', 'tryMove', 'detectVariantFrom',
            'evalLabel', 'scoreText', 'maiaBuckets', 'cpuLevelOf', 'localPgnDate', 'ccrLines', 'eeElo', 'countClasses', 'strengthEstimateOver', 'strengthForSide',
            'renderCcrReview', 'strengthUsable', 'strengthKind', 'strengthModel', 'humanJudgedBy', 'buildCcrReport', 'buildCcrGame', 'applyEeVerdict', 'applyEeProse'].map(fnSrc).join('\n'), r);
     const E = (s) => vm.runInContext(s, r);
@@ -3899,7 +3899,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const c = vm.createContext({console}); c.self = c;
     for (const f of ['/lib/chess.js', '/src/scripts/classify-core.js', '/src/options/pages/review/review-core.js']) vm.runInContext(fs.readFileSync(ROOT + f, 'utf8'), c);
     vm.runInContext('const Core = self.MephistoReviewCore; const RV_FAIRY_ONLY = [];\n'
-        + ['buildPositions', 'fillThinkTime'].map(n => declSrc(rj, n)).join('\n'), c);
+        + ['buildPositions', 'tryMove', 'fillThinkTime'].map(n => declSrc(rj, n)).join('\n'), c);
     // knights out and back twice: the second trip's four moves return to positions already seen
     const rep = vm.runInContext(`buildPositions(Core.parsePgn('1. Nf3 Nf6 2. Ng1 Ng8 3. Nf3 Nf6 4. Ng1 Ng8 *')[0]).moves.map(m => m.isRepeat)`, c);
     ok('REVIEW-FAIRPLAY: a move back to a position already on the board is flagged, the first trip is not',

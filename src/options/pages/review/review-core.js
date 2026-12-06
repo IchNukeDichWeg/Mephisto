@@ -139,38 +139,25 @@ const PHASE_MIXEDNESS_THRESHOLD = 150;
 const PHASE_MIDGAME_PIECES = 10;
 const PHASE_ENDGAME_PIECES = 6;
 
-// score(y, white, black) verbatim from Divider.scala; y is the region's rank index, 1..7
-function phaseRegionScore(y, white, black) {
-    switch (white) {
-        case 0: switch (black) {
-            case 1: return 1 + y;
-            case 2: return y < 6 ? 2 + (6 - y) : 0;
-            case 3: return y < 7 ? 3 + (7 - y) : 0;
-            case 4: return y < 7 ? 3 + (7 - y) : 0;
-            default: return 0;
-        }
-        case 1: switch (black) {
-            case 0: return 1 + (8 - y);
-            case 1: return 5 + Math.abs(4 - y);
-            case 2: return 4 + (7 - y);
-            case 3: return 5 + (7 - y);
-            default: return 0;
-        }
-        case 2: switch (black) {
-            case 0: return y > 2 ? 2 + (y - 2) : 0;
-            case 1: return 4 + (y - 1);
-            case 2: return 7;
-            default: return 0;
-        }
-        case 3: switch (black) {
-            case 0: return y > 1 ? 3 + (y - 1) : 0;
-            case 1: return 5 + (y - 1);
-            default: return 0;
-        }
-        case 4: return black === 0 ? (y > 1 ? 3 + (y - 1) : 0) : 0;
-        default: return 0;
-    }
-}
+// score(y, white, black) from Divider.scala, one entry per case of its match: `white,black` are the
+// region's piece counts, y its rank index 1..7; every other mix scores 0
+const PHASE_REGION_SCORE = {
+    '0,1': (y) => 1 + y,
+    '0,2': (y) => y < 6 ? 2 + (6 - y) : 0,
+    '0,3': (y) => y < 7 ? 3 + (7 - y) : 0,
+    '0,4': (y) => y < 7 ? 3 + (7 - y) : 0,
+    '1,0': (y) => 1 + (8 - y),
+    '1,1': (y) => 5 + Math.abs(4 - y),
+    '1,2': (y) => 4 + (7 - y),
+    '1,3': (y) => 5 + (7 - y),
+    '2,0': (y) => y > 2 ? 2 + (y - 2) : 0,
+    '2,1': (y) => 4 + (y - 1),
+    '2,2': () => 7,
+    '3,0': (y) => y > 1 ? 3 + (y - 1) : 0,
+    '3,1': (y) => 5 + (y - 1),
+    '4,0': (y) => y > 1 ? 3 + (y - 1) : 0,
+};
+function phaseRegionScore(y, white, black) { return PHASE_REGION_SCORE[`${white},${black}`]?.(y) ?? 0; }
 
 function fenGrid(fen) {
     const grid = Array.from({length: 8}, () => new Array(8).fill(null));
@@ -188,12 +175,8 @@ function fenGrid(fen) {
 
 function phaseMetrics(fen) {
     const grid = fenGrid(fen);
-    const rows = String(fen || '').split(' ')[0];
-    let majorsMinors = 0;
-    for (const ch of rows) {
-        const l = ch.toLowerCase();
-        if (l >= 'a' && l <= 'z' && l !== 'k' && l !== 'p') majorsMinors++;
-    }
+    // every letter but kings and pawns
+    const majorsMinors = (String(fen || '').split(' ')[0].match(/[a-jl-oq-z]/gi) || []).length;
     let whiteFirstRank = 0, blackLastRank = 0;
     for (let f = 0; f < 8; f++) {
         if (grid[f][0] === 'w') whiteFirstRank++;
@@ -683,13 +666,10 @@ function lichessResultUrl(kind, body, studyId) {
 
 // A failed answer -> the i18n registry code of the sentence to show. 401 = bad token, 403 = no scope,
 // 404 = not your study or none (indistinguishable from outside).
+const STUDY_FAILURE = {401: 'MPH-R06', 403: 'MPH-R07', 404: 'MPH-R08'};
 function lichessFailure(status, kind, body) {
     if (status === 429) return {code: 'MPH-R05'};
-    if (kind === 'study') {
-        if (status === 401) return {code: 'MPH-R06'};
-        if (status === 403) return {code: 'MPH-R07'};
-        if (status === 404) return {code: 'MPH-R08'};
-    }
+    if (kind === 'study' && STUDY_FAILURE[status]) return {code: STUDY_FAILURE[status]};
     const said = body && (body.error || body.message);
     return {code: 'MPH-R09', vars: {detail: `${status}${said ? ': ' + (typeof said === 'string' ? said : JSON.stringify(said)) : ''}`}};
 }

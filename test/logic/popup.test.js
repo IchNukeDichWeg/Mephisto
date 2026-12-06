@@ -9218,7 +9218,7 @@ const G1 = (() => {
         + 'const makeEngine = (id, opts, client) => { const e = {id, opts, client, disposed: false, start: async () => {}, '
         + '  analyse: async (f, t) => { e.asked = [f, t]; return {lines: [{cp: 120, pv: []}]}; }, dispose() { e.disposed = true; }}; engines.push(e); return e; };'
         + 'let retry = null; let retryEngine = null; let retrySeq = 0;'
-        + ['canRetry(', 'retryBoard(', 'retryTargets(', 'retryPromotes(', 'startRetry(', 'endRetry(', 'retryAgain(', 'retryMove(', 'renderRetry(']
+        + ['canRetry(', 'retryBoard(', 'retryTargets(', 'retryPromotes(', 'startRetry(', 'endRetry(', 'retryAgain(', 'tryMove(', 'retryMove(', 'renderRetry(']
             .map(h => fn('function ' + h)).join('\n'), c);
     const MATE = C.MATE_CP;
     c.report = {opts: {variant: 'chess', multipv: 2, limitKind: 'depth', limitValue: 12, threads: 2, hash: 64}, engineId: 'stockfish-18-nnue',

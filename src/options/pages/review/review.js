@@ -96,8 +96,7 @@ function detectVariantFrom(game) {
     let current = String(cfg('rv_variant') || 'chess');
     const rawTag = game.tags?.Variant ? String(game.tags.Variant).trim() : '';
     const mapped = rawTag ? RV_PGN_VARIANTS[rawTag.toLowerCase()] : null;
-    const fourpc = rawTag ? RV_PGN4_VARIANTS[rawTag.toLowerCase()] : null;
-    if (fourpc) {
+    if (rawTag && RV_PGN4_VARIANTS[rawTag.toLowerCase()]) {
         // The parse decides the lane: a config read at click time races the cache write.
         is4pcGame = true;
         if (current === '4pc') return '';
@@ -214,8 +213,7 @@ function buildPositions(game, variant = 'chess') {
     const seen = new Set([posKey()]);
     for (let i = 0; i < game.moves.length; i++) {
         const san = game.moves[i].san;
-        let mv;
-        try { mv = chess.move(san); } catch (e) { mv = null; }
+        const mv = tryMove(chess, san);
         if (!mv) {
             const {num, white} = Core.plyMove(positions[0].fen, i);
             const rules = variant === 'chess' ? 'standard chess' : variantLabel(variant);
@@ -226,15 +224,14 @@ function buildPositions(game, variant = 'chess') {
             // captures feed the capturer's pocket (a promoted piece reverts to a pawn), drops spend one
             if (mv.san.includes('@')) {
                 const type = mv.san[1] === '@' ? mv.san[0].toLowerCase() : 'p';
-                if (mv.color === 'w') hold.w = hold.w.replace(type, '');
-                else hold.b = hold.b.replace(type, '');
+                hold[mv.color] = hold[mv.color].replace(type, '');
             } else {
                 if (mv.captured) {
                     const capSq = String(mv.flags || '').includes('e')
                         ? mv.to[0] + (mv.color === 'w' ? '5' : '4') : mv.to;
                     const wasPromoted = promoted.includes(capSq);
                     const type = wasPromoted ? 'p' : mv.captured;
-                    if (mv.color === 'w') hold.w += type; else hold.b += type;
+                    hold[mv.color] += type;
                     if (wasPromoted) promoted = promoted.filter(s => s !== capSq);
                 }
                 const at = promoted.indexOf(mv.from);
@@ -242,10 +239,7 @@ function buildPositions(game, variant = 'chess') {
                 if (mv.promotion) promoted.push(mv.to);
             }
         }
-        if (variant === '3check' && /[+#]$/.test(mv.san)) {
-            if (mv.color === 'w') checks.w = Math.max(0, checks.w - 1);
-            else checks.b = Math.max(0, checks.b - 1);
-        }
+        if (variant === '3check' && /[+#]$/.test(mv.san)) checks[mv.color] = Math.max(0, checks[mv.color] - 1);
         moves.push({
             san: mv.san,
             uci: mv.lan || (mv.from + mv.to + (mv.promotion || '')),
@@ -274,6 +268,11 @@ function buildPositions(game, variant = 'chess') {
     // the move reaching it the whole advantage. Only the final position may be a terminal draw.
     for (let i = 0; i < positions.length - 1; i++) if (positions[i].over === 'draw') positions[i].over = null;
     return {positions, moves};
+}
+
+// chess.js throws on an illegal move: null instead
+function tryMove(chess, move) {
+    try { return chess.move(move); } catch (e) { return null; }
 }
 
 // Seconds spent on each move, from the clock after it (+ increment, which that clock includes). A
@@ -455,6 +454,8 @@ async function strengthPass(positions, moves, prog, rig) {
     }));
     let shared = null;
     let borrowed = false;
+    const sweepOpts = (maiaLevel) => ({variant: 'chess', multipv: STRENGTH_MULTIPV, maiaLevel,
+                                       limitKind: 'depth', limitValue: 1, threads: 1, hash: 16});
     try {
         if (takesRating(kind)) {
             // Borrow the human pass's engine (finished by now) and sweep its dial: no second net load, which
@@ -464,19 +465,15 @@ async function strengthPass(positions, moves, prog, rig) {
                 borrowed = true;
                 shared.send(`setoption name MultiPV value ${STRENGTH_MULTIPV}`);
             } else {
-                shared = makeEngine(kind, {variant: 'chess', multipv: STRENGTH_MULTIPV, maiaLevel: bands[0],
-                                              limitKind: 'depth', limitValue: 1, threads: 1, hash: 16}, 'review-strength');
+                shared = makeEngine(kind, sweepOpts(bands[0]), 'review-strength');
                 await shared.start();
             }
         }
-        for (let bi = 0; bi < bands.length; bi++) {
+        for (const band of bands) {
             if (cancel) { prog.stopped = true; return null; }
-            const band = bands[bi];
             let e = shared;
             if (!e) {
-                e = makeEngine('maia', {variant: 'chess', multipv: STRENGTH_MULTIPV, maiaLevel: band,
-                                        limitKind: 'depth', limitValue: 1, threads: 1, hash: 16},
-                               `review-strength-${band}`);
+                e = makeEngine('maia', sweepOpts(band), `review-strength-${band}`);
                 // a failed start disposes here, or its 15 s lease ping outlives the run
                 try { await e.start(); } catch (err) { try { e.dispose(); } catch (e2) { /* */ } throw err; }
             } else {
@@ -496,8 +493,7 @@ async function strengthPass(positions, moves, prog, rig) {
                 const top = lines.reduce((a, l) => ((l.prob ?? 0) > (a?.prob ?? -1) ? l : a), null);
                 rec[k].top[band] = top?.pv?.[0] ? {uci: top.pv[0], prob: top.prob ?? 0} : null;
                 // MultiPV 64 = every legal move, so this rank is exact
-                const order = lines.slice().sort((a, b) => (b.prob ?? 0) - (a.prob ?? 0));
-                const at = order.findIndex(l => l.pv?.[0] === m.uci);
+                const at = lines.slice().sort((a, b) => (b.prob ?? 0) - (a.prob ?? 0)).findIndex(l => l.pv?.[0] === m.uci);
                 rec[k].rank[band] = at >= 0 ? at + 1 : null;
             }
             if (!shared) e.dispose?.();
@@ -536,17 +532,10 @@ function strengthEstimateOver(records, bands) {
     // match only the top move; they can disagree.
     const n = records.length;
     for (const r of curve) {
-        let h1 = 0, h2 = 0, h3 = 0;
-        for (const rec of records) {
-            const at = rec.rank?.[r.band];
-            if (at == null) continue;
-            if (at <= 1) h1++;
-            if (at <= 2) h2++;
-            if (at <= 3) h3++;
-        }
-        r.hit = h1;  r.match = h1 / n;    // the band played the same move
-        r.hit2 = h2; r.match2 = h2 / n;   // ...or had it second
-        r.hit3 = h3; r.match3 = h3 / n;   // ...or third
+        const hits = (k) => records.filter(rec => rec.rank?.[r.band] != null && rec.rank[r.band] <= k).length;
+        r.hit = hits(1);  r.match = r.hit / n;     // the band played the same move
+        r.hit2 = hits(2); r.match2 = r.hit2 / n;   // ...or had it second
+        r.hit3 = hits(3); r.match3 = r.hit3 / n;   // ...or third
     }
     const best = curve.reduce((a, c) => (c.ll > a.ll ? c : a));
     // within 2 log-likelihood units of the peak: the standard support interval
@@ -723,8 +712,7 @@ function render4pc() {
     if (!$('rv4_head')) return;
     $('rv-4pc')?.classList.remove('hidden');
     const C = self.MephistoClassify || {};
-    const tags = r.tags || {};
-    const who = ['Red', 'Blue', 'Yellow', 'Green'].map(s => tags[s]).filter(Boolean).join(' · ');
+    const who = ['Red', 'Blue', 'Yellow', 'Green'].map(s => r.tags?.[s]).filter(Boolean).join(' · ');
     $('rv4_head').textContent = `${r.variant || 'Teams'} · ${r.frames.length - 1} plies`
         + (who ? ` · ${who}` : '')
         + (r.terminations?.length ? ` · ${r.terminations.map(t => `${t.seat} ${t.reason}`).join(', ')}` : '');
@@ -738,10 +726,9 @@ function render4pc() {
         const m = r.matched?.[t];
         const byMatch = r.accuracy[t] == null && m && r.isFfa;
         const headline = r.accuracy[t] != null ? r.accuracy[t] + '%' : (byMatch ? `${m.hit}/${m.of}` : ' - ');
-        const subword = byMatch ? "engine's move" : 'accuracy';
         return `<div class="rv4-team"><h4>${esc(name)}</h4>`
              + `<div class="rv4-acc">${headline}</div>`
-             + `<div class="rv4-sub">${subword} · ${named || 'clean'}</div></div>`;
+             + `<div class="rv4-sub">${byMatch ? "engine's move" : 'accuracy'} · ${named || 'clean'}</div></div>`;
     }).join('');
 
     $('rv4_moves').innerHTML = r.moves.map(m => {
@@ -809,8 +796,7 @@ async function lookupOpening(positions) {
     const book = await loadOpeningBook();
     let name = null, plies = 0;
     for (let i = 0; i < positions.length; i++) {
-        const key = positions[i].fen.split(' ').slice(0, 4).join(' ');
-        const hit = book[key];
+        const hit = book[positions[i].fen.split(' ').slice(0, 4).join(' ')];
         if (hit) { name = hit; plies = i; }
     }
     return {name, plies};
@@ -1047,14 +1033,9 @@ function fitHumanize(moves, colour) {
         // The engine's move is top whatever its cpLoss says: two separate searches drift a rank-1 move a few
         // cp positive, which deflated top and inflated second.
         if (m.rank === 1 || m.cpLoss <= 0) { counts.top++; continue; }
-        let placed = false;
-        let lo = 0;
-        for (const k of FIT_ORDER) {
-            if (m.cpLoss > lo && m.cpLoss <= edges[k]) { counts[k]++; placed = true; break; }
-            lo = edges[k];
-        }
+        const band = FIT_ORDER.find((k, j) => m.cpLoss > (j ? edges[FIT_ORDER[j - 1]] : 0) && m.cpLoss <= edges[k]);
         // worse than the blunder band is still a blunder; dropping it flatters the player
-        if (!placed) counts.blunder++;
+        counts[band || 'blunder']++;
     }
     if (!n) return null;
     const pct = {};
@@ -1143,7 +1124,6 @@ function renderHeader() {
 
 function renderCards() {
     const card = (color) => {
-        const name = playerLine(color);
         const acc = report.accuracy[color];
         const ind = report.indicators[color];
         const counts = report.counts[color];
@@ -1158,7 +1138,7 @@ function renderCards() {
                 + `<b>${ph[k].acc == null ? '-' : ph[k].acc.toFixed(0) + '%'}</b></span>`).join('')}</div>`
             : '';
         return `<div class="rv-card">
-            <h4>${esc(name)}</h4>
+            <h4>${esc(playerLine(color))}</h4>
             <div class="rv-big">${acc == null ? ' - ' : acc.toFixed(1) + '%'}</div>
             <div class="rv-sub">accuracy over ${ind.moves} moves</div>
             ${phases}
@@ -1275,8 +1255,7 @@ function retryAgain() {
 function retryMove(from, to, promotion) {
     if (!retry || retry.attempt) return false;
     const chess = retryBoard();
-    let mv = null;
-    try { mv = chess?.move({from, to, promotion: promotion || 'q'}); } catch (e) { mv = null; }
+    const mv = chess && tryMove(chess, {from, to, promotion: promotion || 'q'});
     if (!mv) return false;
     const m = retry.m, before = report.positions[retry.ply];
     const uci = mv.lan || (mv.from + mv.to + (mv.promotion || ''));
@@ -1318,8 +1297,7 @@ function retryMove(from, to, promotion) {
                 await retryEngine.start();
             }
             if (seq !== retrySeq) return;
-            const r = await retryEngine.analyse(attempt.fenAfter, chess.turn());
-            cp = r?.lines?.[0]?.cp ?? null;
+            cp = (await retryEngine.analyse(attempt.fenAfter, chess.turn()))?.lines?.[0]?.cp ?? null;
         } catch (e) {
             cp = null;
             if (seq === retrySeq) { try { retryEngine?.dispose(); } catch (e2) { /* */ } retryEngine = null; }
@@ -1396,12 +1374,11 @@ function renderTimeCards() {
         // ten labels do not fit: label alternate buckets, the hover title carries the rest
         const labels = TIME_BUCKETS.map(([, lab], i) =>
             `<span>${i % 2 === 0 ? lab : ''}</span>`).join('');
-        const longest = Math.max(...secs);
         return `<div class="rv-card">
             <h4>${esc(playerName(color))} - clock</h4>
             <div class="rv-str-curve">${bars}</div>
             <div class="rv-time-labels">${labels}</div>
-            <div class="rv-kv" style="margin-top:8px"><span>Longest think</span><span>${longest.toFixed(0)}s</span></div>
+            <div class="rv-kv" style="margin-top:8px"><span>Longest think</span><span>${Math.max(...secs).toFixed(0)}s</span></div>
         </div>`;
     };
     host.innerHTML = card('w') + card('b');
@@ -1455,10 +1432,9 @@ function buildClockSvg(box) {
     const bars = timed.map(m => {
         const h = Math.max(1, Math.sqrt(m.seconds / top) * (MID - 3));
         const k = shownClass(m);
-        const hot = Core.STOP_CLASSES.includes(k);
         return `<rect x="${(x(m.ply + 1) - bw / 2).toFixed(1)}" y="${(m.color === 'w' ? MID - h : MID).toFixed(1)}" `
             + `width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="1" `
-            + (hot ? `class="rv-c-${k}" fill="var(--rv-c)"` : `fill="var(--mp-mute)" opacity="0.55"`)
+            + (Core.STOP_CLASSES.includes(k) ? `class="rv-c-${k}" fill="var(--rv-c)"` : `fill="var(--mp-mute)" opacity="0.55"`)
             + `><title>${esc(moveLabel(m))} ${m.seconds.toFixed(1)}s</title></rect>`;
     }).join('');
     const font = 'font-family="-apple-system, system-ui, sans-serif" font-size="10.5" fill="var(--mp-mute)"';
@@ -1486,7 +1462,6 @@ function buildGraphSvg(live, box) {
     const y = (cp) => MID - MID * 0.94 * Math.tanh(Core.clamp(cp, -2500, 2500) / 400);
     const x = (i) => (pts.length === 1) ? 0 : (i / (pts.length - 1)) * W;
     const line = pts.map((cp, i) => `${x(i).toFixed(1)},${y(cp).toFixed(1)}`).join(' ');
-    const area = `0,${MID} ` + line + ` ${W},${MID}`;
     const blunderMarks = report.moves
         .filter(m => m.klass === 'blunder' || m.klass === 'mistake')
         .map(m => `<circle cx="${x(m.ply + 1).toFixed(1)}" cy="${y(report.positions[m.ply + 1].lines?.[0]?.cp ?? 0).toFixed(1)}"
@@ -1495,10 +1470,7 @@ function buildGraphSvg(live, box) {
         .join('');
     // phases on lichess's own divider, as lines: fill already means "who is better"
     const ph = report.phases || {};
-    const marks = [];
-    if (ph.mid != null) marks.push([ph.mid, 'middlegame']);
-    if (ph.end != null) marks.push([ph.end, 'endgame']);
-    const phaseSvg = marks.map(([ply, label]) => {
+    const phaseSvg = [[ph.mid, 'middlegame'], [ph.end, 'endgame']].filter(([ply]) => ply != null).map(([ply, label]) => {
         const px = x(Math.min(ply, pts.length - 1));
         return `<line x1="${px.toFixed(1)}" y1="0" x2="${px.toFixed(1)}" y2="${H}" `
             + `stroke="${col.mid}" stroke-width="1" stroke-dasharray="4 4" opacity="0.85"/>`
@@ -1509,7 +1481,7 @@ function buildGraphSvg(live, box) {
     return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
         <rect x="0" y="0" width="${W}" height="${MID}" fill="${col.up}"/>
         <rect x="0" y="${MID}" width="${W}" height="${MID}" fill="${col.down}"/>
-        <polygon points="${area}" fill="${col.ink}" opacity="0.72"/>
+        <polygon points="0,${MID} ${line} ${W},${MID}" fill="${col.ink}" opacity="0.72"/>
         <polyline points="${line}" fill="none" stroke="${col.ink}" stroke-width="1.5" opacity="0.9"/>
         <line x1="0" y1="${MID}" x2="${W}" y2="${MID}" stroke="${col.mid}" stroke-width="1" opacity="0.5"/>
         ${phaseSvg}
@@ -1583,7 +1555,6 @@ function renderIndicators() {
         `<div class="rv-lvl"><span class="rv-ev-flag rv-ev-${l.key}">${esc(l.label)}</span>`
         + `<span>${esc(l.what)}</span></div>`).join('');
     const col = (color) => {
-        const name = playerName(color);
         const ind = report.indicators[color];
         const evid = Core.evidence(ind, {});
         const est = Core.estimate(evid, ind);
@@ -1595,7 +1566,7 @@ function renderIndicators() {
             <span class="rv-ev-flag rv-ev-${est.level}">${esc(est.level)}</span>
             <b>Overall estimate</b>
             <span class="rv-est-text">${esc(est.text)}</span></div>`;
-        return `<div class="rv-ind-col"><h4>${esc(name)}</h4>${head}`
+        return `<div class="rv-ind-col"><h4>${esc(playerName(color))}</h4>${head}`
             + `${items || '<div class="rv-ev">Not enough data.</div>'}</div>`;
     };
     $('rv_indicators').innerHTML = col('w') + col('b');
@@ -1636,7 +1607,6 @@ function renderStrength() {
         const ph = ['opening', 'middlegame', 'endgame']
             .filter(k => s.phases[k])
             .map(k => `<span><b>${PHASE_LBL[k]}</b> ${s.phases[k].best}</span>`).join('');
-        const phase = ph ? `<div class="rv-str-phase">${ph}</div>` : '';
         return `<div class="rv-card">
             <h4>${esc(playerName(color))}</h4>
             <div class="rv-big">${s.best}</div>
@@ -1653,7 +1623,7 @@ function renderStrength() {
                 }</div>`).join('')}
             <div class="rv-str-curve">${bars}</div>
             <div class="rv-sub">${st.bands[0]} to ${st.bands[st.bands.length - 1]}, taller is a better fit</div>
-            ${phase}
+            ${ph ? `<div class="rv-str-phase">${ph}</div>` : ''}
         </div>`;
     };
     $('rv_strength_cards').innerHTML = card('w', st.w) + card('b', st.b);
@@ -1756,14 +1726,13 @@ function renderHumanChart() {
         if (!mine.length) return '';
         const buckets = maiaBuckets(mine);
         // the headline is the share the model played itself, in text; the thin bar carries the shape
-        const matched = Math.round(buckets[0] / mine.length * 100);
         const segs = buckets.map((n, i) => n
             ? `<div class="rv-hseg" style="flex: 0 0 ${n / mine.length * 100}%; background: ${HUMAN_RAMP[i]}"`
               + ` title="${esc(HUMAN_LABEL[i])}: ${n} of ${mine.length} (${Math.round(n / mine.length * 100)}%)"></div>`
             : '').join('');
         return `<div class="rv-hrow">
             <div class="rv-hhead"><b>${esc(playerName(color))}</b>
-                <span class="rv-hnum">${matched}%</span>
+                <span class="rv-hnum">${Math.round(buckets[0] / mine.length * 100)}%</span>
                 <span class="rv-hsub">played the model's own move &middot; ${mine.length} moves</span></div>
             <div class="rv-hbar">${segs}</div>
         </div>`;
@@ -1785,10 +1754,9 @@ function renderHumanReport() {
     const col = (color) => {
         const mine = report.moves.filter(m => m.color === color && m.maiaRank != null);
         if (!mine.length) return '';
-        const buckets = maiaBuckets(mine);
         const LABEL = ['Exactly what it expected', 'Among its next two', 'Further down its list',
                        'Outside its list entirely'];
-        const rows = buckets.map((n, i) => `<div class="rv-kv"><span>${LABEL[i]}</span>`
+        const rows = maiaBuckets(mine).map((n, i) => `<div class="rv-kv"><span>${LABEL[i]}</span>`
             + `<span>${n} (${Math.round(n / mine.length * 100)}%)</span></div>`).join('');
         // the engine's first choice, nowhere near the human model's
         const odd = report.moves.filter(m => m.color === color && m.rank === 1 && m.maiaRank > 3
@@ -1989,10 +1957,7 @@ function drawArrows(pos, played) {
     // the engine's rank sits ON its arrow, the badge above
     html += specs.filter(s => s.rank).map(s => rankTag(s)).join('');
     if (played?.klass) {
-        const to = played.uci.slice(2, 4);
-        const f = to.charCodeAt(0) - 97, r = +to[1];
-        const x = flipped ? 7.5 - f : f + 0.5;
-        const y = flipped ? r - 0.5 : 8.5 - r;
+        const {x, y} = squareXY(played.uci.slice(2, 4));
         html += classBadge(played.klass, x + 0.32, y - 0.32, 0.20);
     }
     svg.innerHTML = html;
@@ -2000,15 +1965,17 @@ function drawArrows(pos, played) {
 
 const ENGINE_ARROW = '#2f7d41';
 
+// A square's centre in board coordinates (0..8), as the board is turned.
+function squareXY(t) {
+    const f = t.charCodeAt(0) - 97, r = +t[1];
+    return flipped ? {x: 7.5 - f, y: r - 0.5} : {x: f + 0.5, y: 8.5 - r};
+}
+
 // The engine's rank at its arrow's END, beside the head: colinear lines up one file stay apart.
 function rankTag(spec) {
     const m = /^([a-h][1-8])([a-h][1-8])/.exec(spec.uci || '');
     if (!m) return '';
-    const sq = (t) => {
-        const f = t.charCodeAt(0) - 97, r = +t[1];
-        return flipped ? {x: 7.5 - f, y: r - 0.5} : {x: f + 0.5, y: 8.5 - r};
-    };
-    const a = sq(m[1]), b = sq(m[2]);
+    const a = squareXY(m[1]), b = squareXY(m[2]);
     const dx = b.x - a.x, dy = b.y - a.y;
     const len = Math.hypot(dx, dy) || 1;
     const px = b.x - dx / len * 0.24 - dy / len * 0.26;
@@ -2093,11 +2060,7 @@ function classIcon(klass) {
 function arrow(spec) {
     const m = /^([a-h][1-8])([a-h][1-8])/.exec(spec.uci || '');
     if (!m) return '';
-    const sq = (t) => {
-        const f = t.charCodeAt(0) - 97, r = +t[1] - 1;
-        return flipped ? {x: 7 - f + 0.5, y: r + 0.5} : {x: f + 0.5, y: 7 - r + 0.5};
-    };
-    const a = sq(m[1]), b = sq(m[2]);
+    const a = squareXY(m[1]), b = squareXY(m[2]);
     const dx = b.x - a.x, dy = b.y - a.y;
     const len = Math.hypot(dx, dy);
     if (!len) return '';
@@ -2170,17 +2133,11 @@ function pvToSan(fen, pv) {
     try {
         const chess = new Chess(variant, fen);
         for (const uci of (pv || []).slice(0, 12)) {
-            let mv = null;
-            try {
-                if (uci.includes('@')) mv = chess.move(uci);
-                else mv = chess.move({from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4]});
-            } catch (e) { mv = null; }
+            let mv = tryMove(chess, uci.includes('@') ? uci : {from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4]});
             if (!mv && variant === 'fischerandom' && uci.length >= 4) {
                 const target = chess.get?.(uci.slice(2, 4));
-                if (target && target.type === 'r' && target.color === chess.turn()) {
-                    const side = uci.charCodeAt(2) > uci.charCodeAt(0) ? 'O-O' : 'O-O-O';
-                    try { mv = chess.move(side); } catch (e) { mv = null; }
-                }
+                if (target && target.type === 'r' && target.color === chess.turn())
+                    mv = tryMove(chess, uci.charCodeAt(2) > uci.charCodeAt(0) ? 'O-O' : 'O-O-O');
             }
             if (!mv) break;
             out.push(mv.san);
@@ -2251,8 +2208,7 @@ async function inlineImage(url) {
         const buf = new Uint8Array(await r.arrayBuffer());
         let bin = '';
         for (let i = 0; i < buf.length; i++) bin += String.fromCharCode(buf[i]);
-        const type = r.headers.get('content-type') || 'image/png';
-        return `data:${type};base64,${btoa(bin)}`;
+        return `data:${r.headers.get('content-type') || 'image/png'};base64,${btoa(bin)}`;
     } catch (e) {
         return null;
     }
@@ -2301,9 +2257,8 @@ async function exportHtml(btn) {
             .forEach(el => el.remove());
 
         // the board's pieces are extension URLs, which mean nothing outside this browser
-        const imgs = [...wrap.querySelectorAll('img[src]')];
         const seen = new Map();
-        for (const img of imgs) {
+        for (const img of wrap.querySelectorAll('img[src]')) {
             if (!seen.has(img.src)) seen.set(img.src, await inlineImage(img.src));
             const data = seen.get(img.src);
             if (data) img.src = data; else img.remove();
@@ -2493,9 +2448,8 @@ function drawShareCard(ctx, d, pal) {
     ctx.fillRect(P, 98, W - 2 * P, 2);
 
     const cols = [{c: 'w', x0: P, x1: 540, name: d.white}, {c: 'b', x0: 660, x1: W - P, name: d.black}];
-    const result = d.result === '1/2-1/2' ? '½-½' : d.result;
     font(36, 700);
-    text(result, W / 2, 156, pal.text, 'center');
+    text(d.result === '1/2-1/2' ? '½-½' : d.result, W / 2, 156, pal.text, 'center');
     for (const col of cols) {
         const w = col.x1 - col.x0;
         font(36, 600);
@@ -2506,9 +2460,8 @@ function drawShareCard(ctx, d, pal) {
         font(24, 400);
         text('accuracy', col.x0, 286, pal.mute);
         // the classes this side played, two columns of up to six
-        const rows = d.order.filter(k => d.counts[col.c]?.[k]);
         const sub = (w - 24) / 2;
-        rows.slice(0, 12).forEach((k, i) => {
+        d.order.filter(k => d.counts[col.c]?.[k]).slice(0, 12).forEach((k, i) => {
             const x = col.x0 + (i >= 6 ? sub + 24 : 0), y = 336 + (i % 6) * 34;
             ctx.fillStyle = pal.cls[k] || pal.mute;
             ctx.beginPath();
@@ -2790,8 +2743,7 @@ function renderCcrReview(r, pgnText) {
     let sans = [];
     try { sans = (Core.parsePgn(pgnText)[0]?.moves || []).map(m => typeof m === 'string' ? m : m.san); } catch (e) { /* */ }
     r.moves.forEach((m, i) => {
-        const num = Math.floor(i / 2) + 1;
-        const label = `${num}.${i % 2 ? '..' : ''} ${sans[i] || (m.from + m.to) || '?'}`.padEnd(9);
+        const label = `${Math.floor(i / 2) + 1}.${i % 2 ? '..' : ''} ${sans[i] || (m.from + m.to) || '?'}`.padEnd(9);
         const cls = (CCR_CLASS[m.classification] || `#${m.classification}`).padEnd(9);
         lines.push(`${label} ${cls} ${m.commentary || ''}`.trimEnd());
     });
@@ -2823,8 +2775,7 @@ function buildCcrReport(review, pgnText) {
     const moves = [];
     parsed.moves.forEach((rec, i) => {
         const san = typeof rec === 'string' ? rec : rec.san;
-        let mv;
-        try { mv = chess.move(san); } catch (e) { mv = null; }
+        const mv = tryMove(chess, san);
         if (!mv) return;
         const rm = review.moves[i] || {};
         moves.push({
@@ -2930,12 +2881,8 @@ function renderCcrReport(strengthLabel) {
     $('rv-report').classList.remove('hidden');
     $('rv_export').disabled = true;                                    // no engine export
     $('rv_fit').disabled = true;                                       // no cp losses to fit
-    $('rv-indicators')?.classList.add('hidden');                       // engine-only readings
-    $('rv-strength')?.classList.add('hidden');
-    $('rv-human')?.classList.add('hidden');
-    $('rv_turning')?.classList.add('hidden');
-    $('rv_time_wrap')?.classList.add('hidden');
-    $('rv_clock')?.classList.add('hidden');
+    for (const id of ['rv-indicators', 'rv-strength', 'rv-human', 'rv_turning', 'rv_time_wrap', 'rv_clock'])
+        $(id)?.classList.add('hidden');                                // engine-only readings
     renderHeader();
     renderCards();
     renderGraph();
@@ -2959,11 +2906,9 @@ function buildCcrGame(pgnText) {
     const moves = [];
     for (const rec of parsed.moves) {
         const san = typeof rec === 'string' ? rec : rec.san;
-        let mv;
-        try { mv = chess.move(san); } catch (e) { mv = null; }
+        const mv = tryMove(chess, san);
         if (!mv) return {error: `could not replay "${san}" - is this legal, standard chess?`};
-        const clk = (rec && rec.clk != null) ? Math.round(rec.clk * 1000) : 0;
-        const m = {from: idx(mv.from), to: idx(mv.to), clockMs: clk};
+        const m = {from: idx(mv.from), to: idx(mv.to), clockMs: (rec && rec.clk != null) ? Math.round(rec.clk * 1000) : 0};
         if (mv.promotion) m.promo = PROMO[mv.promotion] || PROMO.q;
         if (mv.flags && (mv.flags.includes('k') || mv.flags.includes('q'))) {
             const rank = mv.from[1];
@@ -2972,17 +2917,14 @@ function buildCcrGame(pgnText) {
         }
         moves.push(m);
     }
-    const gameId = Number(/chess\.com\/game\/live\/(\d+)/.exec(t.Link || '')?.[1] || 0);
-    const tcBase = Number(/^(\d+)/.exec(t.TimeControl || '')?.[1] || 0) * 1000;
-    const winner = t.Result === '1-0' ? 1 : t.Result === '0-1' ? 2 : 0;
     const now = Date.now();
     return {
         moves,
         white: {elo: Number(t.WhiteElo) || 0, name: t.White || 'White'},
         black: {elo: Number(t.BlackElo) || 0, name: t.Black || 'Black'},
-        tcMs: tcBase,
-        gameId,
-        winner,
+        tcMs: Number(/^(\d+)/.exec(t.TimeControl || '')?.[1] || 0) * 1000,
+        gameId: Number(/chess\.com\/game\/live\/(\d+)/.exec(t.Link || '')?.[1] || 0),
+        winner: t.Result === '1-0' ? 1 : t.Result === '0-1' ? 2 : 0,
         reqUuid: (crypto.randomUUID ? crypto.randomUUID() : `${now}-${Math.random()}`),
         ts: Math.floor(now / 1000),
         ns: (now % 1000) * 1e6,
@@ -3153,10 +3095,10 @@ function bindSteppers() {
 function bindHumanUi() {
     const sel = $('rv_human');
     // the bands come from ONE list, so a new net is named once
-    const band0 = $('rv_maia_band');
-    band0.innerHTML = MAIA_BANDS.map(b => `<option value="${b}">${b}</option>`).join('');
+    const band = $('rv_maia_band');
+    band.innerHTML = MAIA_BANDS.map(b => `<option value="${b}">${b}</option>`).join('');
     const sync = () => {
-        $('rv_maia_band').classList.toggle('hidden', sel.value !== 'maia');
+        band.classList.toggle('hidden', sel.value !== 'maia');
         // shared by every dial model; the id keeps Maia-3's name because it is the stored key
         $('rv_maia3_wrap').classList.toggle('hidden', !takesRating(sel.value));
         const steps = ratingSteps(sel.value);
@@ -3165,7 +3107,6 @@ function bindHumanUi() {
     };
     sel.value = cfg('rv_human');
     sel.addEventListener('change', () => { setCfg('rv_human', sel.value); sync(); });
-    const band = $('rv_maia_band');
     band.value = cfg('rv_maia_band');
     band.addEventListener('change', () => setCfg('rv_maia_band', band.value));
     sync();
@@ -3238,17 +3179,20 @@ class ReviewPage {
                 eeSay(`Could not update: ${MephistoI18n.errMsg(e)}`, true);
             } finally { btn.disabled = false; if (forget) forget.disabled = false; }
         });
-        $('rv_ee_get')?.addEventListener('click', async () => {
-            const btn = $('rv_ee_get');
+        // a Download button: off while `load` runs, then `sync`; a failure goes on its status line
+        const wireDownload = (id, say, load, sync) => $(id)?.addEventListener('click', async () => {
+            const btn = $(id);
             btn.disabled = true;
             try {
-                eeSay('Downloading chess.com\u2019s explanation engine\u2026');
-                await eeDownload((got, total) => eeSay(downloading(got, total)));
-                await eeSync();
-            } catch (e) {
-                eeSay(`Could not download it: ${e.message || e}`, true);
-            } finally { btn.disabled = false; }
+                await load();
+                await sync();
+            } catch (e) { say(`Could not download it: ${e.message || e}`, true); }
+            finally { btn.disabled = false; }
         });
+        wireDownload('rv_ee_get', eeSay, async () => {
+            eeSay('Downloading chess.com\u2019s explanation engine\u2026');
+            await eeDownload((got, total) => eeSay(downloading(got, total)));
+        }, eeSync);
         $('rv_ee_forget')?.addEventListener('click', async () => {
             await eeForget();
             eeSay('Engine removed. Download it again whenever you want this mode.');
@@ -3274,17 +3218,11 @@ class ReviewPage {
             return have;
         };
         sfSync();
-        $('rv_sf_get')?.addEventListener('click', async () => {
-            const btn = $('rv_sf_get');
-            btn.disabled = true;
-            try {
-                const build = sfBuildNow();
-                sfSay(`Downloading chess.com\u2019s ${sfNiceName(build)}\u2026`);
-                await sfDownload((got, total) => sfSay(downloading(got, total)), build);
-                await sfSync();
-            } catch (e) { sfSay(`Could not download it: ${e.message || e}`, true); }
-            finally { btn.disabled = false; }
-        });
+        wireDownload('rv_sf_get', sfSay, async () => {
+            const build = sfBuildNow();
+            sfSay(`Downloading chess.com\u2019s ${sfNiceName(build)}\u2026`);
+            await sfDownload((got, total) => sfSay(downloading(got, total)), build);
+        }, sfSync);
         $('rv_sf_forget')?.addEventListener('click', async () => {
             await sfForget(sfBuildNow());
             sfSay('Removed. The review will search with our own engine again.');
@@ -3301,10 +3239,9 @@ class ReviewPage {
             if (!games.length) return eeSay('Paste a PGN first.', true);
             const assets = await eeCached();
             if (!assets) { eeSay('Download the engine first.', true); return eeSync(); }
-            const btn = $('rv_ee_run');
             running = true; cancel = false;
             runInputText = $('rv_pgn')?.value || ''; runInputPick = $('rv_game_select')?.value || '0';
-            btn.disabled = true; $('rv_run').disabled = true; $('rv_stop').disabled = false;
+            $('rv_ee_run').disabled = true; $('rv_run').disabled = true; $('rv_stop').disabled = false;
             let rig = null;
             try {
                 const game = selectedGame();
@@ -3580,8 +3517,7 @@ class ReviewPage {
         const tierSel = $('rv_ee_tier');
         if (tierSel) {
             tierSel.innerHTML = Object.entries(EE_TIERS).map(([k, t]) => {
-                const bits = [];
-                bits.push(t.movetime ? `${t.movetime / 1000}s a move` : `depth ${t.depth}`);
+                const bits = [t.movetime ? `${t.movetime / 1000}s a move` : `depth ${t.depth}`];
                 if (t.rating) bits.push(`~${t.rating}`);
                 if (t.match != null) bits.push(`${t.match.toFixed(1)}% match to ${t.matchOf}`);
                 return `<option value="${k}">${t.label} \u2014 ${bits.join(', ')}</option>`;

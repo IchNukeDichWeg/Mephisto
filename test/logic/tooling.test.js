@@ -1236,7 +1236,7 @@ print(json.dumps(out))
     const js = vm.createContext({});
     js.self = js;
     vm.runInContext(cc, js);
-    vm.runInContext(declSrc(rc, 'phaseRegionScore') + '\n', js);
+    vm.runInContext(['PHASE_REGION_SCORE', 'phaseRegionScore'].map(n => declSrc(rc, n)).join('\n') + '\n', js);
     js.winPercent = js.MephistoClassify.winPercent;
     const CPS = [-100000, -99990, -3000, -2000, -500, -100, -1, 0, 1, 37, 100, 500, 1999, 2000, 2500, 99001, 100000];
     const jsWin = CPS.map(c => Math.round(js.winPercent(c) * 1e9) / 1e9);
