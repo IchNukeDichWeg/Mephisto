@@ -11,15 +11,16 @@ function moveQuality(lossCp) {
     return {acc, drop};
 }
 
-// the seven mix categories and the threshold that defines each (the top move gives up nothing)
+// the seven mix categories and the threshold that defines each (the top move gives up nothing), then
+// each one's default share and threshold
 const HUMANIZE_BANDS = [
-    ['humanize_top', null],
-    ['humanize_second', 'humanize_cp_second'],
-    ['humanize_third', 'humanize_cp_third'],
-    ['humanize_fourth', 'humanize_cp_fourth'],
-    ['humanize_inaccuracy', 'humanize_cp_inaccuracy'],
-    ['humanize_mistake', 'humanize_cp_mistake'],
-    ['humanize_blunder', 'humanize_cp_blunder'],
+    ['humanize_top', null, 50],
+    ['humanize_second', 'humanize_cp_second', 40, 40],
+    ['humanize_third', 'humanize_cp_third', 4, 75],
+    ['humanize_fourth', 'humanize_cp_fourth', 0, 110],
+    ['humanize_inaccuracy', 'humanize_cp_inaccuracy', 0, 230],
+    ['humanize_mistake', 'humanize_cp_mistake', 5, 377],
+    ['humanize_blunder', 'humanize_cp_blunder', 1, 600],
 ];
 
 function storedNumber(key, fallback) {
@@ -31,6 +32,7 @@ function storedNumber(key, fallback) {
 function follow(elems, fn) { for (const e of elems) e.registerChangeListener(fn); fn(); }
 const $ = (id) => document.getElementById(id);
 const hideRow = (id, hide) => $(id)?.classList.toggle('hidden', hide);
+const showRow = (id, on) => { if ($(id)) $(id).style.display = on ? '' : 'none'; };
 
 function statusLine(id) {
     return (text, bad) => {
@@ -141,18 +143,15 @@ class GeneralSettings extends SettingsPage {
             if (out) out.innerText = analysis_limit_label(analysis_limit_mode_select.getValue(),
                                                          analysis_limit_range.getValue());
         };
-        analysis_limit_mode_select.registerChangeListener(sync_analysis_limit);
-        analysis_limit_range.registerChangeListener(sync_analysis_limit);
         document.getElementById('analysis_limit_range')?.addEventListener('input', sync_analysis_limit);
-        sync_analysis_limit();
+        follow([analysis_limit_mode_select, analysis_limit_range], sync_analysis_limit);
         this.registerFormElement('compute_time', 'Search Time (ms):', 'input', 300);
         this.registerFormElement('compute_depth', 'Search Depth:', 'input', 16);
         // only the stepper the budget names is shown; the other keeps its value
         const sync_budget_rows = () => {
             const depth = search_mode_select.getValue() === 'depth';
-            const row = (id) => document.getElementById(id);
-            if (row('compute_time_step')) row('compute_time_step').style.display = depth ? 'none' : '';
-            if (row('compute_depth_step')) row('compute_depth_step').style.display = depth ? '' : 'none';
+            showRow('compute_time_step', !depth);
+            showRow('compute_depth_step', depth);
         };
         follow([search_mode_select], sync_budget_rows);
         const multipv_range = this.registerFormElement('multiple_lines', 'Multiple Lines:', 'range', 1);
@@ -198,30 +197,19 @@ class GeneralSettings extends SettingsPage {
         this.registerFormElement('bot_trick_game', 'Bot Game:', 'select', 'auto');
         this.registerFormElement('bot_trick_delay', 'Bot Move Delay (ms):', 'input', 500);
         this.registerFormElement('bot_trick_pgn', 'Your Own Game (PGN):', 'input', '');
-        follow([bot_tricks], () => {
-            for (const id of ['bot_trick_game_row', 'bot_trick_delay_row', 'bot_trick_pgn_row']) {
-                const row = document.getElementById(id);
-                if (row) row.style.display = bot_tricks.getValue() ? '' : 'none';
-            }
-        });
+        follow([bot_tricks], () => ['bot_trick_game_row', 'bot_trick_delay_row', 'bot_trick_pgn_row']
+            .forEach(id => showRow(id, bot_tricks.getValue())));
 
         const threat_human = this.registerFormElement('threat_human', 'Human Reply (Maia):', 'checkbox', false);
         this.registerFormElement('threat_human_elo', 'Human Reply Rating:', 'input', 1500);
         // the rating shows while Human Reply, Playing with a Net or Second Opinion (hooked in below) asks Maia
         let second_opinion = null;
-        const sync_human_reply_row = () => {
-            const row = document.getElementById('threat_human_elo_row');
-            const on = threat_human.getValue() || safety_net.getValue() || second_opinion?.getValue();
-            if (row) row.style.display = on ? '' : 'none';
-        };
+        const sync_human_reply_row = () => showRow('threat_human_elo_row',
+            threat_human.getValue() || safety_net.getValue() || second_opinion?.getValue());
         follow([threat_human, safety_net], sync_human_reply_row);
         // the human reply only runs with the threat search, so a reply without it reads Off
-        this.bindViewSelect('threat_view', [threat_analysis, threat_human],
-            () => (!threat_analysis.getValue() ? 'off' : threat_human.getValue() ? 'human' : 'arrow'),
-            (v) => {
-                if (threat_analysis.getValue() !== (v !== 'off')) threat_analysis.setValue(v !== 'off');
-                if (threat_human.getValue() !== (v === 'human')) threat_human.setValue(v === 'human');
-            });
+        this.bindPairSelect('threat_view', threat_analysis, threat_human,
+            {off: [false, false], arrow: [true, false], human: [true, true]});
         const simon_says_mode = this.registerFormElement('simon_says_mode', '"Hand and Brain" Mode:', 'checkbox', false);
         const autoplay = this.registerFormElement('autoplay', 'Autoplay:', 'checkbox', false);
         // After the Game acts only with Autoplay (grindTick/rematchTick); the delay only when a new game starts
@@ -230,14 +218,10 @@ class GeneralSettings extends SettingsPage {
         const accept_rematch = this.registerFormElement('accept_rematch', 'Accept Rematch:', 'checkbox', false);
         this.bindPairSelect('after_game_view', grind_mode, accept_rematch,
             {stop: [false, false], rematch: [false, true], both: [true, true], new: [true, false]});
-        const sync_grind_row = () => {
-            const on = autoplay.getValue();
-            document.getElementById('after_game_row')?.classList.toggle('hidden', !on);
-            document.getElementById('grind_delay_row')?.classList.toggle('hidden', !(on && grind_mode.getValue()));
-        };
-        grind_mode.registerChangeListener(sync_grind_row);
-        autoplay.registerChangeListener(sync_grind_row);
-        sync_grind_row();
+        follow([grind_mode, autoplay], () => {
+            hideRow('after_game_row', !autoplay.getValue());
+            hideRow('grind_delay_row', !(autoplay.getValue() && grind_mode.getValue()));
+        });
         this.registerFormElement('premove', 'Premove:', 'checkbox', false);
         this.registerFormElement('ponder', 'Pondering:', 'checkbox', false);
         this.registerFormElement('tablebase', 'Endgame Tablebase:', 'checkbox', false);
@@ -272,12 +256,7 @@ class GeneralSettings extends SettingsPage {
         this.registerFormElement('explorer_db', 'Opening Database:', 'select', 'masters');
         this.bindPairSelect('opening_book_view', explorer, book_play,
             {off: [false, false], show: [true, false], both: [true, true], play: [false, true]});
-        const sync_explorer_db_row = () => {
-            document.getElementById('explorer_db_row')?.classList.toggle('hidden', !explorer.getValue() && !book_play.getValue());
-        };
-        explorer.registerChangeListener(sync_explorer_db_row);
-        book_play.registerChangeListener(sync_explorer_db_row);
-        sync_explorer_db_row();
+        follow([explorer, book_play], () => hideRow('explorer_db_row', !explorer.getValue() && !book_play.getValue()));
         this.registerFormElement('playstyle', 'Playstyle:', 'select', 'balanced');
         this.registerFormElement('lichess_token', 'Lichess API token:', 'input', '');
         this.registerFormElement('background_play', 'Background Play:', 'checkbox', false);
@@ -342,18 +321,10 @@ class GeneralSettings extends SettingsPage {
         // the debugger is inert without the page read (puzzleNetWanted), so debugger-only reads Off
         const puzzle_capture = this.registerFormElement('puzzle_capture', 'Read Solutions From The Page:', 'checkbox', false);
         const puzzle_capture_cdp = this.registerFormElement('puzzle_capture_cdp', 'Use The Debugger To Catch Solutions:', 'checkbox', false);
-        this.bindViewSelect('puzzle_source_view', [puzzle_capture, puzzle_capture_cdp],
-            () => !puzzle_capture.getValue() ? 'off' : puzzle_capture_cdp.getValue() ? 'cdp' : 'page',
-            (v) => {
-                const want = {off: [false, false], page: [true, false], cdp: [true, true]}[v];
-                if (!want) return;
-                if (puzzle_capture.getValue() !== want[0]) puzzle_capture.setValue(want[0]);
-                if (puzzle_capture_cdp.getValue() !== want[1]) puzzle_capture_cdp.setValue(want[1]);
-            });
+        this.bindPairSelect('puzzle_source_view', puzzle_capture, puzzle_capture_cdp,
+            {off: [false, false], page: [true, false], cdp: [true, true]});
         this.registerFormElement('puzzle_auto_next', 'Auto-Next Puzzle:', 'checkbox', false);
-        const sync_puzzle_auto_next_row = () => document.getElementById('puzzle_auto_next_row')?.classList.toggle('hidden', !puzzle_mode.getValue());
-        puzzle_mode.registerChangeListener(sync_puzzle_auto_next_row);
-        sync_puzzle_auto_next_row();
+        follow([puzzle_mode], () => hideRow('puzzle_auto_next_row', !puzzle_mode.getValue()));
         this.registerFormElement('python_autoplay_backend', 'Python Autoplay Backend:', 'checkbox', false);
         this.registerFormElement('think_time', 'Simulated Think Time (ms):', 'input', 0);
         this.registerFormElement('move_time', 'Simulated Move Time (ms):', 'input', 400);
@@ -451,13 +422,11 @@ class GeneralSettings extends SettingsPage {
         const COLOR = {brilliant: '#26c2a3', great: '#5c8bb0', best: '#96bc4b', excellent: '#96bc4b',
                        good: '#96af8b', book: '#a88865', forced: '#8b8987', inaccuracy: '#f7c631',
                        mistake: '#e58f2a', miss: '#ff7769', blunder: '#fa412d'};
-        const read = () => {
-            try {
-                const raw = JSON.parse(MephistoConfig.get('live_classify_which'));
-                return Array.isArray(raw) ? raw : ORDER.slice();
-            } catch (e) { return ORDER.slice(); }
-        };
-        let shown = read();
+        let shown = ORDER.slice();
+        try {
+            const raw = JSON.parse(MephistoConfig.get('live_classify_which'));
+            if (Array.isArray(raw)) shown = raw;
+        } catch (e) { /* all verdicts */ }
         const paint = () => {
             host.innerHTML = ORDER.map(k =>
                 `<button type="button" class="set-chip${shown.includes(k) ? ' on' : ''}" data-k="${k}">`
@@ -507,24 +476,22 @@ class GeneralSettings extends SettingsPage {
                 say(`${inv.tables} tables (${menList(inv.men)}). Tablebase answers from this folder first, in-browser.` + bigNote(inv.men));
             }
         };
+        const changed = async () => { notifyWorker(); await sync(); };
         $('tb_choose')?.addEventListener('click', async () => {
             let handle = null;
             try { handle = await window.showDirectoryPicker({mode: 'read'}); } catch (e) { /* cancelled */ }
             if (!handle) return;
             await self.MephistoTbStore.saveHandle(handle);
-            notifyWorker();
-            await sync();
+            await changed();
         });
         $('tb_allow')?.addEventListener('click', async () => {
             const handle = await self.MephistoTbStore.getHandle();
             try { await handle?.requestPermission({mode: 'read'}); } catch (e) { /* denied */ }
-            notifyWorker();
-            await sync();
+            await changed();
         });
         $('tb_forget')?.addEventListener('click', async () => {
             await self.MephistoTbStore.remove().catch(() => {});
-            notifyWorker();
-            await sync();
+            await changed();
         });
         $('tb_check')?.addEventListener('click', () => {
             say('Checking…');
@@ -703,10 +670,13 @@ class GeneralSettings extends SettingsPage {
         sync();
     }
 
-    // ONE SELECT OVER TWO SWITCHES; `values` maps each option to the [a, b] pair it stands for
+    // ONE SELECT OVER TWO SWITCHES; `values` maps each option to the [a, b] pair it stands for. A pair
+    // with no option of its own shows the first option with the same `a` (an inert `b` reads Off).
     bindPairSelect(viewId, a, b, values) {
+        const keys = Object.keys(values);
         this.bindViewSelect(viewId, [a, b],
-            () => Object.keys(values).find(k => values[k][0] === a.getValue() && values[k][1] === b.getValue()),
+            () => keys.find(k => values[k][0] === a.getValue() && values[k][1] === b.getValue())
+                ?? keys.find(k => values[k][0] === a.getValue()),
             (v) => {
                 const pair = values[v];
                 if (!pair) return;
@@ -771,9 +741,7 @@ class GeneralSettings extends SettingsPage {
         view.parentElement?.querySelector('.set-step-btn[data-step="1"]')?.addEventListener('click', () => {
             if (!toggle.getValue()) view.value = Number(number.getValue()) - (Number(view.step) || 1);
         });
-        toggle.registerChangeListener(show);
-        number.registerChangeListener(show);
-        show();
+        follow([toggle, number], show);
     }
 
     // [-] value [+]: steps by the input's OWN `step` (data-step is only the direction), clamped. Fires
@@ -1014,12 +982,7 @@ class GeneralSettings extends SettingsPage {
     // Humanize move mix: seven number fields, NOT FormElements. No auto-rescaling: the Total shows what
     // is off ("90 (-10)"); the popup normalizes by the sum when picking.
     initHumanizeMix() {
-        const MIX = [
-            ['humanize_top', 50], ['humanize_second', 40], ['humanize_third', 4],
-            ['humanize_fourth', 0], ['humanize_inaccuracy', 0],
-            ['humanize_mistake', 5], ['humanize_blunder', 1],
-        ];
-        const rows = MIX.map(([key, dflt]) => ({key, dflt, num: document.getElementById(`${key}_mixnum`)}));
+        const rows = HUMANIZE_BANDS.map(([key, , dflt]) => ({key, dflt, num: document.getElementById(`${key}_mixnum`)}));
         const total = document.getElementById('humanize_mix_total');
         if (!rows.every(r => r.num) || !total) return; // stale cached page html
         const updateTotal = () => {
@@ -1066,11 +1029,7 @@ class GeneralSettings extends SettingsPage {
 
     // per-category centipawn thresholds, each with a live moveQuality() readout
     initHumanizeThresholds() {
-        const CP = [
-            ['humanize_cp_second', 40], ['humanize_cp_third', 75], ['humanize_cp_fourth', 110],
-            ['humanize_cp_inaccuracy', 230], ['humanize_cp_mistake', 377], ['humanize_cp_blunder', 600],
-        ];
-        const rows = CP.map(([key, dflt]) => ({
+        const rows = HUMANIZE_BANDS.slice(1).map(([, key, , dflt]) => ({
             key, dflt,
             num: document.getElementById(`${key}_num`),
             readout: document.getElementById(`${key}_readout`),
@@ -1217,67 +1176,56 @@ class GeneralSettings extends SettingsPage {
             }
         });
 
-        const runInstall = async () => {
+        // one updater action with the buttons off; an action answering true reloads the extension, and
+        // leaves the buttons disabled: this page is about to go away
+        const act = async (fn, fallback) => {
             buttons.forEach(b => b.disabled = true);
             try {
-                const res = await MephistoUpdater.install(say);
-                if (res.already && res.reload) {
-                    say(MephistoI18n.t('set.update_in_folder', 'v{version} is already in the extension folder, but Chrome has not loaded it yet. Reloading the extension; reload your game tabs.', {version: res.version}));
-                    setTimeout(() => chrome.runtime.reload(), 1500);
-                    return; // this page is about to go away
-                } else if (res.already) {
-                    say(`Up to date - v${res.version} is the newest release.`);
-                } else {
-                    // the panel shows what changed once, then clears the note
-                    await chrome.storage.local.set({mephisto_whats_new: {
-                        version: res.installed, headline: res.headline || '', at: Date.now(),
-                    }});
-                    // a durable record of what is on disk: getManifest() reports the OLD version until reload
-                    await chrome.storage.local.set({mephisto_installed_version: res.installed});
-                    const kept = res.backedUp ? ` Roll back to v${res.from} from this page if it misbehaves.` : '';
-                    say(`Installed v${res.installed} over v${res.from} - ${res.files} files.${kept} ` +
-                        `Reloading the extension; reload your game tabs.`);
-                    setTimeout(() => chrome.runtime.reload(), 1500);
-                    return; // leave the buttons disabled: this page is about to go away
-                }
+                if (await fn()) return setTimeout(() => chrome.runtime.reload(), 1500);
             } catch (e) {
-                await failed(oops(e, 'Update failed, and nothing was changed', true));
+                await failed(oops(e, fallback, true));
             }
             buttons.forEach(b => b.disabled = false);
         };
+        const runInstall = () => act(async () => {
+            const res = await MephistoUpdater.install(say);
+            if (res.already && res.reload) {
+                say(MephistoI18n.t('set.update_in_folder', 'v{version} is already in the extension folder, but Chrome has not loaded it yet. Reloading the extension; reload your game tabs.', {version: res.version}));
+                return true;
+            } else if (res.already) {
+                say(`Up to date - v${res.version} is the newest release.`);
+                return false;
+            }
+            // the panel shows what changed once, then clears the note
+            await chrome.storage.local.set({mephisto_whats_new: {
+                version: res.installed, headline: res.headline || '', at: Date.now(),
+            }});
+            // a durable record of what is on disk: getManifest() reports the OLD version until reload
+            await chrome.storage.local.set({mephisto_installed_version: res.installed});
+            const kept = res.backedUp ? ` Roll back to v${res.from} from this page if it misbehaves.` : '';
+            say(`Installed v${res.installed} over v${res.from} - ${res.files} files.${kept} ` +
+                `Reloading the extension; reload your game tabs.`);
+            return true;
+        }, 'Update failed, and nothing was changed');
         installBtn.addEventListener('click', runInstall);
 
-        rollbackBtn?.addEventListener('click', async () => {
-            buttons.forEach(b => b.disabled = true);
-            try {
-                const res = await MephistoUpdater.rollback(say);
-                // or the panel would never offer the release rolled back from again
-                await chrome.storage.local.set({mephisto_installed_version: res.version});
-                say(`Rolled back to v${res.version} - ${res.files} files restored` +
-                    `${res.removed ? `, ${res.removed} removed` : ''}. Reloading the extension; reload your game tabs.`);
-                setTimeout(() => chrome.runtime.reload(), 1500);
-                return; // this page is about to go away
-            } catch (e) {
-                await failed(oops(e, 'Roll back failed, and nothing was changed', true));
-            }
-            buttons.forEach(b => b.disabled = false);
-        });
+        rollbackBtn?.addEventListener('click', () => act(async () => {
+            const res = await MephistoUpdater.rollback(say);
+            // or the panel would never offer the release rolled back from again
+            await chrome.storage.local.set({mephisto_installed_version: res.version});
+            say(`Rolled back to v${res.version} - ${res.files} files restored` +
+                `${res.removed ? `, ${res.removed} removed` : ''}. Reloading the extension; reload your game tabs.`);
+            return true;
+        }, 'Roll back failed, and nothing was changed'));
 
-        resumeBtn?.addEventListener('click', async () => {
-            buttons.forEach(b => b.disabled = true);
-            try {
-                const res = await MephistoUpdater.finishStaged(say);
-                await chrome.storage.local.set({mephisto_whats_new: {version: res.installed, headline: res.headline || '', at: Date.now()},
-                                                mephisto_installed_version: res.installed});
-                say(`Finished the update to v${res.installed} - ${res.files} files. ` +
-                    `Reloading the extension; reload your game tabs.`);
-                setTimeout(() => chrome.runtime.reload(), 1500);
-                return;
-            } catch (e) {
-                await failed(oops(e, 'Could not finish the update, and nothing was changed', true));
-            }
-            buttons.forEach(b => b.disabled = false);
-        });
+        resumeBtn?.addEventListener('click', () => act(async () => {
+            const res = await MephistoUpdater.finishStaged(say);
+            await chrome.storage.local.set({mephisto_whats_new: {version: res.installed, headline: res.headline || '', at: Date.now()},
+                                            mephisto_installed_version: res.installed});
+            say(`Finished the update to v${res.installed} - ${res.files} files. ` +
+                `Reloading the extension; reload your game tabs.`);
+            return true;
+        }, 'Could not finish the update, and nothing was changed'));
 
         // The panel's "click to install" flag holds the click's time. It is cleared BEFORE anything runs,
         // under a lock (no second install from a reload or another tab), and honoured only right after.
@@ -1320,12 +1268,8 @@ class GeneralSettings extends SettingsPage {
             if (el) el.textContent = t;
         };
         // ALL the Remove buttons: importCsv commits in batches, so a Remove mid-import keeps only the tail
-        const busy = (on) => {
-            for (const id of ['puzzle_db_btn', 'puzzle_db_clear_btn', 'puzzle_db_clear_li_btn', 'puzzle_db_clear_cc_btn']) {
-                const b = document.getElementById(id);
-                if (b) b.disabled = on;
-            }
-        };
+        const busy = (on) => ['puzzle_db_btn', 'puzzle_db_clear_btn', 'puzzle_db_clear_li_btn', 'puzzle_db_clear_cc_btn']
+            .map(id => document.getElementById(id)).filter(Boolean).forEach(b => { b.disabled = on; });
         const idle = async () => {
             try {
                 const c = await PuzzleDB.count();

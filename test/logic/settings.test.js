@@ -413,7 +413,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
-    const a = gj.indexOf('        const sync_puzzle_auto_next_row'), wiring = a < 0 ? '' : gj.slice(a, gj.indexOf('        sync_puzzle_auto_next_row();\n', a) + 36);
+    const a = gj.indexOf("        follow([puzzle_mode], () => hideRow('puzzle_auto_next_row'"), wiring = a < 0 ? '' : ['$', 'hideRow', 'follow'].map(n => declSrc(gj, n)).join('\n') + '\n' + gj.slice(a, gj.indexOf('\n', a) + 1);
     const ls = []; const puzzle_mode = {v: false, getValue: () => puzzle_mode.v, registerChangeListener: (f) => ls.push(f)};
     let hidden = null;
     vm.runInContext(wiring, vm.createContext({document: {getElementById: (id) => id === 'puzzle_auto_next_row' ? {classList: {toggle: (cl, on) => { if (cl === 'hidden') hidden = on; }}} : null}, puzzle_mode}));
@@ -427,8 +427,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
-    const i = gj.indexOf('    bindViewSelect(viewId, elems, read, write, onShow) {'), body = i < 0 ? '' : gj.slice(i, gj.indexOf('\n    }\n', i) + 7);
-    const a = gj.indexOf("        this.bindViewSelect('puzzle_source_view',"), wiring = a < 0 ? '' : gj.slice(a, gj.indexOf('            });\n', a) + 15);
+    const i = gj.indexOf('    bindPairSelect(viewId, a, b, values) {'), body = i < 0 ? '' : gj.slice(i, gj.indexOf('\n    }\n', gj.indexOf('    bindViewSelect(viewId', i)) + 7).replace('\n    }\n', '\n    },\n');
+    const a = gj.indexOf("        this.bindPairSelect('puzzle_source_view',"), wiring = a < 0 ? '' : gj.slice(a, gj.indexOf('});\n', a) + 4);
     const fe = (v) => { const ls = []; const o = {missing: false, v, getValue: () => o.v, setValue: (x) => { o.v = x; ls.forEach(f => f()); }, registerChangeListener: (f) => ls.push(f)}; return o; };
     const run = (st, steps = []) => {
         const puzzle_capture = fe(st[0]), puzzle_capture_cdp = fe(st[1]);
@@ -458,7 +458,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const g = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
-    const a = g.indexOf('const res = await MephistoUpdater.finishStaged(say);'), b = g.indexOf('setTimeout(() => chrome.runtime.reload()', a);
+    const a = g.indexOf('const res = await MephistoUpdater.finishStaged(say);'), b = g.indexOf('return true;', a);
     const block = g.slice(a, b);
     ok('resume reads res.installed and leaves the whats-new and installed-version notes',
        /v\$\{res\.installed\}/.test(block) && !/res\.version/.test(block) && /mephisto_whats_new/.test(block) && /mephisto_installed_version: res\.installed/.test(block));
@@ -1255,13 +1255,13 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const g = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
-    const a = g.indexOf("rollbackBtn?.addEventListener('click', async () => {"), b = g.indexOf('\n        });\n', a);
+    const a = g.indexOf("rollbackBtn?.addEventListener('click', () => act(async () => {"), b = g.indexOf('\n        }, ', a);
     if (a < 0 || b < 0) return ok('UPDATER-7: the Roll Back handler is where the check expects it', false);
     const store = {mephisto_installed_version: '3.1.332'}, reloads = [];
     const c = vm.createContext({store, reloads, buttons: [], say() {}, oops: () => '', failed: async () => {},
         setTimeout: (f) => f(), MephistoUpdater: {rollback: async () => ({version: '3.1.331', files: 5, removed: 0})},
         chrome: {runtime: {reload: () => reloads.push(Object.assign({}, store))}, storage: {local: {set: async (o) => { Object.assign(store, o); }}}}});
-    vm.runInContext('var rollbackBtn = {addEventListener: (ev, f) => { rollbackBtn.click = f; }};\n' + g.slice(a, b + 12), c);
+    vm.runInContext('var rollbackBtn = {addEventListener: (ev, f) => { rollbackBtn.click = f; }};\n' + declSrc(g, 'act') + '\n' + g.slice(a, g.indexOf('\n', b + 1)), c);
     await c.rollbackBtn.click();
     ok('UPDATER-7: after Roll Back to v3.1.331 the installed-version record says v3.1.331, written before the reload',
        store.mephisto_installed_version === '3.1.331' && reloads.length === 1 && reloads[0].mephisto_installed_version === '3.1.331', [store, reloads]);
@@ -1503,7 +1503,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        /id="search_mode_select"/.test(row) && /id="compute_time_step"[\s\S]*id="compute_time_input"/.test(row)
        && /id="compute_depth_step"[\s\S]*id="compute_depth_input"/.test(row) && !/compute_(time|depth)_row/.test(gh + gj));
     ok('SIMP-BUDGET: the select shows the stepper for its unit and hides the other',
-       /row\('compute_time_step'\)\.style\.display = depth \? 'none' : ''/.test(gj) && /row\('compute_depth_step'\)\.style\.display = depth \? '' : 'none'/.test(gj));
+       /showRow\('compute_time_step', !depth\)/.test(gj) && /showRow\('compute_depth_step', depth\)/.test(gj)
+       && /const showRow = \(id, on\) => \{ if \(\$\(id\)\) \$\(id\)\.style\.display = on \? '' : 'none'; \};/.test(gj));
 }
 // ---- SIMP-OFF: toggle + number pairs are one "0 = off" stepper; the stored pair is unchanged ----
 {
@@ -1519,7 +1520,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         const view = {value: '', ev: {}, addEventListener(t, f) { this.ev[t] = f; }, closest: () => ({querySelector: () => unit})};
         const unit = {dataset: {unit: 's'}, textContent: ''};
         const c = vm.createContext({document: {getElementById: () => view, activeElement: null}, MephistoI18n: {t: (k, d) => d}, tog, num});
-        vm.runInContext(`({${body}}).bindOffStepper(tog, num, 'x')`, c);
+        vm.runInContext(`${declSrc(gj, 'follow')}\n({${body}}).bindOffStepper(tog, num, 'x')`, c);
         const shown = [view.value, unit.textContent];
         for (const [t, v] of typed) { view.value = v; view.ev[t](); }
         return {shown, on: tog.v, n: num.v, view: view.value, unit: unit.textContent};
@@ -1679,8 +1680,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const i = gj.indexOf('    bindPairSelect(viewId, a, b, values) {'), body = i < 0 ? '' : gj.slice(i, gj.indexOf('\n    }\n', gj.indexOf('    bindViewSelect(viewId', i)) + 7).replace('\n    }\n', '\n    },\n');
-    const a = gj.indexOf("        const grind_mode = this.registerFormElement('grind_mode',"), b = gj.indexOf('        sync_grind_row();\n', a) + 26;
-    const wiring = a < 0 ? '' : gj.slice(a, b);
+    const a = gj.indexOf("        const grind_mode = this.registerFormElement('grind_mode',"), b = gj.indexOf('        });\n', gj.indexOf('        follow([grind_mode, autoplay]', a)) + 12;
+    const wiring = a < 0 ? '' : ['$', 'hideRow', 'follow'].map(n => declSrc(gj, n)).join('\n') + '\n' + gj.slice(a, b);
     const fe = (v) => { const ls = []; const o = {missing: false, v, getValue: () => o.v, setValue: (x) => { o.v = x; ls.forEach(f => f()); }, registerChangeListener: (f) => ls.push(f)}; return o; };
     const run = (st, steps = []) => {
         const autoplay = fe(st[0]), keys = {grind_mode: fe(st[1]), accept_rematch: fe(st[2]), grind_delay: fe(5)};
@@ -4048,8 +4049,8 @@ const G7 = (() => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
-    const i = gj.indexOf('    bindViewSelect(viewId, elems, read, write, onShow) {'), body = i < 0 ? '' : gj.slice(i, gj.indexOf('\n    }\n', i) + 7);
-    const a = gj.indexOf("        this.bindViewSelect('threat_view',"), wiring = a < 0 ? '' : gj.slice(a, gj.indexOf('\n            });\n', a) + 16);
+    const i = gj.indexOf('    bindPairSelect(viewId, a, b, values) {'), body = i < 0 ? '' : gj.slice(i, gj.indexOf('\n    }\n', gj.indexOf('    bindViewSelect(viewId', i)) + 7).replace('\n    }\n', '\n    },\n');
+    const a = gj.indexOf("        this.bindPairSelect('threat_view',"), wiring = a < 0 ? '' : gj.slice(a, gj.indexOf('});\n', a) + 4);
     const fe = (v) => { const ls = []; const o = {missing: false, v, getValue: () => o.v, setValue: (x) => { o.v = x; ls.forEach(f => f()); }, registerChangeListener: (f) => ls.push(f)}; return o; };
     const run = (st, picks = []) => {
         const threat_analysis = fe(st[0]), threat_human = fe(st[1]);
@@ -4120,7 +4121,7 @@ const G7 = (() => {
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const ph = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
     const i = gj.indexOf('    bindPairSelect(viewId, a, b, values) {'), body = i < 0 ? '' : gj.slice(i, gj.indexOf('\n    }\n', gj.indexOf('    bindViewSelect(viewId', i)) + 7).replace('\n    }\n', '\n    },\n');
-    const a = gj.indexOf("        this.bindPairSelect('opening_book_view',"), wiring = a < 0 ? '' : gj.slice(a, gj.indexOf('        sync_explorer_db_row();\n', a) + 32);
+    const a = gj.indexOf("        this.bindPairSelect('opening_book_view',"), wiring = a < 0 ? '' : ['$', 'hideRow', 'follow'].map(n => declSrc(gj, n)).join('\n') + '\n' + gj.slice(a, gj.indexOf('\n', gj.indexOf('        follow([explorer, book_play]', a)) + 1);
     const fe = (v) => { const ls = []; const o = {missing: false, v, getValue: () => o.v, setValue: (x) => { o.v = x; ls.forEach(f => f()); }, registerChangeListener: (f) => ls.push(f)}; return o; };
     const run = (st, steps = []) => {
         const explorer = fe(st[0]), book_play = fe(st[1]);

@@ -1,12 +1,7 @@
 const moduleMap = {};
 
 export async function require(path, type = 'js') {
-    switch (type) {
-        case 'js': return requirejs(path);
-        case 'css': return requirecss(path);
-        case 'html': return requirehtml(path);
-        default: return undefined;
-    }
+    return {js: requirejs, css: requirecss, html: requirehtml}[type]?.(path);
 }
 
 export function define(module) {

@@ -49,7 +49,7 @@ header .container, main .container, footer .container, nav .container {
     padding-right: 4px;
 }
 
-.sticky-top { padding-left: 34px; }
+.sticky-top { padding-left: 34px; position: sticky; top: 0; }
 /* the section nav pinned to 250px at the right edge, not a 25% column that took room from the board */
 @media (min-width: 992px) {
     /* .col.sticky-top: Materialize's `.row .col.xl3` outranks two classes, and the nav overlapped by 67px */
@@ -60,7 +60,6 @@ header .container, main .container, footer .container, nav .container {
 
 #content { min-height: calc(100vh - 171px); }
 
-.sticky-top { position: sticky; top: 0; }
 .big-section { padding-bottom: 2rem !important; background: transparent !important; box-shadow: none !important; }
 .hidden { display: none !important; }
 
@@ -418,8 +417,6 @@ button.set-btn {
 button.set-btn:hover { background: var(--mp-hair); color: var(--mp-text); }
 button.set-btn:disabled { opacity: .5; cursor: default; }
 
-.set-status { color: var(--mp-mute); font-size: 12.5px; margin: 8px 0 0; }
-
 table.set-mix { width: 100%; border-collapse: collapse; margin: 6px 0 0; font-size: 13px; }
 table.set-mix th {
     text-align: right;
@@ -509,11 +506,6 @@ tr.set-mix-total td { border-bottom: 0; font-weight: 600; padding-top: 8px; }
 .set-keys .set-key.set-custom > span { flex: none; }
 .set-keys .set-key > select.set-custom-pick { flex: 1 1 auto; min-width: 0; }
 .set-macro-steps > button:hover { border-color: var(--mp-on); color: var(--mp-on); }
-
-@media (max-width: 992px) {
-    .set-keys { grid-template-columns: 1fr; }
-    .set-ctl .select-wrapper input.select-dropdown { width: 180px; }
-}
 
 /* Dark mode: the leftovers materialize paints directly */
 html.dark, html.dark body { background-color: var(--mp-bg); color: var(--mp-text); }
@@ -664,6 +656,8 @@ html.dark .limit-warn { color: #d8a628; }
         padding-left: 14px;
         padding-right: 4px;
     }
+    .set-keys { grid-template-columns: 1fr; }
+    .set-ctl .select-wrapper input.select-dropdown { width: 180px; }
 }
 
 /* the 234px control block gives ground before the label does */

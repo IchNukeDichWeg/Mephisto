@@ -209,7 +209,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
     ok('updater: the wiring that shows it: Settings uses errMsg for the coded error and keeps the console detail',
        (() => { const g = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
            return /const oops = \(e, fallback, changed\) => \{\s*console\.warn\('Mephisto updater:', e\);[\s\S]{0,300}MephistoI18n\.errMsg\(e\)/.test(g)
-               && /(say|failed)\(oops\(e, 'Update failed, and nothing was changed', true\)\)/.test(g) && /say\(oops\(e, 'Could not use that folder', false\)\)/.test(g); })());
+               && /failed\(oops\(e, fallback, true\)\)/.test(g) && /\}, 'Update failed, and nothing was changed'\);/.test(g) && /say\(oops\(e, 'Could not use that folder', false\)\)/.test(g); })());
     // ---- the panel: a coded engine message (a model download, MPH-N..) is shown as its registry line ----
     const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
     const helpers = ['err_line', 'err_code_line', 'err_fail'].map(n => declSrc(psrc, n)).join('\n');
@@ -1932,7 +1932,8 @@ print(r['category'], r['moves'][0]['uci'] if r['moves'] else '-', ','.join(sorte
     const g = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const a = g.indexOf('const res = await MephistoUpdater.install(say);'), blk = g.slice(a, g.indexOf('} else if (res.already) {', a));
     ok('UPDATER-4: Settings says so and reloads the extension for that answer',
-       a > 0 && /if \(res\.already && res\.reload\)/.test(blk) && /MephistoI18n\.t\('set\.update_in_folder'/.test(blk) && /chrome\.runtime\.reload\(\)/.test(blk), blk.slice(0, 200));
+       a > 0 && /if \(res\.already && res\.reload\)/.test(blk) && /MephistoI18n\.t\('set\.update_in_folder'/.test(blk) && /return true;/.test(blk)
+       && /if \(await fn\(\)\) return setTimeout\(\(\) => chrome\.runtime\.reload\(\), 1500\);/.test(g), blk.slice(0, 200));
     const locs = fs.readdirSync(ROOT + '/src/i18n/locales').filter(f => f.endsWith('.json'));
     ok('UPDATER-4: ...in every language, with its {version}', locs.length === 14 && locs.every(f => /\{version\}/.test(JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8'))['set.update_in_folder'] || '')));
 })().catch(e => { fails++; console.log('FAIL UPDATER-4 checks threw: ' + (e && e.stack || e)); });
@@ -2027,7 +2028,7 @@ print(r['category'], r['moves'][0]['uci'] if r['moves'] else '-', ','.join(sorte
     ok('UPDATER-6: a failure also puts Choose Folder back on offer (SIMP-UPDBTN), the likeliest fix for a failed write', c.st.forceFolder === true);
     ok('UPDATER-6: ...for Install, Roll Back and Finish alike',
        ["'Update failed, and nothing was changed'", "'Roll back failed, and nothing was changed'", "'Could not finish the update, and nothing was changed'"]
-           .every(f => g.includes('await failed(oops(e, ' + f + ', true));')));
+           .every(f => g.includes('}, ' + f + ')')) && g.includes('await failed(oops(e, fallback, true));'));
 })().catch(e => { fails++; console.log('FAIL UPDATER-6 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 BOTGAMES-1: Bot Tricks plays only from the standard start, and stops at the first desync ----
 (async () => {

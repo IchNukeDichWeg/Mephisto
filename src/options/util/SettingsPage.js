@@ -31,11 +31,9 @@ export class SettingsPage {
 
         document.getElementById('reset_btn')?.addEventListener('click', () => this.onResetConfigValues());
 
-        const exportBtn = document.getElementById('export_btn');
-        const importBtn = document.getElementById('import_btn');
         const importFile = document.getElementById('import_file');
-        exportBtn?.addEventListener('click', () => this.onExportConfigValues());
-        importBtn?.addEventListener('click', () => importFile?.click());
+        document.getElementById('export_btn')?.addEventListener('click', () => this.onExportConfigValues());
+        document.getElementById('import_btn')?.addEventListener('click', () => importFile?.click());
         importFile?.addEventListener('change', async () => {
             if (importFile.files[0]) await this.onImportConfigValues(importFile.files[0]);
             importFile.value = ''; // re-selecting the SAME file must fire 'change' again
