@@ -3337,9 +3337,24 @@ function pushPosition() {
 }
 
 // The live-game move list is an `<app>` holding <z7yx> moves: under `.col1-moves` in real-time games,
-// directly under `<i5d>` in correspondence games.
+// directly under `<i5d>` in correspondence games; in the wide layout, the move box's list.
 function getLichessMovesApp() {
-    return document.querySelector('.col1-moves app') || document.querySelector('i5d app');
+    return document.querySelector('.col1-moves app') || document.querySelector('i5d app') || lichessMoveBoxList();
+}
+
+// lichess renames the wide layout's tags now and then (rm6 > l4x > kwdb, then r7lv > dv2x > aux8 by
+// 07.12.2026) but not the box's back/forward buttons (button.fbt[data-ply]): the list is the box's child
+// that holds no buttons. Without it the first 5 plies had no list (the structural fallback wants 6), so a
+// played move read as not registered and the scrape lost the side to move: 15 s games flagged after 1.e4.
+function lichessMoveBoxList() {
+    const bar = document.querySelector('.round__app button.fbt[data-ply]')?.parentElement;
+    const box = bar?.parentElement;
+    if (!box?.parentElement?.classList.contains('round__app')) return null;
+    const lists = Array.from(box.children).filter(c => c !== bar && !c.querySelector('button'));
+    // at move 0 the list is there but empty; any other move-less child is not a list, and claiming it
+    // would switch off the structural fallback (getMoveRecords asks it only when no list is known)
+    return lists.find(c => Array.from(c.children).some(hasSanText))
+        || (lists.length === 1 && !lists[0].children.length ? lists[0] : null);
 }
 
 function getSelectedMoveRecord() {

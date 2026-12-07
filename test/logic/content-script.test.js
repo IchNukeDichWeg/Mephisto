@@ -3654,3 +3654,42 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('...and an autoplay drag passes both its squares',
        /return withPanelClickThrough\(\(\) => dispatchSimulateDragInner\(x1, y1, x2, y2, travelMs\), \[\[x1, y1\], \[x2, y2\]\]\);/.test(csrc));
 }
+{
+    // 07.12.2026: lichess renamed the wide layout's move list (r7lv > dv2x > aux8). With no known selector the
+    // structural fallback needs 6 moves, so plies 1-5 had no list: Autoplay's 1.e4 read as not registered, the
+    // scrape lost the side to move, and 15 s games flagged after one move, 4 of 4. Markup below is the live one.
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const el = (tag, cls = '', text = '', kids = []) => {
+        const e = {tagName: tag.toUpperCase(), textContent: text || kids.map(k => k.textContent).join(''), children: kids, parentElement: null,
+                   classList: {contains: (c) => cls.split(' ').includes(c)},
+                   querySelector: (sel) => sel === 'button' ? (function find(n) { for (const k of n.children) { if (k.tagName === 'BUTTON') return k; const f = find(k); if (f) return f; } return null; })(e) : null};
+        for (const k of kids) k.parentElement = e;
+        return e;
+    };
+    const page = (moves, {extra = null, list: hasList = true, appCls = 'round__app variant-standard'} = {}) => {
+        const btn = el('button', 'fbt repeatable');
+        const bar = el('maxn', '', '', [el('div', 'noop'), btn, el('button', 'fbt board-menu-toggle-btn')]);
+        const list = el('dv2x', '', '', moves.length ? [el('ukxz', '', '1'), ...moves.map(m => el('aux8', '', m))] : []);
+        const box = el('r7lv', '', '', [bar, ...(hasList ? [list] : []), ...(extra ? [extra] : [])]);
+        const app = el('div', appCls, '', [el('div', 'round__app__board main-board'), box, el('div', 'rclock rclock-bottom')]);
+        return {btn, list, app};
+    };
+    const load = (pg) => {
+        const c = vm.createContext({document: {querySelector: (sel) => sel === '.round__app button.fbt[data-ply]' ? pg?.btn || null : null}});
+        vm.runInContext(declSrc(csrc, 'hasSanText') + '\n' + declSrc(csrc, 'getLichessMovesApp') + '\n' + declSrc(csrc, 'lichessMoveBoxList'), c);
+        return vm.runInContext('getLichessMovesApp()', c);
+    };
+    const one = page(['e4']), none = page([]);
+    const got = load(one);
+    ok('lichess wide layout: the move list is found from move 1, by the box buttons, not the tag names',
+       got === one.list && Array.from(got.children).filter(c => /[a-h][1-8]/.test(c.textContent)).length === 1, got && got.tagName);
+    ok('...an empty list at move 0 is still the list, so a move made then counts as landed', load(none) === none.list);
+    ok('...a page without the move box has no list (no guess)', load(null) === null);
+    const status = () => el('div', 'status', '', [el('span', '', 'Sicilian Defense')]);
+    const withExtra = page(['e4', 'c5'], {extra: status()});
+    ok('...a move-less sibling beside the list is never taken for it', load(withExtra) === withExtra.list);
+    ok('...a box with no list but another move-less child claims nothing, so the 6-move fallback still runs',
+       load(page([], {list: false, extra: status()})) === null && load(page([], {list: true, extra: status()})) === null);
+    ok('...buttons outside a .round__app child box are not the move box', load(page(['e4'], {appCls: 'main-wrap'})) === null);
+}
