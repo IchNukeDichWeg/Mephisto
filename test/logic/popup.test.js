@@ -9320,3 +9320,15 @@ const G1 = (() => {
     const line = (src.match(/^\s*analysis_limit: .*$/m) || [''])[0].trim();
     ok('LIMIT-ZERO: the panel config defaults analysis_limit with ?? (a stored 0 stays 0), not ||', line === "analysis_limit: JSON.parse(MephistoConfig.get('analysis_limit')) ?? 61,", line);
 }
+// ---- ONELINE-FIT: a button row's label gives way instead of pushing the button out of the column ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
+    // measured in the rig, 14 languages: at 0 0 auto "Проанализировать заново" pushed Run 69px past the column
+    ok('ONELINE-FIT: beside a button the label wraps at its spaces and the row wraps on the longest word',
+       /#quick-settings \.qs-row\.qs-oneline:has\(> button\) \{ flex-wrap: wrap; row-gap: 4px; \}/.test(css)
+       && /#quick-settings \.qs-row\.qs-oneline:has\(> button\) > \.qs-label \{ flex: 1 1 0; min-width: min-content; \}/.test(css)
+       && /#quick-settings \.qs-row\.qs-oneline:has\(> button\) > button \{ margin-left: auto; \}/.test(css));
+    ok('ONELINE-FIT: rows without a button keep the fixed label (their value is what gives way)',
+       /#quick-settings \.qs-row\.qs-oneline > \.qs-label \{ margin-bottom: 0; flex: 0 0 auto; \}/.test(css));
+}

@@ -539,6 +539,13 @@ html, body {
     min-height: 28px;
 }
 #quick-settings .qs-row.qs-oneline > .qs-label { margin-bottom: 0; flex: 0 0 auto; }
+/* Beside a button the label gives way, wrapping at its spaces; when even its longest word and the
+   button do not fit, the button drops to its own line, right-aligned. At 0 0 auto the longer
+   translations ("Проанализировать заново", "Analyse kopieren") pushed the button up to 69px past the
+   column. A basis of 0 makes the wrap decision on the longest word (min-content), not the whole label. */
+#quick-settings .qs-row.qs-oneline:has(> button) { flex-wrap: wrap; row-gap: 4px; }
+#quick-settings .qs-row.qs-oneline:has(> button) > .qs-label { flex: 1 1 0; min-width: min-content; }
+#quick-settings .qs-row.qs-oneline:has(> button) > button { margin-left: auto; }
 #quick-settings .qs-value {
     flex: 0 1 auto;
     min-width: 0;            /* without this a flex item refuses to shrink and the ellipsis never shows */
