@@ -1503,10 +1503,9 @@ print(json.dumps([fast, slow, a == b, a[0]]))`;
     ok('STUDY-PY39: ...the pre-3.10 popcount gives the same phase metrics as int.bit_count on 203 boards, and 3.10+ keeps the builtin',
        Array.isArray(got) && got[0] === true && got[1] === false && got[2] === true && JSON.stringify(got[3]) === '[14,false,0]', got);
 }
-// FLAG GUARD (3.1.342): whole 60-move games at 30+0 against an instant opponent, on the REAL think chain
-// (test/flag-oracle.mjs at 500 games a row). Without the guard all of them lose on time. 75 moves was the
-// length here until the oracle's lag was refit from WebSocket timings (08.12.2026): at a measured ~0.38 s
-// per move with no think, 75 moves cannot fit in 30 s whatever the guard does.
+// FLAG GUARD (3.1.342): whole games against an instant opponent, on the REAL think chain (test/flag-oracle.mjs
+// at 500 games a row). Since the oracle's lag was refit from WebSocket timings (08.12.2026) the guard's case
+// is 75-move 60+0 games: 75 moves at 30+0 cannot fit in 30 s at the measured floor whatever the guard does.
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     let src = fs.readFileSync(ROOT + '/test/flag-oracle.mjs', 'utf8');
@@ -1515,16 +1514,19 @@ print(json.dumps([fast, slow, a == b, a[0]]))`;
     src = src.replace(rootLine, 'const ROOT = ' + JSON.stringify(ROOT) + ';').replace(/GAMES = 4000,/, 'GAMES = 500,')
         .replace(/if \(process\.argv\[1\][\s\S]*$/, `const off = s => s.replace(/const HZ_GUARD_SHARE = [^;]+;/, 'const HZ_GUARD_SHARE = Infinity;');
 const pick = rows => Object.fromEntries(rows.map(r => [(r.thinkTc ? 'T' : 'H') + r.tc, r.flag]));
-console.log(JSON.stringify({on: pick(run(null, 'on', 60)), off: pick(run(off, 'off', 60)), people: pick(run(null, 'on'))}));`);
+console.log(JSON.stringify({on: pick(run(null, 'on', 60)), on75: pick(run(null, 'on', 75)), off75: pick(run(off, 'off', 75)), people: pick(run(null, 'on'))}));`);
     const r = require('child_process').spawnSync(process.execPath, ['--input-type=module'], {input: src, encoding: 'utf8', timeout: 120000});
     let d = null; try { d = JSON.parse((r.stdout || '').trim().split('\n').pop()); } catch (e) { /* reported below */ }
     ok('FLAGORACLE: the oracle runs to the end', r.status === 0 && d, (r.stderr || '').slice(0, 300));
     if (d) {
-        ok('FLAGORACLE: 60-move 30+0 games, guard off: most lose on time (the instrument can see a flag)', d.off['H30+0'] > 0.5, d.off);
+        // 4,000 games: 75-move 60+0, guard off 81% / on 0%
+        ok('FLAGORACLE: 75-move 60+0 games, guard off: most lose on time (the instrument can see a flag)', d.off75['H60+0'] > 0.5, d.off75);
+        ok('FLAGORACLE: ...guard on: under 2% with Humanize and with Think Like Your Time Control', d.on75['H60+0'] < 0.02 && d.on75['T60+0'] < 0.02, d.on75);
         // HZ_FLOOR_MS 300 -> 380 (the measured floor) took this from ~10% to ~0.1% at 4,000 games
-        ok('FLAGORACLE: ...guard on: under 2% with Humanize and with Think Like Your Time Control', d.on['H30+0'] < 0.02 && d.on['T30+0'] < 0.02, d.on);
-        ok('FLAGORACLE: at the lengths people play, 60 s and up lose nothing on time, 30 s under 8%',
+        ok('FLAGORACLE: 60-move 30+0 games, guard on: under 2%', d.on['H30+0'] < 0.02 && d.on['T30+0'] < 0.02, d.on);
+        // HZ_LOW_CLOCK_SEARCH_MS 100 -> 50 took 30+0 from 3.3% to 0.6% at 4,000 games
+        ok('FLAGORACLE: at the lengths people play, 60 s and up lose nothing on time, 30 s under 3%',
            ['60+0', '60+1', '180+0'].every(t => d.people['H' + t] === 0 && d.people['T' + t] === 0)
-           && d.people['H30+0'] < 0.08 && d.people['T30+0'] < 0.08, d.people);
+           && d.people['H30+0'] < 0.03 && d.people['T30+0'] < 0.03, d.people);
     }
 }

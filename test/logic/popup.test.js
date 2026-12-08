@@ -9334,7 +9334,7 @@ const G1 = (() => {
     ok('ONELINE-FIT: rows without a button keep the fixed label (their value is what gives way)',
        /#quick-settings \.qs-row\.qs-oneline > \.qs-label \{ margin-bottom: 0; flex: 0 0 auto; \}/.test(css));
 }
-// ---- HZ-SEARCH-CAP: at a low clock Humanize's search shrinks to what the clock allows, down to 100 ms ----
+// ---- HZ-SEARCH-CAP: at a low clock Humanize's search shrinks to what the clock allows, down to 50 ms ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
@@ -9352,27 +9352,27 @@ const G1 = (() => {
         };
         ok('HZ-SEARCH-CAP: no clock read, the search is untouched', run(null, 300)[0] === 300 && run(null, 1200)[0] === 1200);
         ok('...a full minute at move 1 leaves Search Time alone', run(60, 300)[0] === 300);
-        ok('...under 8 s (no think left) the search is the 100 ms floor', run(5, 300)[0] === 100 && run(5, 1200)[0] === 100);
+        ok('...under 8 s (no think left) the search is the 50 ms floor', run(5, 300)[0] === 50 && run(5, 1200)[0] === 50);
         // 8-20 s: the think rail is 250 ms, so 250 - MOVE_MARGIN leaves the floor
-        ok('...at 12 s the search is the floor', run(12, 300)[0] === 100);
+        ok('...at 12 s the search is the floor', run(12, 300)[0] === 50);
         const seen = [];
         let formula = true, mono = true, prev = 0;
         for (let T = 20; T <= 60; T += 0.5) {
             const [got, cap] = run(T, 300);
-            const want = cap >= 300 + 150 ? 300 : Math.max(100, Math.min(300, Math.round(cap - 150)));
+            const want = cap >= 300 + 150 ? 300 : Math.max(50, Math.min(300, Math.round(cap - 150)));
             if (got !== want) formula = false;
             if (got < prev) mono = false;
             prev = got; seen.push(got);
         }
-        ok('...between 20 s and 60 s it is the clock\'s cap less the 150 ms margin, held to 100-300 ms', formula);
+        ok('...between 20 s and 60 s it is the clock\'s cap less the 150 ms margin, held to 50-300 ms', formula);
         ok('...it never shrinks as the clock grows, and some clock gives a search between the floor and Search Time',
-           mono && seen.some(v => v > 100 && v < 300), seen);
+           mono && seen.some(v => v > 50 && v < 300), seen);
         // the think's rails jitter; the search must not draw its own: the same clock gives the same search.
         // 20.5 s at move 81: the 1/15 rail is 1367 ms, and a 25% jitter would take it under 1050 + 150
         const draws = [0, 0.5, 0.999].map(r => { c.Math.random = () => r; return [run(24, 300)[0], run(20.5, 1050, '8/8/8/8/8/8/8/8 w - - 0 81')[0]]; });
         c.Math.random = () => 0;
         ok('...the cap is exact: no jitter reaches the search', draws.every(d => d[0] === draws[0][0] && d[1] === draws[0][1]), draws);
-        ok('...a search already under the floor is never raised', run(5, 50)[0] === 50 && run(12, 80)[0] === 80);
+        ok('...a search already under the floor is never raised', run(5, 30)[0] === 30 && run(12, 40)[0] === 40);
     } catch (e) { fails++; console.log('FAIL HZ-SEARCH-CAP threw: ' + (e && e.message || e)); }
     ok('...on_new_pos caps the Humanize search on OUR turn only (theirs feeds Premove and the bar), and depth mode gives way',
        /if \(hz != null && our_turn\) \{\s*const capped = hz_search_ms\(movetime, fen\);\s*clock_capped = capped < movetime;\s*movetime = capped;/.test(s)

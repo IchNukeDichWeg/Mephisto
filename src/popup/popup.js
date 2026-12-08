@@ -5878,7 +5878,10 @@ function hz_flag_guard(ms, fen, exact) {
 // with the think already at 0 a move still cost ~480 ms (live 30+0 vs the lichess AI, WebSocket
 // timestamps, 08.12.2026: 57 own moves, client and server time agreed to 5 ms) and long games flagged.
 // When the clock allows a think shorter than the search, the search shrinks to it, down to a floor.
-const HZ_LOW_CLOCK_SEARCH_MS = 100;   // chosen: still a real search in a scramble, not measured for strength
+// 50 ms, the floor Clock Mode's low-clock pace and Search Time already use. test/flag-oracle.mjs, guard
+// on, 30+0 at people's game lengths: 100 ms flagged 3.3%, 50 ms 0.6% (15+0: 33.4% -> 24.6%). The
+// strength lost in a scramble is not measured.
+const HZ_LOW_CLOCK_SEARCH_MS = 50;
 // Only ever shortens: a movetime under the floor stays as it is.
 function hz_search_ms(movetime, fen) {
     const cap = hz_clock_rail(Number.MAX_VALUE, fen, true);
