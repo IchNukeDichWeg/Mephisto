@@ -4255,3 +4255,14 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        /id="rv_graph"><\/div>[\s\S]*id="rv_clock" class="rv-clock hidden"[\s\S]*id="rv_turning"/.test(html)
        && /\['rv_graph_cursor', 'rv_clock_cursor'\]/.test(rj) && /renderClock\(\);\n\}/.test(rj));
 }
+// ---- RV-NARROW: Game Review's Game and Run rows drop their control under the label when it does not fit ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const css = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8');
+    // measured in the rig at 800px: the fixed 440px block and the Run buttons ran 50-80px past their rows
+    ok('RV-NARROW: the 440px Game block may shrink',
+       /#rv-game \.set-ctl\.rv-wide, #rv-game \.set-ctl\.rv-btns \{ flex: 0 1 440px; min-width: 0; \}/.test(css));
+    ok('RV-NARROW: those rows and every button row wrap, and a button block may shrink',
+       /#rv-game \.set-row, \.set-row:has\(> \.set-ctl\.rv-btns\) \{ flex-wrap: wrap; row-gap: 6px; \}/.test(css)
+       && /\.set-row > \.set-ctl\.rv-btns \{ flex-shrink: 1; min-width: 0; \}/.test(css));
+}

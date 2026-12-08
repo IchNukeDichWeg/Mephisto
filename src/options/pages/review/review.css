@@ -105,7 +105,12 @@ html.dark .rv-status.rv-bad { color: #d15050; }
 .rv-big { font-size: 26px; font-weight: 600; line-height: 1.1; }
 
 /* the paste box and the Load row under it are one control: same width */
-#rv-game .set-ctl.rv-wide, #rv-game .set-ctl.rv-btns { flex: 0 0 440px; }
+#rv-game .set-ctl.rv-wide, #rv-game .set-ctl.rv-btns { flex: 0 1 440px; min-width: 0; }
+/* A control that does not fit beside its label drops under it and takes the row: at 800px the fixed
+   440px block and the Run buttons' one-line width ran 50-80px past the row, over their labels
+   ("PG", "Lo", "Ru") and under the section nav. Wide windows are unchanged. */
+#rv-game .set-row, .set-row:has(> .set-ctl.rv-btns) { flex-wrap: wrap; row-gap: 6px; }
+.set-row > .set-ctl.rv-btns { flex-shrink: 1; min-width: 0; }
 #rv-game .set-ctl.rv-wide > #rv_pgn { width: 100%; }
 #rv-game .set-ctl.rv-btns { display: flex; flex-wrap: wrap; gap: 6px; }
 #rv-game .set-ctl.rv-btns > .set-btn { flex: 0 1 auto; white-space: nowrap; }
