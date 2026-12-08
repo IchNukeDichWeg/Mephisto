@@ -933,6 +933,13 @@ body.mephisto-dark #game-detection.unsupported { color: #ff7a70; }
     background: var(--mp-hair) !important;
     color: var(--mp-text) !important;
 }
+/* keyboard focus ring, as the quick settings': Materialize's button:focus sets outline none and the
+   row's box-shadow none removes its focus shadow, so Tab across this row showed nothing */
+#config:focus-visible, #recheck:focus-visible, #selftest:focus-visible, #setupfen:focus-visible,
+#snapfen:focus-visible, #analyze:focus-visible, #copyfen:focus-visible, #copypgn:focus-visible {
+    outline: 1px solid var(--mp-on);
+    outline-offset: 2px;
+}
 /* Sized by id on purpose: Materialize's later `.btn i {font-size: 1.3rem}` would size the glyphs
    against the host page's root font-size. */
 #copyfen .mp-label, #copypgn .mp-label {

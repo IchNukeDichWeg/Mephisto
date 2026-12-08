@@ -9332,3 +9332,13 @@ const G1 = (() => {
     ok('ONELINE-FIT: rows without a button keep the fixed label (their value is what gives way)',
        /#quick-settings \.qs-row\.qs-oneline > \.qs-label \{ margin-bottom: 0; flex: 0 0 auto; \}/.test(css));
 }
+// ---- ROW-FOCUS: the panel's bottom button row shows a keyboard focus ring ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
+    // Materialize's button:focus sets outline none and the row sets box-shadow none: Tab showed nothing
+    const m = css.match(/((?:#[a-z]+:focus-visible,\s*)+#[a-z]+:focus-visible)\s*\{\s*outline: 1px solid var\(--mp-on\);\s*outline-offset: 2px;\s*\}/g) || [];
+    const ids = m.flatMap(r => (r.match(/#([a-z]+):focus-visible/g) || []).map(x => x.slice(1, -14)));
+    const row = ['config', 'recheck', 'selftest', 'setupfen', 'snapfen', 'analyze', 'copyfen', 'copypgn'];
+    ok('ROW-FOCUS: every button of the bottom row has the 1px accent focus ring', row.every(id => ids.includes(id)), ids);
+}
