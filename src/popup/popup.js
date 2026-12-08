@@ -4346,6 +4346,27 @@ let instant_reply_fen = null;
 // the same move. Kept across a resume of the same position, cleared by any other.
 let session_counted_fen = null;
 
+// A finished board says so at once. The engine's `bestmove (none)` says it too, but Puzzle Mode searches
+// nothing on their turn, so the mating move left the previous ply's "Checkmate in 1" (or -1) standing.
+// Plain chess rules only: a variant's end is variant_result's business. True when the board is finished.
+function show_board_result(fen) {
+    if (config.variant && config.variant !== 'chess' && config.variant !== 'fischerandom') return false;
+    let end;
+    try { end = new Chess(config.variant, fen); } catch (e) { return false; }
+    const mated = end.isCheckmate();
+    if (!mated && !end.isStalemate()) return false;
+    toggle_calculating(false);   // nothing is coming: the bar would run forever where nothing searches
+    if (mated) {
+        const winner = end.turn() === 'w' ? i18n('color.black', 'Black') : i18n('color.white', 'White');
+        update_evaluation(i18n('panel.msg.checkmate', 'Checkmate!'));
+        update_best_move(i18n('panel.msg.wins', '{side} Wins', {side: winner}));
+    } else {
+        update_evaluation(i18n('panel.msg.stalemate', 'Stalemate!'));
+        update_best_move(i18n('panel.msg.draw', 'Draw'));
+    }
+    return true;
+}
+
 function on_new_pos(fen, startFen, moves) {
     instant_reply_fen = null;
     held_eval_line = null;   // a reading held for the previous position
@@ -4428,6 +4449,8 @@ function on_new_pos(fen, startFen, moves) {
     const puzzle_have = !!puzzle_pick(fen);
     const puzzle_known = puzzle_move_ready(fen);
     toggle_calculating(true);
+    // after the progress bar, which would cover "White Wins"; a finished board has no puzzle answer to wait for
+    const board_over = show_board_result(fen);
     // SIZE THE SEARCH TO THE PACE: a clock-aware mode's think time becomes a deeper search, never under
     // the configured time unless hurrying. Humanize alone keeps the default (criticality is post-search).
     const pace = paced_move_target_ms(fen);
@@ -4485,7 +4508,7 @@ function on_new_pos(fen, startFen, moves) {
     if (puzzle_deferred && !deferred_here) { puzzle_deferred = null; clearTimeout(puzzle_defer_timer); }
     if (variant_switch_pending) { abandon_search(); return; }   // wrong rules until the reload, see maybe_autodetect_variant
     // not for a position the held line owns: no answer would ever end that wait
-    if (puzzle_db_enabled() && !puzzle_have && puzzle_answered !== puzzle_key(fen) && !puzzle_in_line(fen)) {
+    if (puzzle_db_enabled() && !puzzle_have && !board_over && puzzle_answered !== puzzle_key(fen) && !puzzle_in_line(fen)) {
         puzzle_deferred = {fen, startFen, moves};
         abandon_search();
         toggle_calculating(true);

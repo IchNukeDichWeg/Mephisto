@@ -9388,3 +9388,43 @@ const G1 = (() => {
     const row = ['config', 'recheck', 'selftest', 'setupfen', 'snapfen', 'analyze', 'copyfen', 'copypgn'];
     ok('ROW-FOCUS: every button of the bottom row has the 1px accent focus ring', row.every(id => ids.includes(id)), ids);
 }
+// ---- BOARD-RESULT: a mated or stalemated board says so at once (Puzzle Mode searches nothing on their turn) ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    try {
+        const o = {console: {log() {}, warn() {}, error() {}}, ev: [], bm: []};
+        o.self = o;
+        const c = vm.createContext(o);
+        vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+        vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), c);
+        c.MephistoI18n.setFallback(JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8')));
+        vm.runInContext(`var Chess = self.Chess; var config = {variant: 'chess'};
+            function i18n(k, d, v) { return MephistoI18n.t(k, d, v); }
+            var calc = true; function toggle_calculating(on) { calc = on; }
+            function update_evaluation(t) { ev.push(t); } function update_best_move(t) { bm.push(t); }
+            ${declSrc(s, 'show_board_result')}`, c);
+        const run = (fen, variant = 'chess') => { c.ev.length = 0; c.bm.length = 0; c.config.variant = variant; c.calc = true;
+            const over = vm.runInContext(`show_board_result(${JSON.stringify(fen)})`, c); return [c.ev[0], c.bm[0], over, c.calc]; };
+        const MATED_W = 'rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3';   // fool's mate
+        const MATED_B = 'r1bqkb1r/pppp1Qpp/2n2n2/4p3/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 0 4'; // scholar's mate
+        const STALE = '7k/5Q2/6K1/8/8/8/8/8 b - - 0 1';
+        let r = run(MATED_W);
+        ok('BOARD-RESULT: White mated reads Checkmate! / Black Wins', r[0] === 'Checkmate!' && r[1] === 'Black Wins', r);
+        ok('...returns true and stops the progress bar (nothing searches in Puzzle Mode)', r[2] === true && r[3] === false, r);
+        r = run(MATED_B);
+        ok('...Black mated reads White Wins', r[0] === 'Checkmate!' && r[1] === 'White Wins', r);
+        r = run(STALE);
+        ok('...a stalemate reads Stalemate! / Draw', r[0] === 'Stalemate!' && r[1] === 'Draw', r);
+        r = run('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1');
+        ok('...a live position leaves the panel alone', r[0] === undefined && r[1] === undefined && r[2] === false && r[3] === true, r);
+        r = run(STALE, 'antichess');
+        ok('...a variant is left to variant_result', r[0] === undefined, r);
+        r = run(MATED_W, 'fischerandom');
+        ok('...Chess960 counts as plain chess', r[0] === 'Checkmate!', r);
+        const onp = declSrc(s, 'on_new_pos');
+        ok('...on_new_pos calls it AFTER the progress bar starts (which overwrote "Black Wins")',
+           /toggle_calculating\(true\);[^]{0,200}const board_over = show_board_result\(fen\);/.test(onp));
+        ok('...and a finished board skips the puzzle-database wait', /puzzle_db_enabled\(\) && !puzzle_have && !board_over/.test(onp));
+    } catch (e) { fails++; console.log('FAIL BOARD-RESULT checks threw: ' + (e && e.stack || e)); }
+}
