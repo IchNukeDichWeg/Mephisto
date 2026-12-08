@@ -4295,3 +4295,19 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     } catch (e) { fails++; console.log('FAIL RV-RESIZE threw: ' + (e && e.message || e)); }
     ok('RV-RESIZE: ensureBoard starts the watch', /function ensureBoard\(playable = false\) \{\s*const host = \$\('rv_board'\);\s*if \(!host\) return;\s*watchBoardSize\(\);/.test(rj));
 }
+// ---- RV-CELL-FIT: a move cell's loss number stays inside the 127 px cell of the wide layout ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const css = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8');
+    const rule = (sel) => { const i = css.indexOf(sel + ' {'); return i < 0 ? '' : css.slice(i, css.indexOf('}', i)); };
+    const cell = rule('.rv-mcell'), san = rule('.rv-mcell .rv-san'), loss = rule('.rv-mcell .rv-loss');
+    const px = (b, prop) => (b.match(new RegExp(`\\n\\s*${prop}:\\s*([^;]+);`)) || [])[1] || '';
+    const pad = parseFloat(px(cell, 'padding').split(/\s+/)[1] ?? px(cell, 'padding'));
+    const gap = parseFloat(px(cell, 'gap').split(/\s+/).pop());
+    const sanMin = parseFloat((san.match(/min-width:\s*([\d.]+)px/) || [])[1]);
+    // the measured worst common pair on the page: a 15 px icon, "Qxe8+" (45 px bold) and "+1000" (36 px at 11.5 px)
+    const need = 2 * pad + 15 + 2 * gap + Math.max(sanMin, 45) + 36;
+    ok('RV-CELL-FIT: icon, a five-letter move and "+1000" fit the 127 px cell (was 136)', need <= 127, need);
+    ok('...a longer pair wraps its number to a second line instead of overlapping the next cell',
+       /flex-wrap:\s*wrap/.test(cell) && /white-space:\s*nowrap/.test(loss) && /flex:\s*none/.test(san) && /white-space:\s*nowrap/.test(san), [cell, san, loss]);
+}

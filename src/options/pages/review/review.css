@@ -342,19 +342,25 @@ html.dark .rv-status.rv-bad { color: #d15050; }
 .rv-mcell {
     display: flex;
     align-items: center;
-    gap: 7px;
-    padding: 5px 9px;
+    /* the wide layout gives a cell 127 px: 9 px padding, 7 px gaps and a 52 px move pushed "+246" 2 px
+       and "+1000" 9 px past the edge. These fit "Qxe8+" and "+1000" with the coach dot (118-127 px); a rarer
+       longer pair ("exd8=Q+", +1000, dot: 141 px) wraps its number to a second line instead of overlapping */
+    flex-wrap: wrap;
+    gap: 0 5px;
+    padding: 5px 6px;
+    min-width: 0;
     cursor: pointer;
     border-left: 1px solid var(--mp-hair);
     font-size: 13px;
 }
 .rv-mcell:hover { background: var(--mp-hair); }
 .rv-mcell.rv-sel { background: var(--mp-on-soft); }
-.rv-mcell .rv-san { font-weight: 600; min-width: 52px; }
+.rv-mcell .rv-san { flex: none; font-weight: 600; min-width: 44px; white-space: nowrap; }
 .rv-mic { width: 15px; height: 15px; flex: 0 0 auto; vertical-align: -3px; }
 .rv-kv .rv-mic { margin-right: 5px; }
 .rv-mcell .rv-loss {
     margin-left: auto;
+    white-space: nowrap;
     color: var(--mp-mute);
     font-size: 11.5px;
     font-variant-numeric: tabular-nums;
