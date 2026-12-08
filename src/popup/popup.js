@@ -5845,10 +5845,12 @@ function hz_rail_cap(ms, cap, exact) {
 // MEASURED: own moves still to play, 90th percentile, by own moves made (0, 10, .. 80), over the
 // 14,999 3+0 games that did not end on time (1+0 reads 2-7 lower: this is the safer row).
 const HZ_MOVES_LEFT_P90 = [58, 49, 41, 36, 31, 27, 23, 22, 21];
-// What one move costs at the floor (no think): search, cursor travel, the page's lag. Live 30+0 vs the
-// lichess AI, 08.12.2026, timed on the page's WebSocket: median 285-325 ms per move below 10 s with the
-// clock-capped search (hz_search_ms), and the server charged the same.
-const HZ_FLOOR_MS = 300;
+// What one move costs at the floor (no think), MEASURED: live 30+0 vs the lichess AI, 08.12.2026, the
+// page's WebSocket and panel timestamps, 73 moves under 20 s with no think: the 100 ms clock-capped
+// search, ~175 ms of cursor travel (the paced 150 ms floor plus its variance) and 111 ms mean page and
+// engine lag. At 300 the reserve was short by a fifth: test/flag-oracle.mjs, guard on, 30+0 flagged
+// 4.7% of people-length games and 10.2% of 60-move ones; at 380, 3.3% and 0.1%.
+const HZ_FLOOR_MS = 380;
 // Of what is left over the reserve, the share one think may take, as a multiple of 1 / (moves left).
 // Chosen on test/flag-oracle.mjs, which plays whole games against an instant opponent.
 const HZ_GUARD_SHARE = 2;
