@@ -204,6 +204,14 @@ h3.set-h {
 .set-row.set-wide, .set-row.set-mix { max-width: none; }
 /* the Search Budget row holds the unit select AND its stepper */
 .set-sec .set-ctl.set-budget:not(.rv-oneline):not(:has(> .set-btn)):not(:has(> .set-ta)) { flex-basis: 330px; }
+/* Materialize's fixed 250px (180px under 992px) select input made that block 374-444px, wider than its
+   330px, and it spilled left over the label ("Sear / Budg" at 800px). The select now takes what the
+   stepper leaves, and when label and block do not fit side by side the block drops under the label. */
+#search_budget_row { flex-wrap: wrap; row-gap: 4px; }
+#search_budget_row > .set-ctl { margin-inline-start: auto; }
+#search_budget_row .set-ctl > .select-wrapper { flex: 1 1 0; min-width: 0; }
+#search_budget_row .set-ctl > .set-step { flex: 0 0 auto; }
+#search_budget_row .set-ctl > .select-wrapper input.select-dropdown { width: 100%; box-sizing: border-box; }
 .set-row:last-of-type { border-bottom: 0; }
 
 .set-lbl {

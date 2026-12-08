@@ -4312,3 +4312,16 @@ const G7 = (() => {
     ok('REVIEW-NEWGAME: the review search resets the engine before each position (reproducible with several engines)',
        k > 0 && m > k && /try \{ if \(e\.newGame\) await e\.newGame\(\); r = await e\.analyse\(p\.efen \|\| p\.fen, p\.turn\); \}/.test(rj.slice(k, m)));
 }
+// ---- BUDGET-FIT: the Search Budget block stays inside its 330px and never runs over its label ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const css = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8');
+    // measured in the rig: Materialize's fixed 250/180px select input made the block 374-444px and it
+    // covered the label at 800px; with these the block is 330px at 700-1440px in en, de and ru
+    ok('BUDGET-FIT: the unit select shrinks to what the stepper leaves',
+       /#search_budget_row \.set-ctl > \.select-wrapper \{ flex: 1 1 0; min-width: 0; \}/.test(css)
+       && /#search_budget_row \.set-ctl > \.select-wrapper input\.select-dropdown \{ width: 100%; box-sizing: border-box; \}/.test(css)
+       && /#search_budget_row \.set-ctl > \.set-step \{ flex: 0 0 auto; \}/.test(css));
+    ok('BUDGET-FIT: the row wraps the block under the label rather than squashing the label',
+       /#search_budget_row \{ flex-wrap: wrap;/.test(css) && /#search_budget_row > \.set-ctl \{ margin-inline-start: auto; \}/.test(css));
+}
