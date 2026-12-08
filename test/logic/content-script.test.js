@@ -1582,7 +1582,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const src = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const body = declSrc(src, 'applyPanelStyle') + '\n';
     const run = (dock) => {
-        const wrap = {style: {opacity: '1', left: '12px', right: 'auto'}, getBoundingClientRect: () => ({width: 300, left: 12})};
+        const wrap = {style: {opacity: '1', left: '12px', right: 'auto'}, querySelector: () => null,
+                      getBoundingClientRect: () => ({width: 300, left: 12})};
         // innerWidth 1000 includes a 17 px classic scrollbar: the visible viewport is 983 px wide
         const c = {panelOpacity: 100, panelDock: dock, window: {innerWidth: 1000}, PANEL_OVERLAY_ID: 'p', RESTORE_BADGE_ID: 'b',
             document: {documentElement: {clientWidth: 983}}, overlayEl: (id) => id === 'p' ? wrap : null};
@@ -3715,7 +3716,33 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     // measured in the rig: uncapped, a 940px panel stood 1095px tall in a 950px window; capped, the grip stops at y 940
     ok('GRIP-FIT: the width is also capped where the aspect-locked height meets the window bottom, 340 still the floor',
        /\[resizeFromX, resizeStartW, resizeTop\] = \[e\.clientX, rect\.width, rect\.top\];/.test(cs)
-       && /const fitW = Math\.max\(Math\.floor\(\(window\.innerHeight - resizeTop - 24\) \/ frameH \* POPUP_W\), resizeStartW\);/.test(cs)
+       && /const fitW = Math\.max\(Math\.floor\(\(panelViewH\(\) - resizeTop - 24\) \/ frameH \* POPUP_W\), resizeStartW\);/.test(cs)
        && /const w = Math\.min\(Math\.max\(Math\.min\(resizeStartW \+ e\.clientX - resizeFromX, fitW\), 340\),\s*Math\.round\(window\.innerWidth \* 0\.95\)\);/.test(cs)
        && /wrap\.style\.height = `\$\{Math\.round\(24 \+ frameH \* scale\)\}px`;/.test(cs));
+}
+// ---- PANEL-IN-VIEW: the panel's bottom (and the resize grip) is kept inside the window ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const c = {window: {innerHeight: 950}, document: {documentElement: {clientHeight: 950}}};
+    vm.runInNewContext(declSrc(cs, 'panelViewH') + '\n' + declSrc(cs, 'keepPanelInView') + '\nthis.keep = keepPanelInView;', c);
+    const run = (top, height, pe = 'auto', vh = 950, client = vh) => {
+        c.window.innerHeight = vh; c.document.documentElement.clientHeight = client;
+        const wrap = {style: {top: `${top}px`}, getBoundingClientRect: () => ({top, height, bottom: top + height})};
+        c.keep(wrap, {style: {pointerEvents: pe}});
+        return wrap.style.top;
+    };
+    // the rig's case: a restored 775px panel (905 tall) at top 85 put the grip at y 980 of 950
+    ok('PANEL-IN-VIEW: a panel past the bottom moves up, its size untouched', run(85, 905) === '45px', run(85, 905));
+    ok('PANEL-IN-VIEW: a panel that fits stays put', run(20, 905) === '20px');
+    ok('PANEL-IN-VIEW: a panel taller than the window goes to the top', run(100, 1200) === '0px');
+    ok('PANEL-IN-VIEW: never during a drag, a grip resize or while minimized', run(85, 905, 'none') === '85px');
+    ok('PANEL-IN-VIEW: a classic horizontal scrollbar is not window', run(30, 905, 'auto', 950, 935) === '30px');
+    ok('PANEL-IN-VIEW: the bar drag stops at the bottom too, and the click-through restore re-checks',
+       /const maxTop = Math\.max\(0, panelViewH\(\) - wrap\.getBoundingClientRect\(\)\.height\);\s*wrap\.style\.top = `\$\{Math\.min\(Math\.max\(0, startTop \+ e\.clientY - dragFromY\), maxTop\)\}px`;/.test(cs)
+       && /if \(s\.frame\) keepPanelInView\(s\.wrap, s\.frame\);/.test(cs));
+    ok('PANEL-IN-VIEW: runs once the real height is set, and on a window resize; readOverlayBox stays as it was',
+       /wrap\.style\.height = `\$\{Math\.round\(24 \+ h \* scale\)\}px`;\s*keepPanelInView\(wrap, frame\);/.test(cs)
+       && /const frame = wrap\.querySelector\('\.mephisto-panel-box'\);\s*if \(frame\) keepPanelInView\(wrap, frame\);/.test(cs)
+       && /const top = Math\.min\(Math\.max\(box\.top, 0\), window\.innerHeight - 40\);\s*return \{left, top, width\};/.test(cs));
 }

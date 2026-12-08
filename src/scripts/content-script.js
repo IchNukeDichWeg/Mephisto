@@ -492,6 +492,9 @@ function applyPanelStyle() {
     if (!wrap) return;
     // Minimized is opacity 0: written here on any resize, it came back as an unclickable ghost.
     if (!overlayEl(RESTORE_BADGE_ID)) wrap.style.opacity = String(Math.max(40, Math.min(100, panelOpacity)) / 100);
+    // a window made shorter keeps the grip reachable too
+    const frame = wrap.querySelector('.mephisto-panel-box');
+    if (frame) keepPanelInView(wrap, frame);
     if (panelDock === 'free') return;
     // `right: 0`, not left = innerWidth - width: innerWidth counts a classic scrollbar, which then
     // covered the resize grip on Windows.
@@ -759,6 +762,26 @@ function resizePanelBox() {
     }
     frame.style.height = `${h}px`;
     wrap.style.height = `${Math.round(24 + h * scale)}px`;
+    keepPanelInView(wrap, frame);
+}
+
+// The visible height: innerHeight counts a classic horizontal scrollbar, which would cover the grip.
+function panelViewH() {
+    return Math.min(window.innerHeight, document.documentElement.clientHeight || window.innerHeight);
+}
+
+// The bottom, where the resize grip is, stays inside the window: a box saved lower or in a taller
+// window, or grown by its content, reopened with its grip out of reach (rig: grip at y 980 of 950).
+// Here, not in readOverlayBox: only now are compact, book and the content height known. It moves the
+// box up and keeps its size. It saves nothing itself, but the next drag, resize or Opacity/Dock change
+// stores the spot it moved to. A box taller than the window goes to the top. Not during a drag, a
+// grip resize, a minimize or a click-through: the frame's pointer-events are 'none' then, and each
+// of those runs it again when it ends.
+function keepPanelInView(wrap, frame) {
+    if (frame.style.pointerEvents === 'none') return;
+    const r = wrap.getBoundingClientRect(), vh = panelViewH();
+    if (r.bottom <= vh || r.top <= 0) return;
+    wrap.style.top = `${Math.max(0, Math.round(vh - r.height))}px`;
 }
 
 // Re-size when the content changes shape: debounced, and only when the height would differ.
@@ -1021,7 +1044,7 @@ async function toggleOverlay() {
         // reaches the window's: uncapped, a 940px panel stood 1095px tall in a 950px window, its grip
         // out of reach. 340 still wins in a window too short for even that. A panel already past the
         // bottom keeps its start width as the cap (only shrinking), or the first wiggle snapped it.
-        const fitW = Math.max(Math.floor((window.innerHeight - resizeTop - 24) / frameH * POPUP_W), resizeStartW);
+        const fitW = Math.max(Math.floor((panelViewH() - resizeTop - 24) / frameH * POPUP_W), resizeStartW);
         const w = Math.min(Math.max(Math.min(resizeStartW + e.clientX - resizeFromX, fitW), 340),
             Math.round(window.innerWidth * 0.95));
         scale = w / POPUP_W;
@@ -1055,7 +1078,10 @@ async function toggleOverlay() {
         if (!dragMoved && Math.abs(e.clientX - dragFromX) < 4 && Math.abs(e.clientY - dragFromY) < 4) return;
         dragMoved = true;
         wrap.style.left = `${startLeft + e.clientX - dragFromX}px`;
-        wrap.style.top = `${Math.max(0, startTop + e.clientY - dragFromY)}px`;
+        // ...and not past the bottom either: dropped there, the grip was out of reach and the next
+        // content change snapped the panel up by itself
+        const maxTop = Math.max(0, panelViewH() - wrap.getBoundingClientRect().height);
+        wrap.style.top = `${Math.min(Math.max(0, startTop + e.clientY - dragFromY), maxTop)}px`;
         wrap.style.right = 'auto';
     }, {signal});
     window.addEventListener('mouseup', () => {
@@ -4397,6 +4423,7 @@ function withPanelClickThrough(fn, points = []) {
             s.wrap.style.pointerEvents = s.wrapPE || '';
             // A saved 'none' is a drag or grip's own value, and its mouseup may already have passed.
             if (s.frame) s.frame.style.pointerEvents = s.framePE === 'none' ? 'auto' : s.framePE || '';
+            if (s.frame) keepPanelInView(s.wrap, s.frame);   // a resize meanwhile skipped it
         } catch (e) { /* panel torn down mid-click */ }
     };
     let out;
