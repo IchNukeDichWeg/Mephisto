@@ -659,6 +659,7 @@
   "set.playstyle": "Estilo de jogo",
   "set.tip.playstyle": "Um carácter, não uma força - onze, escolhidos entre as linhas que o motor já encontrou. Atacante prefere o lance forçado (xeque, captura, promoção), Ultra atacante vai mais longe e lança peças contra o rei, Tranquilo escolhe o lance calmo, Ganancioso o de mais material, Espaço o que ganha terreno, Sacrifício o que oferece material que o adversário pode tomar, Seguro o que não deixa nada pendurado, Empate a linha mais próxima da igualdade, e Desrespeito o insolente - uma segunda dama, um sacrifício já a ganhar, uma abertura pela borda, um rei a passear em direção ao adversário. Nunca a qualquer custo: no máximo 35 centipeões, ou numa rede humana dois terços da probabilidade do melhor lance, por isso até Desrespeito só joga lances que o motor considera iguais ao melhor. Qualquer estilo exceto Equilibrado procura duas linhas, mesmo com Múltiplas linhas em 1. Lutador joga para ganhar: um lance que empata a partida (repetição, cinquenta lances, afogamento, material insuficiente), de imediato ou ao longo de uma linha igualada, dá lugar ao melhor lance que não empata, se custar no máximo 30 centipeões. Equilibrado é a escolha do próprio motor.",
   "set.style_balanced": "Equilibrado (escolha do motor)",
+  "panel.style_balanced": "Equilibrado",
   "set.style_attacking": "Atacante",
   "set.style_quiet": "Tranquilo",
   "panel.tip.autoplay": "Joga o lance no tabuleiro por si. Desligado, o painel só analisa - tudo o resto aqui diz respeito a um lance que vai ser jogado.",

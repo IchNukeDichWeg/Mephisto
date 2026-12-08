@@ -9473,3 +9473,19 @@ const G1 = (() => {
         ok('...Clock Mode\'s own rails take the same floor', /const paid = Math\.min\(think, hz_inc_think_ms\(last_clocks\.increment, T\)\);[^]{0,120}if \(T < 8\) think = 0;\s*think = Math\.max\(paid, hz_flag_guard\(think, fen\)\);/.test(s));
     } catch (e) { fails++; console.log('FAIL HZ-INC checks threw: ' + (e && e.stack || e)); }
 }
+// ---- PS-SHORT: the panel's Playstyle select shows Balanced without "(engine's pick)", which overflowed it ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const html = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
+    const gen = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
+    const dir = ROOT + '/src/i18n/locales/';
+    const bad = [];
+    for (const f of fs.readdirSync(dir).filter(f => f.endsWith('.json'))) {
+        const j = JSON.parse(fs.readFileSync(dir + f, 'utf8')), v = j['panel.style_balanced'];
+        // the 135 px select holds ~13 Latin letters at 13 px (measured: nl "Gebalanceerd" 80 px, ru's long word 124)
+        if (!v || /[(（]/.test(v) || [...v].length > 13) bad.push(f + ' ' + v);
+    }
+    ok('PS-SHORT: every locale has a short panel.style_balanced (no bracket, at most 13 characters)', bad.length === 0, bad);
+    ok('...the panel uses it and the options page keeps the full label',
+       /<option data-i18n="panel\.style_balanced" value="balanced">/.test(html) && /<option data-i18n="set\.style_balanced" value="balanced">/.test(gen));
+}

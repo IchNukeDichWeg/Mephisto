@@ -659,6 +659,7 @@
   "set.playstyle": "Playstyle",
   "set.tip.playstyle": "A character, not a strength - eleven of them, chosen among the lines the engine already found. Attacking prefers the forcing move (check, capture, promotion), Ultra attacking goes further and throws pieces at the king, Quiet takes the calm move, Greedy the most material, Space the move that gains ground, Sacrifice the one that offers material the opponent may take, Safe the one that leaves nothing hanging, Drawish the line closest to equality, and Disrespect the rude one - a second queen, a sacrifice made while already winning, an opening on the rim, a king strolling toward theirs. Never at a cost: at most 35 centipawns, or on a human net two thirds of the top move's probability, so even Disrespect only plays moves the engine calls equal to the best. Any style but Balanced searches two lines even at Multi Lines 1. Fighter plays for the win: a move that draws the game (repetition, fifty moves, stalemate, too little material), now or down a level line, gives way to the best move that does not, if that costs at most 30 centipawns. Balanced is the engine's own pick.",
   "set.style_balanced": "Balanced (engine's pick)",
+  "panel.style_balanced": "Balanced",
   "set.style_attacking": "Attacking",
   "set.style_quiet": "Quiet",
   "panel.tip.autoplay": "Plays the move on the board for you. With it off the panel only analyses - everything else here is about a move that is going to be played.",

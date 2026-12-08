@@ -659,6 +659,7 @@
   "set.playstyle": "Styl gry",
   "set.tip.playstyle": "Charakter, nie siła - jedenaście do wyboru, spośród linii, które silnik już znalazł. Atakujący woli ruch wymuszający (szach, bicie, promocja), Ultra atakujący idzie dalej i rzuca figury na króla, Spokojny bierze spokojny ruch, Zachłanny ten z największym materiałem, Przestrzeń ten, który zdobywa teren, Ofiara ten, który oferuje materiał do wzięcia przez przeciwnika, Bezpieczny ten, który niczego nie zostawia pod biciem, Remisowy linię najbliższą równowagi, a Brak szacunku ten bezczelny - drugi hetman, ofiara w wygranej już pozycji, otwarcie skrajem, król spacerujący w stronę wrogiego. Nigdy kosztem jakości: najwyżej 35 centypionów, a na sieci ludzkiej dwie trzecie prawdopodobieństwa najlepszego ruchu, więc nawet Brak szacunku gra tylko ruchy, które silnik uważa za równe najlepszemu. Każdy styl poza Zrównoważonym szuka dwóch linii, nawet przy Wiele linii 1. Wojownik gra na wygraną: ruch, który kończy partię remisem (powtórzenie, pięćdziesiąt ruchów, pat, za mało materiału), od razu lub dalej w wyrównanej linii, ustępuje najlepszemu ruchowi, który tego nie robi, jeśli kosztuje on najwyżej 30 centypionów. Zrównoważony to wybór samego silnika.",
   "set.style_balanced": "Zrównoważony (wybór silnika)",
+  "panel.style_balanced": "Zrównoważony",
   "set.style_attacking": "Atakujący",
   "set.style_quiet": "Spokojny",
   "panel.tip.autoplay": "Gra ruch na szachownicy za ciebie. Wyłączone, panel tylko analizuje - cała reszta tutaj dotyczy ruchu, który zostanie zagrany.",
