@@ -39,6 +39,7 @@ let last_init_fp = null; // fingerprint of the engine-affecting config at last i
 
 let turn_override = null;      // header king switch: 'w'|'b' forced side to move, or null (auto). Transient.
 let turn_detected_prev = null; // last RAW detected side; when it changes, the override auto-clears.
+let turn_detected_board = null; // ...and the board placement it came with: a real move clears it too
 
 // Swap side-to-move and drop the now-invalid en-passant square (manual turn override).
 function flip_fen_turn(fen) {
@@ -553,9 +554,13 @@ async function initPanel(root, tabId) {
                 return;
             }
             // Manual turn override (header king switch): sticky while the position stays, cleared when
-            // the detected side changes; an illegal flip is refused, a forced side drops the move chain.
-            const rawTurn = fen.split(' ')[1];
-            if (rawTurn !== turn_detected_prev) { turn_override = null; turn_detected_prev = rawTurn; }
+            // the detected side OR the board changes; an illegal flip is refused, a forced side drops the
+            // move chain. The board too: a detection wrong before and after a move (a chess.com setup read
+            // White, then White again after Black's reply) kept the forced Black through the real move.
+            const rawTurn = fen.split(' ')[1], rawBoard = fen.split(' ')[0];
+            if (rawTurn !== turn_detected_prev || rawBoard !== turn_detected_board) {
+                turn_override = null; turn_detected_prev = rawTurn; turn_detected_board = rawBoard;
+            }
             if (turn_override && turn_override !== rawTurn) {
                 const flipped = flip_fen_turn(fen);
                 if (is_legal_position(flipped)) { fen = flipped; startFen = flipped; moves = ''; turn = turn_override; }
@@ -11131,6 +11136,7 @@ self.MephistoPanel = {
         // Drop any manual turn override so reopening auto-adjusts to the current position's real side.
         turn_override = null;
         turn_detected_prev = null;
+        turn_detected_board = null;
         PANEL_BOOTED = false;
     },
     // King-switch tap: flip the side-to-move override, held per position across re-scrapes, cleared when a

@@ -4676,7 +4676,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         const c = vm.createContext({chrome: {runtime: {sendMessage: (m) => sent.push(m.clientId + ' ' + m.cmd)}}, clearInterval() {}, clearTimeout() {}});
         vm.runInContext(`var PANEL_BOOTED = false, ENGINE_CLIENT = 'toolbar', fen_poll_timer = null, maia2 = null, native_bg_port = null,
             native_bg_port_name = null, engine_ready = false, last_init_fp = null, engine_hint_arrows = [], user_arrows = [], ua_last_sent = '',
-            setup_fen = null, snap_crop = null, setup_view = null, turn_override = null, turn_detected_prev = null, panel_rebuild_pending = false,
+            setup_fen = null, snap_crop = null, setup_view = null, turn_override = null, turn_detected_prev = null, turn_detected_board = null, panel_rebuild_pending = false,
             puzzle_move_timer = null, puzzle_retry_timer = null, snap_gen = 0;
             function abandon_search() {} function dispose_threat_human() {} function ua_dispose() {} function snap_follow_stop() {} function stash_setup_state() {}
             ${stop}\n${m2}\nvar P = {${sus}};`, c);
@@ -4864,7 +4864,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         vm.runInContext(`var MephistoConfig = {set: (k, v) => { store[k] = v; }, get: (k) => store[k]};
             var setup_fen = null, snap_crop = null, setup_view = null, snap_flipped = false, PANEL_BOOTED = true, fen_poll_timer = null,
                 puzzle_move_timer = null, puzzle_retry_timer = null, puzzle_last_sent = {key: null, at: 0}, snap_gen = 0;
-            var user_arrows = [], ua_last_sent = '', engine_hint_arrows = [], turn_override = null, turn_detected_prev = null;
+            var user_arrows = [], ua_last_sent = '', engine_hint_arrows = [], turn_override = null, turn_detected_prev = null, turn_detected_board = null;
             var abandon_search = () => {}, dispose_threat_human = () => {}, ua_dispose = () => {}, snap_follow_stop = () => {}, stop_current_engine = () => {};
             var IS_CONTENT_SCRIPT = true, location = {reload() {}};
             self.MephistoContent = {reopenPanel: () => { suspend(); PANEL_BOOTED = true; }};`
@@ -5180,7 +5180,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             native_inflight: null, send_engine_uci() {}, PANEL_BOOTED: true, snap_gen: 0, fen_poll_timer: null,
             dispose_threat_human() {}, ua_dispose() {}, user_arrows: [], ua_last_sent: '', engine_hint_arrows: [],
             snap_crop: null, setup_view: null, snap_follow_stop() {}, stash_setup_state() {}, stop_current_engine() {},
-            turn_override: null, turn_detected_prev: null, panel_rebuild_pending: false});
+            turn_override: null, turn_detected_prev: null, turn_detected_board: null, panel_rebuild_pending: false});
         vm.runInContext(fn('puzzle_send_still_wanted') + sl('function request_automove(', 'function request_double_premove(')
             + fn('abandon_search') + fn('maybe_play_puzzle_move') + fn('watch_puzzle_move')
             + 'var Panel = {' + sl('    suspend: () => {', '    // King-switch tap') + '};', c);
@@ -6812,7 +6812,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         vm.runInContext(`var PANEL_BOOTED = true, config = {autoplay: true, background_play: true}, keep_alive_ctx = null,
             user_has_gestured = false, fen_poll_timer = null, panel_rebuild_pending = false, puzzle_move_timer = null,
             puzzle_retry_timer = null, puzzle_last_sent = null, user_arrows = [], ua_last_sent = '', engine_hint_arrows = [],
-            setup_fen = null, snap_crop = null, setup_view = null, turn_override = null, turn_detected_prev = null, snap_gen = 0;
+            setup_fen = null, snap_crop = null, setup_view = null, turn_override = null, turn_detected_prev = null, turn_detected_board = null, snap_gen = 0;
             ${fn('function keep_alive_wanted() {')}
             ${fn('function keep_alive(')}
             ${gesture.replace('const on_gesture', 'var on_gesture')}
@@ -6859,7 +6859,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const c = vm.createContext({console: {log() {}, warn() {}}, Date});
     vm.runInContext(`var turn = 'w', incoming_push_key = null, adopted = [], parsed_fen = {},
         config = {autoplay: true}, last_eval = {fen: ${JSON.stringify(START)}}, puzzle_last_sent = null,
-        turn_override = null, turn_detected_prev = 'w', opp_spend = null, opp_clock_mark = null, last_clocks = null,
+        turn_override = null, turn_detected_prev = 'w', turn_detected_board = null, opp_spend = null, opp_clock_mark = null, last_clocks = null,
         opp_turn_at = 0, our_turn_at = 0, instant_reply_fen = null;
         var board = {position() {}};
         function parse_position_from_response(dom) { return {fen: parsed_fen[dom], startFen: null, moves: ''}; }
@@ -7045,7 +7045,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         vm.runInContext(`var config = {variant: 'chess', help_mode: false}, setup_fen = null, snap_crop = null, setup_view = null, snap_flipped = false,
                 PANEL_BOOTED = true, snap_gen = 0, fen_poll_timer = null, puzzle_move_timer = null, puzzle_retry_timer = null,
                 puzzle_last_sent = {key: null, at: 0}, panel_rebuild_pending = false, user_arrows = [], ua_last_sent = '', engine_hint_arrows = [],
-                turn_override = null, turn_detected_prev = null, last_eval = {}, prev_ply_count = 0, opp_spend, opp_clock_mark, last_our_eval,
+                turn_override = null, turn_detected_prev = null, turn_detected_board = null, last_eval = {}, prev_ply_count = 0, opp_spend, opp_clock_mark, last_our_eval,
                 opp_turn_at, explorer_out_of_book, explorer_data, explorer_empty_streak, turn, fen_request_inflight = false;
             var ENGINE_CLIENT = 'x', PANEL_ROOT = {getElementById: () => null}, board = {orientation() {}};
             var setup_fen_msg = () => {}, request_drag_select = () => {}, stash_setup_state = () => { stash.push(setup_fen); },
@@ -9488,4 +9488,23 @@ const G1 = (() => {
     ok('PS-SHORT: every locale has a short panel.style_balanced (no bracket, at most 13 characters)', bad.length === 0, bad);
     ok('...the panel uses it and the options page keeps the full label',
        /<option data-i18n="panel\.style_balanced" value="balanced">/.test(html) && /<option data-i18n="set\.style_balanced" value="balanced">/.test(gen));
+}
+// ---- TURN-OVERRIDE-MOVE: the king switch's forced side holds on the same board and clears on a real move ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const a = s.indexOf("const rawTurn = fen.split(' ')[1], rawBoard"), b = s.indexOf('update_turn_badge(fen);', a);
+    if (a < 0 || b < 0) { fails++; console.log('FAIL TURN-OVERRIDE-MOVE: cannot find the override block in the scrape handler'); }
+    else {
+        const c = vm.createContext({turn_override: null, turn_detected_prev: null, turn_detected_board: null, turn: 'w',
+            flip_fen_turn: f => { const p = f.split(' '); p[1] = p[1] === 'w' ? 'b' : 'w'; return p.join(' '); },
+            is_legal_position: () => true});
+        vm.runInContext('function scrape(fen) { let startFen = fen, moves = "x"; ' + s.slice(a, b) + ' return fen.split(" ")[1]; }', c);
+        const SETUP = 'r3k2r/pp3ppp/2n1bn2/3pp3/3P4/2N1PN2/PP3PPP/R1BQ1RK1 w kq - 0 1';         // read White, really Black
+        const AFTER = 'r3k2r/p4ppp/2n1bn2/1p1pp3/3P4/2N1PN2/PP3PPP/R1BQ1RK1 w kq - 0 2';         // after Black's b5, White
+        c.scrape(SETUP); c.turn_override = 'b';                                                   // the king switch
+        ok('TURN-OVERRIDE-MOVE: the forced Black holds while the board stays', c.scrape(SETUP) === 'b' && c.scrape(SETUP) === 'b');
+        ok('...and clears on a real move even when the detected side reads the same (White before and after)',
+           c.scrape(AFTER) === 'w' && c.turn_override === null, [c.turn_override]);
+    }
 }
