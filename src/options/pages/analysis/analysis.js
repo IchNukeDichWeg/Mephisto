@@ -1574,8 +1574,10 @@ function arrow(uci, colour, width, opacity, rank) {
 // ---- moves by rating: ONE chart, every move a named line in the same axes
 let bandRun = 0;
 
-// one green per move, darkest first
-const BAND_COLOURS = ['#358a4d', '#4aa563', '#63b478', '#7cc28d', '#95d0a3', '#aeddb9', '#c6e8ce', '#dcf1e0'];
+// One HUE per move, the best in the brand green. The old ramp was eight greens: its pale end was 1.2-1.8:1
+// on the light page, and two neighbours could not be told apart. These are the light theme's (each 4.8:1
+// or more on white, also the export's fallback); analysis.css swaps in the dark theme's set by class an-sN.
+const BAND_COLOURS = ['#2f7d41', '#1f6fb5', '#b35900', '#7b4fb0', '#b8333a', '#0f7a7a', '#6b4f1a', '#b03a7d'];
 // The width follows the column at about 1.5 px a unit: a fixed 340-unit box stretched to an 830 px
 // column drew its 8.5-unit text at 21 px. 340 is the floor (a narrow column scales it down as before).
 const BAND_PX_PER_UNIT = 1.5;
@@ -1589,7 +1591,8 @@ const BAND_LABEL_GAP = 12;
 function bandSeries(pos, steps, acc, moves) {
     return moves.map((uci, mi) => {
         const ys = steps.map(b => ((acc[b] || []).find(x => x.uci === uci)?.prob || 0));
-        return {uci, san: sanOf(pos.fen, uci), colour: BAND_COLOURS[mi % BAND_COLOURS.length], ys,
+        const k = mi % BAND_COLOURS.length;
+        return {uci, san: sanOf(pos.fen, uci), colour: BAND_COLOURS[k], cls: `an-ser an-s${k}`, ys,
                 peak: ys.indexOf(Math.max(...ys)), top: Math.max(...ys)};
     }).filter(s => s.top > 0);
 }
@@ -1640,24 +1643,24 @@ function bandsChart(steps, series, geo) {
 
     const lines = series.map((s, i) =>
         `<polyline points="${s.ys.map((p, xi) => `${xOf(xi)},${yOf(p)}`).join(' ')}" fill="none"
-                   stroke="${s.colour}" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"
+                   class="${s.cls}" stroke="${s.colour}" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"
                    vector-effect="non-scaling-stroke"/>`
-      + s.ys.map((p, xi) => `<circle cx="${xOf(xi)}" cy="${yOf(p)}" r="1.9" fill="${s.colour}"/>`).join('')
+      + s.ys.map((p, xi) => `<circle cx="${xOf(xi)}" cy="${yOf(p)}" r="1.9" class="${s.cls}" fill="${s.colour}"/>`).join('')
       + (labelY.has(i) ? `<text x="${X1 + 5}" y="${labelY.get(i) + 3}" font-size="9.5" font-weight="600"
-              fill="${s.colour}">${esc(s.san)}</text>` : '')).join('');
+              class="${s.cls}" fill="${s.colour}">${esc(s.san)}</text>` : '')).join('');
 
     // the key sits above the plot, in reading order
     const key = series.map((s, i) =>
         `<text x="${X1 - (series.length - 1 - i) * 30}" y="${Y0 - 9}" font-size="9.5" font-weight="600"
-               text-anchor="end" fill="${s.colour}">${esc(s.san)}</text>`).join('');
+               text-anchor="end" class="${s.cls}" fill="${s.colour}">${esc(s.san)}</text>`).join('');
 
     return `<svg class="an-band-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img"
                  aria-label="How likely a human of each rating is to play each move">
         <defs><linearGradient id="anBandFade" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="${lead ? lead.colour : '#4aa563'}" stop-opacity=".22"/>
-            <stop offset="100%" stop-color="${lead ? lead.colour : '#4aa563'}" stop-opacity="0"/>
+            <stop offset="0%" class="${lead ? lead.cls : 'an-ser an-s0'}" stop-color="${lead ? lead.colour : BAND_COLOURS[0]}" stop-opacity=".22"/>
+            <stop offset="100%" class="${lead ? lead.cls : 'an-ser an-s0'}" stop-color="${lead ? lead.colour : BAND_COLOURS[0]}" stop-opacity="0"/>
         </linearGradient></defs>
-        <text x="13" y="${(Y0 + Y1) / 2}" font-size="9.5" font-weight="600" fill="#e08a7a" text-anchor="middle"
+        <text x="13" y="${(Y0 + Y1) / 2}" font-size="9.5" font-weight="600" class="an-axis-t" fill="#a84a3a" text-anchor="middle"
               transform="rotate(-90 13 ${(Y0 + Y1) / 2})">Maia probability</text>
         ${rows}${cols}${key}${area}${lines}
         <g class="an-band-cursor" style="display:none">
@@ -1687,7 +1690,7 @@ function wireBandsHover(host, steps, series, geo) {
         cursor.querySelector('line').setAttribute('x2', xOf(i));
         // the colour is a DOT: the palette's pale end is unreadable as text
         tip.innerHTML = `<h6>${esc(steps[i])}</h6>` + series.map(s =>
-            `<div><span><i style="background:${s.colour}"></i>${esc(s.san)}</span>`
+            `<div><span><i class="${s.cls}"></i>${esc(s.san)}</span>`
           + `<b>${(s.ys[i] * 100).toFixed(1)}%</b></div>`).join('');
         tip.classList.add('on');
         // kept inside the chart: past the middle it flips to the other side of the cursor

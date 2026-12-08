@@ -202,6 +202,20 @@
     transition: opacity .1s;
 }
 .an-band-tip.on { opacity: 1; }
+/* the moves' colours, one hue each (analysis.js BAND_COLOURS is the light set): every one is 4.8:1 or more
+   on its own theme's page, so the end labels and the key read as text. The brown is darker than the
+   green, orange and red, which share a lightness and blur together for red-green colour blindness. */
+.an-s0 { --an-c: #2f7d41; } .an-s1 { --an-c: #1f6fb5; } .an-s2 { --an-c: #b35900; } .an-s3 { --an-c: #7b4fb0; }
+.an-s4 { --an-c: #b8333a; } .an-s5 { --an-c: #0f7a7a; } .an-s6 { --an-c: #6b4f1a; } .an-s7 { --an-c: #b03a7d; }
+html.dark .an-s0 { --an-c: #5cbf72; } html.dark .an-s1 { --an-c: #6aa8f0; } html.dark .an-s2 { --an-c: #f0a04b; }
+html.dark .an-s3 { --an-c: #b89af0; } html.dark .an-s4 { --an-c: #f07a7a; } html.dark .an-s5 { --an-c: #4fc4c4; }
+html.dark .an-s6 { --an-c: #d9b54a; } html.dark .an-s7 { --an-c: #e88ac0; }
+.an-band-svg polyline.an-ser { stroke: var(--an-c); }
+.an-band-svg circle.an-ser, .an-band-svg text.an-ser { fill: var(--an-c); }
+.an-band-svg stop.an-ser { stop-color: var(--an-c); }
+.an-band-tip i.an-ser { background: var(--an-c); }
+/* the axis title: #a84a3a is 5.7:1 on white, the old #e08a7a only 2.6:1; the dark page keeps the light salmon */
+html.dark .an-band-svg .an-axis-t { fill: #e08a7a; }
 .an-band-tip h6 { margin: 0 0 3px; font-size: 11px; font-weight: 600; color: var(--mp-text); }
 .an-band-tip div { display: flex; justify-content: space-between; gap: 12px; line-height: 1.45; color: var(--mp-text); }
 .an-band-tip span { display: flex; align-items: center; gap: 5px; }

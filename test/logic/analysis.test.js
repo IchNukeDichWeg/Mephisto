@@ -2609,3 +2609,25 @@ globalThis.largeBoardTable = () => {
        && /\.an-slider \{ flex: 1 1 360px; min-width: 100px; outline: none; \}/.test(css)
        && /\.an-unit \{[^}]*flex: 0 0 36px;/.test(css));
 }
+// ---- AN-BAND-COLOURS: every move's colour reads as text on its own theme's page (the green ramp was 1.2:1) ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const js = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const css = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.css', 'utf8');
+    const lum = (h) => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255)
+        .map(x => x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+    const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+    const jsSet = (js.match(/const BAND_COLOURS = \[([^\]]*)\]/) || [, ''])[1].match(/#[0-9a-f]{6}/gi) || [];
+    const set = (dark) => [...css.matchAll(new RegExp(`${dark ? 'html\\.dark ' : '(?<!html\\.dark )'}\\.an-s(\\d) \\{ --an-c: (#[0-9a-f]{6}); \\}`, 'gi'))]
+        .reduce((o, m) => (o[m[1]] = m[2], o), []);
+    const light = set(false), dark = set(true);
+    ok('AN-BAND-COLOURS: eight colours in each theme', jsSet.length === 8 && light.filter(Boolean).length === 8 && dark.filter(Boolean).length === 8,
+       [jsSet.length, light.length, dark.length]);
+    ok('...the JS set (the export\'s fallback) IS the light CSS set', JSON.stringify(jsSet) === JSON.stringify(light), [jsSet, light]);
+    const worstL = Math.min(...light.map(c => ratio(c, '#ffffff'))), worstD = Math.min(...dark.map(c => ratio(c, '#16171b')));
+    ok('...every light colour is 4.5:1 or more on white', worstL >= 4.5, worstL.toFixed(2));
+    ok('...every dark colour is 4.5:1 or more on the dark page', worstD >= 4.5, worstD.toFixed(2));
+    ok('...no two light colours repeat', new Set(light).size === 8 && new Set(dark).size === 8);
+    ok('...the hover dot takes the class, not an inline colour', /<i class="\$\{s\.cls\}"><\/i>/.test(js) && !/<i style="background:\$\{s\.colour\}">/.test(js));
+    ok('...the axis title is 4.5:1 or more on white', ratio((js.match(/class="an-axis-t" fill="(#[0-9a-f]{6})"/i) || [, '#ffffff'])[1], '#ffffff') >= 4.5);
+}
