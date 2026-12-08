@@ -76,7 +76,7 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc} = require('./harness');
     // starts and we are white -- it evaluated for black and never moved".
     ok('lichess says White at the start', /if \(site === 'lichess'\) return 'w';/.test(fn));
     ok('...and so does chess.com, outside a puzzle',
-       /if \(site === 'chesscom' && !isPuzzlePage\(\)\) return chesscomUrlFenTurn\(\) \|\| 'w';/.test(fn));   // White, unless the page's ?fen= says otherwise
+       /if \(site === 'chesscom' && !isPuzzlePage\(\)\) return chesscomSetupTurn\(\) \|\| chesscomUrlFenTurn\(\) \|\| 'w';/.test(fn));   // White, unless the page's ?fen= or its Set Up Position says otherwise (CC-SETUP)
     ok('...and neither consults the orientation to decide it',
        fn.indexOf("site === 'chesscom' && !isPuzzlePage()") < fn.lastIndexOf('getOrientation()'));
     ok('a puzzle still reads its own orientation', /getOrientation\(\) === 'black'\) \? 'w' : 'b'/.test(fn));
@@ -3763,4 +3763,33 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok('BADGE-SPOT: a board in the middle leaves bottom-right', spot({left: 300, right: 1000, top: 60, bottom: 760}) === 'right: 12px; bottom: 12px;');
     } catch (e) { fails++; console.log('FAIL BADGE-SPOT threw: ' + (e && e.message || e)); }
     ok('BADGE-SPOT: minimizeOverlay places the badge there', /badge\.style\.cssText = `position: fixed; \$\{restoreBadgeSpot\(\)\} z-index/.test(cs));
+}
+// ---- CC-SETUP: a chess.com /analysis position set up for Black is Black to move (it was analysed for White) ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    try {
+        let now = 1e6, sent = 0, answer = null;
+        const c = vm.createContext({Date: {now: () => now}, String, location: {pathname: '/analysis'},
+            chrome: {runtime: {lastError: undefined, sendMessage: (msg, cb) => { sent++; if (msg.ccStartFen) cb(answer); }}}});
+        vm.runInContext(declSrc(cs, 'CC_SETUP_POLL_MS') + '\nvar cc_setup_turn = null, cc_setup_at = 0, cc_setup_asked = false;\n' + declSrc(cs, 'chesscomSetupTurn'), c);
+        const turn = () => vm.runInContext('chesscomSetupTurn()', c);
+        answer = {fen: 'r3k2r/pp3ppp/2n1bn2/3pp3/3P4/2N1PN2/PP3PPP/R1BQ1RK1 b kq - 0 1'};
+        ok('CC-SETUP: the page board\'s FEN header says Black, so the setup turn is Black', turn() === 'b', turn());
+        answer = {fen: null}; now += 100;
+        ok('...cached: no new ask inside the poll interval', turn() === 'b' && sent === 1, [turn(), sent]);
+        now += 2000;
+        ok('...a later read with no FEN header (a normal game) clears it', (turn(), turn()) === null && sent === 2, sent);
+        answer = {error: 'not an analysis tab'}; vm.runInContext("cc_setup_turn = 'b'", c); now += 2000;
+        ok('...an error answer keeps the last reading', turn() === 'b', turn());
+        c.location.pathname = '/game/live/123';
+        ok('...never asked outside /analysis, and the reading is forgotten there', turn() === null && sent === 3 && vm.runInContext('cc_setup_turn', c) === null, sent);
+        c.location.pathname = '/analysis'; answer = {fen: null};
+        ok('...so a hop back to /analysis asks again at once instead of reusing a stale Black', turn() === null && sent === 4, sent);
+    } catch (e) { fails++; console.log('FAIL CC-SETUP checks threw: ' + (e && e.stack || e)); }
+    const fn = declSrc(cs, 'turnFromContext');
+    ok('...the move-list parity starts from it too, ahead of the URL ?fen= (the page may have been set up since)', /firstTurn = chesscomSetupTurn\(\) \|\| chesscomUrlFenTurn\(\) \|\| 'w';/.test(fn));
+    ok('...the worker reads the header on chess.com /analysis tabs only, in the MAIN world',
+       /if \(msg\.ccStartFen\) \{[^]{0,200}chess\\\.com\\\/analysis\(/.test(bg) && /msg\.ccStartFen[^]{0,700}world: 'MAIN'[^]{0,250}getHeaders\?\.\(\)\?\.FEN/.test(bg));
 }

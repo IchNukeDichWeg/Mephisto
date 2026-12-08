@@ -239,6 +239,25 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
       return out?.[0]?.result || {error: 'no result'};
     })());
   }
+  // chess.com /analysis: a position loaded through Set Up Position states its side to move nowhere in
+  // the DOM or the URL, so the panel took White. The page's board keeps the start as the game's FEN
+  // header. Analysis pages only (never a live game), gated on the tab's REAL url.
+  if (msg.ccStartFen) {
+    return reply((async () => {
+      const tab = sender.tab;
+      if (!tab || !/^https:\/\/www\.chess\.com\/analysis(\/|\?|#|$)/.test(tab.url || '')) return {error: 'not an analysis tab'};
+      const out = await chrome.scripting.executeScript({
+        target: {tabId: tab.id}, world: 'MAIN',
+        func: () => {
+          try {
+            const g = document.querySelector('wc-chess-board')?.game;
+            return {fen: g?.getHeaders?.()?.FEN || null};
+          } catch (e) { return {error: String(e)}; }
+        },
+      });
+      return out?.[0]?.result || {error: 'no result'};
+    })());
+  }
   // `moves: null` = NO BOOK LOADED (the panel stops asking); [] = loaded, nothing here.
   if (msg.bookLookup) return reply(MephistoBooks.probe(msg.bookLookup.fen).then(moves => ({moves})));
   // Relayed to every tab: a panel that latched "no book" would never ask again.

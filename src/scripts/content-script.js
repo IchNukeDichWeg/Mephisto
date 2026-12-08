@@ -3598,7 +3598,7 @@ function getTurn() {
                 const startPos = startPosCache?.get?.(startPosKey())?.position;
                 if (startPos && startPos[0] === 'b') firstTurn = 'b';
             } else if (site === 'chesscom') {
-                firstTurn = chesscomUrlFenTurn() || 'w';
+                firstTurn = chesscomSetupTurn() || chesscomUrlFenTurn() || 'w';
             }
             if (getMoveRecords().length % 2 === 0) return firstTurn;
             return (firstTurn === 'w') ? 'b' : 'w';
@@ -3607,7 +3607,7 @@ function getTurn() {
         if (site === 'lichess') return 'w';
         // The same on chess.com outside puzzles (Play Computer ships no move list at all), unless the
         // page was opened on a `?fen=`, which states the side to move.
-        if (site === 'chesscom' && !isPuzzlePage()) return chesscomUrlFenTurn() || 'w';
+        if (site === 'chesscom' && !isPuzzlePage()) return chesscomSetupTurn() || chesscomUrlFenTurn() || 'w';
         // the Daily Puzzle starts on the SOLVER's move, unlike a rated puzzle (opponent's move first)
         if (site === 'chesscom' && /^\/daily(-chess-puzzle)?(\/|$)/.test(location.pathname)) {
             return (getOrientation() === 'black') ? 'b' : 'w';
@@ -3637,6 +3637,31 @@ function getTurn() {
         turn = toPiece ? (toPiece.classList.contains('white') ? 'b' : 'w') : null;
     }
     return turn || turnFromContext();
+}
+
+// The side to move a chess.com /analysis position was SET UP with ('w' / 'b'), or null: Set Up Position
+// leaves it in no URL and no DOM (a Black-to-move FEN was analysed for White, its best move illegal).
+// It outranks the URL's ?fen=, which is only what the page opened with.
+// The worker reads the page board's FEN header; the answer is cached and refreshed at most every
+// CC_SETUP_POLL_MS, so the first scrape after a new setup can still say White for one poll.
+const CC_SETUP_POLL_MS = 1500;
+let cc_setup_turn = null, cc_setup_at = 0, cc_setup_asked = false;
+function chesscomSetupTurn() {
+    if (!/^\/analysis(\/|$)/.test(location.pathname)) { cc_setup_turn = null; cc_setup_at = 0; return null; }   // an SPA hop away forgets it
+    if (!cc_setup_asked && Date.now() - cc_setup_at >= CC_SETUP_POLL_MS) {
+        cc_setup_asked = true;
+        try {
+            chrome.runtime.sendMessage({ccStartFen: true}, (res) => {
+                void chrome.runtime.lastError;
+                cc_setup_asked = false;
+                cc_setup_at = Date.now();
+                if (!res || res.error) return;   // keep the last answer: a hiccup is not a new setup
+                const t = String(res.fen || '').trim().split(/\s+/)[1];
+                cc_setup_turn = (t === 'w' || t === 'b') ? t : null;
+            });
+        } catch (e) { cc_setup_asked = false; }   // worker asleep: the next scrape retries
+    }
+    return cc_setup_turn;
 }
 
 // The side to move of the `?fen=` a chess.com page was opened with ('w' / 'b'), or null without one.
