@@ -2631,3 +2631,19 @@ globalThis.largeBoardTable = () => {
     ok('...the hover dot takes the class, not an inline colour', /<i class="\$\{s\.cls\}"><\/i>/.test(js) && !/<i style="background:\$\{s\.colour\}">/.test(js));
     ok('...the axis title is 4.5:1 or more on white', ratio((js.match(/class="an-axis-t" fill="(#[0-9a-f]{6})"/i) || [, '#ffffff'])[1], '#ffffff') >= 4.5);
 }
+// ---- AN-MATE-DIST: an engine line's mate score names its distance ("#1"), not a bare "#" ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const c = {console}; c.self = c; vm.createContext(c);
+    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    vm.runInContext('var Chess = self.Chess || Chess;', c);
+    Object.assign(c, {cfg: () => 4, anVariant: () => 'chess', RANK_COLOURS: ['a', 'b', 'c', 'd', 'e'], RANK_COLOURS_B: ['a', 'b', 'c', 'd', 'e'],
+        sanOf: () => 'x', pvText: () => '', lineRow: (i, col, san, pv, val) => `[${val}]`,
+        Core: {MATE_CP: 100000, isMateScore: cp => Math.abs(cp) > 99000, clamp: (v, a, b) => Math.max(a, Math.min(b, v)), winPercent: () => 50}});
+    vm.runInContext(declSrc(an, 'newChess') + '\n' + decls(an, 'legalHere', 'engineRowsHtml'), c);
+    const pos = {fen: 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4'};
+    const out = c.engineRowsHtml(pos, {lines: [{cp: 99999, pv: ['h5f7']}, {cp: -99997, pv: ['h5h4']}, {cp: -151, pv: ['h5e2']}]});
+    ok('AN-MATE-DIST: White mates in 1 reads #1, Black mates in 3 reads -#3, a cp line keeps its number',
+       out === '[#1][-#3][-1.51]', out);
+}

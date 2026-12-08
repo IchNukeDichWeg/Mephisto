@@ -1466,7 +1466,8 @@ function engineRowsHtml(pos, ev, second) {
     return lines.length ? lines.map((l, i) => {
         // White's perspective: l.cp is ALREADY white-relative (engines.js)
         const cp = l.cp;
-        const val = Core.isMateScore(cp) ? (cp > 0 ? '#' : '-#') : (cp / 100).toFixed(2);
+        // a mate names its distance ("#3"): a bare "#" said only that one was there
+        const val = Core.isMateScore(cp) ? `${cp > 0 ? '#' : '-#'}${Core.MATE_CP - Math.abs(cp)}` : (cp / 100).toFixed(2);
         const pct = Core.clamp(Core.winPercent(cp), 2, 100);
         return lineRow(i, (second ? RANK_COLOURS_B : RANK_COLOURS)[Math.min(i, 4)], sanOf(pos.fen, l.pv?.[0]),
                        pvText(pos.fen, l.pv, 4), val, pct, l.pv?.[0] || '');
