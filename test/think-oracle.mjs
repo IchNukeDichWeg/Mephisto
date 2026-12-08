@@ -3,7 +3,8 @@
 // rhythm, a kind and a class multiplier, a cap at half the clock left (a backstop: the rails after it
 // always cut harder, so it never binds), a subtracted cursor travel and two hard rails -- so what the
 // panel waits is not what the study measured. This draws it and counts.
-// The REAL hz_think_ms, hz_think_z, hz_think_cap, hz_clock_rail, humanize_tc_inputs, clock_budget_ms,
+// The REAL hz_think_ms, hz_think_z, hz_think_cap, hz_clock_rail (with its flag guard, set at fullmove 25;
+// test/flag-oracle.mjs measures the guard over whole games), humanize_tc_inputs, clock_budget_ms,
 // clock_pace_timing, lognormal_ms and the pacing tail of humanize_pick are lifted out of src/popup/popup.js with
 // node:vm, the way test/cursor-oracle.mjs lifts the real cdpMove. Nothing is reimplemented: a rewrite
 // of the think code that kept the old shape is still caught, and a slice whose anchor moved throws
@@ -142,6 +143,10 @@ vm.runInContext('function hz_travel_think(h) { let think = 0;\n'
     + '\nreturn think; }', ctx);
 // The pacing tail of humanize_pick verbatim: the Clock Mode budget cap, the DUPLICATE rails
 // (T < 20 -> 250, T < 8 -> 0) and the time-trouble zero. think and kind are its two live inputs.
+// The flag guard reads the move number off the position: every think here is set at fullmove
+// ORACLE_FULLMOVE, a middlegame move (the guard's reserve is the moves still to play from there).
+const ORACLE_FULLMOVE = 25;
+ctx.fen = `8/8/8/8/8/8/8/8 w - - 0 ${ORACLE_FULLMOVE}`;
 vm.runInContext('function hz_pacing_tail(think, kind) { let source = \'Humanize\';\n'
     + slice(POPUP, 'const budget = clock_budget_ms();', '    return {move, think: Math.round(think), source,')
     + '\nreturn {think, source}; }', ctx);
@@ -201,7 +206,7 @@ function drawCell(base, inc, frac, cls = null) {
     sandboxMath.random = () => 0;
     try {
         const tm = ctx.fresh_timing();    // the travel humanize_pick subtracts at this clock
-        return {x, out, raw, rail: Math.round(ctx.hz_clock_rail(Number.MAX_VALUE)),
+        return {x, out, raw, rail: Math.round(ctx.hz_clock_rail(Number.MAX_VALUE, ctx.fen)),
                 travel: (Number(tm.move_time) || 0) + (Number(tm.move_variance) || 0) / 2};
     } finally {
         sandboxMath.random = seeded;

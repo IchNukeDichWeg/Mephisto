@@ -669,15 +669,17 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         rows[f[0] + ' ' + f[1]] = Object.fromEntries(head.map((h, k) => [h, f[k]]));
     }
     const col = (cell, c) => rows[cell] ? rows[cell][c] : undefined;
-    // T = clock-left: bullet 60 s x 15% = 9 s, rapid 600 s x 3% = 18 s, blitz 180 x 15% = 27 s
-    ok(T + 'bullet at 15% (T = 9 s) prints the 250 ms rail', col('bullet 15%', 'rail') === '250', col('bullet 15%', 'rail'));
-    ok(T + 'rapid at 3% (T = 18 s) prints the 250 ms rail', col('rapid 3%', 'rail') === '250', col('rapid 3%', 'rail'));
-    ok(T + 'blitz at 15% (T = 27 s) prints 27000/15 = 1800', col('blitz 15%', 'rail') === '1800', col('blitz 15%', 'rail'));
-    ok(T + 'classical at a full clock prints 1800000/15 = 120000', col('classical 100%', 'rail') === '120000', col('classical 100%', 'rail'));
+    // T = clock-left: bullet 60 s x 15% = 9 s, rapid 600 s x 3% = 18 s, blitz 180 x 15% = 27 s. The oracle
+    // thinks at fullmove 25, where the flag guard keeps 41 moves x 300 ms = 12.3 s in reserve and lets one
+    // think take 2/41 of what is left over it (HZ_MOVES_LEFT_P90, HZ_FLOOR_MS, HZ_GUARD_SHARE).
+    ok(T + 'bullet at 15% (T = 9 s) is under the guard\'s reserve: the rail is 0', col('bullet 15%', 'rail') === '0', col('bullet 15%', 'rail'));
+    ok(T + 'rapid at 3% (T = 18 s) prints the 250 ms rail (the guard allows 278)', col('rapid 3%', 'rail') === '250', col('rapid 3%', 'rail'));
+    ok(T + 'blitz at 15% (T = 27 s) prints the guard, 2 x (27000 - 12300) / 41 = 717, under 27000/15', col('blitz 15%', 'rail') === '717', col('blitz 15%', 'rail'));
+    ok(T + 'classical at a full clock prints the guard, 2 x (1800000 - 12300) / 41 = 87205', col('classical 100%', 'rail') === '87205', col('classical 100%', 'rail'));
     ok(T + 'under 8 s the rail is 0', col('blitz 3%', 'rail') === '0', col('blitz 3%', 'rail'));
     ok(T + 'no exact-value =rail / =250 column counts hits on a jittered value', !head.includes('=rail') && !head.includes('=250'), head);
-    // bullet at 15%: p10 193 / p90 243, nearly every think sits on the 188-250 plateau
-    ok(T + 'a binding rail shows up in the plateau column (bullet 15% ~rail > 0.9)', Number(col('bullet 15%', '~rail')) > 0.9, col('bullet 15%', '~rail'));
+    // blitz at 15%: the table mean is 3744 ms against a 717 ms guard, so nearly every think sits on its plateau
+    ok(T + 'a binding rail shows up in the plateau column (blitz 15% ~rail > 0.9)', Number(col('blitz 15%', '~rail')) > 0.9, col('blitz 15%', '~rail'));
     ok(T + 'a rail that barely binds stays low (classical 100% ~rail < 0.1)', Number(col('classical 100%', '~rail')) < 0.1, col('classical 100%', '~rail'));
 }
 // THINKORACLE-2: the oracle's section 2 must subtract the cursor travel the panel subtracts, which
@@ -713,7 +715,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok(T + 'with clock to spare (bullet full, T = 60 s) the slider stands: 600', col('bullet 100%', 'travel') === 600, col('bullet 100%', 'travel'));
     // measured with the raw-slider stub: 0.915 / 0.196; with the real pacing about 0.55 / 0.02
     ok(T + 'ultrabullet full clock: the travel no longer drives ~92% of thinks to 0', col('ultrabullet 100%', '=0') < 0.75, col('ultrabullet 100%', '=0'));
-    ok(T + 'bullet at 15%: =0 share is small once the travel is paced', col('bullet 15%', '=0') < 0.08, col('bullet 15%', '=0'));
+    // (bullet at 15% is under the flag guard's reserve at the oracle's fullmove 25, so it plays 0 by design)
+    ok(T + 'blitz at 15%: =0 share is small once the travel is paced', col('blitz 15%', '=0') < 0.08, col('blitz 15%', '=0'));
 }
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // the action block holds only keys Chrome reads there; the options page comes from options_ui (BACKGROUND1-2)
@@ -1498,4 +1501,24 @@ print(json.dumps([fast, slow, a == b, a[0]]))`;
     let got = null; try { got = JSON.parse(r.stdout.trim()); } catch (e) { got = r.stderr.slice(-300); }
     ok('STUDY-PY39: ...the pre-3.10 popcount gives the same phase metrics as int.bit_count on 203 boards, and 3.10+ keeps the builtin',
        Array.isArray(got) && got[0] === true && got[1] === false && got[2] === true && JSON.stringify(got[3]) === '[14,false,0]', got);
+}
+// FLAG GUARD (3.1.342): whole 75-move games at 30+0 against an instant opponent, on the REAL think chain
+// (test/flag-oracle.mjs at 500 games a row). Without the guard nearly all of them lose on time.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    let src = fs.readFileSync(ROOT + '/test/flag-oracle.mjs', 'utf8');
+    const rootLine = 'const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));';
+    ok('FLAGORACLE: the oracle still derives ROOT the way this check rewrites it', src.includes(rootLine));
+    src = src.replace(rootLine, 'const ROOT = ' + JSON.stringify(ROOT) + ';').replace(/GAMES = 4000,/, 'GAMES = 500,')
+        .replace(/if \(process\.argv\[1\][\s\S]*$/, `const off = s => s.replace(/const HZ_GUARD_SHARE = [^;]+;/, 'const HZ_GUARD_SHARE = Infinity;');
+const pick = rows => Object.fromEntries(rows.map(r => [(r.thinkTc ? 'T' : 'H') + r.tc, r.flag]));
+console.log(JSON.stringify({on: pick(run(null, 'on', 75)), off: pick(run(off, 'off', 75)), people: pick(run(null, 'on'))}));`);
+    const r = require('child_process').spawnSync(process.execPath, ['--input-type=module'], {input: src, encoding: 'utf8', timeout: 120000});
+    let d = null; try { d = JSON.parse((r.stdout || '').trim().split('\n').pop()); } catch (e) { /* reported below */ }
+    ok('FLAGORACLE: the oracle runs to the end', r.status === 0 && d, (r.stderr || '').slice(0, 300));
+    if (d) {
+        ok('FLAGORACLE: 75-move 30+0 games, guard off: most lose on time (the instrument can see a flag)', d.off['H30+0'] > 0.5, d.off);
+        ok('FLAGORACLE: ...guard on: under 2% with Humanize and with Think Like Your Time Control', d.on['H30+0'] < 0.02 && d.on['T30+0'] < 0.02, d.on);
+        ok('FLAGORACLE: at the lengths people play, 30 s and up lose nothing on time', ['30+0', '60+0', '60+1', '180+0'].every(t => d.people['H' + t] === 0 && d.people['T' + t] === 0), d.people);
+    }
 }

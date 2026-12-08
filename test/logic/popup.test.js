@@ -2722,10 +2722,14 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
-    const src_HZ_CLOCK_SHARE_MAX = declsOf(s, ['HZ_CLOCK_SHARE_MAX', 'HZ_RAIL_JITTER', 'hz_rail_cap', 'hz_clock_rail']) + '\n';
-    const c = vm.createContext({Date, Math, last_clocks: null});
+    const src_HZ_CLOCK_SHARE_MAX = declsOf(s, ['HZ_CLOCK_SHARE_MAX', 'HZ_RAIL_JITTER', 'hz_rail_cap', 'HZ_MOVES_LEFT_P90', 'HZ_FLOOR_MS',
+        'HZ_GUARD_SHARE', 'hz_moves_left', 'hz_flag_guard_ms', 'hz_flag_guard', 'hz_clock_rail']) + '\n';
+    const c = vm.createContext({Date, Math, last_clocks: null, parseInt, String, Number});
     vm.runInContext(src_HZ_CLOCK_SHARE_MAX, c);
-    const at = (mine) => { c.last_clocks = {mine, at: Date.now()}; return vm.runInContext('hz_clock_rail(6500)', c); };
+    // fullmove 81: the flag guard keeps 21 x 300 ms in reserve and allows over 5 s a minute, above every
+    // rail below, so these see the rails alone
+    const LATE = '8/8/8/8/8/8/8/8 w - - 0 81';
+    const at = (mine, fen = LATE) => { c.last_clocks = {mine, at: Date.now()}; return vm.runInContext(`hz_clock_rail(6500, ${JSON.stringify(fen)})`, c); };
     c.last_clocks = null;
     ok('no clock read: the think is untouched', vm.runInContext('hz_clock_rail(6500)', c) === 6500);
     // The rails now jitter DOWNWARD off the cap, because a hard Math.min made every think the cap
@@ -2746,7 +2750,24 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('a think already under the cap is passed through untouched, not shortened',
        vm.runInContext('hz_clock_rail(6500)', c) === 6500);
     ok('humanize_pick rails the think when no pacing mode is on, and the presearch is railed too',
-       /\} else \{\s*think = hz_clock_rail\(think\);/.test(s) && /if \(evalCp < 150\) return hz_clock_rail\(2500\);/.test(s));
+       /\} else \{\s*think = hz_clock_rail\(think, fen\);/.test(s) && /if \(evalCp < 150\) return hz_clock_rail\(2500, fen\);/.test(s));
+    // THE FLAG GUARD: a reserve of (moves left, p90) x HZ_FLOOR_MS, and a think of at most 2 / (moves left)
+    // of what is over it. The guard is a ceiling: the rails above still hold where they cut harder.
+    const g = (T, inc, fm) => vm.runInContext(`hz_flag_guard_ms(${T}, ${inc}, ${fm})`, c);
+    ok('flag guard: under the reserve nothing is thought (10 s at move 25 against 41 x 300 ms)', g(10, 0, 25) === 0, g(10, 0, 25));
+    ok('...a minute at move 1 allows 2 x (60000 - 58 x 300) / 58 = 1469 ms', Math.round(g(60, 0, 1)) === 1469, g(60, 0, 1));
+    ok('...an increment that covers the floor leaves no reserve (10 s + 1 s at move 25: 2 x 10000 / 41)', Math.round(g(10, 1, 25)) === 488, g(10, 1, 25));
+    ok('...a position with no move number takes the most moves left (58); a long game the last row (21)',
+       vm.runInContext('hz_moves_left(NaN)', c) === 58 && vm.runInContext('hz_moves_left(200)', c) === 21);
+    const early = Array.from({length: 200}, () => at(60, '8/8/8/8/8/8/8/8 w - - 0 1'));
+    ok('...hz_clock_rail applies it: a minute at move 1 is held to 1469 ms, under the 4 s rail', Math.max(...early) <= 1469 && Math.min(...early) >= 1469 * 0.75 - 1,
+       [Math.min(...early), Math.max(...early)]);
+    ok('...and so does the pacing-mode branch of humanize_pick', /if \(T < 8\) think = 0;\s*think = hz_flag_guard\(think, fen\);/.test(s));
+    ok('...every hz_clock_rail call passes the position (one without it falls back to move 1\'s reserve)',
+       (s.match(/hz_clock_rail\([^)]*\)/g) || []).filter(c => !/^hz_clock_rail\(ms, fen\)$/.test(c)).every(c => /, fen\)$/.test(c))
+       && (s.match(/hz_clock_rail\([^)]*, fen\)/g) || []).length >= 5);
+    ok('...and the move number is the best the panel has: the FEN\'s, else game_fullmove (move list, replayed board)',
+       /fullmove = Math\.max\(fullmove, game_fullmove\(\)\)/.test(declsOf(s, ['hz_flag_guard'])));
 }
 // ---- audit 3.1.328 PLAY-2: the book width lifts wherever the explorer cannot answer ----
 {

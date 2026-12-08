@@ -5811,16 +5811,16 @@ function humanize_presearch_ms(fen) {
     if (!config.humanize || clock_aware() || !config.autoplay
         || config.help_mode || config.puzzle_mode || in_time_trouble()) return null;
     if (first_move(fen)) return FIRST_MOVE_PACE_MS;                 // move 1: played, not thought about
-    if (in_opening(fen)) return hz_clock_rail(500);                 // opening: reel it off
+    if (in_opening(fen)) return hz_clock_rail(500, fen);              // opening: reel it off
     const evalCp = (last_our_eval != null) ? Math.abs(last_our_eval) : 0;
-    if (evalCp > 600) return hz_clock_rail(500);                   // game decided: moves matter less
-    if (evalCp < 150) return hz_clock_rail(2500);                  // balanced & tense: think
-    return hz_clock_rail(1200);                                    // ordinary middlegame
+    if (evalCp > 600) return hz_clock_rail(500, fen);                 // game decided: moves matter less
+    if (evalCp < 150) return hz_clock_rail(2500, fen);                // balanced & tense: think
+    return hz_clock_rail(1200, fen);                                  // ordinary middlegame
 }
 
 // The clock bounds Humanize with no pacing mode on: a 'long' think ran 2-6.5 s whatever was left and
 // lost bullet games on time. Clock Mode's rails (under 20 s a quarter second, under 8 s nothing), then
-// at most a share of what is left.
+// at most a share of what is left, then the flag guard below.
 const HZ_CLOCK_SHARE_MAX = 1 / 15;   // chosen, not measured: 4 s of a minute, 1.3 s of 20 s
 // A binding Math.min is a spike: at 15% of the clock 66.0% of blitz thinks landed on exactly 1800 ms
 // (bullet 97.2%, 20,000 draws, test/think-oracle.mjs). The jitter only takes time off the cap.
@@ -5829,12 +5829,45 @@ function hz_rail_cap(ms, cap) {
     if (ms <= cap) return ms;
     return Math.round(cap * (1 - HZ_RAIL_JITTER * Math.random()));
 }
-function hz_clock_rail(ms) {
+// FLAG GUARD: keep enough clock for the rest of the game. Players lose on time a lot (chess.com
+// October 2026, 51,949 games: 44.7% of 1+0, 22.3% of 3+0, 16.6% of 5+0 end on time) because they
+// spend about T / (moves left) and keep no reserve. Stockfish's answer is a fixed overhead per move
+// times the moves to go (timeman.cpp: moveOverhead x (2 + mtg)); this is the same with the moves to go
+// MEASURED: own moves still to play, 90th percentile, by own moves made (0, 10, .. 80), over the
+// 14,999 3+0 games that did not end on time (1+0 reads 2-7 lower: this is the safer row).
+const HZ_MOVES_LEFT_P90 = [58, 49, 41, 36, 31, 27, 23, 22, 21];
+// What one move costs at the floor (no think): search, cursor travel, the page's lag. Live 30+0 vs the
+// lichess AI, 08.12.2026: median 190 ms in the 5-10 s band, p75 ~300 ms.
+const HZ_FLOOR_MS = 300;
+// Of what is left over the reserve, the share one think may take, as a multiple of 1 / (moves left).
+// Chosen on test/flag-oracle.mjs, which plays whole games against an instant opponent.
+const HZ_GUARD_SHARE = 2;
+function hz_moves_left(fullmove) {
+    const i = Number.isFinite(fullmove) && fullmove > 0 ? Math.floor((fullmove - 1) / 10) : 0;
+    return HZ_MOVES_LEFT_P90[Math.min(HZ_MOVES_LEFT_P90.length - 1, i)];
+}
+// Pure. The most one think may take (ms) with T seconds left, inc seconds back per move, at this
+// fullmove: 0 once the clock is down to the reserve.
+function hz_flag_guard_ms(T, inc, fullmove) {
+    const m = hz_moves_left(fullmove);
+    const spare = T * 1000 - m * Math.max(0, HZ_FLOOR_MS - (inc || 0) * 1000);
+    return spare > 0 ? spare * HZ_GUARD_SHARE / m : 0;
+}
+function hz_flag_guard(ms, fen) {
+    if (!last_clocks || last_clocks.mine == null) return ms;
+    const T = last_clocks.mine - (Date.now() - last_clocks.at) / 1000;
+    // a live scrape's FEN says move 1; game_fullmove also counts the replayed board and the move list.
+    // All of them under-count a game joined late, which only makes the reserve bigger.
+    let fullmove = parseInt(String(fen || '').split(' ')[5]) || 0;
+    try { fullmove = Math.max(fullmove, game_fullmove()); } catch (e) { /* no game record: the position's own number */ }
+    return hz_rail_cap(ms, hz_flag_guard_ms(T, last_clocks.increment || 0, fullmove));
+}
+function hz_clock_rail(ms, fen) {
     if (!last_clocks || last_clocks.mine == null) return ms;
     const T = last_clocks.mine - (Date.now() - last_clocks.at) / 1000;
     if (T < 8) return 0;
-    if (T < 20) return hz_rail_cap(ms, 250);
-    return hz_rail_cap(ms, T * 1000 * HZ_CLOCK_SHARE_MAX);
+    if (T < 20) return hz_flag_guard(hz_rail_cap(ms, 250), fen);
+    return hz_flag_guard(hz_rail_cap(ms, T * 1000 * HZ_CLOCK_SHARE_MAX), fen);
 }
 
 // PLAYSTYLE: a character, not a strength. Picks between the lines the search already produced, only
@@ -6858,8 +6891,9 @@ function humanize_pick(best, overridden = false) {
         }
         if (T < 20) think = hz_rail_cap(think, 250);   // the same spike as hz_clock_rail's; see it
         if (T < 8) think = 0;
+        think = hz_flag_guard(think, fen);
     } else {
-        think = hz_clock_rail(think);   // no pacing mode on: the clock still bounds the think (PLAY-1)
+        think = hz_clock_rail(think, fen);   // no pacing mode on: the clock still bounds the think (PLAY-1)
     }
     // Time trouble outranks every pacing mode: this think is the move's own override, and without it
     // Humanize kept up to 6.5 s at 10 s left (~17 s with Human Move Times).
