@@ -228,15 +228,18 @@
 
 /* the search budget, pushed to the row's right edge. Fixed widths for the select and the readout,
    so the slider never jumps under the pointer mid-drag. The paint is options.css's range rule. */
-.an-budget-row { display: flex; align-items: center; gap: 12px; flex: 0 1 auto; min-width: 0;
+.an-budget-row { display: flex; align-items: center; gap: 12px; flex: 0 1 570px; min-width: 0;
                  margin-left: auto; }
 .an-budget-row > .an-kind { flex: 0 0 150px; width: 150px; }
-.an-slider { flex: 0 0 360px; width: 360px; outline: none; }
+/* the slider gives way down to 100px: at a fixed 360 (and a 165px readout) the row ran 198px past an
+   800px window. The readout is "60s", "∞" or a depth, so 36px holds it and stays fixed. The row's
+   570px basis is 150 + 360 + 36 + the gaps: from `auto` it sized to the range input's 129px default. */
+.an-slider { flex: 1 1 360px; min-width: 100px; outline: none; }
 .an-unit {
     font-size: 11.5px;
     color: var(--mp-dim);
     white-space: nowrap;
-    flex: 0 0 165px;
+    flex: 0 0 36px;
     text-align: left;
     font-variant-numeric: tabular-nums;
 }

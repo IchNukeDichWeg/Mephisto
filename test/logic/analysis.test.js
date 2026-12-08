@@ -2599,3 +2599,13 @@ globalThis.largeBoardTable = () => {
        && /drawBands\(host, steps, series\);\s*lastBands = \{pos, steps, series, kind\};/.test(src)
        && /function wireBandsHover\(host, steps, series, geo\) \{[\s\S]{0,300}const \{X0, X1, Y0, Y1\} = geo;/.test(src));
 }
+// ---- AN-BUDGET-FIT: the Analysis page's Budget row shrinks with the window instead of running past it ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const css = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.css', 'utf8');
+    // measured in the rig: fixed 150 + 360 + 165 ran 198px past an 800px window; now 360px at 1440, 100px at 700
+    ok('AN-BUDGET-FIT: the row has a 570px basis that may shrink; the slider gives way down to 100px; the readout is a fixed 36px',
+       /\.an-budget-row \{ display: flex; align-items: center; gap: 12px; flex: 0 1 570px; min-width: 0;/.test(css)
+       && /\.an-slider \{ flex: 1 1 360px; min-width: 100px; outline: none; \}/.test(css)
+       && /\.an-unit \{[^}]*flex: 0 0 36px;/.test(css));
+}
