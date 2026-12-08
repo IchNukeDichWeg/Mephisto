@@ -3746,3 +3746,21 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        && /const frame = wrap\.querySelector\('\.mephisto-panel-box'\);\s*if \(frame\) keepPanelInView\(wrap, frame\);/.test(cs)
        && /const top = Math\.min\(Math\.max\(box\.top, 0\), window\.innerHeight - 40\);\s*return \{left, top, width\};/.test(cs));
 }
+// ---- BADGE-SPOT: the minimized panel's restore badge keeps off the site's account menu and the board ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    try {
+        const c = vm.createContext({window: {innerWidth: 1500, innerHeight: 950}, bb: null});
+        vm.runInContext(declSrc(cs, 'RESTORE_BADGE_SIZE') + '\n' + declSrc(cs, 'restoreBadgeSpot') + '\nfunction clickableBoardBounds() { return bb; }', c);
+        const spot = (bb) => { c.bb = bb; return vm.runInContext('restoreBadgeSpot()', c); };
+        // rig 08.12.2026: at top 4 / right 4 the badge covered lichess's Preferences button
+        ok('BADGE-SPOT: no board in the way, bottom-right', spot(null) === 'right: 12px; bottom: 12px;', spot(null));
+        ok('BADGE-SPOT: a board reaching the bottom-right corner sends it bottom-left',
+           spot({left: 700, right: 1500, top: 100, bottom: 950}) === 'left: 12px; bottom: 12px;');
+        ok('BADGE-SPOT: a board across the whole bottom falls back to the top-right corner',
+           spot({left: 0, right: 1500, top: 300, bottom: 950}) === 'top: 4px; right: 4px;');
+        ok('BADGE-SPOT: a board in the middle leaves bottom-right', spot({left: 300, right: 1000, top: 60, bottom: 760}) === 'right: 12px; bottom: 12px;');
+    } catch (e) { fails++; console.log('FAIL BADGE-SPOT threw: ' + (e && e.message || e)); }
+    ok('BADGE-SPOT: minimizeOverlay places the badge there', /badge\.style\.cssText = `position: fixed; \$\{restoreBadgeSpot\(\)\} z-index/.test(cs));
+}

@@ -836,6 +836,21 @@ function toggleMinimizeOverlay() {
     return true;
 }
 
+// The restore badge's corner. Not top-right: that is the sites' account menu, and on lichess the badge
+// sat on the Preferences button (a click restored the panel and never opened the menu). Bottom-right
+// is free on lichess and chess.com (rig, 08.12.2026); bottom-left if the board reaches it, since a badge
+// on a square would take the autoplay click that minimizing exists to let through.
+const RESTORE_BADGE_SIZE = 38, RESTORE_BADGE_INSET = 12;
+function restoreBadgeSpot() {
+    const s = RESTORE_BADGE_SIZE, m = RESTORE_BADGE_INSET, W = window.innerWidth, H = window.innerHeight;
+    let bb = null;
+    try { bb = clickableBoardBounds(); } catch (e) { /* no board: any corner */ }
+    const clear = (x, y) => !bb || !(x < bb.right && x + s > bb.left && y < bb.bottom && y + s > bb.top);
+    if (clear(W - s - m, H - s - m)) return `right: ${m}px; bottom: ${m}px;`;
+    if (clear(m, H - s - m)) return `left: ${m}px; bottom: ${m}px;`;
+    return 'top: 4px; right: 4px;';
+}
+
 // Minimize = hide the panel without tearing it down, so the engine and autoplay keep running.
 // pointer-events:none makes it click-through, so it cannot eat an autoplay click on a square.
 function minimizeOverlay(wrap) {
@@ -849,7 +864,7 @@ function minimizeOverlay(wrap) {
     badge.id = RESTORE_BADGE_ID;
     badge.title = 'Restore Mephisto (autoplay is still running)';
     badge.textContent = '♞';
-    badge.style.cssText = 'position: fixed; top: 4px; right: 4px; z-index: 2147483646; ' +
+    badge.style.cssText = `position: fixed; ${restoreBadgeSpot()} z-index: 2147483646; ` +
         'width: 38px; height: 38px; border-radius: 50%; display: flex; align-items: center; ' +
         'justify-content: center; cursor: pointer; background: #2d2d2d; color: #eee; ' +
         'font-size: 22px; line-height: 1; box-shadow: 0 3px 12px rgba(0,0,0,0.5); user-select: none;';
