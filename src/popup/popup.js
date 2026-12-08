@@ -4431,7 +4431,9 @@ function on_new_pos(fen, startFen, moves) {
     // SIZE THE SEARCH TO THE PACE: a clock-aware mode's think time becomes a deeper search, never under
     // the configured time unless hurrying. Humanize alone keeps the default (criticality is post-search).
     const pace = paced_move_target_ms(fen);
-    let movetime = config.compute_time;
+    // also drives the ponder budget (remote/native) and the per-turn thread cap (WASM)
+    const our_turn = ((turn === 'w') ? 'white' : 'black') === our_side();
+    let movetime = config.compute_time, clock_capped = false;
     if (pace != null) {
         const filled = Math.round(pace.ms - MOVE_MARGIN);
         movetime = pace.lowClock
@@ -4442,9 +4444,13 @@ function on_new_pos(fen, startFen, moves) {
         // humanize without a clock mode: fill the estimated human think
         const hz = humanize_presearch_ms(fen);
         if (hz != null) movetime = Math.max(config.compute_time, Math.round(hz - MOVE_MARGIN));
+        // only our own move is on the clock: the search on their turn feeds Premove and the eval bar
+        if (hz != null && our_turn) {
+            const capped = hz_search_ms(movetime, fen);
+            clock_capped = capped < movetime;
+            movetime = capped;
+        }
     }
-    // also drives the ponder budget (remote/native) and the per-turn thread cap (WASM)
-    const our_turn = ((turn === 'w') ? 'white' : 'black') === our_side();
     // our first move with Humanize or a clock mode: a short search
     if (config.autoplay && (config.humanize || clock_aware()) && our_turn
         && first_move(fen)) movetime = Math.min(movetime, FIRST_MOVE_SEARCH_MS);
@@ -4524,7 +4530,7 @@ function on_new_pos(fen, startFen, moves) {
         const posKey = moves ? `${startFen}|${moves}` : fen;
         // DEPTH MODE: the depth is the budget and the time only the ceiling; else Depth 25 searched 300 ms
         const move_budget = !open_ended || http_remote || (uses_native() && want_multipv > 1);
-        if (move_budget && limit == null && searching_by_depth() && !in_time_trouble() && !uses_cloud()) {
+        if (move_budget && limit == null && searching_by_depth() && !in_time_trouble() && !clock_capped && !uses_cloud()) {
             rt = http_remote ? REMOTE_HTTP_MAX_RT : NATIVE_MAX_RT;
         }
         const send_analysis = () => {
@@ -4600,12 +4606,13 @@ function on_new_pos(fen, startFen, moves) {
         if (config.help_mode || !config.autoplay || config.manual_mode || (config.ponder && !our_turn)) {
             // no move is owed: search to the Analysis Limit, infinite unless set
             send_engine_uci(`go ${analysis_go_args() || 'infinite'}`);
-        } else if (searching_by_depth() && !in_time_trouble()) {
+        } else if (searching_by_depth() && !in_time_trouble() && !clock_capped) {
             // `go depth` only: a movetime beside it is a race that makes the instrument unreproducible
             send_engine_uci(`go depth ${config.compute_depth}`);
         } else if (searching_by_depth()) {
-            // ...except in time trouble: depth mode sends no movetime, so the clock cap needs this branch
-            send_engine_uci(`go movetime ${Math.min(movetime, TIME_TROUBLE_SEARCH_MS)}`);
+            // ...except in time trouble or a clock-capped Humanize search: depth mode sends no movetime,
+            // so the clock cap needs this branch
+            send_engine_uci(`go movetime ${in_time_trouble() ? Math.min(movetime, TIME_TROUBLE_SEARCH_MS) : movetime}`);
         } else {
             send_engine_uci(`go movetime ${movetime}`);
         }
@@ -5825,8 +5832,10 @@ const HZ_CLOCK_SHARE_MAX = 1 / 15;   // chosen, not measured: 4 s of a minute, 1
 // A binding Math.min is a spike: at 15% of the clock 66.0% of blitz thinks landed on exactly 1800 ms
 // (bullet 97.2%, 20,000 draws, test/think-oracle.mjs). The jitter only takes time off the cap.
 const HZ_RAIL_JITTER = 0.25;
-function hz_rail_cap(ms, cap) {
+// exact: the cap itself, no jitter (hz_search_ms sizes the search, which must not draw its own)
+function hz_rail_cap(ms, cap, exact) {
     if (ms <= cap) return ms;
+    if (exact) return cap;
     return Math.round(cap * (1 - HZ_RAIL_JITTER * Math.random()));
 }
 // FLAG GUARD: keep enough clock for the rest of the game. Players lose on time a lot (chess.com
@@ -5837,7 +5846,8 @@ function hz_rail_cap(ms, cap) {
 // 14,999 3+0 games that did not end on time (1+0 reads 2-7 lower: this is the safer row).
 const HZ_MOVES_LEFT_P90 = [58, 49, 41, 36, 31, 27, 23, 22, 21];
 // What one move costs at the floor (no think): search, cursor travel, the page's lag. Live 30+0 vs the
-// lichess AI, 08.12.2026: median 190 ms in the 5-10 s band, p75 ~300 ms.
+// lichess AI, 08.12.2026, timed on the page's WebSocket: median 285-325 ms per move below 10 s with the
+// clock-capped search (hz_search_ms), and the server charged the same.
 const HZ_FLOOR_MS = 300;
 // Of what is left over the reserve, the share one think may take, as a multiple of 1 / (moves left).
 // Chosen on test/flag-oracle.mjs, which plays whole games against an instant opponent.
@@ -5853,21 +5863,32 @@ function hz_flag_guard_ms(T, inc, fullmove) {
     const spare = T * 1000 - m * Math.max(0, HZ_FLOOR_MS - (inc || 0) * 1000);
     return spare > 0 ? spare * HZ_GUARD_SHARE / m : 0;
 }
-function hz_flag_guard(ms, fen) {
+function hz_flag_guard(ms, fen, exact) {
     if (!last_clocks || last_clocks.mine == null) return ms;
     const T = last_clocks.mine - (Date.now() - last_clocks.at) / 1000;
     // a live scrape's FEN says move 1; game_fullmove also counts the replayed board and the move list.
     // All of them under-count a game joined late, which only makes the reserve bigger.
     let fullmove = parseInt(String(fen || '').split(' ')[5]) || 0;
     try { fullmove = Math.max(fullmove, game_fullmove()); } catch (e) { /* no game record: the position's own number */ }
-    return hz_rail_cap(ms, hz_flag_guard_ms(T, last_clocks.increment || 0, fullmove));
+    return hz_rail_cap(ms, hz_flag_guard_ms(T, last_clocks.increment || 0, fullmove), exact);
 }
-function hz_clock_rail(ms, fen) {
+// THE CLOCK CAPS THE SEARCH TOO. Humanize searched at least Search Time (300 ms) whatever was left, so
+// with the think already at 0 a move still cost ~480 ms (live 30+0 vs the lichess AI, WebSocket
+// timestamps, 08.12.2026: 57 own moves, client and server time agreed to 5 ms) and long games flagged.
+// When the clock allows a think shorter than the search, the search shrinks to it, down to a floor.
+const HZ_LOW_CLOCK_SEARCH_MS = 100;   // chosen: still a real search in a scramble, not measured for strength
+// Only ever shortens: a movetime under the floor stays as it is.
+function hz_search_ms(movetime, fen) {
+    const cap = hz_clock_rail(Number.MAX_VALUE, fen, true);
+    if (cap >= movetime + MOVE_MARGIN) return movetime;
+    return Math.max(Math.min(HZ_LOW_CLOCK_SEARCH_MS, movetime), Math.min(movetime, Math.round(cap - MOVE_MARGIN)));
+}
+function hz_clock_rail(ms, fen, exact) {
     if (!last_clocks || last_clocks.mine == null) return ms;
     const T = last_clocks.mine - (Date.now() - last_clocks.at) / 1000;
     if (T < 8) return 0;
-    if (T < 20) return hz_flag_guard(hz_rail_cap(ms, 250), fen);
-    return hz_flag_guard(hz_rail_cap(ms, T * 1000 * HZ_CLOCK_SHARE_MAX), fen);
+    if (T < 20) return hz_flag_guard(hz_rail_cap(ms, 250, exact), fen, exact);
+    return hz_flag_guard(hz_rail_cap(ms, T * 1000 * HZ_CLOCK_SHARE_MAX, exact), fen, exact);
 }
 
 // PLAYSTYLE: a character, not a strength. Picks between the lines the search already produced, only

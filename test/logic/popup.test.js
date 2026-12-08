@@ -713,9 +713,9 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     // movetime at all, so the cap landed on a number that branch never used: the feature promised
     // "your clock is nearly gone, move fast" and did nothing whenever the budget was set by depth.
     ok('depth mode gives way to the clock when the clock is nearly gone',
-       /} else if \(searching_by_depth\(\) && !in_time_trouble\(\)\) \{/.test(pj));
+       /} else if \(searching_by_depth\(\) && !in_time_trouble\(\) && !clock_capped\) \{/.test(pj));
     ok('...and that branch sends a movetime, which is the thing the cap applies to',
-       pj.includes('send_engine_uci(`go movetime ${Math.min(movetime, TIME_TROUBLE_SEARCH_MS)}`)'));
+       pj.includes('send_engine_uci(`go movetime ${in_time_trouble() ? Math.min(movetime, TIME_TROUBLE_SEARCH_MS) : movetime}`)'));
     ok('...and the plain depth search still sends depth ALONE, never both',
        /send_engine_uci\(`go depth \$\{config\.compute_depth\}`\)/.test(pj)
        && !/go depth \$\{config\.compute_depth\} movetime/.test(pj));
@@ -1628,7 +1628,8 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('a scrape with no move list is not "the opening" just because its FEN says move 1', noList === false);
     ok('a measured opponent spend still decides the pace in the opening after move 1 (Mirror Time)', mirrored === 2700, mirrored);
     ok('move 1 with Humanize or a clock mode: a FIRST_MOVE_SEARCH_MS search on our turn, no Humanize deviation, the reflex think',
-       /const our_turn = \(\(turn === 'w'\) \? 'white' : 'black'\) === our_side\(\);\s*(?:\/\/.*\s*)?if \(config\.autoplay && \(config\.humanize \|\| clock_aware\(\)\) && our_turn\s*&& first_move\(fen\)\) movetime = Math\.min\(movetime, FIRST_MOVE_SEARCH_MS\);/.test(psrc)
+       /const our_turn = \(\(turn === 'w'\) \? 'white' : 'black'\) === our_side\(\);/.test(psrc)
+       && /if \(config\.autoplay && \(config\.humanize \|\| clock_aware\(\)\) && our_turn\s*&& first_move\(fen\)\) movetime = Math\.min\(movetime, FIRST_MOVE_SEARCH_MS\);/.test(psrc)
        && /const firstMove = !\(recapture \|\| forced\) && first_move\(fen\);\s*if \(config\.humanize && !recapture && !forced && !firstMove && /.test(psrc)
        && /if \(recapture \|\| forced \|\| firstMove\) kind = 'instant';/.test(psrc)
        && /if \(first_move\(fen\)\) return FIRST_MOVE_PACE_MS;/.test(psrc));
@@ -2764,7 +2765,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        [Math.min(...early), Math.max(...early)]);
     ok('...and so does the pacing-mode branch of humanize_pick', /if \(T < 8\) think = 0;\s*think = hz_flag_guard\(think, fen\);/.test(s));
     ok('...every hz_clock_rail call passes the position (one without it falls back to move 1\'s reserve)',
-       (s.match(/hz_clock_rail\([^)]*\)/g) || []).filter(c => !/^hz_clock_rail\(ms, fen\)$/.test(c)).every(c => /, fen\)$/.test(c))
+       (s.match(/hz_clock_rail\([^)]*\)/g) || []).filter(c => !/^hz_clock_rail\(ms, fen, exact\)$/.test(c)).every(c => /, fen(, true)?\)$/.test(c))
        && (s.match(/hz_clock_rail\([^)]*, fen\)/g) || []).length >= 5);
     ok('...and the move number is the best the panel has: the FEN\'s, else game_fullmove (move list, replayed board)',
        /fullmove = Math\.max\(fullmove, game_fullmove\(\)\)/.test(declsOf(s, ['hz_flag_guard'])));
@@ -4012,16 +4013,16 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const src_ANALYSIS_LIMIT_MAX = declsOf(psrc, ['ANALYSIS_LIMIT_MAX', 'ANALYSIS_LIMIT_MODES', 'analysis_limit_value']) + '\n';
     const consts = (psrc.match(/const (NATIVE_MAX_RT|REMOTE_HTTP_MAX_RT) = \d+;/g) || []).join(' ');
     const c = vm.createContext({});
-    vm.runInContext(`var config = {}, tt = false; const NATIVE_ENGINES = ['sf18-native'], CLOUD_ENGINES = ['cloud-chessapi'];
+    vm.runInContext(`var config = {}, tt = false, clock_capped = false; const NATIVE_ENGINES = ['sf18-native'], CLOUD_ENGINES = ['cloud-chessapi'];
         function uses_native() { return NATIVE_ENGINES.includes(config.engine); }
         function uses_cloud() { return CLOUD_ENGINES.includes(config.engine); }
         function searching_by_depth() { return config.search_mode === 'depth' && config.compute_depth > 0; }
         function in_time_trouble() { return tt; }
         ${consts} ${src_ANALYSIS_LIMIT_MAX}
         function budget(open_ended, movetime, want_multipv, startFen, moves, fen) { ${psrc.slice(a, b)} return rt; }`, c);
-    const rt = (cfg, open_ended, {movetime = 300, mpv = 1, trouble = false} = {}) => {
+    const rt = (cfg, open_ended, {movetime = 300, mpv = 1, trouble = false, capped = false} = {}) => {
         c.config = Object.assign({analysis_limit_mode: 'time', analysis_limit: 61, search_mode: 'depth', compute_depth: 25, compute_time: 300}, cfg);
-        vm.runInContext(`config = this.config; tt = ${trouble};`, c);
+        vm.runInContext(`config = this.config; tt = ${trouble}; clock_capped = ${capped};`, c);
         try { return vm.runInContext(`budget(${open_ended}, ${movetime}, ${mpv}, 's', '', 'f')`, c); } catch (e) { return 'threw ' + e.message; }
     };
     const NMAX = vm.runInContext('NATIVE_MAX_RT', c), HMAX = vm.runInContext('REMOTE_HTTP_MAX_RT', c);
@@ -4031,6 +4032,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('...the bounded analysis lanes too (HTTP remote open-ended, native at Lines > 1)',
        rt({engine: 'remote'}, true) === HMAX && rt({engine: 'sf18-native'}, true, {mpv: 3}) === NMAX);
     ok('...in time trouble the clock cut still wins, as in the WASM lane', rt({engine: 'sf18-native'}, false, {movetime: 250, trouble: true}) === 250);
+    ok('...and so does a Humanize search the low clock shrank (HZ-SEARCH-CAP)', rt({engine: 'sf18-native'}, false, {movetime: 100, capped: true}) === 100);
     ok('...Time mode is unchanged: the move budget', rt({engine: 'sf18-native', search_mode: 'time'}, false, {movetime: 1200}) === 1200
        && rt({engine: 'remote', search_mode: 'time'}, false) === 300);
     ok('...an Analysis Limit still decides an open-ended search', rt({engine: 'remote', analysis_limit: 10}, true) === 10000);
@@ -9331,6 +9333,50 @@ const G1 = (() => {
        && /#quick-settings \.qs-row\.qs-oneline:has\(> button\) > button \{ margin-left: auto; \}/.test(css));
     ok('ONELINE-FIT: rows without a button keep the fixed label (their value is what gives way)',
        /#quick-settings \.qs-row\.qs-oneline > \.qs-label \{ margin-bottom: 0; flex: 0 0 auto; \}/.test(css));
+}
+// ---- HZ-SEARCH-CAP: at a low clock Humanize's search shrinks to what the clock allows, down to 100 ms ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    try {
+        const src = declsOf(s, ['MOVE_MARGIN', 'HZ_CLOCK_SHARE_MAX', 'HZ_RAIL_JITTER', 'hz_rail_cap', 'HZ_MOVES_LEFT_P90', 'HZ_FLOOR_MS',
+            'HZ_GUARD_SHARE', 'hz_moves_left', 'hz_flag_guard_ms', 'hz_flag_guard', 'hz_clock_rail',
+            'HZ_LOW_CLOCK_SEARCH_MS', 'hz_search_ms']) + '\n';
+        // no jitter: Math.random pinned to 0, so the rail is its cap
+        const c = vm.createContext({Date, Math: Object.assign(Object.create(Math), {random: () => 0}), last_clocks: null, parseInt, String, Number});
+        vm.runInContext(src, c);
+        const FIRST = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+        const run = (mine, ms, fen = FIRST) => {
+            c.last_clocks = mine == null ? null : {mine, at: Date.now()};
+            return vm.runInContext(`[hz_search_ms(${ms}, ${JSON.stringify(fen)}), hz_clock_rail(Number.MAX_VALUE, ${JSON.stringify(fen)})]`, c);
+        };
+        ok('HZ-SEARCH-CAP: no clock read, the search is untouched', run(null, 300)[0] === 300 && run(null, 1200)[0] === 1200);
+        ok('...a full minute at move 1 leaves Search Time alone', run(60, 300)[0] === 300);
+        ok('...under 8 s (no think left) the search is the 100 ms floor', run(5, 300)[0] === 100 && run(5, 1200)[0] === 100);
+        // 8-20 s: the think rail is 250 ms, so 250 - MOVE_MARGIN leaves the floor
+        ok('...at 12 s the search is the floor', run(12, 300)[0] === 100);
+        const seen = [];
+        let formula = true, mono = true, prev = 0;
+        for (let T = 20; T <= 60; T += 0.5) {
+            const [got, cap] = run(T, 300);
+            const want = cap >= 300 + 150 ? 300 : Math.max(100, Math.min(300, Math.round(cap - 150)));
+            if (got !== want) formula = false;
+            if (got < prev) mono = false;
+            prev = got; seen.push(got);
+        }
+        ok('...between 20 s and 60 s it is the clock\'s cap less the 150 ms margin, held to 100-300 ms', formula);
+        ok('...it never shrinks as the clock grows, and some clock gives a search between the floor and Search Time',
+           mono && seen.some(v => v > 100 && v < 300), seen);
+        // the think's rails jitter; the search must not draw its own: the same clock gives the same search.
+        // 20.5 s at move 81: the 1/15 rail is 1367 ms, and a 25% jitter would take it under 1050 + 150
+        const draws = [0, 0.5, 0.999].map(r => { c.Math.random = () => r; return [run(24, 300)[0], run(20.5, 1050, '8/8/8/8/8/8/8/8 w - - 0 81')[0]]; });
+        c.Math.random = () => 0;
+        ok('...the cap is exact: no jitter reaches the search', draws.every(d => d[0] === draws[0][0] && d[1] === draws[0][1]), draws);
+        ok('...a search already under the floor is never raised', run(5, 50)[0] === 50 && run(12, 80)[0] === 80);
+    } catch (e) { fails++; console.log('FAIL HZ-SEARCH-CAP threw: ' + (e && e.message || e)); }
+    ok('...on_new_pos caps the Humanize search on OUR turn only (theirs feeds Premove and the bar), and depth mode gives way',
+       /if \(hz != null && our_turn\) \{\s*const capped = hz_search_ms\(movetime, fen\);\s*clock_capped = capped < movetime;\s*movetime = capped;/.test(s)
+       && s.indexOf('const our_turn = ') < s.indexOf('if (hz != null && our_turn)'));
 }
 // ---- ROW-FOCUS: the panel's bottom button row shows a keyboard focus ring ----
 {
