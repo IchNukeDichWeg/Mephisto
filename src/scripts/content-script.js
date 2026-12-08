@@ -1000,12 +1000,12 @@ async function toggleOverlay() {
     overlayListeners = new AbortController();
     const signal = overlayListeners.signal;
     // corner-drag resize; persists like drag does
-    let resizing = false, resizeFromX, resizeStartW;
+    let resizing = false, resizeFromX, resizeStartW, resizeTop;
     grip.addEventListener('mousedown', e => {
         resizing = true;
         frame.style.pointerEvents = 'none'; // the panel must not eat mousemove mid-resize
         const rect = wrap.getBoundingClientRect();
-        [resizeFromX, resizeStartW] = [e.clientX, rect.width];
+        [resizeFromX, resizeStartW, resizeTop] = [e.clientX, rect.width, rect.top];
         // anchor the top-left corner: growing a right-anchored panel would push it off-screen
         wrap.style.left = `${rect.left}px`;
         wrap.style.top = `${rect.top}px`;
@@ -1015,12 +1015,18 @@ async function toggleOverlay() {
     });
     window.addEventListener('mousemove', e => {
         if (!resizing) return;
-        const w = Math.min(Math.max(resizeStartW + e.clientX - resizeFromX, 340),
+        // the frame's own height, which is panelH() or more: a grown panel lost its bottom rows
+        const frameH = parseFloat(frame.style.height) || panelH();
+        // the height follows the width (aspect-locked), so the width is also capped where the bottom
+        // reaches the window's: uncapped, a 940px panel stood 1095px tall in a 950px window, its grip
+        // out of reach. 340 still wins in a window too short for even that. A panel already past the
+        // bottom keeps its start width as the cap (only shrinking), or the first wiggle snapped it.
+        const fitW = Math.max(Math.floor((window.innerHeight - resizeTop - 24) / frameH * POPUP_W), resizeStartW);
+        const w = Math.min(Math.max(Math.min(resizeStartW + e.clientX - resizeFromX, fitW), 340),
             Math.round(window.innerWidth * 0.95));
         scale = w / POPUP_W;
         wrap.style.width = `${w}px`;
-        // the frame's own height, which is panelH() or more: a grown panel lost its bottom rows
-        wrap.style.height = `${Math.round(24 + (parseFloat(frame.style.height) || panelH()) * scale)}px`;
+        wrap.style.height = `${Math.round(24 + frameH * scale)}px`;
         frame.style.transform = `scale(${scale})`;
     }, {signal});
     window.addEventListener('mouseup', () => {

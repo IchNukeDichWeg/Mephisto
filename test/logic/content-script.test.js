@@ -502,7 +502,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    ok('the wrapper follows the frame', /wrap\.style\.height = `\$\{Math\.round\(24 \+ \(parseFloat\(frame\.style\.height\) \|\| panelH\(\)\) \* scale\)\}px`/.test(src));
+    ok('the wrapper follows the frame', /const frameH = parseFloat\(frame\.style\.height\) \|\| panelH\(\);/.test(src)
+       && /wrap\.style\.height = `\$\{Math\.round\(24 \+ frameH \* scale\)\}px`/.test(src));
 }
 // ---- PAGE-6: a lichess custom start survives the URL changing ----
 {
@@ -3706,4 +3707,15 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('title bar: compact, minimize and close are inline flex boxes centring their glyph and hotkey hint',
        /const BAR_BTN = 'display: inline-flex; align-items: center;/.test(cs)
        && ['mephisto-overlay-compact', 'mephisto-overlay-min', 'mephisto-overlay-close'].every(c => new RegExp(`class="${c}"[^\\n]*\\n?[^\\n]*BAR_BTN`).test(cs)));
+}
+// ---- GRIP-FIT: the resize grip never drags the panel's bottom (and itself) out of the window ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    // measured in the rig: uncapped, a 940px panel stood 1095px tall in a 950px window; capped, the grip stops at y 940
+    ok('GRIP-FIT: the width is also capped where the aspect-locked height meets the window bottom, 340 still the floor',
+       /\[resizeFromX, resizeStartW, resizeTop\] = \[e\.clientX, rect\.width, rect\.top\];/.test(cs)
+       && /const fitW = Math\.max\(Math\.floor\(\(window\.innerHeight - resizeTop - 24\) \/ frameH \* POPUP_W\), resizeStartW\);/.test(cs)
+       && /const w = Math\.min\(Math\.max\(Math\.min\(resizeStartW \+ e\.clientX - resizeFromX, fitW\), 340\),\s*Math\.round\(window\.innerWidth \* 0\.95\)\);/.test(cs)
+       && /wrap\.style\.height = `\$\{Math\.round\(24 \+ frameH \* scale\)\}px`;/.test(cs));
 }
