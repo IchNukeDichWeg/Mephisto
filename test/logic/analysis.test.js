@@ -2556,3 +2556,46 @@ globalThis.largeBoardTable = () => {
        && R(`playDrop(new Chess('crazyhouse', '4k3/8/8/8/8/8/8/4K2r w - - 0 1'), 'N@a1')`) === null
        && R(`playDrop(new Chess('crazyhouse', '4k3/8/8/8/8/8/8/4K2r w - - 0 1'), 'N@f1')?.san`) === 'N@f1');
 }
+// ---- BAND-CHART: the moves-by-rating chart keeps its text page-sized and its end labels honest ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const c = {Core: {clamp: (v, a, b) => Math.min(b, Math.max(a, v))}, esc: (x) => String(x)};
+    vm.runInNewContext(['BAND_PX_PER_UNIT', 'bandGeo', 'BAND_LABEL_GAP', 'bandsChart'].map(n => declSrc(src, n)).join('\n')
+        + ';this.bandGeo = bandGeo; this.bandsChart = bandsChart; this.GAP = BAND_LABEL_GAP;', c);
+    // measured: a fixed 340-unit box in the 924 px column drew 8.5-unit text at 21 px
+    ok('BAND-CHART: the box is ~1.5 px a unit, 340 the floor, 960 the cap',
+       c.bandGeo(924).W === 616 && c.bandGeo(0).W === 340 && c.bandGeo(3000).W === 960 && c.bandGeo(924).X1 === 576);
+    // Maia 1's bands: 1900 then 2200. Eight lines, the start position's shape: two clear leaders, six near 0%.
+    const steps = ['1100', '1200', '1300', '1400', '1500', '1600', '1700', '1800', '1900', '2200'];
+    const ends = [0.50, 0.33, 0.06, 0.04, 0.03, 0.02, 0.01, 0.005];
+    const series = ends.map((e, i) => ({san: 'm' + i, colour: '#000', ys: steps.map(() => e)}));
+    const geo = c.bandGeo(924), svg = c.bandsChart(steps, series, geo);
+    const yOf = (p) => geo.Y1 - p * (geo.Y1 - geo.Y0);
+    const lab = [...svg.matchAll(new RegExp(`<text x="${geo.X1 + 5}" y="([\\d.]+)"[^>]*>(m\\d)</text>`, 'g'))]
+        .map(m => ({y: +m[1] - 3, i: +m[2].slice(1)}));
+    const ys = lab.map(l => l.y).sort((a, b) => a - b);
+    // at 11 units the rig still found the 9.5-unit glyph boxes touching
+    ok('BAND-CHART: end labels never touch (a gap of at least BAND_LABEL_GAP, itself at least 12)',
+       c.GAP >= 12 && ys.every((y, k) => k === 0 || y - ys[k - 1] >= c.GAP - 1e-9), ys);
+    ok('BAND-CHART: each end label sits within one slot of ITS line end, inside the box',
+       lab.length >= 3 && lab.every(l => Math.abs(l.y - Math.min(yOf(ends[l.i]), geo.H - 6)) <= c.GAP && l.y <= geo.H - 6), lab);
+    ok('BAND-CHART: both leaders are labelled; a crowded 0% line can go unlabelled rather than mislabelled',
+       lab.some(l => l.i === 0) && lab.some(l => l.i === 1) && lab.length < series.length, lab.map(l => l.i));
+    // ties: (o + 12) - o falls a hair under 12 for some float o; a strict compare dropped the second label
+    const tied = [0.4371, 0.4371, 0.4371].map((e, i) => ({san: 't' + i, colour: '#000', ys: steps.map(() => e)}));
+    let dropped = 0;
+    for (let k = 0; k < 200; k++) {
+        const e = 0.1 + k * 0.0037, tsv = c.bandsChart(steps, tied.map(t => ({...t, ys: steps.map(() => e)})), geo);
+        if ((tsv.match(new RegExp(`<text x="${geo.X1 + 5}"`, 'g')) || []).length !== 3) dropped++;
+    }
+    ok('BAND-CHART: three lines ending at the same height get three labels at every height', dropped === 0, dropped);
+    const ticks = [...svg.matchAll(/text-anchor="(end|middle)">(\d{4})<\/text>/g)].map(m => [m[2], m[1]]);
+    ok('BAND-CHART: no axis tick sits against the last, which ends at the plot edge',
+       JSON.stringify(ticks) === JSON.stringify([['1100', 'middle'], ['1300', 'middle'], ['1500', 'middle'], ['1700', 'middle'], ['2200', 'end']]), ticks);
+    ok('BAND-CHART: the render and the hover share one geometry from the host width, redrawn on resize',
+       /const geo = bandGeo\(host\.clientWidth\);\s*host\.innerHTML = bandsChart\(steps, series, geo\);\s*wireBandsHover\(host, steps, series, geo\);/.test(src)
+       && /new ResizeObserver\(\(\) => \{\s*if \(lastBands && host\.querySelector\('\.an-band-svg'\) && bandGeo\(host\.clientWidth\)\.W !== host\.__bandW\) \{\s*drawBands\(host, lastBands\.steps, lastBands\.series\);/.test(src)
+       && /drawBands\(host, steps, series\);\s*lastBands = \{pos, steps, series, kind\};/.test(src)
+       && /function wireBandsHover\(host, steps, series, geo\) \{[\s\S]{0,300}const \{X0, X1, Y0, Y1\} = geo;/.test(src));
+}

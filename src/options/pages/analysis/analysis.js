@@ -1576,7 +1576,15 @@ let bandRun = 0;
 
 // one green per move, darkest first
 const BAND_COLOURS = ['#358a4d', '#4aa563', '#63b478', '#7cc28d', '#95d0a3', '#aeddb9', '#c6e8ce', '#dcf1e0'];
-const BAND_GEO = {X0: 46, X1: 300, Y0: 26, Y1: 152, W: 340, H: 178};
+// The width follows the column at about 1.5 px a unit: a fixed 340-unit box stretched to an 830 px
+// column drew its 8.5-unit text at 21 px. 340 is the floor (a narrow column scales it down as before).
+const BAND_PX_PER_UNIT = 1.5;
+function bandGeo(hostWidth) {
+    const W = Core.clamp(Math.round((hostWidth || 0) / BAND_PX_PER_UNIT), 340, 960);
+    return {X0: 46, X1: W - 40, Y0: 26, Y1: 152, W, H: 178};
+}
+// end labels: 12 units apart (at 11 the 9.5-unit glyph boxes still touched), never past the box's bottom
+const BAND_LABEL_GAP = 12;
 
 function bandSeries(pos, steps, acc, moves) {
     return moves.map((uci, mi) => {
@@ -1586,17 +1594,25 @@ function bandSeries(pos, steps, acc, moves) {
     }).filter(s => s.top > 0);
 }
 
-function bandsChart(steps, series) {
-    const {X0, X1, Y0, Y1, W, H} = BAND_GEO;
+function bandsChart(steps, series, geo) {
+    const {X0, X1, Y0, Y1, W, H} = geo;
     const xOf = (i) => X0 + (i / Math.max(1, steps.length - 1)) * (X1 - X0);
     const yOf = (p) => Y1 - Core.clamp(p, 0, 1) * (Y1 - Y0);
 
-    // two lines ending at the same height would print their names on top of each other
-    const labels = series.map((s, i) => ({i, y: yOf(s.ys[s.ys.length - 1])})).sort((a, b) => a.y - b.y);
-    for (let i = 1; i < labels.length; i++) {
-        if (labels[i].y - labels[i - 1].y < 9) labels[i].y = labels[i - 1].y + 9;
-    }
-    const labelY = new Map(labels.map(l => [l.i, l.y]));
+    // END LABELS, best move first, each within one slot of its own line's end. A label with no free slot
+    // there is left off: a stack pushed clear of the pile named the wrong line (Nf3 sat at d4's end).
+    // Every move is still named in the key above and in the hover readout.
+    const labelY = new Map();
+    series.forEach((s, i) => {
+        const want = Core.clamp(yOf(s.ys[s.ys.length - 1]), Y0, H - 6);
+        const free = (y) => y >= Y0 && y <= H - 6
+            && [...labelY.values()].every(o => Math.abs(o - y) >= BAND_LABEL_GAP - 1e-6);
+        // the 1e-6: (o + 12) - o comes out a hair under 12 for ~5% of float o, which dropped tied labels
+        const near = [want, ...[...labelY.values()].flatMap(o => [o + BAND_LABEL_GAP, o - BAND_LABEL_GAP])]
+            .filter(y => Math.abs(y - want) <= BAND_LABEL_GAP + 1e-6 && free(y))
+            .sort((p, q) => Math.abs(p - want) - Math.abs(q - want));
+        if (near.length) labelY.set(i, near[0]);
+    });
 
     const rows = [0, 0.25, 0.5, 0.75, 1].map(p =>
         `<line x1="${X0}" y1="${yOf(p)}" x2="${X1}" y2="${yOf(p)}" stroke="currentColor" stroke-opacity=".14"
@@ -1606,11 +1622,14 @@ function bandsChart(steps, series) {
 
     // at most six band labels, whatever the model's step count is (10 for Maia 1, 21 for Maia 3)
     const every = Math.max(1, Math.round((steps.length - 1) / 5));
-    const cols = steps.map((b, i) => (i % every === 0 || i === steps.length - 1) ? i : -1).filter(i => i >= 0)
+    // a tick closer than one interval to the last is dropped: Maia 1's 1900 sat against its 2200
+    const last = steps.length - 1;
+    const cols = steps.map((b, i) => (i === last || (i % every === 0 && last - i >= every)) ? i : -1).filter(i => i >= 0)
         .map(i => `<line x1="${xOf(i)}" y1="${Y0}" x2="${xOf(i)}" y2="${Y1}" stroke="currentColor"
                          stroke-opacity=".10" stroke-width="1" stroke-dasharray="3 3"/>`
-                + `<text x="${xOf(i)}" y="${Y1 + 13}" font-size="8.5" text-anchor="middle" fill="currentColor"
-                        fill-opacity=".55">${steps[i]}</text>`).join('');
+                // the last one ends AT the plot's edge: centred, it ran into the end labels
+                + `<text x="${xOf(i)}" y="${Y1 + 13}" font-size="8.5" fill="currentColor" fill-opacity=".55"
+                        text-anchor="${i === last ? 'end' : 'middle'}">${steps[i]}</text>`).join('');
 
     // the leader's area, as a haze that does not hide the lines
     const lead = series[0];
@@ -1624,8 +1643,8 @@ function bandsChart(steps, series) {
                    stroke="${s.colour}" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"
                    vector-effect="non-scaling-stroke"/>`
       + s.ys.map((p, xi) => `<circle cx="${xOf(xi)}" cy="${yOf(p)}" r="1.9" fill="${s.colour}"/>`).join('')
-      + `<text x="${X1 + 5}" y="${labelY.get(i) + 3}" font-size="9.5" font-weight="600"
-              fill="${s.colour}">${esc(s.san)}</text>`).join('');
+      + (labelY.has(i) ? `<text x="${X1 + 5}" y="${labelY.get(i) + 3}" font-size="9.5" font-weight="600"
+              fill="${s.colour}">${esc(s.san)}</text>` : '')).join('');
 
     // the key sits above the plot, in reading order
     const key = series.map((s, i) =>
@@ -1649,11 +1668,11 @@ function bandsChart(steps, series) {
 }
 
 // The readout follows the pointer: the band under it and every move's worth there.
-function wireBandsHover(host, steps, series) {
+function wireBandsHover(host, steps, series, geo) {
     const svg = host.querySelector('.an-band-svg'), tip = host.querySelector('.an-band-tip');
     const hit = host.querySelector('.an-hit'), cursor = host.querySelector('.an-band-cursor');
     if (!svg || !tip || !hit) return;
-    const {X0, X1, Y0, Y1} = BAND_GEO;
+    const {X0, X1, Y0, Y1} = geo;
     const xOf = (i) => X0 + (i / Math.max(1, steps.length - 1)) * (X1 - X0);
     const yOf = (p) => Y1 - Core.clamp(p, 0, 1) * (Y1 - Y0);
 
@@ -1773,6 +1792,23 @@ function schedulePrefetch() {
     }, 500);
 }
 
+// Draws at the host's width. A resize redraws the chart on screen (lastBands): scaled instead, a
+// window widened after the draw brought the oversized text back.
+function drawBands(host, steps, series) {
+    const geo = bandGeo(host.clientWidth);
+    host.innerHTML = bandsChart(steps, series, geo);
+    wireBandsHover(host, steps, series, geo);
+    host.__bandW = geo.W;
+    if (!host.__bandRO && typeof ResizeObserver === 'function') {
+        host.__bandRO = new ResizeObserver(() => {
+            if (lastBands && host.querySelector('.an-band-svg') && bandGeo(host.clientWidth).W !== host.__bandW) {
+                drawBands(host, lastBands.steps, lastBands.series);
+            }
+        });
+        host.__bandRO.observe(host);
+    }
+}
+
 async function renderBands(pos) {
     if (largeGame()) return;
     const wrap = $('an_bands_wrap'), host = $('an_bands'), meta = $('an_bands_meta');
@@ -1796,8 +1832,7 @@ async function renderBands(pos) {
     // every move that clears 1% at ANY band, best first
     const moves = [...totals.entries()].sort((a, b) => b[1] - a[1]).map(e => e[0]);
     const series = bandSeries(pos, steps, acc, moves).filter(sr => sr.top >= 0.01).slice(0, BAND_SHOW_MAX);
-    host.innerHTML = bandsChart(steps, series);
-    wireBandsHover(host, steps, series);
+    drawBands(host, steps, series);
     lastBands = {pos, steps, series, kind};           // what an export would have to describe
     schedulePrefetch();                               // ...and get the next ply ready meanwhile
 }
