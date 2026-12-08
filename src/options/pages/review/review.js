@@ -1843,9 +1843,28 @@ function renderBatch() {
         + '</tbody></table>';
 }
 
+// The renderer sizes its squares from the host when it draws, so a board drawn in a wide window stayed
+// that wide after the window narrowed (644px at 1000px, over the section menu). Redraw it, and the
+// arrows measured from it, when its wrapper changes width. One observer per wrapper: the page is rebuilt.
+function watchBoardSize() {
+    const wrap = document.querySelector('.rv-board-wrap');
+    if (!wrap || wrap.__rvResize || typeof ResizeObserver === 'undefined') return;
+    let last = Math.round(wrap.getBoundingClientRect().width);
+    wrap.__rvResize = new ResizeObserver(() => {
+        const w = Math.round(wrap.getBoundingClientRect().width);
+        if (!w || Math.abs(w - last) < 3 || !board || !report) return;
+        last = w;
+        board.resize();
+        if (retry) renderRetry();
+        else drawArrows(report.positions[cursor], cursor > 0 ? report.moves[cursor - 1] : null);
+    });
+    wrap.__rvResize.observe(wrap);
+}
+
 function ensureBoard(playable = false) {
     const host = $('rv_board');
     if (!host) return;
+    watchBoardSize();
     const [set, ext] = String(cfg('pieces') || 'wikipedia.svg').split('.');
     board = MephistoBoard(host, {
         position: 'start',

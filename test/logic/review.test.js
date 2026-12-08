@@ -4266,3 +4266,32 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        /#rv-game \.set-row, \.set-row:has\(> \.set-ctl\.rv-btns\) \{ flex-wrap: wrap; row-gap: 6px; \}/.test(css)
        && /\.set-row > \.set-ctl\.rv-btns \{ flex-shrink: 1; min-width: 0; \}/.test(css));
 }
+// ---- RV-RESIZE: the review board redraws when its column narrows, and the narrow grid lets it ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const css = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8');
+    // measured in the rig: drawn at 1500px, the board stayed 644px wide at 1000px, over the section menu
+    ok('RV-RESIZE: under 1100px the board column has no content minimum',
+       /\.rv-boardrow \{ grid-template-columns: 26px minmax\(0, 1fr\); \}/.test(css));
+    try {
+        let cb = null, observed = null, width = 600;
+        const calls = [];
+        const wrap = {getBoundingClientRect: () => ({width})};
+        const c = vm.createContext({Math,
+            document: {querySelector: s => s === '.rv-board-wrap' ? wrap : null},
+            ResizeObserver: class { constructor(f) { cb = f; } observe(el) { observed = el; } },
+            board: {resize: () => calls.push('resize')}, report: {positions: ['p0', 'p1'], moves: ['m0']}, cursor: 1, retry: null,
+            renderRetry: () => calls.push('retry'), drawArrows: (pos, played) => calls.push(`arrows ${pos} ${played}`)});
+        vm.runInContext(declSrc(rj, 'watchBoardSize'), c);
+        vm.runInContext('watchBoardSize(); watchBoardSize();', c);
+        width = 601; cb();
+        const small = calls.length;
+        width = 450; cb();
+        ok('RV-RESIZE: one observer per wrapper; a 1px change does nothing; a narrower column redraws the board and the arrows',
+           observed === wrap && small === 0 && calls.join('|') === 'resize|arrows p1 m0', calls);
+        c.retry = {}; calls.length = 0; width = 700; cb();
+        ok('RV-RESIZE: ...in Retry the retry view redraws its own arrows', calls.join('|') === 'resize|retry', calls);
+    } catch (e) { fails++; console.log('FAIL RV-RESIZE threw: ' + (e && e.message || e)); }
+    ok('RV-RESIZE: ensureBoard starts the watch', /function ensureBoard\(playable = false\) \{\s*const host = \$\('rv_board'\);\s*if \(!host\) return;\s*watchBoardSize\(\);/.test(rj));
+}

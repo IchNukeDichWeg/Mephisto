@@ -486,7 +486,9 @@ html.dark .rv-ev-strong  { color: #d15050; }
 /* Narrow: the move list drops below the board. At the END on purpose: a media query adds no
    specificity, so placed above the base rules it would lose to them. */
 @media (max-width: 1100px) {
-    .rv-boardrow { grid-template-columns: 26px 1fr; }
+    /* minmax(0, ...): a bare 1fr has the board's drawn width as its minimum, so a board drawn at 1500px
+       stayed 644px wide at 1000px, under the section menu */
+    .rv-boardrow { grid-template-columns: 26px minmax(0, 1fr); }
     .rv-rightcell { grid-column: 1 / -1; grid-row: 4; position: static; }
     .rv-right { position: static; }
     /* one column: multicol under a max-height spilled sideways and overflow-x:hidden cut the game */
