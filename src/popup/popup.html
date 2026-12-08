@@ -200,32 +200,38 @@
         <input id="qs_elo" class="browser-default" type="range" min="0" max="1" step="1">
     </div>
 <div class="qs-row" id="qs_maia3_row">
-        <span data-i18n-tip="panel.tip.maia_3_target_rating_one" class="qs-label tooltipped" data-position="left"
-              data-tooltip="The rating Maia plays like, 600 to 2600 in fine steps: one model conditioned on the rating, so a change applies instantly (no reload). Humanize's Maia features and its clock tables use the same rating."><span data-i18n="panel.maia3_elo">Play like</span> (<span id="qs_maia3_val">1500</span>)</span>
+        <div class="qs-head">
+            <span data-i18n="panel.maia3_elo" data-i18n-tip="panel.tip.maia_3_target_rating_one" class="qs-label tooltipped" data-position="left"
+                  data-tooltip="The rating Maia plays like, 600 to 2600 in fine steps: one model conditioned on the rating, so a change applies instantly (no reload). Humanize's Maia features and its clock tables use the same rating.">Play like</span>
+            <span id="qs_maia3_val" class="qs-big-val">1500</span>
+        </div>
         <input id="qs_maia3_elo" class="browser-default" type="range" min="600" max="2600" step="50">
     </div>
-<div class="qs-row qs-toggle" id="qs_maia_opp_row">
-        <input id="qs_maia_opp" type="checkbox" class="qs-cb">
-        <label for="qs_maia_opp" data-i18n="panel.maia_use_opp" data-i18n-tip="panel.tip.maia_use_opp" class="qs-label tooltipped" data-position="left"
+<div class="qs-row" id="qs_maia_opp_row">
+        <span id="qs_maia_opp_lbl" data-i18n="panel.maia_opp" data-i18n-tip="panel.tip.maia_use_opp" class="qs-label tooltipped" data-position="left"
               data-tooltip="Also condition on your opponent's rating: switches to Maia-2, the model that takes
                             both ratings, so the same position is answered differently against a 1200 than
                             against a 2000. The opponent's rating is read off the page when it shows one, else
                             the number below is used. Maia-3 plays the first ten plies (five moves each side),
-                            which Maia-2 was never trained on.">Use opponent's rating</label>
+                            which Maia-2 was never trained on.">Opponent's rating</span>
+        <div class="qs-seg" id="qs_maia_opp" role="group" aria-labelledby="qs_maia_opp_lbl">
+            <button type="button" data-v="0" data-i18n="panel.maia_opp_same" aria-pressed="true">Same</button>
+            <button type="button" data-v="1" data-i18n="panel.maia_opp_theirs" aria-pressed="false">Theirs</button>
+        </div>
     </div>
 <div class="qs-row qs-nums" id="qs_maia2_oppo_row">
-        <span data-i18n="panel.maia2_oppo" data-i18n-tip="panel.tip.maia2_elos" class="qs-label tooltipped" data-position="left"
-              data-tooltip="Maia-2 plays a MATCHUP, not a level: one model that takes your rating and your
-                            opponent's, so the same position is answered differently by a 1200 facing a 2000
-                            than by a 2000 facing a 1200. Steps of 50, and both apply instantly (no reload).
-                            Past ply 10 Maia-2 reads ratings in bands of 100, with everything under 1100 one
-                            band and everything from 2000 up another; the finer steps count in the opening,
-                            which Maia-3 plays.">Maia-2 opponent Elo</span>
         <div class="qs-stepper">
             <button class="qs-step" type="button" tabindex="-1" data-for="qs_maia2_oppo" data-d="-1" aria-label="less">&minus;</button>
             <input id="qs_maia2_oppo" class="browser-default" type="number" min="600" max="2800" step="50">
             <button class="qs-step" type="button" tabindex="-1" data-for="qs_maia2_oppo" data-d="1" aria-label="more">+</button>
         </div>
+        <span id="qs_maia2_oppo_src" class="qs-note tooltipped" aria-live="polite" data-i18n-tip="panel.tip.maia2_elos" data-position="left"
+              data-tooltip="Maia-2 plays a MATCHUP, not a level: one model that takes your rating and your
+                            opponent's, so the same position is answered differently by a 1200 facing a 2000
+                            than by a 2000 facing a 1200. Steps of 50, and both apply instantly (no reload).
+                            Past ply 10 Maia-2 reads ratings in bands of 100, with everything under 1100 one
+                            band and everything from 2000 up another; the finer steps count in the opening,
+                            which Maia-3 plays.">Used if the page shows none</span>
     </div>
 <div class="qs-row" id="qs_variant_row">
         <span data-i18n="panel.variant" data-i18n-tip="panel.tip.variant" class="qs-label tooltipped" data-position="left"

@@ -274,12 +274,13 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc} = require('./harness');
        /id="qs_maia3_row"/.test(ph) && /id="qs_maia_opp_row"/.test(ph) && /id="qs_maia2_oppo_row"/.test(ph)
        && !/id="qs_maia_row"/.test(ph) && !/id="qs_maia2_row"/.test(ph));
     const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
-    ok('ticking Use opponent\'s rating switches the entry between Maia-3 and Maia-2 with an engine reload; Maia-2\'s own side is the Play-like rating',
-       /const want = maiaOpp\.checked \? 'maia2' : 'maia3';\s*if \(want === config\.engine\) return;\s*stop_current_engine\(\);[^\n]*\n\s*save\('engine', want\);\s*panel_reload\(\);/.test(psrc)
+    ok('Opponent\'s rating Same/Theirs switches the entry between Maia-3 and Maia-2 with an engine reload; Maia-2\'s own side is the Play-like rating',
+       /const want = b\.dataset\.v === '1' \? 'maia2' : 'maia3';\s*if \(want === config\.engine\) return;\s*stop_current_engine\(\);[^\n]*\n\s*save\('engine', want\);\s*panel_reload\(\);/.test(psrc)
        && /maia2_self_elo: JSON\.parse\(MephistoConfig\.get\('maia3_elo'\)\) \|\| 1500,/.test(psrc));
     // the opponent's rating: read off the page only for Maia-2, rounded into the net's range
     const sent = [], saved = {}, c = vm.createContext({config: {engine: 'maia2', maia2_oppo_elo: 1500}, PANEL_ROOT: null, last_eval: {fen: 'x'},
-        MephistoConfig: {set: (k, v) => { saved[k] = v; }}, send_engine_uci: (l) => sent.push(l), abandon_search() {}, push_config() {}});
+        MephistoConfig: {set: (k, v) => { saved[k] = v; }}, send_engine_uci: (l) => sent.push(l), abandon_search() {}, push_config() {},
+        maia2_oppo_from_page: false, show_maia2_oppo_source() {}});
     vm.runInContext(declSrc(psrc, 'set_maia2_oppo'), c);
     vm.runInContext('set_maia2_oppo(1523)', c); vm.runInContext('set_maia2_oppo(1510)', c); vm.runInContext('set_maia2_oppo(3200)', c);
     ok('the opponent rating is rounded to 50 and clamped to 600-2800, and an unchanged one sends nothing',
@@ -297,7 +298,7 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc} = require('./harness');
     ok('Play Like Rating is a settings row on the maia3_elo key, live in an open panel, worded in all 14 locales',
        /id="maia3_elo_input"/.test(gh) && /registerFormElement\('maia3_elo', 'Play Like Rating:', 'input', 1500\)/.test(gj)
        && /'maia2_self_elo', 'maia2_oppo_elo', 'maia3_elo',/.test(psrc)
-       && locs.every(l => l['set.play_like_rating'] && l['panel.maia_use_opp'] && l['panel.tip.maia_use_opp'])); }
+       && locs.every(l => l['set.play_like_rating'] && ['panel.maia_opp', 'panel.maia_opp_same', 'panel.maia_opp_theirs', 'panel.maia_opp_from_page', 'panel.maia_opp_fallback', 'panel.tip.maia_use_opp'].every(k => l[k]))); }
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // ---- ERROR CODES: the registry in i18n.js, its 14 locales, the README, and where each code is wired ----
     const i18nSrc = fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8');

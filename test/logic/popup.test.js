@@ -799,7 +799,8 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
         .map(r => '<div class="qs-row' + r.slice(0, r.indexOf('</div>')));
     const wrappers = rows.filter(r => /<button/.test(r) || /class="qs-value"/.test(r))
         .filter(r => !/<select|<input/.test(r))              // a select row lays itself out
-        .filter(r => !/qs-bot-actions/.test(r));             // the bot row stacks on purpose
+        .filter(r => !/qs-bot-actions/.test(r))              // the bot row stacks on purpose
+        .filter(r => !/qs-seg/.test(r));                     // a two-way choice stacks under its label on purpose
     ok(`every bare-button / bare-value row is marked (${wrappers.length} of them)`,
        wrappers.length >= 3 && wrappers.every(r => r.includes('qs-oneline')),
        wrappers.filter(r => !r.includes('qs-oneline')).map(r => r.slice(0, 80)));
@@ -3194,7 +3195,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         const p = {name, pageRating, abandons: 0, sent: []};
         p.c = vm.createContext({config: {engine: 'maia2', maia2_oppo_elo: 1500}, PANEL_ROOT: null, last_eval: {fen: 'x'},
             MephistoConfig: {set: (k, v) => { if (store[k] === v) return; store[k] = v; writes.push([name, v]); queue.push([name, k, v]); }},
-            send_engine_uci: (l) => p.sent.push(l), abandon_search: () => { p.abandons++; }, push_config() {}});
+            send_engine_uci: (l) => p.sent.push(l), abandon_search: () => { p.abandons++; }, push_config() {},
+            maia2_oppo_from_page: false, show_maia2_oppo_source() {}});
         vm.runInContext(psrc.slice(a, b), p.c);
         p.pagePush = () => vm.runInContext(`set_maia2_oppo(${pageRating}, false)`, p.c);
         panels.push(p); return p;
@@ -5711,7 +5713,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const c = vm.createContext({config: {engine: 'maia2', maia2_self_elo: 1500, maia2_oppo_elo: 1900},
         search_multipv_set: 1, search_maia2_elos_set: null, want_multipv: 1, our_turn: true,
         send_engine_uci: (l) => sent.push(l), MephistoConfig: {set() {}}, PANEL_ROOT: null,
-        push_config() {}, abandon_search() {}, last_eval: {fen: 'x'}});
+        push_config() {}, abandon_search() {}, last_eval: {fen: 'x'}, maia2_oppo_from_page: false, show_maia2_oppo_source() {}});
     vm.runInContext(fnSrc('function maia2_turn_elos(our_turn) {') + fnSrc('function set_maia2_oppo(v, store = true) {'), c);
     const run = (ours) => { sent.length = 0; c.our_turn = ours; vm.runInContext(block, c); return sent.filter(l => /Elo/.test(l)); };
     const opp = run(false);
@@ -6530,7 +6532,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
                       querySelectorAll: (s) => s === '[data-i18n-html]' ? [line] : []};
         const c = vm.createContext({navigator: {platform: 'MacIntel'}, PANEL_ROOT: root, readout_extras: () => '',
             sync_elo_slider() {}, annotate_hotkey_labels() {}, repaint_turn_switch() {}, update_snap_follow_button() {}, set_turn_switch() {},
-            paint_idle_detection() {}});   // the status line has its own check (audit 3.1.337 POPUPHTML-1)
+            paint_idle_detection() {}, show_maia2_oppo_source() {}});   // the status line has its own check (audit 3.1.337 POPUPHTML-1)
         c.self = c;
         vm.runInContext(isrc, c);
         c.MephistoI18n.setFallback(en); c.MephistoI18n.setStrings('de', de);
@@ -6588,7 +6590,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
                       querySelectorAll: (s) => s === '[data-i18n]' ? [side, follow].filter(n => n.dataset.i18n) : []};
         const c = vm.createContext({navigator: {platform: 'MacIntel'}, PANEL_ROOT: root, PANEL_TIP_HOST: root,
             sync_elo_slider() {}, annotate_hotkey_labels() {}, update_best_move_suffix() {}, update_best_move() {}, init_tooltips() {},
-            paint_idle_detection() {},   // the status line has its own check (audit 3.1.337 POPUPHTML-1)
+            paint_idle_detection() {}, show_maia2_oppo_source() {},   // the status line has its own check (audit 3.1.337 POPUPHTML-1)
             snap_crop: {x: 1}, snap_following: () => true});
         c.self = c;
         vm.runInContext(isrc, c);
@@ -6882,7 +6884,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
                       querySelectorAll: (s) => s === '[data-i18n-html]' ? [line] : []};
         const c = vm.createContext({PANEL_ROOT: root, PANEL_TIP_HOST: root, last_best_move_line: painted,
             sync_elo_slider() {}, annotate_hotkey_labels() {}, repaint_turn_switch() {}, update_snap_follow_button() {},
-            paint_idle_detection() {}, init_tooltips() {}, readout_extras: () => ''});
+            paint_idle_detection() {}, show_maia2_oppo_source() {}, init_tooltips() {}, readout_extras: () => ''});
         c.self = c;
         vm.runInContext(isrc, c);
         c.MephistoI18n.setFallback(en); c.MephistoI18n.setStrings('de', de);
@@ -7619,7 +7621,7 @@ print(json.dumps(ns['panel_owned'](json.loads(sys.argv[2]))))`;
         Object.assign(c, {PANEL_ROOT: root, config: {variant: 'chess'}, CHESSJS_VARIANTS: ['chess']});
         vm.runInContext(`const i18n = (k, d, v) => MephistoI18n.t(k, d, v);
             function sync_elo_slider() {} function annotate_hotkey_labels() {} function repaint_turn_switch() {}
-            function update_snap_follow_button() {} function update_best_move_suffix() {}
+            function update_snap_follow_button() {} function update_best_move_suffix() {} function show_maia2_oppo_source() {}
             ${idleSrc}${fnOf('apply_language')}${fnOf('set_detection_status')}`, c);
         steps(c);
         return el.textContent;

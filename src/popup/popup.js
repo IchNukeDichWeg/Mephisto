@@ -107,6 +107,7 @@ function apply_language() {
     repaint_turn_switch();    // these two are written in code, so they follow the language only when repainted
     update_snap_follow_button();
     paint_idle_detection();
+    show_maia2_oppo_source();
     // apply() overwrote #chess_line_1 with the hint: repaint the cached move.
     update_best_move_suffix();
 }
@@ -494,6 +495,7 @@ async function initPanel(root, tabId) {
             else if (last_clocks && Date.now() - last_clocks.at > 3000) last_clocks = null;
             // Maia-2: the page's rating wins over the box, not stored (see set_maia2_oppo)
             if (config.engine === 'maia2' && response.oppRating > 0) set_maia2_oppo(response.oppRating, false);
+            else maia2_oppo_page_gone();
             // the longest clock seen is the base-time proxy Opponent Prep gates on (robust to joining late)
             if (last_clocks?.mine != null) game_max_clock_s = Math.max(game_max_clock_s, last_clocks.mine);
             if (response.opponent) maybe_opponent_prep(response.opponent);
@@ -1069,18 +1071,21 @@ function init_quick_settings() {
             });
         }
     }
+    // "Opponent's rating": Same as mine is Maia-3, Theirs switches to Maia-2 (a reload)
     const maiaOppRow = PANEL_ROOT.getElementById('qs_maia_opp_row');
     const maiaOpp = PANEL_ROOT.getElementById('qs_maia_opp');
     if (maiaOppRow) maiaOppRow.style.display = isMaiaEntry ? '' : 'none';
     if (maiaOpp) {
-        maiaOpp.checked = config.engine === 'maia2';
-        maiaOpp.addEventListener('change', () => {
-            const want = maiaOpp.checked ? 'maia2' : 'maia3';
-            if (want === config.engine) return;
-            stop_current_engine();   // free the old net before the other loads
-            save('engine', want);
-            panel_reload();
-        });
+        for (const b of maiaOpp.querySelectorAll('button[data-v]')) {
+            b.setAttribute('aria-pressed', String((b.dataset.v === '1') === (config.engine === 'maia2')));
+            b.addEventListener('click', () => {
+                const want = b.dataset.v === '1' ? 'maia2' : 'maia3';
+                if (want === config.engine) return;
+                stop_current_engine();   // free the old net before the other loads
+                save('engine', want);
+                panel_reload();
+            });
+        }
     }
     // Maia-2's opponent: the page's rating when scraped, else this box
     const maia2Oppo = PANEL_ROOT.getElementById('qs_maia2_oppo_row');
@@ -1091,6 +1096,7 @@ function init_quick_settings() {
             box.value = String(config.maia2_oppo_elo);
             box.addEventListener('change', () => set_maia2_oppo(parseInt(box.value) || 1500));
         }
+        show_maia2_oppo_source();
     }
     // Panel opacity and docking: per SITE, kept in the content script's per-site geometry record.
     const opRow = PANEL_ROOT.getElementById('qs_opacity_row');
@@ -8701,12 +8707,32 @@ function maia2_turn_elos(our_turn) {
                     : [config.maia2_oppo_elo, config.maia2_self_elo];
 }
 
+// Whether the opponent box shows the page's rating (true) or your own number, said under the box:
+// the page's rating replaces the box's value while a game shows one, and a silent swap read as a bug.
+let maia2_oppo_from_page = false;
+// Three pushes in a row without a rating (game over, another page): your own number is back in the box.
+let maia2_oppo_misses = 0;
+function maia2_oppo_page_gone() {
+    if (!maia2_oppo_from_page || ++maia2_oppo_misses < 3) return;
+    maia2_oppo_misses = 0;
+    set_maia2_oppo(JSON.parse(MephistoConfig.get('maia2_oppo_elo')) || 1500);
+}
+function show_maia2_oppo_source() {
+    const el = PANEL_ROOT?.getElementById?.('qs_maia2_oppo_src');
+    if (!el) return;
+    el.textContent = maia2_oppo_from_page
+        ? i18n('panel.maia_opp_from_page', 'Read from the page')
+        : i18n('panel.maia_opp_fallback', 'Used if the page shows none');
+}
+
 // Only the box's value is stored: a stored page rating reached every other panel, and two Maia-2
 // games rewrote each other's OppoElo forever.
 function set_maia2_oppo(v, store = true) {
     v = Math.max(600, Math.min(2800, Math.round(v / 50) * 50));
     const box = PANEL_ROOT?.getElementById?.('qs_maia2_oppo');
     if (box) box.value = String(v);
+    if (!store) maia2_oppo_misses = 0;
+    if (maia2_oppo_from_page !== !store) { maia2_oppo_from_page = !store; show_maia2_oppo_source(); }
     if (v === config.maia2_oppo_elo) return;
     config.maia2_oppo_elo = v;
     if (store) MephistoConfig.set('maia2_oppo_elo', JSON.stringify(v));
