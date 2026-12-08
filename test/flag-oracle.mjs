@@ -10,9 +10,14 @@
 //   kind         the measured mix quick 8.6% / normal 66.3% / long 25.2%; the first 7 moves are reeled
 //                off ('quick'), as humanize_pick does in the opening; 15% of moves are recaptures or
 //                forced, which play 'instant'.
-//   lag          search plus page lag per move, log-normal, median LAG_MED ms. Fitted to the live
-//                30+0 rig games of 08.12.2026: 190 ms median gap in the 5-10 s band, of which 150 ms is
-//                the cursor-travel floor.
+//   lag          page and engine overhead per move, log-normal, median LAG_MED ms: their move reaching
+//                the panel, the search's own overrun, the pick, and the send beyond the cursor budget.
+//                Fitted to three live 30+0 games vs the lichess AI, 08.12.2026, traced on the page's
+//                WebSocket with panel timestamps (73 moves under 20 s with no think): median 91 ms, mean
+//                111 ms, so log sd 0.63 (a log-normal through both). The earlier 40 ms came from
+//                move-list timestamps that read late.
+//   search       a move never comes before its search: the spend is max(think, search), the search
+//                being the real hz_search_ms on the default 300 ms Search Time (the clock caps it).
 // Columns: flag = share of games lost on time; think = the mean think over all moves; spend = the
 // mean whole move (think + travel + lag); people = chess.com's mean spend per move at that control.
 //
@@ -38,7 +43,7 @@ function rngFrom(seed) {
         return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
 }
-const SEED = 20261208, GAMES = 4000, LAG_MED = 40, LAG_SD = 0.9, TRAVEL_SLIDER = 400;
+const SEED = 20261208, GAMES = 4000, LAG_MED = 91, LAG_SD = 0.63, TRAVEL_SLIDER = 400, SEARCH_TIME = 300;
 
 // own moves per game, 0th..95th percentile in steps of 5, then the 99th (games not ended on time)
 const LENGTHS = {
@@ -65,6 +70,7 @@ function makeCtx(rnd, override) {
     run(slice('const HZ_CLOCK_EDGES = [0.05', '// 200-point bands as the study cut them'));
     run(slice('// ==== HUMANIZE THINK ====', '// ==== END HUMANIZE THINK ===='));
     run(slice('function humanize_tc_inputs(fen) {', '// The phase of the position the move'));
+    run(slice('const MOVE_MARGIN = ', '\n'));
     run(slice('const HZ_CLOCK_SHARE_MAX = 1 / 15;', 'const PLAYSTYLE_MARGIN'));
     run(slice('function clock_aware() {', 'function mirror_ratio()'));
     run(slice('function clock_budget_ms() {', 'const CLOCK_PACE_SHARE'));
@@ -101,7 +107,7 @@ function play(ctx, rnd, base, inc, len, thinkTc) {
         const travel = tm.move_time + rnd() * tm.move_variance;
         const u = rnd() || 1e-9, v = rnd();
         const lag = LAG_MED * Math.exp(LAG_SD * Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v));
-        const s = (t + travel + lag) / 1000;
+        const s = (Math.max(t, ctx.hz_search_ms(SEARCH_TIME, ctx.fen)) + travel + lag) / 1000;
         think += t; spend += s;
         T -= s;
         if (T < 0) return {flag: true, think: think / k, spend: spend / k};
