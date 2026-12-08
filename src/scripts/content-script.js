@@ -905,6 +905,7 @@ async function toggleOverlay() {
         'border-radius: 8px; overflow: hidden; background: #f0f0f0; ' +
         'box-shadow: 0 6px 24px rgba(0,0,0,0.45);';
 
+    const BAR_BTN = 'display: inline-flex; align-items: center; height: 24px;';
     const bar = document.createElement('div');
     bar.style.cssText = 'height: 24px; background: #2d2d2d; color: #ddd; display: flex; ' +
         'align-items: center; justify-content: space-between; padding: 0 10px; ' +
@@ -917,13 +918,15 @@ async function toggleOverlay() {
         '</span>' +
         '<span style="display: flex; align-items: center; gap: 2px;">' +
         // the glyph has its own span, so the compact swap keeps the shortcut hint beside it
+        // each button is an inline flex box centring its glyph and the "(V)" hint popup.js appends: as
+        // inline text the hint sat on the bigger glyph's baseline, 2.5 px under the bar's centre
         '<span class="mephisto-overlay-compact" title="Compact / expanded: collapse to just the move and score" ' +
-        'style="cursor: pointer; padding: 0 6px; font-size: 13px; line-height: 1;">' +
+        'style="cursor: pointer; padding: 0 6px; font-size: 13px; line-height: 1; ' + BAR_BTN + '">' +
         '<span class="mephisto-bar-glyph">▣</span></span>' +
         '<span class="mephisto-overlay-min" title="Minimize (autoplay keeps running)" ' +
-        'style="cursor: pointer; padding: 0 6px; font-size: 18px; line-height: 1;">–</span>' +
+        'style="cursor: pointer; padding: 0 6px; font-size: 18px; line-height: 1; ' + BAR_BTN + '">–</span>' +
         '<span class="mephisto-overlay-close" title="Close" ' +
-        'style="cursor: pointer; padding: 0 4px; font-size: 14px;">✕</span>' +
+        'style="cursor: pointer; padding: 0 4px; font-size: 14px; line-height: 1; ' + BAR_BTN + '">✕</span>' +
         '</span>';
 
     // The panel itself, as a plain div in the closed root, not an iframe: a browsing context shows in
@@ -943,8 +946,10 @@ async function toggleOverlay() {
     const barStatus = panelBody.querySelector('#game-detection');
     const barHealth = panelBody.querySelector('#engine-health');
     if (barSlot && barStatus) {
-        barStatus.style.cssText = 'width: auto; font: 11px Roboto, sans-serif; color: #9aa0a6; ' +
-            'white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;';
+        // margin, height and line-height too: popup.css's #game-detection rule (4 px over, 2 under, an 18 px
+        // line) still reaches it here and lifted the text 2.5 px above the bar's centre
+        barStatus.style.cssText = 'width: auto; height: auto; margin: 0; font: 11px/16px Roboto, sans-serif; ' +
+            'color: #9aa0a6; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;';
         barSlot.appendChild(barStatus);
         panelBody.classList.add('mephisto-bar-host');
     }

@@ -3693,3 +3693,17 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        load(page([], {list: false, extra: status()})) === null && load(page([], {list: true, extra: status()})) === null);
     ok('...buttons outside a .round__app child box are not the move box', load(page(['e4'], {appCls: 'main-wrap'})) === null);
 }
+// TITLE BAR LEVEL (3.1.342): every run in the floating panel's bar sat within 0.7 px of the bar's centre
+// once measured live (rig titlebar.mjs, 08.12.2026); before it the status was 2.5 px high and the
+// (I) hint 2.5 px low. The status must shed popup.css's #game-detection box, the buttons centre their hint.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
+    const status = (cs.match(/barStatus\.style\.cssText = ([\s\S]*?);\n/) || [])[1] || '';
+    ok('title bar: the moved status line resets the margin, height and line height popup.css gives #game-detection',
+       /#game-detection \{[^}]*margin-top: 4px/.test(css) && /margin: 0/.test(status) && /height: auto/.test(status) && /11px\/16px/.test(status), status);
+    ok('title bar: compact, minimize and close are inline flex boxes centring their glyph and hotkey hint',
+       /const BAR_BTN = 'display: inline-flex; align-items: center;/.test(cs)
+       && ['mephisto-overlay-compact', 'mephisto-overlay-min', 'mephisto-overlay-close'].every(c => new RegExp(`class="${c}"[^\\n]*\\n?[^\\n]*BAR_BTN`).test(cs)));
+}
