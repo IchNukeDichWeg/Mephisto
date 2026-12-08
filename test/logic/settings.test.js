@@ -4312,7 +4312,7 @@ const G7 = (() => {
     ok('REVIEW-NEWGAME: the review search resets the engine before each position (reproducible with several engines)',
        k > 0 && m > k && /try \{ if \(e\.newGame\) await e\.newGame\(\); r = await e\.analyse\(p\.efen \|\| p\.fen, p\.turn\); \}/.test(rj.slice(k, m)));
 }
-// ---- BUDGET-FIT: the Search Budget block stays inside its 330px and never runs over its label ----
+// ---- BUDGET-FIT: the Search Budget block stays inside its 356px and never runs over its label ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const css = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8');
@@ -4324,4 +4324,12 @@ const G7 = (() => {
        && /#search_budget_row \.set-ctl > \.set-step \{ flex: 0 0 auto; \}/.test(css));
     ok('BUDGET-FIT: the row wraps the block under the label rather than squashing the label',
        /#search_budget_row \{ flex-wrap: wrap;/.test(css) && /#search_budget_row > \.set-ctl \{ margin-inline-start: auto; \}/.test(css));
+    // OPT-SELECT-FIT (round 4 locale audit): 330px clipped fr "Temps de recherche (ms)" by 19 px and es by 23;
+    // 356 fits both (measured at 1500 and 1000 px). Any other over-long select label ends in an ellipsis.
+    const basis = +((css.match(/\.set-ctl\.set-budget[^{]*\{ flex-basis: (\d+)px; \}/) || [])[1] || 0);
+    ok('...the block is wide enough for the fr and es unit labels (356px or more)', basis >= 356, basis);
+    const sel = (css.match(/\.set-ctl \.select-wrapper input\.select-dropdown \{[^}]*\}/) || [''])[0];
+    ok('...an option select\'s over-long label ends in an ellipsis', /text-overflow: ellipsis;/.test(sel));
+    const fr = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/fr.json', 'utf8'))['set.floating_panel_over_the_board'];
+    ok('...the French panel placement fits its 250px select (was 12 px over)', [...fr].length <= 36, fr);
 }

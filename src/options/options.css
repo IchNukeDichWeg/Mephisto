@@ -203,7 +203,7 @@ h3.set-h {
 .set-sec .set-ctl:not(.rv-oneline):not(:has(> .set-btn)) > label.set-tgl { flex: 1 1 auto; min-width: 0; }
 .set-row.set-wide, .set-row.set-mix { max-width: none; }
 /* the Search Budget row holds the unit select AND its stepper */
-.set-sec .set-ctl.set-budget:not(.rv-oneline):not(:has(> .set-btn)):not(:has(> .set-ta)) { flex-basis: 330px; }
+.set-sec .set-ctl.set-budget:not(.rv-oneline):not(:has(> .set-btn)):not(:has(> .set-ta)) { flex-basis: 356px; }   /* 330 clipped fr "Temps de recherche (ms)" by 19 px, es by 23 */
 /* Materialize's fixed 250px (180px under 992px) select input made that block 374-444px, wider than its
    330px, and it spilled left over the label ("Sear / Budg" at 800px). The select now takes what the
    stepper leaves, and when label and block do not fit side by side the block drops under the label. */
@@ -384,6 +384,9 @@ input.set-secret:focus, input.set-path:focus { outline: none; border-color: var(
     color: var(--mp-text) !important;
     font-size: 13px;
     box-shadow: none !important;
+    /* a label longer than the box ends in an ellipsis, not mid-letter (fr "Panneau flottant (au-dessus de
+       l'échiquier)" ran 12 px past 250) */
+    text-overflow: ellipsis;
 }
 .set-ctl .select-wrapper input.select-dropdown:focus { border-color: var(--mp-on) !important; }
 /* z-index: the arrow sat BEHIND the dropdown's filled text box */

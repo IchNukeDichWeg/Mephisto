@@ -117,7 +117,7 @@
   "set.restore_defaults": "Rétablir les valeurs par défaut",
   "set.export_settings": "Exporter les paramètres",
   "set.import_settings": "Importer des paramètres",
-  "set.floating_panel_over_the_board": "Panneau flottant (au-dessus de l'échiquier)",
+  "set.floating_panel_over_the_board": "Panneau flottant (sur l'échiquier)",
   "set.toolbar_popup_safer_no_page": "Fenêtre de la barre d'outils (plus sûr - aucun panneau dans la page)",
   "set.masters_database": "Base des maîtres",
   "set.lichess_all_rated_games": "Lichess - toutes les parties classées",
