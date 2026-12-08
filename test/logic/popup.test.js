@@ -1864,7 +1864,8 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const bad = [];
     for (const f of ['/src/popup/popup.css', '/src/options/options.css']) { const css = fs.readFileSync(ROOT + f, 'utf8');
         const mutes = [...css.matchAll(/--mp-mute:\s*(#[0-9a-f]{6})/g)].map(m => m[1]);
-        if (mutes.length !== 2 || ratio(mutes[0], '#ffffff') < 4.5 || ratio(mutes[1], '#16171b') < 4.5) bad.push(f + ' ' + mutes.join(',')); }
+        // the first two are the theme roots; a later one is a local override on another background (QS-MUTE checks those)
+        if (mutes.length < 2 || ratio(mutes[0], '#ffffff') < 4.5 || ratio(mutes[1], '#16171b') < 4.5) bad.push(f + ' ' + mutes.join(',')); }
     ok('the muted text colour meets 4.5:1 on its background in both themes, in the panel and on the options pages', bad.length === 0, bad); }
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const rh = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8'), rc = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8');
@@ -9427,4 +9428,19 @@ const G1 = (() => {
            /toggle_calculating\(true\);[^]{0,200}const board_over = show_board_result\(fen\);/.test(onp));
         ok('...and a finished board skips the puzzle-database wait', /puzzle_db_enabled\(\) && !puzzle_have && !board_over/.test(onp));
     } catch (e) { fails++; console.log('FAIL BOARD-RESULT checks threw: ' + (e && e.stack || e)); }
+}
+// ---- QS-MUTE: the muted grey reads as text on the quick-settings sidebar, not only on white (was 4.22:1) ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
+    const lum = (h) => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255)
+        .map(x => x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+    const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+    const block = (sel) => { const i = css.indexOf(sel + ' {'); return i < 0 ? '' : css.slice(i, css.indexOf('}', i)); };
+    const pick = (b, prop) => (b.match(new RegExp(`${prop}:\\s*(#[0-9a-f]{6})`, 'i')) || [])[1];
+    const L = block('#quick-settings'), D = block('body.mephisto-dark #quick-settings');
+    const lr = ratio(pick(L, '--mp-mute') || '#ffffff', pick(L, 'background') || '#ffffff');
+    const dr = ratio(pick(D, '--mp-mute') || '#000000', pick(D, 'background') || '#000000');
+    ok('QS-MUTE: light sidebar grey is 4.5:1 or more on its own background', lr >= 4.5, lr.toFixed(2));
+    ok('...and the dark sidebar keeps a 4.5:1 grey (the light override sits on the same element)', dr >= 4.5, dr.toFixed(2));
 }

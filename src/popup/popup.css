@@ -264,6 +264,8 @@ html, body {
     width: 190px;
     box-sizing: border-box;
     background: #e7e7e7;
+    /* the page's #676d75 is 5.2:1 on white but 4.22:1 on this grey (tabs, More, the engine id) */
+    --mp-mute: #5d636b;   /* 4.9:1 here */
     border-left: 1px solid #d0d0d0;
     font: 13px 'Roboto', sans-serif;
     line-height: normal;
@@ -691,6 +693,7 @@ body.mephisto-dark #game-detection {
 }
 body.mephisto-dark #quick-settings {
     background: #202127;
+    --mp-mute: #8a909a;   /* the dark value again: the light override above sits on this element */
     border-left-color: #2e2f36;
 }
 /* :not([type=range]) and :not(.qs-inline-select): both are painted on the element (a gradient track,
