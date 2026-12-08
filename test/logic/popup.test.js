@@ -2725,7 +2725,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
     const src_HZ_CLOCK_SHARE_MAX = declsOf(s, ['HZ_CLOCK_SHARE_MAX', 'HZ_RAIL_JITTER', 'hz_rail_cap', 'HZ_MOVES_LEFT_P90', 'HZ_FLOOR_MS',
-        'HZ_GUARD_SHARE', 'hz_moves_left', 'hz_flag_guard_ms', 'hz_flag_guard', 'hz_clock_rail']) + '\n';
+        'HZ_GUARD_SHARE', 'hz_moves_left', 'hz_flag_guard_ms', 'hz_flag_guard', 'HZ_INC_THINK_SHARE', 'hz_inc_think_ms', 'hz_clock_rail']) + '\n';
     const c = vm.createContext({Date, Math, last_clocks: null, parseInt, String, Number});
     vm.runInContext(src_HZ_CLOCK_SHARE_MAX, c);
     // fullmove 81: the flag guard keeps 21 x 380 ms in reserve and allows 4.95 s a minute, above every
@@ -2764,7 +2764,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const early = Array.from({length: 200}, () => at(60, '8/8/8/8/8/8/8/8 w - - 0 1'));
     ok('...hz_clock_rail applies it: a minute at move 1 is held to 1309 ms, under the 4 s rail', Math.max(...early) <= 1309 && Math.min(...early) >= 1309 * 0.75 - 1,
        [Math.min(...early), Math.max(...early)]);
-    ok('...and so does the pacing-mode branch of humanize_pick', /if \(T < 8\) think = 0;\s*think = hz_flag_guard\(think, fen\);/.test(s));
+    ok('...and so does the pacing-mode branch of humanize_pick', /if \(T < 8\) think = 0;\s*think = Math\.max\(paid, hz_flag_guard\(think, fen\)\);/.test(s));   // the increment floor (HZ-INC) sits under it
     ok('...every hz_clock_rail call passes the position (one without it falls back to move 1\'s reserve)',
        (s.match(/hz_clock_rail\([^)]*\)/g) || []).filter(c => !/^hz_clock_rail\(ms, fen, exact\)$/.test(c)).every(c => /, fen(, true)?\)$/.test(c))
        && (s.match(/hz_clock_rail\([^)]*, fen\)/g) || []).length >= 5);
@@ -9341,7 +9341,7 @@ const G1 = (() => {
     const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
     try {
         const src = declsOf(s, ['MOVE_MARGIN', 'HZ_CLOCK_SHARE_MAX', 'HZ_RAIL_JITTER', 'hz_rail_cap', 'HZ_MOVES_LEFT_P90', 'HZ_FLOOR_MS',
-            'HZ_GUARD_SHARE', 'hz_moves_left', 'hz_flag_guard_ms', 'hz_flag_guard', 'hz_clock_rail',
+            'HZ_GUARD_SHARE', 'hz_moves_left', 'hz_flag_guard_ms', 'hz_flag_guard', 'HZ_INC_THINK_SHARE', 'hz_inc_think_ms', 'hz_clock_rail',
             'HZ_LOW_CLOCK_SEARCH_MS', 'hz_search_ms']) + '\n';
         // no jitter: Math.random pinned to 0, so the rail is its cap
         const c = vm.createContext({Date, Math: Object.assign(Object.create(Math), {random: () => 0}), last_clocks: null, parseInt, String, Number});
@@ -9443,4 +9443,33 @@ const G1 = (() => {
     const dr = ratio(pick(D, '--mp-mute') || '#000000', pick(D, 'background') || '#000000');
     ok('QS-MUTE: light sidebar grey is 4.5:1 or more on its own background', lr >= 4.5, lr.toFixed(2));
     ok('...and the dark sidebar keeps a 4.5:1 grey (the light override sits on the same element)', dr >= 4.5, dr.toFixed(2));
+}
+// ---- HZ-INC: the increment pays for a think; under 20 s Humanize no longer moves instantly in 60+1 ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    try {
+        const src = declsOf(s, ['HZ_CLOCK_SHARE_MAX', 'HZ_RAIL_JITTER', 'hz_rail_cap', 'HZ_MOVES_LEFT_P90', 'HZ_FLOOR_MS',
+            'HZ_GUARD_SHARE', 'hz_moves_left', 'hz_flag_guard_ms', 'hz_flag_guard', 'HZ_INC_THINK_SHARE', 'hz_inc_think_ms', 'hz_clock_rail']) + '\n';
+        const mk = (share) => { const c = vm.createContext({Date, Math, last_clocks: null, parseInt, String, Number});
+            vm.runInContext(share == null ? src : src.replace(/const HZ_INC_THINK_SHARE = [^;]+;/, `const HZ_INC_THINK_SHARE = ${share};`), c); return c; };
+        const c = mk(), off = mk(0);
+        const LATE = '8/8/8/8/8/8/8/8 w - - 0 81';
+        const rail = (ctx, mine, inc, ms = 6500) => { ctx.last_clocks = {mine, increment: inc, at: Date.now()};
+            return vm.runInContext(`hz_clock_rail(${ms}, ${JSON.stringify(LATE)}, true)`, ctx); };
+        const paid1 = (1000 - vm.runInContext('HZ_FLOOR_MS', c)) * vm.runInContext('HZ_INC_THINK_SHARE', c);
+        ok('HZ-INC: no increment is unchanged (5 s left: no think; 10 s: the 250 ms rail or less)',
+           rail(c, 5, 0) === 0 && rail(c, 10, 0) <= 250 && rail(c, 10, 0) === rail(off, 10, 0), [rail(c, 5, 0), rail(c, 10, 0)]);
+        ok('...with 1 s back per move, 5 s left still thinks the paid share of (inc - floor)', rail(c, 5, 1) === paid1 && paid1 > 300, [rail(c, 5, 1), paid1]);
+        ok('...and 10 s left is not cut below it by the 250 ms rail or the flag guard', rail(c, 10, 1) >= paid1, rail(c, 10, 1));
+        ok('...2 s back pays more', rail(c, 5, 2) > rail(c, 5, 1), [rail(c, 5, 2), rail(c, 5, 1)]);
+        ok('...a shorter think is never lengthened', rail(c, 5, 1, 100) === 100, rail(c, 5, 1, 100));
+        ok('...the share stays under the increment after the floor (the clock must rise)', paid1 < 1000 - vm.runInContext('HZ_FLOOR_MS', c), paid1);
+        ok('...HZ_INC_THINK_SHARE = 0 is the old rail', rail(off, 5, 1) === 0 && rail(off, 10, 1) <= 250, [rail(off, 5, 1), rail(off, 10, 1)]);
+        // the increment is credited AFTER the move: the clock left bounds the paid think (review of this change)
+        ok('...5 s back at 3 s left thinks at most half of what is above two floors, not 2.8 s',
+           rail(c, 3, 5) === (3000 - 2 * vm.runInContext('HZ_FLOOR_MS', c)) / 2, rail(c, 3, 5));
+        ok('...under two floors left (0.5 s) the increment pays nothing, as before', rail(c, 0.5, 1) === 0 && rail(c, 0.5, 10) === 0, [rail(c, 0.5, 1), rail(c, 0.5, 10)]);
+        ok('...Clock Mode\'s own rails take the same floor', /const paid = Math\.min\(think, hz_inc_think_ms\(last_clocks\.increment, T\)\);[^]{0,120}if \(T < 8\) think = 0;\s*think = Math\.max\(paid, hz_flag_guard\(think, fen\)\);/.test(s));
+    } catch (e) { fails++; console.log('FAIL HZ-INC checks threw: ' + (e && e.stack || e)); }
 }

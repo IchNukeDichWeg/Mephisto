@@ -5911,12 +5911,32 @@ function hz_search_ms(movetime, fen) {
     if (cap >= movetime + MOVE_MARGIN) return movetime;
     return Math.max(Math.min(HZ_LOW_CLOCK_SEARCH_MS, movetime), Math.min(movetime, Math.round(cap - MOVE_MARGIN)));
 }
+// THE INCREMENT PAYS FOR A THINK. The rails above count only the clock, so in 60+1 Humanize moved in
+// 250 ms under 20 s and with no think under 8 s, while every move gave a second back: instant moves a
+// player with increment does not make. The rails and the guard never go below this share of
+// (increment - HZ_FLOOR_MS); 0 turns it off, and a game with no increment is unchanged. Chosen on
+// test/flag-oracle.mjs with 1+1-style rows added (15+1, 30+1, 60+1; 4,000 games each, people's lengths
+// and 60-move games): under 20 s a move spent 0.75 s at 0, 0.84 at 0.5, 0.90 at 0.6, 0.96 at 0.7 and
+// 1.01 at 0.8 of a 1 s increment, the think 195 -> 325 ms at 0.6. 0.6 keeps the clock rising ~0.1 s a
+// move. With the clock bound below, no row flagged, also games STARTING at 3 s + 2 and 5 s + 5 (spend
+// under 20 s 1.30 and 0.99 s a move). Clock Mode's own path is not in the oracle; live increment games
+// are not measured.
+const HZ_INC_THINK_SHARE = 0.6;
+// T (s left) bounds it too: the increment is credited only AFTER the move, so 5+5 at 3 s left must not
+// think 2.8 s. At most half of what the clock holds above two move floors (0 under 0.76 s, the old rail).
+function hz_inc_think_ms(inc, T) {
+    const paid = Math.max(0, (inc || 0) * 1000 - HZ_FLOOR_MS) * HZ_INC_THINK_SHARE;
+    return Math.min(paid, Math.max(0, (T * 1000 - 2 * HZ_FLOOR_MS) / 2));
+}
 function hz_clock_rail(ms, fen, exact) {
     if (!last_clocks || last_clocks.mine == null) return ms;
     const T = last_clocks.mine - (Date.now() - last_clocks.at) / 1000;
-    if (T < 8) return 0;
-    if (T < 20) return hz_flag_guard(hz_rail_cap(ms, 250, exact), fen, exact);
-    return hz_flag_guard(hz_rail_cap(ms, T * 1000 * HZ_CLOCK_SHARE_MAX, exact), fen, exact);
+    // a floor under the rails AND the flag guard: the guard spreads the clock over the moves left and
+    // credits no increment beyond the per-move floor
+    const paid = Math.min(ms, hz_inc_think_ms(last_clocks.increment, T));
+    if (T < 8) return paid;
+    const cap = T < 20 ? 250 : T * 1000 * HZ_CLOCK_SHARE_MAX;
+    return Math.max(paid, hz_flag_guard(hz_rail_cap(ms, cap, exact), fen, exact));
 }
 
 // PLAYSTYLE: a character, not a strength. Picks between the lines the search already produced, only
@@ -6938,9 +6958,11 @@ function humanize_pick(best, overridden = false) {
             // Mirror Time without an opponent spend yet is still Mirror Time's move
             if (kind !== 'instant') source = config.mirror_mode ? 'Mirror Time' : 'Clock Mode';
         }
-        if (T < 20) think = hz_rail_cap(think, 250);   // the same spike as hz_clock_rail's; see it
+        // the same rails, spike and increment floor as hz_clock_rail's; see it
+        const paid = Math.min(think, hz_inc_think_ms(last_clocks.increment, T));
+        if (T < 20) think = hz_rail_cap(think, 250);
         if (T < 8) think = 0;
-        think = hz_flag_guard(think, fen);
+        think = Math.max(paid, hz_flag_guard(think, fen));
     } else {
         think = hz_clock_rail(think, fen);   // no pacing mode on: the clock still bounds the think (PLAY-1)
     }
