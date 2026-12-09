@@ -3771,9 +3771,9 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     try {
         let now = 1e6, sent = 0, answer = null;
-        const c = vm.createContext({Date: {now: () => now}, String, location: {pathname: '/analysis'},
+        const c = vm.createContext({Date: {now: () => now}, String, URL, location: {pathname: '/analysis'},
             chrome: {runtime: {lastError: undefined, sendMessage: (msg, cb) => { sent++; if (msg.ccStartFen) cb(answer); }}}});
-        vm.runInContext(declSrc(cs, 'CC_SETUP_POLL_MS') + '\nvar cc_setup_turn = null, cc_setup_at = 0, cc_setup_asked = false;\n' + declSrc(cs, 'chesscomSetupTurn'), c);
+        vm.runInContext(declSrc(cs, 'CC_SETUP_POLL_MS') + '\nvar cc_setup_turn = null, cc_setup_at = 0, cc_setup_asked = 0, cc_setup_path = \'\', cc_setup_seq = 0;\n' + declSrc(cs, 'ccSetupOnNavigate') + '\n' + declSrc(cs, 'chesscomSetupTurn'), c);
         const turn = () => vm.runInContext('chesscomSetupTurn()', c);
         answer = {fen: 'r3k2r/pp3ppp/2n1bn2/3pp3/3P4/2N1PN2/PP3PPP/R1BQ1RK1 b kq - 0 1'};
         ok('CC-SETUP: the page board\'s FEN header says Black, so the setup turn is Black', turn() === 'b', turn());
@@ -3787,9 +3787,35 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok('...never asked outside /analysis, and the reading is forgotten there', turn() === null && sent === 3 && vm.runInContext('cc_setup_turn', c) === null, sent);
         c.location.pathname = '/analysis'; answer = {fen: null};
         ok('...so a hop back to /analysis asks again at once instead of reusing a stale Black', turn() === null && sent === 4, sent);
+        answer = {fen: '8/8/8/8/8/8/4k3/4K3 b - - 0 1'}; now += 2000; turn();
+        let held = null;
+        c.chrome.runtime.sendMessage = (msg, cb) => { sent++; held = cb; };
+        c.location.pathname = '/analysis/game/live/9';
+        ok('...a hop to another /analysis board forgets the old Black at once', vm.runInContext('cc_setup_turn', c) === 'b' && turn() === null && sent === 6, sent);
+        held({fen: null}); now += 2000; turn(); const askedFor = held;
+        c.location.pathname = '/analysis/game/live/10'; turn();
+        askedFor({fen: '8/8/8/8/8/8/4k3/4K3 b - - 0 1'});
+        ok('...a reply for the board we left does not land on the new one', turn() === null, vm.runInContext('cc_setup_turn', c));
+        held({fen: null}); now += 2000; turn();
+        const s0 = sent, hung = held; now += 2000; turn();
+        ok('...an ask that never answers blocks new asks only until CC_SETUP_ASK_MS', sent === s0 && (now += 5000, turn(), sent === s0 + 1), [s0, sent]);
+        const s1 = sent;
+        hung({fen: '8/8/8/8/8/8/4k3/4K3 b - - 0 1'});
+        ok('...and the timed-out ask, answering late, does not reopen the asks', (now += 1600, turn(), sent === s1), [s1, sent]);
+        ok('...nor does its late answer count', turn() === null, vm.runInContext('cc_setup_turn', c));
+        held({fen: '8/8/8/8/8/8/4k3/4K3 b - - 0 1'}); now += 2000; turn(); const fromA = held;
+        const nav = (url) => vm.runInContext('ccSetupOnNavigate', c)({destination: {url: 'https://www.chess.com' + url}});
+        nav('/play/computer'); c.location.pathname = '/play/computer';
+        nav('/analysis/game/live/10'); c.location.pathname = '/analysis/game/live/10';
+        ok('...a hop away and back with no read on the page between forgets the old Black (navigate hook)', turn() === null, vm.runInContext('cc_setup_turn', c));
+        fromA({fen: '8/8/8/8/8/8/4k3/4K3 b - - 0 1'});
+        ok('...and the reply asked before that hop is dropped although the path is the same again', turn() === null, vm.runInContext('cc_setup_turn', c));
+        held({fen: null}); const s2 = sent; nav('/analysis/game/live/10?tab=review'); now += 100;
+        ok('...a navigate that keeps the path (a query change) keeps the reading and asks nothing new', (turn(), sent === s2), [s2, sent]);
     } catch (e) { fails++; console.log('FAIL CC-SETUP checks threw: ' + (e && e.stack || e)); }
     const fn = declSrc(cs, 'turnFromContext');
     ok('...the move-list parity starts from it too, ahead of the URL ?fen= (the page may have been set up since)', /firstTurn = chesscomSetupTurn\(\) \|\| chesscomUrlFenTurn\(\) \|\| 'w';/.test(fn));
+    ok('...the navigate hook is registered', /self\.navigation\?\.addEventListener\('navigate', ccSetupOnNavigate\)/.test(cs));
     ok('...the worker reads the header on chess.com /analysis tabs only, in the MAIN world',
        /if \(msg\.ccStartFen\) \{[^]{0,200}chess\\\.com\\\/analysis\(/.test(bg) && /msg\.ccStartFen[^]{0,700}world: 'MAIN'[^]{0,250}getHeaders\?\.\(\)\?\.FEN/.test(bg));
 }

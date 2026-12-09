@@ -3644,22 +3644,36 @@ function getTurn() {
 // It outranks the URL's ?fen=, which is only what the page opened with.
 // The worker reads the page board's FEN header; the answer is cached and refreshed at most every
 // CC_SETUP_POLL_MS, so the first scrape after a new setup can still say White for one poll.
-const CC_SETUP_POLL_MS = 1500;
-let cc_setup_turn = null, cc_setup_at = 0, cc_setup_asked = false;
+// An SPA hop (to another /analysis board too) forgets the reading: the navigate hook marks it as it
+// happens, because the reads below run only on scrapes that reach the turn fallback (a page with a
+// last-move highlight never calls them). Only the newest ask's reply counts, so an answer for a board we
+// left, or one overtaken by a later ask, is dropped. An ask that never answers (a frozen tab) stops
+// blocking after CC_SETUP_ASK_MS.
+const CC_SETUP_POLL_MS = 1500, CC_SETUP_ASK_MS = 5000;
+let cc_setup_turn = null, cc_setup_at = 0, cc_setup_asked = 0, cc_setup_path = '', cc_setup_seq = 0;
+function ccSetupOnNavigate(e) {
+    try { if (new URL(e.destination.url).pathname !== location.pathname) cc_setup_path = ''; } catch (err) { cc_setup_path = ''; }
+}
+try { self.navigation?.addEventListener('navigate', ccSetupOnNavigate); } catch (e) { /* no Navigation API: the read-time path check still runs */ }
 function chesscomSetupTurn() {
-    if (!/^\/analysis(\/|$)/.test(location.pathname)) { cc_setup_turn = null; cc_setup_at = 0; return null; }   // an SPA hop away forgets it
-    if (!cc_setup_asked && Date.now() - cc_setup_at >= CC_SETUP_POLL_MS) {
-        cc_setup_asked = true;
+    const path = location.pathname;
+    if (path !== cc_setup_path) { cc_setup_path = path; cc_setup_turn = null; cc_setup_at = 0; cc_setup_asked = 0; cc_setup_seq++; }
+    if (!/^\/analysis(\/|$)/.test(path)) return null;
+    const now = Date.now();
+    if (now - cc_setup_asked >= CC_SETUP_ASK_MS && now - cc_setup_at >= CC_SETUP_POLL_MS) {
+        cc_setup_asked = now;
+        const seq = ++cc_setup_seq;
         try {
             chrome.runtime.sendMessage({ccStartFen: true}, (res) => {
                 void chrome.runtime.lastError;
-                cc_setup_asked = false;
+                if (seq !== cc_setup_seq) return;   // a hop or a newer ask since: this answer is stale
+                cc_setup_asked = 0;
                 cc_setup_at = Date.now();
                 if (!res || res.error) return;   // keep the last answer: a hiccup is not a new setup
                 const t = String(res.fen || '').trim().split(/\s+/)[1];
                 cc_setup_turn = (t === 'w' || t === 'b') ? t : null;
             });
-        } catch (e) { cc_setup_asked = false; }   // worker asleep: the next scrape retries
+        } catch (e) { cc_setup_asked = 0; }   // worker asleep: the next scrape retries
     }
     return cc_setup_turn;
 }
