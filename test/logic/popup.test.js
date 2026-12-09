@@ -9483,11 +9483,13 @@ const G1 = (() => {
     try {
         const src = declsOf(s, ['HZ_CLOCK_SHARE_MAX', 'HZ_RAIL_JITTER', 'hz_rail_cap', 'HZ_MOVES_LEFT_P90', 'HZ_FLOOR_MS',
             'HZ_GUARD_SHARE', 'hz_moves_left', 'hz_flag_guard_ms', 'hz_flag_guard', 'HZ_INC_THINK_SHARE', 'hz_inc_think_ms', 'hz_clock_rail']) + '\n';
-        const mk = (share) => { const c = vm.createContext({Date, Math, last_clocks: null, parseInt, String, Number});
+        // a pinned clock: two calls a millisecond apart read different time left, and the guard is continuous
+        const NOW = Date.now(), FixedDate = {now: () => NOW};
+        const mk = (share) => { const c = vm.createContext({Date: FixedDate, Math, last_clocks: null, parseInt, String, Number});
             vm.runInContext(share == null ? src : src.replace(/const HZ_INC_THINK_SHARE = [^;]+;/, `const HZ_INC_THINK_SHARE = ${share};`), c); return c; };
         const c = mk(), off = mk(0);
         const LATE = '8/8/8/8/8/8/8/8 w - - 0 81';
-        const rail = (ctx, mine, inc, ms = 6500) => { ctx.last_clocks = {mine, increment: inc, at: Date.now()};
+        const rail = (ctx, mine, inc, ms = 6500) => { ctx.last_clocks = {mine, increment: inc, at: NOW};
             return vm.runInContext(`hz_clock_rail(${ms}, ${JSON.stringify(LATE)}, true)`, ctx); };
         const paid1 = (1000 - vm.runInContext('HZ_FLOOR_MS', c)) * vm.runInContext('HZ_INC_THINK_SHARE', c);
         ok('HZ-INC: no increment is unchanged (5 s left: no think; 10 s: the 250 ms rail or less)',
