@@ -713,12 +713,14 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     // movetime at all, so the cap landed on a number that branch never used: the feature promised
     // "your clock is nearly gone, move fast" and did nothing whenever the budget was set by depth.
     ok('depth mode gives way to the clock when the clock is nearly gone',
-       /} else if \(searching_by_depth\(\) && !in_time_trouble\(\) && !clock_capped\) \{/.test(pj));
+       /} else if \(searching_by_depth\(\) && !in_time_trouble\(\)\) \{/.test(pj));
     ok('...and that branch sends a movetime, which is the thing the cap applies to',
        pj.includes('send_engine_uci(`go movetime ${in_time_trouble() ? Math.min(movetime, TIME_TROUBLE_SEARCH_MS) : movetime}`)'));
-    ok('...and the plain depth search still sends depth ALONE, never both',
-       /send_engine_uci\(`go depth \$\{config\.compute_depth\}`\)/.test(pj)
-       && !/go depth \$\{config\.compute_depth\} movetime/.test(pj));
+    // DEPTH-CEILING (09.12.2026): our move on a readable clock carries the clock cap as a ceiling; with no
+    // cap (analysis, no clock, their turn) the depth still goes ALONE
+    ok('...and the plain depth search sends depth alone unless the clock cap gives it a ceiling',
+       pj.includes('send_engine_uci(`go depth ${config.compute_depth}${depth_ceiling != null ? ` movetime ${depth_ceiling}` : \'\'}`)')
+       && /let depth_ceiling = \(clock_cap != null && clock_cap < Number\.MAX_VALUE\)\s*\? Math\.max\(HZ_LOW_CLOCK_SEARCH_MS, Math\.round\(clock_cap - MOVE_MARGIN\)\) : null;/.test(pj));
 }
 
 // ---- the Maia reply fetch runs on the engines it was written for ------------------------------------
@@ -1629,7 +1631,8 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('a measured opponent spend still decides the pace in the opening after move 1 (Mirror Time)', mirrored === 2700, mirrored);
     ok('move 1 with Humanize or a clock mode: a FIRST_MOVE_SEARCH_MS search on our turn, no Humanize deviation, the reflex think',
        /const our_turn = \(\(turn === 'w'\) \? 'white' : 'black'\) === our_side\(\);/.test(psrc)
-       && /if \(config\.autoplay && \(config\.humanize \|\| clock_aware\(\)\) && our_turn\s*&& first_move\(fen\)\) movetime = Math\.min\(movetime, FIRST_MOVE_SEARCH_MS\);/.test(psrc)
+       && /if \(config\.autoplay && \(config\.humanize \|\| clock_aware\(\)\) && our_turn\s*&& first_move\(fen\)\) clamp\(FIRST_MOVE_SEARCH_MS\);/.test(psrc)
+       && /const clamp = \(ms\) => \{ movetime = Math\.min\(movetime, ms\); if \(depth_ceiling != null\) depth_ceiling = Math\.min\(depth_ceiling, ms\); \};/.test(psrc)
        && /const firstMove = !\(recapture \|\| forced\) && first_move\(fen\);\s*if \(config\.humanize && !recapture && !forced && !firstMove && /.test(psrc)
        && /if \(recapture \|\| forced \|\| firstMove\) kind = 'instant';/.test(psrc)
        && /if \(first_move\(fen\)\) return FIRST_MOVE_PACE_MS;/.test(psrc));
@@ -4014,16 +4017,16 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const src_ANALYSIS_LIMIT_MAX = declsOf(psrc, ['ANALYSIS_LIMIT_MAX', 'ANALYSIS_LIMIT_MODES', 'analysis_limit_value']) + '\n';
     const consts = (psrc.match(/const (NATIVE_MAX_RT|REMOTE_HTTP_MAX_RT) = \d+;/g) || []).join(' ');
     const c = vm.createContext({});
-    vm.runInContext(`var config = {}, tt = false, clock_capped = false; const NATIVE_ENGINES = ['sf18-native'], CLOUD_ENGINES = ['cloud-chessapi'];
+    vm.runInContext(`var config = {}, tt = false, depth_ceiling = null; const NATIVE_ENGINES = ['sf18-native'], CLOUD_ENGINES = ['cloud-chessapi'];
         function uses_native() { return NATIVE_ENGINES.includes(config.engine); }
         function uses_cloud() { return CLOUD_ENGINES.includes(config.engine); }
         function searching_by_depth() { return config.search_mode === 'depth' && config.compute_depth > 0; }
         function in_time_trouble() { return tt; }
         ${consts} ${src_ANALYSIS_LIMIT_MAX}
         function budget(open_ended, movetime, want_multipv, startFen, moves, fen) { ${psrc.slice(a, b)} return rt; }`, c);
-    const rt = (cfg, open_ended, {movetime = 300, mpv = 1, trouble = false, capped = false} = {}) => {
+    const rt = (cfg, open_ended, {movetime = 300, mpv = 1, trouble = false, ceiling = null} = {}) => {
         c.config = Object.assign({analysis_limit_mode: 'time', analysis_limit: 61, search_mode: 'depth', compute_depth: 25, compute_time: 300}, cfg);
-        vm.runInContext(`config = this.config; tt = ${trouble}; clock_capped = ${capped};`, c);
+        vm.runInContext(`config = this.config; tt = ${trouble}; depth_ceiling = ${ceiling};`, c);
         try { return vm.runInContext(`budget(${open_ended}, ${movetime}, ${mpv}, 's', '', 'f')`, c); } catch (e) { return 'threw ' + e.message; }
     };
     const NMAX = vm.runInContext('NATIVE_MAX_RT', c), HMAX = vm.runInContext('REMOTE_HTTP_MAX_RT', c);
@@ -4033,11 +4036,16 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('...the bounded analysis lanes too (HTTP remote open-ended, native at Lines > 1)',
        rt({engine: 'remote'}, true) === HMAX && rt({engine: 'sf18-native'}, true, {mpv: 3}) === NMAX);
     ok('...in time trouble the clock cut still wins, as in the WASM lane', rt({engine: 'sf18-native'}, false, {movetime: 250, trouble: true}) === 250);
-    ok('...and so does a Humanize search the low clock shrank (HZ-SEARCH-CAP)', rt({engine: 'sf18-native'}, false, {movetime: 100, capped: true}) === 100);
+    ok('...and so does a clock cap: a Humanize search the low clock shrank (HZ-SEARCH-CAP) gets its ceiling', rt({engine: 'sf18-native'}, false, {movetime: 100, ceiling: 100}) === 100);
     ok('...Time mode is unchanged: the move budget', rt({engine: 'sf18-native', search_mode: 'time'}, false, {movetime: 1200}) === 1200
        && rt({engine: 'remote', search_mode: 'time'}, false) === 300);
     ok('...an Analysis Limit still decides an open-ended search', rt({engine: 'remote', analysis_limit: 10}, true) === 10000);
     ok('...a cloud engine (which takes the depth instead of a time) keeps its value', rt({engine: 'cloud-chessapi'}, false) === 300);
+    ok('DEPTH-CEILING: our move on a readable clock: the clock cap is the native and HTTP ceiling, never above their own',
+       rt({engine: 'sf18-native'}, false, {ceiling: 2017}) === 2017 && rt({engine: 'remote'}, false, {ceiling: 2017}) === 2017
+       && rt({engine: 'remote'}, false, {ceiling: 40000}) === HMAX, [rt({engine: 'sf18-native'}, false, {ceiling: 2017}), rt({engine: 'remote'}, false, {ceiling: 40000})]);
+    ok('...a capped search keeps its depth on the remote ask: the cap is the ceiling, the depth still ends it early (a dropped depth ran the whole cap)',
+       psrc.includes('const want_depth = limit_depth || (searching_by_depth() ? config.compute_depth : null);') && !/clock_capped/.test(psrc));
 }
 // ---- audit 3.1.330 ENGINEA-2: an error answer from remote-engine.py is shown, not taken for a finished game ----
 {
@@ -9376,8 +9384,32 @@ const G1 = (() => {
         ok('...a search already under the floor is never raised', run(5, 30)[0] === 30 && run(12, 40)[0] === 40);
     } catch (e) { fails++; console.log('FAIL HZ-SEARCH-CAP threw: ' + (e && e.message || e)); }
     ok('...on_new_pos caps the Humanize search on OUR turn only (theirs feeds Premove and the bar), and depth mode gives way',
-       /if \(hz != null && our_turn\) \{\s*const capped = hz_search_ms\(movetime, fen\);\s*clock_capped = capped < movetime;\s*movetime = capped;/.test(s)
-       && s.indexOf('const our_turn = ') < s.indexOf('if (hz != null && our_turn)'));
+       /if \(hz != null && our_turn && !config\.manual_mode\) clock_cap = hz_clock_rail\(Number\.MAX_VALUE, fen, true\);/.test(s)
+       && /if \(clock_cap != null\) movetime = hz_search_ms\(movetime, fen, clock_cap\);/.test(s)
+       && s.indexOf('const our_turn = ') < s.indexOf('if (hz != null && our_turn && !config.manual_mode)'));
+    ok('PACE-GUARD: Clock Mode and Mirror Time cap their search on OUR autoplay move too (not in Puzzle, Help or Manual Mode)',
+       /if \(our_turn && config\.autoplay && !config\.puzzle_mode && !config\.help_mode && !config\.manual_mode\) clock_cap = pace_search_cap_ms\(fen\);/.test(s)
+       && s.indexOf('clock_cap = pace_search_cap_ms(fen)') < s.indexOf('} else {\n        // humanize without a clock mode'));
+    try {
+        const src = declsOf(s, ['MOVE_MARGIN', 'HZ_CLOCK_SHARE_MAX', 'HZ_RAIL_JITTER', 'hz_rail_cap', 'HZ_MOVES_LEFT_P90', 'HZ_FLOOR_MS',
+            'HZ_GUARD_SHARE', 'hz_moves_left', 'hz_flag_guard_ms', 'hz_flag_guard', 'HZ_INC_THINK_SHARE', 'hz_inc_think_ms', 'pace_search_cap_ms',
+            'hz_clock_rail', 'HZ_LOW_CLOCK_SEARCH_MS', 'hz_search_ms']) + '\n';
+        const c = vm.createContext({Date, Math: Object.assign(Object.create(Math), {random: () => 0.9}), last_clocks: null, parseInt, String, Number,
+            game_fullmove: () => 0});
+        vm.runInContext(src, c);
+        const at = (n) => `8/8/8/8/8/8/8/8 w - - 0 ${n}`;
+        const cap = (mine, n, increment = 0) => { c.last_clocks = mine == null ? null : {mine, at: Date.now(), increment}; return vm.runInContext(`pace_search_cap_ms(${JSON.stringify(at(n))})`, c); };
+        const guard = (T, n, inc = 0) => vm.runInContext(`hz_flag_guard_ms(${T}, ${inc}, ${n})`, c);
+        ok('PACE-GUARD: no clock read, no cap', cap(null, 20) === Number.MAX_VALUE);
+        const g = cap(20.5, 20);
+        ok('...20.5 s at move 20: the exact flag guard (no jitter), so T/30\'s 533 ms search becomes the 50 ms floor',
+           Math.abs(g - guard(20.5, 20)) < 2 && g < 100 && vm.runInContext(`hz_search_ms(533, ${JSON.stringify(at(20))}, ${g})`, c) === 50, g);
+        ok('...60 s at move 10: the guard allows ~1.3 s, so a 1850 ms search shrinks to it less the margin',
+           (() => { const k = cap(60, 10); return Math.abs(vm.runInContext(`hz_search_ms(1850, ${JSON.stringify(at(10))}, ${k})`, c) - Math.round(k - 150)) <= 1 && k > 1200 && k < 1400; })(), cap(60, 10));
+        ok('...an increment floor holds it up the way humanize_pick does (15 s + 2 at move 40)',
+           cap(15, 40, 2) >= vm.runInContext('hz_inc_think_ms(2, 15)', c) - 1 && cap(15, 40, 2) > guard(15, 40, 2), [cap(15, 40, 2), guard(15, 40, 2)]);
+        ok('...a roomy clock leaves the paced search alone', vm.runInContext(`hz_search_ms(850, ${JSON.stringify(at(5))}, ${cap(300, 5)})`, c) === 850);
+    } catch (e) { fails++; console.log('FAIL PACE-GUARD threw: ' + (e && e.message || e)); }
 }
 // ---- ROW-FOCUS: the panel's bottom button row shows a keyboard focus ring ----
 {
@@ -9507,4 +9539,59 @@ const G1 = (() => {
         ok('...and clears on a real move even when the detected side reads the same (White before and after)',
            c.scrape(AFTER) === 'w' && c.turn_override === null, [c.turn_override]);
     }
+}
+// ---- DEPTH-GO: our move on the clock in Depth mode keeps the depth and takes the clock cap as its ceiling ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    try {
+        // the REAL sizing block and the REAL WASM go selection of on_new_pos
+        const a = s.indexOf('    const pace = paced_move_target_ms(fen);'), b = s.indexOf('    search_start = Date.now();', a);
+        const g1 = s.indexOf('        if (config.help_mode || !config.autoplay || config.manual_mode || (config.ponder && !our_turn)) {', b);
+        const g2 = s.indexOf('        search_active = true;', g1);
+        const src = declsOf(s, ['MOVE_MARGIN', 'FIRST_MOVE_SEARCH_MS', 'FIRST_MOVE_PACE_MS', 'OPENING_MOVES', 'OPENING_PACE_MS', 'in_opening', 'first_move',
+            'paced_move_target_ms', 'humanize_presearch_ms', 'HZ_CLOCK_SHARE_MAX', 'HZ_RAIL_JITTER', 'hz_rail_cap', 'HZ_MOVES_LEFT_P90', 'HZ_FLOOR_MS',
+            'HZ_GUARD_SHARE', 'hz_moves_left', 'hz_flag_guard_ms', 'hz_flag_guard', 'HZ_LOW_CLOCK_SEARCH_MS', 'hz_search_ms', 'HZ_INC_THINK_SHARE',
+            'hz_inc_think_ms', 'pace_search_cap_ms', 'hz_clock_rail', 'clock_aware', 'clock_budget_ms', 'clock_move_budget_ms', 'MIRROR_RATIO_DEFAULT',
+            'mirror_ratio', 'TIME_TROUBLE_SEARCH_MS', 'searching_by_depth']) + '\n'
+            + `function in_time_trouble() { return !!config.tt; }
+               function size(fen, ours) { const turn = 'w'; const our_side = () => ours ? 'white' : 'black'; const sent = [];
+                   const send_engine_uci = (c) => sent.push(c);
+                   ${s.slice(a, b)}
+                   ${s.slice(g1, g2)}
+                   return {movetime, depth_ceiling, go: sent.pop()}; }`;
+        const c = vm.createContext({Date, Math: Object.assign(Object.create(Math), {random: () => 0.5}), parseInt, String, Number,
+            Chess: function () { return {moves: () => ['a', 'b']}; }, last_clocks: null, config: {}, opp_spend: null, last_our_eval: null,
+            premove_tracker: {moves: ''}, INITIAL_PLACEMENT: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR', game_fullmove: () => 0, last_eval: {fen: ''},
+            show_board_result: () => false, toggle_calculating() {}, analysis_go_args: () => '', console: {log() {}}});
+        vm.runInContext(src, c);
+        const at = (n) => `r1bqkb1r/pppp1ppp/2n2n2/4p3/4P3/2N2N2/PPPP1PPP/R1BQKB1R w KQkq - 4 ${n}`;
+        const size = (cfg, mine, n, ours = true) => {
+            c.config = Object.assign({compute_time: 300, compute_depth: 10, search_mode: 'depth', autoplay: true, clock_mode: true}, cfg);
+            c.last_clocks = mine == null ? null : {mine, at: Date.now(), increment: 0};
+            return vm.runInContext(`size(${JSON.stringify(at(n))}, ${ours})`, c);
+        };
+        const r1 = size({}, 300, 10), r2 = size({}, 60, 12);
+        ok('DEPTH-GO: Clock Mode, 5+0 at move 10: the depth stays, the guard cap is only its ceiling (it ran the whole 9.4 s cap as a time search)',
+           /^go depth 10 movetime \d+$/.test(r1.go) && /^go depth 10 movetime \d+$/.test(r2.go), [r1.go, r2.go]);
+        const r3 = size({clock_mode: false, humanize: true}, 60, 12);
+        ok('...Humanize alone too', /^go depth 10 movetime \d+$/.test(r3.go), r3.go);
+        ok('...the opponent\'s turn and a game with no clock: depth alone, as before',
+           size({}, 60, 12, false).go === 'go depth 10' && size({}, null, 12).go === 'go depth 10', [size({}, 60, 12, false).go, size({}, null, 12).go]);
+        ok('...Time mode still searches the capped movetime', /^go movetime \d+$/.test(size({search_mode: 'time'}, 60, 12).go), size({search_mode: 'time'}, 60, 12).go);
+        ok('...time trouble still wins with a short time search', size({tt: true}, 60, 12).go === 'go movetime 250', size({tt: true}, 60, 12).go);
+        c.Chess = function () { return {moves: () => ['a']}; };
+        const forced = size({}, 600, 12);
+        c.Chess = function () { return {moves: () => ['a', 'b']}; };
+        ok('...a forced move clamps the depth ceiling to Search Time too', forced.go === 'go depth 10 movetime 300', forced.go);
+        const railed = ['clock_mode', 'mirror_mode'].map(m => size({clock_mode: false, [m]: true, compute_depth: 20}, 19, 75).go);
+        ok('...under 20 s the Clock Mode and Mirror Time depth ceiling keeps the 250 ms rail, less the margin (it was 817 ms at 19 s)',
+           railed.every(g => g === 'go depth 20 movetime 100'), railed);
+        const r8 = size({compute_depth: 20}, 7, 75);
+        ok('...under 8 s it is the floor', r8.go === 'go depth 20 movetime 50', r8.go);
+        const man = size({clock_mode: false, humanize: true, manual_mode: true}, 60, 12);
+        ok('...Manual Mode with Humanize is not capped (no move is owed)', man.depth_ceiling === null, man);
+        ok('...Help Mode (a stale stored config with Autoplay) is not capped', size({help_mode: true}, 60, 12).go === 'go infinite' && size({help_mode: true}, 60, 12).depth_ceiling === null,
+           size({help_mode: true}, 60, 12));
+    } catch (e) { fails++; console.log('FAIL DEPTH-GO threw: ' + (e && e.stack || e)); }
 }

@@ -4461,30 +4461,35 @@ function on_new_pos(fen, startFen, moves) {
     const pace = paced_move_target_ms(fen);
     // also drives the ponder budget (remote/native) and the per-turn thread cap (WASM)
     const our_turn = ((turn === 'w') ? 'white' : 'black') === our_side();
-    let movetime = config.compute_time, clock_capped = false;
+    let movetime = config.compute_time, clock_cap = null;
     if (pace != null) {
         const filled = Math.round(pace.ms - MOVE_MARGIN);
         movetime = pace.lowClock
             ? Math.max(50, Math.min(filled, Math.round(pace.ms)))
             : Math.max(config.compute_time, filled);
         movetime = Math.max(50, movetime);
+        // humanize_pick holds the paced think to the flag guard, but a move costs at least its search
+        if (our_turn && config.autoplay && !config.puzzle_mode && !config.help_mode && !config.manual_mode) clock_cap = pace_search_cap_ms(fen);
     } else {
         // humanize without a clock mode: fill the estimated human think
         const hz = humanize_presearch_ms(fen);
         if (hz != null) movetime = Math.max(config.compute_time, Math.round(hz - MOVE_MARGIN));
         // only our own move is on the clock: the search on their turn feeds Premove and the eval bar
-        if (hz != null && our_turn) {
-            const capped = hz_search_ms(movetime, fen);
-            clock_capped = capped < movetime;
-            movetime = capped;
-        }
+        if (hz != null && our_turn && !config.manual_mode) clock_cap = hz_clock_rail(Number.MAX_VALUE, fen, true);
     }
+    if (clock_cap != null) movetime = hz_search_ms(movetime, fen, clock_cap);
+    // DEPTH MODE ON THE CLOCK: `go depth N` has no time limit, so the cap rides along as its ceiling and the
+    // depth stays (review 09.12.2026: at 60 s, move 30, a 2167 ms cap left depth 25 unbounded; and a capped
+    // search that dropped the depth ran the whole cap: 5+0 at move 10, Depth 10 became 9.4 s)
+    let depth_ceiling = (clock_cap != null && clock_cap < Number.MAX_VALUE)
+        ? Math.max(HZ_LOW_CLOCK_SEARCH_MS, Math.round(clock_cap - MOVE_MARGIN)) : null;
+    const clamp = (ms) => { movetime = Math.min(movetime, ms); if (depth_ceiling != null) depth_ceiling = Math.min(depth_ceiling, ms); };
     // our first move with Humanize or a clock mode: a short search
     if (config.autoplay && (config.humanize || clock_aware()) && our_turn
-        && first_move(fen)) movetime = Math.min(movetime, FIRST_MOVE_SEARCH_MS);
+        && first_move(fen)) clamp(FIRST_MOVE_SEARCH_MS);
     // a forced move needs no thinking time
     try {
-        if (new Chess(config.variant, fen).moves().length === 1) movetime = Math.min(movetime, config.compute_time);
+        if (new Chess(config.variant, fen).moves().length === 1) clamp(config.compute_time);
     } catch (e) { /* a variant chess.js can't parse */ }
 
     // in time trouble every move is that move; applied last so it wins over the pacing modes
@@ -4558,8 +4563,8 @@ function on_new_pos(fen, startFen, moves) {
         const posKey = moves ? `${startFen}|${moves}` : fen;
         // DEPTH MODE: the depth is the budget and the time only the ceiling; else Depth 25 searched 300 ms
         const move_budget = !open_ended || http_remote || (uses_native() && want_multipv > 1);
-        if (move_budget && limit == null && searching_by_depth() && !in_time_trouble() && !clock_capped && !uses_cloud()) {
-            rt = http_remote ? REMOTE_HTTP_MAX_RT : NATIVE_MAX_RT;
+        if (move_budget && limit == null && searching_by_depth() && !in_time_trouble() && !uses_cloud()) {
+            rt = Math.min(depth_ceiling ?? Infinity, http_remote ? REMOTE_HTTP_MAX_RT : NATIVE_MAX_RT);
         }
         const send_analysis = () => {
             if (uses_native() && native_inflight === posKey) {
@@ -4634,12 +4639,12 @@ function on_new_pos(fen, startFen, moves) {
         if (config.help_mode || !config.autoplay || config.manual_mode || (config.ponder && !our_turn)) {
             // no move is owed: search to the Analysis Limit, infinite unless set
             send_engine_uci(`go ${analysis_go_args() || 'infinite'}`);
-        } else if (searching_by_depth() && !in_time_trouble() && !clock_capped) {
-            // `go depth` only: a movetime beside it is a race that makes the instrument unreproducible
-            send_engine_uci(`go depth ${config.compute_depth}`);
+        } else if (searching_by_depth() && !in_time_trouble()) {
+            // `go depth` only: a movetime beside it is a race that makes the instrument unreproducible. Our
+            // move on a readable clock is no instrument: there the clock cap is the ceiling.
+            send_engine_uci(`go depth ${config.compute_depth}${depth_ceiling != null ? ` movetime ${depth_ceiling}` : ''}`);
         } else if (searching_by_depth()) {
-            // ...except in time trouble or a clock-capped Humanize search: depth mode sends no movetime,
-            // so the clock cap needs this branch
+            // ...except in time trouble: depth mode sends no movetime, so the cap needs this branch
             send_engine_uci(`go movetime ${in_time_trouble() ? Math.min(movetime, TIME_TROUBLE_SEARCH_MS) : movetime}`);
         } else {
             send_engine_uci(`go movetime ${movetime}`);
@@ -5910,9 +5915,9 @@ function hz_flag_guard(ms, fen, exact) {
 // on, 30+0 at people's game lengths: 100 ms flagged 3.3%, 50 ms 0.6% (15+0: 33.4% -> 24.6%). The
 // strength lost in a scramble is not measured.
 const HZ_LOW_CLOCK_SEARCH_MS = 50;
-// Only ever shortens: a movetime under the floor stays as it is.
-function hz_search_ms(movetime, fen) {
-    const cap = hz_clock_rail(Number.MAX_VALUE, fen, true);
+// Only ever shortens: a movetime under the floor stays as it is. cap: the exact think cap (Humanize's rails
+// by default; Clock Mode and Mirror Time pass pace_search_cap_ms).
+function hz_search_ms(movetime, fen, cap = hz_clock_rail(Number.MAX_VALUE, fen, true)) {
     if (cap >= movetime + MOVE_MARGIN) return movetime;
     return Math.max(Math.min(HZ_LOW_CLOCK_SEARCH_MS, movetime), Math.min(movetime, Math.round(cap - MOVE_MARGIN)));
 }
@@ -5932,6 +5937,16 @@ const HZ_INC_THINK_SHARE = 0.6;
 function hz_inc_think_ms(inc, T) {
     const paid = Math.max(0, (inc || 0) * 1000 - HZ_FLOOR_MS) * HZ_INC_THINK_SHARE;
     return Math.min(paid, Math.max(0, (T * 1000 - 2 * HZ_FLOOR_MS) / 2));
+}
+// Clock Mode and Mirror Time: the most humanize_pick lets their think take, exact (no jitter): the 20 s /
+// 8 s rails (their pace holds them, but a depth ceiling is built from this alone), the flag guard and the
+// increment floor, as humanize_pick applies them. Their search was sized from the pace alone (review 09.12.2026: 20.5 s at move 20 searched 533 ms
+// against a 77 ms guard; a Mirror spend of 3 s searched 1740 ms), and a move costs at least its search.
+function pace_search_cap_ms(fen) {
+    if (!last_clocks || last_clocks.mine == null) return Number.MAX_VALUE;
+    const T = last_clocks.mine - (Date.now() - last_clocks.at) / 1000;
+    const railed = T < 8 ? 0 : T < 20 ? 250 : Number.MAX_VALUE;
+    return Math.max(hz_inc_think_ms(last_clocks.increment, T), hz_flag_guard(railed, fen, true));
 }
 function hz_clock_rail(ms, fen, exact) {
     if (!last_clocks || last_clocks.mine == null) return ms;
