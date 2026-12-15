@@ -3819,3 +3819,32 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('...the worker reads the header on chess.com /analysis tabs only, in the MAIN world',
        /if \(msg\.ccStartFen\) \{[^]{0,200}chess\\\.com\\\/analysis\(/.test(bg) && /msg\.ccStartFen[^]{0,700}world: 'MAIN'[^]{0,250}getHeaders\?\.\(\)\?\.FEN/.test(bg));
 }
+
+// Issue 3: chess.com's coordinate options, as its board renders them (shared.eager bundle, read
+// 15.12.2026): Inside draws `coordinate-light`/`-dark` rank then file labels, the first light one the
+// top rank ('1' flipped, '8' not); "Each square" labels every square ('h1' first when flipped, 'a8'
+// not); Outside draws `coordinate-grey` only. An exact '1' test read every Each-square board as White.
+{
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const each = (flipped) => {
+        const files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'], ranks = ['1', '2', '3', '4', '5', '6', '7', '8'];
+        const r = flipped ? [...files].reverse() : files, i = flipped ? ranks : [...ranks].reverse();
+        return i.flatMap((rk, t) => r.map((f, c) => ({cls: (t + c) % 2 === 0 ? 'coordinate-light' : 'coordinate-dark', text: f + rk})));
+    };
+    const inside = (flipped) => (flipped ? ['1', '2', '3', '4', '5', '6', '7', '8'] : ['8', '7', '6', '5', '4', '3', '2', '1'])
+        .map((t, k) => ({cls: k % 2 === 0 ? 'coordinate-light' : 'coordinate-dark', text: t}));
+    const outside = (flipped) => inside(flipped).map(x => ({...x, cls: 'coordinate-grey'}));
+    const run = (labels, flipped) => {
+        const els = labels.map(l => ({textContent: l.text, innerHTML: l.text, cls: l.cls}));
+        const c = vm.createContext({site: 'chesscom', is4PC: () => false, isChesscomVariants: () => false,
+            getBoard: () => ({flipped}), boardShowsBlack: (b) => !!b?.flipped,
+            document: {querySelector: (sel) => els.find(e => '.' + e.cls === sel) || null}});
+        vm.runInContext(declSrc(s, 'getOrientation'), c);
+        return vm.runInContext('getOrientation()', c);
+    };
+    for (const [name, mk] of [['Inside', inside], ['Each square', each], ['Outside', outside], ['None', () => []]]) {
+        ok(`ISSUE-3: chess.com ${name} coordinates read a Black board as Black`, run(mk(true), true) === 'black', run(mk(true), true));
+        ok(`ISSUE-3: chess.com ${name} coordinates read a White board as White`, run(mk(false), false) === 'white', run(mk(false), false));
+    }
+}

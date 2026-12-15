@@ -2217,8 +2217,11 @@ function getOrientation() {
     if (site === 'chesscom') {
         const topLeftCoord = document.querySelector('.coordinate-light')
             || document.querySelector('.coords-light');
-        // the labels exist only while coordinates are shown; otherwise the board itself says it
-        orientedBlack = topLeftCoord ? topLeftCoord.innerHTML === '1' : boardShowsBlack(getBoard());
+        // the labels exist only while coordinates are shown; otherwise the board itself says it. The
+        // first light label is the top rank: '1'/'8' Inside, 'h1'/'a8' with chess.com's "Each square"
+        // labels (an exact '1' test read every such board as White, issue 3). Outside labels are
+        // `coordinate-grey` and fall through to the board.
+        orientedBlack = topLeftCoord ? /1\s*$/.test(topLeftCoord.textContent) : boardShowsBlack(getBoard());
     } else if (site === 'lichess') {
         const topLeftCoord = document.querySelector('.files');
         // same trap: chessground always sets orientation-* on the board's own wrapper
