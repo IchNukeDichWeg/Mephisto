@@ -1930,9 +1930,11 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
         ${code}`, c);
     vm.runInContext('var got; Promise.all([threat_human_ask("A"), safety_human_ask("B")]).then(r => { got = r; })', c);
     // polled, not read once at 120 ms: the replies ride 5 ms timers that only start once the rest of the
-    // suite's synchronous code is done, so a fixed wait failed whenever that took longer (a loaded box)
-    const t0 = Date.now();
-    const check = () => { const g = c.got;
+    // suite's synchronous code is done, so a fixed wait failed whenever that took longer (a loaded box).
+    // The 10 s deadline starts at the first poll for the same reason: from here it also spent the rest
+    // of the shard's synchronous run, which took over 10 s at load 38 on 18 cores.
+    let t0 = null;
+    const check = () => { const g = c.got; if (t0 === null) t0 = Date.now();
         if (!g && Date.now() - t0 < 10000) { setTimeout(check, 20); return; }
         ok('Human Reply and the Safety Net each get the answer to their own position on the shared client',
            !!g && g[0] && g[0].uci === 'a2a3' && g[1].length === 1 && g[1][0].uci === 'b2b3', g); };

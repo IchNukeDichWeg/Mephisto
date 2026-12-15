@@ -3607,12 +3607,14 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const span = ['wakeThink', 'thinkWait'].map(n => declSrc(csrc, n)).join('\n') + '\n';
     const c = vm.createContext({setTimeout, clearTimeout});
     vm.runInContext(span.replace('let wakeThink', 'var wakeThink'), c);
-    const t0 = Date.now();
     const woken = vm.runInContext('thinkWait(5000)', c);
     vm.runInContext('wakeThink()', c);
-    Promise.all([woken, vm.runInContext('thinkWait(5)', c)]).then(([w, run]) => {
+    // "at once" is a race against a 1 s timer, not a wall-clock bound: timers only run after the rest of
+    // the shard's synchronous code, which can take over 1 s on a loaded machine, and then fire in order
+    const soon = Promise.race([woken, new Promise(r => setTimeout(() => r('late'), 1000))]);
+    Promise.all([soon, vm.runInContext('thinkWait(5)', c)]).then(([w, run]) => {
         ok('the think wait ends at once when woken (true) and runs out by itself otherwise (false)',
-           w === true && run === false && Date.now() - t0 < 1000 && vm.runInContext('wakeThink', c) === null, {w, run, ms: Date.now() - t0});
+           w === true && run === false && vm.runInContext('wakeThink', c) === null, {w, run});
     });
     ok('...a push during a move wakes the think, and the woken think re-asks the click guard and sleeps on when the board still matches',
        /if \(moving\) \{\s*if \(wakeThink\) wakeThink\(\);/.test(csrc)
