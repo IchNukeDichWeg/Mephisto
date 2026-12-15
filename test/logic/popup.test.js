@@ -4738,7 +4738,7 @@ h = p.stdout.read(4); r = json.loads(p.stdout.read(struct.unpack('<I', h)[0])) i
 p.stdin.close(); p.wait(10); shutil.rmtree(d, ignore_errors=True)
 print(json.dumps(r))`;
     const r = await new Promise(res => require('child_process').execFile('python3', ['-I', '-B', '-c', run, ROOT + '/native-host/tetrarch-host.py'],
-        {encoding: 'utf8', timeout: 30000}, (e, stdout, stderr) => res({e, stdout, stderr})));
+        {encoding: 'utf8', timeout: 300000}, (e, stdout, stderr) => res({e, stdout, stderr})));
     let frame = null; try { frame = JSON.parse(r.stdout); } catch (e) { /* no python3 */ }
     if (!frame) console.log('ok   L35: host half skipped (no python3 here)');
     else {

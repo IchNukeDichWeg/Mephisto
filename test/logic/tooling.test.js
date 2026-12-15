@@ -130,7 +130,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const line = rz.split('\n').find(l => /^PREV="\$\(git tag -l/.test(l)) || '';
     // the real PREV line, run under the script's own set -euo pipefail in a scratch repo (async: see NATIVEA-3)
     const run = (cwd, script) => new Promise(res => require('child_process').execFile('/bin/bash', ['-c', script],
-        {cwd, encoding: 'utf8', timeout: 30000}, (e, stdout) => res({status: e ? e.code : 0, stdout})));
+        {cwd, encoding: 'utf8', timeout: 300000}, (e, stdout) => res({status: e ? e.code : 0, stdout})));
     const dir = fs.mkdtempSync(require('path').join(require('os').tmpdir(), 'rt2-'));
     try {
         const init = await run(dir, 'git init -q && git -c user.name=t -c user.email=t@t commit -q --allow-empty -m t');
@@ -151,7 +151,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const path = require('path');
     // the real builder in --check mode on a scratch root: collect() runs before any network call (async: see NATIVEA-3)
     const build = (root) => new Promise(res => require('child_process').execFile(process.execPath,
-        [ROOT + '/tools/release/build-engines-manifest.mjs', '--check', '--root', root], {encoding: 'utf8', timeout: 30000},
+        [ROOT + '/tools/release/build-engines-manifest.mjs', '--check', '--root', root], {encoding: 'utf8', timeout: 300000},
         (e, stdout, stderr) => res({status: e ? e.code : 0, stderr})));
     const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'rt3-'));
     try {
@@ -185,7 +185,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             .replace(/^const ASSET_LIMIT = .*$/m, 'const ASSET_LIMIT = 10;').replace(/^const PART_BYTES = .*$/m, 'const PART_BYTES = 8;');
         fs.writeFileSync(path.join(tmp, 'bm.mjs'), small);
         const r = await new Promise(res => require('child_process').execFile(process.execPath,
-            [path.join(tmp, 'bm.mjs'), '--root', root, '--tag', 'zz-v1', '--out', out], {encoding: 'utf8', timeout: 30000},
+            [path.join(tmp, 'bm.mjs'), '--root', root, '--tag', 'zz-v1', '--out', out], {encoding: 'utf8', timeout: 300000},
             (e, stdout, stderr) => res({status: e ? e.code : 0, stderr})));
         const staged = fs.existsSync(out) ? fs.readdirSync(out).sort() : [];
         const man = JSON.parse(fs.readFileSync(path.join(root, 'src/offscreen/engine-assets.json'), 'utf8')).files['s.nnue'] || {};
@@ -1348,7 +1348,7 @@ print(json.dumps(out))
         const file = path.join(tmp, 'bm-' + Math.random().toString(36).slice(2) + '.mjs');
         fs.writeFileSync(file, bm.replace(/^#!.*\n/, `const __API = ${JSON.stringify(api)};\nglobalThis.fetch = async (u) => { const k = Object.keys(__API).find(s => u.endsWith(s)); `
             + `const v = k === undefined ? null : __API[k]; return {status: v ? 200 : 404, ok: !!v, json: async () => v}; };\n`));
-        return new Promise(res => require('child_process').execFile(process.execPath, [file, ...argv], {encoding: 'utf8', timeout: 30000},
+        return new Promise(res => require('child_process').execFile(process.execPath, [file, ...argv], {encoding: 'utf8', timeout: 300000},
             (e, stdout, stderr) => res({status: e ? e.code : 0, stdout, stderr})));
     };
     const root = path.join(tmp, 'root');

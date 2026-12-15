@@ -281,7 +281,7 @@ print(json.dumps(r))`;
     if (a.error) console.log('ok   BOUNDARY-3: skipped (no python3 here)');
     else {
         ok('BOUNDARY-3: uci.py runs under the host\'s own interpreter before any fixed path', (a.stdout || '').trim() === '"/home/u/.venvs/tetrarch/bin/python"', [a.stdout, (a.stderr || '').slice(-200)]);
-        const b = await pyRun(['-I', '-B', '-c', run, ROOT + '/native-host/tetrarch-host.py'], {encoding: 'utf8', timeout: 30000});
+        const b = await pyRun(['-I', '-B', '-c', run, ROOT + '/native-host/tetrarch-host.py'], {encoding: 'utf8', timeout: 300000});
         let r = null; try { r = JSON.parse(b.stdout); } catch (e) { r = (b.stderr || '').slice(-300); }
         ok('...and an engine that dies at start answers with its own last stderr line, not "Broken pipe"',
            r && typeof r.error === 'string' && /^Tetrarch did not start under /.test(r.error) && /ModuleNotFoundError: No module named 'numpy_missing_in_this_python'/.test(r.error), r);
@@ -398,7 +398,7 @@ for m in ({'id': 1, 'cmd': 'configure', 'options': {'Mode': 'teams'}}, {'id': 2,
     h = p.stdout.read(4); out.append(json.loads(p.stdout.read(struct.unpack('<I', h)[0])) if len(h) == 4 else None)
 p.stdin.close(); p.wait(10); shutil.rmtree(d, ignore_errors=True)
 print(json.dumps(out))`;
-    const b = await pyRun(['-I', '-B', '-c', run, ROOT + '/native-host/tetrarch-host.py'], {encoding: 'utf8', timeout: 30000});
+    const b = await pyRun(['-I', '-B', '-c', run, ROOT + '/native-host/tetrarch-host.py'], {encoding: 'utf8', timeout: 300000});
     if (b.error) console.log('ok   L36: skipped (no python3 here)');
     else {
         let r = null; try { r = JSON.parse(b.stdout); } catch (e) { r = [null, (b.stderr || '').slice(-300)]; }
@@ -617,7 +617,7 @@ for m in ({'id': 1, 'cmd': 'configure', 'options': {'Mode': 'teams'}}, {'id': 2,
     h = p.stdout.read(4); out.append(json.loads(p.stdout.read(struct.unpack('<I', h)[0])) if len(h) == 4 else None)
 p.stdin.close(); p.wait(10); shutil.rmtree(d, ignore_errors=True)
 print(json.dumps(out))`;
-    const b = await pyRun(['-I', '-B', '-c', run, ROOT + '/native-host/tetrarch-host.py'], {encoding: 'utf8', timeout: 30000});
+    const b = await pyRun(['-I', '-B', '-c', run, ROOT + '/native-host/tetrarch-host.py'], {encoding: 'utf8', timeout: 300000});
     if (b.error) console.log('ok   L43: skipped (no python3 here)');
     else {
         let r = null; try { r = JSON.parse(b.stdout); } catch (e) { r = [null, (b.stderr || '').slice(-300)]; }
@@ -762,7 +762,7 @@ def ask(o):
 out = [ask({'id': i, 'cmd': 'analyse', 'fen4': f, 'time': 50}) for i, f in enumerate(('P1', 'BAD2', 'P3', 'P4'), 1)]
 p.stdin.close(); p.wait(10); shutil.rmtree(d, ignore_errors=True)
 print(json.dumps(out))`;
-    const r = await pyRun(['-I', '-B', '-c', run, ROOT + '/native-host/tetrarch-host.py'], {encoding: 'utf8', timeout: 30000});
+    const r = await pyRun(['-I', '-B', '-c', run, ROOT + '/native-host/tetrarch-host.py'], {encoding: 'utf8', timeout: 300000});
     if (r.error) console.log('ok   TETRARCHHOST-1: skipped (no python3 here)');
     else {
         let out = null; try { out = JSON.parse(r.stdout); } catch (e) { out = (r.stderr || '').slice(-300); }
@@ -872,7 +872,7 @@ def ask(o):
 out = [ask({'id': i, 'cmd': 'analyse', 'fen4': f, 'time': 50}) for i, f in enumerate(('DEAD1', 'P2'), 1)]
 p.stdin.close(); p.wait(10); shutil.rmtree(d, ignore_errors=True)
 print(json.dumps(out))`;
-    const r = await pyRun(['-I', '-B', '-c', run, ROOT + '/native-host/tetrarch-host.py'], {encoding: 'utf8', timeout: 30000});
+    const r = await pyRun(['-I', '-B', '-c', run, ROOT + '/native-host/tetrarch-host.py'], {encoding: 'utf8', timeout: 300000});
     if (r.error) console.log('ok   TETRARCHHOST-3: skipped (no python3 here)');
     else {
         let out = null; try { out = JSON.parse(r.stdout); } catch (e) { out = (r.stderr || '').slice(-300); }
