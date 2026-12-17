@@ -132,6 +132,7 @@
   "set.puzzle_remove_one": "Supprimer une seule base",
   "set.reset_hotkeys_to_defaults": "Réinitialiser les raccourcis",
   "set.restore_defaults": "Rétablir les valeurs par défaut",
+  "set.restore_confirm": "Remettre tous les paramètres de cette page à leur valeur par défaut ? Impossible d'annuler. Utilisez d'abord « Exporter les paramètres » pour garder une copie.",
   "set.export_settings": "Exporter les paramètres",
   "set.import_settings": "Importer des paramètres",
   "set.floating_panel_over_the_board": "Panneau flottant (sur l'échiquier)",

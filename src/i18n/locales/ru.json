@@ -132,6 +132,7 @@
   "set.puzzle_remove_one": "Удалить одну базу",
   "set.reset_hotkeys_to_defaults": "Сбросить горячие клавиши",
   "set.restore_defaults": "Вернуть настройки по умолчанию",
+  "set.restore_confirm": "Вернуть все настройки на этой странице к значениям по умолчанию? Это нельзя отменить. Чтобы сохранить копию, сначала нажмите «Экспорт настроек».",
   "set.export_settings": "Экспорт настроек",
   "set.import_settings": "Импорт настроек",
   "set.floating_panel_over_the_board": "Плавающая панель (поверх доски)",

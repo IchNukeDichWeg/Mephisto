@@ -132,6 +132,7 @@
   "set.puzzle_remove_one": "Quitar una base de datos",
   "set.reset_hotkeys_to_defaults": "Restablecer los atajos",
   "set.restore_defaults": "Restablecer valores",
+  "set.restore_confirm": "¿Devolver todos los ajustes de esta página a su valor predeterminado? No se puede deshacer. Usa «Exportar ajustes» antes para guardar una copia.",
   "set.export_settings": "Exportar ajustes",
   "set.import_settings": "Importar ajustes",
   "set.floating_panel_over_the_board": "Panel flotante (sobre el tablero)",

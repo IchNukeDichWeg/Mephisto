@@ -3491,7 +3491,7 @@ const G7 = (() => {
 (async () => {
     const {ok, el, page} = G7;
     const btns = {reset_btn: el(), export_btn: el(), import_btn: el(), import_file: el({files: [], click() { this.clicked = true; }})};
-    const p = page({els: btns});
+    const p = page({els: btns, ctx: {confirm: () => true}});
     const order = [];
     p.page.init = () => order.push('init');
     p.page.decorateTooltips = () => order.push('tooltips');
@@ -3513,7 +3513,7 @@ const G7 = (() => {
     let reset = 0;
     p.page.onResetConfigValues = () => reset++;
     btns.reset_btn.fire('click');
-    ok('G7: Restore Defaults is wired to onResetConfigValues', reset === 1);
+    ok('G7: Restore Defaults, once confirmed, is wired to onResetConfigValues', reset === 1);
 })();
 {
     const {ok, el, page} = G7;
@@ -5194,3 +5194,22 @@ const HK = (() => {
     ok('GENERALJS-VIS-13: on a Mac an Option / Cmd binding reads "⌥ + Å" / "⌘ + F", on Windows Alt / Win',
        JSON.stringify([mac, win]) === JSON.stringify([['⌥ + Å', '⌘ + F'], ['Alt + Å', 'Win + F']]), [mac, win]);
 })().catch(e => { fails++; console.log('FAIL GENERALJS-VIS-13 checks threw: ' + (e && e.stack || e)); });
+// ---- GENERALJS-RARE-1 / SHOT-GEN-LIGHT-1 / SHOT-GEN-DARK-5 (3.1.343): Restore Defaults asks first ----
+(async () => {
+    const {ok, el, page} = G7;
+    const btns = {reset_btn: el(), export_btn: el(), import_btn: el(), import_file: el({files: []})};
+    let answer = false;
+    const asked = [];
+    const p = page({els: btns, ctx: {confirm: (m) => { asked.push(m); return answer; }}});
+    p.page.init = () => {};
+    p.page.pullConfigValues = () => {};
+    await p.page.onInit();
+    let reset = 0;
+    p.page.onResetConfigValues = () => reset++;
+    btns.reset_btn.fire('click');
+    const cancelled = reset;
+    answer = true;
+    btns.reset_btn.fire('click');
+    ok('GENERALJS-RARE-1: Restore Defaults asks first; Cancel clears nothing, OK restores',
+       cancelled === 0 && reset === 1 && asked.length === 2 && /cannot be undone/.test(asked[0]) && /Export Settings/.test(asked[0]), {cancelled, reset, asked});
+})().catch(e => { fails++; console.log('FAIL GENERALJS-RARE-1 checks threw: ' + (e && e.stack || e)); });

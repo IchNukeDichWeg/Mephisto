@@ -132,6 +132,7 @@
   "set.puzzle_remove_one": "Eine Datenbank entfernen",
   "set.reset_hotkeys_to_defaults": "Tastenkürzel zurücksetzen",
   "set.restore_defaults": "Standard wiederherstellen",
+  "set.restore_confirm": "Alle Einstellungen auf dieser Seite auf ihren Standardwert zurücksetzen? Das lässt sich nicht rückgängig machen. Mit „Einstellungen exportieren“ vorher eine Kopie sichern.",
   "set.export_settings": "Einstellungen exportieren",
   "set.import_settings": "Einstellungen importieren",
   "set.floating_panel_over_the_board": "Schwebendes Fenster (über dem Brett)",

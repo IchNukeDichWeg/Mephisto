@@ -132,6 +132,7 @@
   "set.puzzle_remove_one": "移除其中一个数据库",
   "set.reset_hotkeys_to_defaults": "恢复默认快捷键",
   "set.restore_defaults": "恢复默认设置",
+  "set.restore_confirm": "将此页面上的所有设置恢复为默认值？此操作无法撤销。请先使用“导出设置”保留一份副本。",
   "set.export_settings": "导出设置",
   "set.import_settings": "导入设置",
   "set.floating_panel_over_the_board": "浮动面板（覆盖在棋盘上）",

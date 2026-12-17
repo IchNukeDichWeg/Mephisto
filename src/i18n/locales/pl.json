@@ -132,6 +132,7 @@
   "set.puzzle_remove_one": "Usuń jedną bazę",
   "set.reset_hotkeys_to_defaults": "Przywróć domyślne skróty",
   "set.restore_defaults": "Przywróć domyślne",
+  "set.restore_confirm": "Przywrócić wszystkie ustawienia na tej stronie do wartości domyślnych? Tego nie można cofnąć. Najpierw użyj „Eksportuj ustawienia”, aby zachować kopię.",
   "set.export_settings": "Eksportuj ustawienia",
   "set.import_settings": "Importuj ustawienia",
   "set.floating_panel_over_the_board": "Panel pływający (nad szachownicą)",

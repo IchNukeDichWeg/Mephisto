@@ -132,6 +132,7 @@
   "set.puzzle_remove_one": "데이터베이스 하나 제거",
   "set.reset_hotkeys_to_defaults": "단축키 초기화",
   "set.restore_defaults": "기본값 복원",
+  "set.restore_confirm": "이 페이지의 모든 설정을 기본값으로 되돌릴까요? 되돌릴 수 없습니다. 사본을 남기려면 먼저 \"설정 내보내기\"를 사용하세요.",
   "set.export_settings": "설정 내보내기",
   "set.import_settings": "설정 가져오기",
   "set.floating_panel_over_the_board": "떠 있는 패널(보드 위)",

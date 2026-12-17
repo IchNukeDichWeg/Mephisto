@@ -132,6 +132,7 @@
   "set.puzzle_remove_one": "Remove One Database",
   "set.reset_hotkeys_to_defaults": "Reset Hotkeys to Defaults",
   "set.restore_defaults": "Restore Defaults",
+  "set.restore_confirm": "Put every setting on this page back to its default? This cannot be undone. Use Export Settings first to keep a copy.",
   "set.filter_ph": "Search these settings…",
   "set.advanced": "Advanced",
   "set.storage": "Storage: {used} used{idb} of {quota} available to this browser profile.",

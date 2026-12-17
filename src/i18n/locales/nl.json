@@ -132,6 +132,7 @@
   "set.puzzle_remove_one": "Eén database verwijderen",
   "set.reset_hotkeys_to_defaults": "Sneltoetsen herstellen",
   "set.restore_defaults": "Standaardwaarden herstellen",
+  "set.restore_confirm": "Alle instellingen op deze pagina terugzetten naar hun standaardwaarde? Dit kan niet ongedaan worden gemaakt. Gebruik eerst 'Instellingen exporteren' om een kopie te bewaren.",
   "set.export_settings": "Instellingen exporteren",
   "set.import_settings": "Instellingen importeren",
   "set.floating_panel_over_the_board": "Zwevend paneel (over het bord)",

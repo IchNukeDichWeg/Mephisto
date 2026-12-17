@@ -29,7 +29,12 @@ export class SettingsPage {
         await window.mephistoApplyLanguage?.();
         if (!isCurrent()) return;
 
-        document.getElementById('reset_btn')?.addEventListener('click', () => this.onResetConfigValues());
+        // asked first, like Import of an empty file: one misclick beside Export wiped every setting,
+        // hotkey, macro and the Humanize mix, with no undo
+        document.getElementById('reset_btn')?.addEventListener('click', () => {
+            if (confirm(MephistoI18n.t('set.restore_confirm',
+                'Put every setting on this page back to its default? This cannot be undone. Use Export Settings first to keep a copy.'))) this.onResetConfigValues();
+        });
 
         const importFile = document.getElementById('import_file');
         document.getElementById('export_btn')?.addEventListener('click', () => this.onExportConfigValues());

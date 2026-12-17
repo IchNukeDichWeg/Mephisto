@@ -132,6 +132,7 @@
   "set.puzzle_remove_one": "Tek bir veritabanını kaldır",
   "set.reset_hotkeys_to_defaults": "Kısayolları sıfırla",
   "set.restore_defaults": "Varsayılanlara dön",
+  "set.restore_confirm": "Bu sayfadaki tüm ayarlar varsayılan değerlerine döndürülsün mü? Bu geri alınamaz. Bir kopya saklamak için önce \"Ayarları dışa aktar\"ı kullanın.",
   "set.export_settings": "Ayarları dışa aktar",
   "set.import_settings": "Ayarları içe aktar",
   "set.floating_panel_over_the_board": "Yüzen panel (tahtanın üzerinde)",

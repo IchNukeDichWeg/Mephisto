@@ -132,6 +132,7 @@
   "set.puzzle_remove_one": "Rimuovi un solo database",
   "set.reset_hotkeys_to_defaults": "Ripristina le scorciatoie",
   "set.restore_defaults": "Ripristina i valori predefiniti",
+  "set.restore_confirm": "Riportare ogni impostazione di questa pagina al valore predefinito? Non si può annullare. Usa prima «Esporta le impostazioni» per tenerne una copia.",
   "set.export_settings": "Esporta le impostazioni",
   "set.import_settings": "Importa le impostazioni",
   "set.floating_panel_over_the_board": "Pannello mobile (sopra la scacchiera)",

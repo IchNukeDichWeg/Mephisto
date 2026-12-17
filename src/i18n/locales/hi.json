@@ -132,6 +132,7 @@
   "set.puzzle_remove_one": "एक डेटाबेस हटाएँ",
   "set.reset_hotkeys_to_defaults": "शॉर्टकट रीसेट करें",
   "set.restore_defaults": "डिफ़ॉल्ट पर लौटाएँ",
+  "set.restore_confirm": "इस पेज की हर सेटिंग को उसके डिफ़ॉल्ट पर वापस करें? इसे पूर्ववत नहीं किया जा सकता। प्रति रखने के लिए पहले \"सेटिंग्स निर्यात करें\" का उपयोग करें।",
   "set.export_settings": "सेटिंग्स निर्यात करें",
   "set.import_settings": "सेटिंग्स आयात करें",
   "set.floating_panel_over_the_board": "तैरता पैनल (बोर्ड के ऊपर)",
