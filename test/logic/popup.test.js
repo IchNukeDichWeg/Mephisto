@@ -2412,15 +2412,15 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('rhythm: a blitz chain of thinks keeps the measured 0.17 of the last draw and stays standard normal; a fresh game starts with no memory',
        Math.abs(chain.r - 0.17) < 0.03 && Math.abs(chain.v - 1) < 0.05
        && vm.runInContext("hz_think_z(null, 'blitz', () => 0.5) === hz_think_z(null, 'classical', () => 0.5)", t), chain);
-    ok('...wired: one residual per move, carried while the fullmove count climbs',
-       /const prev = hz_think_rhythm && fullmove > hz_think_rhythm\.fullmove \? hz_think_rhythm\.z : null;/.test(psrc)
+    ok('...wired: one residual per move, carried while the game goes on (hz_same_game, strict)',
+       /const prev = hz_same_game\(hz_think_rhythm, mark, true\) \? hz_think_rhythm\.z : null;/.test(psrc)
        && /hz_think_ms\(x\.tc, x\.phase, x\.frac, x\.est, reelOff \? 'normal' : kind, Math\.random, cls, z\)/.test(psrc));
     ok('...wired with the drop class of the move humanize_pick settled on',
        /const cls = played \? hz_drop_class\(Math\.max\(0, win_percent\(bestCp\) - win_percent\(line_cp_ours\(played\)\)\)\) : 0;/.test(psrc)
        && /hz_think_ms\(x\.tc, x\.phase, x\.frac, x\.est, reelOff \? 'normal' : kind, Math\.random, cls, z\)/.test(psrc));
     ok('...wired: the match branch sits ahead of the slider mix, owes and pays errors per game, and asks for the wide list; the think replaces the draw only with a clock read',
        /\} else if \(humanize_flag\('humanize_match', HZ_MATCH_DEFAULT\)\) \{/.test(psrc)
-       && /hz_match_state = \{debt: hz_match_settle\(hz_match_state\.debt, base, res\.played\), fullmove\};/.test(psrc)
+       && /hz_match_state = \{debt: hz_match_settle\(hz_match_state\.debt, base, res\.played\), \.\.\.mark\};/.test(psrc)
        && /humanize_flag\('humanize_match', HZ_MATCH_DEFAULT\);\n/.test(psrc.slice(psrc.indexOf('const wantsDeep')))
        && /if \(kind !== 'instant' && humanize_flag\('humanize_think_tc', false\)\) \{/.test(psrc)
        && /return \{tc: hz_tc_class\(base, inc\), frac, phase: hz_phase_of\(fen\), est: base \+ 40 \* inc, left: Math\.max\(0, mine\)\};/.test(psrc));
@@ -3109,7 +3109,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         function hz_hidden_of() { return false; } function hz_drop_class() { return 3; } function complexity_k() { return 1; }
         function clock_budget_ms() { return null; } function hz_clock_rail(t) { return t; } function in_time_trouble() { return false; }
         function hz_match_pick(cands) { return {cand: cands[1], rolled: 3, played: 3}; }
-        ${fnS('lines_share_one_eval')}${fnS('humanize_pick')}`, c);
+        ${fnS('lines_share_one_eval')}function game_fullmove() { return parseInt(String(last_eval.fen).split(' ')[5]) || 0; }
+        ${s.includes('function hz_same_game(') ? fnS('hz_game_mark') + fnS('hz_same_game') : ''}${fnS('humanize_pick')}`, c);
     const run = (decided) => { vm.runInContext('hz_match_state = null', c); const p = vm.runInContext(`humanize_pick('g1f3', ${decided})`, c); return {p, debt: vm.runInContext('hz_match_state.debt', c)}; };
     const free = run(false), book = run(true);
     ok('PLAY-1 control: with no book move the rolled mistake is played and paid', free.p.move === 'a2a3' && free.p.category === 'mistake' && free.debt[3] < 0, [free.p.move, free.p.category, free.debt]);
@@ -4391,7 +4392,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         function hz_match_pick(cands) { return {cand: cands[1], rolled: 3, played: 3}; }
         var swings = []; function hz_punish_keep(swing) { swings.push(swing); return 1; }
         ${has ? declSrc(s, 'hz_turn') + '\n' + fnS('hz_turn_begin') : 'function hz_turn_begin() {}'}
-        ${fnS('lines_share_one_eval')}${fnS('humanize_pick')}`, c);
+        ${fnS('lines_share_one_eval')}function game_fullmove() { return parseInt(String(last_eval.fen).split(' ')[5]) || 0; }
+        ${s.includes('function hz_same_game(') ? fnS('hz_game_mark') + fnS('hz_same_game') : ''}${fnS('humanize_pick')}`, c);
     // the opponent just hung their queen: we were at -300 after our move, the best line now reads +30
     vm.runInContext(`last_our_eval = -300; hz_turn_begin(); humanize_pick('c4f7')`, c);
     const once = vm.runInContext('JSON.stringify(hz_match_state.debt)', c);
@@ -4456,7 +4458,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         function hz_match_pick(cands) { return {cand: cands[1], rolled: 3, played: 3}; }
         var swings = []; function hz_punish_keep(swing) { swings.push(swing); return 1; }
         ${has ? fnS('hz_note_played') : 'function hz_note_played() {}'}
-        ${fnS('lines_share_one_eval')}${fnS('humanize_pick')}`, c);
+        ${fnS('lines_share_one_eval')}function game_fullmove() { return parseInt(String(last_eval.fen).split(' ')[5]) || 0; }
+        ${s.includes('function hz_same_game(') ? fnS('hz_game_mark') + fnS('hz_same_game') : ''}${fnS('humanize_pick')}`, c);
     // our move: Humanize plays the rolled mistake c3d1 (-150) over c4f7 (+30)
     vm.runInContext(`last_our_eval = 0; var p = humanize_pick('c4f7'); hz_note_played(p.move)`, c);
     const played = vm.runInContext('p.move', c), after = vm.runInContext('last_our_eval', c);
@@ -11801,4 +11804,59 @@ const G1 = (() => {
     // a straight promotion is a pawn move too: the new queen did not capture anything
     const promo = pick('rQ6/7k/8/8/8/8/8/6K1 b - - 0 50', 'b7b8q', 'a8b8', 'b');
     ok('...a straight promotion is no capture either', promo.source !== 'Reflex', promo);
+}
+// ---- audit 3.1.343 POPUP4-RARE-4: with no move list (move 1 on every scrape) the board, not the move number, tells the next move from a new game ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const fnS = (n) => { try { return declSrc(s, n) + '\n'; } catch (e) { return ''; } };
+    const c = vm.createContext({console: {log() {}, warn() {}}, Math, Date, Map, String, parseInt, Number, Infinity});
+    // the real humanize_pick: Err Like Your Rating rolls a mistake each move, Think-by-TC reads a blitz clock
+    vm.runInContext(`var config = {humanize: true, variant: 'chess', maia3_elo: 1500, engine: 'stockfish'};
+        var turn = 'w', last_our_eval = null, humanize_roll = {r: 50}, hz_match_state = null, hz_think_rhythm = null;
+        var last_pos = {moves: ''}, last_eval = {fen: '', lines: []};
+        const HZ_WIN_CP = 300, HZ_PUNISH_CP = 200, HZ_MATCH_DEFAULT = true, ONE_PASS_ENGINES = [], HUMAN_TIME_MEAN = {};
+        ${declSrc(s, 'HZ_MATCH_LABEL')}
+        ${declSrc(s, 'HZ_DEBT_PAY')}
+        ${fnS('hz_match_with_debt')}${fnS('hz_match_settle')}
+        function line_cp_ours(l) { return l.score; } function win_percent(cp) { return 50 + cp / 10; }
+        function Chess() { return {moves: () => ['a', 'b'], move: () => null}; }
+        function first_move() { return false; } function in_opening() { return false; } function hz_opening_ok() { return true; }
+        function premove_reply_playable() { return true; } function humanize_rates_now() { return {}; } function hz_maia_probs() { return null; }
+        function humanize_flag(k, d) { return k === 'humanize_think_tc' ? true : d; } function humanize_thresholds() { return {blunder: 1000, inaccuracy: 50, fourth: 20}; }
+        function hz_natural_hang() { return true; } function hz_hangs() { return false; } function hz_exposure() { return null; }
+        function hz_win_floor() { return -Infinity; } function hz_mate_in() { return null; } function hz_simplify_hold() { return false; }
+        function humanize_target() { return null; } function humanize_game_run() { return null; } function is_one_pass() { return false; }
+        function humanize_tc_inputs() { return {tc: 'blitz', frac: 0.5, phase: 'm', est: 180, left: 90000}; }
+        function hz_tc_mult() { return 1; } function hz_match_shares() { return [0.5, 0.2, 0.15, 0.1, 0.05]; }
+        function hz_type_classifier() { return null; } function hz_type_mix() { return null; }
+        function hz_hidden_of() { return false; } function hz_drop_class() { return 3; } function complexity_k() { return 1; }
+        function clock_budget_ms() { return null; } function hz_clock_rail(t) { return t; } function in_time_trouble() { return false; }
+        function hz_match_pick(cands) { return {cand: cands[0], rolled: 3, played: 0}; }
+        function hz_punish_keep() { return 1; } function punishKeep() { return 1; }
+        var priors = []; function hz_think_z(prev) { priors.push(prev); return 0.7; }
+        function hz_think_ms() { return 1000; } function hz_think_cap(h) { return h; } function fresh_timing() { return {}; }
+        function lognormal_ms() { return 500; } function lines_share_one_eval() { return false; }   // a score engine (POPUP3)
+        ${fnS('game_board')}${fnS('game_fullmove')}${fnS('hz_game_mark')}${fnS('hz_same_game')}
+        ${fnS('humanize_pick')}`, c);
+    // a pieces-only scrape: the FEN ends "0 1" and no move list rides along, every move
+    const pick = (placement, side = 'w') => {
+        vm.runInContext(`last_eval = {fen: ${JSON.stringify(placement + ' ' + side + ' - - 0 1')},
+            lines: [{move: 'g1f3', pv: 'g1f3', score: 30}, {move: 'a2a3', pv: 'a2a3', score: -150}]}; humanize_pick('g1f3')`, c);
+        return {debt: vm.runInContext('JSON.stringify(hz_match_state && hz_match_state.debt)', c), prior: vm.runInContext('priors[priors.length - 1]', c)};
+    };
+    const P1 = 'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R';
+    const P2 = 'r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R';   // Bc4 Nf6: 4 squares on
+    const NEW = '6k1/5ppp/8/8/8/8/5PPP/3R2K1';                              // the next puzzle
+    const a = pick(P1), b = pick(P2), d = pick(NEW);
+    ok('POPUP4-RARE-4: the next move of a game with no move list carries the think rhythm (1 > 1 never did)', b.prior === 0.7, [a.prior, b.prior]);
+    ok('...and Err Like Your Rating\'s debt carries into it', b.debt !== 'null' && b.debt === vm.runInContext('JSON.stringify(hz_match_settle(JSON.parse(' + JSON.stringify(a.debt) + '), hz_match_shares(), 0))', c), [a.debt, b.debt]);
+    ok('...a new puzzle on the same scrape starts fresh: no rhythm, the debt reset (1 >= 1 carried it into every later game)',
+       d.prior === null && d.debt === a.debt, [a.debt, d.debt, d.prior]);
+    const e = pick(NEW, 'b');
+    ok('...and so does the other side to move', e.prior === null && e.debt === a.debt, [e.debt, e.prior]);
+    // with a move number the number still decides
+    const n = vm.runInContext(`(() => { const m = (f, n) => ({fullmove: n, fen: f}); return [hz_same_game(m('x w', 7), m('y w', 8), true), hz_same_game(m('x w', 8), m('y w', 8), true),
+        hz_same_game(m('x w', 8), m('y w', 8), false), hz_same_game(m('x w', 30), m('y w', 1), false)]; })()`, c);
+    ok('...where the move number reads, it decides as before: climbing carries, a drop is a new game', JSON.stringify(n) === '[true,false,true,false]', n);
 }

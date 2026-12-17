@@ -7297,8 +7297,8 @@ function humanize_pick(best, overridden = false) {
             const x = humanize_tc_inputs(fen);
             const m = (cls) => (x ? hz_tc_mult(cls, x.tc, x.frac, x.phase, elo) : 1);
             const base = hz_match_shares(elo, {inaccuracy: m('inaccuracy'), mistake: m('mistake'), blunder: m('blunder')});
-            const fullmove = parseInt(String(fen).split(' ')[5]) || 0;
-            if (!hz_match_state || !(fullmove >= hz_match_state.fullmove)) hz_match_state = {debt: null, fullmove};   // a new game
+            const mark = hz_game_mark(fen);
+            if (!hz_same_game(hz_match_state, mark, false)) hz_match_state = {debt: null, ...mark};   // a new game
             const shares = hz_match_with_debt(base, hz_match_state.debt);
             const keep = punishKeep();
             const wpBest = win_percent(bestCp);
@@ -7315,7 +7315,7 @@ function humanize_pick(best, overridden = false) {
                                                : {cand: null, rolled: 0, played: 0};
             // a book or tablebase move is played: the rolled error stays owed
             if (overridden) { res.cand = null; res.played = 0; }
-            hz_match_state = {debt: hz_match_settle(hz_match_state.debt, base, res.played), fullmove};
+            hz_match_state = {debt: hz_match_settle(hz_match_state.debt, base, res.played), ...mark};
             if (res.cand && res.cand.move !== best) {
                 cand = res.cand;
                 category = HZ_MATCH_LABEL[res.played];
@@ -7382,10 +7382,10 @@ function humanize_pick(best, overridden = false) {
         const x = humanize_tc_inputs(fen);
         const played = lines.find(l => l.move === move);
         const cls = played ? hz_drop_class(Math.max(0, win_percent(bestCp) - win_percent(line_cp_ours(played)))) : 0;
-        const fullmove = parseInt(String(fen).split(' ')[5]) || 0;
-        const prev = hz_think_rhythm && fullmove > hz_think_rhythm.fullmove ? hz_think_rhythm.z : null;   // a new game starts fresh
+        const mark = hz_game_mark(fen);
+        const prev = hz_same_game(hz_think_rhythm, mark, true) ? hz_think_rhythm.z : null;   // a new game starts fresh
         const z = x ? hz_think_z(prev, x.tc) : null;
-        if (x) hz_think_rhythm = {z, fullmove};
+        if (x) hz_think_rhythm = {z, ...mark};
         const h = x ? hz_think_cap(hz_think_ms(x.tc, x.phase, x.frac, x.est, reelOff ? 'normal' : kind, Math.random, cls, z), x.left) : null;
         if (h != null) {
             let travel = 0;
@@ -10343,6 +10343,29 @@ function game_fullmove() {
     const fromFen = parseInt(String(last_eval.fen).split(' ')[5]) || 0;
     const plies = String(last_pos.moves || '').trim().split(/\s+/).filter(Boolean).length;
     return Math.max(fromBoard, fromFen, Math.floor(plies / 2) + 1);
+}
+
+// Where Humanize's per-game state (the think rhythm, Err Like Your Rating's debt) was read: the move
+// number and the board.
+function hz_game_mark(fen) { return {fullmove: game_fullmove(), fen: String(fen || '')}; }
+// Whether `mark` is still the game of `prev`; strict: a LATER turn of it. A scrape with no move list
+// (pieces-only puzzles, chess.com's variants boards) reads move 1 on every move, so there the number
+// could not tell the next move from a new game: the debt never reset and the rhythm never carried.
+// With both at move 1 the board decides: our side to move again and at most 8 squares changed (two
+// castlings; atomic's blasts clear up to 10 a ply) is this game.
+function hz_same_game(prev, mark, strict) {
+    if (!prev) return false;
+    if (prev.fullmove > 1 || mark.fullmove > 1) return strict ? mark.fullmove > prev.fullmove : mark.fullmove >= prev.fullmove;
+    const squares = (fen) => {
+        const ranks = String(fen).split(' ')[0].replace(/\[.*$/, '').split('/').slice(0, 8);
+        return ranks.length === 8 ? ranks.map(r => r.replace(/\d/g, d => '.'.repeat(+d))).join('') : null;
+    };
+    const a = squares(prev.fen || ''), b = squares(mark.fen);
+    if (!a || !b || a.length !== b.length || String(prev.fen).split(' ')[1] !== String(mark.fen).split(' ')[1]) return false;
+    let changed = 0;
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) changed++;
+    if (!changed) return !strict;   // the same position: the same turn
+    return changed <= (config.variant === 'atomic' ? 20 : 8);
 }
 
 function resign_gave_up(reason) {
