@@ -850,9 +850,10 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const onKeySrc = declSrc(rv, 'onKey') + '\n';
+    const onKeySrc = declSrc(rv, 'boardOnScreen') + '\n' + declSrc(rv, 'onKey') + '\n';
     let present = false, stepped = 0, prevented = 0;
-    const c = vm.createContext({report: {positions: [1, 2, 3]}, cursor: 1, $: () => (present ? {} : null), showPly: () => { stepped++; }});
+    const c = vm.createContext({report: {positions: [1, 2, 3]}, cursor: 1, innerHeight: 800, showPly: () => { stepped++; },
+        $: () => (present ? {getBoundingClientRect: () => ({top: 100, bottom: 500})} : null)});
     vm.runInContext(onKeySrc, c);
     const key = (k) => c.onKey({key: k, target: {matches: () => false}, preventDefault: () => { prevented++; }});
     key('Home'); key('End');
@@ -6288,4 +6289,32 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok('SHOT-REVIEW-18: ...a pick after the report changed fits nothing, and Cancel closes the row',
            fits.length === 1 && els.rv_fit_pick.hidden, {fits, hidden: els.rv_fit_pick.hidden});
     } catch (e) { fails++; console.log('FAIL SHOT-REVIEW-18 threw: ' + (e && e.stack || e)); }
+}
+// ---- audit 3.1.343 REVIEW2-VIS-11: browser shortcuts and page scrolling keys are not taken by the board ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    try {
+        const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+        let rect = {top: 100, bottom: 500};
+        const c = vm.createContext({innerHeight: 800, $: () => ({getBoundingClientRect: () => rect})});
+        vm.runInContext('let report = {positions: [1, 2, 3, 4]}, retry = null, cursor = 1, steps = [];\n'
+            + 'const showPly = (n) => steps.push(n); const stepMistake = (d) => steps.push("m" + d);\n'
+            + declSrc(rj, 'boardOnScreen') + '\n' + declSrc(rj, 'onKey'), c);
+        const press = (key, mods = {}) => {
+            let prevented = false;
+            vm.runInContext('steps.length = 0', c);
+            vm.runInContext('onKey', c)({key, ...mods, target: {matches: () => false, closest: () => null}, preventDefault() { prevented = true; }});
+            return {steps: vm.runInContext('steps.join()', c), prevented};
+        };
+        const mod = ['altKey', 'metaKey', 'ctrlKey'].map(m => [m, press('ArrowLeft', {[m]: true}), press('ArrowRight', {[m]: true})]);
+        ok('REVIEW2-VIS-11: Alt, Cmd or Ctrl with an arrow is left to the browser (Back/Forward), the board does not step',
+           mod.every(([, l, r]) => !l.steps && !l.prevented && !r.steps && !r.prevented), mod);
+        const plain = [press('ArrowLeft'), press('ArrowRight', {shiftKey: true}), press('Home'), press('End')];
+        ok('REVIEW2-VIS-11: ...plain and Shift arrows still step, and Home/End step while the board is on screen',
+           plain.map(p => p.steps).join('|') === '0|m1|0|3' && plain.every(p => p.prevented), plain);
+        rect = {top: 1400, bottom: 1800};   // scrolled up to the settings: the board is below the fold
+        const off = [press('Home'), press('End')];
+        ok('REVIEW2-VIS-11: ...with the board off screen Home/End scroll the page instead',
+           off.every(p => !p.steps && !p.prevented), off);
+    } catch (e) { fails++; console.log('FAIL REVIEW2-VIS-11 threw: ' + (e && e.stack || e)); }
 }

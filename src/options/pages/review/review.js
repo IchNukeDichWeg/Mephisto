@@ -4070,6 +4070,10 @@ function stopOnUnload() {
     activeEngines = [];
 }
 
+function boardOnScreen() {
+    const r = $('rv_board').getBoundingClientRect();
+    return r.bottom > 0 && r.top < innerHeight;
+}
 function onKey(e) {
     // ...and the keys: on another options page they stepped a detached board
     if (!report || !$('rv_board')) return;
@@ -4077,6 +4081,11 @@ function onKey(e) {
     if (e.target.matches?.('input, textarea, select')) return;
     // a key meant for an open dialog (the chess.com caution) must not step the board behind it
     if (e.target.closest?.('dialog[open]')) return;
+    // Alt/Cmd+arrow is the browser's Back/Forward and Ctrl+arrow a word or tab jump: stepping the board
+    // and preventDefault on them blocked Back
+    if (e.altKey || e.metaKey || e.ctrlKey) return;
+    // Home/End scroll this long page to its top or bottom; they step the board only while it is on screen
+    if ((e.key === 'Home' || e.key === 'End') && !boardOnScreen()) return;
     if (e.key === 'Escape' && retry) { showPly(retry.ply + 1); e.preventDefault(); return; }
     if (e.key === 'ArrowLeft' && e.shiftKey) { stepMistake(-1); e.preventDefault(); return; }
     if (e.key === 'ArrowRight' && e.shiftKey) { stepMistake(1); e.preventDefault(); return; }
