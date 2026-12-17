@@ -13412,16 +13412,18 @@ const G1 = (() => {
     ok('...and the toggles, buttons, steppers and selects draw it', ctl.every(r => /border: 1px solid var\(--mp-ctl\)/.test(r)), ctl.map(r => r.slice(0, 40)));
     const ex = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     ok('...an exported report\'s dark palette carries the same two', /--mp-track: #62656e; --mp-ctl: #62656e;/.test(ex)); }
-// ---- PROSE-NAV: About / Disclaimers / Getting Started keep their section nav beside the text at 992-1200px ----
+// ---- PROSE-NAV / SHOT-SMALLPAGES-18: About / Disclaimers / Getting Started keep their section nav beside the
+// text, and start at the title's left edge like every settings page (offset-m1 / offset-xl1 put them 100px right) ----
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const ocss = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8');
-    const i = ocss.indexOf('@media (min-width: 992px) and (max-width: 1200px) {'), blk = i < 0 ? '' : ocss.slice(i, ocss.indexOf('}', i));
-    const m = blk.match(/main \.row > \.col\.m8\.offset-m1 \{ width: calc\(100% - ([\d.]+)% - (\d+)px\);/);
-    // the row is 772-980px in this band (the rig measured 780 at a 1024 window); offset-m1 is 8.333%
-    const fits = !!m && [772, 780, 900, 980].every(R => R * 0.083333 + (R * (1 - m[1] / 100) - +m[2]) + 250 <= R + 0.01);
-    ok('PROSE-NAV: the m8 + offset-m1 prose column leaves the 250px nav its room up to xl (it dropped 1634px down at 1024)', fits, blk);
-    const hasProse = ['about', 'disclaimers', 'getting-started'].every(p => fs.readFileSync(ROOT + `/src/options/pages/${p}/${p}.html`, 'utf8').includes('class="col s12 m8 offset-m1 xl7 offset-xl1"'));
-    ok('...and the three prose pages still use that column', hasProse); }
+    const m9 = /@media \(min-width: 992px\) \{[^@]*?main \.row > \.col\.m9 \{ width: calc\(100% - 250px\); \}/.test(ocss);
+    const xl = ocss.match(/@media \(min-width: 1201px\) \{\s*main \.row > \.col\.m9\.xl7 \{ width: ([\d.]+)%; \}/);
+    // the row is 772-980px from 992 to 1200 (the rig measured 780 at a 1024 window) and wider from xl
+    const fits = m9 && !!xl && [960, 1200, 1700].every(R => R * xl[1] / 100 + 250 <= R);
+    ok('PROSE-NAV: the m9 prose column leaves the 250px nav its room from 992px (it dropped 1634px down at 1024), and keeps the xl7 measure from xl', fits, [m9, xl && xl[1]]);
+    const cols = ['about', 'disclaimers', 'getting-started'].map(p => /<div class="row">\s*<div class="([^"]+)">/.exec(fs.readFileSync(ROOT + `/src/options/pages/${p}/${p}.html`, 'utf8'))?.[1]);
+    ok('SHOT-SMALLPAGES-18: ...and the three prose pages use that column with no offset, so their text starts at the title like the settings pages',
+       cols.every(c => c === 'col s12 m9 xl7'), cols); }
 // ---- TITLE-PAD: the options page title keeps room above the header rule ----
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const ocss = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8');
