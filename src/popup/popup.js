@@ -57,6 +57,10 @@ const i18n = (key, dflt, vars) => {
         return vars ? String(dflt).replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m)) : dflt;
     }
 };
+// 'w'/'b' -> the side's name in the loaded language; readout builders call it so a language change renames it.
+const color_name = (c) => c === 'w' ? i18n('color.white', 'White') : i18n('color.black', 'Black');
+// A readout cached as a builder (see update_best_move) is formatted on each paint, so it follows the language.
+const readout_text = (x) => typeof x === 'function' ? x() : x;
 
 // Error codes (registry: MephistoI18n.ERRORS; table: README "Error codes"), shown as "MPH-U02: <message>".
 const err_line = (code, vars) => { try { return MephistoI18n.errText(code, vars); } catch (e) { return String(code); } };
@@ -109,8 +113,10 @@ function apply_language() {
     update_snap_follow_button();
     paint_idle_detection();
     show_maia2_oppo_source();
-    // apply() overwrote #chess_line_1 with the hint: repaint the cached move.
+    // apply() overwrote #chess_line_1 with the hint: repaint the cached move. Readout and score are cached as
+    // builders, so both come back in the language just loaded (the first engine answer often beats the locale).
     update_best_move_suffix();
+    update_evaluation(last_eval_string);
 }
 
 let pending_stops = 0; // bestmoves still owed by searches we abandoned -- drop that many (see abandon_search)
@@ -1806,7 +1812,9 @@ function on_engine_best_move(best, threat, isTerminal=false) {
     } else {
         // Pondering the opponent's turn: say so, or it looks like a stalled search (Maia can't ponder)
         const pondering = config.ponder && toplay_side !== our_side() && !is_one_pass();
-        update_best_move(`${pondering ? i18n('panel.msg.pondering', 'Pondering - ') : ''}` + i18n('panel.msg.to_play_best', '{side} to play, best move is {move}', {side: toplay, move: esc_html(notate(last_eval.fen, best))}));
+        const fen = last_eval.fen, move = best, side = turn;
+        update_best_move(() => `${pondering ? i18n('panel.msg.pondering', 'Pondering - ') : ''}` + i18n('panel.msg.to_play_best', '{side} to play, best move is {move}',
+            {side: color_name(side), move: esc_html(notate(fen, move))}));
     }
 
     if (toplay_side === our_side()) {
@@ -2044,8 +2052,9 @@ function on_engine_evaluation(info) {
         // calibration samples: same filter, plus depth >= 12 so the machine is measured at speed
         if (Number.isFinite(l0.depth) && l0.depth >= 12) { record_nps_sample(l0.nps); record_advice_nps(l0.nps); }
     }
-    update_evaluation(('mate' in l0) ? i18n('panel.msg.mate_in', 'Checkmate in {n}', {n: l0.mate})
-        : i18n('panel.msg.score_at_depth', 'Score: {score} at depth {depth}', {score: l0.score / 100.0, depth: l0.depth}));
+    const {mate, score, depth} = l0;
+    update_evaluation(('mate' in l0) ? () => i18n('panel.msg.mate_in', 'Checkmate in {n}', {n: mate})
+        : () => i18n('panel.msg.score_at_depth', 'Score: {score} at depth {depth}', {score: score / 100.0, depth}));
     render_wdl(l0);
     render_alt_lines();
 
@@ -3021,9 +3030,9 @@ function request_tablebase(fen) {
         if (pick && last_eval.fen === fen && last_eval.bestmove && last_eval.bestmove !== pick
             && move_possible_here(fen, pick)) {
             last_eval.bestmove = pick;
-            const side = (turn === 'w') ? i18n('color.white', 'White') : i18n('color.black', 'Black');
-            update_best_move(i18n('panel.msg.to_play_best', '{side} to play, best move is {move}',
-                {side, move: notate(fen, pick)}));
+            const side = turn;
+            update_best_move(() => i18n('panel.msg.to_play_best', '{side} to play, best move is {move}',
+                {side: color_name(side), move: notate(fen, pick)}));
             render_move_reason(pick);
             draw_moves();
             return;
@@ -4885,12 +4894,14 @@ function parse_position_from_response(txt) {
 }
 
 // The last engine line the evaluation row was given: a Tablebase Display change rebuilds the row from it.
+// A string, or a builder that formats it in the loaded language (apply_language re-runs it).
 let last_eval_string = null;
 
 // Both readings on one line, each named (`Score: 2.31 at depth 24 / Tablebase: winning, DTZ 27`): an
 // estimate and a result, side by side. With no tablebase answer the engine's number stands.
-function update_evaluation(eval_string) {
-    if (eval_string != null) last_eval_string = eval_string;
+function update_evaluation(eval_src) {
+    if (eval_src != null) last_eval_string = eval_src;
+    const eval_string = readout_text(eval_src);
     if (eval_string != null && config.computer_evaluation) {
         const tb = tb_show_tb() ? tablebase_label() : '';
         const engine = tb_show_engine() ? eval_string : '';
@@ -5108,10 +5119,11 @@ function readout_extras() {
     return extra ? `<span class="line1-extra">${extra}</span>` : '';
 }
 
+// line1: the readout HTML, or a builder of it; a builder is re-run on a language change (apply_language).
 function update_best_move(line1) {
     if (line1 != null) {
         last_best_move_line = line1;
-        PANEL_ROOT.getElementById('chess_line_1').innerHTML = line1 + readout_extras();
+        PANEL_ROOT.getElementById('chess_line_1').innerHTML = readout_text(line1) + readout_extras();
     }
 }
 
@@ -5131,13 +5143,13 @@ function set_idle_reason(text) {
     el.hidden = !idle_reason_text;
 }
 const clear_idle_reason = () => set_idle_reason('');
-let last_best_move_line = null; // the readout without the tablebase suffix, so it can be re-rendered
+let last_best_move_line = null; // the readout (or its builder) without the tablebase suffix, so it can be re-rendered
 
 // the tablebase answer arrives after the readout is drawn, so re-render with the verdict appended
 function update_best_move_suffix() {
     if (last_best_move_line == null) return;
     const el = PANEL_ROOT.getElementById('chess_line_1');
-    if (el) el.innerHTML = last_best_move_line + readout_extras();
+    if (el) el.innerHTML = readout_text(last_best_move_line) + readout_extras();
 }
 
 // navigator.clipboard needs a secure context and focus; the execCommand fallback covers the rest.
@@ -7930,13 +7942,14 @@ function on_new_pos_4pc(payload) {
     request_remote_configure({Mode: mode || 'teams', MultiPV: Math.max(1, parseInt(config.multiple_lines) || 1)}).catch(() => {});
     // the readout, from a streamed frame or the final line: the score flipped to your team
     const show_eval = (x, depth) => {
-        if ('mate' in x) update_evaluation(i18n('panel.msg.mate_in', 'Checkmate in {n}', {n: flip * x.mate}));
-        else if (Number.isFinite(x.score) && Number.isFinite(depth)) {
-            update_evaluation(i18n('panel.msg.score_at_depth', 'Score: {score} at depth {depth}',
-                {score: (flip * x.score / 100).toFixed(2), depth}));
+        const {mate, score} = x;
+        if ('mate' in x) update_evaluation(() => i18n('panel.msg.mate_in', 'Checkmate in {n}', {n: flip * mate}));
+        else if (Number.isFinite(score) && Number.isFinite(depth)) {
+            update_evaluation(() => i18n('panel.msg.score_at_depth', 'Score: {score} at depth {depth}',
+                {score: (flip * score / 100).toFixed(2), depth}));
         }
     };
-    const show_best = (move) => update_best_move(i18n('panel.msg.fourpc_to_play', '{seat} to play, best move is {move}',
+    const show_best = (move) => update_best_move(() => i18n('panel.msg.fourpc_to_play', '{seat} to play, best move is {move}',
         {seat: seatName, move}));
     toggle_calculating(true);
     native_send('analyse', {fen4, time: Math.max(200, config.compute_time || 1000)}, (info) => {
@@ -10939,8 +10952,9 @@ function on_native_info(info, fen) {
         } else if (is_calculating) {
             // a score with no pv (a dead-drawn or terminal position) left the progress bar up forever
             is_calculating = false;
-            update_best_move(Number.isInteger(info.depth)
-        ? i18n('panel.msg.searching_depth', 'Searching (depth {depth})', {depth: info.depth})
+            const depth = info.depth;
+            update_best_move(() => Number.isInteger(depth)
+        ? i18n('panel.msg.searching_depth', 'Searching (depth {depth})', {depth})
         : i18n('panel.msg.searching', 'Searching'));
         }
     }

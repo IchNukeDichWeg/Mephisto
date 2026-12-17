@@ -4839,7 +4839,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             var last_pos = {startFen: null, moves: ''};
             var instant_reply_fen = null, search_start = Date.now();
             var is_remote=()=>false, flush_held_eval=()=>{}, variant_result=()=>null, move_possible_here=()=>true,
-              tablebase_pick=()=>null, update_evaluation=()=>{}, update_best_move=(t)=>shown.push(t), notate=(f,m)=>m,
+              tablebase_pick=()=>null, update_evaluation=()=>{}, update_best_move=(t)=>shown.push(typeof t === 'function' ? t() : t), notate=(f,m)=>m,
               our_side=()=>${JSON.stringify(side)}, request_threat_human=()=>{}, request_second_opinion=()=>{}, request_safety_net_human=()=>{},
               bgTrace=()=>{}, premove_reply_playable=()=>true, maybe_end_game=()=>null, book_pick=()=>null,
               playstyle_pick=m=>m, contempt_pick=m=>m, CONTEMPT_CP=30, clock_aware=()=>false,
@@ -4847,7 +4847,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
               draw_human_reply=()=>{}, draw_safety_net=()=>{}, note_engine_healthy=()=>{}, toggle_calculating=()=>{},
               is_one_pass=()=>false, clear_next_move_eta=()=>{}, set_idle_reason=()=>{};`
             + psrc.slice(psrc.indexOf('const esc_html = '), psrc.indexOf('\n\n', psrc.indexOf('const esc_html = '))) + '\n'   // the readout escapes the move (audit 3.1.335 POPUP1-1)
-            + on_engine_best_move_src, c);
+            + declSrc(psrc, 'color_name') + '\n' + on_engine_best_move_src, c);
         try { vm.runInContext(`on_engine_best_move('e2e4', null, true)`, c); } catch (err) { return {err: err.message}; }
         return {best: vm.runInContext('last_eval.bestmove || null', c), played, shown};
     };
@@ -4969,7 +4969,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
         vm.runInContext(`var config = {variant: '3check', autoplay: true, ponder: false, simon_says_mode: false};
             var turn = 'b', last_eval = {fen: '', lines: [{score: 0, depth: 20}]}, last_pos = {startFen: null, moves: ''};
-            var is_remote = () => false, flush_held_eval = () => {}, update_evaluation = (t) => shown.push('eval:' + t), update_best_move = (t) => shown.push(t),
+            var is_remote = () => false, flush_held_eval = () => {}, update_evaluation = (t) => shown.push('eval:' + (typeof t === 'function' ? t() : t)), update_best_move = (t) => shown.push(typeof t === 'function' ? t() : t),
                 clear_next_move_eta = () => {}, toggle_calculating = () => {}, is_one_pass = () => false, move_possible_here = () => false, engine_out_of_sync = () => shown.push('sync');`
             + fn('variant_result') + fn('on_engine_best_move'), c);
         // a real chess.js 3check game: white checks whenever it can, black never does, until white has given three
@@ -6019,8 +6019,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         const line = src.slice(s, src.indexOf(';\n', at) + 1);
         let shown = null;
         const c = vm.createContext({
-            update_best_move: (h) => { shown = h; }, notate: (fen, u) => u,   // notate's fallback: the raw string
-            pondering: false, toplay: 'White', best: BAD, last_eval: {fen: 'x'},
+            update_best_move: (h) => { shown = typeof h === 'function' ? h() : h; }, notate: (fen, u) => u,   // notate's fallback: the raw string
+            pondering: false, color_name: () => 'White', side: 'w', move: BAD, fen: 'x',
         });
         vm.runInContext(esc + line, c);
         ok('POPUP1-1 (3.1.335): readout carries no engine markup', typeof shown === 'string' && !shown.includes('<img'), shown);
@@ -6558,7 +6558,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const de = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
     const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
     const fn = (head) => { try { return declSrc(src, headName(head)) + '\n'; } catch (e) { return ''; } };
-    const code = ['function apply_language() {', 'function update_best_move(line1) {', 'function update_best_move_suffix() {'].map(fn).join('\n');
+    const code = ['function apply_language() {', 'function update_best_move(line1) {', 'function update_best_move_suffix() {'].map(fn).join('\n')
+        + declSrc(src, 'readout_text') + '\n';
     const mk = () => {
         // the markup as shipped: #chess_line_1 carries data-i18n-html="panel.not_detected_hint"
         const line = {dataset: {i18nHtml: 'panel.not_detected_hint'}, innerHTML: en['panel.not_detected_hint']};
@@ -6566,7 +6567,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
                       querySelectorAll: (s) => s === '[data-i18n-html]' ? [line] : []};
         const c = vm.createContext({navigator: {platform: 'MacIntel'}, PANEL_ROOT: root, readout_extras: () => '',
             sync_elo_slider() {}, annotate_hotkey_labels() {}, repaint_turn_switch() {}, update_snap_follow_button() {}, set_turn_switch() {},
-            paint_idle_detection() {}, show_maia2_oppo_source() {}});   // the status line has its own check (audit 3.1.337 POPUPHTML-1)
+            paint_idle_detection() {}, show_maia2_oppo_source() {}, update_evaluation() {}, last_eval_string: null});   // the status line has its own check (audit 3.1.337 POPUPHTML-1)
         c.self = c;
         vm.runInContext(isrc, c);
         c.MephistoI18n.setFallback(en); c.MephistoI18n.setStrings('de', de);
@@ -6623,7 +6624,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         const root = {getElementById: (id) => byId[id] || null,
                       querySelectorAll: (s) => s === '[data-i18n]' ? [side, follow].filter(n => n.dataset.i18n) : []};
         const c = vm.createContext({navigator: {platform: 'MacIntel'}, PANEL_ROOT: root, PANEL_TIP_HOST: root,
-            sync_elo_slider() {}, annotate_hotkey_labels() {}, update_best_move_suffix() {}, update_best_move() {}, init_tooltips() {},
+            sync_elo_slider() {}, annotate_hotkey_labels() {}, update_best_move_suffix() {}, update_best_move() {}, init_tooltips() {}, update_evaluation() {}, last_eval_string: null,
             paint_idle_detection() {}, show_maia2_oppo_source() {},   // the status line has its own check (audit 3.1.337 POPUPHTML-1)
             snap_crop: {x: 1}, snap_following: () => true});
         c.self = c;
@@ -6918,7 +6919,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
                       querySelectorAll: (s) => s === '[data-i18n-html]' ? [line] : []};
         const c = vm.createContext({PANEL_ROOT: root, PANEL_TIP_HOST: root, last_best_move_line: painted,
             sync_elo_slider() {}, annotate_hotkey_labels() {}, repaint_turn_switch() {}, update_snap_follow_button() {},
-            paint_idle_detection() {}, show_maia2_oppo_source() {}, init_tooltips() {}, readout_extras: () => ''});
+            paint_idle_detection() {}, show_maia2_oppo_source() {}, init_tooltips() {}, readout_extras: () => '', update_evaluation() {}, last_eval_string: null,
+            readout_text: (x) => typeof x === 'function' ? x() : x});
         c.self = c;
         vm.runInContext(isrc, c);
         c.MephistoI18n.setFallback(en); c.MephistoI18n.setStrings('de', de);
@@ -6947,7 +6949,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     // the settings-page path's repaint for the same keys
     const watch = line("if (key === 'tablebase' || key === 'tablebase_show') {");
     const code = [line('const TB_SHOW_MODES ='), fn('function tb_show() {'), line('function tb_show_tb()'), line('function tb_show_engine('),
-                  fn('function update_evaluation(')].join('\n');
+                  fn('function update_evaluation('), line('const readout_text =')].join('\n');
     ok('POPUP1-4 (3.1.337): the select handler, the settings repaint and update_evaluation are found', quick && watch && fn('function update_evaluation('));
     const mk = () => {
         const evalEl = {innerHTML: ''}, saved = {};
@@ -7656,6 +7658,7 @@ print(json.dumps(ns['panel_owned'](json.loads(sys.argv[2]))))`;
         vm.runInContext(`const i18n = (k, d, v) => MephistoI18n.t(k, d, v);
             function sync_elo_slider() {} function annotate_hotkey_labels() {} function repaint_turn_switch() {}
             function update_snap_follow_button() {} function update_best_move_suffix() {} function show_maia2_oppo_source() {}
+            function update_evaluation() {} var last_eval_string = null;
             ${idleSrc}${fnOf('apply_language')}${fnOf('set_detection_status')}`, c);
         steps(c);
         return el.textContent;
@@ -9598,4 +9601,51 @@ const G1 = (() => {
         ok('...Help Mode (a stale stored config with Autoplay) is not capped', size({help_mode: true}, 60, 12).go === 'go infinite' && size({help_mode: true}, 60, 12).depth_ceiling === null,
            size({help_mode: true}, 60, 12));
     } catch (e) { fails++; console.log('FAIL DEPTH-GO threw: ' + (e && e.stack || e)); }
+}
+// ---- audit 3.1.343 SHOT-LIVE-5 / POPUP3-VIS-1: a locale landing after the engine's answer re-formats the readout and the score ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'), isrc = fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8');
+    const dir = ROOT + '/src/i18n/locales';
+    const en = JSON.parse(fs.readFileSync(dir + '/en.json', 'utf8')), de = JSON.parse(fs.readFileSync(dir + '/de.json', 'utf8'));
+    try {
+        const el = {chess_line_1: {innerHTML: ''}, evaluation: {innerHTML: ''}};
+        const root = {getElementById: (id) => el[id] || null, querySelectorAll: () => []};
+        const c = vm.createContext({console: {log() {}, warn() {}}, JSON, Date, Math, PANEL_ROOT: root}); c.self = c; c.window = c;
+        vm.runInContext(isrc, c);
+        c.EN = en;
+        // the real readout path: on_engine_evaluation and on_engine_best_move paint through the real cache and apply_language
+        vm.runInContext(`MephistoI18n.setFallback(EN);
+            var i18n = (k, d, v) => MephistoI18n.t(k, d, v);
+            var config = {variant: 'chess', autoplay: false, help_mode: true, simon_says_mode: false, ponder: false, computer_evaluation: true};
+            var turn = 'w', last_eval = {fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', lines: [{score: 224, depth: 1}]};
+            var last_pos = {startFen: null, moves: ''}, last_pos_eval = null, instant_reply_fen = null, search_start = Date.now();
+            var is_remote=()=>false, flush_held_eval=()=>{}, variant_result=()=>null, move_possible_here=()=>true,
+              tablebase_pick=()=>null, notate=(f,m)=>m, our_side=()=>'black', request_threat_human=()=>{}, request_second_opinion=()=>{},
+              request_safety_net_human=()=>{}, bgTrace=()=>{}, premove_reply_playable=()=>true, maybe_end_game=()=>null, book_pick=()=>null,
+              playstyle_pick=m=>m, contempt_pick=m=>m, CONTEMPT_CP=30, clock_aware=()=>false, request_automove=()=>{},
+              render_move_reason=()=>{}, draw_moves=()=>{}, draw_threat=()=>{}, draw_human_reply=()=>{}, draw_safety_net=()=>{},
+              note_engine_healthy=()=>{}, toggle_calculating=()=>{}, is_one_pass=()=>true, clear_next_move_eta=()=>{}, set_idle_reason=()=>{},
+              update_eval_bar=()=>{}, nps_is_trustworthy=()=>false, render_wdl=()=>{}, render_alt_lines=()=>{}, opp_alert_maybe_fire=()=>{},
+              tb_show_tb=()=>false, tb_show_engine=()=>true, tablebase_label=()=>'', readout_extras=()=>'',
+              sync_elo_slider=()=>{}, annotate_hotkey_labels=()=>{}, repaint_turn_switch=()=>{}, update_snap_follow_button=()=>{},
+              paint_idle_detection=()=>{}, show_maia2_oppo_source=()=>{};
+            let last_best_move_line = null, last_eval_string = null;`
+            + psrc.slice(psrc.indexOf('const esc_html = '), psrc.indexOf('\n\n', psrc.indexOf('const esc_html = '))) + '\n'
+            + ['color_name', 'readout_text', 'update_best_move', 'update_best_move_suffix', 'update_evaluation', 'apply_language',
+               'on_engine_evaluation', 'on_engine_best_move'].map(n => declSrc(psrc, n)).join('\n'), c);
+        // a one-pass engine (Maia) answers once, in English, before the German table arrives
+        vm.runInContext(`on_engine_evaluation(last_eval); on_engine_best_move('e2e4', null, true);`, c);
+        const enLine = el.chess_line_1.innerHTML, enEval = el.evaluation.innerHTML;
+        c.DE = de;
+        vm.runInContext(`MephistoI18n.setStrings('de', DE); apply_language();`, c);
+        const want = de['panel.msg.to_play_best'].replace('{side}', de['color.white']).replace('{move}', 'e2e4');
+        const wantEval = de['panel.msg.score_at_depth'].replace('{score}', '2.24').replace('{depth}', '1');
+        ok('SHOT-LIVE-5: the readout painted in English before the locale loaded is re-formatted in German by the language pass',
+           enLine.startsWith('White to play') && el.chess_line_1.innerHTML === want, [enLine, el.chess_line_1.innerHTML]);
+        ok('SHOT-LIVE-5: ...and so is the Score line', enEval.startsWith('Score: 2.24') && el.evaluation.innerHTML === wantEval, [enEval, el.evaluation.innerHTML]);
+        // a later engine frame for another position still wins over the rebuilt one
+        vm.runInContext(`last_eval = {fen: 'x', lines: [{score: -50, depth: 9}]}; on_engine_evaluation(last_eval);`, c);
+        ok('SHOT-LIVE-5: ...a new frame replaces it, in the loaded language', el.evaluation.innerHTML === de['panel.msg.score_at_depth'].replace('{score}', '-0.5').replace('{depth}', '9'), el.evaluation.innerHTML);
+    } catch (e) { fails++; console.log('FAIL SHOT-LIVE-5 threw: ' + (e && e.stack || e)); }
 }
