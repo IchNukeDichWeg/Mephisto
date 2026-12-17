@@ -240,7 +240,8 @@ function handleExtensionMessage(response, sender, sendResponse) {
             return;
         }
         // the think/move timing the popup read fresh for this move, so slider changes apply at once
-        if (response.timing) Object.assign(config, response.timing);
+        moveTiming = response.timing || null;
+        if (moveTiming) Object.assign(config, moveTiming);
         const gen = beginMoving(response.think, response.verify === false);
         // A rejected click escapes the sync try below: re-push as a resume, as the mismatch abort does.
         const failed = (e) => {
@@ -281,6 +282,10 @@ function handleExtensionMessage(response, sender, sendResponse) {
         config = {...response.config};
         // the Move Time setting; config.move_time is overwritten per automove with the paced value
         config.move_time_setting = config.move_time;
+        // A push during a move (a quick setting, an adopted Maia rating) carries the raw settings: the
+        // clicks still to come keep this move's paced timing, or a scramble's capped travel went back
+        // to the full Move Time.
+        if (moving && moveTiming) Object.assign(config, moveTiming);
         applyHideOpponent(!!config.hide_opponent); // follows the setting on every config push
         syncUserArrowWatch();                      // Evals on Your Arrows, likewise
         maybeCheckStreamer();   // opt-in; one lookup per opponent, skipped entirely when off
@@ -3218,6 +3223,7 @@ let movingWatchdog = null;
 let movingSince = 0;
 let movingBudget = 0;
 let movingSpeculative = false; // the in-flight session is a blind premove, not a real move
+let moveTiming = null;          // the paced think/move timing of the latest automove (fresh_timing)
 let moveGen = 0;               // identifies a session, so a superseded one can't clear its successor
 
 // set and cleared explicitly, never toggled: the watchdog and the move's `.finally` can both fire

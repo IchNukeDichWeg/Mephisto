@@ -2546,11 +2546,11 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     // the real pushConfig branch of handle(), and the real line that applies one move's timing
     const pa = s.indexOf('} else if (response.pushConfig) {'), pb = s.indexOf('} else if (response.drawHint) {', pa);
     const pushBody = s.slice(s.indexOf('{', pa) + 1, pb);
-    const timingLine = (s.match(/^\s*if \(response\.timing\) Object\.assign\(config, response\.timing\);$/m) || [''])[0];
+    const timingLine = (s.match(/^\s*moveTiming = response\.timing \|\| null;\n\s*if \(moveTiming\) Object\.assign\(config, moveTiming\);$/m) || [''])[0];
     const c = vm.createContext({console: {log() {}, warn() {}}, setTimeout, Promise, Date, Math, inputs: [], dragMs: [],
         DOMRect: function (x, y, w, h) { Object.assign(this, {x, y, width: w, height: h}); }});
     vm.runInContext(`var site = 'lichess', moveGen = 0, pendingForPush = null, lastAimed = null, lastPushKey = null, lastDisplayKey = null;
-        var config = null;
+        var config = null, moving = false, moveTiming = null;
         var document = {querySelector: () => null};
         const DROP_RE = /^[A-Z]@/, UCI_RE = /^[a-h][1-8][a-h][1-8][qrbnk]?$/, DRAG_MIN_MS = 250, POCKET_ROLE = {};
         const FITTS_REF_ID = 2;
@@ -4182,3 +4182,31 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('CONTENT1-RARE-6: a key bound while the Cyrillic layout was on still wins over the Latin letter',
        press('ф', 'KeyA') === 'panic!', press('ф', 'KeyA'));
 })().catch(e => { fails++; console.log('FAIL CONTENT1-RARE-6 checks threw: ' + (e && e.stack || e)); });
+
+// ---- audit 3.1.343 CONTENT1-RARE-12: a config push during a move keeps that move's paced timing ----
+// The automove writes its clock-paced timing into config; a push landing mid-move replaced config with
+// the raw settings, so the clicks still to come used the full Move Time. Real pushConfig branch.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const pa = s.indexOf('} else if (response.pushConfig) {'), pb = s.indexOf('} else if (response.drawHint) {', pa);
+    const pushBody = s.slice(s.indexOf('{', pa) + 1, pb);
+    const timing = (s.match(/^\s*moveTiming = response\.timing \|\| null;\n\s*if \(moveTiming\) Object\.assign\(config, moveTiming\);$/m) || [''])[0];
+    const c = vm.createContext({});
+    vm.runInContext(`var config = null, moving = false, moveTiming = null, lastPushKey = null, lastDisplayKey = null;
+        function applyHideOpponent() {} function syncUserArrowWatch() {} function maybeCheckStreamer() {}
+        function startPositionObserver() {} function schedulePush() {}
+        function push(cfg) { const response = {pushConfig: true, config: cfg}; ${pushBody} }
+        function automove(t) { const response = {automove: true, timing: t}; ${timing} moving = true; }`, c);
+    const RAW = {move_time: 1000, move_variance: 1000, think_time: 3000, think_variance: 3000};
+    vm.runInContext('push', c)({...RAW});
+    vm.runInContext('automove', c)({move_time: 150, move_variance: 0, think_time: 400, think_variance: 0});
+    vm.runInContext('push', c)({...RAW, autoplay: true});   // a quick setting flipped mid-move
+    const mid = JSON.parse(JSON.stringify(vm.runInContext('config', c)));
+    ok('CONTENT1-RARE-12: a push mid-move keeps the move\'s paced timing and still takes the new setting',
+       !!timing && mid.move_time === 150 && mid.move_variance === 0 && mid.think_time === 400 && mid.autoplay === true, mid);
+    ok('CONTENT1-RARE-12: ...and the Move Time setting (the drag gate) is still the raw one', mid.move_time_setting === 1000, mid);
+    vm.runInContext('moving = false', c);
+    vm.runInContext('push', c)({...RAW});
+    ok('CONTENT1-RARE-12: a push between moves takes the settings as they are', vm.runInContext('config.move_time', c) === 1000);
+}
