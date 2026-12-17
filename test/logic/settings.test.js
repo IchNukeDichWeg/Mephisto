@@ -5826,3 +5826,23 @@ const HK = (() => {
     ok('SHOT-GEN-DARK-6: ...and keyboard focus draws an accent bar, as materialize removes the li outline',
         /var\(--mp-on\)/.test(decl(D + KEY, 'box-shadow') || ''), decl(D + KEY, 'box-shadow'));
 }
+// ---- audit 3.1.343 SHOT-GEN-DARK-7: dark mode greys out a disabled select row ----
+// html.dark's `.dropdown-content li > span` text colour (0,2,3) outranked materialize's li.disabled 30% black
+// (0,2,2), so Panel Detail's disabled "Custom" read as pickable as Minimal/Standard/Full and lit up on hover.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const css = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(m => ({sels: m[1].split(',').map(s => s.trim()), body: m[2]}));
+    const decl = (sel, prop) => rules.filter(r => r.sels.includes(sel)).map(r => new RegExp(`(?:^|;)\\s*${prop}:\\s*([^;]+)`).exec(r.body)?.[1].trim()).filter(Boolean).pop();
+    // specificity of a plain compound selector list: [ids, classes + pseudo-classes, elements]
+    const spec = (sel) => [(sel.match(/#/g) || []).length, (sel.match(/\.|:(?!:)/g) || []).length, (sel.match(/(?:^|[\s>+~])[a-z]+/gi) || []).length];
+    const beats = (a, b) => { const x = spec(a), y = spec(b); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return true; };
+    const DIS = 'html.dark .select-dropdown.dropdown-content li.disabled > span';
+    ok('SHOT-GEN-DARK-7: a disabled row reads --mp-mute in dark mode', decl(DIS, 'color') === 'var(--mp-mute)', decl(DIS, 'color'));
+    ok('SHOT-GEN-DARK-7: ...and that rule outranks the dark li > span text colour', beats(DIS, 'html.dark .dropdown-content li > span'), [spec(DIS)]);
+    const HOV = 'html.dark .select-dropdown.dropdown-content li.disabled:hover';
+    ok('SHOT-GEN-DARK-7: ...a hovered disabled row is not lit like a pickable one',
+        decl(HOV, 'background-color') === 'transparent' && beats(HOV, 'html.dark .select-dropdown.dropdown-content li:hover') && spec(HOV).join() !== spec('html.dark .select-dropdown.dropdown-content li:hover').join(),
+        decl(HOV, 'background-color'));
+    ok('SHOT-GEN-DARK-7: ...and it shows the default cursor, not the pointer', decl('.select-dropdown.dropdown-content li.disabled', 'cursor') === 'default');
+}

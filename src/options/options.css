@@ -587,6 +587,11 @@ html.dark body.keyboard-focused .select-dropdown.dropdown-content li:focus { bac
 html.dark .select-dropdown.dropdown-content li.selected:hover,
 html.dark body.keyboard-focused .select-dropdown.dropdown-content li.selected:focus { background-color: var(--mp-on-soft); }
 html.dark body.keyboard-focused .select-dropdown.dropdown-content li:focus { box-shadow: inset 3px 0 0 var(--mp-on); }
+/* a disabled row (Panel Detail's "Custom"): the li > span rule above outranks materialize's 30% black, so
+   it read as pickable as its neighbours and lit up on hover; 30% black would vanish on --mp-raised anyway */
+html.dark .select-dropdown.dropdown-content li.disabled > span { color: var(--mp-mute); }
+html.dark .select-dropdown.dropdown-content li.disabled:hover { background-color: transparent; }
+.select-dropdown.dropdown-content li.disabled { cursor: default; }
 html.dark input:not([type]), html.dark input[type=text], html.dark input[type=number],
 html.dark textarea.materialize-textarea, html.dark .select-wrapper input.select-dropdown {
     color: var(--mp-text);
