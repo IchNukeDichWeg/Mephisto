@@ -4272,7 +4272,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const css = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8');
     // measured in the rig: drawn at 1500px, the board stayed 644px wide at 1000px, over the section menu
-    ok('RV-RESIZE: under 1100px the board column has no content minimum',
+    ok('RV-RESIZE: in the narrow layout the board column has no content minimum',
        /\.rv-boardrow \{ grid-template-columns: 26px minmax\(0, 1fr\); \}/.test(css));
     try {
         let cb = null, observed = null, width = 600;
@@ -4757,3 +4757,17 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const exp = declSrc(rsrc, 'EXPORT_RESET');
     const expMissing = dark.map(([k]) => k).filter(k => !new RegExp(`\\.rv-c-${k} \\{[^}]*--rv-t: #`).test(exp));
     ok('SHOT-REVIEW-9: ...and the exported dark block sets the text shade for every class', dark.length === 13 && !expMissing.length, expMissing); }
+// ---- audit 3.1.343 SHOT-REVIEW-5: each report grid collapses before its track minimums outgrow the column ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const css = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8');
+    // the base rule's track minimums plus its column gaps, against the width the narrow rule takes over at
+    const need = (sel) => { const i = css.indexOf('\n' + sel + ' {'); const body = css.slice(i, css.indexOf('}', i));
+        const cols = (/grid-template-columns:\s*([^;]+);/.exec(body) || [])[1] || '';
+        const mins = (cols.match(/minmax\([^)]*\)|\S+/g) || []).map(t => parseFloat(t.replace(/^minmax\(/, '')) || 0);
+        const gap = +((/\bgap:\s*(?:\d+px\s+)?(\d+)px;/.exec(body) || [])[1] || 0);
+        return mins.reduce((a, b) => a + b, 0) + gap * (mins.length - 1); };
+    const at = (sel) => { const m = new RegExp('@container \\(max-width: (\\d+)px\\) \\{[^@]*?' + sel.replace(/\./g, '\\.') + ' \\{ grid-template-columns').exec(css); return m ? +m[1] : 0; };
+    const got = ['.rv-summary', '.rv-boardrow', '.rv-strength-row'].map(sel => [sel, need(sel), at(sel)]);
+    ok('SHOT-REVIEW-5: the summary, board row and strength row switch on their column (a container query) at or above what their tracks need',
+       got.every(([, n, a]) => n > 500 && a >= n), got);
+    ok('SHOT-REVIEW-5: ...the report and strength sections are the containers', /#rv-report, #rv-strength \{ container-type: inline-size; \}/.test(css)); }

@@ -137,7 +137,12 @@ html.dark .rv-status.rv-bad { color: #e06060; }   /* #d15050 was 4.2:1 on the da
 .rv-summary .rv-graph-wrap { margin: 0; min-width: 0; position: relative; display: flex; flex-direction: column; gap: 8px; }
 .rv-summary #rv_graph { position: relative; flex: 1 1 0; min-height: 140px; }
 .rv-summary #rv_graph svg { position: absolute; inset: 0; display: block; height: 100%; width: 100%; }
-@media (max-width: 1000px) { .rv-summary { grid-template-columns: 1fr; } }
+/* The report's grids switch on the COLUMN's width, not the window's: the column is the window less the
+   sidebar and the 250px section nav (about V-516px), so the old window breakpoints left 1001-1189px
+   windows with a grid wider than its column, running under the section nav. */
+#rv-report, #rv-strength { container-type: inline-size; }
+/* 300 + 12 + 280 = 592px of track minimums */
+@container (max-width: 600px) { .rv-summary { grid-template-columns: 1fr; } }
 
 #rv_cards .rv-card { padding: 9px 11px; }
 #rv_cards .rv-card h4 { margin: 0 0 4px; font-size: 11px; }
@@ -508,9 +513,10 @@ html.dark .rv-ev-strong  { color: #e06060; }
 /* cells clip rather than widen the row: a grid item defaults to min-content */
 .rv-mrow > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* Narrow: the move list drops below the board. At the END on purpose: a media query adds no
-   specificity, so placed above the base rules it would lose to them. */
-@media (max-width: 1100px) {
+/* Narrow: the move list drops below the board. At the END on purpose: a container query adds no
+   specificity, so placed above the base rules it would lose to them. 660px: the wide row needs
+   34 + 300 + 290 + 2 x 10 = 644px. */
+@container (max-width: 660px) {
     /* minmax(0, ...): a bare 1fr has the board's drawn width as its minimum, so a board drawn at 1500px
        stayed 644px wide at 1000px, under the section menu */
     .rv-boardrow { grid-template-columns: 26px minmax(0, 1fr); }
@@ -549,7 +555,8 @@ html.dark .rv-ev-strong  { color: #e06060; }
 }
 .rv-strength-row #rv_strength_cards { margin-bottom: 0; }
 .rv-strength-row .rv-str-evidence { min-width: 0; }
-@media (max-width: 1000px) { .rv-strength-row { grid-template-columns: 1fr; } }
+/* 320 + 16 + 320 = 656px of track minimums */
+@container (max-width: 670px) { .rv-strength-row { grid-template-columns: 1fr; } }
 
 /* four-player review: its own block, nothing shared with the 8x8 report's grid */
 .rv4-row { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
