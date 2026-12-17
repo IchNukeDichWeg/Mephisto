@@ -1875,10 +1875,9 @@ function maiaBuckets(mine) {
     return buckets;
 }
 
-// Ordered buckets, so one sequential hue. Checked with the palette validator on the dark surface:
-// adjacent steps ΔE 15.5 normal / 14.1 protan, every step 3:1 against it. Direct-labelled and legended,
-// so identity is never colour alone.
-const HUMAN_RAMP = ['#f2fae6', '#a9d977', '#5fae4a', '#2f7d41'];
+// Ordered buckets, so one sequential hue; the colours are per theme in review.css (.rv-h0..3), as an
+// inline hex cannot follow the theme and the dark ramp's first step was 1.07:1 on the light page.
+// Direct-labelled and legended, so identity is never colour alone.
 const HUMAN_LABEL = ['Its first choice', 'Its next two', 'Further down', 'Outside its list'];
 
 function renderHumanChart() {
@@ -1890,7 +1889,8 @@ function renderHumanChart() {
         const buckets = maiaBuckets(mine);
         // the headline is the share the model played itself, in text; the thin bar carries the shape
         const segs = buckets.map((n, i) => n
-            ? `<div class="rv-hseg" style="flex: 0 0 ${n / mine.length * 100}%; background: ${HUMAN_RAMP[i]}"`
+            // grow by the count from a zero basis: percentages plus the bar's 2px gaps ran 6px past the row
+            ? `<div class="rv-hseg rv-h${i}" style="flex: ${n} 1 0"`
               + ` title="${esc(HUMAN_LABEL[i])}: ${n} of ${mine.length} (${Math.round(n / mine.length * 100)}%)"></div>`
             : '').join('');
         return `<div class="rv-hrow">
@@ -1902,7 +1902,7 @@ function renderHumanChart() {
     }).join('');
     if (!rows) { el.innerHTML = ''; return; }
     const legend = HUMAN_LABEL.map((t, i) =>
-        `<span><i style="background:${HUMAN_RAMP[i]}"></i>${esc(t)}</span>`).join('');
+        `<span><i class="rv-h${i}"></i>${esc(t)}</span>`).join('');
     el.innerHTML = rows + `<div class="rv-hlegend">${legend}</div>`;
 }
 

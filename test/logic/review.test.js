@@ -5572,3 +5572,30 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
            JSON.stringify(en) === '["First rating","Second rating"]' && JSON.stringify(ger) === '["Erste Wertung","Zweite Wertung"]', {en, ger});
     } catch (e) { fails++; console.log('FAIL REVIEW1-VIS-18 threw: ' + (e && e.stack || e)); }
 }
+// ---- audit 3.1.343 SHOT-REVIEW-8 / REVIEW1-VIS-2: the human-likeness bar is visible on the light theme and fits its row ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const css = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8');
+    try {
+        const el = {innerHTML: ''};
+        const c = vm.createContext({String, Math, $: (id) => (id === 'rv_human_chart' ? el : null)});
+        const moves = [1, 1, 1, 2, 4, 99].map((r, i) => ({color: 'w', maiaRank: r, ply: i}));
+        vm.runInContext('const esc = String; const playerName = String;\n'
+            + 'var report = {moves: ' + JSON.stringify(moves) + '};\n'
+            + ['maiaBuckets', 'HUMAN_LABEL', 'renderHumanChart'].map(n => declSrc(rj, n)).join('\n'), c);
+        vm.runInContext('renderHumanChart()', c);
+        const segs = [...el.innerHTML.matchAll(/<div class="rv-hseg ([^"]*)" style="([^"]*)"/g)].map(m => [m[1], m[2]]);
+        const swatches = [...el.innerHTML.matchAll(/<i ([^>]*)><\/i>/g)].map(m => m[1]);
+        ok('SHOT-REVIEW-8: segments and legend swatches take a themed class, never an inline colour',
+           JSON.stringify(segs.map(s => s[0])) === '["rv-h0","rv-h1","rv-h2","rv-h3"]' && !/background/.test(el.innerHTML)
+           && JSON.stringify(swatches) === '["class=\\"rv-h0\\"","class=\\"rv-h1\\"","class=\\"rv-h2\\"","class=\\"rv-h3\\""]', {segs, swatches});
+        ok('REVIEW1-VIS-2: segments grow by their count from a zero basis, so the 2px gaps no longer push the bar past its row',
+           JSON.stringify(segs.map(s => s[1])) === '["flex: 3 1 0","flex: 1 1 0","flex: 1 1 0","flex: 1 1 0"]', segs);
+        const lum = (h) => { const [r, g, b] = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(x => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+        const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+        const light = [0, 1, 2, 3].map(i => (new RegExp(`^\\.rv-h${i} \\{ background: (#[0-9a-f]{6}); \\}`, 'm').exec(css) || [])[1]);
+        const dark = [0, 1, 2, 3].map(i => (new RegExp(`^html\\.dark \\.rv-h${i} \\{ background: (#[0-9a-f]{6}); \\}`, 'm').exec(css) || [])[1]);
+        ok('SHOT-REVIEW-8: every step clears 3:1 on its own theme surface (#ffffff light, #16171b dark)',
+           light.every(h => h && ratio(h, '#ffffff') >= 3) && dark.every(h => h && ratio(h, '#16171b') >= 3), {light, dark});
+    } catch (e) { fails++; console.log('FAIL SHOT-REVIEW-8 threw: ' + (e && e.stack || e)); }
+}

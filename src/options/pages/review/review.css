@@ -551,6 +551,17 @@ html.dark .rv-ev-strong  { color: #e06060; }
 .rv-hnum { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .rv-hsub { color: var(--mp-mute); font-size: 11.5px; }
 .rv-hbar { display: flex; gap: 2px; height: 10px; }
+/* first choice carries the most contrast in both themes, so the light ramp runs dark to light.
+   Palette check (CIEDE2000, protan by Machado 2009): light on #ffffff every step >= 3.4:1, adjacent
+   steps >= 13.8 normal / 13.6 protan; dark on #16171b every step >= 3.5:1, >= 13.6 / 12.1 */
+.rv-h0 { background: #0c2a16; }
+.rv-h1 { background: #1b5530; }
+.rv-h2 { background: #2f7d41; }
+.rv-h3 { background: #5f9a2c; }
+html.dark .rv-h0 { background: #f2fae6; }
+html.dark .rv-h1 { background: #a9d977; }
+html.dark .rv-h2 { background: #5fae4a; }
+html.dark .rv-h3 { background: #2f7d41; }
 .rv-hseg { border-radius: 1px; }
 .rv-hseg:first-child { border-radius: 4px 1px 1px 4px; }
 .rv-hseg:last-child { border-radius: 1px 4px 4px 1px; }
