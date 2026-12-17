@@ -2482,9 +2482,18 @@ function render_explorer() {
     panel.style.display = show ? '' : 'none';
     // grow/shrink the fixed-size panel box to match: a status alone is one row, not the 6-row book block
     apply_explorer(!show ? false : explorer_data?.moves?.length ? 'book' : 'note');
+    panel.onclick = null;
     if (!show) { panel.innerHTML = ''; return; }
     if (!explorer_data?.moves?.length) { // say WHY there is no book data
-        panel.innerHTML = `<div class="bk-opening">${esc_html(explorer_note())}</div>`;
+        // one nowrap row: the title carries a line cut short, and the token line opens Settings, where the
+        // fix is (the old 401 hint named the path in ~1000px of text the 368px box cut at "API tok")
+        const note = esc_html(explorer_note());
+        if (explorer_error_kind === 'token') {
+            const path = [i18n('nav.settings', 'Settings'), i18n('set.sec.beyond_the_engine', 'Beyond the engine'),
+                i18n('set.lichess_token', 'Lichess API token')].join(' > ');
+            panel.innerHTML = `<div class="bk-opening bk-note bk-link" title="${note}: ${esc_html(path)}">${note}</div>`;
+            panel.onclick = () => chrome.runtime.sendMessage({openOptions: true});
+        } else panel.innerHTML = `<div class="bk-opening bk-note" title="${note}">${note}</div>`;
         return;
     }
     // another position's rows: keep the box size, show nothing (and no arrows) until this answer lands
@@ -2496,7 +2505,8 @@ function render_explorer() {
     const rows = [];
     if (explorer_data.opening?.name) {
         const eco = explorer_data.opening.eco ? `${esc_html(explorer_data.opening.eco)} ` : '';
-        rows.push(`<div class="bk-opening">${eco}${esc_html(explorer_data.opening.name)}</div>`);
+        const name = `${eco}${esc_html(explorer_data.opening.name)}`;   // a long name is cut with an ellipsis: hover reads it
+        rows.push(`<div class="bk-opening" title="${name}">${name}</div>`);
     }
     for (const m of explorer_data.moves.slice(0, 5)) {
         const w = Number(m.white) || 0, d = Number(m.draws) || 0, b = Number(m.black) || 0, n = w + d + b;

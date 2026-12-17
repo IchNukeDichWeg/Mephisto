@@ -197,8 +197,14 @@ html, body {
 #alt-lines { max-height: 122px; }
 #book-lines {
     max-height: 126px;
+    overflow-x: hidden;   /* overflow-y alone made x 'auto': a long row became a scroller, and a classic
+                             scrollbar's ~15px clipped the 5th move of a box sized to exactly 6 rows */
     font: 17px 'Roboto', sans-serif;
     line-height: 21px;
+}
+#book-lines .bk-opening, #book-lines .bk-line {
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 #alt-lines .alt-line {
@@ -754,6 +760,9 @@ body.mephisto-dark #alt-lines::-webkit-scrollbar-thumb { background: #34353d; bo
     font-weight: 500;
     opacity: 0.75;
 }
+/* the status line alone (Out of book, unavailable): smaller, so a translated line fits the 368px row */
+#book-lines .bk-note { font-size: 14px; }
+#book-lines .bk-link { cursor: pointer; text-decoration: underline; }
 
 #book-lines .bk-pct {
     opacity: 0.65;

@@ -10661,3 +10661,41 @@ const G1 = (() => {
     });
     ok('VIS-I18N-7 (3.1.343): the explorer status keys are in all 14 locales, translated', gaps.length === 0 && fs.readdirSync(dir).filter(f => f.endsWith('.json')).length === 14, gaps);
 }
+
+// Audit 3.1.343 POPUP2-VIS-1: a long opening name or status in the nowrap 368px book box is cut with an
+// ellipsis (not a hidden horizontal scroller whose classic scrollbar clipped the 5th move), the full text
+// is in a title, and the token line opens Settings. Runs the REAL render_explorer; reads popup.css.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
+    const escAt = s.indexOf('const esc_html = ');
+    const esc = s.slice(escAt, s.indexOf(');\n', escAt) + 3);
+    const run = (state) => {
+        const panel = {style: {}, innerHTML: '', onclick: 'stale'}, sent = [];
+        const c = vm.createContext(Object.assign({
+            PANEL_ROOT: {getElementById: () => panel}, config: {explorer: true}, explorer_data: null, explorer_error: null, explorer_error_kind: null,
+            explorer_out_of_book: false, explorer_wanted: null, draw_book_moves: () => {}, apply_explorer: () => {},
+            chrome: {runtime: {sendMessage: (m) => sent.push(m)}},
+        }, state));
+        try {
+            vm.runInContext(esc + ['group_digits', 'explorer_note', 'render_explorer'].map(n => declSrc(s, n)).join('\n') + '\nrender_explorer();', c);
+        } catch (e) { return {html: 'threw ' + e.message, sent}; }
+        return {html: panel.innerHTML, click: panel.onclick, sent};
+    };
+    const rule = (sel) => (css.match(new RegExp('(?:^|\\n)' + sel.replace(/[.#]/g, '\\$&') + '\\s*\\{([^}]*)\\}')) || [])[1] || '';   // the rule whose selector list is exactly sel
+    ok('POPUP2-VIS-1 (3.1.343): #book-lines hides x overflow, and its rows end in an ellipsis',
+       /overflow-x:\s*hidden/.test(rule('#book-lines')) && /text-overflow:\s*ellipsis/.test(rule('#book-lines .bk-opening, #book-lines .bk-line'))
+       && /overflow:\s*hidden/.test(rule('#book-lines .bk-opening, #book-lines .bk-line')), [rule('#book-lines'), rule('#book-lines .bk-opening, #book-lines .bk-line')]);
+    const long = run({explorer_data: {fen: 'f', opening: {eco: 'B90', name: 'Sicilian Defense: Najdorf Variation, English "Attack"'}, moves: [{san: 'e5', white: 2, draws: 1, black: 1}]}});
+    ok('POPUP2-VIS-1 (3.1.343): the opening row carries its full name, escaped, as a title',
+       long.html.includes('<div class="bk-opening" title="B90 Sicilian Defense: Najdorf Variation, English &quot;Attack&quot;">'), long.html);
+    const tok = run({explorer_error: 'Lichess needs an API token', explorer_error_kind: 'token'});
+    if (typeof tok.click === 'function') tok.click();
+    ok('POPUP2-VIS-1 (3.1.343): the token line names the Settings path in its title and a click opens Settings',
+       /class="bk-opening bk-note bk-link" title="Explorer needs a Lichess API token: Settings &gt; Beyond the engine &gt; Lichess API token"/.test(tok.html)
+       && tok.sent.length === 1 && tok.sent[0].openOptions === true, tok);
+    const oob = run({explorer_out_of_book: true});
+    ok('POPUP2-VIS-1 (3.1.343): other status lines are titled and not clickable (a stale handler is cleared)',
+       oob.html === '<div class="bk-opening bk-note" title="Out of book">Out of book</div>' && oob.click === null, oob);
+}
