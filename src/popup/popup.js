@@ -2249,7 +2249,9 @@ function render_wdl(line) {
     el.style.display = '';
     const w = `${i18n('color.white', 'White')} ${(wdl[0] / 10).toFixed(1)}%`;
     const d = `${i18n('panel.msg.draw', 'Draw')} ${(wdl[1] / 10).toFixed(1)}%`;
-    const b = `${i18n('color.black', 'Black')} ${(100 - wdl[0] / 10 - wdl[1] / 10).toFixed(1)}%`; // derive third -> always sums to 100
+    // derive the third in integer permille so the row always sums to 100: the float form
+    // 100 - 99.9 - 0.1 is -5.7e-15, which toFixed prints as "-0.0" (wdl 999 1 0, 997 3 0)
+    const b = `${i18n('color.black', 'Black')} ${(Math.max(0, 1000 - wdl[0] - wdl[1]) / 10).toFixed(1)}%`;
     el.textContent = (board.orientation() === 'black') ? `${b} | ${d} | ${w}` : `${w} | ${d} | ${b}`;
 }
 

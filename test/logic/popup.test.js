@@ -10571,3 +10571,14 @@ const G1 = (() => {
            at === 'FEN: F\nEngine: maia2\nExpected score for White: 78%\n1. e2e4 (41.2%)\n2. d2d4 (29.5%)', at);
     } catch (e) { fails++; console.log('FAIL POPUP1-VIS-9 review analysis_text threw: ' + (e && e.stack || e)); }
 }
+// ---- SHOT-PANEL-6 / VIS-CSS-23 / VIS-FORMATS-5 / POPUP1-VIS-7 / POPUP1-RARE-2: a won position never reads "Black -0.0%" ----
+{
+    const {ok, make, run} = G1;
+    const el = {textContent: '', style: {display: ''}};
+    const c = make(['render_wdl'], `var orient = 'white'; var board = {orientation: () => orient}; var PANEL_ROOT = {getElementById: () => el};`, {el});
+    const rows = [[999, 1, 0], [997, 3, 0], [998, 2, 0], [1000, 0, 0]].map(w => { run(c, `render_wdl({wdl: ${JSON.stringify(w)}})`); return el.textContent; });
+    ok('SHOT-PANEL-6: wdl 999/1/0 and 997/3/0 read "Black 0.0%", never "-0.0%"',
+       rows[0] === 'White 99.9% | Draw 0.1% | Black 0.0%' && rows[1] === 'White 99.7% | Draw 0.3% | Black 0.0%' && rows.every(r => !r.includes('-')), rows);
+    run(c, `orient = 'black'; render_wdl({wdl: [999, 1, 0]})`);
+    ok('SHOT-PANEL-6: ...also as the first item with the board flipped', el.textContent === 'Black 0.0% | Draw 0.1% | White 99.9%', el.textContent);
+}
