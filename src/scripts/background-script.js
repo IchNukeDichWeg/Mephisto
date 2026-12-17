@@ -2064,8 +2064,33 @@ chrome.storage.onChanged.addListener((changes, area) => {
 
 chrome.action.onClicked.addListener(function (tab) {
   if (!tab.id) return;
-  chrome.tabs.sendMessage(tab.id, {toggleOverlay: true}, () => void chrome.runtime.lastError);
+  chrome.tabs.sendMessage(tab.id, {toggleOverlay: true}, () => {
+    if (/receiving end does not exist/i.test(chrome.runtime.lastError?.message || '')) showReloadHint(tab.id);
+  });
 });
+// No receiver: the tab's content script was cut off by an update or reload (Chrome does not re-inject
+// it) or the tab predates the install. The click did nothing at all; say why, as popup mode's panel
+// does. Re-injecting is no fix: the orphaned script's overlay and page listeners are still there.
+async function showReloadHint(tabId) {
+  const KEY = 'panel.reload_the_page';
+  let lang = MephistoI18n.DEFAULT_LANG;
+  try { lang = JSON.parse((await chrome.storage.local.get('language')).language ?? 'null') || lang; } catch { /* unset */ }
+  const [own, en] = await Promise.all([lang, MephistoI18n.DEFAULT_LANG]
+    .map(l => MephistoI18n.fetchLocale(l).catch(() => null)));
+  const text = own?.[KEY] || en?.[KEY] || 'Reload this page - the extension was updated';
+  chrome.scripting.executeScript({target: {tabId}, args: [text], func: (msg) => {
+    // the panel's own "starting" placeholder look, gone after 6 s or on a click
+    const el = document.createElement('div');
+    el.style.cssText = 'position: fixed; top: 4px; right: 0; z-index: 2147483646; ' +
+      'width: 220px; padding: 12px 14px; border-radius: 8px; background: #23242a; color: #e6e6e6; ' +
+      'font: 13px/18px -apple-system, "Roboto", system-ui, sans-serif; ' +
+      'box-shadow: 0 6px 24px rgba(0,0,0,0.45); cursor: pointer;';
+    el.textContent = 'Mephisto - ' + msg;
+    el.addEventListener('click', () => el.remove());
+    document.documentElement.appendChild(el);
+    setTimeout(() => el.remove(), 6000);
+  }}).catch(() => { /* a page no extension may script (Web Store, chrome://): nothing to say there */ });
+}
 
 // Native messaging, owned HERE (a page's connectNative() is torn down): panel Port <-> this worker <->
 // native stdio port, streaming one frame per search depth. One host per port name.

@@ -3394,3 +3394,41 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
     // the hold is 50-160 ms; waiting on the 1500 ms move give-up would read ~1500+
     ok('BACKGROUND2-RARE-2: ...and an unanswered move does not stretch the press past its hold', held >= 40 && held < 1000, held);
 })().catch(e => { fails++; console.log('FAIL BACKGROUND2-RARE-2 checks threw: ' + (e && e.stack || e)); });
+
+// ==== BACKGROUND2-RARE-4: a toolbar click on a tab with no live content script says to reload ====
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const src = b.slice(b.indexOf('chrome.action.onClicked.addListener('), b.indexOf('// Native messaging, owned HERE'));
+    const run = async (sendError, lang) => {
+        let click = null; const injected = [];
+        const chrome = {runtime: {lastError: null},
+            action: {onClicked: {addListener: (f) => { click = f; }}},
+            storage: {local: {get: async () => (lang ? {language: JSON.stringify(lang)} : {})}},
+            tabs: {sendMessage: (id, msg, cb) => { chrome.runtime.lastError = sendError ? {message: sendError} : null; cb(); chrome.runtime.lastError = null; }},
+            scripting: {executeScript: async (o) => { injected.push(o); return []; }}};
+        const loc = {en: {'panel.reload_the_page': 'Reload this page - the extension was updated'}, de: {'panel.reload_the_page': 'Seite neu laden - die Erweiterung wurde aktualisiert'}};
+        const MephistoI18n = {DEFAULT_LANG: 'en', fetchLocale: async (l) => loc[l] || null};
+        new Function('chrome', 'MephistoI18n', src)(chrome, MephistoI18n);
+        click({id: 7});
+        await new Promise(r => setTimeout(r, 20));
+        return injected;
+    };
+    const dead = await run('Could not establish connection. Receiving end does not exist.', 'de');
+    ok('BACKGROUND2-RARE-4: a click on a tab whose content script is gone shows a hint in that tab',
+       dead.length === 1 && dead[0].target.tabId === 7, dead.map(o => o.target));
+    ok('BACKGROUND2-RARE-4: ...in the chosen language', dead[0] && dead[0].args[0] === 'Seite neu laden - die Erweiterung wurde aktualisiert', dead[0] && dead[0].args);
+    // the injected function must run standalone: it shows the text and removes itself
+    const kids = [];
+    const el = {style: {}, addEventListener: () => {}, remove: () => kids.splice(kids.indexOf(el), 1)};
+    const timers = [];
+    new Function('document', 'setTimeout', 'return ' + dead[0].func.toString())(
+        {createElement: () => el, documentElement: {appendChild: (e) => kids.push(e)}}, (f, ms) => timers.push([f, ms]))(dead[0].args[0]);
+    ok('BACKGROUND2-RARE-4: ...the hint names Mephisto and goes away by itself',
+       kids.length === 1 && /^Mephisto - Seite neu laden/.test(el.textContent) && timers.length === 1 && (timers[0][0](), kids.length === 0), el.textContent);
+    ok('BACKGROUND2-RARE-4: a live tab gets no hint', (await run(null)).length === 0);
+    ok('BACKGROUND2-RARE-4: ...nor does a tab that only closed its reply port',
+       (await run('The message port closed before a response was received.')).length === 0);
+    const en = await run('Receiving end does not exist.', null);
+    ok('BACKGROUND2-RARE-4: no language set: the English text', en[0] && en[0].args[0] === 'Reload this page - the extension was updated', en[0] && en[0].args);
+})().catch(e => { fails++; console.log('FAIL BACKGROUND2-RARE-4 checks threw: ' + (e && e.stack || e)); });
