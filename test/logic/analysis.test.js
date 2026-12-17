@@ -4050,3 +4050,19 @@ globalThis.largeBoardTable = () => {
     ok('ANALYSIS-VIS-17: .an-matching dims the move list and turns its clicks off (goNode refuses them mid-match)',
        /opacity:\s*\.45/.test(rule) && /pointer-events:\s*none/.test(rule), rule);
 }
+
+// ==== ANALYSIS: THE MAIA-2 OPENING LABEL USES THE SAME BOARD FLOOR AS offscreen/maia2.js ====
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const m2 = fs.readFileSync(ROOT + '/src/offscreen/maia2.js', 'utf8').replace(/^export /gm, '');
+    const c = vm.createContext({});
+    vm.runInContext(declSrc(an, 'fenPly'), c);
+    vm.runInContext(['plyOfFen', 'START_ROWS', 'expandRow', 'changedStartSquares', 'openingPly'].map(n => declSrc(m2, n)).join('\n'), c);
+    const fens = ['rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', 'x b - - 0 5', 'x w - - 1 6',
+        'r1bq1rk1/pp2bppp/2n1pn2/3p4/2PP4/2N2N2/PP2BPPP/R2Q1RK1 w - - 0 1', 'rnbqkbnr/pppppppp/8/8/8/5NP1/PPPPPPBP/RNBQ1RK1 b kq - 0 1',
+        'r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/2NP1N2/PPP2PPP/R1BQK2R b KQkq - 0 1', '8/8/8/8/8/8/8/K6k w - - 0 1'];
+    const got = fens.map(f => [vm.runInContext(`fenPly(${JSON.stringify(f)})`, c), vm.runInContext(`openingPly(${JSON.stringify(f)})`, c)]);
+    ok('ANALYSIS: fenPly agrees with maia2 openingPly, so a set-up middlegame is not labelled "Maia-3 in the opening"',
+       got.every(([a, b]) => a === b) && got[3][0] >= 10, got);
+}

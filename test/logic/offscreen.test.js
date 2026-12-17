@@ -308,7 +308,7 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc} = require('./harness');
     ok('the ply of a position is read from its FEN: start 0, after 1.e4 1, white at move 6 = 10, black at move 5 = 9',
        ply('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1') === 0 && ply('x b - - 0 1') === 1 && ply('x w - - 1 6') === 10 && ply('x b - - 0 5') === 9 && vm.runInContext('MAIA2_FIRST_PLY', c) === 10);
     ok('...and Maia-2 hands every ply below that to Maia-3 with both ratings, and frees it on terminate',
-       /if \(plyOfFen\(board\.fen\(\)\) < MAIA2_FIRST_PLY\) \{[\s\S]*?createMaia3Engine\(listen, selfElo\)[\s\S]*?OppoElo value \$\{oppoElo\}[\s\S]*?net\.uci\('go'\);\s*return;/.test(m2) && /opening\?\.then\(net => net\.terminate\(\)\)/.test(m2)); }
+       /if \(openingPly\(board\.fen\(\)\) < MAIA2_FIRST_PLY\) \{[\s\S]*?createMaia3Engine\(listen, selfElo\)[\s\S]*?OppoElo value \$\{oppoElo\}[\s\S]*?net\.uci\('go'\);\s*return;/.test(m2) && /opening\?\.then\(net => net\.terminate\(\)\)/.test(m2)); }
 // ---- ENG-6: the lease counts searches ----
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
@@ -1518,4 +1518,26 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     // UCI score is side-to-move and on_engine_response flips it for Black, so the adapter must not
     ok('Maia-2 emits the value head as it is (side to move): no flip for Black in the adapter',
        go.length > 0 && !/\bblack\b/.test(go) && !/1 - win/.test(m2), go.slice(0, 120));
+}
+
+// ==== MAIA-2: A MADE-UP '0 1' COUNTER DOES NOT MAKE A MIDDLEGAME AN OPENING ====
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const m2 = fs.readFileSync(ROOT + '/src/offscreen/maia2.js', 'utf8').replace(/^export /gm, '');
+    const c = vm.createContext({});
+    vm.runInContext(['MAIA2_FIRST_PLY', 'plyOfFen', 'START_ROWS', 'expandRow', 'changedStartSquares', 'openingPly'].map(n => declSrc(m2, n)).join('\n'), c);
+    const op = (f) => vm.runInContext(`openingPly(${JSON.stringify(f)})`, c);
+    const MID = 'r1bq1rk1/pp2bppp/2n1pn2/3p4/2PP4/2N2N2/PP2BPPP/R2Q1RK1 w - - 0 1';   // a QGD middlegame, screen-read counters
+    // a real game at ply 6 and ply 9 with their true counters, and the same boards with '0 1'
+    const P6 = 'r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4';
+    const P9 = 'r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/2NP1N2/PPP2PPP/R1BQK2R b KQkq - 0 5';
+    ok('MAIA-2 ROUTING: a middlegame carrying a made-up "0 1" counter is past the opening plies, so Maia-2 answers it',
+       op(MID) >= vm.runInContext('MAIA2_FIRST_PLY', c), op(MID));
+    ok('MAIA-2 ROUTING: real opening plies stay openings, with true or made-up counters (a true counter is never below the board floor)',
+       op('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1') === 0 && op(P6) === 6 && op(P9) === 9
+       && op(P6.replace(/ \d+ \d+$/, ' 0 1')) < 10 && op(P9.replace(/ \d+ \d+$/, ' 0 1')) < 10, [op(P6), op(P9)]);
+    ok('MAIA-2 ROUTING: kingside castling after Nf3 g3 Bg2 changes 5 start squares, and a true counter above that floor is kept',
+       vm.runInContext(`changedStartSquares('rnbqkbnr/pppppppp/8/8/8/5NP1/PPPPPPBP/RNBQ1RK1 b kq - 0 1')`, c) === 5
+       && op('rnbqkbnr/pppppppp/8/8/8/5NP1/PPPPPPBP/RNBQ1RK1 b kq - 0 4') === 7);
+    ok('MAIA-2 ROUTING: a malformed placement falls back to the counter', op('x b - - 0 5') === 9);
 }

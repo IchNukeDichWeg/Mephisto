@@ -66,6 +66,28 @@ export function plyOfFen(fen) {
     const n = Math.max(1, parseInt(full, 10) || 1);
     return 2 * (n - 1) + (stm === 'b' ? 1 : 0);
 }
+// A '0 1' counter is often made up (a screen read, a set-up board, a piece string without counters),
+// which read every such middlegame as ply 0 or 1. One ply changes at most two of the 32 start squares
+// (castling lands on squares already emptied), so a counter below ceil(changed / 2) is provably false;
+// then the changed squares themselves stand in for the ply, which is what development gives (one piece
+// off its home square per ply: 6 and 9 for a real ply 6 and 9, 17 for a typical QGD middlegame).
+// A real counter is never below the floor and is kept as it is.
+const START_ROWS = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR'.split('/');
+const expandRow = (r) => String(r || '').replace(/\d/g, (d) => '.'.repeat(Number(d)));
+export function changedStartSquares(fen) {
+    const rows = String(fen).split(' ')[0].split('/');
+    if (rows.length !== 8) return 0;
+    let changed = 0;
+    for (const r of [0, 1, 6, 7]) {
+        const have = expandRow(rows[r]), want = expandRow(START_ROWS[r]);
+        for (let f = 0; f < 8; f++) if (have[f] !== want[f]) changed++;
+    }
+    return changed;
+}
+export function openingPly(fen) {
+    const counted = plyOfFen(fen), changed = changedStartSquares(fen);
+    return counted >= Math.ceil(changed / 2) ? counted : changed;
+}
 
 export async function createMaia2Engine(listen, initialSelf, initialOppo) {
     // Answers in the order asked: two gos straddling ply 10 could otherwise answer in reverse (the
@@ -92,7 +114,7 @@ export async function createMaia2Engine(listen, initialSelf, initialOppo) {
         const board = new Chess('chess', fen && fen !== 'startpos' ? fen : undefined);
         for (const uci of (moves || '').trim().split(/\s+/).filter(Boolean))
             board.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
-        if (plyOfFen(board.fen()) < MAIA2_FIRST_PLY) {
+        if (openingPly(board.fen()) < MAIA2_FIRST_PLY) {
             // the promise is kept, so two gos build one session; a failed one is not, so the next retries
             const loading = !opening;
             opening = opening || import('/src/offscreen/maia3.js').then(m => m.createMaia3Engine(listen, selfElo))

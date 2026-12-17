@@ -1210,12 +1210,19 @@ async function humanFor(pos) {
 // labels from engines.js, so the headers name the nets as the Human model select above does
 const CMP_NETS = ['maia', 'maia2', 'maia3', 'elite-leela'].map(id => ({id, label: humanLabel(id)}));
 
-// Mirrors MAIA2_FIRST_PLY / plyOfFen in offscreen/maia2.js, which cannot be imported here without
-// pulling in onnxruntime; the suite pins the two to each other.
+// Mirrors MAIA2_FIRST_PLY / openingPly in offscreen/maia2.js, which cannot be imported here without
+// pulling in onnxruntime; the suite pins the two to each other. The board check is there because a
+// set-up FEN's '0 1' counter would otherwise read a middlegame as the opening (see maia2.js).
 const MAIA2_FIRST_PLY = 10;
 function fenPly(fen) {
-    const [, stm, , , , full] = String(fen).split(' ');
-    return 2 * (Math.max(1, parseInt(full, 10) || 1) - 1) + (stm === 'b' ? 1 : 0);
+    const [placement, stm, , , , full] = String(fen).split(' ');
+    const counted = 2 * (Math.max(1, parseInt(full, 10) || 1) - 1) + (stm === 'b' ? 1 : 0);
+    const rows = String(placement).split('/'), start = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR'.split('/');
+    if (rows.length !== 8) return counted;
+    const expand = (r) => r.replace(/\d/g, (d) => '.'.repeat(Number(d)));
+    let changed = 0;
+    for (const r of [0, 1, 6, 7]) for (let f = 0; f < 8; f++) if (expand(rows[r])[f] !== expand(start[r])[f]) changed++;
+    return counted >= Math.ceil(changed / 2) ? counted : changed;
 }
 
 // The Maia-1 band closest to a rating (ties go down); a rating that is already a band is itself, and
