@@ -13422,3 +13422,10 @@ const G1 = (() => {
     ok('PROSE-NAV: the m8 + offset-m1 prose column leaves the 250px nav its room up to xl (it dropped 1634px down at 1024)', fits, blk);
     const hasProse = ['about', 'disclaimers', 'getting-started'].every(p => fs.readFileSync(ROOT + `/src/options/pages/${p}/${p}.html`, 'utf8').includes('class="col s12 m8 offset-m1 xl7 offset-xl1"'));
     ok('...and the three prose pages still use that column', hasProse); }
+// ---- TITLE-PAD: the options page title keeps room above the header rule ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const ocss = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8');
+    const i = ocss.indexOf('nav.top-nav h1.header {'), r = i < 0 ? '' : ocss.slice(i, ocss.indexOf('}', i));
+    const pad = (r.match(/\n\s*padding: (\d+)px 0 (\d+)px;/) || []).slice(1).map(Number);
+    ok('TITLE-PAD: the title has bottom padding (0 put its descenders 1px off the rule) and nothing zeroes it',
+       pad.length === 2 && pad[1] >= 10 && !/#title \{[^}]*padding-bottom: 0/.test(ocss), [pad, r.slice(0, 80)]); }
