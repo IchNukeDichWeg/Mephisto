@@ -1044,9 +1044,11 @@ function ccrText(b) {
   const rec = (x) => {
     for (const {f, w, v} of ccrWalk(x)) {
       if (w !== 2 || f === 2) continue;
-      if (ccrIsMsg(v)) { rec(v); continue; }
       let txt = null;
       try { txt = new TextDecoder('utf-8', {fatal: true}).decode(v); } catch { txt = null; }
+      // Short text also parses as a message ("h6" is field 13 = varint 54) that holds no text, so the word
+      // vanished. Recurse only when the bytes cannot be text or the parse has a length-delimited field.
+      if (ccrIsMsg(v) && (txt == null || ccrWalk(v).some(x => x.w === 2))) { rec(v); continue; }
       if (txt != null && /[a-zA-Z]/.test(txt) && !/[\x00-\x08\x0e-\x1f]/.test(txt)) parts.push(txt);
     }
   };

@@ -3311,3 +3311,18 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
     session.lichess_blocked_until = Date.now() - 1;
     ok('BACKGROUND1-RARE-4: ...and an expired stored deadline blocks nothing', (await worker().lichess_blocked()) === false);
 })().catch(e => { fails++; console.log('FAIL BACKGROUND1-RARE-4 checks threw: ' + (e && e.stack || e)); });
+
+// ==== BACKGROUND1-RARE-9: a short commentary piece that also parses as protobuf ("h6") is kept as text ====
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const d = new Function(decls(bg, ['ccrWalk', 'ccrIsMsg', 'ccrText']) + 'return {ccrText, ccrIsMsg};')();
+    const vi = (n) => { const o = []; while (n > 127) { o.push((n & 127) | 128); n >>>= 7; } o.push(n); return o; };
+    const mf = (f, bytes) => [...vi(f * 8 + 2), ...vi(bytes.length), ...bytes];
+    const t = (s) => [...s].map(ch => ch.charCodeAt(0));
+    const comment = Uint8Array.from([...mf(1, t('Black should play ')), ...mf(1, t('h6')), ...mf(1, t(' here.'))]);
+    ok('BACKGROUND1-RARE-9: "h6" parses as a message (field 13, varint), the trap this guards', d.ccrIsMsg(Uint8Array.from(t('h6'))));
+    ok('BACKGROUND1-RARE-9: ...and the commentary keeps it: "Black should play h6 here."', d.ccrText(comment) === 'Black should play h6 here.', d.ccrText(comment));
+    const nested = Uint8Array.from(mf(5, mf(1, t('A fine move'))));
+    ok('BACKGROUND1-RARE-9: ...while a nested message that holds text is still read through', d.ccrText(nested) === 'A fine move', d.ccrText(nested));
+}
