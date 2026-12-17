@@ -127,6 +127,16 @@ function load_language(lang) {
     });
 }
 
+// popup.html says lang="en" and in-page the panel inherits the SITE's lang, so neither follows the
+// panel's language: text-transform uppercased Turkish "Değerlendirme" with English rules (no dotted İ),
+// and screen readers and the Han glyph choice for zh/ja go by lang too. In-page the status line has been
+// moved out of the panel body into the title bar, so it is labelled on its own.
+function set_panel_lang() {
+    const lang = MephistoI18n.lang;
+    if (PANEL_ROOT === document) { document.documentElement.lang = lang; return; }
+    for (const el of [panel_body(), PANEL_ROOT.getElementById('game-detection')]) if (el) el.lang = lang;
+}
+
 // Re-translate in place; every markup string carries its key.
 function apply_language() {
     MephistoI18n.apply(PANEL_ROOT);
@@ -144,6 +154,7 @@ function apply_language() {
     update_evaluation(last_eval_string);
     bot_row_signature = null; // the bot dropdown's labels are written in code: rebuild them
     sync_bot_row();
+    set_panel_lang();
 }
 
 let pending_stops = 0; // bestmoves still owed by searches we abandoned -- drop that many (see abandon_search)
@@ -825,6 +836,7 @@ async function initPanel(root, tabId) {
     // tooltips replace Materialize's (which can't run in a shadow root)
     annotate_hotkey_labels(); // show each toggle's shortcut next to it, e.g. "Autoplay (A)"
     init_tooltips(PANEL_ROOT, PANEL_TIP_HOST);
+    set_panel_lang(); // English panels never reach apply_language, and in-page they would read as the site's language
     // The locale loads after the panel is painted (worker round-trip). Hotkey suffixes are snapshots, so they
     // are redone; a tip reads its text on hover, so the second init_tooltips only binds rows added since.
     // Also when the table in memory is another language (after Restore Defaults).
