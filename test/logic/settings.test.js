@@ -4613,3 +4613,20 @@ const G7 = (() => {
     c.MephistoI18n.apply({querySelectorAll: (s) => s === '[data-i18n-aria]' ? [box] : []});
     ok('SHOT-GEN-LIGHT-12: apply() translates data-i18n-aria into aria-label', box.attrs['aria-label'] === 'Diese Einstellungen durchsuchen…', box.attrs);
 }
+// ---- SHOT-GEN-DARK-16 (3.1.343): the hidden Maia-2 option is not offered in the Materialize dropdown ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // Materialize copies `disabled` into its <li> but never `hidden`, so "Maia (rating vs opponent)" was listed
+    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const c = vm.createContext({});
+    let err = null;
+    try { vm.runInContext(declSrc(gj, 'hide_hidden_options') + '\nthis.run = hide_hidden_options;', c); } catch (e) { err = String(e); }
+    const li = () => ({style: {display: ''}, attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }});
+    const items = {a: {el: {hidden: false}, optionEl: li()}, b: {el: {hidden: true}, optionEl: li()}, c: {el: {hidden: false}, optionEl: li()}};
+    try { c.run([{_valueDict: items}, {}]); c.run(undefined); } catch (e) { err = err || String(e); }
+    const got = Object.fromEntries(Object.entries(items).map(([k, v]) => [k, v.optionEl.style.display + '/' + (v.optionEl.attrs.tabindex ?? '')]));
+    ok('SHOT-GEN-DARK-16: a hidden option\'s list item is hidden and taken out of the arrow-key order; the others are untouched',
+       !err && JSON.stringify(got) === '{"a":"/","b":"none/-1","c":"/"}', err || got);
+    ok('SHOT-GEN-DARK-16: init() applies it to the selects FormSelect builds',
+       /hide_hidden_options\(M\.FormSelect\.init\(document\.querySelectorAll\('select'\)/.test(gj));
+}

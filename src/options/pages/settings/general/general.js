@@ -62,6 +62,19 @@ function fill_bot_games() {
     add('pgn', t('panel.bot.pgn_name', 'Your pasted game'));
 }
 
+// Materialize copies an option's `disabled` into its list item but not `hidden`, so the retired Maia-2
+// entry (kept so a stored choice still shows its name) was offered in the dropdown. tabindex -1 also
+// keeps the arrow keys off it: Materialize only makes items without a tabindex focusable.
+function hide_hidden_options(instances) {
+    for (const inst of [].concat(instances || [])) {
+        for (const {el, optionEl} of Object.values(inst?._valueDict || {})) {
+            if (!el?.hidden || !optionEl) continue;
+            optionEl.style.display = 'none';
+            optionEl.setAttribute('tabindex', '-1');
+        }
+    }
+}
+
 // The long jobs outlive a re-init on new markup, so their state lives at module scope (loaded once per tab).
 const tbDownload = {run: null};
 
@@ -90,7 +103,7 @@ function updater_buttons(s) {
 class GeneralSettings extends SettingsPage {
     init() {
         fill_bot_games();   // before Materialize snapshots the options
-        M.FormSelect.init(document.querySelectorAll('select'), {});
+        hide_hidden_options(M.FormSelect.init(document.querySelectorAll('select'), {}));
         M.Range.init(document.querySelectorAll('input[type=range]'), {});
         const engine_select = this.registerFormElement('engine', 'Engine:', 'select', 'stockfish-19-nnue');
         // the variant has no row here (the panel sets it): read for Playstyle, reset when Fairy-only
