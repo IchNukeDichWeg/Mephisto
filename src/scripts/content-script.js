@@ -371,6 +371,8 @@ self.MephistoContent = {
     setPanelBook: (mode) => setPanelBook(mode),
     // the title bar's minimize button lives out here, so its hotkey is answered here too
     toggleMinimize: () => toggleMinimizeOverlay(),
+    // apply_language: the title bar's tooltips and accessible names follow a language switch
+    labelBar: () => labelPanelBar(),
     // apply_compact: the panel is a fixed-size scaled box (see setPanelCompact); also syncs the title-bar icon
     setPanelCompact: (on) => {
         setPanelCompact(on);
@@ -1028,6 +1030,43 @@ function restoreBadgeSpot() {
     return 'top: 4px; right: 4px;';
 }
 
+// A UI string in the panel's language (popup.js loads the table before the panel is built).
+function uiText(key, dflt) {
+    try { return self.MephistoI18n?.t(key, dflt) ?? dflt; } catch (e) { return dflt; }
+}
+
+// The badge says autoplay is running only when it is: the old fixed text claimed it with Autoplay off.
+function badgeLabel() {
+    return config?.autoplay
+        ? uiText('panel.badge.restore_autoplay', 'Restore Mephisto (autoplay is still running)')
+        : uiText('panel.badge.restore', 'Restore Mephisto');
+}
+
+// The title bar's buttons are glyphs, so each carries its text as the tooltip and the accessible name.
+// No autoplay claim on Minimize: Autoplay may be off. Run again by popup.js's apply_language, so a
+// language switch reaches the bar; baseTitle is the text annotate_hotkey_labels appends the key to.
+const BAR_LABELS = [
+    ['mephisto-overlay-compact', 'panel.bar.compact', 'Compact / expanded: collapse to just the move and score'],
+    ['mephisto-overlay-min', 'panel.bar.minimize', 'Minimize (the panel keeps running)'],
+    ['mephisto-overlay-close', 'panel.bar.close', 'Close'],
+];
+function labelPanelBar(scope = overlayEl(PANEL_OVERLAY_ID)) {
+    for (const [cls, key, dflt] of BAR_LABELS) {
+        const el = scope?.querySelector(`.${cls}`);
+        if (!el) continue;
+        const text = uiText(key, dflt);
+        el.setAttribute('aria-label', text);
+        el.dataset.baseTitle = text;
+        el.title = text;
+    }
+}
+
+// Keyboard focus ring for the bar buttons and the badge: Materialize's button:focus sets outline none
+// (and a teal background, which the buttons' inline background beats).
+const BAR_FOCUS_CSS = '\n.mephisto-overlay-compact:focus-visible, .mephisto-overlay-min:focus-visible, ' +
+    '.mephisto-overlay-close:focus-visible { outline: 2px solid #8ab4f8; outline-offset: -2px; border-radius: 4px; }\n' +
+    `#${RESTORE_BADGE_ID}:focus-visible { outline: 2px solid #8ab4f8; outline-offset: 2px; }\n`;
+
 // Minimize = hide the panel without tearing it down, so the engine and autoplay keep running.
 // pointer-events:none makes it click-through, so it cannot eat an autoplay click on a square.
 // inert takes it off the keyboard too: opacity 0 alone left a keyboard-focused toggle focused under
@@ -1043,14 +1082,21 @@ function minimizeOverlay(wrap) {
     const f = overlayRoot?.activeElement;
     if (f && wrap.contains(f)) f.blur();
     if (overlayEl(RESTORE_BADGE_ID)) return;
-    const badge = document.createElement('div');
+    // a button, so Tab reaches it and Enter or Space restores; a div was mouse-only
+    const badge = document.createElement('button');
+    badge.type = 'button';
     badge.id = RESTORE_BADGE_ID;
-    badge.title = 'Restore Mephisto (autoplay is still running)';
+    // read on hover and focus too: Autoplay can be switched by its hotkey while minimized
+    const label = () => { const text = badgeLabel(); badge.title = text; badge.setAttribute('aria-label', text); };
+    label();
     badge.textContent = '♞';
     badge.style.cssText = `position: fixed; ${restoreBadgeSpot()} z-index: 2147483646; ` +
         'width: 38px; height: 38px; border-radius: 50%; display: flex; align-items: center; ' +
-        'justify-content: center; cursor: pointer; background: #2d2d2d; color: #eee; ' +
+        'justify-content: center; cursor: pointer; background: #2d2d2d; color: #eee; border: 0; ' +
+        'padding: 0; margin: 0; appearance: none; font-family: inherit; ' +
         'font-size: 22px; line-height: 1; box-shadow: 0 3px 12px rgba(0,0,0,0.5); user-select: none;';
+    badge.addEventListener('pointerenter', label);
+    badge.addEventListener('focus', label);
     badge.addEventListener('click', () => restoreOverlay(wrap, badge));
     keyboardPressable(badge);
     // minimized from the keyboard: focus would stay on a control that is now invisible and click-through
@@ -1136,7 +1182,9 @@ async function toggleOverlay() {
         'border-radius: 8px; overflow: hidden; background: #f0f0f0; ' +
         'box-shadow: 0 6px 24px rgba(0,0,0,0.45);';
 
-    const BAR_BTN = 'display: inline-flex; align-items: center; height: 24px;';
+    // buttons, so Tab and Enter reach them: Materialize's button defaults are reset inline
+    const BAR_BTN = 'display: inline-flex; align-items: center; height: 24px; ' +
+        'background: none; border: 0; margin: 0; color: inherit; font-family: inherit; appearance: none;';
     const bar = document.createElement('div');
     bar.style.cssText = 'height: 24px; background: #2d2d2d; color: #ddd; display: flex; ' +
         'align-items: center; justify-content: space-between; padding: 0 10px; ' +
@@ -1151,14 +1199,16 @@ async function toggleOverlay() {
         // the glyph has its own span, so the compact swap keeps the shortcut hint beside it
         // each button is an inline flex box centring its glyph and the "(V)" hint popup.js appends: as
         // inline text the hint sat on the bigger glyph's baseline, 2.5 px under the bar's centre
-        '<span class="mephisto-overlay-compact" title="Compact / expanded: collapse to just the move and score" ' +
+        // titles and aria-labels: labelPanelBar, below
+        '<button type="button" class="mephisto-overlay-compact" ' +
         'style="cursor: pointer; padding: 0 6px; font-size: 13px; line-height: 1; ' + BAR_BTN + '">' +
-        '<span class="mephisto-bar-glyph">▣</span></span>' +
-        '<span class="mephisto-overlay-min" title="Minimize (autoplay keeps running)" ' +
-        'style="cursor: pointer; padding: 0 6px; font-size: 18px; line-height: 1; ' + BAR_BTN + '">–</span>' +
-        '<span class="mephisto-overlay-close" title="Close" ' +
-        'style="cursor: pointer; padding: 0 4px; font-size: 14px; line-height: 1; ' + BAR_BTN + '">✕</span>' +
+        '<span class="mephisto-bar-glyph">▣</span></button>' +
+        '<button type="button" class="mephisto-overlay-min" ' +
+        'style="cursor: pointer; padding: 0 6px; font-size: 18px; line-height: 1; ' + BAR_BTN + '">–</button>' +
+        '<button type="button" class="mephisto-overlay-close" ' +
+        'style="cursor: pointer; padding: 0 4px; font-size: 14px; line-height: 1; ' + BAR_BTN + '">✕</button>' +
         '</span>';
+    labelPanelBar(bar);
 
     // The panel itself, as a plain div in the closed root, not an iframe: a browsing context shows in
     // window.length, which a closed shadow root does not hide.
@@ -1196,7 +1246,7 @@ async function toggleOverlay() {
     if (!overlayRoot.querySelector('style[data-mp]')) {
         const style = document.createElement('style'); // scoped to the shadow root; never touches the page
         style.setAttribute('data-mp', '');
-        style.textContent = assets.css;
+        style.textContent = assets.css + BAR_FOCUS_CSS;
         overlayRoot.appendChild(style);
     }
 

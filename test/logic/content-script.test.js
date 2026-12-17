@@ -4650,10 +4650,11 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const el = () => ({style: {}, children: [], appendChild(k) { this.children.push(k); }, addEventListener() {}, remove() {}});
+    const el = () => ({style: {}, children: [], appendChild(k) { this.children.push(k); }, addEventListener() {}, remove() {}, setAttribute() {}});
     const c = vm.createContext({RESTORE_BADGE_ID: 'b', RESTORE_BADGE_SIZE: 38, RESTORE_BADGE_INSET: 12, root: el(),
         restoreBadgeSpot: () => 'right: 12px; bottom: 12px;', applyPanelStyle() {}, blurred: 0, badge: null,
         keyboardPressable() {},   // the badge's button role (an earlier lane); not what this checks
+        badgeLabel: () => 'Restore Mephisto',
         document: {createElement: () => { c.badge = el(); return c.badge; }}});
     c.getOverlayRoot = () => c.root;
     c.overlayEl = (id) => id === 'b' ? c.badge : null;
@@ -4670,4 +4671,55 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     c.blurred = 0;
     vm.runInContext('overlayRoot.activeElement = inFocus; minimizeOverlay(wrap)', Object.assign(c, {inFocus: outside}));
     ok('VIS-A11Y-4: focus elsewhere in the closed root (not the panel) is left alone', c.blurred === 0 && c.wrap.inert === true, c.blurred);
+}
+
+// ---- audit 3.1.343 VIS-OVERLAYS-18 / VIS-A11Y-9: the restore badge and the title-bar controls ----
+// The badge said "autoplay is still running" and Minimize "autoplay keeps running" with Autoplay off,
+// in English only; badge and bar controls were a div and spans with click handlers, so Tab never
+// reached them and a screen reader read the glyphs.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const el = (tag) => ({tag, style: {}, attrs: {}, dataset: {}, on: {}, addEventListener(t, f) { this.on[t] = f; },
+        setAttribute(k, v) { this.attrs[k] = String(v); }, remove() {}});
+    const c = vm.createContext({RESTORE_BADGE_ID: 'mephisto-restore-badge', PANEL_OVERLAY_ID: 'mephisto-overlay',
+        restoreBadgeSpot: () => 'right: 12px; bottom: 12px;', applyPanelStyle() {}, badge: null, config: {autoplay: false},
+        document: {createElement: (tag) => { c.badge = el(tag); return c.badge; }}});
+    c.self = c;
+    c.getOverlayRoot = () => ({appendChild() {}});
+    c.overlayEl = () => null;
+    vm.runInContext('let overlayRoot = {activeElement: null};\n' +
+        ['uiText', 'badgeLabel', 'BAR_LABELS', 'labelPanelBar', 'BAR_FOCUS_CSS', 'keyboardPressable', 'minimizeOverlay'].map(n => declSrc(cs, n)).join('\n'), c);
+    c.wrap = {style: {}, querySelector: () => null, contains: () => false};
+    vm.runInContext('minimizeOverlay(wrap)', c);
+    const b = c.badge;
+    ok('VIS-OVERLAYS-18: the badge is a button, named for a screen reader', b.tag === 'button' && b.type === 'button'
+       && b.attrs['aria-label'] === 'Restore Mephisto' && b.title === 'Restore Mephisto', {tag: b.tag, type: b.type, label: b.attrs['aria-label'], title: b.title});
+    c.config.autoplay = true;
+    b.on.pointerenter();
+    ok('VIS-OVERLAYS-18: autoplay is mentioned only while it is on, re-read on hover', /autoplay is still running/.test(b.title)
+       && b.attrs['aria-label'] === b.title, b.title);
+    c.config.autoplay = false;
+    b.on.focus();
+    ok('VIS-OVERLAYS-18: ...and on keyboard focus', b.title === 'Restore Mephisto', b.title);
+    c.MephistoI18n = {t: (k, d) => ({'panel.badge.restore': 'Mephisto wiederherstellen', 'panel.bar.close': 'Schließen'})[k] ?? d};
+    b.on.focus();
+    ok('VIS-OVERLAYS-18: the badge text is translated', b.title === 'Mephisto wiederherstellen', b.title);
+    // the bar: three buttons, labelled by labelPanelBar
+    const btns = {};
+    const scope = {querySelector: (sel) => (btns[sel] = btns[sel] || el('button'))};
+    vm.runInContext('labelPanelBar(scope)', Object.assign(c, {scope}));
+    const min = btns['.mephisto-overlay-min'], close = btns['.mephisto-overlay-close'], cmp = btns['.mephisto-overlay-compact'];
+    ok('VIS-OVERLAYS-18: Minimize makes no autoplay claim and is named, with the base the hotkey hint appends to',
+       min.attrs['aria-label'] === 'Minimize (the panel keeps running)' && min.title === min.dataset.baseTitle && !/autoplay/i.test(min.title), min.attrs);
+    ok('VIS-A11Y-9: Close and Compact are named (translated where the table has the key)',
+       close.attrs['aria-label'] === 'Schließen' && /^Compact/.test(cmp.attrs['aria-label']), [close.attrs, cmp.attrs]);
+    ok('VIS-A11Y-9: the three title-bar controls are buttons, labelled when built',
+       ['mephisto-overlay-compact', 'mephisto-overlay-min', 'mephisto-overlay-close'].every(k => cs.includes(`'<button type="button" class="${k}" '`))
+       && !/<span class="mephisto-overlay-(compact|min|close)"/.test(cs) && /labelPanelBar\(bar\);/.test(cs));
+    ok('VIS-A11Y-9: the bar buttons and the badge show a keyboard focus ring',
+       /:focus-visible/.test(c.BAR_FOCUS_CSS ?? vm.runInContext('BAR_FOCUS_CSS', c)) && /style\.textContent = assets\.css \+ BAR_FOCUS_CSS;/.test(cs));
+    const pop = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    ok('VIS-OVERLAYS-18: a language switch relabels the bar before the hotkey hints are appended',
+       /MephistoContent\?\.labelBar\?\.\(\);[^\n]*\n\s*annotate_hotkey_labels\(\);/.test(declSrc(pop, 'apply_language')));
 }

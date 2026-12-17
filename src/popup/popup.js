@@ -161,6 +161,7 @@ function set_panel_lang() {
 function apply_language() {
     MephistoI18n.apply(PANEL_ROOT);
     sync_elo_slider();        // its label is written in code, in the language now loaded
+    try { self.MephistoContent?.labelBar?.(); } catch (e) { /* toolbar bubble: no title bar */ }
     annotate_hotkey_labels(); // the "(A)" suffixes are appended to label text -- redo them after
     repaint_turn_switch();    // these two are written in code, so they follow the language only when repainted
     update_snap_follow_button();
