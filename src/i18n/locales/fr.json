@@ -1221,6 +1221,7 @@
   "set.upd_rollback_failed": "Le retour en arrière a échoué et rien n'a été modifié",
   "set.upd_finished": "Mise à jour vers la v{version} terminée : {files} fichiers.",
   "set.upd_finish_failed": "Impossible de terminer la mise à jour, et rien n'a été modifié",
+  "set.upd_busy": "Un autre onglet Mephisto est déjà en train de mettre à jour. Attendez qu'il ait terminé.",
   "set.upd_one_click": "Un clic est nécessaire : le navigateur veut que le dossier soit confirmé. Cliquez sur « {button} ».",
   "set.upd_checking_newer": "Recherche d'une version plus récente…",
   "set.upd_downloading": "Téléchargement de la v{version}…",

@@ -1221,6 +1221,7 @@
   "set.upd_rollback_failed": "되돌리기에 실패했으며 아무것도 바뀌지 않았습니다",
   "set.upd_finished": "v{version}(으)로의 업데이트를 마쳤습니다 - 파일 {files}개.",
   "set.upd_finish_failed": "업데이트를 마칠 수 없었으며 아무것도 바뀌지 않았습니다",
+  "set.upd_busy": "다른 Mephisto 탭에서 이미 업데이트 중입니다. 끝날 때까지 기다려 주세요.",
   "set.upd_one_click": "클릭 한 번이 필요합니다. 브라우저가 폴더 확인을 요구합니다. '{button}'을(를) 누르세요.",
   "set.upd_checking_newer": "새 릴리스를 확인하는 중…",
   "set.upd_downloading": "v{version} 내려받는 중…",

@@ -1221,6 +1221,7 @@
   "set.upd_rollback_failed": "Откат не удался, ничего не изменено",
   "set.upd_finished": "Обновление до v{version} завершено, файлов: {files}.",
   "set.upd_finish_failed": "Не удалось завершить обновление, ничего не изменено",
+  "set.upd_busy": "Другая вкладка Mephisto уже выполняет обновление. Дождитесь, пока оно закончится.",
   "set.upd_one_click": "Нужен один клик: браузер просит подтвердить папку. Нажмите «{button}».",
   "set.upd_checking_newer": "Поиск нового выпуска…",
   "set.upd_downloading": "Скачивание v{version}…",

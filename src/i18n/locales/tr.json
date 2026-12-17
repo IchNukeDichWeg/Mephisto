@@ -1221,6 +1221,7 @@
   "set.upd_rollback_failed": "Geri alma başarısız oldu, hiçbir şey değiştirilmedi",
   "set.upd_finished": "v{version} güncellemesi tamamlandı - {files} dosya.",
   "set.upd_finish_failed": "Güncelleme tamamlanamadı, hiçbir şey değiştirilmedi",
+  "set.upd_busy": "Başka bir Mephisto sekmesi zaten güncelleme yapıyor. Bitmesini bekle.",
   "set.upd_one_click": "Bir tıklama gerekiyor: tarayıcı klasörün onaylanmasını istiyor. \"{button}\" düğmesine bas.",
   "set.upd_checking_newer": "Daha yeni bir sürüm aranıyor…",
   "set.upd_downloading": "v{version} indiriliyor…",

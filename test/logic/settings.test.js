@@ -1264,8 +1264,10 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const c = vm.createContext({store, reloads, buttons: [], say() {}, oops: () => '', failed: async () => {}, t: (k, d) => d, reloading: () => '',
         setTimeout: (f) => f(), MephistoUpdater: {rollback: async () => ({version: '3.1.331', files: 5, removed: 0})},
         chrome: {runtime: {reload: () => reloads.push(Object.assign({}, store))}, storage: {local: {set: async (o) => { Object.assign(store, o); }}}}});
-    vm.runInContext('var rollbackBtn = {addEventListener: (ev, f) => { rollbackBtn.click = f; }};\n' + declSrc(g, 'act') + '\n' + g.slice(a, g.indexOf('\n', b + 1)), c);
-    await c.rollbackBtn.click();
+    vm.runInContext('var running = false, navigator = {}; var rollbackBtn = {addEventListener: (ev, f) => { rollbackBtn.click = f; }};\n' + declSrc(g, 'act') + '\n' + g.slice(a, g.indexOf('\n', b + 1)), c);
+    // not awaited: an action that reloads holds act() (and its update lock) until the page goes away
+    c.rollbackBtn.click();
+    for (let i = 0; i < 20; i++) await Promise.resolve();
     ok('UPDATER-7: after Roll Back to v3.1.331 the installed-version record says v3.1.331, written before the reload',
        store.mephisto_installed_version === '3.1.331' && reloads.length === 1 && reloads[0].mephisto_installed_version === '3.1.331', [store, reloads]);
     // the panel suppresses its update notice only on equality with the release: with the record rewritten it offers v3.1.332 again
@@ -5422,3 +5424,52 @@ const HK = (() => {
     ok('GENERALJS-VIS-17: after Choose Extension Folder the line names the folder and its version, then the update',
        known === want && fresh === want, [known, fresh]);
 })().catch(e => { fails++; console.log('FAIL GENERALJS-VIS-17 checks threw: ' + (e && e.stack || e)); });
+// ---- GENERALJS-RARE-4 (3.1.343): one updater run at a time, in this page and across options tabs ----
+(async () => {
+    const {ok, el, general, i18n} = G7;
+    // act() only disabled this page's buttons once it started: autostart and an Install click in the same
+    // few ms, or Install in two options tabs, ran two installs over one staging folder and one backup
+    const flush = async () => { for (let i = 0; i < 30; i++) await Promise.resolve(); };
+    // Web Locks: a held name answers ifAvailable with null, and queues a plain request behind the holder
+    const held = new Set(), tail = {};
+    const locks = {request: (name, opts, fn) => {
+        if (typeof opts === 'function') { fn = opts; opts = {}; }
+        if (held.has(name) && opts.ifAvailable) return Promise.resolve(fn(null));
+        held.add(name);
+        const p = (tail[name] || Promise.resolve()).then(() => fn({name}));
+        tail[name] = p.catch(() => {}).finally(() => { if (tail[name] === q) held.delete(name); });
+        const q = tail[name];
+        return p;
+    }};
+    const starts = [], finish = [];
+    const tab = () => {
+        const els = {};
+        for (const id of ['auto_update_checkbox', 'update_check_btn', 'update_folder_btn', 'update_install_btn', 'update_rollback_btn',
+            'update_resume_btn', 'update_status']) els[id] = el();
+        const MephistoUpdater = {enabled: async () => true, hasPermission: async () => true, savedFolder: async () => ({name: 'mephisto'}),
+            rollbackInfo: async () => null, pendingInstall: async () => null, isReady: async () => false, folder: async () => null,
+            check: async () => ({latest: '3.1.344', newer: true, asset: true, size: 7.1e6}),
+            install: () => { starts.push(1); return new Promise(r => finish.push(r)); }};
+        const {page} = general({getElementById: (id) => els[id] || null}, {MephistoI18n: i18n, MephistoUpdater, navigator: {locks},
+            chrome: {runtime: {getManifest: () => ({version: '3.1.343'}), reload() {}},
+                     storage: {local: {get: async () => ({}), remove: async () => {}, set: async () => {}}}}});
+        page.initUpdater();
+        return els;
+    };
+    const a = tab(), b = tab();
+    await flush();
+    a.update_install_btn.fire('click'); a.update_install_btn.fire('click');   // the autostart and the click
+    await flush();
+    const samePage = starts.length;
+    b.update_install_btn.fire('click');
+    await flush();
+    const busy = b.update_status.textContent;
+    finish.forEach(r => r({installed: '3.1.344', from: '3.1.343', files: 3}));
+    await flush();
+    b.update_install_btn.fire('click');   // A is about to reload the extension: the lock is still held
+    await flush();
+    ok('GENERALJS-RARE-4: a second Install in the same page or in another options tab starts no second install, even after the first one wrote',
+       samePage === 1 && starts.length === 1 && /^Another Mephisto tab is already updating/.test(busy)
+       && /^Another Mephisto tab/.test(b.update_status.textContent) && !b.update_install_btn.disabled,
+       [samePage, starts.length, busy, b.update_status.textContent]);
+})().catch(e => { fails++; console.log('FAIL GENERALJS-RARE-4 checks threw: ' + (e && e.stack || e)); });

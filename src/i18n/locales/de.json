@@ -1221,6 +1221,7 @@
   "set.upd_rollback_failed": "Zurücksetzen fehlgeschlagen, es wurde nichts geändert",
   "set.upd_finished": "Update auf v{version} abgeschlossen - {files} Dateien.",
   "set.upd_finish_failed": "Das Update ließ sich nicht abschließen, es wurde nichts geändert",
+  "set.upd_busy": "Ein anderer Mephisto-Tab aktualisiert bereits. Warte, bis er fertig ist.",
   "set.upd_one_click": "Ein Klick nötig: Der Browser möchte den Ordner bestätigt haben. Drücke „{button}“.",
   "set.upd_checking_newer": "Suche nach einer neueren Version…",
   "set.upd_downloading": "v{version} wird heruntergeladen…",

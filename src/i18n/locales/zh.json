@@ -1221,6 +1221,7 @@
   "set.upd_rollback_failed": "回滚失败，未做任何更改",
   "set.upd_finished": "已完成更新到 v{version} - 共 {files} 个文件。",
   "set.upd_finish_failed": "无法完成更新，未做任何更改",
+  "set.upd_busy": "另一个 Mephisto 标签页正在更新。请等它完成。",
   "set.upd_one_click": "需要点击一次：浏览器要求确认文件夹。请点击“{button}”。",
   "set.upd_checking_newer": "正在检查是否有新版本…",
   "set.upd_downloading": "正在下载 v{version}…",

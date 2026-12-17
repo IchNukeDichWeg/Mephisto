@@ -1382,14 +1382,29 @@ class GeneralSettings extends SettingsPage {
         });
 
         // one updater action with the buttons off; an action answering true reloads the extension, and
-        // leaves the buttons disabled: this page is about to go away
+        // leaves the buttons disabled: this page is about to go away.
+        // Two runs at once share the staging folder and the backup, so one can delete or back up the other's
+        // half-written files: `running` stops a second run in this page (autostart and an Install click land
+        // in the same few ms), and the lock stops one in another options tab. The lock is held until the
+        // reload takes the page away, or another tab could start in the 1.5 s before it.
+        let running = false;
         const act = async (fn, fallback) => {
+            if (running) return;
+            running = true;
             buttons.forEach(b => b.disabled = true);
-            try {
-                if (await fn()) return setTimeout(() => chrome.runtime.reload(), 1500);
-            } catch (e) {
-                await failed(oops(e, fallback, true));
-            }
+            const run = async (lock) => {
+                if (!lock) return say(t('set.upd_busy', 'Another Mephisto tab is already updating. Wait for it to finish.'));
+                try {
+                    if (await fn()) {
+                        setTimeout(() => chrome.runtime.reload(), 1500);
+                        return new Promise(() => {});
+                    }
+                } catch (e) {
+                    await failed(oops(e, fallback, true));
+                }
+            };
+            await (navigator.locks ? navigator.locks.request('mephisto-update-run', {ifAvailable: true}, run) : run(true));
+            running = false;
             buttons.forEach(b => b.disabled = false);
         };
         const runInstall = () => act(async () => {

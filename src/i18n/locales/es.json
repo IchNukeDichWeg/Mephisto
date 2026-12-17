@@ -1221,6 +1221,7 @@
   "set.upd_rollback_failed": "La reversión falló y no se cambió nada",
   "set.upd_finished": "Actualización a la v{version} terminada: {files} archivos.",
   "set.upd_finish_failed": "No se pudo terminar la actualización y no se cambió nada",
+  "set.upd_busy": "Otra pestaña de Mephisto ya está actualizando. Espera a que termine.",
   "set.upd_one_click": "Hace falta un clic: el navegador quiere que confirmes la carpeta. Pulsa «{button}».",
   "set.upd_checking_newer": "Buscando una versión más reciente…",
   "set.upd_downloading": "Descargando la v{version}…",

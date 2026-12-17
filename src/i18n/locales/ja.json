@@ -1221,6 +1221,7 @@
   "set.upd_rollback_failed": "ロールバックに失敗しました。何も変更されていません",
   "set.upd_finished": "v{version} への更新を完了しました - {files} 個のファイル。",
   "set.upd_finish_failed": "更新を完了できませんでした。何も変更されていません",
+  "set.upd_busy": "別の Mephisto タブがすでに更新中です。完了するまでお待ちください。",
   "set.upd_one_click": "クリックが 1 回必要です。ブラウザーがフォルダーの確認を求めています。「{button}」を押してください。",
   "set.upd_checking_newer": "新しいリリースを確認しています…",
   "set.upd_downloading": "v{version} をダウンロードしています…",

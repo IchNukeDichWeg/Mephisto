@@ -1221,6 +1221,7 @@
   "set.upd_rollback_failed": "Terugdraaien mislukt, er is niets gewijzigd",
   "set.upd_finished": "Update naar v{version} afgerond - {files} bestanden.",
   "set.upd_finish_failed": "De update kon niet worden afgerond, er is niets gewijzigd",
+  "set.upd_busy": "Een ander Mephisto-tabblad is al aan het bijwerken. Wacht tot het klaar is.",
   "set.upd_one_click": "Eén klik nodig: de browser wil dat de map wordt bevestigd. Klik op ‘{button}’.",
   "set.upd_checking_newer": "Zoeken naar een nieuwere versie…",
   "set.upd_downloading": "v{version} downloaden…",

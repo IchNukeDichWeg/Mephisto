@@ -1221,6 +1221,7 @@
   "set.upd_rollback_failed": "वापस लौटना विफल रहा, और कुछ भी नहीं बदला गया",
   "set.upd_finished": "v{version} का अपडेट पूरा हुआ - {files} फ़ाइलें।",
   "set.upd_finish_failed": "अपडेट पूरा नहीं हो सका, और कुछ भी नहीं बदला गया",
+  "set.upd_busy": "Mephisto का कोई दूसरा टैब पहले से अपडेट कर रहा है। उसके पूरा होने तक रुकें।",
   "set.upd_one_click": "एक क्लिक चाहिए: ब्राउज़र फ़ोल्डर की पुष्टि चाहता है। \"{button}\" दबाएँ।",
   "set.upd_checking_newer": "नई रिलीज़ की जाँच हो रही है…",
   "set.upd_downloading": "v{version} डाउनलोड हो रहा है…",

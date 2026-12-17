@@ -1221,6 +1221,7 @@
   "set.upd_rollback_failed": "Roll back failed, and nothing was changed",
   "set.upd_finished": "Finished the update to v{version} - {files} files.",
   "set.upd_finish_failed": "Could not finish the update, and nothing was changed",
+  "set.upd_busy": "Another Mephisto tab is already updating. Wait for it to finish.",
   "set.upd_one_click": "One click needed: the browser wants the folder confirmed. Press {button}.",
   "set.upd_checking_newer": "Checking for a newer release…",
   "set.upd_downloading": "Downloading v{version}…",

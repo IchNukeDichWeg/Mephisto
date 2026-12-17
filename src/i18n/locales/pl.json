@@ -1221,6 +1221,7 @@
   "set.upd_rollback_failed": "Przywracanie nie powiodło się, niczego nie zmieniono",
   "set.upd_finished": "Dokończono aktualizację do v{version} - plików: {files}.",
   "set.upd_finish_failed": "Nie udało się dokończyć aktualizacji, niczego nie zmieniono",
+  "set.upd_busy": "Inna karta Mephisto już aktualizuje. Poczekaj, aż skończy.",
   "set.upd_one_click": "Potrzebne jedno kliknięcie: przeglądarka chce potwierdzenia folderu. Naciśnij „{button}”.",
   "set.upd_checking_newer": "Sprawdzanie, czy jest nowsze wydanie…",
   "set.upd_downloading": "Pobieranie v{version}…",
