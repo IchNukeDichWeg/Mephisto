@@ -3832,3 +3832,22 @@ globalThis.largeBoardTable = () => {
            [els.an_bands.innerHTML, els.an_bands_meta.textContent]);
     }, (e) => { fails++; console.log('FAIL ANALYSIS-RARE-7: renderBands rejected (unhandled at its callers): ' + (e && e.message || e)); });
 }
+// ---- audit 3.1.343 ANALYSIS-RARE-8: a Maia 1 band whose analyse fails still disposes its own net ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const made = [];
+    const c = vm.createContext({Promise, Math, bandRun: 1, bandCache: new Map(), bandKey: (f, k) => f + k, cfg: () => 1500,
+        bandSteps: () => [1100, 1200, 1300], takesRating: () => false, BAND_MULTIPV: 12, human: null,
+        makeEngine: (kind, opts, id) => {
+            const e = {id, disposed: 0, start: async () => {}, dispose() { this.disposed++; },
+                       analyse: async () => { if (id.endsWith('1200')) throw new Error('silent 180 s'); return {lines: [{pv: ['e2e4'], prob: 1}]}; }};
+            made.push(e); return e;
+        }});
+    vm.runInContext(decls(an, 'bandChain', 'queueSweep', 'sweepBands'), c);
+    vm.runInContext('sweepBands({fen: "x", turn: "w"}, "maia", bandRun, null)', c).then(r => {
+        ok('ANALYSIS-RARE-8: every Maia 1 band net is disposed, the one whose analyse failed too',
+           made.length === 3 && made.every(e => e.disposed === 1) && r && r[1200].length === 0 && r[1300].length === 1,
+           made.map(e => [e.id, e.disposed]));
+    }).catch(e => { fails++; console.log('FAIL ANALYSIS-RARE-8 check threw: ' + (e && e.stack || e)); });
+}

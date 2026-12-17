@@ -2000,8 +2000,8 @@ async function sweepBands(pos, kind, run, onStep) {
             if (run !== bandRun || (borrowed && shared !== human)) return null;
             onStep?.(i + 1, steps.length);
             const band = steps[i];
+            let e = shared;
             try {
-                let e = shared;
                 if (!e) {
                     e = makeEngine('maia', opts(band), `analysis-band-${band}`);
                     await e.start();
@@ -2017,8 +2017,10 @@ async function sweepBands(pos, kind, run, onStep) {
                 const w = ls.map((l, idx) => real ? l.prob : Math.exp(-idx * 0.9));
                 const sum = real ? 1 : (w.reduce((a, b) => a + b, 0) || 1);
                 acc[band] = ls.map((l, idx) => ({uci: l.pv[0], prob: w[idx] / sum}));
-                if (!shared) e.dispose?.();
             } catch (err) { acc[band] = []; }
+            // A MAIA 1 BAND'S OWN NET GOES ON EVERY PATH: dropped after a failed analyse (the 180 s
+            // backstop), its keepAlive ping and lease port held the net loaded until the tab closed
+            finally { if (!shared) e?.dispose?.(); }
         }
     } finally {
         if (borrowed) {
