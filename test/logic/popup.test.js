@@ -9765,3 +9765,35 @@ const G1 = (() => {
            /if \(typeof storedEngine !== 'string' \|\| REMOVED_ENGINES\.includes\(storedEngine\)\) storedEngine = null;/.test(ip));
     } catch (e) { fails++; console.log('FAIL POPUP1-RARE-6 threw: ' + (e && e.stack || e)); }
 }
+// ---- audit 3.1.343 VIS-PANELBOARD-1: a site flip on an unchanged position redraws the panel's overlays ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    try {
+        const ip = declSrc(psrc, 'initPanel');
+        ok('VIS-PANELBOARD-1: the scrape handler redraws the overlays when it turns the board',
+           /if \(board\.orientation\(\) !== response\.orient\) \{ board\.orientation\(response\.orient\); redraw_after_flip\(\); \}/.test(ip));
+        const bar = {style: {height: '80%', top: 'auto', bottom: '0', background: ''}};
+        const calls = [];
+        const c = vm.createContext({parseFloat, Object, CALLS: calls,
+            PANEL_ROOT: {getElementById: (id) => id === 'eval-bar-white' ? bar : null}});
+        vm.runInContext(`var orient = 'black', board = {orientation: () => orient};
+            var config = {simon_says_mode: false, threat_analysis: true};
+            var last_eval = {fen: 'x', lines: [{score: 50, wdl: [500, 300, 200]}]};
+            var render_wdl = (l) => CALLS.push('wdl:' + !!l), clear_annotations = () => CALLS.push('clear'),
+                draw_moves = () => CALLS.push('moves'), draw_threat = () => CALLS.push('threat'),
+                draw_human_reply = () => CALLS.push('human'), draw_safety_net = () => CALLS.push('net'),
+                draw_book_moves = () => CALLS.push('book');\n`
+            + declSrc(psrc, 'set_eval_bar_fill') + '\n' + declSrc(psrc, 'redraw_after_flip'), c);
+        c.redraw_after_flip();
+        ok('VIS-PANELBOARD-1: ...the arrows are cleared, then every layer is drawn again in the new orientation',
+           calls.join(',') === 'wdl:true,clear,moves,threat,human,net,book', calls);
+        ok('VIS-PANELBOARD-1: ...and the eval bar keeps its fill but grows from the new bottom side',
+           bar.style.height === '80%' && bar.style.top === '0' && bar.style.bottom === 'auto', bar.style);
+        calls.length = 0;
+        vm.runInContext(`config.simon_says_mode = true; config.threat_analysis = false; last_eval.lines = [];`, c);
+        c.redraw_after_flip();
+        ok('VIS-PANELBOARD-1: ...Simon Says still hides the engine arrows, and no line leaves the WDL alone',
+           calls.join(',') === 'clear,net,book', calls);
+    } catch (e) { fails++; console.log('FAIL VIS-PANELBOARD-1 threw: ' + (e && e.stack || e)); }
+}

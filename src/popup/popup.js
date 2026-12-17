@@ -553,7 +553,7 @@ async function initPanel(root, tabId) {
                 on_new_pos_4pc(response.dom.slice(4));
                 return;
             }
-            if (board.orientation() !== response.orient) board.orientation(response.orient);
+            if (board.orientation() !== response.orient) { board.orientation(response.orient); redraw_after_flip(); }
             page_side = (response.mine === 'white' || response.mine === 'black') ? response.mine : null;
             // The parse writes `turn`; every return below that does not adopt the position must restore it.
             const turn_before = turn;
@@ -10207,6 +10207,23 @@ function draw_threat() {
         draw_move(last_eval.threat, user_color('arrow_color_threat', '#bf0000'), PANEL_ROOT.getElementById('response-annotations'),
                   undefined, 0, '', arrow_side(1));   // the opponent's reply to our best move
     }
+}
+
+// A flip re-renders only the squares. The arrow layers were drawn in screen coordinates for the old
+// orientation (get_coord), and the bar and WDL read from the bottom player's side: with no engine frame
+// coming (search done, a one-pass net) a site flip on the same position left them on mirrored squares.
+function redraw_after_flip() {
+    const bar = PANEL_ROOT.getElementById('eval-bar-white');
+    if (bar?.style.height) set_eval_bar_fill(bar, parseFloat(bar.style.height) / 100);
+    if (last_eval.lines?.[0]) render_wdl(last_eval.lines[0]);
+    clear_annotations();
+    if (!config.simon_says_mode) draw_moves();
+    if (config.threat_analysis) {
+        draw_threat();
+        draw_human_reply();
+    }
+    draw_safety_net();
+    draw_book_moves();
 }
 
 // See the config note: values <= 1 are the pre-3.1.229 fraction, everything else is a percentage.
