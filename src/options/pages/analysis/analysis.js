@@ -747,7 +747,7 @@ async function inlineImage(url) {
 function exportBandTable(bands) {
     if (!bands?.series?.length) return '';
     const {steps, series} = bands;
-    const head = `<tr><th>Rating</th>${series.map(s => `<th>${esc(s.san)}</th>`).join('')}</tr>`;
+    const head = `<tr><th>${esc(tr('an.band', 'Rating'))}</th>${series.map(s => `<th>${esc(s.san)}</th>`).join('')}</tr>`;
     const rows = steps.map((b, i) =>
         `<tr><td>${esc(b)}</td>${series.map(s => `<td>${MephistoI18n.num(s.ys[i] * 100, 1)}%</td>`).join('')}</tr>`).join('');
     return `<table class="an-export-t">${head}${rows}</table>`;
@@ -771,7 +771,9 @@ async function exportPosition(btn) {
             + `<div>${[$('an_pocket_top'), document.querySelector('.an-boardrow'), $('an_pocket_bottom')]
                 .filter(el => el && !el.classList.contains('hidden')).map(el => el.outerHTML).join('')}</div>`
             + `<div>${bands ? $('an_bands_wrap')?.outerHTML || '' : ''}</div></div>`;
-        wrap.querySelectorAll('.an-hit, .an-band-cursor, .tooltipped .info-tooltip').forEach(el => el.remove());
+        // the nav buttons are dead in a file with no scripts, and the move list repeats the Moves section
+        wrap.querySelectorAll('.an-hit, .an-band-cursor, .tooltipped .info-tooltip, .an-nav, .an-movescell')
+            .forEach(el => el.remove());
 
         // the pieces are extension URLs, which mean nothing outside this browser
         const seen = new Map();
@@ -783,23 +785,24 @@ async function exportPosition(btn) {
 
         const human = cfg('an_human') ? humanLabel(cfg('an_human')) : 'off';
         const pgn = pgnText();
+        // the file speaks the page's language: the copied chart header is already translated
+        const lang = typeof MephistoI18n !== 'undefined' && MephistoI18n.lang || 'en';
+        const posH = tr('an.export_h_position', 'Position');
         const html = `<!doctype html>
-<html lang="en"><head><meta charset="utf-8">
+<html lang="${esc(lang)}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Position - ${esc(pos.fen.split(' ')[0].slice(0, 24))}</title>
+<title>${esc(posH)} - ${esc(pos.fen.split(' ')[0].slice(0, 24))}</title>
 <style>${css}</style>
 </head><body><main><div class="container">
-<h3 class="set-h">Position</h3>
+<h3 class="set-h">${esc(posH)}</h3>
 ${wrap.innerHTML}
 <h3 class="set-h">FEN</h3>
 <p class="an-export-fen">${esc(fullFen(pos))}</p>
-${pgn ? `<h3 class="set-h">Moves</h3><p class="an-export-fen">${esc(pgn)}</p>` : ''}
-${bands ? `<h3 class="set-h">How often each move is played, by rating</h3>
-<p class="an-status">Human model: ${esc(human)}. Each figure is that move's share of ALL legal moves at
- that rating, so a row summing to under 100% is the rest of the moves, not a rounding error.</p>
+${pgn ? `<h3 class="set-h">${esc(tr('an.lg_moves', 'Moves'))}</h3><p class="an-export-fen">${esc(pgn)}</p>` : ''}
+${bands ? `<h3 class="set-h">${esc(tr('an.export_h_bands', 'How often each move is played, by rating'))}</h3>
+<p class="an-status">${esc(tr('an.export_human_note', 'Human model: {model}. Each figure is that move\'s share of ALL legal moves at that rating, so a row summing to under 100% is the rest of the moves, not a rounding error.', {model: human}))}</p>
 ${exportBandTable(bands)}` : ''}
-<p class="an-status">Written by the Mephisto Chess Extension. Everything in this file was computed on the
- machine that wrote it; nothing was uploaded.</p>
+<p class="an-status">${esc(tr('an.export_footer', 'Written by the Mephisto Chess Extension. Everything in this file was computed on the machine that wrote it; nothing was uploaded.'))}</p>
 </div></main></body></html>`;
 
         const url = URL.createObjectURL(new Blob([html], {type: 'text/html'}));

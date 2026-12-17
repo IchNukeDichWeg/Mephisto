@@ -2874,9 +2874,12 @@ globalThis.largeBoardTable = () => {
     const en = JSON.parse(fs.readFileSync(locDir + 'en.json', 'utf8'));
     const ph = (s) => JSON.stringify((String(s).match(/\{\w+\}/g) || []).sort());
     const missing = [];
+    // words that really are spelled as in English there: "Rating" is the chess term in these four,
+    // "Position" is French
+    const sameWord = new Set(['es.json:an.band', 'it.json:an.band', 'nl.json:an.band', 'pt.json:an.band', 'fr.json:an.export_h_position']);
     for (const f of fs.readdirSync(locDir).filter(f => f.endsWith('.json'))) {
         const j = JSON.parse(fs.readFileSync(locDir + f, 'utf8'));
-        for (const k of keys) if (!j[k] || ph(j[k]) !== ph(en[k]) || (f !== 'en.json' && /^an\.(?!lg_|game_)/.test(k) && j[k] === en[k])) missing.push(`${f}:${k}`);
+        for (const k of keys) if (!j[k] || ph(j[k]) !== ph(en[k]) || (f !== 'en.json' && /^an\.(?!lg_|game_)/.test(k) && j[k] === en[k] && !sameWord.has(`${f}:${k}`))) missing.push(`${f}:${k}`);
     }
     ok(`VIS-I18N-4: all ${keys.length} looked-up Analysis words are in all 14 locales, translated, same placeholders`,
        keys.length >= 45 && !missing.length, missing.slice(0, 12));
@@ -3137,4 +3140,51 @@ globalThis.largeBoardTable = () => {
         await vm.runInContext('exportPosition(null)', c2);
         ok('...and exportPosition builds nothing while a match runs', !touched, touched);
     })().catch(e => { fails++; console.log('FAIL ANALYSIS-RARE-5 exportPosition check threw: ' + (e && e.stack || e)); });
+}
+// ---- audit 3.1.343 ANALYSIS-VIS-12 / SHOT-ANALYSIS-25: the exported position drops the dead nav and the move list, and speaks the page's language ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const removed = [];
+    let html = '';
+    const wrap = {innerHTML: '', querySelectorAll(sel) {
+        if (sel === 'img[src]') return [];
+        return sel.split(',').map(s => ({remove() { removed.push(s.trim()); }}));
+    }};
+    const c = vm.createContext({
+        positions: [{fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1'}], cursor: 0, match: null,
+        AN_EXPORT_CSS: [], AN_EXPORT_RESET: '', inlineText: async () => '', status() {}, inlineImage: async () => null,
+        bandsFor: () => ({steps: [1500], series: [{san: 'e5', ys: [0.4]}]}), cfg: () => 'maia3', humanLabel: () => 'Maia 3',
+        pgnText: () => '1. e4', fullFen: (p) => p.fen,
+        esc: (s) => String(s ?? '').replace(/[&<>"']/g, ch => `&#${ch.charCodeAt(0)};`),
+        // a German page: every string comes back as its key, so English left in the file shows up
+        MephistoI18n: {lang: 'de', t: (k) => `[${k}]`, num: (x, d) => Number(x).toFixed(d)},   // the table's percentages (VIS-FORMATS)
+        $: (id) => id === 'an_bands_wrap' ? {outerHTML: '<div id="an_bands_wrap"></div>'} : null,
+        document: {querySelector: () => ({outerHTML: '<div class="an-boardrow"></div>', classList: {contains: () => false}}),
+                   createElement: (t) => t === 'div' ? wrap : {click() {}}},
+        Blob: function (parts) { html = parts.join(''); }, URL: {createObjectURL: () => 'blob:x', revokeObjectURL() {}},
+        setTimeout: () => 0,
+    });
+    vm.runInContext(`const tr = (key, dflt, vars) => MephistoI18n.t(key, dflt, vars);\n`
+        + decls(aj, 'exportBandTable', 'exportPosition'), c);
+    (async () => {
+        await vm.runInContext('exportPosition(null)', c);
+        ok('SHOT-ANALYSIS-25: the export drops the nav buttons and the move list, which do nothing in a file with no scripts',
+           removed.includes('.an-nav') && removed.includes('.an-movescell'), removed);
+        const english = ['>Position<', '>Moves<', 'How often each move', 'Human model:', 'Written by', '<th>Rating</th>', 'lang="en"']
+            .filter(s => html.includes(s));
+        ok('ANALYSIS-VIS-12: a German export has no English headings, table header or footer, and says lang="de"',
+           html && english.length === 0 && html.includes('lang="de"') && html.includes('[an.export_h_bands]')
+           && html.includes('[an.export_footer]') && html.includes('[an.lg_moves]'), english.length ? english : html.slice(0, 200));
+        const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
+        const missing = fs.readdirSync(ROOT + '/src/i18n/locales').filter(f => f.endsWith('.json')).flatMap(f => {
+            const d = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8'));
+            return ['an.export_h_position', 'an.export_h_bands', 'an.export_human_note', 'an.export_footer']
+                .filter(k => !d[k] || (f !== 'en.json' && d[k] === en[k] && !(f === 'fr.json' && k === 'an.export_h_position'))).map(k => `${f}:${k}`);
+        });
+        // French "Position" is the same word as the English one
+        ok('...every locale translates the four export strings', missing.length === 0, missing);
+        ok('...and the note keeps its {model} slot in every locale', fs.readdirSync(ROOT + '/src/i18n/locales').filter(f => f.endsWith('.json'))
+            .every(f => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8'))['an.export_human_note']?.includes('{model}')));
+    })().catch(e => { fails++; console.log('FAIL ANALYSIS-VIS-12 export check threw: ' + (e && e.stack || e)); });
 }
