@@ -4843,3 +4843,12 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const opt = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     const tgl = (src) => [...src.matchAll(/([^{}]*label\.set-tgl[^{}]*)\{([^}]*)\}/g)].filter(m => /justify-content/.test(m[2])).map(m => m[1].trim());
     ok('VIS-CSS-20: no Game Review rule re-aligns a toggle label that Settings leaves at the left', tgl(css).length === 0 && tgl(opt).length === 0, [tgl(css), tgl(opt)]); }
+// ---- audit 3.1.343 SHOT-REVIEW-19: above 1100px every plain Analysis control shares the "Review with" width ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const css = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const media = (q) => { const i = css.indexOf(`@media (${q}) {`); return i < 0 ? '' : css.slice(i, css.indexOf('\n}', i)); };
+    const mode = +((/#rv-analysis \.set-ctl:has\(> #rv_mode\) \{ flex-basis: (\d+)px; \}/.exec(media('min-width: 761px')) || [])[1]);
+    const rest = +((/#rv-analysis \.set-ctl:not\(\.rv-oneline\):not\(\.rv-budget\):not\(:has\(> \.set-btn\)\):not\(:has\(> \.set-ta\)\) \{ flex-basis: (\d+)px; \}/.exec(media('min-width: 1101px')) || [])[1]);
+    // measured in the rig at 1440: "Review with" started at x 883, Preset and Explain at 939
+    ok('SHOT-REVIEW-19: the plain Analysis controls take the "Review with" width above 1100px', mode >= 290 && rest === mode, [mode, rest]);
+    ok('SHOT-REVIEW-19: ...and #rv_mode has no fixed width of its own that would outgrow its cell', !/#rv_mode\s*\{[^}]*width/.test(css)); }

@@ -611,6 +611,13 @@ html.dark .rv-ev-strong  { color: #e06060; }
 .rv-share-h { display: inline-flex; align-items: center; gap: 5px; margin-bottom: 8px; font-weight: 600; }
 .rv-share .rv-study-url { width: 240px; }
 
-/* "Review with" holds the page's longest option text (245px) */
-#rv_mode { width: 290px; max-width: none; }
-.set-ctl:has(> #rv_mode) { flex-basis: auto !important; }
+/* "Review with" holds the page's longest option text (245px), so its cell is 290px. Above 1100px every plain
+   Analysis control takes the same 290px: with only that one at 290 and the rest at 234 the section showed two
+   left edges (883 / 939 px at 1440). From 1100px down the others keep options.css's 200px, as 290 there
+   wrapped "Human-likeness report" at 1000px; under 760px each control fills its own line. */
+@media (min-width: 761px) {
+    #rv-analysis .set-ctl:has(> #rv_mode) { flex-basis: 290px; }
+}
+@media (min-width: 1101px) {
+    #rv-analysis .set-ctl:not(.rv-oneline):not(.rv-budget):not(:has(> .set-btn)):not(:has(> .set-ta)) { flex-basis: 290px; }
+}
