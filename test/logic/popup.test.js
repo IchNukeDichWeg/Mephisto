@@ -8241,7 +8241,7 @@ const G1 = (() => {
     const at = (fen, a, b) => run(c, `last_eval = {fen: ${JSON.stringify(fen)}, lines: [${JSON.stringify(a)}, ${JSON.stringify(b)}].filter(Boolean)}; move_confidence_label()`);
     const S = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
     ok('G1: one legal move is "Only move" whatever the lines say', at('7k/8/8/8/8/8/6q1/7K w - - 0 1', null, null) === 'Only move');
-    ok('G1: a 150cp gap is clearly best', at(S, {score: 200}, {score: 50}) === 'Clearly best (+1.5)');
+    ok('G1: a 150cp gap is clearly best', at(S, {score: 200}, {score: 50}) === 'Clearly best (+1.50)');
     ok('G1: a 20cp gap is several equal', at(S, {score: 20}, {score: 0}) === 'Several equal');
     ok('G1: in between is the gap over #2', at(S, {score: 100}, {score: 40}) === '+0.60 over #2');
     ok('G1: a mate over a score is the only line that mates; one line says nothing',
@@ -11438,4 +11438,16 @@ const G1 = (() => {
     } catch (e) { err = e.message; }
     ok('POPUP3-RARE-5 (3.1.343): Chess960 castling written king-takes-rook is not "wins a rook", either side; a real free capture still is',
        !err && !/wins/.test(r.oo) && !/wins/.test(r.ooo) && r.real === 'wins a knight', err || r);
+}
+// Audit 3.1.343 POPUP3-VIS-10: the confidence gap changed precision at the 150 cp threshold, "+1.49 over #2"
+// one position and "Clearly best (+1.5)" the next. Runs the REAL move_confidence_label.
+{
+    const {ok, make, run} = G1;
+    const c = make(['=CONFIDENCE_ONLY_MOVE_CP', '=CONFIDENCE_EQUAL_CP', 'move_confidence_label'],
+        `var config = {variant: 'chess'}; var last_eval = {fen: '', lines: []}; var chess_memoized = (k, f) => f();`);
+    const S = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+    const at = (a, b) => run(c, `last_eval = {fen: ${JSON.stringify(S)}, lines: [{score: ${a}}, {score: ${b}}]}; move_confidence_label()`);
+    const got = [at(149, 0), at(150, 0), at(237, 0)];
+    ok('POPUP3-VIS-10 (3.1.343): the confidence gap keeps two decimals on both sides of the 150 cp threshold',
+       got.join('|') === '+1.49 over #2|Clearly best (+1.50)|Clearly best (+2.37)', got);
 }

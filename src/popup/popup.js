@@ -5446,7 +5446,8 @@ function move_confidence_label() {
         }
         if (typeof a.score !== 'number' || typeof b.score !== 'number') return '';
         const gap = Math.abs(a.score - b.score);
-        if (gap >= CONFIDENCE_ONLY_MOVE_CP) return i18n('panel.conf.clearly_best', 'Clearly best (+{gap})', {gap: (gap / 100).toFixed(1)});
+        // two decimals in every label, like the score line: 1.49 read "+1.49 over #2" and 1.50 "Clearly best (+1.5)"
+        if (gap >= CONFIDENCE_ONLY_MOVE_CP) return i18n('panel.conf.clearly_best', 'Clearly best (+{gap})', {gap: (gap / 100).toFixed(2)});
         if (gap <= CONFIDENCE_EQUAL_CP) return i18n('panel.conf.several_equal', 'Several equal');
         return i18n('panel.conf.over_second', '+{gap} over #2', {gap: (gap / 100).toFixed(2)});
     } catch (e) {
