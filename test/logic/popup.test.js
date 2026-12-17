@@ -12967,3 +12967,21 @@ const G1 = (() => {
         }
     } catch (e) { fails++; console.log('FAIL SHOT-PANEL-10 threw: ' + (e && e.stack || e)); }
 }
+
+{
+    // VIS-CSS-14: the eval bar had no edge. Its white share is 1.14:1 on the light #f0f0f0 panel and the dark theme's
+    // black share 1.47:1 on #16171b, so a lopsided score read as an empty or missing bar. The border must reach 3:1
+    // in both themes and must not make the bar taller than the 344px board.
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    try {
+        const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+        const body = (sel) => { const m = css.match(new RegExp('(?:^|\\})\\s*' + sel.replace(/[.#-]/g, '\\$&') + '\\s*\\{([^}]*)\\}')); return m ? m[1] : ''; };
+        const lum = (h) => { const c = [0, 2, 4].map(i => parseInt(h.slice(1 + i, 3 + i), 16) / 255).map(x => x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+        const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+        const light = body('#eval-bar'), dark = body('body.mephisto-dark #eval-bar');
+        const lc = (light.match(/border:\s*1px solid (#[0-9a-f]{6})/i) || [])[1], dc = (dark.match(/border-color:\s*(#[0-9a-f]{6})/i) || [])[1];
+        ok('VIS-CSS-14: the light eval bar has a 1px edge at 3:1 or more on the #f0f0f0 panel', !!lc && ratio(lc, '#f0f0f0') >= 3, lc && ratio(lc, '#f0f0f0'));
+        ok('...and the dark one at 3:1 or more on #16171b', !!dc && ratio(dc, '#16171b') >= 3, dc && ratio(dc, '#16171b'));
+        ok('...inside the 344px the board is drawn at (border-box)', /box-sizing:\s*border-box/.test(light) && /height:\s*344px/.test(light), light);
+    } catch (e) { fails++; console.log('FAIL VIS-CSS-14 threw: ' + (e && e.stack || e)); }
+}

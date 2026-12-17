@@ -161,6 +161,11 @@ html, body {
     width: 14px;
     height: 344px; /* the board as drawn: chessboard.js rounds 350-1 down to 8 x 43px squares (as the arrow layers) */
     background: #403d39; /* black's share */
+    /* the white share is 1.14:1 on the #f0f0f0 panel and the dark theme's black share 1.47:1 on #16171b:
+       a lopsided bar read as missing. The edge is 3.0:1 here (3.9:1 dark), the 3:1 a UI graphic needs;
+       border-box keeps the bar the board's 344px. */
+    box-sizing: border-box;
+    border: 1px solid #868b93;
     border-radius: 3px;
     overflow: hidden;
     box-shadow: 0 2px 2px 0 rgb(0 0 0 / 14%);
@@ -803,6 +808,7 @@ body.mephisto-dark #quick-settings .qs-panels::-webkit-scrollbar-thumb {
 }
 body.mephisto-dark #eval-bar {
     background: #34353d; /* black's share, lighter than the page so it reads */
+    border-color: #70757e;
 }
 body.mephisto-dark #alt-lines::-webkit-scrollbar { width: 8px; }
 body.mephisto-dark #alt-lines::-webkit-scrollbar-thumb { background: #34353d; border-radius: 4px; }
