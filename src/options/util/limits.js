@@ -11,7 +11,7 @@ export function hashWarning(mb) {
     const gb = navigator.deviceMemory || 0;
     if (!gb || gb >= 8) return '';            // at the spec cap the real memory is unknowable
     if (!(mb > gb * 1024 / 2)) return '';     // half of a small machine is already generous for hash
-    return t('set.warn_hash', 'This machine reports {gb}GB of memory - a {mb}MB hash will push it into swapping.', {gb, mb});
+    return t('set.warn_hash', 'This machine reports {gb} GB of memory - a {mb} MB hash will push it into swapping.', {gb, mb});
 }
 
 // both checks, joined, into a .limit-warn element that hides itself when empty

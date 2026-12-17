@@ -3233,7 +3233,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('G6: limits: a thread count that is not a number, or a machine that reports no cores, warns about nothing',
        L.threadsWarning(NaN) === '' && L.threadsWarning('x') === '' && load({}).threadsWarning(64) === '');
     ok('G6: limits: under the 8 GB cap, a hash up to half the memory is fine and one MB more is warned',
-       L.hashWarning(2048) === '' && L.hashWarning(2049) === 'This machine reports 4GB of memory - a 2049MB hash will push it into swapping.',
+       L.hashWarning(2048) === '' && L.hashWarning(2049) === 'This machine reports 4 GB of memory - a 2049 MB hash will push it into swapping.',
        [L.hashWarning(2048), L.hashWarning(2049)]);
     ok('G6: limits: at the 8 GB spec cap (or no report) the hash is never warned', load({deviceMemory: 8}).hashWarning(1e6) === '' && load({}).hashWarning(1e6) === '');
     const el = {textContent: 'stale'};
@@ -4795,4 +4795,19 @@ const G7 = (() => {
     const bad = fs.readdirSync(ROOT + '/src/i18n/locales').filter(f => f.endsWith('.json')).map(f => f.slice(0, -5))
         .filter(l => { const v = loc(l)['set.storage'] || ''; return !['{used}', '{idb}', '{quota}'].every(p => v.includes(p)) || / - /.test(v) || /のうち。$/.test(v); });
     ok('SHOT-GEN-LIGHT-6: the Storage sentence reads as one sentence in every locale (no "used - of")', !bad.length, bad);
+}
+// ---- VIS-FORMATS-14 (3.1.343): a space before every size unit, and one Stockfish size ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // the hash warning read "4GB … 2049MB" while every other size has a space; the Stockfish 18 Lite
+    // button said "7.3 MB" in its markup and tooltip, then sfSize relabelled it "7 MB" on sync
+    const loc = (l) => JSON.parse(fs.readFileSync(ROOT + `/src/i18n/locales/${l}.json`, 'utf8'));
+    const glued = fs.readdirSync(ROOT + '/src/i18n/locales').filter(f => f.endsWith('.json')).map(f => f.slice(0, -5))
+        .filter(l => /\}(GB|MB|Go|Mo|ГБ|МБ)/.test(loc(l)['set.warn_hash'] || ''));
+    ok('VIS-FORMATS-14: every locale puts a space between the hash warning\'s number and its unit', !glued.length, glued);
+    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8'), rh = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
+    let lite = null;
+    try { lite = vm.runInNewContext(declSrc(rj, 'sfSize') + `\nsfSize('lite')`, {SF16_BUILD: 'sf16'}); } catch (e) { lite = String(e); }
+    const btn = (/id="rv_sf_get"[^>]*>Download Stockfish \(([^)]+)\)/.exec(rh) || [])[1];
+    ok('VIS-FORMATS-14: the Stockfish 18 Lite button keeps the size its markup shows', lite === btn && btn === '7.3 MB', [lite, btn]);
 }

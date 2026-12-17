@@ -519,7 +519,7 @@
   "set.imported_n": "Se importaron {n} ajustes. Los paneles abiertos los toman en su próxima jugada; recarga la pestaña de la partida para aplicar ya un cambio de motor.",
   "set.import_empty": "Este archivo no contiene ajustes. Al importarlo, todos los ajustes vuelven a su valor predeterminado. ¿Continuar?",
   "set.warn_threads": "Este equipo tiene {cores} núcleos - {n} hilos se estorbarán entre sí y buscarán más lento, no más rápido.",
-  "set.warn_hash": "Este equipo informa de {gb}GB de memoria - un hash de {mb}MB lo empujará a usar el intercambio.",
+  "set.warn_hash": "Este equipo informa de {gb} GB de memoria - un hash de {mb} MB lo empujará a usar el intercambio.",
   "hk.manual_play": "Jugar la jugada (Modo manual)",
   "hk.manual_mode": "Alternar Modo manual",
   "hk.autoplay": "Alternar Juego automático",

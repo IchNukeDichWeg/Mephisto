@@ -3221,7 +3221,7 @@ class ReviewPage {
         // the row follows the TIER: the post-game card needs SF 18 Lite, the Game Review budgets SF 16.1 Lite
         const sfBuildNow = () => eeTier(cfg('rv_ee_tier')).build;
         const sfNiceName = (b) => b === SF16_BUILD ? 'Stockfish 16.1' : 'Stockfish 18 Lite';
-        const sfSize = (b) => b === SF16_BUILD ? '69 MB' : '7 MB';
+        const sfSize = (b) => b === SF16_BUILD ? '69 MB' : '7.3 MB';   // as the button's own markup and tooltip say
         const sfSync = async () => {
             const build = sfBuildNow();
             const have = await sfCached(build);
