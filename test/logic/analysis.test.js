@@ -3720,3 +3720,28 @@ globalThis.largeBoardTable = () => {
        de['an.pocket_empty'] && els.an_pocket_top.innerHTML.includes(de['an.pocket_empty']) && !/no pieces in hand/.test(els.an_pocket_bottom.innerHTML),
        [els.an_pocket_top.innerHTML]);
 }
+// ---- SHOT-ANALYSIS-9: the human arrow lies under the engine arrows, and an arrow on another's line is moved aside ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const c = {console}; c.self = c; vm.createContext(c);
+    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    vm.runInContext('var Chess = self.Chess || Chess;', c);
+    const svg = {innerHTML: '', style: {}};
+    Object.assign(c, {$: id => (id === 'an_arrows' ? svg : null), cfg: () => 4, anVariant: () => 'chess', flipped: false,
+        Core: {clamp: (v, a, b) => Math.max(a, Math.min(b, v))}});
+    vm.runInContext(decls(an, 'newChess', 'RANK_COLOURS', 'legalHere', 'renderArrows', 'ARROW_SHIFT', 'arrowShifts', 'rankBadge', 'arrow'), c);
+    const start = {fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', turn: 'w'};
+    const lines = ['e2e4', 'd2d4', 'g1f3', 'e2e3'].map(u => ({pv: [u]}));
+    c.renderArrows(start, {lines}, [{uci: 'e2e4', prob: 0.65}]);
+    const groups = svg.innerHTML.split('<g ').slice(1);
+    const shaft = (g) => { const m = /<line x1="([-\d.]+)" y1="([-\d.]+)" x2="([-\d.]+)" y2="([-\d.]+)" stroke="([^"]+)" stroke-width="([\d.]+)"/.exec(g); return m && {x1: +m[1], x2: +m[3], colour: m[5], w: +m[6]}; };
+    const s = groups.map(shaft);
+    ok('SHOT-ANALYSIS-9: the human arrow is painted FIRST (under engine line 1), wider when it is the same move, and on the same line',
+       s.length === 5 && s[0].colour === '#a8657f' && s[0].w > s[1].w && s[1].colour === '#3fa45b' && s[0].x1 === s[1].x1 && s[0].x2 === s[1].x2, s);
+    ok('SHOT-ANALYSIS-9: e2-e3 (line 4) is moved off the e2-e4 shaft (line 1) and keeps its own badge',
+       Math.abs(s[4].x1 - s[1].x1) >= 0.19 && /<text[^>]*>4<\/text>/.test(groups[4]), [s[1], s[4]]);
+    const sh = c.arrowShifts(['a1a3', 'a1a5', 'a1a7', 'b1c3', 'a1e1', 'P@e4', 'd4d6', 'd4d2']);
+    ok('SHOT-ANALYSIS-9: shifts alternate sides for each further arrow on one line; other lines, opposite directions and drops stay put',
+       JSON.stringify(sh) === JSON.stringify([0, 0.2, -0.2, 0, 0, 0, 0, 0]), sh);
+}

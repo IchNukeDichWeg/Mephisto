@@ -1698,11 +1698,36 @@ function renderArrows(pos, ev, hum) {
         svg.style.width = `${inner.clientWidth}px`;
         svg.style.height = `${inner.clientHeight}px`;
     }
-    const out = (ev?.lines || []).filter(l => legalHere(pos.fen, l.pv?.[0]))
-        .slice(0, Math.max(1, +cfg('an_lines'))).map((l, i) => arrow(l.pv[0], RANK_COLOURS[Math.min(i, 4)],
-            Math.max(0.08, 0.15 - i * 0.02), Math.max(0.35, 0.85 - i * 0.15), i + 1));
-    if (hum?.[0]) out.push(arrow(hum[0].uci, '#a8657f', 0.12, 0.8, null));
+    const ucis = (ev?.lines || []).filter(l => legalHere(pos.fen, l.pv?.[0]))
+        .slice(0, Math.max(1, +cfg('an_lines'))).map(l => l.pv[0]);
+    // the human arrow goes UNDER the engine arrows: painted last it turned engine line 1 mauve under a
+    // green "1" whenever both picked the same move. On an engine line's move it is drawn wider, so it
+    // shows as a mauve edge round that arrow instead of vanishing under it.
+    const humUci = hum?.[0]?.uci;
+    const shifts = arrowShifts(humUci ? [...ucis, humUci] : ucis);
+    const same = ucis.indexOf(humUci);
+    const out = humUci ? [arrow(humUci, '#a8657f', same >= 0 ? 0.25 : 0.12, 0.8, null, shifts[same >= 0 ? same : ucis.length])] : [];
+    ucis.forEach((uci, i) => out.push(arrow(uci, RANK_COLOURS[Math.min(i, 4)],
+        Math.max(0.08, 0.15 - i * 0.02), Math.max(0.35, 0.85 - i * 0.15), i + 1, shifts[i])));
     svg.innerHTML = out.filter(Boolean).join('');
+}
+
+// An arrow on the SAME line as an earlier one (same from-square, same direction: e2-e3 under e2-e4, a rook
+// along its file) lay inside it, so only its badge showed, floating on the other arrow's shaft. Each such
+// arrow is moved sideways by ARROW_SHIFT squares, alternating sides; the same move twice is not shifted.
+const ARROW_SHIFT = 0.2;
+function arrowShifts(ucis) {
+    const vec = (u) => {
+        const m = /^([a-h])([1-8])([a-h])([1-8])/.exec(u || '');
+        return m && {from: m[1] + m[2], dx: m[3].charCodeAt(0) - m[1].charCodeAt(0), dy: +m[4] - +m[2]};
+    };
+    const vs = ucis.map(vec);
+    return vs.map((v, i) => {
+        if (!v) return 0;
+        const k = vs.slice(0, i).filter((w, j) => w && ucis[j] !== ucis[i] && w.from === v.from
+            && w.dx * v.dy === w.dy * v.dx && w.dx * v.dx + w.dy * v.dy > 0).length;
+        return k ? (k % 2 ? 1 : -1) * ARROW_SHIFT * Math.ceil(k / 2) : 0;
+    });
 }
 
 function rankBadge(px, py, colour, rank) {
@@ -1711,7 +1736,8 @@ function rankBadge(px, py, colour, rank) {
         + `fill="#fff" font-family="system-ui,sans-serif">${rank}</text>`;
 }
 
-function arrow(uci, colour, width, opacity, rank) {
+// `shift`: squares to move the whole arrow sideways (arrowShifts)
+function arrow(uci, colour, width, opacity, rank, shift = 0) {
     const sq = (t) => {
         const f = t.charCodeAt(0) - 97, r = +t[1];
         return flipped ? {x: 7.5 - f, y: r - 0.5} : {x: f + 0.5, y: 8.5 - r};
@@ -1729,6 +1755,7 @@ function arrow(uci, colour, width, opacity, rank) {
     const dx = b.x - a.x, dy = b.y - a.y;
     const len = Math.hypot(dx, dy) || 1;
     const ux = dx / len, uy = dy / len;
+    for (const p of [a, b]) { p.x -= uy * shift; p.y += ux * shift; }
     const head = 0.30;
     const ex = b.x - ux * 0.10, ey = b.y - uy * 0.10;
     const sx = a.x + ux * 0.24, sy = a.y + uy * 0.24;
