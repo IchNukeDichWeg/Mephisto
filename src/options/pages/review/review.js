@@ -2,7 +2,7 @@ import {define} from "../../framework/require.js";
 import {wirePgnDrop} from "../../util/dragdrop.js";
 import {SettingsPage} from "../../util/SettingsPage.js";
 import {refreshLimitWarnings} from "../../util/limits.js";
-import {EE_VERSION, EE_CLASS, eeCached, eeDownload, eeForget, eeRun, eeCommands, eeVersion, eeNewer, eeCheckUpdate, eeUpdate, SF16_BUILD, EE_TIERS, eeTier, sfCached, sfDownload, sfForget, sfSearch} from "./ee-host.js";
+import {EE_VERSION, EE_CLASS, eeCached, eeDownload, eeForget, eeRun, eeCommands, eeVersion, eeNewer, eeCheckUpdate, eeUpdate, SF16_BUILD, EE_TIERS, eeTier, sfCached, sfDownload, sfForget, sfSearch, charmCached, charmDownload, charmForget} from "./ee-host.js";
 
 // Game Review: analyse a finished game on this page with the extension's own engines; nothing is
 // uploaded. The arithmetic lives in review-core.js so the tests can run it under node.
@@ -3265,6 +3265,35 @@ class ReviewPage {
             await sfSync();
         });
 
+        // chess.com's human-move model: opt-in like their engines, used by the classifier for Tricky
+        const charmSay = (t, bad) => statusLine('rv_charm_status', t, bad);
+        const charmSync = async () => {
+            const have = await charmCached();
+            $('rv_charm_get')?.classList.toggle('hidden', !!have);
+            $('rv_charm_forget')?.classList.toggle('hidden', !have);
+            charmSay(have
+                ? tr('rv.charm_ready', 'Model ready ({mb} MB, kept on this machine): chess.com\u2019s classifier can grade Tricky.', {mb: mb(have.bytes)})
+                : tr('rv.charm_optional', 'Optional. Without it chess.com\u2019s classifier grades no move Tricky.'));
+            return have;
+        };
+        const charmReady = charmSync();
+        $('rv_charm_get')?.addEventListener('click', async () => {
+            const btn = $('rv_charm_get');
+            btn.disabled = true;
+            try {
+                charmSay(tr('rv.charm_downloading', 'Downloading chess.com\u2019s human-move model\u2026 {mb} MB', {mb: mb(0)}));
+                await charmDownload((got) => charmSay(tr('rv.charm_downloading', 'Downloading chess.com\u2019s human-move model\u2026 {mb} MB', {mb: mb(got)})));
+                await charmSync();
+            } catch (e) {
+                charmSay(tr('rv.charm_failed', 'Could not download the model: {error}', {error: MephistoI18n.errMsg(e)}), true);
+            } finally { btn.disabled = false; }
+        });
+        $('rv_charm_forget')?.addEventListener('click', async () => {
+            await charmForget();
+            await charmSync();
+            charmSay(tr('rv.charm_removed', 'Model removed. Tricky is not graded until you download it again.'));
+        });
+
         $('rv4_first')?.addEventListener('click', () => show4pcPly(0));
         $('rv4_prev')?.addEventListener('click', () => show4pcPly(fourpcPly - 1));
         $('rv4_next')?.addEventListener('click', () => show4pcPly(fourpcPly + 1));
@@ -3314,11 +3343,13 @@ class ReviewPage {
                     built = await runReview(game, rig, (frac, what) => progress(frac * 0.9, what));
                 }
                 progress(0.92, 'asking chess.com\u2019s classifier');
+                const charm = await charmCached();
                 const verdict = await eeRun(assets, eeCommands({
                     positions: built.positions, moves: built.moves,
                     whiteElo: eeElo(game.tags, 'w'), blackElo: eeElo(game.tags, 'b'),
                     result: game.tags?.Result || '*',
                     userColor: 'white',
+                    charm: charm?.model || null,
                 }));
                 applyEeVerdict(built, verdict);
 
@@ -3331,6 +3362,9 @@ class ReviewPage {
                 const how = sf ? 'their engine and their classifier'
                     : `their classifier, our engine (${eeEngineLabel()})`;
                 eeSay(`Classified by ${how}, v${eeInstalled}.`);   // the game's sentence renders in the header
+                // an older engine's warning stays until a run that used the model clears it
+                if (verdict.charmUnused) charmSay(tr('rv.charm_unused', 'Tricky was not graded: v{v} of the explanation engine could not use this model. Check for update.', {v: eeInstalled}), true);
+                else if (charm) charmSync();
                 // optional: ended on another options page, there is no report to scroll to
                 $('rv-report')?.scrollIntoView({behavior: 'smooth', block: 'start'});
             } catch (e) {
@@ -3687,6 +3721,9 @@ class ReviewPage {
         const eeSaid = awayStatus.rv_ee_status;
         if (!running && eeSaid?.text && eeSaid.report === report)
             eeReady.finally(() => { if (!running) statusLine('rv_ee_status', eeSaid.text, eeSaid.bad); });
+        // the model's warning or failed download, said while away, over this visit's idle line
+        const charmSaid = awayStatus.rv_charm_status;
+        if (charmSaid?.bad) charmReady.finally(() => statusLine('rv_charm_status', charmSaid.text, true));
         // ...and a chess.com review still out: this button would send a second game
         const ccrBtn = $('rv_ccr_run');
         if (ccrInFlight && ccrBtn) { ccrBtn.disabled = true; ccrBtn.textContent = 'Asking\u2026'; }

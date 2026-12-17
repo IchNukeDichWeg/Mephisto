@@ -1563,7 +1563,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         eeCached: async () => ({}), eeSync() {}, eeTier: () => ({movetime: 1000, build: 'x', label: 'Card'}), sfCached: async () => ({}),
         buildPositions: () => ({positions: [], moves: []}), sfSearch: async () => { dom = null; }, EE_MULTIPV: 2, EE_DEPTH: 10,
         cfg: () => false, lookupOpening: async () => ({}), assemble: () => ({}), sfNiceName: () => 'SF', SF16_BUILD: 'y',
-        eeRun: async () => ({}), eeCommands: () => [], eeElo: () => null, applyEeVerdict() {}, eeEngineLabel: () => '', eeInstalled: 1, disposeRig() {}, settleStopNote() {},
+        eeRun: async () => ({}), eeCommands: () => [], eeElo: () => null, applyEeVerdict() {}, charmCached: async () => null, eeEngineLabel: () => '', eeInstalled: 1, disposeRig() {}, settleStopNote() {},
         ccrConsent: async () => true, buildCcrGame: () => ({}), MephistoI18n: {errText: (k) => k}, CCR_TIER_SENT: 'Standard',
         chrome: {runtime: {sendMessage: async () => { dom = null; return {frames: ['AAA', 'BBB'], closeCode: 1000}; }}}});
     vm.runInContext('var running = false, cancel = false, report = null, batchReports = null, ccrJson = "", ccrLastError = "", ccrLastDetail = "";\n'
@@ -4566,3 +4566,109 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('TRICKY-OWN: the panel feeds them too, from its own first line of the same position',
        /const best = facts && facts\.fen === fen \? facts\.lines\[0\]\?\.move : null;\s*return best \? \{played: C\.threatsOf\(Chess, config\.variant \|\| 'chess', fen, uci\),\s*best: C\.threatsOf\(Chess, config\.variant \|\| 'chess', fen, best\)\} : null;/.test(declSrc(pj, 'classify_history')));
 }
+// ---- CHARM: chess.com's human-move model, opt-in like their engines, loaded ahead of the game for Tricky ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/options/pages/review/ee-host.js', 'utf8');
+    const store = new Map(), later = (f) => setTimeout(f, 0), fetched = [], listeners = [], posted = [];
+    const indexedDB = {open() { const rq = {}; later(() => { rq.result = {close() {}, transaction() { const tx = {objectStore() {
+        const op = (fn) => { const r = {}; later(() => { r.result = fn(); r.onsuccess && r.onsuccess(); later(() => tx.oncomplete && tx.oncomplete()); }); return r; };
+        return {get: k => op(() => store.get(k)), put: (v, k) => op(() => { store.set(k, v); }), delete: k => op(() => { store.delete(k); })};
+    }}; return tx; }}; rq.onsuccess(); }); return rq; }};
+    let serve = null, engineSays = [];
+    const fetchImpl = async (...a) => { fetched.push(a); return serve(); };
+    // a sandbox that boots, takes the lines, and answers `fetch analysis` with what engineSays lists, then the verdict
+    const win = {addEventListener: (t, f) => listeners.push(f), removeEventListener: (t, f) => listeners.splice(listeners.indexOf(f), 1)};
+    const document = {createElement() {
+        const frame = {style: {}, remove() {}};
+        const emit = (data) => later(() => listeners.slice().forEach(f => f({source: frame.contentWindow, data})));
+        frame.contentWindow = {postMessage(m) { posted.push(m);
+            if (m.cmd === 'boot') emit({type: 'booted'});
+            if (m.cmd === 'send' && m.line === 'fetch analysis') { engineSays.forEach(line => emit({type: 'line', line})); emit({type: 'line', line: 'json {"whiteElo":1500,"positions":[]}'}); } }};
+        return frame; }, body: {appendChild(f) { later(() => f.onload()); }}};
+    const c = vm.createContext({indexedDB, fetch: fetchImpl, Blob, setTimeout, clearTimeout, Promise, Number, Math, String, Error, Uint8Array, JSON, TextDecoder,
+        document, window: win, chrome: {runtime: {getURL: (p) => 'chrome-extension://x/' + p}}});
+    c.self = c;
+    const ee = vm.runInContext(src.replace(/^export \{[^}]*\};?\s*$/m, '') + '\n({eeCommands, eeRun, charmCached, charmDownload, charmForget, CHARM_URL, CHARM_KEY})', c);
+    const bytes = new Uint8Array([106, 115, 111, 110, 7, 8, 9]);
+    const body = (chunks) => { let i = 0; return {ok: true, status: 200, headers: {get: () => null},
+        body: {getReader: () => ({read: async () => i < chunks.length ? {done: false, value: chunks[i++]} : {done: true}})}}; };
+    try {
+        ok('CHARM: the model is the file chess.com\'s page loads, under the key engine 1.130.70 asks for',
+           ee.CHARM_URL === 'https://www.chess.com/r2/assets-chess-engine/models/topaz_jackdaw.bin.q8mix' && ee.CHARM_KEY === 'm-topaz-jackdaw');
+        ok('CHARM: nothing is cached before it is asked for', await ee.charmCached() === null && fetched.length === 0);
+        // a refusal is reported with its status and stores nothing
+        serve = async () => ({ok: false, status: 403, headers: {get: () => null}});
+        const refused = await ee.charmDownload(() => {}).then(() => 'stored', e => e.message);
+        ok('CHARM: a refused download says so with its HTTP status and caches nothing', refused === 'topaz_jackdaw.bin.q8mix: HTTP 403' && store.size === 0, refused);
+        // a 200 that is not the model (a challenge page) or a stream cut short of its length is not stored
+        serve = async () => body([new Uint8Array([60, 33, 68, 79, 67])]);
+        const html = await ee.charmDownload(() => {}).then(() => 'stored', e => e.message);
+        serve = async () => { const r = body([bytes.slice(0, 5)]); r.headers = {get: () => '7'}; return r; };
+        const cut = await ee.charmDownload(() => {}).then(() => 'stored', e => e.message);
+        ok('CHARM: a page that is not the model, or a cut download, is refused and nothing is cached',
+           html === 'topaz_jackdaw.bin.q8mix: not a Charm model' && cut === html && store.size === 0, {html, cut});
+        fetched.length = 1;
+        serve = async () => body([bytes.slice(0, 3), bytes.slice(3)]);
+        const seen = [];
+        const got = await ee.charmDownload((n) => seen.push(n));
+        ok('CHARM: fetched with the browser\'s own request (the URL alone, no headers or options added)',
+           fetched.length === 2 && fetched.every(a => a.length === 1 && a[0] === ee.CHARM_URL), fetched);
+        ok('CHARM: progress counts the bytes as they arrive, and the model is stored under charm:m-topaz-jackdaw',
+           JSON.stringify(seen) === '[3,7]' && got.bytes === 7 && store.has('charm:m-topaz-jackdaw') && [...store.keys()].length === 1, {seen, keys: [...store.keys()]});
+        const cached = await ee.charmCached();
+        ok('CHARM: ...and read back with its size', cached && cached.bytes === 7 && new Uint8Array(cached.model)[4] === 7, cached && cached.bytes);
+        // the commands: the model ahead of the game, HandleCharmInferences beside AllowTricky; none of it without a model
+        const pos = [{fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', lines: [{pv: ['e2e4'], cp: 20}]}, {lines: []}];
+        const base = {positions: pos, moves: [{uci: 'e2e4'}], whiteElo: 1500, blackElo: 1500, result: '*', userColor: 'white'};
+        const plain = ee.eeCommands(base), withM = ee.eeCommands({...base, charm: cached.model});
+        const at = withM.indexOf('setoption name AllowTrickyClassification value true');
+        ok('CHARM: with a model the first command is the worker\'s CEE_LoadCharmModel call with its bytes and key',
+           typeof withM[0] === 'object' && withM[0].call === 'CEE_LoadCharmModel' && withM[0].args[1] === 'm-topaz-jackdaw'
+           && withM[0].args[0] instanceof c.Uint8Array && withM[0].args[0].length === 7 && withM[0].args[0][4] === 7, withM[0]);
+        ok('CHARM: ...and HandleCharmInferences is switched on right after AllowTrickyClassification (without it 0 Tricky, measured)',
+           withM[at + 1] === 'setoption name HandleCharmInferences value true', withM.slice(at, at + 2));
+        ok('CHARM: ...every other command is the plain run\'s, in order', JSON.stringify(withM.slice(1).filter(l => !/HandleCharm/.test(l))) === JSON.stringify(plain));
+        ok('CHARM: without a model the commands are unchanged (no API call, no HandleCharmInferences)',
+           plain.every(l => typeof l === 'string') && !plain.some(l => /HandleCharm/.test(l)));
+        // eeRun: the model sent to a build that wants another one, or refused, is flagged on the verdict
+        engineSays = [];
+        const v1 = await ee.eeRun({js: '', wasm: new ArrayBuffer(1)}, withM);
+        ok('CHARM: the model object goes to the sandbox as a command like the UCI lines', posted.some(m => m.cmd === 'send' && m.line && m.line.call === 'CEE_LoadCharmModel'));
+        ok('CHARM: a run where the model was used carries no flag', v1.charmUnused === undefined, v1);
+        engineSays = ['{"call":"CEE_LoadCharmModel_done","key":"m-topaz-jackdaw","success":true}',
+                      'info string CEEWarning HandleCharmInferences is on but Charm model m-spiffy-emu is not loaded'];
+        const v2 = await ee.eeRun({js: '', wasm: new ArrayBuffer(1)}, withM);
+        // the sandbox's own text for the glue's answer object (JSON.stringify, key order as the glue builds it)
+        engineSays = [JSON.stringify({call: 'CEE_LoadCharmModel_done', key: 'm-topaz-jackdaw', success: false})];
+        const v3 = await ee.eeRun({js: '', wasm: new ArrayBuffer(1)}, withM);
+        engineSays = [JSON.stringify({error: "Unknown API call: 'call' should contain a valid API call name"})];
+        const v4 = await ee.eeRun({js: '', wasm: new ArrayBuffer(1)}, withM);
+        ok('CHARM: an older engine asking for another model (1.124.57: m-spiffy-emu), a refused load, or a glue without the call flags charmUnused',
+           v2.charmUnused === true && v3.charmUnused === true && v4.charmUnused === true, [v2, v3, v4]);
+        // Remove model drops only the model; Remove engine never drops the model
+        store.set('js:1.130.70', 'JS'); store.set('wasm:1.130.70', new ArrayBuffer(1));
+        await ee.charmForget();
+        ok('CHARM: Remove model deletes the model and nothing else', !store.has('charm:m-topaz-jackdaw') && store.has('js:1.130.70') && await ee.charmCached() === null, [...store.keys()]);
+    } catch (e) { fails++; console.log('FAIL CHARM: threw ' + (e && e.stack || e)); }
+    // the page: an opt-in row with translated text, and the run passes the cached model
+    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rh = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
+    ok('CHARM: the Review page has Download model and Remove model buttons, translated, the remove one hidden until there is a model',
+       /<button id="rv_charm_get" class="set-btn" type="button" data-i18n="rv.charm_get">Download model \(11\.4 MB\)<\/button>/.test(rh)
+       && /<button id="rv_charm_forget" class="set-btn hidden" type="button" data-i18n="rv.charm_forget">/.test(rh)
+       && /data-i18n="rv\.charm" data-i18n-tip="rv\.tip\.charm"/.test(rh) && /<div id="rv_charm_status" class="rv-status"><\/div>/.test(rh));
+    ok('CHARM: the classify run reads the cached model and hands it to eeCommands; an unused model is reported',
+       /const charm = await charmCached\(\);\s*const verdict = await eeRun\(assets, eeCommands\(\{[\s\S]*?charm: charm\?\.model \|\| null,\s*\}\)\);/.test(rj)
+       && /if \(verdict\.charmUnused\) charmSay\(tr\('rv\.charm_unused'[^\n]*\n\s*else if \(charm\) charmSync\(\);/.test(rj));
+    ok('CHARM: a model warning or failed download said while the page was away comes back on the revisit',
+       /const charmReady = charmSync\(\);/.test(rj) && /const charmSaid = awayStatus\.rv_charm_status;\s*if \(charmSaid\?\.bad\) charmReady\.finally\(\(\) => statusLine\('rv_charm_status', charmSaid\.text, true\)\);/.test(rj));
+    const keys = ['rv.charm', 'rv.tip.charm', 'rv.charm_get', 'rv.charm_forget', 'rv.charm_ready', 'rv.charm_optional', 'rv.charm_downloading', 'rv.charm_failed', 'rv.charm_removed', 'rv.charm_unused'];
+    const locs = fs.readdirSync(ROOT + '/src/i18n/locales').map(f => [f, JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8'))]);
+    const en = Object.fromEntries(locs)['en.json'];
+    const ph = (s) => (s.match(/\{\w+\}/g) || []).sort().join();
+    const bad = locs.flatMap(([f, l]) => keys.filter(k => !l[k] || ph(l[k]) !== ph(en[k])).map(k => f + ':' + k));
+    ok('CHARM: all 10 strings in all 14 locales, each keeping its {placeholders}', locs.length === 14 && bad.length === 0, bad);
+    const fallbacks = [...rj.matchAll(/tr\('(rv\.charm_\w+)', '((?:[^'\\]|\\.)*)'/g)].map(m => [m[1], m[2].replace(/\\u2019/g, '’').replace(/\\u2026/g, '…')]);
+    ok('CHARM: the page\'s English fallbacks are en.json\'s text', fallbacks.length >= 7 && fallbacks.every(([k, t]) => en[k] === t), fallbacks.filter(([k, t]) => en[k] !== t));
+})();

@@ -260,9 +260,12 @@ returned a byte-identical review for all four strength tiers, so there is no tie
 **chess.com's own move classifier, running on your machine: free, unlimited, network off.** It downloads chess.com's
 engines and explanation engine and drives them the way their site does, so the verdicts are theirs: Book, Brilliant,
 Great, Best, Excellent, Good, Forced, Inaccuracy, Mistake, Miss, Blunder, with the accuracies and a one-line
-commentary. Their newest class, **Tricky** (!?), is switched on too, but their engine only gives it with chess.com's
-human-move model loaded, which this path does not fetch: over 150 lichess games (9,819 plies) it gave none. A Tricky
-from chess.com's online review shows as Tricky.
+commentary. Their newest class, **Tricky** (!?), needs one more download: chess.com's human-move model (11.4 MB,
+**Download model** in the same section, removed with **Remove model**). Over 150 lichess games (9,819 plies) their
+engine 1.130.70 with the model graded 2 moves Tricky and turned 2 Best moves into Great; the other 9,815 grades did not
+change. Without the model no move is Tricky, and neither is one on the older 1.124.57 build, which asks for a model
+chess.com no longer serves (**Check for update** gets the newer one). A Tricky from chess.com's online review shows as
+Tricky.
 
 Measured on nine diverse games (337 plies, ratings 1080-2812), each also reviewed by chess.com itself. **Decision
 plies** exclude book moves, which both sides get free:

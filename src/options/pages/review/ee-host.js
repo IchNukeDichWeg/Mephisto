@@ -216,6 +216,49 @@ const eeDownload = (onProgress, v = eeVer) =>
 
 const eeForget = () => forgetPair(kJs, kWasm);
 
+// chess.com's Charm human-move model, the file their own page loads (shared.eager.js builds
+// r2/assets-chess-engine/models/topaz_jackdaw.bin.q8mix, no version segment or query; 11,946,339
+// bytes, 17.12.2026). Their engine grades a move Tricky only with it loaded under the key its build
+// asks for: 1.130.70 asks for m-topaz-jackdaw. The floor build 1.124.57 asks for m-spiffy-emu, a
+// model their page no longer names, and grades no Tricky with this one (it says "not loaded").
+const CHARM_URL = 'https://www.chess.com/r2/assets-chess-engine/models/topaz_jackdaw.bin.q8mix';
+const CHARM_KEY = 'm-topaz-jackdaw';
+const kCharm = () => `charm:${CHARM_KEY}`;
+
+async function charmCached() {
+    try {
+        const model = await eeIdb('readonly', s => s.get(kCharm()));
+        return model ? {model, bytes: model.byteLength} : null;
+    } catch (e) { return null; }
+}
+
+// streamed like the engine: served brotli-compressed with no content-length, so the bytes so far
+async function charmDownload(onProgress) {
+    const res = await fetch(CHARM_URL);
+    if (!res.ok) throw new Error(`topaz_jackdaw.bin.q8mix: HTTP ${res.status}`);
+    const total = Number(res.headers.get('content-length')) || 0;
+    const chunks = [];
+    let got = 0;
+    const reader = res.body.getReader();
+    for (;;) {
+        const {done, value} = await reader.read();
+        if (done) break;
+        chunks.push(value);
+        got += value.length;
+        try { onProgress(got, total); } catch (e) { /* caller's problem */ }
+    }
+    const model = await new Blob(chunks).arrayBuffer();
+    // the file opens with a "json" header (its layout); a challenge page or a cut stream is not stored as the model
+    const magic = new TextDecoder().decode(new Uint8Array(model, 0, Math.min(4, model.byteLength)));
+    if (magic !== 'json' || (total && got !== total)) throw new Error('topaz_jackdaw.bin.q8mix: not a Charm model');
+    await eeIdb('readwrite', s => s.put(model, kCharm()));
+    return {model, bytes: model.byteLength};
+}
+
+async function charmForget() {
+    try { await eeIdb('readwrite', s => s.delete(kCharm())); } catch (e) { /* nothing cached */ }
+}
+
 function sandboxFrame(assets, extra) {
     const frame = document.createElement('iframe');
     frame.src = chrome.runtime.getURL('src/options/ee-sandbox.html');
@@ -234,6 +277,8 @@ function eeRun(assets, commands, {timeoutMs = 180000} = {}) {
     return new Promise((resolve, reject) => {
         const frame = sandboxFrame(assets);
         let settled = false;
+        // a Charm model sent but not used (refused, or this build asks for another key): `charmUnused` on the verdict
+        let charmUnused = false;
         const finish = (err, val) => {
             if (settled) return;
             settled = true;
@@ -251,9 +296,16 @@ function eeRun(assets, commands, {timeoutMs = 180000} = {}) {
                 for (const line of commands) frame.contentWindow.postMessage({cmd: 'send', line}, '*');
                 return;
             }
+            if (m.type === 'line' && (/"call":"CEE_LoadCharmModel_done".*"success":false/.test(m.line)
+                                      || /^\{"error":"Unknown API call/.test(m.line)
+                                      || /^info string CEEWarning HandleCharmInferences is on but Charm model \S+ is not loaded/.test(m.line))) {
+                charmUnused = true;
+                return;
+            }
             if (m.type === 'line' && /^json \{"whiteElo"/.test(m.line)) {
                 let out = null;
                 try { out = JSON.parse(m.line.slice(5)); } catch (e) { return finish(new Error('unreadable verdict')); }
+                if (charmUnused) out.charmUnused = true;
                 finish(null, out);
             }
         };
@@ -387,7 +439,7 @@ function eeScore(cp) {
     return Math.max(-EE_SCORE_CAP, Math.min(EE_SCORE_CAP, Math.round(cp)));
 }
 
-function eeCommands({positions, moves, whiteElo, blackElo, result, userColor}) {
+function eeCommands({positions, moves, whiteElo, blackElo, result, userColor, charm = null}) {
     const cmd = [
         'uci', 'isready',
         `setoption name UserColor value ${userColor || 'white'}`,
@@ -395,10 +447,11 @@ function eeCommands({positions, moves, whiteElo, blackElo, result, userColor}) {
         `setoption name WhiteElo value ${Math.round(whiteElo || 1500)}`,
         `setoption name BlackElo value ${Math.round(blackElo || 1500)}`,
         'setoption name ClassificationV3 value true',
-        // chess.com's newest class, off in the engine by default. It also needs their Charm human-move
-        // model loaded (CEE_LoadCharmModel), which this path does not do: with the option alone the floor
-        // build and 1.130.70 graded 0 of 9,819 plies Tricky over 150 lichess games and every grade was
-        // unchanged (17.12.2026). Sent anyway so a loaded model is all that is missing.
+        // chess.com's newest class, off in the engine by default. It also needs their Charm model
+        // (`charm`, loaded below) AND HandleCharmInferences: with the option alone 0 of 9,819 plies
+        // over 150 lichess games were Tricky; with the model but without HandleCharmInferences, still 0.
+        // With both, 1.130.70 graded 2 Tricky (a Good and an Inaccuracy) and 2 Best became Great;
+        // the other 9,815 grades did not move (17.12.2026).
         'setoption name AllowTrickyClassification value true',
         'setoption name ScoreWhiteToMove value true',
         'setoption name SerializeLikeCEAC value true',
@@ -420,6 +473,12 @@ function eeCommands({positions, moves, whiteElo, blackElo, result, userColor}) {
     }
     if (positions[moves.length]) describe(positions[moves.length]);
     cmd.push('fetch analysis', 'quit');
+    if (charm) {
+        // the worker glue's API call, ahead of the game as their page does (it is applied in order)
+        cmd.unshift({call: 'CEE_LoadCharmModel', args: [new Uint8Array(charm), CHARM_KEY]});
+        cmd.splice(cmd.indexOf('setoption name AllowTrickyClassification value true') + 1, 0,
+            'setoption name HandleCharmInferences value true');
+    }
     return cmd;
 }
 
@@ -430,4 +489,5 @@ const EE_CLASS = {
     inaccuracy: 'inaccuracy', mistake: 'mistake', miss: 'miss', blunder: 'blunder', tricky: 'tricky',
 };
 
-export {EE_VERSION, eeVersion, eeNewer, eeCheckUpdate, eeUpdate, EE_CLASS, SF16_BUILD, EE_TIERS, eeTier, sfCached, sfDownload, sfForget, sfSearch, eeCached, eeDownload, eeForget, eeRun, eeCommands};
+export {EE_VERSION, eeVersion, eeNewer, eeCheckUpdate, eeUpdate, EE_CLASS, SF16_BUILD, EE_TIERS, eeTier, sfCached, sfDownload, sfForget, sfSearch, eeCached, eeDownload, eeForget, eeRun, eeCommands,
+        CHARM_URL, CHARM_KEY, charmCached, charmDownload, charmForget};

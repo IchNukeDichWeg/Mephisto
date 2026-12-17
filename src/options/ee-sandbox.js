@@ -18,6 +18,7 @@ window.addEventListener('message', (ev) => {
     const reply = (m) => ev.source.postMessage({...m, id: msg.id}, '*');
     try {
         if (msg.cmd === 'boot') return boot(msg.js, msg.wasm, reply, msg.hashSuffix);
+        // a UCI line, or an API call object for the worker glue ({call: 'CEE_LoadCharmModel', args})
         if (msg.cmd === 'send') { worker.postMessage(msg.line); return; }
         if (msg.cmd === 'quit') { worker?.terminate(); worker = null; return; }
     } catch (e) { reply({type: 'error', error: String(e)}); }

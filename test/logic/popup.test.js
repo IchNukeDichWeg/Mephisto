@@ -4667,7 +4667,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             sfCached: async () => ({}), buildPositions: () => ({positions: [], moves: []}),
             sfSearch: async () => away(), EE_MULTIPV: 2, EE_DEPTH: 10,
             cfg: () => false, lookupOpening: async () => ({}), assemble: () => ({}), sfNiceName: () => 'SF',
-            SF16_BUILD: 'y', eeRun: async () => ({}), eeCommands: () => [], eeElo: () => null, applyEeVerdict() {},
+            SF16_BUILD: 'y', eeRun: async () => ({}), eeCommands: () => [], eeElo: () => null, applyEeVerdict() {}, charmCached: async () => null,
             gameText: () => '', renderReport() {}, eeEngineLabel: () => '', eeInstalled: 1, disposeRig() {}, settleStopNote() {}}));
     ok('L24: a classifier run that ends on another options page keeps its success, not a TypeError',
        !ee.thrown && said.length > 0 && /^Classified by/.test(said[said.length - 1][0]) && !said.some(s => s[1]), said);
