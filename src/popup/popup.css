@@ -159,7 +159,7 @@ html, body {
     top: 26px;
     left: 5px;
     width: 14px;
-    height: 350px; /* matches the board */
+    height: 344px; /* the board as drawn: chessboard.js rounds 350-1 down to 8 x 43px squares (as the arrow layers) */
     background: #403d39; /* black's share */
     border-radius: 3px;
     overflow: hidden;
