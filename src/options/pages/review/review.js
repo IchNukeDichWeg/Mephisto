@@ -2461,9 +2461,11 @@ async function inlineImage(url) {
     }
 }
 
-// The full move table, a click away on the page but not in a file. Eval is White's view.
+// The full move table, a click away on the page but not in a file. Eval is White's view of the position
+// AFTER the move, as on the eval bar and in the PGN's [%eval]: positions[m.ply] showed a blunder beside
+// the healthy eval it threw away.
 function exportMoveTable() {
-    const whiteCp = (m) => report.positions[m.ply]?.lines?.[0]?.cp;
+    const whiteCp = (m) => report.positions[m.ply + 1]?.lines?.[0]?.cp;
     const rows = report.moves.map(m => `<tr>
         <td>${esc(moveLabel(m))}</td>
         <td class="rv-c-${shownClass(m)}"><b>${esc(shownLabel(shownClass(m)))}</b></td>

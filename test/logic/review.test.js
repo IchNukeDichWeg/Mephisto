@@ -831,7 +831,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const exportSrc = ['LOSS_CAP', 'lossNum', 'exportMoveTable'].map(n => declSrc(rv, n)).join('\n') + '\n';
     const c = vm.createContext({esc: s => String(s), moveLabel: m => m.san, CLASS_LABEL: {}, scoreText: cp => (cp >= 0 ? '+' : '') + (cp / 100).toFixed(2),
         uciToSan: () => '', Core: {phaseOf: () => ''}, String,
-        report: {phases: {}, positions: [{lines: [{cp: 200}]}, {lines: [{cp: 200}]}],
+        // three positions: the Eval column reads the one after each move (REVIEW2-VIS-2)
+        report: {phases: {}, positions: [{lines: [{cp: 200}]}, {lines: [{cp: 200}]}, {lines: [{cp: 200}]}],
                  moves: [{ply: 0, san: 'e4', color: 'w', evalBefore: 200}, {ply: 1, san: 'e5', color: 'b', evalBefore: -200}]}});
     const ungradedSrc = ['tr', 'classLabel', 'UNGRADED', 'shownClass', 'shownLabel'].map(n => declSrc(rv, n)).join('\n');
     vm.runInContext(ungradedSrc + '\n' + exportSrc, c);
@@ -5859,4 +5860,19 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         const vb = /viewBox="([^"]*)"/.exec(vm.runInContext('buildGraphSvg(true, EXPORT_GRAPH)', ctx))[1];
         ok('SHOT-REVIEW-14: ...whose viewBox is the fixed canvas, not the page panel\'s box', vb === '0 0 800 220', vb);
     } catch (e) { fails++; console.log('FAIL SHOT-REVIEW-14 threw: ' + (e && e.stack || e)); }
+}
+// ---- audit 3.1.343 REVIEW2-VIS-2: the exported move table's Eval is the position after the move ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    try {
+        // 1. e4 (+0.30 after it), 1... f6 (+0.80 after it): the eval bar and [%eval] give the position after each move
+        const ctx = vm.createContext({String, esc: String, moveLabel: (m) => m.san, shownClass: (m) => m.klass, shownLabel: String,
+            scoreText: (cp) => (cp / 100).toFixed(2), lossNum: (m) => m.cpLoss, uciToSan: () => '', Core: {phaseOf: () => 'opening'},
+            report: {phases: {}, positions: [{fen: 'a', lines: [{cp: 20}]}, {fen: 'b', lines: [{cp: 30}]}, {fen: 'c', lines: [{cp: 80}]}],
+                     moves: [{ply: 0, san: 'e4', klass: 'best', cpLoss: 0}, {ply: 1, san: 'f6', klass: 'mistake', cpLoss: 50}]}});
+        vm.runInContext(declSrc(rj, 'exportMoveTable'), ctx);
+        const evals = [...vm.runInContext('exportMoveTable()', ctx).matchAll(/<tr>\s*<td>[^<]*<\/td>\s*<td[^>]*><b>[^<]*<\/b><\/td>\s*<td class="n">([^<]*)<\/td>/g)].map(m => m[1]);
+        ok('REVIEW2-VIS-2: the exported Eval of each move is the position after it (0.30, 0.80), not before (0.20, 0.30)',
+           evals.join(' ') === '0.30 0.80', evals);
+    } catch (e) { fails++; console.log('FAIL REVIEW2-VIS-2 threw: ' + (e && e.stack || e)); }
 }
