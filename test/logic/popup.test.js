@@ -11589,3 +11589,39 @@ const G1 = (() => {
            && probing !== en['panel.native_host_probing'] && answered !== en['panel.native_host_ok'], {probing, answered});
     })().catch(e => ok('POPUP3-VIS-8 (3.1.343): refresh_engine_health ran', false, e.message));
 }
+// Audit 3.1.343 SHOT-PANEL-5: the Self-test line ("Self-test - Scrape ✓ · Engine ✗ · Player book ✗") was
+// English in every language. Runs the REAL run_self_test and feature_rows with the German locale; and the
+// status line ends in an ellipsis instead of running on past its box (a native result is 790-840px).
+{
+    const {ok, make, run} = G1;
+    const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
+    const de = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
+    const cls = new Set();
+    const el = {innerText: 'idle', title: '', classList: {contains: (k) => cls.has(k), remove: (k) => cls.delete(k), toggle: (k, on) => on ? cls.add(k) : cls.delete(k)}};
+    const idle = {textContent: '', hidden: true};
+    const c = make(['=SELF_TEST_MS', '=self_test_saved', 'show_detection', 'set_idle_reason', 'feature_rows', 'run_self_test'],
+        fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8') + `
+        MephistoI18n.setFallback(EN); MephistoI18n.setStrings('de', DE);
+        var i18n = (k, d, v) => MephistoI18n.t(k, d, v);
+        var idle_hold_until = 0, idle_reason_text = '', TABLEBASE_MAX_MEN = 7;
+        var PANEL_ROOT = {getElementById: (id) => id === 'game-detection' ? EL : id === 'idle-reason' ? IDLE : null};
+        var last_eval = {fen: 'F', lines: [{pv: 'e2e4'}]}, config = {engine: 'sf-native'}, NATIVE_ENGINES = ['sf-native'];
+        var native_port_name = () => 'p', native_host_outdated = () => false, native_setup_hint = () => 'HINT', native_update_hint = () => 'U';
+        var native_host_probe = () => Promise.resolve(false);
+        var health_state = () => ({lines: 1, needsLines: ['complexity_clock'], playerBook: {who: null, raw: ''}, tablebase: {men: 5, max: 7, inRange: true, answered: true}});
+        var setTimeout = () => 0, clearTimeout = () => {};`,
+        {EN: en, DE: de, EL: el, IDLE: idle, JSON, Date, Promise});
+    const running = (run(c, 'void (P = run_self_test())'), el.innerText);
+    run(c, 'P').then(() => {
+        const checks = [`${de['panel.selftest.scrape']} ✓`, `${de['panel.selftest.engine']} ✓`, `${de['panel.selftest.native']} ✗ (HINT)`,
+            `${de['panel.selftest.lines']} ✗`, `${de['panel.selftest.player_book']} ✗`, `${de['panel.selftest.tablebase']} ✓`].join(' · ');
+        const want = de['panel.selftest.result'].replace('{checks}', checks);
+        ok('SHOT-PANEL-5 (3.1.343): Self-test runs and reports in the panel language, feature rows included',
+           running === de['panel.selftest.running'] && el.innerText === want && idle.textContent === want
+           && !/Self-test|Scrape|Player book/.test(el.innerText) && cls.has('unsupported'), {running, line: el.innerText});
+    }).catch(e => ok('SHOT-PANEL-5 (3.1.343): run_self_test ran', false, e.message));
+    const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
+    const rule = /\n#game-detection \{([^}]*)\}/.exec(css)?.[1] || '';
+    ok('SHOT-PANEL-5 (3.1.343): the status line is one line that ends in an ellipsis, not text cut under the next column',
+       /overflow:\s*hidden/.test(rule) && /text-overflow:\s*ellipsis/.test(rule) && /white-space:\s*nowrap/.test(rule), rule);
+}

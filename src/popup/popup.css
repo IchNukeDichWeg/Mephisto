@@ -265,6 +265,8 @@ html, body {
     color: #6b6f76;
 }
 
+/* One line that ends in "…" (show_detection puts the whole text in the title): a native Self-test result
+   is 790-840px of text, and without the ellipsis it ran on past the box and was cut mid-word. */
 #game-detection {
     height: 20px;
     margin-top: 4px;
@@ -272,6 +274,9 @@ html, body {
     font: 14px 'Roboto', sans-serif;
     line-height: 18px;
     text-align: center;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 /* The bottom button row. FEN/PGN end at x=152 of the 378px column, leaving 226px: 5x48 does not fit,

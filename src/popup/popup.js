@@ -7539,22 +7539,24 @@ async function run_self_test() {
     if (!self_test_saved) self_test_saved = {prev: el.innerText, wasUnsupported: el.classList.contains('unsupported'), timer: 0};
     const saved = self_test_saved;
     el.classList.remove('unsupported');
-    show_detection(el, 'Self-test: running…');
+    show_detection(el, i18n('panel.selftest.running', 'Self-test: running…'));
     const scrapeOK = !!last_eval.fen;
     const engineOK = !!last_eval.lines?.[0]?.pv;
-    let nativePart = '', nativeOK = true;
+    const mark = (b) => b ? '✓' : '✗';
+    const checks = [`${i18n('panel.selftest.scrape', 'Scrape')} ${mark(scrapeOK)}`, `${i18n('panel.selftest.engine', 'Engine')} ${mark(engineOK)}`];
+    let nativeOK = true;
     if (NATIVE_ENGINES.includes(config.engine)) {
         const frame = await native_host_probe(native_port_name());
         nativeOK = !!frame && !native_host_outdated(frame);   // an old host is not a pass
-        nativePart = nativeOK ? ' · Native ✓' : frame ? ` · Native ✗ (${i18n('panel.native_host_old_short', 'host out of date: {hint}', {hint: native_update_hint()})})`
-            : ` · Native ✗ (${native_setup_hint()})`;
+        const native = `${i18n('panel.selftest.native', 'Native')} ${mark(nativeOK)}`;
+        checks.push(nativeOK ? native : frame ? `${native} (${i18n('panel.native_host_old_short', 'host out of date: {hint}', {hint: native_update_hint()})})`
+            : `${native} (${native_setup_hint()})`);
     }
-    const mark = (b) => b ? '✓' : '✗';
     // only the feature rows that apply here
     const feats = feature_rows(health_state()).filter(r => r.ok !== null);
-    const featPart = feats.map(r => ` · ${r.label} ${mark(r.ok)}`).join('');
+    for (const r of feats) checks.push(`${r.key ? i18n(r.key, r.label) : r.label} ${mark(r.ok)}`);
     const allOK = scrapeOK && engineOK && nativeOK && feats.every(r => r.ok);
-    const line = `Self-test - Scrape ${mark(scrapeOK)} · Engine ${mark(engineOK)}${nativePart}${featPart}`;
+    const line = i18n('panel.selftest.result', 'Self-test: {checks}', {checks: checks.join(' · ')});
     show_detection(el, line);
     el.classList.toggle('unsupported', !allOK);
     // Also on the idle line: the detection line is repainted every engine frame, so in a live game the
@@ -7603,14 +7605,14 @@ function health_state() {
 }
 
 // A feature switched on with what it needs missing looks exactly like a working panel. `ok: null` =
-// does not apply here.
+// does not apply here. `key` translates the label on the Self-test line; label and detail stay English.
 function feature_rows(st) {
     const rows = [];
-    const row = (label, ok, detail) => rows.push({label, ok, detail});
+    const row = (label, ok, detail, key) => rows.push({label, ok, detail, key});
     const needs = st.needsLines || [];
     row('Engine lines', needs.length ? (st.lines >= 2) : null,
         needs.length ? `${needs.join(' + ')} read the engine's second line; it is searching ${st.lines}`
-                     : 'nothing switched on needs a second line');
+                     : 'nothing switched on needs a second line', 'panel.selftest.lines');
     const pb = st.playerBook;
     row('Player book', pb ? !!pb.loaded : null,
         !pb ? 'switched off'
@@ -7618,13 +7620,13 @@ function feature_rows(st) {
                          : !pb.valid ? `"${pb.raw}" is not a valid username`
                          : 'cannot tell which site -- write lichess:name or chesscom:name')
             : pb.loaded ? `${pb.games} of ${pb.who.name}'s games`
-            : 'the archive has not answered yet');
+            : 'the archive has not answered yet', 'panel.selftest.player_book');
     const tb = st.tablebase;
     row('Tablebase', tb ? (tb.inRange ? !!tb.answered : null) : null,
         !tb ? 'switched off'
             : !tb.inRange ? `${tb.men ?? '?'} men on the board -- solved play starts at ${tb.max ?? TABLEBASE_MAX_MEN}`
             : tb.answered ? 'this position is solved'
-            : 'no answer for this position yet');
+            : 'no answer for this position yet', 'panel.selftest.tablebase');
     return rows;
 }
 
