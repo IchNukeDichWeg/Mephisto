@@ -4436,3 +4436,24 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        off.crops === 0 && off.warned === 1, off);
     ok('VIS-OVERLAYS-16: ...the booted floating panel still gets it', on.crops === 1 && on.warned === 0, on);
 }
+
+// ---- audit 3.1.343 CONTENT1-RARE-3 / VIS-OVERLAYS-15: closing the panel or Panic takes the Hide Opponent blur off the page ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const head = {kids: [], appendChild(n) { n.isConnected = true; n.remove = () => { n.isConnected = false; head.kids = head.kids.filter(k => k !== n); }; head.kids.push(n); }};
+    const c = vm.createContext({site: 'chesscom', console: {warn() {}}, notes: [],
+        document: {head, createElement: () => ({textContent: ''}), querySelectorAll: () => [1]}});
+    vm.runInContext(`let hideOppMatched = null, hideOppStyle = null;
+        const HIDE_OPP_SELECTORS = '.player-top .user-username-component';
+        function oppBox(s) { return s; } function bgLog() {} function removeOverlay() {}
+        function notePanelState(s) { notes.push(s); }
+        ${['hideOppSelector', 'applyHideOpponent', 'closePanel'].map(n => declSrc(cs, n)).join('\n')}`, c);
+    vm.runInContext('applyHideOpponent(true)', c);
+    const before = head.kids.length;
+    vm.runInContext('closePanel()', c);
+    ok('CONTENT1-RARE-3: the X and Panic (closePanel) remove the blur <style> from the page',
+       before === 1 && head.kids.length === 0 && vm.runInContext('hideOppStyle', c) === null && c.notes[0] === 'closed', [before, head.kids.length]);
+    ok('CONTENT1-RARE-3: ...but a rebuild (reopenPanel -> removeOverlay) does not flash the name',
+       !/applyHideOpponent/.test(declSrc(cs, 'removeOverlay')));
+}

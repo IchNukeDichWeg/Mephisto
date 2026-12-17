@@ -387,6 +387,10 @@ self.MephistoContent = {
 function closePanel() {
     removeOverlay();
     notePanelState('closed');
+    // The blur is our one <style> in the page and no draw clears it: after Panic it stayed, and with
+    // the observer gone a board flip left it on the wrong player. Not in removeOverlay, or a rebuild
+    // (engine change) showed the name until the new panel's config push; the next open re-applies it.
+    applyHideOpponent(false);
 }
 const variantFacts = () => ({variant: detectVariant(), href: location.href, stated: variantIsStated()});
 
