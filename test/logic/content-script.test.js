@@ -1504,7 +1504,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     let handler = null, calls = [];
     const host = {tagName: 'DIV'}, hroot = {activeElement: null};
     const h = vm.createContext({overlayHost: host, overlayRoot: hroot,
-        MephistoConfig: {hotkeyString: (e) => e.key, hotkeys: () => ({eval_bar: 'e', panic: 'x'}), hotkeyMacros: () => []},
+        MephistoConfig: {hotkeyString: (e) => e.key, hotkeyTyped: (e) => e.key, hotkeys: () => ({eval_bar: 'e', panic: 'x'}), hotkeyMacros: () => []},
         MephistoPanel: {isBooted: () => true, hotkey: (x) => { calls.push(x); return true; }},
         document: {addEventListener: (t, f) => { if (t === 'keydown') handler = f; }}});
     h.self = h;
@@ -4047,4 +4047,37 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok('...in the zoomed toolbar popup the ghost undoes the inherited zoom, so its px are the screen\'s',
            popup && Math.abs(parseFloat(popup.zoom) - 1 / 0.7) < 1e-9 && popup.w === '34.4px', popup);
     } catch (e) { fails++; console.log('FAIL VIS-PANELBOARD-6 threw: ' + (e && e.stack || e)); }
+}
+
+// ==== STORES-RARE-1: hotkeys fire by physical key while a non-Latin layout is active ====
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    // the REAL config-store.js and the REAL keydown listener
+    const c = {console, location: {protocol: 'https:'}, navigator: {},
+        chrome: {storage: {local: {get: async () => ({}), set() {}, remove() {}}, onChanged: {addListener() {}}}}};
+    c.self = c;
+    vm.createContext(c);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8'), c);
+    const C = c.MephistoConfig;
+    const ls = cs.indexOf("document.addEventListener('keydown', (e) => {\n    if (!self.MephistoPanel?.isBooted?.()) return;");
+    const le = cs.indexOf('\n}, true);', ls) + 10;
+    let handler = null, calls = [];
+    Object.assign(c, {overlayHost: {}, overlayRoot: {activeElement: null}, MephistoPanel: {isBooted: () => true, hotkey: (x) => { calls.push(x); return true; }},
+        document: {addEventListener: (t, f) => { if (t === 'keydown') handler = f; }}});
+    vm.runInContext(declSrc(cs, 'isTextEntry') + '\n' + cs.slice(ls, le), c);
+    const press = (key, code, extra = {}) => { calls = [];
+        handler({key, code, ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, target: {tagName: 'BODY'}, preventDefault() {}, stopPropagation() {}, ...extra});
+        return calls.join(','); };
+    ok('STORES-RARE-1: on ЙЦУКЕН the A key (\'ф\') toggles Autoplay', press('ф', 'KeyA') === 'autoplay', press('ф', 'KeyA'));
+    ok('STORES-RARE-1: ...and the X key (\'ч\') is Panic', press('ч', 'KeyX') === 'panic', press('ч', 'KeyX'));
+    ok('STORES-RARE-1: ...as is a Greek layout\'s E key (\'ε\') the Eval Bar', press('ε', 'KeyE') === 'eval_bar', press('ε', 'KeyE'));
+    ok('STORES-RARE-1: a Latin layout still goes by the letter: QWERTZ Z (code KeyY) is Puzzle Mode, not Eval History',
+       press('z', 'KeyY') === 'puzzle_mode', press('z', 'KeyY'));
+    ok('STORES-RARE-1: the recorder stores the layout-free letter, Shift kept',
+       C.hotkeyString({key: 'Ф', code: 'KeyA', shiftKey: true}) === 'Shift+a', C.hotkeyString({key: 'Ф', code: 'KeyA', shiftKey: true}));
+    ok('STORES-RARE-1: a Latin non-ASCII letter (German ä, code Quote) is kept as typed',
+       C.hotkeyString({key: 'ä', code: 'Quote'}) === 'ä');
+    C.set('hotkeys', JSON.stringify({autoplay: 'ф'}));
+    ok('STORES-RARE-1: a binding recorded as \'ф\' before the fix still fires', press('ф', 'KeyA') === 'autoplay', press('ф', 'KeyA'));
 }

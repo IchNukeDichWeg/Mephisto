@@ -131,12 +131,24 @@
             return k.split(/\+(?=.)/).map(p => named[p] ? t(...named[p]) : p === 'Meta' ? meta : p === 'Alt' ? alt
                 : arrows[p] || (p.length === 1 ? p.toUpperCase() : p)).join(sep);
         },
+        // A letter from a non-Latin layout (ЙЦУКЕН's 'ф' on the A key, Greek, Hindi) is named by its
+        // physical key, or the Latin defaults never fired while such a layout was active. Latin letters
+        // keep e.key: QWERTZ's Z key is code KeyY, AZERTY's A is KeyQ.
+        hotkeyKey(e) {
+            const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+            if (!/^\p{L}$/u.test(k) || /\p{Script=Latin}/u.test(k) || !/^Key[A-Z]$/.test(e.code || '')) return k;
+            return e.code.slice(3).toLowerCase();
+        },
         // A keydown's combo ("Alt+a", " ", "ArrowUp", "?"): what is stored is exactly what is compared.
         hotkeyString(e) {
             const mods = {ctrlKey: 'Ctrl', altKey: 'Alt', shiftKey: 'Shift', metaKey: 'Meta'};
             const parts = Object.keys(mods).filter(k => e[k]).map(k => mods[k]);
-            parts.push(e.key.length === 1 ? e.key.toLowerCase() : e.key);
+            parts.push(this.hotkeyKey(e));
             return this.canonHotkey(parts.join('+'));
+        },
+        // The combo as typed, layout letter and all: a binding recorded as 'ф' before hotkeyKey still fires.
+        hotkeyTyped(e) {
+            return this.hotkeyString({ctrlKey: e.ctrlKey, altKey: e.altKey, shiftKey: e.shiftKey, metaKey: e.metaKey, key: e.key});
         },
         // The effective bindings: defaults overlaid with config.hotkeys, canonicalized on the way out.
         hotkeys() {

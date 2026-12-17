@@ -359,10 +359,11 @@ document.addEventListener('keydown', (e) => {
     if (isTextEntry(t)) return; // typing
     // A key in OUR panel is retargeted to the closed root's host, so ask the root who has focus.
     if (t === overlayHost && isTextEntry(overlayRoot?.activeElement)) return;
-    const pressed = MephistoConfig.hotkeyString(e);
+    const pressed = MephistoConfig.hotkeyString(e), typed = MephistoConfig.hotkeyTyped(e);
+    const hit = (k) => k && (k === pressed || k === typed);
     const bindings = MephistoConfig.hotkeys();
     for (const action in bindings) {
-        if (bindings[action] && bindings[action] === pressed) {
+        if (hit(bindings[action])) {
             // swallowed only if the panel acted (Space stays a page scroll with Manual Mode off)
             if (self.MephistoPanel.hotkey(action)) { e.preventDefault(); e.stopPropagation(); }
             return;
@@ -371,7 +372,7 @@ document.addEventListener('keydown', (e) => {
     // A macro presses its steps in order through the same call; it stops when a step takes the panel
     // away (panic). Swallowed if ANY step acted.
     for (const macro of MephistoConfig.hotkeyMacros()) {
-        if (!macro.key || macro.key !== pressed) continue;
+        if (!hit(macro.key)) continue;
         let acted = false;
         for (const step of macro.steps) {
             if (!self.MephistoPanel?.isBooted?.()) break;
