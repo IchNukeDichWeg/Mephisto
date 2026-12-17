@@ -385,6 +385,14 @@ self.MephistoContent = {
     closePanel: () => closePanel(),
 };
 function closePanel() {
+    // A move still in its think is called off: suspend stops the search, not this session, which then
+    // clicked after Panic or the X with Humanize thinks of seconds. The bump makes it superseded at its
+    // next click boundary. Here, not in removeOverlay: a rebuild (engine change, bfcache restore) is not
+    // a close, and in Puzzle Mode the new panel will not resend a move it already sent. Before
+    // removeOverlay, whose clearPageDraws cancels the push endMoving schedules. Not on the toolbar
+    // popup's disconnect: that bubble closes on every page click.
+    moveGen++;
+    endMoving();
     removeOverlay();
     notePanelState('closed');
     // The blur is our one <style> in the page and no draw clears it: after Panic it stayed, and with
@@ -806,11 +814,6 @@ function removeOverlay() {
     // Suspend (stops the search, disposes the engine) BEFORE tearing the panel DOM down.
     try { self.MephistoPanel?.suspend?.(); } catch (e) { /* not yet booted */ }
     overlayOpenGen++;            // an open still waiting on its assets is cancelled by this close
-    // ...and so is a move still in its think: suspend stops the search, not this session, which then
-    // clicked after Panic or the X with Humanize thinks of seconds. The bump makes it superseded at
-    // its next click boundary. Not on the toolbar popup's disconnect: that closes on every page click.
-    moveGen++;
-    endMoving();
     overlayListeners?.abort();
     overlayListeners = null;
     overlayEl(PANEL_OVERLAY_ID)?.remove();

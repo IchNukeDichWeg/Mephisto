@@ -4447,6 +4447,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     vm.runInContext(`let hideOppMatched = null, hideOppStyle = null;
         const HIDE_OPP_SELECTORS = '.player-top .user-username-component';
         function oppBox(s) { return s; } function bgLog() {} function removeOverlay() {}
+        let moveGen = 0; function endMoving() {}
         function notePanelState(s) { notes.push(s); }
         ${['hideOppSelector', 'applyHideOpponent', 'closePanel'].map(n => declSrc(cs, n)).join('\n')}`, c);
     vm.runInContext('applyHideOpponent(true)', c);
@@ -4476,8 +4477,12 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         const FITTS_REF_ID = 2, PANEL_OVERLAY_ID = 'p', RESTORE_BADGE_ID = 'r';
         function overlayEl() { return null; } function clearPageDraws() {} function schedulePush() {}
         function promiseTimeout(ms) { return new Promise(r => setTimeout(r, Math.min(ms, 5))); }
-        // Panic lands inside the think
-        function thinkWait(ms) { if (closeInThink) removeOverlay(); return Promise.resolve(false); }
+        function notePanelState() {} function applyHideOpponent() {}
+        // Panic or the X ('close') or an engine-change rebuild ('rebuild') lands inside the think
+        function thinkWait(ms) {
+            if (closeInThink === 'close') closePanel(); else if (closeInThink === 'rebuild') removeOverlay();
+            return Promise.resolve(false);
+        }
         function armThinkDrift() { return () => {}; }
         function warmClicker() { return Promise.resolve(); }
         function clickableBoardBounds() { return {x: 0, y: 0, width: 800, height: 800}; }
@@ -4489,7 +4494,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         async function simulateClickSquare() { inputs.push('click'); }
         async function simulateDragSquares() { inputs.push('drag'); }
         ${half.replace('let halfClicked', 'var halfClicked').replace('let fromClickInFlight', 'var fromClickInFlight')}
-        ${['beginMoving', 'endMoving', 'removeOverlay', 'squareIndex8', 'simulateMove'].map(n => declSrc(s, n)).join('\n')}`, c);
+        ${['beginMoving', 'endMoving', 'removeOverlay', 'closePanel', 'squareIndex8', 'simulateMove'].map(n => declSrc(s, n)).join('\n')}`, c);
     const play = async (close) => {
         c.inputs.length = 0; c.closeInThink = close;
         const gen = vm.runInContext('beginMoving(0)', c);
@@ -4497,9 +4502,13 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         return {clicks: c.inputs.join(','), moving: vm.runInContext('moving', c)};
     };
     (async () => {
-        const open = await play(false), closed = await play(true);
+        const open = await play(false), closed = await play('close'), rebuilt = await play('rebuild');
         ok('CONTENT2-RARE-1: with the panel open the move is clicked', open.clicks === 'click,click', open);
         ok('CONTENT2-RARE-1: a close or Panic inside the think clicks nothing, and the moving latch is released',
            closed.clicks === '' && closed.moving === false, closed);
+        // reopenPanel and the bfcache pageshow call removeOverlay alone: the new panel does not resend a
+        // Puzzle Mode move it already sent, so calling this one off there left the puzzle stuck
+        ok('CONTENT2-RARE-1: ...but a rebuild (engine change, bfcache restore) still plays the move',
+           rebuilt.clicks === 'click,click', rebuilt);
     })();
 }
