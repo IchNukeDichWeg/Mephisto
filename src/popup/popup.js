@@ -5702,7 +5702,7 @@ function analysis_text() {
     // line's number is the move's probability, as the panel row and the alt lines print them (the copy
     // said "Score: +2.24 at depth 1" beside a "78%" row)
     if (top && top.maiaprob != null && !('mate' in top && top.mate != null)) {
-        out.push(`Expected score for White: ${one_pass_pct(top.score)}%`);
+        out.push(i18n('panel.msg.expected_score', 'Expected score for White: {pct}%', {pct: one_pass_pct(top.score)}));
     } else if (top) {
         // #N / #-N like the rows and the PGN %eval: the score is White-relative, so "mate in -3" (Black
         // mates in 3) read as a negative distance

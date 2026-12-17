@@ -11559,6 +11559,12 @@ const G1 = (() => {
        maia === 'FEN: F\nEngine: Maia (rating vs opponent)\nExpected score for White: 55%\n1. e2e4 (41.2%)\n2. d2d4 (18.9%)', maia);
     ok('POPUP3-VIS-11 (3.1.343): ...a White-relative mate reads #-3, not "mate in -3"; an engine missing from the dropdown keeps its id',
        mated === 'FEN: F\nEngine: stockfish-19-nnue\nScore: #-3 at depth 22\n1. g1f3 (#-3)', mated);
+    // the expected-score line was the one English line left in a translated copy (audit owed item)
+    const deL = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
+    c.__de = deL;
+    const deMaia = run(c, `i18n = (k, d, v) => (__de[k] ?? d).replace(/\\{(\\w+)\\}/g, (_, n) => v[n]); config.engine = 'maia2'; last_eval = {fen: 'F', activeLines: 1, lines: [{move: 'e2e4', score: 35, maiaprob: 4123, depth: 1}]}; analysis_text()`);
+    ok('POPUP3-VIS-11: ...and a German copy writes the one-pass expected score in German',
+       deMaia.split('\n')[2] === deL['panel.msg.expected_score'].replace('{pct}', '55'), deMaia);
 }
 // Audit 3.1.343 VIS-I18N-16: Copy Analysis wrote "Engine:" and "Score: X at depth N" in English over a
 // translated tablebase line, so a German copy mixed two languages. Runs the REAL analysis_text and
