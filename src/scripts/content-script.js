@@ -4132,6 +4132,18 @@ function getMoveContainer() {
     return undefined;
 }
 
+// chess.com draws a right-click square mark as a `.highlight` too, same data-test-type, and can put
+// it BEFORE the last-move pair: the turn and the ep token were read off a marked square. Measured
+// 17.12.2026 on /analysis: marks are these four colours (plain, Shift, Ctrl, Alt) at opacity 0.8;
+// the last move is the board theme's colour at 0.5.
+const CHESSCOM_MARK_COLORS = new Set(['rgb(235, 97, 80)', 'rgb(172, 206, 89)', 'rgb(255, 170, 0)', 'rgb(82, 176, 220)']);
+
+// The chess.com root that holds the last-move highlights and pieces: the board, so a second board
+// on the page cannot lend its own; the variants board keeps the document-wide read it always had.
+function chesscomHighlightScope() {
+    return (!isChesscomVariants() && getBoard()) || document;
+}
+
 function getLastMoveHighlights() {
     // An unreadable highlight pair is an ANSWER, "no last move readable": every half-mounted state
     // returns [] (a throw here also swallowed the torn-read guards in one caller's catch).
@@ -4139,7 +4151,9 @@ function getLastMoveHighlights() {
     if (site === 'chesscom') {
         const board = getBoard();
         if (!board) return [];
-        let highlights = Array.from(document.querySelectorAll('.highlight'));
+        const scope = chesscomHighlightScope();
+        let highlights = Array.from(scope.querySelectorAll('.highlight'))
+            .filter(ht => !CHESSCOM_MARK_COLORS.has(ht.style?.backgroundColor));
         if (highlights.length === 3) {
             // three highlights: one is a user action (a dragged piece, or a clicked and released one)
             const held = board.querySelector('.piece.dragging') || board.querySelector('.hover-square');
@@ -4148,7 +4162,7 @@ function getLastMoveHighlights() {
         }
         [fromSquare, toSquare] = [highlights[0], highlights[1]];
         if (!fromSquare || !toSquare) return [];
-        const toPiece = document.querySelector(`.piece.${toSquare.classList[1]}`);
+        const toPiece = scope.querySelector(`.piece.${toSquare.classList[1]}`);
         if (!toPiece) [fromSquare, toSquare] = [toSquare, fromSquare];
     } else if (site === 'lichess') {
         [toSquare, fromSquare] = Array.from(document.querySelectorAll('.last-move'));
@@ -4207,7 +4221,7 @@ function getTurn() {
 
     let turn;
     if (site === 'chesscom') {
-        const hlPiece = document.querySelector(`.piece.${toSquare.classList[1]}`);
+        const hlPiece = chesscomHighlightScope().querySelector(`.piece.${toSquare.classList[1]}`);
         const hlColorType = hlPiece && Array.from(hlPiece.classList).find(c => c.match(/[wb][prnbkq]/));
         turn = hlColorType ? ((hlColorType[0] === 'w') ? 'b' : 'w') : null;
     } else if (site === 'lichess' || site === 'blitztactics') {

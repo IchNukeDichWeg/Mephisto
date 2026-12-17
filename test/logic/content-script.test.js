@@ -97,7 +97,7 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc} = require('./harness');
        /if \(!toSquare\) return turnFromContext\(\);/.test(cs));
     ok('...and the guard comes BEFORE anything reads the square',
        cs.indexOf('if (!toSquare) return turnFromContext();')
-         < cs.indexOf('const hlPiece = document.querySelector(`.piece.${toSquare.classList[1]}`)'));
+         < cs.indexOf('const hlPiece = chesscomHighlightScope().querySelector(`.piece.${toSquare.classList[1]}`)'));
     ok('the reader it protects still says [] rather than throwing',
        /if \(!toSquare \|\| !fromSquare\) return \[\];/.test(cs));
 }
@@ -5681,4 +5681,40 @@ function panelDragRig(opts = {}) {
     advanceTo(now + 500);
     ok('CONTENT2-RARE-2 (3.1.343): a new mutation burst after a spent retry streak still gets a fast retry',
        c.reads.length === 1 && c.reads[0] - t0 <= 30 + 40 + 5, c.reads.map(t => t - t0));
+}
+// ---- audit 3.1.343 CONTENT3-RARE-2: chess.com right-click marks and a second board do not stand in for the last move ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cls = (...c) => Object.assign([...c], {contains: (x) => c.includes(x)});
+    const hl = (sq, color) => ({className: `highlight square-${sq}`, classList: cls('highlight', `square-${sq}`), style: {backgroundColor: color}, sq});
+    const pc = (sq, code) => ({className: `piece ${code} square-${sq}`, classList: cls('piece', code, `square-${sq}`)});
+    const node = (hls, pieces) => ({
+        querySelectorAll: (q) => q === '.highlight' ? hls : [],
+        querySelector: (q) => { const m = /^\.piece\.(square-\d\d)$/.exec(q); return m ? pieces.find(p => p.classList.contains(m[1])) || null : null; }});
+    // the order chess.com produced live (17.12.2026, /analysis after 1.e4, then marks on d7 and h5)
+    const RED = 'rgb(235, 97, 80)', YEL = 'rgb(255, 255, 51)';
+    const boardHls = [hl(47, RED), hl(54, YEL), hl(52, YEL), hl(85, RED)];
+    const boardPieces = [pc(54, 'wp'), pc(47, 'bp')];
+    const board = node(boardHls, boardPieces);
+    // a second board earlier in the document: its own last move, and a black piece on e4
+    const other = [hl(57, YEL), hl(54, YEL)];
+    const doc = node([...other, ...boardHls], [pc(54, 'bn'), ...boardPieces]);
+    const c = vm.createContext({site: 'chesscom', document: doc, location: {pathname: '/game/1'}, Array, Set, String});
+    vm.runInContext(`function getBoard() { return board; } function isChesscomVariants() { return false; }
+        function getOrientation() { return 'white'; } function turnFromContext() { return 'ctx'; }
+        ${declSrc(s, 'CHESSCOM_MARK_COLORS')}
+        ${declSrc(s, 'chesscomHighlightScope') + '\n'}
+        ${declSrc(s, 'getLastMoveHighlights') + '\n'}`, c);
+    c.board = board;
+    const pair = () => vm.runInContext('getLastMoveHighlights()', c).map(h => h.sq);
+    ok('CONTENT3-RARE-2 (3.1.343): right-click marks before the last-move pair are skipped: the pair is e2-e4',
+       JSON.stringify(pair()) === '[52,54]', pair());
+    // getTurn's chess.com branch, with the same page
+    const gt = declSrc(s, 'getTurn');
+    const body = gt.slice(gt.indexOf("if (site === 'chesscom') {\n        const hlPiece"));
+    const branch = body.slice(0, body.indexOf('} else if'));
+    const turn = vm.runInContext(`(() => { const toSquare = getLastMoveHighlights()[1]; let turn; ${branch} } return turn; })()`, c);
+    ok('CONTENT3-RARE-2 (3.1.343): the side to move comes from the piece on THIS board\'s e4 (White moved, Black to play)',
+       branch.length > 0 && turn === 'b', turn);
 }
