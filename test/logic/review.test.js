@@ -5019,3 +5019,23 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     } catch (e) { fails++; console.log('FAIL REVIEW1-RARE-3 threw: ' + (e && e.stack || e)); }
     ok('REVIEW1-RARE-3: startRig snapshots the strength switch', /opts\.strength = !!cfg\('rv_strength'\);/.test(rj));
 })();
+// ---- audit 3.1.343 REVIEW1-VIS-5: the 4-player header names an eliminated seat, not its letter ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    try {
+        const c = vm.createContext({console: {log() {}}}); c.self = c;
+        vm.runInContext(`
+            const els = {};
+            const $ = (id) => (els[id] ||= {textContent: '', innerHTML: '', classList: {add(){}, remove(){}}, querySelectorAll(){ return []; }});
+            const esc = s => String(s); function show4pcPly(){}
+            self.Mephisto4PC = {scoreText: (cp) => cp == null ? null : String(cp)};
+            ` + ['tr', 'fourpcReport', 'render4pc'].map(n => declSrc(rj, n)).join('\n') + `
+            fourpcReport = {variant: 'FFA', frames: [{}, {}, {}], tags: {}, groupNames: [], counts: [], accuracy: [], moves: [],
+                            terminations: [{seat: 'G', reason: 'checkmate'}, {seat: 'R', reason: 'resign'}, {seat: '?', reason: 'timeout'}],
+                            seatName: {R: 'Red', B: 'Blue', Y: 'Yellow', G: 'Green'}};
+            render4pc();
+            self.head = $('rv4_head').textContent;`, c);
+        ok('REVIEW1-VIS-5: terminations read "Green checkmate, Red resign"; an unknown seat keeps its own text',
+           /Green checkmate, Red resign, \? timeout$/.test(c.head), c.head);
+    } catch (e) { fails++; console.log('FAIL REVIEW1-VIS-5 threw: ' + (e && e.stack || e)); }
+}

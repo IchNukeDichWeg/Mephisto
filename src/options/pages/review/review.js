@@ -727,7 +727,7 @@ function render4pc() {
     const who = ['Red', 'Blue', 'Yellow', 'Green'].map(s => r.tags?.[s]).filter(Boolean).join(' · ');
     $('rv4_head').textContent = `${r.variant || 'Teams'} · ${tr('rv.4pc_plies', '{n} plies', {n: r.frames.length - 1})}`
         + (who ? ` · ${who}` : '')
-        + (r.terminations?.length ? ` · ${r.terminations.map(t => `${t.seat} ${t.reason}`).join(', ')}` : '');
+        + (r.terminations?.length ? ` · ${r.terminations.map(t => `${r.seatName?.[t.seat] || t.seat} ${t.reason}`).join(', ')}` : '');
 
     // the groups (two teams, or four FFA seats) with each one's accuracy and classifier counts
     $('rv4_teams').innerHTML = (r.groupNames || r.teamNames).map((name, t) => {
