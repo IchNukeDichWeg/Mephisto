@@ -13018,3 +13018,33 @@ const G1 = (() => {
            /elem\.value = config\[key\];\s*\n\s*if \(key === 'engine'\) show_selected_name\(elem\);\s*\n\s*(elem\.addEventListener\('change', |on_settled_change\(elem, )\(\) => \{\s*\n\s*if \(key === 'engine'\) show_selected_name\(elem\);/.test(init));   // on_settled_change since 90ca689b (arrow keys rebuild once)
     } catch (e) { fails++; console.log('FAIL VIS-CSS-28 threw: ' + (e && e.stack || e)); }
 }
+
+{
+    // VIS-PANELBOARD-2: the arrow layers and the eval bar were positioned against the in-page panel's
+    // transformed outer box, outside the scrolling #mephisto-panel-body, so on a scrolled panel they stayed
+    // put while #board moved (rig: scrollTop 120 moved the board 96px, the arrows 0px). They now sit with
+    // the board in one positioned box.
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    try {
+        const html = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
+        const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+        const open = html.indexOf('<div id="board-area">');
+        const close = open < 0 ? -1 : html.indexOf('\n</div>', open);
+        const area = open < 0 ? '' : html.slice(open, close);
+        const inside = ['board', 'eval-bar', 'book-annotations', 'move-annotations', 'response-annotations', 'net-annotations'];
+        ok('VIS-PANELBOARD-2: #board, #eval-bar and every arrow layer sit inside #board-area',
+           inside.every(id => area.includes(`id="${id}"`)) && inside.every(id => html.split(`id="${id}"`).length === 2),
+           inside.filter(id => !area.includes(`id="${id}"`)));
+        const rules = []; const re = /([^{}]+)\{([^{}]*)\}/g; let m;
+        while ((m = re.exec(css))) rules.push({sels: m[1].split(',').map(s => s.trim()), body: m[2]});
+        const areaRule = rules.find(r => r.sels.includes('#board-area'));
+        ok('...which is positioned, so it is their containing block and scrolls with the panel body',
+           !!areaRule && /position:\s*relative/.test(areaRule.body), areaRule && areaRule.body);
+        ok('...and no wider than the 378px left column, or it would take quick settings\' clicks',
+           !!areaRule && /width:\s*378px/.test(areaRule.body), areaRule && areaRule.body);
+        const tops = ['#eval-bar', '#move-annotations'].map(id => rules.filter(r => r.sels.includes(id) && /(^|[;\s])top:/.test(r.body))
+            .map(r => r.body.match(/(?:^|[;\s])top:\s*([^;]+)/)[1].trim()));
+        ok('...with the eval bar and the layers at the box\'s top (0), not the old 26px below a status row',
+           tops.every(t => t.length > 0 && t.every(v => v === '0')), tops);
+    } catch (e) { fails++; console.log('FAIL VIS-PANELBOARD-2 threw: ' + (e && e.stack || e)); }
+}

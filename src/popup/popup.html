@@ -72,11 +72,6 @@
 </button>
 <span id="engine-health" title="" style="display: none"></span>
 
-<div id="book-annotations"></div>
-<div id="move-annotations"></div>
-<div id="response-annotations"></div>
-<div id="net-annotations"></div>
-
 <div id="quick-settings">
 <div class="qs-title-row">
         <div id="qs_turn_switch" class="turn-switch tooltipped" role="button" tabindex="0" data-position="left"
@@ -410,8 +405,15 @@
      button inside the notice's own role=button would be nested controls -->
 <button id="notice-close" type="button" hidden data-i18n-title="panel.notice_dismiss" title="Dismiss this notice">&times;</button>
 
+<!-- the arrow layers and the eval bar are positioned against #board-area, so they move with the board -->
+<div id="board-area">
 <div id="board"></div>
 <div id="eval-bar"><div id="eval-bar-white"></div></div>
+<div id="book-annotations"></div>
+<div id="move-annotations"></div>
+<div id="response-annotations"></div>
+<div id="net-annotations"></div>
+</div>
 
 <div id="moves">
     <div id="chess_line_1" data-i18n-html="panel.not_detected_hint">If your chess game is not detected<br>try reloading the page</div>

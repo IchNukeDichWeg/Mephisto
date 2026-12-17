@@ -111,6 +111,15 @@ html, body {
 #board.wood .white-1e1d7, #board.marble .white-1e1d7, #board.newspaper .white-1e1d7 { background-color: transparent; color: black; }
 #board.wood .black-3c85d, #board.marble .black-3c85d, #board.newspaper .black-3c85d { background-color: transparent; color: white; }
 
+/* The board, its eval bar and the arrow layers share one positioned box. Against the panel's outer
+   box (the transformed frame, outside the scrolling body) the layers and the bar stayed put when an
+   overflowing in-page panel scrolled, so the arrows pointed at the wrong squares. 378px, the left
+   column: a positioned box painted over quick settings would take its clicks. */
+#board-area {
+    position: relative;
+    width: 378px;
+}
+
 /* Arrow layers over the board's box. Decoration only: without pointer-events: none they swallow
    every click. Book arrows sit under the engine's; the net has its own layer so a revised verdict
    can be erased without the threat's arrows. */
@@ -118,7 +127,7 @@ html, body {
     pointer-events: none;
     position: absolute;
     z-index: 50;
-    top: 26px;
+    top: 0;
     left: 23px;
     width: 344px;
     height: 344px;
@@ -156,7 +165,7 @@ html, body {
 
 #eval-bar {
     position: absolute;
-    top: 26px;
+    top: 0;
     left: 5px;
     width: 14px;
     height: 344px; /* the board as drawn: chessboard.js rounds 350-1 down to 8 x 43px squares (as the arrow layers) */
@@ -1254,14 +1263,6 @@ body.mephisto-dark #game-detection.unsupported { color: #ff7a70; }
 #quick-settings .qs-row.qs-toggle.qs-overridden .qs-label { color: var(--mp-mute); }
 /* the same (1,5,0) as the checked-row hint above, later wins: the hint keeps the hollow row's grey */
 #quick-settings .qs-row.qs-toggle.qs-overridden .qs-label .qs-hk { color: inherit; }
-
-/* Floating panel only: the status moves into the title bar, removing the 26px row these were placed
-   under. The eval bar and every arrow layer move together, or the arrows land 26px low. */
-body.mephisto-bar-host #eval-bar,
-body.mephisto-bar-host #book-annotations,
-body.mephisto-bar-host #move-annotations,
-body.mephisto-bar-host #response-annotations,
-body.mephisto-bar-host #net-annotations { top: 0; }
 
 /* ONE font stack per column; numeric fields keep tabular-nums instead of a monospace face. */
 #quick-settings, #quick-settings * {
