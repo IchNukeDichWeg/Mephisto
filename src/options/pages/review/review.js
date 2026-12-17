@@ -304,10 +304,17 @@ async function runReview(game, rig, onProgress) {
     const {positions, moves} = replayed;
     fillThinkTime(moves, incrementFromTimeControl(game.tags.TimeControl));
 
+    // The opening table is standard chess; variant and 960 FENs would hit it and grade moves Book.
+    // Looked up first: the book plies size the strength sweep below.
+    const book = cfg('rv_book') && (opts.variant || 'chess') === 'chess'
+        ? await lookupOpening(positions) : {name: null, plies: 0};
     // The strength sweep is in the total from the start, at its largest: added later, the bar would
-    // jump from ~99% back to ~12%. Its real size can only shrink the total.
+    // jump from ~99% back to ~12%. Its real size can only shrink the total. Sized from the moves past
+    // the book (forced moves are known only later), and 0 where the sweep cannot run: a phantom 21 x 15
+    // for a 15-ply game held the bar at 31/346 = 9% with a 10x ETA until it jumped to done.
     const sweepKind = strengthKind(rig);
-    const sweepMax = sweepKind ? strengthBands(sweepKind).length * moves.length : 0;
+    const sweepMoves = sweepKind ? moves.filter(m => m.uci && m.ply >= book.plies).length : 0;
+    const sweepMax = sweepKind && sweepMoves >= STRENGTH_MIN_MOVES ? strengthBands(sweepKind).length * sweepMoves : 0;
     let total = positions.length + (rig.human ? moves.length : 0) + sweepMax;
     let done = 0;
     const tick = (what) => { done++; onProgress(done / total, what); };
@@ -359,6 +366,7 @@ async function runReview(game, rig, onProgress) {
     let humanFailed = false;
     const humanPass = (async () => {
         if (!rig.human) return;
+        let asked = 0;
         try {
             for (let i = 0; i < moves.length; i++) {
                 if (cancel || engineFailed) break;
@@ -371,11 +379,14 @@ async function runReview(game, rig, onProgress) {
                 moves[i].maiaRank = order.length ? (at >= 0 ? at + 1 : order.length + 1) : null;
                 moves[i].maiaMatch = moves[i].maiaRank === 1;
                 // the total counts these moves too, so the bar and the ETA must see them
+                asked++;
                 tick(`human model, move ${i + 1} of ${moves.length}`);
             }
         } catch (e) {
             if (cancel || engineFailed) return;   // the run's own note stands (see engineFailed)
             humanFailed = true;
+            // the moves it will never answer leave the total, or the bar stalls short of them
+            total -= moves.length - asked;
             // A missing Maia net must not throw the whole review away: the engine pass is the report.
             note(`Human model unavailable (${e.message}) - the rest of the report is unaffected.`, true);
         }
@@ -388,9 +399,6 @@ async function runReview(game, rig, onProgress) {
     // of a report shown as finished.
     if (cancel) throw new Error('stopped');
 
-    // The opening table is standard chess; variant and 960 FENs would hit it and grade moves Book.
-    const book = cfg('rv_book') && (opts.variant || 'chess') === 'chess'
-        ? await lookupOpening(positions) : {name: null, plies: 0};
     // After assemble: it sets the book and forced-move flags the estimate skips.
     const built = assemble(game, positions, moves, book, opts);
     const sprog = {
@@ -429,6 +437,7 @@ function strengthBands(kind) {
 
 // Book and forced moves are played the same by everyone: no strength signal.
 function strengthUsable(m) { return !m.isBook && !m.onlyMove && m.uci; }
+const STRENGTH_MIN_MOVES = 6;   // fewer usable decisions say nothing at all
 
 // The human model the strength sweep will ask, or null when no sweep runs for this rig.
 function strengthKind(rig) {
@@ -438,14 +447,15 @@ function strengthKind(rig) {
     if ((rig?.opts?.variant || 'chess') !== 'chess') return null;
     // the model the RUN started: a dial move mid-run would send SelfElo to a borrowed Maia 1
     const kind = rig?.opts?.humanKind ?? cfg('rv_human');
-    return (cfg('rv_strength') && kind) ? kind : null;
+    // the run's own switch too: toggled mid-run, the sweep the bar planned for would vanish or appear
+    return ((rig?.opts?.strength ?? cfg('rv_strength')) && kind) ? kind : null;
 }
 
 async function strengthPass(positions, moves, prog, rig) {
     const kind = strengthKind(rig);
     if (!kind) return null;
     const usable = moves.map((m, i) => ({m, i})).filter(({m}) => strengthUsable(m));
-    if (usable.length < 6) return null;   // too few decisions to say anything at all
+    if (usable.length < STRENGTH_MIN_MOVES) return null;
     const bands = strengthBands(kind);
     prog.plan(bands.length * usable.length);   // so the bar keeps climbing instead of restarting
     // One record per usable move; every read-out below is arithmetic over it, no second pass.
@@ -637,6 +647,7 @@ async function startRig(override, rules) {
     // the Maia nets know one game: any other rules run without a human pass
     const humanKind = (override || variant !== 'chess') ? '' : cfg('rv_human');
     opts.humanKind = humanKind;   // the model this run judges with, as humanLevel is its rating
+    opts.strength = !!cfg('rv_strength');   // read once, like humanKind: strengthKind sizes and runs the sweep from it
     if (humanKind) {
         // Maia-2's two ratings are both this one: an even game
         const level = takesRating(humanKind) ? ratingFor(humanKind, cfg('rv_maia3_elo'))
