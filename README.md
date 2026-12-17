@@ -641,6 +641,7 @@ open ticket** prepares. A code is never reused: a retired one stays retired.
 | `MPH-U17` | The folder is Mephisto, but not the copy Chrome is running: it holds another version (an older extracted zip, say) or another manifest key. Nothing is written to it. | Pick the folder `chrome://extensions` shows for Mephisto. If you just updated that folder by hand, reload the extension there first. |
 | `MPH-U18` | A file write failed while an update, a finish or a roll back was putting files in place (a file locked by antivirus, a disk error), so the folder holds parts of two versions. The browser's own message is in the console. | Press **Finish Interrupted Update** or **Roll Back**, whichever Settings shows, before the extension is next loaded. |
 | `MPH-U19` | The folder holds the same Mephisto version as the one running, but it is another copy (the zip extracted twice, say): a check file written into it is not served by the running extension. Nothing else is written to it. | Pick the folder `chrome://extensions` shows for Mephisto. |
+| `MPH-U20` | Install, Finish or Roll Back was pressed while another Mephisto page (a second options tab, or the panel's **click to install**) was already writing the extension folder. Two writers at once could overwrite the backup. Nothing was written by the second press. | Wait for the first one to finish. |
 
 ### Puzzle database (Settings → Puzzle Database)
 

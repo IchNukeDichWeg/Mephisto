@@ -554,13 +554,24 @@ const MephistoUpdater = (function () {
                 backedUp: bk.saved, added: bk.added, headline: rel.headline || ''};
     }
 
+    // ONE WRITER AT A TIME, across every page of the extension. The buttons guard one page only, and a
+    // second page (another options tab, or the panel's "click to install" re-running General) could
+    // stage or back up under the first run: a second backupCurrent() replaced the good backup with
+    // files the first run had already rewritten. A run that finds the lock held changes nothing.
+    // install() calls finishStaged() itself, so only these entry points take the lock.
+    const exclusive = (fn) => (...args) => !globalThis.navigator?.locks ? fn(...args)
+        : globalThis.navigator.locks.request('mephisto-updater', {ifAvailable: true}, (lock) => {
+            if (!lock) throw fail('MPH-U20');
+            return fn(...args);
+        });
+
     return {
         hasPermission, requestPermission, dropPermission,
         enabled, setEnabled, isReady,
         // `folder` is null when the write grant lapsed; `savedFolder` says whether one was ever chosen
         pickFolder, folder, savedFolder: handleGet, verifyFolder,
-        check, install, isNewer,
-        rollback, rollbackInfo, pendingInstall, finishStaged,
+        check, install: exclusive(install), isNewer,
+        rollback: exclusive(rollback), rollbackInfo, pendingInstall, finishStaged: exclusive(finishStaged),
         // for the test suite
         _readZip: readZip, _readUpdateArchive: readUpdateArchive,
         _carryKey: carryKey, _checkGlue: checkGlue, _GLUE: GLUE, _vparts: vparts,

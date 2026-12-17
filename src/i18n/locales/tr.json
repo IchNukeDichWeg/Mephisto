@@ -1211,6 +1211,7 @@
   "err.U17": "Bu klasörde Mephisto v{folder} var, ama Chrome'un çalıştırdığı Mephisto v{running}. chrome://extensions'ın Mephisto için gösterdiği klasörü seç ya da elle güncellediysen uzantıyı orada yeniden yükle.",
   "err.U18": "Uzantı klasörüne yazma yarıda kaldı, bu yüzden klasörde artık iki sürümün parçaları var. Tek sürüme döndürmek için aşağıda hangisi görünüyorsa Yarım kalan güncellemeyi tamamla'ya ya da Geri al'a bas.",
   "err.U19": "Bu klasörde Mephisto'nun bir kopyası var, ama Chrome'un çalıştırdığı kopya bu değil. chrome://extensions'ın Mephisto için gösterdiği klasörü seç.",
+  "err.U20": "Başka bir Mephisto sayfasında zaten bir güncelleme, tamamlama ya da geri alma çalışıyor. Bitmesini bekle; burada hiçbir şey değiştirilmedi.",
   "err.P01": "Bu sıkıştırılmış dosya. Önce aç (unzstd lichess_db_puzzle.csv.zst), sonra .csv'yi seç.",
   "err.P02": "Problem veritabanı içe aktarımı başarısız oldu. Önceden aktarılanlar korunur; devam etmek için yeniden çalıştır.",
   "err.P03": "Bu dosyada hiçbir problem tanınmadı. lichess_db_puzzle.csv ya da bir Chess.com problem CSV'si seç.",
