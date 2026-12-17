@@ -39,6 +39,28 @@ function titleClippedSelect(e) {
 }
 document.addEventListener('mouseover', titleClippedSelect);
 
+// Materialize's ScrollSpy lights the first section still crossing 200 px below the viewport top. The last
+// sections are shorter than the viewport and the page cannot scroll them that high, so at the bottom an
+// earlier one kept the light: Updates never lit, and a nav click on Diagnostics lit Hotkeys (1440 px).
+// At the bottom of a scrolling page the nav lights the section a nav click went to, else the last one;
+// off the bottom it hands back to ScrollSpy's own pick.
+let tocPinned = null;     // the section a nav click went to, until the user scrolls by hand
+let tocOverride = false;  // the light shown is ours, not ScrollSpy's
+function fixTocAtBottom() {
+    const secs = [...document.querySelectorAll('.scrollspy')].filter(s => s.offsetHeight > 0);
+    if (!secs.length) return;
+    const root = document.scrollingElement || document.documentElement;
+    const atBottom = root.scrollHeight > window.innerHeight + 2 && root.scrollTop + window.innerHeight >= root.scrollHeight - 2;
+    let id;
+    // a pin from an earlier click whose section has left the screen (a scrollbar drag drops no pin) yields
+    const pinned = secs.find(s => s.id === tocPinned && s.getBoundingClientRect().bottom > 0);
+    if (atBottom) id = pinned ? pinned.id : secs[secs.length - 1].id;
+    else if (tocOverride) id = M.ScrollSpy._visibleElements?.[0]?.attr?.('id');
+    else return;
+    tocOverride = atBottom;
+    for (const s of secs) document.querySelector(`.table-of-contents a[href="#${s.id}"]`)?.classList.toggle('active', s.id === id);
+}
+
 document.addEventListener('DOMContentLoaded', function () {
     applyTheme();
     MephistoConfig.ready.then(() => applyLanguage()).catch(() => { /* English stays */ });
@@ -96,6 +118,7 @@ document.addEventListener('DOMContentLoaded', function () {
         activeScrollspies?.forEach(scrollspy => scrollspy.destroy());
         activeScrollspies = M.ScrollSpy.init(document.querySelectorAll('.scrollspy'), {});
         headElem.scrollIntoView(true);
+        tocPinned = null; tocOverride = false;
 
         for (const s of document.getElementsByClassName('page-stylesheet')) s.disabled = true;
         const pageStylesheet = document.getElementById(`${componentPath}-stylesheet`);
@@ -133,6 +156,17 @@ document.addEventListener('DOMContentLoaded', function () {
     }, true);
 
     document.querySelectorAll('#nav-mobile a.menu-item').forEach(a => a.addEventListener('click', onClick));
+
+    // a frame later, so ScrollSpy's own scroll listener (re-added on every page load) has run first
+    let tocFrame = 0;
+    const queueTocFix = () => { if (!tocFrame) tocFrame = requestAnimationFrame(() => { tocFrame = 0; fixTocAtBottom(); }); };
+    window.addEventListener('scroll', queueTocFix);
+    window.addEventListener('resize', queueTocFix);
+    document.addEventListener('click', e => {
+        const a = e.target.closest?.('.table-of-contents a[href^="#"]');
+        if (a) { tocPinned = a.hash.substring(1); queueTocFix(); }
+    });
+    for (const t of ['wheel', 'touchstart', 'keydown']) document.addEventListener(t, () => { tocPinned = null; }, {passive: true});
 
     window.addEventListener('hashchange', () => {
         const pagePath = location.hash.substring(1) || DEFAULT_PAGE;

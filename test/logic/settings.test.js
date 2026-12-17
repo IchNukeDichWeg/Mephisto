@@ -5926,3 +5926,35 @@ const HK = (() => {
         ok('...the static <title> shown before the script runs carries no English "Options"', /<title>Mephisto<\/title>/.test(html), /<title>[^<]*/.exec(html)?.[0]);
     })();
 }
+// ---- audit 3.1.343 SHOT-GEN-LIGHT-9: the section nav lights Updates (or the clicked one) at the bottom ----
+// ScrollSpy lights the first section crossing 200 px below the top; the short last sections never get
+// there, so at the bottom Hotkeys kept the light while Diagnostics and Updates were on screen
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const osrc = fs.readFileSync(ROOT + '/src/options/options.js', 'utf8');
+    let fn = null;
+    try { fn = declSrc(osrc, 'fixTocAtBottom'); } catch (e) { /* reported below */ }
+    const ids = ['engine', 'timing', 'hotkeys', 'diagnostics', 'updates'];
+    // section tops on the page; the viewport is 1000 px over a 3000 px page
+    const tops = {engine: 0, timing: 1000, hotkeys: 2000, diagnostics: 2500, updates: 2750};
+    const root = {scrollTop: 0, scrollHeight: 3000};
+    const lit = new Set(['hotkeys']);   // ScrollSpy's light at the bottom
+    const links = Object.fromEntries(ids.map(id => [id, {classList: {toggle: (c, on) => on ? lit.add(id) : lit.delete(id)}}]));
+    const secs = ids.map(id => ({id, offsetHeight: 200, getBoundingClientRect: () => ({bottom: tops[id] + 200 - root.scrollTop})}));
+    const c = vm.createContext({window: {innerHeight: 1000},
+        M: {ScrollSpy: {_visibleElements: [{attr: () => 'timing'}]}},
+        document: {scrollingElement: root, querySelectorAll: () => secs,
+            querySelector: (s) => links[/#([\w-]+)"/.exec(s)?.[1]] || null}});
+    if (fn) vm.runInContext('let tocPinned = null, tocOverride = false;\n' + fn + '\nthis.fix = fixTocAtBottom; this.pin = (id) => { tocPinned = id; };', c);
+    const run = () => { if (c.fix) c.fix(); return [...lit].join(); };
+    root.scrollTop = 2000;
+    ok('SHOT-GEN-LIGHT-9: at the bottom of the page the nav lights the last section, Updates, not Hotkeys', run() === 'updates', run());
+    c.pin?.('diagnostics');
+    ok('...after a nav click on Diagnostics it lights Diagnostics, which the page cannot scroll any higher', run() === 'diagnostics', run());
+    c.pin?.('engine');
+    ok('...a pin whose section has scrolled off screen yields to the last section', run() === 'updates', run());
+    root.scrollTop = 1200;
+    ok('...off the bottom the light goes back to ScrollSpy\'s own pick', run() === 'timing', run());
+    lit.clear(); lit.add('engine'); root.scrollTop = 0; root.scrollHeight = 900;
+    ok('...a page that does not scroll keeps ScrollSpy\'s light', run() === 'engine', run());
+}
