@@ -22,7 +22,7 @@
                                             engine is both faster and private, so cloud is a fallback, not an
                                             upgrade. Cloud searches by depth (12 by default, capped at 18 on
                                             chess-api.com and 15 on stockfish.online) and returns one line.">
-                            Engine <i class="material-icons info-tooltip">info</i>
+                            Engine <i class="material-icons info-tooltip" aria-hidden="true">info</i>
                         </span>
                     </div>
                     <div class="set-ctl">
@@ -53,7 +53,7 @@
                                             one loads a personality file the engine ships: piece values, attack and
                                             pawn-structure weights, and for some a deliberately weaker search. Engine
                                             default loads none. Only Rodent IV reads this; it applies from the next search.">
-                            <span data-i18n="set.rodent_personality">Personality</span> <i class="material-icons info-tooltip">info</i>
+                            <span data-i18n="set.rodent_personality">Personality</span> <i class="material-icons info-tooltip" aria-hidden="true">info</i>
                         </span>
                     </div>
                     <div class="set-ctl">
@@ -103,7 +103,7 @@
                     <div class="set-lbl">
                         <span data-i18n="panel.elo" data-i18n-tip="set.tip.cap_the_engine_s_playing" class="tooltipped" data-position="right"
                               data-tooltip="Cap the engine's playing strength to a target Elo (sent as UCI_LimitStrength + UCI_Elo). The valid range follows the engine (SF 19/18: 1320-3190, SF 11: 1350-2850, Fairy: 500-2850, Rodent: 800-2800). A value below the engine's minimum is raised to it; one above its maximum means full strength. 0 = full strength (no cap).">
-                            Elo <i class="material-icons info-tooltip">info</i>
+                            Elo <i class="material-icons info-tooltip" aria-hidden="true">info</i>
                         </span>
                     </div>
                     <div class="set-ctl">
@@ -165,7 +165,7 @@
                                             over their top 5 candidate replies -- they won't play the engine's #1 -- narrowing to 1-2 on a
                                             forced move or recapture (pairs with Premove for instant answers). OFF (default): the opponent's turn
                                             is still analysed for premove/threat/help, but capped to 2 threads so idle
-                                            time isn't a full-core burn (never more than the Threads slider)."><i class="material-icons info-tooltip">info</i></span>
+                                            time isn't a full-core burn (never more than the Threads slider)."><i class="material-icons info-tooltip" aria-hidden="true">info</i></span>
                     </div>
                     <div class="set-ctl">
                         <input id="ponder_checkbox" type="checkbox" class="set-cb">
@@ -223,7 +223,7 @@
                     <div class="set-lbl">
                         <span data-i18n="set.four_player_mode" data-i18n-tip="set.tip.four_player_mode" class="tooltipped" data-position="right"
                               data-tooltip="Which rules the four-player board is played under. Auto-detect reads it from chess.com's own mode label, which is a guess about someone else's markup - set it yourself when that guess is wrong. It changes the rules the search runs under: promotion is the 8th rank in free-for-all and the 11th in Teams. Tetrarch searches both modes.">
-                            Four-player Mode <i class="material-icons info-tooltip">info</i>
+                            Four-player Mode <i class="material-icons info-tooltip" aria-hidden="true">info</i>
                         </span>
                     </div>
                     <div class="set-ctl">
@@ -275,7 +275,7 @@
                                             toolbar; it puts no panel in the page - only board overlays you
                                             switch on (Eval Bar, Help Mode and the like) are drawn there while
                                             it is open (the safer choice).">
-                            Panel Style <i class="material-icons info-tooltip">info</i>
+                            Panel Style <i class="material-icons info-tooltip" aria-hidden="true">info</i>
                         </span>
                     </div>
                     <div class="set-ctl">
@@ -355,7 +355,7 @@
                                             screenshot or a screen share does not expose a real person. Purely
                                             cosmetic and local -- the site sees nothing different. This is the
                                             one option that adds a style element to the page, so it is off
-                                            unless you turn it on."><i class="material-icons info-tooltip">info</i></span>
+                                            unless you turn it on."><i class="material-icons info-tooltip" aria-hidden="true">info</i></span>
                     </div>
                     <div class="set-ctl">
                         <input id="hide_opponent_checkbox" type="checkbox" class="set-cb">
@@ -369,7 +369,7 @@
                     <div class="set-lbl">
                         <span data-i18n="set.opponent_mistake_alert">Opponent Mistake Alert</span>
                         <span class="set-tip tooltipped" data-position="left" data-i18n-tip="set.tip.flash_a_small_toast_over"
-                              data-tooltip="Flash a small toast over the board when your OPPONENT slips. When Move Classification has graded the move, the toast names the verdict -- Blunder, Miss, Mistake or Inaccuracy, including a Miss (a win let go) the plain win-drop rule cannot see; otherwise it falls back to the win% drop bands (20/10/5%). Only fires when both positions were searched deep enough to trust, so it won't invent blunders from shallow evals."><i class="material-icons info-tooltip">info</i></span>
+                              data-tooltip="Flash a small toast over the board when your OPPONENT slips. When Move Classification has graded the move, the toast names the verdict -- Blunder, Miss, Mistake or Inaccuracy, including a Miss (a win let go) the plain win-drop rule cannot see; otherwise it falls back to the win% drop bands (20/10/5%). Only fires when both positions were searched deep enough to trust, so it won't invent blunders from shallow evals."><i class="material-icons info-tooltip" aria-hidden="true">info</i></span>
                     </div>
                     <div class="set-ctl">
                         <input id="opp_alert_checkbox" type="checkbox" class="set-cb">
@@ -430,7 +430,7 @@
                                             answer themselves - a 2.4s average against a 3-second think time
                                             tells you what the pacing modes are really doing. It counts the
                                             game in progress as well as the finished ones, survives a reload,
-                                            and starts fresh each day."><span data-i18n="set.session_stats">Session Stats</span> <i class="material-icons info-tooltip">info</i></span>
+                                            and starts fresh each day."><span data-i18n="set.session_stats">Session Stats</span> <i class="material-icons info-tooltip" aria-hidden="true">info</i></span>
                     </div>
                     <div class="set-ctl">
                         <input id="session_stats_checkbox" type="checkbox" class="set-cb">
@@ -450,7 +450,7 @@
                                             a stream. It is a NOTICE and nothing else: it changes no setting and
                                             plays no differently. Off by default because it asks the site about your
                                             opponent by name, once per game, from the extension rather than from the
-                                            game tab."><i class="material-icons info-tooltip">info</i></span>
+                                            game tab."><i class="material-icons info-tooltip" aria-hidden="true">info</i></span>
                     </div>
                     <div class="set-ctl">
                         <input id="streamer_alert_checkbox" type="checkbox" class="set-cb">
@@ -511,7 +511,7 @@
                 <div class="set-row">
                     <div class="set-lbl">
                         <span data-i18n-tip="set.tip.refute" class="tooltipped" data-position="right"
-                              data-tooltip="After a move of YOURS that grades an inaccuracy or worse, draw the line that punishes it - the opponent&#39;s whole best continuation, ply by ply, in its own dark red. The badge tells you a move was bad; this shows what it loses. It reads the same graded history Move Classification uses, so switching it on switches that recording on too."><span data-i18n="set.refute">Refute My Mistakes</span> <i class="material-icons info-tooltip">info</i></span>
+                              data-tooltip="After a move of YOURS that grades an inaccuracy or worse, draw the line that punishes it - the opponent&#39;s whole best continuation, ply by ply, in its own dark red. The badge tells you a move was bad; this shows what it loses. It reads the same graded history Move Classification uses, so switching it on switches that recording on too."><span data-i18n="set.refute">Refute My Mistakes</span> <i class="material-icons info-tooltip" aria-hidden="true">info</i></span>
                     </div>
                     <div class="set-ctl">
                         <input id="refute_checkbox" type="checkbox" class="set-cb">
@@ -583,7 +583,7 @@
                                             that wins material, mate -- on its own line under the evaluation.
                                             Deliberately conservative: pins, skewers and discovered attacks can't be
                                             established reliably from the position alone, so it says nothing rather
-                                            than guessing. A confidently wrong explanation teaches the wrong thing."><i class="material-icons info-tooltip">info</i></span>
+                                            than guessing. A confidently wrong explanation teaches the wrong thing."><i class="material-icons info-tooltip" aria-hidden="true">info</i></span>
                     </div>
                     <div class="set-ctl">
                         <input id="move_reason_checkbox" type="checkbox" class="set-cb">
@@ -600,7 +600,7 @@
                                             Brilliant and Blunder to see only the moves worth a second look. This
                                             changes what is DRAWN, nothing else: the strip still counts every class,
                                             and the opponent alert has its own switch.">
-                            <span data-i18n="set.live_classify_which">Show which</span> <i class="material-icons info-tooltip">info</i>
+                            <span data-i18n="set.live_classify_which">Show which</span> <i class="material-icons info-tooltip" aria-hidden="true">info</i>
                         </span>
                     </div>
                     <div class="set-ctl set-chips" id="live_classify_which"></div>
@@ -608,7 +608,7 @@
                 <div class="set-row">
                     <div class="set-lbl">
                         <span data-i18n-tip="set.tip.game_log" class="tooltipped" data-position="right"
-                              data-tooltip="Write the panel&#39;s own evaluation of every ply into Copy PGN, in the comment format both sites already read: {[%eval 0.31] [%depth 22]}. It is what the panel measured DURING the game at whatever depth it reached, not a re-analysis - Game Review is for that. Only plies that were really evaluated get a comment."><span data-i18n="set.game_log">Evals In Copied PGN</span> <i class="material-icons info-tooltip">info</i></span>
+                              data-tooltip="Write the panel&#39;s own evaluation of every ply into Copy PGN, in the comment format both sites already read: {[%eval 0.31] [%depth 22]}. It is what the panel measured DURING the game at whatever depth it reached, not a re-analysis - Game Review is for that. Only plies that were really evaluated get a comment."><span data-i18n="set.game_log">Evals In Copied PGN</span> <i class="material-icons info-tooltip" aria-hidden="true">info</i></span>
                     </div>
                     <div class="set-ctl">
                         <input id="game_log_checkbox" type="checkbox" class="set-cb">
@@ -673,7 +673,7 @@
                 <div class="set-row" id="after_game_row">
                     <div class="set-lbl">
                         <span data-i18n="set.after_game" data-i18n-tip="set.tip.after_game" class="tooltipped" data-position="right"
-                              data-tooltip="What happens when a game ends, only while Autoplay plays. Stop: nothing, the game stays finished. Accept rematches (Lichess only): an opponent's rematch offer is accepted after a one-to-three-second pause; your own offer is never touched. New game (Lichess and Chess.com): after the Grind Delay, Mephisto clicks the button that starts the next game (&quot;New opponent&quot; on Lichess, &quot;New 1 min&quot; or your time control on Chess.com); the delay is your window to stop it by closing the tab, navigating away or switching this off. Rematch, else a new game: an offered rematch is the next game, otherwise a new one is started. If a button is not where it was expected, nothing happens.">After the Game <i class="material-icons info-tooltip">info</i></span>
+                              data-tooltip="What happens when a game ends, only while Autoplay plays. Stop: nothing, the game stays finished. Accept rematches (Lichess only): an opponent's rematch offer is accepted after a one-to-three-second pause; your own offer is never touched. New game (Lichess and Chess.com): after the Grind Delay, Mephisto clicks the button that starts the next game (&quot;New opponent&quot; on Lichess, &quot;New 1 min&quot; or your time control on Chess.com); the delay is your window to stop it by closing the tab, navigating away or switching this off. Rematch, else a new game: an offered rematch is the next game, otherwise a new one is started. If a button is not where it was expected, nothing happens.">After the Game <i class="material-icons info-tooltip" aria-hidden="true">info</i></span>
                     </div>
                     <div class="set-ctl">
                         <input id="grind_mode_checkbox" type="checkbox" hidden title="Grind Mode" data-i18n-title="set.grind_mode">
@@ -696,7 +696,7 @@
                                             normally. Never fires in a wrong position. On chess.com, when the
                                             line is forced two moves deep -- their move is their only legal
                                             one, and after your reply they are forced again -- BOTH of your
-                                            replies are queued at once (double premove). Needs Autoplay."><i class="material-icons info-tooltip">info</i></span>
+                                            replies are queued at once (double premove). Needs Autoplay."><i class="material-icons info-tooltip" aria-hidden="true">info</i></span>
                     </div>
                     <div class="set-ctl">
                         <input id="premove_checkbox" type="checkbox" class="set-cb">
@@ -731,7 +731,7 @@
                                             end a game. Needs Autoplay, presses the site's own resign button and
                                             confirms it, and does it once - after that no move is played into a
                                             game you have resigned. Off unless you switch it on, for the obvious
-                                            reason. The number is how far behind counts as gone, in centipawns (100 to 3000, 900 is a queen); 0 is off."><span data-i18n="set.auto_resign">Auto Resign</span> <i class="material-icons info-tooltip">info</i></span>
+                                            reason. The number is how far behind counts as gone, in centipawns (100 to 3000, 900 is a queen); 0 is off."><span data-i18n="set.auto_resign">Auto Resign</span> <i class="material-icons info-tooltip" aria-hidden="true">info</i></span>
                     </div>
                     <div class="set-ctl">
                         <input id="auto_resign_checkbox" type="checkbox" hidden>
@@ -753,7 +753,7 @@
                                             nobody offers a draw on move six. Needs Autoplay, and it offers ONCE per
                                             game, because a declined offer repeated every move is what gets people
                                             muted. The move is still played: offering a draw is something you do
-                                            alongside a move, not instead of one."><span data-i18n="set.auto_draw">Auto Draw Offer</span> <i class="material-icons info-tooltip">info</i></span>
+                                            alongside a move, not instead of one."><span data-i18n="set.auto_draw">Auto Draw Offer</span> <i class="material-icons info-tooltip" aria-hidden="true">info</i></span>
                     </div>
                     <div class="set-ctl">
                         <input id="auto_draw_checkbox" type="checkbox" class="set-cb">
@@ -784,7 +784,7 @@
                 <div class="set-row" id="grind_delay_row">
                     <div class="set-lbl">
                         <span data-i18n="set.grind_delay_s" data-i18n-tip="set.tip.grind_delay" class="tooltipped" data-position="right"
-                              data-tooltip="How long to wait after a game ends before the next one is started. This is the window in which you can stop it -- 0 starts immediately, and the maximum is 600 seconds.">Grind Delay (s) <i class="material-icons info-tooltip">info</i></span>
+                              data-tooltip="How long to wait after a game ends before the next one is started. This is the window in which you can stop it -- 0 starts immediately, and the maximum is 600 seconds.">Grind Delay (s) <i class="material-icons info-tooltip" aria-hidden="true">info</i></span>
                     </div>
                     <div class="set-ctl">
                         <span class="set-step">
@@ -805,7 +805,7 @@
                                             when you return. Turn ON to keep autoplay/premove running when the tab is
                                             hidden or unfocused. Note that keeping a hidden tab running requires
                                             marking it as playing audio (Chrome throttles silent background tabs), so
-                                            the tab shows a speaker icon while this is on."><i class="material-icons info-tooltip">info</i></span>
+                                            the tab shows a speaker icon while this is on."><i class="material-icons info-tooltip" aria-hidden="true">info</i></span>
                     </div>
                     <div class="set-ctl">
                         <input id="background_play_checkbox" type="checkbox" class="set-cb">
@@ -822,7 +822,7 @@
                               data-tooltip="Mephisto takes control of the mouse pointer to perform automated moves.
                                             NOTE: mephisto-clicker.py (in &quot;src/scripts&quot;) must be running
                                             for this to work. You may need to grant specific permissions for
-                                            PyAutoGUI depending on your setup (do a google search for this)."><i class="material-icons info-tooltip">info</i></span>
+                                            PyAutoGUI depending on your setup (do a google search for this)."><i class="material-icons info-tooltip" aria-hidden="true">info</i></span>
                     </div>
                     <div class="set-ctl">
                         <input id="python_autoplay_backend_checkbox" type="checkbox" class="set-cb">
@@ -941,7 +941,7 @@
                               data-tooltip="Which games the opening data comes from. Masters is the cleanest opening
                                             play. The Lichess sets are ordinary online games, so they look more like
                                             a normal opponent -- pick the club band to match a typical rating pool.">
-                            Opening Database <i class="material-icons info-tooltip">info</i>
+                            Opening Database <i class="material-icons info-tooltip" aria-hidden="true">info</i>
                         </span>
                     </div>
                     <div class="set-ctl">
@@ -957,7 +957,7 @@
                     <div class="set-lbl">
                         <span data-i18n="set.playstyle" data-i18n-tip="set.tip.playstyle" class="tooltipped" data-position="right"
                               data-tooltip="A character, not a strength - eleven of them, chosen among the lines the engine already found. Attacking prefers the forcing move (check, capture, promotion), Ultra attacking goes further and throws pieces at the king, Quiet takes the calm move, Greedy the most material, Space the move that gains ground, Sacrifice the one that offers material the opponent may take, Safe the one that leaves nothing hanging, Drawish the line closest to equality, and Disrespect the rude one - a second queen, a sacrifice made while already winning, an opening on the rim, a king strolling toward theirs. Never at a cost: at most 35 centipawns, or on a human net two thirds of the top move's probability, so even Disrespect only plays moves the engine calls equal to the best. Any style but Balanced searches two lines even at Multi Lines 1. Fighter plays for the win: a move that draws the game (repetition, fifty moves, stalemate, too little material), now or down a level line, gives way to the best move that does not, if that costs at most 30 centipawns. Balanced is the engine's own pick.">
-                            Playstyle <i class="material-icons info-tooltip">info</i>
+                            Playstyle <i class="material-icons info-tooltip" aria-hidden="true">info</i>
                         </span>
                     </div>
                     <div class="set-ctl">
@@ -992,7 +992,7 @@
                                             default: the online lookup sends the position to a third party,
                                             and the tables themselves are hundreds of gigabytes, so they can't
                                             be bundled. The lookup never delays a move -- if the answer is
-                                            late, the engine's move is played."><i class="material-icons info-tooltip">info</i></span>
+                                            late, the engine's move is played."><i class="material-icons info-tooltip" aria-hidden="true">info</i></span>
                     </div>
                     <div class="set-ctl">
                         <input id="tablebase_checkbox" type="checkbox" class="set-cb">
@@ -1005,7 +1005,7 @@
                 <div class="set-row">
                     <div class="set-lbl">
                         <span data-i18n-tip="set.tip.second_opinion" class="tooltipped" data-position="right"
-                              data-tooltip="Ask a human-trained net what a player of the Human Reply Rating would play HERE, beside the engine&#39;s own answer, and say so when the two come apart - when the engine&#39;s move is one this rating almost never finds. Two questions, not one: what is best, and what a person actually plays. Costs one forward pass on a net the threat reply already loads, so with Human Reply on it is free. Standard chess only."><span data-i18n="set.second_opinion">Second Opinion</span> <i class="material-icons info-tooltip">info</i></span>
+                              data-tooltip="Ask a human-trained net what a player of the Human Reply Rating would play HERE, beside the engine&#39;s own answer, and say so when the two come apart - when the engine&#39;s move is one this rating almost never finds. Two questions, not one: what is best, and what a person actually plays. Costs one forward pass on a net the threat reply already loads, so with Human Reply on it is free. Standard chess only."><span data-i18n="set.second_opinion">Second Opinion</span> <i class="material-icons info-tooltip" aria-hidden="true">info</i></span>
                     </div>
                     <div class="set-ctl">
                         <input id="second_opinion_checkbox" type="checkbox" class="set-cb">
@@ -1018,7 +1018,7 @@
                 <div class="set-row">
                     <div class="set-lbl">
                         <span data-i18n-tip="set.tip.opp_prep" class="tooltipped" data-position="right"
-                              data-tooltip="What THIS opponent has played in the position in front of you, from their own recent public games on the site you are on. People repeat their repertoire, and a line they have played eleven times is one they will play again. LONGER GAMES ONLY - it needs a clock reading of five minutes or more, because it costs a fetch and is only worth having while you still have time to use it. The request is made by the extension&#39;s worker, so your game tab never carries a lookup about the person you are playing."><span data-i18n="set.opp_prep">Opponent Prep</span> <i class="material-icons info-tooltip">info</i></span>
+                              data-tooltip="What THIS opponent has played in the position in front of you, from their own recent public games on the site you are on. People repeat their repertoire, and a line they have played eleven times is one they will play again. LONGER GAMES ONLY - it needs a clock reading of five minutes or more, because it costs a fetch and is only worth having while you still have time to use it. The request is made by the extension&#39;s worker, so your game tab never carries a lookup about the person you are playing."><span data-i18n="set.opp_prep">Opponent Prep</span> <i class="material-icons info-tooltip" aria-hidden="true">info</i></span>
                     </div>
                     <div class="set-ctl">
                         <input id="opp_prep_checkbox" type="checkbox" class="set-cb">
@@ -1041,7 +1041,7 @@
                                             opening, where the engine's move stands again. The lookup is made
                                             by the extension's worker, once per player and filter, and the
                                             built book is kept for a week (change the player or the filter to
-                                            rebuild it)."><span data-i18n="set.player_book">Player Book</span> <i class="material-icons info-tooltip">info</i></span>
+                                            rebuild it)."><span data-i18n="set.player_book">Player Book</span> <i class="material-icons info-tooltip" aria-hidden="true">info</i></span>
                     </div>
                     <div class="set-ctl">
                         <input id="player_book_checkbox" type="checkbox" class="set-cb">
@@ -1056,7 +1056,7 @@
                         <span data-i18n-tip="set.tip.player_book_user" class="tooltipped" data-position="right"
                               data-tooltip="Whose games to build the book from. A bare username means the site you
                                             are playing on; write lichess:name or chesscom:name to say which
-                                            archive to ask."><span data-i18n="set.player_book_user">Player Book Account</span> <i class="material-icons info-tooltip">info</i></span>
+                                            archive to ask."><span data-i18n="set.player_book_user">Player Book Account</span> <i class="material-icons info-tooltip" aria-hidden="true">info</i></span>
                     </div>
                     <div class="set-ctl">
                         <input id="player_book_user_input" type="text" placeholder="lichess:username">
@@ -1079,7 +1079,7 @@
                                             exported settings file. One exception: Game Review's Add to my study
                                             writes a chapter into your study, which needs the study:write scope,
                                             so tick that one scope if you use it.">
-                            Lichess API token <i class="material-icons info-tooltip">info</i>
+                            Lichess API token <i class="material-icons info-tooltip" aria-hidden="true">info</i>
                         </span>
                     </div>
                     <div class="set-ctl">
@@ -1097,7 +1097,7 @@
                                             know. One book at a time -- loading another replaces it. Stored on this
                                             machine only, works offline, and a file that is not a Polyglot book is
                                             refused when you load it, not discovered mid-game.">
-                            Own Opening Book <i class="material-icons info-tooltip">info</i>
+                            Own Opening Book <i class="material-icons info-tooltip" aria-hidden="true">info</i>
                         </span>
                     </div>
                     <div class="set-ctl">
@@ -1128,7 +1128,7 @@
                                             needs the WDL files beside it. A
                                             file already there with the right size is skipped, so a
                                             stopped download resumes.">
-                            Local Tablebases <i class="material-icons info-tooltip">info</i>
+                            Local Tablebases <i class="material-icons info-tooltip" aria-hidden="true">info</i>
                         </span>
                     </div>
                     <div class="set-ctl">
@@ -1158,7 +1158,7 @@
                               data-tooltip="Alternative to the folder picker above: a filesystem path probed by the
                                             native engine host (needs one installed, see the README). Only consulted when
                                             no picked folder answers. Leave empty unless you use the native hosts.">
-                            &hellip;or a Host Path <i class="material-icons info-tooltip">info</i>
+                            &hellip;or a Host Path <i class="material-icons info-tooltip" aria-hidden="true">info</i>
                         </span>
                     </div>
                     <div class="set-ctl">
@@ -1184,7 +1184,7 @@
                                             slip before a hung pawn. Costs depth: the engine searches a
                                             20-line list, as Humanize does, except while Autoplay plays (with
                                             or without Humanize), which keeps its own search and so may have
-                                            no lines to choose from. Standard chess is best."><span data-i18n="set.human_error">Suggest a Human Error</span> <i class="material-icons info-tooltip">info</i></span>
+                                            no lines to choose from. Standard chess is best."><span data-i18n="set.human_error">Suggest a Human Error</span> <i class="material-icons info-tooltip" aria-hidden="true">info</i></span>
                     </div>
                     <div class="set-ctl">
                         <input id="human_error_checkbox" type="checkbox" class="set-cb">
@@ -1200,7 +1200,7 @@
                                             it is what makes your own games usable: a book from every game you ever
                                             played contains every opening you lost with. Turn it off to take the
                                             whole repertoire, wins and losses alike - worth it for a strong player
-                                            whose games are all worth having."><span data-i18n="set.player_book_wins">Winning Games Only</span> <i class="material-icons info-tooltip">info</i></span>
+                                            whose games are all worth having."><span data-i18n="set.player_book_wins">Winning Games Only</span> <i class="material-icons info-tooltip" aria-hidden="true">info</i></span>
                     </div>
                     <div class="set-ctl">
                         <input id="player_book_wins_checkbox" type="checkbox" class="set-cb">
@@ -1222,7 +1222,7 @@
                         <span class="set-tip tooltipped" data-position="left" data-i18n-tip="set.tip.mephisto_optimizes_for_solving_che"
                               data-tooltip="Mephisto optimizes for solving chess puzzles as quickly as possible, at the
                                             expense of accuracy. This should be enabled when autoplaying puzzle minigames,
-                                            like Chess.com's Puzzle Rush and Lichess's Puzzle Storm."><i class="material-icons info-tooltip">info</i></span>
+                                            like Chess.com's Puzzle Rush and Lichess's Puzzle Storm."><i class="material-icons info-tooltip" aria-hidden="true">info</i></span>
                     </div>
                     <div class="set-ctl">
                         <input id="puzzle_mode_checkbox" type="checkbox" class="set-cb">
@@ -1236,7 +1236,7 @@
                     <div class="set-lbl">
                         <span data-i18n="set.puzzle_auto_next" data-i18n-tip="set.tip.puzzle_auto_next" class="tooltipped" data-position="right"
                               data-tooltip="Press the next-puzzle button for you when a puzzle ends, so a session runs without you: Chess.com's Next Puzzle on the rated and learning pages, and Continue training on lichess Training, and Next Position on ChessBase Tactics (Solve). Off by default, and it also needs Puzzle Mode and Autoplay -- advancing while you are solving by hand would take the board away mid-thought. On lichess a wrong move does not end the puzzle, so it opens the solution first and then moves on. Puzzle Rush, Streak, Storm and Racer move on by themselves, and nothing else has been checked. It waits a moment first so you still see whether you got it.">
-                            Auto-Next Puzzle <i class="material-icons info-tooltip">info</i>
+                            Auto-Next Puzzle <i class="material-icons info-tooltip" aria-hidden="true">info</i>
                         </span>
                     </div>
                     <div class="set-ctl">
@@ -1251,7 +1251,7 @@
                     <div class="set-lbl">
                         <span data-i18n="set.puzzle_solution_source" data-i18n-tip="set.tip.puzzle_solution_source" class="tooltipped" data-position="right"
                               data-tooltip="Where Puzzle Mode looks for the solution first. Engine and database is the default: nothing is read off the page, and a loaded puzzle database, then the engine, answers. Read from the page takes the answer the puzzle site already handed its own client (they check your moves locally), before the database is asked. It is used only if it replays legally AND belongs to the position on the board, otherwise the engine plays as usual. Some puzzle modes load before the extension does, so this can miss; Read from the page (debugger) watches the page&#39;s network traffic through Chrome&#39;s debugger instead and is reliable, at the cost of Chrome&#39;s yellow &#39;being debugged&#39; bar while a puzzle page is open. Reload the page after changing this.">
-                            Solution Source <i class="material-icons info-tooltip">info</i>
+                            Solution Source <i class="material-icons info-tooltip" aria-hidden="true">info</i>
                         </span>
                     </div>
                     <div class="set-ctl">
@@ -1276,7 +1276,7 @@
                                             database is not bundled (it is about a gigabyte), so download it
                                             yourself and pick the file here. It is stored on this machine and
                                             nothing is ever sent anywhere.">
-                            Puzzle Database <i class="material-icons info-tooltip">info</i>
+                            Puzzle Database <i class="material-icons info-tooltip" aria-hidden="true">info</i>
                         </span>
                     </div>
                 </div>
@@ -1328,7 +1328,7 @@
                                             move, a mistake, or (rarely) a blunder.
                                             Priority -- Time: Mirror &gt; Clock &gt; Humanize &gt; Search Time (first one
                                             enabled sets the duration; recaptures &amp; forced moves always instant).
-                                            Move: Humanize &gt; engine best."><i class="material-icons info-tooltip">info</i></span>
+                                            Move: Humanize &gt; engine best."><i class="material-icons info-tooltip" aria-hidden="true">info</i></span>
                     </div>
                     <div class="set-ctl">
                         <input id="humanize_checkbox" type="checkbox" class="set-cb">
@@ -1363,7 +1363,7 @@
                                             Clock Mode and Mirror Time replace this timing, and it is scaled by the situation (a recapture or a forced move
                                             goes faster), by a low clock (under 2 minutes) and by Complexity
                                             Clock.">
-                            Simulated Think Time (ms) <i class="material-icons info-tooltip">info</i>
+                            Simulated Think Time (ms) <i class="material-icons info-tooltip" aria-hidden="true">info</i>
                         </span>
                     </div>
                     <div class="set-ctl">
@@ -1383,7 +1383,7 @@
                                             Short moves take as little as 60% of it and long ones up to 160%,
                                             as a hand does. Time Trouble Mode replaces it when it
                                             sets the timing, and a short clock shortens it.">
-                            Simulated Move Time (ms) <i class="material-icons info-tooltip">info</i>
+                            Simulated Move Time (ms) <i class="material-icons info-tooltip" aria-hidden="true">info</i>
                         </span>
                     </div>
                     <div class="set-ctl">
@@ -1403,7 +1403,7 @@
                                             a click still needs. What loses games at ten seconds is the cursor
                                             travel and the think pause, not the depth. Works whether or not Clock
                                             Mode or Mirror Time is on, and it overrides both - they are budgeting a
-                                            clock this says is nearly gone. The number is the clock reading, in seconds, below which it takes over (5 to 120); 0 is off."><span data-i18n="set.time_trouble">Time Trouble Mode</span> <i class="material-icons info-tooltip">info</i></span>
+                                            clock this says is nearly gone. The number is the clock reading, in seconds, below which it takes over (5 to 120); 0 is off."><span data-i18n="set.time_trouble">Time Trouble Mode</span> <i class="material-icons info-tooltip" aria-hidden="true">info</i></span>
                     </div>
                     <div class="set-ctl">
                         <input id="time_trouble_checkbox" type="checkbox" hidden>
@@ -1428,7 +1428,7 @@
                                             keeps the same AVERAGE and changes only the shape,
                                             so a histogram of your move times looks like a person's. Works
                                             with Humanize on (it reshapes its think) and off. The cursor
-                                            travel is left alone - a hand does not move that way."><span data-i18n="set.human_times">Human Move Times</span> <i class="material-icons info-tooltip">info</i></span>
+                                            travel is left alone - a hand does not move that way."><span data-i18n="set.human_times">Human Move Times</span> <i class="material-icons info-tooltip" aria-hidden="true">info</i></span>
                     </div>
                     <div class="set-ctl">
                         <input id="human_times_checkbox" type="checkbox" class="set-cb">
@@ -1450,7 +1450,7 @@
                                             0.6x when one move is ahead by more than 250cp. It scales whatever
                                             else is deciding the think, Humanize included, and the clock caps
                                             still sit above it. It raises Multi Lines to 2 by itself, and it
-                                            never stretches a reflex."><span data-i18n="set.complexity_clock">Complexity Clock</span> <i class="material-icons info-tooltip">info</i></span>
+                                            never stretches a reflex."><span data-i18n="set.complexity_clock">Complexity Clock</span> <i class="material-icons info-tooltip" aria-hidden="true">info</i></span>
                     </div>
                     <div class="set-ctl">
                         <input id="complexity_clock_checkbox" type="checkbox" class="set-cb">
@@ -1477,7 +1477,7 @@
                                             MORE than they do, which is worth it in a long game where the extra
                                             think buys more than the seconds cost. Whatever you set, being BEHIND on
                                             the clock still cuts the target by 30%, so a high ratio cannot dig the
-                                            hole deeper. Only used while Mirror Time is on."><span data-i18n="set.mirror_ratio">Mirror Ratio (%)</span> <i class="material-icons info-tooltip">info</i></span>
+                                            hole deeper. Only used while Mirror Time is on."><span data-i18n="set.mirror_ratio">Mirror Ratio (%)</span> <i class="material-icons info-tooltip" aria-hidden="true">info</i></span>
                     </div>
                     <div class="set-ctl">
                         <span class="set-step">
@@ -1500,7 +1500,7 @@
                                             your captures. It costs the same move time either way. A drag needs time to
                                             move, so below a Move Time of 250 ms this setting is ignored and the
                                             two clicks are used.">
-                            Drag Pieces <i class="material-icons info-tooltip">info</i>
+                            Drag Pieces <i class="material-icons info-tooltip" aria-hidden="true">info</i>
                         </span>
                     </div>
                     <div class="set-ctl">
@@ -1520,7 +1520,7 @@
                 <div class="set-row">
                     <div class="set-lbl">
                         <span data-i18n-tip="set.tip.play_like_rating" class="tooltipped" data-position="right"
-                              data-tooltip="The rating Humanize and Maia aim at, 600 to 2600. With Maia as the engine it is the strength it plays; with Human-Like Mistakes it decides which mistakes look natural; with Scale Errors to the Clock it picks the row of the error tables. The same setting as Play like in the panel."><span data-i18n="set.play_like_rating">Play Like Rating</span> <i class="material-icons info-tooltip">info</i></span>
+                              data-tooltip="The rating Humanize and Maia aim at, 600 to 2600. With Maia as the engine it is the strength it plays; with Human-Like Mistakes it decides which mistakes look natural; with Scale Errors to the Clock it picks the row of the error tables. The same setting as Play like in the panel."><span data-i18n="set.play_like_rating">Play Like Rating</span> <i class="material-icons info-tooltip" aria-hidden="true">info</i></span>
                     </div>
                     <div class="set-ctl">
                         <input id="maia3_elo_input" type="number" min="600" max="2600" step="50" class="set-num">
@@ -1555,7 +1555,7 @@
                                             Guards win over the target, so a won game can finish above it.
                                             With Maia or Elite Leela as the engine the target stands down: the
                                             rating sets the strength there. Starts once four of your moves are
-                                            graded."><span data-i18n="set.humanize_target_acc">Target Accuracy</span> <i class="material-icons info-tooltip">info</i></span>
+                                            graded."><span data-i18n="set.humanize_target_acc">Target Accuracy</span> <i class="material-icons info-tooltip" aria-hidden="true">info</i></span>
                     </div>
                     <div class="set-ctl">
                         <input id="humanize_target_acc_input" type="number" min="0" max="99" step="1" class="set-num">
@@ -1588,7 +1588,7 @@
                                                         just replays the top move. That costs search depth, so a
                                                         pure Top + Second mix keeps the cheaper search. Changes
                                                         apply to the very next move, no reload needed.">
-                                        Share % <i class="material-icons info-tooltip">info</i>
+                                        Share % <i class="material-icons info-tooltip" aria-hidden="true">info</i>
                                     </span>
                                 </th>
                                 <th>
@@ -1605,7 +1605,7 @@
                                                         and the defaults put the top of the Inaccuracy band at a
                                                         20% drop and of the Mistake band at 30%: a move from these
                                                         bands reads one step harsher in review.">
-                                        Threshold cp <i class="material-icons info-tooltip">info</i>
+                                        Threshold cp <i class="material-icons info-tooltip" aria-hidden="true">info</i>
                                     </span>
                                 </th>
                                 <th data-i18n="set.accuracy">Accuracy</th>
@@ -1677,7 +1677,7 @@
                                                 the big one: under 5% of your time about 1.4x the inaccuracies and
                                                 2x the blunders, and far fewer on the first moves at a full clock.
                                                 The middlegame gets a little more, the opening a little less.
-                                                Needs a readable clock."><span data-i18n="set.humanize_tc_scale">Scale Errors to the Clock</span> <i class="material-icons info-tooltip">info</i></span>
+                                                Needs a readable clock."><span data-i18n="set.humanize_tc_scale">Scale Errors to the Clock</span> <i class="material-icons info-tooltip" aria-hidden="true">info</i></span>
                         </div>
                         <div class="set-ctl">
                             <input id="humanize_tc_scale_checkbox" type="checkbox" class="set-cb">
@@ -1697,7 +1697,7 @@
                 <div class="set-row">
                     <div class="set-lbl">
                         <span data-i18n-tip="set.tip.humanize_think_tc" class="tooltipped" data-position="right"
-                              data-tooltip="Off by default. With Humanize or Clock Mode on and a readable clock, each think is drawn from how long lichess players spent per move at this time control, game phase and clock left (October 2025): about 2% of the game per blitz move, nearly twice as long in the middlegame as in the endgame, and a quarter of that with under 5% of the clock left. Obvious moves go quicker and tense ones slower, and the spread is a person's: the slow tenth of moves takes over twice the average. The cursor travel is taken off. Without a clock, Humanize's usual times stand. A move it is about to get wrong takes longer, as people's do: in blitz a blunder about 1.4x an average move, a good move 0.9x. And the thinks run in streaks, a fast stretch then a slow one, as a person's do."><span data-i18n="set.humanize_think_tc">Think Like Your Time Control</span> <i class="material-icons info-tooltip">info</i></span>
+                              data-tooltip="Off by default. With Humanize or Clock Mode on and a readable clock, each think is drawn from how long lichess players spent per move at this time control, game phase and clock left (October 2025): about 2% of the game per blitz move, nearly twice as long in the middlegame as in the endgame, and a quarter of that with under 5% of the clock left. Obvious moves go quicker and tense ones slower, and the spread is a person's: the slow tenth of moves takes over twice the average. The cursor travel is taken off. Without a clock, Humanize's usual times stand. A move it is about to get wrong takes longer, as people's do: in blitz a blunder about 1.4x an average move, a good move 0.9x. And the thinks run in streaks, a fast stretch then a slow one, as a person's do."><span data-i18n="set.humanize_think_tc">Think Like Your Time Control</span> <i class="material-icons info-tooltip" aria-hidden="true">info</i></span>
                     </div>
                     <div class="set-ctl">
                         <input id="humanize_think_tc_checkbox" type="checkbox" class="set-cb">
@@ -1714,7 +1714,7 @@
                 <div class="set-row">
                     <div class="set-lbl">
                         <span data-i18n-tip="set.tip.humanize_guards" class="tooltipped" data-position="right"
-                              data-tooltip="On by default. Rules on top of the move mix and Target Accuracy that can only take a planned mistake away: never a move that hangs a minor piece or more (an exchange check on every piece; a hanging pawn is still allowed, people drop those), usually take material the opponent just gave away, and from +3 up no mistakes or blunders and never below 60% of the lead. Short mates are always played; a long mate (7 or more) is now and then traded for a line that still wins clearly. When a guard keeps the engine's move the countdown says &quot;guard held&quot;. With a Maia option on, a hang that players of your Play Like Rating really make there (Maia gives it 2% or more) is let through."><span data-i18n="set.humanize_guards">Humanize Guards</span> <i class="material-icons info-tooltip">info</i></span>
+                              data-tooltip="On by default. Rules on top of the move mix and Target Accuracy that can only take a planned mistake away: never a move that hangs a minor piece or more (an exchange check on every piece; a hanging pawn is still allowed, people drop those), usually take material the opponent just gave away, and from +3 up no mistakes or blunders and never below 60% of the lead. Short mates are always played; a long mate (7 or more) is now and then traded for a line that still wins clearly. When a guard keeps the engine's move the countdown says &quot;guard held&quot;. With a Maia option on, a hang that players of your Play Like Rating really make there (Maia gives it 2% or more) is let through."><span data-i18n="set.humanize_guards">Humanize Guards</span> <i class="material-icons info-tooltip" aria-hidden="true">info</i></span>
                     </div>
                     <div class="set-ctl">
                         <input id="humanize_guards_checkbox" type="checkbox" class="set-cb">
@@ -1727,7 +1727,7 @@
                 <div class="set-row">
                     <div class="set-lbl">
                         <span data-i18n-tip="set.tip.humanize_maia" class="tooltipped" data-position="right"
-                              data-tooltip="On by default. When Humanize plays something other than the best move, it picks the one a person at your Play Like Rating would actually play: each candidate is weighted by how likely Maia-3 thinks that rating is to play it, and a move Maia gives under 1% is never chosen. Uses the bundled Maia-3 net (88 MB, downloaded the first time) as a second engine during autoplay; until it has answered for a position, the plain pick stands in. Standard chess only."><span data-i18n="set.humanize_maia">Human-Like Mistakes</span> <i class="material-icons info-tooltip">info</i></span>
+                              data-tooltip="On by default. When Humanize plays something other than the best move, it picks the one a person at your Play Like Rating would actually play: each candidate is weighted by how likely Maia-3 thinks that rating is to play it, and a move Maia gives under 1% is never chosen. Uses the bundled Maia-3 net (88 MB, downloaded the first time) as a second engine during autoplay; until it has answered for a position, the plain pick stands in. Standard chess only."><span data-i18n="set.humanize_maia">Human-Like Mistakes</span> <i class="material-icons info-tooltip" aria-hidden="true">info</i></span>
                     </div>
                     <div class="set-ctl">
                         <input id="humanize_maia_checkbox" type="checkbox" class="set-cb">
@@ -1769,7 +1769,7 @@
                               data-tooltip="One key that runs several of the actions above in order, exactly as if you
                                             had pressed each of their keys - for example Toggle Autoplay, then Toggle
                                             Humanize. Up to 8 steps. A macro key must be free: one already bound to an
-                                            action or another macro is refused."><i class="material-icons info-tooltip">info</i></span>
+                                            action or another macro is refused."><i class="material-icons info-tooltip" aria-hidden="true">info</i></span>
                     </div>
                     <div class="set-ctl">
                         <button data-i18n="set.add_macro" id="hotkey_macro_add_btn" type="button" class="set-btn">Add macro</button>
@@ -1816,7 +1816,7 @@
                               data-tooltip="The trace is normally quiet while the game tab is focused, so ordinary play
                                             does not fill the console. That is the right default and the wrong thing to
                                             have to guess at: turn this on to see every decision as it happens, in the
-                                            service worker's console. Costs nothing but noise."><i class="material-icons info-tooltip">info</i></span>
+                                            service worker's console. Costs nothing but noise."><i class="material-icons info-tooltip" aria-hidden="true">info</i></span>
                     </div>
                     <div class="set-ctl">
                         <input id="verbose_log_checkbox" type="checkbox" class="set-cb">
@@ -1843,7 +1843,7 @@
                                             can do it instead: download the small update archive from its
                                             releases page and write it straight into this extension's own
                                             folder. It only ever downloads from that one repository, and
-                                            nothing is installed without you pressing Install."><i class="material-icons info-tooltip">info</i></span>
+                                            nothing is installed without you pressing Install."><i class="material-icons info-tooltip" aria-hidden="true">info</i></span>
                     </div>
                     <div class="set-ctl">
                         <input id="auto_update_checkbox" type="checkbox" class="set-cb">

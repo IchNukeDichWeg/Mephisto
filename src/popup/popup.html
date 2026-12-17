@@ -93,9 +93,9 @@
               data-tooltip="Plays the move on the board for you. With it off the panel only analyses - everything else here is about a move that is going to be played.">Autoplay</label>
     </div>
 <div class="qs-row">
-        <span data-i18n="panel.engine" data-i18n-tip="panel.tip.engine" class="qs-label tooltipped" data-position="left"
+        <span id="qs_engine_lbl" data-i18n="panel.engine" data-i18n-tip="panel.tip.engine" class="qs-label tooltipped" data-position="left"
               data-tooltip="Which engine analyses. (local) needs the native host installed and is the fastest; WASM runs inside the browser; (online) sends the position to someone else's machine.">Engine</span>
-        <select id="qs_engine" class="browser-default">
+        <select id="qs_engine" aria-labelledby="qs_engine_lbl" class="browser-default">
             <option value="stockfish-19-nnue">SF 19 WASM</option>
             <option value="sf-native">Stockfish (local)</option>
             <option value="stockfish-19-small-nnue">SF 19 Small WASM</option>
@@ -116,12 +116,12 @@
     </div>
 
     <div class="qs-tabs" role="tablist">
-        <button class="qs-tab" role="tab" data-panel="qsp_play"   aria-selected="true"  data-i18n="panel.tab_play">Play</button>
-        <button class="qs-tab" role="tab" data-panel="qsp_engine" aria-selected="false" data-i18n="panel.tab_engine">Engine</button>
+        <button class="qs-tab" role="tab" id="qst_play"   data-panel="qsp_play"   aria-controls="qsp_play"   aria-selected="true"  data-i18n="panel.tab_play">Play</button>
+        <button class="qs-tab" role="tab" id="qst_engine" data-panel="qsp_engine" aria-controls="qsp_engine" aria-selected="false" tabindex="-1" data-i18n="panel.tab_engine">Engine</button>
     </div>
 
     <div class="qs-panels">
-      <div class="qs-panel qs-on" id="qsp_play" role="tabpanel">
+      <div class="qs-panel qs-on" id="qsp_play" role="tabpanel" aria-labelledby="qst_play">
     <div class="qs-row qs-toggle">
         <input id="qs_humanize" type="checkbox" class="qs-cb">
         <label for="qs_humanize" data-i18n="panel.humanize" data-i18n-tip="panel.tip.play_like_a_human_instant" class="qs-label tooltipped" data-position="left"
@@ -145,9 +145,9 @@
       <!-- Bot game: shown only with Bot Tricks on chess.com's Play Computer page. Hiding is convenience;
      the background, which checks the tab's real url, is the gate. -->
     <div class="qs-row" id="qs_bot_row" hidden>
-        <span data-i18n="panel.bot_game" data-i18n-tip="panel.tip.bot_game" class="qs-label tooltipped" data-position="left"
+        <span id="qs_bot_game_lbl" data-i18n="panel.bot_game" data-i18n-tip="panel.tip.bot_game" class="qs-label tooltipped" data-position="left"
               data-tooltip="Hands a chess.com bot a finished game to walk into, move by move. Only from the starting position of a fresh bot game.">Bot game</span>
-        <select id="qs_bot_game" class="browser-default tooltipped"
+        <select id="qs_bot_game" aria-labelledby="qs_bot_game_lbl" class="browser-default tooltipped"
                 data-position="left" data-i18n-tip="panel.tip.bot_game_pick" data-tooltip="Which game to hand the bot. Every line here leaves the bot no turn - it ends in checkmate, or in a draw that gets claimed - because a game that merely stopped would leave the bot to move and it would then answer for real. Auto picks one that wins for the colour you were dealt."></select>
         <div class="qs-bot-actions">
             <button id="qs_bot_play" type="button" data-i18n="panel.bot_play"
@@ -180,11 +180,11 @@
               data-tooltip="Pace to the opponent instead: spend what they spent on their last move, times your Mirror Ratio (default 90%), staying just ahead on the clock (30% extra haste when behind). Uses the Clock Mode budget for the first move / when their spend is unknown. Recaptures and forced moves stay instant. Priority - Time: Mirror > Clock > Humanize > Search Time (first one enabled sets the duration; recaptures & forced moves always instant). Move: Humanize > engine best.">Mirror Time</label>
     </div>
     <div class="qs-row qs-nums">
-        <span data-i18n="panel.move_time_ms" data-i18n-tip="panel.tip.move_time" class="qs-label tooltipped" data-position="left"
+        <span id="qs_move_lbl" data-i18n="panel.move_time_ms" data-i18n-tip="panel.tip.move_time" class="qs-label tooltipped" data-position="left"
               data-tooltip="How long the mouse takes to play the move once it is chosen (longer for long moves), plus a random extra of up to the same amount. The pause before it is Simulated Think Time.">Move Time (ms)</span>
         <div class="qs-stepper">
             <button class="qs-step" type="button" tabindex="-1" data-for="qs_move" data-d="-1" aria-label="Decrease" data-i18n-aria="panel.aria.decrease">&minus;</button>
-            <input id="qs_move" class="browser-default" type="number" min="0" step="25">
+            <input id="qs_move" aria-labelledby="qs_move_lbl" class="browser-default" type="number" min="0" step="25">
             <button class="qs-step" type="button" tabindex="-1" data-for="qs_move" data-d="1" aria-label="Increase" data-i18n-aria="panel.aria.increase">+</button>
         </div>
     </div>
@@ -201,19 +201,19 @@
 </div>
 </div>
 
-      <div class="qs-panel" id="qsp_engine" role="tabpanel">
+      <div class="qs-panel" id="qsp_engine" role="tabpanel" aria-labelledby="qst_engine">
 <div class="qs-row" id="qs_elo_row">
-        <span data-i18n-tip="panel.tip.cap_the_engine_s_strength" class="qs-label tooltipped" data-position="left"
+        <span id="qs_elo_lbl" data-i18n-tip="panel.tip.cap_the_engine_s_strength" class="qs-label tooltipped" data-position="left"
               data-tooltip="Cap the engine's strength to a target Elo (UCI_LimitStrength + UCI_Elo). The slider stops follow the selected engine's own range (SF 19/18: 1320-3190, SF 11: 1350-2850, Fairy: 500-2850, Rodent: 800-2800). Both ends mean full strength (no cap): Off on the far left, or past the engine's own max on the far right."><span data-i18n="panel.elo">Elo</span> (<span id="qs_elo_val">Off / Full strength</span>)</span>
-        <input id="qs_elo" class="browser-default" type="range" min="0" max="1" step="1">
+        <input id="qs_elo" aria-labelledby="qs_elo_lbl" class="browser-default" type="range" min="0" max="1" step="1">
     </div>
 <div class="qs-row" id="qs_maia3_row">
         <div class="qs-head">
-            <span data-i18n="panel.maia3_elo" data-i18n-tip="panel.tip.maia_3_target_rating_one" class="qs-label tooltipped" data-position="left"
+            <span id="qs_maia3_elo_lbl" data-i18n="panel.maia3_elo" data-i18n-tip="panel.tip.maia_3_target_rating_one" class="qs-label tooltipped" data-position="left"
                   data-tooltip="The rating Maia plays like, 600 to 2600 in fine steps: one model conditioned on the rating, so a change applies instantly (no reload). Humanize's Maia features and its clock tables use the same rating.">Play like</span>
             <span id="qs_maia3_val" class="qs-big-val">1500</span>
         </div>
-        <input id="qs_maia3_elo" class="browser-default" type="range" min="600" max="2600" step="50">
+        <input id="qs_maia3_elo" aria-labelledby="qs_maia3_elo_lbl" class="browser-default" type="range" min="600" max="2600" step="50">
     </div>
 <div class="qs-row" id="qs_maia_opp_row">
         <span id="qs_maia_opp_lbl" data-i18n="panel.maia_opp" data-i18n-tip="panel.tip.maia_use_opp" class="qs-label tooltipped" data-position="left"
@@ -230,7 +230,7 @@
 <div class="qs-row qs-nums" id="qs_maia2_oppo_row">
         <div class="qs-stepper">
             <button class="qs-step" type="button" tabindex="-1" data-for="qs_maia2_oppo" data-d="-1" aria-label="Decrease" data-i18n-aria="panel.aria.decrease">&minus;</button>
-            <input id="qs_maia2_oppo" class="browser-default" type="number" min="600" max="2800" step="50">
+            <input id="qs_maia2_oppo" aria-labelledby="qs_maia_opp_lbl" class="browser-default" type="number" min="600" max="2800" step="50">
             <button class="qs-step" type="button" tabindex="-1" data-for="qs_maia2_oppo" data-d="1" aria-label="Increase" data-i18n-aria="panel.aria.increase">+</button>
         </div>
         <span id="qs_maia2_oppo_src" class="qs-note tooltipped" aria-live="polite" data-i18n-tip="panel.tip.maia2_elos" data-position="left"
@@ -242,10 +242,10 @@
                             which Maia-3 plays.">Used if the page shows none</span>
     </div>
 <div class="qs-row" id="qs_variant_row">
-        <span data-i18n="panel.variant" data-i18n-tip="panel.tip.variant" class="qs-label tooltipped" data-position="left"
+        <span id="qs_variant_lbl" data-i18n="panel.variant" data-i18n-tip="panel.tip.variant" class="qs-label tooltipped" data-position="left"
               data-tooltip="Which rules the position is judged by. Only the Fairy engines play the exotic ones; the mainline Stockfishes play standard chess and Chess960.">Variant</span>
         <div class="qs-pair">
-            <select id="qs_variant" class="browser-default">
+            <select id="qs_variant" aria-labelledby="qs_variant_lbl" class="browser-default">
                 <option data-i18n="panel.standard" value="chess">Standard</option>
                 <option data-i18n="panel.chess960" value="fischerandom">Chess960</option>
                 <option data-i18n="panel.crazyhouse" value="crazyhouse">Crazyhouse</option>
@@ -260,16 +260,16 @@
                 <option data-i18n="panel.seirawan_s_chess" value="seirawan">Seirawan (S-Chess)</option>
                 <option data-i18n="panel.chaturanga" value="chaturanga">Chaturanga</option>
             </select>
-            <button id="qs_variant_detect"
+            <button id="qs_variant_detect" data-i18n-aria="panel.tip.variant_detect" aria-label="Detect the variant from the current game"
                 class="tooltipped" data-position="left" data-i18n-tip="panel.tip.variant_detect" data-tooltip="Detect the variant from the current game">&#8635;</button>
         </div>
     </div>
 <!-- Four-player mode: its own row, since `variant` is read by the whole 8x8 lane. Shown only for Tetrarch. -->
 <div class="qs-row" id="qs_fourpc_mode_row">
-        <span data-i18n="panel.fourpc_mode" data-i18n-tip="panel.tip.fourpc_mode" class="qs-label tooltipped" data-position="left"
+        <span id="qs_fourpc_mode_lbl" data-i18n="panel.fourpc_mode" data-i18n-tip="panel.tip.fourpc_mode" class="qs-label tooltipped" data-position="left"
               data-tooltip="Which four-player game this is. Auto-detect reads it off the page; Teams and free-for-all are both analysed.">Mode</span>
         <div class="qs-pair">
-            <select id="qs_fourpc_mode" class="browser-default">
+            <select id="qs_fourpc_mode" aria-labelledby="qs_fourpc_mode_lbl" class="browser-default">
                 <option data-i18n="panel.fourpc_mode_auto" value="auto">Auto-detect</option>
                 <option data-i18n="panel.fourpc_mode_teams" value="teams">Teams</option>
                 <option data-i18n="panel.fourpc_mode_ffa" value="ffa">Free-for-all</option>
@@ -301,29 +301,29 @@
     <!-- Threads and lines STEP rather than slide: small counts a slider cannot hit reliably. Threads' max
          comes from the machine's core count (init_quick_settings). -->
     <div class="qs-row qs-nums">
-        <span data-i18n="panel.threads" data-i18n-tip="panel.tip.threads" class="qs-label tooltipped" data-position="left"
+        <span id="qs_threads_lbl" data-i18n="panel.threads" data-i18n-tip="panel.tip.threads" class="qs-label tooltipped" data-position="left"
               data-tooltip="How many CPU threads the engine may use. More is stronger up to the cores you actually have; past that it is slower, not faster.">Threads</span>
         <div class="qs-stepper">
             <button class="qs-step" type="button" tabindex="-1" data-for="qs_threads" data-d="-1" aria-label="Decrease" data-i18n-aria="panel.aria.decrease">&minus;</button>
-            <input id="qs_threads" class="browser-default" type="number" min="1" max="24" step="1">
+            <input id="qs_threads" aria-labelledby="qs_threads_lbl" class="browser-default" type="number" min="1" max="24" step="1">
             <button class="qs-step" type="button" tabindex="-1" data-for="qs_threads" data-d="1" aria-label="Increase" data-i18n-aria="panel.aria.increase">+</button>
         </div>
     </div>
     <div class="qs-row qs-nums">
-        <span data-i18n="panel.multi_lines" data-i18n-tip="panel.tip.multi_lines" class="qs-label tooltipped" data-position="left"
+        <span id="qs_lines_lbl" data-i18n="panel.multi_lines" data-i18n-tip="panel.tip.multi_lines" class="qs-label tooltipped" data-position="left"
               data-tooltip="How many candidate lines the engine reports. More lines means each one is searched less deeply.">Multi Lines</span>
         <div class="qs-stepper">
             <button class="qs-step" type="button" tabindex="-1" data-for="qs_lines" data-d="-1" aria-label="Decrease" data-i18n-aria="panel.aria.decrease">&minus;</button>
-            <input id="qs_lines" class="browser-default" type="number" min="1" max="20" step="1">
+            <input id="qs_lines" aria-labelledby="qs_lines_lbl" class="browser-default" type="number" min="1" max="20" step="1">
             <button class="qs-step" type="button" tabindex="-1" data-for="qs_lines" data-d="1" aria-label="Increase" data-i18n-aria="panel.aria.increase">+</button>
         </div>
     </div>
     <div class="qs-row">
-        <span class="qs-label tooltipped" data-i18n-tip="panel.tip.memory" data-position="left"
+        <span id="qs_memory_lbl" class="qs-label tooltipped" data-i18n-tip="panel.tip.memory" data-position="left"
               data-tooltip="The engine's hash table. Bigger helps long searches; bigger than the machine can
                             spare hurts everything. The WASM engines use at most 512 MB whatever the slider
                             shows; native engines take the full value."><span data-i18n="panel.memory">Memory</span> (<span id="qs_memory_val">512</span> MB)</span>
-        <input id="qs_memory" class="browser-default" type="range" min="32" max="4096" step="32">
+        <input id="qs_memory" aria-labelledby="qs_memory_lbl" class="browser-default" type="range" min="32" max="4096" step="32">
     </div>
 <div class="qs-row qs-nums">
         <select id="qs_search_mode" class="browser-default qs-label qs-inline-select tooltipped"
@@ -333,7 +333,7 @@
         </select>
         <div class="qs-stepper">
             <button class="qs-step" type="button" tabindex="-1" data-for="qs_search" data-d="-1" aria-label="Decrease" data-i18n-aria="panel.aria.decrease">&minus;</button>
-            <input id="qs_search" class="browser-default" type="number" min="50" max="30000" step="25">
+            <input id="qs_search" aria-labelledby="qs_search_mode" class="browser-default" type="number" min="50" max="30000" step="25">
             <button class="qs-step" type="button" tabindex="-1" data-for="qs_search" data-d="1" aria-label="Increase" data-i18n-aria="panel.aria.increase">+</button>
         </div>
     </div>
@@ -353,18 +353,18 @@
               data-tooltip="With 7 or fewer pieces left the position is solved: ask a Syzygy tablebase for the perfect move instead of trusting the search. Outranks the engine and the opening book. Answers from your local files when configured, lichess's online tablebase otherwise. Off by default -- the online lookup sends the position to a third party. Never delays a move.">Tablebase</label>
     </div>
     <div class="qs-row" id="qs_tb_show_row">
-        <span data-i18n="set.tb_show" data-i18n-tip="set.tip.tb_show" class="qs-label tooltipped" data-position="left"
+        <span id="qs_tb_show_lbl" data-i18n="set.tb_show" data-i18n-tip="set.tip.tb_show" class="qs-label tooltipped" data-position="left"
               data-tooltip="At 7 pieces or fewer the engine and the tablebase both answer, and they answer different kinds of question - one searches, the other knows. This is who gets the screen. Both draws the tablebase move in its own amber arrow beside the engine's numbered lines and prints both readings on the evaluation line. Tablebase only leaves the solved move alone on the board. Engine only keeps the arrows and the score the engine's. It changes the DISPLAY only: the tablebase move is proved and the engine's is not, so it is still the move that gets played, and the readout still names it.">Tablebase Display</span>
-        <select id="qs_tb_show" class="browser-default">
+        <select id="qs_tb_show" aria-labelledby="qs_tb_show_lbl" class="browser-default">
             <option data-i18n="set.tb_show_both" value="both">Both</option>
             <option data-i18n="set.tb_show_tb" value="tablebase">Tablebase only</option>
             <option data-i18n="set.tb_show_engine" value="engine">Engine only</option>
         </select>
     </div>
     <div class="qs-row" id="qs_playstyle_row">
-        <span data-i18n="set.playstyle" data-i18n-tip="set.tip.playstyle" class="qs-label tooltipped" data-position="left"
+        <span id="qs_playstyle_lbl" data-i18n="set.playstyle" data-i18n-tip="set.tip.playstyle" class="qs-label tooltipped" data-position="left"
               data-tooltip="A character, not a strength - eleven of them, chosen among the lines the engine already found. Attacking prefers the forcing move (check, capture, promotion), Ultra attacking goes further and throws pieces at the king, Quiet takes the calm move, Greedy the most material, Space the move that gains ground, Sacrifice the one that offers material the opponent may take, Safe the one that leaves nothing hanging, Drawish the line closest to equality, and Disrespect the rude one - a second queen, a sacrifice made while already winning, an opening on the rim, a king strolling toward theirs. Never at a cost: at most 35 centipawns, or on a human net two thirds of the top move's probability, so even Disrespect only plays moves the engine calls equal to the best. Any style but Balanced searches two lines even at Multi Lines 1. Fighter plays for the win: a move that draws the game (repetition, fifty moves, stalemate, too little material), now or down a level line, gives way to the best move that does not, if that costs at most 30 centipawns. Balanced is the engine's own pick.">Playstyle</span>
-        <select id="qs_playstyle" class="browser-default">
+        <select id="qs_playstyle" aria-labelledby="qs_playstyle_lbl" class="browser-default">
             <option data-i18n="panel.style_balanced" value="balanced">Balanced</option>
             <option data-i18n="set.style_attacking" value="attacking">Attacking</option>
             <option data-i18n="set.style_quiet" value="quiet">Quiet</option>
@@ -379,14 +379,14 @@
         </select>
     </div>
     <div class="qs-row" id="qs_opacity_row">
-        <span data-i18n-tip="panel.tip.opacity" class="qs-label tooltipped" data-position="left"
+        <span id="qs_opacity_lbl" data-i18n-tip="panel.tip.opacity" class="qs-label tooltipped" data-position="left"
               data-tooltip="How solid the panel itself is drawn, 40-100%. Below 100 the board underneath shows through, which is the point: the panel can sit over the game instead of beside it. Remembered per site, along with where you dragged it."><span data-i18n="panel.opacity">Panel Opacity</span> (<span id="qs_opacity_val">100</span>%)</span>
-        <input id="qs_opacity" class="browser-default" type="range" min="40" max="100" step="5">
+        <input id="qs_opacity" aria-labelledby="qs_opacity_lbl" class="browser-default" type="range" min="40" max="100" step="5">
     </div>
     <div class="qs-row" id="qs_dock_row">
-        <span data-i18n="panel.dock" data-i18n-tip="panel.tip.dock" class="qs-label tooltipped" data-position="left"
+        <span id="qs_dock_lbl" data-i18n="panel.dock" data-i18n-tip="panel.tip.dock" class="qs-label tooltipped" data-position="left"
               data-tooltip="Park the panel against an edge of the window and keep it there while you play - it follows a resize instead of ending up half off screen. Free leaves it exactly where you drag it, which is what it has always done. Remembered per site.">Dock</span>
-        <select id="qs_dock" class="browser-default">
+        <select id="qs_dock" aria-labelledby="qs_dock_lbl" class="browser-default">
             <option data-i18n="panel.dock_free" value="free">Free</option>
             <option data-i18n="panel.dock_left" value="left">Left edge</option>
             <option data-i18n="panel.dock_right" value="right">Right edge</option>

@@ -48,12 +48,15 @@ export class SettingsPage {
     }
 
     // An info icon on every tooltipped label and a 250 ms delay instead of Materialize's second. After
-    // translation, so the icon is never translated away and Materialize snapshots the final text.
+    // translation, so the icon is never translated away and Materialize snapshots the final text. The
+    // icon is a ligature whose text is the word "info": aria-hidden, or a screen reader says it after
+    // every label.
     decorateTooltips() {
         for (const el of document.querySelectorAll('.tooltipped[data-tooltip]')) {
             if (el.querySelector('.info-tooltip')) continue;      // legacy rows already have one
             const icon = document.createElement('i');
             icon.className = 'material-icons info-tooltip';
+            icon.setAttribute('aria-hidden', 'true');
             icon.textContent = 'info';
             el.appendChild(icon);
         }

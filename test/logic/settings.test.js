@@ -4499,3 +4499,17 @@ const G7 = (() => {
     }
     ok('VIS-PANELBOARD-12: every locale gives the material legend in the English letters the panel shows', bad.length === 0, bad);
 }
+
+{
+    // VIS-A11Y-8: the options pages' info icons are a ligature font whose text is the word "info", with no
+    // aria-hidden, so a screen reader read "info" after every label.
+    const {ok, el, page} = G7;
+    const plain = el({querySelector: () => null});
+    const p = page({doc: {querySelectorAll: (q) => q === '.tooltipped[data-tooltip]' ? [plain] : []}});
+    p.page.decorateTooltips();
+    ok('VIS-A11Y-8: an info icon added by decorateTooltips is hidden from screen readers',
+       plain.children.length === 1 && plain.children[0].attrs['aria-hidden'] === 'true', plain.children[0] && plain.children[0].attrs);
+    const files = ['src/options/pages/settings/general/general.html', 'src/options/pages/settings/appearance/appearance.html', 'src/options/pages/review/review.html'];
+    const icons = files.flatMap(f => fs.readFileSync(ROOT + '/' + f, 'utf8').match(/<i class="material-icons info-tooltip"[^>]*>/g) || []);
+    ok('...and so is every info icon written in the pages\' markup', icons.length > 0 && icons.every(t => /aria-hidden="true"/.test(t)), icons.filter(t => !/aria-hidden/.test(t)).length);
+}

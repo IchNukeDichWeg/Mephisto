@@ -1010,12 +1010,14 @@ function init_quick_settings() {
     const reanalyse = () => { abandon_search(); if (setup_fen) search_same_position(); else last_eval.fen = ''; };
     // Tab strip: pure show/hide; every control is bound by id. The open tab is kept in config key panel_tab,
     // like the fold below: an Elo, Variant or Maia-opponent change rebuilds the panel from the markup, which
-    // opened on Play, away from the Engine control just used.
+    // opened on Play, away from the Engine control just used. The ARIA tabs pattern: only the selected
+    // tab is a Tab stop and the arrow keys (Home/End) move between tabs, so Tab goes on into the panel.
     const tabs = [...PANEL_ROOT.querySelectorAll('.qs-tab')];
     const show_tab = (tab) => {
         for (const t of tabs) {
             const on = t === tab;
             t.setAttribute('aria-selected', String(on));
+            t.tabIndex = on ? 0 : -1;
             PANEL_ROOT.getElementById(t.dataset.panel)?.classList.toggle('qs-on', on);
         }
     };
@@ -1027,6 +1029,15 @@ function init_quick_settings() {
         tab.addEventListener('click', () => {
             show_tab(tab);
             save('panel_tab', tab.dataset.panel);
+        });
+        tab.addEventListener('keydown', (e) => {
+            const i = tabs.indexOf(tab), n = tabs.length;
+            const to = {ArrowLeft: (i - 1 + n) % n, ArrowRight: (i + 1) % n, Home: 0, End: n - 1}[e.key];
+            if (to == null) return;
+            e.preventDefault();
+            e.stopPropagation();   // the arrows can be the walk-the-line hotkeys: the tab strip has them here
+            tabs[to].focus();
+            tabs[to].click();
         });
     }
     // MORE folds the set-once rows; one state in config key panel_more (localStorage would be the SITE's in-page).

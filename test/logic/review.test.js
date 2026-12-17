@@ -3180,7 +3180,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const html = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
     const tipBefore = (label) => {
-        const at = html.indexOf(label + ' <i class="material-icons info-tooltip">');
+        const at = html.indexOf(label + ' <i class="material-icons info-tooltip"');   // aria-hidden since VIS-A11Y-8
         const open = at >= 0 ? html.lastIndexOf('data-tooltip="', at) : -1;
         return open >= 0 ? html.slice(open + 14, html.indexOf('"', open + 14)).replace(/\s+/g, ' ') : '';
     };

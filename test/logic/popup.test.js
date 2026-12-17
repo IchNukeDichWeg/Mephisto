@@ -5548,7 +5548,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('SIMP-VAR: no variance setting is read, registered or shown: not in the panel config, its live keys, the quick row or the settings page',
        !/MephistoConfig\.get\('(think|move)_variance'\)|num\('(think|move)_variance'/.test(psrc) && !/(think|move)_variance/.test(live)
        && !/qs_move_var/.test(psrc + ph) && !/(think|move)_variance/.test(gh + gj)
-       && /<span data-i18n="panel\.move_time_ms" data-i18n-tip="panel\.tip\.move_time"/.test(ph));
+       && /<span (?:id="[^"]+" )?data-i18n="panel\.move_time_ms" data-i18n-tip="panel\.tip\.move_time"/.test(ph));
     ok('SIMP-VAR: the content script draws up to the time itself when a config carries no variance',
        (csrc.match(/config\??\.think_variance \?\? config\??\.think_time/g) || []).length === 3 && (csrc.match(/config\??\.move_variance \?\? config\??\.move_time/g) || []).length === 3);
     const locs = fs.readdirSync(ROOT + '/src/i18n/locales').map(f => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8')));
@@ -13174,4 +13174,58 @@ const G1 = (() => {
         const bad = ids.flatMap(id => langs.filter(l => !loc[l][key(id)] || (l !== 'en' && loc[l][key(id)] === loc.en[key(id)])).map(l => `${l}:${key(id)}`));
         ok('...and every key is translated in all 14 locales', bad.length === 0, bad);
     } catch (e) { fails++; console.log('FAIL SHOT-LIVE-18 threw: ' + (e && e.stack || e)); }
+}
+
+{
+    // VIS-A11Y-8: the panel's selects, sliders and number boxes were labelled by a <span>, not a <label for>,
+    // so a screen reader announced them unnamed; the variant-detect icon button was named only by its hover
+    // tooltip; and the Play/Engine tabs had role=tab with no aria-controls, no labelled panels and no arrow keys.
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    try {
+        const html = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
+        const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+        const tag = (id) => (html.match(new RegExp(`<[a-z]+[^>]*\\bid="${id}"[^>]*>`)) || [''])[0];
+        const ctrls = ['qs_engine', 'qs_bot_game', 'qs_move', 'qs_elo', 'qs_maia3_elo', 'qs_maia2_oppo', 'qs_variant', 'qs_fourpc_mode',
+                       'qs_threads', 'qs_lines', 'qs_memory', 'qs_search', 'qs_tb_show', 'qs_playstyle', 'qs_opacity', 'qs_dock'];
+        const unnamed = ctrls.filter(id => {
+            const by = (/\baria-labelledby="([^"]+)"/.exec(tag(id)) || [])[1];
+            return !by || !tag(by) || html.split(`id="${by}"`).length !== 2;
+        });
+        ok('VIS-A11Y-8: every select, slider and number box is named by its row label', unnamed.length === 0, unnamed);
+        const unlabelled = [...html.matchAll(/<(select|input)\b[^>]*>/g)].map(m => m[0])
+            .filter(t => /\bid="qs_/.test(t) && !/type="(checkbox|text)"/.test(t) && !/\b(aria-label|aria-labelledby)=/.test(t))
+            .map(t => /\bid="([^"]+)"/.exec(t)[1]).filter(id => !new RegExp(`<label[^>]*\\bfor="${id}"`).test(html) && id !== 'qs_search_mode');
+        ok('...and no other quick-settings select, slider or number box is left without a name', unlabelled.length === 0, unlabelled);
+        ok('...the variant-detect icon button has a translated name', /\bdata-i18n-aria="panel\.tip\.variant_detect"/.test(tag('qs_variant_detect')), tag('qs_variant_detect'));
+        const tabTags = html.match(/<button class="qs-tab"[^>]*>/g) || [];
+        const wired = tabTags.every(t => {
+            const id = /\bid="([^"]+)"/.exec(t)?.[1], panel = /\baria-controls="([^"]+)"/.exec(t)?.[1];
+            return id && panel && new RegExp(`id="${panel}" role="tabpanel" aria-labelledby="${id}"`).test(html);
+        });
+        ok('...each tab controls its panel, and the panel is labelled by its tab', tabTags.length === 2 && wired, tabTags);
+        ok('...only the selected tab is a Tab stop in the markup',
+           tabTags.filter(t => /aria-selected="true"/.test(t)).every(t => !/tabindex/.test(t)) && tabTags.filter(t => /aria-selected="false"/.test(t)).every(t => /tabindex="-1"/.test(t)), tabTags);
+        // the strip's own code, run on two fake tabs and their panels
+        const init = declSrc(s, 'init_quick_settings');
+        const strip = init.slice(init.indexOf('const tabs = ['), init.indexOf('// MORE folds'));
+        const mk = (name, sel) => ({dataset: {panel: 'qsp_' + name}, attrs: {'aria-selected': String(sel)}, tabIndex: sel ? 0 : -1, h: {}, focused: 0,
+            setAttribute(k, v) { this.attrs[k] = v; }, addEventListener(t, f) { this.h[t] = f; }, focus() { this.focused++; }, click() { this.h.click(); }});
+        const play = mk('play', true), eng = mk('engine', false);
+        const panels = {qsp_play: new Set(['qs-on']), qsp_engine: new Set()};
+        const root = {querySelectorAll: () => [play, eng],
+            getElementById: (id) => ({classList: {toggle: (c, on) => on ? panels[id].add(c) : panels[id].delete(c)}})};
+        vm.runInContext(strip, vm.createContext({PANEL_ROOT: root, MephistoConfig: {get: () => null}, save() {}}));   // the open tab is remembered (panel_tab)
+        const key = (t, k) => { const e = {key: k, stopped: false, prevented: false, preventDefault() { this.prevented = true; }, stopPropagation() { this.stopped = true; }}; t.h.keydown(e); return e; };
+        const right = key(play, 'ArrowRight');
+        ok('...ArrowRight moves focus to the next tab and shows its panel',
+           eng.focused === 1 && eng.attrs['aria-selected'] === 'true' && panels.qsp_engine.has('qs-on') && !panels.qsp_play.has('qs-on'), [eng, [...panels.qsp_engine]]);
+        ok('...the Tab stop follows the selection', eng.tabIndex === 0 && play.tabIndex === -1, [play.tabIndex, eng.tabIndex]);
+        ok('...and the arrow stays in the strip (it can be the walk-the-line hotkey)', right.prevented && right.stopped, right);
+        key(eng, 'ArrowRight');
+        ok('...it wraps from the last tab to the first', play.focused === 1 && play.attrs['aria-selected'] === 'true', play.attrs);
+        key(play, 'End');
+        ok('...End goes to the last tab', eng.attrs['aria-selected'] === 'true');
+        const other = key(eng, 'a');
+        ok('...and any other key is left alone', !other.prevented && !other.stopped && eng.attrs['aria-selected'] === 'true', other);
+    } catch (e) { fails++; console.log('FAIL VIS-A11Y-8 threw: ' + (e && e.stack || e)); }
 }
