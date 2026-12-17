@@ -3133,8 +3133,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     // the export's own statements from the start of its template to the end of the Generated expression
-    const a = rj.indexOf('<p class="rv-status">Generated ${'), b = rj.indexOf('\n by the Mephisto Chess Extension', a);
-    const expr = a > 0 && b > a ? rj.slice(a + '<p class="rv-status">Generated ${'.length, b - 1) : 'null';
+    const a = rj.indexOf('<p class="rv-status" lang="en">Generated ${'), b = rj.indexOf('\n by the Mephisto Chess Extension', a);
+    const expr = a > 0 && b > a ? rj.slice(a + '<p class="rv-status" lang="en">Generated ${'.length, b - 1) : 'null';
     // the expression is sliced alone, so it may only lean on a top-level helper, sliced beside it
     const helper = declSrc(rj, 'localPgnDate') + '\n';
     const c = vm.createContext({String,
@@ -5906,7 +5906,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             function showPly(p) { retry = null; paintPly(p); }
             const $ = (id) => (id === 'rv-report' ? {outerHTML: '<div data-game="' + report.id + '" data-board="' + boardAt + '"></div>'}
                              : id === 'rv-indicators' ? {outerHTML: ''} : null);
-            const document = {createElement: () => { let h = ''; return {set innerHTML(v) { h = v; }, get innerHTML() { return h; },
+            const document = {documentElement: {lang: 'en'}, createElement: () => { let h = ''; return {set innerHTML(v) { h = v; }, get innerHTML() { return h; },
                 querySelector: () => null, querySelectorAll: (q) => (q === 'img[src]' ? [{src: 'p.svg'}] : [])}; }};
             const EXPORT_CSS = ['a.css'], EXPORT_RESET = '', EXPORT_GRAPH = {}, EXPORT_CLOCK = {};
             const buildGraphSvg = () => '', buildClockSvg = () => '', clockMoves = () => [];
@@ -5947,5 +5947,37 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
                d.saved.length === 1 && /data-game="B"/.test(d.saved[0]) && /Bw vs Bb/.test(d.saved[0]), d.saved);
             ok('REVIEW2-RARE-5: ...and the button comes back', !btn.disabled && btn.textContent === 'Export report', btn);
         } catch (e) { fails++; console.log('FAIL REVIEW2-VIS-9/RARE-5 threw: ' + (e && e.stack || e)); }
+    })();
+}
+// ---- audit 3.1.343 REVIEW2-VIS-18: the exported file carries the page's language, its English lines say so ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const fn = ['exportDocument', 'exportHtml'].find(n => new RegExp(`^async function ${n}\\(`, 'm').test(rj));
+    (async () => {
+        try {
+            const c = vm.createContext({Promise, String, Map});
+            vm.runInContext(`var report = {id: 'A', pgnText: '', phases: {}, positions: [{fen: 'a'}, {fen: 'b', lines: [{cp: 30}]}],
+                    moves: [{ply: 0, san: 'e4', klass: 'best', cpLoss: 0}]}, cursor = 0, retry = null, saved = [];
+                function paintPly() {} function paintRetry() {} function showPly() {}
+                const $ = (id) => (id === 'rv-report' ? {outerHTML: '<h3>Bericht</h3>'} : id === 'rv-indicators' ? {outerHTML: ''} : null);
+                const document = {documentElement: {lang: 'de'}, createElement: () => { let h = ''; return {set innerHTML(v) { h = v; }, get innerHTML() { return h; },
+                    querySelector: () => null, querySelectorAll: () => []}; }};
+                const EXPORT_CSS = [], EXPORT_RESET = '', EXPORT_GRAPH = {}, EXPORT_CLOCK = {};
+                const buildGraphSvg = () => '', buildClockSvg = () => '', clockMoves = () => [];
+                const inlineText = async () => '', inlineImage = async () => 'data:x';
+                const playerName = (col) => col, esc = String, tr = (k, d) => d, moveLabel = (m) => m.san, shownClass = (m) => m.klass,
+                    shownLabel = () => 'Bester', scoreText = (cp) => String(cp), lossNum = (m) => String(m.cpLoss), uciToSan = () => '';
+                const Core = {formatDate: String, phaseOf: () => 'opening'}, localPgnDate = () => '01.01.2027', fileStem = () => 'f';
+                const saveBlob = (b) => saved.push(b.html);
+                function Blob(parts) { this.html = parts.join(''); }
+                ${declSrc(rj, fn)}
+                ${declSrc(rj, 'exportMoveTable')}`, c);
+            const html = fn === 'exportDocument' ? await c.exportDocument() : (await c.exportHtml(null), c.saved[0]);
+            ok('REVIEW2-VIS-18: a German export declares <html lang="de">, not "en"', /<html lang="de">/.test(html), html.slice(0, 80));
+            ok('REVIEW2-VIS-18: ...and its English title, table heading, column names, phases and footer are marked lang="en"',
+               /<title lang="en">Game review/.test(html) && /<h3 class="set-h" lang="en">Every move/.test(html) && /<thead lang="en">/.test(html)
+               && /<td lang="en">opening<\/td>/.test(html) && /<p class="rv-status" lang="en">Generated/.test(html)
+               && /<b>Bester<\/b>/.test(html), html);
+        } catch (e) { fails++; console.log('FAIL REVIEW2-VIS-18 threw: ' + (e && e.stack || e)); }
     })();
 }

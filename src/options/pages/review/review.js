@@ -2488,10 +2488,10 @@ function exportMoveTable() {
         <td>${m.best ? esc(uciToSan(report.positions[m.ply].fen, m.best)) : ''}</td>
         <td>${m.maiaMove ? esc(uciToSan(report.positions[m.ply].fen, m.maiaMove))
               + (m.maiaRank ? ` (#${m.maiaRank})` : '') : ''}</td>
-        <td>${esc(Core.phaseOf(m.ply, report.phases || {}))}</td>
+        <td lang="en">${esc(Core.phaseOf(m.ply, report.phases || {}))}</td>
     </tr>`).join('\n');
-    return `<section class="set-sec"><h3 class="set-h">Every move</h3>
-      <table class="rv-table"><thead><tr>
+    return `<section class="set-sec"><h3 class="set-h" lang="en">Every move</h3>
+      <table class="rv-table"><thead lang="en"><tr>
         <th>Move</th><th>Quality</th><th>Eval</th><th>Lost (cp)</th><th>Rank</th><th>Time (s)</th>
         <th>Engine</th><th>Human model</th><th>Phase</th>
       </tr></thead><tbody>${rows}</tbody></table></section>`;
@@ -2545,17 +2545,19 @@ async function exportDocument() {
     if (report !== rep) return null;
 
     const title = `${playerName('w')} vs ${playerName('b')}`;
+    // The cloned report is in the page's language (options.js sets it on <html>); the file's own few
+    // lines are English and say so, so a screen reader and CJK font fallback treat each part right.
     return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8">
+<html lang="${esc(document.documentElement.lang || 'en')}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Game review - ${esc(title)}</title>
+<title lang="en">Game review - ${esc(title)}</title>
 <style>${css}</style>
 </head><body><main><div class="container">
 ${wrap.innerHTML}
 ${exportMoveTable()}
 <section class="set-sec"><h3 class="set-h">PGN</h3>
   <pre class="rv-pgn-out">${esc(report.pgnText || '')}</pre></section>
-<p class="rv-status">Generated ${esc(Core.formatDate(localPgnDate(new Date())))}
+<p class="rv-status" lang="en">Generated ${esc(Core.formatDate(localPgnDate(new Date())))}
  by the Mephisto Chess Extension. The analysis in this file was produced on the machine that wrote it;
  nothing was uploaded.</p>
 </div></main></body></html>`;
