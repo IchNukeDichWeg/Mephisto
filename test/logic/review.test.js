@@ -4747,7 +4747,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const lowL = light.filter(([, c]) => ratio(c, '#f7f8f9') < 4.5), lowD = dark.filter(([, c]) => ratio(c, '#1c1e22') < 4.5);
     ok('SHOT-REVIEW-9: all 13 light move-class text colours (Tricky included) are 4.5:1 or more on the light cards', light.length === 13 && !lowL.length, lowL.length ? lowL : light.length);
     ok('SHOT-REVIEW-9: ...and all 13 dark ones on the dark cards', dark.length === 13 && !lowD.length, lowD.length ? lowD : dark.length);
-    const rules = ['.rv-kv b', '.rv-key b', '.rv-detail .rv-klass', '.rv-table td b'];
+    const rules = ['.rv-kv b', '.rv-key b', '.rv-key-retry', '.rv-detail .rv-klass', '.rv-line .rv-score', '.rv-table td b'];
     const bad = rules.filter(sel => { const i = css.indexOf(sel + ' {'); return i < 0 || !/color: var\(--rv-t\b/.test(css.slice(i, css.indexOf('}', i))); });
     ok('SHOT-REVIEW-9: ...the text rules read --rv-t, not the fill --rv-c', !bad.length, bad);
     const fl = (sel) => (new RegExp(sel.replace(/\./g, '\\.') + '\\s*\\{ color: (#[0-9a-f]{6})').exec(css) || [])[1] || '#ffffff';
