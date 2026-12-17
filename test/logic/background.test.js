@@ -3004,7 +3004,7 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
         const log = {set: null, url: null};
         const chrome = {storage: {local: {set: (o, cb) => { log.set = o; cb(); }}}, tabs: {create: ({url}) => { log.url = url; }},
                         runtime: {getURL: (p) => 'chrome-extension://x/' + p}};
-        new Function('msg', 'chrome', 'Date', bg.slice(ba, bg.indexOf('\n  }\n', ba) + 4))(msg, chrome, {now: () => 5000});
+        new Function('msg', 'chrome', 'Date', decls(bg, ['REVIEW_REPEAT_MS', 'lastReviewAsk']) + bg.slice(ba, bg.indexOf('\n  }\n', ba) + 4))(msg, chrome, {now: () => 5000});
         return log;
     };
     const w = worker({openReview: '1. e4 e5'});
@@ -3237,3 +3237,21 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
     ok('BACKGROUND1-RARE-2: ...and so does a switch made before the capture (sender.tab still says active)',
        before.r.error === 'tab is not visible' && before.log.recognised === 0, before);
 })().catch(e => { fails++; console.log('FAIL BACKGROUND1-RARE-2 checks threw: ' + (e && e.stack || e)); });
+
+// ==== BACKGROUND1-RARE-7: a double-click on Review Game opens one Review tab, not two racing for the game ====
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const ba = bg.indexOf('  if (msg.openReview) {');
+    const urls = [], clock = {t: 5000};
+    const chrome = {storage: {local: {set: (o, cb) => cb()}}, tabs: {create: ({url}) => urls.push(url)},
+                    runtime: {getURL: (p) => 'chrome-extension://x/' + p}};
+    const send = new Function('chrome', 'Date', decls(bg, ['REVIEW_REPEAT_MS', 'lastReviewAsk'])
+        + 'return (msg) => {' + bg.slice(ba, bg.indexOf('\n  }\n', ba) + 4) + '};')(chrome, {now: () => clock.t});
+    send({openReview: '1. e4 e5'}); clock.t += 300; send({openReview: '1. e4 e5'});
+    ok('BACKGROUND1-RARE-7: the same game sent twice 300 ms apart opens ONE Review tab', urls.length === 1, urls.length);
+    send({openReview: '1. d4 d5'});
+    ok('BACKGROUND1-RARE-7: ...a different game still opens its own tab', urls.length === 2, urls.length);
+    clock.t += 5000; send({openReview: '1. d4 d5'});
+    ok('BACKGROUND1-RARE-7: ...and the same game asked for again seconds later opens again', urls.length === 3, urls.length);
+})();

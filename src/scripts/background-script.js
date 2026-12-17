@@ -491,6 +491,12 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
   // openOptionsPage would reuse a settings tab and throw away a review on screen there.
   if (msg.openReview) {
     if (typeof msg.openReview !== 'string' || msg.openReview.length > 200000) return;
+    // A double-click or a hotkey fired twice sent the game twice: two tabs raced for the one parked PGN,
+    // so one opened empty or both ran a full review. The same game again inside REVIEW_REPEAT_MS opens
+    // no second tab.
+    const now = Date.now();
+    if (msg.openReview === lastReviewAsk.pgn && now - lastReviewAsk.at < REVIEW_REPEAT_MS) return;
+    lastReviewAsk = {pgn: msg.openReview, at: now};
     chrome.storage.local.set({mephisto_review_pgn: {pgn: msg.openReview, at: Date.now()}}, () =>
       chrome.tabs.create({url: chrome.runtime.getURL('src/options/options.html#review')}));
     return;
@@ -560,6 +566,10 @@ async function openSettingsTab() {
   }
   await chrome.tabs.create({url: page + '#settings/general'}).catch(() => {});
 }
+
+// Review Game's last hand-off, so a repeat of the same game a moment later opens no second tab
+const REVIEW_REPEAT_MS = 2000;
+let lastReviewAsk = {pgn: null, at: 0};
 
 const STARTUP_KEEP = 5;   // enough to tell a one-off from a pattern
 
