@@ -669,6 +669,12 @@ function startDragSelect() {
             x: Math.min(sx, e.clientX) * r, y: Math.min(sy, e.clientY) * r,
             w: Math.abs(e.clientX - sx) * r, h: Math.abs(e.clientY - sy) * r,
         };
+        // A click (under 5 px of travel) cancels, as before. A real drag too small for a board keeps
+        // the veil and its hint up for another try: closing on it said nothing about why.
+        if ((crop.w < 40 * r || crop.h < 40 * r) && Math.max(crop.w, crop.h) >= 5 * r) {
+            box.style.display = 'none';
+            return;
+        }
         done();
         if (crop.w < 40 * r || crop.h < 40 * r) return; // a stray click, not a selection
         // Back to the panel to recognise with detection skipped. Only the floating panel shares this

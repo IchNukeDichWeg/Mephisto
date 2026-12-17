@@ -4512,3 +4512,34 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
            rebuilt.clicks === 'click,click', rebuilt);
     })();
 }
+
+// ---- audit 3.1.343 VIS-OVERLAYS-16: a drag too small for a board keeps the veil up; a click still cancels ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    class El {
+        constructor() { this.children = []; this.parent = null; this.style = {cssText: ''}; this.ls = {}; }
+        appendChild(c) { c.parent = this; this.children.push(c); return c; }
+        remove() { if (this.parent) { this.parent.children = this.parent.children.filter(x => x !== this); this.parent = null; } }
+        addEventListener(t, f) { this.ls[t] = f; }
+        querySelector() { return null; }
+    }
+    const root = new El();
+    const crops = [];
+    const c = vm.createContext({document: {createElement: () => new El(), addEventListener() {}, removeEventListener() {}},
+        window: {devicePixelRatio: 1}, self: {MephistoPanel: {isBooted: () => true, snapWithCrop: (cr) => crops.push(cr)}},
+        console: {warn() {}}, getOverlayRoot: () => root});
+    vm.runInContext('let overlayHost = null, overlayRoot = null, dragVeil = null;\n' + declSrc(cs, 'startDragSelect'), c);
+    vm.runInContext('startDragSelect()', c);
+    const veil = root.children[0];
+    const drag = (dx, dy) => { veil.ls.mousedown({clientX: 100, clientY: 100, preventDefault() {}}); veil.ls.mouseup({clientX: 100 + dx, clientY: 100 + dy}); };
+    drag(30, 30);
+    const kept = root.children.length === 1 && vm.runInContext('dragVeil !== null', c) && crops.length === 0;
+    ok('VIS-OVERLAYS-16: a 30 px drag keeps the veil and its hint up, and sends no crop', kept, root.children.length);
+    drag(200, 200);
+    ok('VIS-OVERLAYS-16: ...the next, board-sized drag on the same veil is read', crops.length === 1 && root.children.length === 0, crops.length);
+    vm.runInContext('startDragSelect()', c);
+    const veil2 = root.children[0];
+    veil2.ls.mousedown({clientX: 100, clientY: 100, preventDefault() {}}); veil2.ls.mouseup({clientX: 102, clientY: 101});
+    ok('VIS-OVERLAYS-16: a click (2 px of travel) still cancels the veil', root.children.length === 0 && crops.length === 1, root.children.length);
+}
