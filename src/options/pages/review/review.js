@@ -3308,8 +3308,11 @@ function syncLimitUi(fromInput, typing = false) {
 function updateEngineOptions() {
     const sel = $('rv_engine');
     if (!sel) return;
-    // the select starts empty: write only when a stored engine has really become unavailable
-    const current = sel.value || cfg('rv_engine');
+    // The STORED engine is what gets checked: a fairy Game type shows Fairy-Stockfish without saving
+    // it, so checking the shown one let a gone host survive, and back on Chess the select showed it
+    // greyed out and Analyse failed to start it. Write only when the stored one has become unavailable.
+    const stored = String(cfg('rv_engine'));
+    const shown = sel.value || stored;   // the select starts empty
     sel.innerHTML = ENGINES.map(e => {
         // only a host that ANSWERED "not here": a slow start is no verdict, and greying it out here
         // overwrote the saved engine below
@@ -3317,9 +3320,10 @@ function updateEngineOptions() {
         return `<option value="${e.id}"${missing ? ' disabled' : ''}>`
             + `${esc(e.label + (missing ? tr('rv.host_missing', ' - host not installed') : ''))}</option>`;
     }).join('');
-    const opt = [...sel.options].find(o => o.value === current && !o.disabled);
-    sel.value = opt ? current : ([...sel.options].find(o => !o.disabled)?.value || ENGINES[0].id);
-    if (sel.value !== current) setCfg('rv_engine', sel.value);
+    const usable = (id) => [...sel.options].some(o => o.value === id && !o.disabled);
+    const keep = usable(stored) ? stored : ([...sel.options].find(o => !o.disabled)?.value || ENGINES[0].id);
+    if (keep !== stored) setCfg('rv_engine', keep);
+    sel.value = shown !== stored && usable(shown) ? shown : keep;
 }
 
 function bindNumber(id, key) {

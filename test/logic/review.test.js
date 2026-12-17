@@ -6130,3 +6130,28 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     els.rv_limit_kind.value = 'depth'; c.syncLimitUi();
     ok('REVIEW2-VIS-12: ...and a depth hides it', els.rv_limit_unit.hidden === true);
 }
+// ---- audit 3.1.343 REVIEW2-RARE-9: a gone native host is replaced even while a fairy Game type shows Fairy-Stockfish ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const fnOf = (name) => declSrc(rj, name) + '\n';
+    const ms = rj.indexOf('        const rvModeSync = () => {'), me = rj.indexOf('\n        };\n', ms) + 11;
+    const is = rj.indexOf('        updateEngineOptions();\n', me), ie = rj.indexOf('        syncLimitUi();', is);
+    // like the real select: assigning a value picks a matching option even when it is disabled
+    const sel = {opts: [], _v: '', classList: {toggle() {}}, addEventListener() {},
+        get options() { return sel.opts; }, get value() { return sel._v; }, set value(v) { sel._v = sel.opts.some(o => o.value === v) ? v : ''; }};
+    Object.defineProperty(sel, 'innerHTML', {set(h) { sel.opts = [...h.matchAll(/<option value="([^"]+)"( disabled)?/g)].map(m => ({value: m[1], disabled: !!m[2]})); sel._v = sel.opts[0]?.value || ''; }, get() { return ''; }});
+    const store = {rv_variant: 'variant', rv_variant_which: 'crazyhouse', rv_mode: 'own', rv_engine: 'sf19-native'};
+    const c = vm.createContext({console, String, Object,
+        ENGINES: [{id: 'sf19-native', label: 'Stockfish 19 (native)', kind: 'native'}, {id: 'sf18', label: 'Stockfish 18 (WASM)', kind: 'wasm'},
+                  {id: 'fairy-stockfish-14-nnue', label: 'Fairy-Stockfish 14 (WASM)', kind: 'wasm'}],
+        nativeAvailable: null, esc: (s) => s, tr: (k, d) => d, cfg: (k) => store[k], setCfg: (k, v) => { store[k] = v; },
+        $: (id) => (id === 'rv_engine' ? sel : null), document: {querySelectorAll: () => []},
+        RV_FAIRY_ONLY: ['crazyhouse', '3check'], RV_FAIRY_ENGINE: 'fairy-stockfish-14-nnue', syncLimitUi() {}, syncBudgetFor4pc() {}});
+    vm.runInContext(fnOf('rvChessVariant') + fnOf('updateEngineOptions') + rj.slice(ms, me) + '\n        rvModeSync();\n' + rj.slice(is, ie), c);
+    vm.runInContext("nativeAvailable = {'sf19-native': false}; updateEngineOptions();", c);   // the probe finds the host gone
+    ok('REVIEW2-RARE-9: the probe replaces a stored engine whose host is gone while crazyhouse shows Fairy-Stockfish',
+       store.rv_engine === 'sf18' && sel.value === 'fairy-stockfish-14-nnue', [store.rv_engine, sel.value]);
+    store.rv_variant = 'chess'; vm.runInContext('rvModeSync()', c);
+    ok('REVIEW2-RARE-9: ...and back on Chess the select shows a usable engine, not the greyed-out one', sel.value === 'sf18', sel.value);
+}
