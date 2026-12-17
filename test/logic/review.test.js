@@ -4763,11 +4763,26 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     // the base rule's track minimums plus its column gaps, against the width the narrow rule takes over at
     const need = (sel) => { const i = css.indexOf('\n' + sel + ' {'); const body = css.slice(i, css.indexOf('}', i));
         const cols = (/grid-template-columns:\s*([^;]+);/.exec(body) || [])[1] || '';
-        const mins = (cols.match(/minmax\([^)]*\)|\S+/g) || []).map(t => parseFloat(t.replace(/^minmax\(/, '')) || 0);
+        // the tracks split at top-level spaces (a cap like minmax(300px, var(--x)) nests parentheses)
+        const tracks = []; let depth = 0, cur = '';
+        for (const ch of cols.trim() + ' ') { if (ch === ' ' && !depth) { if (cur) tracks.push(cur); cur = ''; continue; }
+            depth += ch === '(' ? 1 : ch === ')' ? -1 : 0; cur += ch; }
+        const mins = tracks.map(t => parseFloat(t.replace(/^minmax\(/, '')) || 0);
         const gap = +((/\bgap:\s*(?:\d+px\s+)?(\d+)px;/.exec(body) || [])[1] || 0);
         return mins.reduce((a, b) => a + b, 0) + gap * (mins.length - 1); };
     const at = (sel) => { const m = new RegExp('@container \\(max-width: (\\d+)px\\) \\{[^@]*?' + sel.replace(/\./g, '\\.') + ' \\{ grid-template-columns').exec(css); return m ? +m[1] : 0; };
     const got = ['.rv-summary', '.rv-boardrow', '.rv-strength-row'].map(sel => [sel, need(sel), at(sel)]);
     ok('SHOT-REVIEW-5: the summary, board row and strength row switch on their column (a container query) at or above what their tracks need',
-       got.every(([, n, a]) => n > 500 && a >= n), got);
+       got.every(([, n, a]) => n > 500 && a >= n) && got[1][1] === 644, got);
     ok('SHOT-REVIEW-5: ...the report and strength sections are the containers', /#rv-report, #rv-strength \{ container-type: inline-size; \}/.test(css)); }
+// ---- audit 3.1.343 SHOT-REVIEW-1: the board stops at the window's height; the export file sizes it to the board ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const css = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8');
+    const rsrc = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const i = css.indexOf('\n.rv-boardrow {'), row = css.slice(i, css.indexOf('}', i));
+    const cols = (/grid-template-columns:\s*([^;]+);/.exec(row) || [])[1] || '';
+    const cap = (/--rv-board-cap:\s*calc\(100vh - (\d+)px\)/.exec(row) || [])[1];
+    // two 20px player strips, two 6px row gaps, the nav row's 10px margin and 30px buttons
+    ok('SHOT-REVIEW-1: the board track is capped by the window height, with room for the strips and the nav row (92px)',
+       /^34px minmax\(300px, var\(--rv-board-cap\)\) minmax\(290px, 1fr\)$/.test(cols.trim()) && +cap >= 92, [cols, cap]);
+    ok('SHOT-REVIEW-1: ...the export lifts the cap to the board it carries', /\.rv-boardrow \{ --rv-board-cap: max-content; \}/.test(declSrc(rsrc, 'EXPORT_RESET'))); }

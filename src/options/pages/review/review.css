@@ -231,10 +231,13 @@ html.dark .rv-status.rv-bad { color: #e06060; }   /* #d15050 was 4.2:1 on the da
 #rv_graph svg { cursor: pointer; }
 
 /* The board leads: its column takes up to what it can, the move list narrows down the side. The
-   eval bar spans the board's row only, so its midpoint is the board's. */
+   eval bar spans the board's row only, so its midpoint is the board's. The board stops at the window's
+   height less its two player strips and the nav row (92px) and a margin: uncapped it was 1060px square
+   in a 1920x1000 window, the nav buttons below the fold; the move list takes the width left over. */
 .rv-boardrow {
     display: grid;
-    grid-template-columns: 34px minmax(300px, 1fr) 290px;
+    --rv-board-cap: calc(100vh - 140px);
+    grid-template-columns: 34px minmax(300px, var(--rv-board-cap)) minmax(290px, 1fr);
     grid-template-rows: auto auto auto;   /* strip / board / strip */
     gap: 6px 10px;
     align-items: stretch;

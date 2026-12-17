@@ -2201,6 +2201,8 @@ const EXPORT_RESET = `
      shrink to it. Left at a 1:1 ratio on a full-width column it became a 900px-tall box with a
      350px board sitting at the top of it. */
   .rv-board-wrap { width: max-content; aspect-ratio: auto; }
+  /* and its column takes that size: the page's cap follows the page's window height, not the file's */
+  .rv-boardrow { --rv-board-cap: max-content; }
   .rv-board { width: auto; height: auto; }
   #rv_graph svg, .rv-mcell { cursor: default; }
   .rv-mcell:hover { background: none; }
