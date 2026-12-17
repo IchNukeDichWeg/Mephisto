@@ -115,14 +115,14 @@ class GeneralSettings extends SettingsPage {
         const arrow_labels = this.registerFormElement('arrow_labels', 'Evals on Arrows:', 'checkbox', false);
         this.registerFormElement('arrow_eval_side', 'Arrow Evals From:', 'select', 'white');
         const user_arrow_evals = this.registerFormElement('user_arrow_evals', 'Evals on Your Arrows:', 'checkbox', false);
-        this.registerFormElement('user_arrow_replies', 'Replies on Your Arrows:', 'input', 0);
+        this.bindZeroOff(this.registerFormElement('user_arrow_replies', 'Replies on Your Arrows:', 'input', 0));
         follow([arrow_labels, user_arrow_evals], () => {
             hideRow('arrow_eval_side_row', !arrow_labels.getValue() && !user_arrow_evals.getValue());
             hideRow('user_arrow_replies_row', !user_arrow_evals.getValue());
         });
         this.bindPairSelect('arrow_label_view', this.registerFormElement('arrow_rank', 'Number Arrows:', 'checkbox', true), arrow_labels,
             {none: [false, false], rank: [true, false], eval: [false, true], both: [true, true]});
-        this.registerFormElement('forced_lines', 'Forced Lines Ahead:', 'input', 0);
+        this.bindZeroOff(this.registerFormElement('forced_lines', 'Forced Lines Ahead:', 'input', 0));
         this.bindOffStepper(this.registerFormElement('pv_walk', 'PV Arrows:', 'checkbox', false),
                             this.registerFormElement('pv_walk_limit', 'PV Arrows Length:', 'input', 5), 'pv_walk_view');
         this.registerFormElement('premove_plies', 'Premove Plies:', 'input', 2);
@@ -761,6 +761,16 @@ class GeneralSettings extends SettingsPage {
             if (!toggle.getValue()) view.value = Number(number.getValue()) - (Number(view.step) || 1);
         });
         follow([toggle, number], show);
+    }
+
+    // A plain stepper whose 0 means off (Forced Lines Ahead, Replies on Your Arrows) says "Off" beside
+    // it at 0, like the bindOffStepper rows next to it, instead of a bare 0.
+    bindZeroOff(number) {
+        const unit = number.elem?.closest('.set-ctl')?.querySelector('.set-unit');
+        if (number.missing || !unit) return;
+        follow([number], () => {
+            unit.textContent = Number(number.getValue()) === 0 ? MephistoI18n.t('ui.off', 'Off') : (unit.dataset.unit || '');
+        });
     }
 
     // [-] value [+]: steps by the input's OWN `step` (data-step is only the direction), clamped. Fires

@@ -4630,3 +4630,32 @@ const G7 = (() => {
     ok('SHOT-GEN-DARK-16: init() applies it to the selects FormSelect builds',
        /hide_hidden_options\(M\.FormSelect\.init\(document\.querySelectorAll\('select'\)/.test(gj));
 }
+// ---- SHOT-GEN-LIGHT-15 (3.1.343): "0 is off" steppers say Off at 0, like PV Arrows beside them ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // Forced Lines Ahead showed a bare 0 under PV Arrows' "0 ... Off", for the same meaning
+    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
+    const a = gj.indexOf('    bindZeroOff(number) {'), b = gj.indexOf('\n    }\n', a);
+    const unit = {dataset: {unit: ''}, textContent: ''};
+    let val = '0', fire = null, err = null;
+    const number = {missing: false, elem: {closest: (s) => s === '.set-ctl' ? {querySelector: (q) => q === '.set-unit' ? unit : null} : null},
+        getValue: () => val, registerChangeListener: (f) => { fire = f; }};
+    const seen = [];
+    try {
+        const c = vm.createContext({MephistoI18n: {t: (k, d) => k === 'ui.off' ? 'Aus' : d}});
+        vm.runInContext(declSrc(gj, 'follow'), c);
+        const P = vm.runInContext('(class {\n' + (a < 0 ? '' : gj.slice(a, b + 6)) + '\n})', c);
+        new P().bindZeroOff(number);
+        seen.push(unit.textContent);
+        val = '2'; fire(); seen.push(unit.textContent);
+        val = '0'; fire(); seen.push(unit.textContent);
+    } catch (e) { err = String(e); }
+    ok('SHOT-GEN-LIGHT-15: the unit reads the translated Off at 0 and nothing at 1-5, live as the value changes',
+       !err && JSON.stringify(seen) === '["Aus","","Aus"]', err || seen);
+    const rowHasUnit = (id) => { const i = gh.indexOf(`id="${id}"`), j = gh.indexOf('</div>', i); return i > 0 && /<span class="set-unit" data-unit=""><\/span>/.test(gh.slice(i, j)); };
+    ok('SHOT-GEN-LIGHT-15: Forced Lines Ahead and Replies on Your Arrows carry a unit span and are bound',
+       rowHasUnit('forced_lines_input') && rowHasUnit('user_arrow_replies_input')
+       && /this\.bindZeroOff\(this\.registerFormElement\('forced_lines',/.test(gj)
+       && /this\.bindZeroOff\(this\.registerFormElement\('user_arrow_replies',/.test(gj));
+}
