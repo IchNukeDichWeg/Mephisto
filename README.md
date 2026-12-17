@@ -212,8 +212,10 @@ The game you are playing gets there in one click: **Review Game** on the panel's
   did not take: their last move gave away 7+ win% and yours gave 7+ back. The panel still calls a dropped winning
   position a Miss. A rule for chess.com's **Tricky** (!?) is built but switched off: a Good move or an Inaccuracy
   that sacrifices material or threatens a fork or mate the engine's own move does not, never a retreat or a
-  recapture, and not the human model's first choice when one ran. There are no labelled games to check it
-  against yet, so it stays off until there are. Each player card also splits accuracy into opening, middlegame and
+  recapture, and not the human model's first choice when one ran. Checked against chess.com's own classifier with
+  their human-move model on 150 lichess games, it does not find their Tricky: they marked 2 of 9,819 moves, the rule
+  marked 80, and none of the 80 was one of the 2. Tricky comes from chess.com's classifier (below) until there are
+  enough labelled games to fit a rule. Each player card also splits accuracy into opening, middlegame and
   endgame, at the phase lines the eval graph draws.
 - **Key moments** under the eval graph: the five biggest swings of the game, click one to jump there. **‹ Mistake**
   and **Mistake ›** under the board (or Shift+arrows) step through the inaccuracies and worse; when you fetched the
