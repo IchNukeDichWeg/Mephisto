@@ -6098,6 +6098,12 @@ function line_cp_ours(line) {
     return sign * line.score;
 }
 
+// Maia and Elite Leela (policy nets, `maiaprob`) put the one position eval on every line, so a cp gap
+// between their lines is always 0 and measures nothing: the gap readers stand down for them.
+function lines_share_one_eval(lines) {
+    return (lines || []).some(l => l && l.maiaprob != null);
+}
+
 // Clock Mode budgets from our clock (T/30 + 0.6*increment); Mirror Time paces to the opponent's spend,
 // falling back to the budget until it is measured. Both share the low-time rails.
 function clock_aware() {
@@ -6151,7 +6157,8 @@ function lognormal_ms(mean, sigma = HUMAN_TIME_SIGMA) {
 
 // THE COMPLEXITY CLOCK: a person bangs out the obvious move and sits on the hard one. The gap between
 // the engine's top two lines (free, the search made it) scales the think. Multiplicative and opt-in;
-// the clock caps sit above it, and it never stretches a reflex like a recapture.
+// the clock caps sit above it, and it never stretches a reflex like a recapture. A policy net's lines
+// share one eval, so there is no gap to read: it stands down (1) there.
 const COMPLEXITY_STEPS = [    // gap between the best two lines (cp) -> multiplier on the think
     {under: 15, k: 1.6},      // a real choice: two moves the engine itself cannot separate
     {under: 40, k: 1.3},
@@ -6162,6 +6169,7 @@ const COMPLEXITY_OBVIOUS_K = 0.6;   // one move ahead by more than two and a hal
 
 function complexity_k() {
     if (!config.complexity_clock) return 1;
+    if (lines_share_one_eval(last_eval.lines)) return 1;   // a 0 gap there read every move as a hard one (1.6x)
     const cps = (last_eval.lines || []).filter(l => l && l.move)
         .map(l => line_cp_ours(l)).filter(cp => Number.isFinite(cp))
         .sort((a, b) => b - a);
@@ -7342,7 +7350,9 @@ function humanize_pick(best, overridden = false) {
 
     // HOW LONG to think
     const second = lines.find(l => l !== bestLine);
-    const gap = second ? bestCp - line_cp_ours(second) : Infinity;
+    // a policy net's gap is always 0 and made every level move a long think: NaN is neither close
+    // nor obvious, so its kind falls through to 'normal' (a swing can still make it long)
+    const gap = !second ? Infinity : lines_share_one_eval(lines) ? NaN : bestCp - line_cp_ours(second);
     last_our_eval = bestCp;   // until on_engine_best_move knows the move played (hz_note_played)
 
     let kind;

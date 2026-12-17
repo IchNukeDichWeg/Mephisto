@@ -351,7 +351,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     c.self = c;
     vm.createContext(c);
     vm.runInContext('var config = {}; var last_eval = {};\nfunction line_cp_ours(l) { return l.cp; }\n'
-        + (declsOf(pj, ['COMPLEXITY_STEPS', 'COMPLEXITY_OBVIOUS_K', 'complexity_k']) + '\n'), c);
+        + (declsOf(pj, ['lines_share_one_eval', 'COMPLEXITY_STEPS', 'COMPLEXITY_OBVIOUS_K', 'complexity_k']) + '\n'), c);
     const k = (cfg, lines) => { c.config = cfg; c.last_eval = {lines}; return c.complexity_k(); };
     const two = (a, b) => [{move: 'a2a3', cp: a}, {move: 'b2b3', cp: b}];
     eq('off, the settings are used exactly as they are', k({}, two(10, 10)), 1);
@@ -3109,7 +3109,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         function hz_hidden_of() { return false; } function hz_drop_class() { return 3; } function complexity_k() { return 1; }
         function clock_budget_ms() { return null; } function hz_clock_rail(t) { return t; } function in_time_trouble() { return false; }
         function hz_match_pick(cands) { return {cand: cands[1], rolled: 3, played: 3}; }
-        ${fnS('humanize_pick')}`, c);
+        ${fnS('lines_share_one_eval')}${fnS('humanize_pick')}`, c);
     const run = (decided) => { vm.runInContext('hz_match_state = null', c); const p = vm.runInContext(`humanize_pick('g1f3', ${decided})`, c); return {p, debt: vm.runInContext('hz_match_state.debt', c)}; };
     const free = run(false), book = run(true);
     ok('PLAY-1 control: with no book move the rolled mistake is played and paid', free.p.move === 'a2a3' && free.p.category === 'mistake' && free.debt[3] < 0, [free.p.move, free.p.category, free.debt]);
@@ -4391,7 +4391,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         function hz_match_pick(cands) { return {cand: cands[1], rolled: 3, played: 3}; }
         var swings = []; function hz_punish_keep(swing) { swings.push(swing); return 1; }
         ${has ? declSrc(s, 'hz_turn') + '\n' + fnS('hz_turn_begin') : 'function hz_turn_begin() {}'}
-        ${fnS('humanize_pick')}`, c);
+        ${fnS('lines_share_one_eval')}${fnS('humanize_pick')}`, c);
     // the opponent just hung their queen: we were at -300 after our move, the best line now reads +30
     vm.runInContext(`last_our_eval = -300; hz_turn_begin(); humanize_pick('c4f7')`, c);
     const once = vm.runInContext('JSON.stringify(hz_match_state.debt)', c);
@@ -4456,7 +4456,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         function hz_match_pick(cands) { return {cand: cands[1], rolled: 3, played: 3}; }
         var swings = []; function hz_punish_keep(swing) { swings.push(swing); return 1; }
         ${has ? fnS('hz_note_played') : 'function hz_note_played() {}'}
-        ${fnS('humanize_pick')}`, c);
+        ${fnS('lines_share_one_eval')}${fnS('humanize_pick')}`, c);
     // our move: Humanize plays the rolled mistake c3d1 (-150) over c4f7 (+30)
     vm.runInContext(`last_our_eval = 0; var p = humanize_pick('c4f7'); hz_note_played(p.move)`, c);
     const played = vm.runInContext('p.move', c), after = vm.runInContext('last_our_eval', c);
@@ -11703,4 +11703,40 @@ const G1 = (() => {
     const tips = ['de', 'fr', 'ja'].map(l => JSON.parse(fs.readFileSync(ROOT + `/src/i18n/locales/${l}.json`, 'utf8')))
         .map(d => d['set.tip.humanize_guards'].includes(d['panel.eta.cat.guard_held']) && !d['set.tip.humanize_guards'].includes('guard held'));
     ok('POPUP3-VIS-5 (3.1.343): the Humanize Guards tip quotes the countdown text the panel really shows', tips.every(Boolean), tips);
+}
+// Audit 3.1.343 POPUP3-RARE-2: Maia and Elite Leela put the one position eval on every line, so the gap
+// between their top two lines is always 0. The Complexity Clock read that as a hard position (1.6x on every
+// think) and humanize_pick made every level move a 'long' think (2.0-6.5 s). Runs the REAL complexity_k and
+// humanize_pick with policy-net lines (maiaprob) against a searched engine's level lines as the control.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const fnS = (n) => declSrc(s, n) + '\n';
+    const c = vm.createContext({console: {log() {}, warn() {}}, Math, Date, Map, String, parseInt, Number, Infinity, NaN});
+    vm.runInContext(`var config = {variant: 'chess', engine: 'maia3'};
+        var turn = 'w', last_our_eval = null, humanize_roll = null, hz_think_rhythm = null;
+        var last_eval = {};
+        const HUMAN_TIME_MEAN = {};
+        function line_cp_ours(l) { return l.score; } function win_percent(cp) { return 50 + cp / 10; }
+        function Chess() { return {moves: () => ['a', 'b']}; }
+        function first_move() { return false; } function in_opening() { return false; }
+        function humanize_flag(k, d) { return d; } function humanize_tc_inputs() { return null; }
+        function clock_budget_ms() { return null; } function hz_clock_rail(t) { return t; } function in_time_trouble() { return false; }
+        ${fnS('lines_share_one_eval')}${declSrc(s, 'COMPLEXITY_STEPS')}\n${declSrc(s, 'COMPLEXITY_OBVIOUS_K')}\n${fnS('complexity_k')}${fnS('humanize_pick')}`, c);
+    const fen = 'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 14';
+    const maia = [{move: 'f1b5', pv: 'f1b5', score: 10, maiaprob: 6200}, {move: 'h2h3', pv: 'h2h3', score: 10, maiaprob: 300}];
+    const sf = [{move: 'f1b5', pv: 'f1b5 a7a6', score: 10}, {move: 'f1c4', pv: 'f1c4 g8f6', score: 5}];
+    const set = (lines, cfg = {}) => { c.config = {variant: 'chess', engine: 'maia3', ...cfg}; c.last_eval = {fen, lastMove: 'b8c6', lines}; c.last_our_eval = null; };
+    set(maia, {complexity_clock: true});
+    const kMaia = c.complexity_k();
+    set(sf, {complexity_clock: true});
+    const kSf = c.complexity_k();
+    ok('POPUP3-RARE-2 (3.1.343): the Complexity Clock stands down (1x) for a policy net, whose lines share one eval',
+       kMaia === 1 && kSf === 1.6, {kMaia, kSf});
+    const thinks = (lines) => { const t = []; for (let i = 0; i < 40; i++) { set(lines); t.push(vm.runInContext(`humanize_pick('f1b5').think`, c)); } return t; };
+    const tMaia = thinks(maia), tSf = thinks(sf);
+    ok('POPUP3-RARE-2 (3.1.343): a level policy-net move is a normal think (600-2000 ms), not a long one',
+       tMaia.every(t => t >= 600 && t <= 2000), tMaia.filter(t => t < 600 || t > 2000));
+    ok('...control: a searched engine\'s two close lines in a level game still sit on it (2000+ ms)',
+       tSf.every(t => t >= 2000), tSf.filter(t => t < 2000));
 }
