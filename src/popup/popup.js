@@ -8990,8 +8990,9 @@ function draw_last_move_class() {
     const cx = 0.5 + ((flipped ? 9 - fx : fx) - 1);
     const cy = 8 - (0.5 + ((flipped ? 9 - ry : ry) - 1));
     // top-right of the square, like the review's badge
+    // the class lets redraw_after_flip tell whether a badge was showing
     overlay.insertAdjacentHTML('beforeend', `
-        <svg style='position: absolute; z-index: 1; left: 0; top: 0; pointer-events: none;'
+        <svg class='move-class-badge' style='position: absolute; z-index: 1; left: 0; top: 0; pointer-events: none;'
              width='344px' height='344px' viewBox='0, 0, 8, 8'>
             <circle cx='${cx + 0.34}' cy='${cy - 0.34}' r='0.26' fill='${C.CLASS_COLOR[klass] || '#8b8987'}'
                     stroke='#1b1b1b' stroke-width='0.04' />
@@ -10230,8 +10231,13 @@ function redraw_after_flip() {
     const bar = PANEL_ROOT.getElementById('eval-bar-white');
     if (bar?.style.height) set_eval_bar_fill(bar, parseFloat(bar.style.height) / 100);
     if (last_eval.lines?.[0]) render_wdl(last_eval.lines[0]);
+    const overlay = PANEL_ROOT.getElementById('move-annotations');
+    const had_badge = !!overlay?.querySelector('.move-class-badge');
     clear_annotations();
     if (!config.simon_says_mode) draw_moves();
+    // The last-move class badge is painted only at the end of draw_moves. Simon Says skips draw_moves here (the
+    // reveal that drew its badge read the old position's line), so a showing badge would be wiped for good.
+    if (had_badge && !overlay.querySelector('.move-class-badge')) draw_last_move_class();
     if (config.threat_analysis) {
         draw_threat();
         draw_human_reply();

@@ -9829,3 +9829,39 @@ const G1 = (() => {
         ok('SHOT-PANEL-21: ...and rows bound before it show their text in the new tip', tipEl.textContent === 'Autoplay' && tipEl.style.display === 'block', tipEl.textContent);
     } catch (e) { fails++; console.log('FAIL SHOT-PANEL-21 threw: ' + (e && e.stack || e)); }
 }
+// ---- review of VIS-PANELBOARD-1: a flip keeps the last-move class badge that draw_moves will not repaint ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    try {
+        ok('VIS-PANELBOARD-1: the class badge carries the marker redraw_after_flip looks for',
+           /<svg class='move-class-badge'/.test(declSrc(psrc, 'draw_last_move_class')));
+        // a stand-in overlay: children are tags, querySelector finds '.move-class-badge'
+        const overlay = {kids: [], querySelector(sel) { return sel === '.move-class-badge' && this.kids.includes('badge') ? {} : null; }};
+        const calls = [];
+        const c = vm.createContext({parseFloat, Object, CALLS: calls, OVERLAY: overlay,
+            PANEL_ROOT: {getElementById: (id) => id === 'move-annotations' ? overlay : null}});
+        vm.runInContext(`var board = {orientation: () => 'black'};
+            var config = {simon_says_mode: true, threat_analysis: false};
+            var last_eval = {fen: 'x', lines: []};
+            var set_eval_bar_fill = () => {}, render_wdl = () => {},
+                clear_annotations = () => { CALLS.push('clear'); OVERLAY.kids = []; },
+                draw_last_move_class = () => { CALLS.push('badge'); OVERLAY.kids.push('badge'); },
+                draw_moves = () => { CALLS.push('moves'); OVERLAY.kids.push('arrow'); draw_last_move_class(); },
+                draw_threat = () => {}, draw_human_reply = () => {}, draw_safety_net = () => {}, draw_book_moves = () => {};\n`
+            + declSrc(psrc, 'redraw_after_flip'), c);
+        overlay.kids = ['badge'];
+        c.redraw_after_flip();
+        ok('VIS-PANELBOARD-1: ...Simon Says repaints a badge that was showing, in the new orientation',
+           calls.join(',') === 'clear,badge' && overlay.kids.join() === 'badge', {calls, kids: overlay.kids});
+        calls.length = 0; overlay.kids = [];
+        c.redraw_after_flip();
+        ok('VIS-PANELBOARD-1: ...and adds none when no badge was showing',
+           calls.join(',') === 'clear' && overlay.kids.length === 0, {calls, kids: overlay.kids});
+        calls.length = 0; overlay.kids = ['arrow', 'badge'];
+        vm.runInContext('config.simon_says_mode = false;', c);
+        c.redraw_after_flip();
+        ok('VIS-PANELBOARD-1: ...and draws it once when draw_moves already repainted it',
+           calls.join(',') === 'clear,moves,badge' && overlay.kids.join() === 'arrow,badge', {calls, kids: overlay.kids});
+    } catch (e) { fails++; console.log('FAIL VIS-PANELBOARD-1 badge threw: ' + (e && e.stack || e)); }
+}
