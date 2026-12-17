@@ -923,7 +923,9 @@ function etaText(frac) {
     if (frac < 0.03 || frac >= 1) return '';
     const s = Math.round((Date.now() - eta.t0) / 1000 * (1 - frac) / frac);
     if (s < 1) return '';
-    return s < 60 ? ` · ~${s}s left` : ` · ~${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s left`;
+    // a stopwatch, m:ss and h:mm:ss from an hour, as the tablebase download writes it ("~95m 12s" had no hours)
+    const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, ss = String(s % 60).padStart(2, '0');
+    return ` · ~${h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`} left`;
 }
 
 function progress(frac, text) {
@@ -1443,7 +1445,7 @@ function buildClockSvg(box) {
         <line x1="0" y1="${MID}" x2="${W}" y2="${MID}" stroke="var(--mp-line)" stroke-width="1"/>
         ${bars}
         <text x="4" y="11" ${font}>time per move</text>
-        <text x="${W - 4}" y="11" text-anchor="end" ${font}>${top >= 60 ? (top / 60).toFixed(1) + 'm' : Math.round(top) + 's'}</text>
+        <text x="${W - 4}" y="11" text-anchor="end" ${font}>${top >= 60 ? (top / 60).toFixed(1) + ' min' : Math.round(top) + 's'}</text>
         <line id="rv_clock_cursor" x1="0" y1="0" x2="0" y2="${H}" stroke="var(--mp-on)" stroke-width="2"/>
     </svg>`;
 }

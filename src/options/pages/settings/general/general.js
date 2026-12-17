@@ -598,7 +598,13 @@ class GeneralSettings extends SettingsPage {
             const left = Math.max(0, totalMb - mb);
             return {mb, totalMb, rate, eta: rate > 0 ? left / rate : (left > 0 ? null : 0)};
         };
-        const minSec = (secs) => `${Math.floor(secs / 60)}m${String(Math.floor(secs % 60)).padStart(2, '0')}s`;
+        // a stopwatch, m:ss and h:mm:ss from an hour, as review.js etaText writes it: "497m12s" for a
+        // six-man set (149 GB, hours) was hard to read and spelled minutes with the metre's symbol
+        const clockTime = (secs) => {
+            const s = Math.max(0, Math.floor(secs)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
+            const ss = String(s % 60).padStart(2, '0');
+            return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
+        };
         // `KRBvKR.rtbw   07-Dec-2013 02:14   739600`
         const tbParseIndex = (html) => [...html.matchAll(/href="(K[^"]+\.(?:rtbw|rtbz))"[^<]*<\/a>\s+\S+\s+\S+\s+(\d+)/g)]
             .map(m => ({name: m[1], size: +m[2]}));
@@ -664,7 +670,7 @@ class GeneralSettings extends SettingsPage {
                     const pct = Math.round((done + skipped) * 100 / total);
                     say(t('set.tb_progress', '{pct}%  {files}/{total} files  {mb}/{totalMb} MB  {rate} MB/s  elapsed {elapsed}  ETA {eta}',
                         {pct, files: num(done + skipped), total: num(total), mb: num(mb), totalMb: num(totalMb), rate: num(rate, 1),
-                         elapsed: minSec(elapsed), eta: eta === null ? '--' : minSec(eta)})
+                         elapsed: clockTime(elapsed), eta: eta === null ? '--' : clockTime(eta)})
                         + (failed ? '  ' + t('set.tb_progress_failed', '({n} failed)', {n: num(failed)}) : ''));
                 };
                 const queue = wanted.slice();

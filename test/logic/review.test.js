@@ -2634,12 +2634,12 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     P(0, 'starting the engine');
     now.t += 20000;
     const at5 = P(0.05, 'move 2');
-    ok('REVIEW1-1 (3.1.335): a run after one stopped at 8% times from its own start (~6m 20s left at 5% after 20 s)',
-       / ~6m 20s left$/.test(at5), at5);
+    ok('REVIEW1-1 (3.1.335): a run after one stopped at 8% times from its own start (~6:20 left at 5% after 20 s)',
+       / ~6:20 left$/.test(at5), at5);
     now.t += 180000;
     const at50 = P(0.5, 'move 20');
-    ok('REVIEW1-1 (3.1.335): the same run at 50% after 200 s reads ~3m 20s, not the old run\'s clock',
-       / ~3m 20s left$/.test(at50), at50);
+    ok('REVIEW1-1 (3.1.335): the same run at 50% after 200 s reads ~3:20, not the old run\'s clock',
+       / ~3:20 left$/.test(at50), at50);
     // a 4-player run that stops ends the clock the same way onRun's and the classifier's catches do
     const r4 = declSrc(rj, 'run4pcReview');
     const r4catch = r4.slice(r4.indexOf('} catch (e) {'), r4.indexOf('} finally {'));
@@ -4311,3 +4311,18 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('...a longer pair wraps its number to a second line instead of overlapping the next cell',
        /flex-wrap:\s*wrap/.test(cell) && /white-space:\s*nowrap/.test(loss) && /flex:\s*none/.test(san) && /white-space:\s*nowrap/.test(san), [cell, san, loss]);
 }
+// ---- VIS-FORMATS-12 (3.1.343): one stopwatch format for durations, hours included ----
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // "~95m 12s left" had no hours and the axis wrote decimal minutes as "1.5m" (the metre's symbol)
+    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const now = {t: 1e9};
+    const ctx = vm.createContext({Date: {now: () => now.t}, Math, String});
+    vm.runInContext(['eta', 'etaText'].map(n => declSrc(rj, n)).join('\n').replace('const eta', 'var eta'), ctx);
+    const at = (frac, secs) => { vm.runInContext('eta.t0 = 0; eta.last = 1; etaText(0.001)', ctx); now.t += secs * 1000; return vm.runInContext(`etaText(${frac})`, ctx); };
+    const long = at(0.1, 634.7), short = at(0.5, 42), mid = at(0.5, 380);
+    ok('VIS-FORMATS-12: a review ETA past an hour reads h:mm:ss (~1:35:12), under one m:ss (~0:42, ~6:20)',
+       long === ' · ~1:35:12 left' && short === ' · ~0:42 left' && mid === ' · ~6:20 left', [long, short, mid]);
+    const svg = declSrc(rj, 'buildClockSvg');
+    ok('VIS-FORMATS-12: the think-time axis writes minutes as "min", not "m"', /toFixed\(1\) \+ ' min'/.test(svg) && !/\+ 'm'/.test(svg));
+})();

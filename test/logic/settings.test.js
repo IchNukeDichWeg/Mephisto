@@ -3713,7 +3713,7 @@ const G7 = (() => {
 }
 {
     const {ok, generalSrc} = G7;
-    const code = ['TB_DIRS', 'tbChosenDirs', 'tbParallel', 'tbEta', 'minSec', 'tbParseIndex'].map(n => declSrc(generalSrc, n)).join('\n');
+    const code = ['TB_DIRS', 'tbChosenDirs', 'tbParallel', 'tbEta', 'clockTime', 'tbParseIndex'].map(n => declSrc(generalSrc, n)).join('\n');
     const vals = {};
     const c = vm.createContext({$: (id) => (id in vals ? {value: vals[id]} : null)});
     vm.runInContext(code + '\nthis.dirs = tbChosenDirs; this.par = tbParallel; this.eta = tbEta; this.parse = tbParseIndex;', c);
@@ -4923,4 +4923,14 @@ const G7 = (() => {
         return K.some(k => !d[k] || (l !== 'en' && d[k] === en[k]) || (en[k].match(/\{\w+\}/g) || []).some(p => !d[k].includes(p)));
     });
     ok('GENERALJS-VIS-5: every locale translates the 19 tablebase lines and keeps their placeholders', K.length === 19 && !bad.length, [K.length, bad]);
+}
+// ---- VIS-FORMATS-12 (3.1.343): the tablebase download's elapsed and ETA carry hours ----
+{
+    const {ok, generalSrc} = G7;
+    // "elapsed 312m07s  ETA 497m12s" on a six-man set: no hours, and "m" is the metre
+    const c = vm.createContext({Math, String});
+    vm.runInContext(declSrc(generalSrc, 'clockTime') + '\nthis.f = clockTime;', c);
+    const got = [5, 59.9, 427, 3600, 29832, -3].map(c.f);
+    ok('VIS-FORMATS-12: clockTime is m:ss under an hour and h:mm:ss from one, never negative',
+       JSON.stringify(got) === JSON.stringify(['0:05', '0:59', '7:07', '1:00:00', '8:17:12', '0:00']), got);
 }
