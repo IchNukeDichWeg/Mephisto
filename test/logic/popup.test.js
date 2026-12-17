@@ -9943,3 +9943,35 @@ const G1 = (() => {
         ok('POPUP2-VIS-11: the FEN box keeps a usable minimum width', /min-width:\s*120px/.test(rule('#setup_fen_input')), rule('#setup_fen_input'));
     } catch (e) { fails++; console.log('FAIL POPUP2-VIS-11 threw: ' + (e && e.stack || e)); }
 }
+// ---- audit 3.1.343 POPUP1-VIS-18: icon-only panel buttons and the +/- steppers carry a translated accessible name ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const html = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
+    const isrc = fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8');
+    const LANGS = ['de', 'en', 'es', 'fr', 'hi', 'it', 'ja', 'ko', 'nl', 'pl', 'pt', 'ru', 'tr', 'zh'];
+    const loc = Object.fromEntries(LANGS.map(l => [l, JSON.parse(fs.readFileSync(ROOT + `/src/i18n/locales/${l}.json`, 'utf8'))]));
+    try {
+        const tagOf = (re) => (html.match(re) || [''])[0];
+        const used = new Set();
+        for (const id of ['setupfen', 'snapfen', 'selftest']) {
+            const tag = tagOf(new RegExp(`<button[^>]*\\bid="${id}"[^>]*>`));
+            const key = (/\bdata-i18n-aria="([^"]+)"/.exec(tag) || [])[1], en = (/\baria-label="([^"]+)"/.exec(tag) || [])[1];
+            ok(`POPUP1-VIS-18: #${id} (an SVG only) has an English aria-label matching its key`, !!key && en === loc.en[key], [key, en]);
+            if (key) used.add(key);
+        }
+        const steps = html.match(/<button class="qs-step"[^>]*>/g) || [];
+        const bad = steps.filter(t => { const d = (/data-d="(-?1)"/.exec(t) || [])[1]; const key = (/data-i18n-aria="([^"]+)"/.exec(t) || [])[1];
+            if (key) used.add(key);
+            return key !== (d === '-1' ? 'panel.aria.decrease' : 'panel.aria.increase') || (/aria-label="([^"]+)"/.exec(t) || [])[1] !== loc.en[key]; });
+        ok('POPUP1-VIS-18: every stepper names its direction through a locale key', steps.length >= 10 && bad.length === 0, bad);
+        const missing = [...used].flatMap(k => LANGS.filter(l => !loc[l][k] || (l !== 'en' && loc[l][k] === loc.en[k])).map(l => `${l}:${k}`));
+        ok('POPUP1-VIS-18: ...and each name is translated in all 14 locales', used.size === 5 && missing.length === 0, missing);
+        // apply() writes data-i18n-aria into aria-label, as it does -tip and -title
+        const c = vm.createContext({navigator: {platform: 'MacIntel'}}); c.self = c; vm.runInContext(isrc, c);
+        const I = c.MephistoI18n;
+        I.setFallback(loc.en); I.setStrings('de', loc.de);
+        const node = {dataset: {i18nAria: 'panel.aria.self_test'}, attrs: {'aria-label': 'Self-test'}, setAttribute(k, v) { this.attrs[k] = v; }};
+        I.apply({querySelectorAll: (s) => s === '[data-i18n-aria]' ? [node] : []});
+        ok('POPUP1-VIS-18: apply() translates aria-label from data-i18n-aria', node.attrs['aria-label'] === loc.de['panel.aria.self_test'], node.attrs);
+    } catch (e) { fails++; console.log('FAIL POPUP1-VIS-18 threw: ' + (e && e.stack || e)); }
+}

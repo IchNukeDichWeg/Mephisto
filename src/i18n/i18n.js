@@ -74,7 +74,7 @@ async function use(lang) {
 }
 
 // data-i18n replaces the FIRST TEXT NODE, not textContent, which would delete an icon or a live value
-// beside it; -ph, -tip, -title set attributes; -html the innerHTML.
+// beside it; -ph, -tip, -title, -aria (aria-label, the name of an icon-only control) set attributes; -html the innerHTML.
 function apply(scope) {
     const el = scope || root.document;
     if (!el || !el.querySelectorAll) return;
@@ -85,7 +85,7 @@ function apply(scope) {
         if (first) first.textContent = text;
         else if (!node.firstElementChild) node.textContent = text;
     }
-    for (const [sel, key, attr] of [['data-i18n-ph', 'i18nPh', 'placeholder'], ['data-i18n-tip', 'i18nTip', 'data-tooltip'], ['data-i18n-title', 'i18nTitle', 'title']]) {
+    for (const [sel, key, attr] of [['data-i18n-ph', 'i18nPh', 'placeholder'], ['data-i18n-tip', 'i18nTip', 'data-tooltip'], ['data-i18n-title', 'i18nTitle', 'title'], ['data-i18n-aria', 'i18nAria', 'aria-label']]) {
         for (const node of el.querySelectorAll(`[${sel}]`)) {
             const text = lookup(node.dataset[key]);
             if (text != null) node.setAttribute(attr, text);

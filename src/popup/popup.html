@@ -29,14 +29,14 @@
         data-tooltip="Re-detect the game: rescan the page and restart the analysis">
     <i class="mp-icon">↻</i>
 </button>
-<button data-i18n-tip="panel.tip.set_up_a_position_paste" id="setupfen" class="waves-effect waves-light btn tooltipped" data-position="left"
+<button data-i18n-tip="panel.tip.set_up_a_position_paste" id="setupfen" aria-label="Set up a position" data-i18n-aria="panel.aria.setup_fen" class="waves-effect waves-light btn tooltipped" data-position="left"
         data-tooltip="Set up a position: paste a FEN to analyse it instead of the board on the page. While a position is set the panel stops following the page; click again (or Re-detect) to go back to the live game.">
     <svg class="mp-svg-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
          stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/>
     </svg>
 </button>
-<button data-i18n-tip="panel.tip.read_the_position_off_the" id="snapfen" class="waves-effect waves-light btn tooltipped" data-position="left"
+<button data-i18n-tip="panel.tip.read_the_position_off_the" id="snapfen" aria-label="Read the position off the screen" data-i18n-aria="panel.aria.read_screen" class="waves-effect waves-light btn tooltipped" data-position="left"
         data-tooltip="Read the position off the screen: captures this tab, finds the board and loads it into the panel. Works on any site (a video, a diagram, an image). If no board is found you can drag a box around it.">
     <svg class="mp-svg-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
          stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -44,7 +44,7 @@
         <circle cx="12" cy="13" r="4"/>
     </svg>
 </button>
-<button data-i18n-tip="panel.tip.self_test_check_scraping_the" id="selftest" class="waves-effect waves-light btn tooltipped" data-position="left"
+<button data-i18n-tip="panel.tip.self_test_check_scraping_the" id="selftest" aria-label="Self-test" data-i18n-aria="panel.aria.self_test" class="waves-effect waves-light btn tooltipped" data-position="left"
         data-tooltip="Self-test: check scraping, the engine, and the native host">
     <!-- inline SVG, not a glyph or emoji: those show as a tofu box in many panel fonts -->
     <svg class="mp-svg-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
@@ -175,9 +175,9 @@
         <span data-i18n="panel.move_time_ms" data-i18n-tip="panel.tip.move_time" class="qs-label tooltipped" data-position="left"
               data-tooltip="How long the mouse takes to play the move once it is chosen (longer for long moves), plus a random extra of up to the same amount. The pause before it is Simulated Think Time.">Move Time (ms)</span>
         <div class="qs-stepper">
-            <button class="qs-step" type="button" tabindex="-1" data-for="qs_move" data-d="-1" aria-label="less">&minus;</button>
+            <button class="qs-step" type="button" tabindex="-1" data-for="qs_move" data-d="-1" aria-label="Decrease" data-i18n-aria="panel.aria.decrease">&minus;</button>
             <input id="qs_move" class="browser-default" type="number" min="0" step="25">
-            <button class="qs-step" type="button" tabindex="-1" data-for="qs_move" data-d="1" aria-label="more">+</button>
+            <button class="qs-step" type="button" tabindex="-1" data-for="qs_move" data-d="1" aria-label="Increase" data-i18n-aria="panel.aria.increase">+</button>
         </div>
     </div>
     <div class="qs-row qs-toggle">
@@ -221,9 +221,9 @@
     </div>
 <div class="qs-row qs-nums" id="qs_maia2_oppo_row">
         <div class="qs-stepper">
-            <button class="qs-step" type="button" tabindex="-1" data-for="qs_maia2_oppo" data-d="-1" aria-label="less">&minus;</button>
+            <button class="qs-step" type="button" tabindex="-1" data-for="qs_maia2_oppo" data-d="-1" aria-label="Decrease" data-i18n-aria="panel.aria.decrease">&minus;</button>
             <input id="qs_maia2_oppo" class="browser-default" type="number" min="600" max="2800" step="50">
-            <button class="qs-step" type="button" tabindex="-1" data-for="qs_maia2_oppo" data-d="1" aria-label="more">+</button>
+            <button class="qs-step" type="button" tabindex="-1" data-for="qs_maia2_oppo" data-d="1" aria-label="Increase" data-i18n-aria="panel.aria.increase">+</button>
         </div>
         <span id="qs_maia2_oppo_src" class="qs-note tooltipped" aria-live="polite" data-i18n-tip="panel.tip.maia2_elos" data-position="left"
               data-tooltip="Maia-2 plays a MATCHUP, not a level: one model that takes your rating and your
@@ -296,18 +296,18 @@
         <span data-i18n="panel.threads" data-i18n-tip="panel.tip.threads" class="qs-label tooltipped" data-position="left"
               data-tooltip="How many CPU threads the engine may use. More is stronger up to the cores you actually have; past that it is slower, not faster.">Threads</span>
         <div class="qs-stepper">
-            <button class="qs-step" type="button" tabindex="-1" data-for="qs_threads" data-d="-1" aria-label="less">&minus;</button>
+            <button class="qs-step" type="button" tabindex="-1" data-for="qs_threads" data-d="-1" aria-label="Decrease" data-i18n-aria="panel.aria.decrease">&minus;</button>
             <input id="qs_threads" class="browser-default" type="number" min="1" max="24" step="1">
-            <button class="qs-step" type="button" tabindex="-1" data-for="qs_threads" data-d="1" aria-label="more">+</button>
+            <button class="qs-step" type="button" tabindex="-1" data-for="qs_threads" data-d="1" aria-label="Increase" data-i18n-aria="panel.aria.increase">+</button>
         </div>
     </div>
     <div class="qs-row qs-nums">
         <span data-i18n="panel.multi_lines" data-i18n-tip="panel.tip.multi_lines" class="qs-label tooltipped" data-position="left"
               data-tooltip="How many candidate lines the engine reports. More lines means each one is searched less deeply.">Multi Lines</span>
         <div class="qs-stepper">
-            <button class="qs-step" type="button" tabindex="-1" data-for="qs_lines" data-d="-1" aria-label="less">&minus;</button>
+            <button class="qs-step" type="button" tabindex="-1" data-for="qs_lines" data-d="-1" aria-label="Decrease" data-i18n-aria="panel.aria.decrease">&minus;</button>
             <input id="qs_lines" class="browser-default" type="number" min="1" max="20" step="1">
-            <button class="qs-step" type="button" tabindex="-1" data-for="qs_lines" data-d="1" aria-label="more">+</button>
+            <button class="qs-step" type="button" tabindex="-1" data-for="qs_lines" data-d="1" aria-label="Increase" data-i18n-aria="panel.aria.increase">+</button>
         </div>
     </div>
     <div class="qs-row">
@@ -324,9 +324,9 @@
             <option value="depth" data-i18n="set.search_depth">Search Depth</option>
         </select>
         <div class="qs-stepper">
-            <button class="qs-step" type="button" tabindex="-1" data-for="qs_search" data-d="-1" aria-label="less">&minus;</button>
+            <button class="qs-step" type="button" tabindex="-1" data-for="qs_search" data-d="-1" aria-label="Decrease" data-i18n-aria="panel.aria.decrease">&minus;</button>
             <input id="qs_search" class="browser-default" type="number" min="50" max="30000" step="25">
-            <button class="qs-step" type="button" tabindex="-1" data-for="qs_search" data-d="1" aria-label="more">+</button>
+            <button class="qs-step" type="button" tabindex="-1" data-for="qs_search" data-d="1" aria-label="Increase" data-i18n-aria="panel.aria.increase">+</button>
         </div>
     </div>
     <div class="qs-row qs-toggle">
