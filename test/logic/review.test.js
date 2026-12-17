@@ -4326,3 +4326,11 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const svg = declSrc(rj, 'buildClockSvg');
     ok('VIS-FORMATS-12: the think-time axis writes minutes as "min", not "m"', /toFixed\(1\) \+ ' min'/.test(svg) && !/\+ 'm'/.test(svg));
 })();
+// ---- COLOR-SCHEME (export): options.css states light on :root, so the exported file's dark block states dark ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const css = vm.runInNewContext(declSrc(rv, 'EXPORT_RESET') + '\nEXPORT_RESET');
+    const i = css.indexOf('@media (prefers-color-scheme: dark)'), root = i < 0 ? '' : css.slice(css.indexOf(':root {', i), css.indexOf('}', css.indexOf(':root {', i)));
+    ok('COLOR-SCHEME: an exported report opened in a dark system paints its scrollbars and controls dark', /color-scheme: dark;/.test(root), root);
+}
