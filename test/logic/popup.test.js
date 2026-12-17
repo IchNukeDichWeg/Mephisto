@@ -13654,7 +13654,7 @@ const G1 = (() => {
     ok('VIS-I18N-6 (3.1.343): an illegal scraped position is explained in German too',
        c.ill('8/8/8/8/8/8/8/K6k w - - 0 1') === de['panel.msg.illegal_position'], c.ill('8/8/8/8/8/8/8/K6k w - - 0 1'));
     ok('VIS-I18N-6 (3.1.343): the panel passes the content script\'s reason through the translator',
-       /if \(response\.moveDropped\) \{ set_idle_reason\(move_dropped_text\(response\.moveDropped\)\); return; \}/.test(pj));
+       /if \(response\.moveDropped\) \{\s*const why = move_dropped_text\(response\.moveDropped\);\s*set_idle_reason\(why\);/.test(pj));
 }
 // ---- CONTENT3-VIS-1 (3.1.343): the panel's own drop refusal agrees with the content script's, and only on our turn ----
 {
@@ -13681,4 +13681,29 @@ const G1 = (() => {
     ok('...and it no longer claims Autoplay cannot place pocket pieces, which it does on lichess (drop_lichess_only)',
        !/cannot place pieces from the pocket/i.test(en['panel.msg.drop_by_hand']) && /lichess/.test(en['panel.msg.drop_lichess_only']),
        en['panel.msg.drop_by_hand']);
+}
+// ---- CONTENT3-VIS-2 (3.1.343): a move-dropped reason stays long enough to read, not 30-500 ms ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const at = pj.indexOf('        if (response.moveDropped) {');
+    const branch = pj.slice(at, pj.indexOf('\n        }\n', at) + 10);
+    const el = {textContent: '', hidden: true};
+    let now = 1000;
+    const c = vm.createContext({Date: {now: () => now}, Math, el, PANEL_ROOT: {getElementById: () => el},
+        move_dropped_text: (r) => typeof r === 'string' ? r : (r && r.text) || ''});
+    vm.runInContext(['idle_hold_until', 'MOVE_DROPPED_HOLD_MS', 'set_idle_reason', 'clear_idle_reason']
+        .map(n => declSrc(pj, n)).join('\n').replace('let idle_hold_until', 'var idle_hold_until')
+        + '\nvar idle_reason_text = "";\nfunction drop(response) { ' + branch.replace('return;', 'return true;') + ' }', c);
+    const shown = () => el.hidden ? '' : el.textContent;
+    vm.runInContext(`drop({moveDropped: {key: 'panel.msg.board_moved_on', text: 'The board moved on while it was thinking: re-analysing.'}})`, c);
+    now += 120; vm.runInContext('clear_idle_reason()', c);   // the re-pushed position's on_new_pos
+    const soon = shown();
+    now += 2500; vm.runInContext('clear_idle_reason()', c);   // a later frame
+    const later = shown();
+    ok('CONTENT3-VIS-2 (3.1.343): the board-moved-on reason survives the re-pushed position\'s clear and goes after the hold',
+       at > 0 && /board moved on/.test(soon) && later === '', [soon, later]);
+    vm.runInContext('idle_hold_until = 1e15', c);   // a held error (MPH-E10, the self-test) keeps its longer hold
+    vm.runInContext(`drop({moveDropped: 'x'})`, c);
+    ok('...and it never shortens a longer hold already in place', vm.runInContext('idle_hold_until', c) === 1e15);
 }

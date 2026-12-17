@@ -593,8 +593,15 @@ async function initPanel(root, tabId) {
         if (!PANEL_BOOTED) return;
         // ignore other tabs' broadcasts (background messages have no sender.tab)
         if (MY_TAB_ID && sender.tab && sender.tab.id !== MY_TAB_ID) return;
-        // the content script could not play a move: say why in the panel
-        if (response.moveDropped) { set_idle_reason(move_dropped_text(response.moveDropped)); return; }
+        // the content script could not play a move: say why in the panel, held MOVE_DROPPED_HOLD_MS. A
+        // "board moved on" drop re-pushes the new position within 30-500 ms, and its on_new_pos clear
+        // hid the line before it could be read while the readout under it jumped down and back up.
+        if (response.moveDropped) {
+            const why = move_dropped_text(response.moveDropped);
+            set_idle_reason(why);
+            if (why) idle_hold_until = Math.max(idle_hold_until, Date.now() + MOVE_DROPPED_HOLD_MS);
+            return;
+        }
         if (response.gameActionFailed) { resign_gave_up(response.reason); return; }
         // the arrows drawn on the site's board changed (see USER ARROWS)
         if (Array.isArray(response.userArrows)) {
@@ -5604,6 +5611,7 @@ let idle_reason_text = '';
 // a short hold for a requested answer: engine frames clear the line, and wiped the self-test result
 // within a frame (measured 12.09.2026). A real reason still wins.
 let idle_hold_until = 0;
+const MOVE_DROPPED_HOLD_MS = 2500;   // long enough to read a one-line reason
 
 function set_idle_reason(text) {
     if (!text && Date.now() < idle_hold_until) return;
