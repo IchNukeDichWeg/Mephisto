@@ -518,13 +518,13 @@ class GeneralSettings extends SettingsPage {
         const bigNote = (men) => Object.keys(men || {}).some(n => +n > 5)
             ? ' ' + MephistoI18n.t('set.tb_big_online', '6- and 7-man tables are too large to read in the browser: those positions use the native host path below, or the online lookup.')
             : '';
-        // every line here follows the panel's language, numbers included (the own-book line does the same)
+        // every line here follows the panel's language; the counts are grouped as every other count on
+        // this page (groupDigits, 1'234): Intl grouped them 1,234 / 1.234 / 1 234 by language
         const t = (k, d, v) => MephistoI18n.t(k, d, v);
-        const num = (x, d = 0) => new Intl.NumberFormat(MephistoI18n.lang || 'en', {minimumFractionDigits: d, maximumFractionDigits: d}).format(x);
-        const menList = (men) => Object.keys(men).sort().map(n => t('set.tb_men_count', '{n}-man: {count}', {n, count: num(men[n])})).join(', ');
+        const menList = (men) => Object.keys(men).sort().map(n => t('set.tb_men_count', '{n}-man: {count}', {n, count: groupDigits(men[n])})).join(', ');
         const tablesLine = (count, men, browser) => browser
-            ? t('set.tb_tables_browser', '{count} tables ({men}). Tablebase answers from this folder first, in the browser.', {count: num(count), men: menList(men)})
-            : t('set.tb_tables_native', '{count} tables ({men}). Tablebase answers from this folder first, through the native host.', {count: num(count), men: menList(men)});
+            ? t('set.tb_tables_browser', '{count} tables ({men}). Tablebase answers from this folder first, in the browser.', {count: groupDigits(count), men: menList(men)})
+            : t('set.tb_tables_native', '{count} tables ({men}). Tablebase answers from this folder first, through the native host.', {count: groupDigits(count), men: menList(men)});
         const sync = async () => {
             const perm = await self.MephistoTbStore.permission();
             tbDownload.folder = perm !== 'missing';     // read by the download click, which may not await first

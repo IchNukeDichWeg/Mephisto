@@ -4916,8 +4916,9 @@ const G7 = (() => {
            none.first === de['set.tb_none'] && none.check === 'Kein nativer Engine-Host installiert: SETUP.', none);
         ok('GENERALJS-VIS-5: Check with no folder and no Host Path says so in German, not "(no folder chosen)" inside MPH-T07',
            unset.check === de['set.tb_none'], unset);
-        ok('GENERALJS-VIS-5: a folder\'s table count reads in German, with a German number and "-Steiner"',
-           nb(have.first).startsWith('1.234 Tabellen (3-Steiner: 5, 4-Steiner: 30). ') && /im Browser/.test(have.first)
+        // the count is grouped 1'234 as every count on the page (groupDigits), no longer Intl's German 1.234
+        ok('GENERALJS-VIS-5: a folder\'s table count reads in German, grouped like the page\'s other counts, and "-Steiner"',
+           nb(have.first).startsWith("1'234 Tabellen (3-Steiner: 5, 4-Steiner: 30). ") && /im Browser/.test(have.first)
            && /über den nativen Host\.$/.test(have.check), have);
     }).catch(e => ok('GENERALJS-VIS-5: the tablebase status runs', false, String(e)));
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
@@ -5363,6 +5364,10 @@ const HK = (() => {
     ok('GENERALJS-RARE-9: no English template left in the diagnostics and puzzle lines, and no bare toLocaleString() on the page or the book counts',
        !/textContent = [`']/.test(diag) && !/textContent = `/.test(pz) && !/say\([`']/.test(pz) && !/toLocaleString\(\)/.test(g) && !/toLocaleString\(\)/.test(pop),
        [diag.match(/textContent = [`'][^;]{0,30}/), pz.match(/(textContent = `|say\([`'])[^;]{0,30}/)]);
+    // the tablebase lines grouped their counts with Intl (1,234 / 1.234 / 1 234 by language), every other count here groupDigits
+    const tbAt = g.indexOf('        const menList = '), tb = g.slice(tbAt, g.indexOf('        const sync = async () => {', tbAt));
+    ok('GENERALJS-RARE-9: ...and the tablebase table counts are grouped like every other count on the page (groupDigits, no Intl)',
+       !/Intl\./.test(g) && (tb.match(/groupDigits\(/g) || []).length === 3, tb.slice(0, 200));
     const keys = Object.keys(en).filter(k => k.startsWith('set.diag_') || k.startsWith('set.pz_'));
     const ph = (s) => (s.match(/\{\w+\}/g) || []).sort().join();
     const bad = fs.readdirSync(ROOT + '/src/i18n/locales').filter(f => f.endsWith('.json')).map(f => f.slice(0, -5)).filter(l => l !== 'en')
