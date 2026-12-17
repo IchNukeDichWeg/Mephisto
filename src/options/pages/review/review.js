@@ -1260,7 +1260,7 @@ function renderCards() {
             <div style="margin-top:10px">${rows}</div>
             ${ind.acpl == null ? '' : `<div class="rv-kv" style="margin-top:8px"><span>${esc(tr('rv.card_acpl', 'Avg. centipawn loss'))}</span><span>${ind.acpl}</span></div>`}
             ${ind.top1 == null ? '' : `<div class="rv-kv"><span>${esc(tr('rv.card_top1', 'Engine\'s first choice'))}</span><span>${(ind.top1 * 100).toFixed(0)}%</span></div>`}
-            ${ind.secMedian == null ? '' : `<div class="rv-kv"><span>${esc(tr('rv.card_think', 'Median think time'))}</span><span>${ind.secMedian.toFixed(1)}s</span></div>`}
+            ${ind.secMedian == null ? '' : `<div class="rv-kv"><span>${esc(tr('rv.card_think', 'Median think time'))}</span><span>${fmtThink(ind.secMedian, 1)}</span></div>`}
         </div>`;
     };
     $('rv_cards').innerHTML = card('w') + card('b');
@@ -1479,6 +1479,14 @@ function renderRetry() {
 // How the clock was spent per player: steady, spiky or flat say different things, and the median
 // cannot. Ten roughly logarithmic buckets (five piled blitz into the first two): think time is many
 // moves under a second and a long tail past a minute. Minutes are "min": "m" is the metre.
+// One spelling for a think time wherever the report shows one: the strip read a 90 s move "1.5 min"
+// beside "Longest think 90s", and a decimal minute is easily read as 1:50.
+function fmtThink(sec, digits = 0) {
+    if (sec < 59.5) return sec.toFixed(digits) + 's';
+    const r = Math.round(sec);
+    return `${Math.floor(r / 60)}:${String(r % 60).padStart(2, '0')} min`;
+}
+
 const TIME_BUCKETS = [[1, '≤1s'], [2, '1–2s'], [3, '2–3s'], [5, '3–5s'], [8, '5–8s'],
                       [15, '8–15s'], [30, '15–30s'], [60, '30–60s'], [120, '1–2 min'], [Infinity, '>2 min']];
 function renderTimeCards() {
@@ -1502,7 +1510,7 @@ function renderTimeCards() {
             <h4>${esc(playerName(color))} - clock</h4>
             <div class="rv-str-curve">${bars}</div>
             <div class="rv-time-labels">${labels}</div>
-            <div class="rv-kv" style="margin-top:8px"><span>Longest think</span><span>${Math.max(...secs).toFixed(0)}s</span></div>
+            <div class="rv-kv" style="margin-top:8px"><span>Longest think</span><span>${fmtThink(Math.max(...secs))}</span></div>
         </div>`;
     };
     host.innerHTML = card('w') + card('b');
@@ -1563,7 +1571,7 @@ function buildClockSvg(box) {
         return `<rect x="${(x(m.ply + 1) - bw / 2).toFixed(1)}" y="${(m.color === 'w' ? MID - h : MID).toFixed(1)}" `
             + `width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="1" `
             + (Core.STOP_CLASSES.includes(k) ? `class="rv-c-${k}" fill="var(--rv-c)"` : `fill="var(--mp-mute)" opacity="0.55"`)
-            + `><title>${esc(moveLabel(m))} ${m.seconds.toFixed(1)}s</title></rect>`;
+            + `><title>${esc(moveLabel(m))} ${fmtThink(m.seconds, 1)}</title></rect>`;
     }).join('');
     const font = 'font-family="-apple-system, system-ui, sans-serif" font-size="10.5" fill="var(--mp-mute)"';
     return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
@@ -1571,7 +1579,7 @@ function buildClockSvg(box) {
         <line x1="0" y1="${MID}" x2="${W}" y2="${MID}" stroke="var(--mp-line)" stroke-width="1"/>
         ${bars}
         <text x="4" y="11" ${font}>${esc(tr('rv.time_per_move', 'Time per move'))}</text>
-        <text x="${W - 4}" y="11" text-anchor="end" ${font}>${top >= 60 ? (top / 60).toFixed(1) + ' min' : Math.round(top) + 's'}</text>
+        <text x="${W - 4}" y="11" text-anchor="end" ${font}>${fmtThink(top)}</text>
         <line id="rv_clock_cursor" x1="0" y1="0" x2="0" y2="${H}" stroke="var(--mp-on)" stroke-width="2"/>
     </svg>`;
 }

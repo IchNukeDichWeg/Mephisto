@@ -4238,7 +4238,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     vm.runInContext('const Core = self.MephistoReviewCore; let report = null; const $ = (id) => id === "rv_clock" ? host : null;'
         + 'const esc = (s) => String(s); const shownClass = (m) => m.klass || "ungraded"; const moveLabel = (m) => m.san;'
         + fn('tr')
-        + fn('incrementFromTimeControl') + fn('fillThinkTime') + fn('clockMoves') + fn('renderClock') + fn('buildClockSvg'), c);
+        + fn('incrementFromTimeControl') + fn('fillThinkTime') + fn('clockMoves') + fn('renderClock') + fn('fmtThink') + fn('buildClockSvg'), c);
     // 3+2 blitz: 1.e4 (180) e5 (180) 2.Nf3 (175: 7s used with the 2s back) Nc6 (181: 1s used) 3.Bc4 blunder (150: 27s)
     const moves = [['e4', 180, 'book'], ['e5', 180, 'book'], ['Nf3', 175, 'best'], ['Nc6', 181, 'best'], ['Bc4', 150, 'blunder']]
         .map(([san, clk, klass], ply) => ({san, clk, klass, ply, color: ply % 2 ? 'b' : 'w'}));
@@ -4331,7 +4331,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('VIS-FORMATS-12: a review ETA past an hour reads h:mm:ss (~1:35:12), under one m:ss (~0:42, ~6:20)',
        long === ' · ~1:35:12 left' && short === ' · ~0:42 left' && mid === ' · ~6:20 left', [long, short, mid]);
     const svg = declSrc(rj, 'buildClockSvg');
-    ok('VIS-FORMATS-12: the think-time axis writes minutes as "min", not "m"', /toFixed\(1\) \+ ' min'/.test(svg) && !/\+ 'm'/.test(svg));
+    // since SHOT-REVIEW (lane 6) the axis goes through fmtThink, m:ss min, so it agrees with "Longest think"
+    ok('VIS-FORMATS-12: the think-time axis writes minutes as "min", not "m"', /fmtThink\(top\)/.test(svg) && / min`/.test(declSrc(rj, 'fmtThink')) && !/\+ 'm'/.test(svg));
 })();
 // ---- COLOR-SCHEME (export): options.css states light on :root, so the exported file's dark block states dark ----
 {
@@ -5337,12 +5338,13 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         const ctx = vm.createContext({Math, String, Number, Infinity});
         vm.runInContext('var report = {positions: new Array(5).fill({}), moves: [{ply: 0, color: "w", seconds: 4, san: "e4"}, {ply: 1, color: "b", seconds: 90, san: "e5"}]};\n'
             + 'const esc = (s) => String(s); const shownClass = () => "best"; const moveLabel = (m) => m.san; const Core = {STOP_CLASSES: []};\n'
-            + ['tr', 'TIME_BUCKETS', 'buildClockSvg'].map(n => declSrc(rj, n)).join('\n'), ctx);
+            + ['tr', 'fmtThink', 'TIME_BUCKETS', 'buildClockSvg'].map(n => declSrc(rj, n)).join('\n'), ctx);
         const labels = vm.runInContext('TIME_BUCKETS.map(b => b[1])', ctx);
         ok('SHOT-REVIEW-23: the clock card\'s minute buckets read "min", never the metre\'s "m"',
            labels.slice(-2).join() === '1–2 min,>2 min' && labels.every(l => !/\dm$/.test(l)), labels);
         const top = /text-anchor="end"[^>]*>([^<]*)</.exec(vm.runInContext('buildClockSvg({w: 400, h: 56})', ctx))[1];
-        ok('SHOT-REVIEW-23: the clock strip labels a 90 s think 1.5 min', top === '1.5 min', top);
+        // REVIEW1-VIS-13 replaced the decimal minute: 1:30 min, as "Longest think" beside it now reads
+        ok('SHOT-REVIEW-23: the clock strip labels a 90 s think in minutes (1:30 min)', top === '1:30 min', top);
         const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
         // the ETA is a stopwatch (VIS-FORMATS-12, ~6:20 left), so it carries no minute symbol to get wrong
         ok('SHOT-REVIEW-23: the English ETA writes no "m" for minutes (a stopwatch: ~{t} left)', en['rv.eta_left'] === '~{t} left', en['rv.eta_left']);
@@ -5448,4 +5450,23 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok('REVIEW1-RARE-1: onInit binds the route listener once per injection, like pagehide',
            /removeEventListener\('hashchange', leaveRetryOnRoute\);\s*window\.addEventListener\('hashchange', leaveRetryOnRoute\)/.test(rj));
     } catch (e) { fails++; console.log('FAIL REVIEW1-RARE-1 threw: ' + (e && e.stack || e)); }
+}
+// ---- audit 3.1.343 REVIEW1-VIS-13: one think time, one spelling on the clock strip and the time cards ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    try {
+        const els = {rv_time_wrap: {classList: {toggle() {}}}, rv_time_cards: {innerHTML: ''}};
+        const secs = [90, 4, 5, 6, 7, 8, 3, 2];
+        const ctx = vm.createContext({Math, String, Number, Infinity, $: (id) => els[id] || null});
+        vm.runInContext('var report = {positions: new Array(10).fill({}), game: {tags: {}}, moves: ' + JSON.stringify(secs.map((s, i) => ({ply: i, color: i % 2 ? 'b' : 'w', seconds: s, san: 'e4'}))) + '};\n'
+            + 'const esc = (s) => String(s); const shownClass = () => "best"; const moveLabel = (m) => m.san; const Core = {STOP_CLASSES: []}; const playerName = (c) => c;\n'
+            + ['tr', 'fmtThink', 'TIME_BUCKETS', 'buildClockSvg', 'renderTimeCards'].map(n => declSrc(rj, n)).join('\n'), ctx);
+        const strip = /text-anchor="end"[^>]*>([^<]*)</.exec(vm.runInContext('buildClockSvg({w: 400, h: 56})', ctx))[1];
+        vm.runInContext('renderTimeCards()', ctx);
+        const longest = (/Longest think<\/span><span>([^<]*)</.exec(els.rv_time_cards.innerHTML) || [])[1];
+        ok('REVIEW1-VIS-13: a 90 s think reads the same on the clock strip and in "Longest think"', strip === longest && longest === '1:30 min', {strip, longest});
+        const f = vm.runInContext('[fmtThink(59.4), fmtThink(59.6), fmtThink(125), fmtThink(2.34, 1), fmtThink(3600)]', ctx);
+        ok('REVIEW1-VIS-13: under a minute stays seconds, a minute or more is m:ss with no 1:60',
+           JSON.stringify(f) === JSON.stringify(['59s', '1:00 min', '2:05 min', '2.3s', '60:00 min']), f);
+    } catch (e) { fails++; console.log('FAIL REVIEW1-VIS-13 threw: ' + (e && e.stack || e)); }
 }
