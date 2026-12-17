@@ -12096,3 +12096,41 @@ const G1 = (() => {
     ok('POPUP4-VIS-9: every row hint is fitted when made and again when its row first gets a size',
        /fit_hotkey_hint\(label\);\s*if \(typeof ResizeObserver === 'function'\)\s*\(hotkey_hint_fit_obs \|\|= new ResizeObserver\(es => es\.forEach\(e => fit_hotkey_hint\(e\.target\)\)\)\)\.observe\(label\);/.test(declSrc(psrc, 'annotate_hotkey_labels')));
 }
+// ---- audit 3.1.343 POPUP4-RARE-7: a stale sheet listener cannot close a freshly opened sheet ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const byId = (n, id) => n.id === id ? n : n.children.reduce((f, c) => f || byId(c, id), null);
+    let body;
+    const mk = () => ({children: [], style: {}, parent: null, id: '',
+        append(...c) { c.forEach(x => this.appendChild(x)); },
+        appendChild(c) { c.parent = this; this.children.push(c); },
+        addEventListener() {}, remove() { if (this.parent) { this.parent.children = this.parent.children.filter(x => x !== this); this.parent = null; } },
+        get isConnected() { let p = this; while (p.parent) p = p.parent; return p === body; }});
+    body = mk();
+    // document capture listeners, dispatched as the DOM does: the list is copied when the event starts,
+    // a listener added during it does not run, one removed during it does not run either
+    let docL = [];
+    const document = {createElement: mk,
+        addEventListener: (t, f) => { if (!docL.includes(f)) docL.push(f); },
+        removeEventListener: (t, f) => { docL = docL.filter(x => x !== f); }};
+    const dispatch = (e) => { for (const f of [...docL]) if (docL.includes(f)) f(e); };
+    const c = vm.createContext({document, PANEL_ROOT: {getElementById: id => byId(body, id)}, panel_body: () => body,
+        MephistoConfig: {hotkeys: () => ({shortcuts: '?'}), HOTKEY_LABELS: {shortcuts: 'Show shortcuts'}, hotkeyCustom: () => [], HOTKEY_CUSTOM: [], hotkeyMacros: () => []},
+        i18n: (k, d) => d, hotkey_pretty: k => k || ''});
+    vm.runInContext(['shortcut_sheet_rows', 'shortcut_sheet_esc', 'close_shortcut_sheet', 'toggle_shortcut_sheet'].map(n => declSrc(psrc, n)).join('\n'), c);
+    // the content script's hotkey listener, registered first: the shortcuts key toggles the sheet
+    document.addEventListener('keydown', e => { if (e.key === '?') vm.runInContext('toggle_shortcut_sheet()', c); }, true);
+    const ev = key => ({key, prevented: false, preventDefault() { this.prevented = true; }, stopPropagation() {}});
+    vm.runInContext('toggle_shortcut_sheet()', c);
+    for (const ch of [...body.children]) ch.remove();   // the panel rebuilt under the open sheet (panel_reload), no close
+    dispatch(ev('?'));                        // the shortcuts key is the first key after it
+    ok('POPUP4-RARE-7: the sheet the key opens stays open while the old sheet\'s listener runs in the same keypress',
+       !!byId(body, 'mp-shortcuts') && docL.length === 2, docL.length);
+    const states = [];
+    for (let i = 0; i < 3; i++) { dispatch(ev('?')); states.push(!!byId(body, 'mp-shortcuts')); }
+    ok('POPUP4-RARE-7: ...and the key keeps closing and opening it after that', states.join() === 'false,true,false', states);
+    dispatch(ev('?'));
+    const e = ev('Escape'); dispatch(e);
+    ok('POPUP4-RARE-7: Esc still closes it and leaves only the hotkey listener', !byId(body, 'mp-shortcuts') && e.prevented && docL.length === 1, docL.length);
+}

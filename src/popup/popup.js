@@ -8084,15 +8084,22 @@ function toggle_shortcut_sheet() {
     sheet.append(title, grid, hint);
     sheet.addEventListener('click', close_shortcut_sheet);
     host.appendChild(sheet);
-    // Esc is no binding, so the sheet listens itself while open; a panel torn down under it (panic)
-    // leaves the listener, which removes itself via isConnected.
-    shortcut_sheet_esc = (e) => {
-        if (!sheet.isConnected) { close_shortcut_sheet(); return; }
+    // Esc is no binding, so the sheet listens itself while open; a panel torn down under it (panic, a
+    // reload) leaves the listener, which then removes only itself. Not close_shortcut_sheet(): when the
+    // first key afterwards is the shortcuts key, a new sheet opens earlier in the same keypress, and that
+    // call removed the new sheet and its listener while this stale one stayed for good.
+    const esc = (e) => {
+        if (!sheet.isConnected) {
+            document.removeEventListener('keydown', esc, true);
+            if (shortcut_sheet_esc === esc) shortcut_sheet_esc = null;
+            return;
+        }
         if (e.key !== 'Escape') return;
         e.preventDefault(); e.stopPropagation();
         close_shortcut_sheet();
     };
-    document.addEventListener('keydown', shortcut_sheet_esc, true);
+    shortcut_sheet_esc = esc;
+    document.addEventListener('keydown', esc, true);
     return true;
 }
 
