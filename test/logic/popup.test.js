@@ -3735,7 +3735,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
     const fn = (head, end) => { const a = s.indexOf(head), b = s.indexOf(end, a); return a < 0 || b < 0 ? '' : s.slice(a, b); };
-    const code = fn('async function with_panel_hidden(', '\n}\n') + '\n}\n'
+    const code = declSrc(s, 'panel_hide') + '\n' + fn('async function with_panel_hidden(', '\n}\n') + '\n}\n'
         + fn('function download_progress_text(', '\n}\n') + '\n}\n'
         + fn('async function snap_position(', '\n    // The recogniser reports placement only') + '\n}\n';
     const wrap = {style: {opacity: '0.9'}}, msgs = [], listeners = new Set(), seen = {};
@@ -4704,7 +4704,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
     const fn = (head, end) => { const a = s.indexOf(head), b = s.indexOf(end, a); return a < 0 || b < 0 ? '' : s.slice(a, b); };
-    const code = fn('async function with_panel_hidden(', '\n}\n') + '\n}\n'
+    const code = declSrc(s, 'panel_hide') + '\n' + fn('async function with_panel_hidden(', '\n}\n') + '\n}\n'
         + fn('function download_progress_text(', '\n}\n') + '\n}\n'
         + fn('async function snap_position(', '\n    // The recogniser reports placement only') + '\n}\n';
     const read = async (inPage) => {
@@ -11202,3 +11202,32 @@ const G1 = (() => {
     ok('POPUP2-RARE-6 (3.1.343): a stop and start inside one read leaves ONE read chain, which a stop still ends',
        Array.isArray(got) && got.join() === '1,true,1,0', got);
 })().catch(e => { fails++; console.log('FAIL POPUP2-RARE-6 checks threw: ' + (e && e.stack || e)); });
+// Audit 3.1.343 POPUP2-RARE-1: a double-click on Read Position ran two hidden captures at once. The second saved
+// the first's opacity '0' as "before" and wrote it back last, so the panel stayed invisible (and still took
+// clicks) until a resize or reload. Runs the REAL with_panel_hidden, both orders of the two captures.
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const run = async (secondFirst) => {
+        const wrap = {style: {opacity: '0.85'}};
+        const c = vm.createContext({Promise, setImmediate, requestAnimationFrame: (f) => setImmediate(f),
+            PANEL_ROOT: {getElementById: (id) => id === 'mephisto-overlay' ? wrap : null}});
+        vm.runInContext(declSrc(s, 'panel_hide') + '\n' + declSrc(s, 'with_panel_hidden'), c);
+        const shows = [], done = [], during = [];
+        const call = () => vm.runInContext('with_panel_hidden', c)((show) => new Promise((r) => { shows.push(show); done.push(r); }));
+        const a = call();
+        await new Promise((r) => setImmediate(() => setImmediate(r)));   // A is hidden and waiting on its capture
+        const b = call();                                                // the second click lands inside it
+        while (shows.length < 2) await new Promise((r) => setImmediate(r));
+        const order = secondFirst ? [1, 0] : [0, 1];
+        shows[order[0]](); during.push(wrap.style.opacity);   // one frame taken: the other still needs the panel hidden
+        shows[order[1]]();
+        done.forEach((r) => r());
+        await Promise.all([a, b]);
+        return [during[0], wrap.style.opacity];
+    };
+    let got;
+    try { got = [await run(false), await run(true)]; } catch (e) { got = 'threw ' + e.message; }
+    ok('POPUP2-RARE-1 (3.1.343): two overlapping hidden captures bring the panel back to its own opacity, in either order',
+       Array.isArray(got) && got.flat().join() === '0,0.85,0,0.85', got);
+})().catch(e => { fails++; console.log('FAIL POPUP2-RARE-1 checks threw: ' + (e && e.stack || e)); });

@@ -4327,12 +4327,19 @@ function update_snap_follow_button() {
 // The panel hides for a capture that must FIND the board (the detector picked the panel's own board;
 // blanking it took a strip of the real board). Not for follow reads (known box; would flicker).
 // fn gets `show` to bring it back once the frame is captured (before recognition / a model download).
+// Nested calls (a double-click on Read Position) share ONE saved opacity and the last show restores it: each
+// call saving its own let the second save the first's '0' and write it back last, an invisible panel.
+const panel_hide = {depth: 0, before: ''};
 async function with_panel_hidden(fn) {
     const wrap = PANEL_ROOT.getElementById && PANEL_ROOT.getElementById('mephisto-overlay');
     if (!wrap) return fn(null);                   // toolbar popup: not in the captured tab
-    const before = wrap.style.opacity;
+    if (panel_hide.depth++ === 0) panel_hide.before = wrap.style.opacity;
     let shown = false;
-    const show = () => { if (!shown) { shown = true; wrap.style.opacity = before || ''; } };
+    const show = () => {
+        if (shown) return;
+        shown = true;
+        if (--panel_hide.depth === 0) wrap.style.opacity = panel_hide.before || '';
+    };
     wrap.style.opacity = '0';
     // two frames: one for the style to apply, one for the compositor to have painted without it
     await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));

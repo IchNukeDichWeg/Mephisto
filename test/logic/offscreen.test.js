@@ -860,7 +860,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     // the panel's press asks for fresh, in the page and in the toolbar popup; the worker forwards it
     const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
     const fn = (head, end) => { const i = s.indexOf(head), j = s.indexOf(end, i); return i < 0 || j < 0 ? '' : s.slice(i, j); };
-    const code = declSrc(s, 'with_panel_hidden') + '\n'
+    const code = declSrc(s, 'panel_hide') + '\n' + declSrc(s, 'with_panel_hidden') + '\n'
         + declSrc(s, 'download_progress_text') + '\n'
         + fn('async function snap_position(', '\n    // The recogniser reports placement only') + '\n}\n';
     const sent = async (inPage) => {
