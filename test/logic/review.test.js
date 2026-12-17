@@ -4828,3 +4828,12 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const spans = [...rsrc.matchAll(/class="rv-pv"[^>]*>/g)].map(m => m[0]);
     ok('SHOT-REVIEW-12: ...the move view and the Retry view both draw their lines with it, and no rv-pv span lacks a title',
        (rsrc.match(/\$\{pvSpan\((?:pos|retry)\.fen, l\.pv\)\}/g) || []).length === 2 && spans.every(s => /title=/.test(s)), spans); }
+// ---- audit 3.1.343 VIS-CSS-22 / SHOT-REVIEW-6: a three-digit move number fits its column ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const css = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const rule = (sel) => { const i = css.indexOf('\n' + sel + ' {'); return i < 0 ? '' : css.slice(i, css.indexOf('}', i)); };
+    const track = parseFloat((/grid-template-columns:\s*([\d.]+)px/.exec(rule('.rv-mrow')) || [])[1]);
+    const pad = (/padding:\s*([^;]+);/.exec(rule('.rv-mnum')) || [])[1] || '';
+    const parts = pad.trim().split(/\s+/).map(parseFloat), side = parts.length === 1 ? 2 * parts[0] : parts.length === 4 ? parts[1] + parts[3] : 2 * parts[1];
+    // measured in the rig: "100" in the 12px tabular digits is 23px wide; the cell clips with an ellipsis
+    ok('VIS-CSS-22: the number column leaves room for "100"', track - side >= 23, {track, pad}); }

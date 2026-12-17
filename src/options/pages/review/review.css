@@ -364,7 +364,9 @@ html.dark .rv-player .rv-p-title { color: #c9a227; }
 }
 .rv-mrow:first-child { border-top: none; }
 .rv-mnum {
-    padding: 5px 8px;
+    /* 4px, not 8px, at the sides: the 34px track then leaves 26px, and "100" needs 23px (measured in the
+       rig); at 18px every number from move 100 on showed as "1…" */
+    padding: 5px 4px;
     color: var(--mp-mute);
     font-size: 12px;
     font-variant-numeric: tabular-nums;
