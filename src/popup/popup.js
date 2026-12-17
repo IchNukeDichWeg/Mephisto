@@ -1333,13 +1333,7 @@ function init_quick_settings() {
         memLabel.textContent = memSlider.value;
         memSlider.addEventListener('input', () => { memLabel.textContent = memSlider.value; });
     }
-    // The fill up to the thumb (`--fill`) is per value, which CSS can't compute. Runs last, after the
-    // Elo and Maia sliders got their real ranges.
-    const paint_range = (r) => {
-        const min = Number(r.min) || 0, max = Number(r.max);
-        const span = (max - min) || 1;
-        r.style.setProperty('--fill', ((Number(r.value) - min) / span * 100) + '%');
-    };
+    // Runs last, after the Elo and Maia sliders got their real ranges.
     for (const r of PANEL_ROOT.querySelectorAll('input[type=range]')) {
         paint_range(r);
         r.addEventListener('input', () => paint_range(r));
@@ -1586,6 +1580,14 @@ function engine_elo() {
     return (Number.isFinite(lo) && Number.isFinite(hi) && Number.isFinite(n)) ? Math.max(lo, Math.min(hi, Math.round(n))) : config.elo;
 }
 
+// The fill up to the thumb (`--fill`) is per value, which CSS can't compute. Setting `.value` in code
+// fires no 'input' event, so every code path that moves a thumb repaints it here too.
+function paint_range(r) {
+    const min = Number(r.min) || 0, max = Number(r.max);
+    const span = (max - min) || 1;
+    r.style.setProperty('--fill', ((Number(r.value) - min) / span * 100) + '%');
+}
+
 // From config.elo; a function because an Elo set on the settings page reaches the open panel live.
 function sync_elo_slider() {
     const eloSlider = PANEL_ROOT.getElementById('qs_elo');
@@ -1604,6 +1606,7 @@ function sync_elo_slider() {
     };
     eloSlider.max = String(stops.length - 1);
     eloSlider.value = String(idxOf(config.elo));
+    paint_range(eloSlider);
     paint_elo_slider();
     // a typed cap need not sit on a stop: the label shows the number in force
     const eloLabel = PANEL_ROOT.getElementById('qs_elo_val');
@@ -8899,7 +8902,7 @@ function watch_config_changes() {
                 if (key === 'maia3_elo') {
                     config.maia2_self_elo = config.maia3_elo;
                     const sl = PANEL_ROOT.getElementById('qs_maia3_elo'), lbl = PANEL_ROOT.getElementById('qs_maia3_val');
-                    if (sl) sl.value = String(config.maia3_elo);
+                    if (sl) { sl.value = String(config.maia3_elo); paint_range(sl); }
                     if (lbl) lbl.textContent = config.maia3_elo;
                     if (config.engine === 'maia3' || config.engine === 'maia2') {
                         abandon_search();

@@ -523,10 +523,10 @@ print(json.dumps(out))`;
     }
     // 2. the panel: the label follows the answer, only for the Remote Engine and only while a cap is set
     const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
-    const label = {textContent: ''}, slider = {value: '0', max: '1'};
+    const label = {textContent: ''}, slider = {value: '0', max: '1', style: {setProperty() {}}};
     const c = vm.createContext({i18n: (k, d) => d, PANEL_ROOT: {getElementById: (id) => id === 'qs_elo_val' ? label : id === 'qs_elo' ? slider : null},
         config: {engine: 'remote', elo: 1500}, remote_elo_refused: false});
-    vm.runInContext(['ELO_RANGE', 'FULL_STRENGTH_ELO', 'elo_stops', 'engine_elo', 'sync_elo_slider', 'note_remote_elo', 'paint_elo_slider']
+    vm.runInContext(['ELO_RANGE', 'FULL_STRENGTH_ELO', 'elo_stops', 'engine_elo', 'paint_range', 'sync_elo_slider', 'note_remote_elo', 'paint_elo_slider']
         .map(n => declSrc(s, n)).join('\n') + ';var remote_elo_refused = false;', c);
     const note = c.note_remote_elo || (() => {});
     note({refused_options: ['UCI_LimitStrength', 'UCI_Elo']});

@@ -6089,7 +6089,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
     const cut = (from, to) => { const a = s.indexOf(from), b = s.indexOf(to, a); if (a < 0 || b < 0) throw new Error('POPUP1-3 test: no ' + from); return s.slice(a, b); };
-    const label = {textContent: ''}, slider = {value: '0', max: '1'};
+    const label = {textContent: ''}, slider = {value: '0', max: '1', style: {setProperty() {}}};
     const c = vm.createContext({PANEL_ROOT: {getElementById: (id) => id === 'qs_elo_val' ? label : id === 'qs_elo' ? slider : null},
         config: {}});
     vm.runInContext(cut('const ELO_RANGE = {', 'let turn = ') + cut('function engine_elo() {', 'function abandon_search() {')
@@ -10225,4 +10225,26 @@ const G1 = (() => {
         const sel = pj.slice(pj.indexOf("['qs_engine', 'engine', v => v],"), pj.indexOf('// One Maia entry, one rating'));
         ok('RARE-4: the Engine and Variant selects apply through the same settle', /on_settled_change\(elem, \(\) => \{/.test(sel) && !/elem\.addEventListener\('change'/.test(sel));
     } catch (e) { fails++; console.log('FAIL RARE-4 threw: ' + (e && e.stack || e)); }
+}
+// ---- audit 3.1.343 POPUP1-VIS-3: a slider moved in code (a Settings-page change) repaints its green fill ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    try {
+        const range = (id, min, max, value) => { const props = {}; return {id, min: String(min), max: String(max), value: String(value),
+            style: {setProperty: (k, v) => { props[k] = v; }}, props}; };
+        const els = {qs_elo: range('qs_elo', 0, 1, 0), qs_maia3_elo: range('qs_maia3_elo', 600, 2600, 1500), qs_maia3_val: {textContent: ''}};
+        const c = vm.createContext({PANEL_ROOT: {getElementById: (i) => els[i] || null}, FULL_STRENGTH_ELO: 3200,
+            elo_stops: () => [0, 1320, 1500, 2000, 2500, 3190, 3200], paint_elo_slider: () => {}, String, Number, Math, Infinity,
+            config: {engine: 'stockfish', elo: 2000, maia3_elo: 2100}, remote_elo_refused: false});
+        vm.runInContext(['paint_range', 'sync_elo_slider'].map(n => declSrc(pj, n)).join('\n'), c);
+        c.sync_elo_slider();
+        ok('POPUP1-VIS-3: an Elo set on the settings page moves the fill with the thumb (stop 3 of 6 = 50%)',
+            els.qs_elo.value === '3' && els.qs_elo.props['--fill'] === '50%', [els.qs_elo.value, els.qs_elo.props]);
+        const a = pj.indexOf("if (key === 'maia3_elo') {"), b = pj.indexOf("if (config.engine === 'maia3' || config.engine === 'maia2')", a);
+        const branch = pj.slice(pj.indexOf("const sl = PANEL_ROOT.getElementById('qs_maia3_elo')", a), b);
+        vm.runInContext(branch, c);
+        ok('POPUP1-VIS-3: a Play-like rating set on the settings page moves the fill with the thumb (2100 of 600-2600 = 75%)',
+            els.qs_maia3_elo.value === '2100' && els.qs_maia3_elo.props['--fill'] === '75%', [els.qs_maia3_elo.value, els.qs_maia3_elo.props]);
+    } catch (e) { fails++; console.log('FAIL POPUP1-VIS-3 threw: ' + (e && e.stack || e)); }
 }
