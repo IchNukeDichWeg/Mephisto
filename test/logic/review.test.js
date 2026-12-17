@@ -5491,3 +5491,19 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
            apart.length === 2 && apart[0].x === 20 / 80 * 480 + 6 && apart[1].x === 50 / 80 * 480 + 6, apart);
     } catch (e) { fails++; console.log('FAIL SHOT-REVIEW-13 threw: ' + (e && e.stack || e)); }
 }
+// ---- audit 3.1.343 REVIEW1-VIS-7: phase labels stay readable over the advantage fill of a decided game ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    try {
+        const c = vm.createContext({Math, String});
+        vm.runInContext('const esc = String; const Core = {clamp: (v, a, b) => Math.max(a, Math.min(b, v))};'
+            + 'const phaseLabel = (k) => k; const moveLabel = () => ""; const classLabel = () => ""; const CLASS_COLOUR = {};\n'
+            + 'var report = {positions: Array.from({length: 81}, () => ({lines: [{cp: 2500}]})), moves: [], phases: {mid: 20, end: 50}};\n'
+            + ['phaseLabelCtx', 'svgTextWidth', 'buildGraphSvg'].map(n => declSrc(rj, n)).join('\n'), c);
+        const texts = (live) => [...vm.runInContext(`buildGraphSvg(${live}, {w: 480, h: 210})`, c).matchAll(/<text [^>]*>/g)].map(m => m[0]);
+        const halo = (t, bg) => t.includes(`stroke="${bg}"`) && /paint-order="stroke"/.test(t) && /stroke-width="[2-4]"/.test(t);
+        const live = texts(true), png = texts(false);
+        ok('REVIEW1-VIS-7: each phase label has a halo in the page colour, painted under the glyphs (live and PNG export)',
+           live.length === 2 && live.every(t => halo(t, 'var(--mp-bg)')) && png.length === 2 && png.every(t => halo(t, '#ffffff')), {live, png});
+    } catch (e) { fails++; console.log('FAIL REVIEW1-VIS-7 threw: ' + (e && e.stack || e)); }
+}

@@ -1628,7 +1628,10 @@ function buildGraphSvg(live, box) {
     const phaseSvg = marks.map((m, i) => `<line x1="${m.px.toFixed(1)}" y1="0" x2="${m.px.toFixed(1)}" y2="${H}" `
             + `stroke="${col.mid}" stroke-width="1" stroke-dasharray="4 4" opacity="0.85"/>`
             + (marks[i + 1] && m.tx + m.w + 6 > marks[i + 1].tx ? ''
+                // a halo in the page colour: over the advantage fill of a decided game grey on near-black
+                // was ~1.3:1 (light theme), ~1.8:1 on near-white (dark); against the halo it is the 5:1 of the page
                 : `<text x="${m.tx.toFixed(1)}" y="13" fill="${col.mid}" font-size="11" `
+                + `stroke="${col.bg}" stroke-width="3" stroke-linejoin="round" paint-order="stroke" `
                 + `font-family="-apple-system, system-ui, sans-serif">${esc(m.label)}</text>`)).join('');
 
     return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
