@@ -4883,3 +4883,40 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('CONTENT1-VIS-9: the status moved into the title bar is the one mirrored',
        /barSlot\.appendChild\(barStatus\);\s*mirrorStatusTitle\(barStatus\);/.test(declSrc(cs, 'toggleOverlay')));
 }
+
+// ---- audit 3.1.343 VIS-PANELFRAME-3: a compact panel parked low does not jump up on a page load ----
+// popup.js applies Compact only after its own config await, so the first resizePanelBox sized the box at
+// the full 646 px, keepPanelInView moved it up to fit, and nothing moved it back once it shrank to 280.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const STOP = new Error('built');
+    const run = async (stored, before) => {
+        class El { constructor() { this.style = {}; this.isConnected = true; } remove() {} appendChild() {} }
+        let seen = null, cacheIn = false;
+        const c = vm.createContext({console: {warn() {}}, Date, setTimeout, clearTimeout, Promise, Error, JSON,
+            document: {createElement: () => new El()},
+            // the cache fills a tick after the assets: the panel must wait for it, not read it empty
+            MephistoConfig: {ready: new Promise(r => setTimeout(() => { cacheIn = true; r(); }, 5)),
+                             get: (k) => (k === 'compact' && cacheIn ? stored : null)},
+            self: {MephistoPanel: {}},
+            chrome: {runtime: {sendMessage: (m) => m.getPanelAssets ? Promise.resolve({html: '<div></div>'}) : undefined}},
+            overlayEl: () => null, notePanelState() {}, getOverlayRoot: () => new El(), bgLogAlways() {}, loadSiteValues: async () => {},
+            defaultPanelTop: () => 4});
+        vm.runInContext(`const PANEL_OVERLAY_ID = "p"; const LANG_WAIT_MS = 1; let overlayOpenGen = 0; let panelCompact = ${before};\n` +
+            'function readOverlayBox() { globalThis.seen = panelCompact; throw globalThis.STOP; }\n' +
+            declSrc(cs, 'uiText') + '\n' + declSrc(cs, 'toggleOverlay'), c);
+        c.STOP = STOP;
+        try { await vm.runInContext('toggleOverlay()', c); } catch (e) { if (e !== STOP) throw e; }
+        seen = c.seen;
+        return seen;
+    };
+    (async () => {
+        const on = await run('true', false), off = await run('false', true), unset = await run(null, true);
+        ok('VIS-PANELFRAME-3: a stored Compact is in force before the box is built and first sized', on === true, on);
+        ok('VIS-PANELFRAME-3: ...and an Off (or unset) one too, over a value left from an earlier open', off === false && unset === false, [off, unset]);
+        const tog = declSrc(cs, 'toggleOverlay');
+        ok('VIS-PANELFRAME-3: the compact read comes before the first resizePanelBox',
+           tog.indexOf("MephistoConfig.get('compact')") > 0 && tog.indexOf("MephistoConfig.get('compact')") < tog.indexOf('resizePanelBox()'));
+    })().catch(e => { fails++; console.log('FAIL VIS-PANELFRAME-3 checks threw: ' + (e && e.stack || e)); });
+}

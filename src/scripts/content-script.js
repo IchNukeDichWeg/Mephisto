@@ -473,7 +473,8 @@ const RESTORE_BADGE_ID = 'mephisto-restore-badge';
 const COMPACT_H = 280;     // compact's ceiling: status/move/score, up to 3 lines and the pinned quick
                            // settings (board, tabs and panels hidden). Keep in sync with popup.css .mephisto-compact
 const COMPACT_MIN_H = 150; // compact's floor; compactContentH() fits the box between the two
-let panelCompact = false;  // popup.js owns the setting; this mirrors it for the sizing math below
+let panelCompact = false;  // popup.js owns the setting; this mirrors it for the sizing math below (read
+                           // from the store at each open too, see toggleOverlay)
 const BOOK_H = 146;        // extra height for the opening-explorer overlay (heading, the 14px W/D/L header
                            // and 5 book moves at 21px, no scrolling). Keep in sync with popup.css body.mephisto-book.
 const BOOK_NOTE_H = 27;    // the explorer's one-line status alone (Out of book, unavailable): the 6px gap
@@ -1215,6 +1216,7 @@ async function toggleOverlay() {
     // Built before the table landed, a German panel painted in English and switched a moment later, on
     // every open. Capped, so a slow locale costs a flash, never a panel.
     if (langReady) await Promise.race([langReady, new Promise(r => setTimeout(r, LANG_WAIT_MS))]);
+    try { await MephistoConfig.ready; } catch (e) { /* an empty cache: not compact, as before */ }
     await loadSiteValues();
     // dismissed or reopened while the worker was answering
     if (myOpen !== overlayOpenGen || !placeholder.isConnected) {
@@ -1230,6 +1232,10 @@ async function toggleOverlay() {
         return;
     }
     placeholder.remove();   // replaced by the real panel below
+    // popup.js applies Compact only after its own config await, past the first resizePanelBox below.
+    // Sized at the full 646 px first, a compact panel parked low was pushed up ~300 px by keepPanelInView
+    // and stayed there once it shrank (and the next drag saved that spot). Read here, it starts right.
+    try { panelCompact = !!JSON.parse(MephistoConfig.get('compact')); } catch (e) { panelCompact = false; }
     // saved geometry wins (drag/resize persists it); fresh installs get the scaled default at top-right,
     // under the site's top bar
     const saved = readOverlayBox();
