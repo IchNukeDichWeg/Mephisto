@@ -13133,3 +13133,25 @@ const G1 = (() => {
            /set_panel_lang\(\);[^\n]*\n(\s*\/\/[^\n]*\n)*\s*const wantLang = config\.language/.test(s));
     } catch (e) { fails++; console.log('FAIL SHOT-PANEL-15 threw: ' + (e && e.stack || e)); }
 }
+
+{
+    // VIS-A11Y-7: the bottom button row is placed by id (absolute left/right offsets), so its markup order is
+    // only the Tab order. It was gear, re-detect, set-up, screen read, self-test, then a jump back to the
+    // left end: keyboard focus zig-zagged across the row. Tab now follows the drawn left-to-right order.
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    try {
+        const html = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
+        const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+        const ids = ['config', 'recheck', 'selftest', 'setupfen', 'snapfen', 'analyze', 'copyfen', 'copypgn'];
+        // the drawn left edge in the 568px panel (popup.css html,body): `left: N` as is, `right: N` as 568 - N - its 42px width
+        const x = Object.fromEntries(ids.map(id => {
+            const l = new RegExp(`#${id}\\s*\\{[^}]*?(?:^|[;\\s{])left:\\s*(\\d+)px`).exec(css);
+            const r = new RegExp(`#${id}\\s*\\{[^}]*?(?:^|[;\\s{])right:\\s*(\\d+)px`).exec(css);
+            return [id, l ? +l[1] : r ? 568 - +r[1] - 42 : NaN];
+        }));
+        ok('VIS-A11Y-7: every button of the row has a drawn position in popup.css', ids.every(id => Number.isFinite(x[id])), x);
+        const dom = ids.map(id => [id, html.indexOf(`id="${id}"`)]).sort((a, b) => a[1] - b[1]).map(([id]) => id);
+        const drawn = [...ids].sort((a, b) => x[a] - x[b]);
+        ok('...and the markup (Tab) order is the drawn left-to-right order', JSON.stringify(dom) === JSON.stringify(drawn), {dom, drawn});
+    } catch (e) { fails++; console.log('FAIL VIS-A11Y-7 threw: ' + (e && e.stack || e)); }
+}
