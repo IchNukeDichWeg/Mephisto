@@ -11250,7 +11250,7 @@ const G1 = (() => {
             classList: {add(k) { e.className += ' ' + k; }}, addEventListener(t, f) { e.handlers[t] = f; }}; made.push(e); return e; }}});
     let err = null;
     try {
-        vm.runInContext(['render_panel_line', 'render_unsure'].map(n => declSrc(s, n)).join('\n') + '\nrender_panel_line();', c);
+        vm.runInContext(['render_panel_line', 'FIX_GLYPHS', 'fix_piece_name', 'VISION_RULE_TEXT', 'vision_rule_text', 'render_unsure'].map(n => declSrc(s, n)).join('\n') + '\nrender_panel_line();', c);
     } catch (e) { err = e.message; }
     const moves = strip.innerHTML.match(/<(\w+) type="button" class="pl-move/g) || [];
     ok('POPUP2-VIS-16 (3.1.343): every move in the strip is a type=button button, start included',
@@ -11269,4 +11269,53 @@ const G1 = (() => {
        !err && live && live.tag === 'button' && live.type === 'button' && typeof live.handlers.click === 'function', err || live);
     ok('POPUP2-VIS-16 (3.1.343): a dead chip stays a label, says why in its tooltip, and has no click',
        dead && dead.tag === 'span' && /dead/.test(dead.className) && dead.title === 'No other reading for this square' && !dead.handlers.click, dead);
+}
+// Audit 3.1.343 POPUP2-VIS-10: the screen-read fix chips showed raw FEN letters ('e4 n 55%': lowercase is
+// Black, n a knight), and the rule a repair fixed ('two white kings') went into the translated sentences in
+// English. Pieces are figurines now and every rule vision.js can emit is turned into the UI language. The
+// rules come from the REAL placementViolations, so a new or reworded rule there fails here.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const vsrc = fs.readFileSync(ROOT + '/src/offscreen/vision.js', 'utf8');
+    const made = [];
+    const msg = {textContent: '', kids: [], appendChild(k) { this.kids.push(k); }};
+    // a stand-in translation: every string comes back as <key> and its values, so English that leaks through shows
+    const c = vm.createContext({PANEL_ROOT: {getElementById: (id) => id === 'setup_fen_msg' ? msg : null}, Math, apply_square_fix() {},
+        i18n: (key, dflt, vars) => `<${key}>` + Object.values(vars || {}).filter(v => v !== 0).map(v => ' ' + v).join(''),
+        document: {createTextNode: (t) => ({text: t}), createElement: (tag) => { const e = {tag, dataset: {}, title: '', textContent: '', handlers: {},
+            classList: {add() {}}, addEventListener(t, f) { e.handlers[t] = f; }}; made.push(e); return e; }}});
+    let err = null, rules = [];
+    try {
+        vm.runInContext(['FIX_GLYPHS', 'fix_piece_name', 'VISION_RULE_TEXT', 'vision_rule_text', 'render_unsure'].map(n => declSrc(s, n)).join('\n')
+            + '\n' + declSrc(vsrc, 'placementViolations'), c);
+        // boards that break each rule for each side: two and three kings, no king, nine pawns, a back-rank pawn, 17 pieces
+        const sq = (placement) => placement.split('/').flatMap((row, r) => {
+            const out = []; let f = 0;
+            for (const ch of row) { if (/\d/.test(ch)) f += +ch; else { out.push({square: String.fromCharCode(97 + f) + (8 - r), piece: ch}); f++; } }
+            return out;
+        });
+        const boards = ['4k3/8/8/8/8/8/4K3/4K3', '4k3/8/8/8/8/8/3KK3/4K3', '8/8/8/8/8/8/8/4K3', '4k3/8/8/8/P7/8/PPPPPPPP/4K3', '4k3/8/8/8/8/8/8/P3K3',
+            'KQQQQQQQ/QQQQQQQQ/Q7/8/8/8/8/4k3'];
+        const mirror = (p) => p.split('/').reverse().join('/').replace(/[a-z]/gi, (ch) => ch === ch.toUpperCase() ? ch.toLowerCase() : ch.toUpperCase());
+        for (const b of boards.flatMap(b => [b, mirror(b)])) rules.push(...c.placementViolations(sq(b)).map(v => v.rule));
+        rules = [...new Set(rules)];
+    } catch (e) { err = e.message; }
+    const said = err ? [] : rules.map(r => [r, c.vision_rule_text(r)]);
+    const ids = new Set(said.map(([, t]) => (t.match(/^<panel\.fen\.rule_(\w+)>( \d+)?$/) || [])[1]));
+    ok('POPUP2-VIS-10 (3.1.343): every placement rule vision.js emits is translated, for both sides',
+       !err && rules.length >= 12 && said.every(([, t]) => /^<panel\.fen\.rule_/.test(t)) && ids.size === 10, err || said);
+    ok('POPUP2-VIS-10 (3.1.343): ...with its count ("two" is 2), and a rule the panel does not know is shown as sent',
+       !err && c.vision_rule_text('two white kings') === '<panel.fen.rule_kings_w> 2' && c.vision_rule_text('9 black pawns') === '<panel.fen.rule_pawns_b> 9'
+       && c.vision_rule_text('something new') === 'something new', said);
+    try {
+        vm.runInContext(`render_unsure([{square: 'e4', piece: 'n', prob: 0.55, alt: 'N', altProb: 0.3},
+            {square: 'e2', piece: '', prob: 0.4, alt: 'K', altProb: 0.6, repaired: 'two white kings'}], ['no black king', '9 white pawns'], 'lead')`, c);
+    } catch (e) { err = e.message; }
+    const [a, b] = made;
+    ok('POPUP2-VIS-10 (3.1.343): a chip and its tooltip name the piece as a figurine, not a FEN letter',
+       !err && a && a.textContent === 'e4 ♞ 55%' && a.title.includes('♘') && b.textContent.startsWith('e2 <panel.fen.empty> 40%'), err || [a && a.textContent, a && a.title, b && b.textContent]);
+    ok('POPUP2-VIS-10 (3.1.343): the repaired rule and the unfixed list reach the sentence translated, not in English',
+       !err && b && b.title.includes('<panel.fen.chip_put_back>') && msg.textContent.includes('<panel.fen.could_not_fix>')
+       && !/white|black/.test(msg.textContent + b.title) && msg.textContent.includes('<panel.fen.rule_no_king_b>, <panel.fen.rule_pawns_w> 9'), err || [msg.textContent, b && b.title]);
 }

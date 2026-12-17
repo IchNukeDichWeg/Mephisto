@@ -106,7 +106,8 @@ function cropHash(canvas) {
 // Some misreads cannot be chess (two white kings, nine pawns, a pawn on the back rank), and each
 // square's runner-up is often the correction. Placement-only rules: side to move, castling and ep are
 // unknown here. Each square flips at most once, so two kings cannot trade places forever; a violation
-// no runner-up resolves is left for chess.js validation downstream to reject.
+// no runner-up resolves is left for chess.js validation downstream to reject. The rule text is a fixed
+// English grammar the panel translates by pattern (popup.js vision_rule_text): change both together.
 function placementViolations(squares) {
     const bySym = {};
     for (const sq of squares) if (sq.piece) (bySym[sq.piece] ||= []).push(sq);

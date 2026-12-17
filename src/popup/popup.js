@@ -4353,6 +4353,31 @@ async function with_panel_hidden(fn) {
     }
 }
 
+// A read square's piece as a figurine (outline White, filled Black). The bare FEN letter ('n') needed the
+// reader to know that lowercase is Black and n a knight. FE0E keeps the pawn a text glyph, not an emoji.
+const FIX_GLYPHS = {K: '♔', Q: '♕', R: '♖', B: '♗', N: '♘', P: '♙', k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟\uFE0E'};
+const fix_piece_name = (p) => p ? (FIX_GLYPHS[p] || p) : i18n('panel.fen.empty', 'empty');
+
+// vision.js names a broken placement rule in one fixed English grammar ('two white kings', 'no black king',
+// '9 white pawns', 'white pawn on the back rank', '17 black pieces'); sent as is it put English into every
+// translated sentence. Turned into the UI language here; a rule this does not know is shown as sent.
+const VISION_RULE_TEXT = {
+    kings_w: ['panel.fen.rule_kings_w', '{n} white kings'], kings_b: ['panel.fen.rule_kings_b', '{n} black kings'],
+    pawns_w: ['panel.fen.rule_pawns_w', '{n} white pawns'], pawns_b: ['panel.fen.rule_pawns_b', '{n} black pawns'],
+    pieces_w: ['panel.fen.rule_pieces_w', '{n} white pieces'], pieces_b: ['panel.fen.rule_pieces_b', '{n} black pieces'],
+    no_king_w: ['panel.fen.rule_no_king_w', 'no white king'], no_king_b: ['panel.fen.rule_no_king_b', 'no black king'],
+    back_rank_w: ['panel.fen.rule_back_rank_w', 'a white pawn on the back rank'],
+    back_rank_b: ['panel.fen.rule_back_rank_b', 'a black pawn on the back rank'],
+};
+function vision_rule_text(rule) {
+    const m = /^(?:(two|\d+) (white|black) (kings|pawns|pieces)|no (white|black) king|(white|black) pawn on the back rank)$/.exec(String(rule));
+    if (!m) return String(rule);
+    const [id, n] = m[1] ? [`${m[3]}_${m[2][0]}`, m[1] === 'two' ? 2 : Number(m[1])]
+        : m[4] ? [`no_king_${m[4][0]}`, 0] : [`back_rank_${m[5][0]}`, 0];
+    const [key, en] = VISION_RULE_TEXT[id];
+    return i18n(key, en, {n});
+}
+
 // The "least sure" squares as chips: a click swaps the square to the model's runner-up and re-analyses.
 function render_unsure(low, unresolved, lead) {
     const el = PANEL_ROOT.getElementById('setup_fen_msg');
@@ -4362,13 +4387,13 @@ function render_unsure(low, unresolved, lead) {
     el.textContent = lead || i18n('panel.fen.read_lead', 'Read from screen - turn with the king switch, orientation with Flip board');
     // a rule the runners-up could not fix: the read genuinely breaks it, correct it with the chips
     if (unresolved?.length) {
-        el.textContent += ` · ${i18n('panel.fen.could_not_fix', 'could not fix: {list}', {list: unresolved.join(', ')})}`;
+        el.textContent += ` · ${i18n('panel.fen.could_not_fix', 'could not fix: {list}', {list: unresolved.map(vision_rule_text).join(', ')})}`;
     }
     if (!unsure.length) return;
     el.appendChild(document.createTextNode(` · ${i18n('panel.fen.least_sure', 'least sure:')} `));
     unsure.forEach((sq, i) => {
         if (i) el.appendChild(document.createTextNode(', '));
-        const name = (p) => p || i18n('panel.fen.empty', 'empty');
+        const name = fix_piece_name;
         // a chip with a runner-up is a button (Tab and Enter reach it); a dead one is only a label
         const live = sq.alt != null && sq.alt !== sq.piece;
         const chip = document.createElement(live ? 'button' : 'span');
@@ -4378,7 +4403,7 @@ function render_unsure(low, unresolved, lead) {
         if (sq.repaired) chip.textContent += ` ${i18n('panel.fen.rule_fix', '(rule fix)')}`;
         if (live) {
             chip.title = sq.repaired
-                ? i18n('panel.fen.chip_put_back', 'Changed because the read had {why}. Click to put back {piece}.', {why: sq.repaired, piece: name(sq.alt)})
+                ? i18n('panel.fen.chip_put_back', 'Changed because the read broke a rule: {why}. Click to put back {piece}.', {why: vision_rule_text(sq.repaired), piece: name(sq.alt)})
                 : i18n('panel.fen.chip_make', 'Click to make {square} {piece} ({pct}%)', {square: sq.square, piece: name(sq.alt), pct: Math.round((sq.altProb || 0) * 100)});
             chip.dataset.square = sq.square;
             chip.dataset.alt = sq.alt;
@@ -4408,7 +4433,7 @@ function apply_square_fix(square, piece) {
         return;
     }
     if (!next || !is_legal_position(next)) {
-        setup_fen_msg(i18n('panel.fen.fix_illegal', 'Making {square} {piece} would not be a legal position.', {square, piece: piece || i18n('panel.fen.empty', 'empty')}));
+        setup_fen_msg(i18n('panel.fen.fix_illegal', 'Making {square} {piece} would not be a legal position.', {square, piece: fix_piece_name(piece)}));
         return;
     }
     setup_fen = next;
@@ -4417,7 +4442,7 @@ function apply_square_fix(square, piece) {
     stash_setup_state();
     panel_line_reset(next);
     abandon_search();
-    setup_fen_msg(i18n('panel.fen.fix_done', '{square} is {piece} now.', {square, piece: piece || i18n('panel.fen.empty', 'empty')}));
+    setup_fen_msg(i18n('panel.fen.fix_done', '{square} is {piece} now.', {square, piece: fix_piece_name(piece)}));
     on_new_pos(next, next, '');
 }
 
