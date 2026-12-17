@@ -599,7 +599,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         const ENGINES = [{id: 'sf19', label: 'a', kind: 'wasm'}, {id: 'sf18', label: 'b', kind: 'wasm'}, {id: 'nat', label: 'c', kind: 'native'}];
         const sel = {value: '', innerHTML: '', get options() {
             return ENGINES.map(e => ({value: e.id, disabled: e.kind === 'native' && nativeAvailable && !nativeAvailable[e.id]})); }};
-        vm.runInNewContext(body + '; updateEngineOptions();', {ENGINES, nativeAvailable, esc: s => s, $: () => sel,
+        vm.runInNewContext(declSrc(src, 'tr') + '\n' + body + '; updateEngineOptions();', {ENGINES, nativeAvailable, esc: s => s, $: () => sel,
             cfg: () => stored, setCfg: (k, v) => writes.push(v)});
         return {value: sel.value, writes};
     };
@@ -4394,4 +4394,68 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     vm.runInContext('var engine = this.engine;\n' + src('dropCrashed') + '\n' + src('buildEngine') + '\nthis.build = buildEngine;', ac);
     const built = await ac.build();
     ok('OFFSCREEN-RARE-3: Analysis disposes a crashed engine and starts a fresh one', disposed.length === 1 && built.cid === 'analysis', [disposed, built]);
+})();
+// ---- audit 3.1.343 OFFSCREEN-RARE-5: a slow native host start is no verdict, and one probe per host serves every select ----
+// the probe answered false after 1.2 s, Analysis started one host process per engine per select, and Review kept
+// the timeout as "host not installed" for the tab and replaced the saved engine with a fallback
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const ports = [], timers = [];
+    const port = (name) => { const p = {name, msg: [], disc: [], onMessage: {addListener: (f) => p.msg.push(f)},
+        onDisconnect: {addListener: (f) => p.disc.push(f)}, postMessage() {}, disconnect() {}}; ports.push(p); return p; };
+    const c = vm.createContext({console: {log() {}, warn() {}}, navigator: {hardwareConcurrency: 8},
+        setTimeout: (f, ms) => { timers.push({f, ms}); return timers.length; }, clearTimeout() {},
+        chrome: {runtime: {connect: ({name}) => port(name), sendMessage() {}, onMessage: {addListener() {}}}}});
+    c.self = c; c.window = c;
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8'), c);
+    const E = c.MephistoEngines;
+    const tick = () => new Promise(r => setImmediate(r));
+    const four = [1, 2, 3, 4].map(() => E.nativeHostAvailable('sf-native'));
+    ok('OFFSCREEN-RARE-5: four selects asking about one host at once start ONE probe', ports.length === 1, ports.length);
+    const budget = timers[timers.length - 1]?.ms;
+    timers.splice(0).forEach(t => t.f());     // the budget runs out with no frame
+    const got = await Promise.all(four);
+    ok('OFFSCREEN-RARE-5: ...a probe that ran out of time answers null (no verdict), not false, and waits longer than 1.2 s',
+       got.every(v => v === null) && budget > 1200, [got, budget]);
+    const again = E.nativeHostAvailable('sf-native');
+    ok('OFFSCREEN-RARE-5: ...and the next ask after it settled probes again', ports.length >= 2 && ports[ports.length - 1].name === 'sf-native' && ports[ports.length - 2] !== ports[ports.length - 1], ports.length);
+    ports[ports.length - 1].msg[0]({fatal: 'Stockfish native host unavailable'});
+    const fatal = await again;
+    const live = E.nativeHostAvailable('fairy-native');
+    ports[ports.length - 1].msg[0]({id: -1, pong: true});
+    ok('OFFSCREEN-RARE-5: a {fatal} frame is a real "not installed", an answer a real "installed"', fatal === false && (await live) === true, [fatal]);
+    await tick();
+
+    // Review: only a host that answered false is greyed out, and a stored native engine survives a slow probe
+    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const sel = {value: '', innerHTML: '', get options() { return [...this.innerHTML.matchAll(/<option value="([^"]+)"( disabled)?>/g)].map(m => ({value: m[1], disabled: !!m[2]})); }};
+    const store = {rv_engine: 'sf-native'}, writes = [];
+    const rc = vm.createContext({ENGINES: vm.runInContext('ENGINES', c), $: (id) => id === 'rv_engine' ? sel : null,
+        cfg: (k) => store[k], setCfg: (k, v) => { writes.push([k, v]); store[k] = v; }});
+    vm.runInContext('var nativeAvailable = null;\n' + declSrc(rj, 'tr') + '\n' + declSrc(rj, 'esc') + '\n' + declSrc(rj, 'updateEngineOptions'), rc);   // tr: the (not installed) label
+    vm.runInContext("nativeAvailable = {'sf-native': null, 'fairy-native': null, 'rodent-native': null}; updateEngineOptions();", rc);
+    const slow = [sel.options.filter(o => o.disabled).length, sel.value, writes.length];
+    sel.value = '';
+    vm.runInContext("nativeAvailable = {'sf-native': false, 'fairy-native': true, 'rodent-native': true}; updateEngineOptions();", rc);
+    const gone = [sel.options.filter(o => o.disabled).map(o => o.value), writes.length];
+    ok('OFFSCREEN-RARE-5: Review greys nothing out and keeps the saved native engine while a host has not answered',
+       JSON.stringify(slow) === '[0,"sf-native",0]', slow);
+    ok('OFFSCREEN-RARE-5: ...and still greys out a host that answered "not installed"', JSON.stringify(gone) === '[["sf-native"],1]', gone);
+    const initSrc = rj.slice(rj.indexOf("SettingsPage.prototype.wireAdvanced.call(null);"), rj.indexOf("// a new run ends Retry first"));
+    ok('OFFSCREEN-RARE-5: ...and Review asks again on its next visit while any host has no verdict',
+       /typeof nativeAvailable\[id\] !== 'boolean'/.test(initSrc), initSrc.slice(0, 200));
+
+    // Analysis: a select option is marked "(not installed)" only on a false
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const answers = {'sf-native': null, 'fairy-native': false, 'rodent-native': true};
+    const opts = [];
+    const asel = {set innerHTML(h) { opts.length = 0; for (const m of h.matchAll(/<option value="([^"]*)">([^<]*)</g)) opts.push({value: m[1], text: m[2], disabled: false}); }, get options() { return opts; }};
+    const ac = vm.createContext({ENGINES: vm.runInContext('ENGINES', c), nativeHostAvailable: async (id) => answers[id]});
+    vm.runInContext(declSrc(aj, 'tr') + '\n' + declSrc(aj, 'fillEngineSelect'), ac);   // tr: the (not installed) label
+    ac.fillEngineSelect(asel);
+    await tick();
+    const dis = opts.filter(o => o.disabled).map(o => o.value);
+    ok('OFFSCREEN-RARE-5: Analysis marks only the host that answered false as not installed', JSON.stringify(dis) === '["fairy-native"]', dis);
 })();

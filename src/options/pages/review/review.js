@@ -3039,7 +3039,9 @@ function updateEngineOptions() {
     // the select starts empty: write only when a stored engine has really become unavailable
     const current = sel.value || cfg('rv_engine');
     sel.innerHTML = ENGINES.map(e => {
-        const missing = e.kind === 'native' && nativeAvailable && !nativeAvailable[e.id];
+        // only a host that ANSWERED "not here": a slow start is no verdict, and greying it out here
+        // overwrote the saved engine below
+        const missing = e.kind === 'native' && nativeAvailable?.[e.id] === false;
         return `<option value="${e.id}"${missing ? ' disabled' : ''}>`
             + `${esc(e.label + (missing ? ' - host not installed' : ''))}</option>`;
     }).join('');
@@ -3555,7 +3557,7 @@ class ReviewPage {
             el.addEventListener('change', () => setCfg(key, el.checked));
         }
 
-        // probing three native hosts takes up to a second: re-render when it lands
+        // the native hosts are probed below and answer later: render now, again when they land
         updateEngineOptions();
         // again, now that the select has options: the first sync dropped the fairy display rule
         rvModeSync();
@@ -3564,8 +3566,9 @@ class ReviewPage {
         // ...and the preset: synced on an empty box, a stored Deep (24) showed as Custom
         syncDepthPreset();
         SettingsPage.prototype.wireAdvanced.call(null);
-        if (!nativeAvailable) {
-            const ids = ENGINES.filter(e => e.kind === 'native').map(e => e.id);
+        const ids = ENGINES.filter(e => e.kind === 'native').map(e => e.id);
+        // asked again while any host has not answered yet: a slow first start is not remembered as missing
+        if (!nativeAvailable || ids.some(id => typeof nativeAvailable[id] !== 'boolean')) {
             Promise.all(ids.map(id => nativeHostAvailable(id))).then(oks => {
                 nativeAvailable = {};
                 ids.forEach((id, i) => { nativeAvailable[id] = oks[i]; });

@@ -121,7 +121,7 @@ let cancel = false;
 let board = null;
 let cursor = 0;         // which ply the board is showing (0 = start position)
 let flipped = false;
-let nativeAvailable = null; // engine id -> bool, probed once per page load
+let nativeAvailable = null; // engine id -> true / false / null (no answer in time, asked again on the next visit)
 let batchReports = null;    // every game's report, when a batch was run
 // The engines searching, so closing the tab can shut them down: the worker frees only a PANEL's
 // engine on tab close, and Stop must reach every worker of the pool, not just engines[0].
@@ -665,16 +665,31 @@ function makeEngine(id, opts, clientId) {
 }
 
 // Is a native host installed? `ping` is answered without launching the engine, as in the panel.
+// true / false are answers; null is NO ANSWER in time, which callers must not read as "not installed".
+// A missing host answers at once (the worker relays {fatal} when connectNative fails), so the budget
+// only ever runs out on an installed host that is slow to start: every options port gets its own
+// Python process, which imports python-chess before it can answer (0.06 s warm on an M-series Mac,
+// 0.22 s for 24 at once; a cold start under a virus scan is unmeasured). The old 1.2 s verdict greyed
+// such a host out for the whole tab, and Review then replaced the saved engine with a fallback.
+const NATIVE_PROBE_MS = 8000;
+// ONE PROBE PER HOST AT A TIME: Analysis asks for every native engine from four selects at once, which
+// started a host process per engine per select (12) and could leave the selects disagreeing. Forgotten once settled, so a
+// later page visit asks again (a host installed meanwhile shows up).
+const nativeProbes = new Map();
 function nativeHostAvailable(portName) {
-    return new Promise(resolve => {
+    if (nativeProbes.has(portName)) return nativeProbes.get(portName);
+    const probe = new Promise(resolve => {
         let done = false, port;
         const finish = (ok) => { if (done) return; done = true; try { port.disconnect(); } catch (e) { /* */ } resolve(ok); };
         try { port = chrome.runtime.connect({name: portName}); } catch (e) { return resolve(false); }
         port.onMessage.addListener(frame => finish(!frame.fatal));
         port.onDisconnect.addListener(() => finish(false));
         try { port.postMessage({id: -1, cmd: 'ping'}); } catch (e) { return finish(false); }
-        setTimeout(() => finish(false), 1200);
+        setTimeout(() => finish(null), NATIVE_PROBE_MS);
     });
+    nativeProbes.set(portName, probe);
+    probe.then(() => nativeProbes.delete(portName));
+    return probe;
 }
 
 self.MephistoEngines = {

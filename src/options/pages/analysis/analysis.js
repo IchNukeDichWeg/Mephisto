@@ -368,7 +368,8 @@ function fillEngineSelect(sel, head = '', probes = new Map()) {
         if (!probes.has(e.id)) probes.set(e.id, nativeHostAvailable(e.id));
         probes.get(e.id).then(ok => {
             const opt = [...sel.options].find(o => o.value === e.id);
-            if (opt && !ok) { opt.disabled = true; opt.text = tr('an.not_installed', '{engine} (not installed)', {engine: e.label}); }
+            // null = no answer in time, not "not installed" (engines.js NATIVE_PROBE_MS)
+            if (opt && ok === false) { opt.disabled = true; opt.text = tr('an.not_installed', '{engine} (not installed)', {engine: e.label}); }
         });
     }
 }
