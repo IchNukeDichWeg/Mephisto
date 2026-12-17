@@ -12497,3 +12497,25 @@ const G1 = (() => {
     }
     ok('POPUP5-VIS-4: the engine-advice core count follows a label, not a noun in one fixed plural form', bad.length === 0, bad);
 }
+// ---- audit 3.1.343 POPUP5-VIS-13: a panel open across midnight showed yesterday's session totals ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const c = {console, JSON, Number, Array, Math};
+    vm.createContext(c);
+    // a Date the test moves: one hour before midnight, then one hour after
+    vm.runInContext(`var NOW = new Date(2026, 11, 16, 23, 0).getTime();
+        var Date = class extends globalThis.Date { constructor(...a) { if (a.length) super(...a); else super(NOW); } static now() { return NOW; } };
+        var config = {session_stats: true}; var STORE = {};
+        var MephistoConfig = {get: (k) => (k in STORE) ? STORE[k] : null, set: (k, v) => { STORE[k] = v; }};
+        function our_side() { return 'white'; } function live_stats() { return {white: {accuracy: null}}; }
+        var eval_history = []; var eval_history_game = 'g';
+        ${s.slice(s.indexOf('const SESSION_KEY'), s.indexOf('const END_GAME_STREAK'))}
+        session = session_fresh();`, c);
+    c.session_note_move(2000); c.session_note_move(2000);
+    const before = c.session_stats_label();
+    vm.runInContext('NOW += 2 * 3600 * 1000;', c);   // past midnight, no move yet
+    const after = c.session_stats_label();
+    ok('POPUP5-VIS-13: yesterday\'s totals show before midnight and are gone after it, before the first move',
+       /moves 2/.test(before) && after === '', [before, after]);
+}

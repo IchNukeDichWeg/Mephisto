@@ -10386,6 +10386,9 @@ function session_live_accuracy() {
 function session_stats_label() {
     if (!config.session_stats) return '';
     session_restore();   // the line shows every tab's moves, not only this one's
+    // the restore only takes a record from today: a panel open across midnight kept yesterday's totals
+    // on show until its first move of the new day
+    if (session.day !== session_day()) session = session_fresh();
     if (!session.moves) return '';
     const avg = (session.think_ms / session.moves / 1000).toFixed(1);
     // open games count, read live on this page and as last stored elsewhere; with none open, live alone
