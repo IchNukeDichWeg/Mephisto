@@ -6005,3 +6005,15 @@ const HK = (() => {
         ok('...and still after ScrollSpy\'s 200 ms throttled resize pass relit Hotkeys', [...lit].join() === 'updates', [...lit].join());
     })();
 }
+// ---- audit 3.1.343 SHOT-SMALLPAGES-3: the About picture never runs past its text column ----
+// a fixed 500px cap on the 1259px source ran into the sticky contents nav at 820px and off a 600px window
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const css = fs.readFileSync(ROOT + '/src/options/pages/about/about.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const rule = /(?:^|\})\s*img\s*\{([^}]*)\}/.exec(css)?.[1] || '';
+    const max = /max-width:\s*([^;]+);/.exec(rule)?.[1].trim();
+    // a 500px cap alone, or no cap at all, both let the picture outgrow a column narrower than itself
+    const capsAtColumn = /^min\(\s*500px\s*,\s*100%\s*\)$|^min\(\s*100%\s*,\s*500px\s*\)$|^100%$/.test(max || '');
+    ok('SHOT-SMALLPAGES-3: the About picture caps at its column width, not a fixed 500px', capsAtColumn, max);
+    ok('...and keeps its aspect ratio as it shrinks (height auto)', /height:\s*auto\s*;/.test(rule), rule.trim());
+}
