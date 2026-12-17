@@ -1208,9 +1208,8 @@ function init_quick_settings() {
         const op = PANEL_ROOT.getElementById('qs_opacity');
         const dk = PANEL_ROOT.getElementById('qs_dock');
         if (style && op && dk) {
-            op.value = String(style.opacity ?? 100);
+            wire_opacity_slider(op, PANEL_ROOT.getElementById('qs_opacity_val'), style.opacity);
             dk.value = style.dock || 'free';
-            op.addEventListener('change', () => send_panel_style({opacity: parseInt(op.value) || 100}));
             dk.addEventListener('change', () => send_panel_style({dock: dk.value}));
         }
     }
@@ -8498,6 +8497,15 @@ function read_panel_style() {
 }
 function send_panel_style(style) {
     send_to_active_tab({panelStyle: style});
+}
+// The number follows the drag ('input') like every other value slider; the panel itself fades on
+// release ('change'), so one per-site save per gesture.
+function wire_opacity_slider(op, label, opacity) {
+    op.value = String(opacity ?? 100);
+    const show = () => { if (label) label.textContent = op.value; };
+    show();
+    op.addEventListener('input', show);
+    op.addEventListener('change', () => send_panel_style({opacity: parseInt(op.value) || 100}));
 }
 // A title-bar drag undocks the panel on its own; the select must follow.
 function sync_panel_style_rows() {

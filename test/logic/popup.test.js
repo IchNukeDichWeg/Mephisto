@@ -10043,3 +10043,26 @@ const G1 = (() => {
         ok('VIS-OVERLAYS-14: the panel switches and the settings path both redraw', both === 2, both);
     } catch (e) { fails++; console.log('FAIL VIS-OVERLAYS-14 threw: ' + (e && e.stack || e)); }
 }
+// ---- audit 3.1.343 POPUP1-VIS-17: the Panel Opacity slider shows its value, like every other slider ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const html = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
+    try {
+        const sent = [];
+        const c = vm.createContext({send_panel_style: (s) => sent.push(s)});
+        vm.runInContext(declSrc(psrc, 'wire_opacity_slider'), c);
+        const ls = {};
+        const op = {value: '', addEventListener: (t, f) => { (ls[t] = ls[t] || []).push(f); }};
+        const label = {textContent: '100'};
+        c.wire_opacity_slider(op, label, 60);
+        ok('POPUP1-VIS-17: the stored opacity is shown on open', op.value === '60' && label.textContent === '60', [op.value, label.textContent]);
+        op.value = '85'; (ls.input || []).forEach(f => f());
+        ok('POPUP1-VIS-17: ...and follows the drag without saving', label.textContent === '85' && sent.length === 0, [label.textContent, sent]);
+        (ls.change || []).forEach(f => f());
+        ok('POPUP1-VIS-17: ...the release saves it once', sent.length === 1 && sent[0].opacity === 85, sent);
+        const row = (html.match(/<div class="qs-row" id="qs_opacity_row">[\s\S]*?<\/div>/) || [''])[0];
+        ok('POPUP1-VIS-17: the label has a value span outside its data-i18n text (apply() would wipe it)',
+           /<span data-i18n="panel\.opacity">[^<]*<\/span> \(<span id="qs_opacity_val">/.test(row), row);
+    } catch (e) { fails++; console.log('FAIL POPUP1-VIS-17 threw: ' + (e && e.stack || e)); }
+}
