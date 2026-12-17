@@ -826,7 +826,7 @@
   "panel.msg.variant_no_analysis": "{name}: análise não suportada",
   "panel.msg.illegal_variant": "Essa posição não é legal no xadrez padrão - se for uma partida de variante, defina {variant} no separador {tab} (ou prima ↻ ao lado).",
   "panel.msg.illegal_position": "A posição lida do tabuleiro não era legal, por isso não foi analisada. Um tabuleiro desenhado a meio costuma corrigir-se na jogada seguinte.",
-  "panel.msg.drop_by_hand": "A melhor jogada é colocar uma peça da reserva ({move}). O jogo automático não consegue colocá-la: joga tu mesmo.",
+  "panel.msg.drop_by_hand": "A melhor jogada é colocar uma peça da reserva ({move}), que o jogo automático não consegue jogar nesta posição: joga tu mesmo.",
   "panel.msg.board_moved_on": "O tabuleiro mudou enquanto pensava: a analisar de novo.",
   "panel.msg.fourpc_not_playable": "Este tabuleiro de quatro jogadores não é jogável: abre uma partida ou o tabuleiro de análise.",
   "panel.msg.promo_by_hand": "Promoção a {piece}: escolhe tu a peça no tabuleiro.",

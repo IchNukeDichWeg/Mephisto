@@ -826,7 +826,7 @@
   "panel.msg.variant_no_analysis": "{name}: analiza nieobsługiwana",
   "panel.msg.illegal_variant": "Ta pozycja jest nielegalna w szachach klasycznych - jeśli to partia wariantowa, ustaw {variant} na karcie {tab} (lub naciśnij ↻ obok).",
   "panel.msg.illegal_position": "Pozycja odczytana z szachownicy była nielegalna, więc nie została przeanalizowana. Na wpół narysowana szachownica zwykle naprawia się przy następnym ruchu.",
-  "panel.msg.drop_by_hand": "Najlepszy ruch to wstawienie bierki ({move}). Autogranie nie potrafi wstawiać bierek z rezerwy: zagraj go sam.",
+  "panel.msg.drop_by_hand": "Najlepszy ruch to wstawienie bierki ({move}), którego autogranie nie może zagrać w tej pozycji: zagraj go sam.",
   "panel.msg.board_moved_on": "Szachownica zmieniła się podczas namysłu: ponowna analiza.",
   "panel.msg.fourpc_not_playable": "Na tej szachownicy dla czterech graczy nie da się grać: otwórz partię lub szachownicę analizy.",
   "panel.msg.promo_by_hand": "Promocja na {piece}: wybierz bierkę na szachownicy samodzielnie.",

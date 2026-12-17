@@ -826,7 +826,7 @@
   "panel.msg.variant_no_analysis": "{name}: analiz desteklenmiyor",
   "panel.msg.illegal_variant": "Bu konum standart satrançta geçerli değil - bu bir varyant oyunuysa {tab} sekmesinde {variant} ayarını yapın (veya yanındaki ↻ düğmesine basın).",
   "panel.msg.illegal_position": "Tahtadan okunan konum geçerli değildi, bu yüzden analiz edilmedi. Yarım çizilmiş bir tahta genelde bir sonraki hamlede düzelir.",
-  "panel.msg.drop_by_hand": "En iyi hamle bir taş yerleştirmek ({move}). Otomatik oynatma eldeki taşları yerleştiremez: kendiniz oynayın.",
+  "panel.msg.drop_by_hand": "En iyi hamle bir taş yerleştirmek ({move}); otomatik oynatma bunu bu konumda oynayamaz: kendiniz oynayın.",
   "panel.msg.board_moved_on": "Düşünürken tahta değişti: yeniden analiz ediliyor.",
   "panel.msg.fourpc_not_playable": "Bu dört oyunculu tahtada oynanamaz: bir oyun ya da analiz tahtası açın.",
   "panel.msg.promo_by_hand": "{piece} terfisi: taşı tahtada kendiniz seçin.",

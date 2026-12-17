@@ -826,7 +826,7 @@
   "panel.msg.variant_no_analysis": "{name}: analysis not supported",
   "panel.msg.illegal_variant": "That position is not legal in standard chess - if this is a variant game, set {variant} in the {tab} tab (or press ↻ beside it).",
   "panel.msg.illegal_position": "The position read off the board was not legal, so it was not analysed. A half-drawn board usually fixes itself on the next move.",
-  "panel.msg.drop_by_hand": "The best move is a drop ({move}). Autoplay cannot place pieces from the pocket: play it yourself.",
+  "panel.msg.drop_by_hand": "The best move is a drop ({move}) that Autoplay cannot play in this position: play it yourself.",
   "panel.msg.board_moved_on": "The board moved on while it was thinking: re-analysing.",
   "panel.msg.fourpc_not_playable": "This four-player board is not playable: open a game or the analysis board.",
   "panel.msg.promo_by_hand": "Promotion to {piece}: pick the piece on the board yourself.",

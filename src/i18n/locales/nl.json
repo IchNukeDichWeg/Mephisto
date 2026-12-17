@@ -826,7 +826,7 @@
   "panel.msg.variant_no_analysis": "{name}: analyse niet ondersteund",
   "panel.msg.illegal_variant": "Die stelling is niet legaal in gewoon schaak - als dit een variantpartij is, stel dan {variant} in op het tabblad {tab} (of druk op ↻ ernaast).",
   "panel.msg.illegal_position": "De van het bord gelezen stelling was niet legaal en is dus niet geanalyseerd. Een half getekend bord herstelt zich meestal bij de volgende zet.",
-  "panel.msg.drop_by_hand": "De beste zet is een drop ({move}). Automatisch spelen kan geen stukken uit de reserve plaatsen: speel hem zelf.",
+  "panel.msg.drop_by_hand": "De beste zet is een drop ({move}) die automatisch spelen in deze stelling niet kan spelen: speel hem zelf.",
   "panel.msg.board_moved_on": "Het bord veranderde tijdens het nadenken: opnieuw analyseren.",
   "panel.msg.fourpc_not_playable": "Dit vierspelersbord is niet speelbaar: open een partij of het analysebord.",
   "panel.msg.promo_by_hand": "Promotie tot {piece}: kies het stuk zelf op het bord.",

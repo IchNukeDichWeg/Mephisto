@@ -826,7 +826,7 @@
   "panel.msg.variant_no_analysis": "{name}: análisis no disponible",
   "panel.msg.illegal_variant": "Esa posición no es legal en ajedrez estándar - si es una partida de variante, ajusta {variant} en la pestaña {tab} (o pulsa ↻ a su lado).",
   "panel.msg.illegal_position": "La posición leída del tablero no era legal, así que no se analizó. Un tablero a medio dibujar suele corregirse en la siguiente jugada.",
-  "panel.msg.drop_by_hand": "La mejor jugada es una colocación ({move}). El juego automático no puede colocar piezas de la reserva: juégala tú.",
+  "panel.msg.drop_by_hand": "La mejor jugada es una colocación ({move}) que el juego automático no puede jugar en esta posición: juégala tú.",
   "panel.msg.board_moved_on": "El tablero cambió mientras pensaba: analizando de nuevo.",
   "panel.msg.fourpc_not_playable": "Este tablero de cuatro jugadores no se puede jugar: abre una partida o el tablero de análisis.",
   "panel.msg.promo_by_hand": "Coronación a {piece}: elige tú la pieza en el tablero.",

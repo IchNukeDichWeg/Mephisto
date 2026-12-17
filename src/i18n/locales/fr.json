@@ -826,7 +826,7 @@
   "panel.msg.variant_no_analysis": "{name} : analyse non prise en charge",
   "panel.msg.illegal_variant": "Cette position n'est pas légale aux échecs standard - s'il s'agit d'une variante, réglez {variant} dans l'onglet {tab} (ou appuyez sur ↻ à côté).",
   "panel.msg.illegal_position": "La position lue sur l'échiquier n'était pas légale, elle n'a donc pas été analysée. Un échiquier à moitié affiché se corrige en général au coup suivant.",
-  "panel.msg.drop_by_hand": "Le meilleur coup est un parachutage ({move}). Le jeu automatique ne peut pas placer de pièces de la réserve : jouez-le vous-même.",
+  "panel.msg.drop_by_hand": "Le meilleur coup est un parachutage ({move}) que le jeu automatique ne peut pas jouer dans cette position : jouez-le vous-même.",
   "panel.msg.board_moved_on": "L'échiquier a changé pendant la réflexion : nouvelle analyse.",
   "panel.msg.fourpc_not_playable": "Cet échiquier à quatre joueurs n'est pas jouable : ouvrez une partie ou l'échiquier d'analyse.",
   "panel.msg.promo_by_hand": "Promotion en {piece} : choisissez vous-même la pièce sur l'échiquier.",

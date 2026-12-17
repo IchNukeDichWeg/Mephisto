@@ -2092,10 +2092,12 @@ function on_engine_best_move(best, threat, isTerminal=false) {
         if (isTerminal && config.autoplay && !config.help_mode && !config.manual_mode && !config.simon_says_mode
                 && !premove_reply_playable(last_eval.fen, best)) {
             const f = String(last_eval.fen || '');
-            // A DROP (Q@b5) is a move the page side cannot make: it clicks from a square to a square.
-            // Say so, rather than show the drop as the best move and sit there while the clock runs.
-            if (/^[PNBRQ]@/i.test(best)) {
-                set_idle_reason(i18n('panel.msg.drop_by_hand', 'The best move is a drop ({move}). Autoplay cannot place pieces from the pocket: play it yourself.', {move: best}));
+            // A DROP (Q@b5) refused here (not a crazyhouse game to the panel, or not legal on its
+            // board): say so, rather than show it as the best move and sit there while the clock runs.
+            // Our turn only: on theirs the best move is THEIR drop. Not "cannot place pieces from the
+            // pocket": the content script does place them on lichess (panel.msg.drop_lichess_only).
+            if (/^[PNBRQ]@/i.test(best) && f.split(' ')[1] === (our_side() === 'white' ? 'w' : 'b')) {
+                set_idle_reason(i18n('panel.msg.drop_by_hand', 'The best move is a drop ({move}) that Autoplay cannot play in this position: play it yourself.', {move: best}));
             }
             console.warn('Mephisto: NOT autoplaying', best, '-- premove_reply_playable said no.',
                 {fen: f, sideToMove: f.split(' ')[1], ourSide: our_side(),

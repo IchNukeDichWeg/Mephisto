@@ -13656,3 +13656,29 @@ const G1 = (() => {
     ok('VIS-I18N-6 (3.1.343): the panel passes the content script\'s reason through the translator',
        /if \(response\.moveDropped\) \{ set_idle_reason\(move_dropped_text\(response\.moveDropped\)\); return; \}/.test(pj));
 }
+// ---- CONTENT3-VIS-1 (3.1.343): the panel's own drop refusal agrees with the content script's, and only on our turn ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const at = pj.indexOf('        if (isTerminal && config.autoplay && !config.help_mode && !config.manual_mode && !config.simon_says_mode');
+    const gate = pj.slice(at, pj.indexOf('\n        }\n', at) + 10);
+    const loc = (l) => JSON.parse(fs.readFileSync(ROOT + `/src/i18n/locales/${l}.json`, 'utf8'));
+    const en = loc('en');
+    const said = (fen, best) => {
+        const shown = [];
+        const c = vm.createContext({isTerminal: true, best, last_eval: {fen}, shown,
+            config: {autoplay: true, variant: 'crazyhouse'}, premove_reply_playable: () => false, our_side: () => 'white',
+            set_idle_reason: (t) => shown.push(t), console: {warn() {}}, Chess: function () { this.get = () => null; },
+            i18n: (k, fb, vars) => (en[k] || fb).replace('{move}', vars.move)});
+        vm.runInContext(gate, c);
+        return shown;
+    };
+    const ours = said('4k3/8/8/8/8/8/8/4K3[N] w - - 0 20', 'N@d5');
+    const theirs = said('4k3/8/8/8/8/8/8/4K3[n] b - - 0 20', 'N@d4');
+    ok('CONTENT3-VIS-1 (3.1.343): a drop Autoplay refuses on our turn is said, with the move in it',
+       at > 0 && ours.length === 1 && ours[0].includes('N@d5'), ours);
+    ok('...the opponent\'s best drop is not handed to the user as "play it yourself"', theirs.length === 0, theirs);
+    ok('...and it no longer claims Autoplay cannot place pocket pieces, which it does on lichess (drop_lichess_only)',
+       !/cannot place pieces from the pocket/i.test(en['panel.msg.drop_by_hand']) && /lichess/.test(en['panel.msg.drop_lichess_only']),
+       en['panel.msg.drop_by_hand']);
+}

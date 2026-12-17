@@ -826,7 +826,7 @@
   "panel.msg.variant_no_analysis": "{name}：不支持分析",
   "panel.msg.illegal_variant": "该局面在标准国际象棋中不合法 - 如果这是变体对局，请在{tab}标签页设置{variant}（或按旁边的 ↻）。",
   "panel.msg.illegal_position": "从棋盘读取的局面不合法，因此未进行分析。未画完的棋盘通常会在下一步自动恢复。",
-  "panel.msg.drop_by_hand": "最佳着法是放置棋子（{move}）。自动走子无法放置持驹，请自行走这一步。",
+  "panel.msg.drop_by_hand": "最佳着法是放置棋子（{move}），自动走子在此局面下无法走出，请自行走这一步。",
   "panel.msg.board_moved_on": "思考期间棋盘已变化：正在重新分析。",
   "panel.msg.fourpc_not_playable": "这个四人棋盘无法走子：请打开一局对局或分析棋盘。",
   "panel.msg.promo_by_hand": "升变为{piece}：请在棋盘上自行选择棋子。",
