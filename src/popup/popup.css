@@ -170,8 +170,10 @@ html, body {
     margin: 10px 0 0 0;
 }
 
+/* min-height, not height: "score / tablebase verdict" wraps in German or with a (50-move drawn) or
+   (local) suffix, and a fixed 23px box painted the second line over #wdl and the line list below. */
 #evaluation {
-    height: 23px;
+    min-height: 23px;
     z-index: 5;
     margin: 8px 0 0 0;
 }
