@@ -13000,3 +13000,21 @@ const G1 = (() => {
         ok('...and it wraps (white-space: normal)', hits.some(b => /white-space:\s*normal/.test(b)), hits);
     } catch (e) { fails++; console.log('FAIL SHOT-PANEL-8 threw: ' + (e && e.stack || e)); }
 }
+
+{
+    // VIS-CSS-28: a native select cuts its text with no ellipsis, so the 170px Engine dropdown showed
+    // "Maia (plays like a ratin" with nothing to read the rest from. The select's title carries the full name.
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    try {
+        const c = vm.createContext({});
+        vm.runInContext(declSrc(src, 'show_selected_name'), c);
+        const sel = {title: '', selectedIndex: 1, options: [{textContent: 'SF 19 WASM'}, {textContent: ' Maia (plays like a rating) '}]};
+        c.show_selected_name(sel);
+        ok('VIS-CSS-28: the Engine select title is the full selected engine name', sel.title === 'Maia (plays like a rating)', sel.title);
+        sel.selectedIndex = -1; c.show_selected_name(sel);
+        ok('...and empty, not a throw, with nothing selected', sel.title === '', sel.title);
+        const init = declSrc(src, 'init_quick_settings');
+        ok('...set when the panel opens with the stored engine and on every change',
+           /elem\.value = config\[key\];\s*\n\s*if \(key === 'engine'\) show_selected_name\(elem\);\s*\n\s*(elem\.addEventListener\('change', |on_settled_change\(elem, )\(\) => \{\s*\n\s*if \(key === 'engine'\) show_selected_name\(elem\);/.test(init));   // on_settled_change since 90ca689b (arrow keys rebuild once)
+    } catch (e) { fails++; console.log('FAIL VIS-CSS-28 threw: ' + (e && e.stack || e)); }
+}

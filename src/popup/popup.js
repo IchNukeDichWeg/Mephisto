@@ -847,6 +847,13 @@ async function initPanel(root, tabId) {
     hide_unavailable_natives();
 }
 
+// A native select cuts its shown text hard, with no ellipsis: in the 170px quick-settings column
+// "Maia (plays like a rating)" shows as "Maia (plays like a ratin". The title carries the full name.
+// Engine names only: they are not translated, so the title cannot go stale when the locale loads.
+function show_selected_name(sel) {
+    sel.title = sel.options[sel.selectedIndex]?.textContent?.trim() || '';
+}
+
 // Hide native engines whose messaging host doesn't answer (the selected one stays; its badge flags it).
 async function hide_unavailable_natives() {
     const sel = PANEL_ROOT.getElementById('qs_engine');
@@ -1188,7 +1195,9 @@ function init_quick_settings() {
         const elem = PANEL_ROOT.getElementById(id);
         if (!elem) continue;
         elem.value = config[key];
+        if (key === 'engine') show_selected_name(elem);
         on_settled_change(elem, () => {
+            if (key === 'engine') show_selected_name(elem);
             // a hand-picked variant also moves to a Fairy engine when needed, as Detect does
             if (key === 'variant') return apply_detected_variant(parse(elem.value));
             // only Fairy plays fairy variants; mainline Stockfish keeps Chess960 (UCI_Chess960), standard-only engines drop it
