@@ -4971,7 +4971,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             var turn = 'b', last_eval = {fen: '', lines: [{score: 0, depth: 20}]}, last_pos = {startFen: null, moves: ''};
             var is_remote = () => false, flush_held_eval = () => {}, update_evaluation = (t) => shown.push('eval:' + (typeof t === 'function' ? t() : t)), update_best_move = (t) => shown.push(typeof t === 'function' ? t() : t),
                 clear_next_move_eta = () => {}, toggle_calculating = () => {}, is_one_pass = () => false, move_possible_here = () => false, engine_out_of_sync = () => shown.push('sync');`
-            + fn('variant_result') + fn('on_engine_best_move'), c);
+            + fn('color_name') + fn('variant_result') + fn('on_engine_best_move'), c);
         // a real chess.js 3check game: white checks whenever it can, black never does, until white has given three
         const game = vm.runInContext(`(() => {
             const g = new Chess('3check'); let checks = 0; const ucis = [];
@@ -9440,7 +9440,8 @@ const G1 = (() => {
         vm.runInContext(`var Chess = self.Chess; var config = {variant: 'chess'};
             function i18n(k, d, v) { return MephistoI18n.t(k, d, v); }
             var calc = true; function toggle_calculating(on) { calc = on; }
-            function update_evaluation(t) { ev.push(t); } function update_best_move(t) { bm.push(t); }
+            function update_evaluation(t) { ev.push(typeof t === 'function' ? t() : t); } function update_best_move(t) { bm.push(typeof t === 'function' ? t() : t); }
+            ${declSrc(s, 'color_name')}
             ${declSrc(s, 'show_board_result')}`, c);
         const run = (fen, variant = 'chess') => { c.ev.length = 0; c.bm.length = 0; c.config.variant = variant; c.calc = true;
             const over = vm.runInContext(`show_board_result(${JSON.stringify(fen)})`, c); return [c.ev[0], c.bm[0], over, c.calc]; };
@@ -9691,4 +9692,51 @@ const G1 = (() => {
         const ip = declSrc(psrc, 'initPanel');
         ok('VIS-A11Y-2: initPanel wires the panel root', /\bwire_pick_blur\(PANEL_ROOT\);/.test(ip));
     } catch (e) { fails++; console.log('FAIL VIS-A11Y-2 threw: ' + (e && e.stack || e)); }
+}
+// ---- audit 3.1.343 SHOT-LIVE-5 (review): the game-over and puzzle lines follow a language change too ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'), isrc = fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8');
+    const dir = ROOT + '/src/i18n/locales';
+    const en = JSON.parse(fs.readFileSync(dir + '/en.json', 'utf8')), de = JSON.parse(fs.readFileSync(dir + '/de.json', 'utf8'));
+    try {
+        const el = {chess_line_1: {innerHTML: ''}, evaluation: {innerHTML: ''}, nps: {textContent: ''}};
+        const root = {getElementById: (id) => el[id] || null};
+        const c = vm.createContext({console: {log() {}, warn() {}}, JSON, PANEL_ROOT: root, EN: en, DE: de}); c.self = c;
+        vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+        vm.runInContext(isrc, c);
+        vm.runInContext(`MephistoI18n.setFallback(EN);
+            var Chess = self.Chess, i18n = (k, d, v) => MephistoI18n.t(k, d, v);
+            var config = {variant: 'chess', computer_evaluation: true}, turn = 'w', last_eval = {fen: '', lines: []}, last_pos = {startFen: null, moves: ''};
+            var vres = null, is_remote=()=>false, flush_held_eval=()=>{}, variant_result=()=>vres, clear_next_move_eta=()=>{}, toggle_calculating=()=>{},
+              is_one_pass=()=>false, tb_show_tb=()=>false, tb_show_engine=()=>true, tablebase_label=()=>'', readout_extras=()=>'',
+              notate=(f,m)=>m, puzzle_key=(f)=>f, draw_eval_bar_unevaluated=()=>{}, render_wdl=()=>{};
+            var puzzle_from_page = false, puzzle_rating = null, puzzle_solutions = null;
+            let last_best_move_line = null, last_eval_string = null;
+            const esc_html = (s) => String(s);\n`
+            + ['color_name', 'readout_text', 'update_best_move', 'update_best_move_suffix', 'update_evaluation', 'last_puzzle_answer',
+               'show_puzzle_answer', 'show_board_result', 'on_engine_best_move'].map(n => declSrc(psrc, n)).join('\n'), c);
+        // paint in English, load German, then the two repaints apply_language makes (SHOT-LIVE-5 pins that it makes them)
+        const relang = (paint) => {
+            vm.runInContext(`MephistoI18n.setStrings('en', EN); ${paint};`, c);
+            const before = [el.chess_line_1.innerHTML, el.evaluation.innerHTML];
+            vm.runInContext(`MephistoI18n.setStrings('de', DE); update_best_move_suffix(); update_evaluation(last_eval_string);`, c);
+            return [before, [el.chess_line_1.innerHTML, el.evaluation.innerHTML]];
+        };
+        const wins = (side) => de['panel.msg.wins'].replace('{side}', de[side]);
+        let r = relang(`show_board_result('rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3')`);   // fool's mate
+        ok('SHOT-LIVE-5: a mate shown by show_board_result before the locale loaded is renamed in German',
+           r[0][0] === 'Black Wins' && r[1][0] === wins('color.black') && r[1][1] === de['panel.msg.checkmate'], r);
+        r = relang(`last_eval = {fen: '7k/5Q2/6K1/8/8/8/8/8 b - - 0 1', lines: []}; turn = 'b'; on_engine_best_move('(none)', null, true)`);
+        ok('SHOT-LIVE-5: ...so is a stalemate from the engine\'s bestmove (none)',
+           r[0][0] === 'Draw' && r[1][0] === de['panel.msg.draw'] && r[1][1] === de['panel.msg.stalemate'], r);
+        r = relang(`vres = {winner: 'w', reason: 'three checks delivered'}; on_engine_best_move('(none)', null, true); vres = null`);
+        ok('SHOT-LIVE-5: ...and a won variant',
+           r[0][0] === 'White Wins - three checks delivered' && r[1][0] === wins('color.white') + ' - three checks delivered'
+           && r[1][1] === de['panel.msg.variant_over'], r);
+        r = relang(`last_eval = {fen: 'P', lines: []}; show_puzzle_answer('e2e4'); last_eval = {fen: 'later', lines: []}`);
+        ok('SHOT-LIVE-5: ...and a puzzle answer, still naming the move it was shown for',
+           r[0][0] === 'Puzzle solution: e2e4' && r[1][0] === de['panel.msg.puzzle_solution'].replace('{move}', 'e2e4')
+           && r[1][1] === de['panel.msg.no_eval'], r);
+    } catch (e) { fails++; console.log('FAIL SHOT-LIVE-5 (review) threw: ' + (e && e.stack || e)); }
 }

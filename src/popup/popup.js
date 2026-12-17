@@ -1780,18 +1780,17 @@ function on_engine_best_move(best, threat, isTerminal=false) {
         P: i18n('piece.pawn', 'Pawn'), R: i18n('piece.rook', 'Rook'), N: i18n('piece.knight', 'Knight'),
         B: i18n('piece.bishop', 'Bishop'), Q: i18n('piece.queen', 'Queen'), K: i18n('piece.king', 'King'),
     };
-    const white = i18n('color.white', 'White'), black = i18n('color.black', 'Black');
-    const toplay = (turn === 'w') ? white : black;
-    const next = (turn === 'w') ? black : white;
-    // toplay/next are translated labels; side tests use this ('Weiß' !== 'white')
+    // side codes, not labels: the game-over lines are builders that name them in the language loaded at
+    // paint time (a language change re-runs them, see update_best_move)
+    const tp = turn, nx = (turn === 'w') ? 'b' : 'w';
     const toplay_side = (turn === 'w') ? 'white' : 'black';
     // a won variant ends the analysis (the engine knows no exploded king or third check)
     const vres = variant_result(last_eval.fen, config.variant, last_pos.startFen, last_pos.moves);
     if (vres) {
-        const side = vres.winner === 'w' ? white : black;
-        update_evaluation(i18n('panel.msg.variant_over', 'Game over'));
-        update_best_move((vres.winner ? i18n('panel.msg.wins', '{side} Wins', {side}) : i18n('panel.msg.draw', 'Draw'))
-            + ` - ${vres.reason}`);
+        const {winner, reason} = vres;
+        update_evaluation(() => i18n('panel.msg.variant_over', 'Game over'));
+        update_best_move(() => (winner ? i18n('panel.msg.wins', '{side} Wins', {side: color_name(winner)}) : i18n('panel.msg.draw', 'Draw'))
+            + ` - ${reason}`);
         clear_next_move_eta();
         toggle_calculating(false);
         return;
@@ -1812,12 +1811,12 @@ function on_engine_best_move(best, threat, isTerminal=false) {
         } catch (e) { /* a variant position chess.js cannot read: the engine's word stands */ }
         const antichess = config.variant === 'antichess';
         if (mated) {
-            update_evaluation(i18n('panel.msg.checkmate', 'Checkmate!'));
-            update_best_move(i18n('panel.msg.wins', '{side} Wins', {side: antichess ? toplay : next}));
+            update_evaluation(() => i18n('panel.msg.checkmate', 'Checkmate!'));
+            update_best_move(() => i18n('panel.msg.wins', '{side} Wins', {side: color_name(antichess ? tp : nx)}));
         } else {
-            update_evaluation(i18n('panel.msg.stalemate', 'Stalemate!'));
-            update_best_move(antichess ? i18n('panel.msg.wins', '{side} Wins', {side: toplay})
-                                       : i18n('panel.msg.draw', 'Draw'));
+            update_evaluation(() => i18n('panel.msg.stalemate', 'Stalemate!'));
+            update_best_move(() => antichess ? i18n('panel.msg.wins', '{side} Wins', {side: color_name(tp)})
+                                             : i18n('panel.msg.draw', 'Draw'));
         }
         clear_next_move_eta(); // game over: no move coming, drop any countdown started at search time
         toggle_calculating(false);
@@ -4371,9 +4370,10 @@ function show_puzzle_answer(uci) {
             + (puzzle_solutions ? ` [${puzzle_solutions.size} plies mapped]` : '');
     } catch (e) { last_puzzle_answer = `${uci} (context unavailable)`; }
     toggle_calculating(false);
-    update_best_move(i18n('panel.msg.puzzle_solution', 'Puzzle solution: {move}', {move: notate(last_eval.fen, uci)}));
+    const fen = last_eval.fen;   // builders (re-run on a language change) must not read a later position
+    update_best_move(() => i18n('panel.msg.puzzle_solution', 'Puzzle solution: {move}', {move: notate(fen, uci)}));
     // nothing searched this position: say there is no score (the line above says where the move came from)
-    update_evaluation(i18n('panel.msg.no_eval', 'No evaluation - the answer was known'));
+    update_evaluation(() => i18n('panel.msg.no_eval', 'No evaluation - the answer was known'));
     last_eval.lines = [];        // no stale line to redraw
     draw_eval_bar_unevaluated(); // no stale bar
     // No stale WDL or NPS either: only the engine's info handler writes them, and NPS deliberately sticks
@@ -4400,13 +4400,14 @@ function show_board_result(fen) {
     const mated = end.isCheckmate();
     if (!mated && !end.isStalemate()) return false;
     toggle_calculating(false);   // nothing is coming: the bar would run forever where nothing searches
+    // builders, so a language change renames the result (see update_best_move)
     if (mated) {
-        const winner = end.turn() === 'w' ? i18n('color.black', 'Black') : i18n('color.white', 'White');
-        update_evaluation(i18n('panel.msg.checkmate', 'Checkmate!'));
-        update_best_move(i18n('panel.msg.wins', '{side} Wins', {side: winner}));
+        const winner = end.turn() === 'w' ? 'b' : 'w';
+        update_evaluation(() => i18n('panel.msg.checkmate', 'Checkmate!'));
+        update_best_move(() => i18n('panel.msg.wins', '{side} Wins', {side: color_name(winner)}));
     } else {
-        update_evaluation(i18n('panel.msg.stalemate', 'Stalemate!'));
-        update_best_move(i18n('panel.msg.draw', 'Draw'));
+        update_evaluation(() => i18n('panel.msg.stalemate', 'Stalemate!'));
+        update_best_move(() => i18n('panel.msg.draw', 'Draw'));
     }
     return true;
 }
