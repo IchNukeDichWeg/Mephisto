@@ -925,6 +925,28 @@ function step_number_input(input, dir) {
     return input.value;
 }
 
+// A range, and a closed select on Windows/Linux, fires 'change' on every arrow key. The Elo, Engine and
+// Variant changes rebuild the panel, which takes the focus away: the next arrow went to the site (lichess
+// steps its move list), and each Engine step cold-loaded another engine. A pointer pick, Enter/Space or a
+// change made in code applies at once; arrow or type-ahead steps apply once the keys rest
+// SETTLE_KEY_MS, or when the control loses focus.
+const SETTLE_KEY_MS = 1000;
+function on_settled_change(el, apply) {
+    let stepping = false, timer = null;
+    const run = () => { clearTimeout(timer); timer = null; stepping = false; apply(); };
+    el.addEventListener('pointerdown', () => { stepping = false; });
+    el.addEventListener('keydown', (e) => {
+        stepping = !['Enter', ' ', 'Tab', 'Escape'].includes(e.key);
+        if (!stepping && timer) run();
+    });
+    el.addEventListener('change', () => {
+        if (!stepping) return run();
+        clearTimeout(timer);
+        timer = setTimeout(run, SETTLE_KEY_MS);
+    });
+    el.addEventListener('blur', () => { if (timer) run(); else stepping = false; });
+}
+
 function init_quick_settings() {
     const save = (key, value) => MephistoConfig.set(key, JSON.stringify(value));
     // re-analyse under a changed setting; a held position gets no page scrape, so search it again here
@@ -1126,7 +1148,7 @@ function init_quick_settings() {
         const elem = PANEL_ROOT.getElementById(id);
         if (!elem) continue;
         elem.value = config[key];
-        elem.addEventListener('change', () => {
+        on_settled_change(elem, () => {
             // a hand-picked variant also moves to a Fairy engine when needed, as Detect does
             if (key === 'variant') return apply_detected_variant(parse(elem.value));
             // only Fairy plays fairy variants; mainline Stockfish keeps Chess960 (UCI_Chess960), standard-only engines drop it
@@ -1300,7 +1322,9 @@ function init_quick_settings() {
     if (eloSlider && PANEL_ROOT.getElementById('qs_elo_val')) {
         sync_elo_slider();
         eloSlider.addEventListener('input', paint_elo_slider);
-        eloSlider.addEventListener('change', () => { save('elo', elo_stops(config.engine)[+eloSlider.value]); panel_reload(); });
+        // saved on every step (it only takes effect at the reload); the reload waits for the keys to settle
+        eloSlider.addEventListener('change', () => save('elo', elo_stops(config.engine)[+eloSlider.value]));
+        on_settled_change(eloSlider, panel_reload);
     }
     // Memory is the last value slider: its label follows the drag (Threads/Lines steppers show it in the field)
     const memSlider = PANEL_ROOT.getElementById('qs_memory');

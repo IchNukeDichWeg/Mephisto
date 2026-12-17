@@ -10167,3 +10167,62 @@ const G1 = (() => {
         ok('POPUP1-VIS-4: a tab that no longer exists keeps Play', build().open() === 'qsp_play|qsp_play');
     } catch (e) { fails++; console.log('FAIL POPUP1-VIS-4 threw: ' + (e && e.stack || e)); }
 }
+// ---- audit 3.1.343 POPUP1-RARE-4: arrow keys on the Elo slider or the Engine/Variant select rebuild the panel once, not per step ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    try {
+        let timers = [], now = 0;
+        const c = vm.createContext({
+            setTimeout: (f, ms) => { const t = {f, at: now + ms, live: true}; timers.push(t); return t; },
+            clearTimeout: (t) => { if (t) t.live = false; }});
+        vm.runInContext(['SETTLE_KEY_MS', 'on_settled_change'].map(n => declSrc(pj, n)).join('\n'), c);
+        const wait = (ms) => { now += ms; for (const t of timers) if (t.live && t.at <= now) { t.live = false; t.f(); } };
+        const mk = () => {
+            const ev = {}, el = {addEventListener: (t, f) => { (ev[t] = ev[t] || []).push(f); }};
+            const fire = (t, e = {}) => (ev[t] || []).forEach(f => f(e));
+            let applied = 0;
+            c.on_settled_change(el, () => applied++);
+            return {fire, n: () => applied};
+        };
+        timers = []; now = 0;
+        {
+            const {fire, n} = mk();
+            fire('pointerdown'); fire('change');
+            ok('RARE-4: a mouse release applies at once (as before)', n() === 1, n());
+        }
+        {
+            const {fire, n} = mk();
+            fire('keydown', {key: 'ArrowRight'}); fire('change'); wait(300);
+            fire('keydown', {key: 'ArrowRight'}); fire('change'); wait(300);
+            ok('RARE-4: two arrow steps in a row: no rebuild while the keys move', n() === 0, n());
+            wait(1000);
+            ok('RARE-4: ...one rebuild once the keys rest', n() === 1, n());
+            wait(5000);
+            ok('RARE-4: ...and only one', n() === 1, n());
+        }
+        {
+            const {fire, n} = mk();
+            fire('keydown', {key: 'ArrowDown'}); fire('change'); fire('blur');
+            ok('RARE-4: leaving the control applies a pending step at once', n() === 1, n());
+            wait(5000);
+            ok('RARE-4: ...and the timer does not apply it again', n() === 1, n());
+        }
+        {
+            const {fire, n} = mk();
+            fire('keydown', {key: 'ArrowDown'}); fire('change'); fire('keydown', {key: 'Enter'});
+            ok('RARE-4: Enter applies a pending step at once', n() === 1, n());
+            fire('keydown', {key: 'Enter'}); fire('change');
+            ok('RARE-4: a pick committed with Enter (an open select list) applies at once', n() === 2, n());
+        }
+        {
+            const {fire, n} = mk();
+            fire('change');
+            ok('RARE-4: a change made in code (the 4PC engine switch) applies at once', n() === 1, n());
+        }
+        const elo = pj.slice(pj.indexOf("const eloSlider = PANEL_ROOT.getElementById('qs_elo');"), pj.indexOf('// Memory is the last value slider'));
+        ok('RARE-4: the Elo slider saves each step and settles its reload', /addEventListener\('change', \(\) => save\('elo'/.test(elo) && /on_settled_change\(eloSlider, panel_reload\)/.test(elo) && !/panel_reload\(\); \}\);/.test(elo), elo);
+        const sel = pj.slice(pj.indexOf("['qs_engine', 'engine', v => v],"), pj.indexOf('// One Maia entry, one rating'));
+        ok('RARE-4: the Engine and Variant selects apply through the same settle', /on_settled_change\(elem, \(\) => \{/.test(sel) && !/elem\.addEventListener\('change'/.test(sel));
+    } catch (e) { fails++; console.log('FAIL RARE-4 threw: ' + (e && e.stack || e)); }
+}
