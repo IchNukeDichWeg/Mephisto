@@ -2092,6 +2092,10 @@ async function renderBands(pos) {
     const pre = prefetching?.key === key && prefetching.run === bandRun && !bandCache.has(key) ? prefetching : null;
     const run = pre ? bandRun : ++bandRun;
     if (!bandCache.has(key)) {
+        // THE CHART ON SCREEN IS THE LAST POSITION'S until this sweep lands (21 passes with Maia 3): left
+        // as it was, it named moves that may be illegal here, readout live, beside a column saying thinking
+        host.classList?.add('an-bands-busy');
+        if (meta && !pre?.at) meta.textContent = `0/${steps.length}`;
         let got;
         try {
             const onStep = (i, n) => {
@@ -2107,6 +2111,7 @@ async function renderBands(pos) {
             // A NET THAT CANNOT LOAD: the callers do not await this, so the rejection went unhandled,
             // and the previous position's chart (hover readout and all) stayed under the new board
             if (run !== bandRun || positions[cursor]?.fen !== pos.fen) return;
+            host.classList?.remove('an-bands-busy');
             host.innerHTML = '';
             lastBands = null;
             if (meta) meta.textContent = tr('an.not_running', 'not running');
@@ -2121,6 +2126,7 @@ async function renderBands(pos) {
     // every move that clears 1% at ANY band, best first
     const moves = [...totals.entries()].sort((a, b) => b[1] - a[1]).map(e => e[0]);
     const series = bandSeries(pos, steps, acc, moves).filter(sr => sr.top >= 0.01).slice(0, BAND_SHOW_MAX);
+    host.classList?.remove('an-bands-busy');
     drawBands(host, steps, series);
     lastBands = {pos, steps, series, kind};           // what an export would have to describe
     schedulePrefetch();                               // ...and get the next ply ready meanwhile

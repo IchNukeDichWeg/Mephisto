@@ -240,6 +240,10 @@ html.dark .an-status.an-err { color: #f07a7a; }
 .an-bands { margin-top: 18px; position: relative; }
 .an-band-svg { display: block; width: 100%; height: auto; color: var(--mp-text); }
 .an-band-svg .an-hit { fill: transparent; cursor: crosshair; }
+/* the previous position's chart while this one's sweep runs (renderBands): faded, its readout off */
+.an-bands-busy .an-band-svg { opacity: .3; transition: opacity .15s; }
+.an-bands-busy .an-band-svg, .an-bands-busy .an-band-tip { pointer-events: none; }
+.an-bands-busy .an-band-tip { visibility: hidden; }
 .an-band-svg:focus-visible { outline: 2px solid var(--mp-on); outline-offset: 2px; border-radius: 4px; }
 
 /* the hover readout: what every move is worth at the band under the pointer */

@@ -3883,3 +3883,32 @@ globalThis.largeBoardTable = () => {
         ok('...and the header picks up the prefetch\'s progress at once', progress === '1/3', progress);
     })().catch(e => { fails++; console.log('FAIL ANALYSIS-RARE-11 check threw: ' + (e && e.stack || e)); });
 }
+// ---- audit 3.1.343 ANALYSIS-VIS-4: the previous position's ratings chart is dimmed while the new sweep runs ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const css = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.css', 'utf8');
+    const cls = new Set(), meta = {textContent: '600-2600'}, pending = [];
+    const els = {an_bands_wrap: {style: {}}, an_bands: {innerHTML: '<svg>OLD</svg>', classList: {add: (k) => cls.add(k), remove: (k) => cls.delete(k)}},
+                 an_bands_meta: meta};
+    const c = vm.createContext({Promise, Math, bandRun: 0, cursor: 0, positions: [{fen: 'p0', turn: 'w'}], bandCache: new Map(), lastBands: null,
+        prefetching: null, BAND_SHOW_MAX: 8, drawn: [], $: (id) => els[id] || null, cfg: (k) => (k === 'an_human' ? 'maia3' : 1500),
+        anVariant: () => 'chess', largeGame: () => false, tr: (k, d) => d, bandSteps: () => [600, 700, 800], bandKey: (f, k) => f + '|' + k,
+        bandSeries: () => [], schedulePrefetch() {}, queueSweep: (fn) => fn(),
+        sweepBands: (pos, kind, run, onStep) => new Promise(r => pending.push(() => { c.bandCache.set(pos.fen + '|' + kind, {}); r({}); }))});
+    c.drawBands = () => c.drawn.push(cls.has('an-bands-busy'));
+    vm.runInContext(decls(an, 'renderBands'), c);
+    (async () => {
+        const shown = vm.runInContext('renderBands(positions[0])', c);
+        await null;
+        const during = [cls.has('an-bands-busy'), meta.textContent];
+        pending.shift()(); await shown;
+        ok('ANALYSIS-VIS-4: a cache miss marks the old chart busy at once and resets the counter',
+           during[0] === true && during[1] === '0/3', during);
+        ok('...and the new chart is drawn un-dimmed', JSON.stringify(c.drawn) === '[false]' && !cls.has('an-bands-busy'), c.drawn);
+        await vm.runInContext('renderBands(positions[0])', c);
+        ok('...a cached position never dims', JSON.stringify(c.drawn) === '[false,false]', c.drawn);
+        ok('...and the busy chart is faded with its readout off',
+           /\.an-bands-busy \.an-band-svg \{ opacity: \.3;/.test(css) && /\.an-bands-busy \.an-band-tip \{ visibility: hidden; \}/.test(css));
+    })().catch(e => { fails++; console.log('FAIL ANALYSIS-VIS-4 check threw: ' + (e && e.stack || e)); });
+}
