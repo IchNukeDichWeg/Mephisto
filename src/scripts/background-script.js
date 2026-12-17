@@ -1402,7 +1402,7 @@ const cdpSleep = (ms) => new Promise(r => setTimeout(r, ms));
 const CDP_MOVE_ACK_MS = 1000;
 // Tabs with a mouseMoved unanswered: no further move is sent (one queued command per tab, not per retry).
 const moveStalled = new Set();
-// Stale this long after the panel stopped waiting (its CLICK_TIMEOUT_MS 3000) plus the travel.
+// Stale this long past the travel: the panel stops waiting at the same point (click_timeout_ms).
 const CDP_CLICK_GRACE_MS = 3000;
 // WHAT THE PAGE READS OFF THE BUTTON. Omitted `force` sent pointerdown.pressure 0, which no mouse
 // produces; a mouse reports 0.5 while a button is down, 0 otherwise (measured, CfT 152). Applied in

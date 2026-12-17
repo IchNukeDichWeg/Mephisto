@@ -11129,12 +11129,13 @@ async function request_debugger_click(x, y, tabId, travelMs, sentAt) {
     // lost round-trip wedged every move for 15 s. The move's own check decides whether it worked.
     // reached = content -> panel -> here.
     const reachedMs = Number.isFinite(sentAt) ? Math.max(0, Date.now() - sentAt) : null;
+    const waitMs = click_timeout_ms(travelMs);
     const settled = await Promise.race([
         do_debugger_click(id, x, y, travelMs),
-        new Promise((r) => setTimeout(() => r('timeout'), CLICK_TIMEOUT_MS)),
+        new Promise((r) => setTimeout(() => r('timeout'), waitMs)),
     ]);
     if (settled === 'timeout') {
-        bgTrace('click TIMED OUT', {x: Math.round(x), y: Math.round(y), ms: CLICK_TIMEOUT_MS});
+        bgTrace('click TIMED OUT', {x: Math.round(x), y: Math.round(y), ms: waitMs});
         console.warn('Mephisto: CDP click did not return in time -- continuing');
         return {reachedMs, timeout: true};
     }
@@ -11143,6 +11144,13 @@ async function request_debugger_click(x, y, tabId, travelMs, sentAt) {
 
 // Generous against a woken service worker, far below the stale-`moving` budget.
 const CLICK_TIMEOUT_MS = 3000;
+// The worker answers only after it has drawn the whole path (travelMs), so the wait starts after it, as
+// the worker's own CDP_CLICK_GRACE_MS deadline does. A flat 3 s gave up on a long Move Time's click while
+// it was still being drawn: the target click started at once, and two paths interleaved on one tab.
+// Both clicks of a move together stay inside the content script's movingBudget (all travel + 15 s).
+function click_timeout_ms(travelMs) {
+    return CLICK_TIMEOUT_MS + Math.max(0, Number(travelMs) || 0);
+}
 
 async function do_debugger_click(id, x, y, travelMs) {
     if (document.hidden) console.log('[Mephisto/bg] CDP click ->', {tab: id, x: Math.round(x), y: Math.round(y)});

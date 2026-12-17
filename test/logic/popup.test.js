@@ -12691,3 +12691,33 @@ const G1 = (() => {
     const amber = vm.runInContext(`arrow_badge_svg(4.5, 4.5, LINE_COLORS[2], 0, '+0.18')`, c);
     ok('VIS-PANELBOARD-4: ...and its text reads on the pill (dark on amber)', /fill='#e0a400'[^>]*\/><text[^>]*fill='#000'>\+0\.18</.test(amber), amber);
 }
+// ---- audit 3.1.343 POPUP5-RARE-3: a flat 3 s click timeout gave up on a long Move Time's click mid-path ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    // a virtual clock: the worker answers travel + 400 ms after the ask (path, dwell, hold), or never
+    const c = vm.createContext({Number, Math, Promise, Date, console: {warn() {}, log() {}}});
+    vm.runInContext(`var TIMERS = [], TRACE = [], WORKER_ANSWERS = true;
+        function setTimeout(fn, ms) { TIMERS.push({at: ms, fn}); }
+        function bgTrace(what, o) { TRACE.push({what, ...o}); }
+        async function resolve_click_tab(t) { return t; }
+        function do_debugger_click(id, x, y, travelMs) {
+            return new Promise((r) => { if (WORKER_ANSWERS) TIMERS.push({at: travelMs + 400, fn: () => r({roundMs: travelMs + 400})}); });
+        }
+        ${['request_debugger_click', 'CLICK_TIMEOUT_MS', 'click_timeout_ms'].map(n => declSrc(psrc, n)).join('\n')}`, c);
+    const click = async (travelMs, answers) => {
+        vm.runInContext(`TIMERS.length = 0; TRACE.length = 0; WORKER_ANSWERS = ${answers};`, c);
+        const p = c.request_debugger_click(100, 100, 7, travelMs, undefined);
+        await new Promise((r) => setImmediate(r));
+        const first = vm.runInContext('TIMERS.slice().sort((a, b) => a.at - b.at)[0]', c);
+        first.fn();
+        return {r: await p, trace: vm.runInContext('TRACE.slice()', c)};
+    };
+    // Move Time 1500, a high draw, Fitts 1.6: the target click travels 0.75 x 3000 x 1.6 = 3600 ms
+    const long = await click(3600, true);
+    ok('POPUP5-RARE-3: a 3.6 s target path is waited for, not "timed out" at 3 s', !long.r.timeout && long.r.roundMs === 4000 && long.trace.length === 0, long);
+    const lost = await click(3600, false);
+    ok('POPUP5-RARE-3: ...a worker that never answers still times out, 3 s after its travel', lost.r.timeout === true && lost.trace[0]?.ms === 6600, lost);
+    const snap = await click(0, false);
+    ok('POPUP5-RARE-3: ...and a snap click keeps the plain 3 s', snap.r.timeout === true && snap.trace[0]?.ms === 3000, snap);
+})().catch(e => { fails++; console.log('FAIL POPUP5-RARE-3 click timeout check threw: ' + (e && e.stack || e)); });
