@@ -593,7 +593,7 @@
   "panel.msg.downloading_net": "Descargando {file}: {pct}% de {mb} MB (solo la primera vez)",
   "panel.msg.remote_unreachable": "Motor remoto: nada responde en localhost:9090. Inicia remote-engine.py o elige otro motor.",
   "panel.fen.auto_flipped": "Leído de la pantalla - las negras estaban abajo, se giró el tablero. Girar tablero lo deshace.",
-  "panel.line_start": "inicio",
+  "panel.line_start": "Inicio",
   "panel.fen.read_lead": "Leído de la pantalla - el turno con el interruptor del rey, la orientación con Girar tablero",
   "panel.fen.could_not_fix": "no se pudo corregir: {list}",
   "panel.fen.least_sure": "menos seguro:",

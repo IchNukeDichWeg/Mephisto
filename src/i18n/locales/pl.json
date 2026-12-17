@@ -593,7 +593,7 @@
   "panel.msg.downloading_net": "Pobieranie {file}: {pct}% z {mb} MB (tylko przy pierwszym użyciu)",
   "panel.msg.remote_unreachable": "Silnik zdalny: nic nie odpowiada na localhost:9090. Uruchom remote-engine.py lub wybierz inny silnik.",
   "panel.fen.auto_flipped": "Odczytano z ekranu - czarne były na dole, więc szachownica została obrócona. Obróć szachownicę cofa to.",
-  "panel.line_start": "start",
+  "panel.line_start": "Start",
   "panel.fen.read_lead": "Odczytano z ekranu - na ruchu przełącznikiem króla, orientacja przez Obróć szachownicę",
   "panel.fen.could_not_fix": "nie udało się poprawić: {list}",
   "panel.fen.least_sure": "najmniej pewne:",

@@ -593,7 +593,7 @@
   "panel.msg.downloading_net": "Téléchargement de {file} : {pct}% sur {mb} MB (première utilisation seulement)",
   "panel.msg.remote_unreachable": "Moteur distant : rien ne répond sur localhost:9090. Lancez remote-engine.py ou choisissez un autre moteur.",
   "panel.fen.auto_flipped": "Lu à l'écran - les noirs étaient en bas, l'échiquier a été retourné. Retourner l'échiquier annule cela.",
-  "panel.line_start": "début",
+  "panel.line_start": "Début",
   "panel.fen.read_lead": "Lu à l'écran - le trait avec le commutateur du roi, l'orientation avec Retourner l'échiquier",
   "panel.fen.could_not_fix": "impossible à corriger : {list}",
   "panel.fen.least_sure": "le moins sûr :",

@@ -8177,7 +8177,7 @@ const G1 = (() => {
         run(c, `[bot_trick_message('mate', {ok: true, moves: 7, seconds: 2}), bot_trick_message('mate', {ok: true, moves: 8, seconds: 9}),
                  bot_trick_message('draw', {ok: true, did: 'draw'}), bot_trick_message('mate', {ok: false, why: 'wrong-colour', side: 'white'}),
                  bot_trick_message('mate', {ok: false, why: 'odd'}), bot_trick_message('mate', null)].join('|')`)
-            === 'Playing 4 moves.|Playing 4 moves - about 9s.|The bot accepted a draw it was never offered.|That game is a win for black, and you are playing white.|The page refused it (odd) - chess.com may have closed this.|Could not reach the page.');
+            === 'Playing 4 moves.|Playing 4 moves - about 9s.|The bot accepted a draw it was never offered.|That game is a win for Black, and you are playing White.|The page refused it (odd) - chess.com may have closed this.|Could not reach the page.');
 }
 
 // ---- G1: follow_infer_ply works out which ply turned the held board into the read ----
@@ -11096,7 +11096,7 @@ const G1 = (() => {
     };
     ok('POPUP2-VIS-6 (3.1.343): with UCI notation the book rows show g1f3 and e1g1', book('uci') === '<b>g1f3</b> <b>e1g1</b>', book('uci'));
     ok('POPUP2-VIS-6 (3.1.343): ...and SAN still shows Nf3 and O-O', book('san') === '<b>Nf3</b> <b>O-O</b>', book('san'));
-    ok('POPUP2-VIS-6 (3.1.343): the panel move strip follows the setting too', strip('uci') === 'start 1.e2e4 e7e5 2.g1f3' && strip('san') === 'start 1.e4 e5 2.Nf3',
+    ok('POPUP2-VIS-6 (3.1.343): the panel move strip follows the setting too', strip('uci') === 'Start 1.e2e4 e7e5 2.g1f3' && strip('san') === 'Start 1.e4 e5 2.Nf3',
        [strip('uci'), strip('san')]);
     // a notation change from Settings redraws both at once
     const keys = s.slice(s.indexOf('const LIVE_CONFIG_KEYS'), s.indexOf('\n];\n', s.indexOf('const LIVE_CONFIG_KEYS')) + 4);
@@ -11344,4 +11344,21 @@ const G1 = (() => {
     ok('POPUP2-RARE-5 (3.1.343): ...and fences off a read in flight (snap_gen moves on)', !err && on.gen === 6, err || on);
     ok('POPUP2-RARE-5 (3.1.343): ...and without Follow on, nothing is stopped and the message is the plain fix',
        !err && off.stops === 0 && off.msg === 'e4 is ♘ now.', err || off);
+}
+// Audit 3.1.343 POPUP2-VIS-15 / POPUP2-RARE-10: English panel text broke its own case: "White Wins" among
+// sentence-case readouts, a lowercase "start" chip in the move strip, and "a win for black ... playing white"
+// where the colours are White/Black everywhere else. The locale text and every fallback in popup.js agree.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
+    const want = {'panel.msg.wins': '{side} wins', 'panel.line_start': 'Start',
+        'panel.bot.wrong_colour_white': 'That game is a win for Black, and you are playing White.',
+        'panel.bot.wrong_colour_black': 'That game is a win for White, and you are playing Black.'};
+    const bad = Object.entries(want).flatMap(([k, v]) => {
+        const fallbacks = [...s.matchAll(new RegExp(`i18n\\('${k.replace(/\./g, '\\.')}', '([^']*)'`, 'g'))].map(m => m[1]);
+        return [en[k], ...fallbacks].filter(t => t !== v).map(t => [k, t]).concat(fallbacks.length ? [] : [[k, 'no fallback found']]);
+    });
+    ok('POPUP2-VIS-15 / RARE-10 (3.1.343): "{side} wins", the "Start" chip and capitalised colours, in en.json and every popup.js fallback',
+       bad.length === 0, bad);
 }

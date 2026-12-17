@@ -593,7 +593,7 @@
   "panel.msg.downloading_net": "{file} downloaden: {pct}% van {mb} MB (alleen bij eerste gebruik)",
   "panel.msg.remote_unreachable": "Remote-engine: er antwoordt niets op localhost:9090. Start remote-engine.py of kies een andere engine.",
   "panel.fen.auto_flipped": "Van het scherm gelezen - zwart stond onderaan, dus het bord is omgedraaid. Bord omdraaien maakt dit ongedaan.",
-  "panel.line_start": "start",
+  "panel.line_start": "Start",
   "panel.fen.read_lead": "Van het scherm gelezen - de zetbeurt met de koningsschakelaar, de oriëntatie met Bord omdraaien",
   "panel.fen.could_not_fix": "kon niet worden hersteld: {list}",
   "panel.fen.least_sure": "minst zeker:",

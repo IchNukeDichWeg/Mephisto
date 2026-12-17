@@ -593,7 +593,7 @@
   "panel.msg.downloading_net": "Загрузка {file}: {pct}% из {mb} MB (только при первом использовании)",
   "panel.msg.remote_unreachable": "Удалённый движок: на localhost:9090 никто не отвечает. Запустите remote-engine.py или выберите другой движок.",
   "panel.fen.auto_flipped": "Прочитано с экрана - чёрные были внизу, доска перевёрнута. Перевернуть доску отменяет это.",
-  "panel.line_start": "начало",
+  "panel.line_start": "Начало",
   "panel.fen.read_lead": "Прочитано с экрана - очередь хода переключателем короля, ориентация кнопкой Развернуть доску",
   "panel.fen.could_not_fix": "не удалось исправить: {list}",
   "panel.fen.least_sure": "наименее уверенно:",

@@ -3867,7 +3867,7 @@ function render_panel_line() {
     el.hidden = false;
     // buttons, so Tab and Enter reach a move as a click does; a strip that had focus keeps it on the new current move
     const refocus = !!PANEL_ROOT.activeElement && el.contains(PANEL_ROOT.activeElement);
-    const parts = [`<button type="button" class="pl-move${panel_line_idx === -1 ? ' pl-current' : ''}" data-idx="-1">${i18n('panel.line_start', 'start')}</button>`];
+    const parts = [`<button type="button" class="pl-move${panel_line_idx === -1 ? ' pl-current' : ''}" data-idx="-1">${i18n('panel.line_start', 'Start')}</button>`];
     // numbered from the base's side to move and move number, as current_pgn
     const bf = String(panel_line_base || '').split(' ');
     const black0 = bf[1] === 'b', move0 = Math.max(1, parseInt(bf[5], 10) || 1);
@@ -4138,8 +4138,8 @@ function bot_trick_message(what, r) {
         case 'wrong-colour':
             // two whole sentences: colour words slotted into a template read badly in inflecting languages
             return r.side === 'white'
-                ? i18n('panel.bot.wrong_colour_white', 'That game is a win for black, and you are playing white.')
-                : i18n('panel.bot.wrong_colour_black', 'That game is a win for white, and you are playing black.');
+                ? i18n('panel.bot.wrong_colour_white', 'That game is a win for Black, and you are playing White.')
+                : i18n('panel.bot.wrong_colour_black', 'That game is a win for White, and you are playing Black.');
         case 'no-side':
             return i18n('panel.bot.no_side', 'Could not tell which colour you are playing.');
         default:

@@ -593,7 +593,7 @@
   "panel.msg.downloading_net": "{file} indiriliyor: %{pct} / {mb} MB (yalnızca ilk kullanımda)",
   "panel.msg.remote_unreachable": "Uzak motor: localhost:9090 üzerinde yanıt veren yok. remote-engine.py'yi başlat ya da başka bir motor seç.",
   "panel.fen.auto_flipped": "Ekrandan okundu - siyah alttaydı, tahta çevrildi. Tahtayı çevir bunu geri alır.",
-  "panel.line_start": "başlangıç",
+  "panel.line_start": "Başlangıç",
   "panel.fen.read_lead": "Ekrandan okundu - sıra şah anahtarıyla, yön Tahtayı çevir ile",
   "panel.fen.could_not_fix": "düzeltilemedi: {list}",
   "panel.fen.least_sure": "en az emin olunan:",

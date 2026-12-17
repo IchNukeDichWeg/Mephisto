@@ -593,7 +593,7 @@
   "panel.msg.downloading_net": "A transferir {file}: {pct}% de {mb} MB (apenas na primeira utilização)",
   "panel.msg.remote_unreachable": "Motor remoto: nada responde em localhost:9090. Inicia o remote-engine.py ou escolhe outro motor.",
   "panel.fen.auto_flipped": "Lido do ecrã - as pretas estavam em baixo, então o tabuleiro foi girado. Girar tabuleiro desfaz.",
-  "panel.line_start": "início",
+  "panel.line_start": "Início",
   "panel.fen.read_lead": "Lido do ecrã - a vez com o interruptor do rei, a orientação com Virar o tabuleiro",
   "panel.fen.could_not_fix": "não foi possível corrigir: {list}",
   "panel.fen.least_sure": "menos certo:",
