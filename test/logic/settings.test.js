@@ -4474,3 +4474,15 @@ const G7 = (() => {
     }
     ok('VIS-I18N-17: ko, hi, ja and ru quote the panel name in the Humanize model tip', bad.length === 0, bad);
 }
+
+{
+    // SHOT-GEN-LIGHT-17 follow-up: the Diagnostics note read "... </b> -- ни полного URL" in ru (and "</b>--" in
+    // zh) where en and every other locale write " - ". A "--" is only kept where the en source has one.
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const dir = ROOT + '/src/i18n/locales/', en = JSON.parse(fs.readFileSync(dir + 'en.json', 'utf8')), extra = [];
+    for (const f of fs.readdirSync(dir)) {
+        const j = JSON.parse(fs.readFileSync(dir + f, 'utf8'));
+        for (const k in j) if (j[k].includes('--') && !(en[k] || '').includes('--')) extra.push(f + ' ' + k);
+    }
+    ok('SHOT-GEN-LIGHT-17: no locale writes "--" where the en source does not', extra.length === 0, extra);
+}
