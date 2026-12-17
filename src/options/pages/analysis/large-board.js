@@ -416,8 +416,9 @@ function renderLines(res, idle) {
     if (!host) return;
     const Core = self.MephistoReviewCore;
     host.innerHTML = lastLines.length ? lastLines.map((l, i) => {
-        const val = Core.isMateScore(l.cp) ? (l.cp > 0 ? '#' : '-#') + (Math.abs(l.mate ?? 0) || '')
-            : (l.cp > 0 ? '+' : '') + (l.cp / 100).toFixed(2);
+        // the chess rows' format (analysis.js scoreText): "+0.44", a mate "#3" / "#-3"
+        const val = Core.isMateScore(l.cp) ? (l.cp > 0 ? '#' : '#-') + (Math.abs(l.mate ?? 0) || '')
+            : (l.cp >= 0 ? '+' : '') + (l.cp / 100).toFixed(2);
         return `<div class="an-lrow${i === 0 ? ' an-top' : ''}" data-move="${esc(l.pv[0])}">
             <span class="an-lrank">${i + 1}</span>
             <span class="an-lmove">${esc(l.pv[0])} <span class="an-lpv">${esc(l.pv.slice(1, 10).join(' '))}</span></span>

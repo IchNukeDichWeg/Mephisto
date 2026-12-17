@@ -406,7 +406,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     Object.assign(c, {wireLineClicks() {}, esc: String, $: id => els[id] || null, cfg: () => 3, anVariant: () => 'chess', Core: {MATE_CP: 100000, isMateScore: cp => Math.abs(cp) > 90000, clamp: (v, a, b) => Math.max(a, Math.min(b, v)), winPercent: () => 50}});
     vm.runInContext(decls(an, 'tr', 'newChess')
         + decls(an, 'GAME_OVER_BY_RULES', 'HILL', 'ALL_SQUARES', 'variantEnd', 'gameOverAt', 'emptyColumnWord', 'evalBarText', 'renderEval') + '\n'
-        + decls(an, 'legalHere', 'engineRowsHtml', 'renderEngineLines'), c);
+        + decls(an, 'legalHere', 'scoreText', 'engineRowsHtml', 'renderEngineLines'), c);
     const mate = {fen: 'rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3', turn: 'w'};
     vm.runInContext('renderEval', c)(mate, {lines: [], done: true});
     vm.runInContext('renderEngineLines', c)(mate, {lines: [], done: true});
@@ -1214,7 +1214,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             ${decls(aj, 'tr', 'variantName', 'engineLabel', 'setPick')}
             ${decls(aj, 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras')}
             ${decls(aj, 'playMove')}
-            ${decls(aj, 'legalHere', 'engineRowsHtml')}`, c);
+            ${decls(aj, 'legalHere', 'scoreText', 'engineRowsHtml')}`, c);
         const drop = (fen, piece, sq) => { c.box.value = fen; vm.runInContext('loadFromInput()', c);
             return {played: vm.runInContext(`playMove(null, ${JSON.stringify(sq)}, null, ${JSON.stringify(piece)})`, c), fen: vm.runInContext('treeNode.fen', c)}; };
         const check = '4r2k/8/8/8/8/8/8/4K3[N] w - - 0 1';   // white in check from e8, a knight in hand
@@ -2469,7 +2469,7 @@ globalThis.largeBoardTable = () => {
         function anVariant() { return variant; } function newChess(fen) { return fen === undefined ? new Chess(anVariant()) : new Chess(anVariant(), fen); }
         const AN_DEPTH_MAX = 40; const $ = () => null;
         ${['function threeCheckCounts(', 'function liftHoldings(', 'function keyOf(', 'function polyglotPositions(', 'const tr =', 'function tbLabel(',
-           'function nearestMaia1Band(', 'function fmtCp(', 'function uciOfMove(', 'function nodeExtras(', 'function playDrop(', 'function engineFen('].map(fn).join('\n')}
+           'function nearestMaia1Band(', 'function scoreText(', 'function fmtCp(', 'function uciOfMove(', 'function nodeExtras(', 'function playDrop(', 'function engineFen('].map(fn).join('\n')}
         ${decls(an, 'MAIA2_FIRST_PLY', 'fenPly')}
         ${decls(an, 'MATCH_VARIANTS', 'MATCH_MAX_PLIES', 'MATCH_HASH', 'MATCH_MAX_MS', 'match', 'matchRefusal', 'matchOutcome', 'matchMove', 'matchScore', 'matchPgn')}`, c);
     const R = (s) => vm.runInContext(s, c);
@@ -2508,9 +2508,10 @@ globalThis.largeBoardTable = () => {
        R(`fenPly('${START}')`) === 0 && R(`fenPly('x b - - 0 5')`) === 9 && R('MAIA2_FIRST_PLY') === 10
        && j(['1500', 2050, 2600, 1000, 'x', 1949, 2051].map(b => R(`nearestMaia1Band(${j(b)})`))) === j(['1500', '1900', '2200', '1100', '1100', '1900', '2200']));
     const MATE = R('Core.MATE_CP');
-    // ANALYSIS-VIS-3 (3.1.343): mates were "M3" here and "#3" in the engine rows; one notation now
-    ok('G6: analysis: fmtCp signs pawns to two places and writes mates as #<n>, as the engine rows do',
-       j([null, 123, -50, 0, MATE - 3, -(MATE - 2)].map(v => R(`fmtCp(${v})`))) === j(['', '+1.23', '-0.50', '0.00', '#3', '-#2']));
+    // ANALYSIS-VIS-3 (3.1.343): mates were "M3" here and "#3" in the engine rows; one notation now.
+    // VIS-FORMATS-11: Black's mate is "#-2" and a level score "+0.00", as Game Review's scoreText writes them.
+    ok('G6: analysis: fmtCp signs pawns to two places and writes mates as #<n> / #-<n>, as the engine rows do',
+       j([null, 123, -50, 0, MATE - 3, -(MATE - 2)].map(v => R(`fmtCp(${v})`))) === j(['', '+1.23', '-0.50', '+0.00', '#3', '#-2']));
     ok('G6: analysis: uciOfMove: a drop is its SAN without check marks, a move is from+to+promotion',
        R(`uciOfMove({san: 'N@f3+'})`) === 'N@f3' && R(`uciOfMove({from: 'e7', to: 'e8', promotion: 'q', san: 'e8=Q+'})`) === 'e7e8q'
        && R(`uciOfMove({from: 'g1', to: 'f3', san: 'Nf3'})`) === 'g1f3');
@@ -2658,11 +2659,13 @@ globalThis.largeBoardTable = () => {
     Object.assign(c, {cfg: () => 4, anVariant: () => 'chess', RANK_COLOURS: ['a', 'b', 'c', 'd', 'e'], RANK_COLOURS_B: ['a', 'b', 'c', 'd', 'e'],
         sanOf: () => 'x', pvText: () => '', lineRow: (i, col, san, pv, val) => `[${val}]`,
         Core: {MATE_CP: 100000, isMateScore: cp => Math.abs(cp) > 99000, clamp: (v, a, b) => Math.max(a, Math.min(b, v)), winPercent: () => 50}});
-    vm.runInContext(declSrc(an, 'newChess') + '\n' + decls(an, 'legalHere', 'engineRowsHtml'), c);
+    vm.runInContext(declSrc(an, 'newChess') + '\n' + decls(an, 'legalHere', 'scoreText', 'engineRowsHtml'), c);
     const pos = {fen: 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4'};
-    const out = c.engineRowsHtml(pos, {lines: [{cp: 99999, pv: ['h5f7']}, {cp: -99997, pv: ['h5h4']}, {cp: -151, pv: ['h5e2']}]});
-    ok('AN-MATE-DIST: White mates in 1 reads #1, Black mates in 3 reads -#3, a cp line keeps its number',
-       out === '[#1][-#3][-1.51]', out);
+    const out = c.engineRowsHtml(pos, {lines: [{cp: 99999, pv: ['h5f7']}, {cp: -99997, pv: ['h5h4']}, {cp: -151, pv: ['h5e2']}, {cp: 44, pv: ['h5e5']}]});
+    // SHOT-ANALYSIS-8 / VIS-FORMATS-11: Black's mate is "#-3" and White's edge "+0.44", as Game Review,
+    // the panel and the large board write them (the rows were the one place with "-#3" and no "+")
+    ok('AN-MATE-DIST: White mates in 1 reads #1, Black mates in 3 reads #-3, a cp line keeps its signed number',
+       out === '[#1][#-3][-1.51][+0.44]', out);
 }
 // ---- SHOT-ANALYSIS-1: the board row turns two-column when ITS column is too narrow for three, not at a viewport width ----
 {
@@ -3458,8 +3461,30 @@ globalThis.largeBoardTable = () => {
     ok('...a real score keeps its sign and side: -0.1 on top, 0.4 and -1.2 as before',
        JSON.stringify(real) === JSON.stringify([['-0.1', true], ['0.4', false], ['-1.2', true]]), real);
     const mates = [bar(100000 - 3), bar(-(100000 - 2))];
-    ok('ANALYSIS-VIS-3: a mate on the bar is "#3" / "-#2", as the engine rows write it, not "M3"',
-       JSON.stringify(mates) === JSON.stringify([['#3', false], ['-#2', true]]), mates);
+    ok('ANALYSIS-VIS-3: a mate on the bar is "#3" / "#-2", as the engine rows write it, not "M3"',
+       JSON.stringify(mates) === JSON.stringify([['#3', false], ['#-2', true]]), mates);
     const fool = bar(undefined, {fen: 'rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3', turn: 'w'});
     ok('ANALYSIS-VIS-3: ...and a checkmate already on the board reads its result (0-1), not "-M0"', fool[0] === '0-1', fool);
+}
+// ---- SHOT-ANALYSIS-8 / VIS-FORMATS-11: the analysis rows, the match and the large board write a score as Game Review does ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const lb = fs.readFileSync(ROOT + '/src/options/pages/analysis/large-board.js', 'utf8');
+    const MATE = 100000;
+    const Core = {MATE_CP: MATE, isMateScore: cp => Math.abs(cp) > 90000};
+    const run = (src) => { const c = {Core}; vm.createContext(c); vm.runInContext(src, c); return c; };
+    const A = run(decls(an, 'scoreText', 'fmtCp')), R = run(declSrc(rv, 'scoreText'));
+    const cps = [44, -44, 0, -1, 123, -151, MATE - 3, -(MATE - 3), MATE - 1];
+    const a = cps.map(cp => A.scoreText(cp)), r = cps.map(cp => R.scoreText(cp));
+    ok('VIS-FORMATS-11: the analysis rows write every score exactly as Game Review\'s scoreText ("+0.44", "#-3")',
+       JSON.stringify(a) === JSON.stringify(r) && a[0] === '+0.44' && a[7] === '#-3', {a, r});
+    ok('VIS-FORMATS-11: ...and the engine match status (fmtCp) the same way', cps.every((cp, i) => A.fmtCp(cp) === a[i]), cps.map(cp => A.fmtCp(cp)));
+    // the large board's row value, run from its source: the mate distance comes from l.mate there
+    const expr = lb.match(/const val = (Core\.isMateScore\(l\.cp\)[\s\S]*?);\n/)?.[1];
+    const L = expr && run(`function val(l) { return ${expr}; }`);
+    const lg = L ? [{cp: 44}, {cp: -151}, {cp: 0}, {cp: MATE - 3, mate: 3}, {cp: -(MATE - 3), mate: -3}].map(l => L.val(l)) : null;
+    ok('VIS-FORMATS-11: ...and the shogi/xiangqi rows too ("+0.44", "-1.51", "+0.00", "#3", "#-3")',
+       JSON.stringify(lg) === JSON.stringify(['+0.44', '-1.51', '+0.00', '#3', '#-3']), lg);
 }
