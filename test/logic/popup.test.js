@@ -8605,7 +8605,7 @@ const G1 = (() => {
     }
     {
         const c = mk({config: {engine: 'stockfish-19-nnue', move_notation: 'uci', variant: 'chess'},
-                      last_eval: {}, tablebase_label: () => '', notate: (f, m) => 'N:' + m}, [declSrc(src, 'pawns_text'), fnSrc('pv_moves'), fnSrc('pv_text'), fnSrc('analysis_text')]);
+                      last_eval: {}, tablebase_label: () => '', notate: (f, m) => 'N:' + m, PANEL_ROOT: null}, [declSrc(src, 'pawns_text'), fnSrc('engine_label'), fnSrc('pv_moves'), fnSrc('pv_text'), fnSrc('analysis_text')]);
         ok('G2: analysis_text: nothing without a position', c.analysis_text() === null);
         c.last_eval.fen = 'F';
         c.last_eval.activeLines = 3;
@@ -8618,7 +8618,7 @@ const G1 = (() => {
         c.tablebase_label = () => 'TB: win';
         const at2 = c.analysis_text();
         ok('G2: analysis_text: a mate score, a missing depth and the tablebase line',
-            at2 === 'FEN: F\nEngine: stockfish-19-nnue\nScore: mate in 4 at depth ?\nTB: win\n1. N:e2e4 (#4)', at2);
+            at2 === 'FEN: F\nEngine: stockfish-19-nnue\nScore: #4 at depth ?\nTB: win\n1. N:e2e4 (#4)', at2);
     }
 
     // ---- seeded draws, panel text helpers ---------------------------------------------------------
@@ -10514,10 +10514,10 @@ const G1 = (() => {
     const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
     try {
         const c = vm.createContext({console: {log() {}, warn() {}}, Math, Number});
-        vm.runInContext(`var config = {engine: 'e', move_notation: 'uci', variant: 'chess'};
+        vm.runInContext(`var config = {engine: 'e', move_notation: 'uci', variant: 'chess'}, PANEL_ROOT = null;
             var last_eval = {fen: 'F', activeLines: 3, lines: [{move: 'e2e4', score: 30, depth: 20}, {move: 'd2d4', score: -5}, {move: 'c2c4', score: 0}]};
             function tablebase_label() { return ''; } function notate(f, m) { return m; }
-            ${['pawns_text', 'pv_moves', 'pv_text', 'analysis_text'].map(n => declSrc(psrc, n)).join('\n')}`, c);
+            ${['pawns_text', 'engine_label', 'pv_moves', 'pv_text', 'analysis_text'].map(n => declSrc(psrc, n)).join('\n')}`, c);
         const at = vm.runInContext('analysis_text()', c);
         ok('SHOT-PANEL-7: the copied analysis signs its scores like the panel: "+0.30", "-0.05", "0.00"',
            at === 'FEN: F\nEngine: e\nScore: +0.30 at depth 20\n1. e2e4 (+0.30)\n2. d2d4 (-0.05)\n3. c2c4 (0.00)', at);
@@ -10569,10 +10569,10 @@ const G1 = (() => {
     const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
     try {
         const c = vm.createContext({console: {log() {}, warn() {}}, Math, Number});
-        vm.runInContext(`var config = {engine: 'maia2', move_notation: 'uci', variant: 'chess'};
+        vm.runInContext(`var config = {engine: 'maia2', move_notation: 'uci', variant: 'chess'}, PANEL_ROOT = null;
             var last_eval = {fen: 'F', activeLines: 2, lines: [{move: 'e2e4', score: 224, depth: 1, maiaprob: 4123}, {move: 'd2d4', score: 224, depth: 1, maiaprob: 2950}]};
             function tablebase_label() { return ''; } function notate(f, m) { return m; }
-            ${['pawns_text', 'one_pass_expected', 'one_pass_pct', 'pv_moves', 'pv_text', 'analysis_text'].map(n => declSrc(psrc, n)).join('\n')}`, c);
+            ${['pawns_text', 'one_pass_expected', 'one_pass_pct', 'engine_label', 'pv_moves', 'pv_text', 'analysis_text'].map(n => declSrc(psrc, n)).join('\n')}`, c);
         const at = vm.runInContext('analysis_text()', c);
         ok('POPUP1-VIS-9 review: a one-pass net copies as "Expected score for White: 78%" with move probabilities, no pawns or "depth 1"',
            at === 'FEN: F\nEngine: maia2\nExpected score for White: 78%\n1. e2e4 (41.2%)\n2. d2d4 (29.5%)', at);
@@ -11511,3 +11511,25 @@ const G1 = (() => {
     ok('POPUP3-VIS-3 (3.1.343): a double-click on FEN flashes ✓ and the label comes back as FEN, also after a later click',
        !err && got.fenFlash === '✓' && got.fenBack === 'FEN' && got.fenThird === 'FEN', err || got);
 })();
+// Audit 3.1.343 POPUP3-VIS-11: Copy Analysis wrote the raw engine id ("maia2") where the PGN tags use the
+// dropdown label, "mate in -3" for a White-relative mate, and Maia's shared position eval on every row
+// where the panel shows each move's probability. Runs the REAL engine_label + analysis_text.
+{
+    const {ok, make, run} = G1;
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const line = (n) => { const at = psrc.indexOf(`const ${n} = `); return psrc.slice(at, psrc.indexOf('\n', at)).replace(/^const /, 'var '); };
+    const c = make(['engine_label', 'pv_moves', 'pv_text', 'analysis_text'],
+        `${['pawns_text', 'one_pass_expected', 'one_pass_pct'].map(line).join('\n')}   // popup.js's own one-liners (POPUP1)
+         var config = {engine: 'maia2', move_notation: 'uci', variant: 'chess'};
+         var PANEL_ROOT = {getElementById: () => ({options: [{value: 'maia2', textContent: ' Maia (rating vs opponent) '}]})};
+         var tablebase_label = () => '', notate = (f, m) => m;
+         var last_eval = {fen: 'F', activeLines: 2, lines: [{move: 'e2e4', score: 35, maiaprob: 4123, depth: 1},
+                                                            {move: 'd2d4', score: 35, maiaprob: 1890, depth: 1}]};`);
+    const maia = run(c, 'analysis_text()');
+    const mated = run(c, `config.engine = 'stockfish-19-nnue'; last_eval = {fen: 'F', activeLines: 1, lines: [{move: 'g1f3', mate: -3, score: 0, depth: 22}]}; analysis_text()`);
+    ok('POPUP3-VIS-11 (3.1.343): Copy Analysis names the engine by its dropdown label and gives Maia rows their move probability',
+       // the top line is POPUP1-VIS-9's expected score: a one-pass net has no real depth
+       maia === 'FEN: F\nEngine: Maia (rating vs opponent)\nExpected score for White: 55%\n1. e2e4 (41.2%)\n2. d2d4 (18.9%)', maia);
+    ok('POPUP3-VIS-11 (3.1.343): ...a White-relative mate reads #-3, not "mate in -3"; an engine missing from the dropdown keeps its id',
+       mated === 'FEN: F\nEngine: stockfish-19-nnue\nScore: #-3 at depth 22\n1. g1f3 (#-3)', mated);
+}

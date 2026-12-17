@@ -5556,7 +5556,7 @@ async function copy_to_button(id, text) {
 function analysis_text() {
     const fen = last_eval.fen;
     if (!fen) return null;
-    const out = [`FEN: ${fen}`, `Engine: ${config.engine}`];
+    const out = [`FEN: ${fen}`, `Engine: ${engine_label()}`];
     const top = last_eval.lines?.[0];
     // A one-pass net's lines carry `maiaprob`: its score is an expected score with no real depth, and each
     // line's number is the move's probability, as the panel row and the alt lines print them (the copy
@@ -5564,7 +5564,9 @@ function analysis_text() {
     if (top && top.maiaprob != null && !('mate' in top && top.mate != null)) {
         out.push(`Expected score for White: ${one_pass_pct(top.score)}%`);
     } else if (top) {
-        const score = ('mate' in top && top.mate != null) ? `mate in ${top.mate}` : pawns_text(top.score);
+        // #N / #-N like the rows and the PGN %eval: the score is White-relative, so "mate in -3" (Black
+        // mates in 3) read as a negative distance
+        const score = ('mate' in top && top.mate != null) ? `#${top.mate}` : pawns_text(top.score);
         out.push(`Score: ${score} at depth ${top.depth ?? '?'}`);
     }
     const tb = tablebase_label();
