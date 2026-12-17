@@ -834,13 +834,30 @@ if (!IS_CONTENT_SCRIPT) document.addEventListener('DOMContentLoaded', () => init
 // go through the host record, so a tip made again (the old one left the page) serves every row.
 const tip_of_host = new WeakMap();   // appendTo -> {tip, show, hide}
 const tip_bound = new WeakSet();     // .tooltipped elements already listening
+// Keyboard users get the tips too (WCAG 1.4.13): a control focused by a key shows its row's tip, focus
+// leaving hides it, and Escape hides a tip without moving the pointer or the focus.
+const tip_focus_roots = new WeakSet();   // panel roots already listening for focus
+let tip_showing = null;                  // the host record whose tip is up
+let tip_esc_wired = false;
+// the tip a focused control stands for: its own, else its row's label (a label[for] is a sibling, not a parent)
+function tip_anchor(t) {
+    return t?.closest?.('.tooltipped') || t?.closest?.('.qs-row')?.querySelector('.tooltipped') || null;
+}
 function init_tooltips(queryRoot, appendTo) {
     let host = tip_of_host.get(appendTo);
     if (!host) tip_of_host.set(appendTo, host = {});
+    // on the page document in the capture phase: a hovered tip leaves focus on the page, and the in-page
+    // panel's root is new on every open, so this goes on once per frame. Not preventDefault: the page keeps Esc.
+    if (!tip_esc_wired) {
+        tip_esc_wired = true;
+        document.addEventListener('keydown', (e) => { if (e.key === 'Escape') tip_showing?.hide(); }, true);
+    }
     if (!host.tip?.isConnected) {
         const tip = document.createElement('div');
         tip.className = 'mephisto-tip';
-        tip.style.cssText = 'position:fixed;z-index:2147483647;max-width:240px;padding:6px 9px;'
+        // wraps and reads left to right: in the toolbar popup the tip sits on <body>, which is nowrap and centred,
+        // and a long tip ran off its box as one line
+        tip.style.cssText = 'position:fixed;z-index:2147483647;max-width:240px;padding:6px 9px;white-space:normal;text-align:left;'
             + 'background:#323232;color:#fff;font:12px/1.4 Roboto,Arial,sans-serif;border-radius:4px;'
             + 'pointer-events:none;opacity:0;transition:opacity .12s;display:none;box-shadow:0 2px 8px rgba(0,0,0,.4)';
         appendTo.appendChild(tip);
@@ -861,9 +878,21 @@ function init_tooltips(queryRoot, appendTo) {
             const h = tip.offsetHeight, vh = window.innerHeight || 800;
             const below = r.bottom + 6;
             tip.style.top = ((below + h > vh - 4 && r.top - 6 - h >= 4) ? r.top - 6 - h : Math.max(4, Math.min(below, vh - 4 - h))) + 'px';
+            tip_showing = host;
             requestAnimationFrame(() => { tip.style.opacity = '1'; });
         };
         host.hide = () => { tip.style.opacity = '0'; hideTimer = setTimeout(() => { tip.style.display = 'none'; }, 150); };
+    }
+    // Only focus that a key moved: a mouse click focuses a button or select too, and its tip is the hover's.
+    // pick_by_pointer is kept by wire_pick_blur, which initPanel runs first on the same root.
+    if (!tip_focus_roots.has(queryRoot)) {
+        tip_focus_roots.add(queryRoot);
+        queryRoot.addEventListener('focusin', (e) => {
+            const el = tip_anchor(e.target);
+            if (el && !pick_by_pointer) host.show(el);
+        });
+        // a hovered row keeps its tip; the next focusin, if any, moves it
+        queryRoot.addEventListener('focusout', (e) => { if (!tip_anchor(e.target)?.matches?.(':hover')) host.hide(); });
     }
     queryRoot.querySelectorAll('.tooltipped').forEach(el => {
         if (tip_bound.has(el)) return;

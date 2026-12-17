@@ -9806,9 +9806,10 @@ const G1 = (() => {
         const rows = [mkEl(), mkEl()];
         const root = {querySelectorAll: (s) => s === '.tooltipped' ? rows : []};
         const host = {kids: [], appendChild(n) { this.kids.push(n); n.isConnected = true; return n; }};
-        const doc = {createElement: () => ({style: {}, isConnected: false})};
+        const doc = {createElement: () => ({style: {}, isConnected: false}), addEventListener() {}};
+        root.addEventListener = () => {};
         const c = vm.createContext({document: doc, WeakMap, WeakSet});
-        const names = ['tip_of_host', 'tip_bound'].filter(n => { try { declSrc(psrc, n); return true; } catch (e) { return false; } });
+        const names = ['tip_of_host', 'tip_bound', 'tip_focus_roots', 'tip_showing', 'tip_esc_wired', 'pick_by_pointer'].filter(n => { try { declSrc(psrc, n); return true; } catch (e) { return false; } });
         vm.runInContext(names.map(n => declSrc(psrc, n)).join('\n') + '\n' + declSrc(psrc, 'init_tooltips'), c);
         c.init_tooltips(root, host);
         c.init_tooltips(root, host);   // initPanel's second call, after load_language
@@ -9864,4 +9865,54 @@ const G1 = (() => {
         ok('VIS-PANELBOARD-1: ...and draws it once when draw_moves already repainted it',
            calls.join(',') === 'clear,moves,badge' && overlay.kids.join() === 'arrow,badge', {calls, kids: overlay.kids});
     } catch (e) { fails++; console.log('FAIL VIS-PANELBOARD-1 badge threw: ' + (e && e.stack || e)); }
+}
+// ---- audit 3.1.343 VIS-A11Y-10 / POPUP1-VIS-18: a key-moved focus shows the row's tip, and Escape hides a tip ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    try {
+        const mkEl = (o) => Object.assign({ls: {}, addEventListener(t, f) { (this.ls[t] = this.ls[t] || []).push(f); }}, o);
+        const fire = (el, t, e) => (el.ls[t] || []).forEach(f => f(e || {}));
+        let hovered = false;
+        const lab = mkEl({closest: (s) => s === '.tooltipped' ? lab : null, getAttribute: () => 'Threads tip',
+            getBoundingClientRect: () => ({left: 10, top: 10, bottom: 30}), matches: (s) => s === ':hover' && hovered});
+        const row = {querySelector: (s) => s === '.tooltipped' ? lab : null};
+        const cb = {closest: (s) => s === '.qs-row' ? row : null};   // a control beside its label, not inside it
+        const lone = {closest: () => null};                          // the FEN box: no row, no tip
+        const mkRoot = () => mkEl({querySelectorAll: (s) => s === '.tooltipped' ? [lab] : []});
+        const root = mkRoot();
+        const host = {kids: [], appendChild(n) { this.kids.push(n); n.isConnected = true; return n; }};
+        const doc = mkEl({createElement: () => ({style: {}, isConnected: false, offsetHeight: 20})});
+        const c = vm.createContext({document: doc, WeakMap, WeakSet, window: {innerWidth: 1200, innerHeight: 800},
+            requestAnimationFrame: (f) => f(), setTimeout: (f) => { f(); return 1; }, clearTimeout() {}});
+        const names = ['tip_of_host', 'tip_bound', 'tip_focus_roots', 'tip_showing', 'tip_esc_wired', 'pick_by_pointer', 'tip_anchor', 'init_tooltips'];
+        vm.runInContext(names.map(n => declSrc(psrc, n)).join('\n'), c);
+        c.init_tooltips(root, host);
+        const tip = host.kids[0];
+        const shown = () => tip.style.display === 'block' && tip.style.opacity === '1';
+        fire(root, 'focusin', {target: cb});
+        ok('VIS-A11Y-10: Tab onto a control shows its row label\'s tip', shown() && tip.textContent === 'Threads tip', [tip.style.display, tip.textContent]);
+        fire(root, 'focusout', {target: cb});
+        ok('VIS-A11Y-10: ...and focus leaving hides it', tip.style.display === 'none' && tip.style.opacity === '0', tip.style.display);
+        vm.runInContext('pick_by_pointer = true', c);
+        fire(root, 'focusin', {target: cb});
+        ok('VIS-A11Y-10: a mouse click that focuses the control shows no tip', !shown(), tip.style.display);
+        vm.runInContext('pick_by_pointer = false', c);
+        fire(root, 'focusin', {target: lone});
+        ok('VIS-A11Y-10: a control outside any tipped row shows nothing', !shown(), tip.style.display);
+        hovered = true; fire(lab, 'mouseenter');
+        fire(root, 'focusout', {target: cb});
+        ok('VIS-A11Y-10: focus leaving a hovered row keeps the hover\'s tip', shown(), tip.style.display);
+        fire(doc, 'keydown', {key: 'a'});
+        ok('VIS-A11Y-10: another key leaves the tip up', shown());
+        fire(doc, 'keydown', {key: 'Escape'});
+        ok('VIS-A11Y-10: Escape on the page hides a hovered tip', tip.style.display === 'none', tip.style.display);
+        const root2 = mkRoot();
+        c.init_tooltips(root2, host);
+        c.init_tooltips(root2, host);
+        ok('VIS-A11Y-10: one Escape listener for every panel open', (doc.ls.keydown || []).length === 1, (doc.ls.keydown || []).length);
+        ok('VIS-A11Y-10: ...and one focus pair per root', (root2.ls.focusin || []).length === 1 && (root2.ls.focusout || []).length === 1);
+        ok('VIS-A11Y-10: the Escape listener runs in the capture phase on the document',
+           /document\.addEventListener\('keydown',[^\n]*Escape[^\n]*,\s*true\)/.test(declSrc(psrc, 'init_tooltips')));
+    } catch (e) { fails++; console.log('FAIL VIS-A11Y-10 threw: ' + (e && e.stack || e)); }
 }
