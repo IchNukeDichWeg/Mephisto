@@ -726,6 +726,7 @@
   "panel.msg.expected_score": "Oczekiwany wynik białych: {pct}%",
   "rv.strength": "Szacowanie siły gry",
   "rv.strength_h": "Szacowanie siły gry",
+  "rv.str_bar_title": "Przy {band} zagrany ruch dostawał średnio {pct}%",
   "rv.tip.strength": "Który ranking najlepiej tłumaczy faktycznie zagrane ruchy. Model ludzki jest pytany na każdym rankingu, jaki posiada, a ten, którego przewidywania były najmniej zaskoczone, jest oszacowaniem. Wymaga wybranego wyżej modelu ludzkiego i kosztuje jeden przebieg na ranking po całej partii. To oszacowanie SIŁY, a NIE pomiar fair play: gracz używający silnika wygląda tu na silniejszego, co jest przeciwieństwem oskarżenia.",
   "panel.msg.no_eval": "Brak oceny - odpowiedź była już znana",
   "panel.col_eval": "Ocena",

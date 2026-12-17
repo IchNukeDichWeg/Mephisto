@@ -726,6 +726,7 @@
   "panel.msg.expected_score": "Punteggio atteso del Bianco: {pct}%",
   "rv.strength": "Stima della forza",
   "rv.strength_h": "Stima della forza",
+  "rv.str_bar_title": "A {band}, una mossa giocata otteneva in media il {pct}%",
   "rv.tip.strength": "Quale punteggio spiega meglio le mosse davvero giocate. Il modello umano viene interrogato a ogni punteggio che possiede, e quello le cui previsioni sono state meno sorprese è la stima. Richiede un modello umano selezionato sopra e costa una passata per punteggio sull'intera partita. È una stima di FORZA e NON una misura di fair play: chi usa un motore appare qui più forte, il contrario di un'accusa.",
   "panel.msg.no_eval": "Nessuna valutazione - la risposta era già nota",
   "panel.col_eval": "Valutazione",

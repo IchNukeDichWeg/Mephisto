@@ -1757,7 +1757,11 @@ function renderStrength() {
         const min = Math.min(...s.curve.map(r => r.ll));
         const bars = s.curve.map(r => {
             const h = max === min ? 100 : Math.round(((r.ll - min) / (max - min)) * 100);
-            return `<span class="rv-str-bar" title="${r.band}: ${r.ll.toFixed(1)}">`
+            // the per-move geometric mean, not the summed log-likelihood: "1500: -45.3" said nothing.
+            // Same order as the bars (n is shared), and on the scale of the evidence rows below.
+            const avg = Math.exp(r.ll / s.n) * 100;
+            const title = tr('rv.str_bar_title', 'At {band}, a move played got {pct}% on average', {band: r.band, pct: avg.toFixed(avg < 10 ? 1 : 0)});
+            return `<span class="rv-str-bar" title="${esc(title)}">`
                  + `<i style="height:${Math.max(3, h)}%"></i></span>`;
         }).join('');
         const ph = ['opening', 'middlegame', 'endgame']

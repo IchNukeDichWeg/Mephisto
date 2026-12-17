@@ -5507,3 +5507,28 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
            live.length === 2 && live.every(t => halo(t, 'var(--mp-bg)')) && png.length === 2 && png.every(t => halo(t, '#ffffff')), {live, png});
     } catch (e) { fails++; console.log('FAIL REVIEW1-VIS-7 threw: ' + (e && e.stack || e)); }
 }
+// ---- audit 3.1.343 REVIEW1-VIS-17: a strength-curve bar's tooltip reads as a chance per move, not a raw log-likelihood ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    try {
+        const de = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
+        const mk = () => ({innerHTML: '', value: '', dataset: {}, classList: {toggle() {}}, addEventListener() {}});
+        const els = Object.fromEntries(['rv-strength', 'rv_strength_note', 'rv_strength_cards', 'rv_strength_evidence', 'rv_strength_compare', 'rv_cmp_a', 'rv_cmp_b'].map(id => [id, mk()]));
+        const c = vm.createContext({String, Math, $: (id) => els[id] || null, __lang: null,
+            MephistoI18n: {t: (k, d, v) => String((c.__lang && c.__lang[k]) ?? d).replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? String(v[x]) : m))}});
+        // ll summed over n = 10 decisions: exp(ll / n) is the per-move chance the tooltip names
+        const side = {best: 1500, low: 1500, high: 1500, n: 10, phases: {}, evidence: [], winner: 1500, rival: 1000,
+            curve: [{band: 1000, ll: 10 * Math.log(0.2)}, {band: 1500, ll: 10 * Math.log(0.35)}, {band: 2000, ll: 10 * Math.log(0.05)}]};
+        vm.runInContext('const humanLabel = String; const playerName = String; const phaseLabel = String; const uciToSan = () => ""; const moveLabel = () => "";'
+            + 'const renderStrengthCompare = () => {}; const showPly = () => {};\n'
+            + 'var report = {positions: [], strength: {kind: "maia3", bands: [1000, 1500, 2000], moves: [], w: ' + JSON.stringify(side) + ', b: null}};\n'
+            + ['tr', 'esc', 'renderStrength'].map(n => declSrc(rj, n)).join('\n'), c);
+        const titles = () => { vm.runInContext('renderStrength()', c); return [...els.rv_strength_cards.innerHTML.matchAll(/class="rv-str-bar" title="([^"]*)"/g)].map(m => m[1]); };
+        const en = titles();
+        ok('REVIEW1-VIS-17: each bar names its rating and the average chance a played move got there, no negative log number',
+           JSON.stringify(en) === JSON.stringify(['At 1000, a move played got 20% on average', 'At 1500, a move played got 35% on average', 'At 2000, a move played got 5.0% on average']), en);
+        c.__lang = de;
+        const ger = titles();
+        ok('REVIEW1-VIS-17: the tooltip is translated', ger.length === 3 && ger[1] === 'Bei 1500 bekam ein gespielter Zug im Schnitt 35%', ger);
+    } catch (e) { fails++; console.log('FAIL REVIEW1-VIS-17 threw: ' + (e && e.stack || e)); }
+}

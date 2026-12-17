@@ -726,6 +726,7 @@
   "panel.msg.expected_score": "Score attendu des Blancs : {pct}%",
   "rv.strength": "Estimation de force",
   "rv.strength_h": "Estimation de force",
+  "rv.str_bar_title": "À {band}, un coup joué obtenait en moyenne {pct} %",
   "rv.tip.strength": "Quel classement explique le mieux les coups réellement joués. Le modèle humain est interrogé à chaque classement dont il dispose, et celui dont les prédictions ont été le moins surprises est l'estimation. Nécessite un modèle humain sélectionné ci-dessus et coûte une passe par classement sur toute la partie. C'est une estimation de FORCE et NON une mesure de fair-play : un joueur qui utilise un moteur paraît ici plus fort, soit le contraire d'une accusation.",
   "panel.msg.no_eval": "Pas d'évaluation - la réponse était connue",
   "panel.col_eval": "Évaluation",

@@ -726,6 +726,7 @@
   "panel.msg.expected_score": "Verwachte score voor Wit: {pct}%",
   "rv.strength": "Sterkteschatting",
   "rv.strength_h": "Sterkteschatting",
+  "rv.str_bar_title": "Bij {band} kreeg een gespeelde zet gemiddeld {pct}%",
   "rv.tip.strength": "Welke rating de werkelijk gespeelde zetten het best verklaart. Het mensmodel wordt op elke rating die het kent bevraagd, en de rating waarvan de voorspellingen het minst verrast waren is de schatting. Vereist een hierboven gekozen mensmodel en kost één doorloop per rating over de hele partij. Het is een STERKTE-schatting en GEEN fairplay-meting: wie een engine gebruikt lijkt hier juist sterker - het tegendeel van een beschuldiging.",
   "panel.msg.no_eval": "Geen evaluatie - het antwoord was al bekend",
   "panel.col_eval": "Evaluatie",

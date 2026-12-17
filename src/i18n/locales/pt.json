@@ -726,6 +726,7 @@
   "panel.msg.expected_score": "Pontuação esperada das brancas: {pct}%",
   "rv.strength": "Estimativa de força",
   "rv.strength_h": "Estimativa de força",
+  "rv.str_bar_title": "Em {band}, um lance jogado recebeu em média {pct}%",
   "rv.tip.strength": "Qual rating explica melhor os lances realmente jogados. O modelo humano é consultado em cada rating que possui, e aquele cujas previsões menos se surpreenderam é a estimativa. Precisa de um modelo humano selecionado acima e custa uma passagem por rating sobre a partida inteira. É uma estimativa de FORÇA e NÃO uma medição de fair play: quem usa um motor aparece aqui mais forte, o contrário de uma acusação.",
   "panel.msg.no_eval": "Sem avaliação - a resposta já era conhecida",
   "panel.col_eval": "Avaliação",
