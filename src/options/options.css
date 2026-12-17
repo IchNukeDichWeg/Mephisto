@@ -679,6 +679,9 @@ input[type=range]::-moz-range-thumb {
    below typed text (18:1 / 14.9:1). */
 ::placeholder { color: var(--mp-dim); opacity: .85; }
 html.dark ::placeholder { opacity: .7; }
+/* Materialize's #d1d1d1 placeholder is as bright as typed text on the dark field (the PGN box looked
+   pre-filled) and 1.5:1 on white; the muted grey reads as a hint in both themes */
+main ::placeholder { color: var(--mp-mute); opacity: 1; }
 /* .set-ctl's flex:0 0 auto would size a 100%-wide textarea to nothing */
 .set-row .set-ctl:has(> .set-ta) { flex: 1 1 auto; min-width: 0; }
 
