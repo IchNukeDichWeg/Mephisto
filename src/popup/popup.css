@@ -1272,13 +1272,22 @@ body.mephisto-dark #game-detection.unsupported { color: #ff7a70; }
     font-family: -apple-system, 'Roboto', system-ui, sans-serif !important;
 }
 
-/* keyboard focus ring */
+/* keyboard focus ring. The field selects are listed too: in the light theme the only other rule left
+   for them was Materialize's #c9f3ef select:focus outline, about 1.2:1 on the white field (dark mode
+   swaps it for its accent border, which outranks this). */
 #quick-settings .qs-tab:focus-visible,
-#quick-settings .qs-cb:focus-visible,
+#quick-settings select.browser-default:not(.qs-inline-select):focus-visible,
 #quick-settings select.qs-inline-select:focus-visible,
 #quick-settings input[type="range"]:focus-visible,
 #quick-settings input[type="number"]:focus-visible,
 #quick-settings button:focus-visible {
     outline: 1px solid var(--mp-on);
     outline-offset: 2px;
+}
+/* A toggle's focus goes on its whole button row: a ring on the 6px status dot was a 10px square,
+   lost on a checked row's green. 1px off + 2px thick stays inside the 4px gap to the next row. */
+#quick-settings .qs-cb:focus-visible { outline: none; }
+#quick-settings .qs-row.qs-toggle:has(.qs-cb:focus-visible) {
+    outline: 2px solid var(--mp-on);
+    outline-offset: 1px;
 }

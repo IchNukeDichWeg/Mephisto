@@ -13066,3 +13066,23 @@ const G1 = (() => {
         ok('...which is still there', !!fill);
     } catch (e) { fails++; console.log('FAIL VIS-PANELFRAME-10 threw: ' + (e && e.stack || e)); }
 }
+
+{
+    // SHOT-PANEL-13 / VIS-A11Y-6: the field selects (Engine, Variant, Bot game...) had no panel focus ring,
+    // so the light theme fell back to Materialize's #c9f3ef select:focus outline (about 1.2:1). A toggle's
+    // ring sat on its 6px status dot (a 10px square, lost on a checked row's green); it is on the row now.
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    try {
+        const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+        const rules = []; const re = /([^{}]+)\{([^{}]*)\}/g; let m;
+        while ((m = re.exec(css))) rules.push({sels: m[1].split(',').map(s => s.trim()), body: m[2]});
+        const ring = rules.find(r => r.sels.includes('#quick-settings .qs-tab:focus-visible') && /outline:\s*1px solid var\(--mp-on\)/.test(r.body));
+        ok('SHOT-PANEL-13: every field select gets the panel focus ring, not only the inline search select',
+           !!ring && ring.sels.includes('#quick-settings select.browser-default:not(.qs-inline-select):focus-visible') && ring.sels.includes('#quick-settings select.qs-inline-select:focus-visible'), ring && ring.sels);
+        const row = rules.find(r => r.sels.some(s => /^#quick-settings \.qs-row\.qs-toggle:has\(\.qs-cb:focus-visible\)$/.test(s)));
+        ok('VIS-A11Y-6: a focused toggle rings its whole row', !!row && /outline:\s*2px solid var\(--mp-on\)/.test(row.body), row && row.body.trim());
+        const dot = rules.filter(r => r.sels.includes('#quick-settings .qs-cb:focus-visible'));
+        ok('...and the 6px dot itself draws no ring of its own',
+           dot.length > 0 && dot.every(r => /outline:\s*none/.test(r.body)), dot.map(r => r.body.trim()));
+    } catch (e) { fails++; console.log('FAIL SHOT-PANEL-13 threw: ' + (e && e.stack || e)); }
+}
