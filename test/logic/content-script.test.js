@@ -5580,3 +5580,57 @@ function panelDragRig(opts = {}) {
     ok('VIS-OVERLAYS-12 (3.1.343): a game from the opening reads as before',
        labels({mid: 8, end: 20}) === 'Opening,Middlegame,Endgame' && labels(null) === 'Opening', [labels({mid: 8, end: 20}), labels(null)]);
 }
+
+// ---- audit 3.1.343 CONTENT2-RARE-3: the 4PC reader honours data-dead and never reads a colourless piece as Red ----
+// fourPCBoard skipped only data-invisible: a data-dead king kept its seat alive (turn and FEN4 dead field
+// wrong), a dead piece later in DOM order overwrote the live occupant, and `+null === 0` made a node with
+// no data-color a Red piece. Dead pieces still block in FFA, so they stay on the board.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const fourPC = ['FOURPC_SEATS', 'FOURPC_FILES', 'FOURPC_BACK', 'fourPCPrev', 'fourPCPrevKey', 'fourPCTurn', 'fourPCLastMover', 'fourPCCastleMem', 'fourPCPrevPath', 'fourPCResetIfNavigated', 'fourPCSeen', 'fourPCFail', 'is4PC', 'is4PCGame', 'fourPCTurnFrom', 'labelGeometry', 'fourPCGeometry', 'fourPCBoard', 'fourPCSquare', 'fourPCCastling', 'fourPCDiff', 'fourPCEnPassant', 'fourPCModeCache', 'fourPCMode', 'fourPCModeDetect', 'fourPCModeLast', 'fourPCModeLog', 'scrapePosition4PC', 'fourPCSquareXY', 'fourPCOurSeat'].map(n => declSrc(csrc, n)).join('\n');
+    const SZ = 50, files = 'abcdefghijklmn', seatIdx = {R: 0, B: 1, Y: 2, G: 3};
+    let pieces = [], cells = [];
+    const labels = [];
+    for (let r = 1; r <= 14; r++) labels.push({textContent: String(r), getAttribute: k => ({x: '0.1', y: String(14 - r + 0.5)})[k]});
+    for (let i = 0; i < 14; i++) labels.push({textContent: files[i], getAttribute: k => ({x: String(i + 0.5), y: '13.9'})[k]});
+    const svg = {getAttribute: () => 'Coordinates', querySelectorAll: () => labels, parentElement: null};
+    const document = {
+        body: {innerText: ''},
+        querySelector: (s) => s === '.TheBoard-squares' ? {getBoundingClientRect: () => ({width: 14 * SZ, left: 0, top: 0})}
+                           : s === '.game-details-type' ? {innerText: '1 | 5 FFA'} : null,
+        querySelectorAll: (s) => {
+            if (s === 'svg') return [svg];
+            if (s === '.moves-table-cell.moves-move') return cells.map(t => ({textContent: t}));
+            if (s === '.piece') return pieces.map(([sq, seat, type, flag]) => {
+                const col = files.indexOf(sq[0]), row = 14 - parseInt(sq.slice(1));
+                const attrs = {style: `transform: translate(${col * SZ}px, ${row * SZ}px)`, 'data-piece': type,
+                               'data-color': seat ? String(seatIdx[seat]) : null};
+                return {hasAttribute: k => k === 'data-dead' && flag === 'dead', getAttribute: k => attrs[k] ?? null};
+            });
+            return [];
+        },
+    };
+    const c = vm.createContext({console, Set, Map, Math, parseInt, parseFloat, JSON, Object, Array, String, Number, RegExp,
+        document, location: {pathname: '/variants/4-player-chess/game/777', search: ''}, site: 'chesscom', config: {},
+        bgLogAlways: () => {}, getComputedStyle: () => ({transform: 'none'})});
+    let got = null;
+    try {
+        vm.runInContext('var lastScrapeFail;' + fourPC, c);
+        const scrape = () => { const f = vm.runInContext('scrapePosition4PC()', c); const r = f.split(':')[3].split('-'); return {turn: r[0], dead: r[1], ranks: r[r.length - 1]}; };
+        // Blue eliminated: its king and pawn are data-dead; Red has just moved
+        pieces = [['h1', 'R', 'K'], ['e4', 'R', 'P'], ['a8', 'B', 'K', 'dead'], ['b5', 'B', 'P', 'dead'],
+                  ['g14', 'Y', 'K'], ['e13', 'Y', 'P'], ['n7', 'G', 'K'], ['m6', 'G', 'P'],
+                  ['c3', null, 'P'],                       // a colourless node
+                  ['e13', 'B', 'Q', 'dead']];              // a dead piece after the live Yellow pawn on e13
+        cells = ['e4'];
+        got = scrape();
+    } catch (e) { got = String(e && e.message || e); }
+    ok('CONTENT2-RARE-3 (3.1.343): a seat whose king is data-dead is out: the turn skips it and FEN4 marks it dead',
+       got && got.turn === 'Y' && got.dead === '0,1,0,0', got);
+    const r3 = got && got.ranks ? got.ranks.split('/')[11] : '', r13 = got && got.ranks ? got.ranks.split('/')[1] : '', r8 = got && got.ranks ? got.ranks.split('/')[6] : '';
+    ok('CONTENT2-RARE-3 (3.1.343): a piece with no data-color is skipped, not read as Red',
+       r3 === '14', r3);
+    ok('CONTENT2-RARE-3 (3.1.343): a dead piece never replaces a live occupant, and dead pieces still occupy their squares',
+       /yP/.test(r13) && !/bQ/.test(r13) && /bK/.test(r8), [r13, r8]);
+}

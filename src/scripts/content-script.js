@@ -3196,7 +3196,7 @@ function fourPCGeometry() {
     return (typeof geo === 'string') ? fourPCFail(geo) || null : geo;
 }
 
-// piece elements -> {square: {seat, type}}. Corners carry data-invisible and are skipped; FEN4
+// piece elements -> {square: {seat, type, dead?}}. Corners carry data-invisible and are skipped; FEN4
 // writes them as ordinary empty squares anyway (RULES.md 11.2).
 function fourPCBoard(geo) {
     const board = {};
@@ -3210,9 +3210,16 @@ function fourPCBoard(geo) {
         if (Math.abs(cx - col) > 0.1 || Math.abs(cy - row) > 0.1) return null;
         const file = geo.fileAt[geo.fileAxis === 'x' ? col : row];
         const rank = geo.rankAt[geo.rankAxis === 'x' ? col : row];
-        const type = p.getAttribute('data-piece'), seat = FOURPC_SEATS[+p.getAttribute('data-color')];
+        // a missing or foreign colour code is skipped: +null is 0, which read a colourless node as Red
+        const type = p.getAttribute('data-piece'), code = p.getAttribute('data-color') ?? '';
+        const seat = /^[0-3]$/.test(code) ? FOURPC_SEATS[+code] : null;
         if (!file || !rank || !type || !seat) continue;
-        board[file + rank] = {seat, type};
+        // data-dead (the 8x8 readers drop it): an eliminated FFA seat's pieces still stand and block, so
+        // they are kept for occupancy, but never over a live occupant, and alive() skips a dead king.
+        // Elimination has never been seen live; this follows the 8x8 TheBoard's attribute.
+        const dead = p.hasAttribute('data-dead');
+        if (dead && board[file + rank] && !board[file + rank].dead) continue;
+        board[file + rank] = dead ? {seat, type, dead: true} : {seat, type};
     }
     return board;
 }
@@ -3364,7 +3371,7 @@ function scrapePosition4PC() {
     // (its INDEX, not a count: an eliminated seat's column stops filling, and `count % 4` drifted a
     // seat per round), then the next seat with a king. The table decides on every scrape, so one
     // unexplained diff cannot leave the turn a seat behind for good.
-    const alive = (seat) => Object.values(board).some(p => p.seat === seat && p.type === 'K');
+    const alive = (seat) => Object.values(board).some(p => p.seat === seat && p.type === 'K' && !p.dead);
     fourPCResetIfNavigated();
     const d = fourPCDiff(board, fourPCPrev);
     // only non-empty cells count: unplayed seat cells of the current round are rendered empty
@@ -3384,7 +3391,7 @@ function scrapePosition4PC() {
             diff: d && d.moved && d.moved.seat, dead: FOURPC_SEATS.filter(x => !alive(x)).join('') || 'none'});
     }
     fourPCTurn = turn;
-    // a seat with no king is out
+    // a seat with no live king is out
     const dead = FOURPC_SEATS.map(seat => alive(seat) ? 0 : 1);
     // an empty move table is a fresh game (or a reset analysis board): the rights start from it again
     if (lastFilled < 0) fourPCCastleMem = null;
