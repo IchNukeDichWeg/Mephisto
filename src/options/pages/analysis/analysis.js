@@ -434,7 +434,8 @@ function loadStart() {
     buildBoard();
     renderMoves();
     renderPockets();
-    status('');
+    // the page's opening hint, not a blank line: Start position and an empty Load come back here too
+    status(tr('an.idle', 'Set up a position, or just start playing on the board.'));
     go(0);
 }
 

@@ -3037,3 +3037,32 @@ globalThis.largeBoardTable = () => {
     ok('SHOT-ANALYSIS-3: ...the move arrows and the eval bar carry data-i18n-title, translated in all 14 locales',
        titled.every(Boolean) && evalTitle && !missing.length, [titled, evalTitle, missing.slice(0, 8)]);
 }
+// ---- audit 3.1.343 SHOT-ANALYSIS-24: Start position and an empty Load bring the idle hint back, not a blank line ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const ah = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.html', 'utf8');
+    const c = {console};
+    c.self = c;
+    vm.createContext(c);
+    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    const st = {textContent: 'Loaded 12 moves.', className: 'an-status'};
+    c.box = {value: ''}; c.st = st; c.went = [];
+    let err = null;
+    try {
+        vm.runInContext(`let nodeSeq = 0, treeRoot = null, treeNode = null, cursor = 0;
+            const anVariant = () => 'chess'; const $ = (id) => (id === 'an_pgn' ? box : id === 'an_status' ? st : null);
+            const evalCache = new Map(), evalCache2 = new Map(), humanCache = new Map(), bandCache = new Map();
+            function relinkLine() {} function buildBoard() {} function renderMoves() {} function renderPockets() {} function go(i) { went.push(i); }
+            ${decls(aj, 'tr', 'newChess', 'mkNode', 'status', 'loadStart', 'loadFromInput')}`, c);
+        vm.runInContext('loadStart()', c);
+    } catch (e) { err = String(e.message || e); }
+    const idle = /id="an_status"[^>]*data-i18n="an\.idle">([^<]+)</.exec(ah)?.[1];
+    ok('SHOT-ANALYSIS-24: Start position puts the page\'s idle hint back on the status line',
+       !err && idle && st.textContent === idle && st.className === 'an-status' && c.went.join() === '0', err || [st.textContent, idle]);
+    st.textContent = 'Each side needs exactly one king.'; st.className = 'an-status an-err';
+    if (!err) vm.runInContext('loadFromInput()', c);
+    ok('...and so does Load with an empty box, clearing an old error', st.textContent === idle && st.className === 'an-status', [st.textContent, st.className]);
+    // init() goes through loadStart too, so the first visit shows the same hint (MephistoI18n.apply re-sets it)
+    ok('...the page opens through loadStart, so the first visit starts on the hint', /\n\s+loadStart\(\);\n\s+watchBoardSize\(\);/.test(aj));
+}
