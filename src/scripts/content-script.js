@@ -4905,6 +4905,7 @@ function readInitialFenFromPage() {
 let cc_practice_memo; // scoped to one DRILL, not one page load -- see the navigate hook below
 let cc_practice_navigated = false;  // an SPA hop happened: the navigation-timing URL is stale now
 let cc_practice_navFen = null;      // the fen the SPA hop's URL carried, if any
+let cc_practice_seq = 0;            // bumped per SPA hop, so a page-board answer for the last drill is dropped
 // chess.com never reloads between drills, so the memo is reset on each SPA hop (a page-load memo
 // replayed drill B from drill A's start). The page's own replaceState strip of the query arrives as
 // a 'replace' and must NOT reset the memo that query just produced.
@@ -4917,6 +4918,7 @@ try {
             cc_practice_navFen = (u.searchParams.get('fen') || '').trim() || null;
             cc_practice_memo = undefined;   // re-resolve for the new drill
             cc_practice_asked = false;
+            cc_practice_seq++;
         } catch (err) { /* an opaque destination; the page-object fallback still answers */ }
     });
 } catch (e) { /* Navigation API unavailable: behaviour is what it was before the fix */ }
@@ -4945,8 +4947,12 @@ function ccPracticeCustomStart() {
     // the next poll gets the memoized answer.
     if (cc_practice_memo === null && !cc_practice_asked) {
         cc_practice_asked = true;   // one request in flight; re-armed below unless it ANSWERED
+        const seq = cc_practice_seq;
         try {
             chrome.runtime.sendMessage({ccPracticeFen: true}, (res) => {
+                void chrome.runtime.lastError;
+                // asked for the drill before a hop: its start would replay the new drill's moves
+                if (seq !== cc_practice_seq) return;
                 const fen = (res?.fen || '').trim();
                 try {
                     if (FEN_RE.test(fen)) {

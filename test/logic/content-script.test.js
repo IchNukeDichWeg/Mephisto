@@ -5879,3 +5879,30 @@ function panelDragRig(opts = {}) {
         ok('...and without the backend the press is still the debugger\'s trusted click', r.cdp === 1 && r.panel.length === 0 && r.clicks === 0, r);
     })();
 }
+// ---- CONTENT3-RARE-6 (3.1.343): a page-board answer asked for drill A that lands after the hop to drill B is dropped ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const code = s.slice(s.indexOf('let cc_practice_memo;'), s.indexOf('function onPositionLoad('));
+    const A = '8/8/8/8/8/8/4k3/4K2R w K - 0 1', B = '8/8/8/8/8/8/4k3/R3K3 w Q - 0 1';
+    const run = (hopBeforeReply) => {
+        let onNav = null; const asks = [];
+        const c = vm.createContext({URL, URLSearchParams, console: {log() {}},
+            self: {navigation: {addEventListener: (t, f) => { onNav = f; }}},
+            location: {pathname: '/practice/custom', search: ''},
+            performance: {getEntriesByType: () => [{name: 'https://www.chess.com/practice/custom'}]},
+            FEN_RE: /^\S+ [wb] \S+ \S+ \d+ \d+$/, Chess: function () {}, fenToPuzString: (f) => 'puz:' + f,
+            chrome: {runtime: {lastError: undefined, sendMessage: (m, cb) => asks.push(cb)}}});
+        vm.runInContext(code, c);
+        vm.runInContext('ccPracticeCustomStart()', c);          // drill A: no fen anywhere, so the page board is asked
+        if (hopBeforeReply) onNav({navigationType: 'push', destination: {url: 'https://www.chess.com/practice/custom'}});
+        asks[0]({fen: A});                                      // the worker read drill A's board
+        const first = vm.runInContext('ccPracticeCustomStart()', c);
+        if (asks[1]) asks[1]({fen: B});                         // drill B's own ask, when one went out
+        return {first, then: vm.runInContext('ccPracticeCustomStart()', c), asks: asks.length};
+    };
+    const hop = run(true), still = run(false);
+    ok('CONTENT3-RARE-6 (3.1.343): drill A\'s board answer landing after the hop to drill B is not B\'s start; B asks for its own',
+       hop.first === null && hop.then === 'puz:' + B && hop.asks === 2, hop);
+    ok('...while an answer for the same drill is still taken', still.first === 'puz:' + A && still.asks === 1, still);
+}
