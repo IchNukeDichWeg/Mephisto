@@ -12566,3 +12566,24 @@ const G1 = (() => {
     ok('POPUP5-VIS-3: ...and the stylesheet picks the shade by theme',
        /\.line1-extra \.human-error \{ color: var\(--he-light/.test(css) && /body\.mephisto-dark \.line1-extra \.human-error \{ color: var\(--he-dark/.test(css));
 }
+// ---- audit 3.1.343 POPUP5-VIS-11: a Maia line under 0.5% was labelled '0%' on its arrow ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const c = vm.createContext({});
+    vm.runInContext(`var config = {arrow_labels: true, arrow_rank: false}, turn = 'w';
+        ${['arrow_eval_side_of', 'arrow_pov_sign', 'arrow_pov', 'arrow_label', 'arrow_badge_svg'].map(n => declSrc(s, n)).join('\n')}`, c);
+    const lab = (p) => vm.runInContext(`arrow_label({maiaprob: ${p}})`, c);
+    ok('POPUP5-VIS-11: 0.3% reads "<1%", not "0%"', lab(30) === '<1%', lab(30));
+    ok('POPUP5-VIS-11: ...0.5% and up still round to whole percents', lab(50) === '1%' && lab(4440) === '44%', [lab(50), lab(4440)]);
+    ok('POPUP5-VIS-11: ...and a true zero stays "0%"', lab(0) === '0%', lab(0));
+    // both renderers used to STRIP '<' from labels, which turned '<1%' into a wrong '1%'
+    const svg = vm.runInContext(`arrow_badge_svg(3.5, 3.5, '#fff', 0, '<1%')`, c);
+    ok('POPUP5-VIS-11: the panel board escapes the label, keeping its "<"', />&lt;1%<\/text>/.test(svg), svg);
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const hc = vm.createContext({});
+    const hint = cs.slice(cs.indexOf('function drawHintArrows('));
+    const line = /const safe = String\(arrow\.label\).*$/m.exec(hint)?.[0];
+    const safe = line ? vm.runInContext(`(() => { const arrow = {label: '<1%'}; ${line} return safe; })()`, hc) : null;
+    ok('POPUP5-VIS-11: ...and so does the page overlay', safe === '&lt;1%', safe);
+}

@@ -1267,7 +1267,8 @@ function drawHintArrows(arrows, region) {
                 ` font-family="system-ui, sans-serif">${arrow.rank}</text>`;
         }
         if (arrow.label) {
-            const safe = String(arrow.label).replace(/[<>&]/g, '');
+            // escaped, not stripped: a Maia '<1%' must keep its '<'
+            const safe = String(arrow.label).replace(/[<>&]/g, (c) => ({'<': '&lt;', '>': '&gt;', '&': '&amp;'})[c]);
             lines += `<text x="${x1}" y="${y1 + square * 0.42}" text-anchor="middle" dominant-baseline="central"` +
                 ` font-size="${square * 0.30}" font-weight="700" fill="${color}" opacity="0.95"` +
                 ` stroke="#000" stroke-width="${square * 0.05}" paint-order="stroke"` +

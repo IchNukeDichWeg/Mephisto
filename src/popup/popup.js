@@ -10880,7 +10880,9 @@ function arrow_label(line) {
     // a human model's lines share one position eval, so its label is the move's probability, shown
     // under either numbering toggle; both off is a bare arrow
     if (line?.maiaprob != null) {
-        return (config.arrow_rank || config.arrow_labels) ? `${Math.round(line.maiaprob / 100)}%` : '';
+        if (!config.arrow_rank && !config.arrow_labels) return '';
+        // maiaprob is in 1/10000: under 0.5% it rounded to '0%', which reads as 'never played'
+        return line.maiaprob > 0 && line.maiaprob < 50 ? '<1%' : `${Math.round(line.maiaprob / 100)}%`;
     }
     if (!line || !config.arrow_labels) return '';
     // line.score / line.mate are already White-relative (on_engine_response flips once); no flip by `turn`
@@ -10997,8 +10999,8 @@ function arrow_badge_svg(x1, y1, color, rank, label, slot = 0) {
             ` font-size='0.24' font-weight='700' fill='#fff'>${rank}</text>`);
     }
     if (label) {
-        // stripped: the label is interpolated into markup
-        const safe = String(label).replace(/[<>&]/g, '');
+        // escaped, not stripped: the label is interpolated into markup, and a Maia '<1%' must keep its '<'
+        const safe = String(label).replace(/[<>&]/g, (c) => ({'<': '&lt;', '>': '&gt;', '&': '&amp;'})[c]);
         parts.push(`<text x='${x1}' y='${ly}' text-anchor='middle' dominant-baseline='central'` +
             ` font-size='0.30' font-weight='700' fill='${color}' opacity='0.95'` +
             ` stroke='#000' stroke-width='0.05' paint-order='stroke'>${safe}</text>`);
