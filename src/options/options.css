@@ -63,6 +63,11 @@ header .container, main .container, footer .container, nav .container {
     main .row > .col.sticky-top { width: 250px; float: right; margin-left: 0; }
     main .row > .col.m9 { width: calc(100% - 250px); }
 }
+/* the prose pages' m8 + offset-m1 is 75% of the row: with the 250px nav that overran every row up to
+   xl, so the nav dropped under the page (1634px down at 1024). xl7 + offset-xl1 fits as it is. */
+@media (min-width: 992px) and (max-width: 1200px) {
+    main .row > .col.m8.offset-m1 { width: calc(100% - 8.3333333333% - 250px); }
+}
 .sticky-top ul.table-of-contents { max-width: none; }
 
 #content { min-height: calc(100vh - 171px); }

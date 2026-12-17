@@ -13412,3 +13412,13 @@ const G1 = (() => {
     ok('...and the toggles, buttons, steppers and selects draw it', ctl.every(r => /border: 1px solid var\(--mp-ctl\)/.test(r)), ctl.map(r => r.slice(0, 40)));
     const ex = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     ok('...an exported report\'s dark palette carries the same two', /--mp-track: #62656e; --mp-ctl: #62656e;/.test(ex)); }
+// ---- PROSE-NAV: About / Disclaimers / Getting Started keep their section nav beside the text at 992-1200px ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const ocss = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8');
+    const i = ocss.indexOf('@media (min-width: 992px) and (max-width: 1200px) {'), blk = i < 0 ? '' : ocss.slice(i, ocss.indexOf('}', i));
+    const m = blk.match(/main \.row > \.col\.m8\.offset-m1 \{ width: calc\(100% - ([\d.]+)% - (\d+)px\);/);
+    // the row is 772-980px in this band (the rig measured 780 at a 1024 window); offset-m1 is 8.333%
+    const fits = !!m && [772, 780, 900, 980].every(R => R * 0.083333 + (R * (1 - m[1] / 100) - +m[2]) + 250 <= R + 0.01);
+    ok('PROSE-NAV: the m8 + offset-m1 prose column leaves the 250px nav its room up to xl (it dropped 1634px down at 1024)', fits, blk);
+    const hasProse = ['about', 'disclaimers', 'getting-started'].every(p => fs.readFileSync(ROOT + `/src/options/pages/${p}/${p}.html`, 'utf8').includes('class="col s12 m8 offset-m1 xl7 offset-xl1"'));
+    ok('...and the three prose pages still use that column', hasProse); }
