@@ -4699,8 +4699,32 @@ function panelCoversPoint(wrap, points) {
     const r = wrap.getBoundingClientRect();
     return points.some(([x, y]) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom);
 }
+// The restore badge too: its corner is picked once, at minimize, and a scroll, a window resize or a
+// grown board can put a square under it later; the autoplay click then restored the panel instead
+// of playing the move. Only while a click under it is in flight, so the user can still click it.
+let badgeThroughDepth = 0;
+function badgeClickThrough(points) {
+    const badge = overlayEl(RESTORE_BADGE_ID);
+    if (!badge || !panelCoversPoint(badge, points)) return null;
+    badgeThroughDepth++;
+    badge.style.pointerEvents = 'none';
+    return () => {
+        if (--badgeThroughDepth > 0) return;
+        const b = overlayEl(RESTORE_BADGE_ID);   // the current one: a restore and re-minimize meanwhile made a new badge
+        if (b) b.style.pointerEvents = '';
+    };
+}
 let clickThroughDepth = 0, clickThroughSaved = null;
 function withPanelClickThrough(fn, points = []) {
+    const unBadge = badgeClickThrough(points);
+    if (unBadge) {
+        const inner = fn;
+        fn = () => {
+            let out;
+            try { out = inner(); } catch (e) { unBadge(); throw e; }
+            return Promise.resolve(out).then((v) => { unBadge(); return v; }, (e) => { unBadge(); throw e; });
+        };
+    }
     const wrap = overlayEl(PANEL_OVERLAY_ID);
     if (!wrap || !panelCoversPoint(wrap, points)) return fn();
     const frame = wrap.querySelector('.mephisto-panel-box');

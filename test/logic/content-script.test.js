@@ -3629,7 +3629,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const span = ['panelCoversPoint', 'clickThroughDepth', 'withPanelClickThrough'].map(n => declSrc(csrc, n)).join('\n') + '\n';
+    const span = ['panelCoversPoint', 'badgeThroughDepth', 'badgeClickThrough', 'clickThroughDepth', 'withPanelClickThrough'].map(n => declSrc(csrc, n)).join('\n') + '\n';
     const el = () => ({style: {pointerEvents: ''}, querySelector() { return this.frame; },
                        getBoundingClientRect: () => ({left: 1000, right: 1400, top: 0, bottom: 500})});
     const run = (body) => {
@@ -4600,4 +4600,46 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        tick(700, 1000) === 1 && tick(800, 700) === 1);
     ok('CONTENT1-RARE-11: content that fits, and compact, settle as before',
        tick(700, 700) === 0 && tick(646, 500) === 0 && tick(280, 1000, {compact: true}) === 0);
+}
+
+// ---- audit 3.1.343 VIS-PANELFRAME-7 / CONTENT1-VIS-4: an autoplay click under the restore badge goes through it ----
+// The badge's corner is picked once, at minimize; a scroll, a resize or a grown board put a square
+// under it, and the trusted click restored the panel instead of playing the move.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const span = ['panelCoversPoint', 'badgeThroughDepth', 'badgeClickThrough', 'clickThroughDepth', 'withPanelClickThrough', 'keepPanelInView']
+        .map(n => declSrc(cs, n)).join('\n');
+    const run = (body) => {
+        const c = vm.createContext({PANEL_OVERLAY_ID: 'p', RESTORE_BADGE_ID: 'b', backend: false, Promise,
+            panelViewH: () => 900, useBackend: () => c.backend});
+        vm.runInContext(span, c);
+        // minimized: the wrap is already click-through; the badge sits bottom-right of a 1280x900 window
+        c.wrap = {style: {pointerEvents: 'none'}, frame: {style: {pointerEvents: 'none'}}, querySelector() { return this.frame; },
+            getBoundingClientRect: () => ({left: 800, right: 1254, top: 0, bottom: 541})};
+        c.badge = {style: {pointerEvents: ''}, getBoundingClientRect: () => ({left: 1230, right: 1268, top: 850, bottom: 888})};
+        c.overlayEl = (id) => id === 'p' ? c.wrap : (id === 'b' ? c.badge : null);
+        return vm.runInContext(body, c);
+    };
+    Promise.all([
+        run(`const seen = []; withPanelClickThrough(() => { seen.push(badge.style.pointerEvents); return Promise.resolve(); }, [[1240, 860]])
+             .then(() => seen.concat(badge.style.pointerEvents).join(','))`),
+        run(`let got; withPanelClickThrough(() => { got = badge.style.pointerEvents; }, [[500, 500]]); got`),
+        run(`backend = true; let got; withPanelClickThrough(() => { got = badge.style.pointerEvents; }, [[5, 5]]); got`),
+        run(`let r1, r2; const p1 = withPanelClickThrough(() => new Promise(r => r1 = r), [[1240, 860]]);
+             const p2 = withPanelClickThrough(() => new Promise(r => r2 = r), [[1250, 870]]);
+             r1(); p1.then(() => { const mid = badge.style.pointerEvents; r2(); return p2.then(() => mid + ',' + badge.style.pointerEvents); })`),
+        run(`let threw = false; try { withPanelClickThrough(() => { throw new Error('x'); }, [[1240, 860]]); } catch (e) { threw = true; }
+             threw + ',' + badge.style.pointerEvents`),
+        run(`let r; const pr = withPanelClickThrough(() => new Promise(x => r = x), [[1240, 860]]);
+             const old = badge; badge = {style: {pointerEvents: 'none'}}; r(); pr.then(() => old.style.pointerEvents + '|' + badge.style.pointerEvents)`),
+    ]).then(([under, away, py, overlap, thrown, swapped]) => {
+        ok('VIS-PANELFRAME-7: a click on a square under the badge goes through it, and the badge is clickable again after',
+           under === 'none,', under);
+        ok('VIS-PANELFRAME-7: a click elsewhere leaves the badge clickable; the python backend (screen pixels) always goes through',
+           away === '' && py === 'none', [away, py]);
+        ok('VIS-PANELFRAME-7: two clicks in flight hand the badge back only when both are done', overlap === 'none,', overlap);
+        ok('VIS-PANELFRAME-7: a click that throws still hands the badge back', thrown === 'true,', thrown);
+        ok('VIS-PANELFRAME-7: a badge made anew mid-click (restore, minimize) is the one handed back', swapped === 'none|', swapped);
+    }).catch(e => { fails++; console.log('FAIL VIS-PANELFRAME-7 checks threw: ' + (e && e.stack || e)); });
 }
