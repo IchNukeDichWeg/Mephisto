@@ -10820,3 +10820,37 @@ const G1 = (() => {
     ok('SHOT-LIVE-19 (3.1.343): every locale says the analysis is standard chess before naming the variant, so the ellipsis cuts the name, not the warning',
        late.length === 0, late);
 }
+
+// Audit 3.1.343 POPUP2-VIS-7: the alt lines' evals were drawn in the arrow colours, 2.2:1 (amber on white) to
+// 3.5:1, under WCAG's 4.5:1 for 13.5px text. The colour is now a chip before the eval (--line) and the digits
+// keep the text colour. Runs the REAL render_alt_lines and render_alt_lines_4pc; reads popup.css.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
+    const escAt = s.indexOf('const esc_html = ');
+    const esc = s.slice(escAt, s.indexOf(');\n', escAt) + 3);
+    const panel = {style: {}, innerHTML: ''};
+    const c = vm.createContext({
+        config: {multiple_lines: 2, move_notation: 'uci', variant: 'chess'}, PANEL_ROOT: {getElementById: () => panel},
+        line_color: (i) => ['#0a5bd3', '#e0a400'][i], chess_memoized: (k, f) => f(), i18n: (k, d) => d,
+        Chess: class { constructor() {} move() { throw new Error('Invalid move'); } },
+        last_eval: {fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', lines: [{pv: ['e2e4'], score: 20}, {pv: ['d2d4'], score: 10}]},
+    });
+    const r = {};
+    try {
+        const pawnsAt = s.indexOf('const pawns_text = ');   // the signed eval format the lines now share (POPUP1)
+        vm.runInContext(esc + s.slice(pawnsAt, s.indexOf('\n', pawnsAt) + 1)
+            + ['pv_moves', 'san_preview', 'render_alt_lines', 'render_alt_lines_4pc'].map(n => declSrc(s, n)).join('\n'), c);
+        c.render_alt_lines(); r.std = panel.innerHTML;
+        c.render_alt_lines_4pc([{move: 'e2e4', score: 30}, {move: 'd2d4', score: 10}], 1); r.fourpc = panel.innerHTML;
+    } catch (e) { r.threw = e.message; }
+    const chips = (h) => (h || '').match(/<span class="alt-eval" style="--line:#[0-9a-f]{6}">/g) || [];
+    ok('POPUP2-VIS-7 (3.1.343): each eval carries its arrow colour as --line, never as the digits\' colour',
+       chips(r.std).length === 2 && r.std.includes('--line:#e0a400') && !/alt-eval" style="color:/.test(r.std), r);
+    ok('POPUP2-VIS-7 (3.1.343): the four-player list does the same', chips(r.fourpc).length === 2 && !/alt-eval" style="color:/.test(r.fourpc), r);
+    const before = (css.match(/\n#alt-lines \.alt-eval::before \{([^}]*)\}/) || [])[1] || '';
+    ok('POPUP2-VIS-7 (3.1.343): popup.css draws --line as a chip before the eval, and the eval keeps the text colour',
+       /background:\s*var\(--line/.test(before) && /content:\s*''/.test(before)
+       && /\n#alt-lines \.alt-eval \{[^}]*color:\s*var\(--mp-text\)/.test(css) && /body\.mephisto-dark #alt-lines \.alt-eval \{ color: #fff; \}/.test(css), before);
+}

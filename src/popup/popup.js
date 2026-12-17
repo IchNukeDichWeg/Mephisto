@@ -2551,12 +2551,13 @@ function render_alt_lines() {
         // of ALL legal moves, so the lines can sum to under 100).
         const evalTxt = (line.maiaprob != null) ? `${(line.maiaprob / 100).toFixed(1)}%`
             : ('mate' in line) ? `#${line.mate}` : pawns_text(line.score);
-        // eval coloured as the line's arrow (inline beats the dark-mode rule); the move itself, then
-        // six dimmed plies of continuation
+        // the line's arrow colour as a chip before the eval (--line); the digits stay in the text colour,
+        // as the arrow colours as text were 2.2:1 (amber on white) to 3.5:1, under WCAG's 4.5:1. Then the
+        // move itself, then six dimmed plies of continuation
         const sans = san_preview(last_eval.fen, line.pv, 7).split(' ').filter(Boolean);
         const head = sans[0] || '';
         const cont = sans.slice(1).join(' ');
-        rows.push(`<div class="alt-line"><span class="alt-eval" style="color:${line_color(i)}">${evalTxt}</span> ` +
+        rows.push(`<div class="alt-line"><span class="alt-eval" style="--line:${line_color(i)}">${evalTxt}</span> ` +
             `<span class="alt-moves">${esc_html(head)}</span>` +
             (cont ? ` <span class="alt-cont">${esc_html(cont)}</span>` : '') + `</div>`);
     }
@@ -8087,7 +8088,7 @@ function render_alt_lines_4pc(lines, flip) {
                                          : pawns_text(flip * (line.score || 0));
         const head = moves[0];
         const cont = moves.slice(1, 7).join(' ');
-        rows.push(`<div class="alt-line"><span class="alt-eval" style="color:${line_color(i)}">${evalTxt}</span> ` +
+        rows.push(`<div class="alt-line"><span class="alt-eval" style="--line:${line_color(i)}">${evalTxt}</span> ` +
             `<span class="alt-moves">${head}</span>` +
             (cont ? ` <span class="alt-cont">${cont}</span>` : '') + `</div>`);
     }
