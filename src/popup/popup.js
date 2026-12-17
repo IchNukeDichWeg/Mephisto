@@ -9492,15 +9492,17 @@ function draw_last_move_class() {
     const flipped = board.orientation() !== 'white';
     const cx = 0.5 + ((flipped ? 9 - fx : fx) - 1);
     const cy = 8 - (0.5 + ((flipped ? 9 - ry : ry) - 1));
-    // top-right of the square, like the review's badge
+    // top-right of the square, like the review's badge. Offset + radius + half the stroke is exactly half
+    // a square, so the badge stays inside it: at 0.34 + 0.26 it ran 0.12 past the viewBox on the h-file
+    // and the 8th rank, and the inline SVG cut it flat there.
     // the class lets redraw_after_flip tell whether a badge was showing
     overlay.insertAdjacentHTML('beforeend', `
         <svg class='move-class-badge' style='position: absolute; z-index: 1; left: 0; top: 0; pointer-events: none;'
              width='344px' height='344px' viewBox='0, 0, 8, 8'>
-            <circle cx='${cx + 0.34}' cy='${cy - 0.34}' r='0.26' fill='${C.CLASS_COLOR[klass] || '#8b8987'}'
+            <circle cx='${cx + 0.26}' cy='${cy - 0.26}' r='0.22' fill='${C.CLASS_COLOR[klass] || '#8b8987'}'
                     stroke='#1b1b1b' stroke-width='0.04' />
-            <text x='${cx + 0.34}' y='${cy - 0.34}' text-anchor='middle' dominant-baseline='central'
-                  font-size='0.3' font-family='system-ui, sans-serif' font-weight='700'
+            <text x='${cx + 0.26}' y='${cy - 0.26}' text-anchor='middle' dominant-baseline='central'
+                  font-size='0.25' font-family='system-ui, sans-serif' font-weight='700'
                   fill='#111'>${C.CLASS_GLYPH[klass] || ''}</text>
         </svg>`);
 }

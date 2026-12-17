@@ -12287,3 +12287,30 @@ const G1 = (() => {
     mark(false);
     ok('POPUP4-VIS-10: ...Help Mode off again: the plain Autoplay tip is back', attrs['data-tooltip'] === 'Plays the move for you.' && !row.title, attrs['data-tooltip']);
 }
+// ---- audit 3.1.343 POPUP4-VIS-4: the panel board's classification badge was cut flat on the h-file and the 8th rank ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const c = vm.createContext({out: [], orient: 'white'});
+    vm.runInContext(`var config = {live_classify: true, class_on_board: false, live_classify_which: null}, premove_tracker = {moves: ''};
+        const self = {MephistoClassify: {CLASS_GLYPH: {best: '!'}, CLASS_COLOR: {best: '#5c8bb0'}}};
+        const board = {orientation: () => orient};
+        const PANEL_ROOT = {getElementById: (id) => id === 'move-annotations' ? {insertAdjacentHTML: (_, h) => out.push(h)} : null};
+        function classify_history() { return premove_tracker.moves.trim().split(/\\s+/).map(() => 'best'); }
+        function send_to_active_tab() {}
+        ${declSrc(s, 'draw_last_move_class')}`, c);
+    // the circle's outer edge (centre +/- radius + half the stroke) for every target square, both orientations
+    const bad = [];
+    for (const orient of ['white', 'black']) for (const f of 'abcdefgh') for (const r of '12345678') {
+        c.out.length = 0; c.orient = orient;
+        c.premove = `e2e4 ${f + r === 'a1' ? 'b1' : 'a1'}${f}${r}`;   // any legal-looking uci landing on the square
+        vm.runInContext('premove_tracker.moves = premove', c);
+        vm.runInContext('draw_last_move_class()', c);
+        const h = c.out[0] || '';
+        const num = (k) => Number((h.match(new RegExp(`<circle[^>]*\\b${k}='([-\\d.]+)'`)) || [])[1]);
+        const [x, y, rad, sw] = [num('cx'), num('cy'), num('r'), num('stroke-width')];
+        const e = rad + sw / 2;
+        if (![x, y, rad, sw].every(Number.isFinite) || x - e < -1e-9 || y - e < -1e-9 || x + e > 8 + 1e-9 || y + e > 8 + 1e-9) bad.push(`${orient}:${f}${r}`);
+    }
+    ok('POPUP4-VIS-4: on all 64 squares, either orientation, the badge stays inside the 8x8 viewBox (h8 ran to 8.12 / -0.12)', bad.length === 0, bad.slice(0, 8));
+}
