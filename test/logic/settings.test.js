@@ -4441,3 +4441,13 @@ const G7 = (() => {
     ok('...de: the Settings section and the guards carry the panel\'s name', de['set.sec.humanize_move_mix'].startsWith(de['panel.humanize'])
        && de['set.humanize_guards'].includes(de['panel.humanize']), [de['set.sec.humanize_move_mix'], de['set.humanize_guards']]);
 }
+
+{
+    // SHOT-GEN-LIGHT-17: ja named the rating レート in the panel and レーティング in the Humanize rows right
+    // below it. レート, the shorter: レーティング wrapped the panel's 「このレーティングで指す」 onto two lines.
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const ja = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/ja.json', 'utf8'));
+    const long = Object.keys(ja).filter(k => /レーティング/.test(ja[k]));
+    ok('SHOT-GEN-LIGHT-17: ja says レート for a rating, never レーティング', long.length === 0, long);
+    ok('...and Settings names Play Like Rating as the panel does', ja['set.play_like_rating'] === ja['panel.maia3_elo'], [ja['set.play_like_rating'], ja['panel.maia3_elo']]);
+}
