@@ -8682,7 +8682,7 @@ const G1 = (() => {
         const out = [];
         const overlay = {insertAdjacentHTML: (w, h) => out.push(h), lastElementChild: {remove: () => out.push('REMOVED')}};
         const c = mk({config: {arrow_opacity: 75}, board: {orientation: () => 'white'}, turn: 'w', PANEL_ASSETS: null, IS_CONTENT_SCRIPT: true},
-            [fnSrc('arrow_alpha'), fnSrc('arrow_piece_src'), fnSrc('arrow_badge_svg'), fnSrc('draw_move')]);
+            [fnSrc('arrow_alpha'), fnSrc('arrow_piece_src'), fnSrc('contrast_hex'), fnSrc('arrow_badge_ink'), fnSrc('arrow_badge_svg'), fnSrc('draw_move')]);
         c.draw_move('e2e4', 'rgb(1, 2, 3)', overlay, 0.2, 1, '+0.3');
         const h = out.join('');
         ok('G2: draw_move: a straight arrow is shortened at both ends in board units',
@@ -12355,7 +12355,7 @@ const G1 = (() => {
         function line_color(i) { return 'c' + i; } function arrow_label(l) { return String(l.score); } function user_color(k, d) { return d; }
         function human_error_shown() { return null; } function draw_refutation() {} function draw_last_move_class() {} function push_hint_arrows() {}
         function draw_move(move, color, overlay, width, rank, label, side, slot) { drawn.push({move, color, rank, label, slot}); }
-        ${declSrc(s, 'arrow_badge_svg')}
+        ${['contrast_hex', 'arrow_badge_ink', 'arrow_badge_svg'].map(n => declSrc(s, n)).join('\n')}
         ${declSrc(s, 'draw_moves')}`, c);
     vm.runInContext('draw_moves()', c);
     const lines = c.drawn.filter(d => /^c\d$/.test(d.color));
@@ -12572,7 +12572,7 @@ const G1 = (() => {
     const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
     const c = vm.createContext({});
     vm.runInContext(`var config = {arrow_labels: true, arrow_rank: false}, turn = 'w';
-        ${['arrow_eval_side_of', 'arrow_pov_sign', 'arrow_pov', 'arrow_label', 'arrow_badge_svg'].map(n => declSrc(s, n)).join('\n')}`, c);
+        ${['arrow_eval_side_of', 'arrow_pov_sign', 'arrow_pov', 'arrow_label', 'contrast_hex', 'arrow_badge_ink', 'arrow_badge_svg'].map(n => declSrc(s, n)).join('\n')}`, c);
     const lab = (p) => vm.runInContext(`arrow_label({maiaprob: ${p}})`, c);
     ok('POPUP5-VIS-11: 0.3% reads "<1%", not "0%"', lab(30) === '<1%', lab(30));
     ok('POPUP5-VIS-11: ...0.5% and up still round to whole percents', lab(50) === '1%' && lab(4440) === '44%', [lab(50), lab(4440)]);
@@ -12617,4 +12617,28 @@ const G1 = (() => {
     const at = (m) => d.drawn.find(x => x.move === m);
     ok('VIS-PANELBOARD-9: ...the drop on f3 takes slot 1 next to Ng1-f3, with its rank and label',
        at('g1f3')?.slot === 0 && at('N@f3')?.slot === 1 && at('N@f3')?.rank === 2 && at('N@f3')?.label === '20', d.drawn);
+}
+// ---- audit 3.1.343 VIS-PANELBOARD-8: the rank digit was white on every badge, 2.2:1 on line 3's amber ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const cfg = fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8');
+    const c = vm.createContext({});
+    vm.runInContext(`${['LINE_COLORS', 'PV_WALK_COLOR', 'TB_COLOR', 'FORCED_COLORS_OURS', 'FORCED_COLORS_THEIRS', 'REFUTE_COLOR', 'BOOK_COLORS',
+        'HUMAN_ERROR_COLOR', 'contrast_hex', 'arrow_badge_ink', 'arrow_badge_svg'].map(n => declSrc(s, n)).join('\n')}
+        var ALL = [...LINE_COLORS, PV_WALK_COLOR, TB_COLOR, ...FORCED_COLORS_OURS, ...FORCED_COLORS_THEIRS, REFUTE_COLOR, ...BOOK_COLORS, HUMAN_ERROR_COLOR];`, c);
+    // the colour-blind palette's arrow colours too, wherever config-store keeps them
+    const cb = [...new Set((cfg.slice(cfg.indexOf('ARROW_COLORBLIND')).match(/#[0-9a-fA-F]{6}\b/g) || []).slice(0, 15))];
+    const bad = [];
+    for (const col of [...vm.runInContext('ALL', c), ...cb]) {
+        const svg = vm.runInContext(`arrow_badge_svg(4.5, 4.5, '${col}', 3, '')`, c);
+        const ink = /font-weight='700' fill='(#[0-9a-f]{3,6})'>3</.exec(svg)?.[1];
+        const full = ink && (ink.length === 4 ? '#' + [...ink.slice(1)].map(x => x + x).join('') : ink);
+        const cr = full ? vm.runInContext(`contrast_hex('${full}', '${col}')`, c) : 0;
+        if (cr < 4.5) bad.push(`${col}: ${ink} ${cr.toFixed(2)}`);
+    }
+    ok('VIS-PANELBOARD-8: the rank digit reads at 4.5:1 on every shipped arrow colour (both palettes)', bad.length === 0 && cb.length >= 5, {bad, cb: cb.length});
+    ok('VIS-PANELBOARD-8: ...dark on line 3 amber, white kept on line 1 blue',
+       vm.runInContext(`arrow_badge_ink(LINE_COLORS[2])`, c) === '#000' && vm.runInContext(`arrow_badge_ink(LINE_COLORS[0])`, c) === '#fff');
+    ok('VIS-PANELBOARD-8: ...and a colour that is not #rrggbb keeps white', vm.runInContext(`arrow_badge_ink('rgb(1, 2, 3)')`, c) === '#fff');
 }

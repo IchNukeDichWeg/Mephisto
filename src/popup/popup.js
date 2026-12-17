@@ -2384,6 +2384,14 @@ function forced_ramp(ours) {
 
 function line_color(i) { const idx = Math.min(i, LINE_COLORS.length - 1); return user_color('arrow_color_line' + (idx + 1), LINE_COLORS[idx]); }
 
+// Black or white, whichever reads better on an arrow-coloured badge or pill. White on every fill read
+// 2.2:1 on line 3 (#e0a400), 3.1:1 on line 4, 3.2:1 on the PV walk grey and 3.5:1 on line 2; black reads
+// 6.0 to 9.5:1 on those, and lines 1 and 5 keep white (6.1:1 and 5.4:1). A colour that is not '#rrggbb' keeps white.
+function arrow_badge_ink(fill) {
+    if (!/^#[0-9a-fA-F]{6}$/.test(fill)) return '#fff';
+    return contrast_hex(fill, '#000000') > contrast_hex(fill, '#ffffff') ? '#000' : '#fff';
+}
+
 // Budgeted by depth rather than the clock? (Open-ended searches are neither.)
 function searching_by_depth() {
     return config.search_mode === 'depth' && config.compute_depth > 0;
@@ -10997,7 +11005,7 @@ function arrow_badge_svg(x1, y1, color, rank, label, slot = 0) {
     if (rank) {
         parts.push(`<circle cx='${bx}' cy='${y1 - 0.34}' r='0.17' fill='${color}' opacity='0.92'/>` +
             `<text x='${bx}' y='${y1 - 0.34}' text-anchor='middle' dominant-baseline='central'` +
-            ` font-size='0.24' font-weight='700' fill='#fff'>${rank}</text>`);
+            ` font-size='0.24' font-weight='700' fill='${arrow_badge_ink(color)}'>${rank}</text>`);
     }
     if (label) {
         // escaped, not stripped: the label is interpolated into markup, and a Maia '<1%' must keep its '<'

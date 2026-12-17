@@ -1206,6 +1206,17 @@ function boardSvg(id, bounds) {
     return svg;
 }
 
+// The rank digit's colour on a badge filled with `fill`: black where it out-contrasts white (relative
+// luminance above 0.179), as arrow_badge_ink in popup.js does for the panel board. White read 2.2:1 on
+// line 3's amber and 3.5:1 on line 2's green.
+function hintBadgeInk(fill) {
+    if (!/^#[0-9a-fA-F]{6}$/.test(fill)) return '#fff';
+    const lum = [1, 3, 5].map(i => parseInt(fill.slice(i, i + 2), 16) / 255)
+        .map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+        .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+    return lum > 0.179 ? '#000' : '#fff';
+}
+
 // arrows: [{move: 'e2e4', width: 0..0.25 squares, color, rank, label}, ...], best line first.
 // `region`: the board the screen reader follows, {x, y, w, h, flipped} in captured-image (device) pixels.
 function drawHintArrows(arrows, region) {
@@ -1263,7 +1274,7 @@ function drawHintArrows(arrows, region) {
         if (arrow.rank) {
             lines += `<circle cx="${x1}" cy="${y1 - square * 0.34}" r="${r}" fill="${color}" opacity="0.92"/>` +
                 `<text x="${x1}" y="${y1 - square * 0.34}" text-anchor="middle" dominant-baseline="central"` +
-                ` font-size="${square * 0.24}" font-weight="700" fill="#fff"` +
+                ` font-size="${square * 0.24}" font-weight="700" fill="${hintBadgeInk(color)}"` +
                 ` font-family="system-ui, sans-serif">${arrow.rank}</text>`;
         }
         if (arrow.label) {

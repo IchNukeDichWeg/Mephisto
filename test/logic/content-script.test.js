@@ -3884,3 +3884,18 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('POPUP2-VIS-5 (3.1.343): BOOK_H = 6px margin + #book-lines max-height = 6 + 21 + 14 + 5 x 21', B === 6 + max && max === 21 + 14 + 5 * 21, [B, max]);
     } catch (e) { fails++; console.log('FAIL POPUP2-VIS-5 (3.1.343) threw: ' + (e && e.message || e)); }
 }
+// ---- audit 3.1.343 VIS-PANELBOARD-8: the page overlay's rank digit was white on every badge ----
+{
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const p = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const c = vm.createContext({});
+    vm.runInContext(`${declSrc(s, 'hintBadgeInk')}\n${['LINE_COLORS', 'PV_WALK_COLOR', 'contrast_hex', 'arrow_badge_ink'].map(n => declSrc(p, n)).join('\n')}`, c);
+    const cols = vm.runInContext('[...LINE_COLORS, PV_WALK_COLOR]', c);
+    const got = cols.map(col => vm.runInContext(`hintBadgeInk('${col}')`, c));
+    const want = cols.map(col => vm.runInContext(`arrow_badge_ink('${col}')`, c));
+    ok('VIS-PANELBOARD-8: the page overlay picks the same digit colour as the panel board', JSON.stringify(got) === JSON.stringify(want), {got, want});
+    ok('VIS-PANELBOARD-8: ...dark on amber and green, white on blue', got[2] === '#000' && got[1] === '#000' && got[0] === '#fff', got);
+    const hint = declSrc(s, 'drawHintArrows');
+    ok('VIS-PANELBOARD-8: ...and drawHintArrows draws the digit in it', /font-weight="700" fill="\$\{hintBadgeInk\(color\)\}"/.test(hint));
+}
