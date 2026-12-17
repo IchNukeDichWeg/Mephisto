@@ -4723,3 +4723,29 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('VIS-OVERLAYS-18: a language switch relabels the bar before the hotkey hints are appended',
        /MephistoContent\?\.labelBar\?\.\(\);[^\n]*\n\s*annotate_hotkey_labels\(\);/.test(declSrc(pop, 'apply_language')));
 }
+
+// ---- audit 3.1.343 VIS-PANELFRAME-13 / CONTENT1-VIS-12: a failed open can be dismissed in place ----
+// The placeholder stays up with the failure text on purpose, but had no close control: only the
+// toolbar icon or a reload removed it (hotkeys are dead until the panel boots).
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const el = (tag) => ({tag, style: {}, attrs: {}, kids: [], on: {}, textContent: '', addEventListener(t, f) { this.on[t] = f; },
+        setAttribute(k, v) { this.attrs[k] = String(v); }, appendChild(k) { this.kids.push(k); }});
+    const c = vm.createContext({closed: 0, document: {createElement: el}});
+    c.self = c;
+    c.closePanel = () => { c.closed++; };
+    vm.runInContext(['uiText', 'placeholderFailed'].map(n => declSrc(cs, n)).join('\n'), c);
+    const ph = el('div');
+    c.ph = ph;
+    vm.runInContext("placeholderFailed(ph, 'Mephisto could not start: timed out after 20s.')", c);
+    const x = ph.kids[0];
+    ok('VIS-PANELFRAME-13: the failure placeholder keeps its text and gains a named close button',
+       ph.textContent.startsWith('Mephisto could not start') && x?.tag === 'button' && x.type === 'button'
+       && x.attrs['aria-label'] === 'Close' && x.title === 'Close', {text: ph.textContent, x: x && {tag: x.tag, attrs: x.attrs}});
+    x?.on?.click?.();
+    ok('VIS-PANELFRAME-13: the button closes the panel the way the icon does (closePanel)', c.closed === 1, c.closed);
+    const tog = declSrc(cs, 'toggleOverlay');
+    ok('CONTENT1-VIS-12: both failure paths (no answer, bad assets) put the close button up',
+       (tog.match(/placeholderFailed\(placeholder, /g) || []).length === 2 && !/placeholder\.textContent = 'Mephisto could not/.test(tog));
+}

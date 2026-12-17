@@ -1110,6 +1110,26 @@ function notePanelState(state) {
     try { chrome.runtime.sendMessage({panelState: state}, () => void chrome.runtime.lastError); } catch (e) { /* worker asleep */ }
 }
 
+// A failed open leaves the placeholder up so the failure is seen, now with a close button. Without
+// one only the toolbar icon or a reload took down a box sitting on the site's account menu: the
+// hotkeys stay dead until the panel boots. The bar's class, so BAR_FOCUS_CSS rings it too.
+function placeholderFailed(placeholder, text) {
+    placeholder.textContent = text;
+    placeholder.style.paddingRight = '34px';   // the text clears the button
+    const x = document.createElement('button');
+    x.type = 'button';
+    x.className = 'mephisto-overlay-close';
+    x.textContent = '✕';
+    const label = uiText('panel.bar.close', 'Close');
+    x.title = label;
+    x.setAttribute('aria-label', label);
+    x.style.cssText = 'position: absolute; top: 6px; right: 6px; width: 24px; height: 24px; padding: 0; ' +
+        'margin: 0; border: 0; background: none; color: inherit; font-family: inherit; font-size: 14px; ' +
+        'line-height: 1; cursor: pointer; appearance: none;';
+    x.addEventListener('click', () => closePanel());
+    placeholder.appendChild(x);
+}
+
 async function toggleOverlay() {
     if (overlayEl(PANEL_OVERLAY_ID)) return closePanel();
     notePanelState('open');
@@ -1148,8 +1168,8 @@ async function toggleOverlay() {
     } catch (e) {
         clearTimeout(slow);
         bgLogAlways('panel assets failed', {ms: Date.now() - assetsAsked, why: String(e && e.message || e)});
-        placeholder.textContent = 'Mephisto could not start: ' + (e && e.message || e) +
-            '. Reload this page, or reload the extension on chrome://extensions.';
+        placeholderFailed(placeholder, 'Mephisto could not start: ' + (e && e.message || e) +
+            '. Reload this page, or reload the extension on chrome://extensions.');
         return;   // the placeholder stays, so the failure is visible
     }
     clearTimeout(slow);
@@ -1165,8 +1185,8 @@ async function toggleOverlay() {
     }
     if (!assets || assets.error || !assets.html) {
         bgLogAlways('panel assets unavailable', {error: assets && assets.error});
-        placeholder.textContent = 'Mephisto could not load its panel' +
-            (assets?.error ? `: ${assets.error}` : '.') + ' Try reloading this page.';
+        placeholderFailed(placeholder, 'Mephisto could not load its panel' +
+            (assets?.error ? `: ${assets.error}` : '.') + ' Try reloading this page.');
         return;
     }
     placeholder.remove();   // replaced by the real panel below
