@@ -782,6 +782,8 @@ async function exportPosition(btn) {
         // the nav buttons are dead in a file with no scripts, and the move list repeats the Moves section
         wrap.querySelectorAll('.an-hit, .an-band-cursor, .tooltipped .info-tooltip, .an-nav, .an-movescell')
             .forEach(el => el.remove());
+        // the chart's readout needs this page's script: in the file it would be a dead Tab stop
+        wrap.querySelectorAll('.an-band-svg').forEach(el => el.removeAttribute('tabindex'));
 
         // the pieces are extension URLs, which mean nothing outside this browser
         const seen = new Map();
@@ -1824,7 +1826,7 @@ function bandsChart(steps, series, geo) {
         `<text x="${X1 - (series.length - 1 - i) * 30}" y="${Y0 - 9}" font-size="9.5" font-weight="600"
                text-anchor="end" class="${s.cls}" fill="${s.colour}">${esc(s.san)}</text>`).join('');
 
-    return `<svg class="an-band-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img"
+    return `<svg class="an-band-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img" tabindex="0"
                  aria-label="${esc(tr('an.chart_aria', 'How likely a human of each rating is to play each move'))}">
         <defs><linearGradient id="anBandFade" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" class="${lead ? lead.cls : 'an-ser an-s0'}" stop-color="${lead ? lead.colour : BAND_COLOURS[0]}" stop-opacity=".22"/>
@@ -1837,10 +1839,11 @@ function bandsChart(steps, series, geo) {
             <line y1="${Y0}" y2="${Y1}" stroke="currentColor" stroke-opacity=".45" stroke-width="1"/>
         </g>
         <rect class="an-hit" x="${X0}" y="${Y0}" width="${X1 - X0}" height="${Y1 - Y0}"/>
-    </svg><div class="an-band-tip"></div>`;
+    </svg><div class="an-band-tip" aria-live="polite"></div>`;
 }
 
-// The readout follows the pointer: the band under it and every move's worth there.
+// The readout follows the pointer: the band under it and every move's worth there. The keyboard gets
+// the same readout: Tab onto the chart, then the arrows (Home, End) step the rating.
 function wireBandsHover(host, steps, series, geo) {
     const svg = host.querySelector('.an-band-svg'), tip = host.querySelector('.an-band-tip');
     const hit = host.querySelector('.an-hit'), cursor = host.querySelector('.an-band-cursor');
@@ -1849,12 +1852,9 @@ function wireBandsHover(host, steps, series, geo) {
     const xOf = (i) => X0 + (i / Math.max(1, steps.length - 1)) * (X1 - X0);
     const yOf = (p) => Y1 - Core.clamp(p, 0, 1) * (Y1 - Y0);
 
-    const move = (ev) => {
-        const box = svg.getBoundingClientRect();
-        const scale = box.width / svg.viewBox.baseVal.width;
-        const ux = (ev.clientX - box.left) / scale;                       // pointer in SVG units
-        const i = Core.clamp(Math.round((ux - X0) / ((X1 - X0) / Math.max(1, steps.length - 1))),
-                             0, steps.length - 1);
+    const last = steps.length - 1;
+    const show = (i) => {
+        host.__bandAt = i;                                                // where the arrow keys step from
         cursor.style.display = '';
         cursor.querySelector('line').setAttribute('x1', xOf(i));
         cursor.querySelector('line').setAttribute('x2', xOf(i));
@@ -1869,8 +1869,25 @@ function wireBandsHover(host, steps, series, geo) {
         tip.style.right = px > 0.55 ? `${100 - (xOf(i) / svg.viewBox.baseVal.width) * 100}%` : '';
         tip.style.top = `${(yOf(1) / svg.viewBox.baseVal.height) * 100}%`;
     };
-    hit.addEventListener('mousemove', move);
-    hit.addEventListener('mouseleave', () => { tip.classList.remove('on'); cursor.style.display = 'none'; });
+    const hide = () => { tip.classList.remove('on'); cursor.style.display = 'none'; };
+    hit.addEventListener('mousemove', (ev) => {
+        const box = svg.getBoundingClientRect();
+        const scale = box.width / svg.viewBox.baseVal.width;
+        const ux = (ev.clientX - box.left) / scale;                       // pointer in SVG units
+        show(Core.clamp(Math.round((ux - X0) / ((X1 - X0) / Math.max(1, last))), 0, last));
+    });
+    hit.addEventListener('mouseleave', hide);
+    svg.addEventListener('focus', () => show(Core.clamp(host.__bandAt ?? 0, 0, last)));
+    svg.addEventListener('blur', hide);
+    svg.addEventListener('keydown', (e) => {
+        const from = Core.clamp(host.__bandAt ?? 0, 0, last);
+        const to = {ArrowLeft: from - 1, ArrowRight: from + 1, Home: 0, End: last}[e.key];
+        if (to === undefined) return;
+        // stopped here: the page's own arrow keys step through the game, and must not while the chart has focus
+        e.preventDefault();
+        e.stopPropagation();
+        show(Core.clamp(to, 0, last));
+    });
 }
 
 function bandSteps(kind) {
@@ -1969,8 +1986,11 @@ function schedulePrefetch() {
 // window widened after the draw brought the oversized text back.
 function drawBands(host, steps, series) {
     const geo = bandGeo(host.clientWidth);
+    // a redraw replaces the focused chart: the keyboard keeps its place on it (show() reads __bandAt)
+    const focused = host.contains?.(globalThis.document?.activeElement);
     host.innerHTML = bandsChart(steps, series, geo);
     wireBandsHover(host, steps, series, geo);
+    if (focused) host.querySelector('.an-band-svg')?.focus();
     host.__bandW = geo.W;
     if (!host.__bandRO && typeof ResizeObserver === 'function') {
         host.__bandRO = new ResizeObserver(() => {

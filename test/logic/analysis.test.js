@@ -2611,7 +2611,7 @@ globalThis.largeBoardTable = () => {
     ok('BAND-CHART: no axis tick sits against the last, which ends at the plot edge',
        JSON.stringify(ticks) === JSON.stringify([['1100', 'middle'], ['1300', 'middle'], ['1500', 'middle'], ['1700', 'middle'], ['2200', 'end']]), ticks);
     ok('BAND-CHART: the render and the hover share one geometry from the host width, redrawn on resize',
-       /const geo = bandGeo\(host\.clientWidth\);\s*host\.innerHTML = bandsChart\(steps, series, geo\);\s*wireBandsHover\(host, steps, series, geo\);/.test(src)
+       /const geo = bandGeo\(host\.clientWidth\);[^\n]*\n(?:\s*\/\/[^\n]*\n)?\s*const focused = [^\n]*\n\s*host\.innerHTML = bandsChart\(steps, series, geo\);\s*wireBandsHover\(host, steps, series, geo\);/.test(src)
        && /new ResizeObserver\(\(\) => \{\s*if \(lastBands && host\.querySelector\('\.an-band-svg'\) && bandGeo\(host\.clientWidth\)\.W !== host\.__bandW\) \{\s*drawBands\(host, lastBands\.steps, lastBands\.series\);/.test(src)
        && /drawBands\(host, steps, series\);\s*lastBands = \{pos, steps, series, kind\};/.test(src)
        && /function wireBandsHover\(host, steps, series, geo\) \{[\s\S]{0,300}const \{X0, X1, Y0, Y1\} = geo;/.test(src));
@@ -3163,7 +3163,7 @@ globalThis.largeBoardTable = () => {
     let html = '';
     const wrap = {innerHTML: '', querySelectorAll(sel) {
         if (sel === 'img[src]') return [];
-        return sel.split(',').map(s => ({remove() { removed.push(s.trim()); }}));
+        return sel.split(',').map(s => ({remove() { removed.push(s.trim()); }, removeAttribute() {}}));
     }};
     const c = vm.createContext({
         positions: [{fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1'}], cursor: 0, match: null,
@@ -3617,3 +3617,44 @@ globalThis.largeBoardTable = () => {
            !other && before === '' && enter && /b3e3/.test(played), {other, before, enter, played});
     } catch (e) { fails++; console.log('FAIL SHOT-ANALYSIS-18 (review): the large-board harness threw ' + (e && e.stack || e)); }
 })();
+// ---- SHOT-ANALYSIS-18 (review): the "Moves by rating" readout is reachable from the keyboard ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const css = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.css', 'utf8');
+    const node = () => ({ls: {}, style: {}, attrs: {}, innerHTML: '', classList: {on: false, add() { this.on = true; }, remove() { this.on = false; }},
+        addEventListener(t, f) { (this.ls[t] = this.ls[t] || []).push(f); },
+        fire(t, ev) { for (const f of this.ls[t] || []) f(ev); }, setAttribute(k, v) { this.attrs[k] = v; }});
+    const svg = node(), tip = node(), hit = node(), cursor = node(), line = node();
+    svg.viewBox = {baseVal: {width: 400, height: 200}};
+    svg.getBoundingClientRect = () => ({left: 0, width: 400});
+    cursor.querySelector = () => line;
+    const host = {querySelector: (s) => ({'.an-band-svg': svg, '.an-band-tip': tip, '.an-hit': hit, '.an-band-cursor': cursor})[s]};
+    const c = {Core: {clamp: (v, lo, hi) => Math.max(lo, Math.min(hi, v))}, esc: String};
+    vm.createContext(c);
+    vm.runInContext(decls(an, 'numText', 'wireBandsHover'), c);
+    const steps = [1100, 1500, 1900];
+    c.wireBandsHover(host, steps, [{cls: 'a', san: 'e4', ys: [0.1, 0.2, 0.3]}], {X0: 0, X1: 400, Y0: 0, Y1: 200});
+    const key = (k) => { const e = {key: k, prevented: false, stopped: false, preventDefault() { this.prevented = true; }, stopPropagation() { this.stopped = true; }};
+        svg.fire('keydown', e); return e; };
+    const band = () => tip.innerHTML.match(/<h6>(\d+)<\/h6>/)?.[1];
+    svg.fire('focus', {});
+    const onFocus = [tip.classList.on, band()];
+    const right = key('ArrowRight'), atRight = band();
+    key('End'); const atEnd = band();
+    key('ArrowRight'); const pastEnd = band();
+    key('Home'); const atHome = band();
+    const other = key('a');
+    ok('SHOT-ANALYSIS-18 (review): Tab onto the chart shows the readout at the first band; the arrows, Home and End step it (clamped)',
+       onFocus[0] && onFocus[1] === '1100' && atRight === '1500' && atEnd === '1900' && pastEnd === '1900' && atHome === '1100' && /20\.0%|10\.0%/.test(tip.innerHTML),
+       {onFocus, atRight, atEnd, pastEnd, atHome});
+    ok('SHOT-ANALYSIS-18 (review): ...the chart keeps its arrow presses from stepping the game, and lets other keys through',
+       right.prevented && right.stopped && !other.prevented && !other.stopped, {right, other});
+    svg.fire('blur', {});
+    ok('SHOT-ANALYSIS-18 (review): ...and leaving it hides the readout', !tip.classList.on && cursor.style.display === 'none');
+    const chart = an.match(/return `<svg class="an-band-svg"[^>]*>/)?.[0] || '';
+    ok('SHOT-ANALYSIS-18 (review): the chart is a Tab stop with a focus ring, its readout is announced, and the export drops the Tab stop',
+       /tabindex="0"/.test(chart) && /<div class="an-band-tip" aria-live="polite">/.test(an)
+       && /\.an-band-svg:focus-visible\s*\{[^}]*outline:\s*2px/.test(css)
+       && /querySelectorAll\('\.an-band-svg'\)\.forEach\(el => el\.removeAttribute\('tabindex'\)\)/.test(an), chart);
+}

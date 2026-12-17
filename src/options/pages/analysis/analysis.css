@@ -240,6 +240,7 @@ html.dark .an-status.an-err { color: #f07a7a; }
 .an-bands { margin-top: 18px; position: relative; }
 .an-band-svg { display: block; width: 100%; height: auto; color: var(--mp-text); }
 .an-band-svg .an-hit { fill: transparent; cursor: crosshair; }
+.an-band-svg:focus-visible { outline: 2px solid var(--mp-on); outline-offset: 2px; border-radius: 4px; }
 
 /* the hover readout: what every move is worth at the band under the pointer */
 .an-band-tip {
