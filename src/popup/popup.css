@@ -533,22 +533,29 @@ html, body {
 #quick-settings select.qs-inline-select option,
 #quick-settings #qs_bot_game option { background: var(--mp-bg); color: var(--mp-text); }
 
+/* One line at the fixed row height: a name too long for the column ends in "...", it no longer wraps
+   to two lines crammed into the 28px row (ru "Режим подсказки", es/it/nl/tr names did). */
 #quick-settings .qs-toggle .qs-label {
     flex: 1;
     min-width: 0;
     margin-bottom: 0;
     cursor: pointer;
-    display: flex;
-    align-items: center;
+    display: block;
     align-self: stretch;
+    line-height: 26px;  /* the row's 28px less its border, so the text sits centred */
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
     font-size: 13.5px;
     color: var(--mp-dim);
 }
 #quick-settings .qs-toggle:has(.qs-cb:checked) .qs-label { color: var(--mp-text); }
 /* the label's hit area spans the row and covers the checkbox, so a click lands once */
 #quick-settings .qs-toggle .qs-label::before { content: ""; position: absolute; inset: 0; }
-/* the "(A)" annotate_hotkey_labels appends goes to the right edge instead of running on */
-#quick-settings .qs-toggle .qs-label .qs-hk { margin-left: auto; padding-left: 6px; color: var(--mp-mute); }
+/* the "(A)" annotate_hotkey_labels appends goes to the right edge instead of running on. A float that
+   does not fit beside the name drops below the line, where the label's overflow hides it: the name
+   keeps the room, the key is still listed under Hotkeys. */
+#quick-settings .qs-toggle .qs-label .qs-hk { float: right; padding-left: 6px; color: var(--mp-mute); }
 /* one step under the label in each state: --mp-mute on the dark checked fill is only 4.4:1, --mp-dim 7.3:1 */
 #quick-settings .qs-toggle:has(.qs-cb:checked) .qs-label .qs-hk { color: var(--mp-dim); }
 

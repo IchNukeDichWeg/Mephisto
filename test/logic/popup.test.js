@@ -12081,8 +12081,8 @@ const G1 = (() => {
     vm.runInContext(declSrc(psrc, 'HOTKEY_HINT_CSS') + '\n' + declSrc(psrc, 'annotate_hotkey_labels'), c);
     c.annotate_hotkey_labels();
     const [row, bar] = made;
-    ok('SHOT-PANEL-11: the row hint carries no inline margin, so the stylesheet\'s margin-left:auto puts it at the right edge',
-       !!row && !/margin/.test(row.style.cssText || '') && /\.qs-label \.qs-hk \{ margin-left: auto;/.test(css), row && row.style.cssText);
+    ok('SHOT-PANEL-11: the row hint carries no inline margin, so the stylesheet\'s float:right puts it at the right edge (one-line labels, lane 4)',
+       !!row && !/margin/.test(row.style.cssText || '') && /\.qs-label \.qs-hk \{ float: right;/.test(css), row && row.style.cssText);
     ok('SHOT-PANEL-11: ...and the title-bar hint keeps its 3px gap from the glyph', !!bar && bar.style.marginLeft === '3px', bar && bar.style);
 }
 // ---- audit 3.1.343 POPUP4-VIS-9: a hint that wraps its label goes, one that is not the cause stays ----
