@@ -111,6 +111,7 @@ function apply_language() {
     annotate_hotkey_labels(); // the "(A)" suffixes are appended to label text -- redo them after
     repaint_turn_switch();    // these two are written in code, so they follow the language only when repainted
     update_snap_follow_button();
+    repaint_setup_fen_msg();
     paint_idle_detection();
     show_maia2_oppo_source();
     // apply() overwrote #chess_line_1 with the hint: repaint the cached move. Readout and score are cached as
@@ -3065,7 +3066,7 @@ function restore_setup_state() {
         setup_view = (raw.view === 'white' || raw.view === 'black') ? raw.view : null;
         snap_flipped = !!raw.flipped;
         show_setup_fen(setup_fen);
-        setup_fen_msg(i18n('panel.fen.restored', 'Restored the position you had set - Re-detect to follow the page again'));
+        setup_fen_msg(() => i18n('panel.fen.restored', 'Restored the position you had set - Re-detect to follow the page again'));
         update_snap_follow_button();
         try {
             turn = setup_fen.split(' ')[1] || 'w';
@@ -4306,9 +4307,16 @@ function request_drag_select() {
     send_to_active_tab({dragSelect: true});
 }
 
+// The restore line is written on open, before the locale table arrives: it is passed as a builder, so
+// apply_language can rewrite it in the language just loaded (the toolbar popup is a new realm every open).
+let setup_fen_msg_builder = null;
 function setup_fen_msg(text) {
+    setup_fen_msg_builder = typeof text === 'function' ? text : null;
     const el = PANEL_ROOT.getElementById('setup_fen_msg');
-    if (el) el.textContent = text || '';
+    if (el) el.textContent = (setup_fen_msg_builder ? setup_fen_msg_builder() : text) || '';
+}
+function repaint_setup_fen_msg() {
+    if (setup_fen_msg_builder) setup_fen_msg(setup_fen_msg_builder);
 }
 
 function toggle_setup_fen() {

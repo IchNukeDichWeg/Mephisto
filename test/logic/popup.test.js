@@ -6566,7 +6566,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         const root = {getElementById: (id) => id === 'chess_line_1' ? line : null,
                       querySelectorAll: (s) => s === '[data-i18n-html]' ? [line] : []};
         const c = vm.createContext({navigator: {platform: 'MacIntel'}, PANEL_ROOT: root, readout_extras: () => '',
-            sync_elo_slider() {}, annotate_hotkey_labels() {}, repaint_turn_switch() {}, update_snap_follow_button() {}, set_turn_switch() {},
+            sync_elo_slider() {}, annotate_hotkey_labels() {}, repaint_turn_switch() {}, update_snap_follow_button() {}, set_turn_switch() {}, repaint_setup_fen_msg() {},
             paint_idle_detection() {}, show_maia2_oppo_source() {}, update_evaluation() {}, last_eval_string: null});   // the status line has its own check (audit 3.1.337 POPUPHTML-1)
         c.self = c;
         vm.runInContext(isrc, c);
@@ -6626,7 +6626,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         const c = vm.createContext({navigator: {platform: 'MacIntel'}, PANEL_ROOT: root, PANEL_TIP_HOST: root,
             sync_elo_slider() {}, annotate_hotkey_labels() {}, update_best_move_suffix() {}, update_best_move() {}, init_tooltips() {}, update_evaluation() {}, last_eval_string: null,
             paint_idle_detection() {}, show_maia2_oppo_source() {},   // the status line has its own check (audit 3.1.337 POPUPHTML-1)
-            snap_crop: {x: 1}, snap_following: () => true});
+            repaint_setup_fen_msg() {}, snap_crop: {x: 1}, snap_following: () => true});
         c.self = c;
         vm.runInContext(isrc, c);
         c.i18n = (k, d) => c.MephistoI18n.t(k, d);
@@ -6918,7 +6918,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         const root = {getElementById: (id) => id === 'chess_line_1' ? line : null,
                       querySelectorAll: (s) => s === '[data-i18n-html]' ? [line] : []};
         const c = vm.createContext({PANEL_ROOT: root, PANEL_TIP_HOST: root, last_best_move_line: painted,
-            sync_elo_slider() {}, annotate_hotkey_labels() {}, repaint_turn_switch() {}, update_snap_follow_button() {},
+            sync_elo_slider() {}, annotate_hotkey_labels() {}, repaint_turn_switch() {}, update_snap_follow_button() {}, repaint_setup_fen_msg() {},
             paint_idle_detection() {}, show_maia2_oppo_source() {}, init_tooltips() {}, readout_extras: () => '', update_evaluation() {}, last_eval_string: null,
             readout_text: (x) => typeof x === 'function' ? x() : x});
         c.self = c;
@@ -7658,7 +7658,7 @@ print(json.dumps(ns['panel_owned'](json.loads(sys.argv[2]))))`;
         vm.runInContext(`const i18n = (k, d, v) => MephistoI18n.t(k, d, v);
             function sync_elo_slider() {} function annotate_hotkey_labels() {} function repaint_turn_switch() {}
             function update_snap_follow_button() {} function update_best_move_suffix() {} function show_maia2_oppo_source() {}
-            function update_evaluation() {} var last_eval_string = null;
+            function repaint_setup_fen_msg() {} function update_evaluation() {} var last_eval_string = null;
             ${idleSrc}${fnOf('apply_language')}${fnOf('set_detection_status')}`, c);
         steps(c);
         return el.textContent;
@@ -9630,7 +9630,7 @@ const G1 = (() => {
               update_eval_bar=()=>{}, nps_is_trustworthy=()=>false, render_wdl=()=>{}, render_alt_lines=()=>{}, opp_alert_maybe_fire=()=>{},
               tb_show_tb=()=>false, tb_show_engine=()=>true, tablebase_label=()=>'', readout_extras=()=>'',
               sync_elo_slider=()=>{}, annotate_hotkey_labels=()=>{}, repaint_turn_switch=()=>{}, update_snap_follow_button=()=>{},
-              paint_idle_detection=()=>{}, show_maia2_oppo_source=()=>{};
+              paint_idle_detection=()=>{}, show_maia2_oppo_source=()=>{}, repaint_setup_fen_msg=()=>{};
             let last_best_move_line = null, last_eval_string = null;`
             + psrc.slice(psrc.indexOf('const esc_html = '), psrc.indexOf('\n\n', psrc.indexOf('const esc_html = '))) + '\n'
             + ['color_name', 'readout_text', 'update_best_move', 'update_best_move_suffix', 'update_evaluation', 'apply_language',
@@ -10065,4 +10065,34 @@ const G1 = (() => {
         ok('POPUP1-VIS-17: the label has a value span outside its data-i18n text (apply() would wipe it)',
            /<span data-i18n="panel\.opacity">[^<]*<\/span> \(<span id="qs_opacity_val">/.test(row), row);
     } catch (e) { fails++; console.log('FAIL POPUP1-VIS-17 threw: ' + (e && e.stack || e)); }
+}
+// ---- audit 3.1.343 POPUP1-RARE-5: the "Restored the position" line, written before the locale loads, follows it ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const isrc = fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8');
+    const de = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
+    const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
+    try {
+        const msg = {textContent: ''};
+        const fen = 'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3';
+        const c = vm.createContext({navigator: {platform: 'MacIntel'}, JSON,
+            PANEL_ROOT: {getElementById: (id) => id === 'setup_fen_msg' ? msg : null, querySelectorAll: () => []},
+            MephistoConfig: {get: () => JSON.stringify({fen, view: 'white'})}, SETUP_STASH_KEY: 'k', is_legal_position: () => true,
+            show_setup_fen() {}, update_snap_follow_button() {}, update_turn_badge() {}, board: {orientation() {}, position() {}},
+            sync_elo_slider() {}, annotate_hotkey_labels() {}, repaint_turn_switch() {}, paint_idle_detection() {}, show_maia2_oppo_source() {},
+            update_best_move_suffix() {}, update_evaluation() {}, last_eval_string: null});
+        c.self = c;
+        vm.runInContext(isrc, c);
+        c.i18n = (k, d, v) => c.MephistoI18n.t(k, d, v);
+        vm.runInContext(['setup_fen_msg_builder', 'setup_fen_msg', 'repaint_setup_fen_msg', 'apply_language'].map(n => declSrc(psrc, n)).join('\n')
+            + '\nvar setup_fen = null, snap_crop = null, setup_view = null, snap_flipped = false, turn = "w";\n' + declSrc(psrc, 'restore_setup_state'), c);
+        c.restore_setup_state();
+        ok('POPUP1-RARE-5: on open (no table yet) the restore line is the English default', msg.textContent === en['panel.fen.restored'], msg.textContent);
+        c.MephistoI18n.setFallback(en); c.MephistoI18n.setStrings('de', de);
+        c.apply_language();
+        ok('POPUP1-RARE-5: ...and turns German when the table lands', msg.textContent === de['panel.fen.restored'] && de['panel.fen.restored'] !== en['panel.fen.restored'], msg.textContent);
+        c.setup_fen_msg('Not a valid FEN'); c.apply_language();
+        ok('POPUP1-RARE-5: a plain message written later is left as it is', msg.textContent === 'Not a valid FEN', msg.textContent);
+    } catch (e) { fails++; console.log('FAIL POPUP1-RARE-5 threw: ' + (e && e.stack || e)); }
 }
