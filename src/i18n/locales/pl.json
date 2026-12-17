@@ -461,6 +461,7 @@
   "rv.charm_failed": "Nie udało się pobrać modelu: {error}",
   "rv.charm_removed": "Model usunięty. Ocena Podstępny nie pojawi się, dopóki nie pobierzesz go ponownie.",
   "rv.charm_unused": "Ocena Podstępny nie została wystawiona: wersja {v} silnika objaśnień nie mogła użyć tego modelu. Sprawdź aktualizację.",
+  "rv.ee_swept": "Klasyfikator chess.com wymaga teraz v{v} lub nowszej, więc v{old} została usunięta. Pobierz go ponownie.",
   "rv.retry": "Ponów",
   "rv.try_again": "Jeszcze raz",
   "rv.back_to_game": "Wróć do partii",

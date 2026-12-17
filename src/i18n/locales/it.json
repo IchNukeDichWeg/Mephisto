@@ -461,6 +461,7 @@
   "rv.charm_failed": "Impossibile scaricare il modello: {error}",
   "rv.charm_removed": "Modello rimosso. Insidiosa non viene assegnata finché non lo scarichi di nuovo.",
   "rv.charm_unused": "Insidiosa non è stata assegnata: la versione {v} del motore di spiegazioni non ha potuto usare questo modello. Cerca aggiornamenti.",
+  "rv.ee_swept": "Il classificatore di chess.com ora richiede la v{v} o successiva, quindi la v{old} è stata rimossa. Scaricalo di nuovo.",
   "rv.retry": "Riprova",
   "rv.try_again": "Un altro tentativo",
   "rv.back_to_game": "Torna alla partita",

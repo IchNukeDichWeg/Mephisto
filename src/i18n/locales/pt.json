@@ -461,6 +461,7 @@
   "rv.charm_failed": "Não foi possível baixar o modelo: {error}",
   "rv.charm_removed": "Modelo removido. Traiçoeiro não é avaliado até você baixá-lo de novo.",
   "rv.charm_unused": "Traiçoeiro não foi avaliado: a versão {v} do motor de explicações não conseguiu usar este modelo. Verifique atualizações.",
+  "rv.ee_swept": "O classificador do chess.com agora precisa da v{v} ou mais recente, por isso a v{old} foi removida. Baixe-o novamente.",
   "rv.retry": "Repetir",
   "rv.try_again": "Outra tentativa",
   "rv.back_to_game": "Voltar à partida",

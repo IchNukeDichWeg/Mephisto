@@ -557,6 +557,7 @@
   "rv.charm_failed": "Could not download the model: {error}",
   "rv.charm_removed": "Model removed. Tricky is not graded until you download it again.",
   "rv.charm_unused": "Tricky was not graded: v{v} of the explanation engine could not use this model. Check for update.",
+  "rv.ee_swept": "chess.com’s classifier now needs v{v} or newer, so v{old} was removed. Download it again.",
   "rv.retry": "Retry",
   "rv.try_again": "Try again",
   "rv.back_to_game": "Back to the game",

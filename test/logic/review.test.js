@@ -4684,3 +4684,39 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     eq('TRICKY-FLOOR: the classifier floor is at least 1.130.70, the first build that loads the Charm model',
        [floor, ma > 1 || (ma === 1 && (mi > 130 || (mi === 130 && pa >= 70)))], [floor, true]);
 }
+
+// EE-SWEPT (17.12.2026): a build swept by a raised floor is named once, so the bare Download button has a reason.
+(async () => {
+    const src0 = fs.readFileSync(ROOT + '/src/options/pages/review/ee-host.js', 'utf8');
+    const load = (seed) => {
+        const store = seed, later = (f) => setTimeout(f, 0);
+        const indexedDB = {open() { const rq = {}; later(() => { rq.result = {close() {}, transaction() { const tx = {objectStore() {
+            const op = (fn) => { const r = {}; later(() => { try { r.result = fn(); r.onsuccess && r.onsuccess(); later(() => tx.oncomplete && tx.oncomplete()); } catch (e) { r.error = e; tx.error = e; r.onerror && r.onerror(); tx.onerror && tx.onerror(); } }); return r; };
+            return {get: k => op(() => store.get(k)), put: (v, k) => op(() => { store.set(k, v); }), delete: k => op(() => { store.delete(k); }),
+                    getAllKeys: () => op(() => [...store.keys()])};
+        }}; return tx; }}; rq.onsuccess(); }); return rq; }};
+        const c = vm.createContext({indexedDB, fetch: async () => { throw new Error('no network'); }, Blob, setTimeout, Promise, Number, Math, String, Error, TextEncoder});
+        c.self = c;
+        return vm.runInContext(src0.replace(/^export \{[^}]*\};?\s*$/m, '') + '\n({eeVersion, eeSwept, EE_VERSION})', c);
+    };
+    const store = new Map([['installed-version', '1.124.57'], ['js:1.124.57', 'JS'], ['wasm:1.124.57', new ArrayBuffer(1)]]);
+    const ee = load(store);
+    const v = await ee.eeVersion();
+    eq('EE-SWEPT: a build below the floor is swept and named, and its stamp goes with it',
+       [v, ee.eeSwept(), store.has('installed-version'), store.has('js:1.124.57')], [ee.EE_VERSION, '1.124.57', false, false]);
+    const again = load(store);
+    await again.eeVersion();
+    eq('EE-SWEPT: ...the next visit has nothing to say', again.eeSwept(), '');
+    const mixed = load(new Map([['installed-version', '1.124.57'], ['js:1.124.57', 'JS'], ['js:1.124.90', 'JS'], ['wasm:1.124.90', new ArrayBuffer(1)]]));
+    await mixed.eeVersion();
+    eq('EE-SWEPT: the stamp names the build the user had, not a stray blob', mixed.eeSwept(), '1.124.57');
+    const nostamp = load(new Map([['js:1.124.57', 'JS'], ['js:1.124.90', 'JS'], ['js:1.124.60', 'JS']]));
+    await nostamp.eeVersion();
+    eq('EE-SWEPT: ...without a stamp the newest swept blob is named', nostamp.eeSwept(), '1.124.90');
+    const fresh = load(new Map());
+    await fresh.eeVersion();
+    eq('EE-SWEPT: a first install names nothing', fresh.eeSwept(), '');
+    const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    eq('EE-SWEPT: with no engine cached the Review page says why (rv.ee_swept), once per visit so Remove keeps its own line',
+       /else if \(eeSwept\(\) && !eeSweptSaid && \(eeSweptSaid = true\)\) eeSay\(tr\('rv\.ee_swept'/.test(rv), true);
+})();

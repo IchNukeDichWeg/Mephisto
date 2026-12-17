@@ -132,19 +132,32 @@ const sfForget = (build = SF_BUILD) => forgetPair(() => kSfJs(build), () => kSfW
 // floor is raised because calibration was measured on that build), and blobs below it are swept,
 // or 28.7 MB per old version stays in IndexedDB forever.
 async function eeVersion() {
+    let stamped = false;
     try {
         const v = await eeIdb('readonly', s => s.get(K_VER));
-        if (typeof v === 'string' && /^\d+\.\d+\.\d+$/.test(v) && !eeNewer(v, EE_VERSION)) eeVer = v;
+        if (typeof v === 'string' && /^\d+\.\d+\.\d+$/.test(v)) {
+            if (!eeNewer(v, EE_VERSION)) eeVer = v;
+            // a stale stamp is dropped with its blobs, so the sweep is said once, not on every visit
+            else { eeSweptFrom = v; stamped = true; await eeIdb('readwrite', s => s.delete(K_VER)); }
+        }
     } catch (e) { /* first run */ }
     try {
         const keys = await eeIdb('readonly', s => s.getAllKeys());
         for (const k of keys || []) {
             const m = /^(?:js|wasm):(\d+\.\d+\.\d+)$/.exec(k);
-            if (m && eeNewer(m[1], EE_VERSION)) await eeIdb('readwrite', s => s.delete(k));
+            if (m && eeNewer(m[1], EE_VERSION)) {
+                await eeIdb('readwrite', s => s.delete(k));
+                // the stamp names the build the user had; without one, the newest swept blob does
+                if (!stamped && (!eeSweptFrom || eeNewer(eeSweptFrom, m[1]))) eeSweptFrom = m[1];
+            }
         }
     } catch (e) { /* nothing to sweep */ }
     return eeVer;
 }
+// The build this visit's sweep removed ('' if none): the page says why the engine has to be downloaded
+// again, or a raised floor (1.124.57 -> 1.130.70 for Tricky) leaves only a bare Download button.
+let eeSweptFrom = '';
+const eeSwept = () => eeSweptFrom;
 
 // is `b` newer than `a`, field by field ('1.124.100' string-compares below '1.124.57')
 function eeNewer(a, b) {
@@ -490,5 +503,5 @@ const EE_CLASS = {
     inaccuracy: 'inaccuracy', mistake: 'mistake', miss: 'miss', blunder: 'blunder', tricky: 'tricky',
 };
 
-export {EE_VERSION, eeVersion, eeNewer, eeCheckUpdate, eeUpdate, EE_CLASS, SF16_BUILD, EE_TIERS, eeTier, sfCached, sfDownload, sfForget, sfSearch, eeCached, eeDownload, eeForget, eeRun, eeCommands,
+export {EE_VERSION, eeVersion, eeSwept, eeNewer, eeCheckUpdate, eeUpdate, EE_CLASS, SF16_BUILD, EE_TIERS, eeTier, sfCached, sfDownload, sfForget, sfSearch, eeCached, eeDownload, eeForget, eeRun, eeCommands,
         CHARM_URL, CHARM_KEY, charmCached, charmDownload, charmForget};

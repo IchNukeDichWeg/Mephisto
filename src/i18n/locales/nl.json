@@ -461,6 +461,7 @@
   "rv.charm_failed": "Kon het model niet downloaden: {error}",
   "rv.charm_removed": "Model verwijderd. Listig wordt pas weer gegeven als je het opnieuw downloadt.",
   "rv.charm_unused": "Listig werd niet gegeven: versie {v} van de uitlegengine kon dit model niet gebruiken. Controleer op een update.",
+  "rv.ee_swept": "De classificatie van chess.com heeft nu v{v} of nieuwer nodig, daarom is v{old} verwijderd. Download hem opnieuw.",
   "rv.retry": "Opnieuw",
   "rv.try_again": "Nog een poging",
   "rv.back_to_game": "Terug naar de partij",

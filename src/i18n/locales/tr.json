@@ -461,6 +461,7 @@
   "rv.charm_failed": "Model indirilemedi: {error}",
   "rv.charm_removed": "Model kaldırıldı. Yeniden indirene dek Tuzaklı verilmez.",
   "rv.charm_unused": "Tuzaklı verilmedi: açıklama motorunun {v} sürümü bu modeli kullanamadı. Güncellemeyi denetleyin.",
+  "rv.ee_swept": "chess.com sınıflandırıcısı artık v{v} veya daha yenisini gerektiriyor, bu yüzden v{old} kaldırıldı. Yeniden indirin.",
   "rv.retry": "Yeniden dene",
   "rv.try_again": "Bir daha dene",
   "rv.back_to_game": "Oyuna dön",

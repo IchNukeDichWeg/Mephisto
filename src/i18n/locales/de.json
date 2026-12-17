@@ -461,6 +461,7 @@
   "rv.charm_failed": "Das Modell konnte nicht heruntergeladen werden: {error}",
   "rv.charm_removed": "Modell entfernt. Knifflig wird erst wieder vergeben, wenn du es erneut herunterlädst.",
   "rv.charm_unused": "Knifflig wurde nicht vergeben: Version {v} der Erklär-Engine konnte dieses Modell nicht nutzen. Nach Update suchen.",
+  "rv.ee_swept": "Der Klassifizierer von chess.com braucht jetzt v{v} oder neuer, deshalb wurde v{old} entfernt. Lade ihn erneut herunter.",
   "rv.retry": "Nochmal",
   "rv.try_again": "Noch ein Versuch",
   "rv.back_to_game": "Zurück zur Partie",

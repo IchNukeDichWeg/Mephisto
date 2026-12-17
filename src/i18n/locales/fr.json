@@ -461,6 +461,7 @@
   "rv.charm_failed": "Impossible de télécharger le modèle : {error}",
   "rv.charm_removed": "Modèle supprimé. Piégeux n'est plus noté tant que vous ne le retéléchargez pas.",
   "rv.charm_unused": "Piégeux n'a pas été noté : la version {v} du moteur d'explication n'a pas pu utiliser ce modèle. Recherchez une mise à jour.",
+  "rv.ee_swept": "Le classificateur de chess.com nécessite désormais la v{v} ou plus récente, la v{old} a donc été supprimée. Téléchargez-le à nouveau.",
   "rv.retry": "Réessayer",
   "rv.try_again": "Nouvel essai",
   "rv.back_to_game": "Retour à la partie",

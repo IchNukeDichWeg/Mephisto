@@ -461,6 +461,7 @@
   "rv.charm_failed": "No se pudo descargar el modelo: {error}",
   "rv.charm_removed": "Modelo quitado. No se califica Engañosa hasta que lo vuelvas a descargar.",
   "rv.charm_unused": "No se calificó Engañosa: la versión {v} del motor de explicaciones no pudo usar este modelo. Busca una actualización.",
+  "rv.ee_swept": "El clasificador de chess.com ahora necesita la v{v} o posterior, así que se eliminó la v{old}. Descárgalo de nuevo.",
   "rv.retry": "Reintentar",
   "rv.try_again": "Otro intento",
   "rv.back_to_game": "Volver a la partida",

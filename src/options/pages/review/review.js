@@ -2,7 +2,7 @@ import {define} from "../../framework/require.js";
 import {wirePgnDrop} from "../../util/dragdrop.js";
 import {SettingsPage} from "../../util/SettingsPage.js";
 import {refreshLimitWarnings} from "../../util/limits.js";
-import {EE_VERSION, EE_CLASS, eeCached, eeDownload, eeForget, eeRun, eeCommands, eeVersion, eeNewer, eeCheckUpdate, eeUpdate, SF16_BUILD, EE_TIERS, eeTier, sfCached, sfDownload, sfForget, sfSearch, charmCached, charmDownload, charmForget} from "./ee-host.js";
+import {EE_VERSION, EE_CLASS, eeCached, eeDownload, eeForget, eeRun, eeCommands, eeVersion, eeSwept, eeNewer, eeCheckUpdate, eeUpdate, SF16_BUILD, EE_TIERS, eeTier, sfCached, sfDownload, sfForget, sfSearch, charmCached, charmDownload, charmForget} from "./ee-host.js";
 
 // Game Review: analyse a finished game on this page with the extension's own engines; nothing is
 // uploaded. The arithmetic lives in review-core.js so the tests can run it under node.
@@ -3177,6 +3177,7 @@ class ReviewPage {
         const mb = (bytes) => (bytes / 1048576).toFixed(1);
         const downloading = (got, total) => (total ? `Downloading\u2026 ${mb(got)} MB of ${mb(total)} MB` : `Downloading\u2026 ${mb(got)} MB`);
         let eeFound = '';
+        let eeSweptSaid = false;    // said once per visit, or a later Remove's own line is overwritten
         const eeSync = async () => {
             const have = await eeCached();
             const get = $('rv_ee_get'), run = $('rv_ee_run'), forget = $('rv_ee_forget'), upd = $('rv_ee_update');
@@ -3188,6 +3189,8 @@ class ReviewPage {
             run.disabled = !have;
             if (have) eeSay(`Engine ready (${mb(have.bytes)} MB, v${eeInstalled}, kept on this machine).`
                 + (eeFound ? ` v${eeFound} is available.` : ''));
+            else if (eeSwept() && !eeSweptSaid && (eeSweptSaid = true)) eeSay(tr('rv.ee_swept', 'chess.com\u2019s classifier now needs v{v} or newer, so v{old} was removed. Download it again.',
+                {v: eeInstalled, old: eeSwept()}));
             return have;
         };
         const eeReady = eeVersion().then(v => { eeInstalled = v; return eeSync(); });

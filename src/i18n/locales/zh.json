@@ -461,6 +461,7 @@
   "rv.charm_failed": "无法下载模型：{error}",
   "rv.charm_removed": "模型已删除。重新下载之前不会判定刁钻。",
   "rv.charm_unused": "未判定刁钻：解说引擎 v{v} 无法使用此模型。请检查更新。",
+  "rv.ee_swept": "chess.com 的分类器现在需要 v{v} 或更新版本，因此已删除 v{old}。请重新下载。",
   "rv.retry": "重试",
   "rv.try_again": "再试一次",
   "rv.back_to_game": "返回对局",
