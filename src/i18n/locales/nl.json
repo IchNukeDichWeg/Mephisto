@@ -450,6 +450,7 @@
   "rv.prev_mistake": "‹ Fout",
   "rv.next_mistake": "Fout ›",
   "rv.tip.mistake_nav": "Springt tussen de onnauwkeurigheden, fouten, gemiste kansen en blunders (Shift+Links / Shift+Rechts). Alleen jouw zetten als je de partij met je gebruikersnaam hebt opgehaald.",
+  "rv.tip.class_tricky": "Listig: een goede zet of een onnauwkeurigheid die de tegenstander voor een lastig probleem stelt, een offer of een dreiging (een vork, een matdreiging) die de meeste spelers van die rating niet zouden spelen.",
   "rv.retry": "Opnieuw",
   "rv.try_again": "Nog een poging",
   "rv.back_to_game": "Terug naar de partij",

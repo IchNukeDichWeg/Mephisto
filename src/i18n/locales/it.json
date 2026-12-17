@@ -450,6 +450,7 @@
   "rv.prev_mistake": "‹ Errore",
   "rv.next_mistake": "Errore ›",
   "rv.tip.mistake_nav": "Salta tra imprecisioni, errori, occasioni mancate e svarioni (Maiusc+Sinistra / Maiusc+Destra). Solo le tue mosse se hai scaricato la partita con il tuo nome utente.",
+  "rv.tip.class_tricky": "Insidiosa: una mossa buona o un'imprecisione che pone all'avversario un problema difficile, un sacrificio o una minaccia (una forchetta, una minaccia di matto) che la maggior parte dei giocatori di quel livello non giocherebbe.",
   "rv.retry": "Riprova",
   "rv.try_again": "Un altro tentativo",
   "rv.back_to_game": "Torna alla partita",

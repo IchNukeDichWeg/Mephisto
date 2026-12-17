@@ -1,5 +1,5 @@
 /* Game Review. Every colour comes from options.css variables (so dark mode needs no override), except
-   the move-quality colours: eleven categories need more than one green to read at a glance. */
+   the move-quality colours: twelve categories need more than one green to read at a glance. */
 
 .rv-c-brilliant   { --rv-c: #1aada6; }
 .rv-c-great       { --rv-c: #5c8bb0; }
@@ -10,6 +10,8 @@
 .rv-c-ungraded    { --rv-c: #9aa0a6; }   /* no grade: neutral, lighter than Good's grey */
 .rv-c-book        { --rv-c: #8a6d3b; }
 .rv-c-forced      { --rv-c: #5b6b8a; }
+/* chess.com's #7a66f4 is 4.2:1 on white: a shade darker reads 5.2:1 as text, 6.3:1 the lighter one on dark */
+.rv-c-tricky      { --rv-c: #6a55e8; }
 .rv-c-inaccuracy  { --rv-c: #b8860b; }
 .rv-c-mistake     { --rv-c: #cc7722; }
 .rv-c-blunder     { --rv-c: #b03030; }
@@ -22,6 +24,7 @@ html.dark .rv-c-good       { --rv-c: #98a3aa; }
 html.dark .rv-c-ungraded   { --rv-c: #6f767c; }
 html.dark .rv-c-book       { --rv-c: #b08d55; }
 html.dark .rv-c-forced     { --rv-c: #8095c0; }
+html.dark .rv-c-tricky     { --rv-c: #9a8af7; }
 html.dark .rv-c-inaccuracy { --rv-c: #d8a628; }
 html.dark .rv-c-mistake    { --rv-c: #e08a3c; }
 html.dark .rv-c-blunder    { --rv-c: #d15050; }

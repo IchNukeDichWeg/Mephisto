@@ -450,6 +450,7 @@
   "rv.prev_mistake": "‹ 失误",
   "rv.next_mistake": "失误 ›",
   "rv.tip.mistake_nav": "在不精确、失误、错失良机和重大失误之间跳转(Shift+← / Shift+→)。如果你用自己的用户名获取了这盘棋,则只看你的着法。",
+  "rv.tip.class_tricky": "刁钻：一步好棋或不精确着法，给对手出了难题，是该等级分的大多数棋手不会下出的弃子或威胁（双攻、杀棋威胁）。",
   "rv.retry": "重试",
   "rv.try_again": "再试一次",
   "rv.back_to_game": "返回对局",

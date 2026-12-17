@@ -450,6 +450,7 @@
   "rv.prev_mistake": "‹ Fehler",
   "rv.next_mistake": "Fehler ›",
   "rv.tip.mistake_nav": "Springt zwischen Ungenauigkeiten, Fehlern, verpassten Chancen und Patzern (Umschalt+Links / Umschalt+Rechts). Nur deine Züge, wenn du die Partie über deinen Benutzernamen geholt hast.",
+  "rv.tip.class_tricky": "Knifflig: ein guter Zug oder eine Ungenauigkeit, die dem Gegner eine schwere Aufgabe stellt, ein Opfer oder eine Drohung (eine Gabel, eine Mattdrohung), die die meisten Spieler dieser Wertungsstufe nicht spielen würden.",
   "rv.retry": "Nochmal",
   "rv.try_again": "Noch ein Versuch",
   "rv.back_to_game": "Zurück zur Partie",

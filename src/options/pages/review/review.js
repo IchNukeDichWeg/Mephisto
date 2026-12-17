@@ -998,17 +998,19 @@ function scoreText(cp, mate) {
     return (cp >= 0 ? '+' : '') + (cp / 100).toFixed(2);
 }
 
-// The same eleven colours review.css declares, as literals: the export carries no stylesheet.
+// The same twelve colours review.css declares, as literals: the export carries no stylesheet.
 const CLASS_COLOUR = {
     brilliant: '#1aada6', great: '#5c8bb0', miss: '#d06c6c', best: '#2f7d41', excellent: '#4c9a5e', good: '#7d8a91', book: '#8a6d3b', forced: '#5b6b8a',
-    inaccuracy: '#b8860b', mistake: '#cc7722', blunder: '#b03030', ungraded: '#9aa0a6',
+    inaccuracy: '#b8860b', mistake: '#cc7722', blunder: '#b03030', ungraded: '#9aa0a6', tricky: '#6a55e8',
 };
 
 const CLASS_LABEL = {
     brilliant: 'Brilliant', great: 'Great', best: 'Best', excellent: 'Excellent', good: 'Good',
     book: 'Book', forced: 'Forced', inaccuracy: 'Inaccuracy', mistake: 'Mistake', miss: 'Miss',
-    blunder: 'Blunder',
+    blunder: 'Blunder', tricky: 'Tricky',
 };
+// The class nobody knows yet explains itself on hover; read at render time, after the locale loaded.
+const CLASS_TIP = {tricky: () => tr('rv.tip.class_tricky', 'Tricky: a Good move or an Inaccuracy that sets the opponent a hard problem, a sacrifice or a threat (a fork, a mate threat) most players at that rating would not play.')};
 // A move with no eval on one side: neutral grey, no badge, never counted.
 const UNGRADED = 'ungraded';
 const shownClass = (m) => m.klass || UNGRADED;
@@ -1131,7 +1133,7 @@ function renderCards() {
         const counts = report.counts[color];
         const rows = Core.CLASS_ORDER
             .filter(k => counts[k])
-            .map(k => `<div class="rv-kv rv-c-${k}"><span>${classIcon(k)}<b>${CLASS_LABEL[k]}</b></span><span>${counts[k]}</span></div>`)
+            .map(k => `<div class="rv-kv rv-c-${k}"${CLASS_TIP[k] ? ` title="${esc(CLASS_TIP[k]())}"` : ''}><span>${classIcon(k)}<b>${CLASS_LABEL[k]}</b></span><span>${counts[k]}</span></div>`)
             .join('');
         const ph = Core.phaseAccuracy(report.moves, color, report.phases);
         const phases = Object.values(ph).some(x => x.acc != null)
@@ -1464,8 +1466,9 @@ function buildGraphSvg(live, box) {
     const y = (cp) => MID - MID * 0.94 * Math.tanh(Core.clamp(cp, -2500, 2500) / 400);
     const x = (i) => (pts.length === 1) ? 0 : (i / (pts.length - 1)) * W;
     const line = pts.map((cp, i) => `${x(i).toFixed(1)},${y(cp).toFixed(1)}`).join(' ');
+    // Tricky too: like the errors, a move worth finding on the curve
     const blunderMarks = report.moves
-        .filter(m => m.klass === 'blunder' || m.klass === 'mistake')
+        .filter(m => m.klass === 'blunder' || m.klass === 'mistake' || m.klass === 'tricky')
         .map(m => `<circle cx="${x(m.ply + 1).toFixed(1)}" cy="${y(report.positions[m.ply + 1].lines?.[0]?.cp ?? 0).toFixed(1)}"
                     r="5" fill="${live ? 'var(--rv-c)' : CLASS_COLOUR[m.klass]}" stroke="${col.bg}" stroke-width="1.5"
                     ${live ? `class="rv-c-${m.klass}"` : ''}><title>${esc(moveLabel(m))} ${CLASS_LABEL[m.klass]}</title></circle>`)
@@ -2022,6 +2025,8 @@ const CLASS_BADGE = {
     mistake:   {fill: '#e08b3c', text: '?'},
     miss:      {fill: '#d05c5c', cross: true},
     blunder:   {fill: '#c34141', text: '??'},
+    // chess.com's colour; white "!?" on it is 4.2:1
+    tricky:    {fill: '#7a66f4', text: '!?'},
 };
 
 // One badge as an SVG group at board coordinates (cx, cy in squares, r in squares).
@@ -2209,6 +2214,7 @@ const EXPORT_RESET = `
     .rv-c-good { --rv-c: #98a3aa; } .rv-c-book { --rv-c: #b08d55; }
     .rv-c-forced { --rv-c: #8095c0; } .rv-c-inaccuracy { --rv-c: #d8a628; }
     .rv-c-mistake { --rv-c: #e08a3c; } .rv-c-blunder { --rv-c: #d15050; } .rv-c-ungraded { --rv-c: #6f767c; }
+    .rv-c-tricky { --rv-c: #9a8af7; }
     .rv-ev-notable { color: #d8a628; } .rv-ev-high { color: #e08a3c; }
     .rv-ev-strong { color: #d15050; }
   }

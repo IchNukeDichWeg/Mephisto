@@ -469,11 +469,13 @@ class GeneralSettings extends SettingsPage {
         const toggle = $('live_classify_checkbox');
         const onBoard = $('class_on_board_checkbox');
         if (!host || !row) return;
-        const ORDER = ['brilliant', 'great', 'best', 'excellent', 'good', 'book', 'forced',
+        const ORDER = ['brilliant', 'great', 'best', 'excellent', 'good', 'book', 'forced', 'tricky',
                        'inaccuracy', 'mistake', 'miss', 'blunder'];
         const COLOR = {brilliant: '#26c2a3', great: '#5c8bb0', best: '#96bc4b', excellent: '#96bc4b',
                        good: '#96af8b', book: '#a88865', forced: '#8b8987', inaccuracy: '#f7c631',
-                       mistake: '#e58f2a', miss: '#ff7769', blunder: '#fa412d'};
+                       mistake: '#e58f2a', miss: '#ff7769', blunder: '#fa412d', tricky: '#7a66f4'};
+        // the one class nobody knows yet says what it means
+        const TIP = {tricky: MephistoI18n.t('rv.tip.class_tricky', 'Tricky: a Good move or an Inaccuracy that sets the opponent a hard problem, a sacrifice or a threat (a fork, a mate threat) most players at that rating would not play.')};
         let shown = ORDER.slice();
         try {
             const raw = JSON.parse(MephistoConfig.get('live_classify_which'));
@@ -485,7 +487,7 @@ class GeneralSettings extends SettingsPage {
         // carries on/off for a screen reader, which the border and dot brightness do not
         const paint = () => {
             host.innerHTML = ORDER.map(k =>
-                `<button type="button" class="set-chip${shown.includes(k) ? ' on' : ''}" data-k="${k}" aria-pressed="${shown.includes(k)}">`
+                `<button type="button" class="set-chip${shown.includes(k) ? ' on' : ''}" data-k="${k}" aria-pressed="${shown.includes(k)}"${TIP[k] ? ` title="${TIP[k].replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`)}"` : ''}>`
                 + `<i style="background:${COLOR[k]}"></i>${MephistoI18n.t(`set.verdict.${k}`, LABEL[k])}</button>`).join('');
         };
         host.addEventListener('click', (e) => {

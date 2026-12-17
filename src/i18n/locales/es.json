@@ -450,6 +450,7 @@
   "rv.prev_mistake": "‹ Error",
   "rv.next_mistake": "Error ›",
   "rv.tip.mistake_nav": "Salta entre las imprecisiones, errores, ocasiones perdidas y errores graves (Mayús+Izquierda / Mayús+Derecha). Solo tus jugadas si trajiste la partida con tu nombre de usuario.",
+  "rv.tip.class_tricky": "Engañosa: una jugada buena o una imprecisión que le plantea al rival un problema difícil, un sacrificio o una amenaza (una horquilla, una amenaza de mate) que la mayoría de los jugadores de ese nivel no jugaría.",
   "rv.retry": "Reintentar",
   "rv.try_again": "Otro intento",
   "rv.back_to_game": "Volver a la partida",

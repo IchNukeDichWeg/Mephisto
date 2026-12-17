@@ -450,6 +450,7 @@
   "rv.prev_mistake": "‹ Hata",
   "rv.next_mistake": "Hata ›",
   "rv.tip.mistake_nav": "Yanlışlıklar, hatalar, kaçırılan fırsatlar ve büyük hatalar arasında atlar (Shift+Sol / Shift+Sağ). Oyunu kullanıcı adınla getirdiysen yalnızca senin hamlelerin.",
+  "rv.tip.class_tricky": "Tuzaklı: rakibi zor bir sorunla karşı karşıya bırakan iyi bir hamle ya da bir yanlışlık; o reytingdeki oyuncuların çoğunun oynamayacağı bir fedakârlık ya da tehdit (çatal, mat tehdidi).",
   "rv.retry": "Yeniden dene",
   "rv.try_again": "Bir daha dene",
   "rv.back_to_game": "Oyuna dön",

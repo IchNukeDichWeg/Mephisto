@@ -546,6 +546,7 @@
   "rv.prev_mistake": "‹ Mistake",
   "rv.next_mistake": "Mistake ›",
   "rv.tip.mistake_nav": "Jumps between the Inaccuracies, Mistakes, Misses and Blunders (Shift+Left / Shift+Right). Only your moves when you fetched the game by your username.",
+  "rv.tip.class_tricky": "Tricky: a Good move or an Inaccuracy that sets the opponent a hard problem, a sacrifice or a threat (a fork, a mate threat) most players at that rating would not play.",
   "rv.retry": "Retry",
   "rv.try_again": "Try again",
   "rv.back_to_game": "Back to the game",

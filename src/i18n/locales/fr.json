@@ -450,6 +450,7 @@
   "rv.prev_mistake": "‹ Erreur",
   "rv.next_mistake": "Erreur ›",
   "rv.tip.mistake_nav": "Passe d'une imprécision, erreur, occasion manquée ou gaffe à l'autre (Maj+Gauche / Maj+Droite). Seulement vos coups si vous avez récupéré la partie avec votre nom d'utilisateur.",
+  "rv.tip.class_tricky": "Piégeux : un bon coup ou une imprécision qui pose un problème difficile à l'adversaire, un sacrifice ou une menace (une fourchette, une menace de mat) que la plupart des joueurs de ce niveau ne joueraient pas.",
   "rv.retry": "Réessayer",
   "rv.try_again": "Nouvel essai",
   "rv.back_to_game": "Retour à la partie",

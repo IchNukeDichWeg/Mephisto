@@ -450,6 +450,7 @@
   "rv.prev_mistake": "‹ Erro",
   "rv.next_mistake": "Erro ›",
   "rv.tip.mistake_nav": "Salta entre as imprecisões, erros, oportunidades perdidas e capivaradas (Shift+Esquerda / Shift+Direita). Só os seus lances se buscou a partida pelo seu nome de utilizador.",
+  "rv.tip.class_tricky": "Traiçoeiro: um lance bom ou uma imprecisão que põe o adversário diante de um problema difícil, um sacrifício ou uma ameaça (um garfo, uma ameaça de mate) que a maioria dos jogadores desse nível não jogaria.",
   "rv.retry": "Repetir",
   "rv.try_again": "Outra tentativa",
   "rv.back_to_game": "Voltar à partida",

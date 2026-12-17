@@ -95,7 +95,7 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc} = require('./harness');
     const order = vm.runInContext('JSON.stringify(CLASS_ORDER)', rctx);
     const produced = new Set(cases.map(c => c[2]));
     const missing = [...produced].filter(k => !JSON.parse(order).includes(k));
-    if (!missing.length && JSON.parse(order).length === 11)
+    if (!missing.length && JSON.parse(order).length === 12)
         console.log('ok   classify: every class the classifier returns is in CLASS_ORDER');
     else { fails++; console.log('FAIL CLASS_ORDER is missing ' + missing.join(', ') + ' (' + order + ')'); }
 }
@@ -2518,8 +2518,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const kinds = [...css.matchAll(/^\.rv-c-(\w+)\s*\{ --rv-c: (#[0-9a-f]{6})/gm)].map(m => [m[1], m[2]]);
     const cc = declSrc(rsrc, 'CLASS_COLOUR');
     const missing = kinds.filter(([k, c]) => !cc.includes(k + ": '" + c + "'")).map(([k]) => k);
-    // eleven verdicts plus the neutral "Not graded" (REVIEW-UNGRADED)
-    ok('REVIEW-10 (3.1.333): CLASS_COLOUR has every review.css verdict colour', kinds.length === 12 && !missing.length, missing);
+    // twelve verdicts plus the neutral "Not graded" (REVIEW-UNGRADED)
+    ok('REVIEW-10 (3.1.333): CLASS_COLOUR has every review.css verdict colour', kinds.length === 13 && !missing.length, missing);
     const dark = declSrc(rsrc, 'EXPORT_RESET');
     const darkMissing = kinds.map(([k]) => k).filter(k => !dark.includes('.rv-c-' + k + ' {'));
     ok('REVIEW-10 (3.1.333): ...and the exported dark block covers them all', !darkMissing.length, darkMissing); }
@@ -3460,7 +3460,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        && only('4k3/8/8/8/8/8/8/4K3 w - - 0 1', [1], 1, true) === false
        && only('x', [1], 3, false) === true && only('x', [1], 1, false) === false && only('x', null, 3, false) === false);
     ok('G3: every class in CLASS_ORDER has a label, glyph and colour, and CLASS_NOTABLE is a subset',
-       K.CLASS_ORDER.length === 11 && K.CLASS_ORDER.every(k => K.CLASS_LABEL[k] && K.CLASS_GLYPH[k] && /^#[0-9a-f]{6}$/.test(K.CLASS_COLOR[k]))
+       K.CLASS_ORDER.length === 12 && K.CLASS_ORDER.every(k => K.CLASS_LABEL[k] && K.CLASS_GLYPH[k] && /^#[0-9a-f]{6}$/.test(K.CLASS_COLOR[k]))
        && K.CLASS_NOTABLE.every(k => K.CLASS_ORDER.includes(k)));
 }
 
@@ -3759,7 +3759,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         E(`[eeElo({WhiteElo: '1800'}, 'w'), eeElo({BlackElo: '?'}, 'b'), eeElo(null, 'w'), eeElo({WhiteElo: '-5'}, 'w')]`), [1800, 1500, 1500, 1500]);
     eq('G4: countClasses zero-fills every class and counts one side\'s graded moves',
         E(`countClasses([{color: 'w', klass: 'best'}, {color: 'w', klass: 'best'}, {color: 'b', klass: 'blunder'}, {color: 'w', klass: null}], 'w')`),
-        {brilliant: 0, great: 0, best: 2, excellent: 0, good: 0, book: 0, forced: 0, inaccuracy: 0, mistake: 0, miss: 0, blunder: 0});
+        {brilliant: 0, great: 0, best: 2, excellent: 0, good: 0, book: 0, forced: 0, tricky: 0, inaccuracy: 0, mistake: 0, miss: 0, blunder: 0});
     eq('G4: strengthUsable skips book and forced moves; strengthModel falls back to Maia 1 without a rating dial',
         E(`[strengthUsable({uci: 'e2e4'}), strengthUsable({uci: 'e2e4', isBook: true}), strengthUsable({uci: 'e2e4', onlyMove: true}), strengthUsable({}), strengthModel('maia3'), strengthModel('leela')]`),
         ['e2e4', false, false, null, 'maia3', 'maia']);
@@ -4459,3 +4459,43 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const dis = opts.filter(o => o.disabled).map(o => o.value);
     ok('OFFSCREEN-RARE-5: Analysis marks only the host that answered false as not installed', JSON.stringify(dis) === '["fairy-native"]', dis);
 })();
+// ---- TRICKY-SHOW: Tricky is a first-class class: tables, badge, colours both themes, PGN NAG, graph mark, hover text ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const c = {console: {log() {}}, URLSearchParams};
+    c.self = c;
+    vm.createContext(c);
+    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
+    const K = c.MephistoClassify, Core = c.MephistoReviewCore;
+    ok('TRICKY-SHOW: the shared tables carry tricky: after Forced, before Inaccuracy; "!?" in #7a66f4; notable',
+       K.CLASS_ORDER.indexOf('tricky') === K.CLASS_ORDER.indexOf('forced') + 1 && K.CLASS_ORDER.indexOf('tricky') + 1 === K.CLASS_ORDER.indexOf('inaccuracy')
+       && K.CLASS_GLYPH.tricky === '!?' && K.CLASS_COLOR.tricky === '#7a66f4' && K.CLASS_NOTABLE.includes('tricky'), [K.CLASS_ORDER, K.CLASS_GLYPH.tricky]);
+    const pgn = Core.annotatedPgn({tags: {White: 'A', Black: 'B'}, result: '*',
+        moves: [{san: 'e4', klass: 'best'}, {san: 'e5', klass: 'tricky'}, {san: 'Qh5', klass: 'inaccuracy'}]});
+    ok('TRICKY-SHOW: the annotated PGN marks a Tricky move $5 ("!?"), the others as before', /1\. e4 e5 \$5 2\. Qh5 \$6/.test(pgn), pgn);
+    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const bctx = vm.createContext({Math});
+    vm.runInContext(['CLASS_BADGE', 'classBadge', 'classIcon'].map(n => declSrc(rj, n)).join('\n'), bctx);
+    const svg = vm.runInContext("classIcon('tricky')", bctx);
+    ok('TRICKY-SHOW: the move-list and board badge is a #7a66f4 circle with a white "!?"', /fill="#7a66f4"/.test(svg) && />!\?<\/text>/.test(svg) && /fill="#fff"/.test(svg), svg);
+    const lc = vm.createContext({tr: (k, d) => `[${k}] ${d}`});
+    const lab = vm.runInContext(['CLASS_COLOUR', 'CLASS_LABEL', 'CLASS_TIP'].map(n => declSrc(rj, n)).join('\n') + '\n({col: CLASS_COLOUR.tricky, label: CLASS_LABEL.tricky, tip: CLASS_TIP.tricky()})', lc);
+    ok('TRICKY-SHOW: label "Tricky", export colour #6a55e8, hover text from the locale key rv.tip.class_tricky',
+       lab.label === 'Tricky' && lab.col === '#6a55e8' && /^\[rv\.tip\.class_tricky\] Tricky: a Good move or an Inaccuracy/.test(lab.tip), lab);
+    ok('TRICKY-SHOW: the counts table puts that hover text on the Tricky row', /class="rv-kv rv-c-\$\{k\}"\$\{CLASS_TIP\[k\] \? ` title="\$\{esc\(CLASS_TIP\[k\]\(\)\)\}"` : ''\}/.test(declSrc(rj, 'renderCards')));
+    const css = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8');
+    // contrast measured: #6a55e8 on white 5.2:1, #9a8af7 on the dark page (#16171b) 6.3:1; #7a66f4 is 4.2/4.3
+    ok('TRICKY-SHOW: review.css colours Tricky in light (#6a55e8) and dark (#9a8af7), and so does the export',
+       /^\.rv-c-tricky\s*\{ --rv-c: #6a55e8; \}/m.test(css) && /^html\.dark \.rv-c-tricky\s*\{ --rv-c: #9a8af7; \}/m.test(css)
+       && /\.rv-c-tricky \{ --rv-c: #9a8af7; \}/.test(rj));
+    const g = vm.createContext({Core, esc: (s) => String(s), moveLabel: (m) => m.san, CLASS_LABEL: {tricky: 'Tricky', blunder: 'Blunder', best: 'Best'},
+        CLASS_COLOUR: {tricky: '#6a55e8', blunder: '#b03030', best: '#2f7d41'}, document: {getElementById: () => null}, $: () => null,
+        report: {positions: [{lines: [{cp: 0}]}, {lines: [{cp: 30}]}, {lines: [{cp: 20}]}, {lines: [{cp: -400}]}],
+                 moves: [{ply: 0, san: 'e4', klass: 'best'}, {ply: 1, san: 'f5', klass: 'tricky'}, {ply: 2, san: 'Qh5', klass: 'blunder'}], phases: {}}});
+    let marks = '';
+    try { marks = vm.runInContext(declSrc(rj, 'buildGraphSvg') + '\nbuildGraphSvg(false, {w: 300, h: 100})', g); } catch (e) { marks = 'threw ' + e.message; }
+    ok('TRICKY-SHOW: the eval graph marks a Tricky move in its colour beside the errors, never a Best move',
+       /<title>f5 Tricky<\/title>/.test(marks) && /fill="#6a55e8"/.test(marks) && /<title>Qh5 Blunder<\/title>/.test(marks) && !/e4 Best/.test(marks), marks.slice(0, 300));
+}

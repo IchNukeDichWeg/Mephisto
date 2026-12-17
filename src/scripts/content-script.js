@@ -1671,7 +1671,8 @@ function drawLiveStats(stats, bounds) {
     // colours come from the shared classifier, so strip, badge and report agree
     const C = self.MephistoClassify || {};
     const NOTABLE = C.CLASS_NOTABLE || ['blunder', 'mistake', 'inaccuracy'];
-    const PLURAL = {miss: 'misses', inaccuracy: 'inaccuracies'};
+    // tricky is an adjective: "2 tricky", never "2 trickys"
+    const PLURAL = {miss: 'misses', inaccuracy: 'inaccuracies', tricky: 'tricky'};
     const side = (name, s) => {
         const acc = (s.accuracy == null) ? ' - ' : `${s.accuracy}%`;
         const c = s.counts || {};

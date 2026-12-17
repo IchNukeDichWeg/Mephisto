@@ -134,7 +134,8 @@ function classify({winBefore, winAfter, rank, onlyMove, isBook, secondWin, sacri
 }
 
 // best to worst, the report's order
-const CLASS_ORDER = ['brilliant', 'great', 'best', 'excellent', 'good', 'book', 'forced',
+// Tricky sits between the neutral classes and Inaccuracy: it is a Good move or an Inaccuracy by loss
+const CLASS_ORDER = ['brilliant', 'great', 'best', 'excellent', 'good', 'book', 'forced', 'tricky',
                      'inaccuracy', 'mistake', 'miss', 'blunder'];
 
 // chess.com's palette and full words, so a class looks the same everywhere
@@ -142,12 +143,12 @@ const CLASS_LABEL = Object.fromEntries(CLASS_ORDER.map(k => [k, k]));
 // chess.com's glyph vocabulary: the check is GOOD there, the star is Best
 const CLASS_GLYPH = {brilliant: '!!', great: '!', best: '\u2605', excellent: '\u2726', good: '\u2713',
                      book: '\u25a4', forced: '=', inaccuracy: '?!', mistake: '?', miss: '\u2717',
-                     blunder: '??'};
+                     blunder: '??', tricky: '!?'};
 const CLASS_COLOR = {brilliant: '#26c2a3', great: '#5c8bb0', best: '#96bc4b', excellent: '#96bc4b',
                      good: '#96af8b', book: '#a88865', forced: '#8b8987', inaccuracy: '#f7c631',
-                     mistake: '#e58f2a', miss: '#ff7769', blunder: '#fa412d'};
+                     mistake: '#e58f2a', miss: '#ff7769', blunder: '#fa412d', tricky: '#7a66f4'};
 // worst first: what went wrong, then what went unusually right
-const CLASS_NOTABLE = ['blunder', 'miss', 'mistake', 'inaccuracy', 'brilliant', 'great'];
+const CLASS_NOTABLE = ['blunder', 'miss', 'mistake', 'inaccuracy', 'brilliant', 'great', 'tricky'];
 
 root.MephistoClassify = {CLASS_LABEL, CLASS_GLYPH, CLASS_COLOR, CLASS_NOTABLE,
                          winPercent, classify, lossScale, sacrificesMaterial, onlyLegalMove, CLASS_ORDER, isMateScore, MATE_CP, clamp};

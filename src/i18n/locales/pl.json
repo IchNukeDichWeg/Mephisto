@@ -450,6 +450,7 @@
   "rv.prev_mistake": "‹ Błąd",
   "rv.next_mistake": "Błąd ›",
   "rv.tip.mistake_nav": "Przeskakuje między niedokładnościami, błędami, przegapionymi okazjami i podstawkami (Shift+Lewo / Shift+Prawo). Tylko twoje ruchy, jeśli pobrałeś partię po swojej nazwie użytkownika.",
+  "rv.tip.class_tricky": "Podstępny: dobry ruch lub niedokładność, która stawia przeciwnika przed trudnym problemem, poświęcenie lub groźba (widełki, groźba mata), których większość graczy z tym rankingiem by nie zagrała.",
   "rv.retry": "Ponów",
   "rv.try_again": "Jeszcze raz",
   "rv.back_to_game": "Wróć do partii",

@@ -3803,20 +3803,20 @@ const G7 = (() => {
     const {page} = general({getElementById: (id) => els[id] || null}, {MephistoConfig: {get: (k) => store[k], set: (k, v) => { store[k] = v; set.push(k); }}});
     page.initClassifyChips();
     const chips = () => [...els.live_classify_which.innerHTML.matchAll(/class="set-chip( on)?" data-k="(\w+)"/g)].map(m => (m[1] ? '+' : '-') + m[2]);
-    ok('G7: classification chips: all eleven verdicts, all on by default, in order', chips().join() === '+brilliant,+great,+best,+excellent,+good,+book,+forced,+inaccuracy,+mistake,+miss,+blunder', chips());
+    ok('G7: classification chips: all twelve verdicts, all on by default, in order', chips().join() === '+brilliant,+great,+best,+excellent,+good,+book,+forced,+tricky,+inaccuracy,+mistake,+miss,+blunder', chips());
     ok('G7: classification chips: the row is hidden while both classification switches are off', els.live_classify_which_row.style.display === 'none');
     els.class_on_board_checkbox.checked = true; els.class_on_board_checkbox.fire('change');
     ok('G7: ...and shows when classification on the board is on', els.live_classify_which_row.style.display === '');
     const click = (k) => els.live_classify_which.fire('click', {target: {closest: () => ({dataset: {k}})}});
     click('book'); click('miss'); click('book');
     ok('G7: a chip click toggles that verdict and saves the list as JSON (a re-enabled one goes to the end)',
-       JSON.parse(store.live_classify_which).join() === 'brilliant,great,best,excellent,good,forced,inaccuracy,mistake,blunder,book' && set.length === 3, store.live_classify_which);
+       JSON.parse(store.live_classify_which).join() === 'brilliant,great,best,excellent,good,forced,tricky,inaccuracy,mistake,blunder,book' && set.length === 3, store.live_classify_which);
     els.live_classify_which.fire('click', {target: {closest: () => null}});
     ok('G7: a click beside the chips changes nothing', set.length === 3);
     const els2 = {live_classify_which: el(), live_classify_which_row: el()};
     const g2 = general({getElementById: (id) => els2[id] || null}, {MephistoConfig: {get: () => '{"not": "a list"}', set() {}}});
     g2.page.initClassifyChips();
-    ok('G7: a stored value that is not a list reads as all verdicts on', (els2.live_classify_which.innerHTML.match(/set-chip on/g) || []).length === 11);
+    ok('G7: a stored value that is not a list reads as all verdicts on', (els2.live_classify_which.innerHTML.match(/set-chip on/g) || []).length === 12);
 }
 {
     const {ok, el, general} = G7;
@@ -6123,4 +6123,17 @@ const HK = (() => {
        optKeys.length === 5 && Object.keys(locs).length === 14 && missing.length === 0, missing.slice(0, 6));
     const en = [...gs.matchAll(/data-i18n(?:-html)?="(gs\.[^"]+)"/g)].map(m => locs.en[m[1]] || '').join(' ');
     ok('SHOT-SMALLPAGES-14: ...no "Best Move" mode and no popup window in the English guide', !/Best Move|popup window/.test(en + gs), (en + gs).match(/.{0,30}(Best Move|popup window).{0,30}/));
+}
+// ---- TRICKY-CHIP: the badge filter lists Tricky in chess.com's colour, with a translated hover text saying what it is ----
+{
+    const {ok, el, general} = G7;
+    const els = {live_classify_which: el(), live_classify_which_row: el(), live_classify_checkbox: el({checked: true}), class_on_board_checkbox: el({checked: false})};
+    const asked = [];
+    const {page} = general({getElementById: (id) => els[id] || null}, {MephistoConfig: {get: () => null, set() {}},
+        MephistoI18n: {t: (k, d) => { asked.push(k); return 'Tricky: "a" <b>'; }}});
+    page.initClassifyChips();
+    const chip = (els.live_classify_which.innerHTML.match(/<button[^>]*data-k="tricky"[^>]*>.*?<\/button>/) || [''])[0];
+    ok('TRICKY-CHIP: the tricky chip is on by default, #7a66f4, titled from rv.tip.class_tricky with its markup escaped',
+       /class="set-chip on"/.test(chip) && /background:#7a66f4/.test(chip) && chip.includes('title="Tricky: &#34;a&#34; &#60;b&#62;"') && asked.includes('rv.tip.class_tricky'), chip);
+    ok('TRICKY-CHIP: ...and no other chip carries a title', (els.live_classify_which.innerHTML.match(/ title="/g) || []).length === 1);
 }

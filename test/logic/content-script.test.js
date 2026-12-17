@@ -4081,3 +4081,20 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     C.set('hotkeys', JSON.stringify({autoplay: 'ф'}));
     ok('STORES-RARE-1: a binding recorded as \'ф\' before the fix still fires', press('ф', 'KeyA') === 'autoplay', press('ф', 'KeyA'));
 }
+// ---- TRICKY-STRIP: the Live Stats strip names Tricky moves from the real classifier tables, in its colour, unpluralised ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const box = {style: {}, innerHTML: ''};
+    const c = vm.createContext({LIVESTATS_OVERLAY_ID: 'x', EVALHIST_OVERLAY_ID: 'y', EVALHIST_H: 96, BOARD_OVERLAY_Z: 1,
+        window: {scrollX: 0, scrollY: 0}, overlayEl: (id) => id === 'x' ? box : null, getOverlayRoot: () => ({appendChild() {}}),
+        document: {createElement: () => box}});
+    c.self = c;
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
+    vm.runInContext(declSrc(cs, 'overlayBox') + '\n' + declSrc(cs, 'drawLiveStats'), c);
+    const side = (counts) => ({moves: 10, accuracy: 80, best: 8, inaccuracy: 0, mistake: 0, blunder: 0, counts});
+    c.drawLiveStats({plies: 20, white: side({tricky: 2, good: 5}), black: side({tricky: 1, blunder: 1})}, {left: 0, top: 0, width: 400, height: 400});
+    const text = box.innerHTML.replace(/<[^>]+>/g, '');
+    ok('TRICKY-STRIP: "2 tricky" (no "trickys"), after the errors, in #7a66f4',
+       text === 'White 80% · 2 trickyBlack 80% · 1 blunder · 1 tricky' && /color:#7a66f4">2 tricky</.test(box.innerHTML), text);
+}

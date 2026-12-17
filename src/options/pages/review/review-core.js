@@ -554,7 +554,8 @@ function estimate(evidenceLines, ind) {
 
 // ---- annotated PGN: a NAG per graded move, [%eval] and [%clk] in the comment (lichess's format).
 // Only the marked ends of the scale get a glyph; Miss is `?`, not the one-move collapse `??`.
-const NAG_FOR_CLASS = {brilliant: 3, great: 1, inaccuracy: 6, mistake: 2, miss: 2, blunder: 4};
+// Tricky is $5, "!?" (speculative), chess.com's own annotation for it.
+const NAG_FOR_CLASS = {brilliant: 3, great: 1, inaccuracy: 6, mistake: 2, miss: 2, blunder: 4, tricky: 5};
 
 // white-positive cp -> `[%eval]` operand; mate-in-0 has no operand anyone writes (null)
 function pgnEval(cp) {
