@@ -560,6 +560,7 @@
   "panel.msg.no_eval": "Değerlendirme yok - cevap zaten biliniyordu",
   "panel.col_eval": "Değerlendirme",
   "panel.col_prob": "Olasılık",
+  "panel.col_book": "Beyaz / Beraberlik / Siyah (oyun)",
   "an.copy_fen": "FEN'i kopyala",
   "an.copy_pgn": "PGN'yi kopyala",
   "an.export": "Dışa aktar…",

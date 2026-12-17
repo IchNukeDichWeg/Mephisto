@@ -560,6 +560,7 @@
   "panel.msg.no_eval": "評価なし - 答えは既知でした",
   "panel.col_eval": "評価値",
   "panel.col_prob": "確率",
+  "panel.col_book": "白勝 / 引分 / 黒勝 (局数)",
   "an.copy_fen": "FEN をコピー",
   "an.copy_pgn": "PGN をコピー",
   "an.export": "エクスポート…",

@@ -560,6 +560,7 @@
   "panel.msg.no_eval": "Sin evaluación - la respuesta ya era conocida",
   "panel.col_eval": "Evaluación",
   "panel.col_prob": "Probabilidad",
+  "panel.col_book": "Blancas / Tablas / Negras (partidas)",
   "an.copy_fen": "Copiar FEN",
   "an.copy_pgn": "Copiar PGN",
   "an.export": "Exportar…",

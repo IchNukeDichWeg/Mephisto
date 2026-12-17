@@ -560,6 +560,7 @@
   "panel.msg.no_eval": "Geen evaluatie - het antwoord was al bekend",
   "panel.col_eval": "Evaluatie",
   "panel.col_prob": "Waarschijnlijkheid",
+  "panel.col_book": "Wit / Remise / Zwart (partijen)",
   "an.copy_fen": "FEN kopiëren",
   "an.copy_pgn": "PGN kopiëren",
   "an.export": "Exporteren…",

@@ -2507,16 +2507,20 @@ function render_explorer() {
         const name = `${eco}${esc_html(explorer_data.opening.name)}`;   // a long name is cut with an ellipsis: hover reads it
         rows.push(`<div class="bk-opening" title="${name}">${name}</div>`);
     }
+    const moves = [];
     for (const m of explorer_data.moves.slice(0, 5)) {
         const w = Number(m.white) || 0, d = Number(m.draws) || 0, b = Number(m.black) || 0, n = w + d + b;
         if (!n) continue;
         const pct = v => Math.round(100 * v / n);
-        // W/D/L is White's side, as the database reports it
-        rows.push(`<div class="bk-line"><b>${esc_html(m.san)}</b> ` +
+        moves.push(`<div class="bk-line"><b>${esc_html(m.san)}</b> ` +
             `<span class="bk-pct">${pct(w)}/${pct(d)}/${pct(b)}%</span> ` +
             `<span class="bk-pct">(${group_digits(n)})</span></div>`);
     }
-    panel.innerHTML = rows.join('');
+    // W/D/L is White's side, as the database reports it: without this header a Black player read the
+    // first number as their own score. The empty cell is the move column's width, so it sits over the %.
+    if (moves.length) rows.push(`<div class="bk-head"><span class="bk-san"></span> ` +
+        `${esc_html(i18n('panel.col_book', 'White / Draw / Black (games)'))}</div>`);
+    panel.innerHTML = rows.concat(moves).join('');
     draw_book_moves();
 }
 

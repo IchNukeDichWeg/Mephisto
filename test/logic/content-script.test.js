@@ -3871,3 +3871,16 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        [cssH('body.mephisto-book:not(.mephisto-compact)'), cssH('body.mephisto-book-note:not(.mephisto-compact)')]);
     } catch (e) { fails++; console.log('FAIL POPUP2-VIS-4 (3.1.343) threw: ' + (e && e.message || e)); }
 }
+
+// Audit 3.1.343 POPUP2-VIS-5: the book box gained a 14px W/D/L header, so BOOK_H is its 6px top margin plus
+// popup.css #book-lines max-height (name + header + 5 moves), or the panel cuts the 5th move.
+{
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    try {
+    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
+    const B = vm.runInContext(declSrc(s, 'BOOK_H') + '\nBOOK_H', vm.createContext({}));
+    const max = Number((css.match(/\n#book-lines \{[^}]*?max-height:\s*(\d+)px/) || [])[1]);
+    ok('POPUP2-VIS-5 (3.1.343): BOOK_H = 6px margin + #book-lines max-height = 6 + 21 + 14 + 5 x 21', B === 6 + max && max === 21 + 14 + 5 * 21, [B, max]);
+    } catch (e) { fails++; console.log('FAIL POPUP2-VIS-5 (3.1.343) threw: ' + (e && e.message || e)); }
+}

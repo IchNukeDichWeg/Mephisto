@@ -560,6 +560,7 @@
   "panel.msg.no_eval": "无评估 - 答案早已知晓",
   "panel.col_eval": "评估",
   "panel.col_prob": "概率",
+  "panel.col_book": "白胜 / 和棋 / 黑胜 (局数)",
   "an.copy_fen": "复制 FEN",
   "an.copy_pgn": "复制 PGN",
   "an.export": "导出…",

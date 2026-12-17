@@ -560,6 +560,7 @@
   "panel.msg.no_eval": "Без оценки - ответ был уже известен",
   "panel.col_eval": "Оценка",
   "panel.col_prob": "Вероятность",
+  "panel.col_book": "Белые / Ничья / Чёрные (партии)",
   "an.copy_fen": "Копировать FEN",
   "an.copy_pgn": "Копировать PGN",
   "an.export": "Экспорт…",

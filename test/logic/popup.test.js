@@ -10744,3 +10744,46 @@ const G1 = (() => {
     ok('review POPUP2-VIS-2: a 503 cooldown shows HTTP 503 without the English tail',
        parked === '[panel.explorer_unavailable_why HTTP 503]' && plain === '[panel.explorer_unavailable_why HTTP 503]', [parked, plain]);
 }
+
+// Audit 3.1.343 POPUP2-VIS-5: the book rows say whose score W/D/L is (White's: a Black player read the first
+// number as theirs), the move and W/D/L cells have fixed widths so the columns line up, and the box uses the
+// alt lines' 13.5px type, not 17px. Runs the REAL render_explorer under a key-echo i18n; reads popup.css.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
+    const escAt = s.indexOf('const esc_html = ');
+    const esc = s.slice(escAt, s.indexOf(');\n', escAt) + 3);
+    const run = (state) => {
+        const panel = {style: {}, innerHTML: ''};
+        const c = vm.createContext(Object.assign({
+            PANEL_ROOT: {getElementById: () => panel}, config: {explorer: true}, explorer_data: null, explorer_error: null, explorer_error_kind: null,
+            explorer_out_of_book: false, explorer_wanted: null, draw_book_moves: () => {}, apply_explorer: () => {},
+            i18n: (k) => `[${k}]`,
+        }, state));
+        try {
+            vm.runInContext(esc + ['group_digits', 'explorer_note', 'render_explorer'].map(n => declSrc(s, n)).join('\n') + '\nrender_explorer();', c);
+        } catch (e) { return 'threw ' + e.message; }
+        return panel.innerHTML;
+    };
+    const html = run({explorer_data: {fen: 'f', opening: {eco: 'C50', name: 'Italian Game'}, moves: [{san: 'Nf3', white: 5, draws: 3, black: 2}, {san: 'O-O-O', white: 1, draws: 1, black: 1}]}});
+    const head = html.indexOf('<div class="bk-head">'), name = html.indexOf('Italian Game'), first = html.indexOf('<div class="bk-line">');
+    ok('POPUP2-VIS-5 (3.1.343): a translated W/D/L header sits between the opening name and the first move, over the % column',
+       head > name && head < first && html.includes('<div class="bk-head"><span class="bk-san"></span> [panel.col_book]</div>'), html);
+    const bare = run({explorer_data: {fen: 'f', opening: {eco: 'A00', name: 'Start'}, moves: [{san: 'e4', white: 0, draws: 0, black: 0}]}});
+    ok('POPUP2-VIS-5 (3.1.343): no header without a move row under it', !bare.includes('bk-head'), bare);
+    const rule = (sel) => (css.match(new RegExp('(?:^|\\n)' + sel.replace(/[.#>()+*]/g, '\\$&').replace(/ /g, '\\s*') + '\\s*\\{([^}]*)\\}')) || [])[1] || '';
+    const cell = rule('#book-lines .bk-line > b, #book-lines .bk-san'), wdl = rule('#book-lines .bk-line > .bk-pct:first-of-type');
+    ok('POPUP2-VIS-5 (3.1.343): the move cell (and the header spacer) and the W/D/L cell are fixed-width inline blocks',
+       /display:\s*inline-block/.test(cell) && /min-width:\s*52px/.test(cell) && /display:\s*inline-block/.test(wdl) && /min-width:\s*\d+px/.test(wdl), [cell, wdl]);
+    const font = (rule('#book-lines').match(/font:\s*([^;]+);/) || [])[1], alt = ((css.match(/\n#alt-lines \{\s*font:\s*([^;]+?)\s*!important;/) || [])[1]);
+    ok('POPUP2-VIS-5 (3.1.343): the book box uses the alt lines\' type (13.5px/21px), not 17px', font && alt && font === alt, [font, alt]);
+    ok('POPUP2-VIS-5 (3.1.343): the box fits name + 14px header + 5 moves, and the header yields when a notice shrinks it to 42px',
+       /max-height:\s*140px/.test(rule('#book-lines')) && /#engine-notice:not\(\[hidden\]\) ~ #book-lines \.bk-head \{ display: none; \}/.test(css), rule('#book-lines'));
+    const dir = ROOT + '/src/i18n/locales/', en = JSON.parse(fs.readFileSync(dir + 'en.json', 'utf8'));
+    const gaps = fs.readdirSync(dir).filter(f => f.endsWith('.json')).flatMap(f => {
+        const d = JSON.parse(fs.readFileSync(dir + f, 'utf8'));
+        return (!d['panel.col_book'] || (f !== 'en.json' && d['panel.col_book'] === en['panel.col_book'])) ? [f] : [];
+    });
+    ok('POPUP2-VIS-5 (3.1.343): panel.col_book is in all 14 locales, translated', gaps.length === 0, gaps);
+}

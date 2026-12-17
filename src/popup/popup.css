@@ -184,8 +184,8 @@ html, body {
 }
 
 /* Engine lines and the opening explorer under the board. Alt lines: 14px header + 5 x 21px rows fit
-   without scrolling; book: heading + 5 moves (6 x 21px). The panel grows by BOOK_H for the book,
-   by BOOK_NOTE_H for its one-line status alone. */
+   without scrolling; book: opening name + 14px W/D/L header + 5 moves (6 x 21px + 14px). The panel
+   grows by BOOK_H for the book, by BOOK_NOTE_H for its one-line status alone. */
 #alt-lines, #book-lines {
     width: 368px;
     margin: 6px 0 0 5px;
@@ -196,13 +196,33 @@ html, body {
 }
 #alt-lines { max-height: 122px; }
 #book-lines {
-    max-height: 126px;
+    max-height: 140px;
     overflow-x: hidden;   /* overflow-y alone made x 'auto': a long row became a scroller, and a classic
-                             scrollbar's ~15px clipped the 5th move of a box sized to exactly 6 rows */
-    font: 17px 'Roboto', sans-serif;
-    line-height: 21px;
+                             scrollbar's ~15px clipped the 5th move of a box sized to exactly its rows */
+    font: 13.5px/21px -apple-system, 'Roboto', system-ui, sans-serif;   /* the alt lines' type: it was 17px under 13.5px */
+    font-variant-numeric: tabular-nums;
 }
 #book-lines .bk-opening, #book-lines .bk-line {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+/* the move is a fixed-width cell, as the alt lines' eval, so the % column no longer zig-zags with the
+   SAN length (e4, O-O-O); the W/D/L cell is fixed too, so the game counts line up after it */
+#book-lines .bk-line > b, #book-lines .bk-san {
+    display: inline-block;
+    min-width: 52px;
+}
+#book-lines .bk-line > .bk-pct:first-of-type {
+    display: inline-block;
+    min-width: 72px;
+}
+#book-lines .bk-head {
+    font-size: 11px;
+    line-height: 14px;
+    font-weight: 600;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    color: #6b6f76;
     overflow: hidden;
     text-overflow: ellipsis;
 }
@@ -695,6 +715,7 @@ body.mephisto-dark #snap_follow.following { color: #4dd0e1; }
 
 /* Dark mode (Appearance settings -> class `mephisto-dark` on body) */
 body.mephisto-dark #alt-lines .alt-head { color: #9aa0a6; }
+body.mephisto-dark #book-lines .bk-head { color: #9aa0a6; }
 body.mephisto-dark #alt-lines .alt-eval { color: #fff; }
 body.mephisto-dark #game-detection {
     color: #fff;
@@ -760,8 +781,6 @@ body.mephisto-dark #alt-lines::-webkit-scrollbar-thumb { background: #34353d; bo
     font-weight: 500;
     opacity: 0.75;
 }
-/* the status line alone (Out of book, unavailable): smaller, so a translated line fits the 368px row */
-#book-lines .bk-note { font-size: 14px; }
 #book-lines .bk-link { cursor: pointer; text-decoration: underline; }
 
 #book-lines .bk-pct {
@@ -852,7 +871,7 @@ body.mephisto-dark #alt-lines::-webkit-scrollbar-thumb { background: #34353d; bo
 }
 
 body.mephisto-book:not(.mephisto-compact) {
-    height: 778px; /* 646 + BOOK_H (132) -- keep in sync with content-script.js */
+    height: 792px; /* 646 + BOOK_H (146) -- keep in sync with content-script.js */
 }
 body.mephisto-book-note:not(.mephisto-compact) {
     height: 673px; /* 646 + BOOK_NOTE_H (27): the explorer's one-line status -- keep in sync with content-script.js */
@@ -937,6 +956,10 @@ body.mephisto-compact #alt-lines {
 #update-notice:not([hidden]) ~ #book-lines,
 #calibrate-notice:not([hidden]) ~ #book-lines,
 #engine-notice:not([hidden]) ~ #book-lines { max-height: 42px; overflow-y: hidden; }
+/* ...and there the W/D/L header yields, so the 42px still show the opening name and the top move */
+#update-notice:not([hidden]) ~ #book-lines .bk-head,
+#calibrate-notice:not([hidden]) ~ #book-lines .bk-head,
+#engine-notice:not([hidden]) ~ #book-lines .bk-head { display: none; }
 body.mephisto-dark #update-notice, body.mephisto-dark #calibrate-notice, body.mephisto-dark #engine-notice { color: #4dd0e1; background: #16323a; }
 body.mephisto-dark #idle-reason { color: #e8c76a; background: rgba(232, 199, 106, 0.12); }
 body.mephisto-dark #quick-settings #qs_bot_play,

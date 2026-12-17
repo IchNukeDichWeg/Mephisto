@@ -398,8 +398,8 @@ const RESTORE_BADGE_ID = 'mephisto-restore-badge';
 const COMPACT_H = 280;     // compact: status/move/score + up to 4 lines, and the 7 mid-game toggles
                            // (board + full settings hidden). Keep in sync with popup.css .mephisto-compact
 let panelCompact = false;  // popup.js owns the setting; this mirrors it for the sizing math below
-const BOOK_H = 132;        // extra height for the opening-explorer overlay (heading + 5 book moves at
-                           // 21px, no scrolling). Keep in sync with popup.css body.mephisto-book.
+const BOOK_H = 146;        // extra height for the opening-explorer overlay (heading, the 14px W/D/L header
+                           // and 5 book moves at 21px, no scrolling). Keep in sync with popup.css body.mephisto-book.
 const BOOK_NOTE_H = 27;    // the explorer's one-line status alone (Out of book, unavailable): the 6px gap
                            // + one 21px row. Keep in sync with popup.css body.mephisto-book-note.
 let panelBook = false;     // likewise mirrored (false, 'book' or 'note'): the overlay only grows the panel while it's shown

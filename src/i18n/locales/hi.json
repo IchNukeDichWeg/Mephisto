@@ -560,6 +560,7 @@
   "panel.msg.no_eval": "कोई मूल्यांकन नहीं - उत्तर पहले से ज्ञात था",
   "panel.col_eval": "मूल्यांकन",
   "panel.col_prob": "प्रायिकता",
+  "panel.col_book": "सफ़ेद / ड्रॉ / काला (खेल)",
   "an.copy_fen": "FEN कॉपी करें",
   "an.copy_pgn": "PGN कॉपी करें",
   "an.export": "निर्यात करें…",

@@ -560,6 +560,7 @@
   "panel.msg.no_eval": "Nessuna valutazione - la risposta era già nota",
   "panel.col_eval": "Valutazione",
   "panel.col_prob": "Probabilità",
+  "panel.col_book": "Bianco / Patta / Nero (partite)",
   "an.copy_fen": "Copia FEN",
   "an.copy_pgn": "Copia PGN",
   "an.export": "Esporta…",

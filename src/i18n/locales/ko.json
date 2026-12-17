@@ -560,6 +560,7 @@
   "panel.msg.no_eval": "평가 없음 - 답은 이미 알려져 있었습니다",
   "panel.col_eval": "평가",
   "panel.col_prob": "확률",
+  "panel.col_book": "백 / 무 / 흑 (대국 수)",
   "an.copy_fen": "FEN 복사",
   "an.copy_pgn": "PGN 복사",
   "an.export": "내보내기…",
