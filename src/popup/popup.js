@@ -11313,8 +11313,10 @@ function show_engine_advice(advice) {
         ? i18n('panel.engine_advice_native',
             '{name} is installed and runs outside the browser, which is faster here. Tap to switch.',
             {name: nameOf(advice.engine)})
+        // the count stands after a label, not before a noun: '1 cores', Russian 'ядер' and Polish
+        // 'rdzeni' (wrong for 1-4, the only counts this notice shows) need plural rules i18n() lacks
         : i18n('panel.engine_advice_small',
-            '{cores} cores here: {from} measures {a}k nps, {to} measures {b}k. Tap to switch.',
+            'Cores here: {cores}. {from} measures {a}k nps, {to} measures {b}k. Tap to switch.',
             {cores: navigator.hardwareConcurrency || 0, from: nameOf(config.engine), to: nameOf(advice.engine),
              a: Math.round(advice.currentNps / 1000), b: Math.round(advice.candidateNps / 1000)});
     el.hidden = false;

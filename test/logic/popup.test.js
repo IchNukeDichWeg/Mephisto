@@ -12482,3 +12482,18 @@ const G1 = (() => {
     }
     ok('POPUP5-VIS-12: ru/pl safety-net counts stand apart as "({n})", not before a noun in one fixed case', bad.length === 0, bad);
 }
+// ---- audit 3.1.343 POPUP5-VIS-4: engine advice glued {cores} to a fixed plural ('1 cores', ru '3 ядер', pl '2 rdzeni') ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // The notice only shows on 1-4 cores, where these nouns change form by the number; with no plural
+    // rules in i18n() the count must follow a label, so no locale may start the sentence with '{cores} '.
+    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const bad = [];
+    const fb = /i18n\('panel\.engine_advice_small',\s*'([^']*)'/.exec(s);
+    if (!fb || /^\{cores\} /.test(fb[1])) bad.push('popup.js fallback: ' + (fb && fb[1]));
+    for (const lang of ['en', 'de', 'es', 'fr', 'nl', 'pl', 'pt', 'ru']) {
+        const v = JSON.parse(fs.readFileSync(`${ROOT}/src/i18n/locales/${lang}.json`, 'utf8'))['panel.engine_advice_small'];
+        if (!String(v).includes('{cores}') || /^\{cores\} /.test(v)) bad.push(`${lang}: ${v}`);
+    }
+    ok('POPUP5-VIS-4: the engine-advice core count follows a label, not a noun in one fixed plural form', bad.length === 0, bad);
+}
