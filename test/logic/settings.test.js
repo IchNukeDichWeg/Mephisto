@@ -3670,9 +3670,10 @@ const G7 = (() => {
                             {id: 'g2', name: 'Loss', winner: 'black', moves: new Array(4)},
                             {id: 'g3', name: 'Draw', winner: null, moves: []}]});
     vm.runInContext('fill_bot_games()', c);
+    // the count says "moves" (a bare "Opera - 17" read as a game number or a rating, SHOT-PANEL-22)
     ok('G7: fill_bot_games lists Auto, every library game with its move count and result, then the pasted game',
        opts.map(o => o.value).join() === 'auto,g1,g2,g3,pgn'
-       && opts.map(o => o.textContent).join('|') === 'Auto (fits your colour)|Opera - 17 (1-0)|Loss - 2 (0-1)|Draw - 0 (\u00bd-\u00bd)|Your pasted game',
+       && opts.map(o => o.textContent).join('|') === 'Auto (fits your colour)|Opera - 17 moves (1-0)|Loss - 2 moves (0-1)|Draw - 0 moves (\u00bd-\u00bd)|Your pasted game',
        opts.map(o => o.textContent));
     vm.runInContext('fill_bot_games()', c);
     ok('G7: ...and does nothing on a select that already has options', opts.length === 5);

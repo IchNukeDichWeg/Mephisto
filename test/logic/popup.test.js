@@ -6571,7 +6571,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
                       querySelectorAll: (s) => s === '[data-i18n-html]' ? [line] : []};
         const c = vm.createContext({navigator: {platform: 'MacIntel'}, PANEL_ROOT: root, readout_extras: () => '',
             sync_elo_slider() {}, annotate_hotkey_labels() {}, repaint_turn_switch() {}, update_snap_follow_button() {}, set_turn_switch() {}, repaint_setup_fen_msg() {},
-            paint_idle_detection() {}, show_maia2_oppo_source() {}, update_evaluation() {}, last_eval_string: null});   // the status line has its own check (audit 3.1.337 POPUPHTML-1)
+            paint_idle_detection() {}, show_maia2_oppo_source() {}, update_evaluation() {}, last_eval_string: null, sync_bot_row() {}});   // the status line has its own check (audit 3.1.337 POPUPHTML-1)
         c.self = c;
         vm.runInContext(isrc, c);
         c.MephistoI18n.setFallback(en); c.MephistoI18n.setStrings('de', de);
@@ -6629,7 +6629,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
                       querySelectorAll: (s) => s === '[data-i18n]' ? [side, follow].filter(n => n.dataset.i18n) : []};
         const c = vm.createContext({navigator: {platform: 'MacIntel'}, PANEL_ROOT: root, PANEL_TIP_HOST: root,
             sync_elo_slider() {}, annotate_hotkey_labels() {}, update_best_move_suffix() {}, update_best_move() {}, init_tooltips() {}, update_evaluation() {}, last_eval_string: null,
-            paint_idle_detection() {}, show_maia2_oppo_source() {},   // the status line has its own check (audit 3.1.337 POPUPHTML-1)
+            paint_idle_detection() {}, show_maia2_oppo_source() {}, sync_bot_row() {},   // the status line has its own check (audit 3.1.337 POPUPHTML-1)
             repaint_setup_fen_msg() {}, snap_crop: {x: 1}, snap_following: () => true});
         c.self = c;
         vm.runInContext(isrc, c);
@@ -6923,7 +6923,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
                       querySelectorAll: (s) => s === '[data-i18n-html]' ? [line] : []};
         const c = vm.createContext({PANEL_ROOT: root, PANEL_TIP_HOST: root, last_best_move_line: painted,
             sync_elo_slider() {}, annotate_hotkey_labels() {}, repaint_turn_switch() {}, update_snap_follow_button() {}, repaint_setup_fen_msg() {},
-            paint_idle_detection() {}, show_maia2_oppo_source() {}, init_tooltips() {}, readout_extras: () => '', update_evaluation() {}, last_eval_string: null,
+            paint_idle_detection() {}, show_maia2_oppo_source() {}, sync_bot_row() {}, init_tooltips() {}, readout_extras: () => '', update_evaluation() {}, last_eval_string: null,
             readout_text: (x) => typeof x === 'function' ? x() : x});
         c.self = c;
         vm.runInContext(isrc, c);
@@ -7662,7 +7662,7 @@ print(json.dumps(ns['panel_owned'](json.loads(sys.argv[2]))))`;
         Object.assign(c, {PANEL_ROOT: root, config: {variant: 'chess'}, CHESSJS_VARIANTS: ['chess']});
         vm.runInContext(`const i18n = (k, d, v) => MephistoI18n.t(k, d, v);
             function sync_elo_slider() {} function annotate_hotkey_labels() {} function repaint_turn_switch() {}
-            function update_snap_follow_button() {} function update_best_move_suffix() {} function show_maia2_oppo_source() {}
+            function update_snap_follow_button() {} function update_best_move_suffix() {} function show_maia2_oppo_source() {} function sync_bot_row() {}
             function repaint_setup_fen_msg() {} function update_evaluation() {} var last_eval_string = null;
             ${idleSrc}${fnOf('apply_language')}${fnOf('set_detection_status')}${fnOf('show_detection')}${fnOf('variant_label')}`, c);
         steps(c);
@@ -9635,7 +9635,7 @@ const G1 = (() => {
               update_eval_bar=()=>{}, nps_is_trustworthy=()=>false, render_wdl=()=>{}, render_alt_lines=()=>{}, opp_alert_maybe_fire=()=>{},
               tb_show_tb=()=>false, tb_show_engine=()=>true, tablebase_label=()=>'', readout_extras=()=>'',
               sync_elo_slider=()=>{}, annotate_hotkey_labels=()=>{}, repaint_turn_switch=()=>{}, update_snap_follow_button=()=>{},
-              paint_idle_detection=()=>{}, show_maia2_oppo_source=()=>{}, repaint_setup_fen_msg=()=>{};
+              paint_idle_detection=()=>{}, show_maia2_oppo_source=()=>{}, repaint_setup_fen_msg=()=>{}, sync_bot_row=()=>{};
             let last_best_move_line = null, last_eval_string = null;`
             + psrc.slice(psrc.indexOf('const esc_html = '), psrc.indexOf('\n\n', psrc.indexOf('const esc_html = '))) + '\n'
             + ['color_name', 'to_play_best', 'readout_text', 'update_best_move', 'update_best_move_suffix', 'update_evaluation', 'apply_language',
@@ -10087,7 +10087,7 @@ const G1 = (() => {
             MephistoConfig: {get: () => JSON.stringify({fen, view: 'white'})}, SETUP_STASH_KEY: 'k', is_legal_position: () => true,
             show_setup_fen() {}, update_snap_follow_button() {}, update_turn_badge() {}, board: {orientation() {}, position() {}},
             sync_elo_slider() {}, annotate_hotkey_labels() {}, repaint_turn_switch() {}, paint_idle_detection() {}, show_maia2_oppo_source() {},
-            update_best_move_suffix() {}, update_evaluation() {}, last_eval_string: null});
+            update_best_move_suffix() {}, update_evaluation() {}, last_eval_string: null, sync_bot_row() {}});
         c.self = c;
         vm.runInContext(isrc, c);
         c.i18n = (k, d, v) => c.MephistoI18n.t(k, d, v);
@@ -11116,4 +11116,50 @@ const G1 = (() => {
         got = d.drawn.slice();
     } catch (e) { got = 'threw ' + e.message; }
     ok('POPUP2-VIS-6 (3.1.343): a notation change in Settings redraws the book rows and the strip', Array.isArray(got) && got.includes('book') && got.includes('strip'), got);
+}
+// Audit 3.1.343 SHOT-PANEL-22 / POPUP2-VIS-13: the Bot game dropdown read "Scholar's Mate - 4 (1-0)" (4 of
+// what?), kept "(played to mate)" and "tie-break" in English inside a translated select, clipped the long
+// labels with no tooltip, and stayed in the old language after a language change (the rebuild signature
+// held no language). Runs the REAL sync_bot_row, bot_result, apply_language and bot-games.js labels.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const loc = (l) => JSON.parse(fs.readFileSync(ROOT + `/src/i18n/locales/${l}.json`, 'utf8'));
+    const sel = {options: [], value: 'auto', title: '',
+        set innerHTML(v) { this.options = []; },
+        appendChild(o) { this.options.push(o); },
+        get selectedIndex() { return this.options.findIndex(o => o.value === this.value); }};
+    const els = {qs_bot_row: {hidden: true}, qs_bot_game: sel, qs_bot_play: {disabled: false}};
+    const c = vm.createContext({console, Math, JSON, String, Array,
+        PANEL_ROOT: {getElementById: (id) => els[id] || null}, IS_CONTENT_SCRIPT: true, MY_TAB_ID: null,
+        location: {hostname: 'www.chess.com', pathname: '/play/computer'},
+        config: {bot_tricks: 'true', bot_trick_game: 'cc_rapid1'}, table: loc('en')});
+    c.self = c;
+    c.Option = function (text, value) { this.text = text; this.value = value; };
+    c.i18n = (k, d, v) => String(c.table[k] ?? d).replace(/\{(\w+)\}/g, (m, n) => (v && n in v) ? String(v[n]) : m);
+    c.MephistoI18n = {apply() {}};
+    let err = null;
+    try {
+        vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/bot-games.js', 'utf8'), c);
+        vm.runInContext(`function bot_game_choices() { return self.MephistoBotGames.slice(); }
+            function sync_elo_slider() {} function annotate_hotkey_labels() {} function repaint_turn_switch() {}
+            function update_snap_follow_button() {} function paint_idle_detection() {} function show_maia2_oppo_source() {}
+            function update_best_move_suffix() {} function repaint_setup_fen_msg() {} function update_evaluation() {} var last_eval_string = null;
+            ${['bot_result', 'on_computer_play_page', 'bot_select_title', 'bot_row_signature', 'sync_bot_row', 'apply_language'].map(n => declSrc(s, n)).join('\n')}
+            sync_bot_row();`, c);
+    } catch (e) { err = e.message; }
+    const text = (id) => (sel.options.find(o => o.value === id) || {}).text;
+    ok('SHOT-PANEL-22 (3.1.343): the bot dropdown builds with the real code', err === null, err);
+    ok('SHOT-PANEL-22 (3.1.343): every game says its count is moves', sel.options.length > 10
+       && sel.options.slice(1).every(o => / - \d+ moves \((1-0|0-1|½-½)\)$/.test(o.text)) && text('scholars') === "Scholar's Mate - 4 moves (1-0)",
+       sel.options.map(o => o.text));
+    ok('SHOT-PANEL-22 (3.1.343): the descriptors are flags, added as words', text('cc_rapid1') === 'Carlsen vs Caruana, 2018 tie-break (played to mate) - 78 moves (1-0)'
+       && text('db97') === 'Deep Blue vs Kasparov, 1997 (played to mate) - 47 moves (1-0)', [text('cc_rapid1'), text('db97')]);
+    ok('SHOT-PANEL-22 (3.1.343): the select carries the whole selected label as its tooltip', sel.title === text('cc_rapid1') && sel.title.length > 0, sel.title);
+    c.table = loc('de');
+    try { vm.runInContext('apply_language()', c); } catch (e) { err = e.message; }
+    ok('SHOT-PANEL-22 (3.1.343): a language change rebuilds the list in the new language, descriptors included',
+       err === null && sel.options[0].text === loc('de')['panel.bot.auto']
+       && text('cc_rapid1') === 'Carlsen vs Caruana, 2018 Tiebreak (bis zum Matt gespielt) – 78 Züge (1-0)' && sel.title === text('cc_rapid1'),
+       [err, sel.options[0].text, text('cc_rapid1'), sel.title]);
 }

@@ -42,9 +42,9 @@ self.MephistoBotGames = [
             'Ne2+', 'Kf1', 'Nc3+', 'Kg1', 'axb6', 'Qb4', 'Ra4', 'Qxb6', 'Nxd1', 'h3', 'Rxa2', 'Kh2', 'Nxf2',
             'Re1', 'Rxe1', 'Qd8+', 'Bf8', 'Nxe1', 'Bd5', 'Nf3', 'Ne4', 'Qb8', 'b5', 'h4', 'h5', 'Ne5', 'Kg7',
             'Kg1', 'Bc5+', 'Kf1', 'Ng3+', 'Ke1', 'Bb4+', 'Kd1', 'Bb3+', 'Kc1', 'Ne2+', 'Kb1', 'Nc3+', 'Kc1', 'Rc2#']},
-    // "Played to mate": the real game up to the resignation, then Stockfish 18 at depth 18 for BOTH
-    // sides until mate. The name says so because that finish was never played.
-    {id: 'db97', name: "Deep Blue vs Kasparov, 1997 (played to mate)", winner: 'white',
+    // "Played to mate" (toMate): the real game up to the resignation, then Stockfish 18 at depth 18 for
+    // BOTH sides until mate. The label says so because that finish was never played.
+    {id: 'db97', name: "Deep Blue vs Kasparov, 1997", toMate: true, winner: 'white',
         moves: ['e4', 'c6', 'd4', 'd5', 'Nc3', 'dxe4', 'Nxe4', 'Nd7', 'Ng5', 'Ngf6', 'Bd3', 'e6', 'N1f3', 'h6', 'Nxe6',
         'Qe7', 'O-O', 'fxe6', 'Bg6+', 'Kd8', 'Bf4', 'b5', 'a4', 'Bb7', 'Re1', 'Nd5', 'Bg3', 'Kc8', 'axb5',
         'cxb5', 'Qd3', 'Bc6', 'Bf5', 'exf5', 'Rxe7', 'Bxe7', 'c4', 'N5f6', 'Qxf5', 'Bd8', 'd5', 'Bb7', 'Rc1',
@@ -52,7 +52,7 @@ self.MephistoBotGames = [
         'Ra6', 'Qxc4+', 'Kb8', 'd6', 'Rc6', 'Qb5', 'a4', 'Rd1', 'Kc8', 'Qxa4', 'h5', 'h4', 'f5', 'b4', 'Nb6',
         'Qa5', 'Nd7', 'Re1', 'Ba6', 'b5', 'Rxd6', 'Rc1+', 'Nc5', 'Rxc5+', 'Kd7', 'Rc7+', 'Ke6', 'Qe1+', 'Kd5',
         'Qd2+', 'Ke6', 'Qe3+', 'Kf6', 'Qe7+', 'Kg6', 'Qxd6#']},
-    {id: 'db96', name: "Deep Blue vs Kasparov, 1996 (played to mate)", winner: 'white',
+    {id: 'db96', name: "Deep Blue vs Kasparov, 1996", toMate: true, winner: 'white',
         moves: ['e4', 'c5', 'c3', 'd5', 'exd5', 'Qxd5', 'd4', 'Nf6', 'Nf3', 'Bg4', 'Be2', 'e6', 'h3', 'Bh5', 'O-O',
         'Nc6', 'Be3', 'cxd4', 'cxd4', 'Bb4', 'a3', 'Ba5', 'Nc3', 'Qd6', 'Nb5', 'Qe7', 'Ne5', 'Bxe2', 'Qxe2',
         'O-O', 'Rac1', 'Rac8', 'Bg5', 'Bb6', 'Bxf6', 'gxf6', 'Nc4', 'Rfd8', 'Nxb6', 'axb6', 'Rfd1', 'f5', 'Qe3',
@@ -61,7 +61,7 @@ self.MephistoBotGames = [
         'Kh6', 'Rxh7+', 'Kg6', 'Qg8+', 'Kf5', 'Nxf3', 'Re6', 'Rh4', 'Qxh4', 'Nxh4+', 'Kf6', 'Qf8+', 'Ke5',
         'Qxf2', 'Kd5', 'Nf5', 'Re4', 'g4', 'd3', 'Qg2', 'Ke5', 'Qg3+', 'Rf4', 'Qxd3', 'Rxf5', 'gxf5', 'Kf6',
         'Qd5', 'Kg7', 'Qe6', 'Kf8', 'Kg3', 'Kg7', 'Qe7+', 'Kh8', 'f6', 'Kg8', 'Qg7#']},
-    {id: 'az10', name: "AlphaZero vs Stockfish, G10 (played to mate)", winner: 'white',
+    {id: 'az10', name: "AlphaZero vs Stockfish, G10", toMate: true, winner: 'white',
         moves: ['Nf3', 'Nf6', 'd4', 'e6', 'c4', 'b6', 'g3', 'Bb7', 'Bg2', 'Be7', 'O-O', 'O-O', 'd5', 'exd5', 'Nh4',
         'c6', 'cxd5', 'Nxd5', 'Nf5', 'Nc7', 'e4', 'd5', 'exd5', 'Nxd5', 'Nc3', 'Nxc3', 'Qg4', 'g6', 'Nh6+',
         'Kg7', 'bxc3', 'Bc8', 'Qf4', 'Qd6', 'Qa4', 'g5', 'Re1', 'Kxh6', 'h4', 'f6', 'Be3', 'Bf5', 'Rad1', 'Qa3',
@@ -74,7 +74,7 @@ self.MephistoBotGames = [
         'Ra6+', 'Kc5', 'g6', 'Nc4', 'Rc6+', 'Kxc6', 'Kxc4', 'Kd6', 'g7', 'b3', 'Kc3', 'b2', 'Kxb2', 'Ke6',
         'g8=Q+', 'Kf6', 'Kc3', 'Ke5', 'Qg5+', 'Ke6', 'Kd4', 'Kd6', 'Qd5+', 'Ke7', 'Ke5', 'Kf8', 'Qd7', 'Kg8',
         'Kf6', 'Kh8', 'Qg7#']},
-    {id: 'az1', name: "Stockfish vs AlphaZero, G1 (played to mate)", winner: 'black',
+    {id: 'az1', name: "Stockfish vs AlphaZero, G1", toMate: true, winner: 'black',
         moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5', 'Nf6', 'd3', 'Bc5', 'Bxc6', 'dxc6', 'O-O', 'Nd7', 'Nbd2', 'O-O', 'Qe1',
         'f6', 'Nc4', 'Rf7', 'a4', 'Bf8', 'Kh1', 'Nc5', 'a5', 'Ne6', 'Ncxe5', 'fxe5', 'Nxe5', 'Rf6', 'Ng4',
         'Rf7', 'Ne5', 'Re7', 'a6', 'c5', 'f4', 'Qe8', 'axb7', 'Bxb7', 'Qa5', 'Nd4', 'Qc3', 'Re6', 'Be3', 'Rb6',
@@ -89,7 +89,7 @@ self.MephistoBotGames = [
         'Rd4+', 'Kc3', 'Rf4+', 'Kd3', 'Rf3+', 'Kc4', 'Rf2', 'Rg1', 'g2', 'Kc5', 'Bh2', 'Rxg2', 'Rxg2', 'Kd4',
         'Be5+', 'Kd5', 'Rg4', 'Kc6', 'Ke6', 'Kb5', 'Kd5', 'Kb6', 'Rb4+', 'Ka5', 'Kc5', 'Ka6', 'Rb1', 'Ka7',
         'Kc6', 'Ka6', 'Ra1#']},
-    {id: 'cc_rapid1', name: "Carlsen vs Caruana, 2018 tie-break (played to mate)", winner: 'white',
+    {id: 'cc_rapid1', name: "Carlsen vs Caruana, 2018", tiebreak: true, toMate: true, winner: 'white',
         moves: ['c4', 'e5', 'Nc3', 'Nf6', 'g3', 'Bb4', 'e4', 'O-O', 'Nge2', 'c6', 'Bg2', 'a6', 'O-O', 'b5', 'd4', 'd6',
         'a3', 'Bxc3', 'Nxc3', 'bxc4', 'dxe5', 'dxe5', 'Na4', 'Be6', 'Qxd8', 'Rxd8', 'Be3', 'Nbd7', 'f3', 'Rab8',
         'Rac1', 'Rb3', 'Rfe1', 'Ne8', 'Bf1', 'Nd6', 'Rcd1', 'Nb5', 'Nc5', 'Rxb2', 'Nxe6', 'fxe6', 'Bxc4', 'Nd4',
@@ -101,7 +101,7 @@ self.MephistoBotGames = [
         'Kh8', 'Re7', 'Kg8', 'Kg6', 'Rb8', 'Re6', 'Ra8', 'Re5', 'Rb8', 'Ra5', 'Rc8', 'Kh5', 'Kf7', 'g6+', 'Kf8',
         'Rf5+', 'Ke7', 'h7', 'Rc2', 'g7', 'Rh2+', 'Kg6', 'Rg2+', 'Rg5', 'Rd2', 'g8=Q', 'Rd6+', 'Kh5', 'Rd1',
         'Qg7+', 'Kd6', 'Qh6+', 'Kc7', 'Rg7+', 'Rd7', 'h8=Q', 'Rxg7', 'Q8xg7+', 'Kd8', 'Qhh8#']},
-    {id: 'cc_rapid2', name: "Caruana vs Carlsen, 2018 tie-break (played to mate)", winner: 'black',
+    {id: 'cc_rapid2', name: "Caruana vs Carlsen, 2018", tiebreak: true, toMate: true, winner: 'black',
         moves: ['e4', 'c5', 'Nf3', 'Nc6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'e5', 'Ndb5', 'd6', 'Nd5', 'Nxd5', 'exd5',
         'Ne7', 'c4', 'Ng6', 'Qa4', 'Bd7', 'Qb4', 'Qb8', 'h4', 'h5', 'Be3', 'a6', 'Nc3', 'a5', 'Qb3', 'a4',
         'Qd1', 'Be7', 'g3', 'Qc8', 'Be2', 'Bg4', 'Rc1', 'Bxe2', 'Qxe2', 'Qf5', 'c5', 'O-O', 'c6', 'bxc6',
@@ -123,3 +123,12 @@ self.MephistoBotGames = [
         'Kf3', 'h6', 'Ke4', 'Ba7', 'Bg4', 'Bg1', 'Kd5', 'Bb6', 'Kc6', 'Be3', 'Kb7', 'Bb6', 'Bh3', 'Be3', 'Kc6',
         'Bb6', 'Kd5', 'Ba7', 'Ke4', 'Bb6', 'Bf1', 'Ke6', 'Bc4+', 'Kf6', 'Bd3', 'Ke6']},
 ];
+
+// The dropdown label. The names are proper nouns and stay as written; the descriptors are UI wording,
+// so they are flags here and go through the caller's translator t(key, default).
+self.MephistoBotGameLabel = function (g, t) {
+    let s = g.name;
+    if (g.tiebreak) s += ' ' + t('panel.bot.tiebreak', 'tie-break');
+    if (g.toMate) s += ' ' + t('panel.bot.to_mate', '(played to mate)');
+    return s;
+};

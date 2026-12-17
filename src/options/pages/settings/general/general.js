@@ -56,7 +56,8 @@ function fill_bot_games() {
     add('auto', t('panel.bot.auto', 'Auto (fits your colour)'));
     for (const g of (self.MephistoBotGames || [])) {
         const res = g.winner === 'white' ? '1-0' : g.winner === 'black' ? '0-1' : '\u00bd-\u00bd';
-        add(g.id, t('panel.bot.opt', '{name} - {n} ({res})', {name: g.name, n: Math.ceil(g.moves.length / 2), res}));
+        const name = self.MephistoBotGameLabel ? self.MephistoBotGameLabel(g, t) : g.name;
+        add(g.id, t('panel.bot.opt', '{name} - {n} moves ({res})', {name, n: Math.ceil(g.moves.length / 2), res}));
     }
     add('pgn', t('panel.bot.pgn_name', 'Your pasted game'));
 }

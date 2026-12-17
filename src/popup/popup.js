@@ -138,6 +138,8 @@ function apply_language() {
     // builders, so both come back in the language just loaded (the first engine answer often beats the locale).
     update_best_move_suffix();
     update_evaluation(last_eval_string);
+    bot_row_signature = null; // the bot dropdown's labels are written in code: rebuild them
+    sync_bot_row();
 }
 
 let pending_stops = 0; // bestmoves still owed by searches we abandoned -- drop that many (see abandon_search)
@@ -1335,6 +1337,7 @@ function init_quick_settings() {
     if (botSel) botSel.addEventListener('change', () => {
         config.bot_trick_game = botSel.value;
         MephistoConfig.set('bot_trick_game', JSON.stringify(botSel.value));
+        bot_select_title(botSel);
     });
     PANEL_ROOT.getElementById('qs_bot_play')?.addEventListener('click', () => run_bot_trick('mate'));
     PANEL_ROOT.getElementById('qs_bot_draw')?.addEventListener('click', () => run_bot_trick('draw'));
@@ -4034,7 +4037,13 @@ function on_computer_play_page() {
     } catch (e) { return false; }
 }
 
-// Fill the dropdown and show or hide the row; rebuilds only when the list or selection changed.
+// The longest labels are clipped in the narrow select: the tooltip carries the whole one.
+function bot_select_title(sel) {
+    sel.title = sel.selectedIndex >= 0 ? sel.options[sel.selectedIndex].text : '';
+}
+
+// Fill the dropdown and show or hide the row; rebuilds only when the list or selection changed
+// (apply_language clears the signature: the labels are written in code, in the language then loaded).
 let bot_row_signature = null;
 function sync_bot_row() {
     const row = PANEL_ROOT.getElementById('qs_bot_row');
@@ -4066,9 +4075,11 @@ function sync_bot_row() {
     for (const g of games) {
         // the move count says how long it takes; the result, because a drawn line doesn't win
         const n = Math.ceil(g.moves.length / 2);
-        sel.appendChild(new Option(i18n('panel.bot.opt', '{name} - {n} ({res})', {name: g.name, n, res: bot_result(g.winner)}), g.id));
+        const name = self.MephistoBotGameLabel ? self.MephistoBotGameLabel(g, i18n) : g.name;
+        sel.appendChild(new Option(i18n('panel.bot.opt', '{name} - {n} moves ({res})', {name, n, res: bot_result(g.winner)}), g.id));
     }
     sel.value = games.some(g => g.id === want) ? want : 'auto';
+    bot_select_title(sel);
     const play = PANEL_ROOT.getElementById('qs_bot_play');
     if (play) play.disabled = !games.length;   // Draw needs no game
 }
