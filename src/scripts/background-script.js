@@ -682,7 +682,10 @@ const VERSION_TAG = /^v?\d+(\.\d+)*$/;   // a release tag that names a version (
 async function updateCheck(force = false) {   // force: the Updates page's button only
   const current = chrome.runtime.getManifest().version;
   const cached = (await chrome.storage.local.get('mephisto_update_check')).mephisto_update_check;
-  if (!force && cached && (Date.now() - cached.at) < UPDATE_TTL_MS) {
+  // A negative age means the check ran while the clock was ahead and it has since been corrected:
+  // without the lower bound that stale answer would count as fresh until real time caught up (months).
+  const age = cached ? Date.now() - cached.at : -1;
+  if (!force && cached && age >= 0 && age < UPDATE_TTL_MS) {
     return {...cached.result, current, newer: isNewer(cached.result.latest, current), cached: true};
   }
   let result = {latest: null};

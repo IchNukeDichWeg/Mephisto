@@ -3269,3 +3269,23 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
     ok('BACKGROUND1-RARE-1: without chrome.runtime.getContexts the update notice opens Settings in a new tab, no throw',
        !err && log.created === 'chrome-extension://x/src/options/options.html#settings/general', {err, log});
 })().catch(e => { fails++; console.log('FAIL BACKGROUND1-RARE-1 getContexts checks threw: ' + (e && e.stack || e)); });
+
+// ==== BACKGROUND1-RARE-5: an update check cached while the clock ran ahead is not fresh once the clock is corrected ====
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const run = (at) => {
+        const c = vm.createContext({AbortController, AbortSignal, setTimeout, clearTimeout, Date, String, Array, parseInt, UPDATE_REPO: 'o/r', UPDATE_TTL_MS: 12 * 3600e3,
+            asked: 0, chrome: {runtime: {getManifest: () => ({version: '3.1.330'})},
+                storage: {local: {get: async () => ({mephisto_update_check: {at, result: {latest: '3.1.330'}}}), set: async () => {}}}}});
+        c.fetch = async () => { c.asked++; return {ok: true, json: async () => ({tag_name: 'v3.1.331', html_url: 'u', body: '', assets: []})}; };
+        vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8') + '\n' + decls(bg, ['isNewer']) + decls(bg, ['VERSION_TAG', 'updateCheck']), c);
+        return vm.runInContext('updateCheck()', c).then(r => ({cached: r.cached, latest: r.latest, asked: c.asked}));
+    };
+    const ahead = await run(Date.now() + 365 * 86400e3);
+    ok('BACKGROUND1-RARE-5: a cache stamped a year in the future is checked again, not served as fresh',
+       ahead.cached === false && ahead.latest === '3.1.331' && ahead.asked === 1, ahead);
+    const fresh = await run(Date.now() - 3600e3);
+    ok('BACKGROUND1-RARE-5: ...while a one-hour-old cache is still served without a request',
+       fresh.cached === true && fresh.asked === 0, fresh);
+})().catch(e => { fails++; console.log('FAIL BACKGROUND1-RARE-5 checks threw: ' + (e && e.stack || e)); });
