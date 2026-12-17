@@ -1406,7 +1406,8 @@ async function toggleOverlay() {
     window.addEventListener('mouseup', () => {
         if (!resizing) return; // see the drag mouseup below for why this must be conditional
         resizing = false;
-        frame.style.pointerEvents = 'auto';
+        // the minimize hotkey may have fired mid-resize: see the drag mouseup below
+        if (!overlayEl(RESTORE_BADGE_ID)) frame.style.pointerEvents = 'auto';
         // re-dock (no-op for `free`) before persisting the box: the resize placed it by its left edge,
         // and a right-docked one goes back to `right: 0`
         applyPanelStyle();
@@ -1449,7 +1450,8 @@ async function toggleOverlay() {
         // 'auto' re-armed the invisible MINIMIZED panel to eat clicks.
         if (!dragging) return;
         dragging = false;
-        frame.style.pointerEvents = 'auto';
+        // ...nor may a drag that the minimize hotkey interrupted: the key works with the button held
+        if (!overlayEl(RESTORE_BADGE_ID)) frame.style.pointerEvents = 'auto';
         // a click on the bar is not a drag: it would store a right-docked panel as undocked
         if (!dragMoved) return;
         // dragging a docked panel undocks it

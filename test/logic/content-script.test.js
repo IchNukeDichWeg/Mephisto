@@ -2420,7 +2420,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const body = a < 0 || b < 0 ? '' : csrc.slice(csrc.indexOf('{', a) + 1, b);
     let pushed = 0, saved = 0;
     const c = {dragging: true, dragMoved: true, panelDock: 'right', frame: {style: {}},
-               wrap: {getBoundingClientRect: () => ({left: 700})}, saveOverlayBox: () => { saved++; },
+               wrap: {getBoundingClientRect: () => ({left: 700})}, saveOverlayBox: () => { saved++; }, overlayEl: () => null, RESTORE_BADGE_ID: "b",
                self: {MephistoPanel: {panelStyleChanged: () => { pushed++; }}}};
     vm.createContext(c);
     try { vm.runInContext('(() => {' + body + '})()', c); } catch (e) { console.log('  threw ' + e.message); }
@@ -5083,4 +5083,28 @@ function panelDragRig(opts = {}) {
     r.down(r.btn.slot, 500, 110);
     r.move(700, 110);
     ok('VIS-PANELFRAME-2: a drag inside the window still follows the mouse', r.rect().left === 600, r.rect().left);
+}
+
+// ---- audit 3.1.343 CONTENT1-RARE-10: a drag or grip resize ended after a minimize keeps it inert ----
+// The minimize hotkey works with the mouse button held. The mouseup then wrote pointer-events auto on
+// the frame, and the invisible panel took clicks meant for the board under it until a restore.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    for (const [what, start] of [['drag', (r) => r.down(r.btn.slot, 500, 110)], ['grip resize', (r) => r.down(r.grip, 850, 630)]]) {
+        const r = panelDragRig({left: 400, top: 100});
+        start(r);
+        r.move(560, 200);
+        // what minimizeOverlay does to the frame, and its badge
+        r.frame.style.pointerEvents = 'none';
+        r.state.badge = true;
+        r.up();
+        ok(`CONTENT1-RARE-10: a ${what} the minimize hotkey interrupted leaves the hidden frame click-through`,
+           r.frame.style.pointerEvents === 'none', r.frame.style.pointerEvents);
+        const n = panelDragRig({left: 400, top: 100});
+        start(n);
+        n.move(560, 200);
+        n.up();
+        ok(`CONTENT1-RARE-10: ...and an ordinary ${what} still makes the panel clickable again`,
+           n.frame.style.pointerEvents === 'auto', n.frame.style.pointerEvents);
+    }
 }
