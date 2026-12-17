@@ -860,7 +860,7 @@ class GeneralSettings extends SettingsPage {
     }
 
     // Hotkeys (config.hotkeys; defaults and labels in config-store.js) and macros (config.hotkey_macros).
-    // Clicking a key captures the next keydown: Esc cancels, Backspace/Delete clears.
+    // Clicking a key captures the next keydown: Esc or Tab cancels, Backspace/Delete clears.
     initHotkeys() {
         // the previous init's document listener stays, and a forced re-init fires no hashchange
         this.endHotkeyCapture?.();
@@ -1001,7 +1001,7 @@ class GeneralSettings extends SettingsPage {
 
         // the role=status line below the macros says a capture started: the button's new text alone
         // is not announced
-        const captureHint = () => t('set.hk_capture_hint', 'Press the new key. Esc cancels, Backspace clears.');
+        const captureHint = () => t('set.hk_capture_hint', 'Press the new key. Esc or Tab cancels, Backspace clears.');
         const toggleCapture = (id) => {
             capturing = (capturing === id) ? null : id;
             say(capturing ? captureHint() : '');
@@ -1038,7 +1038,12 @@ class GeneralSettings extends SettingsPage {
         document.defaultView?.addEventListener?.('hashchange', () => { capturing = null; });
         document.addEventListener('keydown', (e) => {
             if (!capturing) return;
+            // Tab ends the capture and still moves focus (not prevented): bound, it swallowed Tab on every
+            // chess page, and a keyboard user could not leave a capture (Add macro starts one at once)
+            if (e.key === 'Tab') { capturing = null; say(''); return render(); }
             e.preventDefault(); e.stopPropagation();
+            // a held Enter repeats into the capture it just opened: only a fresh press binds
+            if (e.repeat) return;
             const mi = capturing.startsWith('macro:') ? Number(capturing.slice(6)) : -1;
             if (e.key === 'Escape') { capturing = null; say(''); return render(); }
             if (e.key === 'Backspace' || e.key === 'Delete') {

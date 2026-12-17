@@ -5150,3 +5150,22 @@ const HK = (() => {
     ok('GENERALJS-VIS-7: Space, the arrows and "press a key…" are shown in the panel language, not English',
        JSON.stringify(got) === JSON.stringify(['Leertaste', 'Shift + ←', 'Alt + Leertaste', 'Taste drücken…', 'Taste drücken…']), got);
 })().catch(e => { fails++; console.log('FAIL GENERALJS-VIS-7 checks threw: ' + (e && e.stack || e)); });
+// ---- VIS-A11Y-12 (3.1.343): Tab leaves a hotkey capture instead of being bound, and a held key never binds ----
+(async () => {
+    const {ok, make} = HK;
+    const h = make();
+    await Promise.resolve();
+    h.press('a:manual_play');
+    const tabPrevented = h.key('Tab');
+    const got = [tabPrevented, h.find('a:manual_play').className, JSON.parse(h.store.hotkeys || '{"manual_play":" "}').manual_play, h.focused()];
+    h.press('a:manual_play');
+    h.key('Enter', {repeat: true});
+    got.push(h.find('a:manual_play').className, h.store.hotkeys === undefined);
+    h.key('Escape');
+    // Add macro opens a capture at once: a keyboard user's next Tab must not become the macro's key
+    h.press('add');
+    h.key('Tab', {shiftKey: true});
+    got.push(JSON.parse(h.store.hotkey_macros)[0].key, h.find('m:0').className);
+    ok('VIS-A11Y-12: Tab ends a capture unprevented (focus moves on), a repeated Enter binds nothing, Add macro + Tab leaves the key unset',
+       JSON.stringify(got) === JSON.stringify([false, '', ' ', 'a:manual_play', 'capturing', true, '', '']), got);
+})().catch(e => { fails++; console.log('FAIL VIS-A11Y-12 checks threw: ' + (e && e.stack || e)); });

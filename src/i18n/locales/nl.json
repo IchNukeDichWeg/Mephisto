@@ -1028,7 +1028,7 @@
   "set.macro_remove_step": "Deze stap verwijderen",
   "set.macro_remove": "Verwijderen",
   "set.macro_key_clash": "{key} wordt al gebruikt door “{owner}” - kies een andere toets, of Esc om te annuleren.",
-  "set.hk_capture_hint": "Druk op de nieuwe toets. Esc annuleert, Backspace wist.",
+  "set.hk_capture_hint": "Druk op de nieuwe toets. Esc of Tab annuleert, Backspace wist.",
   "set.hk_press": "druk op een toets…",
   "set.macro_reset_cleared": "Sneltoetsen hersteld. {n} macrotoets(en) vielen samen met een herstelde standaard en zijn gewist - de macro's blijven bestaan.",
   "panel.shortcuts_title": "Sneltoetsen",

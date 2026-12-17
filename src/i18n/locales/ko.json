@@ -1028,7 +1028,7 @@
   "set.macro_remove_step": "이 단계 삭제",
   "set.macro_remove": "삭제",
   "set.macro_key_clash": "{key} 키는 이미 “{owner}”에서 사용 중입니다 - 다른 키를 고르거나 Esc로 취소하세요.",
-  "set.hk_capture_hint": "새 키를 누르세요. Esc는 취소, Backspace는 지웁니다.",
+  "set.hk_capture_hint": "새 키를 누르세요. Esc나 Tab은 취소, Backspace는 지웁니다.",
   "set.hk_press": "키를 누르세요…",
   "set.macro_reset_cleared": "단축키를 초기화했습니다. 매크로 키 {n}개가 복원된 기본 키와 겹쳐 지워졌습니다 - 매크로는 유지됩니다.",
   "panel.shortcuts_title": "키보드 단축키",

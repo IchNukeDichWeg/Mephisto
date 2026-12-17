@@ -1028,7 +1028,7 @@
   "set.macro_remove_step": "Remove this step",
   "set.macro_remove": "Remove",
   "set.macro_key_clash": "{key} is already used by “{owner}” - pick another key, or Esc to cancel.",
-  "set.hk_capture_hint": "Press the new key. Esc cancels, Backspace clears.",
+  "set.hk_capture_hint": "Press the new key. Esc or Tab cancels, Backspace clears.",
   "set.hk_press": "press a key…",
   "set.macro_reset_cleared": "Hotkeys reset. {n} macro key(s) matched a restored default and were cleared - the macros are kept.",
   "panel.shortcuts_title": "Keyboard shortcuts",
