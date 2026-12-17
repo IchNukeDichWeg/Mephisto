@@ -546,6 +546,7 @@
   "panel.msg.fourpc_seat_mates_in": "{seat} mate en {n}",
   "panel.msg.fourpc_seat_mated_in": "{seat} subit le mat en {n}",
   "panel.msg.score_at_depth": "Évaluation : {score} à la profondeur {depth}",
+  "panel.msg.expected_score": "Score attendu des Blancs : {pct}%",
   "rv.strength": "Estimation de force",
   "rv.strength_h": "Estimation de force",
   "rv.tip.strength": "Quel classement explique le mieux les coups réellement joués. Le modèle humain est interrogé à chaque classement dont il dispose, et celui dont les prédictions ont été le moins surprises est l'estimation. Nécessite un modèle humain sélectionné ci-dessus et coûte une passe par classement sur toute la partie. C'est une estimation de FORCE et NON une mesure de fair-play : un joueur qui utilise un moteur paraît ici plus fort, soit le contraire d'une accusation.",

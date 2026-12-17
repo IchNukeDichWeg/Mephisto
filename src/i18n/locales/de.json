@@ -546,6 +546,7 @@
   "panel.msg.fourpc_seat_mates_in": "{seat} setzt in {n} matt",
   "panel.msg.fourpc_seat_mated_in": "{seat} wird in {n} matt gesetzt",
   "panel.msg.score_at_depth": "Bewertung: {score} bei Tiefe {depth}",
+  "panel.msg.expected_score": "Erwartetes Ergebnis für Weiß: {pct}%",
   "rv.strength": "Spielstärke-Schätzung",
   "rv.strength_h": "Spielstärke-Schätzung",
   "rv.tip.strength": "Welche Wertung die tatsächlich gespielten Züge am besten erklärt. Das Menschmodell wird auf jeder Wertung befragt, die es kennt; die Wertung, deren Vorhersagen am wenigsten überrascht wurden, ist die Schätzung. Braucht ein oben ausgewähltes Menschmodell und kostet einen Durchlauf pro Wertung über die ganze Partie. Es ist eine STÄRKE-Schätzung und KEINE Fairplay-Messung: Wer eine Engine benutzt, erscheint hier stärker - das Gegenteil einer Anschuldigung.",

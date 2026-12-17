@@ -546,6 +546,7 @@
   "panel.msg.fourpc_seat_mates_in": "{seat} geeft mat in {n}",
   "panel.msg.fourpc_seat_mated_in": "{seat} staat mat in {n}",
   "panel.msg.score_at_depth": "Evaluatie: {score} op diepte {depth}",
+  "panel.msg.expected_score": "Verwachte score voor Wit: {pct}%",
   "rv.strength": "Sterkteschatting",
   "rv.strength_h": "Sterkteschatting",
   "rv.tip.strength": "Welke rating de werkelijk gespeelde zetten het best verklaart. Het mensmodel wordt op elke rating die het kent bevraagd, en de rating waarvan de voorspellingen het minst verrast waren is de schatting. Vereist een hierboven gekozen mensmodel en kost één doorloop per rating over de hele partij. Het is een STERKTE-schatting en GEEN fairplay-meting: wie een engine gebruikt lijkt hier juist sterker - het tegendeel van een beschuldiging.",

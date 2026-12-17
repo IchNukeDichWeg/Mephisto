@@ -72,6 +72,13 @@ const mate_text = (mate) => mate === 0 ? i18n('panel.msg.checkmate', 'Checkmate!
 // Centipawns -> signed pawns with two decimals (+0.30, -1.20, 0.00), one format for the eval row, the alt
 // lines and the arrow labels: the row printed a bare cp / 100 ("Score: 0.3", "Score: 1") beside "0.30".
 const pawns_text = (cp) => { const p = cp / 100; return (p > 0 ? '+' : '') + p.toFixed(2); };
+// A one-pass net (Maia, Elite Leela) sends its value head as cp = 400 * log10(win / (1 - win)) (offscreen
+// maia*.js), and Maia-2's is a rating-conditioned expected score: shown as pawns it read "+2.24" with a 70%
+// bar at the start position. This undoes the transform: White's expected score, 0..1.
+const one_pass_expected = (cp) => 1 / (1 + Math.pow(10, -cp / 400));
+// ...as the whole percent the row and the site bar print, held to 1..99 so the 28px bar never needs "100%"
+// and both always show the same number (the nets clamp win to 0.0001..0.9999, which rounds to 0 / 100)
+const one_pass_pct = (cp) => Math.min(99, Math.max(1, Math.round(one_pass_expected(cp) * 100)));
 // A readout cached as a builder (see update_best_move) is formatted on each paint, so it follows the language.
 const readout_text = (x) => typeof x === 'function' ? x() : x;
 
@@ -2151,7 +2158,8 @@ function update_eval_bar(line, force = false) {
     const bar = PANEL_ROOT.getElementById('eval-bar-white');
     if (!bar || !line) return;
     const depth = Number.isFinite(line.depth) ? line.depth : 0;
-    if (!force && depth < EVAL_MIN_DEPTH && !is_one_pass()
+    const one_pass = is_one_pass();
+    if (!force && depth < EVAL_MIN_DEPTH && !one_pass
         && eval_bar_fen && eval_bar_fen !== last_eval.fen) {
         held_eval_line = line;   // the position moved on and this reading is too shallow to show
         return;
@@ -2161,15 +2169,20 @@ function update_eval_bar(line, force = false) {
         // mate 0 = the side to move IS checkmated, so the sign carries no direction
         frac = (line.mate === 0) ? ((turn === 'w') ? 0 : 1) : ((line.mate > 0) ? 1 : 0);
     } else {
-        const winning_chance = 2 / (1 + Math.exp(-0.00368 * line.score)) - 1; // lichess curve, cp -> [-1,1]
+        // a one-pass net's number is already an expected score: the bar shows it as is
+        const winning_chance = one_pass ? 2 * one_pass_expected(line.score) - 1
+            : 2 / (1 + Math.exp(-0.00368 * line.score)) - 1; // lichess curve, cp -> [-1,1]
         frac = Math.max(0.03, Math.min(0.97, 0.5 + winning_chance / 2));
     }
     set_eval_bar_fill(bar, frac); // the TEXT eval stays white-relative
     // one history entry per position (a re-analysis overwrites, the panel re-evaluates constantly)
     record_eval_history(frac);
 
-    // mirror the bar onto the site board (score inside, on the winning side's end)
-    const text = ('mate' in line) ? `M${Math.abs(line.mate)}` : (Math.abs(line.score) / 100).toFixed(1);
+    // mirror the bar onto the site board (score inside, on the winning side's end); a one-pass net's as the
+    // leading side's expected score
+    const text = ('mate' in line) ? `M${Math.abs(line.mate)}`
+        : one_pass ? `${Math.max(one_pass_pct(line.score), 100 - one_pass_pct(line.score))}%`
+        : (Math.abs(line.score) / 100).toFixed(1);
     eval_overlay_last = {frac, text, winningWhite: frac >= 0.5, phases: true};
     send_eval_overlay();
     eval_bar_fen = last_eval.fen;   // what the bar now shows, so the next position knows to hold
@@ -2211,7 +2224,10 @@ function on_engine_evaluation(info) {
         }
     }
     const {mate, score, depth} = l0;
+    // a one-pass net has no depth (it always says 1) and no pawn score: its number is an expected score
+    const pct = is_one_pass() ? one_pass_pct(score) : null;
     update_evaluation(('mate' in l0) ? () => mate_text(mate)
+        : (pct !== null) ? () => i18n('panel.msg.expected_score', 'Expected score for White: {pct}%', {pct})
         : () => i18n('panel.msg.score_at_depth', 'Score: {score} at depth {depth}', {score: pawns_text(score), depth}));
     render_wdl(l0);
     render_alt_lines();

@@ -546,6 +546,7 @@
   "panel.msg.fourpc_seat_mates_in": "{seat} 쪽이 {n}수 만에 체크메이트",
   "panel.msg.fourpc_seat_mated_in": "{seat} 쪽이 {n}수 만에 체크메이트당함",
   "panel.msg.score_at_depth": "평가: {score} (깊이 {depth})",
+  "panel.msg.expected_score": "백의 기대 점수: {pct}%",
   "rv.strength": "기력 추정",
   "rv.strength_h": "기력 추정",
   "rv.tip.strength": "실제로 둔 수를 가장 잘 설명하는 레이팅이 무엇인지. 인간 모델이 가진 모든 레이팅에서 질문하고, 예측이 가장 덜 놀란 레이팅이 추정치가 됩니다. 위에서 인간 모델을 선택해야 하며, 게임 전체에 대해 레이팅당 한 번의 패스가 필요합니다. 이것은 «기력» 추정이지 페어플레이 측정이 아닙니다: 엔진을 쓰는 플레이어는 여기서 더 강하게 보입니다 - 고발과는 정반대입니다.",

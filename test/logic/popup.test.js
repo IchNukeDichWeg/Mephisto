@@ -9634,20 +9634,21 @@ const G1 = (() => {
             let last_best_move_line = null, last_eval_string = null;`
             + psrc.slice(psrc.indexOf('const esc_html = '), psrc.indexOf('\n\n', psrc.indexOf('const esc_html = '))) + '\n'
             + ['color_name', 'to_play_best', 'readout_text', 'update_best_move', 'update_best_move_suffix', 'update_evaluation', 'apply_language',
-               'pawns_text', 'on_engine_evaluation', 'on_engine_best_move'].map(n => declSrc(psrc, n)).join('\n'), c);
+               'pawns_text', 'one_pass_expected', 'one_pass_pct', 'on_engine_evaluation', 'on_engine_best_move'].map(n => declSrc(psrc, n)).join('\n'), c);
         // a one-pass engine (Maia) answers once, in English, before the German table arrives
         vm.runInContext(`on_engine_evaluation(last_eval); on_engine_best_move('e2e4', null, true);`, c);
         const enLine = el.chess_line_1.innerHTML, enEval = el.evaluation.innerHTML;
         c.DE = de;
         vm.runInContext(`MephistoI18n.setStrings('de', DE); apply_language();`, c);
         const want = de['panel.msg.white_to_play_best'].replace('{move}', 'e2e4');
-        const wantEval = de['panel.msg.score_at_depth'].replace('{score}', '+2.24').replace('{depth}', '1');
+        // 224 cp from a one-pass net is White's expected score 78% (POPUP1-VIS-9), not "Score: +2.24 at depth 1"
+        const wantEval = de['panel.msg.expected_score'].replace('{pct}', '78');
         ok('SHOT-LIVE-5: the readout painted in English before the locale loaded is re-formatted in German by the language pass',
            enLine.startsWith('White to play') && el.chess_line_1.innerHTML === want, [enLine, el.chess_line_1.innerHTML]);
-        ok('SHOT-LIVE-5: ...and so is the Score line', enEval.startsWith('Score: +2.24') && el.evaluation.innerHTML === wantEval, [enEval, el.evaluation.innerHTML]);
+        ok('SHOT-LIVE-5: ...and so is the Score line', enEval.startsWith('Expected score for White: 78%') && el.evaluation.innerHTML === wantEval, [enEval, el.evaluation.innerHTML]);
         // a later engine frame for another position still wins over the rebuilt one
         vm.runInContext(`last_eval = {fen: 'x', lines: [{score: -50, depth: 9}]}; on_engine_evaluation(last_eval);`, c);
-        ok('SHOT-LIVE-5: ...a new frame replaces it, in the loaded language', el.evaluation.innerHTML === de['panel.msg.score_at_depth'].replace('{score}', '-0.50').replace('{depth}', '9'), el.evaluation.innerHTML);
+        ok('SHOT-LIVE-5: ...a new frame replaces it, in the loaded language', el.evaluation.innerHTML === de['panel.msg.expected_score'].replace('{pct}', '43'), el.evaluation.innerHTML);
     } catch (e) { fails++; console.log('FAIL SHOT-LIVE-5 threw: ' + (e && e.stack || e)); }
 }
 // ---- audit 3.1.343 SHOT-PANEL-16 / POPUP1-VIS-12: the Loaded row names the engine as the Engine dropdown does ----
@@ -10383,7 +10384,8 @@ const G1 = (() => {
         const c = vm.createContext({
             PANEL_ROOT: {getElementById: () => ({textContent: ''})}, config: {threads: 5}, remote: false, offered: 0, search_threads_set: 5,
             update_eval_bar() {}, nps_is_trustworthy: () => true, format_nps: String, record_advice_nps() {}, update_evaluation() {},
-            i18n: (k, d) => d, render_wdl() {}, render_alt_lines() {}, opp_alert_maybe_fire() {}, last_pos_eval: null, last_eval: {fen: 'F'}, turn: 'w'});
+            i18n: (k, d) => d, render_wdl() {}, render_alt_lines() {}, opp_alert_maybe_fire() {}, last_pos_eval: null, last_eval: {fen: 'F'}, turn: 'w',
+            is_one_pass: () => false});
         vm.runInContext(`function is_remote() { return remote; }
             ${['CALIBRATION_SAMPLES', 'nps_samples', 'nps_sample_search', 'record_nps_sample', 'on_engine_evaluation'].map(n => declSrc(psrc, n)).join('\n')}
             function maybe_suggest_calibration() { offered++; this.median = [...nps_samples].sort((a, b) => a - b)[4]; nps_samples = null; }
@@ -10417,7 +10419,8 @@ const G1 = (() => {
         const shown = [];
         const c = vm.createContext({
             PANEL_ROOT: {getElementById: () => null}, config: {threads: 1}, update_eval_bar() {}, render_wdl() {}, render_alt_lines() {},
-            update_evaluation: (t) => shown.push(t), opp_alert_maybe_fire() {}, last_pos_eval: null, last_eval: {fen: 'F'}, turn: 'b', dict: {}});
+            update_evaluation: (t) => shown.push(t), opp_alert_maybe_fire() {}, last_pos_eval: null, last_eval: {fen: 'F'}, turn: 'b', dict: {},
+            is_one_pass: () => false});
         vm.runInContext(`function i18n(k, d, v) { return (dict[k] ?? d).replace(/\\{(\\w+)\\}/g, (m, n) => (v && n in v ? v[n] : m)); }
             ${['mate_text', 'pawns_text', 'on_engine_evaluation'].map(n => declSrc(psrc, n)).join('\n')}`, c);
         // the WASM parser stores mate White-relative: Black to move with "score mate 3" is mate -3
@@ -10446,7 +10449,7 @@ const G1 = (() => {
             PANEL_ROOT: {getElementById: (id) => id === 'alt-lines' ? panel : null}, config: {threads: 1, multiple_lines: 1, arrow_labels: true, arrow_eval_side: 'white'},
             update_eval_bar() {}, render_wdl() {}, update_evaluation: (t) => shown.push(t), opp_alert_maybe_fire() {},
             last_pos_eval: null, last_eval: {fen: 'F'}, turn: 'w', line_color: () => '#fff', san_preview: (f, pv) => pv.join(' '), esc_html: String,
-            our_side: () => 'white'});
+            our_side: () => 'white', is_one_pass: () => false});
         vm.runInContext(`function i18n(k, d, v) { return d.replace(/\\{(\\w+)\\}/g, (m, n) => (v && n in v ? v[n] : m)); }
             ${['mate_text', 'pawns_text', 'render_alt_lines', 'on_engine_evaluation', 'arrow_eval_side_of', 'arrow_pov_sign', 'arrow_pov', 'arrow_label', 'ua_label']
                 .map(n => declSrc(psrc, n)).join('\n')}`, c);
@@ -10512,4 +10515,44 @@ const G1 = (() => {
         ok('SHOT-PANEL-7: the copied analysis signs its scores like the panel: "+0.30", "-0.05", "0.00"',
            at === 'FEN: F\nEngine: e\nScore: +0.30 at depth 20\n1. e2e4 (+0.30)\n2. d2d4 (-0.05)\n3. c2c4 (0.00)', at);
     } catch (e) { fails++; console.log('FAIL SHOT-PANEL-7 analysis_text threw: ' + (e && e.stack || e)); }
+}
+// ---- audit 3.1.343 POPUP1-VIS-9 / POPUP1-VIS-10: a one-pass net reads as an expected score, with no "depth 1" ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'), dir = ROOT + '/src/i18n/locales';
+    try {
+        const shown = [], fills = [];
+        const c = vm.createContext({
+            PANEL_ROOT: {getElementById: (id) => id === 'eval-bar-white' ? {style: {}} : null}, config: {threads: 1}, render_wdl() {}, render_alt_lines() {},
+            update_evaluation: (t) => shown.push(t), opp_alert_maybe_fire() {}, last_pos_eval: null, last_eval: {fen: 'F'}, turn: 'w', Math,
+            set_eval_bar_fill: (bar, frac) => fills.push(frac), record_eval_history() {}, one: true});
+        vm.runInContext(`function i18n(k, d, v) { return d.replace(/\\{(\\w+)\\}/g, (m, n) => (v && n in v ? v[n] : m)); }
+            function is_one_pass() { return one; }
+            var eval_bar_fen = null, held_eval_line = null, eval_overlay_last = null; function send_eval_overlay() {}
+            ${['EVAL_MIN_DEPTH', 'mate_text', 'pawns_text', 'one_pass_expected', 'one_pass_pct', 'update_eval_bar', 'on_engine_evaluation'].map(n => declSrc(psrc, n)).join('\n')}`, c);
+        const paint = (score, depth, onePass) => {
+            shown.length = 0; fills.length = 0; c.one = onePass;
+            c.on_engine_evaluation({lines: [{depth, score}]});
+            const o = vm.runInContext('eval_overlay_last', c);
+            return {row: shown[0] && shown[0](), bar: o.text, white: o.winningWhite, frac: fills[0]};
+        };
+        // Maia-2 at the start position: 224 cp is the net's 78% expected score for White, not "+2.24"
+        const m = paint(224, 1, true);
+        ok('POPUP1-VIS-9: a one-pass net\'s 224 cp reads "Expected score for White: 78%", not "Score: +2.24"', m.row === 'Expected score for White: 78%', m.row);
+        ok('POPUP1-VIS-10: ...with no "at depth 1"', !/depth/i.test(m.row), m.row);
+        ok('POPUP1-VIS-9: ...the bar fills to the expected score (78%), not the lichess curve\'s 70%, and says "78%"',
+           Math.abs(m.frac - 0.784) < 0.002 && m.bar === '78%' && m.white === true, m);
+        const b = paint(-224, 1, true);
+        ok('POPUP1-VIS-9: ...Black ahead: the row reads 22% for White, the bar 78% on Black\'s end', b.row === 'Expected score for White: 22%' && b.bar === '78%' && b.white === false, b);
+        const top = paint(1600, 1, true), bottom = paint(-1600, 1, true);
+        ok('POPUP1-VIS-9: ...a clamped 0.9999 win says "99%" in the row and on the bar, never a "100%" that overflows the 28px bar',
+           top.row === 'Expected score for White: 99%' && top.bar === '99%' && bottom.row === 'Expected score for White: 1%' && bottom.bar === '99%', [top, bottom]);
+        const s = paint(224, 20, false);
+        ok('POPUP1-VIS-9: ...a searching engine still reads "Score: +2.24 at depth 20" and "2.2" on the bar',
+           s.row === 'Score: +2.24 at depth 20' && s.bar === '2.2' && Math.abs(s.frac - 0.695) < 0.002, s);
+        const en = JSON.parse(fs.readFileSync(dir + '/en.json', 'utf8'))['panel.msg.expected_score'];
+        const bad = fs.readdirSync(dir).filter(n => n.endsWith('.json')).map(f => [f, JSON.parse(fs.readFileSync(dir + '/' + f, 'utf8'))['panel.msg.expected_score']])
+            .filter(([f, t]) => typeof t !== 'string' || !t.includes('{pct}') || (f !== 'en.json' && t === en));
+        ok('POPUP1-VIS-9: every locale translates the expected-score row and keeps {pct}', bad.length === 0, bad);
+    } catch (e) { fails++; console.log('FAIL POPUP1-VIS-9 threw: ' + (e && e.stack || e)); }
 }

@@ -546,6 +546,7 @@
   "panel.msg.fourpc_seat_mates_in": "{seat} が {n} 手で詰ます",
   "panel.msg.fourpc_seat_mated_in": "{seat} が {n} 手で詰まされる",
   "panel.msg.score_at_depth": "評価値: {score}(深さ {depth})",
+  "panel.msg.expected_score": "白の期待スコア: {pct}%",
   "rv.strength": "棋力推定",
   "rv.strength_h": "棋力推定",
   "rv.tip.strength": "実際に指された手を最もよく説明するレーティングはどれか。人間モデルに持っている各レーティングで尋ね、予測が最も裏切られなかったレーティングが推定値になります。上で人間モデルを選んでおく必要があり、対局全体につきレーティングごとに1パスかかります。これは「棋力」の推定であり、フェアプレイの測定ではありません: エンジンを使うプレイヤーはここでは「強く」見えます - 告発とは正反対です。",

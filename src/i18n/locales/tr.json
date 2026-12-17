@@ -546,6 +546,7 @@
   "panel.msg.fourpc_seat_mates_in": "{seat} {n} hamlede mat eder",
   "panel.msg.fourpc_seat_mated_in": "{seat} {n} hamlede mat olur",
   "panel.msg.score_at_depth": "Değerlendirme: {score}, derinlik {depth}",
+  "panel.msg.expected_score": "Beyazın beklenen skoru: %{pct}",
   "rv.strength": "Güç tahmini",
   "rv.strength_h": "Güç tahmini",
   "rv.tip.strength": "Gerçekten oynanan hamleleri en iyi hangi puanın açıkladığı. İnsan modeli sahip olduğu her puanda sorgulanır; tahminleri en az şaşıran puan, tahmindir. Yukarıda seçili bir insan modeli gerektirir ve tüm oyun üzerinde puan başına bir geçiş maliyeti vardır. Bu bir GÜÇ tahminidir, adil oyun ölçümü DEĞİLDİR: motor kullanan bir oyuncu burada daha güçlü görünür - bu bir suçlamanın tam tersidir.",
