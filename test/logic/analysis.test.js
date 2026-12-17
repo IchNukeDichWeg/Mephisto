@@ -4042,3 +4042,11 @@ globalThis.largeBoardTable = () => {
     ok('ANALYSIS-RARE-6: a standard match game is tagged so Load switches the page back to standard; a Chess960 one to Chess960',
        std === 'chess' && c960 === 'fischerandom', {std, c960});
 }
+// ---- audit 3.1.343 ANALYSIS-VIS-17: mid-match the analysis game's move list greys out and takes no clicks ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const css = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const rule = /\.an-matching \.an-moves \{([^}]*)\}/.exec(css)?.[1] || '';
+    ok('ANALYSIS-VIS-17: .an-matching dims the move list and turns its clicks off (goNode refuses them mid-match)',
+       /opacity:\s*\.45/.test(rule) && /pointer-events:\s*none/.test(rule), rule);
+}
