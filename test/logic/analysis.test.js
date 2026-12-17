@@ -1604,7 +1604,7 @@ globalThis.largeBoardTable = () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
     const fn = (sig) => declOf(aj, sig);
-    const a = aj.indexOf("$('an_flip')?.addEventListener('click', "), flipLine = aj.slice(a, aj.indexOf('\n', a));
+    const a = aj.indexOf("$('an_flip')?.addEventListener('click', "), flipLine = aj.slice(a, aj.indexOf('});', a) + 3);
     const els = {};
     const mk = (id) => ({id, innerHTML: '', listeners: {}, classList: {toggle() {}}, querySelectorAll: () => [], addEventListener(t, f) { this.listeners[t] = f; }});
     const $ = (id) => (els[id] = els[id] || mk(id));
@@ -2687,4 +2687,26 @@ globalThis.largeBoardTable = () => {
         ok(`SHOT-ANALYSIS-22: ${pre} coordinates are 4.5:1 or more on both square colours, at full opacity`,
            !!light && !!dark && ratio(light, sq('white-1e1d7')) >= 4.5 && ratio(dark, sq('black-3c85d')) >= 4.5 && !/opacity/.test(base), got[pre]);
     }
+}
+// ---- SHOT-ANALYSIS-16: the eval bar turns with the board, White filling from the top once flipped ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const css = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const a = aj.indexOf("$('an_flip')?.addEventListener('click', "), handler = aj.slice(a, aj.indexOf('});', a) + 3);
+    const cls = new Set();
+    const bar = {classList: {toggle: (k, on) => (on ? cls.add(k) : cls.delete(k))}};
+    const els = {an_evalfill: {parentElement: bar}, an_flip: {listeners: {}, addEventListener(t, f) { this.listeners[t] = f; }}};
+    let rendered = 0;
+    const c = vm.createContext({$: id => els[id] || null, flipped: false, buildBoard() {}, render() { rendered++; }, renderPockets() {}});
+    vm.runInContext(handler, c);
+    els.an_flip.listeners.click();
+    const once = [c.flipped, cls.has('an-bar-flip')];
+    els.an_flip.listeners.click();
+    ok('SHOT-ANALYSIS-16: Flip marks the eval bar flipped, and a second Flip unmarks it',
+       once[0] === true && once[1] === true && c.flipped === false && !cls.has('an-bar-flip') && rendered === 2, { once, now: [c.flipped, [...cls]] });
+    ok('...a flipped bar fills from the top and moves the number to the other end',
+       /\.an-bar-flip \.an-bar-fill \{ bottom: auto; top: 0; \}/.test(css)
+       && /\.an-bar-flip \.an-bar-num \{ bottom: auto; top: 4px; \}/.test(css)
+       && /\.an-bar-flip \.an-bar-num\.an-num-top \{ top: auto; bottom: 4px; \}/.test(css));
 }

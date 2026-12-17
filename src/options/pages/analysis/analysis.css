@@ -118,6 +118,11 @@ html.dark .an-status.an-err { color: #f07a7a; }
 }
 /* when black is ahead the number sits at the top, in white, so it is always on the filled side */
 .an-bar-num.an-num-top { bottom: auto; top: 4px; color: #eee; }
+/* Flip puts Black at the bottom of the board, and the bar follows: White fills from the top, and the
+   number swaps ends with it (an-num-top still means Black is ahead, so it keeps its white text) */
+.an-bar-flip .an-bar-fill { bottom: auto; top: 0; }
+.an-bar-flip .an-bar-num { bottom: auto; top: 4px; }
+.an-bar-flip .an-bar-num.an-num-top { top: auto; bottom: 4px; }
 
 .an-nav { display: flex; gap: 6px; margin-top: 10px; align-items: center; flex-wrap: wrap; }
 .an-nav .set-btn { min-width: 42px; }
