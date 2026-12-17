@@ -138,6 +138,8 @@
   "set.pz_none": "Nenhuma base de dados de problemas carregada: o Modo problemas usa o motor.",
   "set.pz_removing": "A remover {site}…",
   "set.pz_removing_all": "A remover tudo…",
+  "set.pz_remove_confirm": "Remover {count} posições de problemas do {site}? Voltar a carregá-las exige o ficheiro CSV e pode demorar até meia hora.",
+  "set.pz_remove_all_confirm": "Remover todas as {count} posições de problemas? Voltar a carregá-las exige os ficheiros CSV e pode demorar até meia hora.",
   "set.pz_reading": "A ler… (o ficheiro do Lichess demora cerca de meia hora; deixa esta página aberta)",
   "set.pz_importing": "A importar… {kept} posições de {rows} problemas ({mins} min)",
   "set.pz_done": "Concluído: {stored} posições de problemas do {site} carregadas de {rows} problemas. O Modo problemas vai jogar a solução conhecida.",

@@ -5338,11 +5338,13 @@ const HK = (() => {
     await new Promise(r => setTimeout(r, 0));
     const loaded = els.puzzle_db_status.textContent;
     els.puzzle_db_clear_btn = el();
+    // Remove all asks first since GENERALJS-VIS-3 (OK here), so the Removing line is read when clear() runs
+    let removing = null;
     const q = general({getElementById: (id) => els[id] || null},
-        {MephistoI18n: i18n, PuzzleDB: {count: async () => counts, clear: async () => { counts = {li: 0, cc: 0}; }}});
+        {MephistoI18n: i18n, Intl, confirm: () => true, PuzzleDB: {count: async () => ({...counts, total: counts.li + counts.cc}),
+            clear: async () => { removing = els.puzzle_db_status.textContent; counts = {li: 0, cc: 0}; }}});
     q.page.initPuzzleDb();
     els.puzzle_db_clear_btn.fire('click');
-    const removing = els.puzzle_db_status.textContent;
     await new Promise(r => setTimeout(r, 0));
     ok('VIS-I18N-8: in German Copy Diagnostics reads "Kopiert - 1\'500 Zeilen…" and the puzzle line groups like the rest of the page (VIS-FORMATS-4)',
        dstat.textContent === 'Kopiert - 1\'500 Zeilen. Füge sie in deinen Bericht ein.'
@@ -5362,7 +5364,7 @@ const HK = (() => {
     const ph = (s) => (s.match(/\{\w+\}/g) || []).sort().join();
     const bad = fs.readdirSync(ROOT + '/src/i18n/locales').filter(f => f.endsWith('.json')).map(f => f.slice(0, -5)).filter(l => l !== 'en')
         .flatMap(l => { const x = loc(l); return keys.filter(k => !x[k] || x[k] === en[k] || ph(x[k]) !== ph(en[k])).map(k => l + ':' + k); });
-    ok('VIS-I18N-8: every diagnostics and puzzle line is translated in all 13 other locales, with the same placeholders', keys.length === 11 && !bad.length, bad);
+    ok('VIS-I18N-8: every diagnostics and puzzle line is translated in all 13 other locales, with the same placeholders', keys.length === 13 && !bad.length, bad);
 })().catch(e => { fails++; console.log('FAIL VIS-I18N-8 checks threw: ' + (e && e.stack || e)); });
 // ---- GENERALJS-RARE-5 (3.1.343): a late update check never writes over the "Off" line ----
 (async () => {
@@ -5473,3 +5475,38 @@ const HK = (() => {
        && /^Another Mephisto tab/.test(b.update_status.textContent) && !b.update_install_btn.disabled,
        [samePage, starts.length, busy, b.update_status.textContent]);
 })().catch(e => { fails++; console.log('FAIL GENERALJS-RARE-4 checks threw: ' + (e && e.stack || e)); });
+// ---- audit 3.1.343 GENERALJS-VIS-3: a Remove click on a loaded puzzle database asks first; Cancel keeps it ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const a = gj.indexOf('    initPuzzleDb() {'), b = gj.indexOf('\n    }\n', a);
+    if (a < 0 || b < 0) { ok('GENERALJS-VIS-3: initPuzzleDb slices out of general.js', false); return; }
+    const el = (id) => { const h = {}; return {id, disabled: false, textContent: '', value: '', files: [],
+        addEventListener: (t, f) => { h[t] = f; }, fire: (t) => h[t](), click() {}}; };
+    const els = {};
+    for (const id of ['puzzle_db_btn', 'puzzle_db_clear_btn', 'puzzle_db_clear_li_btn', 'puzzle_db_clear_cc_btn', 'puzzle_db_file', 'puzzle_db_status']) els[id] = el(id);
+    const stored = {li: 1234567, cc: 0};
+    const cleared = [], asked = [];
+    let answer = false;
+    const c = vm.createContext({console, Date, puzzleImport: {running: false, line: ''}, document: {getElementById: (id) => els[id] || null},
+        confirm: (q) => { asked.push(q); return answer; }, Intl,
+        MephistoI18n: {lang: 'de', errText: (k) => k, t: (k, d, v) => d.replace(/\{(\w+)\}/g, (m, x) => v[x])},
+        PuzzleDB: {count: async (site) => site ? stored[site] : {...stored, total: stored.li + stored.cc},
+                   clear: async (site) => { cleared.push(site || 'all'); if (site) stored[site] = 0; else stored.li = stored.cc = 0; }}});
+    vm.runInContext(declSrc(gj, 'groupDigits'), c);   // the counts are grouped like the page (VIS-FORMATS-4)
+    const init = vm.runInContext('(function ' + gj.slice(a + 4, b + 6) + ')', c);
+    init.call({});
+    const flush = () => new Promise((r) => setTimeout(r, 5));
+    await flush();
+    await els.puzzle_db_clear_btn.fire('click');
+    await flush();
+    ok('GENERALJS-VIS-3: Remove all on a loaded database asks, naming the count grouped like the page, and Cancel removes nothing',
+       asked.length === 1 && /1'234'567/.test(asked[0]) && cleared.length === 0 && stored.li === 1234567, [asked, cleared]);
+    answer = true;
+    await els.puzzle_db_clear_li_btn.fire('click');
+    await flush();
+    ok('GENERALJS-VIS-3: ...Remove Lichess asks too, and OK removes that site', asked.length === 2 && /Lichess/.test(asked[1]) && cleared.join() === 'li', [asked, cleared]);
+    await els.puzzle_db_clear_cc_btn.fire('click');
+    await flush();
+    ok('GENERALJS-VIS-3: ...a site with nothing stored removes without asking', asked.length === 2 && cleared.join() === 'li,cc', [asked.length, cleared]);
+})().catch(e => { fails++; console.log('FAIL GENERALJS-VIS-3 checks threw: ' + (e && e.stack || e)); });

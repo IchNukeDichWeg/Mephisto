@@ -138,6 +138,8 @@
   "set.pz_none": "パズルデータベースは読み込まれていません - パズルモードはエンジンを使います。",
   "set.pz_removing": "{site} を削除しています…",
   "set.pz_removing_all": "すべて削除しています…",
+  "set.pz_remove_confirm": "{site} のパズルの局面 {count} 件を削除しますか？もう一度読み込むには CSV ファイルが必要で、最大 30 分ほどかかります。",
+  "set.pz_remove_all_confirm": "パズルの局面 {count} 件をすべて削除しますか？もう一度読み込むには CSV ファイルが必要で、最大 30 分ほどかかります。",
   "set.pz_reading": "読み込んでいます…（Lichess のファイルでは約 30 分かかります。このページは開いたままにしてください）",
   "set.pz_importing": "インポート中… {rows}行から {kept} 局面（{mins} 分）",
   "set.pz_done": "完了 - {rows} 件のパズルから {site} のパズル局面 {stored} 件を読み込みました。パズルモードは既知の正解を指します。",

@@ -138,6 +138,8 @@
   "set.pz_none": "Geen puzzeldatabase geladen - Puzzelmodus gebruikt de engine.",
   "set.pz_removing": "{site} verwijderen…",
   "set.pz_removing_all": "Alles verwijderen…",
+  "set.pz_remove_confirm": "{count} {site}-puzzelposities verwijderen? Opnieuw laden vraagt het CSV-bestand en kan tot een half uur duren.",
+  "set.pz_remove_all_confirm": "Alle {count} puzzelposities verwijderen? Opnieuw laden vraagt de CSV-bestanden en kan tot een half uur duren.",
   "set.pz_reading": "Bezig met lezen… (voor het Lichess-bestand duurt dit ongeveer een half uur; laat deze pagina open)",
   "set.pz_importing": "Importeren… {kept} posities uit {rows} puzzels ({mins} min)",
   "set.pz_done": "Klaar - {stored} {site}-puzzelposities geladen uit {rows} puzzels. Puzzelmodus speelt de bekende oplossing.",

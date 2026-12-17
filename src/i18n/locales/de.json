@@ -138,6 +138,8 @@
   "set.pz_none": "Keine Taktik-Datenbank geladen - der Taktik-Modus nutzt die Engine.",
   "set.pz_removing": "{site} wird entfernt…",
   "set.pz_removing_all": "Alles wird entfernt…",
+  "set.pz_remove_confirm": "{count} {site}-Aufgabenstellungen entfernen? Zum erneuten Laden brauchst du die CSV-Datei, und es kann bis zu einer halben Stunde dauern.",
+  "set.pz_remove_all_confirm": "Alle {count} Aufgabenstellungen entfernen? Zum erneuten Laden brauchst du die CSV-Dateien, und es kann bis zu einer halben Stunde dauern.",
   "set.pz_reading": "Wird gelesen… (bei der Lichess-Datei dauert das etwa eine halbe Stunde; lass diese Seite offen)",
   "set.pz_importing": "Import… {kept} Stellungen aus {rows} Aufgaben ({mins} min)",
   "set.pz_done": "Fertig - {stored} {site}-Aufgabenstellungen aus {rows} Aufgaben geladen. Der Taktik-Modus spielt die bekannte Lösung.",

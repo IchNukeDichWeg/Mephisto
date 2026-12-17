@@ -1511,6 +1511,14 @@ class GeneralSettings extends SettingsPage {
         btn.addEventListener('click', () => file.click());
         const wireClear = (id, site, label) => {
             document.getElementById(id)?.addEventListener('click', async () => {
+                // Remove sits next to Load, and undoing a misclick means the CSV file and up to half an
+                // hour of import: ask first. Nothing stored, or a store that cannot be counted (the
+                // MPH-P04 line, where Remove is the way out), removes without asking.
+                let have = 0;
+                try { const c = await PuzzleDB.count(site); have = site ? c : c.total; } catch (e) { /* unreadable */ }
+                if (have && !confirm(site
+                    ? t('set.pz_remove_confirm', 'Remove {count} {site} puzzle positions? Loading them again needs the CSV file and can take up to half an hour.', {count: n(have), site: label})
+                    : t('set.pz_remove_all_confirm', 'Remove all {count} puzzle positions? Loading them again needs the CSV files and can take up to half an hour.', {count: n(have)}))) return;
                 status.textContent = site ? t('set.pz_removing', 'Removing {site}…', {site: label}) : t('set.pz_removing_all', 'Removing all…');
                 try { await PuzzleDB.clear(site); } catch (e) { /* reported by idle() */ }
                 idle();

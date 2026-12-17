@@ -138,6 +138,8 @@
   "set.pz_none": "Problem veritabanı yüklenmedi - Problem modu motoru kullanır.",
   "set.pz_removing": "{site} kaldırılıyor…",
   "set.pz_removing_all": "Tümü kaldırılıyor…",
+  "set.pz_remove_confirm": "{count} {site} problem konumu kaldırılsın mı? Yeniden yüklemek için CSV dosyası gerekir ve yarım saate kadar sürebilir.",
+  "set.pz_remove_all_confirm": "{count} problem konumunun tümü kaldırılsın mı? Yeniden yüklemek için CSV dosyaları gerekir ve yarım saate kadar sürebilir.",
   "set.pz_reading": "Okunuyor… (Lichess dosyası yaklaşık yarım saat sürer; bu sayfayı açık bırak)",
   "set.pz_importing": "İçe aktarılıyor… {rows} problemden {kept} konum ({mins} dk)",
   "set.pz_done": "Tamamlandı - {rows} problemden {stored} {site} problem konumu yüklendi. Problem modu bilinen çözümü oynayacak.",
