@@ -1755,7 +1755,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
                         accuracy: [90, 80], moves: [{ply: 0, seatName: 'Red', token: 'e2-e4', klass: 'best', teamCpAfter: 10}],
                         evals: [{}, {}], seatName: {r: 'Red', b: 'Blue'}}; },
             disconnect(){ disconnects++; } };
-        ` + ['tr', 'lastNote', 'stoppingNote', 'stoppedNote', 'settleStopNote', 'note'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['fourpcReport', 'fourpcText', 'run4pcReview', 'board4pc', 'render4pc', 'show4pcPly'].map(n => declSrc(rj, n)).join('\n') + '\n' + `
+        ` + ['tr', 'lastNote', 'stoppingNote', 'stoppedNote', 'settleStopNote', 'note'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['fourpcReport', 'fourpcText', 'run4pcReview', 'board4pc', 'render4pc', 'watch4pcBoardSize', 'show4pcPly'].map(n => declSrc(rj, n)).join('\n') + '\n' + `
         $('rv_pgn').value = '[Variant "Teams"] 1. e2-e4';
         self.st = () => ({lastNote, disconnects, running, kept: !!fourpcReport});`, c);
     let threw = null;
@@ -1787,7 +1787,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
                         evals: [{}, {}], seatName: {r: 'Red', b: 'Blue'}}; },
             scoreText: (cp) => cp == null ? null : String(cp),   // render4pc prints through it (REVIEW4PC-1)
             disconnect(){} };
-        ` + ['tr', 'lastNote', 'stoppingNote', 'stoppedNote', 'settleStopNote', 'note'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['CLASS_LABEL', 'classLabel', 'fourpcReport', 'fourpcText', 'run4pcReview', 'board4pc', 'render4pc', 'show4pcPly'].map(n => declSrc(rj, n)).join('\n') + '\n' + `
+        ` + ['tr', 'lastNote', 'stoppingNote', 'stoppedNote', 'settleStopNote', 'note'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['CLASS_LABEL', 'classLabel', 'fourpcReport', 'fourpcText', 'run4pcReview', 'board4pc', 'render4pc', 'watch4pcBoardSize', 'show4pcPly'].map(n => declSrc(rj, n)).join('\n') + '\n' + `
         self.st = () => ({head: $('rv4_head').textContent, hidden: hidden.has('rv-4pc'), status: $('rv_pgn_status').textContent,
                           report: !!fourpcReport, text: fourpcText});
         self.paste = (t) => { $('rv_pgn').value = t; };`, c);
@@ -5083,4 +5083,29 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('SHOT-REVIEW-15: the board shrinks with its column (max 448px) and the counts take the --rv-t shade',
        /\.rv4-boardwrap \{[^}]*flex: 0 1 448px;[^}]*min-width: 0;/.test(css) && /\.rv4-board \{[^}]*width: 100%;[^}]*max-width: 448px;[^}]*aspect-ratio: 1;/.test(css)
        && !/\.rv4-board \{[^}]*height: 448px/.test(css) && /\.rv4-team \.rv4-count \{[^}]*color: var\(--rv-t\)/.test(css));
+}
+// ---- audit 3.1.343 SHOT-REVIEW-15 follow-up: the 4-player board redraws when its column changes width ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    try {
+        // the REAL watch4pcBoardSize and show4pcPly over a fake host and ResizeObserver
+        const c = vm.createContext({console: {log() {}}}); c.self = c;
+        vm.runInContext(`
+            let width = 448, connected = true, resized = 0, observers = [];
+            const host = {get isConnected() { return connected; }, getBoundingClientRect: () => ({width})};
+            const els = {rv4_board: host};
+            const $ = (id) => (els[id] ||= {textContent: '', innerHTML: '', classList: {add(){}, remove(){}}, querySelectorAll: () => []});
+            class ResizeObserver { constructor(cb) { this.cb = cb; observers.push(this); } observe() {} }
+            const tr = (k, d) => d; const esc = s => String(s);
+            self.MephistoBoard4PC = function () { return {position() {}, resize() { resized++; }}; };
+            self.Mephisto4PC = {scoreText: () => null};
+            ` + ['fourpcReport', 'board4pc', 'watch4pcBoardSize', 'show4pcPly'].map(n => declSrc(rj, n)).join('\n') + `
+            fourpcReport = {frames: [{fen4: 'x', turn: 'r'}, {fen4: 'y', turn: 'b'}], evals: [{}, {}], seatName: {r: 'Red', b: 'Blue'}, moves: []};
+            show4pcPly(0); show4pcPly(1);
+            const fire = (w) => { width = w; observers.forEach(o => o.cb()); return resized; };
+            self.res = [observers.length, fire(448), fire(420), fire(421), fire(448)];
+            connected = false; self.res.push(fire(300));`, c);
+        ok('SHOT-REVIEW-15: one observer per board host; a width change redraws the 4-player board, a 1px jitter and a detached host do not',
+           JSON.stringify(c.res) === JSON.stringify([1, 0, 1, 1, 2, 2]), c.res);
+    } catch (e) { fails++; console.log('FAIL SHOT-REVIEW-15 resize threw: ' + (e && e.stack || e)); }
 }

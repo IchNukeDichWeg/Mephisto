@@ -762,6 +762,23 @@ function render4pc() {
     show4pcPly(fourpcPly);
 }
 
+// The 4-player board takes its column's width (max 448px), but the renderer sizes its squares only when
+// it draws: narrowed with no ply change, the old squares ran out of the column. Redraw on a width change,
+// as watchBoardSize does for the 8x8 board. One observer per element: the page is rebuilt on a revisit.
+function watch4pcBoardSize() {
+    const host = $('rv4_board');
+    if (!host || host.__rvResize || typeof ResizeObserver === 'undefined') return;
+    let last = Math.round(host.getBoundingClientRect().width);
+    host.__rvResize = new ResizeObserver(() => {
+        const w = Math.round(host.getBoundingClientRect().width);
+        // a detached host (the page was rebuilt) is not the board on screen
+        if (!w || Math.abs(w - last) < 3 || !host.isConnected || !board4pc) return;
+        last = w;
+        board4pc.resize();
+    });
+    host.__rvResize.observe(host);
+}
+
 function show4pcPly(ply) {
     const r = fourpcReport;
     if (!r) return;
@@ -769,6 +786,7 @@ function show4pcPly(ply) {
     const f = r.frames[fourpcPly];
     // the panel's own 14x14 renderer, seated at Red: a review has no own seat
     if (!board4pc && self.MephistoBoard4PC) board4pc = new self.MephistoBoard4PC('rv4_board', {seat: 'r'});
+    watch4pcBoardSize();
     board4pc?.position(f.fen4);
     const ev = r.evals[fourpcPly] || {};
     const cp = self.Mephisto4PC.scoreText(ev.teamCp);
