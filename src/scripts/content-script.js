@@ -386,13 +386,25 @@ const variantFacts = () => ({variant: detectVariant(), href: location.href, stat
 // Hotkeys land on the GAME page, so the listener lives here and hands the action to the panel
 // (do_hotkey in popup.js). Bindings and the combo rule live in config-store.js.
 
+// A held key auto-repeats (~30 keydowns/s after ~0.5 s): each repeat used to run the action again,
+// so a held toggle ended in whatever state the count left it. Repeats never act; they stay swallowed
+// when the first press was (a held F must not flip a lichess board), and pass on when it was not.
+const hotkeyHeld = new Set();   // e.code of keys whose first press the panel swallowed
+document.addEventListener('keyup', (e) => { hotkeyHeld.delete(e.code || e.key); }, true);
 document.addEventListener('keydown', (e) => {
     if (!self.MephistoPanel?.isBooted?.()) return; // no in-page panel -> don't swallow the site's keys
+    const held = e.code || e.key;
+    if (e.repeat) {
+        if (hotkeyHeld.has(held)) { e.preventDefault(); e.stopPropagation(); }
+        return;
+    }
+    hotkeyHeld.delete(held);   // a keyup lost to a focus change
     const t = e.target;
     if (isTextEntry(t)) return; // typing
     // A key in OUR panel is retargeted to the closed root's host, so ask the root who has focus.
     if (t === overlayHost && isTextEntry(overlayRoot?.activeElement)) return;
     const pressed = MephistoConfig.hotkeyString(e), typed = MephistoConfig.hotkeyTyped(e);
+    const swallow = () => { hotkeyHeld.add(held); e.preventDefault(); e.stopPropagation(); };
     const bindings = MephistoConfig.hotkeys(), macros = MephistoConfig.hotkeyMacros();
     // The combo as typed first, then by the physical key (a Cyrillic layout types 'ф' on A, which
     // hotkeyString names 'a'): a key bound while that layout was on wins over the Latin default.
@@ -402,7 +414,7 @@ document.addEventListener('keydown', (e) => {
         for (const action in bindings) {
             if (hit(bindings[action])) {
                 // swallowed only if the panel acted (Space stays a page scroll with Manual Mode off)
-                if (self.MephistoPanel.hotkey(action)) { e.preventDefault(); e.stopPropagation(); }
+                if (self.MephistoPanel.hotkey(action)) swallow();
                 return;
             }
         }
@@ -415,7 +427,7 @@ document.addEventListener('keydown', (e) => {
                 if (!self.MephistoPanel?.isBooted?.()) break;
                 if (self.MephistoPanel.hotkey(step)) acted = true;
             }
-            if (acted) { e.preventDefault(); e.stopPropagation(); }
+            if (acted) swallow();
             return;
         }
     }

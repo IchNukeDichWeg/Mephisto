@@ -1499,7 +1499,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('CLICKB-1: the input event a checkbox or select fires still stays in the panel',
        fire('input', checkbox) && fire('input', select));
     // the hotkey listener itself, real source
-    const ls = cs.indexOf("document.addEventListener('keydown', (e) => {\n    if (!self.MephistoPanel?.isBooted?.()) return;");
+    // from the held-key set the listener shares with its keyup partner
+    const ls = cs.lastIndexOf('const hotkeyHeld = new Set();', cs.indexOf("document.addEventListener('keydown', (e) => {\n    if (!self.MephistoPanel?.isBooted?.()) return;"));
     const le = cs.indexOf('\n}, true);', ls) + 10;
     let handler = null, calls = [];
     const host = {tagName: 'DIV'}, hroot = {activeElement: null};
@@ -4065,7 +4066,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     let handler = null, calls = [];
     Object.assign(c, {overlayHost: {}, overlayRoot: {activeElement: null}, MephistoPanel: {isBooted: () => true, hotkey: (x) => { calls.push(x); return true; }},
         document: {addEventListener: (t, f) => { if (t === 'keydown') handler = f; }}});
-    vm.runInContext(declSrc(cs, 'isTextEntry') + '\n' + cs.slice(ls, le), c);
+    vm.runInContext(declSrc(cs, 'isTextEntry') + '\n' + (cs.slice(ls, le).includes('const hotkeyHeld') ? '' : 'var hotkeyHeld = new Set();\n') + cs.slice(ls, le), c);   // the held-key set sits above the listener
     const press = (key, code, extra = {}) => { calls = [];
         handler({key, code, ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, target: {tagName: 'BODY'}, preventDefault() {}, stopPropagation() {}, ...extra});
         return calls.join(','); };
@@ -4161,14 +4162,15 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8'), sc);
     const C = sc.MephistoConfig;
     await C.ready;
-    const ls = cs.indexOf("document.addEventListener('keydown', (e) => {\n    if (!self.MephistoPanel?.isBooted?.()) return;");
+    // from the held-key set the listener shares with its keyup partner
+    const ls = cs.lastIndexOf('const hotkeyHeld = new Set();', cs.indexOf("document.addEventListener('keydown', (e) => {\n    if (!self.MephistoPanel?.isBooted?.()) return;"));
     const le = cs.indexOf('\n}, true);', ls) + 10;
     let handler = null, calls = [];
     const h = vm.createContext({overlayHost: {tagName: 'DIV'}, overlayRoot: {activeElement: null}, MephistoConfig: C,
         MephistoPanel: {isBooted: () => true, hotkey: (x) => { calls.push(x); return true; }},
         document: {addEventListener: (t, f) => { if (t === 'keydown') handler = f; }}});
     h.self = h;
-    vm.runInContext(declSrc(cs, 'isTextEntry') + '\n' + cs.slice(ls, le), h);
+    vm.runInContext(declSrc(cs, 'isTextEntry') + '\n' + (cs.slice(ls, le).includes('const hotkeyHeld') ? '' : 'var hotkeyHeld = new Set();\n') + cs.slice(ls, le), h);   // the held-key set sits above the listener
     const press = (key, code, mods = {}) => { calls = []; let swallowed = false;
         handler({key, code, target: {tagName: 'BODY'}, ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, ...mods,
                  preventDefault() { swallowed = true; }, stopPropagation() {}});
@@ -4209,4 +4211,35 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     vm.runInContext('moving = false', c);
     vm.runInContext('push', c)({...RAW});
     ok('CONTENT1-RARE-12: a push between moves takes the settings as they are', vm.runInContext('config.move_time', c) === 1000);
+}
+
+// ---- audit 3.1.343 CONTENT1-RARE-4: a held hotkey acts once, not once per auto-repeat ----
+// Each auto-repeat keydown ran the action again, so a held Autoplay key ended in a coin-flip state.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const kd = cs.indexOf("document.addEventListener('keydown', (e) => {\n    if (!self.MephistoPanel?.isBooted?.()) return;");
+    const ls = cs.lastIndexOf('const hotkeyHeld = new Set();', kd), le = cs.indexOf('\n}, true);', kd) + 10;
+    const on = {}, calls = [];
+    const h = vm.createContext({overlayHost: {tagName: 'DIV'}, overlayRoot: {activeElement: null},
+        MephistoConfig: {hotkeyString: (e) => e.key, hotkeyTyped: (e) => e.key, hotkeys: () => ({autoplay: 'a', manual_play: ' '}), hotkeyMacros: () => []},
+        // Space acts only in Manual Mode, which is off here: the panel declines it
+        MephistoPanel: {isBooted: () => true, hotkey: (x) => { calls.push(x); return x !== 'manual_play'; }},
+        document: {addEventListener: (t, f) => { on[t] = f; }}});
+    h.self = h;
+    vm.runInContext(declSrc(cs, 'isTextEntry') + '\n' + (ls > 0 ? cs.slice(ls, le) : cs.slice(kd, le)), h);
+    const ev = (type, key, code, repeat) => { let swallowed = false;
+        on[type]({key, code, repeat, target: {tagName: 'BODY'}, preventDefault() { swallowed = true; }, stopPropagation() {}}); return swallowed; };
+    const hold = (key, code, n) => { const s = [ev('keydown', key, code, false)]; for (let i = 0; i < n; i++) s.push(ev('keydown', key, code, true)); ev('keyup', key, code, false); return s; };
+    calls.length = 0;
+    const a = hold('a', 'KeyA', 15);
+    ok('CONTENT1-RARE-4: holding A through 15 auto-repeats toggles Autoplay once', calls.join() === 'autoplay', calls);
+    ok('CONTENT1-RARE-4: ...and every repeat stays swallowed like the first press', a.every(Boolean), a);
+    calls.length = 0;
+    const sp = hold(' ', 'Space', 5);
+    ok('CONTENT1-RARE-4: a held Space the panel declined stays the page\'s (repeats not swallowed, not re-asked)',
+       calls.join() === 'manual_play' && sp.every(x => !x), {calls, sp});
+    calls.length = 0;
+    hold('a', 'KeyA', 0); hold('a', 'KeyA', 0);
+    ok('CONTENT1-RARE-4: two separate taps still act twice', calls.join() === 'autoplay,autoplay', calls);
 }

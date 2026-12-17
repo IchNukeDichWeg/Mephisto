@@ -1163,7 +1163,8 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 
     // --- content-script listener: macros through the same MephistoPanel.hotkey as single keys
     const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const ls = cs.indexOf("document.addEventListener('keydown', (e) => {\n    if (!self.MephistoPanel?.isBooted?.()) return;");
+    // from the held-key set the listener shares with its keyup partner
+    const ls = cs.lastIndexOf('const hotkeyHeld = new Set();', cs.indexOf("document.addEventListener('keydown', (e) => {\n    if (!self.MephistoPanel?.isBooted?.()) return;"));
     const le = cs.indexOf('\n}, true);', ls) + 10;
     if (ls < 0 || le < 10) { fails++; console.log('FAIL could not slice the content-script hotkey listener'); }
     else {
