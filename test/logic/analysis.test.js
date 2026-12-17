@@ -2388,7 +2388,7 @@ globalThis.largeBoardTable = () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const css = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     const rules = []; const re = /([^{}]+)\{([^{}]*)\}/g; let m;
-    while ((m = re.exec(css))) rules.push({ sels: m[1].trim().replace(/^@[^{]*\{?\s*/, '').split(',').map(s => s.trim()), body: m[2], media: /@media[^{]*\{[^}]*$/.test(css.slice(0, m.index)) });
+    while ((m = re.exec(css))) rules.push({ sels: m[1].trim().replace(/^@[^{]*\{?\s*/, '').split(',').map(s => s.trim()), body: m[2], media: /@(?:media|container)[^{]*\{[^}]*$/.test(css.slice(0, m.index)) });
     const props = (sel) => { const out = {}; for (const r of rules) if (r.sels.includes(sel)) for (const d of r.body.matchAll(/([\w-]+)\s*:\s*([^;]+);/g)) out[d[1]] = d[2].trim(); return out; };
     // the first grid track resolved for one element, at the base width and inside every media query
     const firstTrack = (sel, inMedia) => {
@@ -2646,4 +2646,26 @@ globalThis.largeBoardTable = () => {
     const out = c.engineRowsHtml(pos, {lines: [{cp: 99999, pv: ['h5f7']}, {cp: -99997, pv: ['h5h4']}, {cp: -151, pv: ['h5e2']}]});
     ok('AN-MATE-DIST: White mates in 1 reads #1, Black mates in 3 reads -#3, a cp line keeps its number',
        out === '[#1][-#3][-1.51]', out);
+}
+// ---- SHOT-ANALYSIS-1: the board row turns two-column when ITS column is too narrow for three, not at a viewport width ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const css = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const html = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.html', 'utf8');
+    const base = css.match(/\.an-boardrow \{[^}]*grid-template-columns:\s*([^;]+);[^}]*gap:\s*(\d+)px/);
+    const barW = +(css.match(/--an-bar-w:\s*(\d+)px/) || [, NaN])[1];
+    // the three tracks' minimums plus two gaps: the narrowest the three-column row can be
+    const mins = base ? base[1].replace('var(--an-bar-w)', barW + 'px').split(/\s+(?![^(]*\))/)
+        .map(t => +((t.match(/^minmax\((\d+)px/) || t.match(/^(\d+)px$/) || [, NaN])[1])) : [];
+    const need = mins.reduce((a, b) => a + b, 0) + 2 * (base ? +base[2] : NaN);
+    const cq = css.match(/@container an-left \(width < (\d+)px\) \{([\s\S]*?)\n\}/);
+    ok('SHOT-ANALYSIS-1: the board column is a named inline-size container, and the board row sits in it',
+       /\.an-left \{[^}]*container:\s*an-left\s*\/\s*inline-size/.test(css)
+       && /class="an-left">[\s\S]*class="an-boardrow"/.test(html), mins);
+    ok('...the narrow layout starts exactly where three tracks no longer fit (618px)',
+       !!cq && need === 618 && +cq[1] === need, { need, at: cq && +cq[1] });
+    ok('...and it is the full narrow layout: two tracks, the move list and the nav row below the board',
+       !!cq && /\.an-boardrow \{ grid-template-columns: var\(--an-bar-w\) 1fr; \}/.test(cq[2])
+       && /\.an-movescell \{[^}]*grid-row: 3;[^}]*position: static;/.test(cq[2])
+       && /\.an-boardrow \.an-nav \{ grid-column: 1 \/ -1; grid-row: 4; \}/.test(cq[2]));
 }

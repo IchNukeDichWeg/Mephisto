@@ -65,6 +65,9 @@ html.dark .an-status.an-err { color: #f07a7a; }
    60px past the section into the sticky contents column at an 820px window */
 .an-grid-load > .an-f-btns { flex-shrink: 1; }
 
+/* the board column is the query container for the narrow layout at the end of this file */
+.an-left { container: an-left / inline-size; }
+
 /* eval bar + board + move list. ONE bar width for the board row and the crazyhouse pockets, so the
    pieces in hand line up with the a-file. */
 .an-boardrow, .an-pocket { --an-bar-w: 38px; }
@@ -298,8 +301,18 @@ html.dark .an-band-svg .an-axis-t { fill: #e08a7a; }
 .an-match-pgn { margin-top: 10px; width: 100%; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
                 font-size: 12px; }
 
-/* Too narrow for three columns: the move list drops below the board. Last, because a media query
-   adds no specificity. */
+/* Too narrow for three columns: the move list drops below the board. Last, because a media or
+   container query adds no specificity. On the page the switch is the board column's own width: the
+   three tracks and two gaps need 38 + 360 + 196 + 24 = 618px, and a viewport breakpoint missed the
+   981-1127px windows (column = window - 494..509px beside the 250px contents column), where the move
+   list ran up to 120px into the sticky contents links. The media query stays for the exported file,
+   which has no .an-left container. */
+@container an-left (width < 618px) {
+    .an-boardrow { grid-template-columns: var(--an-bar-w) 1fr; }
+    .an-movescell { grid-column: 1 / -1; grid-row: 3; position: static; }
+    .an-movescell .an-moves { position: static; max-height: 420px; }
+    .an-boardrow .an-nav { grid-column: 1 / -1; grid-row: 4; }
+}
 @media (max-width: 980px) {
     .an-boardrow { grid-template-columns: var(--an-bar-w) 1fr; }
     .an-movescell { grid-column: 1 / -1; grid-row: 3; position: static; }
