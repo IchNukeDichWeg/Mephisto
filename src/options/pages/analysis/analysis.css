@@ -30,6 +30,9 @@ html.dark .an-status.an-err { color: #f07a7a; }
 .an-grid-load > * { flex: 0 0 auto; }
 .an-f { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--mp-dim); min-width: 0; }
 .an-f > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* decorateTooltips appends the icon right after the label text; the settings rows space it with
+   .set-lbl > span's 5px gap, these bare spans have none */
+.an-f .tooltipped .info-tooltip { margin-left: 5px; }
 
 /* EVERY CONTROL IS THE SAME 30px FRAME as .set-ctl; !important because Materialize's rules are more specific */
 .an-f input[type=number],
