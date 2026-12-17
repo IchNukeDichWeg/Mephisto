@@ -1155,12 +1155,12 @@ function renderReport() {
     showPly(report.moves.length);
 }
 
-// "GM Carlsen (2839)", the title from the PGN's own tag.
+// "GM Carlsen (2839)", the title from the PGN's own tag; "-" and the PGN unknown "?" are no title.
 function playerName(color) {
     const t = report.game.tags;
     const title = color === 'w' ? t.WhiteTitle : t.BlackTitle;
     const name = (color === 'w' ? t.White : t.Black) || (color === 'w' ? 'White' : 'Black');
-    return (title && title !== '-' ? `${title} ` : '') + name;
+    return (title && title !== '-' && title !== '?' ? `${title} ` : '') + name;
 }
 
 // A rating only when it is one: lichess writes "?" for an anonymous player or the AI.
@@ -2050,7 +2050,7 @@ function renderPlayers() {
         const elo = playerElo(color);
         const name = (color === 'w' ? t.White : t.Black) || (color === 'w' ? 'White' : 'Black');
         return `<span class="rv-p-dot"></span>`
-            + (title && title !== '-' ? `<span class="rv-p-title">${esc(title)}</span>` : '')
+            + (title && title !== '-' && title !== '?' ? `<span class="rv-p-title">${esc(title)}</span>` : '')
             + `<span class="rv-p-name">${esc(name)}</span>`
             + (elo ? `<span class="rv-p-elo">${esc(String(elo))}</span>` : '');
     };

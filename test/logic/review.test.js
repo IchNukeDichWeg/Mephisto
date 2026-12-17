@@ -5622,3 +5622,22 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
            && JSON.stringify(ger.cards) === JSON.stringify(ger.legend) && ger.cards[0] === 'Seine erste Wahl', {en, ger});
     } catch (e) { fails++; console.log('FAIL REVIEW1-VIS-16 threw: ' + (e && e.stack || e)); }
 }
+// ---- audit 3.1.343 REVIEW2-VIS-15: PGN placeholders "?" and "-" show neither as a rating nor as a title ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    try {
+        const dom = {rv_player_top: {innerHTML: ''}, rv_player_bottom: {innerHTML: ''}};
+        const c = vm.createContext({String, $: (id) => dom[id]});
+        vm.runInContext('var report = null, board = null;\n' + ['esc', 'playerName', 'playerElo', 'playerLine', 'renderPlayers'].map(n => declSrc(rj, n)).join('\n'), c);
+        c.__t = {White: 'Smith', WhiteElo: '-', WhiteTitle: '?', Black: 'Anonymous', BlackElo: '?', BlackTitle: '-'};
+        vm.runInContext('report = {game: {tags: __t}}; renderPlayers();', c);
+        const lines = vm.runInContext('[playerLine("w"), playerLine("b")]', c);
+        const strips = dom.rv_player_bottom.innerHTML + dom.rv_player_top.innerHTML;
+        ok('REVIEW2-VIS-15: the strip and the names line drop a "?" or "-" rating and title',
+           JSON.stringify(lines) === '["Smith","Anonymous"]' && !/rv-p-elo|rv-p-title/.test(strips), {lines, strips});
+        c.__t = {White: 'Carlsen', WhiteElo: '2839', WhiteTitle: 'GM', Black: 'B'};
+        vm.runInContext('report = {game: {tags: __t}}; renderPlayers();', c);
+        ok('REVIEW2-VIS-15: a real title and rating still show', vm.runInContext('playerLine("w")', c) === 'GM Carlsen (2839)'
+           && /rv-p-title">GM<.*rv-p-elo">2839</.test(dom.rv_player_bottom.innerHTML), dom.rv_player_bottom.innerHTML);
+    } catch (e) { fails++; console.log('FAIL REVIEW2-VIS-15 threw: ' + (e && e.stack || e)); }
+}
