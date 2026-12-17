@@ -445,7 +445,7 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
     // workerMs and dispMs from its round trip, and what is left is outside this file.
     const workerT0 = Date.now(), calls0 = cdpCalls, total0 = cdpTotalMs;
     const account = () => ({workerMs: Date.now() - workerT0, disp: cdpCalls - calls0, dispMs: cdpTotalMs - total0});
-    cdpClick(tabId, msg.x, msg.y, msg.travelMs)
+    cdpClick(tabId, msg.x, msg.y, msg.travelMs, msg.through)
       .then(() => sendResponse({ok: true, ...account()}))
       .catch(e => sendResponse({error: String(e), refused: !!e?.attachRefused, ...account()}));
     return true;
@@ -453,7 +453,7 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
   if (msg.cdpDrag) {
     const tabId = askerTabId(msg, sender);
     if (!tabId) { sendResponse({error: 'no sender tab'}); return; }
-    cdpDrag(tabId, msg.x1, msg.y1, msg.x2, msg.y2, msg.travelMs)
+    cdpDrag(tabId, msg.x1, msg.y1, msg.x2, msg.y2, msg.travelMs, msg.through)
         .then(() => sendResponse({ok: true}))
         .catch(e => sendResponse({error: String(e), refused: !!e?.attachRefused}));
     return true;
@@ -1703,7 +1703,18 @@ async function cdpHover(tabId, legs, rect) {
 // How long to let the page settle after the debugger infobar appears. Only ever paid once per tab.
 const ATTACH_SETTLE_MS = 450;
 
-async function cdpClick(tabId, x, y, travelMs = 0) {
+// A click under the in-page panel: the content script makes the panel click-through when told the
+// press is next (`through` is its token), not over the whole reach, where the user's own panel clicks
+// went to the page. Awaited so the press finds it done; capped, so a lost answer still presses.
+const PRESS_THROUGH_ACK_MS = 1000;
+function pressThrough(tabId, through) {
+  if (!through) return Promise.resolve();
+  return Promise.race([
+    chrome.tabs.sendMessage(tabId, {panelThrough: through}, {frameId: 0}).catch(() => {}),
+    cdpSleep(PRESS_THROUGH_ACK_MS)]);
+}
+
+async function cdpClick(tabId, x, y, travelMs = 0, through = null) {
   if (!tabId) throw new Error('no tabId');
   cdpInputTabs.add(tabId);
   const target = {tabId};
@@ -1717,6 +1728,7 @@ async function cdpClick(tabId, x, y, travelMs = 0) {
   const deadline = Date.now() + Math.max(0, travelMs) + CDP_CLICK_GRACE_MS;
   const expired = () => Date.now() > deadline;
   if (travelMs <= CDP_SNAP_MS) {
+    await pressThrough(tabId, through);
     const evts = (travelMs > 0 && !moveStalled.has(tabId)) ? [{type: 'mouseMoved', x, y, button: 'none'}] : [];
     evts.push({...opts, type: 'mousePressed'});
     lastPos.set(tabId, {x, y});
@@ -1735,7 +1747,9 @@ async function cdpClick(tabId, x, y, travelMs = 0) {
   lastPos.set(tabId, {x, y});
   // The path may have been parked on a hidden tab until now; see CDP_CLICK_GRACE_MS.
   if (expired()) throw new Error('click expired before it was pressed');
+  const armed = pressThrough(tabId, through);   // asked during the settle, not after it
   await cdpSleep(dwell);                    // the hand lands and settles before it presses
+  await armed;
   // Press where the cursor IS, but only after a full path: one cut short stopped near the
   // PREVIOUS click's square and selected last turn's piece.
   const end = (CDP_PRESS_AT_PATH_END && drawn && drawn !== true) ? drawn : {x, y};
@@ -1747,7 +1761,7 @@ async function cdpClick(tabId, x, y, travelMs = 0) {
 
 // Press at the origin, travel with the button DOWN, release at the destination: chess.com's variants
 // board takes a CAPTURE only as a drag.
-async function cdpDrag(tabId, x1, y1, x2, y2, travelMs = 0) {
+async function cdpDrag(tabId, x1, y1, x2, y2, travelMs = 0, through = null) {
   if (!tabId) throw new Error('no tabId');
   cdpInputTabs.add(tabId);
   const target = {tabId};
@@ -1761,6 +1775,7 @@ async function cdpDrag(tabId, x1, y1, x2, y2, travelMs = 0) {
     const reach = Math.max(0, travelMs) * 0.35, carry = Math.max(0, travelMs) * 0.65;   // one budget
     await cdpMove(target, from.x, from.y, x1, y1, reach, false, expired);
     if (expired()) throw new Error('drag expired before it was pressed');
+    await pressThrough(tabId, through);   // through the carry too: the release lands under the panel
     pressed = true;
     await cdpDispatch(target, {type: 'mousePressed', x: x1, y: y1, button: 'left', buttons: 1, clickCount: 1});
     await cdpMove(target, x1, y1, x2, y2, carry, true, expired);

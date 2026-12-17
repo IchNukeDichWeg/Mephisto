@@ -3500,3 +3500,47 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
            && a.html.includes('id="config"') && !/<script/i.test(a.html), a.html.slice(0, 120));
     }).catch(e => { fails++; console.log('FAIL CONTENT1-VIS-17 asset check threw: ' + (e && e.stack || e)); });
 }
+// ---- CONTENT3-VIS-4 (3.1.343): the worker tells the content script to make its panel click-through only once the reach is over ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const region = b.slice(b.indexOf('const attached = new Set();'), b.indexOf('chrome.debugger.onDetach?.addListener'))
+        .replace('CDP_MOVE_ACK_MS = 1000', 'CDP_MOVE_ACK_MS = 60000')
+        .replace('CDP_CLICK_GRACE_MS = 3000', 'CDP_CLICK_GRACE_MS = 60000')
+        .replace('ATTACH_SETTLE_MS = 450', 'ATTACH_SETTLE_MS = 0');
+    const quiet = (f, ms) => { const t = setTimeout(f, ms); t.unref && t.unref(); return t; };
+    const log = [];
+    let answer = true;   // false: the content script never answers
+    const chromeStub = {runtime: {lastError: null},
+        tabs: {sendMessage: (tab, msg, opts) => { log.push('through:' + msg.panelThrough + '@' + opts.frameId);
+            return answer ? new Promise(r => setTimeout(() => { log.push('armed'); r({armed: true}); }, 15)) : new Promise(() => {}); }},
+        debugger: {attach: (t, v, cb) => cb(),
+            sendCommand: (t, m, p, cb) => { if (log[log.length - 1] !== p.type) log.push(p.type); setTimeout(cb, 0); }}};
+    const api = new Function('chrome', 'setTimeout', 'clearTimeout',
+        'let cdpPending = 0, cdpHung = 0, cdpCalls = 0, cdpTotalMs = 0, cdpWorstMs = 0;'
+        + 'const CDP_HUNG_MS = 1e9;' + region
+        + 'return {cdpClick, cdpDrag};')(chromeStub, quiet, clearTimeout);
+    const keep = setInterval(() => {}, 1000);
+    try {
+        await api.cdpClick(3, 300, 300, 300, 7);
+        const click = log.splice(0).join(',');
+        ok('CONTENT3-VIS-4 (3.1.343): a click under the panel asks for click-through after its cursor path and before the press, and waits for it',
+           /^mouseMoved,through:7@0,armed,mousePressed,mouseReleased$/.test(click), click);
+        await api.cdpClick(3, 320, 320, 300);
+        ok('...a click with no token asks nothing', !log.splice(0).some(e => e.startsWith('through')));
+        await api.cdpClick(3, 340, 340, 5, 8);
+        const snap = log.splice(0).join(',');
+        ok('...a snapped click asks before its single move and press', /^through:8@0,armed,mouseMoved,mousePressed,mouseReleased$/.test(snap), snap);
+        await api.cdpDrag(3, 100, 100, 300, 300, 400, 9);
+        const drag = log.splice(0).join(',');
+        ok('...a drag asks after the reach and before the press, so the carry and release go through',
+           /^mouseMoved,through:9@0,armed,mousePressed,mouseMoved,mouseReleased$/.test(drag), drag);
+        answer = false;
+        const t0 = Date.now();
+        await api.cdpClick(3, 360, 360, 300, 10);
+        const lost = log.splice(0).join(','), waited = Date.now() - t0;
+        ok('...a content script that never answers still gets its press, after the capped wait',
+           /^mouseMoved,through:10@0,mousePressed,mouseReleased$/.test(lost) && waited >= 1000 && waited < 3000, [lost, waited]);
+    } catch (e) { fails++; console.log('FAIL CONTENT3-VIS-4 click path threw: ' + (e && e.stack || e)); }
+    finally { clearInterval(keep); }
+})();

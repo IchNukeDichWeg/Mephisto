@@ -3636,12 +3636,12 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const span = ['panelCoversPoint', 'badgeThroughDepth', 'badgeClickThrough', 'clickThroughDepth', 'withPanelClickThrough'].map(n => declSrc(csrc, n)).join('\n') + '\n';
+    const span = ['panelCoversPoint', 'badgeThroughDepth', 'badgeClickThrough', 'clickThroughDepth', 'panelClickThrough', 'pressThroughArms', 'pressThroughSeq', 'withPanelClickThrough'].map(n => declSrc(csrc, n)).join('\n') + '\n';
     const el = () => ({style: {pointerEvents: ''}, querySelector() { return this.frame; },
                        getBoundingClientRect: () => ({left: 1000, right: 1400, top: 0, bottom: 500})});
     const run = (body) => {
         const c = vm.createContext({PANEL_OVERLAY_ID: 'p', RESTORE_BADGE_ID: 'b', config: {python_autoplay_backend: false}, badge: null});
-        vm.runInContext('var useBackend = () => config.python_autoplay_backend;' + span.replace('let clickThroughDepth', 'var clickThroughDepth'), c);
+        vm.runInContext('var useBackend = () => config.python_autoplay_backend; var keepPanelInView = () => {};' + span.replace('let clickThroughDepth', 'var clickThroughDepth'), c);
         c.wrap = el(); c.wrap.frame = {style: {pointerEvents: ''}};
         c.overlayEl = (id) => id === 'p' ? c.wrap : (id === 'b' ? c.badge : null);
         return vm.runInContext(body, c);
@@ -3663,9 +3663,9 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     run(`let r; const pr = withPanelClickThrough(() => new Promise(x => r = x), [[1200, 50]]); badge = {}; r(); pr.then(() => wrap.style.pointerEvents)`)
         .then(v => ok('...a panel minimised mid-click stays click-through', v === 'none', v));
     ok('...the autoplay click passes its own point',
-       /return withPanelClickThrough\(\(\) => dispatchSimulateClickInner\(x, y, travelMs\), \[\[x, y\]\]\);/.test(csrc));
+       /return withPanelClickThrough\(\(through\) => dispatchSimulateClickInner\(x, y, travelMs, through\), \[\[x, y\]\],/.test(csrc));
     ok('...and an autoplay drag passes both its squares',
-       /return withPanelClickThrough\(\(\) => dispatchSimulateDragInner\(x1, y1, x2, y2, travelMs\), \[\[x1, y1\], \[x2, y2\]\]\);/.test(csrc));
+       /return withPanelClickThrough\(\(through\) => dispatchSimulateDragInner\(x1, y1, x2, y2, travelMs, through\), \[\[x1, y1\], \[x2, y2\]\],/.test(csrc));
 }
 {
     // 07.12.2026: lichess renamed the wide layout's move list (r7lv > dv2x > aux8). With no known selector the
@@ -4621,7 +4621,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const span = ['panelCoversPoint', 'badgeThroughDepth', 'badgeClickThrough', 'clickThroughDepth', 'withPanelClickThrough', 'keepPanelInView']
+    const span = ['panelCoversPoint', 'badgeThroughDepth', 'badgeClickThrough', 'clickThroughDepth', 'panelClickThrough', 'pressThroughArms', 'pressThroughSeq', 'withPanelClickThrough', 'keepPanelInView']
         .map(n => declSrc(cs, n)).join('\n');
     const run = (body) => {
         const c = vm.createContext({PANEL_OVERLAY_ID: 'p', RESTORE_BADGE_ID: 'b', backend: false, Promise,
@@ -5935,4 +5935,62 @@ function panelDragRig(opts = {}) {
     const guess = [at({ox: 0, oy: 100, ih: 900, move: false}), at({ox: 0, oy: 100, ih: 500, trusted: false}), at({ox: 0, oy: 100, ih: 500, resize: true})];
     ok('...before any real mouse event, for a scripted one, and after a resize the old guess stands (all chrome above the page)',
        JSON.stringify(guess) === '[[500,350],[500,750],[500,750]]', guess);
+}
+// ---- CONTENT3-VIS-4 (3.1.343): an autoplay click makes the panel click-through only for its press, not its whole reach ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const span = ['BACKEND_THROUGH_MS', 'panelCoversPoint', 'badgeThroughDepth', 'badgeClickThrough', 'clickThroughDepth', 'panelClickThrough',
+        'pressThroughArms', 'pressThroughSeq', 'withPanelClickThrough', 'dispatchSimulateClick', 'dispatchSimulateDrag'].map(n => declSrc(s, n)).join('\n');
+    const handler = s.slice(s.indexOf('    if (response.panelThrough) {'), s.indexOf('    if (response.diagContext) {'));
+    const timers = [];
+    const c = vm.createContext({PANEL_OVERLAY_ID: 'p', RESTORE_BADGE_ID: 'b', backend: false, Promise, sent: [],
+        setTimeout: (f, ms) => { timers.push({f, ms}); return timers.length; }, clearTimeout: (id) => { if (timers[id - 1]) timers[id - 1].f = null; }});
+    vm.runInContext(span.replace('let clickThroughDepth', 'var clickThroughDepth') + `
+        var useBackend = () => backend, keepPanelInView = () => {}, badge = null;
+        var wrap = {style: {pointerEvents: ''}, frame: {style: {pointerEvents: ''}}, querySelector() { return this.frame; },
+                    getBoundingClientRect: () => ({left: 1000, right: 1400, top: 0, bottom: 500})};
+        var overlayEl = (id) => id === 'p' ? wrap : (id === 'b' ? badge : null);
+        var answers = [];
+        var worker = new Map();   // the panel/worker side: token -> settle
+        var dispatchSimulateClickInner = (x, y, ms, through) => { sent.push({x, through}); return new Promise(r => worker.set(through ?? 'none', r)); };
+        var dispatchSimulateDragInner = (x1, y1, x2, y2, ms, through) => { sent.push({x1, through}); return new Promise(r => worker.set(through ?? 'none', r)); };
+        function message(response, sender, sendResponse) { ${handler} }
+        function pe() { return wrap.style.pointerEvents + '/' + wrap.frame.style.pointerEvents; }`, c);
+    const run = (code) => vm.runInContext(code, c);
+    (async () => {
+        // the reach: the panel stays clickable while the cursor travels; the worker's call before the press arms it
+        const p = run(`var cl = dispatchSimulateClick(1200, 300, 600); var tok = sent[sent.length - 1].through; cl`);
+        const during = run('pe()');
+        run('message({panelThrough: tok}, null, (a) => answers.push(a))');
+        const pressed = run('pe()');
+        run("worker.get(tok ?? 'none')()"); await p;
+        const after = run('pe()');
+        // a late or repeated arm after the click settled must not leave the panel dead
+        run('message({panelThrough: tok}, null, (a) => answers.push(a))');
+        const late = run('pe() + "|" + JSON.stringify(answers)');
+        ok('CONTENT3-VIS-4 (3.1.343): an autoplay click under the panel leaves it clickable during the reach and goes through only from the press',
+           typeof run('tok') === 'number' && during === '/' && pressed === 'none/none' && after === '/', [during, pressed, after]);
+        ok('...an arm that comes after the click settled is a no-op and says so', late === '/|[{"armed":true},{"armed":false}]', late);
+        // a drag arms the same way (press-carry-release under the panel)
+        const d = run(`var dr = dispatchSimulateDrag(1200, 300, 1300, 400, 600); var dtok = sent[sent.length - 1].through; dr`);
+        const dDuring = run('pe()');
+        run('message({panelThrough: dtok}, null, () => {})');
+        const dPressed = run('pe()');
+        run("worker.get(dtok ?? 'none')()"); await d;
+        ok('...a drag too', dDuring === '/' && dPressed === 'none/none' && run('pe()') === '/', [dDuring, dPressed, run('pe()')]);
+        // a click away from the panel sends no token and never touches it
+        run('dispatchSimulateClick(200, 300, 600)');
+        ok('...a click the panel does not cover carries no token', run('sent[sent.length - 1].through') === null && run('pe()') === '/');
+        // the python backend goes through at once (screen pixels), but a stalled clicker no longer holds it past the cap
+        run('backend = true');
+        const b = run(`var bc = dispatchSimulateClick(5, 5, 0); bc`);
+        const bNow = run('pe()'), cap = timers[timers.length - 1];
+        cap.f();
+        const bCapped = run('pe()');
+        run(`worker.get('none')()`); await b;
+        ok('...the python backend goes through for the call, but only until BACKEND_THROUGH_MS, not the 28 s fetch timeout',
+           bNow === 'none/none' && cap.ms === run('BACKEND_THROUGH_MS') && cap.ms < 28000 && bCapped === '/' && run('pe()') === '/',
+           [bNow, cap.ms, bCapped]);
+    })().catch(e => { fails++; console.log('FAIL CONTENT3-VIS-4 checks threw: ' + e); });
 }

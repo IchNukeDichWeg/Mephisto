@@ -167,6 +167,12 @@ function handleExtensionMessage(response, sender, sendResponse) {
     // the panel decided this game is over (Auto Resign / Auto Draw)
     if (response.gameAction) return void doGameAction(response.gameAction);
     if (response.detectVariant) return void sendResponse(variantFacts());
+    // the worker is about to press a click under the panel: see withPanelClickThrough
+    if (response.panelThrough) {
+        const arm = pressThroughArms.get(response.panelThrough);
+        if (arm) arm();
+        return void sendResponse({armed: !!arm});
+    }
     // the toolbar popup is an extension page, where self.puzzleCaptureFor does not exist
     if (response.puzzleCaptureFor) return void sendResponse(puzzleCaptureFor(response.puzzleCaptureFor));
     // Copy Diagnostics from the toolbar popup: the page-side fields only this world can fill
@@ -5091,9 +5097,15 @@ function warmClicker() {
 // under it, so it is made click-through while that click is dispatched and restored in a `finally`.
 // Only when the click lands under it: going click-through for every click sent the user's own panel
 // clicks to the page (Windows, 3+2 autoplay: 25 stretches in 1.5 min, median 0.5 s, 15% of the time).
-// The python backend aims in SCREEN pixels, not comparable with the panel box, so it always does.
+// And on the CDP clicker only for the PRESS (`atPress`): the worker asks for it once its cursor has
+// arrived (panelThrough), since over the whole reach (25%/75% of Move Time) a click on the panel's
+// Autoplay toggle went to the board or a lichess button under it. A mouseMoved over the panel is
+// harmless. The python backend aims in SCREEN pixels, not comparable with the panel box, and its
+// reach is not ours to split, so it goes through for the whole call, capped at BACKEND_THROUGH_MS
+// past the travel: a stalled clicker held the panel dead for its 28 s timeout.
 // A depth count, not a per-call saved value: two clicks in flight restored each other's 'none'. A
 // panel minimised mid-click stays click-through; one restored mid-click keeps the restore's 'auto'.
+const BACKEND_THROUGH_MS = 4000;   // pyautogui's reach is ~120 ms at the clicker's defaults
 function panelCoversPoint(wrap, points) {
     if (useBackend()) return true;
     const r = wrap.getBoundingClientRect();
@@ -5115,25 +5127,14 @@ function badgeClickThrough(points) {
     };
 }
 let clickThroughDepth = 0, clickThroughSaved = null;
-function withPanelClickThrough(fn, points = []) {
-    const unBadge = badgeClickThrough(points);
-    if (unBadge) {
-        const inner = fn;
-        fn = () => {
-            let out;
-            try { out = inner(); } catch (e) { unBadge(); throw e; }
-            return Promise.resolve(out).then((v) => { unBadge(); return v; }, (e) => { unBadge(); throw e; });
-        };
-    }
-    const wrap = overlayEl(PANEL_OVERLAY_ID);
-    if (!wrap || !panelCoversPoint(wrap, points)) return fn();
+function panelClickThrough(wrap) {
     const frame = wrap.querySelector('.mephisto-panel-box');
     if (clickThroughDepth++ === 0) {
         clickThroughSaved = {wrap, frame, wrapPE: wrap.style.pointerEvents, framePE: frame ? frame.style.pointerEvents : ''};
         wrap.style.pointerEvents = 'none';
         if (frame) frame.style.pointerEvents = 'none';
     }
-    const restore = () => {
+    return () => {
         if (--clickThroughDepth > 0) return;
         const s = clickThroughSaved;
         clickThroughSaved = null;
@@ -5146,18 +5147,46 @@ function withPanelClickThrough(fn, points = []) {
             if (s.frame) keepPanelInView(s.wrap, s.frame);   // a resize meanwhile skipped it
         } catch (e) { /* panel torn down mid-click */ }
     };
+}
+// token -> arm, for a click whose press the worker has not reached yet
+const pressThroughArms = new Map();
+let pressThroughSeq = 0;
+// fn(token): the token goes to the worker with the click, which sends it back just before the press.
+function withPanelClickThrough(fn, points = [], {atPress = false, capMs = 0} = {}) {
+    const wrap = overlayEl(PANEL_OVERLAY_ID), badge = overlayEl(RESTORE_BADGE_ID);
+    const underPanel = !!wrap && panelCoversPoint(wrap, points);
+    if (!underPanel && !(badge && panelCoversPoint(badge, points))) return fn(null);
+    let undo = null, done = false, token = null, cap = null;
+    const arm = () => {
+        if (undo || done) return;
+        const unBadge = badgeClickThrough(points), unPanel = underPanel ? panelClickThrough(wrap) : null;
+        undo = () => { if (unBadge) unBadge(); if (unPanel) unPanel(); };
+    };
+    const finish = () => {
+        if (done) return;
+        done = true;
+        if (cap) clearTimeout(cap);
+        if (token) pressThroughArms.delete(token);
+        if (undo) undo();
+    };
+    if (atPress) {
+        token = ++pressThroughSeq;
+        pressThroughArms.set(token, arm);
+    } else {
+        arm();
+        if (capMs > 0) cap = setTimeout(finish, capMs);
+    }
     let out;
-    try { out = fn(); } catch (e) { restore(); throw e; }
-    return Promise.resolve(out).then(
-        (v) => { restore(); return v; },
-        (e) => { restore(); throw e; });
+    try { out = fn(token); } catch (e) { finish(); throw e; }
+    return Promise.resolve(out).then((v) => { finish(); return v; }, (e) => { finish(); throw e; });
 }
 
 function dispatchSimulateClick(x, y, travelMs = 0) {
-    return withPanelClickThrough(() => dispatchSimulateClickInner(x, y, travelMs), [[x, y]]);
+    return withPanelClickThrough((through) => dispatchSimulateClickInner(x, y, travelMs, through), [[x, y]],
+        useBackend() ? {capMs: BACKEND_THROUGH_MS} : {atPress: true});
 }
 
-function dispatchSimulateClickInner(x, y, travelMs = 0) {
+function dispatchSimulateClickInner(x, y, travelMs = 0, through = null) {
     try {
         // No cursor travel in a hidden tab: each step is an awaited worker round trip that costs
         // seconds there (8 steps timed out at 3 s, 3 steps took 77 ms), which wedged `moving`; and
@@ -5168,7 +5197,7 @@ function dispatchSimulateClickInner(x, y, travelMs = 0) {
         bgLog('dispatching click', {x: Math.round(x), y: Math.round(y), travelMs});
         const clickStarted = Date.now();
         // sentAt stamped HERE: the panel's own only timed the panel->worker hop (1-3 ms of a 1.6 s click)
-        return Promise.resolve(sendToPanel({click: true, x: x, y: y, travelMs, sentAt: Date.now(), backend: useBackend()}))
+        return Promise.resolve(sendToPanel({click: true, x: x, y: y, travelMs, sentAt: Date.now(), backend: useBackend(), through}))
             .then((r) => { bgLog('click returned', {ms: Date.now() - clickStarted, r}); return backendRefused(r); })
             .catch((e) => { bgLog('click FAILED', {ms: Date.now() - clickStarted, e: String(e)}); throw e; });
     } catch (e) {
@@ -5179,16 +5208,17 @@ function dispatchSimulateClickInner(x, y, travelMs = 0) {
 // Drag a piece: the same transport as a click, one gesture instead of two, and through the same
 // click-through (a drag under the panel landed on the panel and the piece never moved).
 function dispatchSimulateDrag(x1, y1, x2, y2, travelMs = 0) {
-    return withPanelClickThrough(() => dispatchSimulateDragInner(x1, y1, x2, y2, travelMs), [[x1, y1], [x2, y2]]);
+    return withPanelClickThrough((through) => dispatchSimulateDragInner(x1, y1, x2, y2, travelMs, through), [[x1, y1], [x2, y2]],
+        useBackend() ? {capMs: BACKEND_THROUGH_MS + Math.max(0, travelMs)} : {atPress: true});
 }
 
-function dispatchSimulateDragInner(x1, y1, x2, y2, travelMs = 0) {
+function dispatchSimulateDragInner(x1, y1, x2, y2, travelMs = 0, through = null) {
     try {
         if (document.hidden) travelMs = 0; // same reasoning as dispatchSimulateClick
         bgLog('dispatching drag', {x1: Math.round(x1), y1: Math.round(y1),
                                    x2: Math.round(x2), y2: Math.round(y2), travelMs});
         const started = Date.now();
-        return Promise.resolve(sendToPanel({drag: true, x1, y1, x2, y2, travelMs, backend: useBackend()}))
+        return Promise.resolve(sendToPanel({drag: true, x1, y1, x2, y2, travelMs, backend: useBackend(), through}))
             .then((r) => { bgLog('drag returned', {ms: Date.now() - started, r}); return backendRefused(r); })
             .catch((e) => { bgLog('drag FAILED', {ms: Date.now() - started, e: String(e)}); throw e; });
     } catch (e) {

@@ -739,7 +739,7 @@ async function initPanel(root, tabId) {
         } else if (response.click) {
             // click the GAME tab (sender), not the active one; returned so the in-page caller can await the cursor travel
             return dispatch_click_event(response.x, response.y, sender?.tab?.id, response.travelMs, response.sentAt,
-                                        response.backend);
+                                        response.backend, response.through);
         } else if (response.hover) {
             // THINK DRIFT cursor movement (CDP only); nobody awaits it, the next click stops it
             if (response.backend) return;
@@ -749,7 +749,7 @@ async function initPanel(root, tabId) {
         } else if (response.drag) {
             // press-carry-release: chess.com's variants board only accepts a capture as a drag
             return dispatch_drag_event(response.x1, response.y1, response.x2, response.y2,
-                                       sender?.tab?.id, response.travelMs, response.backend);
+                                       sender?.tab?.id, response.travelMs, response.backend, response.through);
         }
     };
     // Only the toolbar popup needs this listener (in-page, content-script.js calls the handler directly).
@@ -11218,7 +11218,8 @@ function debugger_refused(err) {
     return {clickRefused: String(err)};
 }
 
-async function dispatch_click_event(x, y, tabId, travelMs, sentAt, backend) {
+// `through`: the content script's token for a click under its panel; the worker hands it back at the press
+async function dispatch_click_event(x, y, tabId, travelMs, sentAt, backend, through) {
     if (!Number.isFinite(x) || !Number.isFinite(y)) {
         // NaN/undefined coords (e.g. a crazyhouse drop move) serialize badly and the debugger rejects them
         console.warn(`Ignoring click with invalid coordinates: (${x}, ${y})`);
@@ -11228,10 +11229,10 @@ async function dispatch_click_event(x, y, tabId, travelMs, sentAt, backend) {
         // the python clicker moves the real mouse itself
         try { await request_backend_click(x, y); return; } catch (e) { return backend_refused(e); }
     }
-    return request_debugger_click(x, y, tabId, travelMs, sentAt);
+    return request_debugger_click(x, y, tabId, travelMs, sentAt, through);
 }
 
-async function dispatch_drag_event(x1, y1, x2, y2, tabId, travelMs, backend) {
+async function dispatch_drag_event(x1, y1, x2, y2, tabId, travelMs, backend, through) {
     if (![x1, y1, x2, y2].every(Number.isFinite)) {
         console.warn(`Ignoring drag with invalid coordinates: (${x1}, ${y1}) -> (${x2}, ${y2})`);
         return;
@@ -11244,7 +11245,7 @@ async function dispatch_drag_event(x1, y1, x2, y2, tabId, travelMs, backend) {
     }
     const id = await resolve_click_tab(tabId);
     try {
-        const r = await chrome.runtime.sendMessage({cdpDrag: true, tabId: id, x1, y1, x2, y2, travelMs});
+        const r = await chrome.runtime.sendMessage({cdpDrag: true, tabId: id, x1, y1, x2, y2, travelMs, through});
         if (r?.refused) return debugger_refused(r.error);
         if (r?.error) console.warn('CDP drag failed:', r.error);
     } catch (e) {
@@ -11260,7 +11261,7 @@ function resolve_click_tab(tabId) {
     return new Promise(res => chrome.tabs.query({active: true, currentWindow: true}, t => res(t[0]?.id)));
 }
 
-async function request_debugger_click(x, y, tabId, travelMs, sentAt) {
+async function request_debugger_click(x, y, tabId, travelMs, sentAt, through) {
     // The background owns chrome.debugger (not available to a content script); still a TRUSTED click. It
     // traces a cursor path over travelMs first, so awaiting it paces the move.
     const id = await resolve_click_tab(tabId);
@@ -11271,7 +11272,7 @@ async function request_debugger_click(x, y, tabId, travelMs, sentAt) {
     const reachedMs = Number.isFinite(sentAt) ? Math.max(0, Date.now() - sentAt) : null;
     const waitMs = click_timeout_ms(travelMs);
     const settled = await Promise.race([
-        do_debugger_click(id, x, y, travelMs),
+        do_debugger_click(id, x, y, travelMs, through),
         new Promise((r) => setTimeout(() => r('timeout'), waitMs)),
     ]);
     if (settled === 'timeout') {
@@ -11292,13 +11293,13 @@ function click_timeout_ms(travelMs) {
     return CLICK_TIMEOUT_MS + Math.max(0, Number(travelMs) || 0);
 }
 
-async function do_debugger_click(id, x, y, travelMs) {
+async function do_debugger_click(id, x, y, travelMs, through) {
     if (document.hidden) console.log('[Mephisto/bg] CDP click ->', {tab: id, x: Math.round(x), y: Math.round(y)});
     try {
         // sentAt lets the worker measure the hop into itself -- see the note on hopWorstMs.
         const askedAt = Date.now();
         const r = await chrome.runtime.sendMessage({cdpClick: true, tabId: id, x, y, travelMs,
-                                                    sentAt: askedAt});
+                                                    sentAt: askedAt, through});
         if (r?.refused) return {...debugger_refused(r.error), roundMs: Date.now() - askedAt};
         if (r?.error) console.warn('CDP click failed:', r.error);
         // roundMs - workerMs = the two message hops plus whatever kept THIS realm from resuming.
