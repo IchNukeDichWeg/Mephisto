@@ -4404,3 +4404,23 @@ const G7 = (() => {
     const shown = pl.filter((l, i) => /toFixed\(1\)\}%/.test(l) && !pl.slice(Math.max(0, i - 3), i + 1).some(x => /console\.log\(/.test(x)));
     ok('...no Analysis or panel percentage is a bare toFixed', !/toFixed\(1\)\}%/.test(aj) && shown.length === 0, shown);
 }
+
+{
+    // SHOT-GEN-DARK-24: one name per concept in a locale. de called the puzzle database Taktik-Datenbank,
+    // Aufgabendatenbank and Chess.com-Rätseldatenbank in one block, and mixed Rating with Wertung; ja mixed
+    // 問題 with パズル; en had sentence-case labels and buttons among Title Case ones.
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const loc = (l) => JSON.parse(fs.readFileSync(ROOT + `/src/i18n/locales/${l}.json`, 'utf8'));
+    const de = loc('de'), ja = loc('ja'), en = loc('en');
+    const hits = (j, re) => Object.keys(j).filter(k => re.test(j[k]));
+    ok('SHOT-GEN-DARK-24: de names the puzzle database Taktik-Datenbank only', hits(de, /Aufgabendatenbank|Rätseldatenbank|Puzzle-Datenbank/).length === 0
+       && de['set.puzzle_database'] === de['panel.puzzle_db_label'], hits(de, /Aufgabendatenbank|Rätseldatenbank|Puzzle-Datenbank/));
+    ok('...de says Wertung, never Rating', hits(de, /Rating/).length === 0, hits(de, /Rating/));
+    ok('...ja says パズル, never 問題', hits(ja, /問題/).length === 0, hits(ja, /問題/));
+    const keys = ['set.puzzle_solution_source', 'set.remove', 'set.puzzle_remove_one', 'set.reset_hotkeys_to_defaults', 'set.puzzle_database', 'set.load_puzzle_database'];
+    const small = /^(a|an|the|and|or|to|of|in|on|for|with)$/;
+    const lower = keys.filter(k => en[k].split(' ').slice(1).some(w => !small.test(w) && w[0] !== w[0].toUpperCase()));
+    ok('...en Puzzles and Hotkeys labels and buttons are Title Case', lower.length === 0, lower);
+    const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
+    ok('...and the markup\'s English matches', /Solution Source <i/.test(gh) && />Remove All<\/button>/.test(gh) && />Remove One Database</.test(gh) && />Reset Hotkeys to Defaults<\/button>/.test(gh));
+}
