@@ -3578,11 +3578,17 @@ class ReviewPage {
         $('rv_ee_run')?.addEventListener('click', async () => {
             if (running) return;
             if (!games.length) return eeSay(tr('rv.paste_pgn', 'Paste a PGN first.'), true);
-            const assets = await eeCached();
-            if (!assets) { eeSay(tr('rv.ee_need_engine', 'Download the engine first.'), true); return eeSync(); }
+            // Claimed BEFORE the engine read: eeCached reads the 28.7 MB wasm from IndexedDB, and a second
+            // click (or Analyse game) in that window passed the `running` check and started a second run.
             running = true; cancel = false;
+            $('rv_ee_run').disabled = true; $('rv_run').disabled = true;
+            let assets = null;
+            try { assets = await eeCached(); } finally {
+                if (!assets) { running = false; $('rv_ee_run').disabled = false; if ($('rv_run')) $('rv_run').disabled = false; }
+            }
+            if (!assets) { eeSay(tr('rv.ee_need_engine', 'Download the engine first.'), true); return eeSync(); }
             runInputText = $('rv_pgn')?.value || ''; runInputPick = $('rv_game_select')?.value || '0';
-            $('rv_ee_run').disabled = true; $('rv_run').disabled = true; $('rv_stop').disabled = false;
+            $('rv_stop').disabled = false;
             let rig = null;
             try {
                 const game = selectedGame();

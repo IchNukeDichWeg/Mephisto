@@ -6180,3 +6180,35 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
            {get: dom.rv_sf_get.textContent, hidden: dom.rv_sf_get.classList.on, said: c.said});
     } catch (e) { fails++; console.log('FAIL REVIEW2-RARE-7 threw: ' + (e && e.stack || e)); }
 })();
+// ---- audit 3.1.343 REVIEW2-RARE-2: a second classifier click during the engine read starts no second run ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    try {
+        const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+        const head = "$('rv_ee_run')?.addEventListener('click', async () => {";
+        const a = rj.indexOf(head), handlerSrc = rj.slice(a, rj.indexOf('\n        });\n', a) + 12);
+        const el = () => ({disabled: false, value: '', textContent: '', classList: {add() {}, remove() {}, toggle() {}}, scrollIntoView() {}});
+        const dom = {};
+        let reads = 0, searches = 0, assets = {bytes: 1};
+        const pending = [], release = () => pending.splice(0).forEach(res => res(assets));   // every read in flight
+        const e = vm.createContext({console: {warn() {}}, JSON, Math, String, Promise, Error,
+            $: (id) => (dom[id] = dom[id] || Object.assign(el(), {addEventListener(ev, f) { this.click = f; }})),
+            progress() {}, renderReport() {}, renderBatch() {}, games: [{tags: {}}], gameText: () => '', selectedGame: () => ({tags: {}}),
+            eeCached: () => { reads++; return new Promise(res => pending.push(res)); },
+            eeSync() {}, eeTier: () => ({movetime: 1000, build: 'sf16', label: 'Card'}), SF16_BUILD: 'sf16',
+            sfCached: async () => { searches++; return null; }, cfg: () => false, eeInstalled: 1, disposeRig() {}});
+        vm.runInContext('var running = false, cancel = false, report = null, batchReports = null, lastNote = null, runInputText = "", runInputPick = "0";\n'
+            + ['tr', 'awayStatus', 'statusLine', 'stoppingNote', 'stoppedNote', 'settleStopNote', 'note'].map(n => declSrc(rj, n)).join('\n') + '\n\n'
+            + rj.match(/^ {8}const eeSay = [^\n]*$/m)[0] + '\n' + handlerSrc, e);
+        const first = dom.rv_ee_run.click();
+        const second = dom.rv_ee_run.click();       // the double-click's second click, while the wasm is still being read
+        const blockedRun = vm.runInContext('running', e) === true && dom.rv_run.disabled === true;
+        release(); await first; await second;
+        ok('REVIEW2-RARE-2: a double-click on Run starts one classifier run, and Analyse game is blocked during the read',
+           reads === 1 && searches === 1 && blockedRun, {reads, searches, blockedRun});
+        assets = null;
+        const none = dom.rv_ee_run.click(); release(); await none;
+        ok('REVIEW2-RARE-2: ...and with no engine downloaded the claim is given back',
+           vm.runInContext('running', e) === false && dom.rv_run.disabled === false, {running: vm.runInContext('running', e), run: dom.rv_run.disabled});
+    } catch (err) { fails++; console.log('FAIL REVIEW2-RARE-2 threw: ' + (err && err.stack || err)); }
+})();
