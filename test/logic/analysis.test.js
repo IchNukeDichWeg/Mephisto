@@ -3936,3 +3936,36 @@ globalThis.largeBoardTable = () => {
            [[...cls], els.an_bands.innerHTML, meta.textContent]);
     }, (e) => { fails++; console.log('FAIL ANALYSIS-VIS-4 no-result check threw: ' + (e && e.stack || e)); });
 }
+// ---- audit 3.1.343 ANALYSIS-RARE-11 follow-up: an adopted prefetch whose net cannot load reports it, once ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const timers = [], fail = [], meta = {textContent: ''}, cls = new Set();
+    const els = {an_bands_wrap: {style: {}}, an_bands_meta: meta,
+                 an_bands: {innerHTML: '<svg>OLD</svg>', classList: {add: (k) => cls.add(k), remove: (k) => cls.delete(k)}}};
+    const c = vm.createContext({Promise, Math, bandRun: 0, cursor: 0, positions: [{fen: 'p0', turn: 'w'}, {fen: 'p1', turn: 'b'}],
+        bandCache: new Map(), lastBands: {pos: {fen: 'p0'}}, BAND_MULTIPV: 12, BAND_SHOW_MAX: 8, human: null, built: 0,
+        $: (id) => els[id] || null, cfg: (k) => (k === 'an_human' ? 'maia3' : 1500), anVariant: () => 'chess', largeGame: () => false,
+        tr: (k, d) => d, bandSteps: () => [600, 700, 800], bandKey: (f, k) => f + '|' + k, takesRating: () => true,
+        bandSeries: () => [], drawBands() {}, ensureHuman: () => Promise.reject(new Error('maia3 weights missing')),
+        setTimeout: (fn) => { timers.push(fn); return timers.length; }, clearTimeout: () => {}});
+    // the first load hangs until the test fails it; a second one (no adoption) fails at once, so nothing waits forever
+    c.makeEngine = () => ++c.built === 1 ? {start: () => new Promise((res, rej) => fail.push(rej)), dispose() {}}
+                                           : {start: () => Promise.reject(new Error('maia3 weights missing')), dispose() {}};
+    vm.runInContext(decls(an, 'bandChain', 'queueSweep', 'sweepBands', 'prefetchTimer', 'prefetching', 'schedulePrefetch', 'renderBands'), c);
+    (async () => {
+        const settle = async () => { for (let i = 0; i < 30; i++) await null; };
+        vm.runInContext('schedulePrefetch()', c);
+        timers.shift()();                               // the prefetch of p1 starts loading its own net
+        await settle();
+        c.cursor = 1;
+        const shown = vm.runInContext('renderBands(positions[1])', c);
+        await settle();
+        fail.shift()(new Error('maia3 weights missing'));
+        await shown; await settle();
+        ok('ANALYSIS-RARE-11: an adopted prefetch whose net cannot load clears the chart and says not running',
+           els.an_bands.innerHTML === '' && meta.textContent === 'not running' && !cls.has('an-bands-busy') && c.lastBands === null,
+           [els.an_bands.innerHTML, meta.textContent, [...cls]]);
+        ok('...without a second load for the same position', c.built === 1 && fail.length === 0, [c.built, fail.length]);
+    })().catch(e => { fails++; console.log('FAIL ANALYSIS-RARE-11 failed-prefetch check threw: ' + (e && e.stack || e)); });
+}
