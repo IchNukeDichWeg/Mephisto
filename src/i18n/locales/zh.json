@@ -1239,6 +1239,8 @@
   "rv.hdr_ms": "{n} 毫秒/步",
   "rv.hdr_engines": "，{n} 个引擎",
   "rv.hdr_lines": "{n} 条变化",
+  "rv.tc_day": "每步1天",
+  "rv.tc_days": "每步{n}天",
   "rv.no_commentary": "无解说：{error}",
   "rv.commentary_by": "chess.com 教练 v{v} 对我们自己分析的解说 - {of} 步中的 {got} 步",
   "rv.commentary_disagreed": "，其中 {n} 步的评级与我们不同",

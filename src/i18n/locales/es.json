@@ -1239,6 +1239,8 @@
   "rv.hdr_ms": "{n} ms/jugada",
   "rv.hdr_engines": ", {n} motores",
   "rv.hdr_lines": "{n} línea(s)",
+  "rv.tc_day": "1 día por jugada",
+  "rv.tc_days": "{n} días por jugada",
   "rv.no_commentary": "Sin comentarios: {error}",
   "rv.commentary_by": "Comentarios del entrenador de chess.com v{v} sobre nuestro propio análisis - {got} de {of} jugadas",
   "rv.commentary_disagreed": ", y calificó {n} de forma distinta a nosotros",

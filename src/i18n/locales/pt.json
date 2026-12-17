@@ -1239,6 +1239,8 @@
   "rv.hdr_ms": "{n} ms/lance",
   "rv.hdr_engines": ", {n} motores",
   "rv.hdr_lines": "{n} linha(s)",
+  "rv.tc_day": "1 dia por lance",
+  "rv.tc_days": "{n} dias por lance",
   "rv.no_commentary": "Sem comentários: {error}",
   "rv.commentary_by": "Comentários do treinador do chess.com v{v} sobre nossa própria análise - {got} de {of} lances",
   "rv.commentary_disagreed": ", e avaliou {n} de forma diferente de nós",

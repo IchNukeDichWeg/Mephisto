@@ -1239,6 +1239,8 @@
   "rv.hdr_ms": "{n} мс/ход",
   "rv.hdr_engines": ", движков: {n}",
   "rv.hdr_lines": "линий: {n}",
+  "rv.tc_day": "1 день на ход",
+  "rv.tc_days": "{n} дн. на ход",
   "rv.no_commentary": "Без комментариев: {error}",
   "rv.commentary_by": "Комментарии тренера chess.com v{v} к нашему собственному анализу - {got} из {of} ходов",
   "rv.commentary_disagreed": ", и {n} оценил иначе, чем мы",

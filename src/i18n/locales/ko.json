@@ -1239,6 +1239,8 @@
   "rv.hdr_ms": "{n}ms/수",
   "rv.hdr_engines": ", 엔진 {n}개",
   "rv.hdr_lines": "{n}개 라인",
+  "rv.tc_day": "수당 1일",
+  "rv.tc_days": "수당 {n}일",
   "rv.no_commentary": "해설 없음: {error}",
   "rv.commentary_by": "자체 분석에 대한 chess.com 코치 v{v}의 해설 - {of}수 중 {got}수",
   "rv.commentary_disagreed": ", 그중 {n}수는 우리와 다르게 평가",

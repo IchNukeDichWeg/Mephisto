@@ -1163,18 +1163,41 @@ function playerName(color) {
     return (title && title !== '-' ? `${title} ` : '') + name;
 }
 
+// A rating only when it is one: lichess writes "?" for an anonymous player or the AI.
+function playerElo(color) {
+    const elo = String((color === 'w' ? report.game.tags.WhiteElo : report.game.tags.BlackElo) ?? '').trim();
+    return /^\d+$/.test(elo) ? elo : '';
+}
+
 function playerLine(color) {
-    const t = report.game.tags;
-    const elo = color === 'w' ? t.WhiteElo : t.BlackElo;
+    const elo = playerElo(color);
     return playerName(color) + (elo ? ` (${elo})` : '');
+}
+
+// The PGN TimeControl as players say it: seconds "180+2" reads 3+2, chess.com's daily "1/259200" reads
+// 3 days per move; "-" (correspondence) and "?" say nothing. Anything else (a multi-period
+// "40/7200:3600") stays as written.
+function formatTimeControl(tc) {
+    const s = String(tc ?? '').trim();
+    if (!s || s === '-' || s === '?') return '';
+    const live = /^(\d+)(?:\+(\d+))?$/.exec(s);
+    if (live) return `${+(live[1] / 60).toFixed(2)}+${live[2] || 0}`;
+    const daily = /^1\/(\d+)$/.exec(s);
+    const days = daily ? +daily[1] / 86400 : 0;
+    if (days === 1) return tr('rv.tc_day', '1 day per move');
+    if (days > 1 && Number.isInteger(days)) return tr('rv.tc_days', '{n} days per move', {n: days});
+    return s;
 }
 
 function renderHeader() {
     const t = report.game.tags;
     const bits = [];
     if (t.Event) bits.push(esc(t.Event));
-    if (t.Date) bits.push(esc(Core.formatDate(t.Date)));
-    if (t.TimeControl) bits.push(esc(t.TimeControl));
+    // "????.??.??" formats to nothing: no empty slot between two dots
+    const date = Core.formatDate(t.Date);
+    if (date) bits.push(esc(date));
+    const tc = formatTimeControl(t.TimeControl);
+    if (tc) bits.push(esc(tc));
     // ECO, name, and the first move past the last position the table names
     if (report.book.name) {
         const exit = Core.bookExit(report.moves, report.book);
@@ -1979,7 +2002,7 @@ function renderPlayers() {
     const strip = (color) => {
         const t = report.game.tags;
         const title = color === 'w' ? t.WhiteTitle : t.BlackTitle;
-        const elo = color === 'w' ? t.WhiteElo : t.BlackElo;
+        const elo = playerElo(color);
         const name = (color === 'w' ? t.White : t.Black) || (color === 'w' ? 'White' : 'Black');
         return `<span class="rv-p-dot"></span>`
             + (title && title !== '-' ? `<span class="rv-p-title">${esc(title)}</span>` : '')

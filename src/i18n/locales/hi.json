@@ -1239,6 +1239,8 @@
   "rv.hdr_ms": "{n} ms/चाल",
   "rv.hdr_engines": ", {n} इंजन",
   "rv.hdr_lines": "{n} लाइन",
+  "rv.tc_day": "प्रति चाल 1 दिन",
+  "rv.tc_days": "प्रति चाल {n} दिन",
   "rv.no_commentary": "कोई टिप्पणी नहीं: {error}",
   "rv.commentary_by": "हमारे अपने विश्लेषण पर chess.com के कोच v{v} की टिप्पणी - {of} में से {got} चालें",
   "rv.commentary_disagreed": ", और उसने {n} को हमसे अलग आँका",

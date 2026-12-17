@@ -1239,6 +1239,8 @@
   "rv.hdr_ms": "{n} ms/coup",
   "rv.hdr_engines": ", {n} moteurs",
   "rv.hdr_lines": "{n} ligne(s)",
+  "rv.tc_day": "1 jour par coup",
+  "rv.tc_days": "{n} jours par coup",
   "rv.no_commentary": "Pas de commentaire : {error}",
   "rv.commentary_by": "Commentaires du coach de chess.com v{v} sur notre propre analyse - {got} coups sur {of}",
   "rv.commentary_disagreed": ", et il en a évalué {n} autrement que nous",

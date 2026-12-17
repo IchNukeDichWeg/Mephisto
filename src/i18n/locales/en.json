@@ -1239,6 +1239,8 @@
   "rv.hdr_ms": "{n}ms/move",
   "rv.hdr_engines": ", {n} engines",
   "rv.hdr_lines": "{n} line(s)",
+  "rv.tc_day": "1 day per move",
+  "rv.tc_days": "{n} days per move",
   "rv.no_commentary": "No commentary: {error}",
   "rv.commentary_by": "Commentary by chess.com’s coach v{v} on our own analysis - {got} of {of} moves",
   "rv.commentary_disagreed": ", and it graded {n} differently from us",

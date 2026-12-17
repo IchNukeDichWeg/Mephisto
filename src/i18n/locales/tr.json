@@ -1239,6 +1239,8 @@
   "rv.hdr_ms": "{n} ms/hamle",
   "rv.hdr_engines": ", {n} motor",
   "rv.hdr_lines": "{n} hat",
+  "rv.tc_day": "hamle başına 1 gün",
+  "rv.tc_days": "hamle başına {n} gün",
   "rv.no_commentary": "Yorum yok: {error}",
   "rv.commentary_by": "Kendi analizimiz üzerine chess.com koçu v{v} yorumları - {of} hamlenin {got} tanesi",
   "rv.commentary_disagreed": ", ve {n} tanesini bizden farklı değerlendirdi",

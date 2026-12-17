@@ -1239,6 +1239,8 @@
   "rv.hdr_ms": "{n} ms/ruch",
   "rv.hdr_engines": ", silniki: {n}",
   "rv.hdr_lines": "linie: {n}",
+  "rv.tc_day": "1 dzień na ruch",
+  "rv.tc_days": "{n} dni na ruch",
   "rv.no_commentary": "Brak komentarza: {error}",
   "rv.commentary_by": "Komentarz trenera chess.com v{v} do naszej własnej analizy - {got} z {of} ruchów",
   "rv.commentary_disagreed": ", a {n} ocenił inaczej niż my",

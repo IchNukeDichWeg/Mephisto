@@ -2758,7 +2758,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         + 'var flipped = false, cursor = 3, retry = {ply: 4}, report = {game: {tags: {White: "Alice", Black: "Bob"}}};\n'
         + 'const esc = (s) => String(s);\n'
         + 'function renderRetry() { retried++; }\nfunction showPly() { plied++; renderPlayers(); }\n'
-        + fn('renderPlayers') + '\nrenderPlayers();\n' + handler, c);
+        + fn('playerElo') + fn('renderPlayers') + '\nrenderPlayers();\n' + handler, c);
     const before = els.rv_player_top.innerHTML.includes('Bob');
     els.rv_flip.on.click();
     const top = els.rv_player_top.innerHTML, bottom = els.rv_player_bottom.innerHTML;
@@ -5304,4 +5304,29 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok('REVIEW1-VIS-1: the first report sizes the graph to the room left once the clock strip and Key moments show',
            measured.length === 1 && measured[0] === final && final === 288, [measured, final]);
     } catch (e) { fails++; console.log('FAIL REVIEW1-VIS-1 threw: ' + (e && e.stack || e)); }
+}
+// ---- audit 3.1.343 VIS-FORMATS-3: the header skips an unknown date, reads the time control as players say it, and drops Elo "?" ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    try {
+        const dom = {rv_header: {innerHTML: ''}, rv_player_top: {innerHTML: ''}, rv_player_bottom: {innerHTML: ''}};
+        const c = {console, String, Number, $: (id) => dom[id]};
+        c.self = c; vm.createContext(c);
+        vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
+        vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
+        vm.runInContext('const Core = self.MephistoReviewCore; var report = null, board = null; const ENGINES = [{id: "sf", label: "Stockfish"}];\n'
+            + ['tr', 'esc', 'playerName', 'playerElo', 'playerLine', 'formatTimeControl', 'renderHeader', 'renderPlayers'].map(n => declSrc(rj, n)).join('\n'), c);
+        const head = (tags) => { c.__t = tags; vm.runInContext('report = {game: {tags: __t, result: "1-0"}, book: {}, moves: [], opts: {limitKind: "depth", limitValue: 12, multipv: 3}, engineId: "sf"}; renderHeader(); renderPlayers();', c);
+            return dom.rv_header.innerHTML; };
+        const meta = (tags) => /<div class="rv-meta">([^<]*)<\/div>/.exec(head(tags))[1];
+        ok('VIS-FORMATS-3: Date "????.??.??" leaves no empty slot between two dots',
+           meta({Event: 'Casual', Date: '????.??.??', TimeControl: '600+5'}) === 'Casual · 10+5 · Stockfish, depth 12, 3 line(s)', meta({Event: 'Casual', Date: '????.??.??', TimeControl: '600+5'}));
+        const tc = ['180+2', '600', '15+0', '90+1', '1/86400', '1/259200', '-', '?', '40/7200:3600'].map(x => vm.runInContext(`formatTimeControl(${JSON.stringify(x)})`, c));
+        ok('VIS-FORMATS-3: TimeControl reads minutes+increment, daily as days per move, and nothing for "-" or "?"',
+           JSON.stringify(tc) === JSON.stringify(['3+2', '10+0', '0.25+0', '1.5+1', '1 day per move', '3 days per move', '', '', '40/7200:3600']), tc);
+        const vs = head({White: 'Anonymous', Black: 'lichess AI', WhiteElo: '?', BlackElo: '1500'});
+        ok('VIS-FORMATS-3: an Elo of "?" is left out of the names line and the player strip, a real one stays',
+           /Anonymous &ndash; lichess AI \(1500\)/.test(vs) && !/rv-p-elo/.test(dom.rv_player_bottom.innerHTML) && /rv-p-elo">1500</.test(dom.rv_player_top.innerHTML),
+           [vs.slice(0, 80), dom.rv_player_bottom.innerHTML]);
+    } catch (e) { fails++; console.log('FAIL VIS-FORMATS-3 threw: ' + (e && e.stack || e)); }
 }

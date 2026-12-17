@@ -1239,6 +1239,8 @@
   "rv.hdr_ms": "{n} ms/手",
   "rv.hdr_engines": "、エンジン {n} 基",
   "rv.hdr_lines": "読み筋 {n} 本",
+  "rv.tc_day": "1手1日",
+  "rv.tc_days": "1手{n}日",
   "rv.no_commentary": "解説なし: {error}",
   "rv.commentary_by": "当方の解析に対する chess.com コーチ v{v} の解説 - {of} 手中 {got} 手",
   "rv.commentary_disagreed": "、うち {n} 手は当方と異なる評価",
