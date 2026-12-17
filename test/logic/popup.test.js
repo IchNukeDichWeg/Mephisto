@@ -8200,7 +8200,7 @@ const G1 = (() => {
     const {ok, make, run} = G1;
     const el = {hidden: true, textContent: '', innerHTML: '', clientWidth: 100, querySelector: () => null};
     const c = make(['=panel_line', '=panel_line_base', '=panel_line_idx', 'panel_line_reset', 'panel_line_push', 'render_panel_line'],
-        `var PANEL_ROOT = {getElementById: () => el};`, {el});
+        `var PANEL_ROOT = {getElementById: () => el}, config = {};`, {el});
     run(c, `panel_line_reset('8/8/8/8/8/8/8/K6k b - - 0 12'); panel_line_push('Kg2', 'h1g2', 'A'); panel_line_push('Kb2', 'a1b2', 'B'); panel_line_push('Kg3', 'g2g3', 'C');`);
     ok('G1: render_panel_line numbers from the base side and move number', el.innerHTML.includes('12...Kg2') && el.innerHTML.includes('13.Kb2') && !el.hidden, el.innerHTML);
     run(c, `panel_line_idx = 0; panel_line_push('Kh2', 'g2h2', 'D');`);
@@ -11066,4 +11066,54 @@ const G1 = (() => {
     const iqs = declSrc(psrc, 'init_quick_settings');
     ok('POPUP2-RARE-4 (3.1.343): the panel\'s Puzzle Mode toggle drops it too and re-runs the explorer branch',
        /if \(key === 'puzzle_mode'\) \{ explorer_data = null; explorer_error = null; explorer_error_kind = null; \}\s*if \(key === 'explorer' \|\| key === 'book_play' \|\| key === 'puzzle_mode'\) \{/.test(iqs));
+}
+
+// Audit 3.1.343 POPUP2-VIS-6: with Move notation = UCI the readout and the lines said g1f3 while the book rows
+// and the panel's move strip below them still said Nf3. Both now follow the setting, and a notation change
+// redraws them. Runs the REAL render_explorer, render_panel_line and storage listener.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const escAt = s.indexOf('const esc_html = ');
+    const esc = s.slice(escAt, s.indexOf(');\n', escAt) + 3);
+    const book = (notation) => {
+        const panel = {style: {}, innerHTML: ''};
+        const c = vm.createContext({PANEL_ROOT: {getElementById: () => panel}, config: {explorer: true, move_notation: notation},
+            explorer_data: {fen: 'f', opening: null, moves: [{san: 'Nf3', uci: 'g1f3', white: 5, draws: 3, black: 2}, {san: 'O-O', uci: 'e1g1', white: 1, draws: 1, black: 1}]},
+            explorer_error: null, explorer_error_kind: null, explorer_out_of_book: false, explorer_wanted: 'f',
+            draw_book_moves: () => {}, apply_explorer: () => {}, i18n: (k, d) => d});
+        try { vm.runInContext(esc + ['group_digits', 'explorer_note', 'render_explorer'].map(n => declSrc(s, n)).join('\n') + '\nrender_explorer();', c); }
+        catch (e) { return 'threw ' + e.message; }
+        return (panel.innerHTML.match(/<b>([^<]*)<\/b>/g) || []).join(' ');
+    };
+    const strip = (notation) => {
+        const el = {hidden: true, innerHTML: '', textContent: '', clientWidth: 300, scrollLeft: 0, querySelector: () => null};
+        const c = vm.createContext({PANEL_ROOT: {getElementById: () => el}, config: {move_notation: notation}, i18n: (k, d) => d,
+            panel_line: [{san: 'e4', uci: 'e2e4'}, {san: 'e5', uci: 'e7e5'}, {san: 'Nf3', uci: 'g1f3'}], panel_line_idx: 2,
+            panel_line_base: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'});
+        try { vm.runInContext(declSrc(s, 'render_panel_line') + '\nrender_panel_line();', c); } catch (e) { return 'threw ' + e.message; }
+        return el.innerHTML.replace(/<[^>]+>/g, '');
+    };
+    ok('POPUP2-VIS-6 (3.1.343): with UCI notation the book rows show g1f3 and e1g1', book('uci') === '<b>g1f3</b> <b>e1g1</b>', book('uci'));
+    ok('POPUP2-VIS-6 (3.1.343): ...and SAN still shows Nf3 and O-O', book('san') === '<b>Nf3</b> <b>O-O</b>', book('san'));
+    ok('POPUP2-VIS-6 (3.1.343): the panel move strip follows the setting too', strip('uci') === 'start 1.e2e4 e7e5 2.g1f3' && strip('san') === 'start 1.e4 e5 2.Nf3',
+       [strip('uci'), strip('san')]);
+    // a notation change from Settings redraws both at once
+    const keys = s.slice(s.indexOf('const LIVE_CONFIG_KEYS'), s.indexOf('\n];\n', s.indexOf('const LIVE_CONFIG_KEYS')) + 4);
+    const d = vm.createContext({console: {log() {}, warn() {}}, drawn: []});
+    let got;
+    try {
+        vm.runInContext(`var config = {move_notation: 'san'}, PANEL_BOOTED = true, config_watch_on = false, listener = null;
+            var last_eval = {fen: 'F'}, resync_after_config_change = false, setup_fen = null, fen_request_inflight = false, last_eval_string = null;
+            const ARROW_COLOR_KEYS = []; const chrome = {storage: {onChanged: {addListener: (f) => { listener = f; }}}};
+            function render_explorer() { drawn.push('book'); } function render_panel_line() { drawn.push('strip'); }
+            function draw_moves() {} function update_best_move() {} function update_evaluation() {}
+            function sync_quick_settings() {} function keep_alive() {} function keep_alive_wanted() {} function push_config() {}
+            function request_fen() {} function on_new_pos() {}
+            ${keys} ${declSrc(s, 'watch_config_changes')}
+            watch_config_changes();`, d);
+        vm.runInContext('listener', d)({move_notation: {newValue: '"uci"', oldValue: '"san"'}}, 'local');
+        got = d.drawn.slice();
+    } catch (e) { got = 'threw ' + e.message; }
+    ok('POPUP2-VIS-6 (3.1.343): a notation change in Settings redraws the book rows and the strip', Array.isArray(got) && got.includes('book') && got.includes('strip'), got);
 }

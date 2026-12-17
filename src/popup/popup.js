@@ -2518,7 +2518,9 @@ function render_explorer() {
         const w = Number(m.white) || 0, d = Number(m.draws) || 0, b = Number(m.black) || 0, n = w + d + b;
         if (!n) continue;
         const pct = v => Math.round(100 * v / n);
-        moves.push(`<div class="bk-line"><b>${esc_html(m.san)}</b> ` +
+        // the configured notation, as the lines above (the explorer sends both; castling uci is the king's step)
+        const mv = (config.move_notation === 'uci' && m.uci) ? m.uci : m.san;
+        moves.push(`<div class="bk-line"><b>${esc_html(mv)}</b> ` +
             `<span class="bk-pct">${pct(w)}/${pct(d)}/${pct(b)}%</span> ` +
             `<span class="bk-pct">(${group_digits(n)})</span></div>`);
     }
@@ -3867,7 +3869,8 @@ function render_panel_line() {
     panel_line.forEach((m, i) => {
         const ply = i + (black0 ? 1 : 0), n = move0 + Math.floor(ply / 2);
         const num = ply % 2 === 0 ? `${n}.` : (i === 0 ? `${n}...` : '');
-        parts.push(`<span class="pl-move${i === panel_line_idx ? ' pl-current' : ''}" data-idx="${i}">${num}${m.san}</span>`);
+        const mv = (config.move_notation === 'uci' && m.uci) ? m.uci : m.san;   // the configured notation, as notate()
+        parts.push(`<span class="pl-move${i === panel_line_idx ? ' pl-current' : ''}" data-idx="${i}">${num}${mv}</span>`);
     });
     el.innerHTML = parts.join(' ');
     // scroll the strip itself: scrollIntoView also scrolled the panel body sideways
@@ -9031,6 +9034,8 @@ function watch_config_changes() {
                 if (key === 'refute' || key === 'second_opinion' || key === 'human_error') {
                     draw_moves(); update_best_move(null);
                 }
+                // the book rows and the move strip redraw only on the next answer or move otherwise
+                if (key === 'move_notation') { render_explorer(); render_panel_line(); }
                 // a different player or filter is a different book
                 if (key === 'player_book' || key === 'player_book_user' || key === 'player_book_wins') {
                     player_book = null; player_book_for = ''; player_book_games = 0;
