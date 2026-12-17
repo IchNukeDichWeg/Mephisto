@@ -1471,7 +1471,7 @@ globalThis.largeBoardTable = () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
     const i = aj.indexOf('async function compareNets()'), j = aj.indexOf('function renderCmp(', i);
-    const els = {an_cmp_out: {innerHTML: ''}, an_cmp_meta: {textContent: ''}, an_cmp: {disabled: false}};
+    const els = {an_cmp_out: {innerHTML: '', classList: {remove() {}}}, an_cmp_meta: {textContent: ''}, an_cmp: {disabled: false}};
     const c = vm.createContext({els, drawn: [], step: null});
     vm.runInContext(`var positions = [], cursor = 0, pageGen = 0; const $ = (id) => els[id];
         const CMP_NETS = [{id: 'maia3', label: 'Maia-3'}]; const CFG = {an_band: '1500'}; const MAIA2_FIRST_PLY = 0;
@@ -2097,7 +2097,7 @@ globalThis.largeBoardTable = () => {
     const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
     const i = aj.indexOf('async function compareNets()'), j = aj.indexOf('function renderCmp(', i);
     if (i < 0 || j < 0) { ok('ANALYSIS-5 (3.1.337): compareNets slices out of analysis.js', false); return; }
-    const els = {an_cmp_out: {innerHTML: ''}, an_cmp_meta: {textContent: ''}, an_cmp: {disabled: false}};
+    const els = {an_cmp_out: {innerHTML: '', classList: {remove() {}}}, an_cmp_meta: {textContent: ''}, an_cmp: {disabled: false}};
     const c = vm.createContext({els, log: [], onStart: null});
     vm.runInContext(`let pageGen = 0; var positions = [{ply: 0, fen: 'f0', turn: 'w'}], cursor = 0; const $ = (id) => els[id];
         const CMP_NETS = [{id: 'maia', label: 'Maia-1'}, {id: 'maia2', label: 'Maia-2'}, {id: 'maia3', label: 'Maia-3'}, {id: 'elite-leela', label: 'Elite Leela'}];
@@ -3248,7 +3248,7 @@ globalThis.largeBoardTable = () => {
     const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
     const ej = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
     const i = aj.indexOf('async function compareNets()'), j = aj.indexOf('function renderCmp(', i);
-    const els = {an_cmp_out: {innerHTML: ''}, an_cmp_meta: {textContent: ''}, an_cmp: {disabled: false}};
+    const els = {an_cmp_out: {innerHTML: '', classList: {remove() {}}}, an_cmp_meta: {textContent: ''}, an_cmp: {disabled: false}};
     const c = vm.createContext({els, cols: null});
     // the select's labels: the real engines.js declarations, the same ones the Human model select calls
     vm.runInContext(`${decls(ej, 'HUMAN_LABELS', 'humanLabel')}
@@ -3268,3 +3268,45 @@ globalThis.largeBoardTable = () => {
         .filter(f => /Maia-3/.test(JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8'))['an.cmp_maia3_opening'] || 'Maia-3'));
     ok('ANALYSIS-VIS-18: ...and every locale\'s opening suffix spells it Maia 3', bad.length === 0, bad);
 })().catch(e => { fails++; console.log('FAIL ANALYSIS-VIS-18 checks threw: ' + (e && e.stack || e)); });
+// ---- audit 3.1.343 ANALYSIS-VIS-16: a Compare nets table never stands for a position it was not computed for ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const fn = (head) => declOf(aj, head);
+    const cls = new Set();
+    const els = {an_cmp_out: {innerHTML: '', classList: {remove: (k) => cls.delete(k), toggle: (k, on) => (on ? cls.add(k) : cls.delete(k))}},
+                 an_cmp_meta: {textContent: ''}, an_cmp: {disabled: false}};
+    const c = vm.createContext({els, step: null});
+    vm.runInContext(`let pageGen = 0, match = null, board = {position() {}}; var positions = [], cursor = 0; const $ = (id) => els[id] || null;
+        const CMP_NETS = [{id: 'maia3', label: 'Maia 3'}]; const CFG = {an_band: '1500'}; const MAIA2_FIRST_PLY = 0;
+        const anVariant = () => 'chess', cfg = () => '', nearestMaia1Band = (b) => b, ratingFor = (k, b) => b, fenPly = () => 9, engineOpts = () => ({});
+        const makeEngine = () => ({start: async () => {}, dispose() {}, analyse: async () => { if (step) step(); return {lines: [{pv: ['e2e4'], prob: 0.5}]}; }});
+        const esc = String, sanOf = (f, u) => u, largeGame = () => false, evalCache = new Map(), evalCache2 = new Map(), humanCache = new Map(), humanCacheKey = (f) => f;
+        function buildBoard() {} function renderExtras() {} function renderEval() {} function renderEngineLines() {} function renderHumanLines() {}
+        function renderArrows() {} function renderBook() {} function highlightMove() {}
+        ${decls(aj, 'tr', 'numText')}
+        ${fn('let cmpNode')}
+        ${fn('async function compareNets()')}
+        ${fn('function renderCmp(')}
+        ${fn('function render()')}`, c);
+    vm.runInContext(`positions = Array.from({length: 12}, (_, k) => ({ply: k, fen: 'f' + k, turn: 'w'})); cursor = 5;`, c);
+    await vm.runInContext('compareNets()', c);
+    const drawn = /an-cmp-table/.test(els.an_cmp_out.innerHTML);
+    vm.runInContext('cursor = 8; render();', c);
+    const away = cls.has('an-cmp-stale');
+    vm.runInContext('cursor = 5; render();', c);
+    const back = cls.has('an-cmp-stale');
+    ok('ANALYSIS-VIS-16: a table drawn at ply 5 fades when the board steps to ply 8, and is live again back at ply 5',
+       drawn && away && !back, {drawn, away, back});
+    // the run at ply 8 is discarded because the user steps on during the load: the ply 5 table must not stay up under it
+    vm.runInContext('cursor = 8; render();', c);
+    c.step = () => vm.runInContext('cursor = 9;', c);
+    const runP = vm.runInContext('compareNets()', c);
+    const fadedDuringLoad = cls.has('an-cmp-stale');
+    await runP;
+    ok('ANALYSIS-VIS-16: ...a new run clears the fade with the old table', !fadedDuringLoad, [...cls]);
+    ok('ANALYSIS-VIS-16: ...a run discarded because the board moved on leaves no older table under its meta',
+       els.an_cmp_out.innerHTML === '' && /discarded/.test(els.an_cmp_meta.textContent), {out: els.an_cmp_out.innerHTML, meta: els.an_cmp_meta.textContent});
+    vm.runInContext('render();', c);
+    ok('ANALYSIS-VIS-16: ...and with no table, nothing is marked stale', !cls.has('an-cmp-stale'), [...cls]);
+})().catch(e => { fails++; console.log('FAIL ANALYSIS-VIS-16 checks threw: ' + (e && e.stack || e)); });

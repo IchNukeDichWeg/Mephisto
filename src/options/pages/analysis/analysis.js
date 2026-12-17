@@ -1210,11 +1210,20 @@ function nearestMaia1Band(rating) {
     return MAIA_BANDS.reduce((best, b) => Math.abs(b - r) < Math.abs(best - r) ? b : best, MAIA_BANDS[0]);
 }
 
+// The node the Compare nets table was computed for. The table stays up while the user steps (a run
+// takes tens of seconds) but greys out on any other position, and the meta names its ply.
+let cmpNode = null;
+
 async function compareNets() {
     const pos = positions[cursor], atPly = cursor;
     const gen = pageGen;
     const out = $('an_cmp_out'), meta = $('an_cmp_meta'), btn = $('an_cmp');
     if (!pos || !out) return;
+    // the old table goes at once: left up, a run discarded because the board moved on kept it on screen
+    // under the new meta, with no ply of its own
+    cmpNode = null;
+    out.innerHTML = '';
+    out.classList.remove('an-cmp-stale');
     if (anVariant() !== 'chess') { out.innerHTML = `<div class="an-note">${esc(tr('an.cmp_std_only', 'The human nets know standard chess only.'))}</div>`; return; }
     btn.disabled = true;
     const band = String(cfg('an_band') || CFG.an_band);
@@ -1260,6 +1269,8 @@ async function compareNets() {
 
 function renderCmp(pos, cols) {
     const out = $('an_cmp_out');
+    cmpNode = pos;
+    out.classList.remove('an-cmp-stale');
     // rows are MOVES, columns are nets: a disagreement shows as a gap in a row
     const moves = [];
     for (const c of cols) for (const m of (c.moves || [])) if (!moves.includes(m.uci)) moves.push(m.uci);
@@ -1457,6 +1468,7 @@ function render() {
     renderHumanLines(pos, hum);
     renderArrows(pos, ev, hum);
     renderBook();
+    $('an_cmp_out')?.classList.toggle('an-cmp-stale', !!cmpNode && cmpNode !== pos);
     highlightMove();
 }
 

@@ -216,6 +216,8 @@ html.dark .an-status.an-err { color: #f07a7a; }
 .an-lbar i { display: block; height: 100%; background: var(--an-rank, #7f8b95); }
 
 .an-book { margin-top: 16px; }
+/* a Compare nets table for a position no longer on the board: kept (it took tens of seconds) but faded */
+.an-cmp-stale { opacity: .45; }
 
 /* Moves by rating: ONE chart, each line named at its end, a readout that follows the pointer */
 .an-bands { margin-top: 18px; position: relative; }
