@@ -613,7 +613,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     ok('the fit switches Play-like matching off, and says so',
-       /setCfg\('humanize_match', false\);\s*btn\.textContent = tr\('rv\.fit_done', 'Fitted from \{n\} moves - Play-like matching off', \{n: fit\.n\}\);/.test(src));
+       /setCfg\('humanize_match', false\);\s*fitSay\(tr\('rv\.fit_done', 'Fitted from \{n\} moves - Play-like matching off', \{n: fit\.n\}\)\);/.test(src));
     ok('SIMP-MODEL: ...and clears a target accuracy, so the settings page\'s Error Model reads Custom mix',
        /setCfg\('humanize_target_acc', 0\);\s*setCfg\('humanize_match', false\);/.test(src));
 }
@@ -2768,33 +2768,33 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        [c.retried, c.plied, top, bottom]);
 }
 {
-    // The Fit Humanize button is translated by data-i18n; its timers must restore that label, not
-    // the English literal, or a translated UI shows English after one Fit.
+    // The Fit Humanize button is translated by data-i18n. Its result used to replace that label and a
+    // timer put an English literal back; since SHOT-REVIEW-18 the label is never touched and the result
+    // is a translated status line.
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const nl = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/nl.json', 'utf8'));
-    const trLine = declSrc(rv, 'tr');
-    const a = rv.indexOf("$('rv_fit').addEventListener('click', () => {"), b = rv.indexOf('\n        });', a) + 12;
+    const a = rv.indexOf('        let fitFor = null;'), b = rv.indexOf('\n', rv.indexOf("$('rv_fit_cancel')", a)) + 1;
     const run = (fit) => {
         const els = {};
-        const timers = [];
         const c = vm.createContext({String, Object, console,
             MephistoI18n: {t: (k, d, v) => String(k in nl ? nl[k] : d).replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? v[x] : m))},
-            prompt: () => '1', fitHumanize: () => fit,
-            MephistoConfig: {set() {}}, setCfg() {}, setTimeout: (f, ms) => { timers.push(f); },
-            $: (id) => (els[id] = els[id] || {id, textContent: nl['rv.fit_humanize'], on: {}, addEventListener(ev, f) { this.on[ev] = f; }})});
-        vm.runInContext(trLine + '\nvar report = {moves: [], game: {tags: {}}};\n' + rv.slice(a, b), c);
+            fitHumanize: () => fit, MephistoConfig: {set() {}}, setCfg() {}, report: null,
+            $: (id) => (els[id] = els[id] || {id, textContent: id === 'rv_fit' ? nl['rv.fit_humanize'] : '', on: {},
+                classList: {toggle() {}, add() {}}, addEventListener(ev, f) { this.on[ev] = f; }})});
+        vm.runInContext(['tr', 'awayStatus', 'statusLine'].map(n => declSrc(rv, n)).join('\n') + '\nreport = {moves: [], game: {tags: {}}};\n' + rv.slice(a, b), c);
         els.rv_fit.on.click();
-        const shown = els.rv_fit.textContent;
-        timers.forEach(f => f());
-        return [shown, els.rv_fit.textContent];
+        els.rv_fit_w.on.click();
+        return [els.rv_fit_status.textContent, els.rv_fit.textContent];
     };
     const want = nl['rv.fit_humanize'];
-    const none = run(null), done = run({n: 12, pct: {best: 50}});
-    ok('REVIEW2-4 (3.1.335): after "No gradeable moves" the button goes back to its translated label',
-       none[0] !== want && none[1] === want, none);
-    ok('REVIEW2-4 (3.1.335): after a fit the button goes back to its translated label',
-       /12/.test(done[0]) && done[1] === want, done);
+    try {
+        const none = run(null), done = run({n: 12, pct: {best: 50}});
+        ok('REVIEW2-4 (3.1.335): "No gradeable moves" is a translated status line and the button keeps its label',
+           none[0] === nl['rv.fit_none'] && none[1] === want, none);
+        ok('REVIEW2-4 (3.1.335): a fit\'s result is a translated status line and the button keeps its label',
+           /12/.test(done[0]) && done[0] !== 'Fitted from 12 moves - Play-like matching off' && done[1] === want, done);
+    } catch (e) { fails++; console.log('FAIL REVIEW2-4 threw: ' + (e && e.message || e)); }
 }
 {
     // The export clones the board at ply 0 with the engine arrows; rankTag puts the rank digit in a
@@ -6251,3 +6251,41 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
            {starts, reads, kept: vm.runInContext('report', e) === prior, note: dom.rv_pgn_status.textContent, said});
     } catch (err) { fails++; console.log('FAIL REVIEW2-RARE-4 threw: ' + (err && err.stack || err)); }
 })();
+// ---- audit 3.1.343 SHOT-REVIEW-18: Fit Humanize asks with two named buttons, not a typed 1 or 2 ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    try {
+        const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+        const html = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
+        const de = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
+        const a = rv.indexOf("        $('rv_fit').addEventListener('click', () => {");
+        const from = rv.lastIndexOf('\n', rv.lastIndexOf('let fitFor', a)) + 1, to = rv.indexOf('\n', rv.indexOf("$('rv_fit_cancel')", a)) + 1;
+        const els = {}, fits = [], prompted = [];
+        const c = vm.createContext({String, Object, console,
+            MephistoI18n: {t: (k, d, v) => String(k in de ? de[k] : d).replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? v[x] : m))},
+            prompt: (q) => { prompted.push(q); return '2'; }, fitHumanize: (m, col) => { fits.push(col); return {n: 9, pct: {best: 40}}; },
+            MephistoConfig: {set() {}}, setCfg() {}, lastNote: null,
+            $: (id) => (els[id] = els[id] || {id, textContent: '', hidden: true, on: {},
+                classList: {toggle(k, on) { if (k === 'hidden') els[id].hidden = !!on; }, add(k) { if (k === 'hidden') els[id].hidden = true; }},
+                addEventListener(ev, f) { this.on[ev] = f; }})});
+        vm.runInContext(['tr', 'awayStatus', 'statusLine'].map(n => declSrc(rv, n)).join('\n') + '\nvar report = {moves: [1], game: {tags: {White: "Anna", Black: "Ben"}}};\n'
+            + rv.slice(from, to), c);
+        els.rv_fit.textContent = 'Humanize an Spieler anpassen';
+        els.rv_fit.on.click();
+        const opened = {shown: !els.rv_fit_pick.hidden, w: els.rv_fit_w.textContent, b: els.rv_fit_b.textContent};
+        els.rv_fit_b.on.click();
+        ok('SHOT-REVIEW-18: Fit opens two buttons named after the players, with no native prompt',
+           prompted.length === 0 && opened.shown && opened.w === 'Anna (Weiß)' && opened.b === 'Ben (Schwarz)'
+           && /id="rv_fit_pick" class="set-row hidden"/.test(html), {prompted, opened});
+        ok('SHOT-REVIEW-18: ...the Black button fits Black, closes the row and reports in a status line under it, not in the button',
+           fits.join() === 'b' && els.rv_fit_pick.hidden && /9/.test(els.rv_fit_status.textContent) && !els.rv_fit_status.hidden
+           && els.rv_fit.textContent === 'Humanize an Spieler anpassen' && /id="rv_fit_status" class="rv-status hidden"/.test(html),
+           {fits, status: els.rv_fit_status.textContent, btn: els.rv_fit.textContent});
+        els.rv_fit.on.click();
+        vm.runInContext('report = {moves: [2], game: {tags: {}}};', c);   // a new run's report lands while the row is open
+        els.rv_fit_w.on.click();
+        els.rv_fit.on.click(); els.rv_fit_cancel.on.click();
+        ok('SHOT-REVIEW-18: ...a pick after the report changed fits nothing, and Cancel closes the row',
+           fits.length === 1 && els.rv_fit_pick.hidden, {fits, hidden: els.rv_fit_pick.hidden});
+    } catch (e) { fails++; console.log('FAIL SHOT-REVIEW-18 threw: ' + (e && e.stack || e)); }
+}

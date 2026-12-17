@@ -1102,6 +1102,7 @@
   "set.tb_summary": "{done} downloaded ({mb} MB), {skipped} already there. Press Check to verify.",
   "set.tb_summary_failed": "{done} downloaded ({mb} MB), {skipped} already there, {failed} failed. Press Check to verify.",
   "rv.fit_humanize": "Fit Humanize to a player",
+  "rv.fit_which": "Fit the Humanize move mix to",
   "an.cmp_nets": "Compare nets",
   "an.cmp_run": "Run",
   "panel.msg.opp_prep": "{who} has played {move} here ({n}x)",

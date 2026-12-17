@@ -1102,6 +1102,7 @@
   "set.tb_summary": "Pobrano: {done} ({mb} MB), już były: {skipped}. Naciśnij „Sprawdź”, aby zweryfikować.",
   "set.tb_summary_failed": "Pobrano: {done} ({mb} MB), już były: {skipped}, nieudane: {failed}. Naciśnij „Sprawdź”, aby zweryfikować.",
   "rv.fit_humanize": "Dopasuj Uczłowieczenie do gracza",
+  "rv.fit_which": "Dopasuj mieszankę ruchów Uczłowieczenia do",
   "an.cmp_nets": "Porównaj sieci",
   "an.cmp_run": "Uruchom",
   "panel.msg.opp_prep": "{who} grał tu {move} ({n}x)",

@@ -1102,6 +1102,7 @@
   "set.tb_summary": "{done} indirildi ({mb} MB), {skipped} zaten vardı. Doğrulamak için «Denetle»ye bas.",
   "set.tb_summary_failed": "{done} indirildi ({mb} MB), {skipped} zaten vardı, {failed} başarısız. Doğrulamak için «Denetle»ye bas.",
   "rv.fit_humanize": "İnsanlaştır'ı bir oyuncuya uyarla",
+  "rv.fit_which": "İnsanlaştır'ın hamle karışımını şuna uyarla",
   "an.cmp_nets": "Ağları karşılaştır",
   "an.cmp_run": "Çalıştır",
   "panel.msg.opp_prep": "{who} burada {move} oynadı ({n}x)",

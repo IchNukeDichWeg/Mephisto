@@ -1102,6 +1102,7 @@
   "set.tb_summary": "{done} scaricati ({mb} MB), {skipped} già presenti. Premi «Verifica» per controllare.",
   "set.tb_summary_failed": "{done} scaricati ({mb} MB), {skipped} già presenti, {failed} non riusciti. Premi «Verifica» per controllare.",
   "rv.fit_humanize": "Adatta Umanizza a un giocatore",
+  "rv.fit_which": "Adatta il mix di mosse di Umanizza a",
   "an.cmp_nets": "Confronta le reti",
   "an.cmp_run": "Avvia",
   "panel.msg.opp_prep": "{who} qui ha giocato {move} ({n}x)",

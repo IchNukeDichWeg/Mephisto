@@ -1102,6 +1102,7 @@
   "set.tb_summary": "{done} transferidos ({mb} MB), {skipped} já existiam. Carrega em «Verificar» para confirmar.",
   "set.tb_summary_failed": "{done} transferidos ({mb} MB), {skipped} já existiam, {failed} falharam. Carrega em «Verificar» para confirmar.",
   "rv.fit_humanize": "Ajustar Humanizar a um jogador",
+  "rv.fit_which": "Ajustar a mistura de lances do Humanizar a",
   "an.cmp_nets": "Comparar redes",
   "an.cmp_run": "Executar",
   "panel.msg.opp_prep": "{who} jogou {move} aqui ({n}x)",

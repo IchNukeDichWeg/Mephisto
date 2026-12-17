@@ -1102,6 +1102,7 @@
   "set.tb_summary": "{done} heruntergeladen ({mb} MB), {skipped} schon vorhanden. Klicke auf „Prüfen“ zur Kontrolle.",
   "set.tb_summary_failed": "{done} heruntergeladen ({mb} MB), {skipped} schon vorhanden, {failed} fehlgeschlagen. Klicke auf „Prüfen“ zur Kontrolle.",
   "rv.fit_humanize": "Humanisieren an Spieler anpassen",
+  "rv.fit_which": "Zugmix von Humanisieren anpassen an",
   "an.cmp_nets": "Netze vergleichen",
   "an.cmp_run": "Start",
   "panel.msg.opp_prep": "{who} hat hier {move} gespielt ({n}x)",

@@ -1102,6 +1102,7 @@
   "set.tb_summary": "{done} téléchargés ({mb} Mo), {skipped} déjà présents. Appuyez sur « Vérifier » pour contrôler.",
   "set.tb_summary_failed": "{done} téléchargés ({mb} Mo), {skipped} déjà présents, {failed} en échec. Appuyez sur « Vérifier » pour contrôler.",
   "rv.fit_humanize": "Ajuster Humaniser à un joueur",
+  "rv.fit_which": "Ajuster le mélange de coups de Humaniser à",
   "an.cmp_nets": "Comparer les réseaux",
   "an.cmp_run": "Lancer",
   "panel.msg.opp_prep": "{who} a joué {move} ici ({n}x)",

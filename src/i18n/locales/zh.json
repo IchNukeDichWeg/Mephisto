@@ -1102,6 +1102,7 @@
   "set.tb_summary": "已下载 {done} 个（{mb} MB），{skipped} 个已存在。点击“检查”进行验证。",
   "set.tb_summary_failed": "已下载 {done} 个（{mb} MB），{skipped} 个已存在，{failed} 个失败。点击“检查”进行验证。",
   "rv.fit_humanize": "按棋手拟合拟人化",
+  "rv.fit_which": "将拟人化走法比例拟合到",
   "an.cmp_nets": "比较网络",
   "an.cmp_run": "运行",
   "panel.msg.opp_prep": "{who} 在这里走过 {move}（{n} 次）",

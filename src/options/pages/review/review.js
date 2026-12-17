@@ -2911,6 +2911,8 @@ async function onRun(all = false) {
     runInputText = $('rv_pgn')?.value || ''; runInputPick = $('rv_game_select')?.value || '0';
     if ($('rv_export')) $('rv_export').disabled = true;
     if ($('rv_fit')) $('rv_fit').disabled = true;
+    // its buttons name the old report's players, and its line speaks of the old report
+    for (const id of ['rv_fit_pick', 'rv_fit_status']) $(id)?.classList.add('hidden');
     if (is4pcGame || String(cfg('rv_variant')) === '4pc') return run4pcReview();
     const batch = all === true && games.length > 1;
     const list = batch ? games : [selectedGame()];
@@ -3936,28 +3938,40 @@ class ReviewPage {
         $('rv_card_save')?.addEventListener('click', saveCard);
         $('rv_li_import')?.addEventListener('click', () => sendToLichess('import', $('rv_li_import')));
         $('rv_li_study_btn')?.addEventListener('click', () => sendToLichess('study', $('rv_li_study_btn')));
-        // Asks which player, with the game's two names; it writes a real change to the panel, so it says
-        // what it measured and from how many moves.
+        // Asks which player with two buttons named after the game's players; it writes a real change to the
+        // panel, so it says what it measured and from how many moves. A native prompt took a typed 1 or 2
+        // (" 2" or a name did nothing), and the result rewrote this button's label, which doubled its width
+        // and re-wrapped the Run row: the result goes to a status line under the row instead (the PGN one
+        // is a screen above, out of sight from here).
+        let fitFor = null;   // the report the chooser was opened for
+        const fitPick = (show) => { $('rv_fit_pick')?.classList.toggle('hidden', !show); if (!show) fitFor = null; };
+        const fitSay = (t, bad) => { statusLine('rv_fit_status', t, bad); $('rv_fit_status')?.classList.toggle('hidden', !t); };
         $('rv_fit').addEventListener('click', () => {
             if (!report || !report.moves) return;
             const tags = report.game?.tags || {};
-            const white = tags.White || 'White', black = tags.Black || 'Black';
-            const ans = prompt(`Fit the Humanize move mix to which player?\n\n`
-                + `1 = ${white} (white)\n2 = ${black} (black)`, '1');
-            if (ans !== '1' && ans !== '2') return;
-            const fit = fitHumanize(report.moves, ans === '1' ? 'w' : 'b');
-            const btn = $('rv_fit');
-            // the translated label (data-i18n), not an English literal
-            const fitLabel = () => tr('rv.fit_humanize', 'Fit Humanize to a player');
-            if (!fit) { btn.textContent = tr('rv.fit_none', 'No gradeable moves'); setTimeout(() => btn.textContent = fitLabel(), 2500); return; }
+            const side = (c, name) => { const s = tr('color.' + c, c === 'white' ? 'White' : 'Black'); return name ? `${name} (${s})` : s; };
+            $('rv_fit_w').textContent = side('white', tags.White);
+            $('rv_fit_b').textContent = side('black', tags.Black);
+            fitFor = report;
+            fitSay('');
+            fitPick(true);
+        });
+        const fitTo = (colour) => {
+            const r = fitFor;
+            fitPick(false);
+            if (!r || r !== report || !r.moves) return;   // a new run replaced the report the buttons name
+            const fit = fitHumanize(r.moves, colour);
+            if (!fit) return fitSay(tr('rv.fit_none', 'No gradeable moves'), true);
             for (const [k, v] of Object.entries(fit.pct)) MephistoConfig.set(`humanize_${k}`, String(v));
             // Play-like matching and a target accuracy both override these shares, so without this the fit
             // changed nothing. The pair is the Error Model "Custom mix".
             setCfg('humanize_target_acc', 0);
             setCfg('humanize_match', false);
-            btn.textContent = tr('rv.fit_done', 'Fitted from {n} moves - Play-like matching off', {n: fit.n});
-            setTimeout(() => btn.textContent = fitLabel(), 4000);
-        });
+            fitSay(tr('rv.fit_done', 'Fitted from {n} moves - Play-like matching off', {n: fit.n}));
+        };
+        $('rv_fit_w')?.addEventListener('click', () => fitTo('w'));
+        $('rv_fit_b')?.addEventListener('click', () => fitTo('b'));
+        $('rv_fit_cancel')?.addEventListener('click', () => fitPick(false));
         $('rv_first').addEventListener('click', () => showPly(0));
         $('rv_prev').addEventListener('click', () => showPly(cursor - 1));
         $('rv_next').addEventListener('click', () => showPly(cursor + 1));

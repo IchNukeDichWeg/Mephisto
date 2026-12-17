@@ -1102,6 +1102,7 @@
   "set.tb_summary": "{done} डाउनलोड हुईं ({mb} MB), {skipped} पहले से थीं। पुष्टि के लिए «जाँचें» दबाएँ।",
   "set.tb_summary_failed": "{done} डाउनलोड हुईं ({mb} MB), {skipped} पहले से थीं, {failed} विफल। पुष्टि के लिए «जाँचें» दबाएँ।",
   "rv.fit_humanize": "मानवीय को खिलाड़ी पर फिट करें",
+  "rv.fit_which": "मानवीय चाल मिश्रण इस खिलाड़ी पर फिट करें",
   "an.cmp_nets": "नेट की तुलना",
   "an.cmp_run": "चलाएँ",
   "panel.msg.opp_prep": "{who} ने यहाँ {move} खेला है ({n}x)",

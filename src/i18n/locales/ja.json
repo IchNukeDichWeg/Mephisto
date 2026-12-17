@@ -1102,6 +1102,7 @@
   "set.tb_summary": "{done} 件をダウンロード（{mb} MB）、{skipped} 件は既存。「確認」を押して検証してください。",
   "set.tb_summary_failed": "{done} 件をダウンロード（{mb} MB）、{skipped} 件は既存、{failed} 件失敗。「確認」を押して検証してください。",
   "rv.fit_humanize": "「人間らしく」を棋士に合わせる",
+  "rv.fit_which": "「人間らしく」の手の配分を合わせる相手",
   "an.cmp_nets": "ネットを比較",
   "an.cmp_run": "実行",
   "panel.msg.opp_prep": "{who} はここで {move} を指しています ({n}回)",

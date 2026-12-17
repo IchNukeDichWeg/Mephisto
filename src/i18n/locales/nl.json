@@ -1102,6 +1102,7 @@
   "set.tb_summary": "{done} gedownload ({mb} MB), {skipped} waren er al. Klik op 'Controleren' om het na te gaan.",
   "set.tb_summary_failed": "{done} gedownload ({mb} MB), {skipped} waren er al, {failed} mislukt. Klik op 'Controleren' om het na te gaan.",
   "rv.fit_humanize": "Menselijk maken op een speler afstemmen",
+  "rv.fit_which": "De zettenmix van Menselijk maken afstemmen op",
   "an.cmp_nets": "Netten vergelijken",
   "an.cmp_run": "Uitvoeren",
   "panel.msg.opp_prep": "{who} speelde hier {move} ({n}x)",
