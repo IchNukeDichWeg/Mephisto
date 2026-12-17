@@ -868,7 +868,7 @@ function resizePanelBox() {
     const wrap = overlayEl(PANEL_OVERLAY_ID);
     const frame = wrap?.querySelector('.mephisto-panel-box');
     if (!wrap || !frame) return;
-    const scale = wrap.offsetWidth / POPUP_W; // the live scale: the user may have resized the panel
+    let scale = wrap.offsetWidth / POPUP_W; // the live scale: the user may have resized the panel
     let h = panelH();
     if (panelCompact) {
         h = compactFitH = Math.max(compactFitH, compactContentH(frame));
@@ -876,6 +876,20 @@ function resizePanelBox() {
         const content = panelContentH(frame);
         const ceiling = Math.floor(Math.max(240, (window.innerHeight - 60) / (scale || 1)));
         if (content > h) h = Math.min(content, Math.max(h, ceiling));
+    }
+    // The height follows the width, so a width saved in a taller window (or a window made shorter)
+    // stood taller than the window: a 681 px panel was 799 px in a 700 px window, its last rows and
+    // the only resize grip below the fold. The width is cut to where the box fits, the grip's rule
+    // (340 the floor, 95% of the width the cap). Not saved: the next drag or resize stores it. Not
+    // during a drag, grip resize or minimize, as keepPanelInView.
+    if (frame.style.pointerEvents !== 'none') {
+        const fitW = Math.min(Math.max(Math.floor((panelViewH() - 24) / h * POPUP_W), 340),
+            Math.round(window.innerWidth * 0.95));
+        if (wrap.offsetWidth > fitW) {
+            scale = fitW / POPUP_W;
+            wrap.style.width = `${fitW}px`;
+            frame.style.transform = `scale(${scale})`;
+        }
     }
     frame.style.height = `${h}px`;
     wrap.style.height = `${Math.round(24 + h * scale)}px`;
@@ -1256,7 +1270,8 @@ async function toggleOverlay() {
         saveOverlayBox(wrap);
     }, {signal});
     applyPanelStyle();
-    window.addEventListener('resize', applyPanelStyle, {signal});
+    // the size first, then the spot: a narrower or shorter window can need both
+    window.addEventListener('resize', () => { resizePanelBox(); applyPanelStyle(); }, {signal});
 }
 
 // Help mode: the engine's best move as an arrow on the site's board, to play yourself.

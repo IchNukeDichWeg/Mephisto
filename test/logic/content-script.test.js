@@ -3957,8 +3957,9 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
                     querySelector: (s) => s === '#mephisto-panel-body' ? body : null, style: {}};
         };
         const c = vm.createContext({getComputedStyle: (e) => ({position: e.pos, bottom: e.bottom}), POPUP_W: 568,
-            keepPanelInView: () => {}, panelContentH: () => 0, panelH: () => 280, PANEL_OVERLAY_ID: 'x', window: {innerHeight: 1000}});
-        vm.runInContext(['COMPACT_H', 'COMPACT_MIN_H', 'compactContentH', 'compactFitH', 'panelCompact', 'resizePanelBox', 'setPanelCompact']
+            keepPanelInView: () => {}, panelContentH: () => 0, panelH: () => 280, PANEL_OVERLAY_ID: 'x', window: {innerHeight: 1000, innerWidth: 1600},
+            document: {documentElement: {clientHeight: 1000}}});   // panelViewH: the width-to-fit rule (CONTENT1-RARE-1)
+        vm.runInContext(['COMPACT_H', 'COMPACT_MIN_H', 'compactContentH', 'compactFitH', 'panelCompact', 'resizePanelBox', 'panelViewH', 'setPanelCompact']
             .map(n => declSrc(cs, n)).join('\n') + '\nthis.fitH = () => compactFitH;', c);
         const fit = (o) => c.compactContentH(make(o));
         ok('SHOT-LIVE-11: no lines, no notice: the floor (150), not the fixed 280', fit({}) === 150, fit({}));
@@ -4338,4 +4339,35 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('CONTENT1-RARE-9: a free panel that was free already (the fresh-install top-right spot) keeps following the edge',
        fresh.right === '0px', fresh);
     ok('CONTENT1-RARE-9: Dock Right still pins right', dock('free', 'right').right === '0px');
+}
+
+// ---- audit 3.1.343 CONTENT1-RARE-1: a panel saved in a taller window is cut to fit a shorter one ----
+// Shot live_1024x700: a 681 px panel stood 799 px tall in a 700 px window, its last rows and the
+// resize grip below the fold.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const c = vm.createContext({POPUP_W: 568, POPUP_H: 646, COMPACT_H: 280, BOOK_H: 132, panelCompact: false, panelBook: false,
+        PANEL_OVERLAY_ID: 'p', window: {innerWidth: 1024, innerHeight: 700}, document: {documentElement: {clientHeight: 700}},
+        keepPanelInView() {}, wrap: null, overlayEl: (id) => id === 'p' ? c.wrap : null,
+        compactFitH: 0, compactContentH: () => 280});   // compact sizes by its content since SHOT-LIVE-11
+    vm.runInContext(['panelH', 'panelContentH', 'resizePanelBox', 'panelViewH'].map(n => declSrc(cs, n)).join('\n'), c);
+    const run = (width, {vh = 700, iw = 1024, content = 600, pe = 'auto', compact = false} = {}) => {
+        c.window.innerHeight = vh; c.document.documentElement.clientHeight = vh; c.window.innerWidth = iw; c.panelCompact = compact;
+        const frame = {style: {pointerEvents: pe, transform: `scale(${width / 568})`}, querySelector: () => ({scrollHeight: content})};
+        const wrap = {style: {width: `${width}px`}, get offsetWidth() { return parseFloat(this.style.width); }, querySelector: () => frame};
+        c.wrap = wrap;
+        vm.runInContext('resizePanelBox()', c);
+        return {w: parseFloat(wrap.style.width), h: parseFloat(wrap.style.height), t: frame.style.transform};
+    };
+    const r = run(681);
+    ok('CONTENT1-RARE-1: the 681 px panel in a 700 px window is cut until its bottom is inside, scale to match',
+       r.w === 594 && r.h <= 700 && r.t === `scale(${594 / 568})`, r);
+    ok('CONTENT1-RARE-1: a panel that fits keeps its width', run(454).w === 454 && run(681, {vh: 950}).w === 681);
+    ok('CONTENT1-RARE-1: 340 stays the floor in a very short window, and 95% of the width the cap',
+       run(681, {vh: 300}).w === 340 && run(900, {vh: 1400, iw: 800}).w === 760);
+    ok('CONTENT1-RARE-1: compact fits as it is; never during a drag, a grip resize or a minimize',
+       run(681, {compact: true}).w === 681 && run(681, {pe: 'none'}).w === 681);
+    ok('CONTENT1-RARE-1: a window resize refits the size before the spot',
+       /window\.addEventListener\('resize', \(\) => \{ resizePanelBox\(\); applyPanelStyle\(\); \}, \{signal\}\);/.test(cs));
 }
