@@ -2603,10 +2603,11 @@ globalThis.largeBoardTable = () => {
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const css = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.css', 'utf8');
-    // measured in the rig: fixed 150 + 360 + 165 ran 198px past an 800px window; now 360px at 1440, 100px at 700
-    ok('AN-BUDGET-FIT: the row has a 570px basis that may shrink; the slider gives way down to 100px; the readout is a fixed 36px',
+    // measured in the rig: fixed 150 + 360 + 165 ran 198px past an 800px window; now 360px at 1440, 80px at 760
+    // (the floor was 100px until SHOT-ANALYSIS-6 gave the budget label's info icon its own line)
+    ok('AN-BUDGET-FIT: the row has a 570px basis that may shrink; the slider gives way down to 80px; the readout is a fixed 36px',
        /\.an-budget-row \{ display: flex; align-items: center; gap: 12px; flex: 0 1 570px; min-width: 0;/.test(css)
-       && /\.an-slider \{ flex: 1 1 360px; min-width: 100px; outline: none; \}/.test(css)
+       && /\.an-slider \{ flex: 1 1 360px; min-width: 80px; outline: none; \}/.test(css)
        && /\.an-unit \{[^}]*flex: 0 0 36px;/.test(css));
 }
 // ---- AN-BAND-COLOURS: every move's colour reads as text on its own theme's page (the green ramp was 1.2:1) ----
@@ -2728,4 +2729,18 @@ globalThis.largeBoardTable = () => {
     const worst = text ? Math.min(...fills.map(f => ratio(text, f))) : 0;
     ok('SHOT-ANALYSIS-21: the rank fills are found (both engines, human, book)', fills.length >= 9, fills);
     ok('...the rank digit is 4.5:1 or more on every one of them', !!text && worst >= 4.5, { text, worst: +worst.toFixed(2) });
+}
+// ---- SHOT-ANALYSIS-6: the budget label keeps its info icon on its own line at narrow windows ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const css = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    // the generic label rule lets every setup label wrap; the budget's must win it (same specificity, later)
+    const generic = css.indexOf('.an-grid:not(.an-grid-load) > .an-f > span:first-child {');
+    const m = css.match(/\.an-grid\.an-grid-budget > \.an-f > span:first-child \{([^}]*)\}/);
+    ok('SHOT-ANALYSIS-6: the budget label neither shrinks nor wraps, so the (i) stays beside "Budget"',
+       !!m && /flex-shrink: 0;/.test(m[1]) && /white-space: nowrap;/.test(m[1]) && generic >= 0 && css.indexOf(m[0]) > generic, m && m[1]);
+    // every locale's label is one word, so nowrap never pushes a long phrase past the column
+    const oneWord = fs.readdirSync(ROOT + '/src/i18n/locales').filter(f => f.endsWith('.json'))
+        .map(f => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8'))['rv.budget'] || '').filter(t => /\s/.test(t.trim()));
+    ok('...every locale\'s "Budget" is one word', oneWord.length === 0, oneWord);
 }
