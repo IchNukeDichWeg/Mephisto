@@ -1279,9 +1279,15 @@ class GeneralSettings extends SettingsPage {
                 [rollbackBtn, 'rollback'], [resumeBtn, 'resume']]) b?.classList.toggle('hidden', !want[k]);
         };
 
+        // Each render or Check bumps `gen`; a run that resumes after a newer one started stops. Unchecking
+        // the box during the first GitHub check (up to 5 s) otherwise let that check's late "Up to date"
+        // overwrite the "Off" line under an unchecked box.
+        let gen = 0;
         const render = async () => {
+            const my = ++gen;
             const on = await MephistoUpdater.enabled();
             const granted = on && await MephistoUpdater.hasPermission();
+            if (my !== gen) return;
             cb.checked = on;
             buttons.forEach(b => b.disabled = !granted);
             Object.assign(st, {on, granted, dir: null, back: null, pending: null});
@@ -1292,6 +1298,7 @@ class GeneralSettings extends SettingsPage {
                     'On, but Chrome is no longer holding the download permission - switch this off and on again to ask for it.'));
             }
             const dir = await MephistoUpdater.savedFolder();
+            if (my !== gen) return;
             st.dir = dir;
             if (!dir) {
                 layout();
@@ -1303,6 +1310,7 @@ class GeneralSettings extends SettingsPage {
                 MephistoUpdater.rollbackInfo().catch(() => null),
                 MephistoUpdater.pendingInstall().catch(() => null),
             ]);
+            if (my !== gen) return;
             Object.assign(st, {back, pending});
             if (back && rollbackBtn) rollbackBtn.textContent = t('set.roll_back_to', 'Roll Back to v{version}', {version: back.version});
             layout();
@@ -1310,7 +1318,8 @@ class GeneralSettings extends SettingsPage {
                 return say(t('set.upd_interrupted', 'An update to v{version} was interrupted before it finished. Press {button} - the files are already downloaded.',
                     {version: pending.version, button: btn.resume()}));
             }
-            report(await MephistoUpdater.check().catch(() => null), dir);
+            const rel = await MephistoUpdater.check().catch(() => null);
+            if (my === gen) report(rel, dir);
         };
 
         const report = (rel, dir) => {
@@ -1345,10 +1354,13 @@ class GeneralSettings extends SettingsPage {
         });
 
         checkBtn.addEventListener('click', async () => {
+            const my = ++gen;
             say(t('set.upd_checking', 'Checking…'));
             buttons.forEach(b => b.disabled = true);
             const rel = await MephistoUpdater.check({force: true}).catch(() => null);
-            report(rel, await MephistoUpdater.savedFolder());
+            const dir = await MephistoUpdater.savedFolder();
+            if (my !== gen) return;   // the newer render owns the line and the buttons
+            report(rel, dir);
             buttons.forEach(b => b.disabled = false);
         });
 

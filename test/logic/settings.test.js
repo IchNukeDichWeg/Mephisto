@@ -5362,3 +5362,36 @@ const HK = (() => {
         .flatMap(l => { const x = loc(l); return keys.filter(k => !x[k] || x[k] === en[k] || ph(x[k]) !== ph(en[k])).map(k => l + ':' + k); });
     ok('VIS-I18N-8: every diagnostics and puzzle line is translated in all 13 other locales, with the same placeholders', keys.length === 11 && !bad.length, bad);
 })().catch(e => { fails++; console.log('FAIL VIS-I18N-8 checks threw: ' + (e && e.stack || e)); });
+// ---- GENERALJS-RARE-5 (3.1.343): a late update check never writes over the "Off" line ----
+(async () => {
+    const {ok, el, general, i18n} = G7;
+    // render() and Check had no generation guard: unchecking the box while the first GitHub check ran let
+    // that check's late "Up to date" land on top of "Off" under an unchecked box
+    const flush = async () => { for (let i = 0; i < 30; i++) await Promise.resolve(); };
+    const run = async (viaCheck) => {
+        const els = {};
+        for (const id of ['auto_update_checkbox', 'update_check_btn', 'update_folder_btn', 'update_install_btn', 'update_rollback_btn',
+            'update_resume_btn', 'update_status']) els[id] = el();
+        let on = true, answer;
+        const MephistoUpdater = {enabled: async () => on, hasPermission: async () => on, savedFolder: async () => ({name: 'mephisto'}),
+            rollbackInfo: async () => null, pendingInstall: async () => null, isReady: async () => false, folder: async () => null,
+            setEnabled: async (v) => { on = v; }, dropPermission: async () => {},
+            check: (o) => (viaCheck && !(o && o.force)) ? Promise.resolve(null) : new Promise(r => { answer = r; })};
+        const {page} = general({getElementById: (id) => els[id] || null}, {MephistoI18n: i18n, MephistoUpdater, navigator: {},
+            chrome: {runtime: {getManifest: () => ({version: '3.1.343'})}, storage: {local: {get: async () => ({}), remove: async () => {}}}}});
+        page.initUpdater();
+        await flush();
+        if (viaCheck) { els.update_check_btn.fire('click'); await flush(); }
+        els.auto_update_checkbox.checked = false;
+        els.auto_update_checkbox.fire('change');
+        await flush();
+        answer({latest: '3.1.344', newer: true, asset: true, size: 7.1e6});
+        await flush();
+        return {line: els.update_status.textContent, install: !els.update_install_btn.classList.contains('hidden'),
+            checkEnabled: !els.update_check_btn.disabled};
+    };
+    const first = await run(false), check = await run(true);
+    const off = (r) => /^Off - /.test(r.line) && !r.install && !r.checkEnabled;
+    ok('GENERALJS-RARE-5: switching updates off during the first check, or during a Check, leaves "Off" with no button on offer',
+       off(first) && off(check), [first, check]);
+})().catch(e => { fails++; console.log('FAIL GENERALJS-RARE-5 checks threw: ' + (e && e.stack || e)); });
