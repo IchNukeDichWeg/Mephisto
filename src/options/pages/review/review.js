@@ -2963,13 +2963,15 @@ async function onRun(all = false) {
                 if (!assets) built.prose = {error: tr('rv.ee_not_downloaded', 'the explanation engine is not downloaded - set Review with to chess.com\u2019s classifier and download it there')};
                 else {
                     progress(base + span * 0.97, label + tr('rv.p_coach', 'asking chess.com\u2019s coach'));
+                    // A Stop here keeps the finished analysis and says the commentary was stopped
+                    // ("No commentary: Stopped."); it used to wait out the coach and show it all beside "Stopped.".
                     try {
                         applyEeProse(built, await eeRun(assets, eeCommands({
                             positions: built.positions, moves: built.moves,
                             whiteElo: eeElo(list[g].tags, 'w'), blackElo: eeElo(list[g].tags, 'b'),
                             result: list[g].tags?.Result || '*', userColor: 'white',
-                        })));
-                    } catch (e) { built.prose = {error: String(e.message || e)}; }
+                        }), {isCancelled: () => cancel}));
+                    } catch (e) { built.prose = {error: cancel ? stoppedNote() : String(e.message || e)}; }
                 }
             }
             done.push(built);
@@ -3610,7 +3612,9 @@ class ReviewPage {
                     result: game.tags?.Result || '*',
                     userColor: 'white',
                     charm: charm?.model || null,
-                }));
+                }), {isCancelled: () => cancel});
+                // as after sfSearch: a Stop is a stop, not a classified report beside "Stopped."
+                if (cancel) throw new Error('stopped');
                 applyEeVerdict(built, verdict);
 
                 built.pgnText = gameText(game);

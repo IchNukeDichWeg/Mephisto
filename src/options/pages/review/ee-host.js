@@ -286,8 +286,9 @@ function sandboxFrame(assets, extra) {
 }
 
 // One batch of commands -> the verdict. A sandbox per run: the engine accumulates the game and has
-// no reset.
-function eeRun(assets, commands, {timeoutMs = 180000} = {}) {
+// no reset. `isCancelled`: Stop. The sandbox has no stop command, so a cancelled run is ended from
+// here (frame removed); without it Stop waited out the whole verdict, or the 180 s timeout on a hang.
+function eeRun(assets, commands, {timeoutMs = 180000, isCancelled = null} = {}) {
     return new Promise((resolve, reject) => {
         const frame = sandboxFrame(assets);
         let settled = false;
@@ -297,11 +298,13 @@ function eeRun(assets, commands, {timeoutMs = 180000} = {}) {
             if (settled) return;
             settled = true;
             clearTimeout(timer);
+            clearInterval(poll);
             window.removeEventListener('message', onMsg);
             try { frame.remove(); } catch (e) { /* already gone */ }
             err ? reject(err) : resolve(val);
         };
         const timer = setTimeout(() => finish(new Error('the explanation engine did not answer')), timeoutMs);
+        const poll = isCancelled ? setInterval(() => { if (isCancelled()) finish(new Error('stopped')); }, 200) : null;
         const onMsg = (ev) => {
             if (ev.source !== frame.contentWindow) return;
             const m = ev.data || {};

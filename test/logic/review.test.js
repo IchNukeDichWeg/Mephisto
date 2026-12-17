@@ -4597,7 +4597,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             if (m.cmd === 'boot') emit({type: 'booted'});
             if (m.cmd === 'send' && m.line === 'fetch analysis') { engineSays.forEach(line => emit({type: 'line', line})); emit({type: 'line', line: 'json {"whiteElo":1500,"positions":[]}'}); } }};
         return frame; }, body: {appendChild(f) { later(() => f.onload()); }}};
-    const c = vm.createContext({indexedDB, fetch: fetchImpl, Blob, setTimeout, clearTimeout, Promise, Number, Math, String, Error, Uint8Array, JSON, TextDecoder,
+    const c = vm.createContext({indexedDB, fetch: fetchImpl, Blob, setTimeout, clearTimeout, setInterval, clearInterval, Promise, Number, Math, String, Error, Uint8Array, JSON, TextDecoder,
         document, window: win, chrome: {runtime: {getURL: (p) => 'chrome-extension://x/' + p}}});
     c.self = c;
     const ee = vm.runInContext(src.replace(/^export \{[^}]*\};?\s*$/m, '') + '\n({eeCommands, eeRun, charmCached, charmDownload, charmForget, CHARM_URL, CHARM_KEY})', c);
@@ -4670,7 +4670,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        && /<button id="rv_charm_forget" class="set-btn hidden" type="button" data-i18n="rv.charm_forget">/.test(rh)
        && /data-i18n="rv\.charm" data-i18n-tip="rv\.tip\.charm"/.test(rh) && /<div id="rv_charm_status" class="rv-status"><\/div>/.test(rh));
     ok('CHARM: the classify run reads the cached model and hands it to eeCommands; an unused model is reported',
-       /const charm = await charmCached\(\);\s*const verdict = await eeRun\(assets, eeCommands\(\{[\s\S]*?charm: charm\?\.model \|\| null,\s*\}\)\);/.test(rj)
+       /const charm = await charmCached\(\);\s*const verdict = await eeRun\(assets, eeCommands\(\{[\s\S]*?charm: charm\?\.model \|\| null,\s*\}\), \{isCancelled: \(\) => cancel\}\);/.test(rj)
        && /if \(verdict\.charmUnused\) charmSay\(tr\('rv\.charm_unused'[^\n]*\n\s*else if \(charm\) charmSync\(\);/.test(rj));
     ok('CHARM: a model warning or failed download said while the page was away comes back on the revisit',
        /const charmReady = charmSync\(\);/.test(rj) && /const charmSaid = awayStatus\.rv_charm_status;\s*if \(charmSaid\?\.bad\) charmReady\.finally\(\(\) => statusLine\('rv_charm_status', charmSaid\.text, true\)\);/.test(rj));
@@ -6045,3 +6045,71 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
            vm.runInContext('games.length === 1 && games[0] === "kept"', c), vm.runInContext('games', c));
     } catch (e) { fails++; console.log('FAIL REVIEW2-RARE-6 threw: ' + (e && e.stack || e)); }
 }
+// ---- audit 3.1.343 REVIEW2-RARE-3: Stop during the coach / classifier step stops it ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    try {
+        // 1. the real eeRun: a sandbox that never answers, Stop pressed 50 ms in
+        const src = fs.readFileSync(ROOT + '/src/options/pages/review/ee-host.js', 'utf8');
+        const listeners = new Set();
+        let removed = 0;
+        const c = vm.createContext({Promise, Error, String, Object, setTimeout, clearTimeout, setInterval, clearInterval, console,
+            chrome: {runtime: {getURL: (p) => p}},
+            document: {createElement: () => ({style: {}, contentWindow: {postMessage() {}}, remove() { removed++; }}), body: {appendChild() {}}},
+            window: {addEventListener: (t, f) => listeners.add(f), removeEventListener: (t, f) => listeners.delete(f)}});
+        c.self = c;
+        const ee = vm.runInContext(src.replace(/^export \{[^}]*\};?\s*$/m, '') + '\n({eeRun})', c);
+        let stop = false;
+        setTimeout(() => { stop = true; }, 50);
+        const t0 = Date.now();
+        const got = await ee.eeRun({wasm: new ArrayBuffer(1)}, [], {timeoutMs: 30000, isCancelled: () => stop})
+            .then(() => 'resolved', (e) => String(e.message));
+        const ms = Date.now() - t0;
+        // 'stopped' is the proof (the timeout rejects with another message); ms only has to be far under the 30 s
+        // timeout: the rest of this file runs synchronously first, which took the 200 ms poll to ~1050 ms in the suite
+        ok('REVIEW2-RARE-3: Stop ends a coach/classifier run at once, not after its timeout', got === 'stopped' && ms < 10000, {got, ms});
+        ok('REVIEW2-RARE-3: ...and takes the sandbox frame and its listener down', removed === 1 && listeners.size === 0, {removed, listeners: listeners.size});
+
+        // 2. the real onRun: Stop while the coach is asked keeps the analysis and says the commentary stopped
+        const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+        const fn = (name) => declSrc(rj, name) + '\n';
+        const el = () => ({disabled: false, value: '', textContent: '', classList: {add() {}, remove() {}, toggle() {}}, scrollIntoView() {}});
+        const els = {};
+        const r = vm.createContext({console, Promise, setTimeout, Error, String, Object, Math,
+            $: (id) => (els[id] = els[id] || el()), cfg: (k) => ({rv_explain: true, rv_variant: 'chess'}[k]),
+            progress() {}, renderReport() {}, renderBatch() {}, disposeRig() {}, gameText: () => '', run4pcReview() {},
+            games: [{tags: {}}], selectedGame: () => ({tags: {}}),
+            startRig: async () => ({opts: {variant: 'chess'}}),
+            runReview: async () => ({positions: [], moves: [], opts: {variant: 'chess'}}),
+            eeCached: async () => ({}), eeCommands: () => [], eeElo: () => 1500, applyEeProse: (b) => { b.prose = {ok: true}; }});
+        vm.runInContext('var running = false, cancel = false, report = null, batchReports = null, batchInputText = "", is4pcGame = false, lastNote = null;\n'
+            + 'var eeRun = (a, cmds, o) => { cancel = true; note(stoppingNote()); '   // Stop pressed while the coach runs
+            + 'return (o && o.isCancelled && o.isCancelled()) ? Promise.reject(new Error("stopped")) : Promise.resolve({}); };\n'
+            + fn('tr') + fn('stoppingNote') + fn('stoppedNote') + fn('settleStopNote') + fn('note') + fn('onRun'), r);
+        await r.onRun();
+        const rep = vm.runInContext('report', r);
+        ok('REVIEW2-RARE-3: a Stop during the coach keeps the finished analysis without the commentary, and says so',
+           rep && rep.prose && rep.prose.error === 'Stopped.' && els.rv_pgn_status.textContent === 'Stopped.',
+           {prose: rep && rep.prose, status: els.rv_pgn_status.textContent});
+
+        // 3. the classifier button: a verdict that lands after Stop is not rendered beside "Stopped."
+        const handler = (head) => { const a = rj.indexOf(head); return rj.slice(a, rj.indexOf('\n        });\n', a) + 12); };
+        const dom = {};
+        let rendered = 0;
+        const e = vm.createContext({console: {warn() {}}, JSON, Math, String, Promise, Error, $: (id) => (dom[id] = dom[id] || Object.assign(el(), {addEventListener(ev, f) { this.click = f; }})),
+            renderBatch() {}, progress() {}, renderReport() { rendered++; }, games: [{tags: {}}], gameText: () => '1. e4 *', selectedGame: () => ({tags: {}}),
+            eeCached: async () => ({}), charmCached: async () => null, eeSync() {}, eeTier: () => ({movetime: 1000, build: 'x', label: 'Card'}), sfCached: async () => ({}),
+            buildPositions: () => ({positions: [], moves: []}), sfSearch: async () => {}, EE_MULTIPV: 2, EE_DEPTH: 10,
+            cfg: () => false, lookupOpening: async () => ({}), assemble: () => ({}), sfNiceName: () => 'SF', SF16_BUILD: 'y',
+            eeCommands: () => [], eeElo: () => null, applyEeVerdict() {}, eeEngineLabel: () => '', eeInstalled: 1, disposeRig() {}});
+        vm.runInContext('var running = false, cancel = false, report = null, batchReports = null, lastNote = null;\n'
+            + 'var eeRun = async () => { cancel = true; return {}; };\n'   // Stop lands as the verdict comes back
+            + ['tr', 'awayStatus', 'statusLine', 'stoppingNote', 'stoppedNote', 'settleStopNote', 'note'].map(n => declSrc(rj, n)).join('\n') + '\n\n'
+            + rj.match(/^ {8}const eeSay = [^\n]*$/m)[0] + '\n'
+            + handler("$('rv_ee_run')?.addEventListener('click', async () => {"), e);
+        await dom.rv_ee_run.click();
+        ok('REVIEW2-RARE-3: the classifier run stopped by Stop renders no report and says Stopped, not "Classified by"',
+           rendered === 0 && vm.runInContext('report', e) === null && dom.rv_ee_status.textContent === 'Stopped.',
+           {rendered, status: dom.rv_ee_status.textContent});
+    } catch (e) { fails++; console.log('FAIL REVIEW2-RARE-3 threw: ' + (e && e.stack || e)); }
+})();
