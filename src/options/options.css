@@ -182,7 +182,8 @@ h3.set-h {
     padding: 1px 5px;
     border-radius: 3px;
 }
-.set-note a { color: var(--mp-on); }
+/* a status line's link (All releases, under Updates) fell back to Materialize's #039be5, 3.1:1 on white */
+.set-note a, .set-status a { color: var(--mp-on); }
 
 .set-row {
     display: flex;
