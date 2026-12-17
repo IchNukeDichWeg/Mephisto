@@ -1480,8 +1480,14 @@ async function toggleOverlay() {
 const HINT_OVERLAY_ID = 'mephisto-hint-overlay';
 let lastHintKey = null;
 
+// the label rows at each hinted square, in squares: the first row's centre (a 0.28-square pill, 0.36
+// from the head, as before the rows), then one row's height
+const HINT_LABEL_Y = 0.36, HINT_LABEL_STEP = 0.30;
+let hintLabelRows = {};   // target square -> rows the hint marks fill below its centre
+
 function clearHintArrow() {
     lastHintKey = null;
+    hintLabelRows = {};
     overlayEl(HINT_OVERLAY_ID)?.remove();
 }
 
@@ -1618,15 +1624,39 @@ function drawHintArrows(arrows, region) {
     // tablebase pick; flagged `under`) first, in their own order, then the rest bottom-up, as the best
     // line comes first and must end on top. A plain reverse put the walk's numbered discs over line 1.
     const order = [...arrows.filter(a => a.under), ...arrows.filter(a => !a.under).reverse()];
-    for (const arrow of order) {
-        const color = arrow.color || '#15781b';
-        const stroke = Math.max(2, (arrow.width || 0.2) * square);
-        const r = square * 0.17, ink = hintBadgeInk(color);
+    const items = order.map(arrow => {
         // side: the badge goes above the head and the label below, mirrored when the shaft climbs into
         // the head square (a label below sat on its own shaft); a drop has no shaft
-        let x1, y1, side = 1;
-        if (isDrop(arrow.move)) {
-            [x1, y1] = squareCenter(arrow.move.slice(2, 4));
+        if (isDrop(arrow.move)) return {arrow, from: null, to: arrow.move.slice(2, 4), side: 1, text: String(arrow.label ?? '')};
+        // a 4PC square is 2 OR 3 characters (`a1` .. `n14`), so the split cannot be a fixed offset
+        const [from, to] = fourpc
+            ? arrow.move.match(new RegExp(`^(${SQ4})(${SQ4})`)).slice(1, 3)
+            : [arrow.move.substring(0, 2), arrow.move.substring(2, 4)];
+        // The promotion piece leads the label, as SAN writes it (=N): the panel shows the piece, and a
+        // bare arrow read e7e8n as a pawn push the user then queened.
+        const promo = (arrow.move.match(/[qrbnk]$/i) || [])[0];
+        return {arrow, from, to, side: squareCenter(to)[1] < squareCenter(from)[1] ? -1 : 1,
+                text: [promo ? `=${promo.toUpperCase()}` : '', arrow.label || ''].filter(Boolean).join(' ')};
+    });
+    // Arrows that end on one square share its marks: on each side of the head the rank discs sit side
+    // by side and the labels take one row each, best nearest the head (the reverse of the drawing
+    // order), past the other side's discs if any. At one fixed spot, Nxe5's and dxe5's numbers hid each
+    // other and their evals overprinted into one smear.
+    const discs = {}, rows = {};
+    for (let i = items.length - 1; i >= 0; i--) {
+        const it = items[i];
+        if (it.arrow.rank) it.disc = (discs[it.to + it.side] = (discs[it.to + it.side] || 0) + 1) - 1;
+    }
+    for (let i = items.length - 1; i >= 0; i--) {
+        const it = items[i], k = it.to + it.side;
+        if (it.text) it.row = (rows[k] = (rows[k] ?? (discs[it.to + -it.side] ? 1 : 0)) + 1) - 1;
+    }
+    const r = square * 0.17;
+    for (const {arrow, from, to, side, text, disc, row} of items) {
+        const color = arrow.color || '#15781b', ink = hintBadgeInk(color);
+        const stroke = Math.max(2, (arrow.width || 0.2) * square);
+        const [x1, y1] = squareCenter(to);
+        if (!from) {
             lines += `<circle cx="${x1}" cy="${y1}" r="${Math.max(1, square / 2 - stroke / 2)}" fill="none"` +
                 ` stroke="${color}" stroke-width="${stroke}" opacity="${arrowAlpha()}"/>` +
                 `<text x="${x1}" y="${y1}" text-anchor="middle" dominant-baseline="central"` +
@@ -1634,46 +1664,33 @@ function drawHintArrows(arrows, region) {
                 ` stroke-width="${square * 0.05}" paint-order="stroke"` +
                 ` font-family="system-ui, sans-serif">${arrow.move[0]}</text>`;
         } else {
-            // a 4PC square is 2 OR 3 characters (`a1` .. `n14`), so the split cannot be a fixed offset
-            const [from, to] = fourpc
-                ? arrow.move.match(new RegExp(`^(${SQ4})(${SQ4})`)).slice(1, 3)
-                : [arrow.move.substring(0, 2), arrow.move.substring(2, 4)];
             const [x0, y0] = squareCenter(from);
-            [x1, y1] = squareCenter(to);
             // pull the line back so the arrowhead tip lands on the target square's center
             const dist = Math.hypot(x1 - x0, y1 - y0) || 1;
             const xh = x1 - (x1 - x0) / dist * square * 0.4;
             const yh = y1 - (y1 - y0) / dist * square * 0.4;
             lines += `<line x1="${x0}" y1="${y0}" x2="${xh}" y2="${yh}" stroke="${color}" stroke-width="${stroke}"
                 stroke-linecap="round" opacity="${arrowAlpha()}" marker-end="url(#${markerId(color)})"/>`;
-            side = y1 < y0 ? -1 : 1;
-            // The promotion piece, top left of the target square (the class badge has the top right): the
-            // panel shows it, and a bare arrow read e7e8n as a pawn push the user then queened.
-            const promo = (arrow.move.match(/[qrbnk]$/i) || [])[0];
-            if (promo) {
-                const px = x1 - square * 0.36, py = y1 - square * 0.3;   // clear of the rank disc beside it
-                lines += `<circle cx="${px}" cy="${py}" r="${r}" fill="#fff"` +
-                    ` stroke="${color}" stroke-width="${square * 0.04}" opacity="0.95"/>` +
-                    `<text x="${px}" y="${py}" text-anchor="middle"` +
-                    ` dominant-baseline="central" font-size="${square * 0.24}" font-weight="800" fill="${color}"` +
-                    ` font-family="system-ui, sans-serif">${promo.toUpperCase()}</text>`;
-            }
         }
         // the rank and the line's eval at the head of the arrow; the label is a pill in the arrow colour
         // like the badge (arrow_badge_svg in popup.js draws the panel's the same way)
         if (arrow.rank) {
-            const by = y1 - side * square * 0.34;
-            lines += `<circle cx="${x1}" cy="${by}" r="${r}" fill="${color}" opacity="0.92"/>` +
-                `<text x="${x1}" y="${by}" text-anchor="middle" dominant-baseline="central"` +
+            const cx = x1 + (disc - (discs[to + side] - 1) / 2) * r * 2.1, by = y1 - side * square * 0.34;
+            lines += `<circle cx="${cx}" cy="${by}" r="${r}" fill="${color}" opacity="0.92"/>` +
+                `<text x="${cx}" y="${by}" text-anchor="middle" dominant-baseline="central"` +
                 ` font-size="${square * 0.24}" font-weight="700" fill="${ink}"` +
                 ` font-family="system-ui, sans-serif">${arrow.rank}</text>`;
         }
-        if (arrow.label) {
-            const text = String(arrow.label);
+        if (text) {
             // escaped, not stripped: a Maia '<1%' must keep its '<'
             const safe = text.replace(/[<>&]/g, (c) => ({'<': '&lt;', '>': '&gt;', '&': '&amp;'})[c]);
             const h = square * 0.28, w = square * (0.12 + 0.16 * text.length);
-            const ly = Math.min(bounds.height - h / 2, Math.max(h / 2, y1 + side * square * 0.36));
+            // rows that would leave the board (a target on the edge the labels point at) fold back
+            // inward past the first one: clamped, rows 1, 2.. all landed on row 0's spot
+            const room = side > 0 ? bounds.height - h / 2 - y1 : y1 - h / 2;   // to the edge, in px
+            const fits = Math.floor((room / square - HINT_LABEL_Y) / HINT_LABEL_STEP + 1e-9);
+            const at = row <= fits ? row : 2 * Math.max(fits, 0) - row;
+            const ly = Math.min(bounds.height - h / 2, Math.max(h / 2, y1 + side * square * (HINT_LABEL_Y + at * HINT_LABEL_STEP)));
             lines += `<rect x="${x1 - w / 2}" y="${ly - h / 2}" width="${w}" height="${h}" rx="${h / 2}"` +
                 ` fill="${color}" opacity="0.92"/>` +
                 `<text x="${x1}" y="${ly}" text-anchor="middle" dominant-baseline="central"` +
@@ -1686,6 +1703,13 @@ function drawHintArrows(arrows, region) {
     svg.innerHTML = `<defs>${defs}</defs>${lines}`;
     getOverlayRoot().appendChild(svg);
     lastHintKey = key;
+    // Evals on Your Arrows puts its label under what sits below each head (label rows, or the discs of
+    // a shaft that climbs in), now, not at its next 400 ms poll (the screen reader's region is not the
+    // page board those arrows are read from)
+    const below = {};
+    for (const {to} of items) below[to] = rows[to + 1] ?? (discs[to + -1] ? 1 : 0);
+    hintLabelRows = region ? {} : below;
+    if (userArrowItems.length) drawUserArrows(userArrowItems);
 }
 
 // Evals on Your Arrows: the arrows the USER draws on the site's board, rated by the panel (USER
@@ -1743,7 +1767,7 @@ function drawUserArrows(items) {
     userArrowItems = Array.isArray(items) ? items : [];
     const geo = userArrowItems.length ? boardGeometry(false, null) : null;
     const key = geo ? JSON.stringify([userArrowItems, Math.round(geo.bounds.left), Math.round(geo.bounds.top),
-                                      Math.round(geo.bounds.width), getOrientation()]) : '';
+                                      Math.round(geo.bounds.width), getOrientation(), hintLabelRows]) : '';
     if (key === userArrowDrawKey && (key === '' || overlayEl(USER_ARROW_OVERLAY_ID))) return;
     userArrowDrawKey = key;
     overlayEl(USER_ARROW_OVERLAY_ID)?.remove();
@@ -1768,8 +1792,11 @@ function drawUserArrows(items) {
     }
     for (const it of userArrowItems) {
         if (!it.label || !/^[a-h][1-8][a-h][1-8]/.test(it.move)) continue;
-        const [x1, y1] = squareCenter(it.move.slice(2, 4));
-        body += `<text x="${x1}" y="${y1 + square * 0.36}" text-anchor="middle" dominant-baseline="central"` +
+        const to = it.move.slice(2, 4), [x1, y1] = squareCenter(to);
+        // the next row under a Help Mode label on the same square: drawing the hinted move put the two
+        // labels 0.06 square apart, and neither could be read
+        const below = HINT_LABEL_Y + (hintLabelRows[to] || 0) * HINT_LABEL_STEP;
+        body += `<text x="${x1}" y="${y1 + square * below}" text-anchor="middle" dominant-baseline="central"` +
             ` font-size="${square * 0.3}" font-weight="800" fill="#fff" stroke="#000" stroke-width="${square * 0.06}"` +
             ` paint-order="stroke" font-family="system-ui, sans-serif">${esc(it.label)}</text>`;
     }

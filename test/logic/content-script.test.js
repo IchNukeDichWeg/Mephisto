@@ -3915,6 +3915,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     // a 400 px board, White at the bottom: a1 is (25, 375), h8 (375, 25)
     vm.runInContext(`${declSrc(s, 'UCI_RE')}
         ${declSrc(s, 'DROP_RE')}
+        ${declSrc(s, 'HINT_LABEL_Y')} var hintLabelRows = {}, userArrowItems = [];
         let lastHintKey = null, fourPCHintLogKey = null; const HINT_OVERLAY_ID = 'h';
         function is4PC() { return false; } function clickableBoardBounds() { return null; } function getOrientation() { return 'white'; }
         function overlayEl() { return null; } function clearHintArrow() {} function bgLogAlways() {} function arrowAlpha() { return 0.6; }
@@ -5163,7 +5164,7 @@ function panelDragRig(opts = {}) {
         boardGeometry: () => ({bounds: {left: 0, top: 0, width: 800, height: 800}, square: 100,
             squareCenter: (sq) => [(sq.charCodeAt(0) - 97 + 0.5) * 100, (8 - +sq[1] + 0.5) * 100]}),
         boardSvg: () => ({}), getOverlayRoot: () => ({appendChild: (svg) => drawn.push(svg.innerHTML)})});
-    vm.runInContext(declSrc(csrc, 'DROP_RE') + '\n' + declSrc(csrc, 'hintBadgeInk') + '\n' + declSrc(csrc, 'drawHintArrows'), c);   // hintBadgeInk: the badge digit's colour
+    vm.runInContext(['DROP_RE', 'HINT_LABEL_Y', 'hintLabelRows', 'hintBadgeInk', 'drawHintArrows'].map(n => declSrc(csrc, n)).join('\n') + '\nvar userArrowItems = [];', c);
     const draw = (arrows) => { drawn.length = 0; c.lastHintKey = null; c.drawHintArrows(arrows, null); return drawn[0] || ''; };
     let svg = draw([{move: 'N@d5', width: 0.2, color: '#15781b', rank: 1, label: '+1.20'}]);
     ok('VIS-OVERLAYS-9: a crazyhouse drop is drawn as a ring on its square with the piece letter',
@@ -5171,9 +5172,9 @@ function panelDragRig(opts = {}) {
        && />1<\/text>/.test(svg) && />\+1\.20<\/text>/.test(svg), svg);
     svg = draw([{move: 'e7e8n', width: 0.2, color: '#15781b', rank: 1, label: ''}]);
     ok('VIS-OVERLAYS-9: an under-promotion names its piece at the arrow head',
-       /<line /.test(svg) && /<circle cx="414" cy="20"/.test(svg) && />N<\/text>/.test(svg), svg);
+       /<line /.test(svg) && />=N<\/text>/.test(svg), svg);
     svg = draw([{move: 'e2e4', width: 0.2, color: '#15781b', rank: 1, label: ''}]);
-    ok('VIS-OVERLAYS-9: a plain move draws no piece letter', /<line /.test(svg) && !/>[PNBRQK]<\/text>/.test(svg), svg);
+    ok('VIS-OVERLAYS-9: a plain move draws no piece letter', /<line /.test(svg) && !/>=?[PNBRQK]<\/text>/.test(svg), svg);
 }
 
 // ---- audit 3.1.343 VIS-OVERLAYS-8: the site board stacks the arrows as the panel does ----
@@ -5190,7 +5191,7 @@ function panelDragRig(opts = {}) {
         boardGeometry: () => ({bounds: {left: 0, top: 0, width: 800, height: 800}, square: 100,
             squareCenter: (sq) => [(sq.charCodeAt(0) - 97 + 0.5) * 100, (8 - +sq[1] + 0.5) * 100]}),
         boardSvg: () => ({}), getOverlayRoot: () => ({appendChild: (svg) => drawn.push(svg.innerHTML)})});
-    vm.runInContext(declSrc(csrc, 'DROP_RE') + '\n' + declSrc(csrc, 'hintBadgeInk') + '\n' + declSrc(csrc, 'drawHintArrows'), c);   // hintBadgeInk: the badge digit's colour
+    vm.runInContext(['DROP_RE', 'HINT_LABEL_Y', 'hintLabelRows', 'hintBadgeInk', 'drawHintArrows'].map(n => declSrc(csrc, n)).join('\n') + '\nvar userArrowItems = [];', c);
     // the order draw_moves pushes them in: walk plies, a forced ply, the tablebase pick, lines 1-2, an extra
     c.drawHintArrows([
         {move: 'd7d5', width: 0.1, color: '#walk1', rank: 2, label: '', under: true},
@@ -5207,4 +5208,54 @@ function panelDragRig(opts = {}) {
        JSON.stringify(seq) === JSON.stringify(['#walk1', '#walk2', '#chain', '#tb', '#human', '#line2', '#line1']), seq);
     ok('VIS-OVERLAYS-8: ...so line 1\'s rank disc is drawn after the walk\'s numbered discs',
        svg.lastIndexOf('fill="#line1" opacity="0.92"') > svg.lastIndexOf('fill="#walk2" opacity="0.92"'), seq);
+}
+
+// ---- audit 3.1.343 VIS-OVERLAYS-7: arrows ending on one square share its marks instead of overprinting ----
+// Every hint arrow put its rank disc and label at one fixed spot of its target square, so Nxe5 and dxe5
+// hid each other's number and smeared their evals together, and a user arrow's eval (Evals on Your
+// Arrows) on the hinted square sat 0.06 square from the hint label.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const drawn = {};
+    const c = vm.createContext({JSON, Math, Set, RegExp, String, Array, UCI_RE: /^[a-h][1-8][a-h][1-8][qrbnk]?$/,
+        HINT_OVERLAY_ID: 'hint', USER_ARROW_OVERLAY_ID: 'user', lastHintKey: null, fourPCHintLogKey: null, userArrowDrawKey: null,
+        is4PC: () => false, clickableBoardBounds: () => null, getOrientation: () => 'white', overlayEl: () => null,
+        clearHintArrow() {}, bgLogAlways() {}, arrowAlpha: () => 0.8,
+        boardGeometry: () => ({bounds: {left: 0, top: 0, width: 800, height: 800}, square: 100,
+            squareCenter: (sq) => [(sq.charCodeAt(0) - 97 + 0.5) * 100, (8 - +sq[1] + 0.5) * 100]}),
+        boardSvg: (id) => ({id}), getOverlayRoot: () => ({appendChild: (svg) => { drawn[svg.id] = svg.innerHTML; }})});
+    vm.runInContext(['DROP_RE', 'HINT_LABEL_Y', 'hintLabelRows', 'hintBadgeInk', 'drawHintArrows', 'drawUserArrows'].map(n => declSrc(csrc, n)).join('\n') +
+        '\nvar userArrowItems = [];', c);
+    const texts = (svg) => [...svg.matchAll(/<text x="([\d.]+)" y="([\d.]+)"[^>]*>([^<]*)<\/text>/g)].map(m => [m[3], +m[1], +m[2]]);
+    // e5 is at (450, 350): Nxe5 is line 1, dxe5 line 2. Both shafts climb into e5, so the discs go
+    // below the head and the labels above it (the mirrored side: a label below sat on its own shaft).
+    c.drawHintArrows([{move: 'f3e5', width: 0.2, color: '#a', rank: 1, label: '+1.20'},
+                      {move: 'd4e5', width: 0.2, color: '#b', rank: 2, label: '-0.35'}], null);
+    const t = texts(drawn.hint || '');
+    const at = (s) => t.find(x => x[0] === s) || [s, NaN, NaN];
+    ok('VIS-OVERLAYS-7: two rank discs on one square sit side by side, line 1 on the left',
+       at('1')[1] < at('2')[1] && Math.abs(at('2')[1] - at('1')[1]) >= 34 && at('1')[2] === at('2')[2] && at('1')[2] === 384, t);
+    ok('VIS-OVERLAYS-7: ...and their evals take one row each, line 1 nearest the arrow head',
+       at('+1.20')[2] === 314 && at('-0.35')[2] === 284 && at('+1.20')[1] === 450 && at('-0.35')[1] === 450, t);
+    c.drawUserArrows([{move: 'f3e5', label: '+1.1'}, {move: 'g1f3', label: '+0.2'}]);
+    let u = texts(drawn.user || '');
+    ok('VIS-OVERLAYS-7: a user arrow\'s eval on the hinted square goes under the hint discs; elsewhere it keeps its spot',
+       u.find(x => x[0] === '+1.1')?.[2] === 416 && u.find(x => x[0] === '+0.2')?.[2] === 586, u);
+    c.drawHintArrows([{move: 'f3e4', width: 0.2, color: '#a', rank: 1, label: '+1.20'}], null);
+    u = texts(drawn.user || '');
+    ok('VIS-OVERLAYS-7: a new hint set moves the user label at once, without the 400 ms poll',
+       u.find(x => x[0] === '+1.1')?.[2] === 386, u);
+    // a shaft from above (e7e5): disc above, label rows below, and a user label under those rows
+    c.drawHintArrows([{move: 'e7e5', width: 0.2, color: '#a', rank: 1, label: '+0.5'}, {move: 'd6e5', width: 0.2, color: '#b', rank: 2, label: '+0.1'}], null);
+    const t2 = texts(drawn.hint || ''), at2 = (s) => t2.find(x => x[0] === s) || [s, NaN, NaN];
+    c.drawUserArrows([{move: 'f3e5', label: '+1.1'}]);
+    u = texts(drawn.user || '');
+    ok('VIS-OVERLAYS-7: from above, the discs sit over the head and the labels stack below it, the user label under them',
+       at2('1')[2] === 316 && at2('+0.5')[2] === 386 && at2('+0.1')[2] === 416 && u.find(x => x[0] === '+1.1')?.[2] === 446, [t2, u]);
+    // e1 sits on the bottom edge (centre y 750 of 800): row 0 fits at 786, row 1 folds back in, not onto 786
+    c.drawHintArrows([{move: 'e2e1', width: 0.2, color: '#a', rank: 1, label: '+0.5'}, {move: 'd2e1', width: 0.2, color: '#b', rank: 2, label: '+0.1'}], null);
+    const t3 = texts(drawn.hint || ''), at3 = (s) => t3.find(x => x[0] === s) || [s, NaN, NaN];
+    ok('VIS-OVERLAYS-7: on an edge square the second label row folds back inward instead of overprinting the first',
+       at3('+0.5')[2] === 786 && at3('+0.1')[2] === 756, t3);
 }
