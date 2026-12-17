@@ -309,11 +309,13 @@ async function runReview(game, rig, onProgress) {
     const book = cfg('rv_book') && (opts.variant || 'chess') === 'chess'
         ? await lookupOpening(positions) : {name: null, plies: 0};
     // The strength sweep is in the total from the start, at its largest: added later, the bar would
-    // jump from ~99% back to ~12%. Its real size can only shrink the total. Sized from the moves past
-    // the book (forced moves are known only later), and 0 where the sweep cannot run: a phantom 21 x 15
-    // for a 15-ply game held the bar at 31/346 = 9% with a 10x ETA until it jumped to done.
+    // jump from ~99% back to ~12%. Its real size can only shrink the total. Sized from the moves
+    // strengthPass will use (past the book, not forced: the sweep is standard chess only, so chess.js
+    // counts the legal moves now as assemble does later), and 0 where the sweep cannot run: a phantom
+    // 21 x 15 for a 15-ply game held the bar at 31/346 = 9% with a 10x ETA until it jumped to done.
     const sweepKind = strengthKind(rig);
-    const sweepMoves = sweepKind ? moves.filter(m => m.uci && m.ply >= book.plies).length : 0;
+    const sweepMoves = sweepKind ? moves.filter(m => m.uci && m.ply >= book.plies
+        && !Core.onlyLegalMove(Chess, 'chess', positions[m.ply].fen, null, 0)).length : 0;
     const sweepMax = sweepKind && sweepMoves >= STRENGTH_MIN_MOVES ? strengthBands(sweepKind).length * sweepMoves : 0;
     let total = positions.length + (rig.human ? moves.length : 0) + sweepMax;
     let done = 0;

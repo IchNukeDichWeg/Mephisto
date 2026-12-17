@@ -3942,10 +3942,15 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const fracs = [];
     const c = vm.createContext({console, Promise, Error, Object, Math, String, cancel: false, note() {},
         cfg: (k) => ({rv_human: 'maia3', rv_strength: true, rv_book: false}[k]),
-        buildPositions: () => ({positions: Array.from({length: 9}, () => ({fen: 'x', turn: 'w'})), moves: Array.from({length: 8}, (_, i) => ({uci: 'a', ply: i}))}),
+        buildPositions: () => ({positions: Array.from({length: 9}, (_, i) => ({fen: i < 2 ? 'forced' : 'x', turn: 'w'})), moves: Array.from({length: 8}, (_, i) => ({uci: 'a', ply: i}))}),
         fillThinkTime() {}, incrementFromTimeControl: () => 0, lookupOpening: async () => ({name: null, plies: 0}),
         assemble: () => ({}), strengthBands: () => [1100, 1500, 1900],
+        // the first two moves are forced: the one legal move the estimate counts as strengthPass will
+        Chess: class { constructor(v, fen) { this.fen = fen; } moves() { return this.fen === 'forced' ? ['a'] : ['a', 'b']; } },
         strengthPass: async (p, m, prog) => { prog.plan(3 * 6); for (let k = 0; k < 18; k++) prog.tick('sweep'); return null; }});
+    c.self = c;
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
+    c.Core = {onlyLegalMove: c.MephistoClassify.onlyLegalMove};
     vm.runInContext(fn('STRENGTH_MIN_MOVES') + fn('strengthKind') + fn('runReview'), c);
     const e = {analyse: async () => ({lines: [], depth: 1})};
     const h = {analyse: async () => ({lines: []})};
@@ -4989,10 +4994,15 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     // the REAL runReview and strengthKind; a 15-ply game, Maia 3's 21 bands, strength on
-    const run = async ({bookPlies = 0, humanDiesAt = null, cfgStrength = true, runStrength = true} = {}) => {
+    const run = async ({bookPlies = 0, humanDiesAt = null, cfgStrength = true, runStrength = true, forced = 0} = {}) => {
         const store = {rv_book: true, rv_human: 'maia3', rv_strength: cfgStrength};
         const c = vm.createContext({console: {log() {}}, Promise, Error, Object, Math, String, Array});
-        vm.runInContext('var cancel = false; const self = this;\n' + ['STRENGTH_MIN_MOVES', 'strengthKind', 'runReview'].map(n => declSrc(rj, n)).join('\n'), c);
+        c.self = c;
+        vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
+        // the first `forced` positions have one legal move: strengthUsable drops those moves
+        c.Core = {onlyLegalMove: c.MephistoClassify.onlyLegalMove};
+        c.Chess = class { constructor(v, fen) { this.fen = fen; } moves() { return +this.fen.slice(1) < forced ? ['a'] : ['a', 'b']; } };
+        vm.runInContext('var cancel = false;\n' + ['STRENGTH_MIN_MOVES', 'strengthKind', 'runReview'].map(n => declSrc(rj, n)).join('\n'), c);
         let atSweep = null;
         Object.assign(c, {cfg: (k) => store[k], note() {}, fillThinkTime() {}, incrementFromTimeControl: () => 0,
             buildPositions: () => ({positions: Array.from({length: 16}, (_, i) => ({fen: 'f' + i, turn: i % 2 ? 'b' : 'w'})),
@@ -5016,6 +5026,11 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok('REVIEW1-RARE-3: the run reads its own strength switch, not the setting as it is now', Math.abs(off - 1) < 1e-9, off);
         const dead = await run({bookPlies: 10, humanDiesAt: 4});
         ok('REVIEW1-RARE-3: a human pass that dies takes its unanswered moves out of the total', Math.abs(dead - 1) < 1e-9, dead);
+        const forced = await run({forced: 10});
+        ok('REVIEW1-RARE-3: a sweep that forced moves leave too short (15 past the book, 10 forced) is not in the total either',
+           Math.abs(forced - 1) < 1e-9, forced);
+        const fewForced = await run({forced: 2});
+        ok('REVIEW1-RARE-3: ...and a forced move is left out of a planned sweep (31 of 31 + 21 x 13)', Math.abs(fewForced - 31 / 304) < 1e-9, fewForced);
     } catch (e) { fails++; console.log('FAIL REVIEW1-RARE-3 threw: ' + (e && e.stack || e)); }
     ok('REVIEW1-RARE-3: startRig snapshots the strength switch', /opts\.strength = !!cfg\('rv_strength'\);/.test(rj));
 })();
