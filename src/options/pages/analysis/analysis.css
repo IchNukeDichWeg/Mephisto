@@ -47,7 +47,7 @@ html.dark .an-status.an-err { color: #f07a7a; }
     min-width: 0;
     margin: 0 !important;
     padding: 0 8px !important;
-    border: 1px solid var(--mp-line) !important;
+    border: 1px solid var(--mp-ctl) !important;
     border-radius: 4px !important;
     background: var(--mp-bg) !important;
     color: var(--mp-text) !important;

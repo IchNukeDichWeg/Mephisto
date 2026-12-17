@@ -2201,7 +2201,7 @@ const EXPORT_RESET = `
     :root {
       --mp-bg: #16171b; --mp-raised: #1c1e22; --mp-hair: #26282d; --mp-line: #34353d;
       --mp-text: #e8eaec; --mp-dim: #b7bbc0; --mp-mute: #6b7079; --mp-on: #3f9d54;
-      --mp-on-soft: #16311e; --mp-track: #3a3a42;
+      --mp-on-soft: #16311e; --mp-track: #62656e; --mp-ctl: #62656e;
       color-scheme: dark;   /* options.css states light on :root; the UA parts follow the file's theme */
     }
     .rv-c-brilliant { --rv-c: #26c2b8; } .rv-c-great { --rv-c: #7aa9cf; } .rv-c-miss { --rv-c: #e08585; }

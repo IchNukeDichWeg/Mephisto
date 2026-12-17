@@ -7,6 +7,7 @@
     --mp-raised:  #f7f8f9;
     --mp-hair:    #eceef0;
     --mp-line:    #dcdfe3;
+    --mp-ctl:     #dcdfe3;   /* a control's outline: in dark it is the only edge of a field on the page colour */
     --mp-text:    #14171a;
     --mp-dim:     #4a5058;
     --mp-mute:    #676d75;   /* 5.2:1 on white; #8b9198 was 3.2:1, under the 4.5:1 text needs */
@@ -23,12 +24,13 @@ html.dark {
     --mp-raised:  #1c1e22;
     --mp-hair:    #26282d;
     --mp-line:    #34353d;
+    --mp-ctl:     #62656e;   /* 3.1:1, the non-text minimum; --mp-line (1.5:1) left fields and Off toggles near invisible */
     --mp-text:    #e8eaec;
     --mp-dim:     #b7bbc0;
     --mp-mute:    #8a909a;   /* 5.5:1 on the dark panel; #6b7079 was 3.6:1 */
     --mp-on:      #3f9d54;
     --mp-on-soft: #16311e;
-    --mp-track:   #3a3a42;
+    --mp-track:   #62656e;   /* the slider remainder, 3.1:1 too; #3a3a42 was 1.6:1 */
     --mp-bad:     #ef6b62;   /* 5.9:1 on the dark page; the light #c0392b was 3.3:1 here */
 }
 
@@ -268,7 +270,7 @@ label.set-tgl {
     min-width: 84px;
     height: 30px;
     padding: 0 12px;
-    border: 1px solid var(--mp-line);
+    border: 1px solid var(--mp-ctl);
     border-radius: 4px;
     background: var(--mp-bg);
     color: var(--mp-dim) !important;
@@ -309,7 +311,7 @@ label.set-tgl .set-off { display: inline; }
     width: 78px;
     margin: 0 !important;
     padding: 0 8px !important;
-    border: 1px solid var(--mp-line) !important;
+    border: 1px solid var(--mp-ctl) !important;
     border-radius: 4px;
     background: var(--mp-bg);
     color: var(--mp-text);
@@ -326,7 +328,7 @@ input.set-path {
     width: 230px;
     height: 30px;
     padding: 0 8px;
-    border: 1px solid var(--mp-line);
+    border: 1px solid var(--mp-ctl);
     border-radius: 4px;
     background: var(--mp-raised);
     color: var(--mp-text);
@@ -352,7 +354,7 @@ input.set-secret:focus, input.set-path:focus { outline: none; border-color: var(
     width: 30px;
     height: 30px;
     flex: none;
-    border: 1px solid var(--mp-line);
+    border: 1px solid var(--mp-ctl);
     border-radius: 4px;
     background: var(--mp-bg);
     color: var(--mp-dim);
@@ -388,7 +390,7 @@ input.set-secret:focus, input.set-path:focus { outline: none; border-color: var(
     margin: 0 !important;
     padding: 0 26px 0 9px !important;
     width: 250px;
-    border: 1px solid var(--mp-line) !important;
+    border: 1px solid var(--mp-ctl) !important;
     border-radius: 4px;
     background: var(--mp-bg);
     color: var(--mp-text) !important;
@@ -411,7 +413,7 @@ select.set-mini-select {
     margin: 0 6px 0 0;
     padding: 0 8px;
     width: auto;
-    border: 1px solid var(--mp-line);
+    border: 1px solid var(--mp-ctl);
     border-radius: 4px;
     background: var(--mp-bg);
     color: var(--mp-dim);
@@ -423,7 +425,7 @@ select.set-mini-select {
 button.set-btn {
     height: 30px;
     padding: 0 12px;
-    border: 1px solid var(--mp-line);
+    border: 1px solid var(--mp-ctl);
     border-radius: 4px;
     background: var(--mp-bg);
     color: var(--mp-dim);
@@ -489,7 +491,7 @@ tr.set-mix-total td { border-bottom: 0; font-weight: 600; padding-top: 8px; }
     min-width: 78px;
     height: 26px;
     padding: 0 8px;
-    border: 1px solid var(--mp-line);
+    border: 1px solid var(--mp-ctl);
     border-radius: 3px;
     background: var(--mp-bg);
     color: var(--mp-dim);
@@ -516,7 +518,7 @@ tr.set-mix-total td { border-bottom: 0; font-weight: 600; padding-top: 8px; }
     width: auto;
     height: 26px;
     padding: 0 6px;
-    border: 1px solid var(--mp-line);
+    border: 1px solid var(--mp-ctl);
     border-radius: 3px;
     background: var(--mp-bg);
     color: var(--mp-text);
@@ -585,7 +587,7 @@ input[type=range]::-moz-range-thumb {
     height: 30px !important;
     margin: 0 !important;
     padding: 0 8px !important;
-    border: 1px solid var(--mp-line) !important;
+    border: 1px solid var(--mp-ctl) !important;
     border-radius: 4px !important;
     background: var(--mp-bg);
     color: var(--mp-text);
@@ -604,7 +606,7 @@ input[type=range]::-moz-range-thumb {
     min-height: 96px;
     max-height: 320px;
     padding: 8px 10px;
-    border: 1px solid var(--mp-line);
+    border: 1px solid var(--mp-ctl);
     border-radius: 4px;
     background: var(--mp-bg);
     color: var(--mp-text);
@@ -644,7 +646,7 @@ html.dark .limit-warn { color: #d8a628; }
     height: 30px !important;
     margin: 0 !important;
     padding: 0 10px 0 31px !important;
-    border: 1px solid var(--mp-line) !important;
+    border: 1px solid var(--mp-ctl) !important;
     border-radius: 4px;
     background: var(--mp-bg);
     color: var(--mp-text);
@@ -705,7 +707,7 @@ html.dark .limit-warn { color: #d8a628; }
 }
 
 .set-chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; max-width: 420px; }
-.set-chip { border: 1px solid var(--mp-line); background: var(--mp-raised); color: var(--mp-mute);
+.set-chip { border: 1px solid var(--mp-ctl); background: var(--mp-raised); color: var(--mp-mute);
             border-radius: 999px; padding: 3px 10px; font: 12px/1.4 -apple-system, Roboto, system-ui, sans-serif;
             cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
 .set-chip i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; opacity: .35; }

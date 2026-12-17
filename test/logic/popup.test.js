@@ -13399,3 +13399,16 @@ const G1 = (() => {
     const shadow = new Function('css', rw + '; return css;')(pcss);
     ok('...and in the page, after the selectors are rehomed onto the panel container',
        /#mephisto-panel-body\.mephisto-dark \{\s*color-scheme: dark;/.test(shadow) && /:host > \* \{[^}]*color-scheme: light;/.test(shadow)); }
+// ---- CTL-OUTLINE: a control's outline on the dark options pages meets the 3:1 non-text minimum ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const lum = (h) => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(v => v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+    const ratio = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+    const ocss = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8');
+    const dark = ocss.slice(ocss.indexOf('html.dark {'), ocss.indexOf('}', ocss.indexOf('html.dark {')));
+    const v = (n) => (dark.match(new RegExp(`--mp-${n}:\\s*(#[0-9a-f]{6})`)) || [])[1] || '#000000', bg = v('bg');
+    ok('CTL-OUTLINE: the dark control outline and slider track are 3:1 on the page (--mp-line was 1.5:1)', ratio(v('ctl'), bg) >= 3 && ratio(v('track'), bg) >= 3, [v('ctl'), v('track'), bg]);
+    const rule = (css, sel) => { const i = css.indexOf('\n' + sel + ' {'); return i < 0 ? '' : css.slice(i, css.indexOf('}', i)); };
+    const ctl = ['label.set-tgl', 'button.set-btn', '.set-step-btn', 'select.set-mini-select', '.set-chip'].map(s => rule(ocss, s));
+    ok('...and the toggles, buttons, steppers and selects draw it', ctl.every(r => /border: 1px solid var\(--mp-ctl\)/.test(r)), ctl.map(r => r.slice(0, 40)));
+    const ex = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    ok('...an exported report\'s dark palette carries the same two', /--mp-track: #62656e; --mp-ctl: #62656e;/.test(ex)); }
