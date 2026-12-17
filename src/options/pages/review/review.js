@@ -2841,7 +2841,11 @@ async function fetchLichess(user) {
 
 function loadPgnText(text) {
     const el = $('rv_pgn');
-    if (el) el.value = text;
+    // A fetch, file or clipboard read that lands after the user left Review finds no page: parsing
+    // '' would wipe `games` and throw on the missing picker row, and that TypeError came back in red
+    // on the next visit. The text is dropped; the revisit starts from its own state.
+    if (!el) return;
+    el.value = text;
     parsePgnBox();
 }
 

@@ -6023,3 +6023,25 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok('VIS-FORMATS-2: a partly known date shows only its known part', opts[2] === '3. eve - fay  1-0  03.2026', opts);
     } catch (e) { fails++; console.log('FAIL VIS-I18N-14 threw: ' + (e && e.stack || e)); }
 }
+// ---- audit 3.1.343 REVIEW2-RARE-6: a fetch that lands after the user left Review is dropped quietly ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    try {
+        const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+        const c = vm.createContext({});
+        vm.runInContext(`let games = ['kept'], report = null, lastNote = null;
+            const Core = {parsePgn: () => [], formatDate: String};
+            const $ = () => null;   // another options page is up: no review element exists
+            const esc = String, tr = (k, d) => d, detectVariantFrom = () => '', selectedGame = () => games[0];
+            function markGameRules() {} function syncRunAll() {}
+            ${declSrc(rj, 'note')}
+            ${declSrc(rj, 'parsePgnBox')}
+            ${declSrc(rj, 'loadPgnText')}
+            // the rv_fetch_btn handler's body after its await
+            function fetched(text) { try { loadPgnText(text); } catch (e) { note(String(e.message || e), true); } }`, c);
+        vm.runInContext('fetched("[White \\"a\\"]\\n\\n1. e4 e5 *")', c);
+        ok('REVIEW2-RARE-6: no TypeError is kept to be shown in red on the next visit',
+           vm.runInContext('lastNote', c) === null, vm.runInContext('lastNote', c));
+        ok('REVIEW2-RARE-6: ...and the module\'s games are not wiped by parsing the missing box',
+           vm.runInContext('games.length === 1 && games[0] === "kept"', c), vm.runInContext('games', c));
+    } catch (e) { fails++; console.log('FAIL REVIEW2-RARE-6 threw: ' + (e && e.stack || e)); }
+}
