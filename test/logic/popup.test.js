@@ -10915,9 +10915,10 @@ const G1 = (() => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
     const fn = (name) => { try { return declSrc(s, name) + '\n'; } catch (e) { return ''; } };
-    const A = '8/8/8/4k3/8/8/4P3/4K3 w - - 0 1', B = '8/8/8/4k3/8/8/3P4/4K3 b - - 0 1';
+    const A = '8/8/8/4k3/8/8/4P3/4K3 w - - 0 1', B = '8/8/8/4k3/8/8/3P4/4K3 b - - 0 1', CLOCK = 1e12;
     const boot = (inPage, tab, store) => {
-        const c = vm.createContext({JSON, Date, Promise, store, reloads: []});
+        // a fixed clock: the shard's synchronous tests can hold this await past the 10 s park age
+        const c = vm.createContext({JSON, Date: {now: () => CLOCK}, Promise, store, reloads: []});
         c.MephistoConfig = {get: (k) => store[k] ?? null, set: (k, v) => { store[k] = v; }, remove: (k) => { delete store[k]; }};
         c.chrome = {storage: {local: {get: async () => ({})}}};
         vm.runInContext(`var IS_CONTENT_SCRIPT = ${inPage}, MY_TAB_ID = ${tab}, setup_carry = null, setup_fen = null, snap_crop = null, setup_view = null,
@@ -10958,7 +10959,7 @@ const G1 = (() => {
         r.toolbarOtherTab = vm.runInContext('restore_setup_state()', other);
         const p2 = boot(false, 7, tstore);
         r.toolbarSame = [vm.runInContext('restore_setup_state()', p2), vm.runInContext('setup_fen', p2), 'setup_fen_stash' in tstore];
-        const stale = boot(false, 7, {setup_fen_stash: JSON.stringify({fen: A, tab: 7, at: Date.now() - 60000})});
+        const stale = boot(false, 7, {setup_fen_stash: JSON.stringify({fen: A, tab: 7, at: CLOCK - 60000})});
         r.stale = vm.runInContext('restore_setup_state()', stale);
         const old = boot(false, 7, {setup_fen_stash: JSON.stringify({fen: A})});
         r.oldFormat = vm.runInContext('restore_setup_state()', old);
