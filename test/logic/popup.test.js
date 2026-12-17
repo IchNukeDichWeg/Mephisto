@@ -1350,8 +1350,8 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const lineOf = (src, re) => (src.match(re) || [''])[0];
 
     // every list a native engine has to be in, or it is offered and cannot start (or the reverse)
-    ok('the panel offers it', /<option value="rodent-native">/.test(ph));
-    ok('the settings page offers it', /<option value="rodent-native">/.test(gh));
+    ok('the panel offers it', /<option value="rodent-native"[ >]/.test(ph));
+    ok('the settings page offers it', /<option value="rodent-native"[ >]/.test(gh));
     ok('the review/analysis list has it as a native', /\{id: 'rodent-native', [^}]*kind: 'native'\}/.test(ej));
     ok('the panel routes it over native messaging',
        /'rodent-native'/.test(lineOf(pj, /const NATIVE_ENGINES = \[[^\]]*\]/)));
@@ -13228,4 +13228,51 @@ const G1 = (() => {
         const other = key(eng, 'a');
         ok('...and any other key is left alone', !other.prevented && !other.stopped && eng.attrs['aria-selected'] === 'true', other);
     } catch (e) { fails++; console.log('FAIL VIS-A11Y-8 threw: ' + (e && e.stack || e)); }
+}
+
+{
+    // VIS-I18N-9: the engine dropdowns (panel and Settings) carried no data-i18n, so "(local)", "(online)",
+    // "plays like a rating", "rating vs opponent", "human 2200+" and the Settings privacy note stayed English
+    // in every language. The locale loads after boot, so the select's title (the full name the 170px column
+    // cuts) has to be redone once the options are translated.
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    try {
+        const ph = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
+        const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
+        const opts = (h, at) => { const i = h.indexOf(at); return [...h.slice(i, h.indexOf('</select>', i)).matchAll(/<option ([^>]*)>([^<]*)<\/option>/g)]
+            .map(m => ({value: /value="([^"]+)"/.exec(m[1])[1], key: (/data-i18n="([^"]+)"/.exec(m[1]) || [])[1], text: m[2]})); };
+        const lists = [...opts(ph, '<select id="qs_engine"'), ...opts(gh, 'id="engine_select"')];
+        // "Remote Engine" is the feature's name: every locale's Engine tip calls it that
+        const prose = lists.filter(o => /\(|\bposition\b/.test(o.text) && !o.key).map(o => o.text);
+        ok('VIS-I18N-9: every engine option with a description in brackets has a translation key', lists.length > 20 && prose.length === 0, prose);
+        const langs = ['de', 'en', 'es', 'fr', 'hi', 'it', 'ja', 'ko', 'nl', 'pl', 'pt', 'ru', 'tr', 'zh'];
+        const loc = Object.fromEntries(langs.map(l => [l, JSON.parse(fs.readFileSync(`${ROOT}/src/i18n/locales/${l}.json`, 'utf8'))]));
+        const keyed = lists.filter(o => o.key);
+        ok('...the markup English is the en.json string', keyed.every(o => loc.en[o.key] === o.text), keyed.filter(o => loc.en[o.key] !== o.text));
+        const missing = keyed.flatMap(o => langs.filter(l => !loc[l][o.key]).map(l => `${l}:${o.key}`));
+        ok('...and every key is in all 14 locales', missing.length === 0, missing);
+        const english = langs.filter(l => l !== 'en' && ['panel.engine_opt.maia3', 'set.engine_opt.cloud_chessapi'].some(k => loc[l][k] === loc.en[k]));
+        ok('...with the descriptions really translated', english.length === 0, english);
+        // the Engine tip explains the bracket words, so it must quote them as this language's options show them
+        const mark = (l, k) => (/\([^)]*\)/.exec(loc[l][k]) || [''])[0];
+        const tip = langs.filter(l => !['panel.engine_opt.sf_local', 'panel.engine_opt.cloud_chessapi'].every(k => loc[l]['panel.tip.engine'].includes(mark(l, k))));
+        ok('...and the Engine tip quotes the same (local)/(online) words as the options', tip.length === 0, tip);
+
+        const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+        const opt = [{textContent: 'SF 19 WASM'}, {textContent: 'Maia (plays like a rating)'}];
+        const sel = {title: '', selectedIndex: 1, options: opt};
+        const noop = () => {};
+        const c = vm.createContext({
+            PANEL_ROOT: {getElementById: (id) => id === 'qs_engine' ? sel : null},
+            MephistoI18n: {apply: () => { opt[1].textContent = 'Maia (spielt wie eine Wertung)'; }},
+            sync_elo_slider: noop, annotate_hotkey_labels: noop, repaint_turn_switch: noop, update_snap_follow_button: noop,
+            paint_idle_detection: noop, show_maia2_oppo_source: noop, update_best_move_suffix: noop, set_panel_lang: noop,
+            repaint_setup_fen_msg: noop, sync_bot_row: noop, paint_relay_status: noop, update_evaluation: noop, last_eval_string: null,   // lane1-3 repaints
+        });
+        vm.runInContext(declSrc(s, 'show_selected_name'), c);
+        c.show_selected_name(sel);
+        vm.runInContext(declSrc(s, 'apply_language'), c);
+        c.apply_language();
+        ok('...the Engine select title follows the language that loads after boot', sel.title === 'Maia (spielt wie eine Wertung)', sel.title);
+    } catch (e) { fails++; console.log('FAIL VIS-I18N-9 threw: ' + (e && e.stack || e)); }
 }

@@ -268,7 +268,8 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc} = require('./harness');
            && done.match === null && cpOnly.match === null, {fresh, tuned, chose, done, cpOnly}); });
     const ph = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
-    const opts = (h) => (h.match(/<option value="maia[23]?"[^>]*>/g) || []).join(' ');
+    // the translation key is not what this pins
+    const opts = (h) => (h.match(/<option value="maia[23]?"[^>]*>/g) || []).join(' ').replace(/ data-i18n="[^"]*"/g, '');
     ok('panel and settings list one pickable Maia entry; Maia-2 stays as a hidden option so a ticked box still shows its name',
        [ph, gh].every(h => opts(h) === '<option value="maia3"> <option value="maia2" hidden>'), [opts(ph), opts(gh)]);
     ok('...the panel has Play like, Use opponent\'s rating and the opponent box, and no Maia-1 level or Maia-2 your-Elo row',

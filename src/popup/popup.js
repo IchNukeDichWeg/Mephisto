@@ -154,6 +154,8 @@ function apply_language() {
     update_evaluation(last_eval_string);
     bot_row_signature = null; // the bot dropdown's labels are written in code: rebuild them
     sync_bot_row();
+    const engine_sel = PANEL_ROOT.getElementById('qs_engine');
+    if (engine_sel) show_selected_name(engine_sel);   // the options were just translated, the title was not
     set_panel_lang();
 }
 
@@ -861,7 +863,7 @@ async function initPanel(root, tabId) {
 
 // A native select cuts its shown text hard, with no ellipsis: in the 170px quick-settings column
 // "Maia (plays like a rating)" shows as "Maia (plays like a ratin". The title carries the full name.
-// Engine names only: they are not translated, so the title cannot go stale when the locale loads.
+// The descriptors in brackets are translated and the locale arrives after boot, so apply_language redoes it.
 function show_selected_name(sel) {
     sel.title = sel.options[sel.selectedIndex]?.textContent?.trim() || '';
 }
