@@ -460,7 +460,9 @@ table.set-mix input[type=number] { width: 70px; }
 tr.set-mix-total td { border-bottom: 0; font-weight: 600; padding-top: 8px; }
 #humanize_mix_total { font-size: 14px; font-weight: 600; }
 #humanize_mix_total.ok  { color: var(--mp-on); }
-#humanize_mix_total.off { color: #c25b5b; }
+/* #c25b5b was 4.2:1 in both themes; 14px at 600 is not large text, so AA wants 4.5:1 (6.3:1 and 6.2:1 now) */
+#humanize_mix_total.off { color: #a63c3c; }
+html.dark #humanize_mix_total.off { color: #e07a7a; }
 
 /* hotkeys: two columns, one line each */
 .set-keys { display: grid; grid-template-columns: 1fr 1fr; gap: 0 26px; }
@@ -606,7 +608,8 @@ input[type=range]::-moz-range-thumb {
 
 textarea.drop-ready { border-color: var(--mp-on) !important; box-shadow: 0 0 0 2px var(--mp-on-soft, rgba(63, 164, 91, .25)) !important; }
 
-.limit-warn { margin: 6px 0 0; font-size: 12.5px; color: #b8860b; }
+/* #b8860b was 3.3:1 on white, #8a6408 is 5.4:1 */
+.limit-warn { margin: 6px 0 0; font-size: 12.5px; color: #8a6408; }
 .limit-warn:empty { margin: 0; }
 html.dark .limit-warn { color: #d8a628; }
 
