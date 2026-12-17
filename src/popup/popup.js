@@ -929,15 +929,25 @@ function init_quick_settings() {
     const save = (key, value) => MephistoConfig.set(key, JSON.stringify(value));
     // re-analyse under a changed setting; a held position gets no page scrape, so search it again here
     const reanalyse = () => { abandon_search(); if (setup_fen) search_same_position(); else last_eval.fen = ''; };
-    // Tab strip: pure show/hide; every control is bound by id.
+    // Tab strip: pure show/hide; every control is bound by id. The open tab is kept in config key panel_tab,
+    // like the fold below: an Elo, Variant or Maia-opponent change rebuilds the panel from the markup, which
+    // opened on Play, away from the Engine control just used.
     const tabs = [...PANEL_ROOT.querySelectorAll('.qs-tab')];
+    const show_tab = (tab) => {
+        for (const t of tabs) {
+            const on = t === tab;
+            t.setAttribute('aria-selected', String(on));
+            PANEL_ROOT.getElementById(t.dataset.panel)?.classList.toggle('qs-on', on);
+        }
+    };
+    let saved_tab = null;
+    try { saved_tab = JSON.parse(MephistoConfig.get('panel_tab') ?? 'null'); } catch (e) { /* the markup's Play */ }
+    const start_tab = tabs.find(t => t.dataset.panel === saved_tab);
+    if (start_tab) show_tab(start_tab);
     for (const tab of tabs) {
         tab.addEventListener('click', () => {
-            for (const t of tabs) {
-                const on = t === tab;
-                t.setAttribute('aria-selected', String(on));
-                PANEL_ROOT.getElementById(t.dataset.panel)?.classList.toggle('qs-on', on);
-            }
+            show_tab(tab);
+            save('panel_tab', tab.dataset.panel);
         });
     }
     // MORE folds the set-once rows; one state in config key panel_more (localStorage would be the SITE's in-page).

@@ -10135,3 +10135,35 @@ const G1 = (() => {
         ok('POPUP1-VIS-16: a waiting Detect button looks disabled', /#quick-settings #qs_variant_detect:disabled,[\s\S]*?\{\s*opacity:\s*\.55/.test(css));
     } catch (e) { fails++; console.log('FAIL POPUP1-VIS-16 threw: ' + (e && e.stack || e)); }
 }
+// ---- audit 3.1.343 POPUP1-VIS-4: the open tab survives a panel rebuild (Elo, Variant, Maia opponent) ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    try {
+        const a = pj.indexOf('    // Tab strip:'), wiring = a < 0 ? '' : pj.slice(a, pj.indexOf('    // MORE folds', a));
+        const store = {};
+        // one panel build: the markup opens on Play; returns the tabs, the panels and the saves
+        const build = () => {
+            const tab = (panel, sel) => ({dataset: {panel}, attrs: {'aria-selected': String(sel)}, ev: {}, setAttribute(k, v) { this.attrs[k] = v; }, addEventListener(t, f) { this.ev[t] = f; }});
+            const cls = (on) => ({s: new Set(on ? ['qs-on'] : []), toggle(c, v) { v ? this.s.add(c) : this.s.delete(c); }});
+            const tabs = [tab('qsp_play', true), tab('qsp_engine', false)];
+            const panels = {qsp_play: {classList: cls(true)}, qsp_engine: {classList: cls(false)}};
+            const c = vm.createContext({PANEL_ROOT: {querySelectorAll: () => tabs, getElementById: (i) => panels[i]},
+                MephistoConfig: {get: (k) => store[k]}, save: (k, v) => { store[k] = JSON.stringify(v); }, JSON});
+            vm.runInContext('(function () {' + wiring + '})()', c);
+            const open = () => tabs.filter(t => t.attrs['aria-selected'] === 'true').map(t => t.dataset.panel).join()
+                + '|' + Object.keys(panels).filter(k => panels[k].classList.s.has('qs-on')).join();
+            return {tabs, open};
+        };
+        const first = build();
+        ok('POPUP1-VIS-4: nothing saved: the panel opens on Play', first.open() === 'qsp_play|qsp_play', first.open());
+        first.tabs[1].ev.click();
+        ok('POPUP1-VIS-4: a click on Engine shows it and saves panel_tab', first.open() === 'qsp_engine|qsp_engine' && store.panel_tab === '"qsp_engine"', [first.open(), store]);
+        const again = build();   // panel_reload after an Elo change
+        ok('POPUP1-VIS-4: the rebuilt panel opens on Engine, where the control was', again.open() === 'qsp_engine|qsp_engine', again.open());
+        store.panel_tab = 'garbage{';
+        ok('POPUP1-VIS-4: an unreadable value keeps the markup\'s Play', build().open() === 'qsp_play|qsp_play');
+        store.panel_tab = '"qsp_gone"';
+        ok('POPUP1-VIS-4: a tab that no longer exists keeps Play', build().open() === 'qsp_play|qsp_play');
+    } catch (e) { fails++; console.log('FAIL POPUP1-VIS-4 threw: ' + (e && e.stack || e)); }
+}
