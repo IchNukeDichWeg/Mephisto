@@ -5532,3 +5532,22 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok('REVIEW1-VIS-17: the tooltip is translated', ger.length === 3 && ger[1] === 'Bei 1500 bekam ein gespielter Zug im Schnitt 35%', ger);
     } catch (e) { fails++; console.log('FAIL REVIEW1-VIS-17 threw: ' + (e && e.stack || e)); }
 }
+// ---- audit 3.1.343 REVIEW1-VIS-3: a rare move in the strength evidence shows two different chances, not "0%" and "0%" ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    try {
+        const mk = () => ({innerHTML: '', value: '', dataset: {}, classList: {toggle() {}}, addEventListener() {}});
+        const els = Object.fromEntries(['rv-strength', 'rv_strength_note', 'rv_strength_cards', 'rv_strength_evidence', 'rv_strength_compare', 'rv_cmp_a', 'rv_cmp_b'].map(id => [id, mk()]));
+        const c = vm.createContext({String, Math, Number, $: (id) => els[id] || null});
+        const ev = [[0.004, 0.002], [0.4, 0.3], [0.035, 0.03], [0.0000005, 0.00000001]].map(([pWin, pRival], i) => ({ply: i, san: 'e4', uci: 'e2e4', pWin, pRival, top: null}));
+        const side = {best: 1500, low: 1500, high: 1500, n: 10, phases: {}, evidence: ev, winner: 1500, rival: 1000, curve: [{band: 1000, ll: -20}, {band: 1500, ll: -10}]};
+        vm.runInContext('const humanLabel = String; const playerName = String; const phaseLabel = String; const uciToSan = () => ""; const moveLabel = (m) => m.san;'
+            + 'const renderStrengthCompare = () => {}; const showPly = () => {};\n'
+            + 'var report = {positions: [], strength: {kind: "maia3", bands: [1000, 1500], moves: [], w: ' + JSON.stringify(side) + ', b: null}};\n'
+            + ['tr', 'esc', 'renderStrength'].map(n => declSrc(rj, n)).join('\n'), c);
+        vm.runInContext('renderStrength()', c);
+        const rows = [...els.rv_strength_evidence.innerHTML.matchAll(/<li>.*?<\/li>/gs)].map(m => [...m[0].matchAll(/class="rv-str-pct[^"]*">([^<]*)</g)].map(x => x[1]));
+        ok('REVIEW1-VIS-3: chances under 10% keep two significant digits, so 0.4% vs 0.2% no longer both read 0%',
+           JSON.stringify(rows) === JSON.stringify([['1500: 0.4%', '1000: 0.2%'], ['1500: 40%', '1000: 30%'], ['1500: 3.5%', '1000: 3%'], ['1500: &lt;0.01%', '1000: &lt;0.01%']]), rows);
+    } catch (e) { fails++; console.log('FAIL REVIEW1-VIS-3 threw: ' + (e && e.stack || e)); }
+}

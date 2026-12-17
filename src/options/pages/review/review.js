@@ -1788,6 +1788,9 @@ function renderStrength() {
     };
     $('rv_strength_cards').innerHTML = card('w', st.w) + card('b', st.b);
 
+    // The rows rank by log ratio, so rare moves (0.4% vs 0.2%) lead the list: whole percents printed both
+    // as "0%". Under 10% two significant digits keep the pair apart; under 0.01% it is "<0.01" (HTML-escaped).
+    const pct = (p) => { const v = p * 100; return v >= 10 ? v.toFixed(0) : v < 0.01 ? '&lt;0.01' : String(Number(v.toPrecision(2))); };
     // the moves that pushed the winner past its nearest rival, so the estimate can be argued with
     const evidence = (color, s) => {
         if (!s || !s.evidence.length) return '';
@@ -1796,8 +1799,8 @@ function renderStrength() {
                 ? ` <span class="rv-str-alt">${esc(s.winner)} would play ${esc(uciToSan(report.positions[e.ply].fen, e.top.uci))}</span>`
                 : '';
             return `<li><a href="#" data-ply="${e.ply}">${esc(moveLabel(e))}</a> `
-                 + `<span class="rv-str-pct">${s.winner}: ${(e.pWin * 100).toFixed(0)}%</span> `
-                 + `<span class="rv-str-pct rv-str-dim">${s.rival}: ${(e.pRival * 100).toFixed(0)}%</span>`
+                 + `<span class="rv-str-pct">${s.winner}: ${pct(e.pWin)}%</span> `
+                 + `<span class="rv-str-pct rv-str-dim">${s.rival}: ${pct(e.pRival)}%</span>`
                  + `${alt}</li>`;
         }).join('');
         return `<div class="rv-str-ev">
