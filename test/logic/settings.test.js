@@ -4596,3 +4596,20 @@ const G7 = (() => {
        /\.set-color-hex\[aria-invalid="true"\] \{ border-color: #c25b5b !important; \}/.test(css)
        && !!en && others.length === 13 && others.every(v => v && v !== en));
 }
+// ---- SHOT-GEN-LIGHT-12 (3.1.343): the settings search box has a readable placeholder and a translated accessible name ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // materialize's ::placeholder #d1d1d1 measured 1.5:1 on the white page (rig), and the box had no other label
+    const css = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8');
+    ok('SHOT-GEN-LIGHT-12: the placeholder uses the page\'s muted text colour (5.2:1 light, 5.5:1 dark)',
+       /\.set-filter input::placeholder \{ color: var\(--mp-mute\); opacity: 1; \}/.test(css));
+    const boxes = ['general', 'appearance'].map(p => (fs.readFileSync(ROOT + `/src/options/pages/settings/${p}/${p}.html`, 'utf8').match(/<input id="settings_filter"[^>]*>/) || [''])[0]);
+    ok('SHOT-GEN-LIGHT-12: both search boxes carry an aria-label tied to the locale key',
+       boxes.every(b => /aria-label="[^"]+"/.test(b) && /data-i18n-aria="set\.filter_ph"/.test(b)), boxes);
+    const c = vm.createContext({navigator: {platform: 'MacIntel'}, fetch: async () => { throw new Error('unused'); }});
+    c.self = c; vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), c);
+    c.MephistoI18n.setStrings('de', {'set.filter_ph': 'Diese Einstellungen durchsuchen…'});
+    const box = {dataset: {i18nAria: 'set.filter_ph'}, attrs: {'aria-label': 'Search these settings…'}, setAttribute(k, v) { this.attrs[k] = v; }};
+    c.MephistoI18n.apply({querySelectorAll: (s) => s === '[data-i18n-aria]' ? [box] : []});
+    ok('SHOT-GEN-LIGHT-12: apply() translates data-i18n-aria into aria-label', box.attrs['aria-label'] === 'Diese Einstellungen durchsuchen…', box.attrs);
+}

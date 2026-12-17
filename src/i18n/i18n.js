@@ -91,7 +91,7 @@ async function use(lang) {
 }
 
 // data-i18n replaces the FIRST TEXT NODE, not textContent, which would delete an icon or a live value
-// beside it; -ph, -tip, -title, -aria (aria-label, the name of an icon-only control) set attributes; -html the innerHTML.
+// beside it; -ph, -tip, -title, -aria (aria-label, the name of an icon-only control), -aria (aria-label) set attributes; -html the innerHTML.
 function apply(scope) {
     const el = scope || root.document;
     if (!el || !el.querySelectorAll) return;

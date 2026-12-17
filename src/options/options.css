@@ -643,6 +643,8 @@ html.dark .limit-warn { color: #d8a628; }
     font-size: 13px;
 }
 .set-filter input:focus { border-color: var(--mp-on) !important; outline: none; box-shadow: none !important; }
+/* materialize's #d1d1d1 was 1.5:1 on white, and this text is the box's only visible label */
+.set-filter input::placeholder { color: var(--mp-mute); opacity: 1; }
 .filter-hidden { display: none !important; }
 
 /* ADVANCED, one per section (SettingsPage.wireAdvanced): a quiet disclosure, not an action */
