@@ -578,6 +578,15 @@ html.dark h1, html.dark h2, html.dark h3, html.dark h4, html.dark h5, html.dark 
 html.dark .dropdown-content { background-color: var(--mp-raised); }
 html.dark .dropdown-content li > a, html.dark .dropdown-content li > span { color: var(--mp-text); }
 html.dark .dropdown-content li.selected { background-color: var(--mp-on-soft); }
+/* the hovered and the arrow-key row: materialize paints them 8% black, which on --mp-raised is 1.03:1, so
+   no row lit up, and its focus rule outranks li.selected, so the chosen row lost its green on opening.
+   --mp-line is 1.37:1 (light mode's 8% on white is 1.2:1); keyboard focus also gets an accent bar, since
+   materialize drops the li outline. */
+html.dark .select-dropdown.dropdown-content li:hover,
+html.dark body.keyboard-focused .select-dropdown.dropdown-content li:focus { background-color: var(--mp-line); }
+html.dark .select-dropdown.dropdown-content li.selected:hover,
+html.dark body.keyboard-focused .select-dropdown.dropdown-content li.selected:focus { background-color: var(--mp-on-soft); }
+html.dark body.keyboard-focused .select-dropdown.dropdown-content li:focus { box-shadow: inset 3px 0 0 var(--mp-on); }
 html.dark input:not([type]), html.dark input[type=text], html.dark input[type=number],
 html.dark textarea.materialize-textarea, html.dark .select-wrapper input.select-dropdown {
     color: var(--mp-text);

@@ -5802,3 +5802,27 @@ const HK = (() => {
         ok(`VIS-CSS-8: ...and that green reads at 4.5:1 or better on the ${sel} page colour`, c >= 4.5, c.toFixed(2));
     }
 }
+// ---- audit 3.1.343 SHOT-GEN-DARK-6: dark mode shows the hovered and the arrow-key row of a select list ----
+// Materialize paints both 8% black, 1.03:1 on --mp-raised, so no row lit up in dark mode, and its focus
+// rule outranked li.selected, so the chosen row lost its green when the list opened. Each dark rule is
+// html.dark plus materialize's own selector, so it always wins.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const css = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(m => ({sels: m[1].split(',').map(s => s.trim()), body: m[2]}));
+    const decl = (sel, prop) => rules.filter(r => r.sels.includes(sel)).map(r => new RegExp(`(?:^|;)\\s*${prop}:\\s*([^;]+)`).exec(r.body)?.[1].trim()).filter(Boolean).pop();
+    const dark = Object.fromEntries([...(rules.find(r => r.sels.includes('html.dark'))?.body || '').matchAll(/(--mp-[\w-]+):\s*(#[0-9a-f]{6})/gi)].map(m => [m[1], m[2]]));
+    const res = (v) => (/^var\((--mp-[\w-]+)\)$/.exec(v || '') || [])[1];
+    const lum = (h) => [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16) / 255).map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((s, v, i) => s + v * [.2126, .7152, .0722][i], 0);
+    const cr = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+    const D = 'html.dark ', HOV = '.select-dropdown.dropdown-content li:hover', KEY = 'body.keyboard-focused .select-dropdown.dropdown-content li:focus';
+    for (const [what, sel] of [['hovered', D + HOV], ['arrow-key', D + KEY]]) {
+        const v = res(decl(sel, 'background-color')), c = v && dark[v] ? cr(dark[v], dark['--mp-raised']) : 0;
+        ok(`SHOT-GEN-DARK-6: the ${what} row stands out from the dark list (1.3:1 or more, was 1.03:1)`, c >= 1.3, [v, c.toFixed(2)]);
+    }
+    ok('SHOT-GEN-DARK-6: ...the chosen row keeps its green while hovered or focused',
+        res(decl(D + HOV.replace('li:', 'li.selected:'), 'background-color')) === '--mp-on-soft'
+        && res(decl(D + KEY.replace('li:', 'li.selected:'), 'background-color')) === '--mp-on-soft');
+    ok('SHOT-GEN-DARK-6: ...and keyboard focus draws an accent bar, as materialize removes the li outline',
+        /var\(--mp-on\)/.test(decl(D + KEY, 'box-shadow') || ''), decl(D + KEY, 'box-shadow'));
+}
