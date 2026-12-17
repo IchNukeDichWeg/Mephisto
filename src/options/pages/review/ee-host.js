@@ -395,6 +395,11 @@ function eeCommands({positions, moves, whiteElo, blackElo, result, userColor}) {
         `setoption name WhiteElo value ${Math.round(whiteElo || 1500)}`,
         `setoption name BlackElo value ${Math.round(blackElo || 1500)}`,
         'setoption name ClassificationV3 value true',
+        // chess.com's newest class, off in the engine by default. It also needs their Charm human-move
+        // model loaded (CEE_LoadCharmModel), which this path does not do: with the option alone the floor
+        // build and 1.130.70 graded 0 of 9,819 plies Tricky over 150 lichess games and every grade was
+        // unchanged (17.12.2026). Sent anyway so a loaded model is all that is missing.
+        'setoption name AllowTrickyClassification value true',
         'setoption name ScoreWhiteToMove value true',
         'setoption name SerializeLikeCEAC value true',
         'setoption name UCI_Variant value chess',
@@ -422,7 +427,7 @@ function eeCommands({positions, moves, whiteElo, blackElo, result, userColor}) {
 const EE_CLASS = {
     brilliant: 'brilliant', greatFind: 'great', great: 'great', best: 'best',
     excellent: 'excellent', good: 'good', book: 'book', forced: 'forced',
-    inaccuracy: 'inaccuracy', mistake: 'mistake', miss: 'miss', blunder: 'blunder',
+    inaccuracy: 'inaccuracy', mistake: 'mistake', miss: 'miss', blunder: 'blunder', tricky: 'tricky',
 };
 
 export {EE_VERSION, eeVersion, eeNewer, eeCheckUpdate, eeUpdate, EE_CLASS, SF16_BUILD, EE_TIERS, eeTier, sfCached, sfDownload, sfForget, sfSearch, eeCached, eeDownload, eeForget, eeRun, eeCommands};

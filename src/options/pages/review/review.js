@@ -2759,6 +2759,8 @@ const CCR_TIER_SENT = 'Standard';
 const CCR_CLASS = {
     1: 'book', 2: 'brilliant', 3: 'great', 4: 'best', 5: 'excellent', 6: 'good',
     7: 'inaccuracy', 8: 'mistake', 9: 'blunder', 10: 'miss', 11: 'forced',
+    // their protobuf enum's TRICKY (web bundle, 15.12.2026); their site shows it only behind a flag
+    20: 'tricky',
 };
 function renderCcrReview(r, pgnText) {
     const lines = [];

@@ -3631,7 +3631,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
                                    {fen: 'F1', lines: [{cp: null, pv: ['e7e5']}, {cp: 3, pv: []}, null]}, {fen: 'F2', lines: [{cp: -7, pv: ['g1f3']}]}],
                        moves: [{uci: 'e2e4'}, {uci: 'e7e5'}], whiteElo: 1234.6, blackElo: 0, result: '', userColor: ''}),
         ['uci', 'isready', 'setoption name UserColor value white', 'setoption name Result value *', 'setoption name WhiteElo value 1235',
-         'setoption name BlackElo value 1500', 'setoption name ClassificationV3 value true', 'setoption name ScoreWhiteToMove value true',
+         'setoption name BlackElo value 1500', 'setoption name ClassificationV3 value true', 'setoption name AllowTrickyClassification value true', 'setoption name ScoreWhiteToMove value true',
          'setoption name SerializeLikeCEAC value true', 'setoption name UCI_Variant value chess', 'setoption name UCI_Chess960 value false', 'position fen F0',
          'variation e2e4 e7e5 cp 31 depth 12', 'variation d2d4 cp 30000 depth 12', 'push e2e4', 'push e7e5', 'variation g1f3 cp -7 depth 10', 'fetch analysis', 'quit']);
     ok('G4: eeTier falls back to the post-game card tier', ee.eeTier('deep').depth === 24 && ee.eeTier('nope') === ee.EE_TIERS.card && ee.eeTier(undefined).label === 'Post-game review');
@@ -3640,7 +3640,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ['https://www.chess.com/r2/assets-chess-engine/Stockfish/stockfish-16.1-single', 'https://www.chess.com/r2/assets-chess-engine/Torch/torch-4',
          'https://www.chess.com/r2/assets-chess-engine/explanation-engine/1.2.3/default/', 'js:1', 'wasm:2', 'sfjs:b', 'sfwasm:b', 'js:1.124.57']);
     ok('G4: pack counts the script characters plus the wasm bytes', ee.pack('abc', new ArrayBuffer(5)).bytes === 8);
-    ok('G4: EE_CLASS maps their twelve names, greatFind to great', Object.keys(ee.EE_CLASS).length === 12 && ee.EE_CLASS.greatFind === 'great');
+    ok('G4: EE_CLASS maps their thirteen names, greatFind to great', Object.keys(ee.EE_CLASS).length === 13 && ee.EE_CLASS.greatFind === 'great');
     const live = new Set(['1.124.58', '1.125.0', '1.125.1']);
     let probes = [];
     c.fetch = async (url) => { const v = url.match(/explanation-engine\/([\d.]+)\//)[1]; probes.push(v); return {ok: live.has(v), status: live.has(v) ? 200 : 404}; };
@@ -4498,4 +4498,24 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     try { marks = vm.runInContext(declSrc(rj, 'buildGraphSvg') + '\nbuildGraphSvg(false, {w: 300, h: 100})', g); } catch (e) { marks = 'threw ' + e.message; }
     ok('TRICKY-SHOW: the eval graph marks a Tricky move in its colour beside the errors, never a Best move',
        /<title>f5 Tricky<\/title>/.test(marks) && /fill="#6a55e8"/.test(marks) && /<title>Qh5 Blunder<\/title>/.test(marks) && !/e4 Best/.test(marks), marks.slice(0, 300));
+}
+// ---- TRICKY-EE: chess.com's Tricky class is asked for and kept, from their local classifier and their server review ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/options/pages/review/ee-host.js', 'utf8');
+    const c = vm.createContext({console});
+    c.self = c;
+    const ee = vm.runInContext(src.replace(/^export \{[^}]*\};?\s*$/m, '') + '\n({eeCommands, EE_CLASS})', c);
+    const cmd = ee.eeCommands({positions: [{fen: 'F0', lines: []}], moves: []});
+    // the engine's default is off; with it on and no Charm model it changed no grade (ee-host.js)
+    ok('TRICKY-EE: eeCommands turns AllowTrickyClassification on, after ClassificationV3 and before the game',
+       cmd.includes('setoption name AllowTrickyClassification value true')
+       && cmd.indexOf('setoption name AllowTrickyClassification value true') > cmd.indexOf('setoption name ClassificationV3 value true')
+       && cmd.indexOf('setoption name AllowTrickyClassification value true') < cmd.indexOf('position fen F0'), cmd);
+    ok('TRICKY-EE: their classificationName `tricky` is our class, not the unknown-name fallback', ee.EE_CLASS.tricky === 'tricky', ee.EE_CLASS.tricky);
+    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const cc = vm.createContext({});
+    const CCR = vm.runInContext(declSrc(rj, 'CCR_CLASS') + '\nCCR_CLASS', cc);
+    ok('TRICKY-EE: the server review\'s enum 20 (TRICKY) reads tricky; 1-11 unchanged',
+       CCR[20] === 'tricky' && CCR[7] === 'inaccuracy' && CCR[11] === 'forced' && Object.keys(CCR).length === 12, CCR);
 }
