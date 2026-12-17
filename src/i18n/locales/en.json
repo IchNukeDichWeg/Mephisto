@@ -341,6 +341,7 @@
   "set.simulated_move_time_ms": "Simulated Move Time (ms)",
   "panel.tab_play": "Play",
   "panel.tab_engine": "Engine",
+  "panel.aria.setup_position": "Set up a position",
   "panel.more": "More",
   "set.sec.panel": "Panel",
   "set.sec.automated_play": "Automated play",

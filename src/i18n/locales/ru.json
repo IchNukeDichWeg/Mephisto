@@ -283,6 +283,7 @@
   "set.simulated_move_time_ms": "Имитируемое время хода (мс)",
   "panel.tab_play": "Игра",
   "panel.tab_engine": "Движок",
+  "panel.aria.setup_position": "Задать позицию",
   "panel.more": "Ещё",
   "set.sec.panel": "Панель",
   "set.sec.automated_play": "Автоматическая игра",

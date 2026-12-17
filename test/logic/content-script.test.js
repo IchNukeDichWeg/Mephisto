@@ -3979,3 +3979,32 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
            /const want = panelCompact \? Math\.max\(compactFitH, compactContentH\(f\)\)/.test(declSrc(cs, 'watchPanelContent')));
     } catch (e) { fails++; console.log('FAIL SHOT-LIVE-11 threw: ' + (e && e.stack || e)); }
 }
+
+{
+    // SHOT-LIVE-18: the title bar's compact / minimize / close controls and the restore badge were spans and
+    // a div with click handlers only: Tab never reached them, so a keyboard user could close, minimize or
+    // restore the panel only by hotkey. They are buttons to the keyboard and to screen readers now.
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    try {
+        const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+        const c = vm.createContext({});
+        vm.runInContext(declSrc(cs, 'keyboardPressable'), c);
+        const mkEl = () => {
+            const el = {attrs: {}, tabIndex: -1, clicks: 0, handlers: {},
+                setAttribute(k, v) { this.attrs[k] = v; }, addEventListener(t, f) { this.handlers[t] = f; }, click() { this.clicks++; }};
+            return el;
+        };
+        const press = (el, key) => { const e = {key, prevented: false, stopped: false, preventDefault() { this.prevented = true; }, stopPropagation() { this.stopped = true; }};
+                                     el.handlers.keydown?.(e); return e; };
+        const el = mkEl(); c.keyboardPressable(el);
+        ok('SHOT-LIVE-18: a pressable control is a button with a tab stop', el.attrs.role === 'button' && el.tabIndex === 0, [el.attrs, el.tabIndex]);
+        const enter = press(el, 'Enter'), space = press(el, ' ');
+        ok('...Enter and Space press it, and the key does not reach the site (Space would scroll it)',
+           el.clicks === 2 && enter.prevented && enter.stopped && space.prevented && space.stopped, [el.clicks, enter, space]);
+        const other = press(el, 'a');
+        ok('...any other key passes through untouched (the hotkeys still work there)', el.clicks === 2 && !other.prevented && !other.stopped, other);
+        const tog = declSrc(cs, 'toggleOverlay');
+        ok('...applied to all three title-bar controls', /querySelectorAll\('\.mephisto-overlay-compact, \.mephisto-overlay-min, \.mephisto-overlay-close'\)\)\s*keyboardPressable\(el\)/.test(tog));
+        ok('...and to the restore badge', /keyboardPressable\(badge\)/.test(declSrc(cs, 'minimizeOverlay')));
+    } catch (e) { fails++; console.log('FAIL SHOT-LIVE-18 threw: ' + (e && e.stack || e)); }
+}

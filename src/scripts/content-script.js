@@ -854,10 +854,27 @@ function setPanelBook(mode) {
 // Undo a minimize: one copy for the restore badge and the hotkey, so neither leaves pointer-events off.
 function restoreOverlay(wrap, badge) {
     const frame = wrap.querySelector('.mephisto-panel-box');
+    // a badge restored from the keyboard hands its focus back to the control that minimized the panel
+    const hadFocus = !!badge?.matches?.(':focus');
     wrap.style.pointerEvents = 'auto';
     if (frame) frame.style.pointerEvents = 'auto';
     if (badge) badge.remove();
     applyPanelStyle();   // the Opacity setting, not a hard 100%
+    if (hadFocus) wrap.querySelector('.mephisto-overlay-min')?.focus();
+}
+
+// The title-bar controls and the restore badge are not <button>s, so Tab skipped them and a keyboard
+// user could close, minimize or restore the panel only by hotkey. This gives each a button role, a tab
+// stop and Enter/Space; the key stays ours (Space would scroll the site, and sites bind keys).
+function keyboardPressable(el) {
+    el.setAttribute('role', 'button');
+    el.tabIndex = 0;
+    el.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        e.stopPropagation();
+        el.click();
+    });
 }
 
 // Hotkey entry point: minimize or restore. Returns whether it acted, so the key is only swallowed then.
@@ -903,7 +920,11 @@ function minimizeOverlay(wrap) {
         'justify-content: center; cursor: pointer; background: #2d2d2d; color: #eee; ' +
         'font-size: 22px; line-height: 1; box-shadow: 0 3px 12px rgba(0,0,0,0.5); user-select: none;';
     badge.addEventListener('click', () => restoreOverlay(wrap, badge));
+    keyboardPressable(badge);
+    // minimized from the keyboard: focus would stay on a control that is now invisible and click-through
+    const hadFocus = !!wrap.matches?.(':focus-within');
     getOverlayRoot().appendChild(badge);
+    if (hadFocus) badge.focus();
 }
 
 // Tell the worker whether this tab has the panel open (see panelTabs there). Best-effort.
@@ -1056,6 +1077,7 @@ async function toggleOverlay() {
     // popup.js owns the compact setting and calls back into MephistoContent.setPanelCompact
     bar.querySelector('.mephisto-overlay-compact')
         .addEventListener('click', () => self.MephistoPanel?.toggleCompact?.());
+    for (const el of bar.querySelectorAll('.mephisto-overlay-compact, .mephisto-overlay-min, .mephisto-overlay-close')) keyboardPressable(el);
     // Boot the panel: popup.js runs in THIS isolated world, so a direct call (a module import would
     // need web_accessible_resources and leak the id via Resource Timing).
     try {

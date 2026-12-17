@@ -283,6 +283,7 @@
   "set.simulated_move_time_ms": "模拟走子时间 (毫秒)",
   "panel.tab_play": "对弈",
   "panel.tab_engine": "引擎",
+  "panel.aria.setup_position": "设置局面",
   "panel.more": "更多",
   "set.sec.panel": "面板",
   "set.sec.automated_play": "自动走子",

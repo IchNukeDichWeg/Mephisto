@@ -13155,3 +13155,23 @@ const G1 = (() => {
         ok('...and the markup (Tab) order is the drawn left-to-right order', JSON.stringify(dom) === JSON.stringify(drawn), {dom, drawn});
     } catch (e) { fails++; console.log('FAIL VIS-A11Y-7 threw: ' + (e && e.stack || e)); }
 }
+
+{
+    // SHOT-LIVE-18 / VIS-A11Y-8: the bottom-row buttons are icons (or FEN/PGN) whose text lived only in the
+    // hover tooltip, so a screen reader announced nothing, a gear glyph or "FEN". Each has a translated name now.
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    try {
+        const html = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
+        const ids = ['analyze', 'copyfen', 'copypgn', 'snapfen', 'setupfen', 'selftest', 'recheck', 'config'];
+        const tag = (id) => (html.match(new RegExp(`<button[^>]*\\bid="${id}"[^>]*>`)) || [''])[0];
+        const key = (id) => (/\bdata-i18n-aria="([^"]+)"/.exec(tag(id)) || [])[1];
+        const label = (id) => (/\baria-label="([^"]+)"/.exec(tag(id)) || [])[1];
+        ok('SHOT-LIVE-18: every bottom-row button has an English aria-label and a key to translate it',
+           ids.every(id => key(id) && label(id)), ids.filter(id => !key(id) || !label(id)));
+        const langs = ['de', 'en', 'es', 'fr', 'hi', 'it', 'ja', 'ko', 'nl', 'pl', 'pt', 'ru', 'tr', 'zh'];
+        const loc = Object.fromEntries(langs.map(l => [l, JSON.parse(fs.readFileSync(`${ROOT}/src/i18n/locales/${l}.json`, 'utf8'))]));
+        ok('...the markup English is the en.json string', ids.every(id => loc.en[key(id)] === label(id)), ids.map(id => [label(id), loc.en[key(id)]]));
+        const bad = ids.flatMap(id => langs.filter(l => !loc[l][key(id)] || (l !== 'en' && loc[l][key(id)] === loc.en[key(id)])).map(l => `${l}:${key(id)}`));
+        ok('...and every key is translated in all 14 locales', bad.length === 0, bad);
+    } catch (e) { fails++; console.log('FAIL SHOT-LIVE-18 threw: ' + (e && e.stack || e)); }
+}
