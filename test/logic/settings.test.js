@@ -1235,13 +1235,13 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const o = fs.readFileSync(ROOT + '/src/options/options.js', 'utf8');
     const oa = o.indexOf('chrome.storage.onChanged.addListener((ch, area) => {'), ob = o.indexOf('\n    });\n', oa);
     if (oa < 0 || ob < 0) return ok('UPDATER-5: options.js reacts to the flag', false);
-    const tab = (vis) => {
-        const ls = {}, c = vm.createContext({DEFAULT_PAGE: 'settings/general', pages: [], timers: [],
+    const tab = (vis, shown = 'settings/appearance') => {
+        const ls = {}, c = vm.createContext({DEFAULT_PAGE: 'settings/general', loadingPath: shown, pages: [], timers: [],
             setTimeout: (f) => c.timers.push(f),
             document: {visibilityState: vis, addEventListener: (e, f) => { ls[e] = f; }, removeEventListener: (e, f) => { if (ls[e] === f) delete ls[e]; }},
             chrome: {storage: {onChanged: {addListener: (f) => { c.fire = f; }}}}});
         c.ls = ls;
-        vm.runInContext('var injectPage = (p) => pages.push(p);\n' + o.slice(oa, ob + 8), c);
+        vm.runInContext('var injectPage = (p) => pages.push(p);\n' + declSrc(o, 'KEEP_PAGES') + '\n' + o.slice(oa, ob + 8), c);
         return c;
     };
     const front = tab('visible'); front.fire({mephisto_autostart_update: {newValue: 1}}, 'local');
@@ -1253,6 +1253,9 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('UPDATER-5: an open options tab in front, or brought to the front at once, goes to Settings > General; one left behind does not, nor does a cleared flag',
        front.pages.join() === 'settings/general' && late.pages.join() === 'settings/general' && behind.pages.length === 0,
        [front.pages, late.pages, behind.pages]);
+    // BACKGROUND1-RARE-1: the switch threw away a review on screen; the worker opens Settings elsewhere
+    const kept = ['review', 'analysis'].map(p => { const t = tab('visible', p); t.fire({mephisto_focus_updates: {newValue: true}}, 'local'); return t.pages.length; });
+    ok('BACKGROUND1-RARE-1: a Review or Analysis tab in front keeps its page when the update flag arrives', kept.join() === '0,0', kept);
 })().catch(e => { fails++; console.log('FAIL UPDATER-5 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 UPDATER-7: Roll Back rewrites the record of what is on disk, so the panel offers the release again ----
 (async () => {

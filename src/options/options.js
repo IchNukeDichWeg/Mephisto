@@ -179,9 +179,13 @@ document.addEventListener('DOMContentLoaded', function () {
     injectPage(location.hash.substring(1) || DEFAULT_PAGE);
 
     // the panel's "click to install" with this page open: the tab that becomes visible (now or within
-    // 3 s) goes to Settings > General, which takes the update flag
+    // 3 s) goes to Settings > General, which takes the update flag. Not from Review or Analysis: the
+    // switch threw the review on screen away; the worker opens Settings in another tab instead
+    // (KEEP_OPTIONS_PAGES in background-script.js).
+    const KEEP_PAGES = ['review', 'analysis'];
     chrome.storage.onChanged.addListener((ch, area) => {
         if (area !== 'local' || !(ch.mephisto_autostart_update?.newValue || ch.mephisto_focus_updates?.newValue)) return;
+        if (KEEP_PAGES.includes(loadingPath)) return;
         const go = () => injectPage(DEFAULT_PAGE);
         if (document.visibilityState === 'visible') return go();
         const seen = () => {

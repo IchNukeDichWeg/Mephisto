@@ -189,8 +189,7 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
   // the folder permission), armed with a time so it is honoured only briefly.
   if (msg.openUpdates || msg.startUpdate) {
     chrome.storage.local.set(msg.openUpdates ? {mephisto_focus_updates: true} : {mephisto_autostart_update: Date.now()}, () => {
-      chrome.runtime.openOptionsPage();
-      sendResponse({ok: true});
+      openSettingsTab().finally(() => sendResponse({ok: true}));
     });
     return true;
   }
@@ -527,6 +526,29 @@ const UPDATE_REPO = 'IchNukeDichWeg/Mephisto';
 const UPDATE_TTL_MS = 12 * 60 * 60 * 1000;
 
 function isNewer(a, b) { return MephistoUpdater.isNewer(a, b); }   // "v3.1.133" vs "3.1.9", numerically
+
+// Options pages whose work a switch to Settings would throw away: a review on screen, an analysis tree.
+// options.js keeps the same list for its own switch.
+const KEEP_OPTIONS_PAGES = ['review', 'analysis'];
+
+// The update notice's way into Settings. Not openOptionsPage: it reuses ANY options tab (Chrome ignores
+// the #fragment), a Review tab included, and the update flag then switched that tab to Settings. An
+// options tab on another page is focused, else a new one opens. getContexts, not tabs.query: without the
+// "tabs" permission a tab's url reads undefined, while a context's documentUrl follows the hash.
+async function openSettingsTab() {
+  const page = chrome.runtime.getURL('src/options/options.html');
+  const ctxs = await chrome.runtime.getContexts({contextTypes: ['TAB']}).catch(() => []);
+  const free = ctxs.find(c => c.tabId >= 0 && c.documentUrl?.startsWith(page)
+                         && !KEEP_OPTIONS_PAGES.includes(new URL(c.documentUrl).hash.slice(1)));
+  if (free) {
+    try {
+      await chrome.tabs.update(free.tabId, {active: true});
+      await chrome.windows.update(free.windowId, {focused: true});
+      return;
+    } catch { /* closed in between: a new one below */ }
+  }
+  await chrome.tabs.create({url: page + '#settings/general'}).catch(() => {});
+}
 
 const STARTUP_KEEP = 5;   // enough to tell a one-off from a pattern
 

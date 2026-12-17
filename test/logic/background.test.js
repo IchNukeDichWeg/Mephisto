@@ -3134,3 +3134,31 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
     ok('OFFSCREEN-HOLD: a document that no longer answers (closed in its countdown) is created anew',
        gone.join() === 'offscreenHold,create' && mute.join() === 'offscreenHold,create', [gone, mute]);
 })().catch(e => { fails++; console.log('FAIL OFFSCREEN-HOLD checks threw: ' + (e && e.stack || e)); });
+
+// ==== BACKGROUND1-RARE-1: the update notice opens Settings without taking over a Review tab ====
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const body = decls(b, ['KEEP_OPTIONS_PAGES', 'openSettingsTab']);
+    const s = b.indexOf('  if (msg.openUpdates || msg.startUpdate) {'), e = b.indexOf('\n  }\n', s) + 4;
+    const handler = b.slice(s, e);
+    const run = async (pages) => {
+        const log = {focused: null, created: null, optionsPage: false};
+        const P = 'chrome-extension://x/src/options/options.html';
+        const chrome = {
+            runtime: {getURL: (p) => 'chrome-extension://x/' + p, openOptionsPage() { log.optionsPage = true; },
+                      getContexts: async () => pages.map((h, i) => ({tabId: 10 + i, windowId: 1, documentUrl: h === 'popup' ? 'chrome-extension://x/src/popup/popup.html' : P + h}))},
+            storage: {local: {set: (o, cb) => { log.set = o; cb(); }}},
+            tabs: {update: async (id) => { log.focused = id; }, create: async (o) => { log.created = o.url; }},
+            windows: {update: async () => {}}};
+        await new Promise((res) => new Function('msg', 'chrome', 'sendResponse', body + handler)({openUpdates: true}, chrome, res));
+        return log;
+    };
+    const onlyReview = await run(['#review', '#analysis', 'popup']);
+    ok('BACKGROUND1-RARE-1: with only Review/Analysis open, the update notice opens Settings in a NEW tab',
+       onlyReview.created === 'chrome-extension://x/src/options/options.html#settings/general' && onlyReview.focused === null
+       && !onlyReview.optionsPage && onlyReview.set?.mephisto_focus_updates === true, onlyReview);
+    const withAbout = await run(['#review', '#about']);
+    ok('BACKGROUND1-RARE-1: ...and an options tab on another page is reused rather than the Review tab', withAbout.focused === 11 && !withAbout.created, withAbout);
+    // the options page's own half (a Review tab ignores the flag) is checked in settings.test.js, UPDATER-5
+})().catch(e => { fails++; console.log('FAIL BACKGROUND1-RARE-1 checks threw: ' + (e && e.stack || e)); });
