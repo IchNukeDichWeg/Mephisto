@@ -13385,3 +13385,17 @@ const G1 = (() => {
            (psrc.match(/\{name: custom_hotkey_name\(c\)/g) || []).length === 3 && !/\{name: c\.label/.test(psrc));
     } catch (e) { fails++; console.log('FAIL GENERALJS-VIS-14 threw: ' + (e && e.stack || e)); }
 }
+// ---- COLOR-SCHEME: the UA parts (scrollbars, select lists, spin buttons) follow the chosen theme ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const ocss = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8'), pcss = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
+    const rule = (css, sel) => { const i = css.indexOf(sel + ' {'); return i < 0 ? '' : css.slice(i, css.indexOf('}', i)); };
+    ok('COLOR-SCHEME: the options pages state light, and dark under html.dark (classic scrollbars stayed light on a dark page)',
+       /color-scheme: light;/.test(rule(ocss, ':root')) && /color-scheme: dark;/.test(rule(ocss, 'html.dark')));
+    ok('...the panel states light, and dark under body.mephisto-dark, also for the toolbar popup\'s root',
+       /color-scheme: light;/.test(rule(pcss, ':root, :host')) && /:root:has\(> body\.mephisto-dark\),\s*body\.mephisto-dark \{\s*color-scheme: dark;/.test(pcss));
+    // the in-page panel gets popup.css rewritten onto its container: the dark rule must survive that
+    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const rw = bg.slice(bg.indexOf("css = css.replace(/\\bbody\\.mephisto-/g"), bg.indexOf('css = await inlineCssUrls'));
+    const shadow = new Function('css', rw + '; return css;')(pcss);
+    ok('...and in the page, after the selectors are rehomed onto the panel container',
+       /#mephisto-panel-body\.mephisto-dark \{\s*color-scheme: dark;/.test(shadow) && /:host > \* \{[^}]*color-scheme: light;/.test(shadow)); }

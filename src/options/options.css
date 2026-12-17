@@ -14,8 +14,11 @@
     --mp-on-soft: #e4f2e7;
     --mp-track:   #d6d9dd;
     --mp-bad:     #c0392b;   /* error text: 5.4:1 on white */
+    /* the scheme the UA paints its own parts in: scrollbars, select lists, spin and clear buttons */
+    color-scheme: light;
 }
 html.dark {
+    color-scheme: dark;
     --mp-bg:      #16171b;
     --mp-raised:  #1c1e22;
     --mp-hair:    #26282d;

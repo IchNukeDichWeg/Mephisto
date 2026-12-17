@@ -25,6 +25,14 @@ html.toolbar-popup #quick-settings .qs-toggle .qs-hk { font-size: 13px !importan
     --mp-on:      #2f7d41;
     --mp-on-soft: #e4f2e7;
     --mp-track:   #ccd0d5; /* slider remainder -- must read against --mp-bg on its own */
+    /* stated, not inherited: in the page the panel would take the SITE's scheme, and the UA parts
+       (scrollbars, select lists, spin buttons) must follow the panel theme instead */
+    color-scheme: light;
+}
+/* the toolbar popup's own scrollbar is the root's: the theme class sits on body, so ask through :has */
+:root:has(> body.mephisto-dark),
+body.mephisto-dark {
+    color-scheme: dark;
 }
 body.mephisto-dark {
     --mp-bg:      #16171b;
