@@ -8340,7 +8340,10 @@ function render_alt_lines_4pc(lines, flip) {
             `<span class="alt-moves">${head}</span>` +
             (cont ? ` <span class="alt-cont">${cont}</span>` : '') + `</div>`);
     }
-    panel.innerHTML = rows.join('');
+    // the same column header as the two-player list: the compact #alt-lines height (77 px) is the
+    // header plus three rows, so without it the top 14 px of a fourth row showed
+    const head = rows.length ? `<div class="alt-head">${i18n('panel.col_eval', 'Eval')}</div>` : '';
+    panel.innerHTML = head + rows.join('');
 }
 
 // Tetrarch's signed mate count, already flipped to your team when `yourTeam` (Teams, your seat known),

@@ -12134,3 +12134,22 @@ const G1 = (() => {
     const e = ev('Escape'); dispatch(e);
     ok('POPUP4-RARE-7: Esc still closes it and leaves only the hotkey listener', !byId(body, 'mp-shortcuts') && e.prevented && docL.length === 1, docL.length);
 }
+// ---- audit 3.1.343 POPUP4-VIS-13: the 4-player alt-line list carries the same Eval header as the 2-player one ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const panel = {style: {}, innerHTML: ''};
+    const c = vm.createContext({config: {multiple_lines: 3}, Math, parseInt,
+        PANEL_ROOT: {getElementById: (id) => id === 'alt-lines' ? panel : null},
+        i18n: (k, d) => k === 'panel.col_eval' ? 'Bewertung' : d, alt_eval_style: () => '', line_color: () => '#000000'});
+    const pawnsAt = psrc.indexOf('const pawns_text = ');   // POPUP1's signed eval format
+    vm.runInContext(psrc.slice(pawnsAt, psrc.indexOf('\n', pawnsAt) + 1) + declSrc(psrc, 'render_alt_lines_4pc'), c);
+    const lines = [{move: 'd2d4', pv: ['d2d4', 'e13e12'], score: 40}, {move: 'e2e4', pv: ['e2e4'], score: 20}, {move: 'c2c3', score: -10}];
+    vm.runInContext('render_alt_lines_4pc', c)(lines, 1);
+    const heads = (panel.innerHTML.match(/<div class="alt-head">/g) || []).length;
+    ok('POPUP4-VIS-13: the 4-player list starts with one translated Eval header row, as the 2-player list does',
+       heads === 1 && panel.innerHTML.startsWith('<div class="alt-head">Bewertung</div>'), panel.innerHTML.slice(0, 80));
+    ok('POPUP4-VIS-13: ...followed by every shown line', (panel.innerHTML.match(/<div class="alt-line">/g) || []).length === 3);
+    vm.runInContext('render_alt_lines_4pc', c)([lines[0]], 1);
+    ok('POPUP4-VIS-13: a single line still hides the list (no lone header)', panel.style.display === 'none' && panel.innerHTML === '', panel.innerHTML);
+}
