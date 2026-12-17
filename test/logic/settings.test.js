@@ -4969,3 +4969,58 @@ const G7 = (() => {
     ok('GENERALJS-RARE-3: a refused or throwing request still ends on MPH-T04, never an escape',
        e2.log[e2.log.length - 1] === '[BAD] ERR MPH-T04' && e3.log[e3.log.length - 1] === '[BAD] ERR MPH-T04', [e2.log, e3.log]);
 })();
+// ---- GENERALJS-RARE-3 review (3.1.343): no host prompt when no folder is chosen ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // asking the host before the first await put a tablebase.lichess.ovh prompt in front of a user with no
+    // folder at all, whose run then ended on "Choose a folder first"
+    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const a = gj.indexOf("        const TB_BASE = "), b = gj.indexOf('\n        sync();', a);
+    const body = a < 0 || b < 0 ? '' : gj.slice(a, b);
+    const env = (folder, handle) => {
+        const order = [], log = [], els = {};
+        const mk = (id) => (els[id] = els[id] || {id, textContent: '', value: '', disabled: false, handlers: {}, addEventListener(ev, fn) { this.handlers[ev] = fn; }});
+        const ctx = {$: mk, say: (t, bad) => log.push((bad ? '[BAD] ' : '') + t), notifyWorker() {}, confirm: () => true,
+            fetch: async () => ({ok: true, text: async () => ''}), console: {warn() {}, log() {}}, AbortController,
+            self: {MephistoTbStore: {getHandle: async () => { order.push('getHandle'); return handle; }}},
+            chrome: {permissions: {request: async () => { order.push('host request'); return true; }}},
+            t: (k, d) => d, num: (x) => String(x), MephistoI18n: {errText: (c) => `ERR ${c}`}, tbDownload: {run: null, folder}};
+        new Function(...Object.keys(ctx), body)(...Object.values(ctx));
+        return {order, log, click: () => els.tb_download.handlers.click()};
+    };
+    if (!body) { ok('GENERALJS-RARE-3 review: the download handler slices out of general.js', false); return; }
+    const none = env(false, null);
+    await none.click();
+    ok('GENERALJS-RARE-3 review: with no folder known the host is never asked, the run ends on "Choose a folder first"',
+       !none.order.includes('host request') && /^\[BAD\] Choose a folder first/.test(none.log[none.log.length - 1] || ''), [none.order, none.log]);
+    const handle = {requestPermission: async () => 'granted'};
+    const stale = env(false, handle);
+    await stale.click();
+    ok('GENERALJS-RARE-3 review: a folder chosen since the last sync is asked for late and goes on to the file list',
+       stale.order.join() === 'getHandle,host request' && stale.log.some(l => /ERR MPH-T05/.test(l)), [stale.order, stale.log]);
+    const unknown = env(undefined, handle);
+    const p = unknown.click();
+    const first = unknown.order.slice();
+    await p;
+    ok('GENERALJS-RARE-3 review: before sync() has run the host is still asked inside the click',
+       first[0] === 'host request' && unknown.log.some(l => /ERR MPH-T05/.test(l)), [first, unknown.log]);
+})();
+// ---- GENERALJS-RARE-3 review (3.1.343): sync() tells the download click whether a folder is chosen ----
+{
+    const {ok, el, general, i18n} = G7;
+    const flag = async (perm) => {
+        const els = {tb_path_status: el(), tb_check: el(), tb_forget: el(), tb_allow: el(), tb_download: el()};
+        const {c, page} = general({getElementById: (id) => els[id] || null}, {MephistoI18n: Object.assign({}, i18n, {errText: (x) => x}), Intl,
+            MephistoConfig: {get: () => '""'},
+            MephistoTbStore: {permission: async () => perm, inventory: async () => ({tables: 1, men: {3: 1}})},
+            chrome: {runtime: {sendMessage() {}}}});
+        const before = vm.runInContext('tbDownload.folder', c);
+        page.initTablebaseFolder();
+        await new Promise(r => setTimeout(r, 0));
+        return [before, vm.runInContext('tbDownload.folder', c)];
+    };
+    Promise.all([flag('missing'), flag('granted'), flag('prompt')]).then((got) => {
+        ok('GENERALJS-RARE-3 review: the folder flag is unknown before sync(), then false only with no folder',
+           JSON.stringify(got) === JSON.stringify([[undefined, false], [undefined, true], [undefined, true]]), got);
+    }).catch(e => ok('GENERALJS-RARE-3 review: the folder flag check runs', false, String(e)));
+}

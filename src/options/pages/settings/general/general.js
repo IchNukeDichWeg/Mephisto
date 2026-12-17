@@ -82,7 +82,7 @@ function hide_hidden_options(instances) {
 }
 
 // The long jobs outlive a re-init on new markup, so their state lives at module scope (loaded once per tab).
-const tbDownload = {run: null};
+const tbDownload = {run: null, folder: undefined};   // folder: what sync() last saw, undefined before it ran
 
 // Panel Detail presets over computer_evaluation, material_balance, square_heatmap, move_reason
 const PANEL_DETAIL = {
@@ -522,6 +522,7 @@ class GeneralSettings extends SettingsPage {
             : t('set.tb_tables_native', '{count} tables ({men}). Tablebase answers from this folder first, through the native host.', {count: num(count), men: menList(men)});
         const sync = async () => {
             const perm = await self.MephistoTbStore.permission();
+            tbDownload.folder = perm !== 'missing';     // read by the download click, which may not await first
             $('tb_forget')?.classList.toggle('hidden', perm === 'missing');
             $('tb_allow')?.classList.toggle('hidden', perm !== 'prompt');
             if (perm === 'missing') {
@@ -630,11 +631,16 @@ class GeneralSettings extends SettingsPage {
                 return;
             }
             const run = tbDownload.run = {stop: false, started: false, abort: new AbortController(), report: null};
+            const askHost = () => {
+                try { return chrome.permissions.request({origins: ['https://tablebase.lichess.ovh/*']}).catch(() => false); }
+                catch (e) { return Promise.resolve(false); }
+            };
             // ASKED BEFORE THE FIRST AWAIT: chrome.permissions.request needs the click's activation (~5 s),
-            // which the folder's write prompt below outlasts for anyone who reads it (MPH-T04 though all allowed)
-            let hostAsk;
-            try { hostAsk = chrome.permissions.request({origins: ['https://tablebase.lichess.ovh/*']}).catch(() => false); }
-            catch (e) { hostAsk = Promise.resolve(false); }
+            // which the folder's write prompt below outlasts for anyone who reads it (MPH-T04 though all allowed).
+            // The price: a user who then refuses the folder's write prompt (MPH-T03) has already been asked
+            // for the host. With no folder known (sync() saw none) it is not asked: that run ends on "Choose
+            // a folder first", and a folder chosen elsewhere since (a stale flag) is asked for late, as before.
+            const hostAsk = tbDownload.folder === false ? null : askHost();
             try {   // FINALLY: an escape must not leave the run claimed and the button on "Stop"
                 const dirs = tbChosenDirs();
                 const handle = await self.MephistoTbStore.getHandle().catch(() => null);
@@ -642,7 +648,7 @@ class GeneralSettings extends SettingsPage {
                 let perm = 'denied';
                 try { perm = await handle.requestPermission({mode: 'readwrite'}); } catch (e) { /* */ }
                 if (perm !== 'granted') { say(MephistoI18n.errText('MPH-T03'), true); return; }
-                const host = await hostAsk;
+                const host = await (hostAsk || askHost());
                 if (!host) { say(MephistoI18n.errText('MPH-T04'), true); return; }
                 run.started = true;
                 tbBtn(t('set.tb_stop', 'Stop'));
