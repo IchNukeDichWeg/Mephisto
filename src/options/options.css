@@ -42,6 +42,9 @@ body {
     font-family: -apple-system, "Segoe UI", system-ui, sans-serif;
     -webkit-font-smoothing: antialiased;
 }
+/* links in the accent green in BOTH themes: light mode kept materialize's #039be5, 3.0:1 on white and
+   the only cyan on the page; --mp-on is 5.1:1 there (5.3:1 on the dark page) */
+a { color: var(--mp-on); }
 
 /* the 210px sidebar in BOTH places: the nav's width and the content's inset */
 header, main, footer { padding-left: 210px; }
@@ -572,7 +575,6 @@ tr.set-mix-total td { border-bottom: 0; font-weight: 600; padding-top: 8px; }
 /* Dark mode: the leftovers materialize paints directly */
 html.dark, html.dark body { background-color: var(--mp-bg); color: var(--mp-text); }
 html.dark h1, html.dark h2, html.dark h3, html.dark h4, html.dark h5, html.dark h6 { color: var(--mp-text); }
-html.dark a { color: var(--mp-on); }
 html.dark .dropdown-content { background-color: var(--mp-raised); }
 html.dark .dropdown-content li > a, html.dark .dropdown-content li > span { color: var(--mp-text); }
 html.dark .dropdown-content li.selected { background-color: var(--mp-on-soft); }

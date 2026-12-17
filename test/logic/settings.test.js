@@ -5785,3 +5785,20 @@ const HK = (() => {
     }
     ok('SHOT-GEN-DARK-11: ...with a 250px label box on wide windows and 180px under 1100px', at(1440).box === 250 && at(1050).box === 180 && at(820).box === 180, [at(1440), at(1050)]);
 }
+// ---- audit 3.1.343 SHOT-SMALLPAGES-12 / VIS-CSS-8: options links are the accent green in both themes ----
+// Only html.dark recoloured links, so light mode kept materialize's a{color:#039be5}: 3.0:1 on white, under
+// the 4.5:1 text needs, and the only cyan on the About, Getting Started and Disclaimers pages.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const css = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(m => ({sels: m[1].split(',').map(s => s.trim()), body: m[2]}));
+    const linkColor = rules.filter(r => r.sels.includes('a')).map(r => /(?:^|;)\s*color:\s*([^;]+)/.exec(r.body)?.[1].trim()).filter(Boolean).pop();
+    ok('SHOT-SMALLPAGES-12: a plain link takes --mp-on in every theme, not only under html.dark', linkColor === 'var(--mp-on)', linkColor);
+    const theme = (sel) => Object.fromEntries([...(rules.find(r => r.sels.includes(sel))?.body || '').matchAll(/(--mp-[\w-]+):\s*(#[0-9a-f]{6})/gi)].map(m => [m[1], m[2]]));
+    const lum = (h) => [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16) / 255).map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((s, v, i) => s + v * [.2126, .7152, .0722][i], 0);
+    const cr = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+    for (const sel of [':root', 'html.dark']) {
+        const t = theme(sel), c = t['--mp-on'] && t['--mp-bg'] ? cr(t['--mp-on'], t['--mp-bg']) : 0;
+        ok(`VIS-CSS-8: ...and that green reads at 4.5:1 or better on the ${sel} page colour`, c >= 4.5, c.toFixed(2));
+    }
+}
