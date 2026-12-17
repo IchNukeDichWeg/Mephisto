@@ -5692,3 +5692,26 @@ const HK = (() => {
     ok('SHOT-SMALLPAGES-10: the Custom arrow palette\'s last row keeps its hairline above Advanced',
        /^1px solid /.test(custom.decl['border-bottom'] || ''), custom.decl);
 }
+// ---- audit 3.1.343 VIS-A11Y-5: a clicked options-page button keeps its own background ----
+// Materialize's global `button:focus{background-color:#2ab7a9}` is (0,1,1) and beat these (0,1,0) class
+// backgrounds, so a clicked stepper, Advanced fold, Key-moment chip or hand piece stayed solid teal until
+// focus moved on. Each class restates its background under :focus, before any :hover/:active background.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const parse = (file) => [...fs.readFileSync(ROOT + file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+        .map((m, i) => ({i, sels: m[1].split(',').map(s => s.trim()), decl: Object.fromEntries(
+            m[2].split(';').map(d => d.split(':')).filter(p => p.length > 1).map(([k, ...v]) => [k.trim(), v.join(':').trim()]))}));
+    const bg = (r) => r.decl.background ?? r.decl['background-color'];
+    const mat = fs.readFileSync(ROOT + '/lib/materialize/materialize.min.css', 'utf8');
+    ok('VIS-A11Y-5: Materialize still paints every focused button teal (the rule these guard against)', /(^|[},])button:focus\{[^}]*background-color:#2ab7a9/.test(mat));
+    for (const [file, cls] of [['/src/options/options.css', '.set-step-btn'], ['/src/options/options.css', '.set-adv-btn'],
+                               ['/src/options/options.css', '.set-chip'], ['/src/options/pages/review/review.css', '.rv-key'],
+                               ['/src/options/pages/review/review.css', '.rv-key-retry'], ['/src/options/pages/analysis/analysis.css', '.an-lg-handpc']]) {
+        const rules = parse(file);
+        const base = rules.filter(r => r.sels.includes(cls) && bg(r) !== undefined).pop();
+        const focus = rules.filter(r => r.sels.includes(cls + ':focus') && bg(r) !== undefined).pop();
+        const later = rules.filter(r => r.sels.some(s => s === cls + ':hover' || s === cls + ':active') && bg(r) !== undefined);
+        ok(`VIS-A11Y-5: ${cls}:focus keeps the ${cls} background, ahead of its hover/active`,
+           !!base && !!focus && bg(focus) === bg(base) && later.every(r => r.i > focus.i), [base && bg(base), focus && bg(focus)]);
+    }
+}

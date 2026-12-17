@@ -424,6 +424,7 @@ html.dark .an-band-svg .an-axis-t { fill: #e08a7a; }
 .an-lg-hand { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 40px; padding: 4px 0; font-size: 12px; color: var(--mp-dim); }
 .an-lg-hand-label { margin-right: 6px; }
 .an-lg-handpc { display: inline-flex; align-items: center; gap: 2px; padding: 2px 4px; border: 1px solid var(--mp-line); border-radius: 4px; background: var(--mp-bg); color: var(--mp-text); cursor: pointer; }
+.an-lg-handpc:focus { background: var(--mp-bg); }   /* Materialize's global button:focus (0,1,1) painted it teal */
 .an-lg-handpc svg { width: 30px; height: 30px; }
 .an-lg-handpc.an-lg-on { border-color: var(--mp-on); box-shadow: 0 0 0 2px var(--mp-on); }
 .an-lg-turnrow { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }

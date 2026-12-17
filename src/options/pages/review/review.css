@@ -184,6 +184,9 @@ html.dark .rv-status.rv-bad { color: #d15050; }
 .rv-keys-h { font-weight: 600; color: var(--mp-mute); margin-right: 2px; }
 .rv-key { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px 1px 4px; border: 1px solid var(--mp-line);
     border-radius: 12px; background: var(--mp-raised); color: var(--mp-text); font: inherit; line-height: 20px; cursor: pointer; }
+/* Materialize's global button:focus (0,1,1) painted a clicked chip solid teal; the chips render once per
+   report, so it stayed teal (a red blunder label on it was unreadable) */
+.rv-key:focus, .rv-key-retry:focus { background: var(--mp-raised); }
 .rv-key:hover { border-color: var(--mp-mute); }
 .rv-key .rv-mic { width: 15px; height: 15px; margin: 0; }
 .rv-key b { font-weight: 600; color: var(--rv-c, var(--mp-text)); }

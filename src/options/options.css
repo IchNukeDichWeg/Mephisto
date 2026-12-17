@@ -395,6 +395,10 @@ input.set-secret:focus, input.set-path:focus { outline: none; border-color: var(
     place-items: center;
     padding: 0;
 }
+/* Materialize's global button:focus (0,1,1) beats these (0,1,0) backgrounds and painted a clicked button
+   solid teal #2ab7a9 until focus moved on (--mp-dim text on it: 1.3:1 dark). Before :hover / :active, so
+   those still win. */
+.set-step-btn:focus { background: var(--mp-bg); }
 .set-step-btn:hover { background: var(--mp-hair); color: var(--mp-text); }
 .set-step-btn:active { background: var(--mp-on-soft); border-color: var(--mp-on); }
 
@@ -704,6 +708,7 @@ html.dark .limit-warn { color: #d8a628; }
     text-align: left;
     cursor: pointer;
 }
+.set-adv-btn:focus { background: none; }   /* Materialize's button:focus teal, see .set-step-btn:focus */
 .set-adv-btn:hover { color: var(--mp-text); }
 .set-adv-btn:focus-visible { outline: 2px solid var(--mp-on); outline-offset: 2px; }
 .set-adv-btn .material-icons { font-size: 18px; transition: transform .15s; }
@@ -740,6 +745,7 @@ html.dark .limit-warn { color: #d8a628; }
 .set-chip { border: 1px solid var(--mp-ctl); background: var(--mp-raised); color: var(--mp-mute);
             border-radius: 999px; padding: 3px 10px; font: 12px/1.4 -apple-system, Roboto, system-ui, sans-serif;
             cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.set-chip:focus { background: var(--mp-raised); }   /* Materialize's button:focus teal, see .set-step-btn:focus */
 .set-chip i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; opacity: .35; }
 .set-chip.on { color: var(--mp-text); border-color: var(--mp-on); }
 .set-chip.on i { opacity: 1; }
