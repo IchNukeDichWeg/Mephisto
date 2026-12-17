@@ -1845,12 +1845,13 @@ function drawMoveClass(msg) {
 
 // Opponent-mistake toast over the top of the board, in the closed shadow root.
 const OPP_ALERT_ID = 'mephisto-opp-alert';
-// a label with no style here never fires
+// a label with no style here never fires; the title is one string per class, so a language can put
+// "opponent" and the class word in its own order (it was English over a translated panel)
 const OPP_ALERT_STYLE = {
-    inaccuracy: {text: 'Inaccuracy', bg: '#1e6fb8'},
-    mistake:    {text: 'Mistake',    bg: '#c8901a'},
-    miss:       {text: 'Miss',       bg: '#b5482f'},
-    blunder:    {text: 'Blunder',    bg: '#c0392b'},
+    inaccuracy: {key: 'panel.opp_alert.inaccuracy', text: 'Opponent Inaccuracy', bg: '#1e6fb8'},
+    mistake:    {key: 'panel.opp_alert.mistake',    text: 'Opponent Mistake',    bg: '#c8901a'},
+    miss:       {key: 'panel.opp_alert.miss',       text: 'Opponent Miss',       bg: '#b5482f'},
+    blunder:    {key: 'panel.opp_alert.blunder',    text: 'Opponent Blunder',    bg: '#c0392b'},
 };
 let oppAlertTimer = null;
 
@@ -1863,7 +1864,7 @@ function showOppAlert(label, drop, san, uci) {
     overlayEl(OPP_ALERT_ID)?.remove();
     const el = document.createElement('div');
     el.id = OPP_ALERT_ID;
-    const title = `⚠ Opponent ${style.text}${Number.isFinite(drop) ? ` (−${drop}%)` : ''}`;
+    const title = `⚠ ${uiText(style.key, style.text)}${Number.isFinite(drop) ? ` (−${drop}%)` : ''}`;
     // "Nf6 · g8f6" on a second, smaller line
     const moveBits = [san, uci].filter(Boolean);
     const moveLine = moveBits.length ? `<div style="font-size:15px;font-weight:500;opacity:0.92;margin-top:2px">${moveBits.join(' · ')}</div>` : '';

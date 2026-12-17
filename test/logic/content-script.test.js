@@ -2802,8 +2802,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         getOverlayRoot: () => ({appendChild: (el) => { placed[el.id] = el; }}),
         document: {createElement: mkEl}, requestAnimationFrame: () => {}, setTimeout: () => 0, clearTimeout: () => {},
         EVALBAR_OVERLAY_ID: 'bar', OPP_ALERT_ID: 'opp', BOARD_OVERLAY_Z: 9, oppAlertTimer: null,
-        OPP_ALERT_STYLE: {blunder: {text: 'Blunder', bg: '#c0392b'}}});
-    vm.runInContext(declSrc(s, 'overlayBox') + '\n' + declSrc(s, 'drawEvalBar') + '\n' + declSrc(s, 'showOppAlert') + '\n', c);
+        OPP_ALERT_STYLE: {blunder: {key: 'panel.opp_alert.blunder', text: 'Opponent Blunder', bg: '#c0392b'}}, self: {}});
+    vm.runInContext(declSrc(s, 'overlayBox') + '\n' + declSrc(s, 'drawEvalBar') + '\n' + declSrc(s, 'uiText') + '\n' + declSrc(s, 'showOppAlert') + '\n', c);
     vm.runInContext("drawEvalBar({frac: 0.6, text: '0.4', winningWhite: true, history: [1], stats: {}})", c);
     const bar = placed.bar;
     ok('CONTENT1-1 (3.1.337): drawEvalBar on ChessBase draws the bar instead of clearing it',
@@ -5258,4 +5258,39 @@ function panelDragRig(opts = {}) {
     const t3 = texts(drawn.hint || ''), at3 = (s) => t3.find(x => x[0] === s) || [s, NaN, NaN];
     ok('VIS-OVERLAYS-7: on an edge square the second label row folds back inward instead of overprinting the first',
        at3('+0.5')[2] === 786 && at3('+0.1')[2] === 756, t3);
+}
+
+// ---- audit 3.1.343 CONTENT1-VIS-5: the opponent-mistake toast follows the panel's language ----
+// OPP_ALERT_STYLE held the English class words and the title was built as "Opponent <word>", so every
+// toast was English over a translated panel.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const de = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
+    const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
+    let placed = null;
+    const mk = (table) => vm.createContext({window: {}, Number, JSON, String,
+        self: {MephistoI18n: {t: (k, d, v) => String(table[k] ?? d).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? String(v[n]) : m))}},
+        clickableBoardBounds: () => ({left: 0, top: 0, width: 400, height: 400}),
+        overlayEl: () => null, getOverlayRoot: () => ({appendChild: (el) => { placed = el; }}),
+        document: {createElement: () => ({style: {}, innerHTML: '', remove() {}})},
+        requestAnimationFrame: () => {}, setTimeout: () => 0, clearTimeout: () => {},
+        OPP_ALERT_ID: 'opp', BOARD_OVERLAY_Z: 9, oppAlertTimer: null});
+    const run = (table, label) => {
+        const c = mk(table);
+        placed = null;
+        vm.runInContext(declSrc(cs, 'OPP_ALERT_STYLE') + '\n' + declSrc(cs, 'uiText') + '\n' + declSrc(cs, 'showOppAlert') + '\n'
+            + `showOppAlert(${JSON.stringify(label)}, 14, 'Nf6', 'g8f6')`, c);
+        return placed ? placed.innerHTML : '';
+    };
+    for (const k of ['inaccuracy', 'mistake', 'miss', 'blunder']) {
+        const html = run(de, k);
+        ok(`CONTENT1-VIS-5 (3.1.343): the ${k} toast title is German in German`,
+           !!de['panel.opp_alert.' + k] && html.includes(de['panel.opp_alert.' + k]) && !/Opponent/.test(html), html);
+    }
+    const enHtml = run(en, 'miss');
+    ok('CONTENT1-VIS-5 (3.1.343): English keeps "Opponent Miss" and the drop',
+       enHtml.includes('\u26a0 Opponent Miss (\u221214%)'), enHtml);
+    ok('CONTENT1-VIS-5 (3.1.343): with no string table loaded the English title still shows',
+       run({}, 'blunder').includes('Opponent Blunder'), run({}, 'blunder'));
 }
