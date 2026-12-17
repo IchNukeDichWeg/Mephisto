@@ -12927,3 +12927,43 @@ const G1 = (() => {
     ok('POPUP5-RARE-4: ...with Black to move they end back on Black', b2.override === 'b' && b2.shown === 'wb', b2);
     ok('POPUP5-RARE-4: ...and a third tap flips again', w3.override === 'b' && w3.shown === 'bwb', w3);
 }
+
+{
+    // SHOT-PANEL-10: the toolbar popup zooms <html> to 0.7. The tooltip took its left/top from on-screen rects
+    // but, sitting inside the zoom, scaled them by 0.7 again: hovering Autoplay put the tip over the label
+    // itself, and its 12px text drew at 8.4px. The tip now undoes the inherited zoom so its px are screen px.
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    try {
+        const PAGE_ZOOM = 0.7;
+        let tip = null;
+        const listeners = {};
+        const label = {getAttribute: () => 'Show a vertical evaluation bar', getBoundingClientRect: () => ({left: 292, top: 165, bottom: 183}),
+                       addEventListener: (ev, fn) => { listeners[ev] = fn; }};
+        const c = vm.createContext({
+            window: {innerWidth: 400, innerHeight: 460}, requestAnimationFrame: () => {}, setTimeout, clearTimeout,
+            document: {addEventListener() {}, createElement: () => {
+                tip = {style: {}, get offsetHeight() { return 60; },
+                       // Chrome: the effective zoom, own zoom included; 1 while the element is not rendered
+                       get currentCSSZoom() { return this.style.display === 'none' ? 1 : PAGE_ZOOM * (this.style.zoom ? Number(this.style.zoom) : 1); }};
+                return tip;
+            }},
+        });
+        vm.runInContext(src.slice(src.indexOf('const tip_of_host'), src.indexOf('function init_tooltips(')) + declSrc(src, 'init_tooltips'), c);   // + its host records (POPUP1)
+        c.init_tooltips({querySelectorAll: () => [label], addEventListener() {}}, {appendChild() {}});
+        listeners.mouseenter();
+        ok('SHOT-PANEL-10: in the 0.7-zoomed toolbar popup the tip renders at zoom 1 (its 12px text is 12px on screen)',
+           Math.abs(tip.currentCSSZoom - 1) < 1e-9, [tip.style.zoom, tip.currentCSSZoom]);
+        ok('...with left/top kept in on-screen px: 6px below the label, nudged left to fit the 400px window',
+           tip.style.left === '150px' && tip.style.top === '189px', [tip.style.left, tip.style.top]);
+        ok('...and it wraps: <body> there is nowrap and centred', /white-space:normal/.test(tip.style.cssText) && /text-align:left/.test(tip.style.cssText), tip.style.cssText);
+        {
+            // the in-page panel has no zoom: the tip keeps none of its own
+            const c2 = vm.createContext({window: {innerWidth: 400, innerHeight: 460}, requestAnimationFrame: () => {}, setTimeout, clearTimeout,
+                document: {addEventListener() {}, createElement: () => (tip = {style: {}, offsetHeight: 60, currentCSSZoom: 1})}});
+            vm.runInContext(src.slice(src.indexOf('const tip_of_host'), src.indexOf('function init_tooltips(')) + declSrc(src, 'init_tooltips'), c2);
+            c2.init_tooltips({querySelectorAll: () => [label], addEventListener() {}}, {appendChild() {}});
+            listeners.mouseenter();
+            ok('...the unzoomed in-page panel sets no zoom on the tip', !tip.style.zoom, tip.style.zoom);
+        }
+    } catch (e) { fails++; console.log('FAIL SHOT-PANEL-10 threw: ' + (e && e.stack || e)); }
+}

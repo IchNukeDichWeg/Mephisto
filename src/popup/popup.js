@@ -899,7 +899,9 @@ function init_tooltips(queryRoot, appendTo) {
         // and a long tip ran off its box as one line
         tip.style.cssText = 'position:fixed;z-index:2147483647;max-width:240px;padding:6px 9px;white-space:normal;text-align:left;'
             + 'background:#323232;color:#fff;font:12px/1.4 Roboto,Arial,sans-serif;border-radius:4px;'
-            + 'pointer-events:none;opacity:0;transition:opacity .12s;display:none;box-shadow:0 2px 8px rgba(0,0,0,.4)';
+            + 'pointer-events:none;opacity:0;transition:opacity .12s;display:none;box-shadow:0 2px 8px rgba(0,0,0,.4);'
+        // in the toolbar popup the tip sits in <body>, whose nowrap/centre would make it one clipped line
+        + 'white-space:normal;text-align:left';
         appendTo.appendChild(tip);
         let hideTimer = null;
         host.tip = tip;
@@ -910,6 +912,13 @@ function init_tooltips(queryRoot, appendTo) {
             clearTimeout(hideTimer);
             tip.textContent = text;
             tip.style.display = 'block';
+        // The toolbar popup zooms the page to 0.7. The rect and innerWidth/Height below are on-screen px,
+        // but a zoomed tip scales its left/top a second time (it landed at 0.7x, over its own label) and
+        // drew its 12px text at 8.4px. Undoing the inherited zoom on the tip makes its px the screen's.
+        // Read after display:block: an element that is not rendered reports a zoom of 1.
+        tip.style.zoom = '';
+        const z = tip.currentCSSZoom || 1;
+        if (z !== 1) tip.style.zoom = String(1 / z);
             const r = el.getBoundingClientRect();
             // below by default, nudged left to stay on screen
             const left = Math.min(Math.max(4, r.left), (window.innerWidth || 1200) - 250);
