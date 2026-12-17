@@ -727,6 +727,8 @@
   "rv.strength": "Estimación de fuerza",
   "rv.strength_h": "Estimación de fuerza",
   "rv.str_bar_title": "Con {band}, una jugada realizada obtuvo de media un {pct}%",
+  "rv.cmp_first": "Primer rating",
+  "rv.cmp_second": "Segundo rating",
   "rv.tip.strength": "Qué valoración explica mejor las jugadas realmente hechas. Se consulta el modelo humano en cada valoración que tiene, y la que menos se sorprendió con lo jugado es la estimación. Necesita un modelo humano seleccionado arriba y cuesta una pasada por valoración sobre toda la partida. Es una estimación de FUERZA y NO una medición de juego limpio: quien usa un motor aparece aquí como más fuerte, lo contrario de una acusación.",
   "panel.msg.no_eval": "Sin evaluación - la respuesta ya era conocida",
   "panel.col_eval": "Evaluación",

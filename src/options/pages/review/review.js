@@ -1815,9 +1815,9 @@ function renderStrength() {
     $('rv_strength_compare').innerHTML = `
         <h4>Compare two ratings</h4>
         <div class="rv-str-cmp-ctl">
-            <select id="rv_cmp_a" class="browser-default">${opt(a0)}</select>
+            <select id="rv_cmp_a" class="browser-default" aria-label="${esc(tr('rv.cmp_first', 'First rating'))}">${opt(a0)}</select>
             <span>vs</span>
-            <select id="rv_cmp_b" class="browser-default">${opt(b0)}</select>
+            <select id="rv_cmp_b" class="browser-default" aria-label="${esc(tr('rv.cmp_second', 'Second rating'))}">${opt(b0)}</select>
         </div>
         <div id="rv_cmp_out" class="rv-str-cmp-out"></div>`;
     const reRun = () => renderStrengthCompare(+$('rv_cmp_a').value, +$('rv_cmp_b').value);

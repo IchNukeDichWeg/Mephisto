@@ -727,6 +727,8 @@
   "rv.strength": "Güç tahmini",
   "rv.strength_h": "Güç tahmini",
   "rv.str_bar_title": "{band} seviyesinde oynanan bir hamle ortalama %{pct} aldı",
+  "rv.cmp_first": "Birinci reyting",
+  "rv.cmp_second": "İkinci reyting",
   "rv.tip.strength": "Gerçekten oynanan hamleleri en iyi hangi puanın açıkladığı. İnsan modeli sahip olduğu her puanda sorgulanır; tahminleri en az şaşıran puan, tahmindir. Yukarıda seçili bir insan modeli gerektirir ve tüm oyun üzerinde puan başına bir geçiş maliyeti vardır. Bu bir GÜÇ tahminidir, adil oyun ölçümü DEĞİLDİR: motor kullanan bir oyuncu burada daha güçlü görünür - bu bir suçlamanın tam tersidir.",
   "panel.msg.no_eval": "Değerlendirme yok - cevap zaten biliniyordu",
   "panel.col_eval": "Değerlendirme",

@@ -5551,3 +5551,24 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
            JSON.stringify(rows) === JSON.stringify([['1500: 0.4%', '1000: 0.2%'], ['1500: 40%', '1000: 30%'], ['1500: 3.5%', '1000: 3%'], ['1500: &lt;0.01%', '1000: &lt;0.01%']]), rows);
     } catch (e) { fails++; console.log('FAIL REVIEW1-VIS-3 threw: ' + (e && e.stack || e)); }
 }
+// ---- audit 3.1.343 REVIEW1-VIS-18: the two "Compare two ratings" selects have accessible names, translated ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    try {
+        const de = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
+        const mk = () => ({innerHTML: '', value: '', dataset: {}, classList: {toggle() {}}, addEventListener() {}});
+        const els = Object.fromEntries(['rv-strength', 'rv_strength_note', 'rv_strength_cards', 'rv_strength_evidence', 'rv_strength_compare', 'rv_cmp_a', 'rv_cmp_b'].map(id => [id, mk()]));
+        const c = vm.createContext({String, Math, Number, $: (id) => els[id] || null, __lang: null,
+            MephistoI18n: {t: (k, d, v) => String((c.__lang && c.__lang[k]) ?? d).replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? String(v[x]) : m))}});
+        const side = {best: 1500, low: 1500, high: 1500, n: 10, phases: {}, evidence: [], winner: 1500, rival: 1000, curve: [{band: 1000, ll: -20}, {band: 1500, ll: -10}]};
+        vm.runInContext('const humanLabel = String; const playerName = String; const phaseLabel = String; const uciToSan = () => ""; const moveLabel = () => "";'
+            + 'const renderStrengthCompare = () => {}; const showPly = () => {};\n'
+            + 'var report = {positions: [], strength: {kind: "maia3", bands: [1000, 1500], moves: [], w: ' + JSON.stringify(side) + ', b: null}};\n'
+            + ['tr', 'esc', 'renderStrength'].map(n => declSrc(rj, n)).join('\n'), c);
+        const names = () => { vm.runInContext('renderStrength()', c); const h = els.rv_strength_compare.innerHTML;
+            return ['rv_cmp_a', 'rv_cmp_b'].map(id => (new RegExp(`<select id="${id}"[^>]*aria-label="([^"]+)"`).exec(h) || [])[1] || null); };
+        const en = names(); c.__lang = de; const ger = names();
+        ok('REVIEW1-VIS-18: both compare selects carry an aria-label, in English and in German',
+           JSON.stringify(en) === '["First rating","Second rating"]' && JSON.stringify(ger) === '["Erste Wertung","Zweite Wertung"]', {en, ger});
+    } catch (e) { fails++; console.log('FAIL REVIEW1-VIS-18 threw: ' + (e && e.stack || e)); }
+}

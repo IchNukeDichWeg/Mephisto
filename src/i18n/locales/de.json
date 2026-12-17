@@ -727,6 +727,8 @@
   "rv.strength": "Spielstärke-Schätzung",
   "rv.strength_h": "Spielstärke-Schätzung",
   "rv.str_bar_title": "Bei {band} bekam ein gespielter Zug im Schnitt {pct}%",
+  "rv.cmp_first": "Erste Wertung",
+  "rv.cmp_second": "Zweite Wertung",
   "rv.tip.strength": "Welche Wertung die tatsächlich gespielten Züge am besten erklärt. Das Menschmodell wird auf jeder Wertung befragt, die es kennt; die Wertung, deren Vorhersagen am wenigsten überrascht wurden, ist die Schätzung. Braucht ein oben ausgewähltes Menschmodell und kostet einen Durchlauf pro Wertung über die ganze Partie. Es ist eine STÄRKE-Schätzung und KEINE Fairplay-Messung: Wer eine Engine benutzt, erscheint hier stärker - das Gegenteil einer Anschuldigung.",
   "panel.msg.no_eval": "Keine Bewertung - die Antwort war bekannt",
   "panel.col_eval": "Bewertung",
