@@ -1787,9 +1787,18 @@ function engine_out_of_sync(best) {
     search_same_position();
 }
 
+// variant_result's reason codes, with the English text i18n falls back to (panel.msg.variant_reason.<code>).
+// Codes, not text: an English reason after a translated "{side} gewinnt" read half German, half English.
+const VARIANT_REASONS = {
+    white_king_destroyed: 'white king destroyed', black_king_destroyed: 'black king destroyed',
+    both_kings_eighth_rank: 'both kings reached the eighth rank', king_eighth_rank: 'king reached the eighth rank',
+    king_centre: 'king reached the centre', horde_gone: 'the horde is gone', all_pieces_given_away: 'all pieces given away',
+    no_moves_left: 'no moves left', three_checks: 'three checks delivered',
+};
 // A finished variant game: chess.js knows only standard checkmate, so each variant's own win condition is
 // read off the board (an atomic king gone, antichess pieces/moves gone, racing kings on rank 8, a king on
-// the hill, the horde gone, three checks). Returns {winner: 'w'|'b'|null (draw), reason} or null.
+// the hill, the horde gone, three checks). Returns {winner: 'w'|'b'|null (draw), reason} or null, where
+// reason is a VARIANT_REASONS key: the caller words it in the language loaded at paint time.
 function variant_result(fen, variant, startFen = null, moves = '') {
     try {
         if (!fen || !variant || variant === 'chess' || variant === 'fischerandom') return null;
@@ -1806,41 +1815,41 @@ function variant_result(fen, variant, startFen = null, moves = '') {
         };
         const wk = kingSq('w'), bk = kingSq('b');
         if (variant === 'atomic') {
-            if (!bk) return {winner: 'w', reason: 'black king destroyed'};
-            if (!wk) return {winner: 'b', reason: 'white king destroyed'};
+            if (!bk) return {winner: 'w', reason: 'black_king_destroyed'};
+            if (!wk) return {winner: 'b', reason: 'white_king_destroyed'};
         }
         if (variant === 'racingkings') {
             // both kings on rank 8 is a draw; White first with Black to move: Black may still follow
             const w8 = wk && wk.rank === 7, b8 = bk && bk.rank === 7;
-            if (w8 && b8) return {winner: null, reason: 'both kings reached the eighth rank'};
+            if (w8 && b8) return {winner: null, reason: 'both_kings_eighth_rank'};
             if (w8) {
                 const follow = board.turn() === 'b'
                     && board.moves({verbose: true}).some(m => m.piece === 'k' && m.to[1] === '8');
-                return follow ? null : {winner: 'w', reason: 'king reached the eighth rank'};
+                return follow ? null : {winner: 'w', reason: 'king_eighth_rank'};
             }
-            if (b8) return {winner: 'b', reason: 'king reached the eighth rank'};
+            if (b8) return {winner: 'b', reason: 'king_eighth_rank'};
         }
         if (variant === 'kingofthehill') {
             const hill = (k) => k && k.rank >= 3 && k.rank <= 4 && k.file >= 3 && k.file <= 4;
-            if (hill(wk)) return {winner: 'w', reason: 'king reached the centre'};
-            if (hill(bk)) return {winner: 'b', reason: 'king reached the centre'};
+            if (hill(wk)) return {winner: 'w', reason: 'king_centre'};
+            if (hill(bk)) return {winner: 'b', reason: 'king_centre'};
         }
         if (variant === 'horde') {
             // ANY white piece: horde pawns promote
-            if (!rows.flat().some(p => p && p.color === 'w')) return {winner: 'b', reason: 'the horde is gone'};
+            if (!rows.flat().some(p => p && p.color === 'w')) return {winner: 'b', reason: 'horde_gone'};
         }
         if (variant === 'antichess') {
             const left = (color) => rows.flat().some(p => p && p.color === color);
-            if (!left('w')) return {winner: 'w', reason: 'all pieces given away'};
-            if (!left('b')) return {winner: 'b', reason: 'all pieces given away'};
-            if (board.moves().length === 0) return {winner: fen.split(' ')[1], reason: 'no moves left'};
+            if (!left('w')) return {winner: 'w', reason: 'all_pieces_given_away'};
+            if (!left('b')) return {winner: 'b', reason: 'all_pieces_given_away'};
+            if (board.moves().length === 0) return {winner: fen.split(' ')[1], reason: 'no_moves_left'};
         }
         if (variant === '3check') {
             // the counter in the FEN's extra field, e.g. "+2+1" (white's, then black's)
             const m = /\s\+(\d)\+(\d)\s*$/.exec(fen);
             if (m) {
-                if (+m[1] >= 3) return {winner: 'w', reason: 'three checks delivered'};
-                if (+m[2] >= 3) return {winner: 'b', reason: 'three checks delivered'};
+                if (+m[1] >= 3) return {winner: 'w', reason: 'three_checks'};
+                if (+m[2] >= 3) return {winner: 'b', reason: 'three_checks'};
             }
             // no panel FEN carries one, so count checks over the move list, only if the replay lands on THIS
             // placement (from a set-up start it can only under-count)
@@ -1852,8 +1861,8 @@ function variant_result(fen, variant, startFen = null, moves = '') {
                     if (c.inCheck()) given[mv.color]++;
                 }
                 if (c.fen().split(' ')[0] !== fen.split(' ')[0]) return null;
-                if (given.w >= 3) return {winner: 'w', reason: 'three checks delivered'};
-                if (given.b >= 3) return {winner: 'b', reason: 'three checks delivered'};
+                if (given.w >= 3) return {winner: 'w', reason: 'three_checks'};
+                if (given.b >= 3) return {winner: 'b', reason: 'three_checks'};
             }
         }
         return null;
@@ -1882,7 +1891,7 @@ function on_engine_best_move(best, threat, isTerminal=false) {
         const {winner, reason} = vres;
         update_evaluation(() => i18n('panel.msg.variant_over', 'Game over'));
         update_best_move(() => (winner ? i18n('panel.msg.wins', '{side} Wins', {side: color_name(winner)}) : i18n('panel.msg.draw', 'Draw'))
-            + ` - ${reason}`);
+            + ` - ${i18n(`panel.msg.variant_reason.${reason}`, VARIANT_REASONS[reason] || reason)}`);
         clear_next_move_eta();
         toggle_calculating(false);
         return;

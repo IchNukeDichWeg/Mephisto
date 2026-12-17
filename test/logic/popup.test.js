@@ -4971,7 +4971,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             var turn = 'b', last_eval = {fen: '', lines: [{score: 0, depth: 20}]}, last_pos = {startFen: null, moves: ''};
             var is_remote = () => false, flush_held_eval = () => {}, update_evaluation = (t) => shown.push('eval:' + (typeof t === 'function' ? t() : t)), update_best_move = (t) => shown.push(typeof t === 'function' ? t() : t),
                 clear_next_move_eta = () => {}, toggle_calculating = () => {}, is_one_pass = () => false, move_possible_here = () => false, engine_out_of_sync = () => shown.push('sync');`
-            + fn('color_name') + fn('variant_result') + fn('on_engine_best_move'), c);
+            + fn('color_name') + fn('VARIANT_REASONS') + fn('variant_result') + fn('on_engine_best_move'), c);
         // a real chess.js 3check game: white checks whenever it can, black never does, until white has given three
         const game = vm.runInContext(`(() => {
             const g = new Chess('3check'); let checks = 0; const ucis = [];
@@ -4988,7 +4988,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
         const vr = (fen, start, moves) => vm.runInContext(`variant_result(${JSON.stringify(fen)}, '3check', ${JSON.stringify(start)}, ${JSON.stringify(moves)})`, c);
         const won = vr(game.fen, START, game.moves);
-        ok('POPUP1-4: the third check given in a replayed 3check game is a white win', game.checks === 3 && won && won.winner === 'w' && won.reason === 'three checks delivered', [game.checks, won]);
+        ok('POPUP1-4: the third check given in a replayed 3check game is a white win', game.checks === 3 && won && won.winner === 'w' && won.reason === 'three_checks', [game.checks, won]);
         const two = game.moves.split(' '), cut = two.slice(0, -1).join(' ');
         const before = vm.runInContext(`(() => { const g = new Chess('3check'); for (const u of ${JSON.stringify(cut)}.split(' ')) g.move({from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4]}); return g.fen(); })()`, c);
         ok('POPUP1-4: ...two checks is no verdict yet', vr(before, START, cut) === null, vr(before, START, cut));
@@ -8052,9 +8052,9 @@ const G1 = (() => {
     const c = make(['variant_result']);
     const vr = (fen, v, sf, mv) => JSON.stringify(run(c, `variant_result(${JSON.stringify(fen)}, ${JSON.stringify(v)}, ${JSON.stringify(sf ?? null)}, ${JSON.stringify(mv ?? '')})`));
     ok('G1: variant_result is null for standard chess and chess960', vr('4k3/8/8/8/8/8/8/4K3 w - - 0 1', 'chess') === 'null' && vr('4k3/8/8/8/8/8/8/4K3 w - - 0 1', 'fischerandom') === 'null');
-    ok('G1: kingofthehill: a king on d4 has won', vr('4k3/8/8/8/3K4/8/8/8 b - - 0 1', 'kingofthehill') === '{"winner":"w","reason":"king reached the centre"}', vr('4k3/8/8/8/3K4/8/8/8 b - - 0 1', 'kingofthehill'));
+    ok('G1: kingofthehill: a king on d4 has won', vr('4k3/8/8/8/3K4/8/8/8 b - - 0 1', 'kingofthehill') === '{"winner":"w","reason":"king_centre"}', vr('4k3/8/8/8/3K4/8/8/8 b - - 0 1', 'kingofthehill'));
     ok('G1: kingofthehill: a king on c4 has not', vr('4k3/8/8/8/2K5/8/8/8 b - - 0 1', 'kingofthehill') === 'null');
-    ok('G1: 3check: the FEN counter field decides', vr('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1 +3+0', '3check') === '{"winner":"w","reason":"three checks delivered"}');
+    ok('G1: 3check: the FEN counter field decides', vr('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1 +3+0', '3check') === '{"winner":"w","reason":"three_checks"}');
     ok('G1: a junk position is not a verdict', vr('not a fen', 'atomic') === 'null');
 }
 
@@ -9715,7 +9715,7 @@ const G1 = (() => {
             let last_best_move_line = null, last_eval_string = null;
             const esc_html = (s) => String(s);\n`
             + ['color_name', 'readout_text', 'update_best_move', 'update_best_move_suffix', 'update_evaluation', 'last_puzzle_answer',
-               'show_puzzle_answer', 'show_board_result', 'on_engine_best_move'].map(n => declSrc(psrc, n)).join('\n'), c);
+               'show_puzzle_answer', 'show_board_result', 'VARIANT_REASONS', 'on_engine_best_move'].map(n => declSrc(psrc, n)).join('\n'), c);
         // paint in English, load German, then the two repaints apply_language makes (SHOT-LIVE-5 pins that it makes them)
         const relang = (paint) => {
             vm.runInContext(`MephistoI18n.setStrings('en', EN); ${paint};`, c);
@@ -9730,9 +9730,9 @@ const G1 = (() => {
         r = relang(`last_eval = {fen: '7k/5Q2/6K1/8/8/8/8/8 b - - 0 1', lines: []}; turn = 'b'; on_engine_best_move('(none)', null, true)`);
         ok('SHOT-LIVE-5: ...so is a stalemate from the engine\'s bestmove (none)',
            r[0][0] === 'Draw' && r[1][0] === de['panel.msg.draw'] && r[1][1] === de['panel.msg.stalemate'], r);
-        r = relang(`vres = {winner: 'w', reason: 'three checks delivered'}; on_engine_best_move('(none)', null, true); vres = null`);
-        ok('SHOT-LIVE-5: ...and a won variant',
-           r[0][0] === 'White Wins - three checks delivered' && r[1][0] === wins('color.white') + ' - three checks delivered'
+        r = relang(`vres = {winner: 'w', reason: 'three_checks'}; on_engine_best_move('(none)', null, true); vres = null`);
+        ok('SHOT-LIVE-5: ...and a won variant, its reason too (VIS-I18N-12)',
+           r[0][0] === 'White Wins - three checks delivered' && r[1][0] === wins('color.white') + ' - ' + de['panel.msg.variant_reason.three_checks']
            && r[1][1] === de['panel.msg.variant_over'], r);
         r = relang(`last_eval = {fen: 'P', lines: []}; show_puzzle_answer('e2e4'); last_eval = {fen: 'later', lines: []}`);
         ok('SHOT-LIVE-5: ...and a puzzle answer, still naming the move it was shown for',
@@ -10305,4 +10305,29 @@ const G1 = (() => {
         const fb = ends({});
         ok('POPUP1-VIS-13: the code fallbacks match too', fb.left === 'Off / Full strength' && fb.right === '3190+ / Full strength', fb);
     } catch (e) { fails++; console.log('FAIL POPUP1-VIS-13 threw: ' + (e && e.stack || e)); }
+}
+// ---- audit 3.1.343 VIS-I18N-12 / POPUP1-VIS-6: a variant's game-over reason is translated like the verdict before it ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    try {
+        const body = declSrc(pj, 'variant_result');
+        const codes = [...new Set([...body.matchAll(/reason: '([^']*)'/g)].map(m => m[1]))];
+        const c = vm.createContext({}); vm.runInContext(declSrc(pj, 'VARIANT_REASONS') + '; this.R = VARIANT_REASONS;', c);
+        ok('VIS-I18N-12: variant_result returns codes, each with an English fallback', codes.length >= 9 && codes.every(k => /^\w+$/.test(k) && typeof c.R[k] === 'string'), [codes, c.R]);
+        const dir = ROOT + '/src/i18n/locales', en = JSON.parse(fs.readFileSync(dir + '/en.json', 'utf8'));
+        const bad = [];
+        for (const f of fs.readdirSync(dir).filter(n => n.endsWith('.json'))) {
+            const d = JSON.parse(fs.readFileSync(dir + '/' + f, 'utf8'));
+            for (const k of codes) {
+                const v = d['panel.msg.variant_reason.' + k];
+                if (typeof v !== 'string' || !v || (f !== 'en.json' && v === en['panel.msg.variant_reason.' + k])) bad.push(f + ':' + k);
+            }
+        }
+        ok('VIS-I18N-12: every reason has a key in all 14 locales, translated outside English', bad.length === 0, bad);
+        ok('VIS-I18N-12: the English keys match the fallbacks', codes.every(k => en['panel.msg.variant_reason.' + k] === c.R[k]));
+        const best = declSrc(pj, 'on_engine_best_move');
+        ok('VIS-I18N-12: on_engine_best_move words the reason through i18n inside the repaint builder',
+            /\$\{i18n\(`panel\.msg\.variant_reason\.\$\{reason\}`, VARIANT_REASONS\[reason\]/.test(best) && !/` - \$\{reason\}`/.test(best));
+    } catch (e) { fails++; console.log('FAIL VIS-I18N-12 threw: ' + (e && e.stack || e)); }
 }
