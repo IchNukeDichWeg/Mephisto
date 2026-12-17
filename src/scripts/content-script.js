@@ -4135,8 +4135,12 @@ function getMoveContainer() {
 // chess.com draws a right-click square mark as a `.highlight` too, same data-test-type, and can put
 // it BEFORE the last-move pair: the turn and the ep token were read off a marked square. Measured
 // 17.12.2026 on /analysis: marks are these four colours (plain, Shift, Ctrl, Alt) at opacity 0.8;
-// the last move is the board theme's colour at 0.5.
+// the last move is the board theme's colour at 0.5. A mark needs BOTH: a theme may colour its last
+// move like a mark (none of chess.com's built-in themes does, but a theme-asset board takes any colour
+// from a CSS variable), and dropping a real last-move square loses the turn and ep reads.
 const CHESSCOM_MARK_COLORS = new Set(['rgb(235, 97, 80)', 'rgb(172, 206, 89)', 'rgb(255, 170, 0)', 'rgb(82, 176, 220)']);
+const CHESSCOM_MARK_OPACITY = '0.8';
+const isChesscomMark = (ht) => CHESSCOM_MARK_COLORS.has(ht.style?.backgroundColor) && ht.style?.opacity === CHESSCOM_MARK_OPACITY;
 
 // The chess.com root that holds the last-move highlights and pieces: the board, so a second board
 // on the page cannot lend its own; the variants board keeps the document-wide read it always had.
@@ -4153,7 +4157,7 @@ function getLastMoveHighlights() {
         if (!board) return [];
         const scope = chesscomHighlightScope();
         let highlights = Array.from(scope.querySelectorAll('.highlight'))
-            .filter(ht => !CHESSCOM_MARK_COLORS.has(ht.style?.backgroundColor));
+            .filter(ht => !isChesscomMark(ht));
         if (highlights.length === 3) {
             // three highlights: one is a user action (a dragged piece, or a clicked and released one)
             const held = board.querySelector('.piece.dragging') || board.querySelector('.hover-square');

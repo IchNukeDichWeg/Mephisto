@@ -5687,7 +5687,9 @@ function panelDragRig(opts = {}) {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const cls = (...c) => Object.assign([...c], {contains: (x) => c.includes(x)});
-    const hl = (sq, color) => ({className: `highlight square-${sq}`, classList: cls('highlight', `square-${sq}`), style: {backgroundColor: color}, sq});
+    // opacity as measured live: marks 0.8, the last move 0.5
+    const hl = (sq, color) => ({className: `highlight square-${sq}`, classList: cls('highlight', `square-${sq}`),
+        style: {backgroundColor: color, opacity: color === 'rgb(255, 255, 51)' ? '0.5' : '0.8'}, sq});
     const pc = (sq, code) => ({className: `piece ${code} square-${sq}`, classList: cls('piece', code, `square-${sq}`)});
     const node = (hls, pieces) => ({
         querySelectorAll: (q) => q === '.highlight' ? hls : [],
@@ -5704,6 +5706,8 @@ function panelDragRig(opts = {}) {
     vm.runInContext(`function getBoard() { return board; } function isChesscomVariants() { return false; }
         function getOrientation() { return 'white'; } function turnFromContext() { return 'ctx'; }
         ${declSrc(s, 'CHESSCOM_MARK_COLORS')}
+        ${declSrc(s, 'CHESSCOM_MARK_OPACITY')}
+        ${declSrc(s, 'isChesscomMark')}
         ${declSrc(s, 'chesscomHighlightScope') + '\n'}
         ${declSrc(s, 'getLastMoveHighlights') + '\n'}`, c);
     c.board = board;
@@ -5757,4 +5761,29 @@ function panelDragRig(opts = {}) {
        r.trusted === 1 && r.untrusted === 0, r);
     r = run('rematch', 100, false);
     ok('CONTENT3-RARE-3 (3.1.343): ...and a trusted click that did nothing still falls back to the offer', r.untrusted === 1, r);
+}
+// ---- review of CONTENT3-RARE-2: a mark needs the mark opacity too, so a theme whose last move is a mark colour keeps it ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cls = (...c) => Object.assign([...c], {contains: (x) => c.includes(x)});
+    const hl = (sq, color, opacity) => ({className: `highlight square-${sq}`, classList: cls('highlight', `square-${sq}`), style: {backgroundColor: color, opacity}, sq});
+    const pc = (sq, code) => ({className: `piece ${code} square-${sq}`, classList: cls('piece', code, `square-${sq}`)});
+    const ORANGE = 'rgb(255, 170, 0)', RED = 'rgb(235, 97, 80)';
+    // a theme-asset board whose last-move colour is the Ctrl-mark orange (move highlights render at 0.5),
+    // with a real red mark on d7 first
+    const hls = [hl(47, RED, '0.8'), hl(52, ORANGE, '0.5'), hl(54, ORANGE, '0.5')];
+    const board = {querySelectorAll: (q) => q === '.highlight' ? hls : [],
+        querySelector: (q) => { const m = /^\.piece\.(square-\d\d)$/.exec(q); return m ? [pc(54, 'wp'), pc(47, 'bp')].find(p => p.classList.contains(m[1])) || null : null; }};
+    const c = vm.createContext({site: 'chesscom', document: board, location: {pathname: '/game/1'}, Array, Set, String});
+    vm.runInContext(`function getBoard() { return board; } function isChesscomVariants() { return false; }
+        ${declSrc(s, 'CHESSCOM_MARK_COLORS')}
+        ${declSrc(s, 'CHESSCOM_MARK_OPACITY')}
+        ${declSrc(s, 'isChesscomMark')}
+        ${declSrc(s, 'chesscomHighlightScope') + '\n'}
+        ${declSrc(s, 'getLastMoveHighlights') + '\n'}`, c);
+    c.board = board;
+    const pair = vm.runInContext('getLastMoveHighlights()', c).map(h => h.sq);
+    ok('CONTENT3-RARE-2 review (3.1.343): a last move drawn in a mark colour at 0.5 is still the pair (e2-e4); only the 0.8 mark is skipped',
+       JSON.stringify(pair) === '[52,54]', pair);
 }
