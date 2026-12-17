@@ -518,7 +518,8 @@ html.dark .rv-ev-strong  { color: #e06060; }
 /* every simple control fills the uniform control column, except rows carrying their own buttons */
 #rv-analysis .set-ctl:not(.rv-oneline):not(:has(> .set-btn)) > select { flex: 1 1 auto; min-width: 0; max-width: 100%; }
 #rv-analysis .set-ctl:not(.rv-oneline):not(:has(> .set-btn)) > .set-step { flex: 1 1 auto; }
-#rv-analysis .set-ctl:not(.rv-oneline):not(:has(> .set-btn)) > label.set-tgl { flex: 1 1 auto; min-width: 0; justify-content: center; }
+/* no justify-content: Settings draws a toggle's dot and word at the left of its box, so this one does too */
+#rv-analysis .set-ctl:not(.rv-oneline):not(:has(> .set-btn)) > label.set-tgl { flex: 1 1 auto; min-width: 0; }
 
 /* cells clip rather than widen the row: a grid item defaults to min-content */
 .rv-mrow > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

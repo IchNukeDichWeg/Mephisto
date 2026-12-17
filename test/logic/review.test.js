@@ -4837,3 +4837,9 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const parts = pad.trim().split(/\s+/).map(parseFloat), side = parts.length === 1 ? 2 * parts[0] : parts.length === 4 ? parts[1] + parts[3] : 2 * parts[1];
     // measured in the rig: "100" in the 12px tabular digits is 23px wide; the cell clips with an ellipsis
     ok('VIS-CSS-22: the number column leaves room for "100"', track - side >= 23, {track, pad}); }
+// ---- audit 3.1.343 VIS-CSS-20: Game Review's toggles line up like the Settings ones, dot and word at the left ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const css = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const opt = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const tgl = (src) => [...src.matchAll(/([^{}]*label\.set-tgl[^{}]*)\{([^}]*)\}/g)].filter(m => /justify-content/.test(m[2])).map(m => m[1].trim());
+    ok('VIS-CSS-20: no Game Review rule re-aligns a toggle label that Settings leaves at the left', tgl(css).length === 0 && tgl(opt).length === 0, [tgl(css), tgl(opt)]); }
