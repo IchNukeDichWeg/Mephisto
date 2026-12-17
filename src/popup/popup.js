@@ -8134,7 +8134,7 @@ function toggle_shortcut_sheet() {
     // translated per action; a custom toggle is listed under the setting it flips
     const labels = Object.fromEntries(Object.entries(MephistoConfig.HOTKEY_LABELS).map(([a, l]) => [a, i18n('hk.' + a, l)]));
     MephistoConfig.hotkeyCustom().forEach((c, i) => {
-        if (c.setting) labels[MephistoConfig.HOTKEY_CUSTOM[i]] = i18n('panel.shortcuts_custom', 'Toggle {name}', {name: c.label});
+        if (c.setting) labels[MephistoConfig.HOTKEY_CUSTOM[i]] = i18n('panel.shortcuts_custom', 'Toggle {name}', {name: custom_hotkey_name(c)});
     });
     for (const [label, key] of shortcut_sheet_rows(keys, MephistoConfig.hotkeyMacros(), labels)) {
         const row = el('div', 'display:flex;gap:8px;border-bottom:1px solid var(--mp-hair,#f0f1f2)');
@@ -8213,6 +8213,11 @@ function do_hotkey(action) {
 function custom_hotkey_live(setting) {
     return LIVE_CONFIG_KEYS.includes(setting) || setting.startsWith('humanize_');
 }
+// A custom toggle's setting name in the panel's language now: the label stored with it is in the
+// language it was picked in. A slot with no key (picked before keys were stored) shows that label.
+function custom_hotkey_name(c) {
+    return c.key ? i18n(c.key, c.label) : c.label;
+}
 function custom_hotkey(i) {
     const c = MephistoConfig.hotkeyCustom()[i];
     if (!c || !c.setting) return false;
@@ -8236,9 +8241,9 @@ function custom_hotkey(i) {
     }
     const state = on ? i18n('ui.on', 'On') : i18n('ui.off', 'Off');
     if (box || custom_hotkey_live(c.setting)) {
-        set_idle_reason(i18n('panel.msg.custom_hotkey', '{name}: {state}', {name: c.label, state}));
+        set_idle_reason(i18n('panel.msg.custom_hotkey', '{name}: {state}', {name: custom_hotkey_name(c), state}));
     } else {
-        set_idle_reason(i18n('panel.msg.custom_hotkey_reload', '{name}: {state} - reopening the panel to apply it', {name: c.label, state}));
+        set_idle_reason(i18n('panel.msg.custom_hotkey_reload', '{name}: {state} - reopening the panel to apply it', {name: custom_hotkey_name(c), state}));
         // long enough to read the line and for the write to land
         setTimeout(() => { if (PANEL_BOOTED) panel_reload(); }, 600);
     }

@@ -1133,7 +1133,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
             i18n: (k, d, v) => v ? d.replace('{name}', v.name).replace('{state}', v.state) : d,
             set_idle_reason: (t) => said.push(t), panel_reload: () => reloads.push(1), setTimeout: (f) => f(),
             PANEL_BOOTED: true, config: {}});   // the delayed reopen only rebuilds a panel still open (POPUP3-3)
-        vm.runInContext(fnSrc('custom_hotkey_live') + fnSrc('custom_hotkey') + fnSrc('move_owners_off'), pc);
+        vm.runInContext(fnSrc('custom_hotkey_live') + fnSrc('custom_hotkey_name') + fnSrc('custom_hotkey') + fnSrc('move_owners_off'), pc);
         const run = (slots, i) => { pc.slots = slots; return vm.runInContext(`custom_hotkey(${i})`, pc); };
         ok('custom hotkey: an unassigned slot does nothing and leaves the key to the site', run([{setting: ''}], 0) === false);
         ok('...a setting with a quick-settings checkbox flips that checkbox through its change event',
@@ -5293,7 +5293,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             hotkeyCustom: () => [{setting: 'coordinates', label: 'Coordinates', def: false}]}, HOTKEY_TOGGLES: {}, LIVE_CONFIG_KEYS: [],
             PANEL_ROOT: {getElementById: () => null}, i18n: (k, d) => d, set_idle_reason() {}, panel_reload: () => reloads.push(1),
             setTimeout: (f) => timers.push(f), PANEL_BOOTED: true, config: {}});
-        vm.runInContext(fnSrc('custom_hotkey_live') + fnSrc('custom_hotkey') + fnSrc('move_owners_off'), pc);
+        vm.runInContext(fnSrc('custom_hotkey_live') + fnSrc('custom_hotkey_name') + fnSrc('custom_hotkey') + fnSrc('move_owners_off'), pc);
         vm.runInContext('custom_hotkey(0)', pc); timers.shift()();
         ok('POPUP3-3: control: a reload-only custom hotkey reopens an open panel', reloads.length === 1 && st.coordinates === 'true');
         vm.runInContext('custom_hotkey(0)', pc); pc.PANEL_BOOTED = false; timers.shift()();
@@ -13356,4 +13356,32 @@ const G1 = (() => {
         ok('VIS-FORMATS-13: ...a share with no games is 0, and exact shares are unchanged',
            shares[1][1] === 0 && shares[2].join('/') === '50/30/20', shares);
     } catch (e) { fails++; console.log('FAIL VIS-FORMATS-13 explorer threw: ' + (e && e.stack || e)); }
+}
+// GENERALJS-VIS-14: a custom toggle's name follows the panel's language through its stored i18n key.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    try {
+        const hctx = {console, location: {protocol: 'https:'}, navigator: {},
+            chrome: {storage: {local: {get: async () => ({}), set() {}, remove() {}}, onChanged: {addListener() {}}}}};
+        hctx.self = hctx;
+        vm.createContext(hctx);
+        vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8'), hctx);
+        const C = hctx.MephistoConfig;
+        C.set('hotkey_custom', JSON.stringify([{setting: 'background_play', label: 'Background Play', key: 'set.background_play', def: false},
+                                               {setting: 'autoplay', label: 'Autoplay', key: '<img src=x>'}]));
+        const cu = C.hotkeyCustom();
+        ok('GENERALJS-VIS-14: hotkeyCustom keeps a slot\'s i18n key and drops a malformed one',
+           cu[0].key === 'set.background_play' && cu[1].key === '' && cu[1].setting === 'autoplay', cu);
+        // the sheet and the toggle line, in German now; the stored label is the English one it was picked in
+        const de = {'set.background_play': 'Spielen im Hintergrund', 'panel.shortcuts_custom': '{name} umschalten'};
+        const c = vm.createContext({i18n: (k, d, v) => String(k in de ? de[k] : d).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m))});
+        vm.runInContext(declSrc(psrc, 'custom_hotkey_name'), c);
+        const name = vm.runInContext(`custom_hotkey_name(${JSON.stringify(cu[0])})`, c);
+        const legacy = vm.runInContext('custom_hotkey_name({setting: "autoplay", label: "Autoplay", key: ""})', c);
+        ok('GENERALJS-VIS-14: the name is read from the key in the current language, a keyless slot keeps its label',
+           name === 'Spielen im Hintergrund' && legacy === 'Autoplay', [name, legacy]);
+        ok('GENERALJS-VIS-14: ...the shortcut sheet and both toggle lines use it',
+           (psrc.match(/\{name: custom_hotkey_name\(c\)/g) || []).length === 3 && !/\{name: c\.label/.test(psrc));
+    } catch (e) { fails++; console.log('FAIL GENERALJS-VIS-14 threw: ' + (e && e.stack || e)); }
 }

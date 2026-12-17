@@ -957,17 +957,32 @@ class GeneralSettings extends SettingsPage {
             }
             return String(fe.desc || fe.name).replace(/:\s*$/, '');
         };
+        // The i18n key of that name, stored beside it: the panel's shortcut sheet and toggle line say the
+        // name in the CURRENT language, where the stored label stayed in the one it was picked in.
+        // '' when the row's name is not one translated string (the panel then shows the label).
+        const rowKey = (fe) => {
+            if (fe.elem?.hidden && fe.elem.title) return fe.elem.dataset?.i18nTitle || '';
+            const keyed = fe.elem?.closest?.('.set-row')?.querySelector('.set-lbl')?.querySelectorAll('[data-i18n]') || [];
+            if (keyed.length !== 1) return '';
+            const c = keyed[0].cloneNode(true);
+            c.querySelectorAll('.material-icons').forEach(i => i.remove());
+            return c.textContent.replace(/\s+/g, ' ').trim() === rowName(fe) ? keyed[0].dataset.i18n || '' : '';
+        };
         const choices = () => this.formElements.filter(fe => fe.type === 'checkbox' && fe.elem)
-            .map(fe => ({setting: fe.name, label: rowName(fe), def: fe.default === true}))
+            .map(fe => ({setting: fe.name, label: rowName(fe), key: rowKey(fe), def: fe.default === true}))
             .sort((a, b) => a.label.localeCompare(b.label));
         const customPicker = (i) => {
             const sel = document.createElement('select');
             sel.className = 'browser-default set-custom-pick';
             sel.add(new Option(t('set.custom_pick', 'Choose a setting…'), '', false, !customs[i].setting));
-            for (const c of choices()) sel.add(new Option(c.label, c.setting, false, c.setting === customs[i].setting));
+            const all = choices();
+            for (const c of all) sel.add(new Option(c.label, c.setting, false, c.setting === customs[i].setting));
+            // a slot picked before keys were stored gets its key once, so its name follows the language too
+            const now = customs[i].setting && !customs[i].key && all.find(x => x.setting === customs[i].setting);
+            if (now?.key) { customs[i] = now; saveCustoms(); }
             sel.addEventListener('change', () => {
                 const c = choices().find(x => x.setting === sel.value);
-                customs[i] = c || {setting: '', label: '', def: false};
+                customs[i] = c || {setting: '', label: '', key: '', def: false};
                 saveCustoms();
             });
             return sel;

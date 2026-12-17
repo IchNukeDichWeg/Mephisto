@@ -162,8 +162,9 @@
                     .slice(0, this.HOTKEY_MACRO_MAX_STEPS),
             }));
         },
-        // CUSTOM TOGGLES, `hotkey_custom` = [{setting, label, def}, ...] per slot: the setting flipped,
-        // its Settings label, and its default. Sanitized on every read; unassigned is {setting: ''}.
+        // CUSTOM TOGGLES, `hotkey_custom` = [{setting, label, key, def}, ...] per slot: the setting flipped,
+        // its Settings label, that label's i18n key ('' when it has none) and its default. Sanitized on
+        // every read; unassigned is {setting: ''}.
         HOTKEY_CUSTOM: ['custom_1', 'custom_2'],
         // Settings whose switch was removed: a slot on one is unassigned. Add a name with every removal.
         RETIRED_SETTINGS: ['board_animation', 'clock_pace', 'contempt', 'dark_mode', 'humanize_maia_where', 'pv_keys'],
@@ -176,8 +177,9 @@
                 const ok = c && typeof c.setting === 'string' && /^[a-z][a-z0-9_]{0,63}$/.test(c.setting)
                     && !['hotkeys', 'hotkey_macros', 'hotkey_custom'].includes(c.setting)
                     && !this.RETIRED_SETTINGS.includes(c.setting);
-                return ok ? {setting: c.setting, label: String(c.label || c.setting).slice(0, 80), def: c.def === true}
-                          : {setting: '', label: '', def: false};
+                const key = typeof c?.key === 'string' && /^[a-z][\w.-]{0,79}$/i.test(c.key) ? c.key : '';
+                return ok ? {setting: c.setting, label: String(c.label || c.setting).slice(0, 80), key, def: c.def === true}
+                          : {setting: '', label: '', key: '', def: false};
             });
         },
         // Who owns `key`: an action id, 'macro:<index>', or null. `skipMacro`: the macro being rebound.

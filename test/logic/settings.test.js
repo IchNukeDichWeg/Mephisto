@@ -177,7 +177,7 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc} = require('./harness');
         && JSON.parse(store.hotkey_macros)[0].key === 'y';
     if (!okH) fails++;
     console.log(`${okH ? 'ok  ' : 'FAIL'} a rebind after Import keeps the imported hotkeys and macros (got ${store.hotkeys})`);
-    // the custom toggles: their rows carry a setting picker (last child) that saves {setting, label, def}
+    // the custom toggles: their rows carry a setting picker (last child) that saves {setting, label, key, def}
     const rows = els.hotkey_rows.kids;
     const pickers = rows.map(r => r.kids[2]).filter(Boolean);
     let okC = pickers.length === 2;
