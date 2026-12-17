@@ -2,6 +2,8 @@
 
 .an-status { margin: 10px 0 0; font-size: 13px; color: var(--mp-dim); min-height: 18px; }
 .an-status.an-err { color: #c34141; }
+/* #c34141 is 5.1:1 on white but 3.5:1 on the dark page; #f07a7a is 6.6:1 there (AA wants 4.5:1) */
+html.dark .an-status.an-err { color: #f07a7a; }
 
 /* THE SETUP CONTROLS ARE STACKED, one per line, label left and the control in the settings pages'
    fixed right-hand block. These grids are display:block, so no flex weight on their rows applies. */
