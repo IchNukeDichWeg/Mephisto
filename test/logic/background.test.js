@@ -3370,3 +3370,27 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
     await api.cdpDispatch({tabId: 5}, {type: 'mouseMoved', x: 2, y: 2}, true);
     ok('BACKGROUND2-RARE-3: ...while a paced move answered in time is still counted', api.paced()[0] === 1, api.paced());
 })().catch(e => { fails++; console.log('FAIL BACKGROUND2-RARE-3 checks threw: ' + (e && e.stack || e)); });
+
+// ==== BACKGROUND2-RARE-2: a snap click's hold starts at the press, not at an unanswered mouseMoved ====
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const region = b.slice(b.indexOf('const attached = new Set();'), b.indexOf('chrome.debugger.onDetach?.addListener'))
+        .replace('CDP_MOVE_ACK_MS = 1000', 'CDP_MOVE_ACK_MS = 1500')
+        .replace('ATTACH_SETTLE_MS = 450', 'ATTACH_SETTLE_MS = 0');
+    ok('BACKGROUND2-RARE-2: the sliced region holds cdpClick and the 1500 ms move give-up',
+       /function cdpClick\(/.test(region) && /CDP_MOVE_ACK_MS = 1500/.test(region));
+    const at = {};   // a tab that stops painting: the move is never answered, press and release are
+    const chromeStub = {runtime: {lastError: null}, debugger: {attach: (t, v, cb) => cb(),
+        sendCommand: (t, m, p, cb) => { at[p.type] = Date.now(); if (p.type !== 'mouseMoved') setTimeout(cb, 0); }}};
+    const quiet = (f, ms) => { const t = setTimeout(f, ms); t.unref && t.unref(); return t; };
+    const api = new Function('chrome', 'setTimeout', 'clearTimeout',
+        'let cdpPending = 0, cdpHung = 0, cdpCalls = 0, cdpTotalMs = 0, cdpWorstMs = 0;'
+        + 'const CDP_HUNG_MS = 1e9;' + region
+        + 'return {cdpClick};')(chromeStub, quiet, clearTimeout);
+    await api.cdpClick(11, 100, 100, 8);
+    const held = at.mouseReleased - at.mousePressed;
+    ok('BACKGROUND2-RARE-2: the snap still sends its move before the press', at.mouseMoved <= at.mousePressed, at);
+    // the hold is 50-160 ms; waiting on the 1500 ms move give-up would read ~1500+
+    ok('BACKGROUND2-RARE-2: ...and an unanswered move does not stretch the press past its hold', held >= 40 && held < 1000, held);
+})().catch(e => { fails++; console.log('FAIL BACKGROUND2-RARE-2 checks threw: ' + (e && e.stack || e)); });

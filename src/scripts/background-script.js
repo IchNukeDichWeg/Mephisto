@@ -1718,7 +1718,11 @@ async function cdpClick(tabId, x, y, travelMs = 0) {
     const evts = (travelMs > 0 && !moveStalled.has(tabId)) ? [{type: 'mouseMoved', x, y, button: 'none'}] : [];
     evts.push({...opts, type: 'mousePressed'});
     lastPos.set(tabId, {x, y});
-    await Promise.all(evts.map(e => cdpDispatch(target, e)));
+    const sent = evts.map(e => cdpDispatch(target, e));
+    // The hold starts at the press's ack, never the move's: an unpainted tab leaves the move
+    // unanswered until CDP_MOVE_ACK_MS, which held the button down a whole second.
+    if (sent.length > 1) sent[0].catch(() => { /* the press reports a dead session too */ });
+    await sent[sent.length - 1];
     // the one slot worth paying: the hold
     await cdpSleep(clickHoldMs());
     await cdpDispatch(target, {...opts, type: 'mouseReleased'});
