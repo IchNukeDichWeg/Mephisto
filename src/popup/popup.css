@@ -133,7 +133,7 @@ html, body {
 /* Why nothing is happening. Wraps (body is nowrap) and is muted so it never competes with a move. */
 #idle-reason {
     font: 13px/16px -apple-system, 'Roboto', system-ui, sans-serif;
-    color: #8a6d1f;
+    color: #765c17;   /* 5.4:1 on the tint over the #f0f0f0 panel; #8a6d1f was 4.15:1 */
     background: rgba(255, 214, 102, 0.16);
     border-radius: 5px;
     padding: 4px 8px;
@@ -273,7 +273,7 @@ html, body {
     font-weight: 600;
     letter-spacing: .04em;
     text-transform: uppercase;
-    color: #6b6f76;
+    color: var(--mp-mute);   /* 4.6:1 on the #f0f0f0 panel; #6b6f76 was 4.4:1 */
 }
 
 /* One line that ends in "…" (show_detection puts the whole text in the title): a native Self-test result
