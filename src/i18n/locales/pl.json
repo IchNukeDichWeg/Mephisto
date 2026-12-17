@@ -689,6 +689,7 @@
   "an.mr_no_move": "{engine} nie podał legalnego ruchu ({uci})",
   "an.mr_cap": "limit ruchów ({n} ruchów)",
   "an.match_playing": "w toku",
+  "an.match_running": "trwa mecz silników",
   "an.match_result": "Wynik",
   "an.match_reason": "Powód",
   "an.match_over": "Ta pozycja jest już zakończona; nie da się z niej rozegrać partii.",

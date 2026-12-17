@@ -689,6 +689,7 @@
   "an.mr_no_move": "{engine} ने कोई वैध चाल नहीं दी ({uci})",
   "an.mr_cap": "चाल सीमा ({n} चालें)",
   "an.match_playing": "चल रहा है",
+  "an.match_running": "इंजन मैच चल रहा है",
   "an.match_result": "परिणाम",
   "an.match_reason": "कारण",
   "an.match_over": "वह स्थिति पहले ही खत्म हो चुकी है; उससे खेलने के लिए कोई गेम नहीं है।",

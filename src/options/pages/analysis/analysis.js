@@ -2363,6 +2363,24 @@ function fmtCp(cp) {
         : `${cp > 0 ? '+' : ''}${(cp / 100).toFixed(2)}`;
 }
 
+// MID-MATCH THE COLUMNS STEP ASIDE: they describe the analysis position, which the board no longer
+// shows, and their rows looked playable while playMove refuses. The class hides the rating chart, the
+// book and the opening name, late async draws included; go(cursor) after the match redraws them all.
+function matchColumns(on) {
+    $('an-board')?.classList.toggle('an-matching', on);
+    if (!on) return;
+    const row = `<div class="an-lrow"><span></span><span class="an-lval">${esc(tr('an.match_running', 'engine match running'))}</span><span></span></div>`;
+    for (const id of ['an_engine_lines', 'an_engine2_lines', 'an_human_lines']) {
+        const el = $(id);
+        if (el) el.innerHTML = row;
+    }
+    setMeta($('an_engine_meta'), '');
+    setMeta($('an_engine2_meta'), '');
+    // the match's own renderEval refills it with the match engine's numbers, when it reports any
+    const wdl = $('an_wdl_line');
+    if (wdl) wdl.innerHTML = '';
+}
+
 async function runMatch() {
     if (match?.running) return;
     const a = $('an_match_a')?.value, b = $('an_match_b')?.value;
@@ -2393,6 +2411,7 @@ async function runMatch() {
     await analyseChain;
     const arrows = $('an_arrows');
     if (arrows) arrows.innerHTML = '';
+    matchColumns(true);
     const opts = {variant, limitKind: kind, limitValue: value, multipv: 1, threads: 1, hash: MATCH_HASH};
     try {
         matchStatus(tr('an.match_loading', 'Loading {a} and {b}...', {a: names.A, b: names.B}));
@@ -2444,6 +2463,7 @@ async function runMatch() {
     } finally {
         for (const e of match.engines) { try { e.dispose?.(); } catch (err) { /* */ } }
         match.running = false;
+        matchColumns(false);
         syncMatchUi();
         renderMatch();
         // the page's own analysis resumes, unless the page was left (teardown freed its engines)

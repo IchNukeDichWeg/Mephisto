@@ -689,6 +689,7 @@
   "an.mr_no_move": "{engine}이(가) 합법 수를 내지 않았습니다 ({uci})",
   "an.mr_cap": "수 제한 ({n}수)",
   "an.match_playing": "진행 중",
+  "an.match_running": "엔진 대국 진행 중",
   "an.match_result": "결과",
   "an.match_reason": "사유",
   "an.match_over": "그 포지션은 이미 끝났습니다. 거기서 둘 게임이 없습니다.",

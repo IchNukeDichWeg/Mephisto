@@ -689,6 +689,7 @@
   "an.mr_no_move": "{engine} не дал допустимого хода ({uci})",
   "an.mr_cap": "лимит ходов ({n} ходов)",
   "an.match_playing": "идёт",
+  "an.match_running": "идёт матч движков",
   "an.match_result": "Результат",
   "an.match_reason": "Причина",
   "an.match_over": "Эта позиция уже завершена; из неё нечего играть.",

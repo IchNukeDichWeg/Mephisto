@@ -689,6 +689,7 @@
   "an.mr_no_move": "{engine} gab keinen legalen Zug ({uci})",
   "an.mr_cap": "Zuglimit ({n} Züge)",
   "an.match_playing": "läuft",
+  "an.match_running": "Engine-Match läuft",
   "an.match_result": "Ergebnis",
   "an.match_reason": "Grund",
   "an.match_over": "Diese Stellung ist schon beendet; aus ihr lässt sich keine Partie spielen.",

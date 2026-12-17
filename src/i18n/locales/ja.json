@@ -689,6 +689,7 @@
   "an.mr_no_move": "{engine} が合法手を返しませんでした ({uci})",
   "an.mr_cap": "手数上限 ({n}手)",
   "an.match_playing": "対局中",
+  "an.match_running": "エンジン対局中",
   "an.match_result": "結果",
   "an.match_reason": "理由",
   "an.match_over": "その局面はすでに終局しています。そこから指す対局はありません。",

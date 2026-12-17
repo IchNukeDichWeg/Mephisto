@@ -689,6 +689,7 @@
   "an.mr_no_move": "{engine} no dio una jugada legal ({uci})",
   "an.mr_cap": "límite de jugadas ({n} jugadas)",
   "an.match_playing": "en juego",
+  "an.match_running": "partida entre motores en curso",
   "an.match_result": "Resultado",
   "an.match_reason": "Motivo",
   "an.match_over": "Esa posición ya ha terminado; no hay partida que jugar desde ella.",

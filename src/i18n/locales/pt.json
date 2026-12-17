@@ -689,6 +689,7 @@
   "an.mr_no_move": "{engine} não deu um lance legal ({uci})",
   "an.mr_cap": "limite de lances ({n} lances)",
   "an.match_playing": "em andamento",
+  "an.match_running": "partida entre motores em andamento",
   "an.match_result": "Resultado",
   "an.match_reason": "Motivo",
   "an.match_over": "Essa posição já terminou; não há partida para jogar a partir dela.",

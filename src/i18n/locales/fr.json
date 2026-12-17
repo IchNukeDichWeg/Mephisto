@@ -689,6 +689,7 @@
   "an.mr_no_move": "{engine} n'a donné aucun coup légal ({uci})",
   "an.mr_cap": "limite de coups ({n} coups)",
   "an.match_playing": "en cours",
+  "an.match_running": "match de moteurs en cours",
   "an.match_result": "Résultat",
   "an.match_reason": "Raison",
   "an.match_over": "Cette position est déjà terminée ; il n'y a pas de partie à jouer à partir d'elle.",

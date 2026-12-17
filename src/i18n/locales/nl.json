@@ -689,6 +689,7 @@
   "an.mr_no_move": "{engine} gaf geen legale zet ({uci})",
   "an.mr_cap": "zettenlimiet ({n} zetten)",
   "an.match_playing": "bezig",
+  "an.match_running": "enginewedstrijd bezig",
   "an.match_result": "Uitslag",
   "an.match_reason": "Reden",
   "an.match_over": "Die stelling is al afgelopen; er valt vanuit daar geen partij te spelen.",

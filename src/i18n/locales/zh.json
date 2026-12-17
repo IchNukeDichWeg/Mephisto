@@ -689,6 +689,7 @@
   "an.mr_no_move": "{engine} 没有给出合法着法（{uci}）",
   "an.mr_cap": "步数上限（{n} 步）",
   "an.match_playing": "进行中",
+  "an.match_running": "引擎对局进行中",
   "an.match_result": "结果",
   "an.match_reason": "原因",
   "an.match_over": "该局面已经结束，无法从这里开始对局。",

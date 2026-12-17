@@ -157,6 +157,8 @@ html.dark .an-status.an-err { color: #f07a7a; }
 /* the opening's name and the tablebase's verdict, in the WDL row's style */
 .an-extras { display: flex; gap: 16px; margin-top: 4px; font-size: 12px; color: var(--mp-dim); }
 .an-extras span:empty { display: none; }
+/* an engine match owns the board: the analysis position's chart, book and names are not on it */
+.an-matching #an_bands_wrap, .an-matching #an_book_wrap, .an-matching .an-extras { display: none !important; }
 #an_opening { font-weight: 600; color: var(--mp-text); }
 
 .an-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 14px; }

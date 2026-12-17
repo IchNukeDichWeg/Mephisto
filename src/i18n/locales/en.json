@@ -689,6 +689,7 @@
   "an.mr_no_move": "{engine} gave no legal move ({uci})",
   "an.mr_cap": "move cap ({n} moves)",
   "an.match_playing": "playing",
+  "an.match_running": "engine match running",
   "an.match_result": "Result",
   "an.match_reason": "Reason",
   "an.match_over": "That position is already over; there is no game to play from it.",

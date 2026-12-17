@@ -689,6 +689,7 @@
   "an.mr_no_move": "{engine} yasal bir hamle vermedi ({uci})",
   "an.mr_cap": "hamle sınırı ({n} hamle)",
   "an.match_playing": "oynanıyor",
+  "an.match_running": "motor maçı sürüyor",
   "an.match_result": "Sonuç",
   "an.match_reason": "Neden",
   "an.match_over": "Bu konum zaten bitmiş; ondan oynanacak bir oyun yok.",

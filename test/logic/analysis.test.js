@@ -3349,3 +3349,39 @@ globalThis.largeBoardTable = () => {
        JSON.stringify(c.played) === '["n@f3"]', c.played);
     ok('ANALYSIS-RARE-10: ...both listeners run in the capture phase, ahead of the board\'s own', listeners.pointerdown?.capture === true && listeners.click?.capture === true);
 }
+// ---- SHOT-ANALYSIS-14: mid-match the columns, the rating chart and the WDL line stop describing the analysis position ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const css = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const cls = new Set();
+    const els = {'an-board': {classList: {toggle: (k, on) => (on ? cls.add(k) : cls.delete(k))}}};
+    const el = (id) => (els[id] = els[id] || {id, innerHTML: '', textContent: '', value: '', dataset: {}});
+    const STALE = '<div class="an-lrow" data-uci="e2e4">e4</div>';
+    for (const id of ['an_engine_lines', 'an_engine2_lines', 'an_human_lines']) el(id).innerHTML = STALE;
+    el('an_engine_meta').textContent = 'depth 22 · done'; el('an_engine2_meta').textContent = 'depth 18 · done';
+    el('an_wdl_line').innerHTML = '<span>White 40.0%</span>';
+    el('an_match_games').value = '1';
+    let seen = null, after = null;
+    const c = vm.createContext({console, Promise, String, Math, Error, location: {hash: '#analysis'},
+        $: (id) => els[id] || null, esc: String, anVariant: () => 'chess', matchRefusal: () => '', ENGINES: [],
+        AN_DEPTH_MAX: 40, MATCH_MAX_MS: 60000, MATCH_HASH: 16, Core: {clamp: (v, a, b) => Math.max(a, Math.min(b, v))},
+        Chess: class { fen() { return 'START'; } }, positions: [{fen: 'ANALYSIS'}], cursor: 0, board: null,
+        engineLabel: (x) => x, syncMatchUi() {}, renderMatch() {}, matchStatus() {}, status() {}, stopSearch: () => Promise.resolve(),
+        makeEngine: () => ({start: async () => {}, send() {}, isready: async () => {}, dispose() {}}),
+        snap: () => ({lines: ['an_engine_lines', 'an_engine2_lines', 'an_human_lines'].map(id => els[id].innerHTML),
+                      meta: els.an_engine_meta.textContent + '|' + els.an_engine2_meta.textContent, wdl: els.an_wdl_line.innerHTML, matching: cls.has('an-matching')}),
+        go() { after = c.snap(); }});
+    let calls = 0;
+    c.matchOutcome = () => (calls++ === 0 ? null : (seen = c.snap(), {result: '1/2-1/2', reason: 'stopped'}));
+    vm.runInContext('let match = null, analyseChain = Promise.resolve();\n' + decls(aj, 'tr', 'setMeta')
+        + (aj.includes('function matchColumns(') ? declSrc(aj, 'matchColumns') + '\n' : '') + declSrc(aj, 'runMatch'), c);
+    await vm.runInContext('runMatch()', c);
+    ok('SHOT-ANALYSIS-14: mid-match every line column says the match is running, no stale playable row',
+       !!seen && seen.lines.every(h => /engine match running/.test(h) && !/data-uci/.test(h)), seen);
+    ok('SHOT-ANALYSIS-14: ...the old "depth 22 · done" metas and the WDL line are cleared', !!seen && seen.meta === '|' && seen.wdl === '', seen);
+    ok('SHOT-ANALYSIS-14: ...the board section carries .an-matching while it plays, and drops it before go(cursor) redraws',
+       !!seen && seen.matching && !!after && !after.matching, {seen, after});
+    ok('SHOT-ANALYSIS-14: ...and .an-matching hides the rating chart, the book moves and the opening/tablebase names',
+       /\.an-matching #an_bands_wrap, \.an-matching #an_book_wrap, \.an-matching \.an-extras \{ display: none !important; \}/.test(css));
+})().catch(e => { fails++; console.log('FAIL SHOT-ANALYSIS-14 checks threw: ' + (e && e.stack || e)); });

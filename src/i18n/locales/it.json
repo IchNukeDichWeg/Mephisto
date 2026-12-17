@@ -689,6 +689,7 @@
   "an.mr_no_move": "{engine} non ha dato una mossa legale ({uci})",
   "an.mr_cap": "limite di mosse ({n} mosse)",
   "an.match_playing": "in corso",
+  "an.match_running": "partita tra motori in corso",
   "an.match_result": "Risultato",
   "an.match_reason": "Motivo",
   "an.match_over": "Quella posizione è già finita; non c'è nessuna partita da giocare da lì.",
