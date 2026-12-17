@@ -3658,3 +3658,26 @@ globalThis.largeBoardTable = () => {
        && /\.an-band-svg:focus-visible\s*\{[^}]*outline:\s*2px/.test(css)
        && /querySelectorAll\('\.an-band-svg'\)\.forEach\(el => el\.removeAttribute\('tabindex'\)\)/.test(an), chart);
 }
+// ---- SHOT-ANALYSIS-28 / ANALYSIS-VIS-1: an engine line's bar is the MOVER's win chance, so line 1 is the longest ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const c = {console}; c.self = c; vm.createContext(c);
+    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
+    vm.runInContext('var Chess = self.Chess || Chess; var Core = self.MephistoClassify;', c);
+    Object.assign(c, {esc: String, cfg: () => 4, anVariant: () => 'chess', sanOf: (f, u) => u, pvText: () => '', emptyColumnWord: () => ''});
+    vm.runInContext(decls(an, 'tr', 'newChess') + decls(an, 'RANK_COLOURS', 'lineRow', 'legalHere', 'scoreText', 'engineRowsHtml', 'RANK_COLOURS_B'), c);
+    const bars = (pos, lines) => [...c.engineRowsHtml(pos, {lines}, false).matchAll(/<i style="width:([\d.]+)%"><\/i>/g)].map(m => +m[1]);
+    // after 1.e4, Black's lines best first: White-relative cp RISES down the list
+    const afterE4 = {fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1', turn: 'b'};
+    const b = bars(afterE4, [{cp: 20, pv: ['c7c5']}, {cp: 35, pv: ['e7e5']}, {cp: 60, pv: ['g8f6']}, {cp: 120, pv: ['a7a5']}]);
+    ok('SHOT-ANALYSIS-28: with Black to move the bars shrink down the list (line 1 longest) and sit under 50%',
+       b.length === 4 && b[0] > b[1] && b[1] > b[2] && b[2] > b[3] && b[0] < 50, b);
+    const start = {fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', turn: 'w'};
+    const w = bars(start, [{cp: 40, pv: ['e2e4']}, {cp: 30, pv: ['d2d4']}, {cp: -10, pv: ['a2a3']}]);
+    ok('SHOT-ANALYSIS-28: ...and with White to move they still shrink down the list',
+       w.length === 3 && w[0] > w[1] && w[1] > w[2] && w[0] > 50, w);
+    const m = bars(afterE4, [{cp: -(100000 - 3), pv: ['e7e5']}]);   // a Black mate in 3, White-relative
+    ok('SHOT-ANALYSIS-28: a mate for Black fills Black\'s bar', m[0] === 100, m);
+}

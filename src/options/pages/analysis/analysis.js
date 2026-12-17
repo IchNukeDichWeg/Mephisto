@@ -1640,7 +1640,9 @@ function engineRowsHtml(pos, ev, second) {
         const cp = l.cp;
         // a mate names its distance ("#3"): a bare "#" said only that one was there
         const val = scoreText(cp);
-        const pct = Core.clamp(Core.winPercent(cp), 2, 100);
+        // the BAR is the mover's win chance: the rows are ranked best-first for the side to move, so a
+        // White-relative bar shrank toward line 1 whenever Black was to move
+        const pct = Core.clamp(Core.winPercent(pos.turn === 'b' ? -cp : cp), 2, 100);
         return lineRow(i, (second ? RANK_COLOURS_B : RANK_COLOURS)[Math.min(i, 4)], sanOf(pos.fen, l.pv?.[0]),
                        pvText(pos.fen, l.pv, 4), val, pct, l.pv?.[0] || '');
     }).join('') : `<div class="an-lrow"><span></span><span class="an-lval">${esc(emptyColumnWord(pos, ev?.done))}</span><span></span></div>`;
