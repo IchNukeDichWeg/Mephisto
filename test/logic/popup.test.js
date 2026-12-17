@@ -8600,14 +8600,14 @@ const G1 = (() => {
     }
     {
         const c = mk({config: {engine: 'stockfish-19-nnue', move_notation: 'uci', variant: 'chess'},
-                      last_eval: {}, tablebase_label: () => '', notate: (f, m) => 'N:' + m}, [fnSrc('pv_moves'), fnSrc('pv_text'), fnSrc('analysis_text')]);
+                      last_eval: {}, tablebase_label: () => '', notate: (f, m) => 'N:' + m}, [declSrc(src, 'pawns_text'), fnSrc('pv_moves'), fnSrc('pv_text'), fnSrc('analysis_text')]);
         ok('G2: analysis_text: nothing without a position', c.analysis_text() === null);
         c.last_eval.fen = 'F';
         c.last_eval.activeLines = 3;
         c.last_eval.lines = [{move: 'e2e4', score: 31, depth: 20, pv: 'e2e4 e7e5'}, {move: 'd2d4', mate: -2, score: 0}, null];
         const at = c.analysis_text();
         ok('G2: analysis_text: FEN, engine, score at depth, then one numbered row per line',
-            at === 'FEN: F\nEngine: stockfish-19-nnue\nScore: 0.31 at depth 20\n1. N:e2e4 (0.31)  e2e4 e7e5\n2. N:d2d4 (#-2)', at);
+            at === 'FEN: F\nEngine: stockfish-19-nnue\nScore: +0.31 at depth 20\n1. N:e2e4 (+0.31)  e2e4 e7e5\n2. N:d2d4 (#-2)', at);
         c.last_eval.lines = [{move: 'e2e4', mate: 4}];
         c.last_eval.activeLines = 1;
         c.tablebase_label = () => 'TB: win';
@@ -10497,4 +10497,19 @@ const G1 = (() => {
         }
         ok('VIS-FORMATS-1: every locale has four distinct sentences, count unsigned, seat named', bad.length === 0, bad);
     } catch (e) { fails++; console.log('FAIL VIS-FORMATS-1 threw: ' + (e && e.stack || e)); }
+}
+// ---- review of SHOT-PANEL-7: the copied analysis prints scores as the panel does ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    try {
+        const c = vm.createContext({console: {log() {}, warn() {}}, Math, Number});
+        vm.runInContext(`var config = {engine: 'e', move_notation: 'uci', variant: 'chess'};
+            var last_eval = {fen: 'F', activeLines: 3, lines: [{move: 'e2e4', score: 30, depth: 20}, {move: 'd2d4', score: -5}, {move: 'c2c4', score: 0}]};
+            function tablebase_label() { return ''; } function notate(f, m) { return m; }
+            ${['pawns_text', 'pv_moves', 'pv_text', 'analysis_text'].map(n => declSrc(psrc, n)).join('\n')}`, c);
+        const at = vm.runInContext('analysis_text()', c);
+        ok('SHOT-PANEL-7: the copied analysis signs its scores like the panel: "+0.30", "-0.05", "0.00"',
+           at === 'FEN: F\nEngine: e\nScore: +0.30 at depth 20\n1. e2e4 (+0.30)\n2. d2d4 (-0.05)\n3. c2c4 (0.00)', at);
+    } catch (e) { fails++; console.log('FAIL SHOT-PANEL-7 analysis_text threw: ' + (e && e.stack || e)); }
 }

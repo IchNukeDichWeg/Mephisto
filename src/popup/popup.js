@@ -5366,7 +5366,7 @@ function analysis_text() {
     const out = [`FEN: ${fen}`, `Engine: ${config.engine}`];
     const top = last_eval.lines?.[0];
     if (top) {
-        const score = ('mate' in top && top.mate != null) ? `mate in ${top.mate}` : `${(top.score / 100).toFixed(2)}`;
+        const score = ('mate' in top && top.mate != null) ? `mate in ${top.mate}` : pawns_text(top.score);
         out.push(`Score: ${score} at depth ${top.depth ?? '?'}`);
     }
     const tb = tablebase_label();
@@ -5374,7 +5374,7 @@ function analysis_text() {
     for (let i = 0; i < (last_eval.activeLines || 0); i++) {
         const l = last_eval.lines?.[i];
         if (!l || !l.move) continue;
-        const score = ('mate' in l && l.mate != null) ? `#${l.mate}` : (l.score / 100).toFixed(2);
+        const score = ('mate' in l && l.mate != null) ? `#${l.mate}` : pawns_text(l.score);
         // the PV in the panel's Move Notation
         out.push(`${i + 1}. ${notate(fen, l.move)} (${score})${l.pv ? '  ' + pv_text(fen, l.pv) : ''}`);
     }
