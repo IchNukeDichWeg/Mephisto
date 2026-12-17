@@ -363,7 +363,7 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc} = require('./harness');
     const c = vm.createContext({console: {warn() {}}, setTimeout});
     vm.runInContext(`var DROP_RE = /@/, UCI_RE = /^[a-h][1-8][a-h][1-8][qrbnk]?$/, polls = 0, clicks = 0, lastPushKey = 'k', lastDisplayKey = 'k', resumePush = false, answer;
         function getMoveRecords() { return []; } async function promiseTimeout() { polls++; } function schedulePush() {} function leftSelected() { return null; }
-        async function simulateMove() { clicks++; return answer; }` + fnText, c);
+        async function simulateMove() { clicks++; return answer; } function reportQueenedUnderpromotion() {}` + fnText, c);
     (async () => {
         await vm.runInContext(`answer = false; simulateMoveVerified('e2e4', null, true)`, c);
         ok('a dropped or superseded move is not polled or retried, and the panel\'s re-push is left alone',
@@ -569,7 +569,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         let clicks = 0, i = 0;
         const c = {UCI_RE: /^[a-h][1-8][a-h][1-8]/, DROP_RE: /^[A-Z]@/, leftSelected: () => false, console: {warn() {}},
             getMoveRecords: () => undefined, tryScrapePosition: () => boards[Math.min(i, boards.length - 1)],
-            simulateMove: async () => { clicks++; i++; return true; }, promiseTimeout: () => new Promise(r => setTimeout(r, 1)),
+            simulateMove: async () => { clicks++; i++; return true; }, promiseTimeout: () => new Promise(r => setTimeout(r, 1)), reportQueenedUnderpromotion() {},
             lastPushKey: 1, lastDisplayKey: 1, resumePush: false, schedulePush() { c.pushed = true; }, Date, setTimeout};
         await vm.runInNewContext(body + ';simulateMoveVerified("e2e4", false, true, null)', c);
         return {clicks, pushed: !!c.pushed};
@@ -650,7 +650,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const a = s.indexOf('function simulateMove(move, deselect'), b = s.indexOf('const orientation = getOrientation();', a);
     const body = s.slice(a, b);
-    ok('simulateMove: the invalid-move, drop and no-board refusals all resolve false', (body.match(/return Promise\.resolve\(false\);/g) || []).length === 3 && !/return Promise\.resolve\(\);/.test(body));
+    ok('simulateMove: the invalid-move, drop, taketaketake underpromotion and no-board refusals all resolve false', (body.match(/return Promise\.resolve\(false\);/g) || []).length === 4 && !/return Promise\.resolve\(\);/.test(body));
 }
 // ---- audit 3.1.328 CLICK-3: the 4PC lane obeys Autoplay off and a hidden tab after its think ----
 {
@@ -1370,7 +1370,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         function is4PC() { return false; } function boardStillMatchesAnalysis() { return true; }
         function moveHeldBack() { return null; } function chesscomViewingHistory() { return false; }
         function isChesscomVariants() { return false; } function cbGeometry() { return null; }
-        function cursorPathFor() { return 0; } function dropMove() {}
+        function cursorPathFor() { return 0; } function dropMove() {} function reportQueenedUnderpromotion() {}
         // a square name back from the click's rectangle (white at the bottom, 100 px squares)
         function sqOf(r) { return String.fromCharCode(97 + Math.floor(r.x / 100)) + (8 - Math.floor(r.y / 100)); }
         async function simulateClickSquare(r) {
@@ -6031,4 +6031,45 @@ function panelDragRig(opts = {}) {
     const badge = {left: 600, right: 640, top: 600, bottom: 640, width: 40, height: 40};
     const r3 = drift(right, badge);
     ok('...when minimised the restore badge is avoided instead of the hidden panel', r3.length === 1 && !hits(r3[0], badge) && r3[0].w * r3[0].h > 4 * 6400, r3);
+}
+// ---- CONTENT3-RARE-1 (3.1.343): an underpromotion is never silently played as a queen ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    // taketaketake: no DOM picker and it queens, so the move is handed back, not clicked
+    const refused = (where, move) => {
+        const c = vm.createContext({console: {warn() {}}, Promise, said: [], reached: 0});
+        vm.runInContext(`var site = '${where}', moveGen = 0;
+            const DROP_RE = /^[PNBRQ]@[a-h][1-8]$/, UCI_RE = /^[a-h][1-8][a-h][1-8][qrbn]?$/;
+            function dropMove(r) { said.push(r.key + ':' + (r.vars && r.vars.piece)); }
+            function clickableBoardBounds() { reached++; return null; }
+            ${declSrc(s, 'simulateMove')}`, c);
+        return vm.runInContext(`simulateMove('${move}', false)`, c).then(v => ({v, said: c.said, reached: c.reached}));
+    };
+    // a site that queened by itself: the promotion square read back after the move landed
+    const readBack = (where, move, piece) => {
+        const c = vm.createContext({Promise, Date, said: []});
+        vm.runInContext(`var site = '${where}';
+            function isChesscomVariants() { return false; }
+            function promiseTimeout() { return Promise.resolve(); }
+            function scrapePositionPuz() { return 'w*****w-k-e1*****b-k-a8*****${piece ? piece + '-' + move.slice(2, 4) + '*****' : ''}'; }
+            function dropMove(r) { said.push(r.key + ':' + r.vars.piece); }
+            ${declSrc(s, 'puzBoard')}
+            ${declSrc(s, 'reportQueenedUnderpromotion')}`, c);
+        return vm.runInContext(`reportQueenedUnderpromotion('${move}')`, c).then(() => c.said.join(','));
+    };
+    Promise.all([refused('taketaketake', 'e7e8n'), refused('taketaketake', 'e7e8q'), refused('lichess', 'e7e8n'),
+                 readBack('lichess', 'e7e8n', 'w-q'), readBack('chesscom', 'd2d1r', 'b-q'), readBack('lichess', 'e7e8n', 'w-n'),
+                 readBack('lichess', 'e7e8q', 'w-q'), readBack('blitztactics', 'e7e8n', 'w-q')])
+        .then(([tt, ttQ, li, queened, blackQueened, knight, queenAsked, otherSite]) => {
+            ok('CONTENT3-RARE-1 (3.1.343): taketaketake hands an underpromotion back to the user instead of playing a queen',
+               tt.v === false && tt.said.join() === 'panel.msg.promo_by_hand:n' && tt.reached === 0, tt);
+            ok('...a queen promotion there, and an underpromotion on lichess, go on to be played',
+               ttQ.said.length === 0 && ttQ.reached === 1 && li.said.length === 0 && li.reached === 1, [ttQ, li]);
+            ok('...a site that made a queen of e7e8n (or of ...d1=R for Black) is said in the panel',
+               queened === 'panel.msg.promo_auto_queened:n' && blackQueened === 'panel.msg.promo_auto_queened:r', [queened, blackQueened]);
+            ok('...nothing is said when the knight landed, for a queen that was asked for, or on a site without the check',
+               knight === '' && queenAsked === '' && otherSite === '', [knight, queenAsked, otherSite]);
+        }).catch(e => { fails++; console.log('FAIL CONTENT3-RARE-1 checks threw: ' + e); });
+    ok('...the read-back runs once the move has landed', /if \(landed\(\)\) \{ reportQueenedUnderpromotion\(move\); return; \}/.test(s));
 }

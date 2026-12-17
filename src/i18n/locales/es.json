@@ -830,6 +830,7 @@
   "panel.msg.board_moved_on": "El tablero cambió mientras pensaba: analizando de nuevo.",
   "panel.msg.fourpc_not_playable": "Este tablero de cuatro jugadores no se puede jugar: abre una partida o el tablero de análisis.",
   "panel.msg.promo_by_hand": "Coronación a {piece}: elige tú la pieza en el tablero.",
+  "panel.msg.promo_auto_queened": "El sitio coronó una dama en lugar de {piece}: desactiva su coronación automática a dama para que el juego automático pueda coronar otras piezas.",
   "panel.msg.move_not_understood": "El motor devolvió una jugada que este tablero no entiende.",
   "panel.msg.square_not_found": "No se encontró esa casilla en el tablero. ¿Se ve entera?",
   "panel.msg.drop_lichess_only": "La mejor jugada es una colocación ({move}). El juego automático solo coloca piezas de la reserva en lichess: juégala tú.",

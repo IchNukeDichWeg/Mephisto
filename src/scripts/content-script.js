@@ -5424,6 +5424,13 @@ function simulateMove(move, deselect, think = null, sessionGen = undefined) {
             'DROPPED: a drop on a site without pocket support', {move, site});
         return Promise.resolve(false);
     }
+    // An UNDERPROMOTION taketaketake cannot take from us: there is no DOM picker to click and it
+    // queens, so it is handed back like a drop on a site without pockets, not played as a queen.
+    if (site === 'taketaketake' && /^[a-h][1-8][a-h][1-8][rbn]$/.test(move)) {
+        dropMove({key: 'panel.msg.promo_by_hand', text: 'Promotion to {piece}: pick the piece on the board yourself.',
+            vars: {piece: move[4]}}, 'DROPPED: an underpromotion on taketaketake', {move});
+        return Promise.resolve(false);
+    }
     let boardBounds = clickableBoardBounds();
     if (!boardBounds) {
         console.warn('Mephisto: no board to click on');
@@ -5668,7 +5675,7 @@ async function simulateMoveVerified(move, deselect, verify, think = null, retrie
     // real elapsed time (see promiseTimeout): counted steps polled 30 real seconds in a hidden tab
     for (const deadline = Date.now() + 1500; Date.now() < deadline; ) { // poll up to 1.5s
         await promiseTimeout(50);
-        if (landed()) return; // a move was played -> success
+        if (landed()) { reportQueenedUnderpromotion(move); return; } // a move was played -> success
     }
     if (retries > 0) {
         console.warn(`Mephisto: move '${move}' did not register, retrying (${retries} left)`);
@@ -5679,6 +5686,27 @@ async function simulateMoveVerified(move, deselect, verify, think = null, retrie
     // Giving up must re-push: the unchanged board makes the same key, which lastPushKey and the
     // panel's `last_eval.fen !== fen` guard both swallow, leaving the answer unplayed.
     repushAsResume();
+}
+
+// A site set to queen by itself (lichess "Promote to Queen automatically: Always", chess.com "Always
+// Promote to Queen") opens no picker and its move list grows all the same, so an underpromotion played
+// as a queen read as a success. The square is read back once the move lands, and a queen where a
+// rook, bishop or knight was asked for is said in the panel; the move itself cannot be taken back.
+async function reportQueenedUnderpromotion(move) {
+    if (!/^[a-h][1-8][a-h][1-8][rbn]$/.test(move ?? '') || (site !== 'lichess' && site !== 'chesscom')
+        || isChesscomVariants()) return;
+    const to = move.slice(2, 4), queen = (to[1] === '8') ? 'Q' : 'q';
+    for (const deadline = Date.now() + 1000; Date.now() < deadline; await promiseTimeout(60)) {
+        let piece;
+        try { piece = puzBoard(scrapePositionPuz())?.[to]; } catch (e) { continue; }   // animating: read again
+        if (!piece || piece.toLowerCase() === 'p') continue;
+        if (piece === queen) {
+            dropMove({key: 'panel.msg.promo_auto_queened', vars: {piece: move[4]},
+                text: 'The site promoted to a queen instead of {piece}: turn off its automatic queen promotion so Autoplay can underpromote.'},
+                'PROMOTION: the site queened an underpromotion', {move});
+        }
+        return;
+    }
 }
 
 // Double premove: click each of our forced moves from->to back-to-back, no verify and no waiting for

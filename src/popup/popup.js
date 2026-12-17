@@ -3095,9 +3095,13 @@ function premove_human_reflex(fen, pred, reply) {
 // premove whenever premove_is_safe says it can't misfire.
 function maybe_premove_forced_reply(line) {
     if (premove_tracker.premoved || !config.autoplay) return;
+    const underpromotion = (m) => /^[a-h][1-8][a-h][1-8][rbn]$/.test(m ?? '');
     // taketaketake premoves are on (its board has its own premove system); if the queen blunder recurs, gate on 'tt'
     if (config.help_mode || config.puzzle_mode || config.simon_says_mode || config.manual_mode) return;
     if (!premove_certified(line)) return;   // which also proves line.reply is a move
+    // Never an UNDERPROMOTION as a premove: lichess queens every premove by default ("Promote to Queen
+    // automatically: When premoving") and opens no picker. It is played on our turn, through the picker.
+    if (underpromotion(line.reply)) return;
     const mover = (premove_tracker.fen.split(' ')[1] === 'w') ? 'white' : 'black';
     if (mover === our_side()) return; // only on the opponent's move
     if (premove_tracker.safe === undefined) {
@@ -3120,6 +3124,9 @@ function maybe_premove_forced_reply(line) {
         ? forced_premove_moves(premove_tracker.fen,
                                line.pvFull || [line.pred, line.reply], config.premove_plies)
         : [];
+    // a later underpromotion in the chain ends it, for the same reason as above
+    const promo = chain.findIndex(underpromotion);
+    if (promo >= 0) chain.length = promo;
     // the chain must start with the certified reply, or the pv and tracker disagree
     if (chain.length > 1 && chain[0] === line.reply) {
         console.log(`Premove: forced ${chain.length}-deep chain -- queueing`, chain.join(' '));

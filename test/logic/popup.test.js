@@ -13707,3 +13707,29 @@ const G1 = (() => {
     vm.runInContext(`drop({moveDropped: 'x'})`, c);
     ok('...and it never shortens a longer hold already in place', vm.runInContext('idle_hold_until', c) === 1e15);
 }
+// ---- CONTENT3-RARE-1 (3.1.343): an underpromotion is never queued as a premove (lichess queens premoves by default) ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const premove = (reply, chainMoves = []) => {
+        const c = vm.createContext({console: {log() {}}, sent: []});
+        vm.runInContext(`var premove_tracker = {fen: '8/4P3/8/8/8/8/k7/4K3 b - - 0 50', premoved: false, safe: true};
+            var config = {autoplay: true, humanize: false, variant: 'chess', premove_plies: 3}, detected_prefix = 'cc';
+            function premove_certified() { return true; } function our_side() { return 'white'; }
+            function premove_yields_to_book() { return false; }
+            function Chess() { this.move = () => ({}); this.fen = () => 'x'; }
+            function forced_premove_moves() { return ${JSON.stringify(chainMoves)}; }
+            function request_automove(m) { sent.push('one:' + m); } function request_double_premove(ms) { sent.push('chain:' + ms.join(' ')); }
+            ${declSrc(pj, 'maybe_premove_forced_reply')}`, c);
+        vm.runInContext(`maybe_premove_forced_reply({pred: 'a2a1', reply: '${reply}', pvFull: []})`, c);
+        return {sent: c.sent.join(','), premoved: vm.runInContext('premove_tracker.premoved', c)};
+    };
+    const knight = premove('e7e8n'), queen = premove('e7e8q');
+    ok('CONTENT3-RARE-1 (3.1.343): a certified underpromotion reply is not premoved (it is played on our turn, through the picker)',
+       knight.sent === '' && knight.premoved === false, knight);
+    ok('...a queen promotion still is', queen.sent === 'one:e7e8q' && queen.premoved === true, queen);
+    const chain = premove('e1d1', ['e1d1', 'e7e8n', 'd1c1']);
+    ok('...and a forced premove chain stops before an underpromotion', chain.sent === 'one:e1d1', chain);
+    const whole = premove('e1d1', ['e1d1', 'd1c1']);
+    ok('...a chain without one is queued whole', whole.sent === 'chain:e1d1 d1c1', whole);
+}

@@ -830,6 +830,7 @@
   "panel.msg.board_moved_on": "Das Brett hat sich während des Nachdenkens verändert: neue Analyse.",
   "panel.msg.fourpc_not_playable": "Dieses Vierspieler-Brett ist nicht spielbar: öffne eine Partie oder das Analysebrett.",
   "panel.msg.promo_by_hand": "Umwandlung in {piece}: wähle die Figur selbst auf dem Brett.",
+  "panel.msg.promo_auto_queened": "Die Seite hat in eine Dame statt in {piece} umgewandelt: schalte dort die automatische Damenumwandlung aus, damit Autoplay unterverwandeln kann.",
   "panel.msg.move_not_understood": "Die Engine hat einen Zug geliefert, den dieses Brett nicht versteht.",
   "panel.msg.square_not_found": "Dieses Feld wurde auf dem Brett nicht gefunden. Ist es ganz sichtbar?",
   "panel.msg.drop_lichess_only": "Der beste Zug ist ein Einsetzen ({move}). Autoplay setzt Figuren aus der Reserve nur auf lichess: spiele ihn selbst.",

@@ -830,6 +830,7 @@
   "panel.msg.board_moved_on": "O tabuleiro mudou enquanto pensava: a analisar de novo.",
   "panel.msg.fourpc_not_playable": "Este tabuleiro de quatro jogadores não é jogável: abre uma partida ou o tabuleiro de análise.",
   "panel.msg.promo_by_hand": "Promoção a {piece}: escolhe tu a peça no tabuleiro.",
+  "panel.msg.promo_auto_queened": "O site promoveu a dama em vez de {piece}: desliga a promoção automática a dama no site para o jogo automático poder subpromover.",
   "panel.msg.move_not_understood": "O motor devolveu uma jogada que este tabuleiro não entende.",
   "panel.msg.square_not_found": "Não foi possível encontrar essa casa no tabuleiro. Está totalmente visível?",
   "panel.msg.drop_lichess_only": "A melhor jogada é colocar uma peça da reserva ({move}). O jogo automático só coloca peças da reserva no lichess: joga tu mesmo.",

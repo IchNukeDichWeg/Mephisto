@@ -830,6 +830,7 @@
   "panel.msg.board_moved_on": "La scacchiera è cambiata durante la riflessione: nuova analisi.",
   "panel.msg.fourpc_not_playable": "Questa scacchiera a quattro giocatori non è giocabile: apri una partita o la scacchiera di analisi.",
   "panel.msg.promo_by_hand": "Promozione a {piece}: scegli tu il pezzo sulla scacchiera.",
+  "panel.msg.promo_auto_queened": "Il sito ha promosso a donna invece che a {piece}: disattiva la sua promozione automatica a donna perché il gioco automatico possa sottopromuovere.",
   "panel.msg.move_not_understood": "Il motore ha restituito una mossa che questa scacchiera non capisce.",
   "panel.msg.square_not_found": "Casa non trovata sulla scacchiera. È del tutto visibile?",
   "panel.msg.drop_lichess_only": "La mossa migliore è un paracadutaggio ({move}). Il gioco automatico piazza i pezzi dalla riserva solo su lichess: giocala tu.",

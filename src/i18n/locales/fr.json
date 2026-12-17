@@ -830,6 +830,7 @@
   "panel.msg.board_moved_on": "L'échiquier a changé pendant la réflexion : nouvelle analyse.",
   "panel.msg.fourpc_not_playable": "Cet échiquier à quatre joueurs n'est pas jouable : ouvrez une partie ou l'échiquier d'analyse.",
   "panel.msg.promo_by_hand": "Promotion en {piece} : choisissez vous-même la pièce sur l'échiquier.",
+  "panel.msg.promo_auto_queened": "Le site a promu en dame au lieu de {piece} : désactivez sa promotion automatique en dame pour que le jeu automatique puisse sous-promouvoir.",
   "panel.msg.move_not_understood": "Le moteur a renvoyé un coup que cet échiquier ne comprend pas.",
   "panel.msg.square_not_found": "Case introuvable sur l'échiquier. Est-elle entièrement visible ?",
   "panel.msg.drop_lichess_only": "Le meilleur coup est un parachutage ({move}). Le jeu automatique ne place les pièces de la réserve que sur lichess : jouez-le vous-même.",

@@ -830,6 +830,7 @@
   "panel.msg.board_moved_on": "考慮中に盤面が進みました。再解析しています。",
   "panel.msg.fourpc_not_playable": "この4人用の盤では指せません。対局か解析盤を開いてください。",
   "panel.msg.promo_by_hand": "{piece}への昇格：盤上で駒をご自分で選んでください。",
+  "panel.msg.promo_auto_queened": "サイトが{piece}ではなくクイーンに昇格させました。自動着手がアンダープロモーションできるよう、サイトのクイーン自動昇格をオフにしてください。",
   "panel.msg.move_not_understood": "エンジンがこの盤では解釈できない手を返しました。",
   "panel.msg.square_not_found": "盤上でそのマスが見つかりません。全体が表示されていますか？",
   "panel.msg.drop_lichess_only": "最善手は打ち駒です（{move}）。自動着手が持ち駒を打てるのは lichess だけです。ご自分で指してください。",

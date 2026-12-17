@@ -830,6 +830,7 @@
   "panel.msg.board_moved_on": "Düşünürken tahta değişti: yeniden analiz ediliyor.",
   "panel.msg.fourpc_not_playable": "Bu dört oyunculu tahtada oynanamaz: bir oyun ya da analiz tahtası açın.",
   "panel.msg.promo_by_hand": "{piece} terfisi: taşı tahtada kendiniz seçin.",
+  "panel.msg.promo_auto_queened": "Site {piece} yerine vezir terfisi yaptı: otomatik oynatmanın başka taşa terfi edebilmesi için sitedeki otomatik vezir terfisini kapatın.",
   "panel.msg.move_not_understood": "Motor, bu tahtanın anlamadığı bir hamle döndürdü.",
   "panel.msg.square_not_found": "Bu kare tahtada bulunamadı. Tamamen görünüyor mu?",
   "panel.msg.drop_lichess_only": "En iyi hamle bir taş yerleştirmek ({move}). Otomatik oynatma eldeki taşları yalnızca lichess'te yerleştirir: kendiniz oynayın.",

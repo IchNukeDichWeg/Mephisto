@@ -830,6 +830,7 @@
   "panel.msg.board_moved_on": "생각하는 동안 보드가 바뀌었습니다. 다시 분석하는 중입니다.",
   "panel.msg.fourpc_not_playable": "이 4인용 보드에서는 둘 수 없습니다. 게임이나 분석 보드를 여세요.",
   "panel.msg.promo_by_hand": "{piece}(으)로 승격: 보드에서 직접 기물을 고르세요.",
+  "panel.msg.promo_auto_queened": "사이트가 {piece} 대신 퀸으로 승격했습니다. 자동 두기가 언더프로모션할 수 있도록 사이트의 퀸 자동 승격을 끄세요.",
   "panel.msg.move_not_understood": "엔진이 이 보드가 이해하지 못하는 수를 돌려주었습니다.",
   "panel.msg.square_not_found": "보드에서 그 칸을 찾지 못했습니다. 전부 보이나요?",
   "panel.msg.drop_lichess_only": "최선의 수는 드롭입니다({move}). 자동 두기는 lichess에서만 보유 기물을 놓습니다. 직접 두세요.",

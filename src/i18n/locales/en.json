@@ -830,6 +830,7 @@
   "panel.msg.board_moved_on": "The board moved on while it was thinking: re-analysing.",
   "panel.msg.fourpc_not_playable": "This four-player board is not playable: open a game or the analysis board.",
   "panel.msg.promo_by_hand": "Promotion to {piece}: pick the piece on the board yourself.",
+  "panel.msg.promo_auto_queened": "The site promoted to a queen instead of {piece}: turn off its automatic queen promotion so Autoplay can underpromote.",
   "panel.msg.move_not_understood": "The engine returned a move this board does not understand.",
   "panel.msg.square_not_found": "Could not find that square on the board. Is it fully visible?",
   "panel.msg.drop_lichess_only": "The best move is a drop ({move}). Autoplay places pocket pieces on lichess only: play it yourself.",
