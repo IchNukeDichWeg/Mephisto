@@ -3926,3 +3926,56 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const down = draw('e7e5', '+0.2');
     ok('VIS-PANELBOARD-4: ...and e7-e5 keeps the label below and the badge above', ty(down, '+0.2') > 175 && ty(down, '1') < 175, down);
 }
+
+// SHOT-LIVE-11: compact was a fixed 280px box, and with no engine lines both columns ended about 150px
+// above its button row (rig: left column 91px, pinned quick settings 134px). It now fits the taller
+// column, the absolute notice and button row included, between a 150px floor and the 280px ceiling,
+// and it only grows while compact stays on, so a per-move line count cannot bounce the button row.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    try {
+        const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+        const S = 0.8, TOP = 100;   // the panel's scale, and the body's top on screen
+        const el = (id, {end = 0, h = 20, pos = 'static', bottom = 'auto', hidden = false} = {}) =>
+            ({id, hidden, pos, bottom, offsetHeight: h, getBoundingClientRect: () => ({bottom: TOP + end * S})});
+        const make = ({left = 91, notice = 0, pinned = 134} = {}) => {
+            const kids = {
+                config: el('config', {h: 28, pos: 'absolute', bottom: '5px'}),
+                calibrate: el('calibrate-notice', {h: notice || 30, pos: 'absolute', bottom: '58px', hidden: !notice}),
+                qs: el('quick-settings', {h: 280, pos: 'absolute'}),
+                board: el('board-area', {h: 0, end: 0}),
+                moves: el('moves', {end: 40}),
+                evaluation: el('evaluation', {end: left}),
+                wdl: el('wdl', {end: 0, h: 0}),
+            };
+            const pin = el('pinned', {end: pinned, h: 120});
+            const body = {scrollTop: 0, children: Object.values(kids), getBoundingClientRect: () => ({top: TOP}),
+                querySelector: (s) => s === '#config' ? kids.config : s === '#calibrate-notice' ? kids.calibrate
+                    : s === '#quick-settings .qs-pinned' ? pin : null};
+            return {offsetHeight: 280, getBoundingClientRect: () => ({height: 280 * S}),
+                    querySelector: (s) => s === '#mephisto-panel-body' ? body : null, style: {}};
+        };
+        const c = vm.createContext({getComputedStyle: (e) => ({position: e.pos, bottom: e.bottom}), POPUP_W: 568,
+            keepPanelInView: () => {}, panelContentH: () => 0, panelH: () => 280, PANEL_OVERLAY_ID: 'x', window: {innerHeight: 1000}});
+        vm.runInContext(['COMPACT_H', 'COMPACT_MIN_H', 'compactContentH', 'compactFitH', 'panelCompact', 'resizePanelBox', 'setPanelCompact']
+            .map(n => declSrc(cs, n)).join('\n') + '\nthis.fitH = () => compactFitH;', c);
+        const fit = (o) => c.compactContentH(make(o));
+        ok('SHOT-LIVE-11: no lines, no notice: the floor (150), not the fixed 280', fit({}) === 150, fit({}));
+        ok('...a notice above the button row is room the box keeps (91 + 6 + 30 + 58)', fit({notice: 30}) === 185, fit({notice: 30}));
+        ok('...three lines fit their column (171 + 6 + 28 + 5)', fit({left: 171}) === 210, fit({left: 171}));
+        ok('...the pinned quick settings set the height when they are the taller column', fit({left: 60, pinned: 170}) === 178, fit({left: 60, pinned: 170}));
+        ok('...and 280 stays the ceiling', fit({left: 400}) === 280, fit({left: 400}));
+        let frame = make({left: 171});
+        const wrap = {offsetWidth: 568 * S, style: {}, querySelector: () => frame};
+        c.overlayEl = () => wrap;
+        c.setPanelCompact(true);
+        ok('...the box takes the fitted height', frame.style.height === '210px', frame.style.height);
+        frame = make({left: 60});
+        c.resizePanelBox();
+        ok('...and keeps it when the next move shows fewer lines (grow-only while compact is on)', frame.style.height === '210px', frame.style.height);
+        c.setPanelCompact(false); c.setPanelCompact(true);
+        ok('...until compact is switched again', frame.style.height === '150px', frame.style.height);
+        ok('...the content watcher wants the fitted height in compact, not panelH()\'s 280',
+           /const want = panelCompact \? Math\.max\(compactFitH, compactContentH\(f\)\)/.test(declSrc(cs, 'watchPanelContent')));
+    } catch (e) { fails++; console.log('FAIL SHOT-LIVE-11 threw: ' + (e && e.stack || e)); }
+}

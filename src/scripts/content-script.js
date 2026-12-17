@@ -395,8 +395,9 @@ function sendToPanel(msg) {
 const UCI_RE = /^[a-h][1-8][a-h][1-8][qrbnk]?$/;
 const PANEL_OVERLAY_ID = 'mephisto-overlay';
 const RESTORE_BADGE_ID = 'mephisto-restore-badge';
-const COMPACT_H = 280;     // compact: status/move/score + up to 4 lines, and the 7 mid-game toggles
-                           // (board + full settings hidden). Keep in sync with popup.css .mephisto-compact
+const COMPACT_H = 280;     // compact's ceiling: status/move/score, up to 3 lines and the pinned quick
+                           // settings (board, tabs and panels hidden). Keep in sync with popup.css .mephisto-compact
+const COMPACT_MIN_H = 150; // compact's floor; compactContentH() fits the box between the two
 let panelCompact = false;  // popup.js owns the setting; this mirrors it for the sizing math below
 const BOOK_H = 146;        // extra height for the opening-explorer overlay (heading, the 14px W/D/L header
                            // and 5 book moves at 21px, no scrolling). Keep in sync with popup.css body.mephisto-book.
@@ -752,13 +753,42 @@ function panelContentH(frame) {
     return body ? body.scrollHeight : 0;
 }
 
+// Compact fits its content: the fixed 280px left about 150px blank in both columns with no engine lines
+// (rig, lichess at 1580x1020: the left column ended at 91px, the pinned quick settings at 134px). The
+// height each column needs, in unscaled px: the left column's rows, then a visible notice and the button
+// row, which are absolute at the bottom; the pinned quick settings on the right.
+function compactContentH(frame) {
+    const body = frame.querySelector('#mephisto-panel-body');
+    if (!body) return COMPACT_H;
+    const fitScale = frame.getBoundingClientRect().height / (frame.offsetHeight || 1) || 1;
+    const bodyTop = body.getBoundingClientRect().top;
+    const bottomOf = (el) => (el.getBoundingClientRect().bottom - bodyTop) / fitScale + body.scrollTop;
+    const isShown = (el) => el && !el.hidden && el.offsetHeight > 0;
+    let leftEnd = 0;
+    for (const el of body.children) {
+        const pos = getComputedStyle(el).position;
+        if (isShown(el) && pos !== 'absolute' && pos !== 'fixed') leftEnd = Math.max(leftEnd, bottomOf(el));
+    }
+    const underH = (el) => isShown(el) ? el.offsetHeight + (parseFloat(getComputedStyle(el).bottom) || 0) : 0;
+    let belowH = underH(body.querySelector('#config'));
+    for (const id of ['#update-notice', '#calibrate-notice', '#engine-notice']) belowH = Math.max(belowH, underH(body.querySelector(id)));
+    const pinnedEl = body.querySelector('#quick-settings .qs-pinned');
+    const needH = Math.max(leftEnd + 6 + belowH, isShown(pinnedEl) ? bottomOf(pinnedEl) + 8 : 0);
+    return Math.ceil(Math.min(COMPACT_H, Math.max(COMPACT_MIN_H, needH)));
+}
+// Grow-only while compact stays on: the line count and the reason row change every move, and a box that
+// shrank and grew with them would move the button row under the cursor. setPanelCompact() starts over.
+let compactFitH = 0;
+
 function resizePanelBox() {
     const wrap = overlayEl(PANEL_OVERLAY_ID);
     const frame = wrap?.querySelector('.mephisto-panel-box');
     if (!wrap || !frame) return;
     const scale = wrap.offsetWidth / POPUP_W; // the live scale: the user may have resized the panel
     let h = panelH();
-    if (!panelCompact) {                       // compact is a deliberate fixed shape; leave it alone
+    if (panelCompact) {
+        h = compactFitH = Math.max(compactFitH, compactContentH(frame));
+    } else {
         const content = panelContentH(frame);
         const ceiling = Math.floor(Math.max(240, (window.innerHeight - 60) / (scale || 1)));
         if (content > h) h = Math.min(content, Math.max(h, ceiling));
@@ -800,7 +830,7 @@ function watchPanelContent(frame) {
             const wrap = overlayEl(PANEL_OVERLAY_ID);
             const f = wrap?.querySelector('.mephisto-panel-box');
             if (!f) return;
-            const want = Math.max(panelH(), panelCompact ? 0 : panelContentH(f));
+            const want = panelCompact ? Math.max(compactFitH, compactContentH(f)) : Math.max(panelH(), panelContentH(f));
             if (Math.abs(parseFloat(f.style.height) - want) > 1) resizePanelBox();
         }, 150);
     });
@@ -811,6 +841,7 @@ function watchPanelContent(frame) {
 // content cannot shrink it by itself. No-op in the toolbar popup (no overlay there).
 function setPanelCompact(on) {
     panelCompact = !!on;
+    compactFitH = 0;
     resizePanelBox();
 }
 
