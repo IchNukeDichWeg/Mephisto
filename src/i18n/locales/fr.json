@@ -5,6 +5,7 @@
   "panel.elo": "Elo",
   "panel.maia3_elo": "Jouer comme",
   "panel.off_full_strength": "Désactivé / Pleine force",
+  "panel.full_strength": "Pleine force",
   "panel.tip.settings": "Paramètres",
   "panel.tip.re_detect_the_game_rescan": "Redétecter la partie : réanalyser la page et relancer l'analyse",
   "panel.tip.set_up_a_position_paste": "Définir une position : collez un FEN pour l'analyser à la place de l'échiquier de la page. Tant qu'une position est définie, le panneau cesse de suivre la page ; cliquez à nouveau (ou Redétecter) pour revenir à la partie en cours.",

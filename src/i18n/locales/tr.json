@@ -5,6 +5,7 @@
   "panel.elo": "Elo",
   "panel.maia3_elo": "Böyle oyna",
   "panel.off_full_strength": "Kapalı / Tam güç",
+  "panel.full_strength": "Tam güç",
   "panel.tip.settings": "Ayarlar",
   "panel.tip.re_detect_the_game_rescan": "Oyunu yeniden algıla: sayfayı yeniden tara ve analizi baştan başlat",
   "panel.tip.set_up_a_position_paste": "Konum kur: sayfadaki tahta yerine analiz etmek için bir FEN yapıştır. Bir konum kuruluyken panel sayfayı izlemeyi bırakır; canlı oyuna dönmek için tekrar tıkla (veya Yeniden algıla).",

@@ -5,6 +5,7 @@
   "panel.elo": "Elo",
   "panel.maia3_elo": "Spielt wie",
   "panel.off_full_strength": "Aus / Volle Stärke",
+  "panel.full_strength": "Volle Stärke",
   "panel.tip.settings": "Einstellungen",
   "panel.tip.re_detect_the_game_rescan": "Partie neu erkennen: Seite erneut einlesen und Analyse neu starten",
   "panel.tip.set_up_a_position_paste": "Stellung aufbauen: eine FEN einfügen, um sie statt des Bretts auf der Seite zu analysieren. Solange eine Stellung gesetzt ist, folgt das Panel der Seite nicht mehr; erneut klicken (oder Neu erkennen), um zur laufenden Partie zurückzukehren.",

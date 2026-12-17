@@ -10278,3 +10278,31 @@ const G1 = (() => {
         ok('POPUP1-VIS-5: a reload that keeps the engine fills the rebuilt row too', row.textContent === 'Remote Engine - lc0-t3.onnx', row.textContent);
     } catch (e) { fails++; console.log('FAIL POPUP1-VIS-5 threw: ' + (e && e.stack || e)); }
 })();
+// ---- audit 3.1.343 POPUP1-VIS-13: both ends of the Elo slider say "full strength" the same way, in every language ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    try {
+        const slider = {value: '0'}, label = {textContent: ''};
+        const ends = (dict) => {
+            const c = vm.createContext({PANEL_ROOT: {getElementById: id => (id === 'qs_elo' ? slider : label)}, config: {engine: 'sf'},
+                elo_stops: () => [0, 1500, 3190, 3200], FULL_STRENGTH_ELO: 3200, i18n: (k, d) => (k in dict ? dict[k] : d)});
+            vm.runInContext(declSrc(pj, 'paint_elo_slider'), c);
+            slider.value = '0'; c.paint_elo_slider(); const left = label.textContent;
+            slider.value = '3'; c.paint_elo_slider(); const right = label.textContent;
+            return {left, right};
+        };
+        const bad = [];
+        for (const f of fs.readdirSync(ROOT + '/src/i18n/locales').filter(n => n.endsWith('.json'))) {
+            const dict = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8'));
+            const {left, right} = ends(dict);
+            const tail = right.replace(/^3190\+ \/ /, '');
+            if (!(typeof dict['panel.full_strength'] === 'string' && left.endsWith(tail) && tail === dict['panel.full_strength'])) bad.push([f, left, right]);
+        }
+        ok('POPUP1-VIS-13: in every locale the right end is translated and reads exactly like the left end\'s "full strength"', bad.length === 0, bad);
+        const en = ends(JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8')));
+        ok('POPUP1-VIS-13: English: "Off / Full strength" and "3190+ / Full strength"', en.left === 'Off / Full strength' && en.right === '3190+ / Full strength', en);
+        const fb = ends({});
+        ok('POPUP1-VIS-13: the code fallbacks match too', fb.left === 'Off / Full strength' && fb.right === '3190+ / Full strength', fb);
+    } catch (e) { fails++; console.log('FAIL POPUP1-VIS-13 threw: ' + (e && e.stack || e)); }
+}

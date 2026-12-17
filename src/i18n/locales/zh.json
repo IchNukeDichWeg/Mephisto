@@ -5,6 +5,7 @@
   "panel.elo": "等级分",
   "panel.maia3_elo": "按此等级分下棋",
   "panel.off_full_strength": "关闭 / 全力",
+  "panel.full_strength": "全力",
   "panel.tip.settings": "设置",
   "panel.tip.re_detect_the_game_rescan": "重新识别对局：重新扫描页面并重启分析",
   "panel.tip.set_up_a_position_paste": "设置局面：粘贴一个 FEN，以分析该局面而非页面上的棋盘。设定局面期间，面板会停止跟随页面；再次点击（或重新检测）即可回到实时对局。",

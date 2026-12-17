@@ -5,6 +5,7 @@
   "panel.elo": "Elo",
   "panel.maia3_elo": "Gioca come",
   "panel.off_full_strength": "Off / Forza massima",
+  "panel.full_strength": "Forza massima",
   "panel.tip.settings": "Impostazioni",
   "panel.tip.re_detect_the_game_rescan": "Rileva di nuovo la partita: rileggi la pagina e riavvia l'analisi",
   "panel.tip.set_up_a_position_paste": "Imposta una posizione: incolla un FEN per analizzarlo al posto della scacchiera della pagina. Finché una posizione è impostata il pannello smette di seguire la pagina; clicca di nuovo (o Rileva di nuovo) per tornare alla partita in corso.",

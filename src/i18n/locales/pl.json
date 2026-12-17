@@ -5,6 +5,7 @@
   "panel.elo": "Elo",
   "panel.maia3_elo": "Graj jak",
   "panel.off_full_strength": "Wył. / Pełna siła",
+  "panel.full_strength": "Pełna siła",
   "panel.tip.settings": "Ustawienia",
   "panel.tip.re_detect_the_game_rescan": "Wykryj partię ponownie: przeskanuj stronę i zrestartuj analizę",
   "panel.tip.set_up_a_position_paste": "Ustaw pozycję: wklej FEN, aby analizować ją zamiast szachownicy na stronie. Dopóki pozycja jest ustawiona, panel przestaje śledzić stronę; kliknij ponownie (lub Wykryj ponownie), aby wrócić do trwającej partii.",

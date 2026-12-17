@@ -5,6 +5,7 @@
   "panel.elo": "Elo",
   "panel.maia3_elo": "このレートで指す",
   "panel.off_full_strength": "オフ／全力",
+  "panel.full_strength": "全力",
   "panel.tip.settings": "設定",
   "panel.tip.re_detect_the_game_rescan": "対局を再検出：ページを読み直して解析をやり直します",
   "panel.tip.set_up_a_position_paste": "局面を設定：FEN を貼り付けると、ページ上の盤面ではなくその局面を解析します。局面を設定している間、パネルはページの追従を停止します。もう一度クリック（または再検出）すると進行中の対局に戻ります。",

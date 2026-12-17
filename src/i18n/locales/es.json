@@ -5,6 +5,7 @@
   "panel.elo": "Elo",
   "panel.maia3_elo": "Jugar como",
   "panel.off_full_strength": "Desactivado / Fuerza máxima",
+  "panel.full_strength": "Fuerza máxima",
   "panel.tip.settings": "Ajustes",
   "panel.tip.re_detect_the_game_rescan": "Volver a detectar la partida: reexaminar la página y reiniciar el análisis",
   "panel.tip.set_up_a_position_paste": "Preparar una posición: pega un FEN para analizarlo en lugar del tablero de la página. Mientras haya una posición fijada, el panel deja de seguir la página; vuelve a pulsar (o Volver a detectar) para regresar a la partida en curso.",

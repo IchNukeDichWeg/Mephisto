@@ -5,6 +5,7 @@
   "panel.elo": "Elo",
   "panel.maia3_elo": "이 레이팅처럼",
   "panel.off_full_strength": "끔 / 최대 기력",
+  "panel.full_strength": "최대 기력",
   "panel.tip.settings": "설정",
   "panel.tip.re_detect_the_game_rescan": "대국 다시 인식: 페이지를 다시 읽고 분석을 새로 시작합니다",
   "panel.tip.set_up_a_position_paste": "국면 설정: FEN을 붙여넣으면 페이지의 체스판 대신 그 국면을 분석합니다. 국면이 설정되어 있는 동안 패널은 페이지 추적을 멈춥니다. 다시 클릭하거나(또는 다시 감지) 하면 진행 중인 대국으로 돌아갑니다.",

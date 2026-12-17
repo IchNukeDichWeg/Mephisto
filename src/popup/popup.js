@@ -1634,7 +1634,7 @@ function paint_elo_slider() {
     // SF 11 / Fairy 2850), not the internal 3200 sentinel -- stops[len-2] is that max.
     // TRANSLATED HERE, not by a data-i18n on the span: MephistoI18n.apply would rewrite the number
     // this writes. apply_language repaints it.
-    eloLabel.textContent = v === 0 ? i18n('panel.off_full_strength', 'Off / Full Strength')
+    eloLabel.textContent = v === 0 ? i18n('panel.off_full_strength', 'Off / Full strength')
         : v >= FULL_STRENGTH_ELO ? `${stops[stops.length - 2]}+ / ${i18n('panel.full_strength', 'Full strength')}` : v;
 }
 

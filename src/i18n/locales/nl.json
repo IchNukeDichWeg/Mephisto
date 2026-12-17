@@ -5,6 +5,7 @@
   "panel.elo": "Elo",
   "panel.maia3_elo": "Speel als",
   "panel.off_full_strength": "Uit / Volle sterkte",
+  "panel.full_strength": "Volle sterkte",
   "panel.tip.settings": "Instellingen",
   "panel.tip.re_detect_the_game_rescan": "Partij opnieuw detecteren: pagina opnieuw inlezen en de analyse herstarten",
   "panel.tip.set_up_a_position_paste": "Stelling opzetten: plak een FEN om die te analyseren in plaats van het bord op de pagina. Zolang er een stelling is ingesteld volgt het paneel de pagina niet meer; klik opnieuw (of Opnieuw detecteren) om terug te gaan naar de lopende partij.",
