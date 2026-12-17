@@ -999,9 +999,8 @@ function init_quick_settings() {
             if (key === 'help_mode' || key === 'manual_mode' || key === 'autoplay') mark_autoplay_overridden();
             // 4PC skips an unchanged position (fourpc_last): toggles that change its outcome must invalidate it
             if (key === 'autoplay' || key === 'help_mode' || key === 'manual_mode') fourpc_last = '';
-            if (key === 'eval_bar' && !elem.checked) request_clear_eval_bar();
-            // the strip is drawn by drawEvalBar: clear it and the next eval redraws
-            if (key === 'eval_history') request_clear_eval_bar();
+            // one overlay message carries the bar, graph and strip: redraw it from the last reading
+            if (key === 'eval_bar' || key === 'eval_history' || key === 'live_stats') redraw_eval_overlay();
             if (key === 'explorer' || key === 'book_play') {
                 // look this position up now; the out-of-book latch is per game, so clear it too
                 explorer_out_of_book = false; explorer_empty_streak = 0;
@@ -2054,13 +2053,28 @@ function set_eval_bar_fill(bar, frac) {
 function draw_eval_bar_unevaluated() {
     const bar = PANEL_ROOT.getElementById('eval-bar-white');
     if (bar) set_eval_bar_fill(bar, 0.5);
+    eval_overlay_last = {frac: 0.5, text: '0.0', winningWhite: true, phases: false};
+    send_eval_overlay();
+}
+
+// The reading the site's bar, graph and Live Stats last showed. A toggle of any of the three clears that one
+// overlay message, and nothing redrew it until the next engine line, which never comes once a search has
+// ended (a timed search, the opponent to move): the redraw sends it again with the new switches.
+let eval_overlay_last = null;   // {frac, text, winningWhite, phases: draw the graph's phase bands}
+function send_eval_overlay() {
+    const r = eval_overlay_last;
     // the graph and Live Stats ride this message too, so it is not gated on the bar's own toggle
-    if (config.eval_bar || config.eval_history || config.live_stats) {
-        request_draw_eval_bar({frac: 0.5, text: '0.0', winningWhite: true, bar: !!config.eval_bar,
-                               history: config.eval_history ? eval_history : null,
-                               stats: config.live_stats ? live_stats(eval_history) : null,
-                               phases: null});
-    }
+    if (!r || !(config.eval_bar || config.eval_history || config.live_stats)) return;
+    request_draw_eval_bar({frac: r.frac, text: r.text, winningWhite: r.winningWhite, bar: !!config.eval_bar,
+                           history: config.eval_history ? eval_history : null,
+                           stats: config.live_stats ? live_stats(eval_history) : null,
+                           phases: (r.phases && config.eval_history)
+                               ? game_phases(premove_tracker.startFen, premove_tracker.moves) : null});
+}
+// after a toggle of the bar, the graph or Live Stats: drop the overlay, then draw what is still on
+function redraw_eval_overlay() {
+    request_clear_eval_bar();
+    if (!board4pc) send_eval_overlay();   // a 4PC game draws no site overlay; the reading is the 8x8 one
 }
 
 // A new position is not an evaluation yet: depth 1 is a static eval, and painting it made the bar snap to
@@ -2100,14 +2114,9 @@ function update_eval_bar(line, force = false) {
     record_eval_history(frac);
 
     // mirror the bar onto the site board (score inside, on the winning side's end)
-    if (config.eval_bar || config.eval_history || config.live_stats) {
-        const text = ('mate' in line) ? `M${Math.abs(line.mate)}` : (Math.abs(line.score) / 100).toFixed(1);
-        request_draw_eval_bar({frac, text, winningWhite: frac >= 0.5, bar: !!config.eval_bar,
-                               history: config.eval_history ? eval_history : null,
-                               stats: config.live_stats ? live_stats(eval_history) : null,
-                               phases: config.eval_history
-                                   ? game_phases(premove_tracker.startFen, premove_tracker.moves) : null});
-    }
+    const text = ('mate' in line) ? `M${Math.abs(line.mate)}` : (Math.abs(line.score) / 100).toFixed(1);
+    eval_overlay_last = {frac, text, winningWhite: frac >= 0.5, phases: true};
+    send_eval_overlay();
     eval_bar_fen = last_eval.fen;   // what the bar now shows, so the next position knows to hold
     held_eval_line = null;
 }
@@ -8783,8 +8792,8 @@ function watch_config_changes() {
                 if (key === 'pv_walk_limit') config.pv_walk_limit = Math.max(1, Math.min(50, parseInt(value) || 5));
                 if (key === 'help_mode' && !value) request_clear_hint();
                 if (key === 'class_on_board' && !value) send_to_active_tab({clearMoveClass: true});
-                // one overlay message carries the bar, graph and strip: the next eval redraws
-                if (key === 'eval_bar' || key === 'eval_history' || key === 'live_stats') request_clear_eval_bar();
+                // one overlay message carries the bar, graph and strip: redraw it from the last reading
+                if (key === 'eval_bar' || key === 'eval_history' || key === 'live_stats') redraw_eval_overlay();
                 if (key === 'variant') update_playstyle_row();
                 // the searched width, as the panel's own Lines stepper does
                 if (key === 'multiple_lines' || key === 'humanize' || key === 'playstyle') search_again_at_new_width();

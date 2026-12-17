@@ -10002,3 +10002,44 @@ const G1 = (() => {
         ok('VIS-A11Y-3: ...a text field or a plain label is left alone', click('mouse', el('input', {type: 'text'})) === true && click('mouse', el('label')) === true);
     } catch (e) { fails++; console.log('FAIL VIS-A11Y-3 threw: ' + (e && e.stack || e)); }
 }
+// ---- audit 3.1.343 VIS-OVERLAYS-14: toggling the site bar, graph or Live Stats redraws them from the last reading ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    try {
+        const sent = [];
+        const c = vm.createContext({
+            PANEL_ROOT: {getElementById: () => ({style: {}})}, config: {eval_bar: true, eval_history: false, live_stats: false},
+            last_eval: {fen: 'F1'}, turn: 'w', eval_history: [0.6], premove_tracker: {startFen: 'S', moves: ['e4']}, board4pc: null,
+            is_one_pass: () => false, set_eval_bar_fill() {}, record_eval_history() {},
+            live_stats: () => ({n: 1}), game_phases: () => ['opening'],
+            request_draw_eval_bar: (d) => sent.push({draw: d}), request_clear_eval_bar: () => sent.push('clear')});
+        vm.runInContext(['EVAL_MIN_DEPTH', 'eval_bar_fen', 'held_eval_line', 'eval_overlay_last', 'send_eval_overlay', 'redraw_eval_overlay',
+            'update_eval_bar', 'draw_eval_bar_unevaluated'].map(n => declSrc(psrc, n)).join('\n'), c);
+        c.update_eval_bar({score: 150, depth: 20});
+        ok('VIS-OVERLAYS-14: an engine line draws the bar as before', sent.length === 1 && sent[0].draw.text === '1.5' && sent[0].draw.bar === true && sent[0].draw.history === null, sent);
+        sent.length = 0;
+        c.config.eval_history = true; c.redraw_eval_overlay();   // the search has ended: no engine line follows
+        const d = sent[1]?.draw;
+        ok('VIS-OVERLAYS-14: switching the graph on clears, then redraws the last reading with the graph', sent[0] === 'clear' && d && d.text === '1.5'
+           && d.frac === sent[1].draw.frac && d.bar === true && d.history === c.eval_history && Array.isArray(d.phases), sent);
+        sent.length = 0;
+        c.config.eval_bar = false; c.redraw_eval_overlay();
+        ok('VIS-OVERLAYS-14: switching the bar off keeps the graph on the board (it used to wipe both)', sent[0] === 'clear' && sent[1]?.draw.bar === false && sent[1]?.draw.history === c.eval_history, sent);
+        sent.length = 0;
+        c.config.eval_history = false; c.config.live_stats = true; c.redraw_eval_overlay();
+        ok('VIS-OVERLAYS-14: Live Stats alone redraws with its stats', sent[1]?.draw.stats?.n === 1 && sent[1]?.draw.history === null, sent);
+        sent.length = 0;
+        c.config.live_stats = false; c.redraw_eval_overlay();
+        ok('VIS-OVERLAYS-14: all three off only clears', sent.length === 1 && sent[0] === 'clear', sent);
+        sent.length = 0;
+        c.config.eval_history = true; c.draw_eval_bar_unevaluated(); sent.length = 0; c.redraw_eval_overlay();
+        ok('VIS-OVERLAYS-14: an unevaluated position redraws at 0.0 with no phase bands, as it was drawn', sent[1]?.draw.text === '0.0' && sent[1]?.draw.phases === null, sent);
+        sent.length = 0;
+        vm.runInContext('board4pc = {}', c); c.redraw_eval_overlay();
+        ok('VIS-OVERLAYS-14: a 4PC game gets no 8x8 overlay back', sent.length === 1 && sent[0] === 'clear', sent);
+        // both toggle paths (the panel's switches and a change made in Settings) use the redraw, for all three keys
+        const both = (psrc.match(/if \(key === 'eval_bar' \|\| key === 'eval_history' \|\| key === 'live_stats'\) redraw_eval_overlay\(\);/g) || []).length;
+        ok('VIS-OVERLAYS-14: the panel switches and the settings path both redraw', both === 2, both);
+    } catch (e) { fails++; console.log('FAIL VIS-OVERLAYS-14 threw: ' + (e && e.stack || e)); }
+}
