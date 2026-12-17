@@ -2154,12 +2154,11 @@ function drawArrows(pos, played) {
         });
     }
     let html = specs.map(arrow).filter(Boolean).join('');
+    const sq = played?.klass ? squareXY(played.uci.slice(2, 4)) : null;
+    const badge = sq ? {x: sq.x + 0.32, y: sq.y - 0.32, r: 0.20} : null;
     // the engine's rank sits ON its arrow, the badge above
-    html += specs.filter(s => s.rank).map(s => rankTag(s)).join('');
-    if (played?.klass) {
-        const {x, y} = squareXY(played.uci.slice(2, 4));
-        html += classBadge(played.klass, x + 0.32, y - 0.32, 0.20);
-    }
+    html += specs.filter(s => s.rank).map(s => rankTag(s, badge)).join('');
+    if (badge) html += classBadge(played.klass, badge.x, badge.y, badge.r);
     svg.innerHTML = html;
 }
 
@@ -2172,14 +2171,18 @@ function squareXY(t) {
 }
 
 // The engine's rank at its arrow's END, beside the head: colinear lines up one file stay apart.
-function rankTag(spec) {
+// `badge` {x, y, r}: the played move's class badge, drawn after the tags. A tag that would sit under
+// it takes the arrow's other side: a Best move heading left (Rd1 from h1) lost its "1" under the star,
+// 0.10 squares from the badge's centre. The other side clears it for every direction.
+function rankTag(spec, badge) {
     const m = /^([a-h][1-8])([a-h][1-8])/.exec(spec.uci || '');
     if (!m) return '';
     const a = squareXY(m[1]), b = squareXY(m[2]);
     const dx = b.x - a.x, dy = b.y - a.y;
     const len = Math.hypot(dx, dy) || 1;
-    const px = b.x - dx / len * 0.24 - dy / len * 0.26;
-    const py = b.y - dy / len * 0.24 + dx / len * 0.26;
+    const at = (side) => [b.x - dx / len * 0.24 - side * dy / len * 0.26, b.y - dy / len * 0.24 + side * dx / len * 0.26];
+    let [px, py] = at(1);
+    if (badge && Math.hypot(px - badge.x, py - badge.y) < badge.r + 0.135) [px, py] = at(-1);
     return `<g opacity="${Math.max(0.55, spec.opacity)}">`
         + `<circle cx="${px}" cy="${py}" r="0.135" fill="${spec.color}" stroke="#00000040" stroke-width="0.012"/>`
         + `<text x="${px}" y="${py + 0.050}" font-size="0.17" font-weight="700" text-anchor="middle" `

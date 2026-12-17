@@ -204,7 +204,7 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc} = require('./harness');
     else { fails++; console.log('FAIL unknown class drew: ' + none); }
 
     // the rank tag: the engine's #1 must be numbered on its own arrow
-    const rank = /function rankTag\(spec\)/.test(rj) && /html \+= specs\.filter\(s => s\.rank\)\.map/.test(rj);
+    const rank = /function rankTag\(spec\b/.test(rj) && /html \+= specs\.filter\(s => s\.rank\)\.map/.test(rj);
     if (rank) console.log('ok   engine lines carry their rank number on the arrow');
     else { fails++; console.log('FAIL the rank tag is not drawn'); }
 }
@@ -5717,4 +5717,33 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             || (l !== 'en' && d['rv.loss_tip'] === locs.en['rv.loss_tip'])).map(([l]) => l);
         ok('SHOT-REVIEW-22: the loss tooltip is translated in all 14 locales and keeps {n} and {s}', !bad.length, bad);
     } catch (e) { fails++; console.log('FAIL SHOT-REVIEW-22 threw: ' + (e && e.stack || e)); }
+}
+// ---- audit 3.1.343 REVIEW2-VIS-5: an engine line's rank digit never sits under the played move's class badge ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    try {
+        const svg = {innerHTML: '', style: {}, parentElement: {getBoundingClientRect: () => ({left: 0, top: 0})}};
+        const ctx = vm.createContext({Math, flipped: false, report: {opts: {multipv: 1}}, $: (id) => (id === 'rv_arrows' ? svg : null)});
+        vm.runInContext(['squareXY', 'rankTag', 'CLASS_COLOUR', 'ENGINE_ARROW', 'CLASS_BADGE', 'classBadge', 'arrow', 'drawArrows']
+            .map(n => declSrc(rj, n)).join('\n'), ctx);
+        // every move into every square, played and the engine's #1, on both board sides
+        const files = 'abcdefgh', sqs = [];
+        for (const f of files) for (let r = 1; r <= 8; r++) sqs.push(f + r);
+        const bad = [];
+        for (const flip of [false, true]) {
+            ctx.flipped = flip;
+            for (const from of sqs) for (const to of sqs) {
+                if (from === to) continue;
+                const uci = from + to;
+                vm.runInContext(`drawArrows({lines: [{pv: ['${uci}']}]}, {uci: '${uci}', klass: 'best'})`, ctx);
+                const disc = /<circle cx="([-\d.e]+)" cy="([-\d.e]+)" r="0\.135"/.exec(svg.innerHTML);
+                const badge = /<g class="rv-badge"><circle cx="([-\d.e]+)" cy="([-\d.e]+)" r="([\d.]+)"/.exec(svg.innerHTML);
+                if (!disc || !badge) { bad.push(uci + ' missing'); continue; }
+                const d = Math.hypot(disc[1] - badge[1], disc[2] - badge[2]);
+                if (d < +badge[3] + 0.135) bad.push(`${flip ? 'flipped ' : ''}${uci} ${d.toFixed(3)}`);
+            }
+        }
+        ok('REVIEW2-VIS-5: no rank disc overlaps the class badge for any move, either board side (Rd1 from h1 hid its "1")',
+           !bad.length, bad.slice(0, 6));
+    } catch (e) { fails++; console.log('FAIL REVIEW2-VIS-5 threw: ' + (e && e.stack || e)); }
 }
