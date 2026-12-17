@@ -760,7 +760,7 @@ function bandsFor(pos) {
 
 async function exportPosition(btn) {
     const pos = positions[cursor];
-    if (!pos) return;
+    if (!pos || match?.running) return;   // the board shows the match, not pos (syncMatchUi)
     const label = btn?.textContent;
     if (btn) { btn.disabled = true; btn.textContent = tr('an.export_building', 'Building…'); }
     try {
@@ -812,7 +812,8 @@ ${exportBandTable(bands)}` : ''}
     } catch (e) {
         status(tr('an.export_failed', 'Could not build the export: {err}', {err: e.message || e}), 'err');
     } finally {
-        if (btn) { btn.disabled = false; btn.textContent = label; }
+        // a match started while this built keeps the button locked (syncMatchUi)
+        if (btn) { btn.disabled = !!match?.running; btn.textContent = label; }
     }
 }
 
@@ -2279,6 +2280,12 @@ function syncMatchUi() {
         if (el) el.disabled = running;
         // a stepper's -/+ lock with its field, or they would change the Games count under a running match
         for (const btn of el?.closest('.set-step')?.querySelectorAll('.set-step-btn') || []) btn.disabled = running;
+    }
+    // Copy FEN, Copy PGN and Export read the analysis line, while the board shows the match: a
+    // file or clipboard taken mid-match would describe a position that is not on screen
+    for (const id of ['an_copy_fen', 'an_copy_pgn', 'an_export']) {
+        const el = $(id);
+        if (el) el.disabled = running;
     }
     const stop = $('an_match_stop');
     if (stop) stop.disabled = !running;

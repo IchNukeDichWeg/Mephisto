@@ -3111,3 +3111,30 @@ globalThis.largeBoardTable = () => {
        res.good?.variant === 'atomic' && res.good.switches === 1 && res.good.fresh && res.good.plies === 3
        && res.good.said?.[0] === 'Loaded 2 moves.' && res.good.said?.[1] !== 'err', res.good);
 }
+// ---- audit 3.1.343 ANALYSIS-RARE-5: Copy FEN / Copy PGN / Export lock while a match owns the board ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const ids = ['an_copy_fen', 'an_copy_pgn', 'an_export'];
+    const els = {};
+    for (const id of ['an_match_run', 'an_match_stop', ...ids]) els[id] = {id, disabled: false, closest: () => null};
+    const c = vm.createContext({$: id => els[id] || null, match: {running: true}});
+    vm.runInContext(declSrc(aj, 'syncMatchUi'), c);
+    c.syncMatchUi();
+    const during = ids.map(id => els[id].disabled);
+    c.match = {running: false};
+    c.syncMatchUi();
+    const after = ids.map(id => els[id].disabled);
+    ok('ANALYSIS-RARE-5: a running match disables Copy FEN, Copy PGN and Export, and its end re-enables them',
+       during.every(Boolean) && after.every(d => !d), {during, after});
+    // exportPosition itself refuses mid-match, before it builds anything
+    let touched = false;
+    const c2 = vm.createContext({positions: [{fen: '8/8/8/8/8/8/8/K6k w - - 0 1'}], cursor: 0, match: {running: true},
+        AN_EXPORT_CSS: [], AN_EXPORT_RESET: '', inlineText: async () => '', bandsFor: () => null, status() {},
+        tr: (k, d) => d, document: {querySelector() { touched = true; return null; }, createElement() { touched = true; throw new Error('built'); }}});
+    (async () => {
+        vm.runInContext(declSrc(aj, 'exportPosition'), c2);
+        await vm.runInContext('exportPosition(null)', c2);
+        ok('...and exportPosition builds nothing while a match runs', !touched, touched);
+    })().catch(e => { fails++; console.log('FAIL ANALYSIS-RARE-5 exportPosition check threw: ' + (e && e.stack || e)); });
+}
