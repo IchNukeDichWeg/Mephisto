@@ -57,6 +57,8 @@ html.dark .an-status.an-err { color: #f07a7a; }
 /* the -/+ stepper fills the block, the field in its middle, as on the settings pages */
 .an-f .set-step { display: inline-flex; align-items: stretch; gap: 4px; width: 100%; }
 .an-f .set-step input[type=number] { flex: 1 1 auto; width: auto !important; text-align: center; }
+/* the match's Games -/+ while a match runs, dimmed like the locked field between them */
+.an-f .set-step-btn:disabled { opacity: .45; cursor: default; pointer-events: none; }
 .an-f input[type=number]:focus,
 .an-f select:focus { border-color: var(--mp-on) !important; outline: none; box-shadow: none !important; }
 /* no nudge: the toggle is the same 30px as its neighbours */
@@ -312,7 +314,8 @@ html.dark .an-band-svg .an-axis-t { fill: #e08a7a; }
 /* the match budget's unit and number share the one 234px control block */
 .an-match-budget { display: flex; gap: 6px; }
 .an-match-budget > select { flex: 1 1 auto; }
-.an-match-budget > input { flex: 0 0 76px; width: 76px !important; }
+/* centred like the -/+ fields above it; no stepper here, a 1 ms step would take hundreds of clicks */
+.an-match-budget > input { flex: 0 0 76px; width: 76px !important; text-align: center; }
 .an-match-t { border-collapse: collapse; font-size: 12.5px; margin-top: 10px; width: 100%; }
 .an-match-t th, .an-match-t td { border-bottom: 1px solid var(--mp-hair); padding: 4px 8px; text-align: left;
                                  font-variant-numeric: tabular-nums; }

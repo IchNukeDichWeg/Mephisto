@@ -1877,7 +1877,7 @@ globalThis.largeBoardTable = () => {
         }
     }
     ok('SMALLPAGES-1 (3.1.335): no Analysis label without for= has a button as its labelled control', bad.length === 0, bad);
-    for (const id of ['an_lines_input', 'an_threads_input', 'an_hash_input'])
+    for (const id of ['an_lines_input', 'an_threads_input', 'an_hash_input', 'an_match_games'])
         ok(`SMALLPAGES-1 (3.1.335): the ${id} row label is bound to its number field`,
            new RegExp(`<label class="an-f an-f-num" for="${id}">`).test(ah));
 }
@@ -2743,4 +2743,28 @@ globalThis.largeBoardTable = () => {
     const oneWord = fs.readdirSync(ROOT + '/src/i18n/locales').filter(f => f.endsWith('.json'))
         .map(f => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8'))['rv.budget'] || '').filter(t => /\s/.test(t.trim()));
     ok('...every locale\'s "Budget" is one word', oneWord.length === 0, oneWord);
+}
+// ---- SHOT-ANALYSIS-27: the match's Games field is a -/+ stepper like the setup numbers, locked with it mid-match ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const ah = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.html', 'utf8');
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const css = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    ok('SHOT-ANALYSIS-27: Games sits between a - and a + in a .set-step, as Multi Lines and Threads do',
+       /<span class="set-step"><button type="button" class="set-step-btn" data-step="-1">&minus;<\/button><input id="an_match_games"[^>]*><button type="button" class="set-step-btn" data-step="1">\+<\/button><\/span>/.test(ah));
+    ok('...the budget number is centred like the stepper fields', /\.an-match-budget > input \{[^}]*text-align: center;/.test(css));
+    // syncMatchUi with a running match: the Games -/+ must lock with the field
+    const mk = (id) => ({id, disabled: false, closest: () => null});
+    const btns = [{disabled: false}, {disabled: false}];
+    const els = {};
+    for (const id of ['an_match_run', 'an_match_a', 'an_match_b', 'an_match_kind', 'an_match_value', 'an_match_from', 'an_match_games', 'an_match_stop']) els[id] = mk(id);
+    els.an_match_games.closest = (sel) => sel === '.set-step' ? {querySelectorAll: (q) => q === '.set-step-btn' ? btns : []} : null;
+    const c = vm.createContext({$: id => els[id] || null, match: {running: true}});
+    vm.runInContext(declSrc(aj, 'syncMatchUi'), c);
+    c.syncMatchUi();
+    const during = btns.map(b => b.disabled);
+    c.match = {running: false};
+    c.syncMatchUi();
+    ok('...a running match disables the Games -/+ with the field, and the end of the match re-enables them',
+       during.every(Boolean) && els.an_match_games.disabled === false && btns.every(b => !b.disabled), {during, after: btns.map(b => b.disabled)});
 }

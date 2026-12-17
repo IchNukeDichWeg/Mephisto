@@ -2198,6 +2198,8 @@ function syncMatchUi() {
                       'an_match_from', 'an_match_games']) {
         const el = $(id);
         if (el) el.disabled = running;
+        // a stepper's -/+ lock with its field, or they would change the Games count under a running match
+        for (const btn of el?.closest('.set-step')?.querySelectorAll('.set-step-btn') || []) btn.disabled = running;
     }
     const stop = $('an_match_stop');
     if (stop) stop.disabled = !running;

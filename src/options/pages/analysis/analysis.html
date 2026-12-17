@@ -198,8 +198,8 @@
                             <option value="standard" data-i18n="an.match_std">Standard start</option>
                             <option value="current" data-i18n="an.match_cur">Current position</option>
                         </select></label>
-                    <label class="an-f an-f-num"><span data-i18n-tip="an.tip.match_games" class="tooltipped" data-position="top" data-tooltip="How many games. Colours alternate, so an even number gives both engines each colour equally often."><span data-i18n="an.match_games">Games</span></span>
-                        <input id="an_match_games" type="number" min="1" max="100" step="1" value="2"></label>
+                    <label class="an-f an-f-num" for="an_match_games"><span data-i18n-tip="an.tip.match_games" class="tooltipped" data-position="top" data-tooltip="How many games. Colours alternate, so an even number gives both engines each colour equally often."><span data-i18n="an.match_games">Games</span></span>
+                        <span class="set-step"><button type="button" class="set-step-btn" data-step="-1">&minus;</button><input id="an_match_games" type="number" min="1" max="100" step="1" value="2"><button type="button" class="set-step-btn" data-step="1">+</button></span></label>
                 </div>
                 <div class="an-grid-load">
                     <button id="an_match_run" class="set-btn" type="button" data-i18n="an.match_run">Start match</button>
