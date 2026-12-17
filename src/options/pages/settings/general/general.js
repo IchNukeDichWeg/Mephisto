@@ -1113,7 +1113,18 @@ class GeneralSettings extends SettingsPage {
             'humanize_cp_inaccuracy', 'humanize_cp_mistake', 'humanize_cp_blunder',
             'live_classify_which', 'hotkeys', 'hotkey_macros', 'hotkey_custom',
             MephistoConfig.BUDGET_MEMO_KEY]) MephistoConfig.remove(k);   // the memo, or the old Budget comes back
+        this.leaving = true;    // the Restore Defaults question already named a running job
         chrome.storage.local.remove('ui_mode', () => location.reload());
+    }
+
+    // A reload kills a running import or download, and importCsv commits in batches: the rows written
+    // so far stayed and the status line then read as a complete database.
+    longJobWarning() {
+        return [puzzleImport.running && MephistoI18n.t('set.busy_puzzle_import',
+                    'A puzzle import is still running. It stops if you go on, and only the positions read so far are kept.'),
+                tbDownload.run?.started && !tbDownload.run.stop && MephistoI18n.t('set.busy_tb_download',
+                    'A tablebase download is still running. It stops if you go on, and the file in progress is lost.')]
+            .filter(Boolean).join(' ');
     }
 
     // Panel Style: a raw key, not JSON: the service worker reads it to flip chrome.action.setPopup
@@ -1498,7 +1509,15 @@ class GeneralSettings extends SettingsPage {
     }
 }
 
+const generalPage = new GeneralSettings();
+// Closing or reloading the tab mid-job asks too; Restore Defaults and Import asked already (`leaving`).
+globalThis.addEventListener?.('beforeunload', (e) => {
+    if (generalPage.leaving || !generalPage.longJobWarning()) return;
+    e.preventDefault();
+    e.returnValue = '';     // older Chrome shows the prompt only with returnValue set
+});
+
 define({
     title: 'General Settings',
-    page: new GeneralSettings()
+    page: generalPage
 });

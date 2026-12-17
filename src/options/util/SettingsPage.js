@@ -32,8 +32,9 @@ export class SettingsPage {
         // asked first, like Import of an empty file: one misclick beside Export wiped every setting,
         // hotkey, macro and the Humanize mix, with no undo
         document.getElementById('reset_btn')?.addEventListener('click', () => {
-            if (confirm(MephistoI18n.t('set.restore_confirm',
-                'Put every setting on this page back to its default? This cannot be undone. Use Export Settings first to keep a copy.'))) this.onResetConfigValues();
+            if (confirm([this.longJobWarning(), MephistoI18n.t('set.restore_confirm',
+                'Put every setting on this page back to its default? This cannot be undone. Use Export Settings first to keep a copy.')]
+                .filter(Boolean).join('\n\n'))) this.onResetConfigValues();
         });
 
         const importFile = document.getElementById('import_file');
@@ -204,6 +205,12 @@ export class SettingsPage {
         return formElement;
     }
 
+    // A job this page runs that a reload would cut short, as one sentence for a confirm(); '' when none.
+    // Restore Defaults and Import both reload the page.
+    longJobWarning() {
+        return '';
+    }
+
     onResetConfigValues() {
         this.clearConfigValues();
         this.pullConfigValues();
@@ -251,6 +258,8 @@ export class SettingsPage {
         // an all-default profile's export: asked first rather than done on a stray {}
         if (!Object.keys(obj).some(k => !k.startsWith('__')) && !confirm(MephistoI18n.t('set.import_empty',
             'This file holds no settings. Importing it puts every setting back to its default. Continue?'))) return;
+        const busy = this.longJobWarning();
+        if (busy && !confirm(busy + '\n\n' + MephistoI18n.t('set.import_anyway', 'Import the settings file anyway?'))) return;
         // IMPORT RESTORES, IT DOES NOT MERGE: a default is not stored, so unnamed settings go back to default
         let have = {};
         try { have = await chrome.storage.local.get(null); } catch (e) { /* nothing to clear */ }
@@ -263,6 +272,7 @@ export class SettingsPage {
         alert(MephistoI18n.t('set.imported_n', 'Imported {n} settings. Open panels pick them up on their next move; reload the game tab to apply an engine change now.',
             {n: Object.keys(obj).filter(k => !k.startsWith('__')).length}));
         // the hand-drawn parts (Humanize mix, hotkeys) only read storage when the page is built
+        this.leaving = true;    // asked above: the page's beforeunload guard must not ask again
         if (typeof location !== 'undefined') location.reload();
     }
 }

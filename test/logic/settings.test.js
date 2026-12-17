@@ -1871,7 +1871,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     }
     // (b) the real initPuzzleDb, initialised twice while one import is still running
     {
-        const a = gj.indexOf('    initPuzzleDb() {'), b = gj.indexOf('\n}\n\ndefine({', a);
+        const a = gj.indexOf('    initPuzzleDb() {'), b = gj.indexOf('\n}\n', a);   // the class's closing brace
         if (a < 0 || b < 0) { ok('GENERAL-1: initPuzzleDb slices out of general.js', false); return; }
         let els = {};
         const el = (id) => (els[id] = els[id] || {id, textContent: '', disabled: false, files: [], value: '', handlers: {},
@@ -5213,3 +5213,45 @@ const HK = (() => {
     ok('GENERALJS-RARE-1: Restore Defaults asks first; Cancel clears nothing, OK restores',
        cancelled === 0 && reset === 1 && asked.length === 2 && /cannot be undone/.test(asked[0]) && /Export Settings/.test(asked[0]), {cancelled, reset, asked});
 })().catch(e => { fails++; console.log('FAIL GENERALJS-RARE-1 checks threw: ' + (e && e.stack || e)); });
+// ---- GENERALJS-RARE-2 (3.1.343): a reload mid puzzle import / tablebase download asks first ----
+(async () => {
+    const {ok, el, page, general} = G7;
+    // general.js: the warning names each live job, and the tab's beforeunload asks only while one runs
+    const listeners = {};
+    const g = general({}, {addEventListener: (t, f) => { listeners[t] = f; }});
+    const unload = () => { const e = {prevented: false, preventDefault() { this.prevented = true; }}; listeners.beforeunload(e); return e.prevented; };
+    const got = [g.page.longJobWarning(), unload()];
+    vm.runInContext('puzzleImport.running = true', g.c);
+    got.push(/puzzle import/.test(g.page.longJobWarning()), unload());
+    vm.runInContext('puzzleImport.running = false; tbDownload.run = {started: true, stop: false}', g.c);
+    got.push(/tablebase download/.test(g.page.longJobWarning()), unload());
+    vm.runInContext('tbDownload.run.stop = true', g.c);
+    got.push(g.page.longJobWarning(), unload());
+    vm.runInContext('tbDownload.run.stop = false', g.c);
+    g.page.leaving = true;
+    got.push(unload());
+    ok('GENERALJS-RARE-2: a running puzzle import or download is named and guards the tab; idle, stopped or already asked it does not',
+       JSON.stringify(got) === JSON.stringify(['', false, true, true, true, true, '', false, false]), got);
+    // SettingsPage: Restore Defaults and Import put the warning in their question and Cancel keeps the job alive
+    const asked = [];
+    let answer = false;
+    const btns = {reset_btn: el(), export_btn: el(), import_btn: el(), import_file: el({files: []})};
+    const p = page({els: btns, ctx: {confirm: (m) => { asked.push(m); return answer; },
+        chrome: {storage: {local: {get: async () => ({})}}}, location: {reload() { asked.push('reload'); }}}});
+    p.page.init = () => {};
+    p.page.pullConfigValues = () => {};
+    p.page.longJobWarning = () => 'BUSY';
+    await p.page.onInit();
+    let reset = 0;
+    p.page.onResetConfigValues = () => reset++;
+    btns.reset_btn.fire('click');
+    const file = {text: async () => JSON.stringify({elo: '2000'})};
+    await p.page.onImportConfigValues(file);
+    const cancelled = {reset, sets: p.sets.length, leaving: !!p.page.leaving};
+    answer = true;
+    await p.page.onImportConfigValues(file);
+    ok('GENERALJS-RARE-2: Restore Defaults and Import name the running job first; Cancel changes nothing, OK imports and reloads unguarded',
+       JSON.stringify(cancelled) === JSON.stringify({reset: 0, sets: 0, leaving: false}) && /^BUSY\n\n.*cannot be undone/.test(asked[0])
+       && asked[1] === 'BUSY\n\nImport the settings file anyway?' && p.sets.length === 1 && p.page.leaving === true && asked.at(-1) === 'reload',
+       {cancelled, asked, sets: p.sets, leaving: p.page.leaving});
+})().catch(e => { fails++; console.log('FAIL GENERALJS-RARE-2 checks threw: ' + (e && e.stack || e)); });
