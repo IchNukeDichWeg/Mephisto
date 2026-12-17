@@ -22,6 +22,8 @@ const countText = (n) => {
     const lang = typeof MephistoI18n !== 'undefined' && MephistoI18n.lang || 'en';
     try { return new Intl.NumberFormat(lang, {maximumFractionDigits: 0}).format(n); } catch (e) { return String(n); }
 };
+// A decimal in the page's language (41,2 in German), with the same no-MephistoI18n fallback as tr()
+const numText = (x, digits) => (typeof MephistoI18n !== 'undefined' ? MephistoI18n.num(x, digits) : Number(x).toFixed(digits));
 
 // its own settings: an analysis runs on different numbers from live play
 const CFG = {
@@ -755,7 +757,7 @@ function exportBandTable(bands) {
     const {steps, series} = bands;
     const head = `<tr><th>${esc(tr('an.band', 'Rating'))}</th>${series.map(s => `<th>${esc(s.san)}</th>`).join('')}</tr>`;
     const rows = steps.map((b, i) =>
-        `<tr><td>${esc(b)}</td>${series.map(s => `<td>${MephistoI18n.num(s.ys[i] * 100, 1)}%</td>`).join('')}</tr>`).join('');
+        `<tr><td>${esc(b)}</td>${series.map(s => `<td>${numText(s.ys[i] * 100, 1)}%</td>`).join('')}</tr>`).join('');
     return `<table class="an-export-t">${head}${rows}</table>`;
 }
 
@@ -1267,7 +1269,7 @@ function renderCmp(pos, cols) {
     }
     const pct = (c, uci) => {
         const m = (c.moves || []).find(x => x.uci === uci);
-        return m && m.prob != null ? `${MephistoI18n.num(m.prob * 100, 1)}%` : '-';
+        return m && m.prob != null ? `${numText(m.prob * 100, 1)}%` : '-';
     };
     const head = `<tr><th></th>${cols.map(c => `<th>${esc(c.label)}</th>`).join('')}</tr>`;
     const body = moves.map(uci =>
@@ -1495,7 +1497,7 @@ function renderEval(pos, ev) {
             // permille, side-to-move relative -> white-first, each number named
             const [w, d, l] = pos.turn === 'w' ? wdl : [wdl[2], wdl[1], wdl[0]];
             wdlEl.innerHTML = [['w', tr('color.white', 'White'), w], ['d', tr('panel.msg.draw', 'Draw'), d], ['b', tr('color.black', 'Black'), l]]
-                .map(([k, name, v]) => `<span class="an-wdl-seg an-wdl-${k}">${esc(name)} ${MephistoI18n.num(v / 10, 1)}%</span>`).join('');
+                .map(([k, name, v]) => `<span class="an-wdl-seg an-wdl-${k}">${esc(name)} ${numText(v / 10, 1)}%</span>`).join('');
         }
     }
 }
@@ -1567,7 +1569,7 @@ function renderHumanLines(pos, hum) {
         : (cfg('an_human') && anVariant() !== 'chess' ? tr('an.human_std_only', 'Human model (standard chess only)')
             : tr('an.human_off', 'Human model off'));
     host.innerHTML = (hum && hum.length) ? hum.map((h, i) =>
-        lineRow(i, '#a8657f', sanOf(pos.fen, h.uci), '', `${MephistoI18n.num(h.prob * 100, 1)}%`,
+        lineRow(i, '#a8657f', sanOf(pos.fen, h.uci), '', `${numText(h.prob * 100, 1)}%`,
                 Core.clamp(h.prob * 100, 2, 100), h.uci)).join('')
         : `<div class="an-lrow"><span></span><span class="an-lval">${esc(kind ? emptyColumnWord(pos, !!hum) : tr('an.col_off', 'off'))}</span><span></span></div>`;
     wireLineClicks(host);
@@ -1764,7 +1766,7 @@ function wireBandsHover(host, steps, series, geo) {
         // the colour is a DOT: the palette's pale end is unreadable as text
         tip.innerHTML = `<h6>${esc(steps[i])}</h6>` + series.map(s =>
             `<div><span><i class="${s.cls}"></i>${esc(s.san)}</span>`
-          + `<b>${MephistoI18n.num(s.ys[i] * 100, 1)}%</b></div>`).join('');
+          + `<b>${numText(s.ys[i] * 100, 1)}%</b></div>`).join('');
         tip.classList.add('on');
         // kept inside the chart: past the middle it flips to the other side of the cursor
         const px = (xOf(i) - X0) / (X1 - X0);

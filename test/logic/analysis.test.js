@@ -3174,7 +3174,13 @@ globalThis.largeBoardTable = () => {
         setTimeout: () => 0,
     });
     vm.runInContext(`const tr = (key, dflt, vars) => MephistoI18n.t(key, dflt, vars);\n`
-        + decls(aj, 'exportBandTable', 'exportPosition'), c);
+        + decls(aj, 'numText', 'exportBandTable', 'exportPosition'), c);
+    {
+        // numText: the page's language when MephistoI18n is loaded, plain toFixed when it is not (the logic tests)
+        const n1 = vm.runInContext(decls(aj, 'numText') + '\nnumText(41.25, 1)', vm.createContext({}));
+        const n2 = vm.runInContext(decls(aj, 'numText') + '\nnumText(41.25, 1)', vm.createContext({MephistoI18n: {num: (x, d) => x.toFixed(d).replace('.', ',')}}));
+        ok('numText: without MephistoI18n a decimal is toFixed, with it the page\'s language', n1 === '41.3' && n2 === '41,3', [n1, n2]);
+    }
     (async () => {
         await vm.runInContext('exportPosition(null)', c);
         ok('SHOT-ANALYSIS-25: the export drops the nav buttons and the move list, which do nothing in a file with no scripts',
