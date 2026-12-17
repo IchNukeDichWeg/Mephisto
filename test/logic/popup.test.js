@@ -12056,3 +12056,23 @@ const G1 = (() => {
     const barRatio = +ratio(blend(barFg, barBg, barOp), barBg).toFixed(2);
     ok('...and the title bar\'s "(I)" is at least 4.5:1 on the dark bar (was 3.8:1)', span.textContent === '(I)' && barRatio >= 4.5, [span.textContent, barBg, barFg, barOp, barRatio]);
 }
+// ---- audit 3.1.343 SHOT-PANEL-11: the row hints sit at the right edge, no inline margin beats the CSS ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
+    const made = [];
+    const mk = () => { const s = {style: {}, hidden: false}; made.push(s); return s; };
+    const label = {querySelector: () => null, appendChild() {}};
+    const input = {closest: () => ({querySelector: () => label})};
+    const btn = {dataset: {}, title: 'Minimise', querySelector: () => null, appendChild() {}};
+    const c = vm.createContext({MephistoConfig: {hotkeys: () => ({autoplay: 'a', minimize: 'i'})}, HOTKEY_TOGGLES: {autoplay: 'qs_autoplay'},
+        document: {createElement: mk},
+        PANEL_ROOT: {getElementById: () => input, querySelector: s => (s === '.mephisto-overlay-min' ? btn : null)}, hotkey_pretty: k => k.toUpperCase()});
+    vm.runInContext(declSrc(psrc, 'HOTKEY_HINT_CSS') + '\n' + declSrc(psrc, 'annotate_hotkey_labels'), c);
+    c.annotate_hotkey_labels();
+    const [row, bar] = made;
+    ok('SHOT-PANEL-11: the row hint carries no inline margin, so the stylesheet\'s margin-left:auto puts it at the right edge',
+       !!row && !/margin/.test(row.style.cssText || '') && /\.qs-label \.qs-hk \{ margin-left: auto;/.test(css), row && row.style.cssText);
+    ok('SHOT-PANEL-11: ...and the title-bar hint keeps its 3px gap from the glyph', !!bar && bar.style.marginLeft === '3px', bar && bar.style);
+}
