@@ -11685,7 +11685,7 @@ const G1 = (() => {
     const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
     const de = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
     const el = {textContent: ''};
-    const c = make(['=eta_timer', '=ETA_LABEL_KEY', 'eta_label', '=HUMANIZE_LABEL', 'set_move_countdown'],
+    const c = make(['=eta_timer', '=ETA_LABEL_KEY', 'eta_label', '=HUMANIZE_LABEL', '=eta_nf', 'eta_secs_text', 'set_move_countdown'],
         fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8') + `
         MephistoI18n.setFallback(EN); MephistoI18n.setStrings('de', DE);
         var i18n = (k, d, v) => MephistoI18n.t(k, d, v);
@@ -11699,7 +11699,7 @@ const G1 = (() => {
     for (const s of sources) for (const cat of cats) { run(c, `set_move_countdown(Date.now() + 5000, ${JSON.stringify(s)}, ${JSON.stringify(cat)})`); shown.push(el.textContent); }
     const english = shown.filter(t => [...sources, ...cats].some(w => w !== 'Reflex' && t.includes(w)));
     ok('POPUP3-VIS-5 (3.1.343): the humanize countdown names its source and move category in the panel language',
-       english.length === 0 && shown[1] === de['panel.eta.in'].replace('{secs}', (shown[1].match(/\d\.\d/) || [''])[0])   // 5.0, or 4.9 on a loaded machine
+       english.length === 0 && shown[1] === de['panel.eta.in'].replace('{secs}', (shown[1].match(/\d[.,]\d/) || [''])[0])   // 5,0 (German decimal comma, POPUP4-RARE-5), or 4,9 on a loaded machine
            .replace('{source}', de['panel.humanize'])
            .replace('{suffix}', ' · ' + de['panel.eta.cat.second'])
        && shown.some(t => t.includes(`(${de['panel.clock_mode']})`)) && shown.some(t => t.includes(de['panel.eta.cat.guard_held'])), english.length ? english : shown.slice(0, 3));
@@ -11859,4 +11859,54 @@ const G1 = (() => {
     const n = vm.runInContext(`(() => { const m = (f, n) => ({fullmove: n, fen: f}); return [hz_same_game(m('x w', 7), m('y w', 8), true), hz_same_game(m('x w', 8), m('y w', 8), true),
         hz_same_game(m('x w', 8), m('y w', 8), false), hz_same_game(m('x w', 30), m('y w', 1), false)]; })()`, c);
     ok('...where the move number reads, it decides as before: climbing carries, a drop is a new game', JSON.stringify(n) === '[true,false,true,false]', n);
+}
+// ---- audit 3.1.343 SHOT-PANEL-4 / POPUP4-VIS-1 / POPUP4-RARE-5: the move countdown speaks the panel's language, words and decimals ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const fnS = (n) => { try { return declSrc(s, n) + '\n'; } catch (e) { return ''; } };
+    const loc = (l) => JSON.parse(fs.readFileSync(`${ROOT}/src/i18n/locales/${l}.json`, 'utf8'));
+    const run = (lang, target, source, category) => {
+        const dict = loc(lang), el = {textContent: ''};
+        const c = vm.createContext({Date: {now: () => 1000}, Intl, Number, String, clearInterval() {}, setInterval() { return 1; },
+            PANEL_ROOT: {getElementById: () => el}, fresh_timing: () => ({}),
+            MephistoI18n: {lang, t: (k, d, v) => String(k in dict ? dict[k] : d).replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? v[x] : m))}});
+        vm.runInContext(`${declSrc(s, 'i18n')}\n${fnS('eta_timer')}${fnS('ETA_LABEL_KEY')}${fnS('eta_label')}${fnS('eta_nf')}${fnS('eta_secs_text')}${fnS('set_move_countdown')}
+            set_move_countdown(${target}, ${JSON.stringify(source)}, ${JSON.stringify(category)});`, c);
+        return el.textContent;
+    };
+    const de = run('de', 2500, 'Clock Mode', 'guard held');
+    ok('SHOT-PANEL-4: a German countdown names the pacing mode like its toggle and the Humanize category in German (was "(Clock Mode) · guard held")',
+       de === 'Spielt in 1,5 s (Uhr-Modus) · Schutzregel griff', de);
+    ok('POPUP4-RARE-5: ...with a decimal comma where the language writes one, a point where it does not',
+       run('ru', 2500, 'Mirror Time', null) === 'Сходит через 1,5 с (Зеркало времени)' && run('en', 2500, 'Humanize', 'second line') === 'Playing in 1.5s (Humanize) · second line'
+       && run('ja', 2500, 'Humanize', null).startsWith('1.5 '), [run('ru', 2500, 'Mirror Time', null), run('ja', 2500, 'Humanize', null)]);
+    {   // the first countdown can start while the panel is still English: the next tick follows the language
+        const en = loc('en'), deD = loc('de'), el = {textContent: ''}, I = {lang: 'en', dict: en};
+        let tickFn = null;
+        const c = vm.createContext({Date: {now: () => 1000}, Intl, Number, String, clearInterval() {}, setInterval(f) { tickFn = f; return 1; },
+            PANEL_ROOT: {getElementById: () => el}, fresh_timing: () => ({}),
+            MephistoI18n: {get lang() { return I.lang; }, t: (k, d, v) => String(k in I.dict ? I.dict[k] : d).replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? v[x] : m))}});
+        vm.runInContext(`${declSrc(s, 'i18n')}\n${fnS('eta_timer')}${fnS('ETA_LABEL_KEY')}${fnS('eta_label')}${fnS('eta_nf')}${fnS('eta_secs_text')}${fnS('set_move_countdown')}
+            set_move_countdown(2500, 'Clock Mode', null);`, c);
+        I.lang = 'de'; I.dict = deD; tickFn && tickFn();
+        ok('...and a language that loads mid-countdown reaches the number too (the first live German countdown read "0.7 s")', el.textContent === 'Spielt in 1,5 s (Uhr-Modus)', el.textContent);
+    }
+    const now = run('de', 1000, 'Reflex', 'instant response');
+    const deW = loc('de');
+    ok('POPUP4-VIS-1: ..."Playing now" too, Reflex and the reflex category included',
+       now === `Spielt jetzt (Reflex) · ${deW['panel.eta.cat.instant']}` && !/instant response/.test(now), now);
+    // every id the pickers hand the countdown has a key, and every key a string in all 14 languages
+    // sources are capitalised ids ('instant' in the same line is a think kind), categories lower case
+    const scan = (re, word, seed) => { const out = new Set(seed); for (const m of s.matchAll(re)) for (const q of m[0].matchAll(word)) out.add(q[1]); return [...out]; };
+    const ids = {source: scan(/\bsource(?: =|:) [^;\n]*'[A-Z][^;\n]*/g, /'([A-Z][A-Za-z ]+)'/g, ['Reflex', 'Humanize', 'Mirror Time', 'Clock Mode']),
+                 category: scan(/\bcategory = '[^;\n]*/g, /'([a-z][a-z ]+)'/g, ['second line', 'third line', 'fourth line', 'inaccuracy', 'mistake', 'blunder'])};
+    const c = vm.createContext({});
+    // one map for sources and categories since the merge with POPUP1's eta_label
+    vm.runInContext(`${fnS('ETA_LABEL_KEY')}; this.k = typeof ETA_LABEL_KEY === 'undefined' ? null : {s: ETA_LABEL_KEY, c: ETA_LABEL_KEY};`, c);
+    const k = c.k, langs = fs.readdirSync(ROOT + '/src/i18n/locales').filter(f => f.endsWith('.json')).map(f => f.slice(0, -5));
+    const missing = k ? [...ids.source.filter(i => !k.s[i]), ...ids.category.filter(i => !k.c[i])] : ['no maps'];
+    const untranslated = k ? langs.flatMap(l => { const d = loc(l); return [...Object.values(k.s), ...Object.values(k.c)].filter(x => !d[x]).map(x => `${l}:${x}`); }) : [];
+    ok('...every pacing source and Humanize category reaching the countdown has a key, present in all 14 locales',
+       langs.length === 14 && !missing.length && !untranslated.length, {missing, untranslated, ids});
 }

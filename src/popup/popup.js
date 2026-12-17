@@ -7442,6 +7442,16 @@ const ETA_LABEL_KEY = {
 function eta_label(text) {
     return ETA_LABEL_KEY[text] ? i18n(ETA_LABEL_KEY[text], text) : text;
 }
+// "1,5" where the language writes a decimal comma; toFixed always wrote "1.5". Read per tick: the first
+// countdown of a session can start before the language has loaded.
+let eta_nf = null;   // {lang, nf}
+function eta_secs_text(secs) {
+    try {
+        const lang = MephistoI18n.lang;
+        if (eta_nf?.lang !== lang) eta_nf = {lang, nf: new Intl.NumberFormat(lang, {minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false})};
+        return eta_nf.nf.format(secs);
+    } catch (e) { return secs.toFixed(1); }
+}
 
 // Target-anchored so it spans the whole move: started when the search begins (on_new_pos) with the
 // full intended time, updated when the move is picked to add the humanize slice.
@@ -7464,7 +7474,7 @@ function set_move_countdown(target, source, category = null) {
             return;
         }
         el.textContent = i18n('panel.eta.in', 'Playing in {secs}s ({source}){suffix}',
-        {secs: (left / 1000).toFixed(1), source, suffix});
+        {secs: eta_secs_text(left / 1000), source, suffix});
     };
     tick();
     eta_timer = setInterval(tick, 100);
