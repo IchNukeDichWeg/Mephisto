@@ -9670,3 +9670,25 @@ const G1 = (() => {
         ok('SHOT-PANEL-16: ...an engine with no option still shows its key', idEl.textContent === 'gone-engine', idEl.textContent);
     } catch (e) { fails++; console.log('FAIL SHOT-PANEL-16 threw: ' + (e && e.stack || e)); }
 }
+// ---- audit 3.1.343 VIS-A11Y-2: a select or slider picked with the mouse gives the keys back to the page ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    try {
+        const ls = {};
+        const root = {addEventListener: (type, f) => { (ls[type] = ls[type] || []).push(f); }};
+        const fire = (type, target) => (ls[type] || []).forEach(f => f({type, target}));
+        const el = (tagName, type) => ({tagName, type, focused: true, blur() { this.focused = false; }});
+        const c = vm.createContext({WeakSet});
+        vm.runInContext(['pick_by_pointer', 'blur_after_pointer_pick', 'pick_blur_roots', 'wire_pick_blur'].map(n => declSrc(psrc, n)).join('\n'), c);
+        c.wire_pick_blur(root); c.wire_pick_blur(root);   // a panel reopen reuses the in-page root
+        ok('VIS-A11Y-2: the listeners go on once per root', (ls.change || []).length === 1 && (ls.pointerdown || []).length === 1, Object.keys(ls).map(k => [k, ls[k].length]));
+        const pick = (by, target) => { fire(by === 'mouse' ? 'pointerdown' : 'keydown', target); fire('change', target); return target.focused; };
+        ok('VIS-A11Y-2: a select picked with the mouse loses focus, so an arrow or letter cannot move it', pick('mouse', el('SELECT')) === false);
+        ok('VIS-A11Y-2: ...so does a slider dragged with the mouse', pick('mouse', el('INPUT', 'range')) === false);
+        ok('VIS-A11Y-2: ...a select or slider stepped with the keyboard keeps it', pick('key', el('SELECT')) === true && pick('key', el('INPUT', 'range')) === true);
+        ok('VIS-A11Y-2: ...a text field or checkbox is left alone', pick('mouse', el('INPUT', 'text')) === true && pick('mouse', el('INPUT', 'checkbox')) === true);
+        const ip = declSrc(psrc, 'initPanel');
+        ok('VIS-A11Y-2: initPanel wires the panel root', /\bwire_pick_blur\(PANEL_ROOT\);/.test(ip));
+    } catch (e) { fails++; console.log('FAIL VIS-A11Y-2 threw: ' + (e && e.stack || e)); }
+}

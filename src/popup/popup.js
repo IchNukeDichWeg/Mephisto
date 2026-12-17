@@ -266,6 +266,27 @@ function keep_alive(active, allowCreate = false) {
     } catch (e) { /* Web Audio unavailable -> background throttling stays; no worse than before */ }
 }
 
+// A select or slider picked with the mouse kept focus, so the next keys were its keys: an arrow, Home/End or
+// Page key meant for the game moved the Maia rating or the Memory slider, and an unbound letter jumped a select
+// by typeahead (an Engine change reloads the panel). After a pointer pick the focus is dropped; a keyboard pick
+// keeps it, so a keyboard user can go on through the options. Not :focus-visible: Chrome matches it on a
+// mouse-clicked select (measured in the rig), so it cannot tell the two apart.
+let pick_by_pointer = false;   // the last input in the panel was a pointer press, not a key
+function blur_after_pointer_pick(e) {
+    const t = e.target;
+    if (!pick_by_pointer || !t || !(t.tagName === 'SELECT' || (t.tagName === 'INPUT' && t.type === 'range'))) return;
+    t.blur();
+}
+// the in-page root survives a panel reopen, so the listeners go on once per root
+const pick_blur_roots = new WeakSet();
+function wire_pick_blur(root) {
+    if (pick_blur_roots.has(root)) return;
+    pick_blur_roots.add(root);
+    root.addEventListener('pointerdown', () => { pick_by_pointer = true; }, true);
+    root.addEventListener('keydown', () => { pick_by_pointer = false; }, true);
+    root.addEventListener('change', blur_after_pointer_pick);
+}
+
 async function initPanel(root, tabId) {
     // root = the closed shadow root in-page; unset in the toolbar popup.
     if (root) { PANEL_ROOT = root; PANEL_TIP_HOST = root; }
@@ -752,6 +773,7 @@ async function initPanel(root, tabId) {
         if (e.key === 'Enter') { e.preventDefault(); apply_setup_fen(); }
         if (e.key === 'Escape') { e.preventDefault(); clear_setup_fen(); }
     });
+    wire_pick_blur(PANEL_ROOT);
 
     // tooltips replace Materialize's (which can't run in a shadow root)
     annotate_hotkey_labels(); // show each toggle's shortcut next to it, e.g. "Autoplay (A)"
