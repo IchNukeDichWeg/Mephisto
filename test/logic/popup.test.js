@@ -12269,3 +12269,21 @@ const G1 = (() => {
     ok('VIS-PANELBOARD-10: ...and leaving 4-player chess repaints the 8x8 board (with the current overlays)',
        /function hide_4pc_board\(\) \{[\s\S]*?board\.position\(board\.position\(\)\);/.test(s));
 }
+// ---- audit 3.1.343 POPUP4-VIS-10: the overridden Autoplay row showed the custom tip and a native title tooltip at once ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const attrs = {'data-tooltip': 'Plays the move for you.'};
+    const label = {dataset: {i18nTip: 'panel.tip.autoplay'}, getAttribute: (k) => attrs[k] ?? null, setAttribute: (k, v) => { attrs[k] = String(v); }};
+    const row = {title: '', classList: {toggle() {}}, querySelector: (q) => (q === '.qs-label' ? label : null)};
+    const c = vm.createContext({row, config: {autoplay: true, help_mode: false, manual_mode: false},
+        i18n: (k, d, v) => (v ? String(d).replace(/\{(\w+)\}/g, (_, x) => v[x]) : d)});
+    vm.runInContext(`const PANEL_ROOT = {getElementById: (id) => id === 'qs_autoplay' ? {closest: () => row} : null};
+        ${declSrc(s, 'mark_autoplay_overridden')}`, c);
+    const mark = (help) => { c.config.help_mode = help; vm.runInContext('mark_autoplay_overridden()', c); };
+    mark(true);
+    ok('POPUP4-VIS-10: Autoplay overridden by Help Mode: no native title on the row (it stacked a second tooltip)', !row.title, row.title);
+    ok('POPUP4-VIS-10: ...the label\'s own tip says why it will not play', /^Autoplay is on, but Help Mode is on too/.test(attrs['data-tooltip']), attrs['data-tooltip']);
+    mark(false);
+    ok('POPUP4-VIS-10: ...Help Mode off again: the plain Autoplay tip is back', attrs['data-tooltip'] === 'Plays the move for you.' && !row.title, attrs['data-tooltip']);
+}

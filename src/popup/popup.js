@@ -9382,9 +9382,14 @@ function mark_autoplay_overridden() {
     if (!row) return;
     const by = config.help_mode ? i18n('panel.help_mode', 'Help Mode') : config.manual_mode ? i18n('panel.manual_mode', 'Manual Mode') : null;
     row.classList.toggle('qs-overridden', !!(config.autoplay && by));
-    row.title = by && config.autoplay
+    // In the label's own custom tip: a native title on the row showed a second tooltip over that one.
+    // The plain tip is kept (in this language) to come back when the override ends.
+    const label = row.querySelector('.qs-label');
+    if (!label) return;
+    if (label.dataset.baseTip == null) label.dataset.baseTip = label.getAttribute('data-tooltip') || '';
+    label.setAttribute('data-tooltip', by && config.autoplay
         ? i18n('panel.autoplay_overridden', 'Autoplay is on, but {mode} is on too, so you make the move yourself - turn {mode} off to autoplay', {mode: by})
-        : '';
+        : i18n(label.dataset.i18nTip, label.dataset.baseTip));
 }
 
 // Maia-2's [SelfElo, OppoElo]: SelfElo is the mover's, so the opponent's turn swaps them.
