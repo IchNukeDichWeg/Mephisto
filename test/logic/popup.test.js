@@ -5608,7 +5608,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             var resolve_click_tab = async () => 1, follow_infer_ply = () => null, is_legal_position = () => true, flip_fen_turn = (f) => f,
                 rotate_fen_180 = (f) => f, stash_setup_state = () => {}, update_turn_badge = () => {}, update_snap_follow_button = () => {},
                 on_new_pos = (f) => { shown.push(f); }, setup_fen_msg = (m) => { msg = m; }, err_line = (x) => x;`
-            + ['snap_following', 'snap_follow_stop', 'snap_follow_start'].map(fn).join('\n') + '\n' + psrc.slice(a, b), c);
+            + ['snap_follow_gen', 'snap_following', 'snap_follow_stop', 'snap_follow_start'].map(fn).join('\n') + '\n' + psrc.slice(a, b), c);
     } catch (e) { err = e.message; }
     const run = async (code) => { if (err) return err; try { return await vm.runInContext(code, c); } catch (e) { return 'threw: ' + e.message; } };
     const arm = `setup_fen = ${JSON.stringify(held)}; snap_crop = {x: 1}; snap_follow_timer = 7; shown = []; msg = ''; snap_unexplained = 3;`;
@@ -11163,3 +11163,42 @@ const G1 = (() => {
        && text('cc_rapid1') === 'Carlsen vs Caruana, 2018 Tiebreak (bis zum Matt gespielt) – 78 Züge (1-0)' && sel.title === text('cc_rapid1'),
        [err, sel.options[0].text, text('cc_rapid1'), sel.title]);
 }
+// Audit 3.1.343 POPUP2-RARE-6: Stop following then Follow screen inside one read left the old chain awake: its
+// await came back to a non-null timer (the new chain's) and rescheduled itself, so two chains read back to
+// back (twice the recognition CPU, captureVisibleTab quota failures). Runs the REAL start/stop/loop.
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const timers = new Map();
+    let next = 1;
+    const c = vm.createContext({Date, Math, i18n: (k, d) => d,
+        setTimeout: (f) => { const id = next++; timers.set(id, f); return id; }, clearTimeout: (id) => { timers.delete(id); }});
+    let err = null;
+    try {
+        vm.runInContext(`var snap_crop = {x: 1}, snap_unexplained = 0, SNAP_QUOTA_MS = 500, reads = [], release = [];
+            function update_snap_follow_button() {} function setup_fen_msg() {}
+            function snap_follow_tick() { reads.push(1); return new Promise((r) => release.push(r)); }
+            ${['snap_follow_timer', 'snap_follow_gen', 'snap_following', 'snap_follow_stop', 'snap_follow_start'].map(n => declSrc(psrc, n)).join('\n')}`, c);
+    } catch (e) { err = e.message; }
+    const fire = () => { const [id, f] = [...timers][0]; timers.delete(id); return f(); };
+    const settle = () => new Promise((r) => setImmediate(r));
+    let got = err;
+    if (!err) {
+        try {
+            vm.runInContext('snap_follow_start()', c);
+            fire();                                         // chain A starts a read
+            vm.runInContext('snap_follow_stop(); snap_follow_start()', c);   // stop + start inside that read
+            vm.runInContext('release.shift()()', c);        // A's read returns
+            await settle();
+            got = [timers.size, vm.runInContext('snap_following()', c)];
+            fire();                                         // chain B reads, comes back, reschedules once
+            vm.runInContext('release.shift()()', c);
+            await settle();
+            got.push(timers.size);
+            vm.runInContext('snap_follow_stop()', c);
+            got.push(timers.size);
+        } catch (e) { got = 'threw ' + e.message; }
+    }
+    ok('POPUP2-RARE-6 (3.1.343): a stop and start inside one read leaves ONE read chain, which a stop still ends',
+       Array.isArray(got) && got.join() === '1,true,1,0', got);
+})().catch(e => { fails++; console.log('FAIL POPUP2-RARE-6 checks threw: ' + (e && e.stack || e)); });

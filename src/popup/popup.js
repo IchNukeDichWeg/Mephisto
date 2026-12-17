@@ -4188,6 +4188,9 @@ function rotate_square_180(square) {
 const SNAP_QUOTA_MS = 500;
 let snap_follow_timer = null;
 let snap_follow_busy = false;
+// Each start owns one chain. A stop then start inside one read used to leave the old chain awake: its
+// await returned to a non-null timer (the new chain's) and rescheduled itself, two chains reading back to back.
+let snap_follow_gen = 0;
 
 function snap_following() {
     return snap_follow_timer !== null;
@@ -4204,11 +4207,12 @@ function snap_follow_start() {
     if (snap_following() || !snap_crop) return;
     snap_unexplained = 0;
     // chained, not setInterval: a fixed 250 ms clock hit the quota and dropped ticks, running behind a video
+    const gen = ++snap_follow_gen;
     const loop = async () => {
-        if (snap_follow_timer === null) return;
+        if (snap_follow_timer === null || gen !== snap_follow_gen) return;
         const t0 = Date.now();
         await snap_follow_tick();
-        if (snap_follow_timer === null) return;
+        if (snap_follow_timer === null || gen !== snap_follow_gen) return;
         // straight back in, no faster than the quota, measured from the start of the last read
         snap_follow_timer = setTimeout(loop, Math.max(0, SNAP_QUOTA_MS - (Date.now() - t0)));
     };
