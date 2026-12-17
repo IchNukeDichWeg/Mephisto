@@ -12812,3 +12812,38 @@ const G1 = (() => {
     ok('POPUP5-VIS-9: ...another UI language keeps the notice in one language and puts the English headline in the tooltip',
        de.text === '[de] Updated to v9.9.9' && de.title === 'Faster engine start.', de);
 }
+// ---- audit 3.1.343 POPUP5-VIS-5: the Copy Diagnostics failure lines were hard-coded English ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const run = async (answer, copied) => {
+        let res;
+        const c = vm.createContext({
+            IS_CONTENT_SCRIPT: true, site: 'lichess.org', location: {hostname: 'lichess.org', pathname: '/abc'},
+            config: {engine: 'big'}, last_eval: {fen: ''}, idle_reason_text: '', last_puzzle_answer: '', self: {},
+            PANEL_ROOT: {getElementById: () => null}, search_state: () => 'idle', diagnostics_path_shape: (p) => p,
+            i18n: (key, dflt, vars) => '<' + key + '>' + String(dflt).replace(/\{(\w+)\}/g, (m, k) => vars && k in vars ? vars[k] : m),
+            chrome: {runtime: {lastError: null, sendMessage: (msg, cb) => cb(answer)}},
+            copy_text: async () => copied});
+        vm.runInContext(declSrc(psrc, 'copy_diagnostics'), c);
+        await new Promise((r) => { c.copy_diagnostics((m) => { res = m; r(); }); });
+        return res;
+    };
+    const none = await run(undefined, true);
+    ok('POPUP5-VIS-5: a worker that does not answer gives a translated line, "no answer" included',
+       none === '<panel.diagnostics_unavailable>Mephisto diagnostics unavailable: <panel.diagnostics_no_answer>no answer', none);
+    const err = await run({error: 'boom'}, true);
+    ok('POPUP5-VIS-5: ...a worker error keeps its own text inside the translated line',
+       err === '<panel.diagnostics_unavailable>Mephisto diagnostics unavailable: boom', err);
+    const clip = await run({report: 'r'}, false);
+    ok('POPUP5-VIS-5: ...and a refused clipboard write is translated too', clip === '<panel.clipboard_failed>Could not write to the clipboard.', clip);
+    ok('POPUP5-VIS-5: ...while a copy that worked still reports nothing', (await run({report: 'r'}, true)) === '');
+    const loc = (l) => JSON.parse(fs.readFileSync(`${ROOT}/src/i18n/locales/${l}.json`, 'utf8'));
+    const en = loc('en'), bad = [];
+    for (const f of fs.readdirSync(ROOT + '/src/i18n/locales').filter(f => f.endsWith('.json'))) {
+        const j = loc(f.slice(0, -5));
+        for (const k of ['panel.diagnostics_unavailable', 'panel.diagnostics_no_answer', 'panel.clipboard_failed'])
+            if (!j[k] || (f !== 'en.json' && j[k] === en[k])) bad.push(`${f} ${k}`);
+    }
+    ok('POPUP5-VIS-5: ...in all 14 locales', bad.length === 0, bad);
+})().catch(e => { fails++; console.log('FAIL POPUP5-VIS-5 diagnostics check threw: ' + (e && e.stack || e)); });

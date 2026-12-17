@@ -11572,9 +11572,11 @@ function copy_diagnostics(onDone = () => {}, page = null) {
     };
     chrome.runtime.sendMessage({diagnostics: ctx}, (res) => {
         if (chrome.runtime.lastError || !res || res.error) {
-            return onDone(`Mephisto diagnostics unavailable: ${chrome.runtime.lastError?.message || res?.error || 'no answer'}`);
+            // the reason itself is Chrome's or the worker's own text, kept as it came: it is what a bug report needs
+            return onDone(i18n('panel.diagnostics_unavailable', 'Mephisto diagnostics unavailable: {reason}',
+                {reason: chrome.runtime.lastError?.message || res?.error || i18n('panel.diagnostics_no_answer', 'no answer')}));
         }
-        copy_text(res.report).then(okd => onDone(okd ? '' : 'Could not write to the clipboard.'));
+        copy_text(res.report).then(okd => onDone(okd ? '' : i18n('panel.clipboard_failed', 'Could not write to the clipboard.')));
     });
 }
 
