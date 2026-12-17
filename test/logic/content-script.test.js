@@ -5495,3 +5495,43 @@ function panelDragRig(opts = {}) {
     ok('VIS-OVERLAYS-4 (3.1.343): no English Live Stats string pluralises brilliant or great with a bare "s"',
        !Object.entries(en).some(([k, v]) => k.startsWith('panel.live.') && /\b(brilliants|greats)\b/.test(v)));
 }
+// ---- audit 3.1.343 SHOT-LIVE-3 / VIS-OVERLAYS-1: the eval graph and Live Stats strip keep off the site's UI under the board ----
+// Both sat at board bottom + 8 at BOARD_OVERLAY_Z: lichess's one-column layout (500x900) lost its bottom
+// clock and resign/draw row under the graph, chess.com its bottom player bar. The band is now hit-tested
+// and moved below any site element in it that is shorter than the board.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    // lichess at 500x900, measured live: board 0..500 x 113..613, then clock row, controls, the game-meta box
+    const host = {id: 'host'};
+    const run = (site) => {
+        const placed = {};
+        const mkEl = () => { const el = {style: {}, innerHTML: '', offsetHeight: 0, append() {}, querySelector: () => ({style: {}})}; return el; };
+        const page = {top: 0, bottom: 2000, height: 2000};
+        const c = vm.createContext({Math, Number, Date, Array, JSON, String, Object,
+            window: {scrollX: 0, scrollY: 0, innerWidth: 500, innerHeight: 900},
+            clickableBoardBounds: () => ({left: 0, top: 113, width: 500, height: 500}), getOrientation: () => 'white',
+            overlayEl: (id) => placed[id] || null, getOverlayRoot: () => ({appendChild: (el) => { placed[el.id] = el; }}),
+            clearEvalBar: () => {}, overlayHost: host,
+            document: {createElement: mkEl, documentElement: {clientWidth: 500}, body: {},
+                elementFromPoint: (x, y) => { const hit = site.find(e => e.top <= y && y < e.bottom); return hit ? (hit.el || {getBoundingClientRect: () => hit}) : {getBoundingClientRect: () => page}; }},
+            EVALBAR_OVERLAY_ID: 'bar', EVALHIST_OVERLAY_ID: 'hist', LIVESTATS_OVERLAY_ID: 'stats', EVALHIST_H: 96, BOARD_OVERLAY_Z: 1, self: {}});
+        try {
+            vm.runInContext('var underBoardCache = null;\n' + ['overlayBox', 'uiText', 'underBoardTop', 'drawEvalBar', 'drawEvalHistory', 'drawLiveStats'].map(n => declSrc(cs, n)).join('\n'), c);
+            const stats = {plies: 4, white: {moves: 2, accuracy: 90, best: 2, counts: {}}, black: {moves: 2, accuracy: 80, best: 2, counts: {}}};
+            c.drawEvalBar({frac: 0.5, text: '0.0', winningWhite: true, history: [0.5, 0.5, 0.5, 0.5, 0.5], stats});
+        } catch (e) { return {err: e.message}; }
+        return {graph: placed.hist?.style.top, strip: placed.stats?.style.top};
+    };
+    const lichess = [{top: 621, bottom: 668, height: 47}, {top: 668, bottom: 705, height: 37}, {top: 760, bottom: 830, height: 70}];
+    const got = run(lichess);
+    ok('SHOT-LIVE-3 (3.1.343): under lichess\'s clock, controls and meta box, the graph starts below the last of them',
+       got.graph === '838px' && got.strip === '938px', got);
+    const free = run([]);
+    ok('VIS-OVERLAYS-1 (3.1.343): with nothing of the site under the board, the graph keeps its place 8 px under it',
+       free.graph === '621px' && free.strip === '721px', free);
+    // the in-page panel docked there is ours, and a page-tall layout container is not site UI to avoid
+    const ours = run([{top: 621, bottom: 900, height: 279, el: host}, {top: 0, bottom: 2000, height: 2000}]);
+    ok('VIS-OVERLAYS-1 (3.1.343): the panel\'s own host and layout containers taller than the board do not move it',
+       ours.graph === '621px', ours);
+}

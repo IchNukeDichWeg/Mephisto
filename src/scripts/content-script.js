@@ -2004,10 +2004,13 @@ function drawEvalBar({frac, text, winningWhite, history, phases, stats, bar: wan
     const BAR_W = 28, GAP = 8;
 
     // the graph and stats strip come from this same message and are wanted with the bar off too
+    const graphH = (Array.isArray(history) && history.length >= 2) ? EVALHIST_H + 4 : 0;
+    const stripH = stats?.plies ? (overlayEl(LIVESTATS_OVERLAY_ID)?.offsetHeight || 24) : 0;
+    const under = (graphH || stripH) ? underBoardTop(bounds, graphH + stripH) : undefined;
     if (!wantBar) {
         overlayEl(EVALBAR_OVERLAY_ID)?.remove();
-        drawEvalHistory(history, bounds, flipped, phases);
-        drawLiveStats(stats, bounds);
+        drawEvalHistory(history, bounds, flipped, phases, under);
+        drawLiveStats(stats, bounds, under);
         return;
     }
     const bar = overlayBox(EVALBAR_OVERLAY_ID,
@@ -2052,12 +2055,49 @@ function drawEvalBar({frac, text, winningWhite, history, phases, stats, bar: wan
     num.style.bottom = numAtBottom ? '2px' : 'auto';
     num.style.color = winningWhite ? '#403d39' : '#f0f0f0';
 
-    drawEvalHistory(history, bounds, flipped, phases);
-    drawLiveStats(stats, bounds);
+    drawEvalHistory(history, bounds, flipped, phases, under);
+    drawLiveStats(stats, bounds, under);
 }
 
-// Live Stats: one strip under the eval graph, board width, so it follows the board.
-function drawLiveStats(stats, bounds) {
+// The graph and strip go under the board, where sites keep their own UI: lichess's one-column layout
+// has the bottom clock and the resign/draw row there, chess.com the bottom player bar with your clock.
+// Painted at BOARD_OVERLAY_Z they hid it (lichess at 500x900: the graph sat on the clock). So the band
+// they need is hit-tested and moved below any site element in it shorter than the board: layout
+// containers are taller, real UI is not. Our layers are pointer-events: none and the panel's host is
+// skipped, so only the site answers. Only the viewport can be tested; a band below it counts as free.
+// Returns a viewport y. Cached for a second per board place: ~90 hit tests, ~25 draws a second.
+let underBoardCache = null;
+function underBoardTop(bounds, height) {
+    const vw = window.innerWidth, vh = window.innerHeight;
+    const key = [bounds.left, bounds.top, bounds.width, bounds.height, height, vw, vh].map(Math.round).join();
+    const now = Date.now();
+    if (underBoardCache && underBoardCache.key === key && now - underBoardCache.at < 1000) return underBoardCache.top;
+    let top = bounds.top + bounds.height + 8;
+    const x0 = Math.max(0, bounds.left + 4), x1 = Math.min(vw - 1, bounds.left + bounds.width - 4);
+    // a few passes: moving below one row can land on the next (lichess: clock, then the meta box)
+    for (let pass = 0; pass < 6 && x1 > x0; pass++) {
+        let clear = -Infinity;
+        for (let y = top; y < top + height + 10; y += 10) {
+            const yy = Math.min(y, top + height - 1);
+            if (yy < 0 || yy >= vh) continue;
+            for (let i = 0; i <= 6; i++) {
+                const el = document.elementFromPoint(x0 + (x1 - x0) * i / 6, yy);
+                if (!el || el === document.documentElement || el === document.body || el === overlayHost) continue;
+                const r = el.getBoundingClientRect();
+                if (r.height >= bounds.height || r.bottom <= yy) continue;
+                clear = Math.max(clear, r.bottom + 8);
+            }
+        }
+        if (clear === -Infinity) break;
+        top = clear;
+    }
+    underBoardCache = {key, at: now, top};
+    return top;
+}
+
+// Live Stats: one strip under the eval graph, board width, so it follows the board. `top` is the
+// viewport y of the band under the board (underBoardTop); without it, 8 px under the board.
+function drawLiveStats(stats, bounds, top) {
     // gated on the stats, not the graph's history: Live Stats has its own toggle
     if (!stats || !stats.plies) { overlayEl(LIVESTATS_OVERLAY_ID)?.remove(); return; }
     const box = overlayBox(LIVESTATS_OVERLAY_ID,
@@ -2065,10 +2105,10 @@ function drawLiveStats(stats, bounds) {
         'font: 11px system-ui, sans-serif; color: #d8d8d8; padding: 4px 6px; ' +
         'display: flex; justify-content: space-between; gap: 8px;');
     box.style.left = `${bounds.left + window.scrollX}px`;
-    // under the graph (itself 8px under the board) when the graph is there, else directly under the board
+    // under the graph when the graph is there, else at the top of the band
     const graph = overlayEl(EVALHIST_OVERLAY_ID);
-    const below = graph ? (8 + EVALHIST_H + 4) : 8;
-    box.style.top = `${bounds.top + window.scrollY + bounds.height + below}px`;
+    const band = top ?? (bounds.top + bounds.height + 8);
+    box.style.top = `${band + window.scrollY + (graph ? EVALHIST_H + 4 : 0)}px`;
     box.style.width = `${Math.max(1, Math.round(bounds.width))}px`;
     box.style.boxSizing = 'border-box';
     // named, worst first, in the class's own colour ("clean" when nothing happened); names and
@@ -2121,7 +2161,7 @@ const EVALHIST_H = 96;   // tall enough that a swing is a shape, not a wobble
 
 const LIVESTATS_OVERLAY_ID = 'mephisto-live-stats';
 
-function drawEvalHistory(history, bounds, flipped, phases) {
+function drawEvalHistory(history, bounds, flipped, phases, top) {
     if (!Array.isArray(history) || history.length < 2) {
         overlayEl(EVALHIST_OVERLAY_ID)?.remove();
         return;
@@ -2130,7 +2170,8 @@ function drawEvalHistory(history, bounds, flipped, phases) {
         'background: #262421; border-radius: 3px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.4);');
     const W = Math.max(1, Math.round(bounds.width));
     box.style.left = `${bounds.left + window.scrollX}px`;
-    box.style.top = `${bounds.top + window.scrollY + bounds.height + 8}px`;
+    // at the top of the band under the board (underBoardTop), clear of the site's own UI there
+    box.style.top = `${(top ?? (bounds.top + bounds.height + 8)) + window.scrollY}px`;
     box.style.width = `${W}px`;
     box.style.height = `${EVALHIST_H}px`;
 
