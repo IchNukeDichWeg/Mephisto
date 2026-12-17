@@ -479,10 +479,14 @@ class GeneralSettings extends SettingsPage {
             const raw = JSON.parse(MephistoConfig.get('live_classify_which'));
             if (Array.isArray(raw)) shown = raw;
         } catch (e) { /* all verdicts */ }
+        const LABEL = {brilliant: 'Brilliant', great: 'Great', best: 'Best', excellent: 'Excellent', good: 'Good', book: 'Book',
+                       forced: 'Forced', inaccuracy: 'Inaccuracy', mistake: 'Mistake', miss: 'Miss', blunder: 'Blunder'};
+        // the chip names the verdict, not its stored key ("inaccuracy" in every language); aria-pressed
+        // carries on/off for a screen reader, which the border and dot brightness do not
         const paint = () => {
             host.innerHTML = ORDER.map(k =>
-                `<button type="button" class="set-chip${shown.includes(k) ? ' on' : ''}" data-k="${k}">`
-                + `<i style="background:${COLOR[k]}"></i>${k}</button>`).join('');
+                `<button type="button" class="set-chip${shown.includes(k) ? ' on' : ''}" data-k="${k}" aria-pressed="${shown.includes(k)}">`
+                + `<i style="background:${COLOR[k]}"></i>${MephistoI18n.t(`set.verdict.${k}`, LABEL[k])}</button>`).join('');
         };
         host.addEventListener('click', (e) => {
             const btn = e.target.closest('.set-chip');

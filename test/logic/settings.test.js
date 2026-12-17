@@ -4857,3 +4857,28 @@ const G7 = (() => {
     });
     ok('SHOT-GEN-DARK-3: every locale translates the four own-book lines and keeps their placeholders', !bad.length, bad);
 }
+// ---- SHOT-GEN-DARK-18 / VIS-A11Y-14 / GENERALJS-VIS-12 (3.1.343): the verdict chips name the verdict ----
+{
+    const {ok, el, general} = G7;
+    // the chips showed the stored key ("inaccuracy", lowercase English in every language) and gave a
+    // screen reader no on/off state
+    const loc = (l) => JSON.parse(fs.readFileSync(ROOT + `/src/i18n/locales/${l}.json`, 'utf8'));
+    const de = loc('de');
+    const i18n = {lang: 'de', t: (k, d, v) => String(de[k] ?? d).replace(/\{(\w+)\}/g, (m, x) => v && x in v ? String(v[x]) : m)};
+    const els = {live_classify_which: el(), live_classify_which_row: el()};
+    const {page} = general({getElementById: (id) => els[id] || null},
+        {MephistoI18n: i18n, MephistoConfig: {get: () => '["brilliant","blunder"]', set() {}}});
+    page.initClassifyChips();
+    const chips = [...els.live_classify_which.innerHTML.matchAll(/<button[^>]*data-k="(\w+)" aria-pressed="(true|false)"><i [^>]*><\/i>([^<]*)<\/button>/g)]
+        .map(m => `${m[1]}=${m[3]}:${m[2]}`);
+    ok('SHOT-GEN-DARK-18: in German each chip carries the translated verdict name, not its key',
+       chips.length === 11 && chips[0].startsWith('brilliant=Brillant:') && chips[7].startsWith('inaccuracy=Ungenauigkeit:') && chips[10].startsWith('blunder=Patzer:'), chips);
+    ok('GENERALJS-VIS-12: aria-pressed says which chips are on', chips.filter(c => c.endsWith(':true')).map(c => c.split('=')[0]).join() === 'brilliant,blunder'
+       && chips.filter(c => c.endsWith(':false')).length === 9, chips);
+    const K = ['brilliant', 'great', 'best', 'excellent', 'good', 'book', 'forced', 'inaccuracy', 'mistake', 'miss', 'blunder'];
+    const bad = fs.readdirSync(ROOT + '/src/i18n/locales').filter(f => f.endsWith('.json')).map(f => f.slice(0, -5)).filter(l => {
+        const v = K.map(k => loc(l)[`set.verdict.${k}`]);
+        return v.some(x => !x) || new Set(v).size !== K.length || (l !== 'en' && v.filter((x, i) => x === loc('en')[`set.verdict.${K[i]}`]).length > 1);
+    });
+    ok('VIS-A11Y-14: every locale names all eleven verdicts, eleven distinct names, translated', !bad.length, bad);
+}
