@@ -653,7 +653,7 @@
   "an.col_off": "बंद",
   "an.cmp_std_only": "मानव नेट केवल सामान्य शतरंज जानते हैं।",
   "an.cmp_loading": "{net} लोड हो रहा है…",
-  "an.cmp_maia3_opening": "{net} (ओपनिंग में Maia-3)",
+  "an.cmp_maia3_opening": "{net} (ओपनिंग में Maia 3)",
   "an.cmp_discarded": "छोड़ा गया: बोर्ड आगे बढ़ गया (प्लाई {ply} था, {band} पर)",
   "an.cmp_at": "{band} पर, प्लाई {ply}",
   "an.cmp_no_answer": "कोई जवाब नहीं",

@@ -267,7 +267,7 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
        JSON.stringify(got) === JSON.stringify(['2200', '1900', '2200', '1500', '1100', '1100']), got);
     ok('...the Maia-2 column says when it is Maia-3\'s opening answer, on the same ply limit as offscreen/maia2.js',
        asrc.match(/const MAIA2_FIRST_PLY = (\d+);/)[1] === fs.readFileSync(ROOT + '/src/offscreen/maia2.js', 'utf8').match(/export const MAIA2_FIRST_PLY = (\d+);/)[1]
-       && /net\.id === 'maia2' && fenPly\(pos\.fen\) < MAIA2_FIRST_PLY\) \? tr\('an\.cmp_maia3_opening', '\{net\} \(Maia-3 in the opening\)', \{net: net\.label\}\)/.test(asrc));
+       && /net\.id === 'maia2' && fenPly\(pos\.fen\) < MAIA2_FIRST_PLY\) \? tr\('an\.cmp_maia3_opening', '\{net\} \(Maia 3 in the opening\)', \{net: net\.label\}\)/.test(asrc));
     ok('...and the column is labelled with the band it actually played (Maia-2 at the rating it can tell apart, ANALYSIS-6)', /const netBand = net\.id === 'maia' \? nearestMaia1Band\(band\)\s*: net\.id === 'maia2' \? ratingFor\('maia2', band\) : band;/.test(asrc) && /maiaLevel: netBand,\s*elos: \[netBand, netBand\]/.test(asrc)); }
 // ---- OPT-5: analyses queued on a left page do not run ----
 {
@@ -3236,3 +3236,29 @@ globalThis.largeBoardTable = () => {
     ok('ANALYSIS-VIS-15: ...and the grouping follows the page language, not the browser (German 12.345)',
        vm.runInContext('countText(12345)', c) === '12.345', vm.runInContext('countText(12345)', c));
 })().catch(e => { fails++; console.log('FAIL ANALYSIS-VIS-15 checks threw: ' + (e && e.stack || e)); });
+// ---- audit 3.1.343 ANALYSIS-VIS-18: Compare nets names the nets as the Human model select does ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const ej = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
+    const i = aj.indexOf('async function compareNets()'), j = aj.indexOf('function renderCmp(', i);
+    const els = {an_cmp_out: {innerHTML: ''}, an_cmp_meta: {textContent: ''}, an_cmp: {disabled: false}};
+    const c = vm.createContext({els, cols: null});
+    // the select's labels: the real engines.js declarations, the same ones the Human model select calls
+    vm.runInContext(`${decls(ej, 'HUMAN_LABELS', 'humanLabel')}
+        let pageGen = 0; var positions = [{ply: 4, fen: 'f4', turn: 'w'}], cursor = 0; const $ = (id) => els[id];
+        ${declSrc(aj, 'CMP_NETS')}
+        const CFG = {an_band: '1500'}; const MAIA2_FIRST_PLY = 10;
+        const anVariant = () => 'chess', cfg = () => '1500', nearestMaia1Band = (b) => b, ratingFor = (k, b) => b, fenPly = () => 4, engineOpts = () => ({});
+        const makeEngine = () => ({start: async () => {}, dispose() {}, analyse: async () => ({lines: [{pv: ['e2e4'], prob: 0.5}]})});
+        function renderCmp(pos, got) { cols = got; }
+        ${decls(aj, 'tr')}
+        ${aj.slice(i, j)}`, c);
+    await vm.runInContext('compareNets()', c);
+    const labels = (c.cols || []).map(x => x.label);
+    ok('ANALYSIS-VIS-18: the Compare nets headers read Maia 1 / Maia 2 / Maia 3 like the select, never Maia-1',
+       JSON.stringify(labels) === JSON.stringify(['Maia 1', 'Maia 2 (Maia 3 in the opening)', 'Maia 3', 'Elite Leela']), labels);
+    const bad = fs.readdirSync(ROOT + '/src/i18n/locales').filter(f => f.endsWith('.json'))
+        .filter(f => /Maia-3/.test(JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8'))['an.cmp_maia3_opening'] || 'Maia-3'));
+    ok('ANALYSIS-VIS-18: ...and every locale\'s opening suffix spells it Maia 3', bad.length === 0, bad);
+})().catch(e => { fails++; console.log('FAIL ANALYSIS-VIS-18 checks threw: ' + (e && e.stack || e)); });

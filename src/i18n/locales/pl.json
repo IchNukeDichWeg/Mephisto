@@ -653,7 +653,7 @@
   "an.col_off": "wyłączony",
   "an.cmp_std_only": "Sieci ludzkie znają tylko szachy standardowe.",
   "an.cmp_loading": "wczytywanie {net}…",
-  "an.cmp_maia3_opening": "{net} (Maia-3 w debiucie)",
+  "an.cmp_maia3_opening": "{net} (Maia 3 w debiucie)",
   "an.cmp_discarded": "odrzucono: plansza się zmieniła (był półruch {ply}, przy {band})",
   "an.cmp_at": "przy {band}, półruch {ply}",
   "an.cmp_no_answer": "brak odpowiedzi",

@@ -653,7 +653,7 @@
   "an.col_off": "desactivado",
   "an.cmp_std_only": "Las redes humanas solo conocen el ajedrez estándar.",
   "an.cmp_loading": "cargando {net}…",
-  "an.cmp_maia3_opening": "{net} (Maia-3 en la apertura)",
+  "an.cmp_maia3_opening": "{net} (Maia 3 en la apertura)",
   "an.cmp_discarded": "descartado: el tablero avanzó (era la jugada {ply}, a {band})",
   "an.cmp_at": "a {band}, jugada {ply}",
   "an.cmp_no_answer": "sin respuesta",

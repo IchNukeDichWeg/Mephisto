@@ -653,7 +653,7 @@
   "an.col_off": "desligado",
   "an.cmp_std_only": "As redes humanas só conhecem o xadrez padrão.",
   "an.cmp_loading": "carregando {net}…",
-  "an.cmp_maia3_opening": "{net} (Maia-3 na abertura)",
+  "an.cmp_maia3_opening": "{net} (Maia 3 na abertura)",
   "an.cmp_discarded": "descartado: o tabuleiro avançou (era o lance {ply}, a {band})",
   "an.cmp_at": "a {band}, lance {ply}",
   "an.cmp_no_answer": "sem resposta",

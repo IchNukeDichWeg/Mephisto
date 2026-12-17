@@ -653,7 +653,7 @@
   "an.col_off": "kapalı",
   "an.cmp_std_only": "İnsan ağları yalnızca standart satrancı bilir.",
   "an.cmp_loading": "{net} yükleniyor…",
-  "an.cmp_maia3_opening": "{net} (açılışta Maia-3)",
+  "an.cmp_maia3_opening": "{net} (açılışta Maia 3)",
   "an.cmp_discarded": "atıldı: tahta ilerledi (yarım hamle {ply}, {band} seviyesinde)",
   "an.cmp_at": "{band} seviyesinde, yarım hamle {ply}",
   "an.cmp_no_answer": "yanıt yok",

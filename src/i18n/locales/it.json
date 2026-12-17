@@ -653,7 +653,7 @@
   "an.col_off": "disattivato",
   "an.cmp_std_only": "Le reti umane conoscono solo gli scacchi standard.",
   "an.cmp_loading": "caricamento di {net}…",
-  "an.cmp_maia3_opening": "{net} (Maia-3 in apertura)",
+  "an.cmp_maia3_opening": "{net} (Maia 3 in apertura)",
   "an.cmp_discarded": "scartato: la scacchiera è andata avanti (era la semimossa {ply}, a {band})",
   "an.cmp_at": "a {band}, semimossa {ply}",
   "an.cmp_no_answer": "nessuna risposta",

@@ -653,7 +653,7 @@
   "an.col_off": "关闭",
   "an.cmp_std_only": "人类网络只懂标准国际象棋。",
   "an.cmp_loading": "正在加载 {net}…",
-  "an.cmp_maia3_opening": "{net}（开局阶段为 Maia-3）",
+  "an.cmp_maia3_opening": "{net}（开局阶段为 Maia 3）",
   "an.cmp_discarded": "已丢弃：棋盘已变化（原为第 {ply} 步，{band}）",
   "an.cmp_at": "{band}，第 {ply} 步",
   "an.cmp_no_answer": "无应答",

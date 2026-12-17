@@ -1190,12 +1190,8 @@ async function humanFor(pos) {
 
 // COMPARE NETS: the same position through every human model we ship, side by side. A BUTTON, never
 // automatic: up to four nets, a couple of hundred megabytes.
-const CMP_NETS = [
-    {id: 'maia', label: 'Maia-1'},
-    {id: 'maia2', label: 'Maia-2'},
-    {id: 'maia3', label: 'Maia-3'},
-    {id: 'elite-leela', label: 'Elite Leela'},
-];
+// labels from engines.js, so the headers name the nets as the Human model select above does
+const CMP_NETS = ['maia', 'maia2', 'maia3', 'elite-leela'].map(id => ({id, label: humanLabel(id)}));
 
 // Mirrors MAIA2_FIRST_PLY / plyOfFen in offscreen/maia2.js, which cannot be imported here without
 // pulling in onnxruntime; the suite pins the two to each other.
@@ -1230,7 +1226,7 @@ async function compareNets() {
                 : net.id === 'maia2' ? ratingFor('maia2', band) : band;
             // Maia-2 hands its first plies to Maia-3 (offscreen/maia2.js)
             const label = netBand !== band ? `${net.label} (${netBand})`
-                : (net.id === 'maia2' && fenPly(pos.fen) < MAIA2_FIRST_PLY) ? tr('an.cmp_maia3_opening', '{net} (Maia-3 in the opening)', {net: net.label}) : net.label;
+                : (net.id === 'maia2' && fenPly(pos.fen) < MAIA2_FIRST_PLY) ? tr('an.cmp_maia3_opening', '{net} (Maia 3 in the opening)', {net: net.label}) : net.label;
             // its own client id per net, or the second init replaces the first (see WasmEngine)
             const h = makeEngine(net.id, {...engineOpts(), multipv: 5, maiaLevel: netBand,
                                           elos: [netBand, netBand]}, `analysis-cmp-${net.id}`);

@@ -653,7 +653,7 @@
   "an.col_off": "off",
   "an.cmp_std_only": "The human nets know standard chess only.",
   "an.cmp_loading": "loading {net}…",
-  "an.cmp_maia3_opening": "{net} (Maia-3 in the opening)",
+  "an.cmp_maia3_opening": "{net} (Maia 3 in the opening)",
   "an.cmp_discarded": "discarded: the board moved on (was ply {ply}, at {band})",
   "an.cmp_at": "at {band}, ply {ply}",
   "an.cmp_no_answer": "no answer",

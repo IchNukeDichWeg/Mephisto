@@ -653,7 +653,7 @@
   "an.col_off": "выключено",
   "an.cmp_std_only": "Сети человека знают только классические шахматы.",
   "an.cmp_loading": "загрузка {net}…",
-  "an.cmp_maia3_opening": "{net} (Maia-3 в дебюте)",
+  "an.cmp_maia3_opening": "{net} (Maia 3 в дебюте)",
   "an.cmp_discarded": "отброшено: позиция на доске сменилась (был полуход {ply}, при {band})",
   "an.cmp_at": "при {band}, полуход {ply}",
   "an.cmp_no_answer": "нет ответа",

@@ -653,7 +653,7 @@
   "an.col_off": "uit",
   "an.cmp_std_only": "De menselijke netten kennen alleen standaardschaak.",
   "an.cmp_loading": "{net} laden…",
-  "an.cmp_maia3_opening": "{net} (Maia-3 in de opening)",
+  "an.cmp_maia3_opening": "{net} (Maia 3 in de opening)",
   "an.cmp_discarded": "verworpen: het bord is verder gegaan (was zet {ply}, op {band})",
   "an.cmp_at": "op {band}, zet {ply}",
   "an.cmp_no_answer": "geen antwoord",

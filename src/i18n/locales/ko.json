@@ -653,7 +653,7 @@
   "an.col_off": "꺼짐",
   "an.cmp_std_only": "인간 신경망은 표준 체스만 압니다.",
   "an.cmp_loading": "{net} 불러오는 중…",
-  "an.cmp_maia3_opening": "{net} (오프닝은 Maia-3)",
+  "an.cmp_maia3_opening": "{net} (오프닝은 Maia 3)",
   "an.cmp_discarded": "폐기됨: 보드가 바뀌었습니다 ({ply}번째 수, {band})",
   "an.cmp_at": "{band}, {ply}번째 수",
   "an.cmp_no_answer": "응답 없음",

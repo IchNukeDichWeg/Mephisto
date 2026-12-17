@@ -653,7 +653,7 @@
   "an.col_off": "オフ",
   "an.cmp_std_only": "人間ネットが知っているのは通常のチェスだけです。",
   "an.cmp_loading": "{net} を読み込み中…",
-  "an.cmp_maia3_opening": "{net}（序盤は Maia-3）",
+  "an.cmp_maia3_opening": "{net}（序盤は Maia 3）",
   "an.cmp_discarded": "破棄: 盤面が進みました（{ply} 手目、{band}）",
   "an.cmp_at": "{band}、{ply} 手目",
   "an.cmp_no_answer": "応答なし",

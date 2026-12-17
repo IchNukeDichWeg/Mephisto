@@ -653,7 +653,7 @@
   "an.col_off": "aus",
   "an.cmp_std_only": "Die Menschen-Netze kennen nur Standardschach.",
   "an.cmp_loading": "{net} wird geladen…",
-  "an.cmp_maia3_opening": "{net} (Maia-3 in der Eröffnung)",
+  "an.cmp_maia3_opening": "{net} (Maia 3 in der Eröffnung)",
   "an.cmp_discarded": "verworfen: das Brett ist weitergezogen (war Halbzug {ply}, bei {band})",
   "an.cmp_at": "bei {band}, Halbzug {ply}",
   "an.cmp_no_answer": "keine Antwort",

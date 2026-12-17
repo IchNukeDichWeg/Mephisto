@@ -653,7 +653,7 @@
   "an.col_off": "désactivé",
   "an.cmp_std_only": "Les réseaux humains ne connaissent que les échecs standard.",
   "an.cmp_loading": "chargement de {net}…",
-  "an.cmp_maia3_opening": "{net} (Maia-3 dans l'ouverture)",
+  "an.cmp_maia3_opening": "{net} (Maia 3 dans l'ouverture)",
   "an.cmp_discarded": "abandonné : l'échiquier a changé (demi-coup {ply}, à {band})",
   "an.cmp_at": "à {band}, demi-coup {ply}",
   "an.cmp_no_answer": "pas de réponse",
