@@ -141,7 +141,7 @@
   "set.pz_remove_confirm": "Rimuovere {count} posizioni dei problemi di {site}? Per ricaricarle serve il file CSV e può volerci fino a mezz'ora.",
   "set.pz_remove_all_confirm": "Rimuovere tutte le {count} posizioni dei problemi? Per ricaricarle servono i file CSV e può volerci fino a mezz'ora.",
   "set.pz_reading": "Lettura… (per il file di Lichess ci vuole circa mezz'ora; lascia aperta questa pagina)",
-  "set.pz_importing": "Importazione… {kept} posizioni da {rows} problemi ({mins} min)",
+  "set.pz_importing": "Importazione… {pct}% · {kept} posizioni da {rows} problemi · {rate} problemi/s · {mins} min, circa {eta} min rimanenti",
   "set.pz_done": "Fatto: {stored} posizioni dei problemi {site} caricate da {rows} problemi. La Modalità problemi giocherà la soluzione nota.",
   "set.reset_hotkeys_to_defaults": "Ripristina le scorciatoie",
   "set.restore_defaults": "Ripristina i valori predefiniti",

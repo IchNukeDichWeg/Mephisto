@@ -224,13 +224,18 @@ function makeCsvReader() {
 }
 
 // Streamed (~1 GB file), written in batches, each AWAITED before the next chunk is parsed: six million
-// queued put()s fill a gigabyte of heap. onProgress({rows, kept}) runs per batch.
+// queued put()s fill a gigabyte of heap. onProgress({rows, kept, bytes, size}) runs per batch.
 async function importCsv(file, onProgress, opts = {}) {
     const db = await open();
     try {
         // NOT cleared first: the key is the position, so a re-import overwrites, and a run that fails
         // at minute twenty (of thirty) leaves a usable partial database instead of none.
-        const reader = file.stream().pipeThrough(new TextDecoderStream()).getReader();
+        // Raw bytes are counted BEFORE decoding: file.size is the only known total for a percentage
+        // and ETA (the row count is known at the end only). The pipes buffer about 2 MB ahead of the
+        // parser (26% read at 13% parsed of a 16 MB test file), 0.2% of the ~1 GB lichess file.
+        let bytes = 0;
+        const counter = new TransformStream({transform(chunk, ctl) { bytes += chunk.byteLength; ctl.enqueue(chunk); }});
+        const reader = file.stream().pipeThrough(counter).pipeThrough(new TextDecoderStream()).getReader();
         let tail = '';
         let rows = 0, kept = 0, first = true;
         // The header decides the publisher once: non-null = chess.com, read with the CSV reader.
@@ -245,7 +250,7 @@ async function importCsv(file, onProgress, opts = {}) {
             const store = tx.objectStore(name);
             for (const [k, v] of pending) store.put(v, k);
             await committed(tx);
-            onProgress?.({rows, kept});
+            onProgress?.({rows, kept, bytes, size: file.size});
         };
         const add = (rec) => {
             rows++;
@@ -290,7 +295,7 @@ async function importCsv(file, onProgress, opts = {}) {
         if (csv) { for (const cols of csv.end()) takeCc(cols); }
         else take(chomp(tail)); // final line, if no trailing newline
         await flush();
-        onProgress?.({rows, kept});
+        onProgress?.({rows, kept, bytes, size: file.size});
         return {rows, kept, site: csv ? 'cc' : 'li'};
     } finally {
         db.close();

@@ -141,7 +141,7 @@
   "set.pz_remove_confirm": "{count} {site}-Aufgabenstellungen entfernen? Zum erneuten Laden brauchst du die CSV-Datei, und es kann bis zu einer halben Stunde dauern.",
   "set.pz_remove_all_confirm": "Alle {count} Aufgabenstellungen entfernen? Zum erneuten Laden brauchst du die CSV-Dateien, und es kann bis zu einer halben Stunde dauern.",
   "set.pz_reading": "Wird gelesen… (bei der Lichess-Datei dauert das etwa eine halbe Stunde; lass diese Seite offen)",
-  "set.pz_importing": "Import… {kept} Stellungen aus {rows} Aufgaben ({mins} min)",
+  "set.pz_importing": "Import… {pct} % · {kept} Stellungen aus {rows} Aufgaben · {rate} Aufgaben/s · {mins} min, noch etwa {eta} min",
   "set.pz_done": "Fertig - {stored} {site}-Aufgabenstellungen aus {rows} Aufgaben geladen. Der Taktik-Modus spielt die bekannte Lösung.",
   "set.reset_hotkeys_to_defaults": "Tastenkürzel zurücksetzen",
   "set.restore_defaults": "Standard wiederherstellen",

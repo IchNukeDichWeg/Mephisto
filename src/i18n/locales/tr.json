@@ -141,7 +141,7 @@
   "set.pz_remove_confirm": "{count} {site} problem konumu kaldırılsın mı? Yeniden yüklemek için CSV dosyası gerekir ve yarım saate kadar sürebilir.",
   "set.pz_remove_all_confirm": "{count} problem konumunun tümü kaldırılsın mı? Yeniden yüklemek için CSV dosyaları gerekir ve yarım saate kadar sürebilir.",
   "set.pz_reading": "Okunuyor… (Lichess dosyası yaklaşık yarım saat sürer; bu sayfayı açık bırak)",
-  "set.pz_importing": "İçe aktarılıyor… {rows} problemden {kept} konum ({mins} dk)",
+  "set.pz_importing": "İçe aktarılıyor… %{pct} · {rows} problemden {kept} konum · saniyede {rate} problem · {mins} dk, yaklaşık {eta} dk kaldı",
   "set.pz_done": "Tamamlandı - {rows} problemden {stored} {site} problem konumu yüklendi. Problem modu bilinen çözümü oynayacak.",
   "set.reset_hotkeys_to_defaults": "Kısayolları sıfırla",
   "set.restore_defaults": "Varsayılanlara dön",

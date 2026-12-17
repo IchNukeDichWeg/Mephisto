@@ -141,7 +141,7 @@
   "set.pz_remove_confirm": "Usunąć {count} pozycji zadań z {site}? Ponowne wczytanie wymaga pliku CSV i może potrwać do pół godziny.",
   "set.pz_remove_all_confirm": "Usunąć wszystkie pozycje zadań ({count})? Ponowne wczytanie wymaga plików CSV i może potrwać do pół godziny.",
   "set.pz_reading": "Odczytywanie… (plik Lichess zajmuje około pół godziny; nie zamykaj tej strony)",
-  "set.pz_importing": "Importowanie… pozycje: {kept}, zadania: {rows} ({mins} min)",
+  "set.pz_importing": "Importowanie… {pct}% · pozycje: {kept}, zadania: {rows} · {rate} zadań/s · {mins} min, zostało około {eta} min",
   "set.pz_done": "Gotowe - wczytano pozycje zadań {site}: {stored}, z zadań: {rows}. Tryb zadań zagra znane rozwiązanie.",
   "set.reset_hotkeys_to_defaults": "Przywróć domyślne skróty",
   "set.restore_defaults": "Przywróć domyślne",

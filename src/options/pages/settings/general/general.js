@@ -1556,10 +1556,15 @@ class GeneralSettings extends SettingsPage {
                         return null; // skip the row
                     }
                 };
-                const res = await PuzzleDB.importCsv(f, ({rows, kept}) => {
-                    const mins = (Date.now() - t0) / 60000;
-                    say(t('set.pz_importing', 'Importing… {kept} positions from {rows} puzzles ({mins} min)',
-                        {kept: n(kept), rows: n(rows), mins: n(mins, 1)}));
+                // Percentage and ETA by BYTES read of f.size: the job runs about half an hour, and the
+                // row count alone could not tell 5% from 95%.
+                const res = await PuzzleDB.importCsv(f, ({rows, kept, bytes, size}) => {
+                    const secs = (Date.now() - t0) / 1000;
+                    const frac = size > 0 ? Math.min(1, (bytes || 0) / size) : 0;
+                    const eta = frac > 0 ? n(Math.ceil(secs * (1 - frac) / frac / 60)) : '?';
+                    say(t('set.pz_importing', 'Importing… {pct}% · {kept} positions from {rows} puzzles · {rate} puzzles/s · {mins} min, about {eta} min left',
+                        {pct: n(Math.floor(frac * 100)), kept: n(kept), rows: n(rows), rate: n(secs > 0 ? rows / secs : 0),
+                         mins: n(secs / 60, 1), eta}));
                 }, {sanToUci});
                 if (!res.kept) {
                     say(MephistoI18n.errText('MPH-P03'));

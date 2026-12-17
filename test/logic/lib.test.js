@@ -72,13 +72,13 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
             setTimeout(() => { tx.error = quota; tx.onabort && tx.onabort({target: tx}); });
             return tx;
         }};
-    const c = vm.createContext({setTimeout, console, DOMException, Error, TextDecoderStream: class {},
+    const c = vm.createContext({setTimeout, console, DOMException, Error, TextDecoderStream: class {}, TransformStream: class {},
         indexedDB: {open() { const r = {result: db}; setTimeout(() => r.onsuccess && r.onsuccess()); return r; }}});
     c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/puzzle-db.js', 'utf8'), c);
     const line = '00008,r6k/pp2r2p/4Rp1Q/3p4/8/1N1P2R1/PqP2bPP/7K b - - 0 24,f2g3 e6e7 b2b1 b3c1 b1c1 h6c1,1784,77,95,9822,crushing,https://lichess.org/787zsVup/black#48,\n';
-    const file = {stream: () => ({pipeThrough: () => ({getReader() { let sent = false;
-        return {read: async () => (sent ? {done: true} : (sent = true, {value: line, done: false}))}; }})})};
+    const file = {stream() { const s = {pipeThrough: () => s, getReader() { let sent = false;
+        return {read: async () => (sent ? {done: true} : (sent = true, {value: line, done: false}))}; }}; return s; }};
     // HUNG = 2000 event-loop turns with no answer, not a wall-clock limit: a synchronous stretch of
     // other suite work can outlast any timeout, and the expired timer then fires before the fake's
     // next 0 ms step even though the code would settle one turn later (red at 5 s on 28.11.2026)
@@ -479,13 +479,13 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
                 put(v, k) { stores[n].set(k, v); }, clear() { stores[n].clear(); },
                 get(k) { return req(() => stores[n].get(k)); }, count() { return req(() => stores[n].size); }});
             setTimeout(() => tx.oncomplete && tx.oncomplete()); return tx; }};
-    const c = vm.createContext({setTimeout, DOMException, TextDecoderStream: class {},
+    const c = vm.createContext({setTimeout, DOMException, TextDecoderStream: class {}, TransformStream: class {},
         indexedDB: {open() { const r = {result: db}; setTimeout(() => r.onsuccess && r.onsuccess()); return r; }}});
     c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/puzzle-db.js', 'utf8'), c);
     const P = c.PuzzleDB;
-    const fileOf = (chunks) => ({stream: () => ({pipeThrough: () => ({getReader() { let i = 0;
-        return {read: async () => (i < chunks.length ? {value: chunks[i++], done: false} : {done: true})}; }})})});
+    const fileOf = (chunks) => ({stream() { const s = {pipeThrough: () => s, getReader() { let i = 0;
+        return {read: async () => (i < chunks.length ? {value: chunks[i++], done: false} : {done: true})}; }}; return s; }});
     const li = 'PuzzleId,FEN,Moves,Rating\r\nA,8/8/8/8/8/8/4P3/4K2k w - - 0 1,e2e4 h1g1,1500\r\nB,8/8/8/8/8/8/3P4/4K2k w - - 0 1,d2d4\nC,8/8/8/8/8/8/2P5/4K2k w - - 0 1,c2c4 h1h2,1200';
     const progress = [];
     const res = await P.importCsv(fileOf([li.slice(0, 50), li.slice(50)]), (p) => progress.push(p));
@@ -873,3 +873,26 @@ print(json.dumps(out))
         for (const s of ['Nf3', 'Nf6', 'O-O', 'O-O']) { try { ch.move(s); } catch (e) { return 'illegal ' + s; } } return ch.fen(); })()`);
     ok('REVIEW-960: O-O after a HAha start is legal for both sides', /^rbqnbrk1\/.*\/RBQNBRK1 w - - /.test(g), g);
 }
+// ---- audit 3.1.343 GENERALJS-VIS-20: a puzzle import reports raw bytes read of file.size (for % and ETA) ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const db = {objectStoreNames: {contains: () => true}, close() {},
+        transaction() { const tx = {}; tx.objectStore = () => ({put() {}}); setTimeout(() => tx.oncomplete && tx.oncomplete()); return tx; }};
+    // the real web streams: the counter has to sit BEFORE the decoder for the bytes to be raw bytes
+    const c = vm.createContext({setTimeout, DOMException, TextDecoderStream, TransformStream,
+        indexedDB: {open() { const r = {result: db}; setTimeout(() => r.onsuccess && r.onsuccess()); return r; }}});
+    c.self = c;
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/puzzle-db.js', 'utf8'), c);
+    // 25,000 rows = one 20,000-row batch mid-file; a two-byte character so bytes != characters
+    const text = 'PuzzleId,FEN,Moves,Rating\n' + 'Ä,8/8/8/8/8/8/4P3/4K2k w - - 0 1,e2e4 h1g1,1500\n'.repeat(25000);
+    const raw = new TextEncoder().encode(text);
+    const file = {size: raw.length, stream: () => new ReadableStream({start(ctl) {
+        for (let i = 0; i < raw.length; i += 65536) ctl.enqueue(raw.slice(i, i + 65536));
+        ctl.close(); }})};
+    const progress = [];
+    const res = await c.PuzzleDB.importCsv(file, (p) => progress.push(p));
+    const mid = progress[0] || {}, last = progress[progress.length - 1] || {};
+    ok('GENERALJS-VIS-20: progress carries the file size and the raw bytes read so far (mid-file: between 0 and the size)',
+       res.rows === 25000 && mid.size === raw.length && mid.bytes > 0 && mid.bytes < raw.length, [res, mid]);
+    ok('GENERALJS-VIS-20: ...and the last report has read every byte (100%)', last.bytes === raw.length && last.rows === 25000, last);
+})().catch(e => { fails++; console.log('FAIL GENERALJS-VIS-20: puzzle import byte checks threw: ' + (e && e.stack || e)); });

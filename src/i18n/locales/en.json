@@ -141,7 +141,7 @@
   "set.pz_remove_confirm": "Remove {count} {site} puzzle positions? Loading them again needs the CSV file and can take up to half an hour.",
   "set.pz_remove_all_confirm": "Remove all {count} puzzle positions? Loading them again needs the CSV files and can take up to half an hour.",
   "set.pz_reading": "Reading… (this takes roughly half an hour for the Lichess file; leave this page open)",
-  "set.pz_importing": "Importing… {kept} positions from {rows} puzzles ({mins} min)",
+  "set.pz_importing": "Importing… {pct}% · {kept} positions from {rows} puzzles · {rate} puzzles/s · {mins} min, about {eta} min left",
   "set.pz_done": "Done - {stored} {site} puzzle positions loaded from {rows} puzzles. Puzzle Mode will play the known solution.",
   "set.reset_hotkeys_to_defaults": "Reset Hotkeys to Defaults",
   "set.restore_defaults": "Restore Defaults",

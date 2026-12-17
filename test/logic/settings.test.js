@@ -5510,3 +5510,35 @@ const HK = (() => {
     await flush();
     ok('GENERALJS-VIS-3: ...a site with nothing stored removes without asking', asked.length === 2 && cleared.join() === 'li,cc', [asked.length, cleared]);
 })().catch(e => { fails++; console.log('FAIL GENERALJS-VIS-3 checks threw: ' + (e && e.stack || e)); });
+// ---- audit 3.1.343 GENERALJS-VIS-20: the half-hour puzzle import shows percentage, rate, elapsed and ETA ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const a = gj.indexOf('    initPuzzleDb() {'), b = gj.indexOf('\n    }\n', a);
+    if (a < 0 || b < 0) { ok('GENERALJS-VIS-20: initPuzzleDb slices out of general.js', false); return; }
+    const el = (id) => { const h = {}; return {id, disabled: false, textContent: '', value: '', files: [],
+        addEventListener: (t, f) => { h[t] = f; }, fire: (t) => h[t](), click() {}}; };
+    const els = {};
+    for (const id of ['puzzle_db_btn', 'puzzle_db_clear_btn', 'puzzle_db_clear_li_btn', 'puzzle_db_clear_cc_btn', 'puzzle_db_file', 'puzzle_db_status']) els[id] = el(id);
+    let now = 0;
+    const lines = [];
+    let finish;
+    // a quarter of the bytes read after 100 s: 25%, 5 puzzles/s, 1.7 min elapsed, 300 s = 5 min to go
+    const c = vm.createContext({console, Date: {now: () => now}, puzzleImport: {running: false, line: ''}, Intl, Chess: function () {},
+        document: {getElementById: (id) => els[id] || null},
+        MephistoI18n: {lang: 'en', errText: (k) => k, t: (k, d, v) => d.replace(/\{(\w+)\}/g, (m, x) => v[x]), num: (x, d) => Number(x).toFixed(d)},
+        PuzzleDB: {count: async () => ({li: 0, cc: 0, total: 0}),
+                   importCsv: (f, progress) => { now = 100000; progress({rows: 500, kept: 400, bytes: 250, size: 1000});
+                       lines.push(els.puzzle_db_status.textContent);
+                       return new Promise((r) => { finish = () => r({rows: 500, kept: 0, site: 'li'}); }); }}});
+    vm.runInContext(declSrc(gj, 'groupDigits'), c);
+    const init = vm.runInContext('(function ' + gj.slice(a + 4, b + 6) + ')', c);
+    init.call({});
+    els.puzzle_db_file.files = [{name: 'lichess_db_puzzle.csv', size: 1000}];
+    const run = els.puzzle_db_file.fire('change');
+    await new Promise((r) => setTimeout(r, 5));
+    finish();
+    await run;
+    ok('GENERALJS-VIS-20: the import line shows the byte percentage, the counts, the rate, the elapsed time and the ETA',
+       lines[0] === 'Importing… 25% · 400 positions from 500 puzzles · 5 puzzles/s · 1.7 min, about 5 min left', lines);
+})().catch(e => { fails++; console.log('FAIL GENERALJS-VIS-20 checks threw: ' + (e && e.stack || e)); });
