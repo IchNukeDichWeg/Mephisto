@@ -1431,8 +1431,13 @@ async function toggleOverlay() {
         if (!dragging) return;
         // a click is not a drag: a few pixels of hand tremor on a press must not move the panel
         if (!dragMoved && Math.abs(e.clientX - dragFromX) < 4 && Math.abs(e.clientY - dragFromY) < 4) return;
+        // Inside the window across too: Chrome keeps sending mousemove past the window's edge while
+        // the button is held, and a panel dropped out there (close button included) stayed out of
+        // sight until a reopen. The same rule as a window resize: the whole panel in, a wider one at 0.
+        const vw = Math.min(window.innerWidth, document.documentElement.clientWidth || window.innerWidth);
+        const maxLeft = Math.max(0, vw - wrap.getBoundingClientRect().width);
         dragMoved = true;
-        wrap.style.left = `${startLeft + e.clientX - dragFromX}px`;
+        wrap.style.left = `${Math.min(Math.max(0, startLeft + e.clientX - dragFromX), maxLeft)}px`;
         // ...and not past the bottom either: dropped there, the grip was out of reach and the next
         // content change snapped the panel up by itself
         const maxTop = Math.max(0, panelViewH() - wrap.getBoundingClientRect().height);

@@ -5063,3 +5063,24 @@ function panelDragRig(opts = {}) {
     r.move(600, 300);
     ok('VIS-PANELFRAME-4: the bar itself still drags', r.rect().left === 300 && r.rect().top === 290, [r.rect().left, r.rect().top]);
 }
+
+// ---- audit 3.1.343 VIS-PANELFRAME-2: a drag keeps the panel inside the window across ----
+// Chrome keeps sending mousemove past the window's edge while the button is held: only the top was
+// clamped, so a drag out to either side dropped the whole panel, title bar included, out of sight.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    let r = panelDragRig({left: 400, top: 100, width: 454, vw: 1500});
+    r.down(r.btn.slot, 820, 110);
+    r.move(-300, 110);
+    r.up();
+    ok('VIS-PANELFRAME-2: dragged past the left edge, the panel stops at 0', r.rect().left === 0, r.rect().left);
+    r = panelDragRig({left: 400, top: 100, width: 454, vw: 1500});
+    r.down(r.btn.slot, 500, 110);
+    r.move(2600, 110);
+    r.up();
+    ok('VIS-PANELFRAME-2: dragged past the right edge, its right edge stops at the window\'s', r.rect().right === 1500, r.rect().right);
+    r = panelDragRig({left: 400, top: 100, width: 454, vw: 1500});
+    r.down(r.btn.slot, 500, 110);
+    r.move(700, 110);
+    ok('VIS-PANELFRAME-2: a drag inside the window still follows the mouse', r.rect().left === 600, r.rect().left);
+}
