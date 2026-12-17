@@ -556,7 +556,10 @@ async function saveStartup() {
   mark('ready');
   try {
     const {mephisto_startup: prev = []} = await chrome.storage.local.get('mephisto_startup');
-    const rec = `${new Date(WORKER_T0).toISOString().slice(11, 19)}  ${startupMarks.join('  ')}`;
+    // UTC, as the trace lines (local time would tell the reader the user's zone; the report says UTC),
+    // and DD.MM: the five kept can span days
+    const iso = new Date(WORKER_T0).toISOString();
+    const rec = `${iso.slice(8, 10)}.${iso.slice(5, 7)} ${iso.slice(11, 19)}  ${startupMarks.join('  ')}`;
     await chrome.storage.local.set({mephisto_startup: [...prev, rec].slice(-STARTUP_KEEP)});
   } catch { /* storage full or the worker died first -- never break startup for a measurement */ }
 }
@@ -613,10 +616,10 @@ async function buildDiagnostics(ctx = {}) {
     `worker    ${workerLoadLine()}`,
     ctx.fen ? `position  ${ctx.fen}` : null,
     '',
-    '--- worker cold starts (most recent last) ---',
+    '--- worker cold starts, UTC (most recent last) ---',
     ...(starts.length ? starts : ['(none recorded)']),
     '',
-    `--- last ${traceRing.length} trace lines ---`,
+    `--- last ${traceRing.length} trace lines, UTC ---`,
     ...traceRing.map(l => `${l.t} ${l.body}` + (l.n > 1 ? `  (x${l.n}, last shown)` : '')),
   ].filter(l => l !== null);
   // through ANY field: the toolbar popup's `site` line carried it bare

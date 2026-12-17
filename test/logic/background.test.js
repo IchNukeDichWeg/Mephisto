@@ -3162,3 +3162,21 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
     ok('BACKGROUND1-RARE-1: ...and an options tab on another page is reused rather than the Review tab', withAbout.focused === 11 && !withAbout.created, withAbout);
     // the options page's own half (a Review tab ignores the flag) is checked in settings.test.js, UPDATER-5
 })().catch(e => { fails++; console.log('FAIL BACKGROUND1-RARE-1 checks threw: ' + (e && e.stack || e)); });
+
+// ==== BACKGROUND1-RARE-8: Copy Diagnostics says its times are UTC, and a cold start carries its day ====
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    let store = {mephisto_startup: []};
+    const chrome = {storage: {local: {get: async (k) => ({[k]: store[k]}), set: async (o) => { Object.assign(store, o); }}},
+        runtime: {id: 'x', getManifest: () => ({version: '1', name: 'M'})}, permissions: {getAll: async () => ({origins: []})}};
+    const c = vm.createContext({chrome, WORKER_T0: Date.UTC(2026, 11, 17, 18, 2, 11), startupMarks: ['ready +40ms'], mark() {},
+        navigator: {userAgent: 'Chrome/152.0', platform: 'Mac'}, nativePorts: {}, traceRing: [{t: '18:02:11.123', body: 'x | y', n: 1}],
+        checkBundledAssets: async () => ({ok: true}), offscreenStat: async () => 'ok', workerLoadLine: () => ''});
+    vm.runInContext(decls(b, ['STARTUP_KEEP', 'saveStartup', 'storedJson', 'buildDiagnostics']) + 'this.saveStartup = saveStartup; this.buildDiagnostics = buildDiagnostics;', c);
+    await c.saveStartup();
+    ok('BACKGROUND1-RARE-8: a cold start is stored with its DD.MM day and UTC clock time', store.mephisto_startup[0] === '17.12 18:02:11  ready +40ms', store.mephisto_startup);
+    const rep = (await c.buildDiagnostics({})).report;
+    ok('BACKGROUND1-RARE-8: the report labels the cold-start and trace times as UTC',
+       /--- worker cold starts, UTC/.test(rep) && /--- last 1 trace lines, UTC ---/.test(rep) && rep.includes('17.12 18:02:11'), rep.split('\n').slice(-6));
+})().catch(e => { fails++; console.log('FAIL BACKGROUND1-RARE-8 checks threw: ' + (e && e.stack || e)); });
