@@ -1169,6 +1169,21 @@ function mirrorStatusTitle(el) {
     new MutationObserver(sync).observe(el, {childList: true, characterData: true, subtree: true});
 }
 
+// The panel width a grip drag asks for. `g` is the drag's start: {fromX, fromY, startW, top, right},
+// `right` the right edge to keep, or null to keep the left one.
+// A grip on the window's right edge could only shrink the panel: in a maximized window the mouse
+// cannot go further right. Such a panel grows by the grip's vertical travel instead (the bottom edge
+// follows the mouse, the left edge moves out), which works in both directions.
+// The height follows the width (aspect-locked), so the width is also capped where the bottom reaches
+// the window's: uncapped, a 940px panel stood 1095px tall in a 950px window, its grip out of reach.
+// 340 still wins in a window too short for even that. A panel already past the bottom keeps its start
+// width as the cap (only shrinking), or the first wiggle snapped it.
+function gripResizeW(g, x, y, frameH) {
+    const fitW = Math.max(Math.floor((panelViewH() - g.top - 24) / frameH * POPUP_W), g.startW);
+    const drag = g.right === null ? x - g.fromX : Math.round((y - g.fromY) * POPUP_W / frameH);
+    return Math.min(Math.max(Math.min(g.startW + drag, fitW), 340), Math.round(window.innerWidth * 0.95));
+}
+
 async function toggleOverlay() {
     if (overlayEl(PANEL_OVERLAY_ID)) return closePanel();
     notePanelState('open');
@@ -1351,13 +1366,17 @@ async function toggleOverlay() {
     overlayListeners = new AbortController();
     const signal = overlayListeners.signal;
     // corner-drag resize; persists like drag does
-    let resizing = false, resizeFromX, resizeStartW, resizeTop;
+    let resizing = false, resizeAt = null;
     grip.addEventListener('mousedown', e => {
         resizing = true;
         frame.style.pointerEvents = 'none'; // the panel must not eat mousemove mid-resize
         const rect = wrap.getBoundingClientRect();
-        [resizeFromX, resizeStartW, resizeTop] = [e.clientX, rect.width, rect.top];
-        // anchor the top-left corner: growing a right-anchored panel would push it off-screen
+        const vw = Math.min(window.innerWidth, document.documentElement.clientWidth || window.innerWidth);
+        // a panel on the right edge (Dock Right, the fresh-install spot, or dragged there) keeps that
+        // edge and grows to the left, see gripResizeW
+        resizeAt = {fromX: e.clientX, fromY: e.clientY, startW: rect.width, top: rect.top,
+                    right: panelDock === 'right' || rect.right >= vw - 1 ? rect.right : null};
+        // positioned by left and top from here: a right-anchored panel's left follows its width below
         wrap.style.left = `${rect.left}px`;
         wrap.style.top = `${rect.top}px`;
         wrap.style.right = 'auto';
@@ -1368,23 +1387,19 @@ async function toggleOverlay() {
         if (!resizing) return;
         // the frame's own height, which is panelH() or more: a grown panel lost its bottom rows
         const frameH = parseFloat(frame.style.height) || panelH();
-        // the height follows the width (aspect-locked), so the width is also capped where the bottom
-        // reaches the window's: uncapped, a 940px panel stood 1095px tall in a 950px window, its grip
-        // out of reach. 340 still wins in a window too short for even that. A panel already past the
-        // bottom keeps its start width as the cap (only shrinking), or the first wiggle snapped it.
-        const fitW = Math.max(Math.floor((panelViewH() - resizeTop - 24) / frameH * POPUP_W), resizeStartW);
-        const w = Math.min(Math.max(Math.min(resizeStartW + e.clientX - resizeFromX, fitW), 340),
-            Math.round(window.innerWidth * 0.95));
+        const w = gripResizeW(resizeAt, e.clientX, e.clientY, frameH);
         scale = w / POPUP_W;
         wrap.style.width = `${w}px`;
         wrap.style.height = `${Math.round(24 + frameH * scale)}px`;
         frame.style.transform = `scale(${scale})`;
+        if (resizeAt.right !== null) wrap.style.left = `${Math.round(resizeAt.right - w)}px`;
     }, {signal});
     window.addEventListener('mouseup', () => {
         if (!resizing) return; // see the drag mouseup below for why this must be conditional
         resizing = false;
         frame.style.pointerEvents = 'auto';
-        // the grip grows rightwards, so re-dock (no-op for `free`) before persisting the box
+        // re-dock (no-op for `free`) before persisting the box: the resize placed it by its left edge,
+        // and a right-docked one goes back to `right: 0`
         applyPanelStyle();
         saveOverlayBox(wrap);
     }, {signal});

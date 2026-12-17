@@ -3718,11 +3718,15 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     // measured in the rig: uncapped, a 940px panel stood 1095px tall in a 950px window; capped, the grip stops at y 940
+    // the width math moved into gripResizeW (VIS-PANELFRAME-6): the same caps, run rather than pinned
+    const g = vm.createContext({POPUP_W: 568, window: {innerWidth: 1580}, panelViewH: () => 950});
+    vm.runInContext(declSrc(cs, 'gripResizeW'), g);
+    g.at = {fromX: 1000, fromY: 500, startW: 454, top: 100, right: null};
+    const fitW = Math.floor((950 - 100 - 24) / 646 * 568);   // 726: where the bottom meets the window
     ok('GRIP-FIT: the width is also capped where the aspect-locked height meets the window bottom, 340 still the floor',
-       /\[resizeFromX, resizeStartW, resizeTop\] = \[e\.clientX, rect\.width, rect\.top\];/.test(cs)
-       && /const fitW = Math\.max\(Math\.floor\(\(panelViewH\(\) - resizeTop - 24\) \/ frameH \* POPUP_W\), resizeStartW\);/.test(cs)
-       && /const w = Math\.min\(Math\.max\(Math\.min\(resizeStartW \+ e\.clientX - resizeFromX, fitW\), 340\),\s*Math\.round\(window\.innerWidth \* 0\.95\)\);/.test(cs)
-       && /wrap\.style\.height = `\$\{Math\.round\(24 \+ frameH \* scale\)\}px`;/.test(cs));
+       vm.runInContext('gripResizeW(at, 1600, 500, 646)', g) === fitW && vm.runInContext('gripResizeW(at, 100, 500, 646)', g) === 340
+       && /const w = gripResizeW\(resizeAt, e\.clientX, e\.clientY, frameH\);/.test(cs)
+       && /wrap\.style\.height = `\$\{Math\.round\(24 \+ frameH \* scale\)\}px`;/.test(cs), vm.runInContext('gripResizeW(at, 1600, 500, 646)', g));
 }
 // ---- PANEL-IN-VIEW: the panel's bottom (and the resize grip) is kept inside the window ----
 {
@@ -4919,4 +4923,29 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok('VIS-PANELFRAME-3: the compact read comes before the first resizePanelBox',
            tog.indexOf("MephistoConfig.get('compact')") > 0 && tog.indexOf("MephistoConfig.get('compact')") < tog.indexOf('resizePanelBox()'));
     })().catch(e => { fails++; console.log('FAIL VIS-PANELFRAME-3 checks threw: ' + (e && e.stack || e)); });
+}
+
+// ---- audit 3.1.343 VIS-PANELFRAME-6: the grip can enlarge a panel on the window's right edge ----
+// The width followed the mouse's x only, so a grip on the right edge (Dock Right, the fresh-install
+// spot) in a maximized window could only shrink the panel: the mouse cannot go further right.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const g = vm.createContext({POPUP_W: 568, window: {innerWidth: 1500}, panelViewH: () => 950});
+    vm.runInContext(declSrc(cs, 'gripResizeW'), g);
+    // a 454 px panel at right 1500 (the window edge), top 64, frame 646 tall: the grip sits at x 1500
+    g.at = {fromX: 1495, fromY: 565, startW: 454, top: 64, right: 1500};
+    const down = vm.runInContext('gripResizeW(at, 1495, 665, 646)', g);
+    ok('VIS-PANELFRAME-6: on the right edge, 100 px down grows the panel so its bottom follows the mouse',
+       down === 454 + Math.round(100 * 568 / 646), down);
+    ok('VIS-PANELFRAME-6: ...100 px up shrinks it, and sideways alone does nothing',
+       vm.runInContext('gripResizeW(at, 1495, 465, 646)', g) === 454 - Math.round(100 * 568 / 646)
+       && vm.runInContext('gripResizeW(at, 1300, 565, 646)', g) === 454);
+    g.at.right = null;
+    ok('VIS-PANELFRAME-6: a panel away from the edge still follows the mouse across',
+       vm.runInContext('gripResizeW(at, 1395, 565, 646)', g) === 354 && vm.runInContext('gripResizeW(at, 1495, 665, 646)', g) === 454);
+    const tog = declSrc(cs, 'toggleOverlay');
+    ok('VIS-PANELFRAME-6: a docked-right panel or one touching the right edge keeps that edge while it grows',
+       /right: panelDock === 'right' \|\| rect\.right >= vw - 1 \? rect\.right : null\}/.test(tog)
+       && /if \(resizeAt\.right !== null\) wrap\.style\.left = `\$\{Math\.round\(resizeAt\.right - w\)\}px`;/.test(tog));
 }
