@@ -324,7 +324,8 @@ async function initPanel(root, tabId) {
     // engines dropped in this version: migrate stale selections to the default
     const REMOVED_ENGINES = ['stockfish-6', 'stockfish-16-nnue-40', 'stockfish-16-nnue-7', 'lc0', 'stockfish-17-nnue-79'];
     let storedEngine = JSON.parse(MephistoConfig.get('engine'));
-    if (REMOVED_ENGINES.includes(storedEngine)) storedEngine = null;
+    // a non-string (a hand-edited import) would reach every engine-id comparison as-is
+    if (typeof storedEngine !== 'string' || REMOVED_ENGINES.includes(storedEngine)) storedEngine = null;
     config = {
         engine: MephistoConfig.liveEngine(storedEngine) || 'stockfish-19-nnue',
         // 4PC mode override: 'auto' reads chess.com's mode chip; the mode changes the rules, so a wrong read needs a manual fix.
@@ -398,12 +399,18 @@ async function initPanel(root, tabId) {
             } catch (e) { return 'balanced'; }
         })(),
         theme: MephistoConfig.theme(),
-        // the stored value, or this default when it is unset or falsy (`||`)
+        // The stored value, or this default when it is unset, falsy or of another type. Import checks only
+        // that a value is JSON, so a hand-edited "pieces": 1 reached `config.pieces.split` below as a number
+        // and threw, leaving the panel dead on every site. A numeric string still counts as its number.
         ...Object.fromEntries(Object.entries({
             variant: 'chess', maia2_oppo_elo: 1500, compute_depth: 16, multiple_lines: 1, memory: 512,
             auto_resign_cp: 900, safety_net_mode: 'quiet', safety_net_drop: 10, bot_trick_game: 'auto',
             bot_trick_pgn: '', threat_human_elo: 1500, language: 'en', pieces: 'wikipedia.svg', board: 'brown',
-        }).map(([k, d]) => [k, JSON.parse(MephistoConfig.get(k)) || d])),
+        }).map(([k, d]) => {
+            const v = JSON.parse(MephistoConfig.get(k));
+            if (typeof d === 'number') return [k, Number(v) || d];
+            return [k, (v && typeof v === 'string') ? v : d];
+        })),
         // Switches, off unless stored on. The content script only sees keys listed here; an unlisted setting
         // silently does nothing.
         ...Object.fromEntries([

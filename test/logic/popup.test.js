@@ -9740,3 +9740,28 @@ const G1 = (() => {
            && r[1][1] === de['panel.msg.no_eval'], r);
     } catch (e) { fails++; console.log('FAIL SHOT-LIVE-5 (review) threw: ' + (e && e.stack || e)); }
 }
+// ---- audit 3.1.343 POPUP1-RARE-6: a wrong-typed imported setting falls back to its default, not a dead panel ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    try {
+        const ip = declSrc(psrc, 'initPanel');
+        // the real default-backed block of the config literal, run on a stubbed store
+        const from = ip.indexOf('...Object.fromEntries(Object.entries({');
+        const block = ip.slice(from, ip.indexOf('\n        })),', from) + '\n        })),'.length);
+        const read = (stored) => {
+            const c = vm.createContext({JSON, Number, Object, STORE: stored});
+            return vm.runInContext(`var MephistoConfig = {get: (k) => (k in STORE) ? STORE[k] : null}; ({${block}})`, c);
+        };
+        let cfg = read({pieces: '1', board: 'true', language: '5', multiple_lines: '"oops"', variant: '{}'});
+        ok('POPUP1-RARE-6: a numeric "pieces" from an import falls back to the default set',
+           cfg.pieces === 'wikipedia.svg' && typeof cfg.pieces.split === 'function', cfg.pieces);
+        ok('POPUP1-RARE-6: ...and so does every other wrong-typed key',
+           cfg.board === 'brown' && cfg.language === 'en' && cfg.multiple_lines === 1 && cfg.variant === 'chess', cfg);
+        cfg = read({pieces: '"neo.png"', language: '"de"', multiple_lines: '3', memory: '"1024"', bot_trick_pgn: '""'});
+        ok('POPUP1-RARE-6: ...a right-typed value is kept, and a numeric string counts as its number',
+           cfg.pieces === 'neo.png' && cfg.language === 'de' && cfg.multiple_lines === 3 && cfg.memory === 1024 && cfg.bot_trick_pgn === '', cfg);
+        ok('POPUP1-RARE-6: ...a non-string stored engine falls back to the default engine',
+           /if \(typeof storedEngine !== 'string' \|\| REMOVED_ENGINES\.includes\(storedEngine\)\) storedEngine = null;/.test(ip));
+    } catch (e) { fails++; console.log('FAIL POPUP1-RARE-6 threw: ' + (e && e.stack || e)); }
+}
