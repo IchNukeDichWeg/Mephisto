@@ -12314,3 +12314,27 @@ const G1 = (() => {
     }
     ok('POPUP4-VIS-4: on all 64 squares, either orientation, the badge stays inside the 8x8 viewBox (h8 ran to 8.12 / -0.12)', bad.length === 0, bad.slice(0, 8));
 }
+// ---- audit 3.1.343 POPUP4-RARE-3: in a winning position a line that walks into mate was drawn almost as thick as the best ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const ss = s.indexOf('    function strokeFunc(line) {');
+    const se = s.indexOf('\n    }', s.indexOf('return Math.min(MAX_STROKE, Math.max(MIN_STROKE, stroke))', ss)) + 6;
+    const width = (turn, lines, i) => {
+        const c = vm.createContext({});
+        vm.runInContext(`var turn = ${JSON.stringify(turn)}; var last_eval = {lines: ${JSON.stringify(lines)}};\n${s.slice(ss, se)}`, c);
+        return vm.runInContext(`strokeFunc(last_eval.lines[${i}])`, c);
+    };
+    // the parser stores only `mate` (white-relative) for a mate score; white is +5, a sound +4.5 second, a move that gets mated
+    const win = [{move: 'a1a2', score: 500}, {move: 'b1b2', score: 450}, {move: 'c1c2', mate: -2}];
+    ok('POPUP4-RARE-3: +5 for white, a line that walks into mate gets the thinnest arrow (was 0.2125, wider than any sound second)',
+       width('w', win, 2) === 0.075, width('w', win, 2));
+    ok('POPUP4-RARE-3: ...and is thinner than the sound +4.5 second', width('w', win, 2) < width('w', win, 1));
+    // the same from black's side: black mates in 3 on top, a second line lets white mate
+    const blk = [{move: 'a7a6', mate: -3}, {move: 'b7b6', mate: -5}, {move: 'c7c6', mate: 2}];
+    ok('POPUP4-RARE-3: black mating: a slower mate of ours stays near-best width', width('b', blk, 1) === 0.2125, width('b', blk, 1));
+    ok('POPUP4-RARE-3: ...a line where white mates us is the thinnest', width('b', blk, 2) === 0.075, width('b', blk, 2));
+    // a top line that is a mate AGAINST the mover is not "winning"; every other line is thin, and the width is a number
+    const lost = [{move: 'a1a2', mate: -1}, {move: 'b1b2', score: -900}];
+    ok('POPUP4-RARE-3: being mated on the best line: the other line is MIN_STROKE, never NaN', width('w', lost, 1) === 0.075, width('w', lost, 1));
+}

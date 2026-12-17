@@ -9537,19 +9537,23 @@ function draw_moves() {
         const MAX_STROKE = 0.225, MIN_STROKE = 0.075;
         const STROKE_SHIM = 0.0125;
 
+        const sign = (turn === 'w') ? 1 : -1;
         const top_line = last_eval.lines[0];
-        const top_score = (turn === 'w' ? 1 : -1) * top_line.score / 100;
-        const score = (turn === 'w' ? 1 : -1) * line.score / 100;
+        const top_score = sign * top_line.score / 100;
+        const score = sign * line.score / 100;
+        // A mate line carries only `mate` (white-relative), so its score is NaN and the sign says who
+        // mates: a line walking into mate was drawn near-best width in a winning position.
+        const top_mates = isNaN(top_score) && sign * top_line.mate > 0;
         if (top_line.move === line.move) return MAX_STROKE + 2 * STROKE_SHIM;
-        if (isNaN(top_score) || top_score >= WINNING_THRESHOLD) { // winning
-            if (isNaN(score)) return MAX_STROKE - STROKE_SHIM; // mates
+        if (top_mates || top_score >= WINNING_THRESHOLD) { // winning
+            if (isNaN(score)) return sign * line.mate > 0 ? MAX_STROKE - STROKE_SHIM : MIN_STROKE; // our mate, or theirs
             if (score < WINNING_THRESHOLD) return MIN_STROKE; // throwing the win away
-            const delta = (isNaN(top_score) ? MATE_SCORE : top_score) - score;
+            const delta = (top_mates ? MATE_SCORE : top_score) - score;
             if (delta <= 0) return MAX_STROKE - 2 * STROKE_SHIM;
             return Math.min(MAX_STROKE, Math.max(MIN_STROKE, MAX_STROKE - 2 * STROKE_SHIM - delta / 150));
         }
         const delta = top_score - score;
-        if (isNaN(score) || delta >= WINNING_THRESHOLD) return MIN_STROKE; // too losing, or mated
+        if (isNaN(delta) || delta >= WINNING_THRESHOLD) return MIN_STROKE; // too losing, mated, or being mated anyway
         const stroke = MAX_STROKE - delta / 15;
         return Math.min(MAX_STROKE, Math.max(MIN_STROKE, stroke))
     }
