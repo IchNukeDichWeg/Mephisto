@@ -4098,3 +4098,51 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('TRICKY-STRIP: "2 tricky" (no "trickys"), after the errors, in #7a66f4',
        text === 'White 80% · 2 trickyBlack 80% · 1 blunder · 1 tricky' && /color:#7a66f4">2 tricky</.test(box.innerHTML), text);
 }
+
+// ---- audit 3.1.343 CONTENT1-RARE-15: two tabs on one site keep each other's custom starts ----
+// Each tab writes its whole start list back from a copy loaded once; a copy from before the other
+// tab's start dropped that start (a chess.com 960 game then replayed from the standard start).
+{
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const lru = fs.readFileSync(ROOT + '/lib/lru.min.js', 'utf8');
+    const from = s.indexOf('function mergeStoredStarts(');
+    const merge = from < 0 ? '' : s.slice(from, s.indexOf('/* extension context not ready */ }', from) + 36);
+    const body = lru + ';\nlet startPosCache;\n' + ['SITE_KEYS', 'SITE_LEGACY', 'siteValues', 'loadSiteValues', 'saveSiteValue', 'DEFAULT_POSITION'].map(n => declSrc(s, n)).join('\n')
+        + '\n' + merge + '\n' + s.slice(s.indexOf('function loadStartPosCache()'), s.indexOf('\n}\n', s.indexOf('function writeStartPos(')) + 3);
+    const KEY = 'site.cache.www.chess.com';
+    let store = {}, queue = [], writes = 0;
+    const listeners = [];
+    const storage = {local: {get: async (keys) => Object.fromEntries([].concat(keys).filter(k => k in store).map(k => [k, JSON.parse(JSON.stringify(store[k]))])),
+        set: async (o) => { writes++; for (const k in o) { store[k] = JSON.parse(JSON.stringify(o[k])); queue.push({[k]: {newValue: JSON.parse(JSON.stringify(o[k]))}}); } }},
+        onChanged: {addListener: (f) => listeners.push(f)}};
+    const deliver = () => { let n = 0; while (queue.length && n < 100) { const ch = queue.shift(); listeners.forEach(f => f(ch, 'local')); n++; } return n; };
+    const tab = async (path) => {
+        const c = vm.createContext({Date, JSON, Object, Number, String, Set, Map, console, site: 'chesscom',
+            location: {hostname: 'www.chess.com', pathname: path, search: '', href: 'https://www.chess.com' + path},
+            localStorage: {getItem: () => null, removeItem() {}}, chrome: {storage}, isChesscomVariants: () => false});
+        vm.runInContext(body, c);
+        await vm.runInContext('loadSiteValues()', c);
+        vm.runInContext('startPosCache = loadStartPosCache()', c);
+        return {file: (k, ts) => vm.runInContext(`writeStartPos(${JSON.stringify(k)}, {position: 'P-${k}', timestamp: ${ts}})`, c),
+                read: (k) => vm.runInContext(`readStartPos(${JSON.stringify(k)})?.position`, c)};
+    };
+    (async () => {
+        const a = await tab('/game/live/1'), b = await tab('/game/live/2');
+        a.file('/game/live/1', 100); await 0; deliver();
+        b.file('/game/live/2', 200); await 0; deliver();
+        const keys = () => (store[KEY] || []).map(e => e.key).sort().join();
+        ok('CONTENT1-RARE-15: a tab whose copy predates the other tab\'s start keeps it on its own write',
+           keys() === '/game/live/1,/game/live/2', store[KEY]);
+        // both write before either hears the other: the merge writes the lost start back
+        a.file('/game/live/3', 300); b.file('/game/live/4', 400); await 0;
+        const rounds = deliver();
+        await 0; deliver(); await 0; deliver();
+        ok('CONTENT1-RARE-15: two writes at the same moment both survive, and the tabs stop writing',
+           keys() === '/game/live/1,/game/live/2,/game/live/3,/game/live/4' && queue.length === 0 && rounds < 20, {stored: store[KEY], rounds});
+        const c = await tab('/game/live/1');
+        ok('CONTENT1-RARE-15: a reload of the first tab still finds its start', c.read('/game/live/1') === 'P-/game/live/1' && a.read('/game/live/4') === 'P-/game/live/4');
+        for (let i = 0; i < 12; i++) { a.file('/g/' + i, 1000 + i); await 0; deliver(); }
+        ok('CONTENT1-RARE-15: the list still keeps only the 10 newest', (store[KEY] || []).length === 10 && !keys().includes('/game/live/1'), store[KEY]);
+    })().catch(e => ok('CONTENT1-RARE-15 ran', false, String(e && e.stack || e)));
+}

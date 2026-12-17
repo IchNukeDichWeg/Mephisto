@@ -91,6 +91,34 @@ function saveSiteValue(name, value) {
     if (siteValues) siteValues[name] = value;
     try { chrome.storage.local.set({[SITE_KEYS[name]]: value}).catch(() => {}); } catch (e) { /* extension reloaded */ }
 }
+// Every tab on a site writes its WHOLE start list back (saveStartPosCache), from a copy loaded once.
+// A tab whose copy predated another tab's new start dropped that start on its next write, and a
+// chess.com 960 game reloaded mid-game then replayed from the standard start. So other tabs' lists
+// are merged in as they land: per game the newer timestamp wins, the 10 newest stay. A merge that
+// keeps something the stored list lacks (two tabs writing at once) writes back; the order is fixed by
+// timestamp then key, so two tabs agree and stop.
+function mergeStoredStarts(list) {
+    if (!siteValues || !Array.isArray(list)) return;   // not loaded yet: the load reads the newest list
+    const mine = startPosCache ? startPosCache.toJSON() : (Array.isArray(siteValues.cache) ? siteValues.cache : []);
+    const stamp = (e) => Number(e.value?.timestamp) || 0;
+    const byKey = new Map();
+    for (const e of [...mine, ...list]) {
+        if (!e || typeof e !== 'object' || e.key == null) continue;
+        const had = byKey.get(e.key);
+        if (!had || stamp(e) > stamp(had)) byKey.set(e.key, e);
+    }
+    const merged = [...byKey.values()]
+        .sort((a, b) => stamp(b) - stamp(a) || (String(a.key) < String(b.key) ? -1 : 1)).slice(0, 10);
+    siteValues.cache = merged;
+    if (startPosCache) startPosCache = loadStartPosCache();
+    const stored = new Set(list.filter(e => e && typeof e === 'object').map(e => e.key + '\n' + stamp(e)));
+    if (merged.some(e => !stored.has(e.key + '\n' + stamp(e)))) saveSiteValue('cache', merged);
+}
+try {
+    chrome.storage.onChanged.addListener((changes, area) => {
+        if (area === 'local' && changes[SITE_KEYS.cache]) mergeStoredStarts(changes[SITE_KEYS.cache].newValue);
+    });
+} catch (e) { /* extension context not ready */ }
 
 const DEFAULT_POSITION = 'w*****b-r-a8*****b-n-b8*****b-b-c8*****b-q-d8*****b-k-e8*****b-b-f8*****b-n-g8*****' +
     'b-r-h8*****b-p-a7*****b-p-b7*****b-p-c7*****b-p-d7*****b-p-e7*****b-p-f7*****b-p-g7*****b-p-h7*****' +
