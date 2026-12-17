@@ -5332,7 +5332,10 @@ function move_reason(fen, uci) {
         const from = uci.slice(0, 2), to = uci.slice(2, 4);
         const mover = before.get(from);
         if (!mover) return '';
-        const captured = before.get(to);
+        // Chess960 engines write castling as king-takes-own-rook (e1h1): our own piece on `to` is no capture
+        // (it read "wins a rook" and skipped the saves/threatens checks)
+        const target = before.get(to);
+        const captured = target && target.color !== mover.color ? target : null;
         const rec = before.move({from, to, promotion: uci[4]});
         if (!rec) return '';
 

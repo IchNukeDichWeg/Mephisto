@@ -11417,3 +11417,25 @@ const G1 = (() => {
     ok('POPUP2-RARE-3 (3.1.343): ...and a hit landing after the close keeps its line but shows, plays and searches nothing',
        !err && r.hit.line > 0 && r.hit.played.length === 0 && r.hit.shown.length === 0 && r.hit.reentered.length === 0 && r.hit.suffix === 0, err || r.hit);
 }
+// Audit 3.1.343 POPUP3-RARE-5: Chess960 engines write castling as king-takes-own-rook (e1h1), chess.js takes
+// that alias, and move_reason read our own rook on h1 as a capture: "Why: wins a rook". Runs the REAL
+// move_reason and biggest_hanging with the REAL lib/chess.js.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    let err = null, r = {};
+    try {
+        const c = vm.createContext({console}); c.self = c;
+        vm.runInContext(fs.readFileSync(ROOT + '/lib/lru.min.js', 'utf8') + ';' + fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+        vm.runInContext(`var config = {variant: 'fischerandom', move_reason: true}; const chess_memo = new LRU(512);
+            const tablebase_reason = () => '';\n`
+            + ['REASON_PIECE_CP', 'REASON_FORK_MIN', 'chess_memoized', 'biggest_hanging', 'biggest_hanging_now', 'move_reason'].map(n => declSrc(s, n)).join('\n'), c);
+        const why = (fen, uci) => vm.runInContext(`move_reason(${JSON.stringify(fen)}, '${uci}')`, c);
+        r.oo = why('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQK2R w KQkq - 0 1', 'e1h1');
+        r.ooo = why('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/R3KBNR w KQkq - 0 1', 'e1a1');
+        // the control: a real free capture is still named
+        r.real = why('4k3/8/8/3n4/8/8/8/3QK3 w - - 0 1', 'd1d5');
+    } catch (e) { err = e.message; }
+    ok('POPUP3-RARE-5 (3.1.343): Chess960 castling written king-takes-rook is not "wins a rook", either side; a real free capture still is',
+       !err && !/wins/.test(r.oo) && !/wins/.test(r.ooo) && r.real === 'wins a knight', err || r);
+}
