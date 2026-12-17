@@ -13,10 +13,19 @@ async function applyLanguage(lang) {
     await MephistoI18n.use(lang || JSON.parse(MephistoConfig.get('language') || '"en"'));
     MephistoI18n.apply(document);
     document.documentElement.lang = MephistoI18n.lang;
+    syncTabTitle();
     // Materialize copies data-tooltip at creation: rebuild, at decorateTooltips' 250 ms
     M.Tooltip.init(document.querySelectorAll('.tooltipped'), {enterDelay: 250});
 }
 window.mephistoApplyLanguage = applyLanguage;
+
+// The tab and history name the page in the UI language: the static <title> was an English "Mephisto
+// Options" on every page. Read from #title, which injectPage and a language change both fill.
+// textContent, not innerText: the header's CSS case must not reach the tab.
+function syncTabTitle() {
+    const name = document.getElementById('title')?.textContent?.trim();
+    document.title = name ? `Mephisto: ${name}` : 'Mephisto';
+}
 
 // A select's chosen label that ends in an ellipsis shows in full on hover ("Stockfish 18 (online -
 // chess-api.com, position leaves your machine)" lost its privacy half at every width, de/ru Panel Style
@@ -105,6 +114,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const titleKey = navEntry.dataset?.i18n;
         titleElem.innerText = titleKey ? MephistoI18n.t(titleKey, pageModule.title) : pageModule.title;
         if (titleKey) titleElem.dataset.i18n = titleKey; else if (titleElem.dataset) delete titleElem.dataset.i18n;
+        syncTabTitle();
 
         paintRanges();
         setTimeout(paintRanges, 150); // some range values are set just after onInit

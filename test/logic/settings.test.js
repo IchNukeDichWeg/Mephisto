@@ -893,10 +893,10 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const c = vm.createContext({
         MephistoI18n: {lang: 'de', use: async () => {}, apply: () => {}},
         MephistoConfig: {get: () => '"de"'},
-        document: {documentElement: {}, querySelectorAll: () => []},
+        document: {documentElement: {}, querySelectorAll: () => [], getElementById: () => null},
         M: {Tooltip: {init: (els, opts) => delays.push(opts && opts.enterDelay)}},
     });
-    vm.runInContext(declSrc(osrc, 'applyLanguage') + '\nthis.applyLanguage = applyLanguage;', c);
+    vm.runInContext(declSrc(osrc, 'applyLanguage') + '\n' + declSrc(osrc, 'syncTabTitle') + '\nthis.applyLanguage = applyLanguage;', c);
     const page = /decorateTooltips\(\) \{[\s\S]*?M\.Tooltip\.init\([^,]+, \{enterDelay: (\d+)\}\)/.exec(ssrc);
     (async () => {
         await c.applyLanguage('de');
@@ -5872,4 +5872,57 @@ const HK = (() => {
         const gap = D['--mp-text'] && D['--mp-mute'] ? cr(D['--mp-text'], D['--mp-mute']) : 0;
         ok(`SHOT-GEN-DARK-20: ...and in dark mode stay clearly dimmer than typed text (2:1 or more, #d1d1d1 was 1.3:1)`, gap >= 2, gap.toFixed(2));
     }
+}
+// ---- audit 3.1.343 SHOT-SMALLPAGES-19: the options tab names the page in the UI language ----
+// the static <title> read an English "Mephisto Options" on every page and in every language
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const osrc = fs.readFileSync(ROOT + '/src/options/options.js', 'utf8').replace(/^import .*$/m, '');
+    const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+    const settle = async () => { for (let i = 0; i < 6; i++) await sleep(5); };
+    const doc = {}, win = {};
+    const on = (m) => (t, f) => (m[t] = m[t] || []).push(f);
+    const cls = {add() {}, remove() {}, contains: () => false, toggle() {}};
+    const navUl = {id: 'nav-mobile', tagName: 'UL', classList: cls};
+    const anchors = {};
+    for (const p of ['settings/general', 'about']) {
+        const li = {id: '', tagName: 'LI', classList: cls, parentElement: navUl};
+        anchors[p] = {id: p, tagName: 'A', hash: '#' + p, classList: cls, parentElement: li, dataset: {i18n: 'nav_' + p}, addEventListener(t, f) { this.onclick = f; }};
+    }
+    // #title as the DOM has it: innerText and textContent are one text
+    const title = {dataset: {}, _t: '', get innerText() { return this._t; }, set innerText(v) { this._t = v; }, get textContent() { return this._t; }};
+    const de = {'nav_settings/general': 'Allgemeine Einstellungen', nav_about: 'Über'};
+    let lang = 'en';
+    const document = {title: 'Mephisto Options', addEventListener: on(doc), documentElement: {classList: cls},
+        getElementById: (id) => anchors[id] || ({title, header: {scrollIntoView() {}}})[id] || null,
+        querySelector: (s) => s === 'head' ? {appendChild() {}} : {innerHTML: ''},
+        querySelectorAll: (s) => s === '#nav-mobile a.menu-item' ? Object.values(anchors) : [],
+        getElementsByClassName: () => []};
+    const loc = {h: '#about', get hash() { return this.h; }, set hash(v) { this.h = v.startsWith('#') ? v : '#' + v; }};
+    const c = vm.createContext({console, setTimeout, Promise, JSON, Array, location: loc, document,
+        M: {Sidenav: {init() {}}, ScrollSpy: {init: () => []}, Tooltip: {init() {}}},
+        MephistoConfig: {get: () => null, ready: Promise.resolve(), themeIsDark: () => false},
+        chrome: {storage: {onChanged: {addListener() {}}}},
+        // apply() rewrites #title from its data-i18n key, as the real one does
+        MephistoI18n: {use: async (l) => { lang = l; c.MephistoI18n.lang = l; }, lang: 'en',
+            t: (k, fb) => lang === 'de' ? de[k] : fb,
+            apply() { if (title.dataset.i18n && lang === 'de') title.innerText = de[title.dataset.i18n]; }},
+        require: async (path, type = 'js') => type === 'html' ? {innerHTML: ''} : type === 'css' ? {} :
+            {title: path.includes('about') ? 'About' : 'General Settings', page: {onInit() {}}}});
+    c.window = c; c.addEventListener = on(win);
+    vm.runInContext(osrc, c);
+    (async () => {
+        doc.DOMContentLoaded.forEach(f => f());
+        await settle();
+        const en = document.title;
+        await c.applyLanguage('de');
+        const deAbout = document.title;
+        anchors['settings/general'].onclick({target: anchors['settings/general']});
+        await settle();
+        ok('SHOT-SMALLPAGES-19: the options tab names the page, not "Mephisto Options"', en === 'Mephisto: About', en);
+        ok('...a language change renames the tab, and a page change follows in that language',
+           deAbout === 'Mephisto: Über' && document.title === 'Mephisto: Allgemeine Einstellungen', [deAbout, document.title]);
+        const html = fs.readFileSync(ROOT + '/src/options/options.html', 'utf8');
+        ok('...the static <title> shown before the script runs carries no English "Options"', /<title>Mephisto<\/title>/.test(html), /<title>[^<]*/.exec(html)?.[0]);
+    })();
 }
