@@ -6100,3 +6100,24 @@ const HK = (() => {
     }
     ok('SHOT-SMALLPAGES-13: every outside link on the three prose pages, markup and all 14 locales, opens in a new tab', links >= 7 && bad.length === 0, [links, bad.slice(0, 4)]);
 }
+// ---- audit 3.1.343 SHOT-SMALLPAGES-14: Getting Started names the modes the Moves select really offers ----
+// it described a "Best Move" default the select never had, left Manual Mode out and called the panel a popup
+// window; checked per locale, since each heading must carry the select's own label in that language
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const path = require('path');
+    const locDir = path.join(ROOT, 'src/i18n/locales');
+    const locs = Object.fromEntries(fs.readdirSync(locDir).filter(f => f.endsWith('.json')).map(f => [f.slice(0, -5), JSON.parse(fs.readFileSync(path.join(locDir, f), 'utf8'))]));
+    const gen = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
+    const sel = gen.match(/<select id="moves_view">([\s\S]*?)<\/select>/)[1];
+    const optKeys = [...sel.matchAll(/data-i18n="([^"]+)"/g)].map(m => m[1]);
+    const gs = fs.readFileSync(ROOT + '/src/options/pages/getting-started/getting-started.html', 'utf8');
+    const headKeys = [...gs.matchAll(/<h5 data-i18n="([^"]+)"/g)].map(m => m[1]);
+    const missing = [];
+    for (const [lang, d] of Object.entries(locs)) for (const k of optKeys)
+        if (!headKeys.some(h => (d[h] || '').startsWith(d[k]))) missing.push(`${lang}:${k} "${d[k]}"`);
+    ok('SHOT-SMALLPAGES-14: every Moves option has a Getting Started heading that starts with its label, in all 14 locales',
+       optKeys.length === 5 && Object.keys(locs).length === 14 && missing.length === 0, missing.slice(0, 6));
+    const en = [...gs.matchAll(/data-i18n(?:-html)?="(gs\.[^"]+)"/g)].map(m => locs.en[m[1]] || '').join(' ');
+    ok('SHOT-SMALLPAGES-14: ...no "Best Move" mode and no popup window in the English guide', !/Best Move|popup window/.test(en + gs), (en + gs).match(/.{0,30}(Best Move|popup window).{0,30}/));
+}

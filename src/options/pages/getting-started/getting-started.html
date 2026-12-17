@@ -25,22 +25,22 @@
             </p>
             <h5 data-i18n="gs.further">Further Analysis</h5>
             <p data-i18n="gs.further_text">
-                In Mephisto's popup window, you can click the button in the bottom-left corner to open the current
+                In Mephisto's panel, you can click the button in the bottom-left corner to open the current
                 position in Lichess's analysis board for in-depth analysis. This page will be opened in a new tab.
             </p>
         </div>
         <div id="configuration" class="section big-section scrollspy">
             <h3 class="header" data-i18n="gs.configuration">Configuration</h3>
             <p data-i18n="gs.configuration_text">
-                Mephisto supports several modes of operation that can be configured under "Settings".
+                Mephisto supports several modes of operation. Pick one with Moves under "Settings".
             </p>
-            <h5 data-i18n="gs.best_move">Best Move</h5>
-            <p data-i18n="gs.best_move_text">
-                This is the default mode. Mephisto presents the best move and the Stockfish evaluation for the
-                position, with the best move displayed as a blue arrow. Switch on Show Threat Analysis (off by
-                default) to add the opponent's best response to it as a red arrow.
+            <h5 data-i18n="gs.off">Off (analysis only)</h5>
+            <p data-i18n="gs.off_text">
+                This is the default. Mephisto presents the best move and the Stockfish evaluation for the position,
+                with the best move displayed as a blue arrow, and you play the moves yourself. Switch on Show Threat
+                Analysis (off by default) to add the opponent's best response to it as a red arrow.
             </p>
-            <h5 data-i18n="gs.hand_brain">Hand & Brain</h5>
+            <h5 data-i18n="gs.hand_brain">"Hand &amp; Brain" Mode</h5>
             <p data-i18n="gs.hand_brain_text">
                 Mephisto presents the Stockfish evaluation for the position and acts as the "Brain", telling you the
                 type of the piece to move. From there, it is your job as the "Hand" to find and play the best move
@@ -51,6 +51,11 @@
                 Instead of autoplaying, Mephisto draws all of its analysis arrows (the best line, alternatives and,
                 with Show Threat Analysis on, the opponent's threat) directly onto the site's board while it keeps
                 evaluating. You play the moves yourself, at your own pace.
+            </p>
+            <h5 data-i18n="gs.manual_mode">Manual Mode</h5>
+            <p data-i18n="gs.manual_mode_text">
+                The engine keeps thinking until you press the play-move hotkey (Space by default), then Mephisto plays
+                its best move over the board. You decide when each move is played.
             </p>
             <h5 data-i18n="gs.autoplay">Autoplay</h5>
             <p data-i18n="gs.autoplay_text">
