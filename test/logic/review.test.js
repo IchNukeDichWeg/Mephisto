@@ -5876,3 +5876,17 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
            evals.join(' ') === '0.30 0.80', evals);
     } catch (e) { fails++; console.log('FAIL REVIEW2-VIS-2 threw: ' + (e && e.stack || e)); }
 }
+// ---- audit 3.1.343 VIS-FORMATS-15: the exported move table names the units of Lost and Time ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    try {
+        const ctx = vm.createContext({String, esc: String, moveLabel: (m) => m.san, shownClass: (m) => m.klass, shownLabel: String,
+            scoreText: (cp) => (cp / 100).toFixed(2), lossNum: (m) => String(m.cpLoss), uciToSan: () => '', Core: {phaseOf: () => 'opening'},
+            report: {phases: {}, positions: [{fen: 'a', lines: [{cp: 20}]}, {fen: 'b', lines: [{cp: -70}]}],
+                     moves: [{ply: 0, san: 'f3', klass: 'mistake', cpLoss: 87, seconds: 12.3}]}});
+        vm.runInContext(declSrc(rj, 'exportMoveTable'), ctx);
+        const heads = [...vm.runInContext('exportMoveTable()', ctx).matchAll(/<th>([^<]*)<\/th>/g)].map(m => m[1]);
+        ok('VIS-FORMATS-15: the bare 87 and 12.3 sit under "Lost (cp)" and "Time (s)"',
+           heads[3] === 'Lost (cp)' && heads[5] === 'Time (s)', heads);
+    } catch (e) { fails++; console.log('FAIL VIS-FORMATS-15 threw: ' + (e && e.stack || e)); }
+}

@@ -2463,7 +2463,8 @@ async function inlineImage(url) {
 
 // The full move table, a click away on the page but not in a file. Eval is White's view of the position
 // AFTER the move, as on the eval bar and in the PGN's [%eval]: positions[m.ply] showed a blunder beside
-// the healthy eval it threw away.
+// the healthy eval it threw away. Lost and Time carry their units in the header: a saved file has no
+// tooltip to say that 87 is centipawns and 12.3 seconds.
 function exportMoveTable() {
     const whiteCp = (m) => report.positions[m.ply + 1]?.lines?.[0]?.cp;
     const rows = report.moves.map(m => `<tr>
@@ -2480,7 +2481,7 @@ function exportMoveTable() {
     </tr>`).join('\n');
     return `<section class="set-sec"><h3 class="set-h">Every move</h3>
       <table class="rv-table"><thead><tr>
-        <th>Move</th><th>Quality</th><th>Eval</th><th>Lost</th><th>Rank</th><th>Time</th>
+        <th>Move</th><th>Quality</th><th>Eval</th><th>Lost (cp)</th><th>Rank</th><th>Time (s)</th>
         <th>Engine</th><th>Human model</th><th>Phase</th>
       </tr></thead><tbody>${rows}</tbody></table></section>`;
 }
