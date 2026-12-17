@@ -134,11 +134,9 @@ export async function createMaia2Engine(listen, initialSelf, initialOppo) {
         const view = black ? new Chess('chess', mirrorFen(board.fen())) : board;
         const legal = view.moves({ verbose: true }).map(m => m.from + m.to + (m.promotion || ''));
         if (!legal.length) { listen('bestmove (none)'); return; }
-        const out = await session.run({
-            boards: new ort.Tensor('float32', boardTensor(view), [1, MOVE_PLANES, 8, 8]),
-            elo_self: new ort.Tensor('int64', BigInt64Array.from([BigInt(eloBucket(selfElo))]), [1]),
-            elo_oppo: new ort.Tensor('int64', BigInt64Array.from([BigInt(eloBucket(oppoElo))]), [1]),
-        });
+        const boards = new ort.Tensor('float32', boardTensor(view), [1, MOVE_PLANES, 8, 8]);
+        const bucket = (v) => new ort.Tensor('int64', BigInt64Array.from([BigInt(eloBucket(v))]), [1]);
+        const out = await session.run({ boards, elo_self: bucket(selfElo), elo_oppo: bucket(oppoElo) });
         const logits = out.logits_maia.data;
         const masked = new Float64Array(logits.length);
         for (const uci of legal) {
@@ -158,7 +156,13 @@ export async function createMaia2Engine(listen, initialSelf, initialOppo) {
         scored.sort((a, b) => b[1] - a[1]);
         // Win probability for the side to move, which is what UCI wants: inference.py flips it to White's
         // view, which here read White a queen up as -4.62 with Black to move.
-        const win = Math.min(1, Math.max(0, Number(out.logits_value.data[0]) / 2 + 0.5));
+        // The score is the position's, so it comes from both sides at one rating (the mean): the value head
+        // takes both, and unequal ones mostly score the rating gap. Measured on White a bishop down: -231 cp
+        // at 1500 v 1500 but -43 at 1900 v 1500 and +20 at 1900 v 1100.
+        const valueElo = Math.round((Number(selfElo) + Number(oppoElo)) / 2);
+        const value = eloBucket(selfElo) === eloBucket(oppoElo) ? out.logits_value
+            : (await session.run({ boards, elo_self: bucket(valueElo), elo_oppo: bucket(valueElo) })).logits_value;
+        const win = Math.min(1, Math.max(0, Number(value.data[0]) / 2 + 0.5));
         const cp = Math.round(-Math.log10(1 / Math.min(0.9999, Math.max(0.0001, win)) - 1) * 400);
         for (let i = 0; i < Math.min(multipv, scored.length); i++)
             listen(`info depth 1 multipv ${i + 1} score cp ${cp} `

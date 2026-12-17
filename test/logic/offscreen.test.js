@@ -1541,3 +1541,42 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        && op('rnbqkbnr/pppppppp/8/8/8/5NP1/PPPPPPBP/RNBQ1RK1 b kq - 0 4') === 7);
     ok('MAIA-2 ROUTING: a malformed placement falls back to the counter', op('x b - - 0 5') === 9);
 }
+
+// ==== MAIA SCORE IS THE POSITION'S, NOT THE RATING GAP ====
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // Stub nets whose value head reads ONLY the rating gap (self minus oppo), as the real ones mostly
+    // did at the start position (+273 cp at 1900 v 1500): any gap leaking into the score shows as non-zero.
+    const files = 'abcdefgh', all = [];
+    for (let a = 0; a < 64; a++) for (let b = 0; b < 64; b++) all.push(files[a % 8] + (a / 8 + 1 | 0) + files[b % 8] + (b / 8 + 1 | 0));
+    const calls = [];
+    const ort = {Tensor: function (type, data) { this.data = data; }, InferenceSession: {create: async () => ({run: async (f) => {
+        const s = Number((f.elo_self || f.self_elo).data[0]), o = Number((f.elo_oppo || f.oppo_elo).data[0]);
+        calls.push([s, o]);
+        return f.boards ? {logits_maia: {data: new Float32Array(all.length)}, logits_value: {data: [(s - o) / 20]}}
+                        : {move_logits: {data: new Float32Array(4352)}, value_logits: {data: [0, 0, (s - o) / 100]}};
+    }})}};
+    const base = {console: {log() {}}, setTimeout, Promise, TextDecoder, TextEncoder, Float32Array, Float64Array, BigInt64Array, BigInt, performance, ort, readyEnv: async () => {},
+        fetchModel: async (dir, file) => new TextEncoder().encode(file.endsWith('.json') ? JSON.stringify({moves: all, elo_dict: {}}) : 'x')};
+    const strip = (f) => fs.readFileSync(ROOT + f, 'utf8').replace(/^import [^\n]*\n/gm, '').replace(/^export /gm, '');
+    const c3 = vm.createContext({...base}); c3.self = c3;
+    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c3);
+    vm.runInContext(strip('/src/offscreen/maia3.js'), c3);
+    const c2 = vm.createContext({...base, __imp: async () => ({createMaia3Engine: vm.runInContext('createMaia3Engine', c3)})}); c2.self = c2;
+    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c2);
+    vm.runInContext(strip('/src/offscreen/maia2.js').replace("import('/src/offscreen/maia3.js')", '__imp()'), c2);
+    const heard = [];
+    const eng = await vm.runInContext('createMaia2Engine', c2)((l) => heard.push(l), 1900, 1500);
+    const ask = async (fen) => {
+        heard.length = 0; eng.uci(`position fen ${fen}`); eng.uci('go');
+        for (let t = 0; t < 100 && !heard.some(l => /^bestmove/.test(l)); t++) await new Promise(r => setTimeout(r, 20));
+        return Number((/score cp (-?\d+)/.exec(heard.find(l => /score cp/.test(l)) || '') || [])[1]);
+    };
+    const opening = await ask('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1');         // Maia-3's ply
+    const middle = await ask('r1bq1rk1/pp2bppp/2n1pn2/3p4/2PP4/2N2N2/PP2BPPP/R2Q1RK1 w - - 0 10');  // Maia-2's
+    ok('MAIA SCORE: at 1900 v 1500 neither net scores the rating gap (start position via Maia-3, a middlegame via Maia-2)',
+       opening === 0 && middle === 0, {opening, middle});
+    ok('MAIA SCORE: the move passes still run at the real pair of ratings, 1900 v 1500',
+       calls.some(([s, o]) => s === 1900 && o === 1500) && calls.some(([s, o]) => s === eloBucketOf(c2, 1900) && o === eloBucketOf(c2, 1500)), calls);
+    function eloBucketOf(ctx, v) { return vm.runInContext(`eloBucket(${v})`, ctx); }
+})().catch(e => { fails++; console.log('FAIL MAIA SCORE checks threw: ' + (e && e.stack || e)); });

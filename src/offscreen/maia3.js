@@ -63,11 +63,9 @@ export async function createMaia3Engine(listen, initialElo) {
         if (!legal.length) { listen('bestmove (none)'); return; }
         const black = cur.split(' ')[1] === 'b';
         const t0 = performance.now();
-        const out = await session.run({
-            tokens: new ort.Tensor('float32', encode(cur), [1, 64, TOKEN_DIM]),
-            self_elo: new ort.Tensor('int64', BigInt64Array.from([BigInt(selfElo)]), [1]),
-            oppo_elo: new ort.Tensor('int64', BigInt64Array.from([BigInt(oppoElo)]), [1]),
-        });
+        const tokens = new ort.Tensor('float32', encode(cur), [1, 64, TOKEN_DIM]);
+        const elo = (v) => new ort.Tensor('int64', BigInt64Array.from([BigInt(v)]), [1]);
+        const out = await session.run({ tokens, self_elo: elo(selfElo), oppo_elo: elo(oppoElo) });
         const logits = out.move_logits.data;
         const scored = [];
         for (const u of legal) {
@@ -80,7 +78,14 @@ export async function createMaia3Engine(listen, initialElo) {
         let sum = 0; for (const s of scored) { s[2] = Math.exp(s[1] - mx); sum += s[2]; }
         for (const s of scored) s[2] /= sum;
         scored.sort((a, b) => b[2] - a[2]);
-        const cp = wdlToCp(Array.from(out.value_logits.data));
+        // The score is the position's, so it comes from both sides at one rating (the mean): the value head
+        // takes both, and unequal ones mostly score the rating gap. Measured at the start position:
+        // +19 cp at 1500 v 1500 but +273 at 1900 v 1500, drawn on the site bar as White +2.7. The extra pass
+        // only runs when the ratings differ (Maia-2's opening hand-off): about 45 -> 90 ms a position.
+        const valueElo = Math.round((selfElo + oppoElo) / 2);
+        const value = selfElo === oppoElo ? out.value_logits
+            : (await session.run({ tokens, self_elo: elo(valueElo), oppo_elo: elo(valueElo) })).value_logits;
+        const cp = wdlToCp(Array.from(value.data));
         // best-first, maiaprob before pv: see maia.js
         for (let i = 0; i < Math.min(multipv, scored.length); i++)
             listen(`info depth 1 multipv ${i + 1} score cp ${cp} maiaprob ${Math.round(scored[i][2] * 10000)} pv ${scored[i][0]}`);
