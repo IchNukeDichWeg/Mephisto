@@ -575,6 +575,7 @@
   "set.arrow_palette.default": "Default",
   "set.arrow_palette.colorblind": "Colour-blind safe",
   "set.arrow_palette.custom": "Custom",
+  "set.arrow_color_bad": "Not a colour the arrows can use. Type # and six hex digits, such as #1e90ff, or leave it empty for the shipped colour.",
   "set.tip.arrow_palette": "Which colours the arrows wear. Default is the shipped set. Colour-blind safe is the Okabe-Ito palette, chosen to stay distinguishable under the common forms of colour blindness; the shipped colours separate lines by red against green, the one pair that collapses. Custom lets you pick each arrow family's colour, and your picks are kept when you switch to another palette and back.",
   "nav.analysis": "Analysis",
   "an.board": "Board",

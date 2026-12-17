@@ -479,6 +479,7 @@
   "set.arrow_palette.default": "Predeterminada",
   "set.arrow_palette.colorblind": "Apta para daltonismo",
   "set.arrow_palette.custom": "Personalizada",
+  "set.arrow_color_bad": "No es un color que las flechas puedan usar. Escribe # y seis dígitos hexadecimales, por ejemplo #1e90ff, o déjalo vacío para usar el color de serie.",
   "set.tip.arrow_palette": "Qué colores llevan las flechas. Predeterminada es el juego que viene de serie. Apta para daltonismo es la paleta Okabe-Ito, elegida para seguir distinguiéndose con las formas comunes de daltonismo; los colores de serie separan las líneas por rojo frente a verde, justo el par que se confunde. Personalizada te deja elegir el color de cada familia de flechas, y tu elección se conserva si cambias a otra paleta y vuelves.",
   "nav.analysis": "Análisis",
   "an.board": "Tablero",

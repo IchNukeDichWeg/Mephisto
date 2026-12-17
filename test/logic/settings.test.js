@@ -2551,7 +2551,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const body = src.slice(a, b);
     const inits = [];
     const listeners = {};
-    const sel = (id) => ({ id, value: '', options: [{}], add() {}, addEventListener() {}, dispatchEvent() {}, classList: { toggle() {} } });
+    const sel = (id) => ({ id, value: '', options: [{}], add() {}, addEventListener() {}, dispatchEvent() {}, setAttribute() {}, classList: { toggle() {} } });
     const ctx = {
         console,
         MephistoI18n: { LANGUAGES: [], DEFAULT_LANG: 'en' },
@@ -4531,7 +4531,7 @@ const G7 = (() => {
     const run = (pal) => {
         const cls = new Set(shipped);
         const block = {classList: {toggle: (k, on) => { if (on) cls.add(k); else cls.delete(k); }}};
-        const stub = (id) => ({id, value: '', options: [{}], add() {}, addEventListener() {}, dispatchEvent() {}, classList: {toggle() {}}});
+        const stub = (id) => ({id, value: '', options: [{}], add() {}, addEventListener() {}, dispatchEvent() {}, setAttribute() {}, classList: {toggle() {}}});
         const ctx = {console, MephistoI18n: {LANGUAGES: [], DEFAULT_LANG: 'en'}, M: {FormSelect: {init() {}}, Range: {init() {}}},
             document: {getElementById: (id) => id === 'arrow_custom_block' ? block : stub(id), querySelectorAll: () => []},
             window: {},
@@ -4544,4 +4544,55 @@ const G7 = (() => {
     let got;
     try { got = ['default', 'colorblind', 'custom'].map(run); } catch (e) { got = String(e); }
     ok('SHOT-SMALLPAGES-9: ...and init() still reveals it under Custom only', JSON.stringify(got) === '[true,true,false]', got);
+}
+// ---- SHOT-SMALLPAGES-8 (3.1.343): a typed arrow colour the panel cannot read is written out or flagged ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // the panel draws only #rrggbb; '#f00' or 'red' was stored, the swatch jumped to the shipped colour
+    // and the arrow kept it, with nothing saying why
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/settings/appearance/appearance.js', 'utf8');
+    const a = aj.indexOf('    init() {'), b = aj.indexOf('\n}\n\ndefine(', a);
+    const el = (id) => ({id, value: '', title: '', attrs: {}, on: {}, options: [{}], add() {}, classList: {toggle() {}},
+        setAttribute(k, v) { this.attrs[k] = String(v); }, getAttribute(k) { return this.attrs[k] ?? null; },
+        addEventListener(t, f) { (this.on[t] = this.on[t] || []).push(f); },
+        dispatchEvent(e) { for (const f of this.on[e.type] || []) f(e); }});
+    const els = {};
+    const saves = [];
+    const doc = {activeElement: null, getElementById: (id) => els[id] || (els[id] = el(id)), querySelectorAll: () => []};
+    const ctx = {console, Event: class { constructor(type) { this.type = type; } },
+        MephistoI18n: {LANGUAGES: [], DEFAULT_LANG: 'en', t: (k, d) => d}, M: {FormSelect: {init() {}}, Range: {init() {}}},
+        document: doc, window: {},
+        Base: class { registerFormElement(name) {
+            const e = doc.getElementById(name + '_input');
+            if (name.startsWith('arrow_color_')) e.addEventListener('input', () => saves.push([name, e.value]));
+            return {name, missing: false, elem: null, getValue: () => name === 'arrow_palette' ? 'custom' : '',
+                registerChangeListener: (fn) => { if (name.startsWith('arrow_color_')) e.addEventListener('input', fn); }}; } }};
+    let err = null;
+    try { new (vm.runInNewContext('(class extends Base {\n' + aj.slice(a, b) + '\n})', ctx))().init(); } catch (e) { err = String(e); }
+    const text = els.arrow_color_threat_input, picker = els.arrow_color_threat_picker;
+    const type = (v) => { doc.activeElement = text; text.value = v; text.dispatchEvent(new ctx.Event('input')); };
+    const leave = () => { doc.activeElement = null; text.dispatchEvent(new ctx.Event('change')); };
+    const state = () => ({v: text.value, picker: picker.value, bad: text.getAttribute('aria-invalid'), tip: !!text.title});
+    ok('SHOT-SMALLPAGES-8: init runs with the hex fields wired', !err && !!text && !!text.on.change, err);
+    const got = {};
+    type('#f00'); got.typing = state();
+    leave(); got.short = state(); got.saved = saves.filter(s => s[0] === 'arrow_color_threat').pop();
+    type('red'); leave(); got.name = state();
+    type('#12345'); got.fixing = state();
+    type('#123456'); got.fixed = state();
+    type('  '); leave(); got.empty = state();
+    doc.activeElement = null; text.value = 'blue'; text.dispatchEvent(new ctx.Event('input')); got.loaded = state();
+    ok('SHOT-SMALLPAGES-8: a 3-digit hex is written out as #rrggbb when the field is left, and that is what gets stored',
+       got.short.v === '#ff0000' && got.short.picker === '#ff0000' && got.short.bad === 'false' && JSON.stringify(got.saved) === '["arrow_color_threat","#ff0000"]', got);
+    ok('SHOT-SMALLPAGES-8: a value the panel cannot use is flagged with a reason; a half-typed one is not flagged mid-word',
+       got.name.v === 'red' && got.name.bad === 'true' && got.name.tip && got.name.picker === '#bf0000'
+       && got.typing.bad === 'false' && got.fixing.bad === 'true', got);
+    ok('SHOT-SMALLPAGES-8: a valid or emptied field clears the flag, and a stored bad value shows flagged on load',
+       got.fixed.bad === 'false' && !got.fixed.tip && got.empty.v === '' && got.empty.bad === 'false' && got.loaded.bad === 'true', got);
+    const css = fs.readFileSync(ROOT + '/src/options/pages/settings/appearance/appearance.css', 'utf8');
+    const loc = (f) => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8'))['set.arrow_color_bad'];
+    const en = loc('en.json'), others = fs.readdirSync(ROOT + '/src/i18n/locales').filter(f => f !== 'en.json').map(loc);
+    ok('SHOT-SMALLPAGES-8: the flag shows as a red border, and its reason is translated in all 14 locales',
+       /\.set-color-hex\[aria-invalid="true"\] \{ border-color: #c25b5b !important; \}/.test(css)
+       && !!en && others.length === 13 && others.every(v => v && v !== en));
 }

@@ -479,6 +479,7 @@
   "set.arrow_palette.default": "Par défaut",
   "set.arrow_palette.colorblind": "Adaptée au daltonisme",
   "set.arrow_palette.custom": "Personnalisée",
+  "set.arrow_color_bad": "Ce n'est pas une couleur utilisable pour les flèches. Tapez # suivi de six chiffres hexadécimaux, par exemple #1e90ff, ou laissez vide pour la couleur d'origine.",
   "set.tip.arrow_palette": "Les couleurs que portent les flèches. Par défaut est le jeu fourni. Adaptée au daltonisme est la palette Okabe-Ito, choisie pour rester distinguable sous les formes courantes de daltonisme ; les couleurs fournies séparent les lignes par le rouge contre le vert, justement la paire qui se confond. Personnalisée vous laisse choisir la couleur de chaque famille de flèches, et vos choix sont gardés si vous passez à une autre palette puis revenez.",
   "nav.analysis": "Analyse",
   "an.board": "Échiquier",

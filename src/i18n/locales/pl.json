@@ -479,6 +479,7 @@
   "set.arrow_palette.default": "Domyślna",
   "set.arrow_palette.colorblind": "Dla daltonistów",
   "set.arrow_palette.custom": "Własna",
+  "set.arrow_color_bad": "To nie jest kolor, którego mogą użyć strzałki. Wpisz # i sześć cyfr szesnastkowych, np. #1e90ff, albo zostaw puste, aby użyć koloru domyślnego.",
   "set.tip.arrow_palette": "Jakie kolory mają strzałki. Domyślna to zestaw dostarczony z rozszerzeniem. Dla daltonistów to paleta Okabe-Ito, dobrana tak, by pozostać rozróżnialną przy częstych postaciach daltonizmu; dostarczone kolory rozdzielają linie czerwienią i zielenią, czyli właśnie parą, która się zlewa. Własna pozwala wybrać kolor każdej rodziny strzałek, a twój wybór zostaje, gdy przełączysz się na inną paletę i z powrotem.",
   "nav.analysis": "Analiza",
   "an.board": "Szachownica",

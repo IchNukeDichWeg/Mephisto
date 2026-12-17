@@ -479,6 +479,7 @@
   "set.arrow_palette.default": "Standaard",
   "set.arrow_palette.colorblind": "Geschikt voor kleurenblinden",
   "set.arrow_palette.custom": "Aangepast",
+  "set.arrow_color_bad": "Geen kleur die de pijlen kunnen gebruiken. Typ # en zes hexadecimale cijfers, zoals #1e90ff, of laat het leeg voor de standaardkleur.",
   "set.tip.arrow_palette": "Welke kleuren de pijlen dragen. Standaard is de meegeleverde set. Geschikt voor kleurenblinden is het Okabe-Ito-palet, gekozen om bij de gangbare vormen van kleurenblindheid te onderscheiden te blijven; de meegeleverde kleuren scheiden lijnen met rood tegen groen, precies het paar dat samenvalt. Aangepast laat je de kleur van elke pijlfamilie kiezen, en je keuzes blijven bewaard als je naar een ander palet en terug wisselt.",
   "nav.analysis": "Analyse",
   "an.board": "Bord",

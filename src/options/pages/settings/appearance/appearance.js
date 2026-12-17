@@ -22,6 +22,13 @@ class AppearanceSettings extends SettingsPage {
             .then(() => M.FormSelect.init(document.querySelectorAll('#theme_select, #arrow_palette_select'), {}))
             .catch(() => { /* the old language stays */ }));
         // the hex field is the SETTING (empty = shipped default); the colour picker mirrors it
+        const HEX6 = /^#[0-9a-fA-F]{6}$/;
+        // trimmed; 3 or 6 hex digits, '#' optional, become #rrggbb; anything else is returned as typed
+        const full_hex = (raw) => {
+            const s = String(raw).trim(), m = /^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.exec(s);
+            if (!m) return s;
+            return '#' + (m[1].length === 3 ? m[1].replace(/./g, '$&$&') : m[1]);
+        };
         const ARROW_COLORS = [
             ['arrow_color_line1', '#0a5bd3'], ['arrow_color_line2', '#0f9d58'],
             ['arrow_color_line3', '#e0a400'], ['arrow_color_line4', '#e8710a'],
@@ -49,9 +56,30 @@ class AppearanceSettings extends SettingsPage {
             const picker = document.getElementById(key + '_picker');
             const text = document.getElementById(key + '_input');
             if (!picker || !text || field.missing) continue;
-            const sync = () => { picker.value = /^#[0-9a-fA-F]{6}$/.test(text.value) ? text.value : shippedColor; };
+            // the panel reads only #rrggbb (popup.js HEX_COLOR_RE) and draws the shipped colour for
+            // anything else, so a value it cannot use is flagged rather than silently ignored
+            const mark = (bad) => {
+                text.setAttribute('aria-invalid', String(bad));
+                text.title = bad ? MephistoI18n.t('set.arrow_color_bad', 'Not a colour the arrows can use. Type # and six hex digits, such as #1e90ff, or leave it empty for the shipped colour.') : '';
+            };
+            const sync = () => {
+                const ok = HEX6.test(text.value);
+                picker.value = ok ? text.value : shippedColor;
+                // flagged once the field is left, so a colour half typed is not called wrong mid-word
+                if (ok || text.value === '') mark(false);
+                else if (document.activeElement !== text) mark(true);
+            };
             sync();
             field.registerChangeListener(sync);
+            // '#f00' is CSS shorthand the panel does not read: written out, it is the colour that was meant
+            text.addEventListener('change', () => {
+                const v = full_hex(text.value);
+                if (v !== text.value) {
+                    text.value = v;
+                    text.dispatchEvent(new Event('input', {bubbles: true}));
+                }
+                mark(v !== '' && !HEX6.test(v));
+            });
             picker.addEventListener('input', () => {
                 text.value = picker.value;
                 text.dispatchEvent(new Event('input', {bubbles: true}));

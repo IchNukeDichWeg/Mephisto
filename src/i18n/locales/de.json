@@ -479,6 +479,7 @@
   "set.arrow_palette.default": "Standard",
   "set.arrow_palette.colorblind": "Farbenblind-tauglich",
   "set.arrow_palette.custom": "Eigene",
+  "set.arrow_color_bad": "Keine Farbe, die die Pfeile verwenden können. Gib # und sechs Hex-Ziffern ein, etwa #1e90ff, oder lass das Feld leer für die mitgelieferte Farbe.",
   "set.tip.arrow_palette": "Welche Farben die Pfeile tragen. Standard ist der mitgelieferte Satz. Farbenblind-tauglich ist die Okabe-Ito-Palette, ausgewählt, damit sie bei den häufigen Formen der Farbenblindheit unterscheidbar bleibt; die mitgelieferten Farben trennen Linien durch Rot gegen Grün, genau das Paar, das dabei zusammenfällt. Eigene lässt dich die Farbe jeder Pfeilfamilie wählen, und deine Wahl bleibt erhalten, wenn du zu einer anderen Palette und zurück wechselst.",
   "nav.analysis": "Analyse",
   "an.board": "Brett",

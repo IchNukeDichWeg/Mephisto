@@ -2,3 +2,5 @@
 .set-color { display: inline-flex; align-items: center; gap: 8px; }
 .set-color-swatch { width: 36px; height: 26px; padding: 0; border: none; background: none; cursor: pointer; }
 .set-color-hex { width: 92px; }
+/* a typed colour the panel cannot draw (appearance.js marks it); the red of Humanize's "off" total */
+.set-ctl input.set-color-hex[aria-invalid="true"] { border-color: #c25b5b !important; }

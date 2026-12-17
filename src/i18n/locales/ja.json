@@ -479,6 +479,7 @@
   "set.arrow_palette.default": "標準",
   "set.arrow_palette.colorblind": "色覚に配慮",
   "set.arrow_palette.custom": "カスタム",
+  "set.arrow_color_bad": "矢印に使える色ではありません。# と 6 桁の 16 進数 (例: #1e90ff) を入力するか、空欄にして標準の色を使ってください。",
   "set.tip.arrow_palette": "矢印の色の組み合わせです。標準は同梱の色です。色覚に配慮は Okabe-Ito パレットで、よくある色覚の型でも見分けられるよう選ばれています。同梱の色は赤と緑で手を分けますが、それこそが見分けにくくなる組み合わせです。カスタムでは矢印の種類ごとに色を選べ、別のパレットに切り替えて戻っても選んだ色は残ります。",
   "nav.analysis": "解析",
   "an.board": "盤",
