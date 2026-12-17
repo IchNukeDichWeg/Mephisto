@@ -4006,7 +4006,7 @@ const G7 = (() => {
        && /\.\.\.ARROW_COLOR_KEYS, 'arrow_palette',/.test(psrc) && /arrow_palette: \(\(\) => \{/.test(psrc));
     const ah = fs.readFileSync(ROOT + '/src/options/pages/settings/appearance/appearance.html', 'utf8');
     const aj = fs.readFileSync(ROOT + '/src/options/pages/settings/appearance/appearance.js', 'utf8');
-    const blk = ah.slice(ah.indexOf('<div id="arrow_custom_block">'), ah.indexOf('<div class="set-adv" data-adv="arrow_colours">'));
+    const blk = ah.slice(ah.indexOf('<div id="arrow_custom_block"'), ah.indexOf('<div class="set-adv" data-adv="arrow_colours">'));
     ok('SIMP-PAL: one select row; the fifteen pickers sit in the Custom block; the Apply button is gone; Arrow Opacity is under Advanced',
        /<select name="arrow_palette" id="arrow_palette_select">\s*<option value="default"[^>]*>[^<]*<\/option>\s*<option value="colorblind"[^>]*>[^<]*<\/option>\s*<option value="custom"/.test(ah)
        && (blk.match(/type="color"/g) || []).length === 15 && !/arrow_colorblind|set\.apply/.test(ah + aj)
@@ -4517,4 +4517,31 @@ const G7 = (() => {
     const files = ['src/options/pages/settings/general/general.html', 'src/options/pages/settings/appearance/appearance.html', 'src/options/pages/review/review.html'];
     const icons = files.flatMap(f => fs.readFileSync(ROOT + '/' + f, 'utf8').match(/<i class="material-icons info-tooltip"[^>]*>/g) || []);
     ok('...and so is every info icon written in the pages\' markup', icons.length > 0 && icons.every(t => /aria-hidden="true"/.test(t)), icons.filter(t => !/aria-hidden/.test(t)).length);
+}
+// ---- SHOT-SMALLPAGES-9 (3.1.343): the Custom colour rows never flash open on a Default palette ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // options.js paints the injected markup before init() runs (it awaits the page module, the config
+    // and a locale fetch), so the 15 rows showed for a frame or two (rig: 1175 px tall) and the page jumped
+    const ah = fs.readFileSync(ROOT + '/src/options/pages/settings/appearance/appearance.html', 'utf8');
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/settings/appearance/appearance.js', 'utf8');
+    const tag = (ah.match(/<div id="arrow_custom_block"[^>]*>/) || [''])[0];
+    const shipped = ((tag.match(/class="([^"]*)"/) || [])[1] || '').split(/\s+/).filter(Boolean);
+    const a = aj.indexOf('    init() {'), b = aj.indexOf('\n}\n\ndefine(', a);
+    const run = (pal) => {
+        const cls = new Set(shipped);
+        const block = {classList: {toggle: (k, on) => { if (on) cls.add(k); else cls.delete(k); }}};
+        const stub = (id) => ({id, value: '', options: [{}], add() {}, addEventListener() {}, dispatchEvent() {}, classList: {toggle() {}}});
+        const ctx = {console, MephistoI18n: {LANGUAGES: [], DEFAULT_LANG: 'en'}, M: {FormSelect: {init() {}}, Range: {init() {}}},
+            document: {getElementById: (id) => id === 'arrow_custom_block' ? block : stub(id), querySelectorAll: () => []},
+            window: {},
+            Base: class { registerFormElement(name) { return {name, missing: false, elem: null, getValue: () => name === 'arrow_palette' ? pal : '', registerChangeListener() {}}; } }};
+        new (vm.runInNewContext('(class extends Base {\n' + aj.slice(a, b) + '\n})', ctx))().init();
+        return cls.has('hidden');
+    };
+    ok('SHOT-SMALLPAGES-9: the Custom colour block ships hidden, so the first paint before init() shows no rows',
+       tag !== '' && shipped.includes('hidden'), tag);
+    let got;
+    try { got = ['default', 'colorblind', 'custom'].map(run); } catch (e) { got = String(e); }
+    ok('SHOT-SMALLPAGES-9: ...and init() still reveals it under Custom only', JSON.stringify(got) === '[true,true,false]', got);
 }
