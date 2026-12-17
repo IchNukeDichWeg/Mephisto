@@ -4299,3 +4299,43 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        !fire('click', sel) && fire('change', sel));
     ok('VIS-A11Y-1: a text box keeps its caret', !fire('click', {tagName: 'INPUT', type: 'text'}) && !fire('click', {tagName: 'TEXTAREA'}));
 }
+
+// ---- audit 3.1.343 CONTENT1-VIS-10 + CONTENT1-RARE-9: a free panel stays in a narrower window, and Right to Free lets go of the edge ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const c = vm.createContext({panelOpacity: 100, panelDock: 'free', window: {innerWidth: 1024}, PANEL_OVERLAY_ID: 'p', RESTORE_BADGE_ID: 'b',
+        document: {documentElement: {clientWidth: 1024}}, keepPanelInView() {}, saved: 0, saveOverlayBox() { c.saved++; }, wrap: null,
+        overlayEl: (id) => id === 'p' ? c.wrap : null});
+    vm.runInContext(declSrc(cs, 'applyPanelStyle'), c);
+    const mk = (left, width, {right = 'auto', pe = 'auto'} = {}) => {
+        const wrap = {style: {opacity: '1', left: `${left}px`, right},
+            querySelector: () => ({style: {pointerEvents: pe}}),
+            getBoundingClientRect: () => ({left: right === '0px' ? c.window.innerWidth - width : parseFloat(wrap.style.left), width,
+                right: (right === '0px' ? c.window.innerWidth - width : parseFloat(wrap.style.left)) + width})};
+        return wrap;
+    };
+    const apply = (w) => { c.wrap = w; vm.runInContext('applyPanelStyle()', c); return w.style.left; };
+    ok('CONTENT1-VIS-10: a panel dragged to x 1200 comes back inside a 1024 px window, its size kept',
+       apply(mk(1200, 454)) === '570px', apply(mk(1200, 454)));
+    ok('CONTENT1-VIS-10: one wider than the window stops at the left edge', apply(mk(300, 1100)) === '0px');
+    ok('CONTENT1-VIS-10: a panel that fits, one mid-drag or minimized, and a right-anchored one are left alone',
+       apply(mk(100, 454)) === '100px' && apply(mk(1200, 454, {pe: 'none'})) === '1200px' && apply(mk(0, 454, {right: '0px'})) === '0px');
+    // the panelStyle branch of the message handler, real source
+    const a = cs.indexOf('} else if (response.panelStyle) {'), e = cs.indexOf('} else if (response.panelStyleRead) {', a);
+    const branch = cs.slice(cs.indexOf('{', a) + 1, e);
+    const dock = (from, to) => {
+        c.panelDock = from;
+        const w = mk(0, 454, {right: '0px'});
+        c.wrap = w; c.response = {panelStyle: {dock: to}};
+        vm.runInContext('{' + branch + '}', c);
+        return w.style;
+    };
+    const f = dock('right', 'free');
+    ok('CONTENT1-RARE-9: Right to Free pins the panel by its current left, so a window resize no longer drags it along',
+       f.left === '570px' && f.right === 'auto', f);
+    const fresh = dock('free', 'free');
+    ok('CONTENT1-RARE-9: a free panel that was free already (the fresh-install top-right spot) keeps following the edge',
+       fresh.right === '0px', fresh);
+    ok('CONTENT1-RARE-9: Dock Right still pins right', dock('free', 'right').right === '0px');
+}

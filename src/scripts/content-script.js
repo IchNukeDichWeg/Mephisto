@@ -311,9 +311,16 @@ function handleExtensionMessage(response, sender, sendResponse) {
         // the panel's own Opacity / Dock rows, stored per site (see saveOverlayBox)
         const st = response.panelStyle;
         if (Number.isFinite(st.opacity)) panelOpacity = Math.max(40, Math.min(100, st.opacity));
+        const wasDock = panelDock;
         if (['free', 'left', 'right'].includes(st.dock)) panelDock = st.dock;
-        applyPanelStyle();
         const wrap = overlayEl(PANEL_OVERLAY_ID);
+        // Right to Free kept the dock's `right: 0`, so the "free" panel went on following the right
+        // edge on every window resize (until a drag, or a reload, which restores it by its left).
+        if (wrap && panelDock === 'free' && wasDock !== 'free') {
+            wrap.style.left = `${Math.round(wrap.getBoundingClientRect().left)}px`;
+            wrap.style.right = 'auto';
+        }
+        applyPanelStyle();
         if (wrap) saveOverlayBox(wrap);
     } else if (response.panelStyleRead) {
         // ...and the panel asks for them when it opens, since they do not live in its config.
@@ -565,7 +572,18 @@ function applyPanelStyle() {
     // a window made shorter keeps the grip reachable too
     const frame = wrap.querySelector('.mephisto-panel-box');
     if (frame) keepPanelInView(wrap, frame);
-    if (panelDock === 'free') return;
+    if (panelDock === 'free') {
+        // ...and so does a narrower one: a panel dragged to x 1200 sat wholly outside a window
+        // snapped to 1024 px, the engine and autoplay running out of sight. It slides left until its
+        // right edge is back in (size kept, a wider one stops at 0), under the same rules as the
+        // bottom. A right-anchored one (the fresh-install spot) follows the edge by itself.
+        if (frame && frame.style.pointerEvents !== 'none' && wrap.style.right !== '0px') {
+            const r = wrap.getBoundingClientRect();
+            const vw = Math.min(window.innerWidth, document.documentElement.clientWidth || window.innerWidth);
+            if (r.right > vw && r.left > 0) wrap.style.left = `${Math.max(0, Math.round(vw - r.width))}px`;
+        }
+        return;
+    }
     // `right: 0`, not left = innerWidth - width: innerWidth counts a classic scrollbar, which then
     // covered the resize grip on Windows.
     if (panelDock === 'right') { wrap.style.left = 'auto'; wrap.style.right = '0px'; return; }
