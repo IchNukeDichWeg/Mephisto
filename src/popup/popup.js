@@ -5556,7 +5556,9 @@ async function copy_to_button(id, text) {
 function analysis_text() {
     const fen = last_eval.fen;
     if (!fen) return null;
-    const out = [`FEN: ${fen}`, `Engine: ${engine_label()}`];
+    // In the panel's language, as the tablebase line below it already was (a German copy read "Score: 2.31
+    // at depth 24" over "Endspieldatenbank: gewinnt"); FEN and SAN are the same in every language.
+    const out = [`FEN: ${fen}`, i18n('panel.copy_engine', 'Engine: {name}', {name: engine_label()})];
     const top = last_eval.lines?.[0];
     // A one-pass net's lines carry `maiaprob`: its score is an expected score with no real depth, and each
     // line's number is the move's probability, as the panel row and the alt lines print them (the copy
@@ -5567,7 +5569,7 @@ function analysis_text() {
         // #N / #-N like the rows and the PGN %eval: the score is White-relative, so "mate in -3" (Black
         // mates in 3) read as a negative distance
         const score = ('mate' in top && top.mate != null) ? `#${top.mate}` : pawns_text(top.score);
-        out.push(`Score: ${score} at depth ${top.depth ?? '?'}`);
+        out.push(i18n('panel.msg.score_at_depth', 'Score: {score} at depth {depth}', {score, depth: top.depth ?? '?'}));
     }
     const tb = tablebase_label();
     if (tb) out.push(tb);

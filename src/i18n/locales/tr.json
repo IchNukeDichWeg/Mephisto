@@ -556,6 +556,7 @@
   "panel.msg.fourpc_seat_mates_in": "{seat} {n} hamlede mat eder",
   "panel.msg.fourpc_seat_mated_in": "{seat} {n} hamlede mat olur",
   "panel.msg.score_at_depth": "Değerlendirme: {score}, derinlik {depth}",
+  "panel.copy_engine": "Motor: {name}",
   "panel.msg.expected_score": "Beyazın beklenen skoru: %{pct}",
   "rv.strength": "Güç tahmini",
   "rv.strength_h": "Güç tahmini",

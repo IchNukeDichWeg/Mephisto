@@ -556,6 +556,7 @@
   "panel.msg.fourpc_seat_mates_in": "{seat} dá mate em {n}",
   "panel.msg.fourpc_seat_mated_in": "{seat} leva mate em {n}",
   "panel.msg.score_at_depth": "Avaliação: {score} na profundidade {depth}",
+  "panel.copy_engine": "Motor: {name}",
   "panel.msg.expected_score": "Pontuação esperada das brancas: {pct}%",
   "rv.strength": "Estimativa de força",
   "rv.strength_h": "Estimativa de força",

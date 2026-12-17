@@ -556,6 +556,7 @@
   "panel.msg.fourpc_seat_mates_in": "{seat} ставит мат в {n}",
   "panel.msg.fourpc_seat_mated_in": "{seat} получает мат в {n}",
   "panel.msg.score_at_depth": "Оценка: {score} на глубине {depth}",
+  "panel.copy_engine": "Движок: {name}",
   "panel.msg.expected_score": "Ожидаемый результат белых: {pct}%",
   "rv.strength": "Оценка силы игры",
   "rv.strength_h": "Оценка силы игры",

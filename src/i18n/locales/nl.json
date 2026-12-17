@@ -556,6 +556,7 @@
   "panel.msg.fourpc_seat_mates_in": "{seat} geeft mat in {n}",
   "panel.msg.fourpc_seat_mated_in": "{seat} staat mat in {n}",
   "panel.msg.score_at_depth": "Evaluatie: {score} op diepte {depth}",
+  "panel.copy_engine": "Engine: {name}",
   "panel.msg.expected_score": "Verwachte score voor Wit: {pct}%",
   "rv.strength": "Sterkteschatting",
   "rv.strength_h": "Sterkteschatting",

@@ -370,6 +370,7 @@
   "panel.msg.fourpc_seat_mates_in": "{seat} mates in {n}",
   "panel.msg.fourpc_seat_mated_in": "{seat} is mated in {n}",
   "panel.msg.score_at_depth": "Score: {score} at depth {depth}",
+  "panel.copy_engine": "Engine: {name}",
   "panel.msg.expected_score": "Expected score for White: {pct}%",
   "set.sec.updates": "Updates",
   "set.automatic_updates": "Automatic Updates",

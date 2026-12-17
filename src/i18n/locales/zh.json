@@ -556,6 +556,7 @@
   "panel.msg.fourpc_seat_mates_in": "{seat} {n} 步将杀",
   "panel.msg.fourpc_seat_mated_in": "{seat} {n} 步被将杀",
   "panel.msg.score_at_depth": "评估: {score},深度 {depth}",
+  "panel.copy_engine": "引擎：{name}",
   "panel.msg.expected_score": "白方预期得分: {pct}%",
   "rv.strength": "棋力估计",
   "rv.strength_h": "棋力估计",

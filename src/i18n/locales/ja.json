@@ -556,6 +556,7 @@
   "panel.msg.fourpc_seat_mates_in": "{seat} が {n} 手で詰ます",
   "panel.msg.fourpc_seat_mated_in": "{seat} が {n} 手で詰まされる",
   "panel.msg.score_at_depth": "評価値: {score}(深さ {depth})",
+  "panel.copy_engine": "エンジン：{name}",
   "panel.msg.expected_score": "白の期待スコア: {pct}%",
   "rv.strength": "棋力推定",
   "rv.strength_h": "棋力推定",

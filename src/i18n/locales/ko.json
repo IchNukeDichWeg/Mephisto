@@ -556,6 +556,7 @@
   "panel.msg.fourpc_seat_mates_in": "{seat} 쪽이 {n}수 만에 체크메이트",
   "panel.msg.fourpc_seat_mated_in": "{seat} 쪽이 {n}수 만에 체크메이트당함",
   "panel.msg.score_at_depth": "평가: {score} (깊이 {depth})",
+  "panel.copy_engine": "엔진: {name}",
   "panel.msg.expected_score": "백의 기대 점수: {pct}%",
   "rv.strength": "기력 추정",
   "rv.strength_h": "기력 추정",

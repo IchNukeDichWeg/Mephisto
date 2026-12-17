@@ -556,6 +556,7 @@
   "panel.msg.fourpc_seat_mates_in": "{seat} {n} चालों में शह-मात देगा",
   "panel.msg.fourpc_seat_mated_in": "{seat} {n} चालों में शह-मात हो जाएगा",
   "panel.msg.score_at_depth": "मूल्यांकन: {score}, गहराई {depth} पर",
+  "panel.copy_engine": "इंजन: {name}",
   "panel.msg.expected_score": "सफ़ेद का अपेक्षित स्कोर: {pct}%",
   "rv.strength": "खेल-शक्ति का अनुमान",
   "rv.strength_h": "खेल-शक्ति का अनुमान",

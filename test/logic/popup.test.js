@@ -10515,6 +10515,7 @@ const G1 = (() => {
     try {
         const c = vm.createContext({console: {log() {}, warn() {}}, Math, Number});
         vm.runInContext(`var config = {engine: 'e', move_notation: 'uci', variant: 'chess'}, PANEL_ROOT = null;
+            var i18n = (k, d, v) => d.replace(/\\{(\\w+)\\}/g, (_, n) => v[n]);
             var last_eval = {fen: 'F', activeLines: 3, lines: [{move: 'e2e4', score: 30, depth: 20}, {move: 'd2d4', score: -5}, {move: 'c2c4', score: 0}]};
             function tablebase_label() { return ''; } function notate(f, m) { return m; }
             ${['pawns_text', 'engine_label', 'pv_moves', 'pv_text', 'analysis_text'].map(n => declSrc(psrc, n)).join('\n')}`, c);
@@ -10570,6 +10571,7 @@ const G1 = (() => {
     try {
         const c = vm.createContext({console: {log() {}, warn() {}}, Math, Number});
         vm.runInContext(`var config = {engine: 'maia2', move_notation: 'uci', variant: 'chess'}, PANEL_ROOT = null;
+            var i18n = (k, d, v) => d.replace(/\\{(\\w+)\\}/g, (_, n) => v[n]);
             var last_eval = {fen: 'F', activeLines: 2, lines: [{move: 'e2e4', score: 224, depth: 1, maiaprob: 4123}, {move: 'd2d4', score: 224, depth: 1, maiaprob: 2950}]};
             function tablebase_label() { return ''; } function notate(f, m) { return m; }
             ${['pawns_text', 'one_pass_expected', 'one_pass_pct', 'engine_label', 'pv_moves', 'pv_text', 'analysis_text'].map(n => declSrc(psrc, n)).join('\n')}`, c);
@@ -11520,6 +11522,7 @@ const G1 = (() => {
     const line = (n) => { const at = psrc.indexOf(`const ${n} = `); return psrc.slice(at, psrc.indexOf('\n', at)).replace(/^const /, 'var '); };
     const c = make(['engine_label', 'pv_moves', 'pv_text', 'analysis_text'],
         `${['pawns_text', 'one_pass_expected', 'one_pass_pct'].map(line).join('\n')}   // popup.js's own one-liners (POPUP1)
+         var i18n = (k, d, v) => d.replace(/\\{(\\w+)\\}/g, (_, n) => v[n]);
          var config = {engine: 'maia2', move_notation: 'uci', variant: 'chess'};
          var PANEL_ROOT = {getElementById: () => ({options: [{value: 'maia2', textContent: ' Maia (rating vs opponent) '}]})};
          var tablebase_label = () => '', notate = (f, m) => m;
@@ -11532,4 +11535,29 @@ const G1 = (() => {
        maia === 'FEN: F\nEngine: Maia (rating vs opponent)\nExpected score for White: 55%\n1. e2e4 (41.2%)\n2. d2d4 (18.9%)', maia);
     ok('POPUP3-VIS-11 (3.1.343): ...a White-relative mate reads #-3, not "mate in -3"; an engine missing from the dropdown keeps its id',
        mated === 'FEN: F\nEngine: stockfish-19-nnue\nScore: #-3 at depth 22\n1. g1f3 (#-3)', mated);
+}
+// Audit 3.1.343 VIS-I18N-16: Copy Analysis wrote "Engine:" and "Score: X at depth N" in English over a
+// translated tablebase line, so a German copy mixed two languages. Runs the REAL analysis_text and
+// tablebase_label with the real i18n.js and the German locale.
+{
+    const {ok, make, run} = G1;
+    const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
+    const de = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const line = (n) => { const at = psrc.indexOf(`const ${n} = `); return psrc.slice(at, psrc.indexOf('\n', at)).replace(/^const /, 'var '); };
+    const c = make(['engine_label', 'pv_moves', 'pv_text', 'tablebase_label', 'analysis_text'],
+        fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8') + ['pawns_text', 'one_pass_expected', 'one_pass_pct'].map(line).join('\n') + `
+        MephistoI18n.setFallback(EN); MephistoI18n.setStrings('de', DE);
+        var i18n = (k, d, v) => MephistoI18n.t(k, d, v);
+        var config = {engine: 'stockfish-19-nnue', move_notation: 'uci', variant: 'chess'};
+        var PANEL_ROOT = {getElementById: () => ({options: [{value: 'stockfish-19-nnue', textContent: 'Stockfish 19'}]})};
+        var notate = (f, m) => m, tablebase_category_for_us = (cat) => cat;
+        var tablebase_data = {fen: 'F', category: 'draw', dtz: 0};
+        var last_eval = {fen: 'F', activeLines: 1, lines: [{move: 'e2e4', score: 231, depth: 24}]};`,
+        {EN: en, DE: de, JSON});
+    const got = run(c, 'analysis_text()');
+    const want = ['FEN: F', de['panel.copy_engine'].replace('{name}', 'Stockfish 19'),
+        de['panel.msg.score_at_depth'].replace('{score}', '+2.31').replace('{depth}', '24'), de['panel.tb.draw'], '1. e2e4 (+2.31)'].join('\n');
+    ok('VIS-I18N-16 (3.1.343): a German Copy Analysis has its engine and score lines in German, like the tablebase line under them',
+       got === want && !/Score:|Tablebase:/.test(got), got);   // German says "Engine" too
 }

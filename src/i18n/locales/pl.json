@@ -556,6 +556,7 @@
   "panel.msg.fourpc_seat_mates_in": "Mata w {n} daje: {seat}",
   "panel.msg.fourpc_seat_mated_in": "Mata w {n} dostaje: {seat}",
   "panel.msg.score_at_depth": "Ocena: {score} na głębokości {depth}",
+  "panel.copy_engine": "Silnik: {name}",
   "panel.msg.expected_score": "Oczekiwany wynik białych: {pct}%",
   "rv.strength": "Szacowanie siły gry",
   "rv.strength_h": "Szacowanie siły gry",
