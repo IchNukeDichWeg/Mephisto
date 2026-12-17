@@ -2122,6 +2122,7 @@ function drawArrows(pos, played) {
     if (!svg) return;
     // the renderer floors the square size and adds a 2px border: measure the board element itself
     const inner = $('rv_board')?.querySelector('.board-b72b1');
+    const sqPx = (inner?.clientWidth || 0) / 8;
     if (inner?.clientWidth) {
         // Against the wrapper, not offsetTop: on a revisit before the stylesheet applies, offsetTop came
         // back in document coordinates (7847px) and parked the overlay two screens down.
@@ -2157,12 +2158,16 @@ function drawArrows(pos, played) {
     const sq = played?.klass ? squareXY(played.uci.slice(2, 4)) : null;
     const badge = sq ? {x: sq.x + 0.32, y: sq.y - 0.32, r: 0.20} : null;
     // the engine's rank sits ON its arrow, the badge above
-    html += specs.filter(s => s.rank).map(s => rankTag(s, badge)).join('');
+    html += specs.filter(s => s.rank).map(s => rankTag(s, badge, sqPx)).join('');
     if (badge) html += classBadge(played.klass, badge.x, badge.y, badge.r);
     svg.innerHTML = html;
 }
 
 const ENGINE_ARROW = '#2f7d41';
+
+// The rank digit's smallest size in pixels; a 10 px digit still fits the disc (0.27 squares, 10.7 px)
+// on the narrowest board (316 px).
+const RANK_MIN_PX = 10;
 
 // A square's centre in board coordinates (0..8), as the board is turned.
 function squareXY(t) {
@@ -2174,7 +2179,10 @@ function squareXY(t) {
 // `badge` {x, y, r}: the played move's class badge, drawn after the tags. A tag that would sit under
 // it takes the arrow's other side: a Best move heading left (Rd1 from h1) lost its "1" under the star,
 // 0.10 squares from the badge's centre. The other side clears it for every direction.
-function rankTag(spec, badge) {
+// Full opacity whatever the arrow's fade: faded with it, the white digit on the green disc fell to about
+// 2.4:1 contrast on a light square (#3 on); opaque it is about 5:1. `sqPx`, one square in pixels, holds
+// the digit at RANK_MIN_PX or more: 0.17 of a square was 7 px on the 336 px board of a 1200 px window.
+function rankTag(spec, badge, sqPx) {
     const m = /^([a-h][1-8])([a-h][1-8])/.exec(spec.uci || '');
     if (!m) return '';
     const a = squareXY(m[1]), b = squareXY(m[2]);
@@ -2183,9 +2191,10 @@ function rankTag(spec, badge) {
     const at = (side) => [b.x - dx / len * 0.24 - side * dy / len * 0.26, b.y - dy / len * 0.24 + side * dx / len * 0.26];
     let [px, py] = at(1);
     if (badge && Math.hypot(px - badge.x, py - badge.y) < badge.r + 0.135) [px, py] = at(-1);
-    return `<g opacity="${Math.max(0.55, spec.opacity)}">`
+    const fs = Math.max(0.17, sqPx ? RANK_MIN_PX / sqPx : 0);
+    return `<g>`
         + `<circle cx="${px}" cy="${py}" r="0.135" fill="${spec.color}" stroke="#00000040" stroke-width="0.012"/>`
-        + `<text x="${px}" y="${py + 0.050}" font-size="0.17" font-weight="700" text-anchor="middle" `
+        + `<text x="${px}" y="${py + fs * 0.3}" font-size="${fs}" font-weight="700" text-anchor="middle" `
         + `fill="#fff" font-family="system-ui,sans-serif">${spec.rank}</text></g>`;
 }
 

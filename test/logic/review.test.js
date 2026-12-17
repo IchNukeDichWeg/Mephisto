@@ -5747,3 +5747,27 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
            !bad.length, bad.slice(0, 6));
     } catch (e) { fails++; console.log('FAIL REVIEW2-VIS-5 threw: ' + (e && e.stack || e)); }
 }
+// ---- audit 3.1.343 REVIEW2-VIS-6: the engine rank digits stay opaque and at least 10 px on a small board ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    try {
+        const svg = {innerHTML: '', style: {}, parentElement: {getBoundingClientRect: () => ({left: 0, top: 0})}};
+        let boardPx = 336;   // a 1200 px window's board, measured in the rig
+        const inner = {get clientWidth() { return boardPx; }, get clientHeight() { return boardPx; }, getBoundingClientRect: () => ({left: 0, top: 0})};
+        const ctx = vm.createContext({Math, flipped: false, report: {opts: {multipv: 5}},
+            $: (id) => (id === 'rv_arrows' ? svg : id === 'rv_board' ? {querySelector: () => inner} : null)});
+        vm.runInContext(['RANK_MIN_PX', 'squareXY', 'rankTag', 'CLASS_COLOUR', 'ENGINE_ARROW', 'CLASS_BADGE', 'classBadge', 'arrow', 'drawArrows']
+            .filter(n => n !== 'RANK_MIN_PX' || /const RANK_MIN_PX\b/.test(rj)).map(n => declSrc(rj, n)).join('\n'), ctx);
+        const tags = () => {
+            vm.runInContext(`drawArrows({lines: ['e2e4', 'd2d4', 'g1f3', 'c2c4', 'b1c3'].map(u => ({pv: [u]}))}, null)`, ctx);
+            return [...svg.innerHTML.matchAll(/<g([^>]*)><circle[^>]*r="0\.135"[^>]*\/><text[^>]*font-size="([\d.e-]+)"[^>]*>(\d)<\/text><\/g>/g)]
+                .map(m => ({rank: m[3], faded: /opacity="(?!1")/.test(m[1]), px: +(m[2] * boardPx / 8).toFixed(2)}));
+        };
+        const small = tags();
+        ok('REVIEW2-VIS-6: every rank tag on a 336 px board is unfaded and its digit at least 10 px (was 7 px, #3 on at 0.55)',
+           small.length === 5 && small.every(t => !t.faded && t.px >= 10), small);
+        boardPx = 800;
+        const big = tags();
+        ok('REVIEW2-VIS-6: ...and a large board keeps the 0.17-square digit', big.length === 5 && big.every(t => t.px === 17), big);
+    } catch (e) { fails++; console.log('FAIL REVIEW2-VIS-6 threw: ' + (e && e.stack || e)); }
+}
