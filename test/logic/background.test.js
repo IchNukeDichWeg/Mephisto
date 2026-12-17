@@ -3066,12 +3066,12 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     try {
         const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
-        const lookup = async (respond, blocked = 0) => {
+        const lookup = async (respond, blocked = 0, blockedBy = 429) => {
             const c = vm.createContext({console: {log() {}, warn() {}}, encodeURIComponent, AbortController, setTimeout, clearTimeout, Date, Number, TypeError,
                 lichessAuthHeader: async () => ({}), fetch: async () => respond()});
             vm.runInContext(['EXPLORER_HOSTS', 'EXPLORER_DB', 'explorerCache', 'EXPLORER_CACHE_MAX', 'LICHESS_COOLDOWN_MS', 'lichess_blocked_until',
-                'lichess_blocked', 'lichess_note_response', 'cacheAdd', 'explorerLookup'].map(n => declSrc(bg, n)).join('\n')
-                + `\nlichess_blocked_until = ${blocked};`, c);
+                'lichess_blocked_status', 'lichess_blocked', 'lichess_note_response', 'cacheAdd', 'explorerLookup'].map(n => declSrc(bg, n)).join('\n')
+                + `\nlichess_blocked_until = ${blocked}; lichess_blocked_status = ${blockedBy};`, c);
             return c.explorerLookup({fen: '8/8/8/8/8/8/8/K6k w - - 0 1', db: 'masters'});
         };
         const res = (status) => () => ({status, ok: status === 200, headers: {get: () => null}, json: async () => ({moves: []})});
@@ -3084,4 +3084,29 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
         ok('POPUP2-VIS-2 (3.1.343): the 4 s abort is timeout, a network failure is offline', tmo.kind === 'timeout' && off.kind === 'offline', [tmo, off]);
         ok('POPUP2-VIS-2 (3.1.343): an answer carries no error or kind', !good.error && !good.kind && Array.isArray(good.moves), good);
     } catch (e) { fails++; console.log('FAIL POPUP2-VIS-2 (3.1.343) threw: ' + (e && e.stack || e)); }
+})();
+
+// Review of POPUP2-VIS-2: a 503 parks lichess like a 429, but it is an outage, not a rate limit. It must not
+// read "Lichess rate limit" in the panel, neither on the 503 itself nor during the cooldown it starts.
+// Runs the REAL lichess_note_response and explorerLookup, sharing one cooldown between two lookups.
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    try {
+        const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+        const pair = async (status) => {
+            let first = true;
+            const c = vm.createContext({console: {log() {}, warn() {}}, encodeURIComponent, AbortController, setTimeout, clearTimeout, Date, Number, TypeError,
+                lichessAuthHeader: async () => ({}),
+                fetch: async () => { const s = first ? status : 200; first = false; return {status: s, ok: s === 200, headers: {get: () => null}, json: async () => ({moves: []})}; }});
+            vm.runInContext(['EXPLORER_HOSTS', 'EXPLORER_DB', 'explorerCache', 'EXPLORER_CACHE_MAX', 'LICHESS_COOLDOWN_MS', 'lichess_blocked_until',
+                'lichess_blocked_status', 'lichess_blocked', 'lichess_note_response', 'cacheAdd', 'explorerLookup'].map(n => declSrc(bg, n)).join('\n'), c);
+            const hit = await c.explorerLookup({fen: '8/8/8/8/8/8/8/K6k w - - 0 1', db: 'masters'});
+            const parked = await c.explorerLookup({fen: '8/8/8/8/8/8/8/K5k1 w - - 0 1', db: 'masters'});
+            return [hit, parked];
+        };
+        const [down, downParked] = await pair(503), [rate, rateParked] = await pair(429);
+        ok('review POPUP2-VIS-2: a 503 and the cooldown it starts are kind http with the code, never rate',
+           down.kind === 'http' && down.error === 'HTTP 503' && downParked.kind === 'http' && /^HTTP 503\b/.test(downParked.error), [down, downParked]);
+        ok('review POPUP2-VIS-2: a 429 and its cooldown stay kind rate', rate.kind === 'rate' && rateParked.kind === 'rate', [rate, rateParked]);
+    } catch (e) { fails++; console.log('FAIL review POPUP2-VIS-2 threw: ' + (e && e.stack || e)); }
 })();

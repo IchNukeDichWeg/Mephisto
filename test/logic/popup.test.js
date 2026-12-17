@@ -10730,3 +10730,17 @@ const G1 = (() => {
     });
     ok('POPUP2-RARE-8 (3.1.343): the four keys are in all 14 locales, translated, with every placeholder', gaps.length === 0, gaps);
 }
+
+// Review of POPUP2-VIS-2: the background's cooldown after a 503 says 'HTTP 503 (lichess cooling down)'; the
+// panel shows the status code alone, not the English tail and not a bare "Explorer unavailable".
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const note = (err, kind) => {
+        const c = vm.createContext({explorer_error: err, explorer_error_kind: kind, i18n: (k, d, v) => `[${k}${v ? ' ' + Object.values(v).join(',') : ''}]`});
+        try { vm.runInContext(declSrc(s, 'explorer_note'), c); return c.explorer_note(); } catch (e) { return 'threw ' + e.message; }
+    };
+    const parked = note('HTTP 503 (lichess cooling down)', 'http'), plain = note('HTTP 503', 'http');
+    ok('review POPUP2-VIS-2: a 503 cooldown shows HTTP 503 without the English tail',
+       parked === '[panel.explorer_unavailable_why HTTP 503]' && plain === '[panel.explorer_unavailable_why HTTP 503]', [parked, plain]);
+}

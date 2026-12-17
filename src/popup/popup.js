@@ -2468,7 +2468,7 @@ function explorer_note() {
     const why = explorer_error_kind === 'rate' ? i18n('panel.explorer_why_rate', 'Lichess rate limit')
         : explorer_error_kind === 'timeout' ? i18n('panel.explorer_why_timeout', 'timed out')
         : explorer_error_kind === 'offline' ? i18n('panel.explorer_why_offline', 'no connection')
-        : /^HTTP \d+$/.test(explorer_error) ? explorer_error : '';   // a status code reads the same in every language
+        : /^HTTP \d+/.exec(explorer_error)?.[0] || '';   // a status code reads the same in every language
     return why ? i18n('panel.explorer_unavailable_why', 'Explorer unavailable ({reason})', {reason: why})
         : i18n('panel.explorer_unavailable', 'Explorer unavailable');
 }

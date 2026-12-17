@@ -675,6 +675,7 @@ async function updateCheck(force = false) {   // force: the Updates page's butto
 // sent) ends. A blocked call fails at once, and every caller treats that as "no answer".
 const LICHESS_COOLDOWN_MS = 60_000; // fallback when Retry-After is absent
 let lichess_blocked_until = 0;
+let lichess_blocked_status = 0;   // the 429 or 503 that started it: only a 429 is a rate limit, a 503 is an outage
 
 function lichess_blocked() {
     return Date.now() < lichess_blocked_until;
@@ -685,6 +686,7 @@ function lichess_note_response(res, label) {   // true if it was a rate limit
     const retry = Number(res.headers?.get?.('Retry-After'));
     const ms = Number.isFinite(retry) && retry > 0 ? retry * 1000 : LICHESS_COOLDOWN_MS;
     lichess_blocked_until = Date.now() + ms;
+    lichess_blocked_status = res.status;
     console.warn(`Mephisto: lichess rate-limited (${label}, HTTP ${res.status}) -- ` +
         `pausing all lichess lookups for ${Math.round(ms / 1000)}s`);
     return true;
@@ -1289,7 +1291,8 @@ async function explorerLookup({fen, db}) {
   const key = `${db}|${fen}`;
   if (explorerCache.has(key)) return explorerCache.get(key);
   // `kind` is what the panel shows, translated (explorer_note); `error` is the English detail for the console
-  if (lichess_blocked()) return {error: 'lichess cooling down', kind: 'rate'};
+  // a 503 (lichess down) is no rate limit: the panel shows its status code, like any other failed answer
+  if (lichess_blocked()) return {error: `HTTP ${lichess_blocked_status} (lichess cooling down)`, kind: lichess_blocked_status === 429 ? 'rate' : 'http'};
   // NOT URLSearchParams: its '+' for the FEN's spaces matched nothing, a 200 that reads as "out of book"
   const params = Object.entries({...cfg.params, fen, topGames: '0', recentGames: '0'})
     .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&');
@@ -1300,7 +1303,7 @@ async function explorerLookup({fen, db}) {
     try {
       const url = `${host}${cfg.path}?${params}`;
       const r = await fetch(url, {signal: ctl.signal, headers: await lichessAuthHeader()});
-      if (lichess_note_response(r, 'explorer')) { out = {error: `HTTP ${r.status}`, kind: 'rate'}; break; } // don't try the other host
+      if (lichess_note_response(r, 'explorer')) { out = {error: `HTTP ${r.status}`, kind: r.status === 429 ? 'rate' : 'http'}; break; } // don't try the other host
       out = r.ok ? await r.json()
         : r.status === 401
           ? {error: 'Lichess needs an API token for the opening explorer - Settings > Beyond the engine > Lichess API token', kind: 'token'}
