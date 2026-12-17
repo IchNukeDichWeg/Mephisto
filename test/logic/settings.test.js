@@ -5034,3 +5034,11 @@ const G7 = (() => {
        JSON.stringify(got) === JSON.stringify([99, 100, 33, 0]), got);
     ok('VIS-FORMATS-13: ...and report() uses it', /const pct = tbPct\(done \+ skipped, total\);/.test(generalSrc));
 }
+// ---- GENERALJS-VIS-15 (3.1.343): the tablebase progress keeps its two-space field gaps ----
+{
+    const {ok} = G7;
+    const css = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.css', 'utf8');
+    const rule = (css.match(/#tb_path_status\s*\{([^}]*)\}/) || [])[1] || '';
+    ok('GENERALJS-VIS-15: #tb_path_status keeps its double spaces (pre-wrap) and steady digits (tabular-nums)',
+       /white-space:\s*pre-wrap/.test(rule) && /font-variant-numeric:\s*tabular-nums/.test(rule), rule);
+}

@@ -2,3 +2,6 @@
 .set-status { margin: 2px 0 8px; color: var(--mp-dim); font-size: 12.5px; min-height: 18px; }
 /* an empty line (Copy Diagnostics before its first click) left a blank 28px band above the next note */
 .set-status:empty { min-height: 0; margin: 0; }
+/* the download progress separates its fields with two spaces, which white-space: normal collapsed to
+   one ("45% 120/290 files 420/900 MB 10.0 MB/s ..."); tabular digits keep it from jittering per tick */
+#tb_path_status { white-space: pre-wrap; font-variant-numeric: tabular-nums; }
