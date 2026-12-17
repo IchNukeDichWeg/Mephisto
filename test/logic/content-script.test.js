@@ -4861,3 +4861,25 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        ['.mephisto-overlay-compact:hover', '.mephisto-overlay-min:hover', '.mephisto-overlay-close:hover'].every(hovered), rules.map(r => r.sel));
     ok('CONTENT1-VIS-18: so does the restore badge', !!hovered('#mephisto-restore-badge:hover'), rules.map(r => r.sel));
 }
+
+// ---- audit 3.1.343 VIS-OVERLAYS-17 / VIS-PANELFRAME-8 / CONTENT1-VIS-9: the cut title-bar status has a tooltip ----
+// The bar fits about 45 characters at the default width, so "X is not a variant this engine has - the
+// analysis below is standard chess" lost its second half to the ellipsis, with no way to read it.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const obs = [];
+    const c = vm.createContext({MutationObserver: class { constructor(f) { this.f = f; obs.push(this); } observe(el, o) { this.el = el; this.o = o; } }});
+    vm.runInContext(declSrc(cs, 'mirrorStatusTitle'), c);
+    const el = {textContent: ' No Chess Game Detected ', title: ''};
+    c.el = el;
+    vm.runInContext('mirrorStatusTitle(el)', c);
+    ok('VIS-PANELFRAME-8: the status starts with its text as the tooltip', el.title === 'No Chess Game Detected', el.title);
+    const long = 'Racing Kings is not a variant this engine has - the analysis below is standard chess';
+    el.textContent = long;
+    obs.forEach(o => o.f());
+    ok('VIS-OVERLAYS-17: a new status (innerText replaces the text node) updates the tooltip',
+       el.title === long && obs.length === 1 && obs[0].el === el && obs[0].o.childList && obs[0].o.characterData && obs[0].o.subtree, el.title);
+    ok('CONTENT1-VIS-9: the status moved into the title bar is the one mirrored',
+       /barSlot\.appendChild\(barStatus\);\s*mirrorStatusTitle\(barStatus\);/.test(declSrc(cs, 'toggleOverlay')));
+}

@@ -1158,6 +1158,16 @@ function placeholderFailed(placeholder, text) {
     placeholder.appendChild(x);
 }
 
+// The bar leaves the status about 250 px at the default width (~45 characters at 11 px), so a long one
+// ("X is not a variant this engine has - the analysis below is standard chess", the self-test line, a
+// German or Russian status) lost the half that explains it to the ellipsis. Its full text rides along
+// as the tooltip. Observed, not set by the writers: popup.js paints the line from several places.
+function mirrorStatusTitle(el) {
+    const sync = () => { el.title = el.textContent.trim(); };
+    sync();
+    new MutationObserver(sync).observe(el, {childList: true, characterData: true, subtree: true});
+}
+
 async function toggleOverlay() {
     if (overlayEl(PANEL_OVERLAY_ID)) return closePanel();
     notePanelState('open');
@@ -1283,6 +1293,7 @@ async function toggleOverlay() {
         barStatus.style.cssText = 'width: auto; height: auto; margin: 0; font: 11px/16px Roboto, sans-serif; ' +
             'color: #9aa0a6; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;';
         barSlot.appendChild(barStatus);
+        mirrorStatusTitle(barStatus);
         panelBody.classList.add('mephisto-bar-host');
     }
     if (barSlot && barHealth) {
