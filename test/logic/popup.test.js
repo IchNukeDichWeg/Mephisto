@@ -4997,7 +4997,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         // the caller: on_engine_best_move hands variant_result the position's start + moves, and announces the win
         vm.runInContext(`last_eval.fen = ${JSON.stringify(game.fen)}; last_pos = {startFen: ${JSON.stringify(START)}, moves: ${JSON.stringify(game.moves)}};
             on_engine_best_move('(none)', null, true)`, c);
-        ok('POPUP1-4: on_engine_best_move announces "White Wins - three checks delivered", not a draw', shown.some(t => t === 'White Wins - three checks delivered') && !shown.some(t => /Draw|Stalemate/.test(t)), shown);
+        ok('POPUP1-4: on_engine_best_move announces "White wins - three checks delivered", not a draw', shown.some(t => t === 'White wins - three checks delivered') && !shown.some(t => /Draw|Stalemate/.test(t)), shown);
     } catch (e) { ok('POPUP1-4: harness ran', false, e.message); }
 }
 // ---- audit 3.1.331 POPUP2-1 / VISION-1: after Read Position auto-turns a Black-side board, the unsure chips name the turned squares ----
@@ -9449,10 +9449,10 @@ const G1 = (() => {
         const MATED_B = 'r1bqkb1r/pppp1Qpp/2n2n2/4p3/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 0 4'; // scholar's mate
         const STALE = '7k/5Q2/6K1/8/8/8/8/8 b - - 0 1';
         let r = run(MATED_W);
-        ok('BOARD-RESULT: White mated reads Checkmate! / Black Wins', r[0] === 'Checkmate!' && r[1] === 'Black Wins', r);
+        ok('BOARD-RESULT: White mated reads Checkmate! / Black wins', r[0] === 'Checkmate!' && r[1] === 'Black wins', r);
         ok('...returns true and stops the progress bar (nothing searches in Puzzle Mode)', r[2] === true && r[3] === false, r);
         r = run(MATED_B);
-        ok('...Black mated reads White Wins', r[0] === 'Checkmate!' && r[1] === 'White Wins', r);
+        ok('...Black mated reads White wins', r[0] === 'Checkmate!' && r[1] === 'White wins', r);
         r = run(STALE);
         ok('...a stalemate reads Stalemate! / Draw', r[0] === 'Stalemate!' && r[1] === 'Draw', r);
         r = run('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1');
@@ -9462,7 +9462,7 @@ const G1 = (() => {
         r = run(MATED_W, 'fischerandom');
         ok('...Chess960 counts as plain chess', r[0] === 'Checkmate!', r);
         const onp = declSrc(s, 'on_new_pos');
-        ok('...on_new_pos calls it AFTER the progress bar starts (which overwrote "Black Wins")',
+        ok('...on_new_pos calls it AFTER the progress bar starts (which overwrote "Black wins")',
            /toggle_calculating\(true\);[^]{0,200}const board_over = show_board_result\(fen\);/.test(onp));
         ok('...and a finished board skips the puzzle-database wait', /puzzle_db_enabled\(\) && !puzzle_have && !board_over/.test(onp));
     } catch (e) { fails++; console.log('FAIL BOARD-RESULT checks threw: ' + (e && e.stack || e)); }
@@ -9726,13 +9726,13 @@ const G1 = (() => {
         const wins = (side) => de['panel.msg.wins'].replace('{side}', de[side]);
         let r = relang(`show_board_result('rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3')`);   // fool's mate
         ok('SHOT-LIVE-5: a mate shown by show_board_result before the locale loaded is renamed in German',
-           r[0][0] === 'Black Wins' && r[1][0] === wins('color.black') && r[1][1] === de['panel.msg.checkmate'], r);
+           r[0][0] === 'Black wins' && r[1][0] === wins('color.black') && r[1][1] === de['panel.msg.checkmate'], r);
         r = relang(`last_eval = {fen: '7k/5Q2/6K1/8/8/8/8/8 b - - 0 1', lines: []}; turn = 'b'; on_engine_best_move('(none)', null, true)`);
         ok('SHOT-LIVE-5: ...so is a stalemate from the engine\'s bestmove (none)',
            r[0][0] === 'Draw' && r[1][0] === de['panel.msg.draw'] && r[1][1] === de['panel.msg.stalemate'], r);
         r = relang(`vres = {winner: 'w', reason: 'three_checks'}; on_engine_best_move('(none)', null, true); vres = null`);
         ok('SHOT-LIVE-5: ...and a won variant, its reason too (VIS-I18N-12)',
-           r[0][0] === 'White Wins - three checks delivered' && r[1][0] === wins('color.white') + ' - ' + de['panel.msg.variant_reason.three_checks']
+           r[0][0] === 'White wins - three checks delivered' && r[1][0] === wins('color.white') + ' - ' + de['panel.msg.variant_reason.three_checks']
            && r[1][1] === de['panel.msg.variant_over'], r);
         r = relang(`last_eval = {fen: 'P', lines: []}; show_puzzle_answer('e2e4'); last_eval = {fen: 'later', lines: []}`);
         ok('SHOT-LIVE-5: ...and a puzzle answer, still naming the move it was shown for',

@@ -203,7 +203,7 @@
   "piece.king": "King",
   "panel.msg.to_play_best": "{side} to play, best move is {move}",
   "panel.msg.pondering": "Pondering - ",
-  "panel.msg.wins": "{side} Wins",
+  "panel.msg.wins": "{side} wins",
   "panel.msg.draw": "Draw",
   "panel.msg.checkmate": "Checkmate!",
   "panel.msg.stalemate": "Stalemate!",

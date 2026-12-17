@@ -1890,7 +1890,7 @@ function on_engine_best_move(best, threat, isTerminal=false) {
     if (vres) {
         const {winner, reason} = vres;
         update_evaluation(() => i18n('panel.msg.variant_over', 'Game over'));
-        update_best_move(() => (winner ? i18n('panel.msg.wins', '{side} Wins', {side: color_name(winner)}) : i18n('panel.msg.draw', 'Draw'))
+        update_best_move(() => (winner ? i18n('panel.msg.wins', '{side} wins', {side: color_name(winner)}) : i18n('panel.msg.draw', 'Draw'))
             + ` - ${i18n(`panel.msg.variant_reason.${reason}`, VARIANT_REASONS[reason] || reason)}`);
         clear_next_move_eta();
         toggle_calculating(false);
@@ -1913,10 +1913,10 @@ function on_engine_best_move(best, threat, isTerminal=false) {
         const antichess = config.variant === 'antichess';
         if (mated) {
             update_evaluation(() => i18n('panel.msg.checkmate', 'Checkmate!'));
-            update_best_move(() => i18n('panel.msg.wins', '{side} Wins', {side: color_name(antichess ? tp : nx)}));
+            update_best_move(() => i18n('panel.msg.wins', '{side} wins', {side: color_name(antichess ? tp : nx)}));
         } else {
             update_evaluation(() => i18n('panel.msg.stalemate', 'Stalemate!'));
-            update_best_move(() => antichess ? i18n('panel.msg.wins', '{side} Wins', {side: color_name(tp)})
+            update_best_move(() => antichess ? i18n('panel.msg.wins', '{side} wins', {side: color_name(tp)})
                                              : i18n('panel.msg.draw', 'Draw'));
         }
         clear_next_move_eta(); // game over: no move coming, drop any countdown started at search time
@@ -4524,7 +4524,7 @@ function show_board_result(fen) {
     if (mated) {
         const winner = end.turn() === 'w' ? 'b' : 'w';
         update_evaluation(() => i18n('panel.msg.checkmate', 'Checkmate!'));
-        update_best_move(() => i18n('panel.msg.wins', '{side} Wins', {side: color_name(winner)}));
+        update_best_move(() => i18n('panel.msg.wins', '{side} wins', {side: color_name(winner)}));
     } else {
         update_evaluation(() => i18n('panel.msg.stalemate', 'Stalemate!'));
         update_best_move(() => i18n('panel.msg.draw', 'Draw'));
@@ -4614,7 +4614,7 @@ function on_new_pos(fen, startFen, moves) {
     const puzzle_have = !!puzzle_pick(fen);
     const puzzle_known = puzzle_move_ready(fen);
     toggle_calculating(true);
-    // after the progress bar, which would cover "White Wins"; a finished board has no puzzle answer to wait for
+    // after the progress bar, which would cover "White wins"; a finished board has no puzzle answer to wait for
     const board_over = show_board_result(fen);
     // SIZE THE SEARCH TO THE PACE: a clock-aware mode's think time becomes a deeper search, never under
     // the configured time unless hurrying. Humanize alone keeps the default (criticality is post-search).
