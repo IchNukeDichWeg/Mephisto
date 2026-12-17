@@ -161,7 +161,10 @@ document.addEventListener('DOMContentLoaded', function () {
     let tocFrame = 0;
     const queueTocFix = () => { if (!tocFrame) tocFrame = requestAnimationFrame(() => { tocFrame = 0; fixTocAtBottom(); }); };
     window.addEventListener('scroll', queueTocFix);
-    window.addEventListener('resize', queueTocFix);
+    // ScrollSpy takes resize through a 200 ms throttle, so its last pass can land after that frame and
+    // light Hotkeys again with no scroll to follow: check once more after 250 ms without a resize
+    let tocResizeT = 0;
+    window.addEventListener('resize', () => { queueTocFix(); clearTimeout(tocResizeT); tocResizeT = setTimeout(queueTocFix, 250); });
     document.addEventListener('click', e => {
         const a = e.target.closest?.('.table-of-contents a[href^="#"]');
         if (a) { tocPinned = a.hash.substring(1); queueTocFix(); }

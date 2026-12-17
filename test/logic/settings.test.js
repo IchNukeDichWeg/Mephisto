@@ -5958,3 +5958,50 @@ const HK = (() => {
     lit.clear(); lit.add('engine'); root.scrollTop = 0; root.scrollHeight = 900;
     ok('...a page that does not scroll keeps ScrollSpy\'s light', run() === 'engine', run());
 }
+// ---- SHOT-GEN-LIGHT-9 follow-up: a resize at the bottom outlasts ScrollSpy's 200 ms resize throttle ----
+// ScrollSpy's throttled resize pass landed after the one-frame fix and put Hotkeys back, with no scroll to correct it
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const osrc = fs.readFileSync(ROOT + '/src/options/options.js', 'utf8').replace(/^import .*$/m, '');
+    const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+    const doc = {}, win = {};
+    const on = (m) => (t, f) => (m[t] = m[t] || []).push(f);
+    const cls = {add() {}, remove() {}, contains: () => false, toggle() {}};
+    const ids = ['engine', 'timing', 'hotkeys', 'diagnostics', 'updates'];
+    const tops = {engine: 0, timing: 1000, hotkeys: 2000, diagnostics: 2500, updates: 2750};
+    const root = {scrollTop: 2000, scrollHeight: 3000};   // at the bottom of a 3000 px page, 1000 px viewport
+    const lit = new Set(['hotkeys']);
+    const links = Object.fromEntries(ids.map(id => [id, {classList: {toggle: (c, on) => on ? lit.add(id) : lit.delete(id)}}]));
+    const secs = ids.map(id => ({id, offsetHeight: 200, getBoundingClientRect: () => ({bottom: tops[id] + 200 - root.scrollTop})}));
+    const nav = {id: 'settings/general', tagName: 'A', hash: '#settings/general', classList: cls, dataset: {},
+        parentElement: {id: 'nav-mobile', tagName: 'UL', classList: cls}, addEventListener() {}};
+    const title = {dataset: {}, innerText: '', textContent: ''};
+    let frames = [];
+    const flush = () => { const f = frames; frames = []; f.forEach(cb => cb()); };
+    const document = {title: '', addEventListener: on(doc), documentElement: {classList: cls}, scrollingElement: root,
+        getElementById: (id) => id === 'settings/general' ? nav : id === 'title' ? title : id === 'header' ? {scrollIntoView() {}} : null,
+        querySelector: (s) => s === 'head' ? {appendChild() {}} : links[/a\[href="#([\w-]+)"\]/.exec(s)?.[1]] || {innerHTML: ''},
+        querySelectorAll: (s) => s === '.scrollspy' ? secs : [],
+        getElementsByClassName: () => []};
+    const c = vm.createContext({console, setTimeout, clearTimeout, Promise, JSON, Array, location: {hash: '#settings/general'}, document,
+        innerHeight: 1000, requestAnimationFrame: (cb) => frames.push(cb),
+        M: {Sidenav: {init() {}}, ScrollSpy: {init: () => [], _visibleElements: []}, Tooltip: {init() {}}},
+        MephistoConfig: {get: () => null, ready: Promise.resolve(), themeIsDark: () => false},
+        chrome: {storage: {onChanged: {addListener() {}}}},
+        MephistoI18n: {use: async () => {}, lang: 'en', t: (k, fb) => fb, apply() {}},
+        require: async (path, type = 'js') => type === 'html' ? {innerHTML: ''} : type === 'css' ? {} : {title: 'General Settings', page: {onInit() {}}}});
+    c.window = c; c.addEventListener = on(win);
+    vm.runInContext(osrc, c);
+    (async () => {
+        doc.DOMContentLoaded.forEach(f => f());
+        for (let i = 0; i < 6; i++) await sleep(5);   // the page load resets the nav state
+        (win.resize || []).forEach(f => f());
+        setTimeout(() => lit.add('hotkeys'), 200);    // ScrollSpy's throttled resize pass relights Hotkeys
+        flush();
+        const first = [...lit].join();
+        await sleep(320);
+        flush();
+        ok('SHOT-GEN-LIGHT-9: a resize at the bottom lights Updates a frame later', first === 'updates', first);
+        ok('...and still after ScrollSpy\'s 200 ms throttled resize pass relit Hotkeys', [...lit].join() === 'updates', [...lit].join());
+    })();
+}
