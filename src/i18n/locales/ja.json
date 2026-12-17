@@ -552,7 +552,7 @@
   "panel.native_host_old_short": "ホストが古い: {hint}",
   "panel.native_host_down": "ネイティブホストが応答しません - {hint}",
   "panel.native_host_probing": "ネイティブホストを確認中…",
-  "panel.native_host_ok": "ネイティブホストは応答しています",
+  "panel.native_host_ok": "ネイティブホストが応答しています",
   "panel.selftest.running": "セルフテスト：実行中…",
   "panel.selftest.result": "セルフテスト：{checks}",
   "panel.selftest.scrape": "読み取り",

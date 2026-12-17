@@ -552,7 +552,7 @@
   "panel.native_host_old_short": "호스트가 오래됨: {hint}",
   "panel.native_host_down": "네이티브 호스트가 응답하지 않습니다 - {hint}",
   "panel.native_host_probing": "네이티브 호스트 확인 중…",
-  "panel.native_host_ok": "네이티브 호스트가 응답하고 있습니다",
+  "panel.native_host_ok": "네이티브 호스트가 응답합니다",
   "panel.selftest.running": "자체 점검: 진행 중…",
   "panel.selftest.result": "자체 점검: {checks}",
   "panel.selftest.scrape": "페이지 읽기",

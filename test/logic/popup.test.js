@@ -11910,3 +11910,27 @@ const G1 = (() => {
     ok('...every pacing source and Humanize category reaching the countdown has a key, present in all 14 locales',
        langs.length === 14 && !missing.length && !untranslated.length, {missing, untranslated, ids});
 }
+// ---- audit 3.1.343 VIS-I18N-11: the native-host dot's tooltip and the unsupported-variant lines speak the panel's language ----
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const dict = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
+    const els = {'engine-health': {style: {}, className: '', title: ''}, 'game-detection': {innerText: '', classList: {add() {}, remove() {}}},
+        qs_variant: {options: [{value: 'crazyhouse', innerText: 'Crazyhouse'}]}};
+    let release = null;
+    const c = vm.createContext({
+        PANEL_ROOT: {getElementById: (id) => els[id] || null},
+        config: {engine: 'stockfish-native', variant: 'crazyhouse'}, NATIVE_ENGINES: ['stockfish-native'], CHESSJS_VARIANTS: ['chess'],
+        native_host_probe: () => new Promise(r => { release = r; }), native_port_name: () => 'p', native_host_outdated: () => false,
+        native_setup_hint: () => 'h', native_update_hint: () => 'h', bgTrace() {}, NATIVE_HOST_PROTOCOL: 1,
+        i18n: (k, d, v) => String(k in dict ? dict[k] : d).replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? v[x] : m))});
+    vm.runInContext(declSrc(psrc, 'refresh_engine_health'), c);
+    const p = c.refresh_engine_health();
+    const probing = els['engine-health'].title;
+    release({});
+    return p.then(() => {
+        ok('VIS-I18N-11: a German native-host dot says it is checking in German (was "Checking the native host…")', probing === 'Nativer Host wird geprüft…', probing);
+        ok('...and that the host answers in German (was "Native host is responding")', els['engine-health'].title === 'Nativer Host antwortet', els['engine-health'].title);
+        // the two variant lines are POPUP1's (panel.msg.variant_*), checked with its own tests
+    }).catch(e => { fails++; console.log('FAIL VIS-I18N-11 threw: ' + (e && e.stack || e)); });
+})();

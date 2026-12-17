@@ -551,7 +551,7 @@
   "panel.native_host_old": "Host nativo non aggiornato - {hint}, poi ricarica la pagina.",
   "panel.native_host_old_short": "host non aggiornato: {hint}",
   "panel.native_host_down": "L'host nativo non risponde - {hint}",
-  "panel.native_host_probing": "Verifica dell'host nativo…",
+  "panel.native_host_probing": "Controllo dell'host nativo…",
   "panel.native_host_ok": "L'host nativo risponde",
   "panel.selftest.running": "Autotest: in corso…",
   "panel.selftest.result": "Autotest: {checks}",
