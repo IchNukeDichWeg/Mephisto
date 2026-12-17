@@ -238,6 +238,9 @@ h3.set-h {
 #search_budget_row .set-ctl > .set-step { flex: 0 0 auto; }
 #search_budget_row .set-ctl > .select-wrapper input.select-dropdown { width: 100%; box-sizing: border-box; }
 .set-row:last-of-type { border-bottom: 0; }
+/* The Custom palette's pickers sit in their own wrapper, so its last row (Tablebase Arrow) matched the
+   rule above and lost the hairline above "Advanced". When the block is hidden, the palette row keeps its own. */
+#arrow_custom_block > .set-row:last-of-type { border-bottom: 1px solid var(--mp-hair); }
 
 .set-lbl {
     flex: 1 1 auto;
