@@ -945,6 +945,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             ${aj.includes('function swapNote(') ? decls(aj, 'swapNote') : ''}
             const FAIRY_ENGINE = 'fairy-stockfish-14-nnue', FAIRY_ONLY = ['crazyhouse'];
             ${aj.includes('function refuseFairyOnly(') ? decls(aj, 'refuseFairyOnly') : ''}
+            ${aj.includes('const picked = ') ? decls(aj, 'pulling', 'picked') : ''}
             ${cut("$('an_engine_select')?.addEventListener('change', ", "$('an_game_select')")}`, c);
         const pick = (variant, engine) => { c.said.length = 0; Object.assign(c.conf, {an_variant: variant, an_engine: engine}); c.handlers.an_engine_select(); return c.said.slice(); };
         res = {c960: pick('fischerandom', 'sf18-native'), std: pick('chess', 'sf18-native'), wasm: pick('fischerandom', 'stockfish-18-nnue'), reloads: c.reloads};
@@ -1460,8 +1461,8 @@ globalThis.largeBoardTable = () => {
     set('an_variant', 'fischerandom'); set('an_engine', 'stockfish-18-nnue');
     ok('ANALYSIS-1: ...and any engine stands under Chess960 / standard', run('an_engine', 'fairy-stockfish-14-nnue') === '' && store.an_engine === '"stockfish-18-nnue"');
     ok('ANALYSIS-1: ...both select handlers run the check before loading',
-       /an_engine_select'\)\?\.addEventListener\('change', \(\) => \{\s*const refused = refuseFairyOnly\('an_engine', FAIRY_ENGINE\)/.test(aj)
-       && /an_engine2_select'\)\?\.addEventListener\('change', \(\) => \{\s*const refused = refuseFairyOnly\('an_engine2', ''\)/.test(aj));
+       /an_engine_select'\)\?\.addEventListener\('change', (?:picked\()?\(\) => \{\s*const refused = refuseFairyOnly\('an_engine', FAIRY_ENGINE\)/.test(aj)
+       && /an_engine2_select'\)\?\.addEventListener\('change', (?:picked\()?\(\) => \{\s*const refused = refuseFairyOnly\('an_engine2', ''\)/.test(aj));
 }
 // ---- audit 3.1.332 ANALYSIS-2: a compare-nets table is discarded when the user steps along the same line meanwhile ----
 (async () => {
@@ -2767,4 +2768,55 @@ globalThis.largeBoardTable = () => {
     c.syncMatchUi();
     ok('...a running match disables the Games -/+ with the field, and the end of the match re-enables them',
        during.every(Boolean) && els.an_match_games.disabled === false && btns.every(b => !b.disabled), {during, after: btns.map(b => b.disabled)});
+}
+// ---- ANALYSIS-RARE-1: filling the form from the store is not a pick: no engine is rebuilt by it ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const n = {};
+    const count = (k) => () => { n[k] = (n[k] || 0) + 1; };
+    const els = {};
+    const el = (id) => els[id] || (els[id] = {id, on: {}, value: '', classList: {toggle() {}},
+        addEventListener(t, f) { (this.on[t] = this.on[t] || []).push(f); },
+        fire(t) { for (const f of this.on[t] || []) f({target: this, isTrusted: false}); }});
+    const said = [];
+    const c = vm.createContext({
+        $: el, CFG: {}, FAIRY_ENGINE: 'fairy-stockfish-14-nnue', positions: [], cursor: 0, flipped: false,
+        document: {getElementById: el, querySelectorAll: () => [], addEventListener() {}},
+        window: {addEventListener() {}}, location: {hash: '#analysis'},
+        setTimeout: () => 0, requestAnimationFrame: () => 0,
+        fillSelects() {}, wirePgnDrop() {}, watchBoardSize() {}, syncBandRow() {}, syncTimeUi() {},
+        pasteFromClipboard() {}, onBookFile() {}, onKey() {}, refreshLimitWarnings() {}, renderBook() {},
+        refuseFairyOnly: (k) => k === 'an_engine' ? 'Only Fairy plays it.' : '', swapNote: () => '', cfg: () => '', status: (t) => said.push(t),
+        loadStart: count('loadStart'), reloadEngine: count('reloadEngine'), reloadEngine2: count('reloadEngine2'),
+        reloadHuman: count('reloadHuman'), applyGame: count('applyGame'), onVariantChange: count('onVariantChange'),
+        go: count('go'),
+    });
+    let err = null;
+    try {
+        // the base class as far as this matters: FormElement.setValue fires 'change' on a select or
+        // checkbox and 'input' on an input or range, for every registered element
+        vm.runInContext(`class SettingsPage {
+                constructor() { this.formElements = []; }
+                registerFormElement(name, d, type) { this.formElements.push({type, el: document.getElementById(name + '_' + type)}); }
+                pullConfigValues() { for (const f of this.formElements) f.el.fire(f.type === 'select' || f.type === 'checkbox' ? 'change' : 'input'); }
+            }
+            ${aj.includes('const picked = ') ? decls(aj, 'pulling', 'picked') : ''}
+            ${declSrc(aj, 'AnalysisPage')}
+            var page = new AnalysisPage();`, c);
+        vm.runInContext('page.init(); page.pullConfigValues();', c);
+    } catch (e) { err = String(e.message || e); }
+    const afterPull = {...n};
+    ok('ANALYSIS-RARE-1: opening the page loads the start once and the pull rebuilds nothing (it restarted both engines over and over)',
+       !err && afterPull.loadStart === 1 && !afterPull.reloadEngine && !afterPull.reloadEngine2 && !afterPull.reloadHuman
+       && !afterPull.applyGame && !afterPull.onVariantChange && !afterPull.go, err || afterPull);
+    // a stored pick the variant refuses is put right before the first search, and said after the pull
+    // (MephistoI18n.apply() between init() and the pull would put the idle line back over it)
+    ok('...a refused stored engine is said once, after the pull', !err && said.length === 1 && said[0] === 'Only Fairy plays it.', said);
+    // after the pull, the same controls are the user's again
+    if (!err) {
+        for (const id of ['an_engine_select', 'an_wdl_checkbox', 'an_variant_select', 'an_game_select', 'an_engine2_select', 'an_human_select', 'an_limit_kind_select']) el(id).fire('change');
+    }
+    ok('...a pick after it still reloads: engine, WDL, variant, game, second engine, human model, budget kind',
+       !err && n.reloadEngine === 2 && n.reloadEngine2 === 1 && n.onVariantChange === 1 && n.applyGame === 1 && n.reloadHuman === 1 && n.go === 1, n);
 }

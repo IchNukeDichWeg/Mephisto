@@ -151,8 +151,24 @@ let searchTimer = null;  // the budget's stopwatch; null whenever the budget is 
 let lastBands = null;    // the chart as last drawn, so the export can describe what is on screen
 let openingBook = null;  // keyOf(fen) -> name, lazily fetched from the review's bundled table
 let tbCache = new Map(); // fen -> tablebase answer
+// true while SettingsPage fills the form from the store (see pullConfigValues below)
+let pulling = false;
+// a listener for a USER's pick: the pull's synthetic events do not count as one
+const picked = (fn) => (e) => { if (!pulling) fn(e); };
 
 class AnalysisPage extends SettingsPage {
+    // cfg() reads the STORE, not the form, so loadStart() in init() already analyses with the stored
+    // values. The pull fires a 'change' on every select and checkbox, and the listeners took each one
+    // for a pick: each engine was disposed and rebuilt again and again before the search that stays
+    // (10 searches started per column on one visit, headless with a second engine set; 1 now).
+    pullConfigValues() {
+        pulling = true;
+        try { super.pullConfigValues(); } finally { pulling = false; }
+        // init()'s notes, said now: MephistoI18n.apply() after init() puts the idle line back over them
+        if (this.notes?.length) status(this.notes.join(' '));
+        this.notes = null;
+    }
+
     init() {
         fillSelects();
         for (const [key, label, type] of [
@@ -165,22 +181,22 @@ class AnalysisPage extends SettingsPage {
         ]) this.registerFormElement(key, label, type, CFG[key]);
 
         // THE TWO ENGINES ARE INDEPENDENT: a human-model switch must not restart the analysis
-        $('an_human_select')?.addEventListener('change', () => { syncBandRow(); reloadHuman(); });
-        $('an_band_select')?.addEventListener('change', () => reloadHuman());
-        $('an_engine_select')?.addEventListener('change', () => {
+        $('an_human_select')?.addEventListener('change', picked(() => { syncBandRow(); reloadHuman(); }));
+        $('an_band_select')?.addEventListener('change', picked(() => reloadHuman()));
+        $('an_engine_select')?.addEventListener('change', picked(() => {
             const refused = refuseFairyOnly('an_engine', FAIRY_ENGINE);
             reloadEngine();
             if (refused) { status(refused); return; }
             const note = swapNote(cfg('an_engine'));
             if (note) status(note);
-        });
-        $('an_game_select')?.addEventListener('change', () => applyGame());
-        $('an_variant_select')?.addEventListener('change', () => onVariantChange());
-        $('an_engine2_select')?.addEventListener('change', () => {
+        }));
+        $('an_game_select')?.addEventListener('change', picked(() => applyGame()));
+        $('an_variant_select')?.addEventListener('change', picked(() => onVariantChange()));
+        $('an_engine2_select')?.addEventListener('change', picked(() => {
             const refused = refuseFairyOnly('an_engine2', '');
             reloadEngine2();
             if (refused) status(refused);
-        });
+        }));
         // both engines are built from engineOpts(), so both rebuild
         for (const id of ['an_lines_input', 'an_threads_input', 'an_hash_input'])
             $(id)?.addEventListener('change', () => { reloadEngine2(false); reloadEngine(); });
@@ -202,12 +218,12 @@ class AnalysisPage extends SettingsPage {
         const anWarn = () => refreshLimitWarnings($('an_limits_warn'), $('an_threads_input')?.value, $('an_hash_input')?.value);
         for (const id of ['an_threads_input', 'an_hash_input']) $(id)?.addEventListener('input', anWarn);
         setTimeout(anWarn, 300);   // once the stored values have been pulled into the form
-        $('an_wdl_checkbox')?.addEventListener('change', () => reloadEngine());
+        $('an_wdl_checkbox')?.addEventListener('change', picked(() => reloadEngine()));
         $('an_book_checkbox')?.addEventListener('change', () => renderBook());
         // the budget needs no engine reload (it is never a setoption); letting go restarts the search
         for (const id of ['an_time_range', 'an_depth_range']) $(id)?.addEventListener('input', () => syncTimeUi());
         for (const id of ['an_time_range', 'an_depth_range', 'an_limit_kind_select'])
-            $(id)?.addEventListener('change', () => { syncTimeUi(); go(cursor); });
+            $(id)?.addEventListener('change', picked(() => { syncTimeUi(); go(cursor); }));
 
         $('an_load')?.addEventListener('click', () => loadFromInput());
         wirePgnDrop(document.getElementById('an-form'), $('an_pgn'), (text) => {
@@ -256,6 +272,11 @@ class AnalysisPage extends SettingsPage {
         window.addEventListener('hashchange', onRoute);
         syncBandRow();
         syncTimeUi();
+        // what the pull's events used to settle, settled once before the first search: a Fairy-only
+        // variant stored beside a mainline engine (an imported profile) is put right as a pick would
+        // be, and the Chess960 swap notes are shown
+        this.notes = [refuseFairyOnly('an_engine', FAIRY_ENGINE), refuseFairyOnly('an_engine2', ''),
+                      ...['an_engine', 'an_engine2'].map(k => swapNote(cfg(k)))].filter(Boolean);
         loadStart();
         watchBoardSize();
         requestAnimationFrame(() => { buildBoard(); render(); });
