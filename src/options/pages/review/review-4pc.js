@@ -42,12 +42,15 @@ function connect() {
 
 // The host's error, with the move it broke at: the parser names only token and seat, and a repeated
 // token is otherwise impossible to find. `ply` is the 0-based token index, every seat counted.
+// The page's translation when the i18n script is loaded, the English with its {vars} filled otherwise.
+function tr(key, en, vars) {
+    const I = self.MephistoI18n;
+    return I && I.t ? I.t(key, en, vars) : en.replace(/\{(\w+)\}/g, (m, k) => String(vars?.[k] ?? m));
+}
+
 function errorText(frame) {
     if (typeof frame.ply !== 'number') return frame.error;
-    const vars = {error: frame.error, n: frame.ply + 1};
-    const en = "{error} (move {n}, counting every player's move from the start)";
-    const I = self.MephistoI18n;
-    return I && I.t ? I.t('rv.4pc_error_at_ply', en, vars) : en.replace(/\{(\w+)\}/g, (m, k) => String(vars[k]));
+    return tr('rv.4pc_error_at_ply', "{error} (move {n}, counting every player's move from the start)", {error: frame.error, n: frame.ply + 1});
 }
 
 function send(cmd, data, onInfo) {
@@ -189,7 +192,7 @@ async function runReview(pgn4Text, {movetime = 1000, onProgress, isCancelled} = 
     const evals = new Array(frames.length).fill(null);
     for (let i = 0; i < frames.length; i++) {
         if (isCancelled?.()) throw new Error('stopped');
-        onProgress?.(i / frames.length, `position ${i + 1} of ${frames.length}`);
+        onProgress?.(i / frames.length, tr('rv.p_position', 'position {i} of {n}', {i: i + 1, n: frames.length}));
         const res = await analyse(frames[i].fen4, movetime);
         // `0000` is the engine's "no legal move": the seat to move is mated or stalemated
         const lines = (res.lines || []).map(l => ({
@@ -273,7 +276,7 @@ async function runReview(pgn4Text, {movetime = 1000, onProgress, isCancelled} = 
         return out;
     });
 
-    onProgress?.(1, 'done');
+    onProgress?.(1, tr('rv.p_done', 'done'));
     return {frames, terminations, tags, variant, mode, isFfa, evals, moves, accuracy, counts,
             matched, groupNames, teamNames: TEAM_NAME, seatName: SEAT_NAME};
 }

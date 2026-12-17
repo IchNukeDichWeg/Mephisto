@@ -4662,7 +4662,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 
     // chess.com's classifier: the run ends while another options page is open
     const said = [];
-    const ee = await run(handler("$('rv_ee_run')?.addEventListener('click', async () => {"),
+    const ee = await run(fn('const tr =') + handler("$('rv_ee_run')?.addEventListener('click', async () => {"),
         ['rv_ee_run', 'rv_run', 'rv_stop'], (away) => ({
             games: [{tags: {}}], eeSay: (t, bad) => said.push([t, !!bad]), eeCached: async () => ({}), eeSync() {},
             selectedGame: () => ({tags: {}}), eeTier: () => ({movetime: 1000, build: 'x', label: 'Card'}),
@@ -8856,7 +8856,7 @@ const G1 = (() => {
     c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
     vm.runInContext((declsOf(q, ['SEATS', 'SEAT_NAME', 'TEAM_OF', 'TEAM_NAME']) + '\n')
-        + ['lineCp', 'moverOf', 'cellAt', 'seatOfMove', 'errorText', 'toTeamCp', 'scoreText'].map(n => fnSrc(q, n)).join('\n')
+        + ['lineCp', 'moverOf', 'cellAt', 'seatOfMove', 'tr', 'errorText', 'toTeamCp', 'scoreText'].map(n => fnSrc(q, n)).join('\n')
         + '\nthis.T = {lineCp, moverOf, seatOfMove, errorText, toTeamCp, scoreText};', c);
     const T = c.T;
     eq('G4: 4PC lineCp prefers score, then cp, then a mate encoded by distance',

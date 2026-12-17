@@ -340,7 +340,7 @@ async function runReview(game, rig, onProgress) {
                 if (cancel) throw new Error('stopped');
                 const p = positions[i];
                 // say something before the first search returns, or a long budget sits on "starting the engine"
-                onProgress(done / total, `position ${searched + 1} of ${positions.length}`);
+                onProgress(done / total, tr('rv.p_position', 'position {i} of {n}', {i: searched + 1, n: positions.length}));
                 // Every position from an empty hash, or grades depend on timing (depth 12, one 44-move game:
                 // 54.6 / 56.6 / 54.6%). Depth 16, 4 x SF18, M5 Pro, 25.11.2026: 14.0 / 14.0 / 14.3 s with 24 plies
                 // graded differently -> 14.3 / 14.8 / 15.1 s (+5%), identical. A native newGame is a no-op.
@@ -350,7 +350,7 @@ async function runReview(game, rig, onProgress) {
                 p.lines = r.lines;
                 p.depth = r.depth;
                 searched++;
-                tick(`position ${searched} of ${positions.length}`);
+                tick(tr('rv.p_position', 'position {i} of {n}', {i: searched, n: positions.length}));
             }
         };
         // One consumer per worker: Promise.all abandons the rest, and each disposed worker would log an
@@ -382,7 +382,7 @@ async function runReview(game, rig, onProgress) {
                 moves[i].maiaMatch = moves[i].maiaRank === 1;
                 // the total counts these moves too, so the bar and the ETA must see them
                 asked++;
-                tick(`human model, move ${i + 1} of ${moves.length}`);
+                tick(tr('rv.p_human', 'human model, move {i} of {n}', {i: i + 1, n: moves.length}));
             }
         } catch (e) {
             if (cancel || engineFailed) return;   // the run's own note stands (see engineFailed)
@@ -390,7 +390,7 @@ async function runReview(game, rig, onProgress) {
             // the moves it will never answer leave the total, or the bar stalls short of them
             total -= moves.length - asked;
             // A missing Maia net must not throw the whole review away: the engine pass is the report.
-            note(`Human model unavailable (${e.message}) - the rest of the report is unaffected.`, true);
+            note(tr('rv.human_unavailable', 'Human model unavailable ({e}) - the rest of the report is unaffected.', {e: e.message}), true);
         }
     })();
 
@@ -496,7 +496,7 @@ async function strengthPass(positions, moves, prog, rig) {
             for (let k = 0; k < usable.length; k++) {
                 if (cancel) { if (!shared) e.dispose?.(); prog.stopped = true; return null; }
                 const {m, i} = usable[k];
-                prog.tick(`rating ${band}: move ${k + 1} of ${usable.length}`);
+                prog.tick(tr('rv.p_rating', 'rating {band}: move {i} of {n}', {band, i: k + 1, n: usable.length}));
                 // The first failure ends the sweep: an analyse rejects only after its full silence timeout (30 s,
                 // 180 s at a depth budget), which would be paid per band per move.
                 let lines;
@@ -609,12 +609,12 @@ async function startRig(override, rules) {
     // 960 plumbing, so a native pick falls back to the WASM default (said in the status).
     let engineId = override?.engineId || cfg('rv_engine');
     if (!override && RV_FAIRY_ONLY.includes(variant) && engineId !== RV_FAIRY_ENGINE) {
-        note(`Engine switched to Fairy-Stockfish for this run: only it plays ${variantLabel(variant)}.`);
+        note(tr('rv.engine_fairy', 'Engine switched to Fairy-Stockfish for this run: only it plays {variant}.', {variant: variantLabel(variant)}));
         engineId = RV_FAIRY_ENGINE;
     }
     if (!override && variant === 'fischerandom'
         && (ENGINES.find(e => e.id === engineId)?.kind === 'native')) {
-        note('Chess960 runs on the WASM Stockfish for this run: the native hosts have no 960 support.');
+        note(tr('rv.engine_960', 'Chess960 runs on the WASM Stockfish for this run: the native hosts have no 960 support.'));
         engineId = 'stockfish-18-nnue';
     }
     opts.engineId = engineId;   // the engine that actually ran, for the report header
@@ -640,7 +640,8 @@ async function startRig(override, rules) {
     });
     if (!engines.length) throw firstErr;
     // one failing to start is not fatal while another runs: the pass just goes that much slower
-    if (failed) note(`${failed} of ${wantWorkers} engines did not start (${firstErr?.message || firstErr}) - running with ${engines.length}.`, true);
+    if (failed) note(tr('rv.engines_failed', '{failed} of {n} engines did not start ({e}) - running with {k}.',
+        {failed, n: wantWorkers, e: firstErr?.message || firstErr, k: engines.length}), true);
     const engine = engines[0];
     opts.workers = engines.length;
     activeEngine = engine;
@@ -660,7 +661,7 @@ async function startRig(override, rules) {
         try {
             await human.start();
         } catch (e) {
-            note(`Human model unavailable (${e.message}) - the rest of the report is unaffected.`, true);
+            note(tr('rv.human_unavailable', 'Human model unavailable ({e}) - the rest of the report is unaffected.', {e: e.message}), true);
             try { human.dispose(); } catch (e2) { /* */ }
             human = null;
         }
@@ -675,7 +676,7 @@ let fourpcText = '';   // the PGN4 that report came from, for the PGN box on a r
 
 async function run4pcReview() {
     const M = self.Mephisto4PC;
-    if (!M) return note('The 4-player module did not load.', true);
+    if (!M) return note(tr('rv.4pc_missing', 'The 4-player module did not load.'), true);
     const text = ($('rv_pgn')?.value || '').trim();
     if (!text) return note(tr('rv.paste_pgn4', 'Paste a chess.com PGN4 first.'), true);
     running = true; cancel = false;
@@ -1843,7 +1844,7 @@ function renderStrengthCompare(a, b) {
     const out = $('rv_cmp_out');
     const st = report?.strength;
     if (!out || !st) return;
-    if (a === b) { out.innerHTML = `<p class="rv-sub">Pick two different ratings.</p>`; return; }
+    if (a === b) { out.innerHTML = `<p class="rv-sub">${esc(tr('rv.cmp_same', 'Pick two different ratings.'))}</p>`; return; }
     const rows = st.moves.map(r => {
         const ta = r.top[a], tb = r.top[b];
         if (!ta || !tb) return null;
@@ -2467,7 +2468,7 @@ function exportMoveTable() {
 async function exportHtml(btn) {
     if (!report) return;
     const label = btn && btn.textContent;
-    if (btn) { btn.disabled = true; btn.textContent = 'Building…'; }
+    if (btn) { btn.disabled = true; btn.textContent = tr('rv.building', 'Building…'); }
     try {
         // export from the start position, not whatever move was selected
         const wasAt = cursor;
@@ -2556,8 +2557,8 @@ async function copyPgn() {
     if (!report) return;
     try {
         await navigator.clipboard.writeText(reportPgn());
-        shareNote('Annotated PGN copied.');
-    } catch (e) { shareNote(`Could not copy: ${e.message || e}`, true); }
+        shareNote(tr('rv.pgn_copied', 'Annotated PGN copied.'));
+    } catch (e) { shareNote(tr('rv.copy_failed_e', 'Could not copy: {e}', {e: e.message || e}), true); }
 }
 
 function savePgn() {
@@ -2592,14 +2593,13 @@ async function sendToLichess(kind, btn) {
     }
     const req = Core.lichessRequest(kind, reportPgn(), opts);
     const ask = kind === 'study'
-        ? `Add this game as a new chapter to your lichess study ${opts.studyId}?\n\nThis sends the annotated PGN `
-          + `and your Lichess API token to ${req.url}. The chapter is as visible as the study is.`
-        : `Publish this game on lichess?\n\nThis sends the game to ${req.url} as an anonymous import, without `
-          + `your token. Imported games are public on lichess. Lichess keeps the MOVES only: the grades, evals and `
-          + `comments are dropped on import - use "Add to my study" to keep them.`;
-    if (!confirm(ask)) return shareNote('Nothing was sent.');
+        ? tr('rv.li_ask_study', 'Add this game as a new chapter to your lichess study {id}?\n\nThis sends the annotated PGN and your Lichess API token to {url}. The chapter is as visible as the study is.',
+             {id: opts.studyId, url: req.url})
+        : tr('rv.li_ask_import', 'Publish this game on lichess?\n\nThis sends the game to {url} as an anonymous import, without your token. Imported games are public on lichess. Lichess keeps the MOVES only: the grades, evals and comments are dropped on import - use "Add to my study" to keep them.',
+             {url: req.url});
+    if (!confirm(ask)) return shareNote(tr('rv.nothing_sent', 'Nothing was sent.'));
     if (btn) btn.disabled = true;
-    shareNote('Sending to lichess...');
+    shareNote(tr('rv.li_sending', 'Sending to lichess...'));
     try {
         const r = await fetch(req.url, req.init);
         const body = await r.json().catch(() => null);
@@ -2609,9 +2609,9 @@ async function sendToLichess(kind, btn) {
             return shareNote(MephistoI18n.errText(f.code, f.vars), true);
         }
         const url = Core.lichessResultUrl(kind, body, opts.studyId);
-        if (!url) return shareNote('lichess accepted the game but sent back no link to it.', true);
-        shareNote(`Sent: ${url}` + (kind === 'study' ? '' : ' - moves only; lichess drops annotations on import')
-            + (body?.error ? ` (lichess noted: ${body.error})` : ''));
+        if (!url) return shareNote(tr('rv.li_no_link', 'lichess accepted the game but sent back no link to it.'), true);
+        shareNote(tr('rv.li_sent', 'Sent: {url}', {url}) + (kind === 'study' ? '' : tr('rv.li_moves_only', ' - moves only; lichess drops annotations on import'))
+            + (body?.error ? tr('rv.li_noted', ' (lichess noted: {e})', {e: body.error}) : ''));
         openTab(url);
     } catch (e) {
         console.warn('Mephisto lichess import:', e);
@@ -2736,8 +2736,8 @@ async function copyCard() {
     try {
         // the promise itself keeps the click's user activation alive while the PNG encodes
         await navigator.clipboard.write([new ClipboardItem({'image/png': shareCanvas()})]);
-        shareNote('Image copied.');
-    } catch (e) { shareNote(`Could not copy the image: ${e.message || e}`, true); }
+        shareNote(tr('rv.image_copied', 'Image copied.'));
+    } catch (e) { shareNote(tr('rv.image_copy_failed', 'Could not copy the image: {e}', {e: e.message || e}), true); }
 }
 
 async function saveCard() {
@@ -2745,7 +2745,7 @@ async function saveCard() {
     try {
         saveBlob(await shareCanvas(), fileStem() + '.png');
         shareNote('');
-    } catch (e) { shareNote(`Could not draw the image: ${e.message || e}`, true); }
+    } catch (e) { shareNote(tr('rv.image_draw_failed', 'Could not draw the image: {e}', {e: e.message || e}), true); }
 }
 
 // ---- chess.com import -------------------------------------------------------------------------
@@ -2865,7 +2865,7 @@ async function onRun(all = false) {
     note('');
     let rig = null;
     try {
-        progress(0, 'starting the engine');
+        progress(0, tr('rv.p_starting', 'starting the engine'));
         rig = await startRig(undefined, batch ? list[0]?.rules : undefined);
         const done = [], skipped = [];
         let engineFailure = null;
@@ -2878,11 +2878,11 @@ async function onRun(all = false) {
                 rig = null;
                 try { rig = await startRig(undefined, rules); } catch (e) {
                     if (!done.length) throw e;
-                    if (!cancel) engineFailure = `game ${g + 1} (${String(e.message || e)})`;
+                    if (!cancel) engineFailure = tr('rv.game_failed', 'game {n} ({e})', {n: g + 1, e: String(e.message || e)});
                     break;
                 }
             }
-            const label = batch ? `game ${g + 1} of ${list.length} - ` : '';
+            const label = batch ? tr('rv.p_game_of', 'game {i} of {n} - ', {i: g + 1, n: list.length}) : '';
             // each game gets its own slice of the bar, so forty games do not sit at 2%
             const base = g / list.length, span = 1 / list.length;
             let built;
@@ -2894,7 +2894,7 @@ async function onRun(all = false) {
                 if (cancel && done.length) break;
                 // One game that will not replay is skipped, not fatal. Only a replay: a failed engine fails every
                 // later game the same way after its full backstop, so it ends the batch and keeps the finished games.
-                const what = `game ${g + 1} (${String(e.message || e)})`;
+                const what = tr('rv.game_failed', 'game {n} ({e})', {n: g + 1, e: String(e.message || e)});
                 if (batch && !cancel && e.replayFailed) { skipped.push(what); continue; }
                 if (batch && !cancel && done.length) { engineFailure = what; break; }
                 throw e;
@@ -2906,7 +2906,7 @@ async function onRun(all = false) {
                 const assets = await eeCached();
                 if (!assets) built.prose = {error: 'the explanation engine is not downloaded - set Review with to chess.com\u2019s classifier and download it there'};
                 else {
-                    progress(base + span * 0.97, label + 'asking chess.com\u2019s coach');
+                    progress(base + span * 0.97, label + tr('rv.p_coach', 'asking chess.com\u2019s coach'));
                     try {
                         applyEeProse(built, await eeRun(assets, eeCommands({
                             positions: built.positions, moves: built.moves,
@@ -2918,20 +2918,21 @@ async function onRun(all = false) {
             }
             done.push(built);
         }
-        if (!done.length) throw new Error(skipped.length ? `No game could be reviewed: ${skipped.join('; ')}` : 'stopped');
+        if (!done.length) throw new Error(skipped.length ? tr('rv.none_reviewed', 'No game could be reviewed: {list}', {list: skipped.join('; ')}) : 'stopped');
         batchReports = batch ? done : null;
         report = done[done.length - 1];
         report.pgnText = report.pgnText || ($('rv_pgn')?.value || '');
         renderReport();
         renderBatch();
-        progress(1, batch ? `${done.length} games analysed` : 'done');
-        if (engineFailure) note(`The engine failed in ${engineFailure} - stopped after ${done.length} of ${list.length} games.`
-                                + (skipped.length ? ` Skipped before that: ${skipped.join('; ')}` : ''), true);
-        else if (skipped.length) note(`Skipped ${skipped.length} of ${list.length}: ${skipped.join('; ')}`
-                                 + (done.length + skipped.length < list.length ? ' - then stopped.' : ''), true);
-        else if (done.length < list.length) note(`Stopped after ${done.length} of ${list.length} games.`
-            + (done[done.length - 1].strengthStopped ? ' The last one has no strength estimate: it was stopped before it finished.' : ''));
-        else if (done[done.length - 1].strengthStopped) note('Stopped: the strength estimate did not finish, so this report has none.');
+        progress(1, batch ? tr('rv.p_games_done', '{n} games analysed', {n: done.length}) : tr('rv.p_done', 'done'));
+        const n = list.length, skips = skipped.join('; ');
+        if (engineFailure) note(tr('rv.end_engine_failed', 'The engine failed in {what} - stopped after {done} of {n} games.', {what: engineFailure, done: done.length, n})
+                                + (skipped.length ? tr('rv.end_skipped_before', ' Skipped before that: {list}', {list: skips}) : ''), true);
+        else if (skipped.length) note(tr('rv.end_skipped', 'Skipped {k} of {n}: {list}', {k: skipped.length, n, list: skips})
+                                 + (done.length + skipped.length < n ? tr('rv.end_then_stopped', ' - then stopped.') : ''), true);
+        else if (done.length < n) note(tr('rv.end_stopped_after', 'Stopped after {done} of {n} games.', {done: done.length, n})
+            + (done[done.length - 1].strengthStopped ? tr('rv.end_last_no_strength', ' The last one has no strength estimate: it was stopped before it finished.') : ''));
+        else if (done[done.length - 1].strengthStopped) note(tr('rv.end_strength_stopped', 'Stopped: the strength estimate did not finish, so this report has none.'));
         $('rv-report')?.scrollIntoView({behavior: 'smooth', block: 'start'});
     } catch (e) {
         if (cancel) note(stoppedNote());
@@ -3373,7 +3374,8 @@ class ReviewPage {
         // nothing downloads until asked (ee-host.js)
         const eeSay = (t, bad) => statusLine('rv_ee_status', t, bad);
         const mb = (bytes) => (bytes / 1048576).toFixed(1);
-        const downloading = (got, total) => (total ? `Downloading\u2026 ${mb(got)} MB of ${mb(total)} MB` : `Downloading\u2026 ${mb(got)} MB`);
+        const downloading = (got, total) => (total ? tr('rv.dl_of', 'Downloading\u2026 {got} MB of {total} MB', {got: mb(got), total: mb(total)})
+            : tr('rv.dl_mb', 'Downloading\u2026 {got} MB', {got: mb(got)}));
         let eeFound = '';
         let eeSweptSaid = false;    // said once per visit, or a later Remove's own line is overwritten
         const eeSync = async () => {
@@ -3385,8 +3387,8 @@ class ReviewPage {
             upd?.classList.toggle('hidden', !have);
             if (upd) upd.textContent = eeFound ? tr('rv.ee_update_to', 'Update to v{v}', {v: eeFound}) : tr('rv.ee_check_update', 'Check for update');
             run.disabled = !have;
-            if (have) eeSay(`Engine ready (${mb(have.bytes)} MB, v${eeInstalled}, kept on this machine).`
-                + (eeFound ? ` v${eeFound} is available.` : ''));
+            if (have) eeSay(tr('rv.ee_ready', 'Engine ready ({mb} MB, v{v}, kept on this machine).', {mb: mb(have.bytes), v: eeInstalled})
+                + (eeFound ? tr('rv.ee_available', ' v{v} is available.', {v: eeFound}) : ''));
             else if (eeSwept() && !eeSweptSaid && (eeSweptSaid = true)) eeSay(tr('rv.ee_swept', 'chess.com\u2019s classifier now needs v{v} or newer, so v{old} was removed. Download it again.',
                 {v: eeInstalled, old: eeSwept()}));
             return have;
@@ -3397,9 +3399,9 @@ class ReviewPage {
             btn.disabled = true;
             try {
                 if (!eeFound) {
-                    eeSay('Asking chess.com for a newer build\u2026');
+                    eeSay(tr('rv.ee_asking', 'Asking chess.com for a newer build\u2026'));
                     const latest = await eeCheckUpdate(eeInstalled);
-                    if (!eeNewer(eeInstalled, latest)) { eeFound = ''; eeSay(`v${eeInstalled} is the newest build chess.com is serving.`); return; }
+                    if (!eeNewer(eeInstalled, latest)) { eeFound = ''; eeSay(tr('rv.ee_newest', 'v{v} is the newest build chess.com is serving.', {v: eeInstalled})); return; }
                     eeFound = latest;
                     await eeSync();
                     return;
@@ -3408,12 +3410,13 @@ class ReviewPage {
                 // Remove mid-download: the update must not install the new engine anyway
                 if (forget) forget.disabled = true;
                 await eeUpdate(target, (got, total) =>
-                    eeSay(total ? `Updating to v${target}\u2026 ${mb(got)} MB of ${mb(total)} MB` : `Updating\u2026 ${mb(got)} MB`));
+                    eeSay(total ? tr('rv.ee_updating_of', 'Updating to v{v}\u2026 {got} MB of {total} MB', {v: target, got: mb(got), total: mb(total)})
+                        : tr('rv.ee_updating', 'Updating\u2026 {got} MB', {got: mb(got)})));
                 eeInstalled = target;
                 eeFound = '';
                 await eeSync();
             } catch (e) {
-                eeSay(`Could not update: ${MephistoI18n.errMsg(e)}`, true);
+                eeSay(tr('rv.ee_update_failed', 'Could not update: {e}', {e: MephistoI18n.errMsg(e)}), true);
             } finally { btn.disabled = false; if (forget) forget.disabled = false; }
         });
         // a Download button: off while `load` runs, then `sync`; a failure goes on its status line
@@ -3423,16 +3426,16 @@ class ReviewPage {
             try {
                 await load();
                 await sync();
-            } catch (e) { say(`Could not download it: ${e.message || e}`, true); }
+            } catch (e) { say(tr('rv.dl_failed', 'Could not download it: {e}', {e: e.message || e}), true); }
             finally { btn.disabled = false; }
         });
         wireDownload('rv_ee_get', eeSay, async () => {
-            eeSay('Downloading chess.com\u2019s explanation engine\u2026');
+            eeSay(tr('rv.ee_downloading', 'Downloading chess.com\u2019s explanation engine\u2026'));
             await eeDownload((got, total) => eeSay(downloading(got, total)));
         }, eeSync);
         $('rv_ee_forget')?.addEventListener('click', async () => {
             await eeForget();
-            eeSay('Engine removed. Download it again whenever you want this mode.');
+            eeSay(tr('rv.ee_removed', 'Engine removed. Download it again whenever you want this mode.'));
             await eeSync();
         });
         const sfSay = (t, bad) => statusLine('rv_sf_status', t, bad);
@@ -3448,21 +3451,21 @@ class ReviewPage {
             get?.classList.toggle('hidden', !!have);
             $('rv_sf_forget')?.classList.toggle('hidden', !have);
             sfSay(have
-                ? `chess.com\u2019s ${sfNiceName(build)} ready (${mb(have.bytes)} MB) - the review now uses their engine as well as their classifier.`
+                ? tr('rv.sf_ready', 'chess.com\u2019s {name} ready ({mb} MB) - the review now uses their engine as well as their classifier.', {name: sfNiceName(build), mb: mb(have.bytes)})
                 : sfBuildNow() === SF16_BUILD
-                    ? `${sfNiceName(build)} is required for this budget: it IS chess.com\u2019s Game Review engine, and ours at the same seconds would be a different engine.`
-                    : `Optional. Without it the classifier is fed our ${eeEngineLabel()}, which differs from theirs by a few moves a game.`);
+                    ? tr('rv.sf_required', '{name} is required for this budget: it IS chess.com\u2019s Game Review engine, and ours at the same seconds would be a different engine.', {name: sfNiceName(build)})
+                    : tr('rv.sf_optional', 'Optional. Without it the classifier is fed our {engine}, which differs from theirs by a few moves a game.', {engine: eeEngineLabel()}));
             return have;
         };
         sfSync();
         wireDownload('rv_sf_get', sfSay, async () => {
             const build = sfBuildNow();
-            sfSay(`Downloading chess.com\u2019s ${sfNiceName(build)}\u2026`);
+            sfSay(tr('rv.sf_downloading', 'Downloading chess.com\u2019s {name}\u2026', {name: sfNiceName(build)}));
             await sfDownload((got, total) => sfSay(downloading(got, total)), build);
         }, sfSync);
         $('rv_sf_forget')?.addEventListener('click', async () => {
             await sfForget(sfBuildNow());
-            sfSay('Removed. The review will search with our own engine again.');
+            sfSay(tr('rv.sf_removed', 'Removed. The review will search with our own engine again.'));
             await sfSync();
         });
 
@@ -3502,9 +3505,9 @@ class ReviewPage {
 
         $('rv_ee_run')?.addEventListener('click', async () => {
             if (running) return;
-            if (!games.length) return eeSay('Paste a PGN first.', true);
+            if (!games.length) return eeSay(tr('rv.paste_pgn', 'Paste a PGN first.'), true);
             const assets = await eeCached();
-            if (!assets) { eeSay('Download the engine first.', true); return eeSync(); }
+            if (!assets) { eeSay(tr('rv.ee_need_engine', 'Download the engine first.'), true); return eeSync(); }
             running = true; cancel = false;
             runInputText = $('rv_pgn')?.value || ''; runInputPick = $('rv_game_select')?.value || '0';
             $('rv_ee_run').disabled = true; $('rv_run').disabled = true; $('rv_stop').disabled = false;
@@ -3514,11 +3517,11 @@ class ReviewPage {
                 // Their downloaded Stockfish makes every classifier input theirs (engine, depth, lines); without
                 // it our closest build searches, and the status says so.
                 const tier = eeTier(cfg('rv_ee_tier'));
-                const budget = tier.movetime ? `${tier.movetime / 1000}s a position` : `depth ${tier.depth}`;
+                const budget = tier.movetime ? tr('rv.ee_budget_s', '{s}s a position', {s: tier.movetime / 1000}) : tr('rv.ee_budget_depth', 'depth {n}', {n: tier.depth});
                 const sf = await sfCached(tier.build);
                 let built;
                 if (sf) {
-                    eeSay(`Searching with chess.com\u2019s own Stockfish (${budget}, ${EE_MULTIPV} lines)\u2026`);
+                    eeSay(tr('rv.ee_searching_theirs', 'Searching with chess.com\u2019s own Stockfish ({budget}, {n} lines)\u2026', {budget, n: EE_MULTIPV}));
                     const {positions, moves} = buildPositions(game);
                     // without `cancel`, Stop was inert here (up to `go depth 26` per position on four engines)
                     await sfSearch(sf, positions, {isCancelled: () => cancel,
@@ -3526,7 +3529,7 @@ class ReviewPage {
                                                    depth: tier.depth || EE_DEPTH, movetime: tier.movetime,
                         multipv: EE_MULTIPV,
                         uciMoves: moves.map(m => m.uci),
-                        onProgress: (frac, i, n) => progress(frac * 0.9, `position ${i} of ${n}`)});
+                        onProgress: (frac, i, n) => progress(frac * 0.9, tr('rv.p_position', 'position {i} of {n}', {i, n}))});
                     // a cancelled sfSearch resolves like a finished one: fed on, it rendered a fake complete report
                     if (cancel) throw new Error('stopped');
                     const book = cfg('rv_book') ? await lookupOpening(positions) : {name: null, plies: 0};
@@ -3536,14 +3539,14 @@ class ReviewPage {
                         engineName: `chess.com's ${sfNiceName(tier.build)}`});
                 } else if (tier.build === SF16_BUILD) {
                     // the Game Review tiers ARE their engine at a fixed depth; ours at that depth is unmeasured
-                    eeSay(`${tier.label} needs chess.com\u2019s Stockfish 16.1 \u2014 press Download Stockfish 16.1 first.`, true);
+                    eeSay(tr('rv.ee_needs_sf16', '{tier} needs chess.com\u2019s Stockfish 16.1: press Download Stockfish 16.1 first.', {tier: tier.label}), true);
                     return;
                 } else {
-                    eeSay('Searching at chess.com\u2019s settings (depth 10, 2 lines, 1 thread)\u2026');
+                    eeSay(tr('rv.ee_searching_ours', 'Searching at chess.com\u2019s settings (depth 10, 2 lines, 1 thread)\u2026'));
                     rig = await startRig({depth: EE_DEPTH, multipv: EE_MULTIPV, threads: EE_THREADS, engineId: EE_ENGINE});
                     built = await runReview(game, rig, (frac, what) => progress(frac * 0.9, what));
                 }
-                progress(0.92, 'asking chess.com\u2019s classifier');
+                progress(0.92, tr('rv.p_classifier', 'asking chess.com\u2019s classifier'));
                 const charm = await charmCached();
                 const verdict = await eeRun(assets, eeCommands({
                     positions: built.positions, moves: built.moves,
@@ -3559,10 +3562,9 @@ class ReviewPage {
                 report = built;
                 renderReport();
                 renderBatch();
-                progress(1, 'done');
-                const how = sf ? 'their engine and their classifier'
-                    : `their classifier, our engine (${eeEngineLabel()})`;
-                eeSay(`Classified by ${how}, v${eeInstalled}.`);   // the game's sentence renders in the header
+                progress(1, tr('rv.p_done', 'done'));
+                eeSay(sf ? tr('rv.ee_by_theirs', 'Classified by their engine and their classifier, v{v}.', {v: eeInstalled})
+                    : tr('rv.ee_by_ours', 'Classified by their classifier, our engine ({engine}), v{v}.', {engine: eeEngineLabel(), v: eeInstalled}));   // the game's sentence renders in the header
                 // an older engine's warning stays until a run that used the model clears it
                 if (verdict.charmUnused) charmSay(tr('rv.charm_unused', 'Tricky was not graded: v{v} of the explanation engine could not use this model. Check for update.', {v: eeInstalled}), true);
                 else if (charm) charmSync();
@@ -3653,7 +3655,8 @@ class ReviewPage {
                 say(MephistoI18n.errText(res.closeCode === 1008 ? 'MPH-R02' : 'MPH-R03'), true,
                     `socket closed with code ${res.closeCode}${res.closeReason ? ', ' + res.closeReason : ''}`);
             } else {
-                say(`Ran in your chess.com tab; ${n} protobuf frame${n === 1 ? '' : 's'} back${res.closeCode ? ` (closed ${res.closeCode})` : ''}. Base64 below - save it.`);
+                say(tr('rv.ccr_frames', 'Ran in your chess.com tab; protobuf frames back: {n}{closed}. Base64 below - save it.',
+                    {n, closed: res.closeCode ? tr('rv.ccr_closed', ' (closed {code})', {code: res.closeCode}) : ''}));
             }
             ccrPane(ccrJson, true, true);
         });
