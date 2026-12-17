@@ -5817,3 +5817,21 @@ function panelDragRig(opts = {}) {
     ok('...while a whole "draw" class word still finds the control first', pick([withdraw, offer, classed]) === 'classed',
        pick([withdraw, offer, classed]));
 }
+// ---- CONTENT3-RARE-8 (3.1.343): the chess.com confirm poll never presses the game-over modal's button ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    // `modal`: which modal is open; its primary button answers the confirm selector
+    const confirm = (modal) => {
+        const doc = {querySelector: (q) => !modal ? null
+            : /game-over-modal/.test(q) && !/cc-button-primary/.test(q) ? (modal === 'game-over' ? {} : null)
+            : /cc-button-primary/.test(q) ? {id: modal} : null};
+        const c = vm.createContext({document: doc, knownMoveContainer: () => ({textContent: '1. e4 e5'})});
+        vm.runInContext(`${declSrc(s, 'usableControl')}\n${declSrc(s, 'ccGameControl')}\n${declSrc(s, 'RESULT_IN_TEXT')}
+            ${declSrc(s, 'chesscomGameOver')}\n${declSrc(s, 'END_ACTION_SITES')}`, c);
+        return vm.runInContext('END_ACTION_SITES.chesscom.confirm()', c)?.id ?? null;
+    };
+    ok('CONTENT3-RARE-8 (3.1.343): a draw accepted at once brings the game-over modal, and its primary button is not pressed',
+       confirm('game-over') === null, confirm('game-over'));
+    ok('...while the draw or resign confirm of a live game is still found', confirm('confirm') === 'confirm', confirm('confirm'));
+}

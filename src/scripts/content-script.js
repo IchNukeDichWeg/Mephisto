@@ -4644,7 +4644,10 @@ const END_ACTION_SITES = {
     chesscom: {
         resign: () => ccGameControl(/resign|aufgeben|abandonar|rendirse|abandonner/i, 'resign'),
         draw: () => ccGameControl(/\b(draw|remis|tablas|nulle|patta)\b/i, 'draw'),
-        confirm: () => document.querySelector('[class*="modal"] .cc-button-primary, [class*="popover"] .cc-button-primary'),
+        // any modal's primary button, so never once the game is over: a draw a bot accepts at once
+        // brings the game-over modal inside the poll, and its Game Review button was pressed
+        confirm: () => chesscomGameOver() ? null
+            : document.querySelector('[class*="modal"] .cc-button-primary, [class*="popover"] .cc-button-primary'),
     },
 };
 
