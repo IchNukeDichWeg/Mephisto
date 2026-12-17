@@ -404,7 +404,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const sec = (id) => { const i = gh.indexOf(`<section id="${id}"`); return gh.slice(i, gh.indexOf('</section>', i)); };
     const inAdv = (id, needle) => { const s = sec(id), a = s.indexOf(`<div class="set-adv-body" id="${id}_adv" hidden>`); return a >= 0 && s.indexOf(needle) > a; };
-    ok('SIMP-ADV4: the whole Hotkeys section (rows, notes, macros, reset) is inside its Advanced body',
+    ok('SIMP-ADV4: the Hotkeys rows, macros and reset are inside its Advanced body',
        ['hotkey_rows', 'hotkey_macro_add_btn', 'hotkey_reset_btn', 'hotkey_macros'].every(n => inAdv('hotkeys', `id="${n}"`)) && sec('hotkeys').indexOf('<div class="set-adv"') < sec('hotkeys').indexOf('id="hotkey_rows"'));
     ok('SIMP-ADV4: Verbose Logging is inside Diagnostics\' Advanced; Copy Diagnostics stays outside it', inAdv('diagnostics', 'id="verbose_log_checkbox"') && !inAdv('diagnostics', 'id="copy_diag_btn"'));
     ok('SIMP-ADV4: Remove Lichess and Remove Chess.com are inside Puzzles\' Advanced; Load and Remove all stay outside, every id still present once',
@@ -4672,4 +4672,15 @@ const G7 = (() => {
     const dashed = fs.readdirSync(ROOT + '/src/i18n/locales').filter(f => /&mdash;|—/.test(JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8'))['set.note.the_panel_button_row_bottom']));
     ok('SHOT-GEN-LIGHT-18: the General page markup and the set-up-position note carry no em dash in any locale',
        !/&mdash;|—/.test(gh) && !dashed.length, dashed);
+}
+// ---- SHOT-GEN-LIGHT-13 / SHOT-GEN-DARK-23 (3.1.343): the Hotkeys section is not a bare Advanced bar ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // With every row and note behind Advanced the section showed its heading and one collapsed bar, and
+    // the nav link and Diagnostics' "rebindable under Hotkeys" led to what looked like an empty section
+    const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
+    const i = gh.indexOf('<section id="hotkeys"'), s = gh.slice(i, gh.indexOf('</section>', i));
+    const note = s.indexOf('data-i18n-html="set.note.keyboard_shortcuts_that_work_while"'), adv = s.indexOf('<div class="set-adv"');
+    ok('SHOT-GEN-LIGHT-13: the Hotkeys intro note sits above the Advanced block, in view',
+       i > 0 && note > 0 && adv > note && s.indexOf('id="hotkey_rows"') > adv, {note, adv});
 }

@@ -1762,10 +1762,7 @@
             <section id="hotkeys" class="set-sec scrollspy">
                 <h3 data-i18n="set.hotkeys" class="set-h">Hotkeys</h3>
 
-                <div class="set-adv" data-adv="hotkeys">
-                    <button type="button" class="set-adv-btn" aria-expanded="false" aria-controls="hotkeys_adv"><i class="material-icons" aria-hidden="true">chevron_right</i><span data-i18n="set.advanced">Advanced</span></button>
-                    <div class="set-adv-body" id="hotkeys_adv" hidden>
-
+                <!-- the note stays in view: with only the Advanced bar under it the heading read as an empty section -->
                 <p data-i18n-html="set.note.keyboard_shortcuts_that_work_while" class="set-note">
                     Keyboard shortcuts that work while you're on the game page (they only fire when the floating panel
                     is open). Click a key to rebind it - the next key you press (with any Ctrl/Alt/Shift/Meta) becomes
@@ -1775,6 +1772,11 @@
                     combination. Walking the engine's line has no key until you give it one; the arrow keys
                     suit it, though both chess sites use them for their own move navigation.
                 </p>
+
+                <div class="set-adv" data-adv="hotkeys">
+                    <button type="button" class="set-adv-btn" aria-expanded="false" aria-controls="hotkeys_adv"><i class="material-icons" aria-hidden="true">chevron_right</i><span data-i18n="set.advanced">Advanced</span></button>
+                    <div class="set-adv-body" id="hotkeys_adv" hidden>
+
                 <div id="hotkey_rows" class="set-keys"></div>
                 <p data-i18n="set.note.hotkey_custom" class="set-note">
                     Custom 1 and Custom 2 each switch one on/off setting of your choice, picked beside their key - for
