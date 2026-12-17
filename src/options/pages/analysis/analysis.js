@@ -2401,7 +2401,8 @@ function renderMoves() {
         }
     }
     el.innerHTML = rows.join('')
-        || `<div class="an-mrow"><span class="an-mnum"></span><span class="an-mcell">${esc(tr('an.play_a_move', 'play a move'))}</span><span></span></div>`;
+        // a hint across the whole row, not a move cell: in the cell's monospace it read as a move token
+        || `<div class="an-mrow an-mempty"><span>${esc(tr('an.play_a_move', 'play a move'))}</span></div>`;
     el.querySelectorAll('[data-node]').forEach(c => {
         c.addEventListener('click', (e) => { e.stopPropagation(); goNode(nodeIndex.get(+c.dataset.node)); });
         c.addEventListener('keydown', (e) => {

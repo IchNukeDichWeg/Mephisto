@@ -3990,3 +3990,23 @@ globalThis.largeBoardTable = () => {
         ok('...and the export leaves the empty chart out', vm.runInContext('bandsFor(positions[0])', c) === null);
     }, (e) => { fails++; console.log('FAIL SHOT-ANALYSIS-23 check threw: ' + (e && e.stack || e)); });
 }
+// ---- audit 3.1.343 VIS-CSS-26: the empty move list's "play a move" is a muted full-row hint, not a monospace move cell ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const css = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.css', 'utf8');
+    const core = {console: {log() {}}, URLSearchParams};
+    core.self = core;
+    vm.createContext(core);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), core);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), core);
+    const el = {innerHTML: '', querySelectorAll: () => [], querySelector: () => null};
+    const root = {fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', parent: null, children: [], id: 0};
+    const m = vm.createContext({Core: core.MephistoReviewCore, treeRoot: root, nodeIndex: new Map(), $: () => el, esc: s => s, tr: (k, d) => d});
+    vm.runInContext(decls(an, 'CELL_KEYS', 'moveNumberOf', 'varLineHtml', 'renderMoves') + 'renderMoves();', m);
+    const rule = /\.an-mempty span \{([^}]*)\}/.exec(css)?.[1] || '';
+    ok('VIS-CSS-26: the start position\'s move list holds one hint row and no move cell',
+       el.innerHTML === '<div class="an-mrow an-mempty"><span>play a move</span></div>', el.innerHTML);
+    ok('...spanning the whole row in the muted page font (no monospace)',
+       /grid-column:\s*1 \/ -1/.test(rule) && /color:\s*var\(--mp-dim\)/.test(rule) && !/font-family/.test(rule), rule);
+}

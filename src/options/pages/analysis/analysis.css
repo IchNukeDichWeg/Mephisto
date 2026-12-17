@@ -298,10 +298,12 @@ html.dark .an-band-svg .an-axis-t { fill: #e08a7a; }
 }
 /* --mp-hair / --mp-on-soft, as Game Review's move list */
 .an-mcell:hover { background: var(--mp-hair); }
-/* "play a move" and a Black-first "..." are no moves to jump to */
+/* a Black-first "..." is no move to jump to */
 .an-mcell:not([data-node]) { cursor: default; }
 .an-mcell:not([data-node]):hover { background: none; }
 .an-mcell.an-sel { background: var(--mp-on-soft); font-weight: 600; }
+/* the empty list's hint ("play a move"): muted page text over the whole row, no number column */
+.an-mempty span { grid-column: 1 / -1; padding: 5px 8px; font-size: 12.5px; color: var(--mp-dim); }
 
 /* the search budget, pushed to the row's right edge. Fixed widths for the select and the readout,
    so the slider never jumps under the pointer mid-drag. The paint is options.css's range rule. */
