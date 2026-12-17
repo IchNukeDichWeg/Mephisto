@@ -156,7 +156,8 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc} = require('./harness');
             hotkeyCustom: () => JSON.parse(store.hotkey_custom || '[{"setting":""},{"setting":""}]'),
             get: (k) => store[k], set: (k, v) => { store[k] = v; }, remove: (k) => { delete store[k]; },
             hotkeys: () => JSON.parse(store.hotkeys || '{}'), hotkeyMacros: () => JSON.parse(store.hotkey_macros || '[]'),
-            hotkeyString: (e) => e.key, hotkeyOwner: () => null},
+            hotkeyString: (e) => e.key, hotkeyOwner: () => null,
+            hotkeyPretty: (k, t, sep = '+') => k.split(/\+(?=.)/).map(p => p === ' ' ? t('key.space', 'Space') : (p.length === 1 ? p.toUpperCase() : p)).join(sep)},
         document: {getElementById: (id) => els[id] || (els[id] = el()), createElement: el,
                    addEventListener(t, f) { if (t === 'keydown') hc.keydown.push(f); }}});
     vm.runInContext('class Base { formElements = [{name: "background_play", desc: "Background Play:", type: "checkbox", default: false, elem: {}},'
@@ -2591,7 +2592,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         MephistoConfig: {HOTKEY_LABELS: {}, HOTKEY_MACRO_MAX_STEPS: 8, HOTKEY_CUSTOM: [],
             hotkeyCustom: () => [], get: (k) => store[k], set: (k, v) => { store[k] = v; saves.push([k, v]); }, remove: (k) => { delete store[k]; },
             hotkeys: () => JSON.parse(store.hotkeys || '{}'), hotkeyMacros: () => JSON.parse(store.hotkey_macros || '[]'),
-            hotkeyString: (e) => e.key, hotkeyOwner: () => null},
+            hotkeyString: (e) => e.key, hotkeyOwner: () => null,
+            hotkeyPretty: (k, t, sep = '+') => k.split(/\+(?=.)/).map(p => p === ' ' ? t('key.space', 'Space') : (p.length === 1 ? p.toUpperCase() : p)).join(sep)},
         document: {getElementById: (id) => els[id] || (els[id] = el()), createElement: el,
                    addEventListener(t, f) { if (t === 'keydown') hc.keydown.push(f); }}});
     vm.runInContext('class Base { formElements = []; pullConfigValues() {} }\nclass Page extends Base {\n' + gj.slice(g0, g1) + '}\n'

@@ -11983,3 +11983,28 @@ const G1 = (() => {
             ok('...and a plain run still restores the status line and clears its result', plain.detection === 'Status from before' && plain.idle === '' && plain.hold === 0, plain);
         }).catch(e => { fails++; console.log('FAIL POPUP4-RARE-1 threw: ' + (e && e.stack || e)); });
 })();
+// ---- audit 3.1.343 POPUP4-VIS-14: shortcut names in the panel's language, Meta as the key it is ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const dict = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
+    const pretty = (platform, keys) => {
+        const c = {console, location: {protocol: 'https:'}, navigator: {platform},
+            chrome: {storage: {local: {get: async () => ({}), set() {}, remove() {}}, onChanged: {addListener() {}}}},
+            i18n: (k, d) => k in dict ? dict[k] : d};
+        c.self = c;
+        vm.createContext(c);
+        vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8') + '\n' + declSrc(psrc, 'hotkey_pretty'), c);
+        return keys.map(k => c.hotkey_pretty(k));
+    };
+    const mac = pretty('MacIntel', [' ', 'Ctrl+Shift+ ', 'Meta+k', 'ArrowLeft', 'Ctrl++', 'Alt+q', '']);
+    ok('POPUP4-VIS-14: a German panel names Space, Ctrl and Shift in German (was "Space" beside "Leertaste" in its own text)',
+       mac[0] === 'Leertaste' && mac[1] === 'Strg+Umschalt+Leertaste', mac);
+    ok('...the Command key reads ⌘ on a Mac (was "Meta+K"), an arrow as an arrow (was "ArrowLeft")', mac[2] === '⌘+K' && mac[3] === '←', mac);
+    ok('...a plus key keeps its plus after Strg; Alt and an unbound action read as before', mac[4] === 'Strg++' && mac[5] === 'Alt+Q' && mac[6] === '', mac);
+    const [win, linux] = [pretty('Win32', ['Meta+k'])[0], pretty('Linux x86_64', ['Meta+k'])[0]];
+    ok('...and the same key reads Win on Windows, Meta elsewhere', win === 'Win+K' && linux === 'Meta+K', [win, linux]);
+    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    ok('...the settings page\'s rebind list prints keys through the same helper, not its own English copy',
+       /const pretty = \(k\) => !k \? ' - ' : MephistoConfig\.hotkeyPretty\(k, /.test(gj) && !/'Space'/.test(gj));
+}

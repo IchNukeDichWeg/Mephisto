@@ -784,8 +784,7 @@ class GeneralSettings extends SettingsPage {
             'help_mode', 'humanize', 'clock_mode', 'mirror_mode', 'eval_bar', 'eval_history', 'live_stats', 'tablebase', 'puzzle_mode',
             'copy_fen', 'copy_pgn', 'review_game', 'copy_diagnostics', 'redetect', 'compact', 'minimize', 'bot_trick', 'panic',
             'pv_back', 'pv_forward', 'shortcuts', ...MephistoConfig.HOTKEY_CUSTOM];
-        // a '+' is a separator only when a key follows it
-        const pretty = (k) => !k ? ' - ' : k.split(/\+(?=.)/).map(p => p === ' ' ? 'Space' : (p.length === 1 ? p.toUpperCase() : p)).join(' + ');
+        const pretty = (k) => !k ? ' - ' : MephistoConfig.hotkeyPretty(k, (key, d) => MephistoI18n.t(key, d), ' + ');
         const save = (obj) => MephistoConfig.set('hotkeys', JSON.stringify(obj));
         let bindings = MephistoConfig.hotkeys();
         // the action being rebound, or 'macro:<index>' (hotkeyOwner's format)

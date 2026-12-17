@@ -116,6 +116,19 @@
             return k.replace(/Shift\+((?:Meta\+)?)(.)$/,
                 (m, meta, c) => (c !== ' ' && c.toLowerCase() === c.toUpperCase()) ? meta + c : m);
         },
+        // A stored combo as a person reads it, for the panel's hints, its shortcut sheet and the rebind
+        // list: the locale's key names ("Strg+Leertaste"), arrows as arrows, and Meta as the key it is
+        // (⌘ on a Mac, where it read "Meta+K"). `t(key, english)` translates; a '+' is a separator
+        // only when a key follows it, so "Ctrl++" keeps its plus key.
+        hotkeyPretty(k, t = (key, d) => d, sep = '+') {
+            if (!k) return '';
+            const plat = String(globalThis.navigator?.userAgentData?.platform || globalThis.navigator?.platform || '');
+            const meta = /mac/i.test(plat) ? '⌘' : /win/i.test(plat) ? 'Win' : 'Meta';
+            const named = {' ': ['key.space', 'Space'], Ctrl: ['key.ctrl', 'Ctrl'], Shift: ['key.shift', 'Shift']};
+            const arrows = {ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓'};
+            return k.split(/\+(?=.)/).map(p => named[p] ? t(...named[p]) : p === 'Meta' ? meta
+                : arrows[p] || (p.length === 1 ? p.toUpperCase() : p)).join(sep);
+        },
         // A keydown's combo ("Alt+a", " ", "ArrowUp", "?"): what is stored is exactly what is compared.
         hotkeyString(e) {
             const mods = {ctrlKey: 'Ctrl', altKey: 'Alt', shiftKey: 'Shift', metaKey: 'Meta'};

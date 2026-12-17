@@ -7933,10 +7933,9 @@ const HOTKEY_TOGGLES = { // action -> the quick-settings checkbox it flips
     tablebase: 'qs_tablebase', puzzle_mode: 'qs_puzzle',
     explorer: 'qs_explorer', book_play: 'qs_book',
 };
-// "Alt+a" -> "Alt+A", " " -> "Space" (for the little "(A)" hint on each toggle)
+// "Alt+a" -> "Alt+A", " " -> "Space" in the panel's language (for the little "(A)" hint on each toggle)
 function hotkey_pretty(k) {
-    if (!k) return '';
-    return k.split('+').map(p => p === ' ' ? 'Space' : (p.length === 1 ? p.toUpperCase() : p)).join('+');
+    return MephistoConfig.hotkeyPretty(k, (key, d) => i18n(key, d));
 }
 // One style for every shortcut hint: quick-settings rows and the title bar's two buttons.
 const HOTKEY_HINT_CSS = 'opacity:0.5;font-size:0.82em;margin-left:3px';
