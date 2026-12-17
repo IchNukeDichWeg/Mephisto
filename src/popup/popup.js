@@ -2200,10 +2200,16 @@ function nps_is_trustworthy(line) {
     return (line.nodes / line.nps) * 1000 >= NPS_MIN_MS;
 }
 
-// grouped Swiss-style: 1019100 -> "1'019'100 NPS"
+// grouped Swiss-style, the one grouping in the panel (never toLocaleString: it gave 1,234,567 next to
+// 1'019'100 NPS): 1019100 -> "1'019'100"
+function group_digits(n) {
+    return Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, "'");
+}
+
+// 1019100 -> "1'019'100 NPS"
 function format_nps(n) {
     if (!Number.isFinite(n) || n <= 0) return '';
-    return Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, "'") + ' NPS';
+    return group_digits(n) + ' NPS';
 }
 
 function on_engine_evaluation(info) {
@@ -2455,6 +2461,19 @@ function san_preview(fen, pv, plies = 6) {
     });
 }
 
+// The one-line status when there are no book rows, in the panel's language. The background's raw error
+// ('TypeError: Failed to fetch', 'lichess cooling down', the 401 hint) is English and stays in the console.
+function explorer_note() {
+    if (!explorer_error) return i18n('panel.explorer_out_of_book', 'Out of book');
+    if (explorer_error_kind === 'token') return i18n('panel.explorer_needs_token', 'Explorer needs a Lichess API token');
+    const why = explorer_error_kind === 'rate' ? i18n('panel.explorer_why_rate', 'Lichess rate limit')
+        : explorer_error_kind === 'timeout' ? i18n('panel.explorer_why_timeout', 'timed out')
+        : explorer_error_kind === 'offline' ? i18n('panel.explorer_why_offline', 'no connection')
+        : /^HTTP \d+$/.test(explorer_error) ? explorer_error : '';   // a status code reads the same in every language
+    return why ? i18n('panel.explorer_unavailable_why', 'Explorer unavailable ({reason})', {reason: why})
+        : i18n('panel.explorer_unavailable', 'Explorer unavailable');
+}
+
 // The explorer overlay: opening name and most-played replies with W/D/L; it never decides anything.
 function render_explorer() {
     const panel = PANEL_ROOT.getElementById('book-lines');
@@ -2465,8 +2484,7 @@ function render_explorer() {
     apply_explorer(!show ? false : explorer_data?.moves?.length ? 'book' : 'note');
     if (!show) { panel.innerHTML = ''; return; }
     if (!explorer_data?.moves?.length) { // say WHY there is no book data
-        panel.innerHTML = `<div class="bk-opening">${explorer_error
-            ? `Explorer unavailable (${esc_html(explorer_error)})` : 'Out of book'}</div>`;
+        panel.innerHTML = `<div class="bk-opening">${esc_html(explorer_note())}</div>`;
         return;
     }
     // another position's rows: keep the box size, show nothing (and no arrows) until this answer lands
@@ -2487,7 +2505,7 @@ function render_explorer() {
         // W/D/L is White's side, as the database reports it
         rows.push(`<div class="bk-line"><b>${esc_html(m.san)}</b> ` +
             `<span class="bk-pct">${pct(w)}/${pct(d)}/${pct(b)}%</span> ` +
-            `<span class="bk-pct">(${n.toLocaleString()})</span></div>`);
+            `<span class="bk-pct">(${group_digits(n)})</span></div>`);
     }
     panel.innerHTML = rows.join('');
     draw_book_moves();
@@ -3120,6 +3138,7 @@ let explorer_wanted = null;  // the position the explorer was last asked about (
 let explorer_data = null;    // {fen, moves:[...], opening} for the position we last looked up
 let explorer_out_of_book = false; // latched per game after three empty answers in a row
 let explorer_error = null;   // last lookup failure, shown in the overlay instead of drawing nothing
+let explorer_error_kind = null;   // the background's class of it (token, rate, timeout, offline, http): explorer_note
 const INITIAL_PLACEMENT = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR';
 let setup_fen = null;        // a manually set position: while held, page scrapes are IGNORED
 let snap_crop = null;        // the screen rect the last capture came from, for re-scanning it
@@ -3599,12 +3618,13 @@ function request_explorer(fen) {
         // a failed lookup must say so: nothing drawn looks like a broken feature
         if (chrome.runtime.lastError || !res || res.error) {
             explorer_error = res?.error || chrome.runtime.lastError?.message || 'no response';
+            explorer_error_kind = res?.kind || null;
             explorer_data = null;
             console.warn('Mephisto: explorer lookup failed -', explorer_error);
             render_explorer();
             return;
         }
-        explorer_error = null;
+        explorer_error = null; explorer_error_kind = null;
         if (!res.moves?.length) {
             // one empty answer is a lookup problem ("out of book" at move 1 is impossible); three is an exit
             explorer_empty_streak++;

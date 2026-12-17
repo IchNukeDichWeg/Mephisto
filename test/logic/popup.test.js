@@ -4558,6 +4558,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     try {
         vm.runInContext('var explorer_wanted = null, explorer_data = null, explorer_out_of_book = false, explorer_error = null, explorer_empty_streak = 0;\n'
             + cut('const esc_html = ', '\n\n') + '\n'   // render_explorer escapes the explorer's text (audit 3.1.335 POPUP1-2)
+            + declSrc(pj, 'group_digits') + '\n'          // and groups its counts (audit 3.1.343 VIS-I18N-7)
             + cut('function render_explorer()', '// The panel is a fixed-size box')
             + cut('// Fire-and-forget. Never awaited by the move path (see the note above).\nfunction request_explorer', '// Weighted-random pick'), c);
     } catch (e) { console.log('slice threw: ' + e.message); }
@@ -6067,10 +6068,10 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         const panel = {style: {}, innerHTML: ''};
         const c = vm.createContext({
             PANEL_ROOT: {getElementById: () => panel}, config: {explorer: true},
-            explorer_data: data, explorer_error: error, explorer_out_of_book: false, explorer_wanted: null,
+            explorer_data: data, explorer_error: error, explorer_error_kind: null, explorer_out_of_book: false, explorer_wanted: null,
             apply_explorer: () => {}, draw_book_moves: () => {},
         });
-        vm.runInContext(esc + fn('function render_explorer() {') + 'render_explorer();', c);
+        vm.runInContext(esc + declSrc(src, 'group_digits') + '\n' + declSrc(src, 'explorer_note') + '\n' + fn('function render_explorer() {') + 'render_explorer();', c);
         return panel.innerHTML;
     };
     const html = run({fen: 'f', opening: {eco: '<b>C20', name: '<img src=x onerror=alert(1)>'},
@@ -6079,8 +6080,9 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('POPUP1-2 (3.1.335): ECO is text, not markup', !html.includes('<b>C20') && html.includes('&lt;b&gt;C20'), html);
     ok('POPUP1-2 (3.1.335): move SAN is text, not markup', !html.includes('<svg') && html.includes('<b>&lt;svg onload=alert(2)&gt;</b>'), html);
     ok('POPUP1-2 (3.1.335): an ordinary SAN still renders unchanged', html.includes('<b>Nf3</b>'), html);
+    // 3.1.343 VIS-I18N-7: the raw error no longer reaches the panel at all (it is English; the console has it)
     const err = run(null, '<img src=y>');
-    ok('POPUP1-2 (3.1.335): explorer error is text, not markup', !err.includes('<img') && err.includes('Explorer unavailable (&lt;img src=y&gt;)'), err);
+    ok('POPUP1-2 (3.1.335): explorer error is text, not markup', !err.includes('<img') && !err.includes('img src') && err.includes('Explorer unavailable'), err);
 })();
 // A stored Elo above the selected engine's ceiling runs UNCAPPED (every configure caps only at
 // elo <= max); the panel slider and label must say full strength, not the ceiling as a cap.
@@ -7028,7 +7030,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             explorer_data: data, explorer_error: null, explorer_out_of_book: false, explorer_wanted: null,
             apply_explorer: () => {}, draw_book_moves: () => {},
         });
-        vm.runInContext(esc + fn('function render_explorer() {') + 'render_explorer();', c);
+        vm.runInContext(esc + fn('function group_digits(n) {') + fn('function render_explorer() {') + 'render_explorer();', c);
         return panel.innerHTML;
     };
     const html = run({fen: 'f', moves: [{san: 'e4', white: '<img src=x onerror=alert(1)>', draws: 1, black: 1},
@@ -7037,7 +7039,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('POPUP2-2 (3.1.337): non-numeric counts are dropped as zero and the row still adds up', html.includes('<b>e4</b> <span class="bk-pct">0/50/50%</span> <span class="bk-pct">(2)</span>'), html);
     ok('POPUP2-2 (3.1.337): a numeric string count is read as its number, not concatenated', html.includes('<b>c4</b> <span class="bk-pct">60/30/10%</span> <span class="bk-pct">(10)</span>'), html);
     const plain = run({fen: 'f', moves: [{san: 'Nf3', white: 1200, draws: 500, black: 300}]});
-    ok('POPUP2-2 (3.1.337): ordinary integer counts render unchanged', plain.includes('<b>Nf3</b> <span class="bk-pct">60/25/15%</span> <span class="bk-pct">(' + (2000).toLocaleString() + ')</span>'), plain);
+    // 3.1.343 VIS-I18N-7: grouped like the NPS readout (1'019'100), never the browser locale's toLocaleString
+    ok('POPUP2-2 (3.1.337): ordinary integer counts render unchanged', plain.includes('<b>Nf3</b> <span class="bk-pct">60/25/15%</span> <span class="bk-pct">(2\'000)</span>'), plain);
 })();
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
@@ -7932,10 +7935,10 @@ const G1 = (() => {
     ok('G1: step_number_input reads a junk value as 0', c.step_number_input(input('abc', '5', '', '100'), 1) === '5');
 }
 
-// ---- G1: nps_is_trustworthy / format_nps ----
+// ---- G1: nps_is_trustworthy / format_nps (and group_digits, which it shares with the explorer counts) ----
 {
     const {ok, make, run} = G1;
-    const c = make(['=NPS_MIN_MS', '=NPS_MAX', 'nps_is_trustworthy', 'format_nps']);
+    const c = make(['=NPS_MIN_MS', '=NPS_MAX', 'nps_is_trustworthy', 'group_digits', 'format_nps']);
     ok('G1: nps is trusted once nodes/nps reaches 50 ms', run(c, `nps_is_trustworthy({nps: 1000000, nodes: 50000})`) === true);
     ok('G1: nps below 50 ms of search is the divide-by-zero artifact', run(c, `nps_is_trustworthy({nps: 843779000, nodes: 843779})`) === false);
     ok('G1: nps over 30M is refused even with no node count', run(c, `nps_is_trustworthy({nps: 30000001})`) === false);
@@ -10595,12 +10598,12 @@ const G1 = (() => {
         const panel = {style: {}, innerHTML: ''}, cls = new Set(), sent = [];
         const c = vm.createContext(Object.assign({
             PANEL_ROOT: {getElementById: () => panel}, config: {explorer: true},
-            explorer_data: null, explorer_error: null, explorer_out_of_book: false, explorer_wanted: null, draw_book_moves: () => {},
+            explorer_data: null, explorer_error: null, explorer_error_kind: null, explorer_out_of_book: false, explorer_wanted: null, draw_book_moves: () => {},
             panel_body: () => ({classList: {toggle: (k, on) => { if (on) cls.add(k); else cls.delete(k); }}}),
             MephistoContent: {setPanelBook: (m) => sent.push(m)},
         }, state));
         c.self = c;
-        vm.runInContext(esc + declSrc(s, 'apply_explorer') + '\n' + declSrc(s, 'render_explorer') + '\nrender_explorer();', c);
+        vm.runInContext(esc + ['group_digits', 'explorer_note', 'apply_explorer', 'render_explorer'].map(n => declSrc(s, n)).join('\n') + '\nrender_explorer();', c);
         return {cls: [...cls].sort().join(' '), sent: sent[sent.length - 1]};
     };
     const book = run({explorer_data: {fen: 'f', moves: [{san: 'e4', white: 5, draws: 3, black: 2}]}});
@@ -10611,4 +10614,50 @@ const G1 = (() => {
     ok('POPUP2-VIS-4 (3.1.343): an unavailable explorer grows one row too', err.cls === 'mephisto-book-note' && err.sent === 'note', err);
     const off = run({config: {explorer: false}, explorer_out_of_book: true});
     ok('POPUP2-VIS-4 (3.1.343): Explorer off grows nothing', off.cls === '' && off.sent === false, off);
+}
+
+// Audit 3.1.343 VIS-I18N-7 / POPUP2-VIS-2: the explorer's status line is translated and never the
+// background's raw English error, and its game counts are grouped like the NPS readout, not by the
+// browser locale. Runs the REAL group_digits, explorer_note and render_explorer under a key-echo i18n.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const escAt = s.indexOf('const esc_html = ');
+    const esc = s.slice(escAt, s.indexOf(');\n', escAt) + 3);
+    const run = (state) => {
+        const panel = {style: {}, innerHTML: ''};
+        const c = vm.createContext(Object.assign({
+            PANEL_ROOT: {getElementById: () => panel}, config: {explorer: true}, explorer_data: null, explorer_error: null, explorer_error_kind: null,
+            explorer_out_of_book: false, explorer_wanted: null, draw_book_moves: () => {}, apply_explorer: () => {},
+            // the key, and the vars it was given: a missing i18n() call shows up as bare English
+            i18n: (k, d, v) => `[${k}${v ? ' ' + Object.values(v).join(',') : ''}]`,
+        }, state));
+        try {
+            vm.runInContext(esc + ['group_digits', 'explorer_note', 'render_explorer'].map(n => declSrc(s, n)).join('\n') + '\nrender_explorer();', c);
+        } catch (e) { return 'threw ' + e.message; }
+        return panel.innerHTML.replace(/<[^>]+>/g, '');
+    };
+    const oob = run({explorer_out_of_book: true});
+    ok('VIS-I18N-7 (3.1.343): Out of book is a translated key', oob === '[panel.explorer_out_of_book]', oob);
+    const tok = run({explorer_error: 'Lichess needs an API token for the opening explorer - Settings > Beyond the engine > Lichess API token', explorer_error_kind: 'token'});
+    ok('POPUP2-VIS-2 (3.1.343): a 401 says it needs a token, translated, without the English hint', tok === '[panel.explorer_needs_token]', tok);
+    const why = (kind, err) => run({explorer_error: err, explorer_error_kind: kind});
+    const tmo = why('timeout', 'AbortError: signal is aborted without reason'), off = why('offline', 'TypeError: Failed to fetch'),
+        rate = why('rate', 'lichess cooling down'), http = why('http', 'HTTP 500'), other = why(null, 'no response');
+    ok('POPUP2-VIS-2 (3.1.343): timeout, offline and rate limit show a translated reason, never the exception text',
+       tmo === '[panel.explorer_unavailable_why [panel.explorer_why_timeout]]' && off === '[panel.explorer_unavailable_why [panel.explorer_why_offline]]'
+       && rate === '[panel.explorer_unavailable_why [panel.explorer_why_rate]]', [tmo, off, rate]);
+    ok('POPUP2-VIS-2 (3.1.343): an HTTP status keeps its code; an unclassified error shows no English detail',
+       http === '[panel.explorer_unavailable_why HTTP 500]' && other === '[panel.explorer_unavailable]', [http, other]);
+    const rows = run({explorer_data: {fen: 'f', moves: [{san: 'e4', white: 1234567, draws: 0, black: 0}, {san: 'd4', white: 999, draws: 1, black: 0}]}});
+    ok('VIS-I18N-7 (3.1.343): game counts are grouped like the NPS readout (1\'234\'567), not by the browser locale',
+       rows.includes("(1'234'567)") && rows.includes("(1'000)") && !/toLocaleString/.test(declSrc(s, 'render_explorer')), rows);
+    const keys = ['panel.explorer_out_of_book', 'panel.explorer_unavailable', 'panel.explorer_unavailable_why', 'panel.explorer_why_rate',
+        'panel.explorer_why_timeout', 'panel.explorer_why_offline', 'panel.explorer_needs_token'];
+    const dir = ROOT + '/src/i18n/locales/';
+    const gaps = fs.readdirSync(dir).filter(f => f.endsWith('.json')).flatMap(f => {
+        const d = JSON.parse(fs.readFileSync(dir + f, 'utf8')), en = JSON.parse(fs.readFileSync(dir + 'en.json', 'utf8'));
+        return keys.filter(k => !d[k] || (f !== 'en.json' && d[k] === en[k]) || (k.endsWith('_why') && !d[k].includes('{reason}'))).map(k => f + ' ' + k);
+    });
+    ok('VIS-I18N-7 (3.1.343): the explorer status keys are in all 14 locales, translated', gaps.length === 0 && fs.readdirSync(dir).filter(f => f.endsWith('.json')).length === 14, gaps);
 }

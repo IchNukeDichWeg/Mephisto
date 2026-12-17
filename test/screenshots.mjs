@@ -50,7 +50,7 @@ const SHOTS = [
     // The explorer is behind OAuth and answers 401 without a token, while the engine line still
     // reads "best move is": `refuse` fails the shot on that text instead of shipping a picture of the
     // error. Pass --lichess-token-file (a personal token, no scopes) to make it answer.
-    {name: 'opening-explorer', cfg: {explorer: true, multiple_lines: 3}, refuse: /Explorer unavailable/,
+    {name: 'opening-explorer', cfg: {explorer: true, multiple_lines: 3}, refuse: /Explorer unavailable|Explorer needs a Lichess API token/,
      url: lichess('r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3')},
     {name: 'game-review', options: 'review'},
     {name: 'humanize', options: 'settings/general', section: '#humanize'},

@@ -3059,3 +3059,29 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
        && fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8').includes("'review_game'")
        && /review_game: ''/.test(fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8')));
 })();
+
+// Audit 3.1.343 POPUP2-VIS-2: explorerLookup tells the panel WHAT failed (kind), so the panel can say it in
+// the user's language instead of showing String(e) or the English 401 hint. Runs the REAL explorerLookup.
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    try {
+        const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+        const lookup = async (respond, blocked = 0) => {
+            const c = vm.createContext({console: {log() {}, warn() {}}, encodeURIComponent, AbortController, setTimeout, clearTimeout, Date, Number, TypeError,
+                lichessAuthHeader: async () => ({}), fetch: async () => respond()});
+            vm.runInContext(['EXPLORER_HOSTS', 'EXPLORER_DB', 'explorerCache', 'EXPLORER_CACHE_MAX', 'LICHESS_COOLDOWN_MS', 'lichess_blocked_until',
+                'lichess_blocked', 'lichess_note_response', 'cacheAdd', 'explorerLookup'].map(n => declSrc(bg, n)).join('\n')
+                + `\nlichess_blocked_until = ${blocked};`, c);
+            return c.explorerLookup({fen: '8/8/8/8/8/8/8/K6k w - - 0 1', db: 'masters'});
+        };
+        const res = (status) => () => ({status, ok: status === 200, headers: {get: () => null}, json: async () => ({moves: []})});
+        const tok = await lookup(res(401)), rate = await lookup(res(429)), http = await lookup(res(500)), cool = await lookup(res(200), Date.now() + 60000);
+        const tmo = await lookup(() => { const e = new Error('signal is aborted without reason'); e.name = 'AbortError'; throw e; });
+        const off = await lookup(() => { throw new TypeError('Failed to fetch'); });
+        const good = await lookup(res(200));
+        ok('POPUP2-VIS-2 (3.1.343): 401 is kind token, 429 and the cooldown are rate, 500 is http',
+           tok.kind === 'token' && rate.kind === 'rate' && cool.kind === 'rate' && http.kind === 'http' && http.error === 'HTTP 500', [tok, rate, cool, http]);
+        ok('POPUP2-VIS-2 (3.1.343): the 4 s abort is timeout, a network failure is offline', tmo.kind === 'timeout' && off.kind === 'offline', [tmo, off]);
+        ok('POPUP2-VIS-2 (3.1.343): an answer carries no error or kind', !good.error && !good.kind && Array.isArray(good.moves), good);
+    } catch (e) { fails++; console.log('FAIL POPUP2-VIS-2 (3.1.343) threw: ' + (e && e.stack || e)); }
+})();

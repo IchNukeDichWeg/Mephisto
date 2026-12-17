@@ -1288,7 +1288,8 @@ async function explorerLookup({fen, db}) {
   const cfg = EXPLORER_DB[db] || EXPLORER_DB.masters;
   const key = `${db}|${fen}`;
   if (explorerCache.has(key)) return explorerCache.get(key);
-  if (lichess_blocked()) return {error: 'lichess cooling down'};
+  // `kind` is what the panel shows, translated (explorer_note); `error` is the English detail for the console
+  if (lichess_blocked()) return {error: 'lichess cooling down', kind: 'rate'};
   // NOT URLSearchParams: its '+' for the FEN's spaces matched nothing, a 200 that reads as "out of book"
   const params = Object.entries({...cfg.params, fen, topGames: '0', recentGames: '0'})
     .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&');
@@ -1299,15 +1300,16 @@ async function explorerLookup({fen, db}) {
     try {
       const url = `${host}${cfg.path}?${params}`;
       const r = await fetch(url, {signal: ctl.signal, headers: await lichessAuthHeader()});
-      if (lichess_note_response(r, 'explorer')) { out = {error: `HTTP ${r.status}`}; break; } // don't try the other host
+      if (lichess_note_response(r, 'explorer')) { out = {error: `HTTP ${r.status}`, kind: 'rate'}; break; } // don't try the other host
       out = r.ok ? await r.json()
-        : {error: r.status === 401
-            ? 'Lichess needs an API token for the opening explorer - Settings > Beyond the engine > Lichess API token'
-            : `HTTP ${r.status}`};
+        : r.status === 401
+          ? {error: 'Lichess needs an API token for the opening explorer - Settings > Beyond the engine > Lichess API token', kind: 'token'}
+          : {error: `HTTP ${r.status}`, kind: 'http'};
       // the request, so "no moves" can be told from "wrong FEN" (never the Authorization header)
       console.log('[Explorer]', r.status, url, out.error ? out.error : `${out.moves?.length ?? 0} moves`);
     } catch (e) {
-      out = {error: String(e)}; // offline / aborted / DNS
+      // the 4 s abort, or offline / DNS (fetch's TypeError); anything else is shown without a reason
+      out = {error: String(e), kind: e?.name === 'AbortError' ? 'timeout' : e instanceof TypeError ? 'offline' : undefined};
     } finally {
       clearTimeout(timer);
     }
