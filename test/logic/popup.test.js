@@ -7687,7 +7687,7 @@ print(json.dumps(ns['panel_owned'](json.loads(sys.argv[2]))))`;
     ok('POPUPHTML-1 (3.1.337): an idle line translated once follows a second language change back', twice === 'No Chess Game Detected', twice);
 })();
 (() => {
-    // POPUPHTML-2: the calibrate and engine "Tap to apply" notices live in the game page, where
+    // POPUPHTML-2: the calibrate and engine "Click to apply" notices live in the game page, where
     // href="#" is the game's own URL, so a middle-click or "Open link in new tab" opened the game a
     // second time and applied nothing. They carry no href now; Enter and Space still apply them.
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
@@ -12769,4 +12769,23 @@ const G1 = (() => {
     const missing = locales.filter(f => { const v = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8'))['panel.notice_dismiss']; return !v || (f !== 'en.json' && v === en); });
     ok('POPUP5-VIS-2: ...in all 14 locales', locales.length === 14 && missing.length === 0, missing);
     ok('POPUP5-VIS-2: ...and it yields to the set-up row with the notices', css.includes('#notice-close:has(~ #setup-fen-row:not([style*="display: none"]))'));
+}
+// ---- audit 3.1.343 POPUP5-VIS-8: desktop notices said "Tap", and English wrote "{want}ms" ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const html = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
+    const KEYS = ['panel.calibrated_apply', 'panel.engine_advice_native', 'panel.engine_advice_small', 'panel.tip.turn_switch'];
+    // each locale's touch verb as these strings used it
+    const TAP = {en: /\b[Tt]ap\b/, de: /tippen/, es: /[Tt]oca para/, fr: /[Tt]ouchez/, hi: /टैप/, it: /[Tt]occa per/, ja: /タップ/, ko: /눌러/,
+                 nl: /\b[Tt]ik\b/, pl: /[Dd]otknij/, pt: /[Tt]oca para/, ru: /[Нн]ажмите/, tr: /dokunun/, zh: /点按/};
+    const loc = (l) => JSON.parse(fs.readFileSync(`${ROOT}/src/i18n/locales/${l}.json`, 'utf8'));
+    const bad = [];
+    for (const l of Object.keys(TAP)) { const j = loc(l); for (const k of KEYS) if (!j[k] || TAP[l].test(j[k])) bad.push(`${l} ${k}`); }
+    ok('POPUP5-VIS-8: the notices and the turn switch say click, not tap, in all 14 locales', bad.length === 0, bad);
+    const en = loc('en');
+    ok('POPUP5-VIS-8: ...English writes "{want} ms" and "{now} ms" with a space, as the rest of the UI',
+       en['panel.calibrated_apply'].includes('{want} ms ') && en['panel.calibrated_apply'].includes('{now} ms)'), en['panel.calibrated_apply']);
+    const fb = ['panel.calibrated_apply', 'panel.engine_advice_native', 'panel.engine_advice_small'].filter(k => !psrc.includes(`'${en[k]}'`));
+    ok('POPUP5-VIS-8: ...and the code fallbacks and the tooltip markup match en.json', fb.length === 0 && html.includes(`data-tooltip="${en['panel.tip.turn_switch']}"`), fb);
 }

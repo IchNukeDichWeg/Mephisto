@@ -11237,7 +11237,7 @@ function maybe_suggest_calibration() {
         const el = PANEL_ROOT.getElementById('calibrate-notice');
         if (!el) return;
         el.textContent = i18n('panel.calibrated', 'This machine measures {nps}M nps - ', {nps: (median / 1e6).toFixed(1)}) +
-            i18n('panel.calibrated_apply', 'Search Time {want}ms matches the reference strength (now {now}ms). Tap to apply.',
+            i18n('panel.calibrated_apply', 'Search Time {want} ms matches the reference strength (now {now} ms). Click to apply.',
                 {want, now: config.compute_time});
         show_notice(el);
         el.onclick = (e) => {
@@ -11374,12 +11374,12 @@ function show_engine_advice(advice) {
     const nameOf = (id) => [...sel.options].find(o => o.value === id)?.textContent?.trim() || id;
     el.textContent = advice.why === 'native'
         ? i18n('panel.engine_advice_native',
-            '{name} is installed and runs outside the browser, which is faster here. Tap to switch.',
+            '{name} is installed and runs outside the browser, which is faster here. Click to switch.',
             {name: nameOf(advice.engine)})
         // the count stands after a label, not before a noun: '1 cores', Russian 'ядер' and Polish
         // 'rdzeni' (wrong for 1-4, the only counts this notice shows) need plural rules i18n() lacks
         : i18n('panel.engine_advice_small',
-            'Cores here: {cores}. {from} measures {a}k nps, {to} measures {b}k. Tap to switch.',
+            'Cores here: {cores}. {from} measures {a}k nps, {to} measures {b}k. Click to switch.',
             {cores: navigator.hardwareConcurrency || 0, from: nameOf(config.engine), to: nameOf(advice.engine),
              a: Math.round(advice.currentNps / 1000), b: Math.round(advice.candidateNps / 1000)});
     show_notice(el);
