@@ -399,7 +399,10 @@ document.addEventListener('keydown', (e) => {
         return;
     }
     hotkeyHeld.delete(held);   // a keyup lost to a focus change
-    const t = e.target;
+    // The real target: a page's own open shadow root retargets e.target to its host, so a text box in
+    // a web component read as no text field and its letters ran hotkeys. composedPath() hides a
+    // closed root's insides, so for ours (and a page's closed one) the first entry is still the host.
+    const t = (typeof e.composedPath === 'function' && e.composedPath()[0]) || e.target;
     if (isTextEntry(t)) return; // typing
     // A key in OUR panel is retargeted to the closed root's host, so ask the root who has focus.
     if (t === overlayHost && isTextEntry(overlayRoot?.activeElement)) return;

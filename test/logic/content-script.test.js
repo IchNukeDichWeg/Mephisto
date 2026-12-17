@@ -1509,7 +1509,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         MephistoPanel: {isBooted: () => true, hotkey: (x) => { calls.push(x); return true; }},
         document: {addEventListener: (t, f) => { if (t === 'keydown') handler = f; }}});
     h.self = h;
-    vm.runInContext(declSrc(cs, 'isTextEntry') + '\n' + cs.slice(ls, le), h);
+    vm.runInContext(declSrc(cs, 'isTextEntry') + '\n' + (cs.slice(ls, le).includes('const hotkeyHeld') ? '' : 'var hotkeyHeld = new Set();\n') + cs.slice(ls, le), h);   // the held-key set sits above the listener
     const press = (key, target, focused) => { calls = []; hroot.activeElement = focused || null;
         handler({key, target, preventDefault() {}, stopPropagation() {}}); return calls.join(','); };
     ok('CLICKB-1: e fires after a click on a Quick Settings checkbox (focus held inside the panel)', press('e', host, checkbox) === 'eval_bar');
@@ -4242,4 +4242,31 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     calls.length = 0;
     hold('a', 'KeyA', 0); hold('a', 'KeyA', 0);
     ok('CONTENT1-RARE-4: two separate taps still act twice', calls.join() === 'autoplay,autoplay', calls);
+}
+
+// ---- audit 3.1.343 CONTENT1-RARE-5: typing in a page's shadow-DOM text box runs no hotkeys ----
+// A keydown from inside a page's open shadow root reaches the document retargeted to the host, so the
+// box read as no text field: 'a' toggled Autoplay and 'x' panicked instead of typing.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const kd = cs.indexOf("document.addEventListener('keydown', (e) => {\n    if (!self.MephistoPanel?.isBooted?.()) return;");
+    const ls = cs.lastIndexOf('const hotkeyHeld = new Set();', kd), le = cs.indexOf('\n}, true);', kd) + 10;
+    let handler = null, calls = [];
+    const host = {tagName: 'DIV'}, hroot = {activeElement: null};
+    const h = vm.createContext({overlayHost: host, overlayRoot: hroot,
+        MephistoConfig: {hotkeyString: (e) => e.key, hotkeyTyped: (e) => e.key, hotkeys: () => ({autoplay: 'a', panic: 'x'}), hotkeyMacros: () => []},
+        MephistoPanel: {isBooted: () => true, hotkey: (x) => { calls.push(x); return true; }},
+        document: {addEventListener: (t, f) => { if (t === 'keydown') handler = f; }}});
+    h.self = h;
+    vm.runInContext(declSrc(cs, 'isTextEntry') + '\n' + (cs.slice(ls, le).includes('const hotkeyHeld') ? '' : 'var hotkeyHeld = new Set();\n') + cs.slice(ls, le), h);   // the held-key set sits above the listener
+    const press = (key, target, path, focused) => { calls = []; hroot.activeElement = focused || null;
+        handler({key, target, composedPath: () => path, preventDefault() {}, stopPropagation() {}}); return calls.join(','); };
+    const wc = {tagName: 'FACEPLATE-SEARCH-INPUT'}, inner = {tagName: 'INPUT', type: 'search'};
+    ok('CONTENT1-RARE-5: a letter typed in a web component\'s search box runs no hotkey',
+       press('a', wc, [inner, {}, wc]) === '' && press('x', wc, [{tagName: 'DIV', isContentEditable: true}, wc]) === '');
+    ok('CONTENT1-RARE-5: a key on the page itself, or on a web component that is no text box, still runs it',
+       press('a', {tagName: 'BODY'}, [{tagName: 'BODY'}]) === 'autoplay' && press('x', wc, [{tagName: 'BUTTON'}, wc]) === 'panic');
+    ok('CONTENT1-RARE-5: our closed panel root still shows its host first: a focused checkbox fires, the FEN box does not',
+       press('a', host, [host], {tagName: 'INPUT', type: 'checkbox'}) === 'autoplay' && press('a', host, [host], {tagName: 'INPUT', type: 'text'}) === '');
 }
