@@ -5381,7 +5381,12 @@ function analysis_text() {
     if (!fen) return null;
     const out = [`FEN: ${fen}`, `Engine: ${config.engine}`];
     const top = last_eval.lines?.[0];
-    if (top) {
+    // A one-pass net's lines carry `maiaprob`: its score is an expected score with no real depth, and each
+    // line's number is the move's probability, as the panel row and the alt lines print them (the copy
+    // said "Score: +2.24 at depth 1" beside a "78%" row)
+    if (top && top.maiaprob != null && !('mate' in top && top.mate != null)) {
+        out.push(`Expected score for White: ${one_pass_pct(top.score)}%`);
+    } else if (top) {
         const score = ('mate' in top && top.mate != null) ? `mate in ${top.mate}` : pawns_text(top.score);
         out.push(`Score: ${score} at depth ${top.depth ?? '?'}`);
     }
@@ -5390,7 +5395,8 @@ function analysis_text() {
     for (let i = 0; i < (last_eval.activeLines || 0); i++) {
         const l = last_eval.lines?.[i];
         if (!l || !l.move) continue;
-        const score = ('mate' in l && l.mate != null) ? `#${l.mate}` : pawns_text(l.score);
+        const score = (l.maiaprob != null) ? `${(l.maiaprob / 100).toFixed(1)}%`
+            : ('mate' in l && l.mate != null) ? `#${l.mate}` : pawns_text(l.score);
         // the PV in the panel's Move Notation
         out.push(`${i + 1}. ${notate(fen, l.move)} (${score})${l.pv ? '  ' + pv_text(fen, l.pv) : ''}`);
     }

@@ -10556,3 +10556,18 @@ const G1 = (() => {
         ok('POPUP1-VIS-9: every locale translates the expected-score row and keeps {pct}', bad.length === 0, bad);
     } catch (e) { fails++; console.log('FAIL POPUP1-VIS-9 threw: ' + (e && e.stack || e)); }
 }
+// ---- review of POPUP1-VIS-9: the copied analysis reads a one-pass net as the panel does ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    try {
+        const c = vm.createContext({console: {log() {}, warn() {}}, Math, Number});
+        vm.runInContext(`var config = {engine: 'maia2', move_notation: 'uci', variant: 'chess'};
+            var last_eval = {fen: 'F', activeLines: 2, lines: [{move: 'e2e4', score: 224, depth: 1, maiaprob: 4123}, {move: 'd2d4', score: 224, depth: 1, maiaprob: 2950}]};
+            function tablebase_label() { return ''; } function notate(f, m) { return m; }
+            ${['pawns_text', 'one_pass_expected', 'one_pass_pct', 'pv_moves', 'pv_text', 'analysis_text'].map(n => declSrc(psrc, n)).join('\n')}`, c);
+        const at = vm.runInContext('analysis_text()', c);
+        ok('POPUP1-VIS-9 review: a one-pass net copies as "Expected score for White: 78%" with move probabilities, no pawns or "depth 1"',
+           at === 'FEN: F\nEngine: maia2\nExpected score for White: 78%\n1. e2e4 (41.2%)\n2. d2d4 (29.5%)', at);
+    } catch (e) { fails++; console.log('FAIL POPUP1-VIS-9 review analysis_text threw: ' + (e && e.stack || e)); }
+}
