@@ -6043,3 +6043,40 @@ const HK = (() => {
     const en = keys.map(k => locs.en[k]).join(' ');
     ok('SHOT-SMALLPAGES-17: GitHub is spelled one way and "chess tournament" takes no capital', !/Github|Chess tournament/.test(en + html) && /GitHub: Mephisto/.test(en) && /a chess tournament/.test(en));
 }
+// ---- audit 3.1.343 VIS-I18N-2: Getting Started and Disclaimers are translated too, the ban warning included ----
+// both pages had no key at all, and their page modules never ran apply(), so even keyed text stayed English
+// after an in-page navigation (the shell translates the document only before a page is injected)
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const path = require('path');
+    const locDir = path.join(ROOT, 'src/i18n/locales');
+    const locs = Object.fromEntries(fs.readdirSync(locDir).filter(f => f.endsWith('.json')).map(f => [f.slice(0, -5), JSON.parse(fs.readFileSync(path.join(locDir, f), 'utf8'))]));
+    // the one English word a locale keeps on purpose: German calls the setting itself "Autoplay"
+    const SAME_AS = {'de:gs.autoplay': 'panel.autoplay'};
+    for (const page of ['getting-started', 'disclaimers']) {
+        const html = fs.readFileSync(ROOT + `/src/options/pages/${page}/${page}.html`, 'utf8');
+        const untranslated = html.replace(/<(\w+)[^>]*\bdata-i18n-html="[^"]+"[^>]*>[\s\S]*?<\/\1>/g, '')
+            .replace(/(<\w+[^>]*\bdata-i18n="[^"]+"[^>]*>)[^<]*/g, '$1')
+            .replace(/<[^>]+>/g, ' ').replace(/&\w+;/g, ' ').split(/\s+/).filter(Boolean);
+        ok(`VIS-I18N-2: every word on ${page} sits under a translation key`, untranslated.length === 0, untranslated.slice(0, 8));
+        const keys = [...new Set([...html.matchAll(/data-i18n(?:-html)?="([^"]+)"/g)].map(m => m[1]))];
+        const hrefs = (s) => [...s.matchAll(/href="([^"]+)"/g)].map(m => m[1]).join();
+        const bad = [];
+        for (const [lang, d] of Object.entries(locs)) for (const k of keys) {
+            if (typeof d[k] !== 'string' || !d[k].trim()) { bad.push(`${lang}:${k} missing`); continue; }
+            const same = SAME_AS[`${lang}:${k}`];
+            if (lang !== 'en' && d[k] === locs.en[k] && !(same && d[same] === d[k])) bad.push(`${lang}:${k} is the English text`);
+            if (hrefs(d[k]) !== hrefs(locs.en[k] || '')) bad.push(`${lang}:${k} links differ`);
+        }
+        ok(`VIS-I18N-2: ...each ${page} key is in all 14 locales, translated, with the English links`, keys.length >= 9 && Object.keys(locs).length === 14 && bad.length === 0, [keys.length, bad.slice(0, 5)]);
+        // the page module, run as options.js loads it: its onInit translates the injected page
+        const js = fs.readFileSync(ROOT + `/src/options/pages/${page}/${page}.js`, 'utf8').replace(/^import[^\n]*\n/m, '');
+        let mod = null, applied = [];
+        const c = vm.createContext({define: (m) => { mod = m; }, document: {id: 'doc'}, MephistoI18n: {apply: (el) => applied.push(el)}});
+        vm.runInContext(js, c);
+        mod?.page?.onInit?.(() => true);
+        ok(`VIS-I18N-2: ...and the ${page} module translates its page when it is injected`, applied.length === 1 && applied[0] === c.document, applied.length);
+    }
+    const dh = fs.readFileSync(ROOT + '/src/options/pages/disclaimers/disclaimers.html', 'utf8');
+    ok('VIS-I18N-2: the account-ban warning is one of the translated lines', /data-i18n-html="disc\.ban_warning"/.test(dh) && Object.values(locs).every(d => /<b>[^<]+<\/b>/.test(d['disc.ban_warning'] || '')));
+}
