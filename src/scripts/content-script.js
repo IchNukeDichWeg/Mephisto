@@ -2200,9 +2200,13 @@ function drawEvalHistory(history, bounds, flipped, phases, top) {
             `font-family="Roboto, Arial, sans-serif" transform="rotate(90 ${lx},4)">` +
             `${text}</text>`;
     };
-    marks.push(label(0, uiText('panel.evalhist.opening', 'Opening')));
-    for (const [ply, text] of [[phases?.mid, uiText('panel.evalhist.middlegame', 'Middlegame')],
-                               [phases?.end, uiText('panel.evalhist.endgame', 'Endgame')]]) {
+    const midText = uiText('panel.evalhist.middlegame', 'Middlegame');
+    const endText = uiText('panel.evalhist.endgame', 'Endgame');
+    // x 0 names the phase the game STARTED in: game_phases gives ply 0 to a puzzle or from-position
+    // start already past the opening, and a ply-0 divider is skipped below, so it read "Opening"
+    marks.push(label(0, phases?.end === 0 ? endText : phases?.mid === 0 ? midText
+        : uiText('panel.evalhist.opening', 'Opening')));
+    for (const [ply, text] of [[phases?.mid, midText], [phases?.end, endText]]) {
         if (!Number.isInteger(ply) || ply <= 0 || ply >= n) continue;
         const x = xAt(ply);
         marks.push(`<line x1="${x.toFixed(1)}" y1="0" x2="${x.toFixed(1)}" y2="${H}" ` +

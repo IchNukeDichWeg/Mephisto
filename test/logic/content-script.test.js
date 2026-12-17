@@ -5556,3 +5556,27 @@ function panelDragRig(opts = {}) {
     ok('CONTENT1-VIS-16 (3.1.343): no half-clipped current-ply line on the right edge',
        edge.length === 0, edge.map(m => m[0]));
 }
+
+// ---- audit 3.1.343 VIS-OVERLAYS-12: the eval graph names the phase a from-position game started in ----
+// game_phases gives ply 0 to a start already past the opening ({mid: 0} or {mid: null, end: 0}); the
+// graph skipped the ply-0 divider and still wrote "Opening" at x 0, so a middlegame puzzle or an
+// endgame study read as an opening.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const labels = (phases) => {
+        const box = {style: {}, innerHTML: ''};
+        const c = vm.createContext({EVALHIST_OVERLAY_ID: 'y', EVALHIST_H: 96, BOARD_OVERLAY_Z: 1, Math, Number,
+            window: {scrollX: 0, scrollY: 0}, overlayEl: () => box, getOverlayRoot: () => ({appendChild() {}}),
+            document: {createElement: () => box}, self: {}});
+        vm.runInContext(declSrc(cs, 'overlayBox') + '\n' + declSrc(cs, 'uiText') + '\n' + declSrc(cs, 'drawEvalHistory'), c);
+        c.drawEvalHistory(Array.from({length: 30}, () => 0.5), {left: 0, top: 0, width: 400, height: 400}, false, phases);
+        return (box.innerHTML.match(/<text[^>]*>([^<]*)<\/text>/g) || []).map(t => t.replace(/<[^>]+>/g, '')).join(',');
+    };
+    ok('VIS-OVERLAYS-12 (3.1.343): a middlegame start is labelled Middlegame, then its Endgame divider',
+       labels({mid: 0, end: 12}) === 'Middlegame,Endgame', labels({mid: 0, end: 12}));
+    ok('VIS-OVERLAYS-12 (3.1.343): an endgame start is labelled Endgame',
+       labels({mid: null, end: 0}) === 'Endgame', labels({mid: null, end: 0}));
+    ok('VIS-OVERLAYS-12 (3.1.343): a game from the opening reads as before',
+       labels({mid: 8, end: 20}) === 'Opening,Middlegame,Endgame' && labels(null) === 'Opening', [labels({mid: 8, end: 20}), labels(null)]);
+}
