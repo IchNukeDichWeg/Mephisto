@@ -4486,3 +4486,16 @@ const G7 = (() => {
     }
     ok('SHOT-GEN-LIGHT-17: no locale writes "--" where the en source does not', extra.length === 0, extra);
 }
+
+{
+    // VIS-PANELBOARD-12: the panel's material line prints the English piece letters (material_label() never
+    // localises them), and the tooltip says so; es, pl, pt, tr and ru still listed their own letters in the
+    // value legend ("D 9" for the queen), so the reader was told D and then saw Q.
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const dir = ROOT + '/src/i18n/locales/', bad = [];
+    for (const f of fs.readdirSync(dir)) {
+        const t = JSON.parse(fs.readFileSync(dir + f, 'utf8'))['set.tip.material_balance'];
+        if (!/Q 9[,、] ?R 5[,、] ?B 3[,、] ?N 3[,、] ?P 1/.test(t)) bad.push(f);   // zh lists with 、
+    }
+    ok('VIS-PANELBOARD-12: every locale gives the material legend in the English letters the panel shows', bad.length === 0, bad);
+}
