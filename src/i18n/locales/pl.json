@@ -677,6 +677,7 @@
   "native.update": "uruchom ponownie instalator natywnego hosta",
   "native.update_win": "zaktualizuj go według kroków dla Windows z README",
   "native.chess_only": "{engine} gra tylko w szachy standardowe; wybierz Fairy-Stockfish dla {variant}",
+  "engine.crashed": "Silnik uległ awarii ({detail}). Uruchomi się ponownie przy następnym wyszukiwaniu.",
   "panel.msg.puzzle_rating": "Ranking {r}",
   "panel.msg.fourpc_to_play": "Na ruchu: {seat}, najlepszy ruch to {move}",
   "panel.msg.white_mates_in": "Białe dają mata w {n}",

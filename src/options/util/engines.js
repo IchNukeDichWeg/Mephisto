@@ -130,6 +130,10 @@ let activeEngines = [];
 
 const $ = (id) => document.getElementById(id);
 
+// An error frame that means the WASM instance is DEAD (abort, out of memory, a trap), the panel's
+// restart pattern (popup.js on_engine_error). Any other error frame (a failed load) is not a crash.
+const WASM_CRASH = /RuntimeError|Aborted|worker sent an error/;
+
 // The WASM engines, over the offscreen document's UCI relay. clientId is a STRING that does not
 // parse as a tab id, so the service worker never tries to deliver ours to a tab.
 class WasmEngine {
@@ -145,14 +149,20 @@ class WasmEngine {
         this.clientId = `${clientId || 'review'}@${WasmEngine.PAGE_TAG}`;
         this.listeners = [];
         this.waiters = new Set();   // the reject halves of pending once() promises -- see dispose()
+        // THE CRASH TEXT, '' while alive. A dead instance never sends bestmove or readyok, and the host
+        // keeps it, so without this every wait sat out its silence timeout (180 s in Review) and every
+        // later stop() its 8 s. Set before the listeners run, so they all see it.
+        this.crashed = '';
         this.onMessage = (msg) => {
             if (!msg || !msg.fromOffscreen || msg.clientId !== this.clientId) return;
+            if (msg.kind === 'error' && WASM_CRASH.test(String(msg.error))) this.crashed = String(msg.error);
             for (const fn of this.listeners.slice()) fn(msg);
         };
     }
 
     async start() {
         this.disposed = false;
+        this.crashed = '';
         try { await this.boot(); }
         catch (e) {
             // A FAILED START CLEANS UP AFTER ITSELF: boot() arms the listener, lease port and ping
@@ -210,10 +220,18 @@ class WasmEngine {
         chrome.runtime.sendMessage({toOffscreen: true, clientId: this.clientId, cmd: 'uci', line});
     }
 
+    crashError() {
+        const detail = this.crashed.slice(0, 120);
+        return new Error(self.MephistoI18n?.t?.('engine.crashed', 'The engine crashed ({detail}). It restarts with the next search.', {detail})
+            || `The engine crashed (${detail}). It restarts with the next search.`);
+    }
+
     // Resolve on the first message matching `pred`. Every wait is bounded: a WASM engine that dies
     // mid-load emits nothing at all. `alive` names messages that prove progress (a net download):
-    // each one restarts the clock, so the timeout measures SILENCE rather than total time.
+    // each one restarts the clock, so the timeout measures SILENCE rather than total time. A crash
+    // frame rejects at once, and so does a wait on an engine that already crashed.
     once(pred, timeoutMs, alive = null) {
+        if (this.crashed) return Promise.reject(this.crashError());
         return new Promise((resolve, reject) => {
             // Infinity = wait for ever; setTimeout would coerce it to 0 and fire at once
             const arm = () => Number.isFinite(timeoutMs) ? setTimeout(() => {
@@ -223,6 +241,7 @@ class WasmEngine {
             let timer = arm();
             const fn = (msg) => {
                 if (pred(msg)) { off(); resolve(msg); return; }
+                if (msg.kind === 'error' && this.crashed) { off(); reject(this.crashError()); return; }
                 if (alive && timer && alive(msg)) { clearTimeout(timer); timer = arm(); }
             };
             const off = () => {
@@ -304,14 +323,27 @@ class WasmEngine {
 
     // INFINITE ANALYSIS: `onUpdate` fires as the lines deepen until `stop()`. Maia answers once.
     // `opts.depth` sends `go depth N` instead, so the engine stops itself and the result says `done`.
+    // `opts.onError` hears a crash, as NativeEngine's hears a host error.
     startInfinite(fen, turn, onUpdate, opts = {}) {
-        const acc = {slots: new Map(), depth: 0, nodes: 0};
         let stopped = false, timer = null, finished = false;
+        if (this.crashed) {
+            // a dead instance answers nothing, not even an error frame for this search
+            Promise.resolve().then(() => { if (!stopped) opts.onError?.(this.crashError()); });
+            return {stop: () => { stopped = true; return Promise.resolve(); }};
+        }
+        const acc = {slots: new Map(), depth: 0, nodes: 0};
         const clearTimer = () => { if (timer) { clearTimeout(timer); timer = null; } };
         const emit = () => {
             if (!stopped) onUpdate(Object.assign(this.toResult(acc.slots, turn, acc.depth, acc.nodes), {done: finished}));
         };
         const collect = (msg) => {
+            // the dead instance's lines stop here: the column says so instead of freezing on its last depth
+            if (msg.kind === 'error' && this.crashed) {
+                if (finished) return;
+                finished = true; clearTimer();
+                if (!stopped) opts.onError?.(this.crashError());
+                return;
+            }
             if (msg.kind !== 'line') return;
             if (/^bestmove\b/.test(msg.line)) { finished = true; clearTimer(); emit(); return; }
             if (!this.absorb(acc, msg.line)) return;
@@ -331,8 +363,9 @@ class WasmEngine {
                 stopped = true;
                 clearTimer();
                 const drop = () => this.unlisten(collect);
-                // a depth-capped search that already sent its bestmove has nothing to stop (8 s stall)
-                if (this.isMaia() || finished) { drop(); return Promise.resolve(); }
+                // a depth-capped search that already sent its bestmove has nothing to stop (8 s stall),
+                // and a crashed engine never will
+                if (this.isMaia() || finished || this.crashed) { drop(); return Promise.resolve(); }
                 const done = this.once(m => m.kind === 'line' && /^bestmove\b/.test(m.line), 8000)
                     .catch(() => null)      // an engine that never answers must not wedge the page
                     .then(() => drop());

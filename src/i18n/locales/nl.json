@@ -677,6 +677,7 @@
   "native.update": "voer het native-host-installatieprogramma opnieuw uit",
   "native.update_win": "werk hem bij met de Windows-stappen uit de README",
   "native.chess_only": "{engine} speelt alleen standaardschaak; kies Fairy-Stockfish voor {variant}",
+  "engine.crashed": "De engine is gecrasht ({detail}). Hij start opnieuw bij de volgende zoekopdracht.",
   "panel.msg.puzzle_rating": "Rating {r}",
   "panel.msg.fourpc_to_play": "{seat} aan zet, de beste zet is {move}",
   "panel.msg.white_mates_in": "Wit geeft mat in {n}",

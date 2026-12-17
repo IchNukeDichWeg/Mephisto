@@ -677,6 +677,7 @@
   "native.update": "ネイティブホストのインストーラーを再実行してください",
   "native.update_win": "README の Windows 手順で更新してください",
   "native.chess_only": "{engine} は標準チェスのみ対応です。{variant} には Fairy-Stockfish を選んでください",
+  "engine.crashed": "エンジンがクラッシュしました ({detail})。次の探索で再起動します。",
   "panel.msg.puzzle_rating": "レート {r}",
   "panel.msg.fourpc_to_play": "{seat} の手番、最善手は {move}",
   "panel.msg.white_mates_in": "白が {n} 手で詰ます",

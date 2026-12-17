@@ -677,6 +677,7 @@
   "native.update": "yerel host yükleyicisini yeniden çalıştır",
   "native.update_win": "README'deki Windows adımlarıyla güncelle",
   "native.chess_only": "{engine} yalnızca standart satranç oynar; {variant} için Fairy-Stockfish'i seçin",
+  "engine.crashed": "Motor çöktü ({detail}). Bir sonraki aramada yeniden başlar.",
   "panel.msg.puzzle_rating": "Puan {r}",
   "panel.msg.fourpc_to_play": "Sıra {seat} tarafında, en iyi hamle {move}",
   "panel.msg.white_mates_in": "Beyaz {n} hamlede mat eder",

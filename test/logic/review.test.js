@@ -4334,3 +4334,64 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const i = css.indexOf('@media (prefers-color-scheme: dark)'), root = i < 0 ? '' : css.slice(css.indexOf(':root {', i), css.indexOf('}', css.indexOf(':root {', i)));
     ok('COLOR-SCHEME: an exported report opened in a dark system paints its scrollbars and controls dark', /color-scheme: dark;/.test(root), root);
 }
+// ---- audit 3.1.343 OFFSCREEN-RARE-3: a WASM engine that crashes after its start fails fast, not after its silence timeout ----
+// the host forwards an abort / out-of-memory as {kind:'error'} and keeps the dead instance; no waiter read that
+// frame, so Review sat out 180 s and then blamed silence, and the Analysis column froze on its last depth
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const sent = [];
+    // timers that never fire: a wait that is only bounded by its timeout stays pending, it does not hang the shard
+    const c = vm.createContext({console: {log() {}, warn() {}}, navigator: {hardwareConcurrency: 8},
+        setTimeout: () => ({}), clearTimeout() {}, setInterval: () => ({}), clearInterval() {},
+        chrome: {runtime: {sendMessage: (m) => { sent.push(m); }, onMessage: {addListener() {}, removeListener() {}}}}});
+    c.self = c; c.window = c;
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8'), c);
+    const E = c.MephistoEngines;
+    const tick = () => new Promise(r => setImmediate(r));
+    const settle = (p) => { const s = {state: 'pending'}; p.then(v => { s.state = 'resolved'; s.v = v; }, e => { s.state = 'rejected'; s.e = String(e.message || e); }); return s; };
+    const eng = (id) => new E.WasmEngine('stockfish-18-nnue', {limitKind: 'depth', limitValue: 18, multipv: 1}, id);
+    const frame = (e, f) => e.onMessage({fromOffscreen: true, clientId: e.clientId, ...f});
+    const FEN = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1';
+
+    // a non-crash error frame (a failed load, a stray stderr line) is not a dead instance
+    const calm = eng('crash-a');
+    const a0 = settle(calm.analyse(FEN, 'b'));
+    frame(calm, {kind: 'error', error: 'no such engine: x'});
+    await tick();
+    ok('OFFSCREEN-RARE-3: an error frame that is not a crash leaves the engine and its search alone', !calm.crashed && a0.state === 'pending', [calm.crashed, a0.state]);
+
+    const e = eng('crash-b');
+    const a1 = settle(e.analyse(FEN, 'b'));
+    frame(e, {kind: 'line', line: 'info depth 9 multipv 1 score cp 20 nodes 1000 pv e7e5'});
+    frame(e, {kind: 'error', error: 'RuntimeError: Aborted(OOM)'});
+    await tick();
+    ok('OFFSCREEN-RARE-3: a running analyse rejects on the crash frame, naming the crash, not silence',
+       a1.state === 'rejected' && /crash/i.test(a1.e) && /Aborted\(OOM\)/.test(a1.e) && !/stopped answering/.test(a1.e), a1);
+    const a2 = settle(e.analyse(FEN, 'b')), r2 = settle(e.isready());
+    await tick();
+    ok('OFFSCREEN-RARE-3: ...and a later analyse or isready on the dead engine rejects at once', a2.state === 'rejected' && r2.state === 'rejected', [a2.state, r2.state]);
+
+    const f = eng('crash-c'), errs = [];
+    const live = f.startInfinite(FEN, 'b', () => {}, {onError: (err) => errs.push(String(err.message || err))});
+    frame(f, {kind: 'error', error: 'RuntimeError: unreachable'});
+    const st = settle(live.stop());
+    await tick();
+    ok('OFFSCREEN-RARE-3: an infinite search hears the crash through onError, and its stop() does not wait for a bestmove',
+       errs.length === 1 && /crash/i.test(errs[0]) && st.state === 'resolved', [errs, st.state]);
+    const errs2 = [];
+    f.startInfinite(FEN, 'b', () => {}, {onError: (err) => errs2.push(1)});
+    await tick();
+    ok('OFFSCREEN-RARE-3: ...and a search started on the dead engine says so too', errs2.length === 1, errs2);
+
+    // the Analysis page rebuilds a crashed engine instead of reusing it on every later move
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const disposed = [];
+    const ac = vm.createContext({cfg: (k) => k, startEngine: async (id, cid) => ({id, cid}),
+                                 engine: {crashed: 'RuntimeError', dispose() { disposed.push('dead'); }}});
+    const src = (n) => { try { return declSrc(aj, n); } catch (err) { return ''; } };   // a missing helper is a FAIL below, not a crash
+    vm.runInContext('var engine = this.engine;\n' + src('dropCrashed') + '\n' + src('buildEngine') + '\nthis.build = buildEngine;', ac);
+    const built = await ac.build();
+    ok('OFFSCREEN-RARE-3: Analysis disposes a crashed engine and starts a fresh one', disposed.length === 1 && built.cid === 'analysis', [disposed, built]);
+})();

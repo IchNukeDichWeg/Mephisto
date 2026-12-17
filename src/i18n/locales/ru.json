@@ -677,6 +677,7 @@
   "native.update": "заново запустите установщик нативного хоста",
   "native.update_win": "обновите его по шагам для Windows из README",
   "native.chess_only": "{engine} играет только в обычные шахматы; выберите Fairy-Stockfish для {variant}",
+  "engine.crashed": "Движок аварийно завершился ({detail}). Он перезапустится при следующем поиске.",
   "panel.msg.puzzle_rating": "Рейтинг {r}",
   "panel.msg.fourpc_to_play": "Ход: {seat}, лучший ход - {move}",
   "panel.msg.white_mates_in": "Белые ставят мат в {n}",

@@ -677,6 +677,7 @@
   "native.update": "riesegui l'installer dell'host nativo",
   "native.update_win": "aggiornalo con i passaggi per Windows del README",
   "native.chess_only": "{engine} gioca solo a scacchi standard; scegli Fairy-Stockfish per {variant}",
+  "engine.crashed": "Il motore si è bloccato ({detail}). Ripartirà con la prossima ricerca.",
   "panel.msg.puzzle_rating": "Punteggio {r}",
   "panel.msg.fourpc_to_play": "Muove {seat}, la mossa migliore è {move}",
   "panel.msg.white_mates_in": "Il Bianco dà matto in {n}",

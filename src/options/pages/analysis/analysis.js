@@ -876,7 +876,17 @@ async function startEngine(id, clientId) {
     if (cfg('an_wdl')) e.send?.('setoption name UCI_ShowWDL value true');
     return e;
 }
-async function buildEngine() { return engine || (engine = await startEngine(cfg('an_engine'), 'analysis')); }
+// A CRASHED WASM ENGINE IS REBUILT: the offscreen host keeps the dead instance, so reusing it left the
+// column "not running" on every later move until the page was reloaded.
+function dropCrashed(e) {
+    if (!e?.crashed) return e;
+    try { e.dispose?.(); } catch (err) { /* the offscreen document is already gone */ }
+    return null;
+}
+async function buildEngine() {
+    engine = dropCrashed(engine);
+    return engine || (engine = await startEngine(cfg('an_engine'), 'analysis'));
+}
 
 // THE SECOND ENGINE, side by side (does the 15MB net see what the 112MB one sees?): serialised like
 // the first, with its own client id, cache and column, and the SAME budget.
@@ -890,6 +900,7 @@ function ensureEngine2() {
 }
 async function buildEngine2() {
     if (!cfg('an_engine2')) return null;
+    engine2 = dropCrashed(engine2);
     return engine2 || (engine2 = await startEngine(cfg('an_engine2'), 'analysis-b'));
 }
 function reloadEngine2(rerun = true) {
@@ -916,7 +927,7 @@ async function buildHuman(askedGen = pageGen) {
     if (!kind) return null;
     const band = String(cfg('an_band') || CFG.an_band);
     const key = `${kind}|${band}`;
-    if (human && humanKey === key) return human;
+    if (human && humanKey === key && !human.crashed) return human;   // a crashed net is rebuilt
     if (human) { try { human.dispose?.(); } catch (e) { /* */ } human = null; }
     const gen = pageGen;
     const h = makeEngine(kind, {...engineOpts(), multipv: 5, maiaLevel: band}, 'analysis-human');

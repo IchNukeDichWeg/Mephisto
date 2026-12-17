@@ -19,7 +19,7 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
         // then, and those lines describe the previous position
         ['...and stopping waits for the engine to really stop', /this\.send\('stop'\);\n\s+return done;/.test(eng)],
         // 3.1.290: a depth-capped search that already answered must not wait 8s for a second bestmove
-        ['...unless the engine already answered', /this\.isMaia\(\) \|\| finished\)/.test(eng)],
+        ['...unless the engine already answered', /this\.isMaia\(\) \|\| finished\b/.test(eng)],
         ['the depth setting has its own key, so switching units never reinterprets a number',
             /an_depth: 22/.test(aj) && /an_limit_kind: 'time'/.test(aj)],
         ['moving on waits for the old search before starting the new one',
@@ -81,7 +81,7 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
         hideLargeGame() {}, stopMatch() {}, stopSearch() {}, $: () => null});
     (async () => {
         vm.runInContext('let engine = null, human = null, humanKey = null, boardResizeObs = null, bandRun = 0, prefetchTimer = null;\n'
-            + decls(aj, 'engineChain', 'ensureEngine', 'startEngine', 'buildEngine', 'engine2', 'liveSearch2', 'evalCache2', 'engine2Chain', 'ensureEngine2', 'buildEngine2', 'reloadEngine2', 'humanChain', 'ensureHuman', 'buildHuman') + decls(aj, 'pageGen', 'leftDuringLoad', 'teardown'), ac);
+            + decls(aj, 'engineChain', 'ensureEngine', 'startEngine', 'dropCrashed', 'buildEngine', 'engine2', 'liveSearch2', 'evalCache2', 'engine2Chain', 'ensureEngine2', 'buildEngine2', 'reloadEngine2', 'humanChain', 'ensureHuman', 'buildHuman') + decls(aj, 'pageGen', 'leftDuringLoad', 'teardown'), ac);
         const got = vm.runInContext('[ensureEngine(), ensureEngine2(), ensureHuman()]', ac);
         await new Promise(r => setImmediate(r));                  // the builders are now awaiting start()
         vm.runInContext('teardown()', ac);                         // the route changed
