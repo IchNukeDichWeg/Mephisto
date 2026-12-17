@@ -5620,3 +5620,51 @@ const HK = (() => {
     ok('SHOT-SMALLPAGES-6: ...and still resets the palette and the custom colours', !('arrow_palette' in store) && !('arrow_color_threat' in store)
        && shown.arrow_palette === 'default' && shown.arrow_color_threat === '', [store, shown]);
 }
+// ---- audit 3.1.343 SHOT-GEN-LIGHT-11: a settings label's info icon follows its last word ----
+// The label flows as text (options.css), so the icon ends a wrapped label instead of floating at the
+// column's far right. Whitespace before the icon (legacy rows, a separate .set-tip) would let it wrap
+// alone onto a line of its own, so decorateTooltips removes it, inside .set-lbl only.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const spsrc = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8').replace(/^import .*$/m, '').replace('export class', 'class');
+    // a DOM just big enough for decorateTooltips
+    class Node {
+        constructor(type, cls, text) { this.nodeType = type; this.className = cls || ''; this.childNodes = []; this.parentNode = null; this._text = text || ''; this.attrs = {}; }
+        setAttribute(k, v) { this.attrs[k] = String(v); }   // the added icon is aria-hidden
+        get classList() { return {contains: (c) => this.className.split(/\s+/).includes(c)}; }
+        get textContent() { return this.nodeType === 3 ? this._text : this.childNodes.map(n => n.textContent).join(''); }
+        set textContent(v) { if (this.nodeType === 3) this._text = v; else { this.childNodes = []; this.appendChild(new Node(3, '', v)); } }
+        get previousSibling() { const s = this.parentNode && this.parentNode.childNodes; const i = s ? s.indexOf(this) : -1; return i > 0 ? s[i - 1] : null; }
+        appendChild(n) { n.parentNode = this; this.childNodes.push(n); return n; }
+        remove() { const s = this.parentNode.childNodes; s.splice(s.indexOf(this), 1); this.parentNode = null; }
+        all() { return this.childNodes.flatMap(n => n.nodeType === 1 ? [n, ...n.all()] : []); }
+        querySelector(sel) { return this.all().find(n => n.classList.contains(sel.slice(1))) || null; }
+        closest(sel) { for (let n = this; n; n = n.parentNode) if (n.nodeType === 1 && n.classList.contains(sel.slice(1))) return n; return null; }
+    }
+    const el = (cls, ...kids) => { const n = new Node(1, cls); for (const k of kids) n.appendChild(typeof k === 'string' ? new Node(3, '', k) : k); return n; };
+    const icon = () => el('material-icons info-tooltip', 'info');
+    const tip = (...kids) => { const n = el('tooltipped', ...kids); n.attrs.tip = 1; return n; };
+    const legacy = tip(el('', 'Personality'), ' ', icon());                  // <span>Personality</span> <i>
+    const textFirst = tip('\n      Elo ', icon());                           // untranslated "Elo <i>"
+    const fresh = tip(el('', 'Tablebase Arrow'));                            // the icon is added here
+    const setTip = tip(icon()); setTip.className = 'set-tip tooltipped';
+    const pondering = el('set-lbl', el('', 'Pondering'), '\n         ', setTip);
+    const outside = tip('Foo ', icon());                                     // not a settings label
+    const body = el('', el('set-lbl', legacy), el('set-lbl', textFirst), el('set-lbl', fresh), pondering, el('rv-head', outside));
+    const c = vm.createContext({
+        document: {querySelectorAll: (sel) => sel === '.tooltipped[data-tooltip]' ? body.all().filter(n => n.classList.contains('tooltipped') && n.attrs.tip) : [],
+                   createElement: () => new Node(1)},
+        M: {Tooltip: {init: () => {}}},
+    });
+    vm.runInContext(spsrc + '; SettingsPage.prototype.decorateTooltips.call(null);', c);
+    const before = (n) => { const p = n.previousSibling; return p ? (p.nodeType === 3 ? JSON.stringify(p.textContent) : '<' + (p.className || 'span') + '>') : null; };
+    ok('SHOT-GEN-LIGHT-11: a legacy icon after "<span>Personality</span> " follows the span directly', before(legacy.querySelector('.info-tooltip')) === '<span>', before(legacy.querySelector('.info-tooltip')));
+    ok('SHOT-GEN-LIGHT-11: ..."Elo <i>" loses only the trailing space', before(textFirst.querySelector('.info-tooltip')) === '"\\n      Elo"', before(textFirst.querySelector('.info-tooltip')));
+    ok('SHOT-GEN-LIGHT-11: ...an added icon follows its label', before(fresh.querySelector('.info-tooltip')) === '<span>' && fresh.childNodes.length === 2);
+    ok('SHOT-GEN-LIGHT-11: ...a separate .set-tip follows "Pondering" directly', before(setTip) === '<span>' && pondering.childNodes.length === 2, before(setTip));
+    ok('SHOT-GEN-LIGHT-11: ...a tooltip outside a settings label keeps its space', before(outside.querySelector('.info-tooltip')) === '"Foo "', before(outside.querySelector('.info-tooltip')));
+    const css = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8');
+    ok('SHOT-GEN-LIGHT-11: ...and the label flows as text with an inline, joined icon',
+       !/\.set-lbl > span \{[^}]*inline-flex/.test(css) && /\.set-lbl:has\(> \.set-tip\) \{ display: block; \}/.test(css)
+       && /\.set-lbl \.info-tooltip \{ display: inline;/.test(css) && /\.set-lbl \.info-tooltip::before \{ content: '\\2060'; font-family: sans-serif; \}/.test(css));
+}

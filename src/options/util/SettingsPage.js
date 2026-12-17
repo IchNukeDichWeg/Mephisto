@@ -57,14 +57,25 @@ export class SettingsPage {
     // translation, so the icon is never translated away and Materialize snapshots the final text. The
     // icon is a ligature whose text is the word "info": aria-hidden, or a screen reader says it after
     // every label.
+    // A settings label flows as text, so a wrapped label ends in its icon; whitespace before the icon (a
+    // legacy row's, or before a separate .set-tip) would let it wrap alone onto a line of its own, so it
+    // goes (the CSS margin is the gap).
     decorateTooltips() {
         for (const el of document.querySelectorAll('.tooltipped[data-tooltip]')) {
-            if (el.querySelector('.info-tooltip')) continue;      // legacy rows already have one
-            const icon = document.createElement('i');
-            icon.className = 'material-icons info-tooltip';
-            icon.setAttribute('aria-hidden', 'true');
+            let icon = el.querySelector('.info-tooltip');      // legacy rows already have one
+            if (!icon) {
+                icon = document.createElement('i');
+                icon.className = 'material-icons info-tooltip';
+                icon.setAttribute('aria-hidden', 'true');
             icon.textContent = 'info';
-            el.appendChild(icon);
+                el.appendChild(icon);
+            }
+            if (!el.closest('.set-lbl')) continue;
+            const glued = el.classList.contains('set-tip') ? el : icon;
+            for (let t = glued.previousSibling; t && t.nodeType === 3; t = glued.previousSibling) {
+                if (t.textContent.trim()) { t.textContent = t.textContent.trimEnd(); break; }
+                t.remove();
+            }
         }
         M.Tooltip.init(document.querySelectorAll('.tooltipped'), {enterDelay: 250});
     }

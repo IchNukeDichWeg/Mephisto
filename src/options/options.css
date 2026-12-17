@@ -253,7 +253,17 @@ h3.set-h {
     gap: 6px;
     margin: 0;
 }
-.set-lbl > span { display: inline-flex; align-items: center; gap: 5px; color: var(--mp-text); }
+/* The label and its icon flow as text, so a wrapped label ends in its icon. As flex items a wrapped
+   label took the whole column and the icon floated at its far right, centred between the lines
+   (ru "Обдумывание на время соперника" at 820px). The icon is inline, not Materialize's inline-block,
+   and starts with a WORD JOINER, so no line break falls between it and the last word (ja broke after
+   the "）" of "ボット技（コンピュータと対戦）" and left the icon alone on a line). The joiner takes a
+   text font: in the icon font it broke the "info" ligature and the icon drew 0px wide. */
+.set-lbl > span { color: var(--mp-text); }
+.set-lbl:has(> .set-tip) { display: block; }
+.set-lbl > .set-tip { display: inline; }
+.set-lbl .info-tooltip { display: inline; margin-inline-start: 5px; }
+.set-lbl .info-tooltip::before { content: '\2060'; font-family: sans-serif; }
 
 /* position: relative contains M.Range's thumb (no .range-field here), hidden: the value is on the row */
 .set-ctl { flex: 0 0 auto; display: flex; align-items: center; gap: 9px; position: relative; }
