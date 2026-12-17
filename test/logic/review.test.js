@@ -5981,3 +5981,20 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         } catch (e) { fails++; console.log('FAIL REVIEW2-VIS-18 threw: ' + (e && e.stack || e)); }
     })();
 }
+// ---- audit 3.1.343 REVIEW2-VIS-16 / REVIEW2-RARE-14: download names keep non-Latin player names ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    try {
+        const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+        const c = vm.createContext({});
+        vm.runInContext(`var report = null;\n${declSrc(rj, 'fileStem')}`, c);
+        const stem = (White, Black) => { c.report = {game: {tags: {White, Black}}}; return vm.runInContext('fileStem()', c); };
+        ok('REVIEW2-VIS-16: Cyrillic names stay in the file name', stem('Иванов', 'Петров') === 'review-Иванов-vs-Петров', stem('Иванов', 'Петров'));
+        ok('REVIEW2-RARE-14: ...so two such games get different names',
+           stem('Карякин', 'Непомнящий') !== stem('Иванов', 'Петров'), stem('Карякин', 'Непомнящий'));
+        ok('REVIEW2-VIS-16: CJK and Devanagari (with its vowel signs) survive whole',
+           stem('丁立人', 'विश्वनाथन') === 'review-丁立人-vs-विश्वनाथन', stem('丁立人', 'विश्वनाथन'));
+        ok('REVIEW2-VIS-16: ASCII names keep their old stem, punctuation and spaces still fold to _',
+           stem('Carlsen, Magnus', 'José/Duda') === 'review-Carlsen_Magnus-vs-José_Duda' && stem('', '') === 'review-white-vs-black',
+           stem('Carlsen, Magnus', 'José/Duda'));
+    } catch (e) { fails++; console.log('FAIL REVIEW2-VIS-16 threw: ' + (e && e.stack || e)); }
+}

@@ -2569,10 +2569,13 @@ function localPgnDate(d) {
     return `${d.getFullYear()}.${two(d.getMonth() + 1)}.${two(d.getDate())}`;
 }
 
-// one stem for every file of a game, so the .html, .pgn and .png sort together
+// one stem for every file of a game, so the .html, .pgn and .png sort together.
+// Letters of every script survive (\W is ASCII-only even with /u, so 'Иванов' vs 'Петров' was
+// 'review-_-vs-_' for every such game); \p{M} keeps Devanagari vowel signs inside a name.
 function fileStem() {
     const t = report.game.tags || {};
-    return `review-${(t.White || 'white').replace(/\W+/g, '_')}-vs-${(t.Black || 'black').replace(/\W+/g, '_')}`;
+    const safe = (s) => s.replace(/[^\p{L}\p{M}\p{N}_]+/gu, '_');
+    return `review-${safe(t.White || 'white')}-vs-${safe(t.Black || 'black')}`;
 }
 
 function saveBlob(blob, name) {
