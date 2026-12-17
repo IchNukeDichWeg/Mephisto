@@ -3112,3 +3112,25 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
         ok('review POPUP2-VIS-2: a 429 and its cooldown stay kind rate', rate.kind === 'rate' && rateParked.kind === 'rate', [rate, rateParked]);
     } catch (e) { fails++; console.log('FAIL review POPUP2-VIS-2 threw: ' + (e && e.stack || e)); }
 })();
+
+// ==== ensureOffscreen: a document in its idle countdown is asked to hold before the caller's init ====
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const bsrc = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const body = ['hasOffscreen', 'holdOffscreen', 'offscreenCreating', 'ensureOffscreen'].map(n => declSrc(bsrc, n)).join('\n');
+    const run = async (answer) => {
+        const log = [];
+        const chromeStub = {runtime: {getContexts: async () => [{}],
+            sendMessage: async (m) => { log.push(Object.keys(m).join()); return answer(); }},
+            offscreen: {createDocument: async () => { log.push('create'); }}};
+        await new Function('chrome', 'console', body + '; return ensureOffscreen;')(chromeStub, {log() {}})();
+        return log;
+    };
+    const held = await run(() => ({held: true}));
+    const gone = await run(() => { throw new Error('Could not establish connection. Receiving end does not exist.'); });
+    const mute = await run(() => undefined);
+    ok('OFFSCREEN-HOLD: an existing document is asked to hold its idle close and, holding, is reused',
+       held.join() === 'offscreenHold', held);
+    ok('OFFSCREEN-HOLD: a document that no longer answers (closed in its countdown) is created anew',
+       gone.join() === 'offscreenHold,create' && mute.join() === 'offscreenHold,create', [gone, mute]);
+})().catch(e => { fails++; console.log('FAIL OFFSCREEN-HOLD checks threw: ' + (e && e.stack || e)); });

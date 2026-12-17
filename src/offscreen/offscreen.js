@@ -383,6 +383,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
                           Object.entries(pending).map(([k, v]) => [k, v.length]))});
         return true;
     }
+    // The worker found this document and is about to hand it a client: push a pending idle close back,
+    // or the close can land between its check and the client's `init`, which then reaches no listener.
+    if (msg && msg.offscreenHold) { maybeGoIdle(); sendResponse({held: true}); return; }
     if (!msg || !msg.toOffscreen) return;
     const {clientId, cmd} = msg;
     lastSeen[clientId] = Date.now();   // any word from the panel renews its lease

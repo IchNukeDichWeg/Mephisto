@@ -1619,3 +1619,31 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     await advance(300000);
     ok('SLEEP: ...and disposed once silent 5 min', !has('rv-0'));
 })().catch(e => { fails++; console.log('FAIL SLEEP checks threw: ' + (e && e.stack || e)); });
+
+// ==== A HOLD FROM THE WORKER PUSHES THE IDLE CLOSE BACK ====
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // The whole offscreen host on a simulated clock, no client: it arms its 30 s close at load. The worker
+    // checks it exists 10 ms before that and asks it to hold; the client's init would land a few ms later.
+    const src = fs.readFileSync(ROOT + '/src/offscreen/offscreen.js', 'utf8');
+    let now = 0, listener, closedAt = null; const timers = [], answers = [];
+    const tick = () => new Promise(r => setImmediate(r));
+    const mk = (fn, ms, iv) => { const t = {at: now + ms, fn, iv}; timers.push(t); return t; };
+    const advance = async (ms) => { await tick(); const end = now + ms;
+        for (;;) { timers.sort((a, b) => a.at - b.at); const t = timers[0]; if (!t || t.at > end) break;
+            now = t.at; if (t.iv) t.at += t.iv; else timers.shift(); t.fn(); await tick(); } now = end; await tick(); };
+    const c = {console: {log() {}}, Date: {now: () => now},
+        setTimeout: (f, ms) => mk(f, ms, 0), setInterval: (f, ms) => mk(f, ms, ms),
+        clearTimeout: (t) => { const i = timers.indexOf(t); if (i >= 0) timers.splice(i, 1); },
+        window: {close() { if (closedAt === null) closedAt = now; }},
+        chrome: {runtime: {sendMessage: () => {}, onMessage: {addListener: (f) => listener = f}}}};
+    vm.createContext(c); vm.runInContext(src, c);
+    await advance(29990);
+    listener({offscreenHold: true}, {}, (r) => answers.push(r));
+    await advance(50);
+    ok('OFFSCREEN-HOLD: a hold 10 ms before the idle close answers and keeps the document open',
+       closedAt === null && answers.length === 1 && answers[0].held === true, {closedAt, answers});
+    await advance(30000);
+    ok('OFFSCREEN-HOLD: ...and with no client after it, the document still closes 30 s after the hold',
+       closedAt !== null && closedAt >= 59990 && closedAt <= 60000, closedAt);
+})().catch(e => { fails++; console.log('FAIL OFFSCREEN-HOLD checks threw: ' + (e && e.stack || e)); });

@@ -1943,6 +1943,10 @@ async function hasOffscreen() {
   const ctx = await chrome.runtime.getContexts({contextTypes: ['OFFSCREEN_DOCUMENT']});
   return ctx.length > 0;
 }
+// A document that exists can be in its 30 s idle countdown (after a cold start or its last client) and
+// close before the caller's `init` lands: a Review pool starting then lost every engine. Asked to hold,
+// it re-arms the countdown; no answer means it is gone, so a new one is made.
+const holdOffscreen = () => chrome.runtime.sendMessage({offscreenHold: true}).then(r => r?.held === true, () => false);
 // ONE CREATE IN FLIGHT, SHARED: an overlapping call resolved at once (21 ms against a 251 ms load)
 // and the panel's `init` reached no listener.
 let offscreenCreating = null;
@@ -1950,7 +1954,7 @@ async function ensureOffscreen() {
   if (offscreenCreating) return offscreenCreating;
   offscreenCreating = (async () => {
     try {
-      if (await hasOffscreen()) return;
+      if (await hasOffscreen() && await holdOffscreen()) return;
       await chrome.offscreen.createDocument({
         url: 'src/offscreen/offscreen.html',
         reasons: ['WORKERS'], // the engine spawns pthread web workers
