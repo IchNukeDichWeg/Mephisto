@@ -405,7 +405,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const els = {an_evalfill: {style: {}}, an_evallabel: {textContent: '', classList: {toggle() {}}}, an_engine_lines: {innerHTML: '', querySelectorAll: () => []}};
     Object.assign(c, {wireLineClicks() {}, esc: String, $: id => els[id] || null, cfg: () => 3, anVariant: () => 'chess', Core: {MATE_CP: 100000, isMateScore: cp => Math.abs(cp) > 90000, clamp: (v, a, b) => Math.max(a, Math.min(b, v)), winPercent: () => 50}});
     vm.runInContext(decls(an, 'tr', 'newChess')
-        + decls(an, 'GAME_OVER_BY_RULES', 'HILL', 'ALL_SQUARES', 'variantEnd', 'gameOverAt', 'emptyColumnWord', 'evalBarText', 'renderEval') + '\n'
+        + decls(an, 'numText', 'GAME_OVER_BY_RULES', 'HILL', 'ALL_SQUARES', 'variantEnd', 'gameOverAt', 'emptyColumnWord', 'evalBarText', 'renderEval') + '\n'
         + decls(an, 'legalHere', 'scoreText', 'engineRowsHtml', 'setLineRows', 'renderEngineLines'), c);
     const mate = {fen: 'rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3', turn: 'w'};
     vm.runInContext('renderEval', c)(mate, {lines: [], done: true});
@@ -2578,7 +2578,7 @@ globalThis.largeBoardTable = () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
     const c = {Core: {clamp: (v, a, b) => Math.min(b, Math.max(a, v))}, esc: (x) => String(x)};
-    vm.runInNewContext(['tr', 'BAND_PX_PER_UNIT', 'bandGeo', 'BAND_LABEL_GAP', 'bandsChart'].map(n => declSrc(src, n)).join('\n')
+    vm.runInNewContext(['tr', 'BAND_PX_PER_UNIT', 'bandGeo', 'bandX', 'BAND_LABEL_GAP', 'bandsChart'].map(n => declSrc(src, n)).join('\n')
         + ';this.bandGeo = bandGeo; this.bandsChart = bandsChart; this.GAP = BAND_LABEL_GAP;', c);
     // measured: a fixed 340-unit box in the 924 px column drew 8.5-unit text at 21 px
     ok('BAND-CHART: the box is ~1.5 px a unit, 340 the floor, 960 the cap',
@@ -2608,8 +2608,9 @@ globalThis.largeBoardTable = () => {
     }
     ok('BAND-CHART: three lines ending at the same height get three labels at every height', dropped === 0, dropped);
     const ticks = [...svg.matchAll(/text-anchor="(end|middle)">(\d{4})<\/text>/g)].map(m => [m[2], m[1]]);
+    // 1900 is 300 points (on the axis, three slots) from 2200 since the axis is spaced by rating (SHOT-ANALYSIS-10)
     ok('BAND-CHART: no axis tick sits against the last, which ends at the plot edge',
-       JSON.stringify(ticks) === JSON.stringify([['1100', 'middle'], ['1300', 'middle'], ['1500', 'middle'], ['1700', 'middle'], ['2200', 'end']]), ticks);
+       JSON.stringify(ticks) === JSON.stringify([['1100', 'middle'], ['1300', 'middle'], ['1500', 'middle'], ['1700', 'middle'], ['1900', 'middle'], ['2200', 'end']]), ticks);
     ok('BAND-CHART: the render and the hover share one geometry from the host width, redrawn on resize',
        /const geo = bandGeo\(host\.clientWidth\);[^\n]*\n(?:\s*\/\/[^\n]*\n)?\s*const focused = [^\n]*\n\s*host\.innerHTML = bandsChart\(steps, series, geo\);\s*wireBandsHover\(host, steps, series, geo\);/.test(src)
        && /new ResizeObserver\(\(\) => \{\s*if \(lastBands && host\.querySelector\('\.an-band-svg'\) && bandGeo\(host\.clientWidth\)\.W !== host\.__bandW\) \{\s*drawBands\(host, lastBands\.steps, lastBands\.series\);/.test(src)
@@ -2854,7 +2855,7 @@ globalThis.largeBoardTable = () => {
     let err = null;
     try {
         vm.runInContext(decls(aj, 'tr', 'AN_VARIANTS', 'variantName', 'fillEngineSelect', 'fillSelects', 'GAME_OVER_BY_RULES',
-                              'HILL', 'ALL_SQUARES', 'variantEnd', 'gameOverAt', 'emptyColumnWord', 'setLineRows', 'renderHumanLines'), c);
+                              'HILL', 'ALL_SQUARES', 'variantEnd', 'gameOverAt', 'emptyColumnWord', 'setLineRows', 'numText', 'renderHumanLines'), c);
         vm.runInContext('fillSelects()', c);
     } catch (e) { err = String(e.message || e); }
     ok('VIS-I18N-4: the Variant select names come from the panel\'s translated keys',
@@ -3402,7 +3403,7 @@ globalThis.largeBoardTable = () => {
     Object.assign(c, {$: id => els[id] || null, esc: String, cfg: () => 0, anVariant: () => c.variant,
         Core: {MATE_CP: 100000, isMateScore: cp => Math.abs(cp) > 90000, clamp: (v, a, b) => Math.max(a, Math.min(b, v))}});
     vm.runInContext(decls(an, 'tr', 'newChess', 'playDrop', 'legalHere')
-        + decls(an, 'GAME_OVER_BY_RULES', 'HILL', 'ALL_SQUARES', 'variantEnd', 'gameOverAt', 'evalBarText', 'renderEval'), c);
+        + decls(an, 'numText', 'GAME_OVER_BY_RULES', 'HILL', 'ALL_SQUARES', 'variantEnd', 'gameOverAt', 'evalBarText', 'renderEval'), c);
     // the engine's answer at a finished position: a done search with no line (its pv-less mate 0 is dropped)
     const bar = (variant, fen, turn, extra = {}) => {
         c.variant = variant; els.an_evalfill.style.height = ''; els.an_evallabel.textContent = '';
@@ -3632,7 +3633,7 @@ globalThis.largeBoardTable = () => {
     const host = {querySelector: (s) => ({'.an-band-svg': svg, '.an-band-tip': tip, '.an-hit': hit, '.an-band-cursor': cursor})[s]};
     const c = {Core: {clamp: (v, lo, hi) => Math.max(lo, Math.min(hi, v))}, esc: String};
     vm.createContext(c);
-    vm.runInContext(decls(an, 'numText', 'wireBandsHover'), c);
+    vm.runInContext(decls(an, 'numText', 'bandX', 'wireBandsHover'), c);
     const steps = [1100, 1500, 1900];
     c.wireBandsHover(host, steps, [{cls: 'a', san: 'e4', ys: [0.1, 0.2, 0.3]}], {X0: 0, X1: 400, Y0: 0, Y1: 200});
     const key = (k) => { const e = {key: k, prevented: false, stopped: false, preventDefault() { this.prevented = true; }, stopPropagation() { this.stopped = true; }};
@@ -3744,4 +3745,37 @@ globalThis.largeBoardTable = () => {
     const sh = c.arrowShifts(['a1a3', 'a1a5', 'a1a7', 'b1c3', 'a1e1', 'P@e4', 'd4d6', 'd4d2']);
     ok('SHOT-ANALYSIS-9: shifts alternate sides for each further arrow on one line; other lines, opposite directions and drops stay put',
        JSON.stringify(sh) === JSON.stringify([0, 0.2, -0.2, 0, 0, 0, 0, 0]), sh);
+}
+// ---- SHOT-ANALYSIS-10 / ANALYSIS-VIS-13: the moves-by-rating x-axis is spaced by rating, not by band index ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const c = {Core: {clamp: (v, lo, hi) => Math.max(lo, Math.min(hi, v))}, esc: String};
+    vm.createContext(c);
+    vm.runInContext(decls(an, 'tr', 'numText', 'BAND_PX_PER_UNIT', 'bandGeo', 'bandX', 'BAND_LABEL_GAP', 'bandsChart', 'wireBandsHover'), c);
+    const steps = ['1100', '1200', '1300', '1400', '1500', '1600', '1700', '1800', '1900', '2200'];
+    const geo = c.bandGeo(924);
+    const ys = steps.map((b, i) => 0.1 + i * 0.05);
+    const svg = c.bandsChart(steps, [{san: 'e4', cls: 'an-ser an-s0', colour: '#000', ys}], geo);
+    const pts = (svg.match(/<polyline points="([^"]+)"/)?.[1] || '').trim().split(/\s+/).map(p => +p.split(',')[0]);
+    const per100 = (geo.X1 - geo.X0) / 11;
+    ok('SHOT-ANALYSIS-10: Maia 1\'s 1900 to 2200 step is three times as wide as a 100-point step, and 2200 ends at the plot edge',
+       pts.length === 10 && Math.abs((pts[9] - pts[8]) - 3 * (pts[1] - pts[0])) < 1e-6 && Math.abs((pts[1] - pts[0]) - per100) < 1e-6
+       && Math.abs(pts[0] - geo.X0) < 1e-6 && Math.abs(pts[9] - geo.X1) < 1e-6, pts);
+    const even = c.bandX(['600', '700', '800', '900'], 0, 300);
+    ok('SHOT-ANALYSIS-10: evenly spaced ratings (Maia 2/3) keep even spacing; non-numeric steps fall back to it',
+       [0, 1, 2, 3].every(i => Math.abs(even(i) - i * 100) < 1e-9) && c.bandX(['a', 'b', 'c'], 0, 200)(1) === 100);
+    // the hover picks the NEAREST band by its drawn x, not by an even slot width
+    const node = () => ({ls: {}, style: {}, innerHTML: '', classList: {add() {}, remove() {}},
+        addEventListener(t, f) { (this.ls[t] = this.ls[t] || []).push(f); }, fire(t, ev) { for (const f of this.ls[t] || []) f(ev); }, setAttribute() {}});
+    const s = node(), tip = node(), hit = node(), cursor = node(), line = node();
+    s.viewBox = {baseVal: {width: geo.W, height: geo.H}};
+    s.getBoundingClientRect = () => ({left: 0, width: geo.W});
+    cursor.querySelector = () => line;
+    const host = {querySelector: (q) => ({'.an-band-svg': s, '.an-band-tip': tip, '.an-hit': hit, '.an-band-cursor': cursor})[q]};
+    c.wireBandsHover(host, steps, [{cls: 'a', san: 'e4', ys}], geo);
+    const at = (x) => { hit.fire('mousemove', {clientX: x}); return tip.innerHTML.match(/<h6>(\d+)<\/h6>/)?.[1]; };
+    const got = [at(pts[8] + 10), at(pts[9] - 10), at(pts[8] + (pts[9] - pts[8]) * 0.4), at(pts[3])];
+    ok('SHOT-ANALYSIS-10: the hover readout names the band nearest the pointer on the rating-spaced axis',
+       JSON.stringify(got) === JSON.stringify(['1900', '2200', '1900', '1400']), got);
 }

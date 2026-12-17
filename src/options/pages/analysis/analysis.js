@@ -1789,6 +1789,14 @@ function bandGeo(hostWidth) {
     const W = Core.clamp(Math.round((hostWidth || 0) / BAND_PX_PER_UNIT), 340, 960);
     return {X0: 46, X1: W - 40, Y0: 26, Y1: 152, W, H: 178};
 }
+// x BY RATING, not by index: Maia 1's bands are 1100..1900 in 100s and then 2200, and index spacing drew
+// that 300-point jump as wide as one 100-point step (a slope three times too steep). Steps that are not
+// all numbers fall back to even spacing.
+function bandX(steps, X0, X1) {
+    const v = steps.map(Number), lo = v[0], hi = v[v.length - 1];
+    const even = !(hi > lo) || v.some(x => !Number.isFinite(x));
+    return (i) => X0 + (even ? i / Math.max(1, steps.length - 1) : (v[i] - lo) / (hi - lo)) * (X1 - X0);
+}
 // end labels: 12 units apart (at 11 the 9.5-unit glyph boxes still touched), never past the box's bottom
 const BAND_LABEL_GAP = 12;
 
@@ -1803,7 +1811,7 @@ function bandSeries(pos, steps, acc, moves) {
 
 function bandsChart(steps, series, geo) {
     const {X0, X1, Y0, Y1, W, H} = geo;
-    const xOf = (i) => X0 + (i / Math.max(1, steps.length - 1)) * (X1 - X0);
+    const xOf = bandX(steps, X0, X1);
     const yOf = (p) => Y1 - Core.clamp(p, 0, 1) * (Y1 - Y0);
 
     // END LABELS, best move first, each within one slot of its own line's end. A label with no free slot
@@ -1829,9 +1837,11 @@ function bandsChart(steps, series, geo) {
 
     // at most six band labels, whatever the model's step count is (10 for Maia 1, 21 for Maia 3)
     const every = Math.max(1, Math.round((steps.length - 1) / 5));
-    // a tick closer than one interval to the last is dropped: Maia 1's 1900 sat against its 2200
+    // a tick closer than one interval (measured on the axis) to the last is dropped, so it never sits
+    // against the end-anchored last label. Maia 1's 1900 is 300 points from 2200 and keeps its tick.
     const last = steps.length - 1;
-    const cols = steps.map((b, i) => (i === last || (i % every === 0 && last - i >= every)) ? i : -1).filter(i => i >= 0)
+    const gap = xOf(every) - xOf(0) - 1e-6;
+    const cols = steps.map((b, i) => (i === last || (i % every === 0 && xOf(last) - xOf(i) >= gap)) ? i : -1).filter(i => i >= 0)
         .map(i => `<line x1="${xOf(i)}" y1="${Y0}" x2="${xOf(i)}" y2="${Y1}" stroke="currentColor"
                          stroke-opacity=".10" stroke-width="1" stroke-dasharray="3 3"/>`
                 // the last one ends AT the plot's edge: centred, it ran into the end labels
@@ -1881,7 +1891,7 @@ function wireBandsHover(host, steps, series, geo) {
     const hit = host.querySelector('.an-hit'), cursor = host.querySelector('.an-band-cursor');
     if (!svg || !tip || !hit) return;
     const {X0, X1, Y0, Y1} = geo;
-    const xOf = (i) => X0 + (i / Math.max(1, steps.length - 1)) * (X1 - X0);
+    const xOf = bandX(steps, X0, X1);
     const yOf = (p) => Y1 - Core.clamp(p, 0, 1) * (Y1 - Y0);
 
     const last = steps.length - 1;
@@ -1906,7 +1916,10 @@ function wireBandsHover(host, steps, series, geo) {
         const box = svg.getBoundingClientRect();
         const scale = box.width / svg.viewBox.baseVal.width;
         const ux = (ev.clientX - box.left) / scale;                       // pointer in SVG units
-        show(Core.clamp(Math.round((ux - X0) / ((X1 - X0) / Math.max(1, last))), 0, last));
+        // the nearest band: the bands are spaced by rating, so not every slot is the same width
+        let near = 0;
+        for (let i = 1; i <= last; i++) if (Math.abs(xOf(i) - ux) < Math.abs(xOf(near) - ux)) near = i;
+        show(near);
     });
     hit.addEventListener('mouseleave', hide);
     svg.addEventListener('focus', () => show(Core.clamp(host.__bandAt ?? 0, 0, last)));
