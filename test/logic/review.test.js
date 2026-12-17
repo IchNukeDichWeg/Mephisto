@@ -5998,3 +5998,28 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
            stem('Carlsen, Magnus', 'José/Duda'));
     } catch (e) { fails++; console.log('FAIL REVIEW2-VIS-16 threw: ' + (e && e.stack || e)); }
 }
+// ---- audit 3.1.343 VIS-I18N-14 / VIS-FORMATS-2 / REVIEW2-VIS-4: the game picker shows DD.MM.YYYY dates ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    try {
+        const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+        const c = {console};
+        c.self = c;
+        vm.createContext(c);
+        vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+        vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
+        vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
+        vm.runInContext(`const Core = self.MephistoReviewCore; let games = [];
+            const els = {};
+            const $ = (id) => els[id] || (els[id] = {value: '', innerHTML: '', classList: {add() {}, remove() {}, toggle() {}, contains: () => false}});
+            const esc = (s) => String(s); function markGameRules() {} function note() {} function syncRunAll() {}
+            const tr = (k, d) => d; const detectVariantFrom = () => ''; const selectedGame = () => games[0];
+            ${declSrc(rj, 'parsePgnBox')}`, c);
+        const g = (w, b, d) => `[White "${w}"]\n[Black "${b}"]\n[Date "${d}"]\n[Result "1-0"]\n\n1. e4 e5 1-0\n\n`;
+        vm.runInContext('$("rv_pgn")', c).value = g('alice', 'bob', '2026.12.17') + g('carol', 'dave', '????.??.??') + g('eve', 'fay', '2026.03.??');
+        vm.runInContext('parsePgnBox()', c);
+        const opts = [...vm.runInContext('$("rv_game_select").innerHTML', c).matchAll(/<option value="\d">([^<]*)<\/option>/g)].map(m => m[1]);
+        ok('VIS-I18N-14: a picker entry shows the date as DD.MM.YYYY, not the PGN YYYY.MM.DD', opts[0] === '1. alice - bob  1-0  17.12.2026', opts);
+        ok('REVIEW2-VIS-4: an unknown date leaves no ????.??.?? (and no trailing gap)', opts[1] === '2. carol - dave  1-0', opts);
+        ok('VIS-FORMATS-2: a partly known date shows only its known part', opts[2] === '3. eve - fay  1-0  03.2026', opts);
+    } catch (e) { fails++; console.log('FAIL VIS-I18N-14 threw: ' + (e && e.stack || e)); }
+}

@@ -2855,8 +2855,10 @@ function parsePgnBox(pick) {
     if (games.length > 1) {
         sel.innerHTML = games.map((g, i) => {
             const t = g.tags;
+            // DD.MM.YYYY like the header and batch table; an all-unknown '????.??.??' shows nothing
+            const date = Core.formatDate(t.Date);
             return `<option value="${i}">${esc(`${i + 1}. ${t.White || '?'} - ${t.Black || '?'}`
-                + `  ${g.result}  ${t.Date || ''}`)}</option>`;
+                + `  ${g.result}${date ? '  ' + date : ''}`)}</option>`;
         }).join('');
         if (typeof pick === 'string' && +pick < games.length) sel.value = pick;
         row.classList.remove('hidden');
