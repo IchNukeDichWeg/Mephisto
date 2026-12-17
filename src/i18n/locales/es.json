@@ -53,6 +53,7 @@
   "panel.tip.bot_play": "Juega la partida elegida contra el bot, una jugada cada medio segundo aproximadamente. Solo desde la posición inicial de una partida nueva contra el bot.",
   "panel.tip.bot_draw": "Acepta unas tablas que el bot nunca ofreció. Termina la partida de inmediato, desde cualquier posición.",
   "panel.tip.variant_detect": "Detectar la variante a partir de la partida actual",
+  "panel.msg.variant_not_detected": "No se encontró ninguna variante en esta página - elígela de la lista",
   "panel.standard": "Estándar",
   "panel.chess960": "Ajedrez960",
   "panel.crazyhouse": "Crazyhouse",

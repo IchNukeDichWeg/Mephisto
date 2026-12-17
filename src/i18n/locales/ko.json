@@ -53,6 +53,7 @@
   "panel.tip.bot_play": "선택한 대국을 봇과 두며, 약 0.5초에 한 수씩 둡니다. 새 봇 대국의 시작 국면에서만 가능합니다.",
   "panel.tip.bot_draw": "봇이 제안한 적 없는 무승부를 받아들입니다. 어떤 국면에서든 대국을 즉시 끝냅니다.",
   "panel.tip.variant_detect": "현재 대국에서 변형 규칙 감지",
+  "panel.msg.variant_not_detected": "이 페이지에서 변형 규칙을 찾지 못했습니다 - 목록에서 고르세요",
   "panel.standard": "표준",
   "panel.chess960": "체스960",
   "panel.crazyhouse": "크레이지하우스",

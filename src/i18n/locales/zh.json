@@ -53,6 +53,7 @@
   "panel.tip.bot_play": "与机器人对弈所选对局，大约每半秒走一步。仅限全新机器人对局的起始局面。",
   "panel.tip.bot_draw": "接受机器人从未提出的和棋。从任何局面都会立即结束对局。",
   "panel.tip.variant_detect": "从当前对局检测变体",
+  "panel.msg.variant_not_detected": "此页面上未找到变体，请从列表中选择",
   "panel.standard": "标准",
   "panel.chess960": "国际象棋960",
   "panel.crazyhouse": "疯狂宫",

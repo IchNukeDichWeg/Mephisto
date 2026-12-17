@@ -10096,3 +10096,42 @@ const G1 = (() => {
         ok('POPUP1-RARE-5: a plain message written later is left as it is', msg.textContent === 'Not a valid FEN', msg.textContent);
     } catch (e) { fails++; console.log('FAIL POPUP1-RARE-5 threw: ' + (e && e.stack || e)); }
 }
+// ---- audit 3.1.343 POPUP1-VIS-16: a failed variant Detect says so, and the button always comes back ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
+    const LANGS = ['de', 'en', 'es', 'fr', 'hi', 'it', 'ja', 'ko', 'nl', 'pl', 'pt', 'ru', 'tr', 'zh'];
+    const loc = Object.fromEntries(LANGS.map(l => [l, JSON.parse(fs.readFileSync(ROOT + `/src/i18n/locales/${l}.json`, 'utf8'))]));
+    try {
+        const mk = (answer, tabs) => {
+            const st = {reason: null, applied: null, timers: []};
+            const c = vm.createContext({IS_CONTENT_SCRIPT: false, MY_TAB_ID: null, Date,
+                chrome: {runtime: {}, tabs: {query: (q, f) => f(tabs), sendMessage: (id, m, f) => f(answer)}},
+                setTimeout: (f) => st.timers.push(f), set_idle_reason: (t) => { st.reason = t; }, apply_detected_variant: (v) => { st.applied = v; },
+                i18n: (k, d) => loc.de[k] || d});
+            vm.runInContext('var idle_hold_until = 0;\n' + ['request_detect_variant', 'detect_variant_clicked'].map(n => declSrc(psrc, n)).join('\n'), c);
+            const btn = {disabled: false, textContent: '↻'};
+            c.detect_variant_clicked(btn);
+            return {c, st, btn};
+        };
+        {
+            const {c, st, btn} = mk({variant: null, href: 'https://lichess.org/'}, [{id: 7}]);
+            ok('POPUP1-VIS-16: no variant found: the status line says so, translated', st.reason === loc.de['panel.msg.variant_not_detected'] && !btn.disabled, [st.reason, btn.disabled]);
+            ok('POPUP1-VIS-16: ...held, so the next engine frame does not wipe it at once', vm.runInContext('idle_hold_until', c) > Date.now() + 5000);
+            st.timers.forEach(f => f());
+            ok('POPUP1-VIS-16: ...and the button glyph comes back', btn.textContent === '↻', btn.textContent);
+        }
+        {
+            const {st, btn} = mk({variant: 'atomic', href: 'https://lichess.org/x'}, [{id: 7}]);
+            ok('POPUP1-VIS-16: a found variant is applied with no notice', st.applied === 'atomic' && st.reason === null && !btn.disabled, st);
+        }
+        {
+            const {st, btn} = mk(null, []);
+            ok('POPUP1-VIS-16: no active tab to ask: the button is enabled again (it stayed disabled)', !btn.disabled && st.reason === loc.de['panel.msg.variant_not_detected'], [btn.disabled, st.reason]);
+        }
+        const missing = LANGS.filter(l => !loc[l]['panel.msg.variant_not_detected'] || (l !== 'en' && loc[l]['panel.msg.variant_not_detected'] === loc.en['panel.msg.variant_not_detected']));
+        ok('POPUP1-VIS-16: the notice is translated in all 14 locales', missing.length === 0, missing);
+        ok('POPUP1-VIS-16: a waiting Detect button looks disabled', /#quick-settings #qs_variant_detect:disabled,[\s\S]*?\{\s*opacity:\s*\.55/.test(css));
+    } catch (e) { fails++; console.log('FAIL POPUP1-VIS-16 threw: ' + (e && e.stack || e)); }
+}

@@ -53,6 +53,7 @@
   "panel.tip.bot_play": "Speelt de gekozen partij tegen de bot, ongeveer elke halve seconde een zet. Alleen vanaf de beginstelling van een nieuwe botpartij.",
   "panel.tip.bot_draw": "Accepteert een remise die de bot nooit heeft aangeboden. Beëindigt de partij direct, vanuit elke stelling.",
   "panel.tip.variant_detect": "De variant detecteren uit de huidige partij",
+  "panel.msg.variant_not_detected": "Geen variant gevonden op deze pagina - kies hem uit de lijst",
   "panel.standard": "Standaard",
   "panel.chess960": "Schaak960",
   "panel.crazyhouse": "Crazyhouse",

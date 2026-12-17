@@ -53,6 +53,7 @@
   "panel.tip.bot_play": "選んだ対局をボット相手に約0.5秒に一手のペースで指します。新しいボット対局の開始局面からのみ。",
   "panel.tip.bot_draw": "ボットが提案していない引き分けを受け入れます。どの局面からでも対局をすぐに終了します。",
   "panel.tip.variant_detect": "現在の対局からバリアントを検出",
+  "panel.msg.variant_not_detected": "このページでバリアントが見つかりません。リストから選んでください",
   "panel.standard": "標準",
   "panel.chess960": "チェス960",
   "panel.crazyhouse": "クレイジーハウス",

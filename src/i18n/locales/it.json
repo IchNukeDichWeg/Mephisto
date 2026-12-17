@@ -53,6 +53,7 @@
   "panel.tip.bot_play": "Gioca la partita scelta contro il bot, una mossa ogni mezzo secondo circa. Solo dalla posizione iniziale di una nuova partita contro il bot.",
   "panel.tip.bot_draw": "Accetta una patta che il bot non ha mai offerto. Termina subito la partita, da qualsiasi posizione.",
   "panel.tip.variant_detect": "Rileva la variante dalla partita corrente",
+  "panel.msg.variant_not_detected": "Nessuna variante trovata in questa pagina - sceglila dall'elenco",
   "panel.standard": "Standard",
   "panel.chess960": "Scacchi960",
   "panel.crazyhouse": "Crazyhouse",

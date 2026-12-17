@@ -581,6 +581,7 @@ html, body {
 #quick-settings #qs_bot_play:hover,
 #quick-settings #qs_bot_draw:hover,
 #quick-settings .qs-oneline > button:hover { background: #f0f0f0; }
+#quick-settings #qs_variant_detect:disabled,
 #quick-settings #qs_bot_play:disabled,
 #quick-settings #qs_bot_draw:disabled { opacity: .55; cursor: default; }
 

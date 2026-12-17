@@ -1283,14 +1283,7 @@ function init_quick_settings() {
     PANEL_ROOT.getElementById('qs_bot_draw')?.addEventListener('click', () => run_bot_trick('draw'));
     const detectBtn = PANEL_ROOT.getElementById('qs_variant_detect');
     if (detectBtn) {
-        detectBtn.addEventListener('click', () => {
-            detectBtn.disabled = true;
-            request_detect_variant(v => {
-                detectBtn.disabled = false;
-                if (v) apply_detected_variant(v);                        // detected -> apply (+ Fairy) & reload
-                else { detectBtn.textContent = '?'; setTimeout(() => { detectBtn.textContent = '↻'; }, 1200); }
-            });
-        });
+        detectBtn.addEventListener('click', () => detect_variant_clicked(detectBtn));
     }
     // Elo slider: index-mapped onto the engine's UCI_Elo stops (0 = Off); a change reloads to re-init.
     const eloSlider = PANEL_ROOT.getElementById('qs_elo');
@@ -8567,7 +8560,23 @@ function request_detect_variant(cb) {
         cb(resp?.variant || null, resp?.href || null, !!resp?.stated);
     });
     if (MY_TAB_ID) return ask(MY_TAB_ID);
-    chrome.tabs.query({active: true, currentWindow: true}, tabs => (tabs[0] && tabs[0].id) && ask(tabs[0].id));
+    // no tab to ask still answers, or the Detect button stays disabled until the popup is reopened
+    chrome.tabs.query({active: true, currentWindow: true}, tabs => (tabs?.[0]?.id ? ask(tabs[0].id) : cb(null, null)));
+}
+
+// Detect: a match applies the variant (+ Fairy) and reloads. No match says so in the status line: the
+// 28px button's '?' alone told nothing. Held like the other one-off notices, or the next engine frame
+// clears it at once.
+function detect_variant_clicked(btn) {
+    btn.disabled = true;
+    request_detect_variant(v => {
+        btn.disabled = false;
+        if (v) return apply_detected_variant(v);
+        btn.textContent = '?';
+        setTimeout(() => { btn.textContent = '↻'; }, 1200);
+        set_idle_reason(i18n('panel.msg.variant_not_detected', 'No variant found on this page - pick it from the list'));
+        idle_hold_until = Date.now() + 10000;
+    });
 }
 
 // Chess960 is not Fairy-only: mainline Stockfish plays it via UCI_Chess960.

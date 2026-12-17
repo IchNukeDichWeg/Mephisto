@@ -53,6 +53,7 @@
   "panel.tip.bot_play": "Joue la partie choisie contre le bot, un coup toutes les demi-secondes environ. Uniquement depuis la position initiale d'une nouvelle partie contre le bot.",
   "panel.tip.bot_draw": "Accepte une nulle que le bot n'a jamais proposée. Termine la partie immédiatement, depuis n'importe quelle position.",
   "panel.tip.variant_detect": "Détecter la variante à partir de la partie en cours",
+  "panel.msg.variant_not_detected": "Aucune variante trouvée sur cette page - choisissez-la dans la liste",
   "panel.standard": "Standard",
   "panel.chess960": "Échecs960",
   "panel.crazyhouse": "Crazyhouse",

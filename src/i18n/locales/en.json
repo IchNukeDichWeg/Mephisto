@@ -53,6 +53,7 @@
   "panel.tip.bot_play": "Play the chosen game against the bot, one move every half second or so. Only from the starting position of a fresh bot game.",
   "panel.tip.bot_draw": "Accept a draw the bot never offered. Ends the game immediately, from any position.",
   "panel.tip.variant_detect": "Detect the variant from the current game",
+  "panel.msg.variant_not_detected": "No variant found on this page - pick it from the list",
   "panel.standard": "Standard",
   "panel.chess960": "Chess960",
   "panel.crazyhouse": "Crazyhouse",

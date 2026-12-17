@@ -53,6 +53,7 @@
   "panel.tip.bot_play": "Seçilen oyunu bota karşı oynar, yaklaşık yarım saniyede bir hamle. Yalnızca yeni bir bot oyununun başlangıç konumundan.",
   "panel.tip.bot_draw": "Botun hiç önermediği bir beraberliği kabul eder. Oyunu her konumdan hemen bitirir.",
   "panel.tip.variant_detect": "Varyantı mevcut oyundan algıla",
+  "panel.msg.variant_not_detected": "Bu sayfada varyant bulunamadı - listeden seçin",
   "panel.standard": "Standart",
   "panel.chess960": "Satranç960",
   "panel.crazyhouse": "Crazyhouse",

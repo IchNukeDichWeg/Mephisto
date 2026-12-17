@@ -53,6 +53,7 @@
   "panel.tip.bot_play": "Rozgrywa wybraną partię z botem, mniej więcej jeden ruch na pół sekundy. Tylko z pozycji początkowej świeżej partii z botem.",
   "panel.tip.bot_draw": "Przyjmuje remis, którego bot nigdy nie zaproponował. Kończy partię natychmiast, z dowolnej pozycji.",
   "panel.tip.variant_detect": "Wykryj wariant na podstawie bieżącej partii",
+  "panel.msg.variant_not_detected": "Nie znaleziono wariantu na tej stronie - wybierz go z listy",
   "panel.standard": "Standardowe",
   "panel.chess960": "Szachy960",
   "panel.crazyhouse": "Crazyhouse",

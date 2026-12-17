@@ -53,6 +53,7 @@
   "panel.tip.bot_play": "Spielt die gewählte Partie gegen den Bot, etwa alle halbe Sekunde ein Zug. Nur aus der Grundstellung einer frischen Bot-Partie.",
   "panel.tip.bot_draw": "Nimmt ein Remis an, das der Bot nie angeboten hat. Beendet die Partie sofort, aus jeder Stellung.",
   "panel.tip.variant_detect": "Variante aus der aktuellen Partie erkennen",
+  "panel.msg.variant_not_detected": "Keine Variante auf dieser Seite gefunden - wähle sie aus der Liste",
   "panel.standard": "Standard",
   "panel.chess960": "Chess960",
   "panel.crazyhouse": "Crazyhouse",
