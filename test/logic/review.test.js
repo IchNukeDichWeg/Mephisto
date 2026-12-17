@@ -5258,3 +5258,25 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok('REVIEW1-VIS-12: ...and a German panel reads it in German', vm.runInContext('etaText(0.5)', de) === ' · noch ca. 6:20', vm.runInContext('etaText(0.5)', de));
     } catch (e) { fails++; console.log('FAIL REVIEW1-VIS-12 threw: ' + (e && e.stack || e)); }
 }
+// ---- audit 3.1.343 REVIEW1-VIS-14: the eval bar writes a mate as the lines do, and every minus is the same glyph ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    try {
+        const el = () => ({textContent: '', style: {}, classList: {toggle() {}, remove() {}}, closest: () => null});
+        const dom = {rv_evalfill: el(), rv_evallabel: el()};
+        const MATE_CP = 100000;
+        const ctx = vm.createContext({Math, String, $: (id) => dom[id], Core: {MATE_CP, isMateScore: (cp) => Math.abs(cp) >= MATE_CP - 1000,
+            clamp: (v, a, b) => Math.max(a, Math.min(b, v))}});
+        vm.runInContext(['evalLabel', 'scoreText', 'renderEvalBar'].map(n => declSrc(rj, n)).join('\n'), ctx);
+        const bar = (cp) => { vm.runInContext(`renderEvalBar({lines: [{cp: ${cp}}]})`, ctx); return dom.rv_evallabel.textContent; };
+        const lines = (cp) => vm.runInContext(`scoreText(${cp})`, ctx);
+        const got = [MATE_CP - 3, -(MATE_CP - 3), -MATE_CP].map(cp => [bar(cp), lines(cp)]);
+        ok('REVIEW1-VIS-14: a mate reads #3 / #-3 on the bar exactly as in the lines', JSON.stringify(got) === JSON.stringify([['#3', '#3'], ['#-3', '#-3'], ['#-0', '#-0']]), got);
+        ok('REVIEW1-VIS-14: a plain eval on the bar keeps its ASCII minus', bar(-120) === '-1.2', bar(-120));
+        const mctx = vm.createContext({Math});
+        vm.runInContext(['tr', 'esc', 'evalLabel'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['CLASS_LABEL', 'classLabel', 'UNGRADED', 'shownClass', 'shownLabel'].map(n => declSrc(rj, n)).join('\n') + '\n'
+                        + ['CLASS_BADGE', 'classBadge', 'classIcon', 'arrow'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['coachGrade', 'moveCell'].map(n => declSrc(rj, n)).join('\n') + '\nvar report = {prose: null};', mctx);
+        const cell = vm.runInContext('moveCell({ply: 3, color: "w", san: "Qh5", klass: "blunder", cpLoss: 120})', mctx);
+        ok('REVIEW1-VIS-14: a move\'s loss uses the ASCII hyphen, not U+2212', /<span class="rv-loss">-120<\/span>/.test(cell) && !/−/.test(cell), cell);
+    } catch (e) { fails++; console.log('FAIL REVIEW1-VIS-14 threw: ' + (e && e.stack || e)); }
+}

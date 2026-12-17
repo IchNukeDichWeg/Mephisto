@@ -1633,7 +1633,8 @@ function moveCell(m) {
     const alt = coachGrade(m);
     // White's perspective like every number on the page: a black mistake reads +N.
     const swing = (m.cpLoss == null || m.cpLoss < 1) ? null : Math.round(m.cpLoss) * (m.color === 'w' ? -1 : 1);
-    const loss = swing == null ? '' : (swing > 0 ? `+${swing}` : `−${Math.abs(swing)}`);
+    // an ASCII hyphen, as evalLabel and scoreText print every other negative number on the page
+    const loss = swing == null ? '' : (swing > 0 ? `+${swing}` : `-${Math.abs(swing)}`);
     const title = shownLabel(k) + (alt ? ` - ${tr('rv.coach_grade', 'chess.com\'s coach:')} ${classLabel(alt)}` : '');
     return `<div class="rv-mcell rv-c-${k}${alt ? ' rv-alt' : ''}" data-ply="${m.ply}" title="${esc(title)}">
         ${classIcon(k)}<span class="rv-san">${esc(m.san)}</span>
@@ -2020,7 +2021,8 @@ function renderEvalBar(pos) {
         : Core.clamp(50 + 50 * Math.tanh(cp / 400), 2, 98);
     if (fill) fill.style.height = `${pct}%`;
     if (label) {
-        label.textContent = cp == null ? '' : (mated ? (cp > 0 ? 'M' : '-M') + (Core.MATE_CP - Math.abs(cp)) : evalLabel(cp));
+        // scoreText's '#3'/'#-3', as the lines beside the bar and the export print the same mate
+        label.textContent = cp == null ? '' : (mated ? scoreText(cp) : evalLabel(cp));
         label.classList.toggle('rv-num-top', pct < 50);   // the number rides the filled side
     }
 }
