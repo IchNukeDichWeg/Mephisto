@@ -2098,7 +2098,10 @@ function renderEvalBar(pos) {
     const fill = $('rv_evalfill'), label = $('rv_evallabel');
     if (!fill && !label) return;
     const cp = pos?.lines?.[0]?.cp;
-    (fill || label)?.closest('.rv-bar')?.classList.remove('hidden');
+    const bar = (fill || label)?.closest('.rv-bar');
+    bar?.classList.remove('hidden');
+    // Flip turns the bar with the board, as lichess and chess.com do: White's fill grows from White's side
+    bar?.classList.toggle('rv-bar-flip', !!flipped);
     const mated = cp != null && Core.isMateScore(cp);
     // a mate fills the bar outright; the 2..98 clamp is for huge but finite evals
     const pct = cp == null ? 50 : mated ? (cp > 0 ? 100 : 0)
@@ -2107,7 +2110,7 @@ function renderEvalBar(pos) {
     if (label) {
         // scoreText's '#3'/'#-3', as the lines beside the bar and the export print the same mate
         label.textContent = cp == null ? '' : (mated ? scoreText(cp) : evalLabel(cp));
-        label.classList.toggle('rv-num-top', pct < 50);   // the number rides the filled side
+        label.classList.toggle('rv-num-top', pct < 50);   // the number rides the leading side: Black's when set
     }
 }
 

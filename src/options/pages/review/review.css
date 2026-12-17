@@ -287,6 +287,10 @@ html.dark .rv-player .rv-p-title { color: #c9a227; }
     pointer-events: none;
 }
 .rv-bar-num.rv-num-top { bottom: auto; top: 4px; color: #eee; }
+/* flipped board: White's fill hangs from the top, and each side's number moves with its end of the bar */
+.rv-bar.rv-bar-flip .rv-bar-fill { bottom: auto; top: 0; }
+.rv-bar.rv-bar-flip .rv-bar-num { bottom: auto; top: 4px; }
+.rv-bar.rv-bar-flip .rv-bar-num.rv-num-top { top: auto; bottom: 4px; }
 
 .rv-board-wrap { position: relative; width: 100%; aspect-ratio: 1; }
 .rv-board { width: 100%; height: 100%; }
