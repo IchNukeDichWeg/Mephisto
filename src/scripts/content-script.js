@@ -1129,7 +1129,8 @@ function defaultPanelTop() {
 
 // A failed open leaves the placeholder up so the failure is seen, now with a close button. Without
 // one only the toolbar icon or a reload took down a box sitting on the site's account menu: the
-// hotkeys stay dead until the panel boots. The bar's class, so BAR_FOCUS_CSS rings it too.
+// hotkeys stay dead until the panel boots. The bar's class, but BAR_FOCUS_CSS arrives with the assets:
+// it rings the button only if a panel loaded earlier on this page; else the browser's default ring shows.
 function placeholderFailed(placeholder, text) {
     placeholder.textContent = text;
     placeholder.style.paddingRight = '34px';   // the text clears the button
