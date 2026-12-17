@@ -697,6 +697,9 @@ html, body {
     opacity: 0.75;
     white-space: normal;
 }
+/* the human-error arrow's hue at 4.5:1 as seen through the opacity above, set inline by human_error_label */
+.line1-extra .human-error { color: var(--he-light, inherit); }
+body.mephisto-dark .line1-extra .human-error { color: var(--he-dark, inherit); }
 
 /* "Why this move": its own line, away from the opponent-mistake toast over the board. */
 #move-reason {

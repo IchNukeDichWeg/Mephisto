@@ -8929,8 +8929,8 @@ const G1 = (() => {
         var flags = {humanize_maia: false}; function humanize_flag(k, d) { return k in flags ? flags[k] : d; } function effective_multipv() { return 20; }
         var updates = 0, draws = 0; function update_best_move() { updates++; } function draw_moves() { draws++; }
         function user_color(k, d) { return d; } function notate(f, u) { return u; }`, ec);
-    vm.runInContext(fnSrc('win_percent') + fnSrc('line_cp_ours') + blocks
-        + (declsOf(psrc, ['HUMAN_ERROR_MIN_DEPTH', 'HUMAN_ERROR_COLOR', 'human_error_state', 'human_error_maia_expected', 'human_error_hidden_of', 'human_error_compute', 'refresh_human_error', 'human_error_shown', 'human_error_label']) + '\n'), ec);
+    vm.runInContext(fnSrc('win_percent') + fnSrc('line_cp_ours') + fnSrc('contrast_hex') + fnSrc('readable_hex') + blocks
+        + (declsOf(psrc, ['HUMAN_ERROR_MIN_DEPTH', 'HUMAN_ERROR_COLOR', 'READOUT_EXTRA_OPACITY', 'human_error_state', 'human_error_maia_expected', 'human_error_hidden_of', 'human_error_compute', 'refresh_human_error', 'human_error_shown', 'human_error_label']) + '\n'), ec);
     const e = (x) => vm.runInContext(x, ec);
     const mk = (fen, depth, scores) => e(`last_eval = {fen: ${JSON.stringify(fen)}, activeLines: ${scores.length}, lines: ${JSON.stringify(['d2d4', 'e1e2', 'e1f1'].slice(0, scores.length).map((m, i) => ({move: m, pv: m, score: scores[i], depth})))}}`);
     mk(FEN, 8, [20, -60, -90]); e('refresh_human_error(false)');
@@ -8941,7 +8941,8 @@ const G1 = (() => {
     ok('...the first complete depth-12+ frame decides: the quiet king move, repainted once',
        e('human_error_shown().move') === 'e1e2' && e('updates') === 1 && e('draws') === 1);
     ok('...labelled as an error with its cost: "Human error: e1e2?! -0.8 (inaccuracy)"',
-       /Human error: e1e2\?! -0\.8 \(inaccuracy\)/.test(e('human_error_label()')) && /color:#a0522d/.test(e('human_error_label()')));
+       /Human error: e1e2\?! -0\.8 \(inaccuracy\)/.test(e('human_error_label()'))
+       && /--he-light:#68351d;--he-dark:#cba08c/.test(e('human_error_label()')));   // sienna, shaded per theme (POPUP5-VIS-3)
     mk(FEN, 20, [20, 10, -60]); e('refresh_human_error(false)'); e('refresh_human_error(true)');
     ok('...and it stays: later frames and the bestmove of the same position do not swap it or repaint', e('human_error_shown().move') === 'e1e2' && e('updates') === 1);
     e('config.human_error = false');
@@ -12532,4 +12533,36 @@ const G1 = (() => {
             if (!v || !v.includes('{elo}') || /\bAn? \{elo\}/.test(v)) bad.push(`${where} ${k}: ${v}`);
     }
     ok('POPUP5-VIS-7: no English rating sentence puts a fixed "A" before {elo}', bad.length === 0, bad);
+}
+// ---- audit 3.1.343 POPUP5-VIS-3: the human-error line read 2.3:1 (dark) / 3.1:1 (light) under .line1-extra's opacity ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
+    const c = vm.createContext({});
+    vm.runInContext(`var config = {human_error: true}; var last_eval = {fen: 'F'}; var PICK = null; var COLOR = null;
+        function human_error_shown() { return PICK; } function notate(f, u) { return u; } function i18n(k, d, v) { return String(d).replace(/\\{(\\w+)\\}/g, (m, x) => v && x in v ? v[x] : m); }
+        function user_color(k, d) { return COLOR || d; }
+        ${declsOf(s, ['HZ_ERR_MARK', 'HZ_ERR_NAME', 'HUMAN_ERROR_COLOR', 'READOUT_EXTRA_OPACITY'])}
+        ${declSrc(s, 'contrast_hex')}\n${declSrc(s, 'readable_hex')}\n${declSrc(s, 'human_error_label')}`, c);
+    // independent WCAG maths, on the colour as SEEN: the text blended into the panel at the parent's opacity
+    const rgb = (h) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+    const lum = (a) => a.map(v => v / 255).map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((t, v, i) => t + v * [0.2126, 0.7152, 0.0722][i], 0);
+    const opacity = Number(/\.line1-extra \{[^}]*opacity:\s*([\d.]+)/.exec(css)?.[1]);
+    const seen = (fg, bg) => { const F = rgb(fg), B = rgb(bg); const m = F.map((v, i) => v * opacity + B[i] * (1 - opacity));
+        const [d, l] = [lum(m), lum(B)].sort((x, y) => x - y); return (l + 0.05) / (d + 0.05); };
+    ok('POPUP5-VIS-3: READOUT_EXTRA_OPACITY matches .line1-extra in popup.css', opacity === vm.runInContext('READOUT_EXTRA_OPACITY', c), opacity);
+    const bad = [];
+    // default sienna, the colour-blind palette's indigo, and custom picks at both ends
+    for (const col of [null, '#332288', '#ffff00', '#000080', '#ffffff', '#000000']) {
+        c.COLOR = col; c.PICK = {move: 'e2e4', cls: 3, cpLoss: 120};
+        const html = vm.runInContext('human_error_label()', c);
+        const L = /--he-light:(#[0-9a-f]{6})/.exec(html)?.[1], D = /--he-dark:(#[0-9a-f]{6})/.exec(html)?.[1];
+        if (!/class="human-error"/.test(html) || !L || !D) { bad.push(`${col}: ${html}`); continue; }
+        if (seen(L, '#f0f0f0') < 4.5 || seen(L, '#ffffff') < 4.5) bad.push(`${col} light ${L}: ${seen(L, '#f0f0f0').toFixed(2)}`);
+        if (seen(D, '#16171b') < 4.5) bad.push(`${col} dark ${D}: ${seen(D, '#16171b').toFixed(2)}`);
+    }
+    ok('POPUP5-VIS-3: the human-error text reads at 4.5:1 as seen, in both themes and every palette', bad.length === 0, bad);
+    ok('POPUP5-VIS-3: ...and the stylesheet picks the shade by theme',
+       /\.line1-extra \.human-error \{ color: var\(--he-light/.test(css) && /body\.mephisto-dark \.line1-extra \.human-error \{ color: var\(--he-dark/.test(css));
 }

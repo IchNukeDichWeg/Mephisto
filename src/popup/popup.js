@@ -10693,6 +10693,26 @@ function second_opinion_label() {
 // judgement, not a measurement: past early-iteration swings, shown within seconds on 20 lines.
 const HUMAN_ERROR_MIN_DEPTH = 12;
 const HUMAN_ERROR_COLOR = '#a0522d';   // sienna: in no LINE_COLORS, forced, book, threat or refutation family
+// WCAG contrast of two '#rrggbb' colours
+function contrast_hex(a, b) {
+    const lum = (h) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255)
+        .map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+        .reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+    const [d, l] = [lum(a), lum(b)].sort((x, y) => x - y);
+    return (l + 0.05) / (d + 0.05);
+}
+// `hex` mixed toward `toward` in 5% steps until it reads at 4.5:1 on `bg`. `alpha` is the opacity the
+// text is drawn at (a parent's opacity blends it into `bg`, so it must be judged as seen).
+function readable_hex(hex, bg, toward, alpha = 1) {
+    const blend = (x, y, f) => '#' + [1, 3, 5].map(i => {
+        const a = parseInt(x.slice(i, i + 2), 16), b = parseInt(y.slice(i, i + 2), 16);
+        return Math.round(a + (b - a) * f).toString(16).padStart(2, '0');
+    }).join('');
+    const mix = (f) => blend(hex, toward, f);
+    for (let k = 0; k < 20; k++) if (contrast_hex(blend(bg, mix(k / 20), alpha), bg) >= 4.5) return mix(k / 20);
+    return toward;
+}
+const READOUT_EXTRA_OPACITY = 0.75;     // popup.css .line1-extra: KEEP IN STEP
 let human_error_state = {fen: '', pick: null, done: false, basis: ''};
 
 // A Maia option is on (Human-Like Mistakes by default), so its net is loaded; this option never asks for
@@ -10768,7 +10788,11 @@ function human_error_label() {
     const text = i18n('panel.msg.human_error', 'Human error: {move} {loss} ({kind})',
         {move: notate(last_eval.fen, p.move) + mark, loss,
          kind: i18n('panel.human_error.' + name, name)});
-    return `<span style="color:${user_color('arrow_color_human_error', HUMAN_ERROR_COLOR)}">${text}</span>`;
+    // The arrow's hue, shaded per theme: raw sienna under .line1-extra's opacity read
+    // 2.3:1 on the dark panel and 3.1:1 on the light one, the colour-blind indigo 1.3:1 on dark.
+    const c = user_color('arrow_color_human_error', HUMAN_ERROR_COLOR);
+    return `<span class="human-error" style="--he-light:${readable_hex(c, '#f0f0f0', '#000000', READOUT_EXTRA_OPACITY)};`
+        + `--he-dark:${readable_hex(c, '#16171b', '#ffffff', READOUT_EXTRA_OPACITY)}">${text}</span>`;
 }
 
 function human_reply_label() {
