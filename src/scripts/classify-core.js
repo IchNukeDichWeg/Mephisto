@@ -93,6 +93,54 @@ function sacrificesMaterial(Chess, variant, fenBefore, uci) {
     }
 }
 
+// The threats a move makes, for Tricky: 'sacrifice' (material offered, as above), 'fork' (the moved
+// piece, not the king, stands where nothing cheaper takes it and hits two targets that are the king,
+// worth more than it, or an undefended piece other than a pawn) and 'mate' (were the opponent to pass, a mate in 1 would follow). Plus `retreat`:
+// a piece stepping back without a capture. Empty when chess.js cannot read the position.
+// The safe-square test: on 150 lichess games Qxd8+ (a queen trade) and Bxf3 (taken back by a pawn)
+// read as forks without it.
+function threatsOf(Chess, variant, fenBefore, uci) {
+    const out = {threat: [], retreat: false};
+    if (!uci || variant === 'antichess' || variant === 'atomic') return out;
+    try {
+        const c = new Chess(variant || 'chess', fenBefore);
+        const from = uci.slice(0, 2), to = uci.slice(2, 4);
+        const mover = c.get(from);
+        const mv = mover && c.move({from, to, promotion: uci[4]});
+        if (!mv) return out;
+        const us = mv.color, them = us === 'w' ? 'b' : 'w';
+        const forward = (+to[1] - +from[1]) * (us === 'w' ? 1 : -1);
+        out.retreat = mv.piece !== 'p' && !mv.captured && forward < 0;
+        if (sacrificesMaterial(Chess, variant, fenBefore, uci)) out.threat.push('sacrifice');
+        // mv.to, not the UCI square: a Chess960 castle is written king-takes-rook
+        const at = mv.to, piece = c.get(at);
+        const mine = PIECE_VAL[piece.type] || 0;
+        const guarded = c.attackers(at, us).length > 0;
+        // a guarded piece is taken only by something cheaper (never the king); an unguarded one by anything
+        const safe = !c.attackers(at, them).some(sq => {
+            const t = c.get(sq).type;
+            return guarded ? (t !== 'k' && PIECE_VAL[t] < mine) : true;
+        });
+        let targets = 0;
+        // a king "forks" two pawns on every step (value 0), and a loose pawn is no fork target
+        if (safe && piece.type !== 'k') for (const row of c.board()) for (const sq of row) {
+            if (!sq || sq.color !== them) continue;
+            if (!c.attackers(sq.square, us).includes(at)) continue;
+            if (sq.type === 'k' || PIECE_VAL[sq.type] > mine || (sq.type !== 'p' && !c.attackers(sq.square, them).length)) targets++;
+        }
+        if (targets >= 2) out.threat.push('fork');
+        // a pass is illegal in check, and a check is already counted as a target
+        if (!c.inCheck()) {
+            const f = c.fen().split(' ');
+            f[1] = us; f[3] = '-';
+            const pass = new Chess(variant || 'chess', f.join(' '));
+            if (pass.moves({verbose: true}).some(m => { pass.move(m); const mate = pass.isCheckmate(); pass.undo(); return mate; }))
+                out.threat.push('mate');
+        }
+    } catch (e) { /* unreadable: no threats */ }
+    return out;
+}
+
 // Exactly one legal move, counted ON THE BOARD: at MultiPV 1 every position has one line, and reading
 // that graded every move Forced (Immortal Game at Lines 1: 37 of 37). Chess = null (rules chess.js
 // does not know) falls back to the line count, meaningful only above MultiPV 1.
@@ -101,9 +149,34 @@ function onlyLegalMove(Chess, variant, fen, lines, multipv) {
     return multipv > 1 && (lines?.length || 0) === 1;
 }
 
+// TRICKY, chess.com's definition (support article "How are moves classified?", 2026): a Good move or an
+// Inaccuracy that is a sacrifice or a tactical threat (a fork, a mate threat) most players at that
+// rating would not play, where the best move is not the same kind of threat; never a retreat or a
+// simple recapture. Here: the grade after the rating scale is Good or Inaccuracy, threatsOf() finds a
+// kind of threat in the move that the engine's first move lacks, it is no retreat and no recapture,
+// and, where the caller ran a human model, that model's first choice was another move.
+// OFF: UNMEASURED. chess.com's own engine gave 0 Tricky on 150 lichess games (9,819 plies) without
+// their Charm human-move model, so no labels existed to fit or score it against (17.12.2026). Switched
+// on, with no human model and book moves excluded, it marked 80 of those 9,819 plies Tricky (0.53 a
+// game: 52 sacrifices, 18 mate threats, 9 forks, 1 both a sacrifice and a mate threat). On only after
+// a held-out check against labelled games.
+const TRICKY = false;
+
+// `threats` is a thunk -> {played, best} (threatsOf for the played and the engine's move), or null with
+// no engine move: only a Good or Inaccuracy grade pays for the replay. `humanRank` is the played move's place in a human model's
+// list (1 = its first choice), absent when none ran.
+function trickyGrade(grade, threats, isRecapture, humanRank) {
+    if (!TRICKY || !threats || isRecapture || humanRank === 1) return grade;
+    const t = threats();
+    // no engine move to compare with: no claim
+    if (!t || !t.played || !t.best || t.played.retreat) return grade;
+    const theirs = new Set(t.best?.threat || []);
+    return t.played.threat.some(k => !theirs.has(k)) ? 'tricky' : grade;
+}
+
 // Classify one played move. winBefore/winAfter are mover-relative win%; rank is its place in the
 // engine's list (1 = the engine's move) or null; secondWin is the second choice's win%.
-function classify({winBefore, winAfter, rank, onlyMove, isBook, secondWin, sacrifice, isRecapture, rating, prevLost}) {
+function classify({winBefore, winAfter, rank, onlyMove, isBook, secondWin, sacrifice, isRecapture, rating, prevLost, threats, humanRank}) {
     if (isBook) return 'book';
     if (onlyMove) return 'forced';                       // no credit and no blame for a forced move
     const scale = lossScale(rating);
@@ -127,10 +200,10 @@ function classify({winBefore, winAfter, rank, onlyMove, isBook, secondWin, sacri
 
     if (lost >= BLUNDER) return 'blunder';
     if (lost >= MISTAKE) return 'mistake';
-    if (lost >= INACCURACY) return 'inaccuracy';
+    if (lost >= INACCURACY) return trickyGrade('inaccuracy', threats, isRecapture, humanRank);
     if (rank === 1 || lost < BEST) return 'best';
     if (lost < GOOD) return 'excellent';
-    return 'good';
+    return trickyGrade('good', threats, isRecapture, humanRank);
 }
 
 // best to worst, the report's order
@@ -151,6 +224,6 @@ const CLASS_COLOR = {brilliant: '#26c2a3', great: '#5c8bb0', best: '#96bc4b', ex
 const CLASS_NOTABLE = ['blunder', 'miss', 'mistake', 'inaccuracy', 'brilliant', 'great', 'tricky'];
 
 root.MephistoClassify = {CLASS_LABEL, CLASS_GLYPH, CLASS_COLOR, CLASS_NOTABLE,
-                         winPercent, classify, lossScale, sacrificesMaterial, onlyLegalMove, CLASS_ORDER, isMateScore, MATE_CP, clamp};
+                         TRICKY, winPercent, classify, lossScale, sacrificesMaterial, threatsOf, onlyLegalMove, CLASS_ORDER, isMateScore, MATE_CP, clamp};
 
 })(typeof self !== 'undefined' ? self : globalThis);

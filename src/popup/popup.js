@@ -8952,7 +8952,13 @@ function classify_history() {
                 ? C.sacrificesMaterial(Chess, config.variant || 'chess', fen, uci) : false;
             move_classes[i] = (winBefore == null || winAfter == null || !comparable) ? null
                 : C.classify({winBefore, winAfter, rank, onlyMove, isBook: false, secondWin, sacrifice,
-                              isRecapture: !!(prev && prev.captured && prev.to === uci.slice(2, 4) && board.get(uci.slice(2, 4)))});
+                              isRecapture: !!(prev && prev.captured && prev.to === uci.slice(2, 4) && board.get(uci.slice(2, 4))),
+                              // Tricky (classify-core.js, TRICKY): no human model here, so threats alone
+                              threats: () => {
+                                  const best = facts && facts.fen === fen ? facts.lines[0]?.move : null;
+                                  return best ? {played: C.threatsOf(Chess, config.variant || 'chess', fen, uci),
+                                                 best: C.threatsOf(Chess, config.variant || 'chess', fen, best)} : null;
+                              }});
             // A move that holds the tablebase result is no mistake however the engine's number moved
             // (Rxg5+, the tablebase's first choice, graded a blunder). It only removes a negative
             // verdict.

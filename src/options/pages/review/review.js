@@ -857,6 +857,10 @@ function assemble(game, positions, moves, book, opts) {
             isRecapture: m.isRecapture, rating,
             // for Miss (MISS_ON_OPPONENT_ERROR); 0 at the first move
             prevLost: Core.prevLoss(moves, m.ply),
+            // for Tricky (classify-core.js, TRICKY): replayed only for a Good or Inaccuracy grade
+            threats: () => (m.best ? {played: Core.threatsOf(Chess, opts.variant, before.fen, m.uci),
+                                      best: Core.threatsOf(Chess, opts.variant, before.fen, m.best)} : null),
+            humanRank: m.maiaRank,
         });
     }
     const phases = Core.gamePhases(positions.map(p => p.fen));

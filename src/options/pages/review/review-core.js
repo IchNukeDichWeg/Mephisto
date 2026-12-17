@@ -221,7 +221,7 @@ function phaseOf(ply, phases) {
 
 // ---- eval bookkeeping. Scores are WHITE-POSITIVE cp unless said otherwise. The classifier lives
 // in classify-core.js, shared with the panel.
-const {winPercent, classify, lossScale, sacrificesMaterial, onlyLegalMove, CLASS_ORDER, isMateScore, MATE_CP, clamp} = root.MephistoClassify;
+const {winPercent, classify, lossScale, sacrificesMaterial, threatsOf, onlyLegalMove, CLASS_ORDER, isMateScore, MATE_CP, clamp} = root.MephistoClassify;
 
 // a UCI score -> white-positive cp; `turn` is whose move it was
 function toWhiteCp(score, mate, turn) {
@@ -821,7 +821,7 @@ function gradeAttempt({lines, color, uci, afterCp = null, sacrifice = false, isR
 // What the page and the tests call; the parse and statistics steps stay internal.
 root.MephistoReviewCore = {
     parsePgn, clockToSeconds, formatDate, gamePhases, phaseOf, LEVELS,
-    toWhiteCp, isMateScore, winPercent, moveAccuracy, classify, lossScale, sacrificesMaterial, onlyLegalMove, CLASS_ORDER, MATE_CP,
+    toWhiteCp, isMateScore, winPercent, moveAccuracy, classify, lossScale, sacrificesMaterial, threatsOf, onlyLegalMove, CLASS_ORDER, MATE_CP,
     accuracyFor, phaseAccuracy, indicators, evidence, estimate, parseInfo, clamp,
     whiteSwings, turningPoint, keyMoments, mistakeStops, stepToStop, reviewSide, bookExit, STOP_CLASSES,
     RETRY_CLASSES, gradeAttempt, moverRating, prevLoss,

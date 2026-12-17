@@ -4519,3 +4519,50 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('TRICKY-EE: the server review\'s enum 20 (TRICKY) reads tricky; 1-11 unchanged',
        CCR[20] === 'tricky' && CCR[7] === 'inaccuracy' && CCR[11] === 'forced' && Object.keys(CCR).length === 12, CCR);
 }
+// ---- TRICKY-OWN: Mephisto's own Tricky rule (classify-core.js): threats on the board, the band, the exclusions, the switch ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cc = fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8');
+    const load = (src) => { const c = {}; c.self = c; vm.createContext(c); vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c); vm.runInContext(src, c); return c; };
+    const off = load(cc), on = load(cc.replace('const TRICKY = false;', 'const TRICKY = true;'));
+    const K = on.MephistoClassify, Chess = on.Chess;
+    const th = (fen, uci) => K.threatsOf(Chess, 'chess', fen, uci);
+    ok('TRICKY-OWN: a safe knight check that also hits a rook is a fork', th('r3k3/8/8/1N6/8/8/8/4K3 w - - 0 1', 'b5c7').threat.includes('fork'), th('r3k3/8/8/1N6/8/8/8/4K3 w - - 0 1', 'b5c7'));
+    ok('TRICKY-OWN: ...not when the forking knight hangs to a bishop', !th('rb2k3/8/8/1N6/8/8/8/4K3 w - - 0 1', 'b5c7').threat.includes('fork'), th('rb2k3/8/8/1N6/8/8/8/4K3 w - - 0 1', 'b5c7'));
+    ok('TRICKY-OWN: a king step beside two pawns is no fork, nor is a bishop hitting two loose pawns',
+       th('7k/8/7p/4K1p1/6pp/8/8/8 w - - 0 1', 'e5f5').threat.length === 0 && th('7k/8/p3p3/8/8/8/8/K4B2 w - - 0 1', 'f1c4').threat.length === 0,
+       [th('7k/8/7p/4K1p1/6pp/8/8/8 w - - 0 1', 'e5f5'), th('7k/8/p3p3/8/8/8/8/K4B2 w - - 0 1', 'f1c4')]);
+    ok('TRICKY-OWN: a Chess960 castle (king-takes-rook UCI) is read off the square the king lands on, not thrown away',
+       th('7k/6pp/8/8/8/8/8/4K2R w K - 0 1', 'e1h1').threat.includes('mate') && th('7k/6pp/8/8/8/8/8/4K2R w K - 0 1', 'e1g1').threat.includes('mate'),
+       th('7k/6pp/8/8/8/8/8/4K2R w K - 0 1', 'e1h1'));
+    ok('TRICKY-OWN: 3.Qh5 against an open f7 threatens mate', th('rnbqk1nr/pppp1ppp/8/2b1p3/2B5/4P3/PPPP1PPP/RNBQK1NR w KQkq - 2 3', 'd1h5').threat.includes('mate'));
+    ok('TRICKY-OWN: a quiet developing move threatens nothing; a knight going home is a retreat',
+       th('rnbqkbnr/pppppppp/8/8/8/5N2/PPPPPPPP/RNBQKB1R w KQkq - 0 1', 'b1c3').threat.length === 0
+       && th('rnbqkbnr/pppppppp/8/8/8/5N2/PPPPPPPP/RNBQKB1R w KQkq - 0 1', 'f3g1').retreat === true);
+    ok('TRICKY-OWN: a queen left where a pawn takes it is a sacrifice; junk input claims nothing',
+       th('4k3/8/8/3p4/8/8/8/4K2Q w - - 0 1', 'h1e4').threat.includes('sacrifice') && JSON.stringify(th('not a fen', 'e2e4')) === '{"threat":[],"retreat":false}');
+    let asked = 0;
+    const T = (played, best = []) => () => { asked++; return {played: {threat: played, retreat: false}, best: {threat: best, retreat: false}}; };
+    const g = (lost, extra = {}, C = K) => C.classify({winBefore: 50, winAfter: 50 - lost, rank: 2, onlyMove: false, isBook: false, secondWin: 40, sacrifice: false, isRecapture: false, ...extra});
+    eq('TRICKY-OWN: switched on, a Good or Inaccuracy threat the engine move lacks is Tricky; Excellent and Mistake never are',
+       [g(3, {threats: T(['sacrifice'])}), g(7, {threats: T(['fork'])}), g(1, {threats: T(['mate'])}), g(12, {threats: T(['mate'])})],
+       ['tricky', 'tricky', 'excellent', 'mistake']);
+    eq('TRICKY-OWN: ...not when the engine move is the same kind of threat, a retreat, a recapture, the human model\'s first choice, or there is no engine move',
+       [g(3, {threats: T(['fork'], ['fork'])}), g(3, {threats: () => ({played: {threat: ['fork'], retreat: true}, best: {threat: []}})}),
+        g(3, {threats: T(['sacrifice']), isRecapture: true}), g(3, {threats: T(['sacrifice']), humanRank: 1}), g(3, {threats: T(['sacrifice']), humanRank: 4}),
+        g(3, {threats: () => null}), g(3, {threats: T([])}), g(3, {threats: T(['fork', 'mate'], ['fork'])})],
+       ['good', 'good', 'good', 'good', 'tricky', 'good', 'good', 'tricky']);
+    asked = 0;
+    g(0.05, {threats: T(['fork'])}); g(1, {threats: T(['fork'])}); g(25, {threats: T(['fork'])});
+    ok('TRICKY-OWN: the board replay is asked for only on a Good or Inaccuracy grade', asked === 0, asked);
+    asked = 0;
+    const offGrades = [g(3, {threats: T(['sacrifice'])}, off.MephistoClassify), g(7, {threats: T(['fork'])}, off.MephistoClassify)];
+    ok('TRICKY-OWN: shipped OFF (unmeasured: no labels to fit against), and off it costs no replay',
+       off.MephistoClassify.TRICKY === false && offGrades.join() === 'good,inaccuracy' && asked === 0, [offGrades, asked]);
+    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    ok('TRICKY-OWN: the Review feeds the played and the engine move\'s threats and the human model\'s rank',
+       /threats: \(\) => \(m\.best \? \{played: Core\.threatsOf\(Chess, opts\.variant, before\.fen, m\.uci\),\s*best: Core\.threatsOf\(Chess, opts\.variant, before\.fen, m\.best\)\} : null\),\s*humanRank: m\.maiaRank,/.test(declSrc(rj, 'assemble')));
+    ok('TRICKY-OWN: the panel feeds them too, from its own first line of the same position',
+       /const best = facts && facts\.fen === fen \? facts\.lines\[0\]\?\.move : null;\s*return best \? \{played: C\.threatsOf\(Chess, config\.variant \|\| 'chess', fen, uci\),\s*best: C\.threatsOf\(Chess, config\.variant \|\| 'chess', fen, best\)\} : null;/.test(declSrc(pj, 'classify_history')));
+}

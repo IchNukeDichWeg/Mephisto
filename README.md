@@ -210,7 +210,10 @@ The game you are playing gets there in one click: **Review Game** on the panel's
   game without ratings is graded as before. The panel has no rating to go by, so on a rated game a review can grade a
   move one band away from what the panel said live. A **Miss** in a review is a chance the opponent gave you and you
   did not take: their last move gave away 7+ win% and yours gave 7+ back. The panel still calls a dropped winning
-  position a Miss. Each player card also splits accuracy into opening, middlegame and
+  position a Miss. A rule for chess.com's **Tricky** (!?) is built but switched off: a Good move or an Inaccuracy
+  that sacrifices material or threatens a fork or mate the engine's own move does not, never a retreat or a
+  recapture, and not the human model's first choice when one ran. There are no labelled games to check it
+  against yet, so it stays off until there are. Each player card also splits accuracy into opening, middlegame and
   endgame, at the phase lines the eval graph draws.
 - **Key moments** under the eval graph: the five biggest swings of the game, click one to jump there. **‹ Mistake**
   and **Mistake ›** under the board (or Shift+arrows) step through the inaccuracies and worse; when you fetched the
