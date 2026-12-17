@@ -5846,3 +5846,30 @@ const HK = (() => {
         decl(HOV, 'background-color'));
     ok('SHOT-GEN-DARK-7: ...and it shows the default cursor, not the pointer', decl('.select-dropdown.dropdown-content li.disabled', 'cursor') === 'default');
 }
+// ---- audit 3.1.343 SHOT-GEN-DARK-20 / SHOT-SMALLPAGES-5 / VIS-CSS-4: placeholders read --mp-mute ----
+// materialize's ::placeholder #d1d1d1 is 1.5:1 on white and nearly --mp-text on the dark page, so an empty
+// settings filter, hex field, PGN box or panel FEN box looked filled in. Both stylesheets now set --mp-mute
+// with a selector that outranks materialize's bare ::placeholder (popup.html loads materialize AFTER popup.css).
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const parse = (file) => [...fs.readFileSync(ROOT + file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(m => ({sels: m[1].split(',').map(s => s.trim()), body: m[2]}));
+    const elems = (sel) => (sel.replace(/::?[\w-]+/g, '').match(/(?:^|[\s>+~])[a-z]+/gi) || []).length;
+    // the FIRST rule naming the selector that sets --mp-bg (popup.css has an earlier color-scheme-only one)
+    const theme = (rules, sel) => Object.fromEntries([...(rules.find(r => r.sels.includes(sel) && /--mp-bg:/.test(r.body))?.body || '').matchAll(/(--mp-[\w-]+):\s*(#[0-9a-f]{6})/gi)].map(m => [m[1], m[2]]));
+    const lum = (h) => [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16) / 255).map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((s, v, i) => s + v * [.2126, .7152, .0722][i], 0);
+    const cr = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+    for (const [file, dark] of [['/src/options/options.css', 'html.dark'], ['/src/popup/popup.css', 'body.mephisto-dark']]) {
+        const rules = parse(file);
+        for (const tag of ['input', 'textarea']) {
+            const r = rules.filter(x => x.sels.includes(tag + '::placeholder')).pop();
+            const c = r && /(?:^|;)\s*color:\s*([^;]+)/.exec(r.body)?.[1].trim();
+            ok(`VIS-CSS-4: ${file.split('/').pop()} gives ${tag} placeholders --mp-mute, outranking materialize's bare ::placeholder`,
+                c === 'var(--mp-mute)' && elems(tag + '::placeholder') > 0, c);
+        }
+        const L = theme(rules, ':root'), D = theme(rules, dark);
+        const [lc, dc] = [cr(L['--mp-mute'] || '#000000', L['--mp-bg'] || '#000000'), cr(D['--mp-mute'] || '#000000', D['--mp-bg'] || '#000000')];
+        ok(`SHOT-SMALLPAGES-5: ...${file.split('/').pop()} placeholders read 4.5:1 or better in both themes (was 1.5:1 light)`, lc >= 4.5 && dc >= 4.5, [lc.toFixed(2), dc.toFixed(2)]);
+        const gap = D['--mp-text'] && D['--mp-mute'] ? cr(D['--mp-text'], D['--mp-mute']) : 0;
+        ok(`SHOT-GEN-DARK-20: ...and in dark mode stay clearly dimmer than typed text (2:1 or more, #d1d1d1 was 1.3:1)`, gap >= 2, gap.toFixed(2));
+    }
+}

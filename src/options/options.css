@@ -596,6 +596,11 @@ html.dark input:not([type]), html.dark input[type=text], html.dark input[type=nu
 html.dark textarea.materialize-textarea, html.dark .select-wrapper input.select-dropdown {
     color: var(--mp-text);
 }
+/* Placeholders (settings filter, hex fields, Review and Analysis PGN boxes): materialize's #d1d1d1 is 1.5:1
+   on white, and on the dark page it is nearly the typed-text colour, so an empty field looked filled in.
+   --mp-mute is 5.2:1 light / 5.5:1 dark and clearly dimmer than --mp-text. input/textarea outranks
+   materialize's bare ::placeholder and ::-webkit-input-placeholder. */
+input::placeholder, textarea::placeholder { color: var(--mp-mute); opacity: 1; }
 
 /* Slider: green up to the thumb. Materialize paints the ELEMENT (its ::track is transparent), so the
    element background is painted from `--fill` (options.js); accent-color loses to its thumb rule. */

@@ -916,6 +916,9 @@ body.mephisto-dark #alt-lines::-webkit-scrollbar-thumb { background: #34353d; bo
     outline: none;
     border-color: var(--mp-on);
 }
+/* materialize's ::placeholder #d1d1d1 is 1.5:1 on white and nearly the typed-text colour in dark mode, so
+   "Paste a FEN" read as a typed value; materialize loads after this file, so the selector must outrank it */
+input::placeholder, textarea::placeholder { color: var(--mp-mute); opacity: 1; }
 
 /* Each least-sure square is a chip: click it for the model's second choice; dimmed when there is none. */
 .mephisto-fix-chip {
