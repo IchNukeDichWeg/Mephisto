@@ -8562,6 +8562,9 @@ function request_automove(move, think = null, manual = false, opts = {}) {
                 // the push key is read at fire time: a board that moved on would send the old answer under the new key
                 if (puzzle_key(last_eval.fen || '') !== asked) {
                     console.log('Puzzle: the board moved on during the pause -- not sending', move);
+                    // nothing was sent from `asked`: a record left behind made a board that came back
+                    // there hit "already moved" and wait for a reply that never comes
+                    if (puzzle_last_sent.key === asked) puzzle_last_sent = {key: null, at: 0};
                     return;
                 }
                 if (!puzzle_send_still_wanted()) {

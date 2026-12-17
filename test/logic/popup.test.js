@@ -12226,3 +12226,27 @@ const G1 = (() => {
         } catch (e) { ok('POPUP4-VIS-5: harness ran', false, e.message); }
     })();
 }
+// ---- audit 3.1.343 POPUP4-RARE-2: a puzzle board that left its position during the pause and came back still gets its move ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const c = vm.createContext({console: {log() {}}, sent: [], timers: [], Date, setTimeout: (f) => { c.timers.push(f); return 1; }, clearTimeout() {}});
+    vm.runInContext(`var PANEL_BOOTED = true, setup_fen = null, config = {puzzle_mode: true, autoplay: true}, last_eval = {fen: 'A b'}, puzzle_last_sent = {key: null, at: 0}, puzzle_move_timer = null, analysed_push_key = 'k', our_turn_at = 0, session_counted_fen = null;
+        const puzzle_key = (f) => f; const puzzle_move_delay_ms = () => 300; const bgTrace = () => {}; const our_side = () => 'black';
+        const safe_deselect_square = () => null; const fresh_timing = () => ({think_time: 0}); const move_situation = () => ''; const session_note_move = () => {};
+        const send_to_active_tab = (m) => sent.push(m);
+        ${declSrc(psrc, 'puzzle_send_still_wanted')}
+        ${declSrc(psrc, 'request_automove')}`, c);
+    // A asked, the board reads B when the pause ends (a torn scrape, a step back), nothing is sent
+    vm.runInContext(`request_automove('e7e5'); last_eval.fen = 'B b'`, c); c.timers.shift()();
+    ok('POPUP4-RARE-2: the board off its position when the pause ends: nothing is sent', c.sent.length === 0, c.sent);
+    // the board comes back to A: the move must go, not "already moved from this position"
+    vm.runInContext(`last_eval.fen = 'A b'; request_automove('e7e5')`, c);
+    const fired = c.timers.length === 1;
+    if (fired) c.timers.shift()();
+    ok('POPUP4-RARE-2: ...back on that position, the answer is sent (was: stalled waiting for a reply to a move never sent)',
+       fired && c.sent.length === 1 && c.sent[0].pv[0] === 'e7e5', {timers: fired, sent: c.sent});
+    // a move really sent from A still blocks a second one there
+    vm.runInContext(`request_automove('e7e5')`, c);
+    ok('POPUP4-RARE-2: ...and once really sent, a second move from the same position is still refused', c.timers.length === 0 && c.sent.length === 1, c.sent);
+}
