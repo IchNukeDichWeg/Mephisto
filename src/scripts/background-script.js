@@ -554,7 +554,10 @@ const KEEP_OPTIONS_PAGES = ['review', 'analysis'];
 // "tabs" permission a tab's url reads undefined, while a context's documentUrl follows the hash.
 async function openSettingsTab() {
   const page = chrome.runtime.getURL('src/options/options.html');
-  const ctxs = await chrome.runtime.getContexts({contextTypes: ['TAB']}).catch(() => []);
+  // getContexts came with Chrome 116 and the manifest sets no minimum: without it, a new tab, not a throw
+  // that left the notice's click opening nothing
+  const ctxs = chrome.runtime.getContexts
+    ? await chrome.runtime.getContexts({contextTypes: ['TAB']}).catch(() => []) : [];
   const free = ctxs.find(c => c.tabId >= 0 && c.documentUrl?.startsWith(page)
                          && !KEEP_OPTIONS_PAGES.includes(new URL(c.documentUrl).hash.slice(1)));
   if (free) {

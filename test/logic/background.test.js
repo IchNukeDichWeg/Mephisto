@@ -3255,3 +3255,17 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
     clock.t += 5000; send({openReview: '1. d4 d5'});
     ok('BACKGROUND1-RARE-7: ...and the same game asked for again seconds later opens again', urls.length === 3, urls.length);
 })();
+
+// ==== BACKGROUND1-RARE-1 (review): before Chrome 116 (no getContexts) the update notice still opens Settings ====
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const body = decls(b, ['KEEP_OPTIONS_PAGES', 'openSettingsTab']);
+    const log = {created: null};
+    const chrome = {runtime: {getURL: (p) => 'chrome-extension://x/' + p},
+                    tabs: {update: async () => {}, create: async (o) => { log.created = o.url; }}, windows: {update: async () => {}}};
+    let err = null;
+    await new Function('chrome', body + 'return openSettingsTab();')(chrome).catch((e) => { err = String(e); });
+    ok('BACKGROUND1-RARE-1: without chrome.runtime.getContexts the update notice opens Settings in a new tab, no throw',
+       !err && log.created === 'chrome-extension://x/src/options/options.html#settings/general', {err, log});
+})().catch(e => { fails++; console.log('FAIL BACKGROUND1-RARE-1 getContexts checks threw: ' + (e && e.stack || e)); });
