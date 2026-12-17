@@ -1002,7 +1002,7 @@ function scoreText(cp, mate) {
     return (cp >= 0 ? '+' : '') + (cp / 100).toFixed(2);
 }
 
-// The same twelve colours review.css declares, as literals: the export carries no stylesheet.
+// The twelve light fills (--rv-c) review.css declares, as literals for the board arrows and the export graph (no stylesheet).
 const CLASS_COLOUR = {
     brilliant: '#1aada6', great: '#5c8bb0', miss: '#d06c6c', best: '#2f7d41', excellent: '#4c9a5e', good: '#7d8a91', book: '#8a6d3b', forced: '#5b6b8a',
     inaccuracy: '#b8860b', mistake: '#cc7722', blunder: '#b03030', ungraded: '#9aa0a6', tricky: '#6a55e8',
@@ -2213,14 +2213,16 @@ const EXPORT_RESET = `
       --mp-on-soft: #16311e; --mp-track: #62656e; --mp-ctl: #62656e;
       color-scheme: dark;   /* options.css states light on :root; the UA parts follow the file's theme */
     }
-    .rv-c-brilliant { --rv-c: #26c2b8; } .rv-c-great { --rv-c: #7aa9cf; } .rv-c-miss { --rv-c: #e08585; }
-    .rv-c-best { --rv-c: #4bb265; } .rv-c-excellent { --rv-c: #63b478; }
-    .rv-c-good { --rv-c: #98a3aa; } .rv-c-book { --rv-c: #b08d55; }
-    .rv-c-forced { --rv-c: #8095c0; } .rv-c-inaccuracy { --rv-c: #d8a628; }
-    .rv-c-mistake { --rv-c: #e08a3c; } .rv-c-blunder { --rv-c: #d15050; } .rv-c-ungraded { --rv-c: #6f767c; }
-    .rv-c-tricky { --rv-c: #9a8af7; }
+    /* --rv-t too: the light text shades from review.css would stay dark on the dark page */
+    .rv-c-brilliant { --rv-c: #26c2b8; --rv-t: #26c2b8; } .rv-c-great { --rv-c: #7aa9cf; --rv-t: #7aa9cf; }
+    .rv-c-miss { --rv-c: #e08585; --rv-t: #e08585; } .rv-c-best { --rv-c: #4bb265; --rv-t: #4bb265; }
+    .rv-c-excellent { --rv-c: #63b478; --rv-t: #63b478; } .rv-c-good { --rv-c: #98a3aa; --rv-t: #98a3aa; }
+    .rv-c-book { --rv-c: #b08d55; --rv-t: #b08d55; } .rv-c-forced { --rv-c: #8095c0; --rv-t: #8095c0; }
+    .rv-c-inaccuracy { --rv-c: #d8a628; --rv-t: #d8a628; } .rv-c-mistake { --rv-c: #e08a3c; --rv-t: #e08a3c; }
+    .rv-c-blunder { --rv-c: #d15050; --rv-t: #e06060; } .rv-c-ungraded { --rv-c: #6f767c; --rv-t: #8a9096; }
+    .rv-c-tricky { --rv-c: #9a8af7; --rv-t: #9a8af7; }
     .rv-ev-notable { color: #d8a628; } .rv-ev-high { color: #e08a3c; }
-    .rv-ev-strong { color: #d15050; }
+    .rv-ev-strong { color: #e06060; }
   }
 `;
 

@@ -4488,8 +4488,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const css = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8');
     // contrast measured: #6a55e8 on white 5.2:1, #9a8af7 on the dark page (#16171b) 6.3:1; #7a66f4 is 4.2/4.3
     ok('TRICKY-SHOW: review.css colours Tricky in light (#6a55e8) and dark (#9a8af7), and so does the export',
-       /^\.rv-c-tricky\s*\{ --rv-c: #6a55e8; \}/m.test(css) && /^html\.dark \.rv-c-tricky\s*\{ --rv-c: #9a8af7; \}/m.test(css)
-       && /\.rv-c-tricky \{ --rv-c: #9a8af7; \}/.test(rj));
+       /^\.rv-c-tricky\s*\{ --rv-c: #6a55e8; --rv-t: #6a55e8; \}/m.test(css) && /^html\.dark \.rv-c-tricky\s*\{ --rv-c: #9a8af7; --rv-t: #9a8af7; \}/m.test(css)
+       && /\.rv-c-tricky \{ --rv-c: #9a8af7; --rv-t: #9a8af7; \}/.test(rj));
     const g = vm.createContext({Core, esc: (s) => String(s), moveLabel: (m) => m.san, CLASS_LABEL: {tricky: 'Tricky', blunder: 'Blunder', best: 'Best'},
         CLASS_COLOUR: {tricky: '#6a55e8', blunder: '#b03030', best: '#2f7d41'}, document: {getElementById: () => null}, $: () => null,
         report: {positions: [{lines: [{cp: 0}]}, {lines: [{cp: 30}]}, {lines: [{cp: 20}]}, {lines: [{cp: -400}]}],
@@ -4734,3 +4734,26 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const got = [-0.003, -0.0049, 0.002, -0.006, 0.456, -0.5].map(num);
     ok('VIS-FORMATS-17: an r just under zero prints 0.00, other values keep their sign and two decimals',
        JSON.stringify(got) === JSON.stringify(['0.00', '0.00', '0.00', '-0.01', '0.46', '-0.50']), got); }
+// ---- audit 3.1.343 SHOT-REVIEW-9 / VIS-CSS-6: every move-class label reads at 4.5:1 or more in both themes ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const css = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8');
+    const rsrc = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const lum = (h) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255)
+        .map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+    const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+    const text = (re) => [...css.matchAll(re)].map(m => [m[1], m[2]]);
+    const light = text(/^\.rv-c-(\w+)\s*\{[^}]*--rv-t: (#[0-9a-f]{6})/gm), dark = text(/^html\.dark \.rv-c-(\w+)\s*\{[^}]*--rv-t: (#[0-9a-f]{6})/gm);
+    // the cards and chips sit on --mp-raised: #f7f8f9 light, #1c1e22 dark
+    const lowL = light.filter(([, c]) => ratio(c, '#f7f8f9') < 4.5), lowD = dark.filter(([, c]) => ratio(c, '#1c1e22') < 4.5);
+    ok('SHOT-REVIEW-9: all 13 light move-class text colours (Tricky included) are 4.5:1 or more on the light cards', light.length === 13 && !lowL.length, lowL.length ? lowL : light.length);
+    ok('SHOT-REVIEW-9: ...and all 13 dark ones on the dark cards', dark.length === 13 && !lowD.length, lowD.length ? lowD : dark.length);
+    const rules = ['.rv-kv b', '.rv-key b', '.rv-detail .rv-klass', '.rv-table td b'];
+    const bad = rules.filter(sel => { const i = css.indexOf(sel + ' {'); return i < 0 || !/color: var\(--rv-t\b/.test(css.slice(i, css.indexOf('}', i))); });
+    ok('SHOT-REVIEW-9: ...the text rules read --rv-t, not the fill --rv-c', !bad.length, bad);
+    const fl = (sel) => (new RegExp(sel.replace(/\./g, '\\.') + '\\s*\\{ color: (#[0-9a-f]{6})').exec(css) || [])[1] || '#ffffff';
+    const flags = [[fl('.rv-ev-notable'), '#f7f8f9'], [fl('.rv-ev-high'), '#f7f8f9'], [fl('html.dark .rv-ev-strong'), '#1c1e22'],
+                   [fl('html.dark .rv-status.rv-bad'), '#16171b']].map(([c, bg]) => +ratio(c, bg).toFixed(2));
+    ok('SHOT-REVIEW-9: ...the fair-play flags and the dark error line are 4.5:1 or more too', flags.every(r => r >= 4.5), flags);
+    const exp = declSrc(rsrc, 'EXPORT_RESET');
+    const expMissing = dark.map(([k]) => k).filter(k => !new RegExp(`\\.rv-c-${k} \\{[^}]*--rv-t: #`).test(exp));
+    ok('SHOT-REVIEW-9: ...and the exported dark block sets the text shade for every class', dark.length === 13 && !expMissing.length, expMissing); }
