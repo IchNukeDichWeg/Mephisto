@@ -500,7 +500,11 @@ async function initPanel(root, tabId) {
         page_listeners_on = true;
         document.addEventListener('pointerdown', on_gesture, true); // gesture: may create
         document.addEventListener('keydown', on_gesture, true);     // ...and so is a hotkey
-        document.addEventListener('visibilitychange', () => keep_alive(keep_alive_wanted()));
+        document.addEventListener('visibilitychange', () => {
+            keep_alive(keep_alive_wanted());
+            // request_explorer skips the lookup in a hidden tab: ask on return, or the box stayed on '…'
+            if (!document.hidden && PANEL_BOOTED && explorer_wanted) request_explorer(explorer_wanted);
+        });
     }
     push_config();
     session_restore();   // today's totals, now that the config store is loaded
@@ -1053,7 +1057,9 @@ function init_quick_settings() {
             if (key === 'autoplay' || key === 'help_mode' || key === 'manual_mode') fourpc_last = '';
             // one overlay message carries the bar, graph and strip: redraw it from the last reading
             if (key === 'eval_bar' || key === 'eval_history' || key === 'live_stats') redraw_eval_overlay();
-            if (key === 'explorer' || key === 'book_play') {
+            // Puzzle Mode stops the lookups: the last answer kept the box on '…' for good
+            if (key === 'puzzle_mode') { explorer_data = null; explorer_error = null; explorer_error_kind = null; }
+            if (key === 'explorer' || key === 'book_play' || key === 'puzzle_mode') {
                 // look this position up now; the out-of-book latch is per game, so clear it too
                 explorer_out_of_book = false; explorer_empty_streak = 0;
                 render_explorer();
@@ -9011,7 +9017,9 @@ function watch_config_changes() {
                 // look the position up now: on_new_pos's dedupe skips the re-pushed FEN
                 if (key === 'tablebase' && last_eval.fen) request_tablebase(last_eval.fen);
                 if (key === 'explorer_db') explorer_data = null;
-                if (key === 'explorer' || key === 'book_play' || key === 'explorer_db') {
+                // Puzzle Mode stops the lookups: the last answer kept the box on '…' for good
+                if (key === 'puzzle_mode') { explorer_data = null; explorer_error = null; explorer_error_kind = null; }
+                if (key === 'explorer' || key === 'book_play' || key === 'explorer_db' || key === 'puzzle_mode') {
                     explorer_out_of_book = false; explorer_empty_streak = 0;   // the latch is per game
                     render_explorer();
                     own_book = null;

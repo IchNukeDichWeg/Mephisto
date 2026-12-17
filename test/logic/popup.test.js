@@ -10994,3 +10994,76 @@ const G1 = (() => {
     ok('POPUP2-RARE-2 (3.1.343): moved on inside the line, the position now on the board is the one played',
        down.played.length === 1 && down.played[0] === A2 && down.shown[0] === 'g1f3', down);
 }
+
+// Audit 3.1.343 POPUP2-RARE-4: request_explorer skips the lookup in a hidden tab (no Background Play), so a
+// move made while the tab was away left the box on '…' with no book rows until the next move; Puzzle Mode
+// switched on mid-game kept the old answer and the box on '…' for good. The tab's return now asks for the
+// position on screen, and a Puzzle Mode change drops the old answer. Runs the REAL request_explorer,
+// render_explorer and visibilitychange listener, and the REAL storage listener for the Settings path.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const escAt = s.indexOf('const esc_html = ');
+    const esc = s.slice(escAt, s.indexOf(');\n', escAt) + 3);
+    const visAt = s.indexOf("document.addEventListener('visibilitychange', ");
+    // the listener argument: from '() =>' to the parenthesis that closes addEventListener(
+    const visFn = (() => {
+        if (visAt < 0) return '() => {}';
+        let i = s.indexOf('(', visAt), depth = 0;
+        for (let j = i; j < s.length; j++) {
+            if (s[j] === '(') depth++;
+            else if (s[j] === ')' && --depth === 0) return s.slice(s.indexOf('() =>', visAt), j);
+        }
+        return '() => {}';
+    })();
+    const A = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', B = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1';
+    const panel = {style: {}, innerHTML: ''}, asked = [];
+    const c = vm.createContext({console: {log() {}, warn() {}}, panel, asked, document: {hidden: false}, PANEL_ROOT: {getElementById: () => panel},
+        i18n: (k, d) => d, draw_book_moves: () => {}, apply_explorer: () => {}, keep_alive: () => {}, keep_alive_wanted: () => false});
+    c.chrome = {runtime: {lastError: null, sendMessage: (m, cb) => { asked.push(m.explorerLookup.fen);
+        cb({moves: [{san: m.explorerLookup.fen === A ? 'e4' : 'e5', uci: 'e7e5', white: 5, draws: 3, black: 2}]}); }}};
+    const r = {};
+    try {
+        vm.runInContext(`var config = {explorer: true, variant: 'chess', puzzle_mode: false, background_play: false}, PANEL_BOOTED = true;
+            var explorer_data = null, explorer_error = null, explorer_error_kind = null, explorer_out_of_book = false, explorer_wanted = null, explorer_empty_streak = 0;
+            ${esc}` + ['group_digits', 'explorer_note', 'explorer_enabled', 'render_explorer', 'request_explorer'].map(n => declSrc(s, n)).join('\n')
+            + `\nvar on_visibility = ${visFn};`, c);
+        vm.runInContext(`request_explorer(${JSON.stringify(A)})`, c);
+        r.shownA = panel.innerHTML.includes('e4');
+        c.document.hidden = true;
+        vm.runInContext(`request_explorer(${JSON.stringify(B)})`, c);   // the opponent moves while the tab is away
+        r.hidden = [panel.innerHTML.includes('&hellip;'), asked.slice()];
+        c.document.hidden = false;
+        vm.runInContext('on_visibility()', c);
+        r.back = [panel.innerHTML.includes('e5') && !panel.innerHTML.includes('&hellip;'), asked.slice()];
+    } catch (e) { r.threw = e.message; }
+    ok('POPUP2-RARE-4 (3.1.343): control: a hidden tab skips the lookup and the box waits on \'…\'',
+       r.shownA === true && r.hidden && r.hidden[0] === true && r.hidden[1].length === 1, r);
+    ok('POPUP2-RARE-4 (3.1.343): the tab\'s return asks for the position on screen and draws its rows',
+       r.back && r.back[0] === true && r.back[1].join() === [A, B].join(), r);
+    // Settings path: Puzzle Mode switched on drops the last answer (and its error), so the box empties
+    const psrc = s;
+    const keys = psrc.slice(psrc.indexOf('const LIVE_CONFIG_KEYS'), psrc.indexOf('\n];\n', psrc.indexOf('const LIVE_CONFIG_KEYS')) + 4);
+    const d = vm.createContext({console: {log() {}, warn() {}}});
+    let st = null;
+    try {
+        vm.runInContext(`var config = {puzzle_mode: false, explorer: true}, PANEL_BOOTED = true, config_watch_on = false, listener = null;
+            var last_eval = {fen: 'F'}, own_book = null, explorer_out_of_book = false, explorer_empty_streak = 0, tablebase_data = null;
+            var explorer_data = {fen: 'E', moves: [{san: 'e4'}]}, explorer_error = 'HTTP 500', explorer_error_kind = 'http';
+            var resync_after_config_change = false, setup_fen = null, fen_request_inflight = false, last_eval_string = null;
+            const ARROW_COLOR_KEYS = []; const chrome = {storage: {onChanged: {addListener: (f) => { listener = f; }}}};
+            function request_tablebase() {} function request_explorer() {} function request_own_book() {} function render_explorer() {}
+            function update_tb_show_row() {} function draw_moves() {} function update_best_move() {} function update_evaluation() {}
+            function sync_quick_settings() {} function keep_alive() {} function keep_alive_wanted() {} function push_config() {}
+            function request_fen() {} function on_new_pos() {}
+            ${keys} ${declSrc(psrc, 'watch_config_changes')}
+            watch_config_changes();`, d);
+        vm.runInContext('listener', d)({puzzle_mode: {newValue: 'true', oldValue: 'false'}}, 'local');
+        st = vm.runInContext('[explorer_data, explorer_error]', d);
+    } catch (e) { st = 'threw ' + e.message; }
+    ok('POPUP2-RARE-4 (3.1.343): Puzzle Mode switched on in Settings drops the stale explorer answer', Array.isArray(st) && st[0] === null && st[1] === null, st);
+    // the panel's own toggle runs the same reset before its explorer branch
+    const iqs = declSrc(psrc, 'init_quick_settings');
+    ok('POPUP2-RARE-4 (3.1.343): the panel\'s Puzzle Mode toggle drops it too and re-runs the explorer branch',
+       /if \(key === 'puzzle_mode'\) \{ explorer_data = null; explorer_error = null; explorer_error_kind = null; \}\s*if \(key === 'explorer' \|\| key === 'book_play' \|\| key === 'puzzle_mode'\) \{/.test(iqs));
+}
