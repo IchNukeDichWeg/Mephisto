@@ -210,13 +210,13 @@ The game you are playing gets there in one click: **Review Game** on the panel's
   game without ratings is graded as before. The panel has no rating to go by, so on a rated game a review can grade a
   move one band away from what the panel said live. A **Miss** in a review is a chance the opponent gave you and you
   did not take: their last move gave away 7+ win% and yours gave 7+ back. The panel still calls a dropped winning
-  position a Miss. A rule for chess.com's **Tricky** (!?) is built but switched off: a Good move or an Inaccuracy
-  that sacrifices material or threatens a fork or mate the engine's own move does not, never a retreat or a
-  recapture, and not the human model's first choice when one ran. Checked against chess.com's own classifier with
-  their human-move model on 150 lichess games, it does not find their Tricky: they marked 2 of 9,819 moves, the rule
-  marked 80, and none of the 80 was one of the 2. Tricky comes from chess.com's classifier (below) until there are
-  enough labelled games to fit a rule. Each player card also splits accuracy into opening, middlegame and
-  endgame, at the phase lines the eval graph draws.
+  position a Miss. Mephisto also has its own rule for chess.com's **Tricky** (!?), but it is switched
+  off. The rule marks a Good move or an Inaccuracy that sacrifices material or threatens a fork or mate that the
+  engine's own move does not. It never marks a retreat or a recapture, and when the human model ran, it skips that
+  model's first choice. On 150 lichess games, chess.com's own classifier with their human-move model marked 2 of
+  9,819 moves Tricky. The rule marked 80, and neither of chess.com's 2 was among them. Until there are enough
+  labelled games to fit a rule, Tricky comes only from chess.com's classifier (below). Each player card also splits
+  accuracy into opening, middlegame and endgame, at the phase lines the eval graph draws.
 - **Key moments** under the eval graph: the five biggest swings of the game, click one to jump there. **‹ Mistake**
   and **Mistake ›** under the board (or Shift+arrows) step through the inaccuracies and worse; when you fetched the
   game by your username, only through your own moves.
@@ -261,7 +261,7 @@ returned a byte-identical review for all four strength tiers, so there is no tie
 
 **chess.com's own move classifier, running on your machine: free, unlimited, network off.** It downloads chess.com's
 engines and explanation engine and drives them the way their site does, so the verdicts are theirs: Book, Brilliant,
-Great, Best, Excellent, Good, Forced, Inaccuracy, Mistake, Miss, Blunder, with the accuracies and a one-line
+Great, Best, Excellent, Good, Tricky, Forced, Inaccuracy, Mistake, Miss, Blunder, with the accuracies and a one-line
 commentary. Their newest class, **Tricky** (!?), also needs chess.com's human-move model, a separate 11.4 MB download
 (**Download model** in the same section, **Remove model** deletes it). Without the model no move is Tricky. On 150
 lichess games (9,819 plies), their engine 1.130.70 with the model graded 2 moves Tricky and changed 2 Best moves to
