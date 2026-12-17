@@ -1787,7 +1787,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
                         evals: [{}, {}], seatName: {r: 'Red', b: 'Blue'}}; },
             scoreText: (cp) => cp == null ? null : String(cp),   // render4pc prints through it (REVIEW4PC-1)
             disconnect(){} };
-        ` + ['tr', 'lastNote', 'stoppingNote', 'stoppedNote', 'settleStopNote', 'note'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['fourpcReport', 'fourpcText', 'run4pcReview', 'board4pc', 'render4pc', 'show4pcPly'].map(n => declSrc(rj, n)).join('\n') + '\n' + `
+        ` + ['tr', 'lastNote', 'stoppingNote', 'stoppedNote', 'settleStopNote', 'note'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['CLASS_LABEL', 'classLabel', 'fourpcReport', 'fourpcText', 'run4pcReview', 'board4pc', 'render4pc', 'show4pcPly'].map(n => declSrc(rj, n)).join('\n') + '\n' + `
         self.st = () => ({head: $('rv4_head').textContent, hidden: hidden.has('rv-4pc'), status: $('rv_pgn_status').textContent,
                           report: !!fourpcReport, text: fourpcText});
         self.paste = (t) => { $('rv_pgn').value = t; };`, c);
@@ -5038,4 +5038,34 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok('REVIEW1-VIS-5: terminations read "Green checkmate, Red resign"; an unknown seat keeps its own text',
            /Green checkmate, Red resign, \? timeout$/.test(c.head), c.head);
     } catch (e) { fails++; console.log('FAIL REVIEW1-VIS-5 threw: ' + (e && e.stack || e)); }
+}
+// ---- audit 3.1.343 SHOT-REVIEW-15 + REVIEW1-VIS-4: 4-player cards in the report's readable shades, labels not keys, a board that fits, signed scores ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    try {
+        const c = vm.createContext({console: {log() {}}}); c.self = c;
+        vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
+        vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-4pc.js', 'utf8'), c);
+        vm.runInContext(`
+            const els = {};
+            const $ = (id) => (els[id] ||= {textContent: '', innerHTML: '', classList: {add(){}, remove(){}}, querySelectorAll(){ return []; }});
+            const esc = s => String(s); function show4pcPly(){}
+            ` + ['tr', 'CLASS_LABEL', 'classLabel', 'fourpcReport', 'render4pc'].map(n => declSrc(rj, n)).join('\n') + `
+            fourpcReport = {variant: 'Teams', frames: [{}, {}], tags: {}, teamNames: ['Red & Yellow', 'Blue & Green'],
+                            counts: [{blunder: 2, inaccuracy: 1}, {}], accuracy: [80, 90], seatName: {},
+                            moves: [{ply: 0, seatName: 'Red', token: 'h2-h3', klass: 'inaccuracy', teamCpAfter: 35}]};
+            render4pc();
+            self.teams = $('rv4_teams').innerHTML; self.moves = $('rv4_moves').innerHTML;`, c);
+        ok('SHOT-REVIEW-15: the team card counts read "Blunder 2" in the report\'s rv-c text shade, no inline chess.com colour',
+           /<span class="rv4-count rv-c-blunder">Blunder 2<\/span> · <span class="rv4-count rv-c-inaccuracy">Inaccuracy 1<\/span>/.test(c.teams)
+           && !/style="color:/.test(c.teams), c.teams);
+        ok('SHOT-REVIEW-15: the move badge shows the class label, and the score its sign',
+           />Inaccuracy<\/span>/.test(c.moves) && /rv4-cp">\+0\.35</.test(c.moves), c.moves);
+        const M = c.Mephisto4PC;
+        ok('SHOT-REVIEW-15: scoreText signs pawns as the two-player report does', M.scoreText(35) === '+0.35' && M.scoreText(0) === '+0.00' && M.scoreText(-130) === '-1.30', [35, 0, -130].map(M.scoreText));
+    } catch (e) { fails++; console.log('FAIL SHOT-REVIEW-15 threw: ' + (e && e.stack || e)); }
+    const css = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8');
+    ok('SHOT-REVIEW-15: the board shrinks with its column (max 448px) and the counts take the --rv-t shade',
+       /\.rv4-boardwrap \{[^}]*flex: 0 1 448px;[^}]*min-width: 0;/.test(css) && /\.rv4-board \{[^}]*width: 100%;[^}]*max-width: 448px;[^}]*aspect-ratio: 1;/.test(css)
+       && !/\.rv4-board \{[^}]*height: 448px/.test(css) && /\.rv4-team \.rv4-count \{[^}]*color: var\(--rv-t\)/.test(css));
 }

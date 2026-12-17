@@ -732,8 +732,10 @@ function render4pc() {
     // the groups (two teams, or four FFA seats) with each one's accuracy and classifier counts
     $('rv4_teams').innerHTML = (r.groupNames || r.teamNames).map((name, t) => {
         const counts = r.counts[t] || {};
+        // The 2-player report's text shades: chess.com's bright fills were 1.6-3.4:1 on the light page. Label
+        // before count, so no locale needs a plural ("2 blunder").
         const named = (C.CLASS_NOTABLE || []).filter(k => counts[k])
-            .map(k => `<span style="color:${(C.CLASS_COLOR || {})[k]}">${counts[k]} ${k}</span>`).join(' · ');
+            .map(k => `<span class="rv4-count rv-c-${k}">${esc(classLabel(k))} ${counts[k]}</span>`).join(' · ');
         // FFA has no per-move accuracy: the honest number is how often the seat played the engine's move
         const m = r.matched?.[t];
         const byMatch = r.accuracy[t] == null && m && r.isFfa;
@@ -745,7 +747,7 @@ function render4pc() {
 
     $('rv4_moves').innerHTML = r.moves.map(m => {
         const col = (C.CLASS_COLOR || {})[m.klass];
-        const badge = m.klass ? `<span class="rv4-klass" style="background:${col}">${m.klass}</span>` : '';
+        const badge = m.klass ? `<span class="rv4-klass" style="background:${col}">${esc(classLabel(m.klass))}</span>` : '';
         const cp = self.Mephisto4PC.scoreText(m.teamCpAfter) ?? '';   // a mate prints #N
         return `<div class="rv4-mv" data-ply="${m.ply + 1}">`
              + `<span class="rv4-seat">${esc(m.seatName)}</span>`

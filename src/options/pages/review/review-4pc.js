@@ -137,7 +137,8 @@ function scoreText(cp) {
     if (typeof cp !== 'number') return null;
     const C = self.MephistoClassify;
     if (C && C.isMateScore(cp)) return (cp > 0 ? '#' : '#-') + (C.MATE_CP - Math.abs(cp));
-    return (cp / 100).toFixed(2);
+    // signed, as the two-player report prints it
+    return (cp >= 0 ? '+' : '') + (cp / 100).toFixed(2);
 }
 
 // Search every position, then grade each move with the SHARED classifier. No human model or

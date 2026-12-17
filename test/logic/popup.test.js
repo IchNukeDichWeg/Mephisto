@@ -8864,7 +8864,7 @@ const G1 = (() => {
         [5, 9, 99998, -99997, 100000, null]);
     eq('G4: 4PC toTeamCp flips Blue and Green to Red/Yellow\'s terms and refuses a non-number',
         [T.toTeamCp(50, 'R'), T.toTeamCp(50, 'B'), T.toTeamCp(50, 'Y'), T.toTeamCp(50, 'G'), T.toTeamCp('50', 'R'), T.toTeamCp(null, 'R')], [50, -50, 50, -50, null, null]);
-    eq('G4: 4PC scoreText prints pawns or #N', [T.scoreText(123), T.scoreText(99997), T.scoreText(-99995), T.scoreText(null), T.scoreText(0)], ['1.23', '#3', '#-5', null, '0.00']);
+    eq('G4: 4PC scoreText prints signed pawns (as the two-player report) or #N', [T.scoreText(123), T.scoreText(99997), T.scoreText(-99995), T.scoreText(null), T.scoreText(0)], ['+1.23', '#3', '#-5', null, '+0.00']);
     eq('G4: 4PC errorText names the move a bad PGN4 broke at', [T.errorText({error: 'bad'}), T.errorText({error: 'bad', ply: 4})],
         ['bad', "bad (move 5, counting every player's move from the start)"]);
     const fen4 = 'R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-0-' + ['14', '14', '14', '14', '14', '14', '14', '14', '14', '14', '14', '3,rP,10', '3,bK,dyQ,9', '14'].join('/');
