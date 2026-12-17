@@ -1028,6 +1028,7 @@
   "set.macro_remove_step": "Quitar este paso",
   "set.macro_remove": "Quitar",
   "set.macro_key_clash": "{key} ya lo usa «{owner}» - elige otra tecla o pulsa Esc para cancelar.",
+  "set.hk_capture_hint": "Pulsa la nueva tecla. Esc cancela, Retroceso la borra.",
   "set.macro_reset_cleared": "Atajos restablecidos. {n} tecla(s) de macro coincidían con un valor por defecto restaurado y se borraron - las macros se conservan.",
   "panel.shortcuts_title": "Atajos de teclado",
   "panel.shortcuts_hint": "{key} o Esc cierra esta lista. Reasigna teclas y crea macros en Ajustes - Atajos de teclado.",

@@ -1028,6 +1028,7 @@
   "set.macro_remove_step": "Bu adımı kaldır",
   "set.macro_remove": "Kaldır",
   "set.macro_key_clash": "{key} zaten “{owner}” tarafından kullanılıyor - başka bir tuş seç ya da iptal için Esc.",
+  "set.hk_capture_hint": "Yeni tuşa basın. Esc iptal eder, Backspace temizler.",
   "set.macro_reset_cleared": "Kısayollar sıfırlandı. {n} makro tuşu geri yüklenen bir varsayılanla çakıştığı için temizlendi - makrolar korunuyor.",
   "panel.shortcuts_title": "Klavye kısayolları",
   "panel.shortcuts_hint": "{key} veya Esc bu listeyi kapatır. Tuşları yeniden atamak ve makro oluşturmak için Ayarlar - Kısayol tuşları.",

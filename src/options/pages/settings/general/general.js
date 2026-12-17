@@ -494,7 +494,10 @@ class GeneralSettings extends SettingsPage {
             const k = btn.dataset.k;
             shown = shown.includes(k) ? shown.filter(x => x !== k) : [...shown, k];
             MephistoConfig.set('live_classify_which', JSON.stringify(shown));
+            // paint() replaces the focused chip: without this a Space toggle drops focus to <body>
+            const had = host.contains(document.activeElement);
             paint();
+            if (had) host.querySelector(`[data-k="${k}"]`)?.focus();
         });
         const syncRow = () => { row.style.display = (toggle?.checked || onBoard?.checked) ? '' : 'none'; };
         toggle?.addEventListener('change', syncRow);
@@ -889,9 +892,11 @@ class GeneralSettings extends SettingsPage {
         const say = (text) => { if (macroMsg) macroMsg.textContent = text; };
         const ownerName = (o) => o.startsWith('macro:')
             ? t('set.macro_n', 'Macro {n}', {n: Number(o.slice(6)) + 1}) : (LABELS[o] || o);
-        const smallBtn = (text, onClick) => {
+        // `id` (data-hk) names the button across rebuilds, so render() can put focus back on it
+        const smallBtn = (text, onClick, id) => {
             const b = document.createElement('button');
             b.type = 'button';
+            b.dataset.hk = id;
             b.textContent = text;
             b.addEventListener('click', onClick);
             return b;
@@ -906,30 +911,35 @@ class GeneralSettings extends SettingsPage {
                 label.textContent = t('set.macro_n', 'Macro {n}', {n: i + 1});
                 const cap = `macro:${i}`;
                 const keyBtn = smallBtn(capturing === cap ? 'press a key…' : pretty(m.key),
-                    () => { capturing = (capturing === cap) ? null : cap; render(); });
+                    () => toggleCapture(cap), `m:${i}`);
                 keyBtn.className = (capturing === cap) ? 'capturing' : '';
                 const steps = document.createElement('span');
                 steps.className = 'set-macro-steps';
                 m.steps.forEach((step, j) => {
                     const sel = document.createElement('select');
                     sel.className = 'browser-default'; // Materialize would hide a select it did not init
+                    sel.dataset.hk = `p:${i}:${j}`;
                     sel.add(new Option(t('set.macro_pick_step', 'Choose an action…'), '', false, !step));
                     for (const a of ORDER) sel.add(new Option(LABELS[a] || a, a, false, a === step));
                     sel.addEventListener('change', () => { m.steps[j] = sel.value; saveMacros(); });
                     steps.appendChild(sel);
                     if (m.steps.length > 1) {
-                        const x = smallBtn('×', () => { m.steps.splice(j, 1); saveMacros(); render(); });
+                        // focus goes to the step that moved up, else the one before
+                        const x = smallBtn('×', () => { m.steps.splice(j, 1); saveMacros();
+                            render([`x:${i}:${j}`, `x:${i}:${j - 1}`, `p:${i}:${Math.max(0, j - 1)}`]); }, `x:${i}:${j}`);
                         x.title = t('set.macro_remove_step', 'Remove this step');
                         steps.appendChild(x);
                     }
                 });
                 if (m.steps.length < MAX_STEPS) {
+                    // focus goes to the new step's select: picking its action is the next thing to do
                     steps.appendChild(smallBtn(t('set.macro_add_step', '+ Step'),
-                        () => { m.steps.push(''); saveMacros(); render(); }));
+                        () => { m.steps.push(''); saveMacros(); render([`p:${i}:${m.steps.length - 1}`]); }, `s:${i}`));
                 }
                 const del = smallBtn(t('set.macro_remove', 'Remove'), () => {
-                    macros.splice(i, 1); saveMacros(); capturing = null; say(''); render();
-                });
+                    macros.splice(i, 1); saveMacros(); capturing = null; say('');
+                    render([`m:${i}`, `m:${i - 1}`, 'add']);
+                }, `r:${i}`);
                 row.append(label, keyBtn, steps, del);
                 macroBox.appendChild(row);
             });
@@ -939,7 +949,8 @@ class GeneralSettings extends SettingsPage {
             macros.push({key: '', steps: ['']});
             saveMacros();
             capturing = `macro:${macros.length - 1}`; // straight to choosing its key
-            render();
+            say(captureHint());
+            render([`m:${macros.length - 1}`]);
         });
 
         // Custom toggles: each HOTKEY_CUSTOM row also picks the checkbox setting its key flips
@@ -988,7 +999,23 @@ class GeneralSettings extends SettingsPage {
             return sel;
         };
 
-        const render = () => {
+        // the role=status line below the macros says a capture started: the button's new text alone
+        // is not announced
+        const captureHint = () => t('set.hk_capture_hint', 'Press the new key. Esc cancels, Backspace clears.');
+        const toggleCapture = (id) => {
+            capturing = (capturing === id) ? null : id;
+            say(capturing ? captureHint() : '');
+            render();
+        };
+        const findHk = (id) => id === 'add' ? macroAdd
+            : container.querySelector(`[data-hk="${id}"]`) || macroBox?.querySelector(`[data-hk="${id}"]`);
+        // A rebuild destroys the focused button, and focus then falls to <body>: the ring vanishes and a
+        // screen reader loses its place after every rebind. `want` lists where focus goes, first found
+        // wins; by default the rebuilt copy of the focused button. Only while focus was in the editor.
+        const render = (want) => {
+            const had = document.activeElement;
+            const inside = !!had && (had === macroAdd || container.contains(had) || !!macroBox?.contains(had));
+            want = want || [had?.dataset?.hk];
             container.innerHTML = '';
             for (const action of ORDER) {
                 const row = document.createElement('div');
@@ -996,7 +1023,7 @@ class GeneralSettings extends SettingsPage {
                 const label = document.createElement('span');
                 label.textContent = LABELS[action];
                 const btn = smallBtn((capturing === action) ? 'press a key…' : pretty(bindings[action]),
-                    () => { capturing = (capturing === action) ? null : action; render(); });
+                    () => toggleCapture(action), `a:${action}`);
                 btn.className = (capturing === action) ? 'capturing' : '';
                 row.append(label, btn);
                 const ci = MephistoConfig.HOTKEY_CUSTOM.indexOf(action);
@@ -1004,6 +1031,8 @@ class GeneralSettings extends SettingsPage {
                 container.appendChild(row);
             }
             renderMacros();
+            const next = inside && want.map(id => id && findHk(id)).find(Boolean);
+            if (next) next.focus();
         };
         // the listener below outlives this page: a capture left open rebound the next key pressed anywhere
         document.defaultView?.addEventListener?.('hashchange', () => { capturing = null; });

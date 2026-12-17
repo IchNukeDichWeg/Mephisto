@@ -144,7 +144,7 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc} = require('./harness');
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const g0 = gj.indexOf('    initHotkeys() {'), g1 = gj.indexOf('    initUiMode() {');
     const el = () => ({kids: [], on: {}, className: '', textContent: '', set innerHTML(v) { this.kids = []; },
-        classList: {add() {}}, value: '',
+        classList: {add() {}}, value: '', dataset: {},
         appendChild(c) { this.kids.push(c); }, append(...c) { this.kids.push(...c); },
         addEventListener(t, f) { this.on[t] = f; }, add() {}});
     const store = {hotkeys: JSON.stringify({autoplay: 'a'}), hotkey_macros: JSON.stringify([{key: 'x', steps: ['autoplay']}])};
@@ -2582,7 +2582,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('GENERALJS-2 (3.1.337): initHotkeys found', g0 > 0 && g1 > g0, [g0, g1]);
     if (!(g0 > 0 && g1 > g0)) return;
     const el = () => ({kids: [], on: {}, className: '', textContent: '', set innerHTML(v) { this.kids = []; },
-        classList: {add() {}}, value: '',
+        classList: {add() {}}, value: '', dataset: {},
         appendChild(c) { this.kids.push(c); }, append(...c) { this.kids.push(...c); },
         addEventListener(t, f) { this.on[t] = f; }, add() {}});
     const store = {hotkeys: JSON.stringify({autoplay: 'a'}), hotkey_macros: '[]'};
@@ -3272,6 +3272,7 @@ const G7 = (() => {
             setAttribute(k, v) { this.attrs[k] = String(v); },
             getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; },
             appendChild(c) { this.children.push(c); c.parentElement = this; return c; },
+            contains(x) { for (; x; x = x.parentElement) if (x === this) return true; return false; },
             querySelector() { return null; },
             querySelectorAll() { return []; },
             closest() { return null; },
@@ -5042,3 +5043,96 @@ const G7 = (() => {
     ok('GENERALJS-VIS-15: #tb_path_status keeps its double spaces (pre-wrap) and steady digits (tabular-nums)',
        /white-space:\s*pre-wrap/.test(rule) && /font-variant-numeric:\s*tabular-nums/.test(rule), rule);
 }
+// ---- GENERALJS-VIS-11 / VIS-A11Y-12 (3.1.343): the hotkey editor and the verdict chips keep keyboard focus ----
+// Every click and capture rebuilt the rows with innerHTML and focus fell to <body>. The REAL initHotkeys
+// and initClassifyChips run here against a stub DOM that tracks attachment and document.activeElement.
+const HK = (() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const slice = (a, b) => { const i = gj.indexOf(a), j = gj.indexOf(b, i); if (i < 0 || j < 0) throw new Error('slice ' + a); return gj.slice(i, j); };
+    const methods = slice('    initClassifyChips() {', '    // Local Tablebases') + slice('    initHotkeys() {', '    initUiMode() {');
+    const make = (opts = {}) => {
+        const store = Object.assign({}, opts.store);
+        const doc = {activeElement: null, keydown: []};
+        const el = (tag) => {
+            const e = {tag, kids: [], parent: null, dataset: {}, on: {}, style: {}, className: '', textContent: '', value: '', title: '',
+                classList: {add() {}},
+                set innerHTML(v) {
+                    for (const k of this.kids) k.parent = null;
+                    this.kids = [];
+                    String(v).replace(/data-k="(\w+)"/g, (m, k) => { const c = el('button'); c.dataset.k = k; this.appendChild(c); return m; });
+                },
+                appendChild(c) { c.parent = this; this.kids.push(c); return c; },
+                append(...c) { c.forEach(x => this.appendChild(x)); },
+                add() {},
+                addEventListener(t, f) { this.on[t] = f; },
+                contains(x) { for (; x; x = x.parent) if (x === this) return true; return false; },
+                closest() { return this; },
+                querySelector(q) {
+                    const m = /^\[data-(hk|k)="([^"]*)"\]$/.exec(q);
+                    const walk = (n) => { for (const c of n.kids) { if (m && c.dataset[m[1]] === m[2]) return c; const r = walk(c); if (r) return r; } return null; };
+                    return walk(this);
+                },
+                focus() { doc.activeElement = this; },
+            };
+            return e;
+        };
+        const body = el('body');
+        const els = {};
+        Object.assign(doc, {body, createElement: el,
+            getElementById: (id) => els[id] || (els[id] = body.appendChild(el('div'))),
+            addEventListener(t, f) { if (t === 'keydown') doc.keydown.push(f); }});
+        doc.activeElement = body;
+        const c = vm.createContext({store, queueMicrotask, setTimeout() {}, document: doc,
+            $: (id) => doc.getElementById(id),
+            Option: function (text, value) { this.text = text; this.value = value; },
+            MephistoI18n: {t: (k, d, v) => String(d).replace(/\{(\w+)\}/g, (m, n) => (v && n in v) ? String(v[n]) : m)},
+            MephistoConfig: {HOTKEY_LABELS: {manual_play: 'Play move'}, HOTKEY_MACRO_MAX_STEPS: 8, HOTKEY_CUSTOM: [],
+                hotkeyCustom: () => [], get: (k) => store[k], set: (k, v) => { store[k] = v; }, remove: (k) => { delete store[k]; },
+                hotkeys: () => JSON.parse(store.hotkeys || '{"manual_play":" "}'), hotkeyMacros: () => JSON.parse(store.hotkey_macros || '[]'),
+                hotkeyString: (e) => e.key, hotkeyOwner: () => null,
+                hotkeyPretty: (k, t, sep = '+') => k.split(/\+(?=.)/).map(p => p === ' ' ? t('key.space', 'Space') : (p.length === 1 ? p.toUpperCase() : p)).join(sep)}});   // the stub the other hotkey tests use
+        vm.runInContext('class Page { formElements = [];\n' + methods + '}\nvar page = new Page(); page.initHotkeys(); page.initClassifyChips();', c);
+        const key = (k, extra) => { let prevented = false;
+            doc.keydown.forEach(f => f(Object.assign({key: k, preventDefault() { prevented = true; }, stopPropagation() {}}, extra)));
+            return prevented; };
+        const find = (hk) => body.querySelector(`[data-hk="${hk}"]`);
+        // a keyboard press on a button: it holds focus, then activates
+        const press = (hk) => { const b = hk === 'add' ? els.hotkey_macro_add_btn : find(hk); b.focus(); b.on.click(); };
+        const focused = () => !body.contains(doc.activeElement) ? 'detached' : doc.activeElement === body ? 'body'
+            : doc.activeElement === els.hotkey_macro_add_btn ? 'add' : doc.activeElement.dataset.hk || 'chip:' + doc.activeElement.dataset.k;
+        return {ok, doc, els, store, key, find, press, focused};
+    };
+    return {ok, make};
+})();
+(async () => {
+    const {ok, make} = HK;
+    const h = make();
+    await Promise.resolve();                                        // initHotkeys renders in a microtask
+    const seen = [];
+    h.press('a:manual_play');
+    seen.push(h.focused(), h.find('a:manual_play')?.className, h.els.hotkey_macro_msg.textContent !== '');
+    h.key('m');
+    seen.push(h.focused(), h.find('a:manual_play')?.textContent, h.els.hotkey_macro_msg.textContent);
+    ok('GENERALJS-VIS-11: a keyboard rebind keeps focus on the rebuilt key button, and the role=status line announces the capture',
+       JSON.stringify(seen) === JSON.stringify(['a:manual_play', 'capturing', true, 'a:manual_play', 'M', '']), seen);
+    const m = [];
+    h.press('add');                  m.push(h.focused());
+    h.key('j');                      m.push(h.focused());
+    h.press('s:0');                  m.push(h.focused());
+    h.press('x:0:0');                m.push(h.focused());
+    h.press('r:0');                  m.push(h.focused());
+    ok('GENERALJS-VIS-11: macro buttons hand focus on: Add macro -> its key, + Step -> the new step, × -> the step left, Remove -> Add macro',
+       JSON.stringify(m) === JSON.stringify(['m:0', 'm:0', 'p:0:1', 'p:0:0', 'add']), m);
+    const host = h.els.live_classify_which;
+    const chip = host.querySelector('[data-k="best"]');
+    chip.focus();
+    host.on.click({target: chip});
+    ok('GENERALJS-VIS-11: toggling a verdict chip keeps focus on the repainted chip',
+       h.focused() === 'chip:best' && JSON.parse(h.store.live_classify_which).includes('best') === false, [h.focused(), h.store.live_classify_which]);
+    // focus outside the editor (a mouse user) is never pulled into it
+    const h2 = make();
+    await Promise.resolve();
+    h2.find('a:manual_play').on.click();
+    ok('GENERALJS-VIS-11: ...but a rebuild with focus outside the editor moves no focus', h2.focused() === 'body', h2.focused());
+})().catch(e => { fails++; console.log('FAIL GENERALJS-VIS-11 checks threw: ' + (e && e.stack || e)); });

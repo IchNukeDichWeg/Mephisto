@@ -1028,6 +1028,7 @@
   "set.macro_remove_step": "Diesen Schritt entfernen",
   "set.macro_remove": "Entfernen",
   "set.macro_key_clash": "{key} ist schon an „{owner}“ vergeben - wähle eine andere Taste oder brich mit Esc ab.",
+  "set.hk_capture_hint": "Drücke die neue Taste. Esc bricht ab, Rücktaste löscht.",
   "set.macro_reset_cleared": "Tastenkürzel zurückgesetzt. {n} Makro-Taste(n) kollidierten mit einem wiederhergestellten Standard und wurden geleert - die Makros bleiben erhalten.",
   "panel.shortcuts_title": "Tastenkürzel",
   "panel.shortcuts_hint": "{key} oder Esc schließt diese Liste. Tasten neu belegen und Makros bauen unter Einstellungen - Tastenkürzel.",

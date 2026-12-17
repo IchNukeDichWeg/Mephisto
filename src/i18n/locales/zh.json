@@ -1028,6 +1028,7 @@
   "set.macro_remove_step": "删除此步骤",
   "set.macro_remove": "删除",
   "set.macro_key_clash": "{key} 已被“{owner}”使用 - 请换一个按键，或按 Esc 取消。",
+  "set.hk_capture_hint": "请按新的按键。Esc 取消,Backspace 清除。",
   "set.macro_reset_cleared": "快捷键已恢复默认。{n} 个宏按键与恢复的默认按键冲突，已被清除 - 宏本身保留。",
   "panel.shortcuts_title": "键盘快捷键",
   "panel.shortcuts_hint": "{key} 或 Esc 关闭此列表。在 设置 - 快捷键 中重新绑定按键和创建宏。",

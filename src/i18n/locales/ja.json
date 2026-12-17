@@ -1028,6 +1028,7 @@
   "set.macro_remove_step": "このステップを削除",
   "set.macro_remove": "削除",
   "set.macro_key_clash": "{key} は「{owner}」で使用中です - 別のキーを選ぶか、Esc でキャンセルしてください。",
+  "set.hk_capture_hint": "新しいキーを押してください。Esc で取り消し、Backspace で解除します。",
   "set.macro_reset_cleared": "ショートカットを初期化しました。{n} 個のマクロのキーが復元された既定と重なったため消去しました - マクロ自体は残っています。",
   "panel.shortcuts_title": "キーボードショートカット",
   "panel.shortcuts_hint": "{key} または Esc でこの一覧を閉じます。キーの変更とマクロの作成は 設定 - ショートカットキー から。",

@@ -1028,6 +1028,7 @@
   "set.macro_remove_step": "Supprimer cette étape",
   "set.macro_remove": "Supprimer",
   "set.macro_key_clash": "{key} est déjà utilisée par « {owner} » - choisissez une autre touche, ou Échap pour annuler.",
+  "set.hk_capture_hint": "Appuyez sur la nouvelle touche. Échap annule, Retour arrière efface.",
   "set.macro_reset_cleared": "Raccourcis réinitialisés. {n} touche(s) de macro correspondaient à un raccourci par défaut restauré et ont été effacées - les macros sont conservées.",
   "panel.shortcuts_title": "Raccourcis clavier",
   "panel.shortcuts_hint": "{key} ou Échap ferme cette liste. Réassignez les touches et créez des macros dans Paramètres - Raccourcis clavier.",
