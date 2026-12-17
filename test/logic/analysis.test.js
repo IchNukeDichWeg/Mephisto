@@ -2578,7 +2578,7 @@ globalThis.largeBoardTable = () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
     const c = {Core: {clamp: (v, a, b) => Math.min(b, Math.max(a, v))}, esc: (x) => String(x)};
-    vm.runInNewContext(['tr', 'BAND_PX_PER_UNIT', 'bandGeo', 'bandX', 'BAND_LABEL_GAP', 'bandsChart'].map(n => declSrc(src, n)).join('\n')
+    vm.runInNewContext(['tr', 'BAND_PX_PER_UNIT', 'bandGeo', 'BAND_GLYPH', 'bandSanWidth', 'bandX', 'BAND_LABEL_GAP', 'bandsChart'].map(n => declSrc(src, n)).join('\n')
         + ';this.bandGeo = bandGeo; this.bandsChart = bandsChart; this.GAP = BAND_LABEL_GAP;', c);
     // measured: a fixed 340-unit box in the 924 px column drew 8.5-unit text at 21 px
     ok('BAND-CHART: the box is ~1.5 px a unit, 340 the floor, 960 the cap',
@@ -2612,7 +2612,7 @@ globalThis.largeBoardTable = () => {
     ok('BAND-CHART: no axis tick sits against the last, which ends at the plot edge',
        JSON.stringify(ticks) === JSON.stringify([['1100', 'middle'], ['1300', 'middle'], ['1500', 'middle'], ['1700', 'middle'], ['1900', 'middle'], ['2200', 'end']]), ticks);
     ok('BAND-CHART: the render and the hover share one geometry from the host width, redrawn on resize',
-       /const geo = bandGeo\(host\.clientWidth\);[^\n]*\n(?:\s*\/\/[^\n]*\n)?\s*const focused = [^\n]*\n\s*host\.innerHTML = bandsChart\(steps, series, geo\);\s*wireBandsHover\(host, steps, series, geo\);/.test(src)
+       /const geo = bandGeo\(host\.clientWidth, series\.map\(s => s\.san\)\);[^\n]*\n(?:\s*\/\/[^\n]*\n)?\s*const focused = [^\n]*\n\s*host\.innerHTML = bandsChart\(steps, series, geo\);\s*wireBandsHover\(host, steps, series, geo\);/.test(src)
        && /new ResizeObserver\(\(\) => \{\s*if \(lastBands && host\.querySelector\('\.an-band-svg'\) && bandGeo\(host\.clientWidth\)\.W !== host\.__bandW\) \{\s*drawBands\(host, lastBands\.steps, lastBands\.series\);/.test(src)
        && /drawBands\(host, steps, series\);\s*lastBands = \{pos, steps, series, kind\};/.test(src)
        && /function wireBandsHover\(host, steps, series, geo\) \{[\s\S]{0,300}const \{X0, X1, Y0, Y1\} = geo;/.test(src));
@@ -3752,7 +3752,7 @@ globalThis.largeBoardTable = () => {
     const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
     const c = {Core: {clamp: (v, lo, hi) => Math.max(lo, Math.min(hi, v))}, esc: String};
     vm.createContext(c);
-    vm.runInContext(decls(an, 'tr', 'numText', 'BAND_PX_PER_UNIT', 'bandGeo', 'bandX', 'BAND_LABEL_GAP', 'bandsChart', 'wireBandsHover'), c);
+    vm.runInContext(decls(an, 'tr', 'numText', 'BAND_PX_PER_UNIT', 'bandGeo', 'BAND_GLYPH', 'bandSanWidth', 'bandX', 'BAND_LABEL_GAP', 'bandsChart', 'wireBandsHover'), c);
     const steps = ['1100', '1200', '1300', '1400', '1500', '1600', '1700', '1800', '1900', '2200'];
     const geo = c.bandGeo(924);
     const ys = steps.map((b, i) => 0.1 + i * 0.05);
@@ -3778,4 +3778,39 @@ globalThis.largeBoardTable = () => {
     const got = [at(pts[8] + 10), at(pts[9] - 10), at(pts[8] + (pts[9] - pts[8]) * 0.4), at(pts[3])];
     ok('SHOT-ANALYSIS-10: the hover readout names the band nearest the pointer on the rating-spaced axis',
        JSON.stringify(got) === JSON.stringify(['1900', '2200', '1900', '1400']), got);
+}
+// ---- SHOT-ANALYSIS-11 / ANALYSIS-VIS-14: the chart key steps by each SAN's width, and a long end label is not clipped ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const c = {Core: {clamp: (v, lo, hi) => Math.max(lo, Math.min(hi, v))}, esc: String};
+    vm.createContext(c);
+    vm.runInContext(decls(an, 'tr', 'BAND_PX_PER_UNIT', 'bandGeo', 'BAND_GLYPH', 'bandSanWidth', 'bandX', 'BAND_LABEL_GAP', 'bandsChart'), c);
+    // widths measured in the rig's Chrome (system-ui, 9.5-unit semibold): the estimate must not come in under them
+    const measured = {e4: 12.29, Nf3: 17.59, 'Bxf7+': 28.28, 'O-O-O': 32.1, Nbxd7: 30.52, 'exd8=Q': 37.51, 'Raxd1+': 34.91, 'Nbxd7+': 36.92, 'exd8=Q+': 43.9, 'Qxh7#': 30.65};
+    ok('SHOT-ANALYSIS-11: the SAN width estimate is at or above every width measured in Chrome',
+       Object.entries(measured).every(([s, w]) => c.bandSanWidth(s) >= w), Object.fromEntries(Object.keys(measured).map(s => [s, c.bandSanWidth(s)])));
+    const steps = ['1100', '1500', '1900', '2200'];
+    measured['exd8=N'] = 37.51 - 7.57 + 7.36;                                    // Q swapped for N
+    const sets = [['e4', 'O-O-O', 'Nbxd7', 'exd8=Q', 'Raxd1+', 'Nbxd7+', 'Nf3', 'exd8=Q+'],
+                  ['exd8=Q+', 'Raxd1+', 'O-O-O', 'Nbxd7+', 'Bxf7+', 'Nbxd7', 'exd8=N', 'Qxh7#']];
+    for (const hw of [924, 0]) for (const sans of sets) {
+        const series = sans.map((san, i) => ({san, cls: 'an-ser an-s' + i, colour: '#000', ys: steps.map(() => 0.9 - i * 0.11)}));
+        const geo = c.bandGeo(hw, sans), svg = c.bandsChart(steps, series, geo);
+        const key = [...svg.matchAll(new RegExp(`<text x="([-\\d.]+)" y="${geo.Y0 - 9}" font-size="([\\d.]+)"[^>]*>([^<]+)</text>`, 'g'))]
+            .map(m => ({end: +m[1], fs: +m[2], san: m[3]}));
+        const boxes = key.map(k => [k.end - measured[k.san] * k.fs / 9.5, k.end]);
+        const apart = boxes.every((b, i) => i === 0 || b[0] - boxes[i - 1][1] >= 2);
+        ok(`SHOT-ANALYSIS-11: at ${geo.W} units the key labels (measured widths) keep a gap and stay inside the box (${sans[0]}...)`,
+           key.length === 8 && apart && boxes[0][0] >= 0 && boxes[7][1] <= geo.W && key.every(k => k.fs >= 7), {boxes, fs: key[0]?.fs});
+        if (sans !== sets[0]) continue;
+        const endLabels = [...svg.matchAll(new RegExp(`<text x="${geo.X1 + 5}" y="[\\d.]+"[^>]*>([^<]+)</text>`, 'g'))].map(m => m[1]);
+        ok(`SHOT-ANALYSIS-11: at ${geo.W} units a labelled 'exd8=Q+' ends inside the box`,
+           endLabels.includes('exd8=Q+') && geo.X1 + 5 + measured['exd8=Q+'] <= geo.W, {X1: geo.X1, W: geo.W, endLabels});
+    }
+    const short = c.bandsChart(steps, [{san: 'e4', ys: [1, 1, 1, 1]}, {san: 'Nf3', ys: [0, 0, 0, 0.1]}], c.bandGeo(924, ['e4', 'Nf3']));
+    const shortKey = [...short.matchAll(/<text x="([-\d.]+)" y="17"[^>]*>([^<]+)<\/text>/g)].map(m => [m[2], +m[1]]);
+    ok('SHOT-ANALYSIS-11: short SANs keep the 40-unit right margin and the 30-unit key step',
+       c.bandGeo(924, ['e4', 'd4', 'Nf3']).X1 === 576 && c.bandGeo(924).X1 === 576
+       && JSON.stringify(shortKey) === JSON.stringify([['e4', 546], ['Nf3', 576]]), shortKey);
 }

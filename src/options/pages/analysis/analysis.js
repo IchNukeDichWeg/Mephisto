@@ -1785,10 +1785,18 @@ const BAND_COLOURS = ['#2f7d41', '#1f6fb5', '#b35900', '#7b4fb0', '#b8333a', '#0
 // The width follows the column at about 1.5 px a unit: a fixed 340-unit box stretched to an 830 px
 // column drew its 8.5-unit text at 21 px. 340 is the floor (a narrow column scales it down as before).
 const BAND_PX_PER_UNIT = 1.5;
-function bandGeo(hostWidth) {
+// `sans`: the moves drawn. The right margin holds the end labels (at X1 + 5): 40 units clipped a long SAN
+// ('exd8=Q+' is 43.9 units), so it grows to fit the widest one, up to 70.
+function bandGeo(hostWidth, sans = []) {
     const W = Core.clamp(Math.round((hostWidth || 0) / BAND_PX_PER_UNIT), 340, 960);
-    return {X0: 46, X1: W - 40, Y0: 26, Y1: 152, W, H: 178};
+    const right = Core.clamp(Math.ceil(Math.max(0, ...sans.map(bandSanWidth)) + 9), 40, 70);
+    return {X0: 46, X1: W - right, Y0: 26, Y1: 152, W, H: 178};
 }
+// A SAN's width at the chart's 9.5-unit semibold, from its length: measured in Chrome (system-ui) a glyph
+// is 3.9 (f) to 7.6 (O, Q) units, and 0.72 em a glyph came out at or above every SAN tried
+// ('Nbxd7' 30.5 -> 34.2, 'exd8=Q' 37.5 -> 41.0). An estimate, so the chart's string needs no DOM.
+const BAND_GLYPH = 9.5 * 0.72;
+function bandSanWidth(san) { return String(san || '').length * BAND_GLYPH; }
 // x BY RATING, not by index: Maia 1's bands are 1100..1900 in 100s and then 2200, and index spacing drew
 // that 300-point jump as wide as one 100-point step (a slope three times too steep). Steps that are not
 // all numbers fall back to even spacing.
@@ -1863,9 +1871,23 @@ function bandsChart(steps, series, geo) {
       + (labelY.has(i) ? `<text x="${X1 + 5}" y="${labelY.get(i) + 3}" font-size="9.5" font-weight="600"
               class="${s.cls}" fill="${s.colour}">${esc(s.san)}</text>` : '')).join('');
 
-    // the key sits above the plot, in reading order
+    // the key sits above the plot, in reading order, ending at X1. A fixed 30-unit step ran 'O-O-O' (32.1)
+    // and 'Nbxd7' (30.5) into their left neighbour: each label now steps by its own width plus a gap, 30
+    // at least. A key that would run off the left edge moves right, into the margin above the end labels.
+    // Eight long SANs (about 300 units) do not fit a 340-unit chart at all: only then the key's text
+    // shrinks to fit the box's width.
+    const ws = series.map(s => bandSanWidth(s.san));
+    const tight = ws.reduce((a, w) => a + w + 6, -6);
+    const fit = tight > W - 8 ? (W - 8 - 6 * (series.length - 1)) / (tight - 6 * (series.length - 1)) : 1;
+    const ends = [];
+    for (let i = series.length - 1, e = X1; i >= 0; i--) {
+        ends[i] = e;
+        e -= fit < 1 ? ws[i] * fit + 6 : Math.max(30, ws[i] + 6);
+    }
+    const start = series.length ? ends[0] - ws[0] * fit : 4;
+    const nudge = Core.clamp(4 - start, 0, Math.max(0, W - 4 - X1));
     const key = series.map((s, i) =>
-        `<text x="${X1 - (series.length - 1 - i) * 30}" y="${Y0 - 9}" font-size="9.5" font-weight="600"
+        `<text x="${ends[i] + nudge}" y="${Y0 - 9}" font-size="${+(9.5 * fit).toFixed(2)}" font-weight="600"
                text-anchor="end" class="${s.cls}" fill="${s.colour}">${esc(s.san)}</text>`).join('');
 
     return `<svg class="an-band-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img" tabindex="0"
@@ -2030,7 +2052,7 @@ function schedulePrefetch() {
 // Draws at the host's width. A resize redraws the chart on screen (lastBands): scaled instead, a
 // window widened after the draw brought the oversized text back.
 function drawBands(host, steps, series) {
-    const geo = bandGeo(host.clientWidth);
+    const geo = bandGeo(host.clientWidth, series.map(s => s.san));
     // a redraw replaces the focused chart: the keyboard keeps its place on it (show() reads __bandAt)
     const focused = host.contains?.(globalThis.document?.activeElement);
     host.innerHTML = bandsChart(steps, series, geo);
