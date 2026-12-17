@@ -64,6 +64,11 @@ const color_name = (c) => c === 'w' ? i18n('color.white', 'White') : i18n('color
 const to_play_best = (c, move) => c === 'w'
     ? i18n('panel.msg.white_to_play_best', 'White to play, best move is {move}', {move})
     : i18n('panel.msg.black_to_play_best', 'Black to play, best move is {move}', {move});
+// "White mates in 3": `mate` is White-relative and signed, so the readout names the mating side and
+// prints the count unsigned (it read "Checkmate in -3" whenever Black mated). 0: the side to move is mated.
+const mate_text = (mate) => mate === 0 ? i18n('panel.msg.checkmate', 'Checkmate!')
+    : mate > 0 ? i18n('panel.msg.white_mates_in', 'White mates in {n}', {n: mate})
+    : i18n('panel.msg.black_mates_in', 'Black mates in {n}', {n: Math.abs(mate)});
 // A readout cached as a builder (see update_best_move) is formatted on each paint, so it follows the language.
 const readout_text = (x) => typeof x === 'function' ? x() : x;
 
@@ -2203,7 +2208,7 @@ function on_engine_evaluation(info) {
         }
     }
     const {mate, score, depth} = l0;
-    update_evaluation(('mate' in l0) ? () => i18n('panel.msg.mate_in', 'Checkmate in {n}', {n: mate})
+    update_evaluation(('mate' in l0) ? () => mate_text(mate)
         : () => i18n('panel.msg.score_at_depth', 'Score: {score} at depth {depth}', {score: score / 100.0, depth}));
     render_wdl(l0);
     render_alt_lines();

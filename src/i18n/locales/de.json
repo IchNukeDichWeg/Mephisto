@@ -540,6 +540,8 @@
   "panel.msg.puzzle_rating": "Wertung {r}",
   "panel.msg.fourpc_to_play": "{seat} am Zug, bester Zug ist {move}",
   "panel.msg.mate_in": "Matt in {n}",
+  "panel.msg.white_mates_in": "Matt in {n} für Weiß",
+  "panel.msg.black_mates_in": "Matt in {n} für Schwarz",
   "panel.msg.score_at_depth": "Bewertung: {score} bei Tiefe {depth}",
   "rv.strength": "Spielstärke-Schätzung",
   "rv.strength_h": "Spielstärke-Schätzung",

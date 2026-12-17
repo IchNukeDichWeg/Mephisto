@@ -540,6 +540,8 @@
   "panel.msg.puzzle_rating": "等级分 {r}",
   "panel.msg.fourpc_to_play": "{seat} 行棋,最佳着法是 {move}",
   "panel.msg.mate_in": "{n} 步将杀",
+  "panel.msg.white_mates_in": "白方 {n} 步将杀",
+  "panel.msg.black_mates_in": "黑方 {n} 步将杀",
   "panel.msg.score_at_depth": "评估: {score},深度 {depth}",
   "rv.strength": "棋力估计",
   "rv.strength_h": "棋力估计",

@@ -540,6 +540,8 @@
   "panel.msg.puzzle_rating": "Classement {r}",
   "panel.msg.fourpc_to_play": "Au trait : {seat}, le meilleur coup est {move}",
   "panel.msg.mate_in": "Échec et mat en {n}",
+  "panel.msg.white_mates_in": "Les Blancs matent en {n}",
+  "panel.msg.black_mates_in": "Les Noirs matent en {n}",
   "panel.msg.score_at_depth": "Évaluation : {score} à la profondeur {depth}",
   "rv.strength": "Estimation de force",
   "rv.strength_h": "Estimation de force",

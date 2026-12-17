@@ -540,6 +540,8 @@
   "panel.msg.puzzle_rating": "Рейтинг {r}",
   "panel.msg.fourpc_to_play": "Ход: {seat}, лучший ход - {move}",
   "panel.msg.mate_in": "Мат в {n}",
+  "panel.msg.white_mates_in": "Белые ставят мат в {n}",
+  "panel.msg.black_mates_in": "Чёрные ставят мат в {n}",
   "panel.msg.score_at_depth": "Оценка: {score} на глубине {depth}",
   "rv.strength": "Оценка силы игры",
   "rv.strength_h": "Оценка силы игры",

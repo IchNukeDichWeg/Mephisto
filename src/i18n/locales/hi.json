@@ -540,6 +540,8 @@
   "panel.msg.puzzle_rating": "रेटिंग {r}",
   "panel.msg.fourpc_to_play": "{seat} की चाल, सर्वोत्तम चाल है {move}",
   "panel.msg.mate_in": "{n} चालों में शह-मात",
+  "panel.msg.white_mates_in": "सफ़ेद {n} चालों में शह-मात देगा",
+  "panel.msg.black_mates_in": "काला {n} चालों में शह-मात देगा",
   "panel.msg.score_at_depth": "मूल्यांकन: {score}, गहराई {depth} पर",
   "rv.strength": "खेल-शक्ति का अनुमान",
   "rv.strength_h": "खेल-शक्ति का अनुमान",

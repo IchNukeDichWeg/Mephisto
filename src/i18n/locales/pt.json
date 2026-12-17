@@ -540,6 +540,8 @@
   "panel.msg.puzzle_rating": "Rating {r}",
   "panel.msg.fourpc_to_play": "Joga {seat}, o melhor lance é {move}",
   "panel.msg.mate_in": "Xeque-mate em {n}",
+  "panel.msg.white_mates_in": "As brancas dão mate em {n}",
+  "panel.msg.black_mates_in": "As pretas dão mate em {n}",
   "panel.msg.score_at_depth": "Avaliação: {score} na profundidade {depth}",
   "rv.strength": "Estimativa de força",
   "rv.strength_h": "Estimativa de força",

@@ -354,6 +354,8 @@
   "panel.msg.puzzle_rating": "Rating {r}",
   "panel.msg.fourpc_to_play": "{seat} to play, best move is {move}",
   "panel.msg.mate_in": "Checkmate in {n}",
+  "panel.msg.white_mates_in": "White mates in {n}",
+  "panel.msg.black_mates_in": "Black mates in {n}",
   "panel.msg.score_at_depth": "Score: {score} at depth {depth}",
   "set.sec.updates": "Updates",
   "set.automatic_updates": "Automatic Updates",

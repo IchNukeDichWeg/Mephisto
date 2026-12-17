@@ -540,6 +540,8 @@
   "panel.msg.puzzle_rating": "레이팅 {r}",
   "panel.msg.fourpc_to_play": "{seat} 차례, 최선 수는 {move}",
   "panel.msg.mate_in": "{n}수 체크메이트",
+  "panel.msg.white_mates_in": "백이 {n}수 만에 체크메이트",
+  "panel.msg.black_mates_in": "흑이 {n}수 만에 체크메이트",
   "panel.msg.score_at_depth": "평가: {score} (깊이 {depth})",
   "rv.strength": "기력 추정",
   "rv.strength_h": "기력 추정",

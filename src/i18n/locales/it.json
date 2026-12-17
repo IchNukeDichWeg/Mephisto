@@ -540,6 +540,8 @@
   "panel.msg.puzzle_rating": "Punteggio {r}",
   "panel.msg.fourpc_to_play": "Muove {seat}, la mossa migliore è {move}",
   "panel.msg.mate_in": "Scacco matto in {n}",
+  "panel.msg.white_mates_in": "Il Bianco dà matto in {n}",
+  "panel.msg.black_mates_in": "Il Nero dà matto in {n}",
   "panel.msg.score_at_depth": "Valutazione: {score} a profondità {depth}",
   "rv.strength": "Stima della forza",
   "rv.strength_h": "Stima della forza",

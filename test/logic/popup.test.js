@@ -10409,3 +10409,30 @@ const G1 = (() => {
         ok('POPUP5-RARE-2: a native engine\'s searches are sampled', c.offered === 1 && c.median >= 3e6, [c.offered, c.median]);
     } catch (e) { fails++; console.log('FAIL POPUP5-RARE-2 threw: ' + (e && e.stack || e)); }
 }
+// ---- audit 3.1.343 SHOT-LIVE-8: a forced mate names the mating side and counts unsigned, never "Checkmate in -3" ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'), dir = ROOT + '/src/i18n/locales';
+    try {
+        const shown = [];
+        const c = vm.createContext({
+            PANEL_ROOT: {getElementById: () => null}, config: {threads: 1}, update_eval_bar() {}, render_wdl() {}, render_alt_lines() {},
+            update_evaluation: (t) => shown.push(t), opp_alert_maybe_fire() {}, last_pos_eval: null, last_eval: {fen: 'F'}, turn: 'b', dict: {}});
+        vm.runInContext(`function i18n(k, d, v) { return (dict[k] ?? d).replace(/\\{(\\w+)\\}/g, (m, n) => (v && n in v ? v[n] : m)); }
+            ${['mate_text', 'on_engine_evaluation'].map(n => declSrc(psrc, n)).join('\n')}`, c);
+        // the WASM parser stores mate White-relative: Black to move with "score mate 3" is mate -3
+        const paint = (mate) => { shown.length = 0; c.on_engine_evaluation({lines: [{depth: 20, mate}]}); return shown[0] && shown[0](); };
+        ok('SHOT-LIVE-8: Black mating reads "Black mates in 3"', paint(-3) === 'Black mates in 3', paint(-3));
+        ok('SHOT-LIVE-8: ...White mating reads "White mates in 2"', paint(2) === 'White mates in 2', paint(2));
+        ok('SHOT-LIVE-8: ...mate 0 (the side to move is mated) reads "Checkmate!", not "mates in 0"', paint(0) === 'Checkmate!' && paint(-0) === 'Checkmate!', [paint(0), paint(-0)]);
+        const bad = [];
+        for (const f of fs.readdirSync(dir).filter(n => n.endsWith('.json'))) {
+            c.dict = JSON.parse(fs.readFileSync(dir + '/' + f, 'utf8'));
+            const w = paint(5), b = paint(-5);
+            if (w === b || !w.includes('5') || !b.includes('5') || /-5|\{/.test(w + b)) bad.push([f, w, b]);
+        }
+        ok('SHOT-LIVE-8: every locale names the side in its own sentence, count unsigned', bad.length === 0, bad);
+        c.dict = JSON.parse(fs.readFileSync(dir + '/de.json', 'utf8'));
+        ok('SHOT-LIVE-8: German reads "Matt in 4 für Schwarz"', paint(-4) === 'Matt in 4 für Schwarz', paint(-4));
+    } catch (e) { fails++; console.log('FAIL SHOT-LIVE-8 threw: ' + (e && e.stack || e)); }
+}
