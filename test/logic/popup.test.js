@@ -12789,3 +12789,26 @@ const G1 = (() => {
     const fb = ['panel.calibrated_apply', 'panel.engine_advice_native', 'panel.engine_advice_small'].filter(k => !psrc.includes(`'${en[k]}'`));
     ok('POPUP5-VIS-8: ...and the code fallbacks and the tooltip markup match en.json', fb.length === 0 && html.includes(`data-tooltip="${en['panel.tip.turn_switch']}"`), fb);
 }
+// ---- audit 3.1.343 POPUP5-VIS-9: the "Updated to vX" notice glued the English release headline to a translated prefix ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const run = (lang) => {
+        const el = {textContent: '', title: 'stale', href: ''};
+        const note = {version: '9.9.9', headline: 'Faster engine start.'};
+        const c = vm.createContext({
+            PANEL_ROOT: {getElementById: (id) => id === 'update-notice' ? el : null},
+            MephistoI18n: {lang, DEFAULT_LANG: 'en'},
+            i18n: (key, dflt, vars) => (lang === 'en' ? '' : '[' + lang + '] ') + String(dflt).replace(/\{(\w+)\}/g, (m, k) => vars && k in vars ? vars[k] : m),
+            chrome: {runtime: {lastError: null, getManifest: () => ({version: '9.9.9'}), sendMessage() {}},
+                     storage: {local: {get: (k, cb) => cb({mephisto_whats_new: note}), remove() {}}}},
+            UPDATE_REPO_SLUG: 'x/y', show_notice() {}, check_for_update_assets() {}});
+        vm.runInContext(declSrc(psrc, 'check_for_update'), c);
+        c.check_for_update();
+        return {text: el.textContent, title: el.title};
+    };
+    const en = run('en'), de = run('de');
+    ok('POPUP5-VIS-9: English shows the headline in the notice', en.text === 'Updated to v9.9.9 - Faster engine start.' && en.title === '', en);
+    ok('POPUP5-VIS-9: ...another UI language keeps the notice in one language and puts the English headline in the tooltip',
+       de.text === '[de] Updated to v9.9.9' && de.title === 'Faster engine start.', de);
+}

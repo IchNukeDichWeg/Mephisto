@@ -11446,10 +11446,15 @@ function check_for_update() {
             if (chrome.runtime.lastError || !note ||
                 note.version !== chrome.runtime.getManifest().version) return check_for_update_assets(el);
             chrome.storage.local.remove('mephisto_whats_new');
-            el.textContent = note.headline
+            // The headline is the first sentence of the release notes, which are English only: in another UI
+            // language it would make a two-language sentence, so there it goes to the tooltip instead.
+            let en_ui = true;
+            try { en_ui = MephistoI18n.lang === MephistoI18n.DEFAULT_LANG; } catch (e) { /* no i18n layer: English */ }
+            el.textContent = note.headline && en_ui
                 ? i18n('panel.updated_to_with_note', 'Updated to v{v} - {note}',
                     {v: note.version, note: note.headline})
                 : i18n('panel.updated_to', 'Updated to v{v}', {v: note.version});
+            el.title = note.headline && !en_ui ? note.headline : '';
             show_notice(el);
             const url = `https://github.com/${UPDATE_REPO_SLUG}/releases/tag/v${note.version}`;
             el.href = url;
