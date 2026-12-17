@@ -1,9 +1,17 @@
 /* Toolbar-popup mode (Panel Style = "popup"): the page is top-level, so shrink the whole thing with
    zoom - Chrome sizes the popup window to the zoomed content, so it takes up much less screen. The
-   floating-panel iframe never gets this class (the content-script scales it separately). */
+   in-page panel never gets this class (the content-script scales it separately). */
 html.toolbar-popup {
     zoom: 0.7;
 }
+/* ...but the zoom took the panel's 11px text (column head, notices, FEN/PGN, notes, hotkey hints) to
+   7.7px on screen. Floor it at 13px, 9.1px after the zoom, the size of the panel's body text there.
+   The hint's !important beats the inline 0.82em annotate_hotkey_labels writes. */
+html.toolbar-popup #alt-lines .alt-head,
+html.toolbar-popup #update-notice, html.toolbar-popup #calibrate-notice, html.toolbar-popup #engine-notice,
+html.toolbar-popup #copyfen .mp-label, html.toolbar-popup #copypgn .mp-label,
+html.toolbar-popup #quick-settings .qs-note { font-size: 13px; }
+html.toolbar-popup #quick-settings .qs-toggle .qs-hk { font-size: 13px !important; }
 
 /* Panel palette: monochrome except green, "on / acting for you". :host as well as :root, because
    the in-page panel lives in a shadow root where :root matches nothing. */
