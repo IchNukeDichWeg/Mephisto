@@ -5109,3 +5109,31 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
            JSON.stringify(c.res) === JSON.stringify([1, 0, 1, 1, 2, 2]), c.res);
     } catch (e) { fails++; console.log('FAIL SHOT-REVIEW-15 resize threw: ' + (e && e.stack || e)); }
 }
+// ---- audit 3.1.343 VIS-CSS-25: the 4-player move badge takes the 2-player report's rv-c palette, not chess.com's fills ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    try {
+        const c = vm.createContext({console: {log() {}}}); c.self = c;
+        vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
+        vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-4pc.js', 'utf8'), c);
+        vm.runInContext(`
+            const els = {};
+            const $ = (id) => (els[id] ||= {textContent: '', innerHTML: '', classList: {add(){}, remove(){}}, querySelectorAll(){ return []; }});
+            const esc = s => String(s); function show4pcPly(){}
+            ` + ['tr', 'CLASS_LABEL', 'classLabel', 'fourpcReport', 'render4pc'].map(n => declSrc(rj, n)).join('\n') + `
+            fourpcReport = {variant: 'Teams', frames: [{}, {}, {}], tags: {}, teamNames: ['Red & Yellow', 'Blue & Green'],
+                            counts: [{}, {}], accuracy: [80, 90], seatName: {},
+                            moves: [{ply: 0, seatName: 'Red', token: 'h2-h3', klass: 'blunder', teamCpAfter: -300},
+                                    {ply: 1, seatName: 'Blue', token: 'b7-c7', klass: 'best', teamCpAfter: -300}]};
+            render4pc();
+            self.moves = $('rv4_moves').innerHTML;`, c);
+        const fills = Object.values(c.MephistoClassify.CLASS_COLOR);
+        ok('VIS-CSS-25: the 4-player badges carry the rv-c class of their verdict and no inline chess.com fill',
+           /<span class="rv4-klass rv-c-blunder">Blunder<\/span>/.test(c.moves) && /<span class="rv4-klass rv-c-best">Best<\/span>/.test(c.moves)
+           && !/style=/.test(c.moves) && !fills.some(f => c.moves.includes(f)), c.moves);
+    } catch (e) { fails++; console.log('FAIL VIS-CSS-25 threw: ' + (e && e.stack || e)); }
+    const css = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8');
+    const rule = (/\.rv4-klass \{[^}]*\}/.exec(css) || [''])[0];
+    ok('VIS-CSS-25: the badge is outlined in --rv-c with --rv-t text (4.5:1 in both themes)',
+       /border: 1px solid var\(--rv-c\)/.test(rule) && /color: var\(--rv-t\)/.test(rule) && !/#12210a/.test(rule), rule);
+}

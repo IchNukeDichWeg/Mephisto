@@ -748,8 +748,8 @@ function render4pc() {
     }).join('');
 
     $('rv4_moves').innerHTML = r.moves.map(m => {
-        const col = (C.CLASS_COLOR || {})[m.klass];
-        const badge = m.klass ? `<span class="rv4-klass" style="background:${col}">${esc(classLabel(m.klass))}</span>` : '';
+        // the 2-player report's rv-c palette, not chess.com's fills: one verdict, one colour on both screens
+        const badge = m.klass ? `<span class="rv4-klass rv-c-${m.klass}">${esc(classLabel(m.klass))}</span>` : '';
         const cp = self.Mephisto4PC.scoreText(m.teamCpAfter) ?? '';   // a mate prints #N
         return `<div class="rv4-mv" data-ply="${m.ply + 1}">`
              + `<span class="rv4-seat">${esc(m.seatName)}</span>`
