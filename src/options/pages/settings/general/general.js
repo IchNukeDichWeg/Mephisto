@@ -429,9 +429,12 @@ class GeneralSettings extends SettingsPage {
             let info = null;
             try { info = await self.MephistoBooks.info(); } catch (e) { /* no store yet */ }
             $('own_book_remove')?.classList.toggle('hidden', !info);
+            // names the control on THIS page (Opening Book, under its two play modes): "Book Moves" is a
+            // hidden checkbox here. The count follows the panel's language, not the browser's locale.
             say(info
-                ? `${info.name} - ${groupDigits(info.entries)} book moves (${(info.bytes / 1e6).toFixed(1)} MB). Book Moves uses this book.`
-                : 'No book loaded - Book Moves uses the online database.');
+                ? MephistoI18n.t('set.own_book_loaded', '{name}: {count} book moves ({size}). Opening Book plays from this book under "Show + play" and "Play silently".',
+                    {name: info.name, count: groupDigits(info.entries), size: MephistoI18n.bytes(info.bytes).replace(/ /g, '\u00a0')})
+                : MephistoI18n.t('set.own_book_none', 'No book loaded: Opening Book plays from the online database.'));
         };
         $('own_book_load')?.addEventListener('click', () => $('own_book_file')?.click());
         $('own_book_file')?.addEventListener('change', async (e) => {
@@ -439,14 +442,14 @@ class GeneralSettings extends SettingsPage {
             e.target.value = '';
             if (!file) return;
             try {
-                say(`Reading ${file.name}…`);
+                say(MephistoI18n.t('set.own_book_reading', 'Reading {name}…', {name: file.name}));
                 const buffer = await file.arrayBuffer();
                 await self.MephistoBooks.save(file.name, buffer);
                 try { chrome.runtime.sendMessage({bookChanged: true}); } catch (e2) { /* SW asleep: it re-reads on wake */ }
                 await sync();
             } catch (err) {
                 console.warn('Mephisto book import:', err);
-                say(err && err.code ? MephistoI18n.errMsg(err) : `Refused: ${err.message || err}`, true);
+                say(err && err.code ? MephistoI18n.errMsg(err) : MephistoI18n.t('set.own_book_refused', 'Refused: {why}', {why: err.message || err}), true);
             }
         });
         $('own_book_remove')?.addEventListener('click', async () => {

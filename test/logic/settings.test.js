@@ -3289,6 +3289,7 @@ const G7 = (() => {
     const realI18n = vm.createContext({});
     vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), realI18n);
     i18n.nodes = realI18n.MephistoI18n.nodes;
+    i18n.bytes = realI18n.MephistoI18n.bytes;   // the own-book size (MephistoI18n.bytes)
     const formSrc = fs.readFileSync(ROOT + '/src/options/util/FormElement.js', 'utf8').replace(/^export /m, '');
     const pageSrc = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8').replace(/^import .*$/m, '').replace('export class', 'class');
     const generalSrc = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
@@ -3876,12 +3877,13 @@ const G7 = (() => {
     page.initOwnBook();
     await new Promise(r => setTimeout(r, 0));
     ok('G7: own book: no book says the online database is used, and hides Remove',
-       els.own_book_status.textContent === 'No book loaded - Book Moves uses the online database.' && els.own_book_remove.classList.contains('hidden'), els.own_book_status.textContent);
-    info = {name: 'gm.bin', entries: 123456, bytes: 2e6};   // 2.0 MB decimal, not 1.9 (GENERALJS-VIS-16)
+       els.own_book_status.textContent === 'No book loaded: Opening Book plays from the online database.' && els.own_book_remove.classList.contains('hidden'), els.own_book_status.textContent);
+    info = {name: 'gm.bin', entries: 123456, bytes: 2e6};   // 2 MB decimal, not 1.9 (GENERALJS-VIS-16), through MephistoI18n.bytes
     page.initOwnBook();
     await new Promise(r => setTimeout(r, 0));
     ok('G7: own book: a loaded book names itself, its size and move count, and shows Remove',
-       els.own_book_status.textContent === "gm.bin - 123'456 book moves (2.0 MB). Book Moves uses this book." && !els.own_book_remove.classList.contains('hidden'), els.own_book_status.textContent);
+       els.own_book_status.textContent === 'gm.bin: 123\'456 book moves (2.0\u00a0MB). Opening Book plays from this book under "Show + play" and "Play silently".'
+       && !els.own_book_remove.classList.contains('hidden'), els.own_book_status.textContent);
     info = 'throw';
     page.initOwnBook();
     await new Promise(r => setTimeout(r, 0));
@@ -4810,4 +4812,48 @@ const G7 = (() => {
     try { lite = vm.runInNewContext(declSrc(rj, 'sfSize') + `\nsfSize('lite')`, {SF16_BUILD: 'sf16'}); } catch (e) { lite = String(e); }
     const btn = (/id="rv_sf_get"[^>]*>Download Stockfish \(([^)]+)\)/.exec(rh) || [])[1];
     ok('VIS-FORMATS-14: the Stockfish 18 Lite button keeps the size its markup shows', lite === btn && btn === '7.3 MB', [lite, btn]);
+}
+// ---- SHOT-GEN-DARK-3 / GENERALJS-VIS-21 (3.1.343): the own-book status speaks the panel's language ----
+{
+    const {ok, el, general} = G7;
+    // the line was hardcoded English, the count a bare toLocaleString() (browser locale), and it named
+    // "Book Moves", a checkbox this page hides: the visible control is Opening Book
+    const loc = (l) => JSON.parse(fs.readFileSync(ROOT + `/src/i18n/locales/${l}.json`, 'utf8'));
+    const de = loc('de');
+    const i18n = {lang: 'de', t: (k, d, v) => String(de[k] ?? d).replace(/\{(\w+)\}/g, (m, x) => v && x in v ? String(v[x]) : m),
+                  errMsg: (e) => `MSG ${e.code}`,
+                  bytes: (b) => `${(b / 1e6).toFixed(1).replace('.', ',')} MB`};   // i18n.js bytes() with de's mark
+    const run = async (info, failSave) => {
+        const els = {own_book_status: el(), own_book_remove: el(), own_book_load: el(), own_book_file: el()};
+        const {page} = general({getElementById: (id) => els[id] || null}, {MephistoI18n: i18n, chrome: {runtime: {sendMessage() {}}},
+            MephistoBooks: {info: async () => info, save: async () => { if (failSave) throw new Error('not a Polyglot book'); }, remove: async () => {}}});
+        page.initOwnBook();
+        await new Promise(r => setTimeout(r, 0));
+        const first = els.own_book_status.textContent;
+        let refused = null;
+        if (failSave) {
+            els.own_book_file.fire('change', {target: {files: [{name: 'x.bin', arrayBuffer: async () => new ArrayBuffer(0)}], value: ''}});
+            await new Promise(r => setTimeout(r, 0));
+            refused = els.own_book_status.textContent;
+        }
+        return {first, refused};
+    };
+    const nb = (s) => String(s).replace(/[  ]/g, ' ');
+    Promise.all([run({name: 'gm.bin', entries: 123456, bytes: 28.7e6}), run(null, true)]).then(([loaded, none]) => {
+        ok('SHOT-GEN-DARK-3: a loaded book reads in German, with the page\'s grouped count (VIS-FORMATS-4) and a German size',
+           nb(loaded.first) === 'gm.bin: 123\'456 Buchzüge (28,7 MB). Das Eröffnungsbuch spielt bei „Anzeigen + spielen“ und „Still spielen“ aus diesem Buch.', loaded.first);
+        ok('SHOT-GEN-DARK-3: no book, and a refused file, read in German too',
+           none.first === de['set.own_book_none'] && none.refused === 'Abgelehnt: not a Polyglot book', none);
+    }).catch(e => ok('SHOT-GEN-DARK-3: the own-book status runs', false, String(e)));
+    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const body = gj.slice(gj.indexOf('initOwnBook() {'), gj.indexOf('initClassifyChips() {'));
+    ok('GENERALJS-VIS-21: the own-book code names no "Book Moves" and formats nothing with toLocaleString',
+       !/Book Moves|toLocaleString/.test(body.replace(/\/\/.*$/mg, '')));
+    const en = loc('en');
+    const bad = fs.readdirSync(ROOT + '/src/i18n/locales').filter(f => f.endsWith('.json')).map(f => f.slice(0, -5)).filter(l => {
+        const d = loc(l);
+        return ['set.own_book_loaded', 'set.own_book_none', 'set.own_book_reading', 'set.own_book_refused'].some(k => !d[k] || (l !== 'en' && d[k] === en[k]))
+            || !['{name}', '{count}', '{size}'].every(p => d['set.own_book_loaded'].includes(p)) || /Book Moves/.test(d['set.own_book_loaded'] + d['set.own_book_none']);
+    });
+    ok('SHOT-GEN-DARK-3: every locale translates the four own-book lines and keeps their placeholders', !bad.length, bad);
 }
