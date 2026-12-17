@@ -3432,3 +3432,23 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
     const en = await run('Receiving end does not exist.', null);
     ok('BACKGROUND2-RARE-4: no language set: the English text', en[0] && en[0].args[0] === 'Reload this page - the extension was updated', en[0] && en[0].args);
 })().catch(e => { fails++; console.log('FAIL BACKGROUND2-RARE-4 checks threw: ' + (e && e.stack || e)); });
+
+// ==== BACKGROUND2-RARE-5: the lichess archive asks for standard chess at every time control, as chess.com's does ====
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const asked = [];
+    const c = vm.createContext({URL, encodeURIComponent, Error, setTimeout, clearTimeout, AbortController,
+        lichess_blocked: async () => false, lichess_note_response: () => {},
+        fetch: async (url) => { asked.push(url); return {ok: true, status: 200, body: null, text: async () => ''}; }});
+    vm.runInContext(decls(bg, ['ARCHIVE_TIMEOUT_MS', 'archiveFetch', 'fetchArchivePgn']), c);
+    await vm.runInContext("fetchArchivePgn('lichess', 'someone', 40)", c);
+    const perf = (new URL(asked[0]).searchParams.get('perfType') || '').split(',');
+    ok('BACKGROUND2-RARE-5: a lichess Player Book / prep archive includes bullet and ultraBullet games',
+       perf.includes('bullet') && perf.includes('ultraBullet'), perf);
+    // the Review page's own lichess import already asks for the full standard list: the two must agree
+    const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rvPerf = (/perfType=([\w,]+)/.exec(rv) || [])[1];
+    ok('BACKGROUND2-RARE-5: ...the same standard time controls the Review import asks for (no variants)',
+       rvPerf && perf.slice().sort().join() === rvPerf.split(',').sort().join(), {perf, rvPerf});
+})().catch(e => { fails++; console.log('FAIL BACKGROUND2-RARE-5 checks threw: ' + (e && e.stack || e)); });

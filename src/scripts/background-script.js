@@ -2315,11 +2315,14 @@ async function archiveFetch(url, init) {
     finally { clearTimeout(timer); }
 }
 
+// Standard chess at every time control on both sites: chess.com's branch keeps every time class, and a
+// lichess list without bullet left a bullet player's Player Book (and prep) empty. perfType is also
+// what keeps the lichess variants out.
 async function fetchArchivePgn(site, user, max) {
     if (site === 'lichess') {
         if (await lichess_blocked()) throw new Error('lichess cooling down');
         const r = await archiveFetch(`https://lichess.org/api/games/user/${encodeURIComponent(user)}`
-                              + `?max=${max}&perfType=blitz,rapid,classical`,
+                              + `?max=${max}&perfType=ultraBullet,bullet,blitz,rapid,classical,correspondence`,
                               {headers: {Accept: 'application/x-chess-pgn'}});
         lichess_note_response(r, 'archive');
         if (r.status === 404) return '';   // "no such player" is an answer, not an error to retry
