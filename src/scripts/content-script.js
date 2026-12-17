@@ -388,26 +388,31 @@ document.addEventListener('keydown', (e) => {
     // A key in OUR panel is retargeted to the closed root's host, so ask the root who has focus.
     if (t === overlayHost && isTextEntry(overlayRoot?.activeElement)) return;
     const pressed = MephistoConfig.hotkeyString(e), typed = MephistoConfig.hotkeyTyped(e);
-    const hit = (k) => k && (k === pressed || k === typed);
-    const bindings = MephistoConfig.hotkeys();
-    for (const action in bindings) {
-        if (hit(bindings[action])) {
-            // swallowed only if the panel acted (Space stays a page scroll with Manual Mode off)
-            if (self.MephistoPanel.hotkey(action)) { e.preventDefault(); e.stopPropagation(); }
+    const bindings = MephistoConfig.hotkeys(), macros = MephistoConfig.hotkeyMacros();
+    // The combo as typed first, then by the physical key (a Cyrillic layout types 'ф' on A, which
+    // hotkeyString names 'a'): a key bound while that layout was on wins over the Latin default.
+    const tries = [(k) => k && k === typed];
+    if (pressed !== typed) tries.push((k) => k && k === pressed);
+    for (const hit of tries) {
+        for (const action in bindings) {
+            if (hit(bindings[action])) {
+                // swallowed only if the panel acted (Space stays a page scroll with Manual Mode off)
+                if (self.MephistoPanel.hotkey(action)) { e.preventDefault(); e.stopPropagation(); }
+                return;
+            }
+        }
+        // A macro presses its steps in order through the same call; it stops when a step takes the
+        // panel away (panic). Swallowed if ANY step acted.
+        for (const macro of macros) {
+            if (!hit(macro.key)) continue;
+            let acted = false;
+            for (const step of macro.steps) {
+                if (!self.MephistoPanel?.isBooted?.()) break;
+                if (self.MephistoPanel.hotkey(step)) acted = true;
+            }
+            if (acted) { e.preventDefault(); e.stopPropagation(); }
             return;
         }
-    }
-    // A macro presses its steps in order through the same call; it stops when a step takes the panel
-    // away (panic). Swallowed if ANY step acted.
-    for (const macro of MephistoConfig.hotkeyMacros()) {
-        if (!hit(macro.key)) continue;
-        let acted = false;
-        for (const step of macro.steps) {
-            if (!self.MephistoPanel?.isBooted?.()) break;
-            if (self.MephistoPanel.hotkey(step)) acted = true;
-        }
-        if (acted) { e.preventDefault(); e.stopPropagation(); }
-        return;
     }
 }, true);
 

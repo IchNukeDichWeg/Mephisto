@@ -4146,3 +4146,39 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok('CONTENT1-RARE-15: the list still keeps only the 10 newest', (store[KEY] || []).length === 10 && !keys().includes('/game/live/1'), store[KEY]);
     })().catch(e => ok('CONTENT1-RARE-15 ran', false, String(e && e.stack || e)));
 }
+
+// ---- audit 3.1.343 CONTENT1-RARE-6: the default letter hotkeys work on a non-Latin keyboard layout ----
+// A Cyrillic layout types 'ф' on the A key: no Latin binding ever equalled it, so Autoplay and Panic
+// did nothing while that layout was on. Real config-store.js and the real listener.
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const area = {};
+    const sc = vm.createContext({console, location: {protocol: 'https:'}, navigator: {},
+        chrome: {storage: {local: {get: async () => ({...area}), set: (o) => { Object.assign(area, o); }, remove: (k) => { delete area[k]; }},
+                           onChanged: {addListener() {}}}}});
+    sc.self = sc; sc.globalThis = sc;
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8'), sc);
+    const C = sc.MephistoConfig;
+    await C.ready;
+    const ls = cs.indexOf("document.addEventListener('keydown', (e) => {\n    if (!self.MephistoPanel?.isBooted?.()) return;");
+    const le = cs.indexOf('\n}, true);', ls) + 10;
+    let handler = null, calls = [];
+    const h = vm.createContext({overlayHost: {tagName: 'DIV'}, overlayRoot: {activeElement: null}, MephistoConfig: C,
+        MephistoPanel: {isBooted: () => true, hotkey: (x) => { calls.push(x); return true; }},
+        document: {addEventListener: (t, f) => { if (t === 'keydown') handler = f; }}});
+    h.self = h;
+    vm.runInContext(declSrc(cs, 'isTextEntry') + '\n' + cs.slice(ls, le), h);
+    const press = (key, code, mods = {}) => { calls = []; let swallowed = false;
+        handler({key, code, target: {tagName: 'BODY'}, ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, ...mods,
+                 preventDefault() { swallowed = true; }, stopPropagation() {}});
+        return calls.join(',') + (swallowed ? '!' : ''); };
+    const got = [press('ф', 'KeyA'), press('ч', 'KeyX'), press('α', 'KeyA'), press('ש', 'KeyA'), press('Ф', 'KeyA', {shiftKey: true})];
+    ok('CONTENT1-RARE-6: Cyrillic, Greek and Hebrew layouts fire the Latin-letter defaults (A Autoplay, X Panic) and swallow the key',
+       got.join(' ') === 'autoplay! panic! autoplay! autoplay! ', got);
+    ok('CONTENT1-RARE-6: a Latin layout is unchanged (AZERTY\'s a on the Q key is a, a digit row letter is not mapped)',
+       press('a', 'KeyQ') === 'autoplay!' && press('q', 'KeyA') === '' && press('é', 'Digit2') === '' && press('ı', 'KeyI') === '');
+    C.set('hotkeys', JSON.stringify({panic: 'ф'}));
+    ok('CONTENT1-RARE-6: a key bound while the Cyrillic layout was on still wins over the Latin letter',
+       press('ф', 'KeyA') === 'panic!', press('ф', 'KeyA'));
+})().catch(e => { fails++; console.log('FAIL CONTENT1-RARE-6 checks threw: ' + (e && e.stack || e)); });
