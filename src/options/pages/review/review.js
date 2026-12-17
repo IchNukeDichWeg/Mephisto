@@ -3509,9 +3509,15 @@ class ReviewPage {
         const sfBuildNow = () => eeTier(cfg('rv_ee_tier')).build;
         const sfNiceName = (b) => b === SF16_BUILD ? 'Stockfish 16.1' : 'Stockfish 18 Lite';
         const sfSize = (b) => b === SF16_BUILD ? '69 MB' : '7.3 MB';   // as the button's own markup and tooltip say
+        // A tier change fires this unawaited, and reading the cached 69 MB SF 16.1 pair is far slower
+        // than SF 18 Lite's, so an older call could land last and name the other build: only the
+        // newest call paints the row.
+        let sfSyncSeq = 0;
         const sfSync = async () => {
+            const seq = ++sfSyncSeq;
             const build = sfBuildNow();
             const have = await sfCached(build);
+            if (seq !== sfSyncSeq) return have;
             const get = $('rv_sf_get');
             if (get) get.textContent = tr('rv.sf_download', 'Download {name} ({size})', {name: sfNiceName(build), size: sfSize(build)});
             get?.classList.toggle('hidden', !!have);

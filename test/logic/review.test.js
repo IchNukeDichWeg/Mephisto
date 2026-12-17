@@ -6155,3 +6155,28 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     store.rv_variant = 'chess'; vm.runInContext('rvModeSync()', c);
     ok('REVIEW2-RARE-9: ...and back on Chess the select shows a usable engine, not the greyed-out one', sel.value === 'sf18', sel.value);
 }
+// ---- audit 3.1.343 REVIEW2-RARE-7: two quick tier changes cannot leave the Stockfish row naming the old build ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    try {
+        const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+        const el = () => ({textContent: '', hidden: false, classList: {toggle(c, on) { this.on = on; }}});
+        const dom = {rv_sf_get: el(), rv_sf_forget: el()};
+        const reads = [];
+        const store = {rv_ee_tier: 'fast'};
+        const c = vm.createContext({console, Promise, String, $: (id) => dom[id], cfg: (k) => store[k], SF16_BUILD: 'sf16',
+            eeTier: (t) => ({build: t === 'card' ? 'sf18' : 'sf16'}), mb: (b) => String(b), eeEngineLabel: () => 'x',
+            tr: (k, d, v) => String(d).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)),
+            sfCached: (build) => new Promise(res => reads.push({build, res})), said: []});
+        vm.runInContext('const sfSay = (t) => said.push(t);\n'
+            + ['sfBuildNow', 'sfNiceName', 'sfSize', 'sfSyncSeq', 'sfSync'].map(n => declSrc(rj, n)).join('\n') + '\nglobalThis.sfSync = sfSync;', c);
+        const slow = c.sfSync();                    // Game Review tier: SF 16.1, cached, slow to read
+        store.rv_ee_tier = 'card';
+        const fast = c.sfSync();                    // the card tier: SF 18 Lite, not cached
+        reads[1].res(null); await fast;
+        reads[0].res({bytes: 72351744}); await slow;
+        ok('REVIEW2-RARE-7: the stale SF 16.1 answer landing last leaves the row on SF 18 Lite with its Download button',
+           /Stockfish 18 Lite/.test(dom.rv_sf_get.textContent) && dom.rv_sf_get.classList.on === false && !/ready/.test(c.said[c.said.length - 1]),
+           {get: dom.rv_sf_get.textContent, hidden: dom.rv_sf_get.classList.on, said: c.said});
+    } catch (e) { fails++; console.log('FAIL REVIEW2-RARE-7 threw: ' + (e && e.stack || e)); }
+})();
