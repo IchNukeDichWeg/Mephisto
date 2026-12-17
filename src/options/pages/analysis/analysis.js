@@ -288,8 +288,11 @@ class AnalysisPage extends SettingsPage {
         loadStart();
         watchBoardSize();
         requestAnimationFrame(() => { buildBoard(); render(); });
-        // after the stored values are in the form (the same wait anWarn uses above)
-        setTimeout(() => applyGame(true), 300);
+        // after the stored values are in the form (the same wait anWarn uses above), and only on THIS
+        // visit: fired after a quick leave, a stored shogi/xiangqi started a hidden `go infinite` that
+        // nothing stopped, behind Settings
+        const gen = pageGen;
+        setTimeout(() => { if (gen === pageGen) applyGame(true); }, 300);
     }
 }
 

@@ -2786,7 +2786,7 @@ globalThis.largeBoardTable = () => {
         fire(t) { for (const f of this.on[t] || []) f({target: this, isTrusted: false}); }});
     const said = [];
     const c = vm.createContext({
-        $: el, CFG: {}, FAIRY_ENGINE: 'fairy-stockfish-14-nnue', positions: [], cursor: 0, flipped: false,
+        $: el, CFG: {}, FAIRY_ENGINE: 'fairy-stockfish-14-nnue', positions: [], cursor: 0, flipped: false, pageGen: 0,
         document: {getElementById: el, querySelectorAll: () => [], addEventListener() {}},
         window: {addEventListener() {}}, location: {hash: '#analysis'},
         setTimeout: () => 0, requestAnimationFrame: () => 0,
@@ -2880,4 +2880,36 @@ globalThis.largeBoardTable = () => {
     }
     ok(`VIS-I18N-4: all ${keys.length} looked-up Analysis words are in all 14 locales, translated, same placeholders`,
        keys.length >= 45 && !missing.length, missing.slice(0, 12));
+}
+// ---- audit 3.1.343 ANALYSIS-RARE-2: the init's delayed applyGame does not fire after the page was left ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const run = (leave) => {
+        const n = {applyGame: 0}, timers = [];
+        const el = (id) => ({id, value: '', classList: {toggle() {}}, addEventListener() {}});
+        const c = vm.createContext({
+            $: el, CFG: {}, FAIRY_ENGINE: 'fairy-stockfish-14-nnue', positions: [], cursor: 0, flipped: false,
+            document: {getElementById: el, querySelectorAll: () => [], addEventListener() {}, removeEventListener() {}},
+            window: {addEventListener() {}, removeEventListener() {}}, location: {hash: '#analysis'},
+            setTimeout: (f) => { timers.push(f); return timers.length; }, requestAnimationFrame: () => 0,
+            fillSelects() {}, wirePgnDrop() {}, watchBoardSize() {}, syncBandRow() {}, syncTimeUi() {},
+            pasteFromClipboard() {}, onBookFile() {}, onKey() {}, refreshLimitWarnings() {}, renderBook() {},
+            refuseFairyOnly: () => '', swapNote: () => '', cfg: () => '', status() {}, loadStart() {}, teardown() {},
+            applyGame: () => { n.applyGame++; },
+        });
+        let err = null;
+        try {
+            vm.runInContext(`let pageGen = 0;
+                class SettingsPage { registerFormElement() {} }
+                ${decls(aj, 'pulling', 'picked')}
+                ${declSrc(aj, 'AnalysisPage')}
+                new AnalysisPage().init();`, c);
+            if (leave) vm.runInContext('pageGen++', c);   // teardown() on a route change
+            for (const f of timers) f();
+        } catch (e) { err = String(e.message || e); }
+        return err || n.applyGame;
+    };
+    ok('ANALYSIS-RARE-2: leaving within the 300 ms runs no applyGame (it started a hidden shogi/xiangqi search)', run(true) === 0, run(true));
+    ok('...staying, the delayed applyGame still runs once', run(false) === 1, run(false));
 }
