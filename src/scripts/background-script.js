@@ -1522,8 +1522,9 @@ const cdpDispatch = (target, params, paced = false, retried = false) => new Prom
     const dt = Date.now() - t0;
     cdpCalls++; cdpTotalMs += dt; if (dt > cdpWorstMs) cdpWorstMs = dt;
     // Calibration reads only serially-awaited steps: batched snaps overlap (~6t recorded for 3t of
-    // wall time) and ratcheted the worker into never drawing a path.
-    if (paced) { pacedCalls++; pacedTotalMs += dt; }
+    // wall time) and ratcheted the worker into never drawing a path. A move given up on is not one
+    // either: a hidden tab acks it when it paints again, minutes later, and pinned the average at 40.
+    if (paced && !gaveUp) { pacedCalls++; pacedTotalMs += dt; }
     const err = chrome.runtime.lastError;
     if (isMove && target.tabId) moveStalled.delete(target.tabId);   // it answered, late or not
     if (gaveUp) return;   // the caller moved on a second ago; lastError is read above so Chrome does not log it

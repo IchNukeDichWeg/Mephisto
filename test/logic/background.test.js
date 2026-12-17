@@ -3350,3 +3350,23 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
     ok('BACKGROUND1-RARE-3: ...and a failed injection (the user navigated it) does not close the tab they are on',
        await run({active: true, url: 'https://www.chess.com/play/online'}, true) === 0);
 })().catch(e => { fails++; console.log('FAIL BACKGROUND1-RARE-3 checks threw: ' + (e && e.stack || e)); });
+
+// ==== BACKGROUND2-RARE-3: a paced mouseMoved answered after its give-up is not a step-cost sample ====
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const held = [];   // the hidden tab's mouseMoved callbacks, answered when it "paints again"
+    const chromeStub = {runtime: {lastError: null}, debugger: {sendCommand: (t, m, p, cb) => { if (p.hold) held.push(cb); else cb(); }}};
+    const api = new Function('chrome', 'setTimeout', 'clearTimeout',
+        'let cdpPending = 0, cdpHung = 0, cdpCalls = 0, cdpTotalMs = 0, cdpWorstMs = 0, pacedCalls = 0, pacedTotalMs = 0;'
+        + 'const CDP_HUNG_MS = 1e9, CDP_MOVE_ACK_MS = 5; const attached = new Set([5]), moveStalled = new Set();'
+        + decls(b, ['CDP_FORCE', 'PRESS_FORCE', 'withForce', 'cdpDispatch'])
+        + 'return {cdpDispatch, paced: () => [pacedCalls, pacedTotalMs]};')(chromeStub, setTimeout, clearTimeout);
+    const r = await api.cdpDispatch({tabId: 5}, {type: 'mouseMoved', x: 1, y: 1, hold: true}, true);
+    await new Promise(res => setTimeout(res, 40));
+    held.forEach(cb => cb());   // the late ack, 40+ ms after a 5 ms give-up
+    ok('BACKGROUND2-RARE-3: a paced move that stalled is given up on', r === 'stalled', r);
+    ok('BACKGROUND2-RARE-3: ...and its late ack adds no sample to the step-cost average', api.paced()[0] === 0, api.paced());
+    await api.cdpDispatch({tabId: 5}, {type: 'mouseMoved', x: 2, y: 2}, true);
+    ok('BACKGROUND2-RARE-3: ...while a paced move answered in time is still counted', api.paced()[0] === 1, api.paced());
+})().catch(e => { fails++; console.log('FAIL BACKGROUND2-RARE-3 checks threw: ' + (e && e.stack || e)); });
