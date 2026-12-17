@@ -34,6 +34,12 @@ const $ = (id) => document.getElementById(id);
 const hideRow = (id, hide) => $(id)?.classList.toggle('hidden', hide);
 const showRow = (id, on) => { if ($(id)) $(id).style.display = on ? '' : 'none'; };
 
+// A visible count, grouped like the panel's NPS readout (popup.js group_digits): 3456789 -> "3'456'789".
+// Never a bare toLocaleString(): it follows the browser locale, 3,456,789 on an en-US browser.
+function groupDigits(n) {
+    return Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, "'");
+}
+
 function statusLine(id) {
     return (text, bad) => {
         const el = document.getElementById(id);
@@ -381,7 +387,7 @@ class GeneralSettings extends SettingsPage {
             try { info = await self.MephistoBooks.info(); } catch (e) { /* no store yet */ }
             $('own_book_remove')?.classList.toggle('hidden', !info);
             say(info
-                ? `${info.name} - ${info.entries.toLocaleString()} book moves (${(info.bytes / 1048576).toFixed(1)} MB). Book Moves uses this book.`
+                ? `${info.name} - ${groupDigits(info.entries)} book moves (${(info.bytes / 1048576).toFixed(1)} MB). Book Moves uses this book.`
                 : 'No book loaded - Book Moves uses the online database.');
         };
         $('own_book_load')?.addEventListener('click', () => $('own_book_file')?.click());
@@ -1260,7 +1266,7 @@ class GeneralSettings extends SettingsPage {
         const file = document.getElementById('puzzle_db_file');
         const status = document.getElementById('puzzle_db_status');
         if (!btn || !file || !status) return; // stale cached page html
-        const n = (x) => x.toLocaleString();
+        const n = groupDigits;
         // by id, so a running import reaches the page on screen after a re-init
         const say = (t) => {
             puzzleImport.line = t;

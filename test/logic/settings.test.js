@@ -1879,7 +1879,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             importCsv: (f, progress) => { progress({rows: 10, kept: 5}); return new Promise(r => { finish = () => r({kept: 5, rows: 10, site: 'li'}); }); }};
         const c = vm.createContext({PuzzleDB, Chess: function () {}, MephistoI18n: {errText: (k) => `ERR ${k}`}, console: {warn() {}},
             document: {getElementById: (id) => el(id)}, puzzleImport: {running: false, line: ''}, Date});
-        vm.runInContext('var P = class {\n' + gj.slice(a, b) + '\n};', c);
+        vm.runInContext(declSrc(gj, 'groupDigits') + '\nvar P = class {\n' + gj.slice(a, b) + '\n};', c);
         const init = () => { els = {}; vm.runInContext('new P().initPuzzleDb()', c); return els; };
         const p1 = init();
         p1.puzzle_db_file.files = [{name: 'lichess_db_puzzle.csv'}];
@@ -2031,6 +2031,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         MephistoI18n: {errText: (k) => k},
         PuzzleDB: {count: async () => ({li: 1, cc: 0}), clear: async () => {},
                    importCsv: () => new Promise((r) => { finish = r; })}});
+    vm.runInContext(declSrc(gj, 'groupDigits'), c);
     const init = vm.runInContext('(function ' + gj.slice(a + 4, b + 6) + ')', c);
     init.call({});
     const dis = () => ['puzzle_db_btn', 'puzzle_db_clear_btn', 'puzzle_db_clear_li_btn', 'puzzle_db_clear_cc_btn'].map((id) => els[id].disabled);
@@ -3872,7 +3873,7 @@ const G7 = (() => {
     page.initOwnBook();
     await new Promise(r => setTimeout(r, 0));
     ok('G7: own book: a loaded book names itself, its size and move count, and shows Remove',
-       els.own_book_status.textContent === `gm.bin - ${(123456).toLocaleString()} book moves (2.0 MB). Book Moves uses this book.` && !els.own_book_remove.classList.contains('hidden'), els.own_book_status.textContent);
+       els.own_book_status.textContent === "gm.bin - 123'456 book moves (2.0 MB). Book Moves uses this book." && !els.own_book_remove.classList.contains('hidden'), els.own_book_status.textContent);
     info = 'throw';
     page.initOwnBook();
     await new Promise(r => setTimeout(r, 0));
@@ -4333,3 +4334,35 @@ const G7 = (() => {
     const fr = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/fr.json', 'utf8'))['set.floating_panel_over_the_board'];
     ok('...the French panel placement fits its 250px select (was 12 px over)', [...fr].length <= 36, fr);
 }
+// Audit 3.1.343 VIS-FORMATS-4: the puzzle database counts are grouped like the panel's NPS readout
+// (3'456'789), never by the browser locale (3,456,789 on en-US). Runs the REAL initPuzzleDb and groupDigits.
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const a = gj.indexOf('    initPuzzleDb() {'), b = gj.indexOf('\n    }\n', a);
+    if (a < 0 || b < 0) { ok('VIS-FORMATS-4 (3.1.343): initPuzzleDb slices out of general.js', false); return; }
+    const el = (id) => { const h = {}; return {id, disabled: false, textContent: '', value: '', files: [],
+        addEventListener: (t, f) => { h[t] = f; }, fire: (t) => h[t](), click() {}}; };
+    const els = {};
+    for (const id of ['puzzle_db_btn', 'puzzle_db_clear_btn', 'puzzle_db_clear_li_btn', 'puzzle_db_clear_cc_btn', 'puzzle_db_file', 'puzzle_db_status']) els[id] = el(id);
+    const lines = [];   // every line the status showed, in order
+    let shown = '';
+    Object.defineProperty(els.puzzle_db_status, 'textContent', {get: () => shown, set: (v) => { shown = v; lines.push(v); }});
+    const c = vm.createContext({console, Date, puzzleImport: {running: false, line: ''}, document: {getElementById: (id) => els[id] || null},
+        MephistoI18n: {errText: (k) => k},
+        PuzzleDB: {count: async (site) => site ? 1500000 : {li: 3456789, cc: 1234}, clear: async () => {},
+                   importCsv: async (f, progress) => { progress({rows: 5678, kept: 1234}); return {rows: 2000000, kept: 1500000, site: 'li'}; }}});
+    try {
+        vm.runInContext(declSrc(gj, 'groupDigits'), c);
+        const init = vm.runInContext('(function ' + gj.slice(a + 4, b + 6) + ')', c);
+        init.call({});
+        await new Promise((r) => setImmediate(r));
+        const idle = els.puzzle_db_status.textContent;
+        els.puzzle_db_file.files = [{name: 'lichess_db_puzzle.csv'}];
+        await els.puzzle_db_file.fire('change');
+        const done = lines.find(l => /^Done/.test(l)) || '';
+        ok('VIS-FORMATS-4 (3.1.343): the loaded counts read 3\'456\'789 Lichess and 1\'234 Chess.com', idle.startsWith("3'456'789 Lichess · 1'234 Chess.com"), idle);
+        ok('VIS-FORMATS-4 (3.1.343): the import progress and summary use the same grouping',
+           lines.some(l => l.includes("1'234 positions from 5'678 puzzles")) && done.includes("1'500'000") && done.includes("2'000'000") && !/\d,\d{3}/.test(lines.join() + done), [lines, done]);
+    } catch (e) { fails++; console.log('FAIL VIS-FORMATS-4 (3.1.343) threw: ' + (e && e.stack || e)); }
+})();
