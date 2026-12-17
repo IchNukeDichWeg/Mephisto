@@ -3456,13 +3456,13 @@ function try_puzzle_capture(fen) {
 
 // Fire-and-forget, exactly like the tablebase probe: the move path never awaits it.
 function request_puzzle_solution(fen) {
-    const show_and_play = () => {
-        if (last_eval.fen === fen) {
-            const pick = puzzle_pick(fen);
+    const show_and_play = (at = fen) => {
+        if (last_eval.fen === at) {
+            const pick = puzzle_pick(at);
             if (pick) show_puzzle_answer(pick);
             draw_moves();
         }
-        maybe_play_puzzle_move(fen);
+        maybe_play_puzzle_move(at);
     };
     // the page's own answer costs nothing and needs no wait, so it goes first
     if (try_puzzle_capture(fen)) { show_and_play(); return; }
@@ -3477,11 +3477,17 @@ function request_puzzle_solution(fen) {
             release_deferred_search(fen);
             return;
         }
-        // a hit ends the wait too, but only for THIS position (or its watchdog re-enters on_new_pos)
+        // A late answer (a cold worker) can land after the board moved on: it only counts if the position on
+        // the board now, deferred or searched, is this one or further down its line. Played anyway, it
+        // aborted the current search and showed the old position's move.
         const w = puzzle_deferred;
-        const ours = w && puzzle_key(w.fen) === puzzle_key(fen);
+        const here = w ? w.fen : last_eval.fen;
+        const line = puzzle_expand(fen, res.solution);
+        if (puzzle_key(here) !== puzzle_key(fen) && !line.has(puzzle_key(here))) return;
+        // a hit ends the wait too, but only for a position the line covers (or its watchdog re-enters on_new_pos)
+        const ours = !!w;
         if (ours) { puzzle_deferred = null; clearTimeout(puzzle_defer_timer); }
-        puzzle_solutions = puzzle_expand(fen, res.solution);
+        puzzle_solutions = line;
         puzzle_rating = res.rating ?? null;
         puzzle_from_page = false;
         console.log(`Puzzle DB: solution known -- ${res.solution}` +
@@ -3490,7 +3496,7 @@ function request_puzzle_solution(fen) {
         // A deferred position isn't in last_eval yet, so re-enter on_new_pos (as a miss does) to record,
         // draw and play it; otherwise on_new_pos already ran and found nothing: show and play it here.
         if (ours) { on_new_pos(w.fen, w.startFen, w.moves); return; }
-        show_and_play();
+        show_and_play(here);
     });
 }
 

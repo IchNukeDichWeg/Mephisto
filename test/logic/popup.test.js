@@ -1490,7 +1490,8 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
     const r = (declsOf(psrc, ['request_puzzle_solution']) + '\n');
     ok('a puzzle-database hit for a deferred position re-enters on_new_pos, and never clears a newer deferral',
-       /const ours = w && puzzle_key\(w\.fen\) === puzzle_key\(fen\);\s*if \(ours\) \{ puzzle_deferred = null;/.test(r)
+       // POPUP2-RARE-2 (3.1.343): a deferral outside the answer's line returns before anything is cleared
+       /const here = w \? w\.fen : last_eval\.fen;[\s\S]*?if \(puzzle_key\(here\) !== puzzle_key\(fen\) && !line\.has\(puzzle_key\(here\)\)\) return;[\s\S]*?const ours = !!w;\s*if \(ours\) \{ puzzle_deferred = null;/.test(r)
        && /if \(ours\) \{ on_new_pos\(w\.fen, w\.startFen, w\.moves\); return; \}/.test(r)
        && !/\n\s*puzzle_deferred = null;\n\s*clearTimeout\(puzzle_defer_timer\);\n\s*puzzle_solutions/.test(r));
 }
@@ -10948,3 +10949,48 @@ const G1 = (() => {
        r.toolbarOtherTab === false && r.toolbarSame && r.toolbarSame[0] === true && r.toolbarSame[1] === A && r.toolbarSame[2] === false, r);
     ok('POPUP1-RARE-1 (3.1.343): a stale park and the old untagged global stash are ignored', r.stale === false && r.oldFormat === false, r);
 })();
+
+// Audit 3.1.343 POPUP2-RARE-2: a puzzle-DB answer that lands late (a cold worker) for a position the board has
+// left was still shown and played: it aborted the current position's search and wrote the old answer. It now
+// counts only when the position on the board (deferred or searched) is that one or further down its line.
+// Runs the REAL request_puzzle_solution, puzzle_expand and puzzle_key against the REAL lib/chess.js.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const A = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+    const A2 = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2';   // A after e2e4 e7e5: ours, in the line
+    const B = '4k3/8/8/8/8/8/4P3/4K3 w - - 0 1';                                 // the next puzzle, not in A's line
+    const run = (current) => {
+        const c = vm.createContext({console: {log() {}, warn() {}}});
+        c.self = c;
+        vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+        const r = {played: [], shown: [], reentered: []};
+        let answer = null;
+        c.r = r;
+        c.chrome = {runtime: {lastError: null, sendMessage: (m, cb) => { answer = cb; }}};
+        vm.runInContext(`var config = {variant: 'chess', puzzle_mode: true}, detected_prefix = 'li', PUZZLE_DB_SITES = ['li'];
+            var puzzle_solutions = null, puzzle_rating = null, puzzle_from_page = false, puzzle_asked = null, puzzle_answered = null,
+                puzzle_deferred = null, puzzle_defer_timer = null, last_eval = {fen: ${JSON.stringify(A)}};
+            var our_side = () => 'white', try_puzzle_capture = () => false, update_best_move_suffix = () => {}, draw_moves = () => {},
+                release_deferred_search = () => {}, show_puzzle_answer = (u) => r.shown.push(u),
+                maybe_play_puzzle_move = (f) => r.played.push(f), on_new_pos = (f) => r.reentered.push(f);`
+            + ['puzzle_db_enabled', 'puzzle_key', 'puzzle_expand', 'puzzle_pick', 'request_puzzle_solution'].map(n => declSrc(s, n)).join('\n'), c);
+        vm.runInContext(`request_puzzle_solution(${JSON.stringify(A)})`, c);
+        current(c);   // the board moves on before the answer lands
+        answer({solution: 'e2e4 e7e5 g1f3'});
+        r.line = vm.runInContext('puzzle_solutions ? puzzle_solutions.size : 0', c);
+        return r;
+    };
+    const stale = run((c) => { c.last_eval.fen = B; });
+    ok('POPUP2-RARE-2 (3.1.343): an answer for a position the board left (B searched since) is neither played nor shown, and keeps no line',
+       stale.played.length === 0 && stale.shown.length === 0 && stale.line === 0, stale);
+    const deferred = run((c) => { vm.runInContext(`puzzle_deferred = {fen: ${JSON.stringify(B)}, startFen: null, moves: ''}`, c); });
+    ok('POPUP2-RARE-2 (3.1.343): ...nor does it re-enter for a deferred position outside its line',
+       deferred.played.length === 0 && deferred.reentered.length === 0 && deferred.line === 0, deferred);
+    const same = run(() => {});
+    ok('POPUP2-RARE-2 (3.1.343): control: still on that position, its move is shown and played',
+       same.played[0] === A && same.shown[0] === 'e2e4' && same.line > 0, same);
+    const down = run((c) => { c.last_eval.fen = A2; });
+    ok('POPUP2-RARE-2 (3.1.343): moved on inside the line, the position now on the board is the one played',
+       down.played.length === 1 && down.played[0] === A2 && down.shown[0] === 'g1f3', down);
+}
