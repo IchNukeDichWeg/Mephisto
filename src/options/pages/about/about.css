@@ -1,5 +1,8 @@
+/* 500px alone spilled past the text column into the sticky contents nav at 820px (and off a 600px
+   window): the picture is 1259px wide, so it always rendered at the cap */
 img {
-    max-width: 500px;
+    max-width: min(500px, 100%);
+    height: auto;
 }
 
 ol.list {
