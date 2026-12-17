@@ -477,7 +477,8 @@ let overlayHost = null;
 let overlayRoot = null;
 
 // Everything drawn on the board sits one level below the panel's 2147483646, or, appended later, it
-// painted over a panel docked beside the board. Only the screen-select veil stays above.
+// painted over a panel docked beside the board. Only the screen-select veil stays above. A site
+// popover over the board (a promotion picker, a game-over modal) hides them instead: hideUnderSitePopovers.
 const BOARD_OVERLAY_Z = 2147483645;
 
 function getOverlayRoot() {
@@ -1497,6 +1498,7 @@ function syncUserArrowWatch() {
         const key = moves.join(' ');
         if (key !== userArrowKey) { userArrowKey = key; sendToPanel({userArrows: moves}); }
         if (userArrowItems.length) drawUserArrows(userArrowItems);   // follows a resized or moved board
+        hideUnderSitePopovers();
     };
     userArrowTimer = setInterval(tick, 400);
     tick();
@@ -1662,6 +1664,7 @@ function boardPlace() {
 }
 function overlayFollow(kind, payload) {
     overlayPlaced[kind] = payload;
+    hideUnderSitePopovers();   // a fresh draw under an open picker must not flash over it
     if (!overlayPlaced.hint && !overlayPlaced.bar && !overlayPlaced.moveClass) {
         clearInterval(overlayFollowTimer);
         overlayFollowTimer = null;
@@ -1670,6 +1673,7 @@ function overlayFollow(kind, payload) {
     if (overlayFollowTimer) return;
     overlayFollowPlace = boardPlace();
     overlayFollowTimer = setInterval(() => {
+        hideUnderSitePopovers();
         const place = boardPlace();
         if (!place || place === overlayFollowPlace) return;
         overlayFollowPlace = place;
@@ -1680,6 +1684,33 @@ function overlayFollow(kind, payload) {
     }, 400);
 }
 function dropPendingOverlay(kind) { delete pendingOverlay[kind]; }
+
+// The board layers sit in the page's root stacking context at BOARD_OVERLAY_Z (they must beat every
+// site's board), so they painted over what a site opens on top of the board: the promotion pickers,
+// chess.com's game-over modal, lichess's nav dropdowns over ranks 8-7. No z-index sits between a
+// board and its own picker, so a layer that overlaps an open one is hidden until it closes. Checked
+// on every hint, bar and badge draw and by the two 400ms follow timers.
+const SITE_POPOVER_SEL = [
+    '#promotion-choice',                          // lichess promotion picker
+    '.promotion-window', '.promotion-piece',      // chess.com promotion picker
+    '.piece-promotion-modal',
+    '[class*="game-over-modal"]',                 // chess.com game end (chesscomGameOver reads it too)
+    '#topnav section:hover > div', '#topnav section:focus-within > div',   // lichess nav dropdowns
+].join(', ');
+function hideUnderSitePopovers() {
+    if (!overlayRoot) return;
+    const pops = [];
+    for (const e of document.querySelectorAll(SITE_POPOVER_SEL)) {
+        const r = e.getBoundingClientRect();
+        if (r.width > 0 && r.height > 0) pops.push(r);
+    }
+    for (const el of overlayRoot.children) {
+        if (el.style.zIndex !== String(BOARD_OVERLAY_Z)) continue;   // the panel and veil stay
+        const r = el.getBoundingClientRect();
+        const under = pops.some(p => r.left < p.right && p.left < r.right && r.top < p.bottom && p.top < r.bottom);
+        el.style.visibility = under ? 'hidden' : '';
+    }
+}
 
 // An eval bar, graph or stats box in page coordinates under the panel, made (and `init`ed) on first use.
 function overlayBox(id, css, init) {

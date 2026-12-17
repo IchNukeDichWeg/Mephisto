@@ -612,7 +612,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const log = [];
     const c = {window: {scrollX: 0, scrollY: 0}, Math, clickableBoardBounds: () => rect, getOrientation: () => 'white',
         setInterval: (f) => { tick = f; return 1; }, clearInterval: () => { cleared++; tick = null; },
-        drawHintArrows: (a, r) => log.push('hint:' + a), drawEvalBar: () => log.push('bar'), drawMoveClass: () => log.push('class')};
+        drawHintArrows: (a, r) => log.push('hint:' + a), drawEvalBar: () => log.push('bar'), drawMoveClass: () => log.push('class'),
+        hideUnderSitePopovers: () => {}};
     vm.runInNewContext(body + ';this.follow = overlayFollow;', c);
     c.follow('hint', {arrows: 'A'}); c.follow('bar', {frac: 1});
     tick();
@@ -4370,4 +4371,34 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        run(681, {compact: true}).w === 681 && run(681, {pe: 'none'}).w === 681);
     ok('CONTENT1-RARE-1: a window resize refits the size before the spot',
        /window\.addEventListener\('resize', \(\) => \{ resizePanelBox\(\); applyPanelStyle\(\); \}, \{signal\}\);/.test(cs));
+}
+
+// ---- audit 3.1.343 VIS-OVERLAYS-10: the board layers step aside for a site popover over the board ----
+// Rig shots: the hint arrow and the move-class badge painted over lichess's promotion picker and its
+// WATCH menu (both open over the a- and b-files).
+{
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const rect = (left, top, w, h) => ({left, top, right: left + w, bottom: top + h, width: w, height: h});
+    const layer = (z, r) => ({style: {zIndex: String(z), visibility: ''}, getBoundingClientRect: () => r});
+    const c = vm.createContext({BOARD_OVERLAY_Z: 2147483645, pops: {}, overlayRoot: null,
+        document: {querySelectorAll: (sel) => Object.entries(c.pops).filter(([k]) => sel.split(', ').includes(k))
+            .map(([, r]) => ({getBoundingClientRect: () => r}))}});
+    vm.runInContext(['SITE_POPOVER_SEL', 'hideUnderSitePopovers'].map(n => declSrc(cs, n)).join('\n'), c);
+    const board = layer(2147483645, rect(385, 65, 736, 736)), bar = layer(2147483645, rect(349, 65, 28, 736));
+    const panel = layer(2147483646, rect(400, 100, 454, 600));
+    c.overlayRoot = {children: [board, bar, panel]};
+    const run = (pops) => { c.pops = pops; vm.runInContext('hideUnderSitePopovers()', c); return [board, bar, panel].map(l => l.style.visibility); };
+    ok('VIS-OVERLAYS-10: lichess\'s promotion picker hides the board layers it overlaps, not the bar beside it or the panel',
+       same(run({'#promotion-choice': rect(385, 65, 92, 368)}), ['hidden', '', '']), run({'#promotion-choice': rect(385, 65, 92, 368)}));
+    ok('VIS-OVERLAYS-10: chess.com\'s game-over modal and picker, and a hovered lichess menu, do too',
+       same(run({'[class*="game-over-modal"]': rect(500, 200, 300, 400)}), ['hidden', '', '']) &&
+       same(run({'.promotion-piece': rect(400, 70, 80, 80)}), ['hidden', '', '']) &&
+       same(run({'#topnav section:hover > div': rect(437, 53, 140, 179)}), ['hidden', '', '']));
+    ok('VIS-OVERLAYS-10: the layers come back once it closes, and a menu that misses the board leaves them',
+       same(run({}), ['', '', '']) && same(run({'#topnav section:hover > div': rect(100, 53, 140, 219)}), ['', '', '']));
+    ok('VIS-OVERLAYS-10: a closed (zero-size) picker element hides nothing', same(run({'#promotion-choice': rect(0, 0, 0, 0)}), ['', '', '']));
+    ok('VIS-OVERLAYS-10: every draw and both 400ms follow timers run the check',
+       (cs.match(/hideUnderSitePopovers\(\);/g) || []).length === 3 && /overlayPlaced\[kind\] = payload;\n\s*hideUnderSitePopovers\(\);/.test(cs));
 }
