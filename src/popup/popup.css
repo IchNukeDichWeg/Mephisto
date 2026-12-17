@@ -81,24 +81,27 @@ html, body {
     right: 2px;
 }
 
+/* The text colour is the coordinate label's. Each theme labels a square in the other square's colour,
+   except grey, tan and sky: their two squares are so close (1.3-1.7:1) that the labels vanished, so
+   they take one dark shade of the theme, >= 4.7:1 on both squares. */
 #board.brown .white-1e1d7 { background-color: #efdab5; color: #b58863; }
 #board.brown .black-3c85d { background-color: #b58863; color: #efdab5; }
 #board.green .white-1e1d7 { background-color: #eeedd2; color: #759656; }
 #board.green .black-3c85d { background-color: #759656; color: #eeedd2; }
 #board.blue .white-1e1d7 { background-color: #eae9d2; color: #4a7399; }
 #board.blue .black-3c85d { background-color: #4a7399; color: #eae9d2; }
-#board.grey .white-1e1d7 { background-color: #dcdcdc; color: #ababab; }
-#board.grey .black-3c85d { background-color: #ababab; color: #dcdcdc; }
+#board.grey .white-1e1d7 { background-color: #dcdcdc; color: #3a3a3a; }
+#board.grey .black-3c85d { background-color: #ababab; color: #3a3a3a; }
 #board.orange .white-1e1d7 { background-color: #fce4b2; color: #cf8b19; }
 #board.orange .black-3c85d { background-color: #cf8b19; color: #fce4b2; }
 #board.purple .white-1e1d7 { background-color: #efefef; color: #8877b7; }
 #board.purple .black-3c85d { background-color: #8877b7; color: #efefef; }
 #board.red .white-1e1d7 { background-color: #f0d9bf; color: #b95646; }
 #board.red .black-3c85d { background-color: #b95646; color: #f0d9bf; }
-#board.tan .white-1e1d7 { background-color: #edc8a2; color: #d3a36a; }
-#board.tan .black-3c85d { background-color: #d3a36a; color: #edc8a2; }
-#board.sky .white-1e1d7 { background-color: #efefef; color: #c2d6e2; }
-#board.sky .black-3c85d { background-color: #c2d6e2; color: #efefef; }
+#board.tan .white-1e1d7 { background-color: #edc8a2; color: #553718; }
+#board.tan .black-3c85d { background-color: #d3a36a; color: #553718; }
+#board.sky .white-1e1d7 { background-color: #efefef; color: #35505f; }
+#board.sky .black-3c85d { background-color: #c2d6e2; color: #35505f; }
 #board._8-bit .white-1e1d7 { background-color: #eef0ee; color: #6a9b41; }
 #board._8-bit .black-3c85d { background-color: #6a9b41; color: #eef0ee; }
 #board.wood .board-b72b1 { background-image: url("/res/chessboards/wood.jpeg"); }
