@@ -7412,6 +7412,18 @@ function humanize_pick(best, overridden = false) {
 
 // The "Playing in X.Xs (Mirror Time)" countdown under the score
 let eta_timer = null, eta_target = 0, eta_source = '', eta_category = null;
+// The pacing source and humanize category stay English internally (guards and tests compare them) and are
+// translated when painted: the countdown read "Spielt in 1.2 s (Clock Mode) · second line" (audit 3.1.343).
+const ETA_LABEL_KEY = {
+    'top engine': 'panel.eta.cat.top', 'second line': 'panel.eta.cat.second', 'third line': 'panel.eta.cat.third',
+    'fourth line': 'panel.eta.cat.fourth', inaccuracy: 'panel.human_error.inaccuracy', mistake: 'panel.human_error.mistake',
+    blunder: 'panel.human_error.blunder', 'instant response': 'panel.eta.cat.instant', 'still winning': 'panel.eta.cat.still_winning',
+    'guard held': 'panel.eta.cat.guard_held',
+    Humanize: 'panel.humanize', 'Clock Mode': 'panel.clock_mode', 'Mirror Time': 'panel.mirror_time', Reflex: 'panel.eta.reflex',
+};
+function eta_label(text) {
+    return ETA_LABEL_KEY[text] ? i18n(ETA_LABEL_KEY[text], text) : text;
+}
 
 // Target-anchored so it spans the whole move: started when the search begins (on_new_pos) with the
 // full intended time, updated when the move is picked to add the humanize slice.
@@ -7426,14 +7438,15 @@ function set_move_countdown(target, source, category = null) {
         const el = PANEL_ROOT.getElementById('next-move');
         if (!el) { clearInterval(eta_timer); return; }
         const left = eta_target - Date.now();
-        const suffix = eta_category ? ` · ${eta_category}` : ''; // humanize: which move it plays next
+        const suffix = eta_category ? ` · ${eta_label(eta_category)}` : ''; // humanize: which move it plays next
+        const source = eta_label(eta_source);
         if (left <= 50) {
-            el.textContent = i18n('panel.eta.now', 'Playing now ({source}){suffix}', {source: eta_source, suffix});
+            el.textContent = i18n('panel.eta.now', 'Playing now ({source}){suffix}', {source, suffix});
             clearInterval(eta_timer);
             return;
         }
         el.textContent = i18n('panel.eta.in', 'Playing in {secs}s ({source}){suffix}',
-        {secs: (left / 1000).toFixed(1), source: eta_source, suffix});
+        {secs: (left / 1000).toFixed(1), source, suffix});
     };
     tick();
     eta_timer = setInterval(tick, 100);

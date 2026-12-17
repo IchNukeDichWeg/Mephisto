@@ -11674,3 +11674,33 @@ const G1 = (() => {
     ok('SHOT-PANEL-1 (3.1.343): a status that replaced the dead-relay line is not overwritten by the language load',
        later.after === 'Game detected on lichess.org', later);
 }
+// Audit 3.1.343 POPUP3-VIS-5: the humanize countdown read "Spielt in 1.2 s (Clock Mode) · second line" in
+// German: the pacing source and the move category went into the translated template raw. Runs the REAL
+// set_move_countdown with the German locale, for every source and category the pickers hand it.
+{
+    const {ok, make, run} = G1;
+    const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
+    const de = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
+    const el = {textContent: ''};
+    const c = make(['=eta_timer', '=ETA_LABEL_KEY', 'eta_label', '=HUMANIZE_LABEL', 'set_move_countdown'],
+        fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8') + `
+        MephistoI18n.setFallback(EN); MephistoI18n.setStrings('de', DE);
+        var i18n = (k, d, v) => MephistoI18n.t(k, d, v);
+        var PANEL_ROOT = {getElementById: (id) => id === 'next-move' ? EL : null};
+        var fresh_timing = () => ({move_time: 0, move_variance: 0});
+        var setInterval = () => 0, clearInterval = () => {};`,
+        {EN: en, DE: de, EL: el, JSON, Date});
+    const cats = [...Object.values(run(c, 'HUMANIZE_LABEL')), 'instant response', 'still winning', 'guard held'];
+    const sources = ['Humanize', 'Clock Mode', 'Mirror Time', 'Reflex'];
+    const shown = [];
+    for (const s of sources) for (const cat of cats) { run(c, `set_move_countdown(Date.now() + 5000, ${JSON.stringify(s)}, ${JSON.stringify(cat)})`); shown.push(el.textContent); }
+    const english = shown.filter(t => [...sources, ...cats].some(w => w !== 'Reflex' && t.includes(w)));
+    ok('POPUP3-VIS-5 (3.1.343): the humanize countdown names its source and move category in the panel language',
+       english.length === 0 && shown[1] === de['panel.eta.in'].replace('{secs}', (shown[1].match(/\d\.\d/) || [''])[0])   // 5.0, or 4.9 on a loaded machine
+           .replace('{source}', de['panel.humanize'])
+           .replace('{suffix}', ' · ' + de['panel.eta.cat.second'])
+       && shown.some(t => t.includes(`(${de['panel.clock_mode']})`)) && shown.some(t => t.includes(de['panel.eta.cat.guard_held'])), english.length ? english : shown.slice(0, 3));
+    const tips = ['de', 'fr', 'ja'].map(l => JSON.parse(fs.readFileSync(ROOT + `/src/i18n/locales/${l}.json`, 'utf8')))
+        .map(d => d['set.tip.humanize_guards'].includes(d['panel.eta.cat.guard_held']) && !d['set.tip.humanize_guards'].includes('guard held'));
+    ok('POPUP3-VIS-5 (3.1.343): the Humanize Guards tip quotes the countdown text the panel really shows', tips.every(Boolean), tips);
+}
