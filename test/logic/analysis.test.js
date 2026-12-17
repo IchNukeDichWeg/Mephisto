@@ -2931,3 +2931,33 @@ globalThis.largeBoardTable = () => {
     const onBody = press('BODY');
     ok('...Space on the page itself still plays the engine\'s top move', played.join() === 'e2e4' && onBody, [played, onBody]);
 }
+// ---- audit 3.1.343 ANALYSIS-RARE-4: one native-host probe per engine for all four engine selects ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    // a select whose innerHTML becomes option objects, as the DOM's does
+    const mkSel = (id) => {
+        const s = {id, options: [], value: ''};
+        Object.defineProperty(s, 'innerHTML', {set(h) { s.options = [...h.matchAll(/<option value="([^"]*)">([^<]*)<\/option>/g)].map(m => ({value: m[1], text: m[2], disabled: false})); }});
+        return s;
+    };
+    const els = {};
+    const probes = [];
+    const c = vm.createContext({esc: String, cfg: () => '', humanLabel: (k) => k, bandSteps: () => [],
+        $: (id) => els[id] || (els[id] = mkSel(id)),
+        ENGINES: [{id: 'sf-wasm', label: 'SF', kind: 'wasm'}, {id: 'sf-native', label: 'SF n', kind: 'native'},
+                  {id: 'fairy-native', label: 'Fairy n', kind: 'native'}, {id: 'rodent-native', label: 'Rodent n', kind: 'native'}],
+        // the first probe of each engine answers late and "absent" for Rodent, a later one would say "present"
+        nativeHostAvailable: (id) => { probes.push(id); return Promise.resolve(!(id === 'rodent-native' && probes.filter(x => x === id).length === 1)); }});
+    let err = null;
+    try {
+        vm.runInContext(decls(aj, 'tr', 'AN_VARIANTS', 'variantName', 'fillEngineSelect', 'fillSelects'), c);
+        vm.runInContext('fillSelects()', c);
+        for (let k = 0; k < 10; k++) await null;
+    } catch (e) { err = String(e.message || e); }
+    ok('ANALYSIS-RARE-4: one probe per native engine for the whole page, not one per select (12 host launches at once)',
+       !err && probes.length === 3 && new Set(probes).size === 3, err || probes);
+    const verdicts = ['an_engine_select', 'an_engine2_select', 'an_match_a', 'an_match_b']
+        .map(id => (els[id]?.options || []).filter(o => o.disabled).map(o => o.value).join());
+    ok('...and all four selects show the same verdict', !err && verdicts.every(v => v === 'rodent-native'), verdicts);
+})().catch(e => { fails++; console.log('FAIL ANALYSIS-RARE-4 checks threw: ' + (e && e.stack || e)); });

@@ -351,10 +351,14 @@ function topEngineUci() {
 }
 
 // Every engine as an option, after `head`; a native one whose host is not installed is greyed out.
-function fillEngineSelect(sel, head = '') {
+// `probes` (id -> promise) is shared by the selects of one fill: every probe opens its own port, and
+// the worker starts a host process per options-page port, so four selects each probing every native
+// engine launched four of each at once, and a slow start marked a select's engine "(not installed)".
+function fillEngineSelect(sel, head = '', probes = new Map()) {
     sel.innerHTML = head + ENGINES.map(e => `<option value="${e.id}">${e.label}</option>`).join('');
     for (const e of ENGINES.filter(x => x.kind === 'native')) {
-        nativeHostAvailable(e.id).then(ok => {
+        if (!probes.has(e.id)) probes.set(e.id, nativeHostAvailable(e.id));
+        probes.get(e.id).then(ok => {
             const opt = [...sel.options].find(o => o.value === e.id);
             if (opt && !ok) { opt.disabled = true; opt.text = tr('an.not_installed', '{engine} (not installed)', {engine: e.label}); }
         });
@@ -362,19 +366,20 @@ function fillEngineSelect(sel, head = '') {
 }
 
 function fillSelects() {
+    const probes = new Map();   // one host probe per native engine for the whole page (fillEngineSelect)
     const es = $('an_engine_select');
-    if (es && !es.options.length) fillEngineSelect(es);
+    if (es && !es.options.length) fillEngineSelect(es, '', probes);
     const vs = $('an_variant_select');
     if (vs && !vs.options.length) {
         vs.innerHTML = AN_VARIANTS.map(([id]) => `<option value="${id}">${esc(variantName(id))}</option>`).join('');
     }
     const e2 = $('an_engine2_select');
-    if (e2 && !e2.options.length) fillEngineSelect(e2, `<option value="">${esc(tr('ui.off', 'Off'))}</option>`);
+    if (e2 && !e2.options.length) fillEngineSelect(e2, `<option value="">${esc(tr('ui.off', 'Off'))}</option>`, probes);
     // the match offers exactly what the analysis can run
     for (const [id, dflt] of [['an_match_a', cfg('an_engine')], ['an_match_b', 'stockfish-11-hce']]) {
         const ms = $(id);
         if (!ms || ms.options.length) continue;
-        fillEngineSelect(ms);
+        fillEngineSelect(ms, '', probes);
         ms.value = ENGINES.some(e => e.id === dflt) ? dflt : ENGINES[0].id;
     }
     const hs = $('an_human_select');
