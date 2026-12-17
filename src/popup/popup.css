@@ -1284,6 +1284,9 @@ body.mephisto-dark #game-detection.unsupported { color: #ff7a70; }
     outline: 1px solid var(--mp-on);
     outline-offset: 2px;
 }
+/* The tabs span the column edge to edge and #quick-settings clips overflow, so a ring 2px outside
+   lost Play's left side and Engine's right side; drawn inside the tab it shows all four. */
+#quick-settings .qs-tab:focus-visible { outline-offset: -2px; }
 /* A toggle's focus goes on its whole button row: a ring on the 6px status dot was a 10px square,
    lost on a checked row's green. 1px off + 2px thick stays inside the 4px gap to the next row. */
 #quick-settings .qs-cb:focus-visible { outline: none; }

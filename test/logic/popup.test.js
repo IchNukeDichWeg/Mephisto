@@ -13086,3 +13086,20 @@ const G1 = (() => {
            dot.length > 0 && dot.every(r => /outline:\s*none/.test(r.body)), dot.map(r => r.body.trim()));
     } catch (e) { fails++; console.log('FAIL SHOT-PANEL-13 threw: ' + (e && e.stack || e)); }
 }
+
+{
+    // SHOT-PANEL-20: #quick-settings clips overflow and the tabs span it edge to edge, so the shared ring at
+    // outline-offset 2px lost Play's left and Engine's right side. The tabs draw it inside themselves.
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    try {
+        const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+        const rules = []; const re = /([^{}]+)\{([^{}]*)\}/g; let m;
+        while ((m = re.exec(css))) rules.push({sels: m[1].split(',').map(s => s.trim()), body: m[2], at: m.index});
+        const clip = rules.find(r => r.sels.length === 1 && r.sels[0] === '#quick-settings' && /overflow:\s*hidden/.test(r.body));
+        ok('SHOT-PANEL-20: the settings column still clips (so a ring outside an edge tab is cut)', !!clip);
+        const offs = rules.filter(r => r.sels.includes('#quick-settings .qs-tab:focus-visible') && /outline-offset:/.test(r.body));
+        const last = offs[offs.length - 1];
+        const px = last ? parseFloat(last.body.match(/outline-offset:\s*(-?[\d.]+)px/)[1]) : NaN;
+        ok('...and the tab ring is drawn inside the tab (the last outline-offset for it is negative)', px < 0, last && last.body.trim());
+    } catch (e) { fails++; console.log('FAIL SHOT-PANEL-20 threw: ' + (e && e.stack || e)); }
+}
