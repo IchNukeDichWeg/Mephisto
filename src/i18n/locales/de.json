@@ -1306,6 +1306,8 @@
   "rv.4pc_best": "bester {move}",
   "rv.ccr_no_game": "Lade zuerst eine Partie - füge oben ein PGN ein oder hole eine.",
   "rv.ccr_cancelled": "Abgebrochen - bestätige den Hinweis, um eine chess.com-Analyse zu starten.",
+  "rv.ccr_busy": "Eine Analyse läuft. Warte, bis sie fertig ist, oder drücke Stopp, und frag dann chess.com.",
+  "rv.ccr_wait": "Eine chess.com-Analyse ist noch unterwegs. Warte zuerst auf ihre Antwort.",
   "rv.ccr_asking": "Wird angefragt…",
   "rv.ccr_sent": "An chess.com gesendet ({tier}). Die Partie verlässt jetzt diesen Rechner; warte auf die Antwort…",
   "rv.ccr_rating": ", Wertung ~{w}/{b}",

@@ -1306,6 +1306,8 @@
   "rv.4pc_best": "meilleur {move}",
   "rv.ccr_no_game": "Chargez d'abord une partie - collez un PGN ou récupérez-en une ci-dessus.",
   "rv.ccr_cancelled": "Annulé - acceptez l'avertissement pour lancer une analyse chess.com.",
+  "rv.ccr_busy": "Une analyse est en cours. Attendez qu'elle se termine ou appuyez sur Arrêter, puis interrogez chess.com.",
+  "rv.ccr_wait": "Une analyse chess.com est encore en route. Attendez d'abord sa réponse.",
   "rv.ccr_asking": "Demande en cours…",
   "rv.ccr_sent": "Envoyé à chess.com ({tier}). La partie quitte maintenant cet appareil ; en attente de leur réponse…",
   "rv.ccr_rating": ", classement ~{w}/{b}",

@@ -1306,6 +1306,8 @@
   "rv.4pc_best": "najlepszy {move}",
   "rv.ccr_no_game": "Najpierw wczytaj partię - wklej PGN lub pobierz ją powyżej.",
   "rv.ccr_cancelled": "Anulowano - zaakceptuj ostrzeżenie, aby uruchomić analizę chess.com.",
+  "rv.ccr_busy": "Trwa analiza. Poczekaj, aż się skończy, albo naciśnij Zatrzymaj, a potem zapytaj chess.com.",
+  "rv.ccr_wait": "Analiza chess.com jest jeszcze w drodze. Najpierw poczekaj na odpowiedź.",
   "rv.ccr_asking": "Wysyłanie zapytania…",
   "rv.ccr_sent": "Wysłano do chess.com ({tier}). Partia opuszcza teraz ten komputer; czekam na odpowiedź…",
   "rv.ccr_rating": ", ranking ~{w}/{b}",

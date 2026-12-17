@@ -1306,6 +1306,8 @@
   "rv.4pc_best": "最善 {move}",
   "rv.ccr_no_game": "まず対局を読み込んでください - 上で PGN を貼り付けるか取得します。",
   "rv.ccr_cancelled": "キャンセルしました - chess.com の解析を行うには注意事項に同意してください。",
+  "rv.ccr_busy": "解析を実行中です。終わるまで待つか停止を押してから chess.com に問い合わせてください。",
+  "rv.ccr_wait": "chess.com の解析がまだ届いていません。先に回答を待ってください。",
   "rv.ccr_asking": "問い合わせ中…",
   "rv.ccr_sent": "chess.com に送信しました ({tier})。対局はいまこの PC の外に出ます。応答を待っています…",
   "rv.ccr_rating": "、レート ~{w}/{b}",

@@ -1306,6 +1306,8 @@
   "rv.4pc_best": "beste {move}",
   "rv.ccr_no_game": "Laad eerst een partij - plak een PGN of haal er hierboven een op.",
   "rv.ccr_cancelled": "Geannuleerd - accepteer de waarschuwing om een chess.com-analyse te starten.",
+  "rv.ccr_busy": "Er loopt een analyse. Wacht tot die klaar is of druk op Stop, en vraag het daarna aan chess.com.",
+  "rv.ccr_wait": "Een chess.com-analyse is nog onderweg. Wacht eerst op het antwoord.",
   "rv.ccr_asking": "Bezig met vragen…",
   "rv.ccr_sent": "Naar chess.com verzonden ({tier}). De partij verlaat nu deze computer; wachten op hun antwoord…",
   "rv.ccr_rating": ", ratinggetal ~{w}/{b}",

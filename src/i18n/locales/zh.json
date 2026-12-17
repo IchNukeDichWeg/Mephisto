@@ -1306,6 +1306,8 @@
   "rv.4pc_best": "最佳 {move}",
   "rv.ccr_no_game": "请先载入棋局 - 在上方粘贴 PGN 或获取一局。",
   "rv.ccr_cancelled": "已取消 - 接受提示后才能运行 chess.com 复盘。",
+  "rv.ccr_busy": "分析正在运行。请等它结束或按停止，然后再询问 chess.com。",
+  "rv.ccr_wait": "chess.com 复盘仍在进行中。请先等待它的结果。",
   "rv.ccr_asking": "请求中…",
   "rv.ccr_sent": "已发送至 chess.com ({tier})。棋局现在离开本机；正在等待其回复…",
   "rv.ccr_rating": "，等级分约 {w}/{b}",

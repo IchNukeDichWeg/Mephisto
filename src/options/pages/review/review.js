@@ -2900,6 +2900,8 @@ let runInputText = '', runInputPick = '0';
 // `all`: a per-click choice; a stored toggle silently turned later pastes into N analyses.
 async function onRun(all = false) {
     if (running) return;
+    // a chess.com answer landing mid-run took the board, and this run's end replaced it with the engine report
+    if (ccrInFlight) return note(tr('rv.ccr_wait', 'A chess.com review is still on its way. Wait for its answer first.'), true);
     if (!games.length) return note(tr('rv.paste_pgn', 'Paste a PGN first.'), true);
     // Four-player takes its own lane (review-4pc.js): no chess.js positions, 8x8 board or human pass.
     // The GAME decides: setCfg's cache write can land after the click. A new run is a new game's report,
@@ -3577,6 +3579,7 @@ class ReviewPage {
 
         $('rv_ee_run')?.addEventListener('click', async () => {
             if (running) return;
+            if (ccrInFlight) return eeSay(tr('rv.ccr_wait', 'A chess.com review is still on its way. Wait for its answer first.'), true);
             if (!games.length) return eeSay(tr('rv.paste_pgn', 'Paste a PGN first.'), true);
             // Claimed BEFORE the engine read: eeCached reads the 28.7 MB wasm from IndexedDB, and a second
             // click (or Analyse game) in that window passed the `running` check and started a second run.
@@ -3678,6 +3681,9 @@ class ReviewPage {
                 $('rv_ccr_ticket')?.classList.toggle('hidden', !bad);
             };
             if (!pgn.trim()) return say(tr('rv.ccr_no_game', 'Load a game first - paste a PGN or fetch one above.'), true);
+            // the run's end sets its own report: a review landing mid-run was shown, then silently replaced,
+            // and it had spent one of the account's limited daily reviews
+            if (running) return say(tr('rv.ccr_busy', 'An analysis is running. Wait for it to end or press Stop, then ask chess.com.'), false);
             // off before the gate, not after: a second press while it counts down would open a second one
             btn.disabled = true;
             if (!(await ccrConsent())) {

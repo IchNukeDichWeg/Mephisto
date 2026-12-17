@@ -4653,7 +4653,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         if (els.rv_ccr_strength) els.rv_ccr_strength.value = 'Standard';
         const away = () => { els = {}; };
         const c = vm.createContext({console: {warn() {}}, JSON, Math, String, $: (id) => els[id] || null,
-            running: false, cancel: false, report: null, batchReports: null, renderBatch() {}, progress() {}, ...extra(away)});
+            running: false, cancel: false, ccrInFlight: false, report: null, batchReports: null, renderBatch() {}, progress() {}, ...extra(away)});
         vm.runInContext(src, c);
         let thrown = null;
         try { await els[ids[0]].click(); } catch (e) { thrown = String(e); }

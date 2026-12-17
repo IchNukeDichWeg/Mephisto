@@ -1306,6 +1306,8 @@
   "rv.4pc_best": "melhor {move}",
   "rv.ccr_no_game": "Carregue uma partida primeiro - cole um PGN ou busque uma acima.",
   "rv.ccr_cancelled": "Cancelado - aceite o aviso para executar uma análise do chess.com.",
+  "rv.ccr_busy": "Há uma análise em andamento. Espere terminar ou pressione Parar e depois pergunte ao chess.com.",
+  "rv.ccr_wait": "Uma análise do chess.com ainda está a caminho. Espere a resposta primeiro.",
   "rv.ccr_asking": "Consultando…",
   "rv.ccr_sent": "Enviado ao chess.com ({tier}). A partida sai deste computador agora; aguardando a resposta…",
   "rv.ccr_rating": ", pontuação ~{w}/{b}",

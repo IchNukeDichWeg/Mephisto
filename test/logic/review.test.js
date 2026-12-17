@@ -716,7 +716,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             cfg: k => (k === 'rv_variant' ? 'chess' : false), gameText: g => g.id, eeCached: async () => null,
             renderReport: () => { c.rendered++; }, renderBatch() {}, selectedGame: () => null,
             runReview: async (g) => { if (bad.includes(g.id)) throw Object.assign(new Error('Move 3. Nf6 is not legal'), {replayFailed: true}); return {id: g.id}; }});
-        vm.runInContext('var running = false, cancel = false, is4pcGame = false, batchReports = null, report = null; var games = [{id: 1}, {id: 2}, {id: 3}];\n' + onRunSrc, c);
+        vm.runInContext('var running = false, cancel = false, ccrInFlight = false, is4pcGame = false, batchReports = null, report = null; var games = [{id: 1}, {id: 2}, {id: 3}];\n' + onRunSrc, c);
         return vm.runInContext('onRun(true)', c).then(() => c);
     };
     Promise.all([run([2]), run([1, 2, 3])]).then(([one, all]) => {
@@ -751,7 +751,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const onRunSrc = declSrc(rv, 'tr') + '\n' + declSrc(rv, 'onRun');
     const hidden = new Set();
     const c = vm.createContext({String, $: (id) => ({classList: {add: (k) => hidden.add(id)}}), cfg: () => 'chess', note() {}, ran4: 0});
-    vm.runInContext('var running = false, cancel = false, is4pcGame = true, batchReports = [1], report = {old: 1}; var games = [{}];\n'
+    vm.runInContext('var running = false, cancel = false, ccrInFlight = false, is4pcGame = true, batchReports = [1], report = {old: 1}; var games = [{}];\n'
         + 'function run4pcReview() { ran4++; }\n' + onRunSrc, c);
     vm.runInContext('onRun()', c);
     ok('the old report sections are hidden and the report dropped before the 4-player lane runs',
@@ -910,7 +910,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             $: (id) => (els[id] = els[id] || el()), cfg: (k) => ({rv_explain: false, rv_variant: 'chess', rv_book: false}[k]),
             note: (t, err) => { c.notes.push([t, !!err]); }, progress() {}, renderReport() {}, renderBatch() {}, disposeRig() {}, settleStopNote() {}, gameText: () => '',
             run4pcReview() {}, selectedGame: () => c.games[0], notes: [], ...extra});
-        vm.runInContext('var running = false, cancel = false, report = null, batchReports = null, batchInputText = "", is4pcGame = false;\n'
+        vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, batchInputText = "", is4pcGame = false;\n'
             + fn('tr') + fn('onRun') + (withRunReview ? '\n' + fn('runReview') : ''), c);
         return c;
     };
@@ -959,7 +959,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             selectedGame: () => ({id: 'B'}), runReview: async (g) => { c.seenDuringRun = {report: vm.runInContext('report', c), exp: els.rv_export.disabled}; return runReview(g); }});
         els.rv_export = {disabled: false, classList: {add() {}, remove() {}}};   // game A's report is on screen: Export is live
         els.rv_fit = {disabled: false, classList: {add() {}, remove() {}}};
-        vm.runInContext('var running = false, cancel = false, is4pcGame = false, batchInputText = "", report = {game: "A", pgnText: "A"}, batchReports = [{game: "A"}];\n'
+        vm.runInContext('var running = false, cancel = false, ccrInFlight = false, is4pcGame = false, batchInputText = "", report = {game: "A", pgnText: "A"}, batchReports = [{game: "A"}];\n'
             + 'var games = [{id: 1}, {id: 2}];\n' + onRunSrc, c);
         return vm.runInContext(`onRun(${batch})`, c).then(() => ({c, els}));
     };
@@ -1014,7 +1014,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         run4pcReview: () => { c.seen = {report: vm.runInContext('report', c), exp: els.rv_export.disabled, fit: els.rv_fit.disabled}; }});
     els.rv_export = {disabled: false, classList: {add() {}, remove() {}}};   // a two-player report is on screen: Export is live
     els.rv_fit = {disabled: false, classList: {add() {}, remove() {}}};
-    vm.runInContext('var running = false, cancel = false, is4pcGame = true, batchInputText = "", report = {game: "A"}, batchReports = null;\n'
+    vm.runInContext('var running = false, cancel = false, ccrInFlight = false, is4pcGame = true, batchInputText = "", report = {game: "A"}, batchReports = null;\n'
         + 'var games = [{id: 1}];\n' + onRunSrc, c);
     vm.runInContext('onRun()', c).then(() => {
         ok('X1-4: a four-player run starts with no report and Export and Fit off (a click there did nothing)',
@@ -1164,7 +1164,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             runReview: async () => ({positions: [], moves: [], opts: {variant}}),
             eeCached: async () => ({}), eeCommands: () => [], eeElo: () => 1500,
             eeRun: async () => { asked.push(variant); return {}; }, applyEeProse: (b) => { b.prose = {ok: true}; }});
-        vm.runInContext('var running = false, cancel = false, report = null, batchReports = null, batchInputText = "", is4pcGame = false;\n'
+        vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, batchInputText = "", is4pcGame = false;\n'
             + fn('tr') + fn('onRun'), c);
         await c.onRun();
         const report = vm.runInContext('report', c);
@@ -1356,7 +1356,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             progress() {}, renderReport() {}, renderBatch() {}, disposeRig() {}, settleStopNote() {}, gameText: () => 'B', run4pcReview() {}, startRig: async () => ({}),
             selectedGame: () => ({id: 'B'}),
             runReview: async (g) => { if (g.id === 2 || !batch) { vm.runInContext('cancel = true', c); return {strengthStopped: true}; } return {}; }});
-        vm.runInContext('var running = false, cancel = false, is4pcGame = false, batchInputText = "", report = null, batchReports = null;\n'
+        vm.runInContext('var running = false, cancel = false, ccrInFlight = false, is4pcGame = false, batchInputText = "", report = null, batchReports = null;\n'
             + 'var games = [{id: 1}, {id: 2}];\n' + onRunSrc, c);
         return vm.runInContext(`onRun(${batch})`, c).then(() => c.notes.filter(Boolean));
     };
@@ -1381,7 +1381,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             cfg: (k) => (k === 'rv_variant' ? 'chess' : false), progress() {}, renderBatch() {}, disposeRig() {}, settleStopNote() {},
             gameText: (g) => 'pgn' + g.id, run4pcReview() {}, startRig: async () => ({}), selectedGame: () => ({id: 1}), eeCached: async () => null,
             renderCcrReport() {}, runReview: (g) => { dom = null; return runReview(g); }, parsePgnBox: () => c.note(`${batch ? 3 : 1} games read.`)});
-        vm.runInContext('var running = false, cancel = false, is4pcGame = false, batchInputText = "", report = null, batchReports = null;\n'
+        vm.runInContext('var running = false, cancel = false, ccrInFlight = false, is4pcGame = false, batchInputText = "", report = null, batchReports = null;\n'
             + 'var games = [{id: 1}, {id: 2}, {id: 3}], lastNote = null, fourpcReport = null, board4pc = null;\n' + fn('note')
             + fn('renderReport') + fn('tr') + fn('onRun'), c);
         let threw = null;
@@ -1488,7 +1488,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         self: {Mephisto4PC: {runReview: async () => ({frames: [{}, {}, {}]}), disconnect() {}}},
         drawn: [], render4pc: () => { c.drawn.push({box: dom.rv_pgn?.value, board: vm.runInContext('typeof board4pc === "undefined" ? null : board4pc', c)}); },
         parsePgnBox() {}, renderReport() {}, renderBatch() {}});
-    vm.runInContext('var running = false, cancel = false, report = null, batchReports = null, batchInputText = "", lastNote = null;\n'
+    vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, batchInputText = "", lastNote = null;\n'
         + 'var fourpcReport = null, fourpcPly = 0, fourpcText = "", board4pc = null;\n' + fn('tr') + fn('run4pcReview'), c);
     // the real 4-player run, then the board it drew with is left behind on the old page
     el('rv_pgn').value = '[Variant "Teams"]\n1. h2-h3 .. ';
@@ -1567,7 +1567,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         eeRun: async () => ({}), eeCommands: () => [], eeElo: () => null, applyEeVerdict() {}, charmCached: async () => null, eeEngineLabel: () => '', eeInstalled: 1, disposeRig() {}, settleStopNote() {},
         ccrConsent: async () => true, buildCcrGame: () => ({}), MephistoI18n: {errText: (k) => k, t: (k, d, v) => String(d).replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? v[x] : m))}, CCR_TIER_SENT: 'Standard',
         chrome: {runtime: {sendMessage: async () => { dom = null; return {frames: ['AAA', 'BBB'], closeCode: 1000}; }}}});
-    vm.runInContext('var running = false, cancel = false, report = null, batchReports = null, ccrJson = "", ccrLastError = "", ccrLastDetail = "";\n'
+    vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, ccrJson = "", ccrLastError = "", ccrLastDetail = "";\n'
         + ['tr', 'awayStatus', 'statusLine', 'ccrPaneAway', 'ccrPane'].map(n => declSrc(rj, n)).join('\n') + '\n\n'
         + rj.match(/^ {8}const eeSay = [^\n]*$/m)[0] + '\n'
         + handler("$('rv_ee_run')?.addEventListener('click', async () => {")
@@ -1660,7 +1660,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             disposeRig: (r) => { if (r) disposed.push(r.opts.variant); }, settleStopNote() {},
             eeCached: async () => null,
             runReview: async (g, rig) => { seen.push(rig.opts.variant); return {positions: [], moves: [], opts: rig.opts}; }});
-        vm.runInContext('var running = false, cancel = false, report = null, batchReports = null, batchInputText = "", games = [];\n'
+        vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, batchInputText = "", games = [];\n'
             + ['RV_FAIRY_ONLY', 'RV_FAIRY_ENGINE', 'RV_PGN_VARIANTS', 'RV_PGN4_VARIANTS', 'is4pcGame', 'rvChessVariant', 'reportVariant', 'syncGameTypeUi', 'looks960', 'variantLabel', 'detectVariantFrom', 'markGameRules'].map(n => declSrc(rj, n)).join('\n') + '\n'
             + fn('selectedGame') + fn('tr') + fn('onRun')
             + 'var startRig = async (o, rules) => { starts.push(rules || null); return {opts: {variant: o ? "chess" : (rules || rvChessVariant())}}; };', c);
@@ -2723,7 +2723,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             $: (id) => (els[id] = els[id] || {id, disabled: false, value: '', classList: {add() {}, remove() {}}, on: {},
                 addEventListener(ev, f) { this.on[ev] = f; }})});
         c.els = els;
-        vm.runInContext('var running = false, cancel = false, batchReports = null, retrySeq = 0;\n'
+        vm.runInContext('var running = false, cancel = false, ccrInFlight = false, batchReports = null, retrySeq = 0;\n'
             + `var games = ${JSON.stringify(games)}, is4pcGame = ${is4pc}, report = {old: 1};\n`
             + 'var retry = {ply: 5}, retryEngine = {dispose() { disposed++; }};\n'
             + 'function showPly(n) { return n; }\n'
@@ -2946,7 +2946,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             note() {}, progress() {}, renderReport() {}, renderBatch() {}, gameText: () => '', run4pcReview() { seen.push('4pc'); },
             disposeRig() {}, settleStopNote() {}, eeCached: async () => null,
             runReview: async (g, rig) => { seen.push(rig.opts.variant); return {positions: [], moves: [], opts: rig.opts}; }});
-        vm.runInContext('var running = false, cancel = false, report = null, batchReports = null, batchInputText = "", games = [];\n'
+        vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, batchInputText = "", games = [];\n'
             + ['RV_FAIRY_ONLY', 'RV_FAIRY_ENGINE', 'RV_PGN_VARIANTS', 'RV_PGN4_VARIANTS', 'is4pcGame', 'rvChessVariant', 'reportVariant', 'syncGameTypeUi', 'looks960', 'variantLabel', 'detectVariantFrom', 'markGameRules'].map(n => declSrc(rj, n)).join('\n') + '\n'
             + fn('selectedGame') + fn('tr') + fn('onRun')
             + 'var startRig = async (o, rules) => ({opts: {variant: o ? "chess" : (rules || rvChessVariant())}});', c);
@@ -3072,7 +3072,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         c.els = {};
         c.pending = () => new Promise(() => {});   // a run still going when the user leaves the page
         vm.runInContext('const Core = self.MephistoReviewCore;'
-            + 'let games = [], running = false, cancel = false, report = null, batchReports = null, is4pcGame = false,'
+            + 'let games = [], running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, is4pcGame = false,'
             + ' lastNote = null, board4pc = null, fourpcReport = null, fourpcText = "";'
             + 'const mk = ' + mk.toString().replace(/^\(\) => /, '() => ') + ';'
             + 'const $ = (id) => els[id] || (els[id] = mk());'
@@ -6082,7 +6082,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             startRig: async () => ({opts: {variant: 'chess'}}),
             runReview: async () => ({positions: [], moves: [], opts: {variant: 'chess'}}),
             eeCached: async () => ({}), eeCommands: () => [], eeElo: () => 1500, applyEeProse: (b) => { b.prose = {ok: true}; }});
-        vm.runInContext('var running = false, cancel = false, report = null, batchReports = null, batchInputText = "", is4pcGame = false, lastNote = null;\n'
+        vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, batchInputText = "", is4pcGame = false, lastNote = null;\n'
             + 'var eeRun = (a, cmds, o) => { cancel = true; note(stoppingNote()); '   // Stop pressed while the coach runs
             + 'return (o && o.isCancelled && o.isCancelled()) ? Promise.reject(new Error("stopped")) : Promise.resolve({}); };\n'
             + fn('tr') + fn('stoppingNote') + fn('stoppedNote') + fn('settleStopNote') + fn('note') + fn('onRun'), r);
@@ -6102,7 +6102,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             buildPositions: () => ({positions: [], moves: []}), sfSearch: async () => {}, EE_MULTIPV: 2, EE_DEPTH: 10,
             cfg: () => false, lookupOpening: async () => ({}), assemble: () => ({}), sfNiceName: () => 'SF', SF16_BUILD: 'y',
             eeCommands: () => [], eeElo: () => null, applyEeVerdict() {}, eeEngineLabel: () => '', eeInstalled: 1, disposeRig() {}});
-        vm.runInContext('var running = false, cancel = false, report = null, batchReports = null, lastNote = null;\n'
+        vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, lastNote = null;\n'
             + 'var eeRun = async () => { cancel = true; return {}; };\n'   // Stop lands as the verdict comes back
             + ['tr', 'awayStatus', 'statusLine', 'stoppingNote', 'stoppedNote', 'settleStopNote', 'note'].map(n => declSrc(rj, n)).join('\n') + '\n\n'
             + rj.match(/^ {8}const eeSay = [^\n]*$/m)[0] + '\n'
@@ -6197,7 +6197,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             eeCached: () => { reads++; return new Promise(res => pending.push(res)); },
             eeSync() {}, eeTier: () => ({movetime: 1000, build: 'sf16', label: 'Card'}), SF16_BUILD: 'sf16',
             sfCached: async () => { searches++; return null; }, cfg: () => false, eeInstalled: 1, disposeRig() {}});
-        vm.runInContext('var running = false, cancel = false, report = null, batchReports = null, lastNote = null, runInputText = "", runInputPick = "0";\n'
+        vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, lastNote = null, runInputText = "", runInputPick = "0";\n'
             + ['tr', 'awayStatus', 'statusLine', 'stoppingNote', 'stoppedNote', 'settleStopNote', 'note'].map(n => declSrc(rj, n)).join('\n') + '\n\n'
             + rj.match(/^ {8}const eeSay = [^\n]*$/m)[0] + '\n' + handlerSrc, e);
         const first = dom.rv_ee_run.click();
@@ -6211,4 +6211,43 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok('REVIEW2-RARE-2: ...and with no engine downloaded the claim is given back',
            vm.runInContext('running', e) === false && dom.rv_run.disabled === false, {running: vm.runInContext('running', e), run: dom.rv_run.disabled});
     } catch (err) { fails++; console.log('FAIL REVIEW2-RARE-2 threw: ' + (err && err.stack || err)); }
+})();
+// ---- audit 3.1.343 REVIEW2-RARE-4: an engine run and a chess.com review never overwrite each other's report ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    try {
+        const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+        const grab = (head) => { const a = rj.indexOf(head); return rj.slice(a, rj.indexOf('\n        });\n', a) + 12); };
+        const el = () => ({disabled: false, value: '', textContent: '', focus() {}, classList: {add() {}, remove() {}, toggle() {}}, scrollIntoView() {}});
+        const dom = {};
+        let sent = 0, consents = 0, starts = 0, reads = 0;
+        const said = [];
+        const prior = {tag: 'the engine report on screen'};
+        const e = vm.createContext({console: {warn() {}}, JSON, Math, String, Promise, Error,
+            $: (id) => (dom[id] = dom[id] || Object.assign(el(), {addEventListener(ev, f) { this.click = f; }})),
+            statusLine: (id, t, bad) => said.push({id, t, bad}),
+            games: [{tags: {}}], gameText: () => '1. e4 e5', selectedGame: () => ({tags: {}}), cfg: () => false,
+            ccrConsent: async () => { consents++; return true; }, buildCcrGame: () => ({}), ccrPane() {},
+            chrome: {runtime: {sendMessage: async () => { sent++; return {error: 'x'}; }}}, MephistoI18n: {errText: (c) => c, t: (k, d, v) => String(d).replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? v[x] : m))},
+            startRig: async () => { starts++; return null; }, eeCached: async () => { reads++; return null; }, eeSync() {}, progress() {}});
+        vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, lastNote = null,'
+            + ' runInputText = "", runInputPick = "0", is4pcGame = false, ccrLastError = "", ccrLastDetail = "", CCR_TIER_SENT = "t";\n'
+            + ['tr', 'awayStatus', 'stoppingNote', 'stoppedNote', 'settleStopNote', 'note', 'onRun'].map(n => declSrc(rj, n)).join('\n') + '\n\n'
+            + rj.match(/^ {8}const eeSay = [^\n]*$/m)[0] + '\n'
+            + grab("$('rv_ccr_run')?.addEventListener('click', async () => {") + '\n'
+            + grab("$('rv_ee_run')?.addEventListener('click', async () => {"), e);
+        e.report = prior;
+        vm.runInContext('running = true; report = globalThis.report;', e);
+        await dom.rv_ccr_run.click();
+        ok('REVIEW2-RARE-4: Ask chess.com during an engine run sends nothing and says why',
+           sent === 0 && consents === 0 && said.some(s => s.id === 'rv_ccr_status' && /analysis is running/.test(s.t)), {sent, consents, said});
+        vm.runInContext('running = false; ccrInFlight = true;', e);
+        said.length = 0;
+        await vm.runInContext('onRun()', e);
+        await dom.rv_ee_run.click();
+        ok('REVIEW2-RARE-4: ...and Analyse game or the classifier while a chess.com review is out starts nothing and keeps its board',
+           starts === 0 && reads === 0 && vm.runInContext('report', e) === prior && vm.runInContext('running', e) === false
+           && /still on its way/.test(dom.rv_pgn_status.textContent) && said.some(s => s.id === 'rv_ee_status' && /still on its way/.test(s.t)),
+           {starts, reads, kept: vm.runInContext('report', e) === prior, note: dom.rv_pgn_status.textContent, said});
+    } catch (err) { fails++; console.log('FAIL REVIEW2-RARE-4 threw: ' + (err && err.stack || err)); }
 })();
