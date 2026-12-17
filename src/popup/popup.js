@@ -785,8 +785,9 @@ async function initPanel(root, tabId) {
     // tooltips replace Materialize's (which can't run in a shadow root)
     annotate_hotkey_labels(); // show each toggle's shortcut next to it, e.g. "Autoplay (A)"
     init_tooltips(PANEL_ROOT, PANEL_TIP_HOST);
-    // The locale loads after the panel is painted (worker round-trip). Hotkey suffixes and tooltip text are
-    // snapshots, so both are redone. Also when the table in memory is another language (after Restore Defaults).
+    // The locale loads after the panel is painted (worker round-trip). Hotkey suffixes are snapshots, so they
+    // are redone; a tip reads its text on hover, so the second init_tooltips only binds rows added since.
+    // Also when the table in memory is another language (after Restore Defaults).
     const wantLang = config.language || MephistoI18n.DEFAULT_LANG;
     if (wantLang !== MephistoI18n.DEFAULT_LANG || MephistoI18n.lang !== MephistoI18n.DEFAULT_LANG) {
         load_language(wantLang).then(() => {
@@ -828,34 +829,47 @@ async function hide_unavailable_natives() {
 if (!IS_CONTENT_SCRIPT) document.addEventListener('DOMContentLoaded', () => initPanel());
 
 // lightweight hover tooltip for `.tooltipped[data-tooltip]` elements (Materialize replacement)
+// One tip per host and one listener pair per element: initPanel calls this again after the locale
+// loads, and a second pair drew two stacked tips on every hover in a translated panel. The listeners
+// go through the host record, so a tip made again (the old one left the page) serves every row.
+const tip_of_host = new WeakMap();   // appendTo -> {tip, show, hide}
+const tip_bound = new WeakSet();     // .tooltipped elements already listening
 function init_tooltips(queryRoot, appendTo) {
-    const tip = document.createElement('div');
-    tip.className = 'mephisto-tip';
-    tip.style.cssText = 'position:fixed;z-index:2147483647;max-width:240px;padding:6px 9px;'
-        + 'background:#323232;color:#fff;font:12px/1.4 Roboto,Arial,sans-serif;border-radius:4px;'
-        + 'pointer-events:none;opacity:0;transition:opacity .12s;display:none;box-shadow:0 2px 8px rgba(0,0,0,.4)';
-    appendTo.appendChild(tip);
-    let hideTimer = null;
-    const show = (el) => {
-        const text = el.getAttribute('data-tooltip');
-        if (!text) return;
-        clearTimeout(hideTimer);
-        tip.textContent = text;
-        tip.style.display = 'block';
-        const r = el.getBoundingClientRect();
-        // below by default, nudged left to stay on screen
-        const left = Math.min(Math.max(4, r.left), (window.innerWidth || 1200) - 250);
-        tip.style.left = left + 'px';
-        // flipped above when it would run off the bottom (45 of 91 tips were cut in a 560px window)
-        const h = tip.offsetHeight, vh = window.innerHeight || 800;
-        const below = r.bottom + 6;
-        tip.style.top = ((below + h > vh - 4 && r.top - 6 - h >= 4) ? r.top - 6 - h : Math.max(4, Math.min(below, vh - 4 - h))) + 'px';
-        requestAnimationFrame(() => { tip.style.opacity = '1'; });
-    };
-    const hide = () => { tip.style.opacity = '0'; hideTimer = setTimeout(() => { tip.style.display = 'none'; }, 150); };
+    let host = tip_of_host.get(appendTo);
+    if (!host) tip_of_host.set(appendTo, host = {});
+    if (!host.tip?.isConnected) {
+        const tip = document.createElement('div');
+        tip.className = 'mephisto-tip';
+        tip.style.cssText = 'position:fixed;z-index:2147483647;max-width:240px;padding:6px 9px;'
+            + 'background:#323232;color:#fff;font:12px/1.4 Roboto,Arial,sans-serif;border-radius:4px;'
+            + 'pointer-events:none;opacity:0;transition:opacity .12s;display:none;box-shadow:0 2px 8px rgba(0,0,0,.4)';
+        appendTo.appendChild(tip);
+        let hideTimer = null;
+        host.tip = tip;
+        // reads data-tooltip on every hover, so a language change needs no re-bind
+        host.show = (el) => {
+            const text = el.getAttribute('data-tooltip');
+            if (!text) return;
+            clearTimeout(hideTimer);
+            tip.textContent = text;
+            tip.style.display = 'block';
+            const r = el.getBoundingClientRect();
+            // below by default, nudged left to stay on screen
+            const left = Math.min(Math.max(4, r.left), (window.innerWidth || 1200) - 250);
+            tip.style.left = left + 'px';
+            // flipped above when it would run off the bottom (45 of 91 tips were cut in a 560px window)
+            const h = tip.offsetHeight, vh = window.innerHeight || 800;
+            const below = r.bottom + 6;
+            tip.style.top = ((below + h > vh - 4 && r.top - 6 - h >= 4) ? r.top - 6 - h : Math.max(4, Math.min(below, vh - 4 - h))) + 'px';
+            requestAnimationFrame(() => { tip.style.opacity = '1'; });
+        };
+        host.hide = () => { tip.style.opacity = '0'; hideTimer = setTimeout(() => { tip.style.display = 'none'; }, 150); };
+    }
     queryRoot.querySelectorAll('.tooltipped').forEach(el => {
-        el.addEventListener('mouseenter', () => show(el));
-        el.addEventListener('mouseleave', hide);
+        if (tip_bound.has(el)) return;
+        tip_bound.add(el);
+        el.addEventListener('mouseenter', () => host.show(el));
+        el.addEventListener('mouseleave', () => host.hide());
     });
 }
 

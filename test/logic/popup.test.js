@@ -9797,3 +9797,35 @@ const G1 = (() => {
            calls.join(',') === 'clear,net,book', calls);
     } catch (e) { fails++; console.log('FAIL VIS-PANELBOARD-1 threw: ' + (e && e.stack || e)); }
 }
+// ---- audit 3.1.343 SHOT-PANEL-21: the second init_tooltips (after the locale loads) does not stack a second tip ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    try {
+        const mkEl = () => ({ls: {}, addEventListener(t, f) { (this.ls[t] = this.ls[t] || []).push(f); }});
+        const rows = [mkEl(), mkEl()];
+        const root = {querySelectorAll: (s) => s === '.tooltipped' ? rows : []};
+        const host = {kids: [], appendChild(n) { this.kids.push(n); n.isConnected = true; return n; }};
+        const doc = {createElement: () => ({style: {}, isConnected: false})};
+        const c = vm.createContext({document: doc, WeakMap, WeakSet});
+        const names = ['tip_of_host', 'tip_bound'].filter(n => { try { declSrc(psrc, n); return true; } catch (e) { return false; } });
+        vm.runInContext(names.map(n => declSrc(psrc, n)).join('\n') + '\n' + declSrc(psrc, 'init_tooltips'), c);
+        c.init_tooltips(root, host);
+        c.init_tooltips(root, host);   // initPanel's second call, after load_language
+        ok('SHOT-PANEL-21: a second init on the same panel adds no second tip', host.kids.length === 1, host.kids.length);
+        ok('SHOT-PANEL-21: ...and no second listener pair on a row', rows.every(r => (r.ls.mouseenter || []).length === 1 && (r.ls.mouseleave || []).length === 1),
+           rows.map(r => (r.ls.mouseenter || []).length));
+        rows.push(mkEl());
+        c.init_tooltips(root, host);
+        ok('SHOT-PANEL-21: ...a row added since still gets its tip', (rows[2].ls.mouseenter || []).length === 1 && host.kids.length === 1);
+        host.kids[0].isConnected = false;   // a panel rebuilt over the same host dropped the old tip
+        c.init_tooltips(root, host);
+        ok('SHOT-PANEL-21: ...and a tip that left the page is made again', host.kids.length === 2 && host.kids[1].isConnected === true, host.kids.length);
+        // a hover on a row bound before the remake shows the NEW tip
+        const tipEl = host.kids[1]; tipEl.offsetHeight = 20;
+        Object.assign(c, {window: {innerWidth: 1200, innerHeight: 800}, requestAnimationFrame: (f) => f(), clearTimeout() {}});
+        rows[0].getAttribute = () => 'Autoplay'; rows[0].getBoundingClientRect = () => ({left: 10, top: 10, bottom: 30});
+        rows[0].ls.mouseenter[0]();
+        ok('SHOT-PANEL-21: ...and rows bound before it show their text in the new tip', tipEl.textContent === 'Autoplay' && tipEl.style.display === 'block', tipEl.textContent);
+    } catch (e) { fails++; console.log('FAIL SHOT-PANEL-21 threw: ' + (e && e.stack || e)); }
+}
