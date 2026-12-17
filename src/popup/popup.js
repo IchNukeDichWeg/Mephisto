@@ -9602,6 +9602,15 @@ function draw_moves() {
         draw_move(step.uci, color, PANEL_ROOT.getElementById('move-annotations'), 0.12, 0, '', arrow_side(step.ply));
         if (page_arrows) hint_arrows.push({move: step.uci, width: 0.12, color, rank: 0, label: ''});
     }
+    // Badge and label sit at the arrow's head, so arrows sharing a target (exd5 / Nxd5) overprinted
+    // them: each later labelled arrow on a square takes the next slot (arrow_badge_svg staggers it).
+    const slots = new Map();
+    const take_slot = (move, rank, label) => {
+        if (!(rank || label) || !move || move.includes('@')) return 0;
+        const to = move.substring(2, 4), k = slots.get(to) || 0;
+        slots.set(to, k + 1);
+        return k;
+    };
     // The tablebase pick, the move autoplay makes: widest, its own colour, labelled with the mate count
     // (or TB); an agreeing engine line is not drawn under it.
     const tb_pick = tablebase_pick(last_eval.fen);
@@ -9612,11 +9621,13 @@ function draw_moves() {
             ? Math.sign(tablebase_data.dtm) * Math.ceil(Math.abs(tablebase_data.dtm) / 2) * (turn === 'b' ? -1 : 1) : 0;
         const tb_label = tb_mate ? `#${arrow_pov_sign(turn) * tb_mate}` : 'TB';
         const tb_col = user_color('arrow_color_tb', TB_COLOR);
-        draw_move(tb_arrow, tb_col, PANEL_ROOT.getElementById('move-annotations'), 0.25, 0, tb_label);
+        draw_move(tb_arrow, tb_col, PANEL_ROOT.getElementById('move-annotations'), 0.25, 0, tb_label, turn,
+                  take_slot(tb_arrow, 0, tb_label));
         if (page_arrows) hint_arrows.push({move: tb_arrow, width: 0.25, color: tb_col, rank: 0, label: tb_label});
     }
 
     // As many arrows as you asked to see, not as the engine searched (Humanize put six on a board set to one).
+    const line_arrows = [];   // best first: slots and the page's list; drawn last to first below
     const shown = Math.max(1, parseInt(config.multiple_lines) || 1);
     for (let i = 0; i < Math.min(last_eval.activeLines, shown); i++) {
         if (!tb_show_engine()) break;                  // 'Tablebase only'
@@ -9628,8 +9639,8 @@ function draw_moves() {
         const stroke_width = strokeFunc(last_eval.lines[i]);
         const rank = config.arrow_rank ? (i + 1) : 0;
         const label = arrow_label(last_eval.lines[i]);
-        draw_move(last_eval.lines[i].move, arrow_color, PANEL_ROOT.getElementById('move-annotations'),
-                  stroke_width, rank, label);
+        line_arrows.push([last_eval.lines[i].move, arrow_color, stroke_width, rank, label,
+                          take_slot(last_eval.lines[i].move, rank, label)]);
         if (page_arrows && stroke_width > 0 && last_eval.lines[i].move) {
             hint_arrows.push({move: last_eval.lines[i].move, width: stroke_width, color: arrow_color,
                               rank, label});
@@ -9639,7 +9650,7 @@ function draw_moves() {
     const so = config.second_opinion ? last_eval.secondOpinion : null;
     if (so?.uci && so.uci !== last_eval.lines?.[0]?.move) {
         const hcol = user_color('arrow_color_human_reply', '#a8657f');
-        draw_move(so.uci, hcol, PANEL_ROOT.getElementById('move-annotations'), 0.16, 0, 'H');
+        draw_move(so.uci, hcol, PANEL_ROOT.getElementById('move-annotations'), 0.16, 0, 'H', turn, take_slot(so.uci, 0, 'H'));
         if (page_arrows) hint_arrows.push({move: so.uci, width: 0.16, color: hcol, rank: 0, label: 'H'});
     }
     // the human error: its own colour and a ?! / ? / ?? so it never passes for a recommendation
@@ -9647,8 +9658,13 @@ function draw_moves() {
     if (he) {
         const ecol = user_color('arrow_color_human_error', HUMAN_ERROR_COLOR);
         const emark = HZ_ERR_MARK[he.cls] || '?';
-        draw_move(he.move, ecol, PANEL_ROOT.getElementById('move-annotations'), 0.16, 0, emark);
+        draw_move(he.move, ecol, PANEL_ROOT.getElementById('move-annotations'), 0.16, 0, emark, turn, take_slot(he.move, 0, emark));
         if (page_arrows) hint_arrows.push({move: he.move, width: 0.16, color: ecol, rank: 0, label: emark});
+    }
+    // The engine lines last to first, so the best sits on top of the worse lines and of the H and
+    // human-error marks (the 4-player board and the page arrows draw back to front the same way).
+    for (const [move, color, width, rank, label, slot] of line_arrows.reverse()) {
+        draw_move(move, color, PANEL_ROOT.getElementById('move-annotations'), width, rank, label, turn, slot);
     }
     draw_refutation(hint_arrows, page_arrows);
     draw_last_move_class();   // on top of the arrows: it grades a move already made
@@ -10843,7 +10859,7 @@ function arrow_side(ply = 0) {
     return turn === 'w' ? 'b' : 'w';
 }
 
-function draw_move(move, color, overlay, stroke_width = 0.225, rank = 0, label = '', side = turn) {
+function draw_move(move, color, overlay, stroke_width = 0.225, rank = 0, label = '', side = turn, slot = 0) {
     if (!move || move === '(none)') {
         overlay.lastElementChild?.remove();
         return; // hide overlay on win/loss
@@ -10901,7 +10917,7 @@ function draw_move(move, color, overlay, stroke_width = 0.225, rank = 0, label =
                 </defs>
                 <line x1='${ax0}' y1='${ay0}' x2='${ax1}' y2='${ay1}' stroke='${color}' fill='${color}' opacity='${arrow_alpha(0.4)}'
                     stroke-width='${stroke_width}' marker-end='url(#arrow-${marker_id})'/>
-                ${arrow_badge_svg(x1, y1, color, rank, label)}
+                ${arrow_badge_svg(x1, y1, color, rank, label, slot)}
             </svg>
         `);
 
@@ -10919,18 +10935,23 @@ function draw_move(move, color, overlay, stroke_width = 0.225, rank = 0, label =
 }
 
 // Rank badge and eval at the arrow's head, in board units (viewBox 0..8) so it scales with the board.
-function arrow_badge_svg(x1, y1, color, rank, label) {
+// `slot` k > 0 is the k-th labelled arrow on the same target: its badge moves sideways towards the
+// board's centre and its label stacks below the others (above the badge where that leaves the board).
+function arrow_badge_svg(x1, y1, color, rank, label, slot = 0) {
     if (!rank && !label) return '';
     const parts = [];
+    const bx = x1 + (x1 < 4 ? 1 : -1) * 0.38 * slot;
+    let ly = y1 + 0.42 + 0.3 * slot;
+    if (slot && ly + 0.15 > 8) ly = y1 - 0.66 - 0.3 * (slot - 1);
     if (rank) {
-        parts.push(`<circle cx='${x1}' cy='${y1 - 0.34}' r='0.17' fill='${color}' opacity='0.92'/>` +
-            `<text x='${x1}' y='${y1 - 0.34}' text-anchor='middle' dominant-baseline='central'` +
+        parts.push(`<circle cx='${bx}' cy='${y1 - 0.34}' r='0.17' fill='${color}' opacity='0.92'/>` +
+            `<text x='${bx}' y='${y1 - 0.34}' text-anchor='middle' dominant-baseline='central'` +
             ` font-size='0.24' font-weight='700' fill='#fff'>${rank}</text>`);
     }
     if (label) {
         // stripped: the label is interpolated into markup
         const safe = String(label).replace(/[<>&]/g, '');
-        parts.push(`<text x='${x1}' y='${y1 + 0.42}' text-anchor='middle' dominant-baseline='central'` +
+        parts.push(`<text x='${x1}' y='${ly}' text-anchor='middle' dominant-baseline='central'` +
             ` font-size='0.30' font-weight='700' fill='${color}' opacity='0.95'` +
             ` stroke='#000' stroke-width='0.05' paint-order='stroke'>${safe}</text>`);
     }

@@ -12338,3 +12338,47 @@ const G1 = (() => {
     const lost = [{move: 'a1a2', mate: -1}, {move: 'b1b2', score: -900}];
     ok('POPUP4-RARE-3: being mated on the best line: the other line is MIN_STROKE, never NaN', width('w', lost, 1) === 0.075, width('w', lost, 1));
 }
+// ---- audit 3.1.343 VIS-PANELBOARD-5: the best line was drawn under worse lines, and same-target arrows hid badge 1 ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const c = vm.createContext({drawn: []});
+    vm.runInContext(`var turn = 'w', last_draw_trace = null, forced_chain_key = null, forced_chain_memo = [], pv_walk_key = null, pv_walk_memo = [];
+        var config = {multiple_lines: 3, arrow_rank: true, help_mode: false, second_opinion: true};
+        var last_eval = {fen: 'x w', activeLines: 3, secondOpinion: {uci: 'c3d5'}, lines: [
+            {move: 'e4d5', score: 120}, {move: 'c3d5', score: 80}, {move: 'g1f3', score: 40}]};
+        const PANEL_ROOT = {getElementById: () => ({})};
+        function puzzle_pick() { return null; } function bgTrace() {} function clear_annotations() {} function snap_region() { return null; }
+        function tablebase_pick() { return null; } function tb_show_tb() { return false; } function tb_show_engine() { return true; }
+        function line_color(i) { return 'c' + i; } function arrow_label(l) { return String(l.score); } function user_color(k, d) { return d; }
+        function human_error_shown() { return null; } function draw_refutation() {} function draw_last_move_class() {} function push_hint_arrows() {}
+        function draw_move(move, color, overlay, width, rank, label, side, slot) { drawn.push({move, color, rank, label, slot}); }
+        ${declSrc(s, 'arrow_badge_svg')}
+        ${declSrc(s, 'draw_moves')}`, c);
+    vm.runInContext('draw_moves()', c);
+    const lines = c.drawn.filter(d => /^c\d$/.test(d.color));
+    ok('VIS-PANELBOARD-5: the engine lines are drawn last to first, so the best sits on top',
+       lines.map(d => d.move).join(' ') === 'g1f3 c3d5 e4d5', lines.map(d => d.move));
+    ok('VIS-PANELBOARD-5: ...after the H mark, which no longer paints over line 1',
+       c.drawn.findIndex(d => d.label === 'H') < c.drawn.findIndex(d => d.move === 'e4d5'), c.drawn.map(d => d.label));
+    const slot = (m, col) => c.drawn.find(d => d.move === m && (!col || d.color === col)).slot;
+    ok('VIS-PANELBOARD-5: two lines ending on d5 take slots 0 (best) and 1; the H on d5 takes slot 2; f3 keeps slot 0',
+       slot('e4d5') === 0 && slot('c3d5', 'c1') === 1 && c.drawn.find(d => d.label === 'H').slot === 2 && slot('g1f3') === 0,
+       c.drawn.map(d => `${d.move}:${d.slot}`));
+    // the staggered badges and labels never sit on each other, and stay on the board, on every target square
+    const num = (h, tag, k, i) => Number([...h.matchAll(new RegExp(`<${tag}[^>]*\\b${k}='([-\\d.]+)'`, 'g'))][i]?.[1]);
+    const bad = [];
+    for (let x = 0.5; x < 8; x++) for (let y = 0.5; y < 8; y++) {
+        const at = [0, 1, 2, 3].map(k => vm.runInContext(`arrow_badge_svg(${x}, ${y}, '#000', ${k + 1}, '+1.2', ${k})`, c))
+            .map(h => ({bx: num(h, 'circle', 'cx', 0), ly: num(h, 'text', 'y', 1)}));
+        for (let a = 0; a < at.length; a++) {
+            if (at[a].bx - 0.17 < 0 || at[a].bx + 0.17 > 8 || (a && (at[a].ly - 0.15 < 0 || at[a].ly + 0.15 > 8))) bad.push(`${x},${y} slot ${a} off board`);
+            for (let b = 0; b < a; b++) {
+                if (Math.abs(at[a].bx - at[b].bx) < 0.34) bad.push(`${x},${y} badges ${b}/${a}`);
+                if (Math.abs(at[a].ly - at[b].ly) < 0.28) bad.push(`${x},${y} labels ${b}/${a}`);
+            }
+        }
+    }
+    ok('VIS-PANELBOARD-5: up to 4 badges and labels on one square never overlap and stay on the board (slot 0 unchanged)', bad.length === 0, bad.slice(0, 6));
+    ok('VIS-PANELBOARD-5: ...slot 0 keeps the old spot', /cx='4.5' cy='4.16'/.test(vm.runInContext(`arrow_badge_svg(4.5, 4.5, '#000', 1, '', 0)`, c)));
+}
