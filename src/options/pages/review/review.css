@@ -107,6 +107,8 @@ html.dark .rv-status.rv-bad { color: #e06060; }   /* #d15050 was 4.2:1 on the da
     letter-spacing: .04em;
     text-transform: uppercase;
     color: var(--mp-mute);
+    /* a 25-character handle is ~210px in caps, wider than a 205px summary card: it ran into the next card */
+    overflow-wrap: anywhere;
 }
 .rv-big { font-size: 26px; font-weight: 600; line-height: 1.1; }
 
