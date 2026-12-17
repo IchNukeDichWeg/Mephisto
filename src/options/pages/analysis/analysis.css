@@ -178,7 +178,10 @@ html.dark .an-status.an-err { color: #f07a7a; }
     padding-bottom: 4px;
     border-bottom: 1px solid var(--mp-line);
 }
-.an-col-sub { font-weight: 400; font-size: 11px; color: var(--mp-dim); margin-left: auto; text-align: right; }
+.an-col-sub { font-weight: 400; font-size: 11px; color: var(--mp-dim); text-align: right; }
+/* only a trailing meta: Compare nets has its Run button after the meta, and an auto margin there would
+   pull the meta off the middle and against the button */
+.an-col-sub:last-child { margin-left: auto; }
 
 .an-lines { font-size: 12.5px; }
 /* a line is CLICKABLE: clicking it plays that move on the board */
