@@ -1236,7 +1236,7 @@
   "rv.phase_move_one": "{phase}: 1수",
   "rv.left_theory": ", {move}로 정석 이탈",
   "rv.hdr_depth": "깊이 {n}",
-  "rv.hdr_ms": "{n}ms/수",
+  "rv.hdr_ms": "{n}초/수",
   "rv.hdr_engines": ", 엔진 {n}개",
   "rv.hdr_lines": "{n}개 라인",
   "rv.tc_day": "수당 1일",

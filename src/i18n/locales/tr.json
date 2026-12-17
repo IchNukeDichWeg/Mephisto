@@ -1236,7 +1236,7 @@
   "rv.phase_move_one": "{phase}: 1 hamle",
   "rv.left_theory": ", {move} ile teoriden çıktı",
   "rv.hdr_depth": "derinlik {n}",
-  "rv.hdr_ms": "{n} ms/hamle",
+  "rv.hdr_ms": "{n} sn/hamle",
   "rv.hdr_engines": ", {n} motor",
   "rv.hdr_lines": "{n} hat",
   "rv.tc_day": "hamle başına 1 gün",

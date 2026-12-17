@@ -1236,7 +1236,7 @@
   "rv.phase_move_one": "{phase}: 1手",
   "rv.left_theory": "、{move} で定跡を離脱",
   "rv.hdr_depth": "深さ {n}",
-  "rv.hdr_ms": "{n} ms/手",
+  "rv.hdr_ms": "{n} 秒/手",
   "rv.hdr_engines": "、エンジン {n} 基",
   "rv.hdr_lines": "読み筋 {n} 本",
   "rv.tc_day": "1手1日",

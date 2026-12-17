@@ -1210,10 +1210,11 @@ function renderHeader() {
         const eng = ENGINES.find(e => e.id === report.engineId);
         const budget = report.opts.limitKind === 'depth'
             ? tr('rv.hdr_depth', 'depth {n}', {n: report.opts.limitValue})
-            : tr('rv.hdr_ms', '{n}ms/move', {n: report.opts.limitValue});
+            // stored in ms, but the Budget box beside it edits seconds: 1500 reads "1.5 s/move" there too
+            : tr('rv.hdr_ms', '{n} s/move', {n: +(report.opts.limitValue / 1000).toFixed(2)});
         const name = report.opts.engineName || (eng ? eng.label : report.engineId);
         const pool = report.opts.workers > 1 ? tr('rv.hdr_engines', ', {n} engines', {n: report.opts.workers}) : '';
-        bits.push(`${esc(name)}, ${esc(budget)}, ${esc(tr('rv.hdr_lines', '{n} line(s)', {n: report.opts.multipv}))}${esc(pool)}`);
+        bits.push(`${esc(name)}, ${esc(budget)}, ${esc(tr('rv.hdr_lines', '{n} lines', {n: report.opts.multipv}))}${esc(pool)}`);
     }
     // the classifier's verdict on the game sits under the names, not in the scrolling status
     const summary = report.ee?.summary || report.ccrSummary || report.prose?.summary || '';

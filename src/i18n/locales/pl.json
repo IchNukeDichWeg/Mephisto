@@ -1236,7 +1236,7 @@
   "rv.phase_move_one": "{phase} - 1 ruch",
   "rv.left_theory": ", wyjście z teorii: {move}",
   "rv.hdr_depth": "głębokość {n}",
-  "rv.hdr_ms": "{n} ms/ruch",
+  "rv.hdr_ms": "{n} s/ruch",
   "rv.hdr_engines": ", silniki: {n}",
   "rv.hdr_lines": "linie: {n}",
   "rv.tc_day": "1 dzień na ruch",

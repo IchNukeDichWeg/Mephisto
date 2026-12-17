@@ -1236,7 +1236,7 @@
   "rv.phase_move_one": "{phase}: 1 चाल",
   "rv.left_theory": ", {move} से थ्योरी छोड़ी",
   "rv.hdr_depth": "गहराई {n}",
-  "rv.hdr_ms": "{n} ms/चाल",
+  "rv.hdr_ms": "{n} s/चाल",
   "rv.hdr_engines": ", {n} इंजन",
   "rv.hdr_lines": "{n} लाइन",
   "rv.tc_day": "प्रति चाल 1 दिन",

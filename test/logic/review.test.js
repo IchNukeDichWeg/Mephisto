@@ -5320,7 +5320,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             return dom.rv_header.innerHTML; };
         const meta = (tags) => /<div class="rv-meta">([^<]*)<\/div>/.exec(head(tags))[1];
         ok('VIS-FORMATS-3: Date "????.??.??" leaves no empty slot between two dots',
-           meta({Event: 'Casual', Date: '????.??.??', TimeControl: '600+5'}) === 'Casual · 10+5 · Stockfish, depth 12, 3 line(s)', meta({Event: 'Casual', Date: '????.??.??', TimeControl: '600+5'}));
+           meta({Event: 'Casual', Date: '????.??.??', TimeControl: '600+5'}) === 'Casual · 10+5 · Stockfish, depth 12, 3 lines', meta({Event: 'Casual', Date: '????.??.??', TimeControl: '600+5'}));
         const tc = ['180+2', '600', '15+0', '90+1', '1/86400', '1/259200', '-', '?', '40/7200:3600'].map(x => vm.runInContext(`formatTimeControl(${JSON.stringify(x)})`, c));
         ok('VIS-FORMATS-3: TimeControl reads minutes+increment, daily as days per move, and nothing for "-" or "?"',
            JSON.stringify(tc) === JSON.stringify(['3+2', '10+0', '0.25+0', '1.5+1', '1 day per move', '3 days per move', '', '', '40/7200:3600']), tc);
@@ -5347,4 +5347,21 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         // the ETA is a stopwatch (VIS-FORMATS-12, ~6:20 left), so it carries no minute symbol to get wrong
         ok('SHOT-REVIEW-23: the English ETA writes no "m" for minutes (a stopwatch: ~{t} left)', en['rv.eta_left'] === '~{t} left', en['rv.eta_left']);
     } catch (e) { fails++; console.log('FAIL SHOT-REVIEW-23 threw: ' + (e && e.stack || e)); }
+}
+// ---- audit 3.1.343 REVIEW1-VIS-10: the header's time budget reads in seconds, as the Budget box edits it, and "lines" ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    try {
+        const dom = {rv_header: {innerHTML: ''}};
+        const c = vm.createContext({String, Number, $: (id) => dom[id], Core: {formatDate: () => ''}, ENGINES: [{id: 'sf', label: 'Stockfish'}]});
+        vm.runInContext('var report = null;\n' + ['tr', 'esc', 'playerName', 'playerElo', 'playerLine', 'formatTimeControl', 'renderHeader'].map(n => declSrc(rj, n)).join('\n'), c);
+        const meta = (opts) => { c.__o = opts; vm.runInContext('report = {game: {tags: {TimeControl: "1/259200"}, result: "*"}, book: {}, moves: [], opts: __o, engineId: "sf"}; renderHeader();', c);
+            return /<div class="rv-meta">([^<]*)<\/div>/.exec(dom.rv_header.innerHTML)[1]; };
+        const got = [meta({limitKind: 'time', limitValue: 1500, multipv: 2}), meta({limitKind: 'time', limitValue: 100, multipv: 3}), meta({limitKind: 'depth', limitValue: 18, multipv: 2})];
+        ok('REVIEW1-VIS-10: 1500 ms reads 1.5 s/move, 100 ms 0.1 s/move, a depth stays a depth, and the lines are plural',
+           JSON.stringify(got) === JSON.stringify(['3 days per move · Stockfish, 1.5 s/move, 2 lines', '3 days per move · Stockfish, 0.1 s/move, 3 lines', '3 days per move · Stockfish, depth 18, 2 lines']), got);
+        const locs = ['de', 'en', 'es', 'fr', 'hi', 'it', 'ja', 'ko', 'nl', 'pl', 'pt', 'ru', 'tr', 'zh'].map(l => [l, JSON.parse(fs.readFileSync(ROOT + `/src/i18n/locales/${l}.json`, 'utf8'))]);
+        const bad = locs.filter(([, d]) => /ms|мс|毫秒|\(/.test(d['rv.hdr_ms'] + d['rv.hdr_lines']) || !d['rv.hdr_ms'].includes('{n}')).map(([l]) => l);
+        ok('REVIEW1-VIS-10: no locale still says ms or "(s)" in the budget and lines', !bad.length, bad);
+    } catch (e) { fails++; console.log('FAIL REVIEW1-VIS-10 threw: ' + (e && e.stack || e)); }
 }
