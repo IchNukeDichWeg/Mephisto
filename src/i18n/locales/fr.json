@@ -601,6 +601,7 @@
   "panel.fen.rule_fix": "(correction par les règles)",
   "panel.fen.chip_put_back": "Modifié car la lecture présentait {why}. Cliquez pour remettre {piece}.",
   "panel.fen.chip_make": "Cliquez pour mettre {piece} en {square} ({pct} %)",
+  "panel.fen.chip_dead": "Aucune autre lecture pour cette case",
   "panel.fen.fix_illegal": "Mettre {piece} en {square} ne donnerait pas une position légale.",
   "panel.fen.fix_done": "{square} est maintenant {piece}.",
   "panel.why": "Pourquoi : {text}",

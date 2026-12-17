@@ -711,11 +711,20 @@ html, body {
 }
 #panel-line::-webkit-scrollbar { display: none; }
 #panel-line[hidden] { display: none; }
+/* the moves are buttons for the keyboard: drawn as the plain text they were (Materialize styles a button) */
 #panel-line .pl-move {
+    appearance: none;
+    font: inherit;
+    line-height: normal;   /* a button is a box: the row's 20px made the current-move highlight taller than the text's */
+    color: inherit;
+    background: none;
+    border: 0;
+    margin: 0;
     cursor: pointer;
     padding: 0 3px;
     border-radius: 2px;
 }
+#panel-line .pl-move:focus-visible { outline: 1px solid var(--mp-on); outline-offset: 0; }
 #panel-line .pl-move:hover { background: rgba(0, 0, 0, 0.08); }
 #panel-line .pl-current { background: #0b7285; color: #fff; }
 body.mephisto-dark #panel-line .pl-move:hover { background: rgba(255, 255, 255, 0.12); }
@@ -846,8 +855,14 @@ body.mephisto-dark #alt-lines::-webkit-scrollbar-thumb { background: #34353d; bo
     background: var(--mp-hair);
     color: var(--mp-text);
     cursor: pointer;
+    /* a live chip is a button: keep the label's text, not Materialize's button face */
+    appearance: none;
+    font: inherit;
+    line-height: inherit;
 }
 .mephisto-fix-chip:hover { border-color: var(--mp-on); }
+button.mephisto-fix-chip:focus { background: var(--mp-hair); }   /* over Materialize's teal button:focus */
+button.mephisto-fix-chip:focus-visible { outline: 1px solid var(--mp-on); outline-offset: 1px; }
 .mephisto-fix-chip-dead { cursor: default; opacity: 0.65; }
 .mephisto-fix-chip-dead:hover { border-color: var(--mp-line); }
 

@@ -601,6 +601,7 @@
   "panel.fen.rule_fix": "(correção de regra)",
   "panel.fen.chip_put_back": "Alterado porque a leitura tinha {why}. Clica para repor {piece}.",
   "panel.fen.chip_make": "Clica para pôr {piece} em {square} ({pct}%)",
+  "panel.fen.chip_dead": "Não há outra leitura para esta casa",
   "panel.fen.fix_illegal": "Pôr {piece} em {square} não daria uma posição legal.",
   "panel.fen.fix_done": "{square} agora é {piece}.",
   "panel.why": "Porquê: {text}",

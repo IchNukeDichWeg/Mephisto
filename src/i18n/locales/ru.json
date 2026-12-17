@@ -601,6 +601,7 @@
   "panel.fen.rule_fix": "(исправление по правилам)",
   "panel.fen.chip_put_back": "Изменено, потому что при чтении было {why}. Нажмите, чтобы вернуть: {piece}.",
   "panel.fen.chip_make": "Нажмите, чтобы поставить на {square}: {piece} ({pct}%)",
+  "panel.fen.chip_dead": "Для этого поля нет другого распознавания",
   "panel.fen.fix_illegal": "Если поставить на {square}: {piece}, позиция будет недопустимой.",
   "panel.fen.fix_done": "Теперь на {square}: {piece}.",
   "panel.why": "Почему: {text}",

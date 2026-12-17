@@ -3865,7 +3865,9 @@ function render_panel_line() {
     if (!el) return;
     if (!panel_line.length) { el.hidden = true; el.textContent = ''; return; }
     el.hidden = false;
-    const parts = [`<span class="pl-move${panel_line_idx === -1 ? ' pl-current' : ''}" data-idx="-1">${i18n('panel.line_start', 'start')}</span>`];
+    // buttons, so Tab and Enter reach a move as a click does; a strip that had focus keeps it on the new current move
+    const refocus = !!PANEL_ROOT.activeElement && el.contains(PANEL_ROOT.activeElement);
+    const parts = [`<button type="button" class="pl-move${panel_line_idx === -1 ? ' pl-current' : ''}" data-idx="-1">${i18n('panel.line_start', 'start')}</button>`];
     // numbered from the base's side to move and move number, as current_pgn
     const bf = String(panel_line_base || '').split(' ');
     const black0 = bf[1] === 'b', move0 = Math.max(1, parseInt(bf[5], 10) || 1);
@@ -3873,11 +3875,12 @@ function render_panel_line() {
         const ply = i + (black0 ? 1 : 0), n = move0 + Math.floor(ply / 2);
         const num = ply % 2 === 0 ? `${n}.` : (i === 0 ? `${n}...` : '');
         const mv = (config.move_notation === 'uci' && m.uci) ? m.uci : m.san;   // the configured notation, as notate()
-        parts.push(`<span class="pl-move${i === panel_line_idx ? ' pl-current' : ''}" data-idx="${i}">${num}${mv}</span>`);
+        parts.push(`<button type="button" class="pl-move${i === panel_line_idx ? ' pl-current' : ''}" data-idx="${i}">${num}${mv}</button>`);
     });
     el.innerHTML = parts.join(' ');
     // scroll the strip itself: scrollIntoView also scrolled the panel body sideways
     const cur = el.querySelector('.pl-current');
+    if (cur && refocus) cur.focus({preventScroll: true});
     if (cur) {
         const target = cur.offsetLeft - (el.clientWidth / 2) + (cur.offsetWidth / 2);
         el.scrollLeft = Math.max(0, target);
@@ -4366,11 +4369,14 @@ function render_unsure(low, unresolved, lead) {
     unsure.forEach((sq, i) => {
         if (i) el.appendChild(document.createTextNode(', '));
         const name = (p) => p || i18n('panel.fen.empty', 'empty');
-        const chip = document.createElement('span');
+        // a chip with a runner-up is a button (Tab and Enter reach it); a dead one is only a label
+        const live = sq.alt != null && sq.alt !== sq.piece;
+        const chip = document.createElement(live ? 'button' : 'span');
+        if (live) chip.type = 'button';
         chip.className = 'mephisto-fix-chip';
         chip.textContent = `${sq.square} ${name(sq.piece)} ${Math.round(sq.prob * 100)}%`;
         if (sq.repaired) chip.textContent += ` ${i18n('panel.fen.rule_fix', '(rule fix)')}`;
-        if (sq.alt != null && sq.alt !== sq.piece) {
+        if (live) {
             chip.title = sq.repaired
                 ? i18n('panel.fen.chip_put_back', 'Changed because the read had {why}. Click to put back {piece}.', {why: sq.repaired, piece: name(sq.alt)})
                 : i18n('panel.fen.chip_make', 'Click to make {square} {piece} ({pct}%)', {square: sq.square, piece: name(sq.alt), pct: Math.round((sq.altProb || 0) * 100)});
@@ -4379,6 +4385,7 @@ function render_unsure(low, unresolved, lead) {
             chip.addEventListener('click', () => apply_square_fix(sq.square, sq.alt));
         } else {
             chip.classList.add('mephisto-fix-chip-dead');   // nothing to offer, still named
+            chip.title = i18n('panel.fen.chip_dead', 'No other reading for this square');
         }
         el.appendChild(chip);
     });

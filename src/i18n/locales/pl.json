@@ -601,6 +601,7 @@
   "panel.fen.rule_fix": "(poprawka z reguł)",
   "panel.fen.chip_put_back": "Zmieniono, ponieważ odczyt miał {why}. Kliknij, aby przywrócić: {piece}.",
   "panel.fen.chip_make": "Kliknij, aby ustawić na {square}: {piece} ({pct}%)",
+  "panel.fen.chip_dead": "Brak innego odczytu dla tego pola",
   "panel.fen.fix_illegal": "Ustawienie na {square}: {piece} dałoby pozycję niedozwoloną.",
   "panel.fen.fix_done": "{square}: teraz {piece}.",
   "panel.why": "Dlaczego: {text}",

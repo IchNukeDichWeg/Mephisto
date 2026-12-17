@@ -11231,3 +11231,42 @@ const G1 = (() => {
     ok('POPUP2-RARE-1 (3.1.343): two overlapping hidden captures bring the panel back to its own opacity, in either order',
        Array.isArray(got) && got.flat().join() === '0,0.85,0,0.85', got);
 })().catch(e => { fails++; console.log('FAIL POPUP2-RARE-1 checks threw: ' + (e && e.stack || e)); });
+// Audit 3.1.343 POPUP2-VIS-16: the move strip and the screen-read fix chips were plain spans with a click
+// handler only: Tab never reached them and a screen reader read them as text. They are buttons now (a dead
+// chip stays a label, with a tooltip saying why it does nothing), and a strip that had focus keeps it on the
+// new current move. Runs the REAL render_panel_line and render_unsure.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    let focused = null;
+    const strip = {hidden: true, innerHTML: '', textContent: '', clientWidth: 300, scrollLeft: 0, contains: (e) => e === 'old-move',
+        querySelector: () => ({offsetLeft: 0, offsetWidth: 10, focus(o) { focused = o; }})};
+    const made = [];
+    const msg = {textContent: '', kids: [], appendChild(k) { this.kids.push(k); }};
+    const root = {activeElement: 'old-move', getElementById: (id) => id === 'panel-line' ? strip : id === 'setup_fen_msg' ? msg : null};
+    const c = vm.createContext({PANEL_ROOT: root, config: {move_notation: 'san'}, panel_line: [{san: 'e4'}, {san: 'e5'}], panel_line_idx: 1,
+        panel_line_base: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', Math, apply_square_fix() {},
+        document: {createTextNode: (t) => ({text: t}), createElement: (tag) => { const e = {tag, dataset: {}, title: '', textContent: '', handlers: {},
+            classList: {add(k) { e.className += ' ' + k; }}, addEventListener(t, f) { e.handlers[t] = f; }}; made.push(e); return e; }}});
+    let err = null;
+    try {
+        vm.runInContext(['render_panel_line', 'render_unsure'].map(n => declSrc(s, n)).join('\n') + '\nrender_panel_line();', c);
+    } catch (e) { err = e.message; }
+    const moves = strip.innerHTML.match(/<(\w+) type="button" class="pl-move/g) || [];
+    ok('POPUP2-VIS-16 (3.1.343): every move in the strip is a type=button button, start included',
+       !err && moves.length === 3 && moves.every(m => m.startsWith('<button')) && !/<span/.test(strip.innerHTML), err || strip.innerHTML);
+    ok('POPUP2-VIS-16 (3.1.343): a strip that held focus gives it to the new current move, without scrolling the panel',
+       focused && focused.preventScroll === true, focused);
+    focused = null; root.activeElement = null;
+    try { vm.runInContext('render_panel_line()', c); } catch (e) { err = e.message; }
+    ok('POPUP2-VIS-16 (3.1.343): ...and a strip without focus does not take it', !err && focused === null, err || focused);
+    try {
+        vm.runInContext(`render_unsure([{square: 'e4', piece: 'P', prob: 0.6, alt: 'B', altProb: 0.3},
+            {square: 'a1', piece: 'R', prob: 0.7, alt: null}], [], 'lead')`, c);
+    } catch (e) { err = e.message; }
+    const [live, dead] = made;
+    ok('POPUP2-VIS-16 (3.1.343): a fix chip with a runner-up is a type=button button with its click',
+       !err && live && live.tag === 'button' && live.type === 'button' && typeof live.handlers.click === 'function', err || live);
+    ok('POPUP2-VIS-16 (3.1.343): a dead chip stays a label, says why in its tooltip, and has no click',
+       dead && dead.tag === 'span' && /dead/.test(dead.className) && dead.title === 'No other reading for this square' && !dead.handlers.click, dead);
+}

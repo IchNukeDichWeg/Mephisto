@@ -601,6 +601,7 @@
   "panel.fen.rule_fix": "(regelcorrectie)",
   "panel.fen.chip_put_back": "Gewijzigd omdat de uitlezing {why} had. Klik om {piece} terug te zetten.",
   "panel.fen.chip_make": "Klik om {square} {piece} te maken ({pct}%)",
+  "panel.fen.chip_dead": "Geen andere lezing voor dit veld",
   "panel.fen.fix_illegal": "Van {square} {piece} maken zou geen geldige stelling opleveren.",
   "panel.fen.fix_done": "{square} is nu {piece}.",
   "panel.why": "Waarom: {text}",

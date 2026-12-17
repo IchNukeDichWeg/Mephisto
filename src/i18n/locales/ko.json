@@ -601,6 +601,7 @@
   "panel.fen.rule_fix": "(규칙 보정)",
   "panel.fen.chip_put_back": "읽기에 {why}이(가) 있어 변경되었습니다. 클릭하면 {piece}(으)로 되돌립니다.",
   "panel.fen.chip_make": "클릭하여 {square}을(를) {piece}(으)로 바꾸기 ({pct}%)",
+  "panel.fen.chip_dead": "이 칸에는 다른 인식 결과가 없습니다",
   "panel.fen.fix_illegal": "{square}을(를) {piece}(으)로 바꾸면 올바른 국면이 아닙니다.",
   "panel.fen.fix_done": "{square}은(는) 이제 {piece}입니다.",
   "panel.why": "이유: {text}",

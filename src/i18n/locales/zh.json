@@ -601,6 +601,7 @@
   "panel.fen.rule_fix": "（规则修正）",
   "panel.fen.chip_put_back": "因读取结果有{why}而被更改。点击可放回{piece}。",
   "panel.fen.chip_make": "点击将{square}改为{piece}（{pct}%）",
+  "panel.fen.chip_dead": "此格没有其他识别结果",
   "panel.fen.fix_illegal": "将{square}改为{piece}会得到不合法的局面。",
   "panel.fen.fix_done": "{square}现在是{piece}。",
   "panel.why": "原因：{text}",

@@ -601,6 +601,7 @@
   "panel.fen.rule_fix": "(kural düzeltmesi)",
   "panel.fen.chip_put_back": "Okumada {why} olduğu için değiştirildi. {piece} taşını geri koymak için tıklayın.",
   "panel.fen.chip_make": "{square} karesine {piece} koymak için tıklayın (%{pct})",
+  "panel.fen.chip_dead": "Bu kare için başka bir okuma yok",
   "panel.fen.fix_illegal": "{square} karesine {piece} koymak yasal bir konum oluşturmaz.",
   "panel.fen.fix_done": "{square} artık {piece}.",
   "panel.why": "Neden: {text}",

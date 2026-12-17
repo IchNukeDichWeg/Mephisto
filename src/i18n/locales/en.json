@@ -601,6 +601,7 @@
   "panel.fen.rule_fix": "(rule fix)",
   "panel.fen.chip_put_back": "Changed because the read had {why}. Click to put back {piece}.",
   "panel.fen.chip_make": "Click to make {square} {piece} ({pct}%)",
+  "panel.fen.chip_dead": "No other reading for this square",
   "panel.fen.fix_illegal": "Making {square} {piece} would not be a legal position.",
   "panel.fen.fix_done": "{square} is {piece} now.",
   "panel.why": "Why: {text}",

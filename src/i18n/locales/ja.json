@@ -601,6 +601,7 @@
   "panel.fen.rule_fix": "(ルール修正)",
   "panel.fen.chip_put_back": "読み取りに{why}があったため変更しました。クリックで{piece}に戻します。",
   "panel.fen.chip_make": "クリックで{square}を{piece}にする ({pct}%)",
+  "panel.fen.chip_dead": "このマスには他の読み取り候補がありません",
   "panel.fen.fix_illegal": "{square}を{piece}にすると合法な局面になりません。",
   "panel.fen.fix_done": "{square}は{piece}になりました。",
   "panel.why": "理由: {text}",

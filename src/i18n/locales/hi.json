@@ -601,6 +601,7 @@
   "panel.fen.rule_fix": "(नियम सुधार)",
   "panel.fen.chip_put_back": "बदला गया क्योंकि पढ़ने में {why} था। {piece} वापस रखने के लिए क्लिक करें।",
   "panel.fen.chip_make": "{square} को {piece} बनाने के लिए क्लिक करें ({pct}%)",
+  "panel.fen.chip_dead": "इस खाने के लिए कोई दूसरी पहचान नहीं",
   "panel.fen.fix_illegal": "{square} को {piece} बनाने से वैध स्थिति नहीं बनेगी।",
   "panel.fen.fix_done": "{square} अब {piece} है।",
   "panel.why": "क्यों: {text}",
