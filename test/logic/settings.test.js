@@ -4424,3 +4424,20 @@ const G7 = (() => {
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     ok('...and the markup\'s English matches', /Solution Source <i/.test(gh) && />Remove All<\/button>/.test(gh) && />Remove One Database</.test(gh) && />Reset Hotkeys to Defaults<\/button>/.test(gh));
 }
+
+{
+    // VIS-I18N-17: the panel toggle is translated (Humanisieren, Humaniser, Очеловечить...), so every other
+    // string names the feature the same way; 8 locales kept the English "Humanize" in 15 Settings strings,
+    // and ru/ja/ko/hi in the Humanize model tip.
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const dir = ROOT + '/src/i18n/locales/', left = [];
+    for (const f of fs.readdirSync(dir)) {
+        if (f === 'en.json') continue;
+        const j = JSON.parse(fs.readFileSync(dir + f, 'utf8'));
+        for (const k in j) if (/Humanize/.test(j[k])) left.push(f + ' ' + k);
+    }
+    ok('VIS-I18N-17: no translated locale names the feature "Humanize" in English', left.length === 0, left.slice(0, 8));
+    const de = JSON.parse(fs.readFileSync(dir + 'de.json', 'utf8'));
+    ok('...de: the Settings section and the guards carry the panel\'s name', de['set.sec.humanize_move_mix'].startsWith(de['panel.humanize'])
+       && de['set.humanize_guards'].includes(de['panel.humanize']), [de['set.sec.humanize_move_mix'], de['set.humanize_guards']]);
+}
