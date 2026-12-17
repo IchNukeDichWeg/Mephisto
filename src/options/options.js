@@ -18,6 +18,18 @@ async function applyLanguage(lang) {
 }
 window.mephistoApplyLanguage = applyLanguage;
 
+// A select's chosen label that ends in an ellipsis shows in full on hover ("Stockfish 18 (online -
+// chess-api.com, position leaves your machine)" lost its privacy half at every width, de/ru Panel Style
+// at 820px). Read at hover time: Materialize, FormElement.setValue, bindViewSelect and a language change
+// all rewrite the input's value, and a label that fits keeps no stray tooltip.
+function titleClippedSelect(e) {
+    const shown = e.target?.closest?.('.select-wrapper input.select-dropdown');
+    if (!shown) return;
+    if (shown.scrollWidth > shown.clientWidth) shown.title = shown.value;
+    else shown.removeAttribute('title');
+}
+document.addEventListener('mouseover', titleClippedSelect);
+
 document.addEventListener('DOMContentLoaded', function () {
     applyTheme();
     MephistoConfig.ready.then(() => applyLanguage()).catch(() => { /* English stays */ });

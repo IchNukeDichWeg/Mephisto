@@ -5715,3 +5715,27 @@ const HK = (() => {
            !!base && !!focus && bg(focus) === bg(base) && later.every(r => r.i > focus.i), [base && bg(base), focus && bg(focus)]);
     }
 }
+// ---- audit 3.1.343 SHOT-GEN-LIGHT-10: a clipped select label shows in full on hover ----
+// The select's text box ends a long label in an ellipsis (the cloud engines lost "position leaves your
+// machine" at every width), and nothing put the full label anywhere. options.js titles the box at hover
+// time, only while it is clipped, so every writer of the value (Materialize, setValue, a language) is covered.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const osrc = fs.readFileSync(ROOT + '/src/options/options.js', 'utf8');
+    const titleClippedSelect = vm.runInNewContext(declSrc(osrc, 'titleClippedSelect') + '; titleClippedSelect');
+    const box = (value, scrollWidth, clientWidth) => ({value, scrollWidth, clientWidth, attrs: {},
+        set title(v) { this.attrs.title = v; }, get title() { return this.attrs.title ?? ''; },
+        removeAttribute(k) { delete this.attrs[k]; },
+        closest(sel) { return sel === '.select-wrapper input.select-dropdown' ? this : null; }});
+    const long = 'Stockfish 18 (online - chess-api.com, position leaves your machine)';
+    const clipped = box(long, 430, 213);
+    titleClippedSelect({target: clipped});
+    ok('SHOT-GEN-LIGHT-10: a clipped select label is its own hover title', clipped.title === long, clipped.attrs);
+    clipped.value = 'Stockfish 18'; clipped.scrollWidth = 90;
+    titleClippedSelect({target: clipped});
+    ok('SHOT-GEN-LIGHT-10: ...and drops it once the chosen label fits', !('title' in clipped.attrs), clipped.attrs);
+    const other = {closest: () => null, attrs: {}};
+    titleClippedSelect({target: other}); titleClippedSelect({target: {}}); titleClippedSelect({target: null});
+    ok('SHOT-GEN-LIGHT-10: ...anything else under the mouse is left alone', Object.keys(other.attrs).length === 0);
+    ok('SHOT-GEN-LIGHT-10: ...on every options page, from one document listener', /document\.addEventListener\('mouseover', titleClippedSelect\)/.test(osrc));
+}
