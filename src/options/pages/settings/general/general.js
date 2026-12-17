@@ -43,7 +43,7 @@ function groupDigits(n) {
 function statusLine(id) {
     return (text, bad) => {
         const el = document.getElementById(id);
-        if (el) { el.textContent = text || ''; el.style.color = bad ? 'var(--mp-bad, #c0392b)' : ''; }
+        if (el) { el.textContent = text || ''; el.style.color = bad ? 'var(--mp-bad)' : ''; }
     };
 }
 

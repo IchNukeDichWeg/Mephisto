@@ -13,6 +13,7 @@
     --mp-on:      #2f7d41;
     --mp-on-soft: #e4f2e7;
     --mp-track:   #d6d9dd;
+    --mp-bad:     #c0392b;   /* error text: 5.4:1 on white */
 }
 html.dark {
     --mp-bg:      #16171b;
@@ -25,6 +26,7 @@ html.dark {
     --mp-on:      #3f9d54;
     --mp-on-soft: #16311e;
     --mp-track:   #3a3a42;
+    --mp-bad:     #ef6b62;   /* 5.9:1 on the dark page; the light #c0392b was 3.3:1 here */
 }
 
 body {
@@ -464,9 +466,8 @@ table.set-mix input[type=number] { width: 70px; }
 tr.set-mix-total td { border-bottom: 0; font-weight: 600; padding-top: 8px; }
 #humanize_mix_total { font-size: 14px; font-weight: 600; }
 #humanize_mix_total.ok  { color: var(--mp-on); }
-/* #c25b5b was 4.2:1 in both themes; 14px at 600 is not large text, so AA wants 4.5:1 (6.3:1 and 6.2:1 now) */
-#humanize_mix_total.off { color: #a63c3c; }
-html.dark #humanize_mix_total.off { color: #e07a7a; }
+/* #c25b5b was 4.2:1 in both themes; 14px at 600 is not large text, so AA wants 4.5:1 (--mp-bad: 5.4:1 light, 5.9:1 dark) */
+#humanize_mix_total.off { color: var(--mp-bad); }
 
 /* hotkeys: two columns, one line each */
 .set-keys { display: grid; grid-template-columns: 1fr 1fr; gap: 0 26px; }

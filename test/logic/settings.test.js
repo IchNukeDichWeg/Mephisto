@@ -4684,3 +4684,26 @@ const G7 = (() => {
     ok('SHOT-GEN-LIGHT-13: the Hotkeys intro note sits above the Advanced block, in view',
        i > 0 && note > 0 && adv > note && s.indexOf('id="hotkey_rows"') > adv, {note, adv});
 }
+// ---- SHOT-GEN-DARK-8 / GENERALJS-VIS-10 (3.1.343): error text reaches 4.5:1 in both themes ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // statusLine() used an undefined --mp-bad, so its #c0392b fallback was 3.3:1 on the dark page, and
+    // the off Humanize mix total used a fixed #c25b5b (4.2:1 in both themes)
+    const css = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8');
+    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const block = (sel) => { const i = css.indexOf(sel + ' {'); return i < 0 ? '' : css.slice(i, css.indexOf('}', i)); };
+    const v = (b, name) => (new RegExp(`--${name}:\\s*(#[0-9a-f]{6})`, 'i').exec(b) || [])[1];
+    const lum = (h) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255)
+        .map(c => c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
+        .reduce((s, c, i) => s + c * [0.2126, 0.7152, 0.0722][i], 0);
+    const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+    const got = {};
+    for (const [theme, sel] of [['light', ':root'], ['dark', 'html.dark']]) {
+        const b = block(sel), bad = v(b, 'mp-bad');
+        got[theme] = bad ? Math.min(ratio(bad, v(b, 'mp-bg')), ratio(bad, v(b, 'mp-raised'))).toFixed(2) : null;
+    }
+    ok('SHOT-GEN-DARK-8: --mp-bad is defined per theme and reads at 4.5:1 or more on the page and raised backgrounds',
+       got.light >= 4.5 && got.dark >= 4.5, got);
+    ok('SHOT-GEN-DARK-8: the error status lines and the off mix total both use --mp-bad',
+       /el\.style\.color = bad \? 'var\(--mp-bad\)'/.test(gj) && /#humanize_mix_total\.off\s*\{\s*color:\s*var\(--mp-bad\)/.test(css));
+}
