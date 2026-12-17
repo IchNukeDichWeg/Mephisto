@@ -1483,15 +1483,50 @@ function render() {
     highlightMove();
 }
 
-// A FINISHED POSITION SAYS SO. An engine answers mate or stalemate with no lines. The rules decide
-// it ONLY WHERE "NO MOVES" MEANS MATE OR DRAW; any other finished search with nothing to say is "game over".
-const GAME_OVER_BY_RULES = ['chess', 'fischerandom', '3check'];
+// A FINISHED POSITION SAYS SO. An engine answers mate or stalemate with no lines (its pv-less
+// `score mate 0` never reaches a line), so the rules decide. chess.js's mate and stalemate count ONLY
+// WHERE "NO MOVES" MEANS MATE OR DRAW (crazyhouse once no drop helps either); each variant's own end,
+// which chess.js does not know, comes first. Atomic gets only its exploded king: chess.js calls a check
+// that a capture beside the enemy king answers a mate. Any other finished search is "game over".
+const GAME_OVER_BY_RULES = ['chess', 'fischerandom', '3check', 'kingofthehill', 'racingkings', 'horde', 'crazyhouse'];
+const HILL = ['d4', 'd5', 'e4', 'e5'];
+const ALL_SQUARES = [...'abcdefgh'].flatMap(f => [1, 2, 3, 4, 5, 6, 7, 8].map(r => f + r));
+// A variant's own end: 1 the side to move has won, -1 lost, 0 drawn, null not over by that rule.
+function variantEnd(c, pos, v) {
+    const t = pos.turn, them = t === 'w' ? 'b' : 'w';
+    const men = () => c.board().flat().filter(Boolean);
+    const king = (color) => men().find(m => m.type === 'k' && m.color === color)?.square;
+    if (v === 'kingofthehill') return HILL.includes(king(them)) ? -1 : null;
+    if (v === '3check') return pos.checksLeft?.[them] === 0 ? -1 : null;
+    if (v === 'atomic') return king(t) ? null : -1;
+    if (v === 'horde') return men().some(m => m.color === 'w') ? null : (t === 'w' ? -1 : 1);
+    if (v === 'antichess') return c.moves().length ? null : 1;      // no moves, or no men, WINS
+    if (v === 'racingkings') {
+        // Black, moving second, may still draw by reaching the eighth rank right after White
+        const w8 = king('w')?.[1] === '8', b8 = king('b')?.[1] === '8';
+        if (b8) return w8 ? 0 : (t === 'b' ? 1 : -1);
+        if (!w8) return null;
+        if (t === 'w') return 1;
+        return c.moves({verbose: true}).some(m => m.piece === 'k' && m.to[1] === '8') ? null : -1;
+    }
+    return null;
+}
 function gameOverAt(pos) {
-    if (!GAME_OVER_BY_RULES.includes(anVariant())) return null;
+    const v = anVariant();
+    if (!GAME_OVER_BY_RULES.includes(v) && v !== 'atomic' && v !== 'antichess') return null;
     try {
         const c = newChess(pos.fen);
-        if (c.isCheckmate()) return {word: tr('an.checkmate', 'Checkmate'), cp: pos.turn === 'w' ? -Core.MATE_CP : Core.MATE_CP};
-        if (c.isStalemate()) return {word: tr('an.stalemate', 'Stalemate'), cp: 0};
+        const r = variantEnd(c, pos, v);
+        if (r != null) {
+            const cp = r === 0 ? 0 : (r > 0) === (pos.turn === 'w') ? Core.MATE_CP : -Core.MATE_CP;
+            return {word: tr('an.game_over', 'game over'), cp};
+        }
+        if (!GAME_OVER_BY_RULES.includes(v)) return null;
+        // a crazyhouse "mate" or "stalemate" that a drop answers is neither
+        const held = v === 'crazyhouse' ? [...new Set(pos.holdings?.[pos.turn] || '')] : [];
+        const noDrop = () => !held.some(p => ALL_SQUARES.some(sq => playDrop(newChess(pos.fen), `${p.toUpperCase()}@${sq}`)));
+        if (c.isCheckmate() && noDrop()) return {word: tr('an.checkmate', 'Checkmate'), cp: pos.turn === 'w' ? -Core.MATE_CP : Core.MATE_CP};
+        if (c.isStalemate() && noDrop()) return {word: tr('an.stalemate', 'Stalemate'), cp: 0};
     } catch (e) { /* an unreadable fen is not a finished game */ }
     return null;
 }

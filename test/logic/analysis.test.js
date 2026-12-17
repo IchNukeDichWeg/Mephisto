@@ -405,7 +405,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const els = {an_evalfill: {style: {}}, an_evallabel: {textContent: '', classList: {toggle() {}}}, an_engine_lines: {innerHTML: '', querySelectorAll: () => []}};
     Object.assign(c, {wireLineClicks() {}, esc: String, $: id => els[id] || null, cfg: () => 3, anVariant: () => 'chess', Core: {MATE_CP: 100000, isMateScore: cp => Math.abs(cp) > 90000, clamp: (v, a, b) => Math.max(a, Math.min(b, v)), winPercent: () => 50}});
     vm.runInContext(decls(an, 'tr', 'newChess')
-        + decls(an, 'GAME_OVER_BY_RULES', 'gameOverAt', 'emptyColumnWord', 'renderEval') + '\n'
+        + decls(an, 'GAME_OVER_BY_RULES', 'HILL', 'ALL_SQUARES', 'variantEnd', 'gameOverAt', 'emptyColumnWord', 'renderEval') + '\n'
         + decls(an, 'legalHere', 'engineRowsHtml', 'renderEngineLines'), c);
     const mate = {fen: 'rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3', turn: 'w'};
     vm.runInContext('renderEval', c)(mate, {lines: [], done: true});
@@ -527,11 +527,13 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
     Object.assign(c, {anVariant: () => c.variant, Core: {MATE_CP: 100000}});
     vm.runInContext(decls(an, 'tr', 'newChess')
-        + decls(an, 'GAME_OVER_BY_RULES', 'gameOverAt', 'emptyColumnWord'), c);
+        + decls(an, 'GAME_OVER_BY_RULES', 'HILL', 'ALL_SQUARES', 'variantEnd', 'gameOverAt', 'emptyColumnWord'), c);
     const word = (variant, fen, turn) => { c.variant = variant; return [c.emptyColumnWord({fen, turn}, true), c.gameOverAt({fen, turn})?.cp ?? null]; };
-    ok('ANALYSIS-2: Antichess, the side to move has no pieces: "game over", no 0.0',
-       JSON.stringify(word('antichess', '8/8/8/8/8/8/8/7q w - - 0 1', 'w')) === '["game over",null]', word('antichess', '8/8/8/8/8/8/8/7q w - - 0 1', 'w'));
-    ok('...Horde with White wiped out: the same', JSON.stringify(word('horde', 'rnbqkbnr/pppppppp/8/8/8/8/8/8 w kq - 0 1', 'w')) === '["game over",null]');
+    // ANALYSIS-RARE-12 (3.1.343): these were left unscored (a 50/50 bar); the variant's own rule now scores them
+    ok('ANALYSIS-2: Antichess, the side to move has no pieces: "game over", and White (out of pieces) has WON, no 0.0',
+       JSON.stringify(word('antichess', '8/8/8/8/8/8/8/7q w - - 0 1', 'w')) === '["game over",100000]', word('antichess', '8/8/8/8/8/8/8/7q w - - 0 1', 'w'));
+    ok('...Horde with White wiped out: "game over", Black has won', JSON.stringify(word('horde', 'rnbqkbnr/pppppppp/8/8/8/8/8/8 w kq - 0 1', 'w')) === '["game over",-100000]',
+       word('horde', 'rnbqkbnr/pppppppp/8/8/8/8/8/8 w kq - 0 1', 'w'));
     ok('...standard stalemate and a Three-check mate still say so',
        word('chess', '7k/5Q2/6K1/8/8/8/8/8 b - - 0 1', 'b')[0] === 'Stalemate'
        && JSON.stringify(word('3check', 'rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3', 'w')) === '["Checkmate",-100000]');
@@ -2848,7 +2850,7 @@ globalThis.largeBoardTable = () => {
     let err = null;
     try {
         vm.runInContext(decls(aj, 'tr', 'AN_VARIANTS', 'variantName', 'fillEngineSelect', 'fillSelects', 'GAME_OVER_BY_RULES',
-                              'gameOverAt', 'emptyColumnWord', 'renderHumanLines'), c);
+                              'HILL', 'ALL_SQUARES', 'variantEnd', 'gameOverAt', 'emptyColumnWord', 'renderHumanLines'), c);
         vm.runInContext('fillSelects()', c);
     } catch (e) { err = String(e.message || e); }
     ok('VIS-I18N-4: the Variant select names come from the panel\'s translated keys',
@@ -3385,3 +3387,47 @@ globalThis.largeBoardTable = () => {
     ok('SHOT-ANALYSIS-14: ...and .an-matching hides the rating chart, the book moves and the opening/tablebase names',
        /\.an-matching #an_bands_wrap, \.an-matching #an_book_wrap, \.an-matching \.an-extras \{ display: none !important; \}/.test(css));
 })().catch(e => { fails++; console.log('FAIL SHOT-ANALYSIS-14 checks threw: ' + (e && e.stack || e)); });
+// ---- ANALYSIS-RARE-12: a finished variant game fills the eval bar for its winner instead of a blank 50/50 ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const c = {console, variant: 'chess'}; c.self = c; vm.createContext(c);
+    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    vm.runInContext('var Chess = self.Chess || Chess;', c);
+    const els = {an_evalfill: {style: {}}, an_evallabel: {textContent: '', classList: {toggle() {}}}};
+    Object.assign(c, {$: id => els[id] || null, esc: String, cfg: () => 0, anVariant: () => c.variant,
+        Core: {MATE_CP: 100000, isMateScore: cp => Math.abs(cp) > 90000, clamp: (v, a, b) => Math.max(a, Math.min(b, v))}});
+    vm.runInContext(decls(an, 'tr', 'newChess', 'playDrop', 'legalHere')
+        + decls(an, 'GAME_OVER_BY_RULES', 'HILL', 'ALL_SQUARES', 'variantEnd', 'gameOverAt', 'renderEval'), c);
+    // the engine's answer at a finished position: a done search with no line (its pv-less mate 0 is dropped)
+    const bar = (variant, fen, turn, extra = {}) => {
+        c.variant = variant; els.an_evalfill.style.height = ''; els.an_evallabel.textContent = '';
+        c.renderEval({fen, turn, ...extra}, {lines: [], done: true});
+        return [els.an_evalfill.style.height, els.an_evallabel.textContent];
+    };
+    const filled = (r, h) => r[0] === h && r[1] !== '';
+    const koth = bar('kingofthehill', 'rnbq1bnr/pppppppp/8/8/4k3/8/PPPPPPPP/RNBQKBNR w KQ - 0 5', 'w');
+    ok('ANALYSIS-RARE-12: King of the Hill, Black\'s king on e4: the bar fills to Black, with a number', filled(koth, '0%'), koth);
+    const atomic = bar('atomic', 'rnbqkbnr/pppp1ppp/8/8/8/8/PPPP1PPP/RNBQ1BNR w kq - 0 4', 'w');
+    ok('ANALYSIS-RARE-12: ...Atomic, White\'s king exploded: the same', filled(atomic, '0%'), atomic);
+    const third = bar('3check', 'rnbqkbnr/ppp2ppp/8/1B1pp3/4P3/8/PPPP1PPP/RNBQK1NR b KQkq - 1 3', 'b', {checksLeft: {w: 0, b: 3}});
+    ok('ANALYSIS-RARE-12: ...Three-check, White\'s third check (not a mate): the bar fills to White', filled(third, '100%'), third);
+    const rkB = bar('racingkings', '6k1/8/8/8/8/8/K7/8 w - - 0 20', 'w');
+    const rkW = bar('racingkings', 'K7/8/8/8/8/6k1/8/8 b - - 0 20', 'b');
+    const rkOpen = bar('racingkings', 'K7/6k1/8/8/8/8/8/8 b - - 0 20', 'b');
+    const rkDraw = bar('racingkings', 'K5k1/8/8/8/8/8/8/8 w - - 0 21', 'w');
+    ok('ANALYSIS-RARE-12: ...Racing Kings: Black home first wins, White home with Black unable to follow wins',
+       filled(rkB, '0%') && filled(rkW, '100%'), {rkB, rkW});
+    ok('ANALYSIS-RARE-12: ...while Black can still follow it is not over, and both home is a scored draw',
+       rkOpen[0] === '50%' && rkOpen[1] === '' && rkDraw[0] === '50%' && rkDraw[1] !== '', {rkOpen, rkDraw});
+    const fool = 'rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3';
+    const zhMate = bar('crazyhouse', fool, 'w', {holdings: {w: '', b: ''}});
+    const zhBlock = bar('crazyhouse', fool, 'w', {holdings: {w: 'n', b: ''}});
+    ok('ANALYSIS-RARE-12: ...Crazyhouse mate with an empty pocket fills to Black; a knight in hand blocks on g3, so not over',
+       filled(zhMate, '0%') && zhBlock[0] === '50%' && zhBlock[1] === '', {zhMate, zhBlock});
+    const anti = bar('antichess', '8/8/8/8/8/8/8/7q w - - 0 1', 'w');
+    const horde = bar('horde', 'rnbqkbnr/pppppppp/8/8/8/8/8/8 w kq - 0 1', 'w');
+    ok('ANALYSIS-RARE-12: ...Antichess out of pieces wins, Horde wiped out loses', filled(anti, '100%') && filled(horde, '0%'), {anti, horde});
+    const live = bar('kingofthehill', 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1', 'b');
+    ok('ANALYSIS-RARE-12: ...a running King of the Hill game is not over', live[0] === '50%' && live[1] === '', live);
+}
