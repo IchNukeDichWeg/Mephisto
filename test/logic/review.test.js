@@ -5833,3 +5833,30 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok('REVIEW2-VIS-3: ...and under German the missing-engine note reads German', /^Kein Kommentar: die Erklär-Engine ist nicht heruntergeladen/.test(said), said);
     } catch (e) { fails++; console.log('FAIL REVIEW2-VIS-3 follow-up threw: ' + (e && e.stack || e)); }
 }
+// ---- audit 3.1.343 SHOT-REVIEW-14: the exported report's dark palette and its graph/clock scale ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const oc = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8');
+    try {
+        const tokens = (css) => Object.fromEntries([...css.matchAll(/(--mp-[\w-]+):\s*(#[0-9a-f]{3,8})/gi)].map(m => [m[1], m[2].toLowerCase()]));
+        const page = tokens(/html\.dark\s*\{([^}]*)\}/.exec(oc)[1]);
+        const reset = vm.runInContext(declSrc(rj, 'EXPORT_RESET') + '; EXPORT_RESET', vm.createContext({}));
+        const file = tokens(/prefers-color-scheme:\s*dark\)\s*\{\s*:root\s*\{([^}]*)\}/.exec(reset)[1]);
+        const off = Object.keys(page).filter(k => file[k] !== page[k]).map(k => `${k} ${file[k]} vs ${page[k]}`);
+        ok('SHOT-REVIEW-14: every dark token of the exported file matches options.css html.dark (--mp-mute was the 3.6:1 #6b7079)',
+           Object.keys(page).length >= 10 && !off.length, off);
+        // the file's graph and clock: redrawn on a fixed canvas and laid out at the column's width with
+        // the viewBox's height, so they scale evenly; the page's own pixel box under preserveAspectRatio="none" stretched them
+        const ex = declSrc(rj, 'exportHtml');
+        ok('SHOT-REVIEW-14: the export redraws the graph and clock on its own canvas',
+           /buildGraphSvg\(true, EXPORT_GRAPH\)/.test(ex) && /buildClockSvg\(EXPORT_CLOCK\)/.test(ex));
+        ok('SHOT-REVIEW-14: ...and lays them out in flow with an automatic height',
+           /#rv_graph svg, \.rv-clock svg \{ position: static; height: auto; \}/.test(reset) && /\.rv-clock \{[^}]*height: auto/.test(reset));
+        const ctx = vm.createContext({Math, report: {positions: [{lines: [{cp: 0}]}, {lines: [{cp: 50}]}], moves: [], phases: {}},
+            Core: {clamp: (v, a, b) => Math.min(b, Math.max(a, v))}, CLASS_COLOUR: {}, esc: String, moveLabel: String, classLabel: String,
+            phaseLabel: String, svgTextWidth: () => 40});
+        vm.runInContext(declSrc(rj, 'EXPORT_GRAPH') + '\n' + declSrc(rj, 'buildGraphSvg'), ctx);
+        const vb = /viewBox="([^"]*)"/.exec(vm.runInContext('buildGraphSvg(true, EXPORT_GRAPH)', ctx))[1];
+        ok('SHOT-REVIEW-14: ...whose viewBox is the fixed canvas, not the page panel\'s box', vb === '0 0 800 220', vb);
+    } catch (e) { fails++; console.log('FAIL SHOT-REVIEW-14 threw: ' + (e && e.stack || e)); }
+}

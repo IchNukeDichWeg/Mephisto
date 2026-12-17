@@ -1601,10 +1601,11 @@ function svgTextWidth(s, px) {
     } catch { return [...s].reduce((w, ch) => w + (ch.charCodeAt(0) >= 0x2e80 ? px : px * 0.6), 0); }
 }
 
-// `live` uses the page's CSS variables and a cursor; the export needs literal colours, no cursor.
+// `live` uses the page's CSS variables and a cursor (the export takes it too: it inlines the page's CSS
+// and drops the cursor); otherwise literal light-theme colours.
 function buildGraphSvg(live, box) {
     // 1:1 with its panel: with preserveAspectRatio="none" any viewBox mismatch IS a distortion (1000x150
-    // in the 510x210 panel halved x and stretched y 1.4). The export keeps the fixed canvas.
+    // in the 510x210 panel halved x and stretched y 1.4). The export draws on EXPORT_GRAPH and scales it evenly.
     const W = Math.round(box?.w) || 1000, H = Math.round(box?.h) || 150, MID = H / 2;
     const pts = report.positions.map(p => p.lines?.[0]?.cp ?? 0);
     if (!pts.length) return '';
@@ -2383,6 +2384,10 @@ function uciToSan(fen, uci) {
 // The report as it looks on this page, cloned rather than re-rendered (a second renderer drifted
 // within a day). Everything is inlined (stylesheets, piece images, no script) so it opens anywhere.
 
+// The export's graph and clock canvas, scaled evenly to the file's column (EXPORT_RESET): the file's
+// 954px graph column at a 1440px window draws it at 1.19x, the 11px labels at 13px.
+const EXPORT_GRAPH = {w: 800, h: 220}, EXPORT_CLOCK = {w: 800, h: 56};
+
 const EXPORT_CSS = ['/src/options/options.css', '/src/options/pages/review/review.css',
                     '/lib/chessboard/chessboard.min.css'];
 
@@ -2406,12 +2411,18 @@ const EXPORT_RESET = `
   #rv_graph svg, .rv-mcell { cursor: default; }
   .rv-mcell:hover { background: none; }
   .rv-moves { max-height: none; }
-  /* the page follows a toggle; a file follows whoever opens it */
+  /* The graph and clock are redrawn on a fixed canvas (exportHtml) and sit in flow here, the column's
+     width with the height from their viewBox, so they scale evenly. Filled to the page's box, they
+     stretched: a 280x199 graph drawn 954x259 at 1440px turned its circles into 2.6:1 ellipses. */
+  .rv-summary #rv_graph { flex: 0 0 auto; min-height: 0; }
+  .rv-summary #rv_graph svg, .rv-clock svg { position: static; height: auto; }
+  .rv-clock { flex: 0 0 auto; height: auto; }
+  /* the page follows a toggle; a file follows whoever opens it; these match options.css's html.dark */
   @media (prefers-color-scheme: dark) {
     :root {
       --mp-bg: #16171b; --mp-raised: #1c1e22; --mp-hair: #26282d; --mp-line: #34353d;
-      --mp-text: #e8eaec; --mp-dim: #b7bbc0; --mp-mute: #6b7079; --mp-on: #3f9d54;
-      --mp-on-soft: #16311e; --mp-track: #62656e; --mp-ctl: #62656e;
+      --mp-text: #e8eaec; --mp-dim: #b7bbc0; --mp-mute: #8a909a; --mp-on: #3f9d54;
+      --mp-on-soft: #16311e; --mp-track: #62656e; --mp-ctl: #62656e; --mp-bad: #ef6b62;
       color-scheme: dark;   /* options.css states light on :root; the UA parts follow the file's theme */
     }
     /* --rv-t too: the light text shades from review.css would stay dark on the dark page */
@@ -2487,6 +2498,10 @@ async function exportHtml(btn) {
         wrap.innerHTML = `<div class="row"><div class="col s12"><div class="big-section">`
             + $('rv-report').outerHTML + ($('rv-strength')?.outerHTML || '') + $('rv-indicators').outerHTML
             + `</div></div></div>`;
+        // the page's graph and clock are drawn to its own pixel box; the file's column is another size
+        const graph = wrap.querySelector('#rv_graph'), clock = wrap.querySelector('#rv_clock');
+        if (graph) graph.innerHTML = buildGraphSvg(true, EXPORT_GRAPH);
+        if (clock && clockMoves().length) clock.innerHTML = buildClockSvg(EXPORT_CLOCK);
         // Hidden on screen means not part of this report: hidden blocks still hold the last review's markup.
         wrap.querySelectorAll('.hidden').forEach(el => el.remove());
         wrap.querySelectorAll('.rv-nav, .rv-share, .tooltipped .info-tooltip, #rv_graph_cursor, #rv_clock_cursor, #rv_move_detail')
