@@ -11451,3 +11451,17 @@ const G1 = (() => {
     ok('POPUP3-VIS-10 (3.1.343): the confidence gap keeps two decimals on both sides of the 150 cp threshold',
        got.join('|') === '+1.49 over #2|Clearly best (+1.50)|Clearly best (+2.37)', got);
 }
+// Audit 3.1.343 POPUP3-VIS-2: Maia and Elite Leela put the same position eval on every line, so the confidence
+// gap was always 0 and the label read "Several equal" in every position, even at 70% vs 5%. Runs the REAL
+// move_confidence_label.
+{
+    const {ok, make, run} = G1;
+    const c = make(['=CONFIDENCE_ONLY_MOVE_CP', '=CONFIDENCE_EQUAL_CP', 'move_confidence_label'],
+        `var config = {variant: 'chess'}; var last_eval = {fen: '', lines: []}; var chess_memoized = (k, f) => f();`);
+    const S = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+    const at = (a, b) => run(c, `last_eval = {fen: ${JSON.stringify(S)}, lines: [${JSON.stringify(a)}, ${JSON.stringify(b)}]}; move_confidence_label()`);
+    const got = {maia: at({score: 35, maiaprob: 7000}, {score: 35, maiaprob: 500}),
+        stockfish: at({score: 35}, {score: 30}), onlyMove: run(c, `last_eval = {fen: '7k/8/8/8/8/8/6q1/7K w - - 0 1', lines: [{score: -900, maiaprob: 10000}]}; move_confidence_label()`)};
+    ok('POPUP3-VIS-2 (3.1.343): Maia lines (one eval each, a probability per move) give no confidence label; a score engine and a single legal move still do',
+       got.maia === '' && got.stockfish === 'Several equal' && got.onlyMove === 'Only move', got);
+}

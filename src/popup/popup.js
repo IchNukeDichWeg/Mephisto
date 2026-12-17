@@ -5427,7 +5427,7 @@ function render_move_reason(uci) {
 }
 
 // How much better the best move is than the second best, from the MultiPV lines on screen.
-// Silent at Multi Lines 1: it never widens the search to find a gap.
+// Silent at Multi Lines 1: it never widens the search to find a gap. Silent for policy nets too (no per-line score).
 const CONFIDENCE_ONLY_MOVE_CP = 150; // best is winning by this much more -> effectively forced
 const CONFIDENCE_EQUAL_CP = 20;      // within this -> genuinely a choice
 
@@ -5440,6 +5440,9 @@ function move_confidence_label() {
         if (legal === 1) return i18n('panel.conf.only_move', 'Only move');
         const a = last_eval.lines?.[0], b = last_eval.lines?.[1];
         if (!a || !b) return '';
+        // Maia and Elite Leela (policy nets, `maiaprob`) put the one position eval on every line: the gap is
+        // always 0 and read "Several equal" even at 70% vs 5%. Their lines table shows the probabilities.
+        if (a.maiaprob != null || b.maiaprob != null) return '';
         // mate scores don't subtract meaningfully against centipawns
         if (a.mate != null || b.mate != null) {
             return (a.mate != null && b.mate == null) ? i18n('panel.conf.only_line_mates', 'Only line that mates') : '';
