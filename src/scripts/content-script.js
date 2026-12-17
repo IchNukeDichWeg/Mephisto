@@ -1184,6 +1184,14 @@ function gripResizeW(g, x, y, frameH) {
     return Math.min(Math.max(Math.min(g.startW + drag, fitW), 340), Math.round(window.innerWidth * 0.95));
 }
 
+// A press that may start a title-bar drag or a grip resize: the main button, no Ctrl. On macOS a
+// right-click or Ctrl+click opens the context menu on mousedown and the menu takes the mouseup, so
+// the window mouseup that ends the drag never came and the panel followed a mouse with no button
+// held, its content unclickable, until the next click anywhere.
+function panelPress(e) {
+    return e.button === 0 && !e.ctrlKey;
+}
+
 async function toggleOverlay() {
     if (overlayEl(PANEL_OVERLAY_ID)) return closePanel();
     notePanelState('open');
@@ -1368,6 +1376,7 @@ async function toggleOverlay() {
     // corner-drag resize; persists like drag does
     let resizing = false, resizeAt = null;
     grip.addEventListener('mousedown', e => {
+        if (!panelPress(e)) return;
         resizing = true;
         frame.style.pointerEvents = 'none'; // the panel must not eat mousemove mid-resize
         const rect = wrap.getBoundingClientRect();
@@ -1407,6 +1416,7 @@ async function toggleOverlay() {
     // drag by the title bar
     let dragFromX, dragFromY, startLeft, startTop, dragging = false, dragMoved = false;
     bar.addEventListener('mousedown', e => {
+        if (!panelPress(e)) return;
         if (e.target.classList.contains('mephisto-overlay-close')) return;
         if (e.target.classList.contains('mephisto-overlay-min')) return;
         dragging = true; dragMoved = false;

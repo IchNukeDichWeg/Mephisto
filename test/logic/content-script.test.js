@@ -4949,3 +4949,98 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        /right: panelDock === 'right' \|\| rect\.right >= vw - 1 \? rect\.right : null\}/.test(tog)
        && /if \(resizeAt\.right !== null\) wrap\.style\.left = `\$\{Math\.round\(resizeAt\.right - w\)\}px`;/.test(tog));
 }
+
+// ---- audit 3.1.343: a rig for the panel's title-bar drag and grip resize ----
+// The listener section of toggleOverlay, run as it is on stub elements: the wrap's rect comes from
+// its inline left/top/width (or right: 0px), events go to the bar, the grip or the window.
+function panelDragRig(opts = {}) {
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const tog = declSrc(cs, 'toggleOverlay');
+    const a = tog.indexOf('    // corner-drag resize');
+    const b = tog.indexOf('    applyPanelStyle();\n    // the size first');
+    if (a < 0 || b < a) throw new Error('panelDragRig: the drag and resize listeners moved');
+    const vw = opts.vw ?? 1500, vh = opts.vh ?? 950;
+    const winL = {};
+    class El {
+        constructor(cls, parent) { this.className = cls; this.parent = parent || null; this.style = {}; this.on = {}; }
+        addEventListener(t, f) { (this.on[t] = this.on[t] || []).push(f); }
+        get classList() { return {contains: (k) => this.className.split(' ').includes(k)}; }
+        closest(sel) {
+            const ks = sel.split(',').map(s => s.trim().replace(/^\./, ''));
+            for (let n = this; n; n = n.parent) if (ks.some(k => n.classList.contains(k))) return n;
+            return null;
+        }
+    }
+    const wrap = new El('wrap');
+    wrap.style = {left: `${opts.left ?? 400}px`, top: `${opts.top ?? 100}px`, width: `${opts.width ?? 454}px`, height: '540px'};
+    if (opts.dock === 'right') Object.assign(wrap.style, {left: 'auto', right: '0px'});
+    if (opts.dock === 'left') wrap.style.left = '0px';
+    wrap.getBoundingClientRect = () => {
+        const w = parseFloat(wrap.style.width), h = parseFloat(wrap.style.height);
+        const left = wrap.style.right === '0px' ? vw - w : parseFloat(wrap.style.left);
+        const top = parseFloat(wrap.style.top);
+        return {left, top, width: w, height: h, right: left + w, bottom: top + h};
+    };
+    const bar = new El('bar', wrap), frame = new El('mephisto-panel-box', wrap), grip = new El('mephisto-overlay-grip', wrap);
+    frame.style = {height: '646px'};
+    const btn = {};
+    for (const k of ['compact', 'min', 'close']) btn[k] = new El('mephisto-overlay-' + k, bar);
+    btn.glyph = new El('mephisto-bar-glyph', btn.compact);
+    btn.hint = new El('mephisto-bar-hk', btn.min);
+    btn.slot = new El('mephisto-bar-slot', bar);
+    const state = {saved: 0, badge: false, styled: 0, styleChanged: 0};
+    const c = {
+        console, POPUP_W: 568, RESTORE_BADGE_ID: 'badge', panelDock: opts.dock || 'free',
+        wrap, frame, grip, bar, signal: {},
+        window: {innerWidth: vw, innerHeight: vh, addEventListener: (t, f) => { (winL[t] = winL[t] || []).push(f); }},
+        document: {documentElement: {clientWidth: vw, clientHeight: vh}},
+        panelViewH: () => vh, panelH: () => 646,
+        overlayEl: (id) => (id === 'badge' && state.badge ? {} : null),
+        saveOverlayBox: () => { state.saved++; },
+        applyPanelStyle: () => { state.styled++; },
+        self: {MephistoPanel: {panelStyleChanged: () => { state.styleChanged++; }}},
+    };
+    vm.createContext(c);
+    vm.runInContext(declSrc(cs, 'gripResizeW') + '\n' + declSrc(cs, 'panelPress') +
+        '\n(() => { let scale = 0.8;\n' + tog.slice(a, b) + '\n})();', c);
+    const ev = (x, y, extra) => Object.assign({clientX: x, clientY: y, button: 0, ctrlKey: false,
+        preventDefault() {}, stopPropagation() {}}, extra);
+    let at = [0, 0];
+    return {
+        c, wrap, frame, bar, grip, btn, state,
+        rect: () => wrap.getBoundingClientRect(),
+        // a press on target (a bar child bubbles to the bar's listener; the grip has its own)
+        down(target, x, y, extra) {
+            at = [x, y];
+            const e = ev(x, y, Object.assign({target}, extra));
+            for (const f of (target === grip ? grip.on : bar.on).mousedown || []) f(e);
+        },
+        move(x, y) { at = [x, y]; for (const f of winL.mousemove || []) f(ev(x, y)); },
+        up() { for (const f of winL.mouseup || []) f(ev(at[0], at[1])); },
+    };
+}
+
+// ---- audit 3.1.343 VIS-PANELFRAME-5: a right-click or Ctrl+click on the bar or grip starts nothing ----
+// On macOS the context menu opens on mousedown and takes the mouseup, so a drag begun by it never
+// ended: the panel followed the bare mouse and its content could not be clicked.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    for (const [how, extra] of [['right-click', {button: 2}], ['Ctrl+click', {ctrlKey: true}]]) {
+        const r = panelDragRig({left: 400, top: 100});
+        r.down(r.btn.slot, 500, 110, extra);
+        r.move(700, 300);
+        ok(`VIS-PANELFRAME-5: a ${how} on the title bar does not start a drag`,
+           r.rect().left === 400 && r.rect().top === 100 && r.frame.style.pointerEvents !== 'none', [r.rect().left, r.frame.style.pointerEvents]);
+        const g = panelDragRig({left: 400, top: 100, width: 454});
+        g.down(g.grip, 850, 630, extra);
+        g.move(950, 700);
+        ok(`VIS-PANELFRAME-5: a ${how} on the grip does not start a resize`,
+           g.rect().width === 454 && g.frame.style.pointerEvents !== 'none', [g.rect().width, g.frame.style.pointerEvents]);
+    }
+    const r = panelDragRig({left: 400, top: 100});
+    r.down(r.btn.slot, 500, 110);
+    r.move(600, 210);
+    r.up();
+    ok('VIS-PANELFRAME-5: a left-button drag still moves the panel', r.rect().left === 500 && r.rect().top === 200 && r.state.saved === 1,
+       [r.rect().left, r.rect().top, r.state.saved]);
+}
