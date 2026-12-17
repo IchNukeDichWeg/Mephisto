@@ -1345,14 +1345,19 @@ function startRetry(ply) {
     if (!canRetry(m)) return;
     endRetry();
     retry = {ply, m, fen: report.positions[ply].fen, attempt: null};
-    cursor = ply;
     ensureBoard(true);
-    board?.position(retry.fen);
+    paintRetry();
+}
+
+// The Retry board as it stands: the position before the move, or the one after the attempt.
+function paintRetry() {
+    cursor = retry.ply;
+    board?.position(retry.attempt?.fenAfter || retry.fen);
     renderRetry();
     setGraphCursor();
     syncMistakeNav();
     document.querySelectorAll('.rv-mcell.rv-sel').forEach(el => el.classList.remove('rv-sel'));
-    document.querySelector(`.rv-mcell[data-ply="${ply}"]`)?.classList.add('rv-sel');
+    document.querySelector(`.rv-mcell[data-ply="${retry.ply}"]`)?.classList.add('rv-sel');
 }
 
 function endRetry(rebuild = true) {
@@ -2072,6 +2077,12 @@ function renderPlayers() {
 
 function showPly(ply) {
     endRetry();   // any step through the game leaves Retry
+    paintPly(ply);
+}
+
+// showPly without leaving Retry: exportDocument paints the start position for its copy and then puts the
+// page back as it was, a Retry attempt and its pending search included (paintRetry).
+function paintPly(ply) {
     renderPlayers();
     if (!report) return;
     cursor = Core.clamp(ply, 0, report.positions.length - 1);
@@ -2411,7 +2422,7 @@ const EXPORT_RESET = `
   #rv_graph svg, .rv-mcell { cursor: default; }
   .rv-mcell:hover { background: none; }
   .rv-moves { max-height: none; }
-  /* The graph and clock are redrawn on a fixed canvas (exportHtml) and sit in flow here, the column's
+  /* The graph and clock are redrawn on a fixed canvas (exportDocument) and sit in flow here, the column's
      width with the height from their viewBox, so they scale evenly. Filled to the page's box, they
      stretched: a 280x199 graph drawn 954x259 at 1440px turned its circles into 2.6:1 ellipses. */
   .rv-summary #rv_graph { flex: 0 0 auto; min-height: 0; }
@@ -2491,35 +2502,50 @@ async function exportHtml(btn) {
     const label = btn && btn.textContent;
     if (btn) { btn.disabled = true; btn.textContent = tr('rv.building', 'Building…'); }
     try {
-        // export from the start position, not whatever move was selected
-        const wasAt = cursor;
-        showPly(0);
+        // null: a classifier run swapped the report during the build's awaits; build again from the new one
+        let html = null;
+        while (report && !(html = await exportDocument()));
+        if (html) saveBlob(new Blob([html], {type: 'text/html'}), fileStem() + '.html');
+    } finally {
+        if (btn) { btn.disabled = false; btn.textContent = label; }
+    }
+}
 
-        const css = (await Promise.all(EXPORT_CSS.map(inlineText))).join('\n') + EXPORT_RESET;
+// The report as one HTML document, or null when `report` changed under its awaits (Analyse game sets it
+// to null, a classifier run replaces it): the copy would be of a review no longer on the page, with the
+// move table and title read from the other one.
+async function exportDocument() {
+    // The copy is taken in one synchronous step, before any await: paint the start position, clone, paint
+    // the page back. Painted around the awaits, an arrow key moved another position into the file, the
+    // board flickered, and showPly's endRetry threw away a Retry attempt.
+    const rep = report, wasAt = cursor;
+    paintPly(0);
+    const wrap = document.createElement('div');
+    wrap.innerHTML = `<div class="row"><div class="col s12"><div class="big-section">`
+        + $('rv-report').outerHTML + ($('rv-strength')?.outerHTML || '') + $('rv-indicators').outerHTML
+        + `</div></div></div>`;
+    // the page's graph and clock are drawn to its own pixel box; the file's column is another size
+    const graph = wrap.querySelector('#rv_graph'), clock = wrap.querySelector('#rv_clock');
+    if (graph) graph.innerHTML = buildGraphSvg(true, EXPORT_GRAPH);
+    if (clock && clockMoves().length) clock.innerHTML = buildClockSvg(EXPORT_CLOCK);
+    if (retry) paintRetry(); else paintPly(wasAt);
+    // Hidden on screen means not part of this report: hidden blocks still hold the last review's markup.
+    wrap.querySelectorAll('.hidden').forEach(el => el.remove());
+    wrap.querySelectorAll('.rv-nav, .rv-share, .tooltipped .info-tooltip, #rv_graph_cursor, #rv_clock_cursor, #rv_move_detail')
+        .forEach(el => el.remove());
 
-        const wrap = document.createElement('div');
-        wrap.innerHTML = `<div class="row"><div class="col s12"><div class="big-section">`
-            + $('rv-report').outerHTML + ($('rv-strength')?.outerHTML || '') + $('rv-indicators').outerHTML
-            + `</div></div></div>`;
-        // the page's graph and clock are drawn to its own pixel box; the file's column is another size
-        const graph = wrap.querySelector('#rv_graph'), clock = wrap.querySelector('#rv_clock');
-        if (graph) graph.innerHTML = buildGraphSvg(true, EXPORT_GRAPH);
-        if (clock && clockMoves().length) clock.innerHTML = buildClockSvg(EXPORT_CLOCK);
-        // Hidden on screen means not part of this report: hidden blocks still hold the last review's markup.
-        wrap.querySelectorAll('.hidden').forEach(el => el.remove());
-        wrap.querySelectorAll('.rv-nav, .rv-share, .tooltipped .info-tooltip, #rv_graph_cursor, #rv_clock_cursor, #rv_move_detail')
-            .forEach(el => el.remove());
+    const css = (await Promise.all(EXPORT_CSS.map(inlineText))).join('\n') + EXPORT_RESET;
+    // the board's pieces are extension URLs, which mean nothing outside this browser
+    const seen = new Map();
+    for (const img of wrap.querySelectorAll('img[src]')) {
+        if (!seen.has(img.src)) seen.set(img.src, await inlineImage(img.src));
+        const data = seen.get(img.src);
+        if (data) img.src = data; else img.remove();
+    }
+    if (report !== rep) return null;
 
-        // the board's pieces are extension URLs, which mean nothing outside this browser
-        const seen = new Map();
-        for (const img of wrap.querySelectorAll('img[src]')) {
-            if (!seen.has(img.src)) seen.set(img.src, await inlineImage(img.src));
-            const data = seen.get(img.src);
-            if (data) img.src = data; else img.remove();
-        }
-
-        const title = `${playerName('w')} vs ${playerName('b')}`;
-        const html = `<!doctype html>
+    const title = `${playerName('w')} vs ${playerName('b')}`;
+    return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Game review - ${esc(title)}</title>
@@ -2533,12 +2559,6 @@ ${exportMoveTable()}
  by the Mephisto Chess Extension. The analysis in this file was produced on the machine that wrote it;
  nothing was uploaded.</p>
 </div></main></body></html>`;
-
-        showPly(wasAt);
-        saveBlob(new Blob([html], {type: 'text/html'}), fileStem() + '.html');
-    } finally {
-        if (btn) { btn.disabled = false; btn.textContent = label; }
-    }
 }
 
 // The LOCAL day as a PGN date: toISOString's UTC day misdated exports just after midnight.

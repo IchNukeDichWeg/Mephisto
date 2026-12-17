@@ -5298,7 +5298,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         vm.runInContext('var report = {moves: [{seconds: 3}, {seconds: 5}], positions: [{}, {}, {}], book: {}};\n'
             + 'function renderTurning() { $("rv_turning").classList.remove("hidden"); }\n'
             + 'function buildGraphSvg(live, box) { __measured.push(box.h); return "<svg></svg>"; }\nfunction buildClockSvg() { return "<svg></svg>"; }\n'
-            + ['renderHeader', 'renderCards', 'renderTimeCards', 'renderMoves', 'renderIndicators', 'renderHumanReport', 'renderStrength', 'ensureBoard', 'showPly', 'setGraphCursor']
+            + ['renderHeader', 'renderCards', 'renderTimeCards', 'renderMoves', 'renderIndicators', 'renderHumanReport', 'renderStrength', 'ensureBoard', 'showPly', 'paintPly', 'setGraphCursor']
                 .map(n => `function ${n}() {}`).join('\n') + '\n'
             + ['renderReport', 'renderGraph', 'clockMoves', 'renderClock'].map(n => declSrc(rj, n)).join('\n'), Object.assign(ctx, {__measured: measured}));
         vm.runInContext('renderReport()', ctx);
@@ -5662,7 +5662,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             + 'const renderDetail = () => {}; const setGraphCursor = () => {}; const syncMistakeNav = () => {}; var board = null, cursor = 0;'
             + 'const Core = {clamp: (v, a, b) => Math.max(a, Math.min(b, v))};\n'
             + 'var report = {positions: new Array(41).fill({fen: ""}), moves: new Array(40).fill({})};\n'
-            + ['showPly', 'scrollMoveIntoList'].map(n => declSrc(rj, n)).join('\n'), c);
+            + ['showPly', 'paintPly', 'scrollMoveIntoList'].map(n => declSrc(rj, n)).join('\n'), c);
         vm.runInContext('showPly(3)', c);
         const still = list.scrollTop;
         vm.runInContext('showPly(20)', c);   // cell 19: 475..500 inside the list, 200 visible -> scroll by 300
@@ -5848,7 +5848,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
            Object.keys(page).length >= 10 && !off.length, off);
         // the file's graph and clock: redrawn on a fixed canvas and laid out at the column's width with
         // the viewBox's height, so they scale evenly; the page's own pixel box under preserveAspectRatio="none" stretched them
-        const ex = declSrc(rj, 'exportHtml');
+        const ex = declSrc(rj, 'exportDocument');
         ok('SHOT-REVIEW-14: the export redraws the graph and clock on its own canvas',
            /buildGraphSvg\(true, EXPORT_GRAPH\)/.test(ex) && /buildClockSvg\(EXPORT_CLOCK\)/.test(ex));
         ok('SHOT-REVIEW-14: ...and lays them out in flow with an automatic height',
@@ -5889,4 +5889,63 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok('VIS-FORMATS-15: the bare 87 and 12.3 sit under "Lost (cp)" and "Time (s)"',
            heads[3] === 'Lost (cp)' && heads[5] === 'Time (s)', heads);
     } catch (e) { fails++; console.log('FAIL VIS-FORMATS-15 threw: ' + (e && e.stack || e)); }
+}
+// ---- audit 3.1.343 REVIEW2-VIS-9 + REVIEW2-RARE-5: the HTML export copies the start position in one step ----
+// It painted ply 0 through showPly (which ends Retry), then awaited the stylesheets and images before
+// cloning and painting back: a Retry attempt was lost, an arrow key moved another position into the file,
+// and Analyse game (report = null) or a classifier run (a new report) during the awaits threw or mixed two reviews.
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const exportSrc = ['exportHtml', 'exportDocument'].filter(n => new RegExp(`^async function ${n}\\(`, 'm').test(rj))
+        .map(n => declSrc(rj, n)).join('\n');
+    const make = () => {
+        const c = vm.createContext({Promise, String, Map, console});
+        vm.runInContext(`var report = {id: 'A', pgnText: ''}, cursor = 7, retry = null, boardAt = 7, saved = [], cssHook = null, imgHook = null;
+            function paintPly(p) { cursor = p; boardAt = p; }
+            function paintRetry() { cursor = retry.ply; boardAt = 'retry'; }
+            function showPly(p) { retry = null; paintPly(p); }
+            const $ = (id) => (id === 'rv-report' ? {outerHTML: '<div data-game="' + report.id + '" data-board="' + boardAt + '"></div>'}
+                             : id === 'rv-indicators' ? {outerHTML: ''} : null);
+            const document = {createElement: () => { let h = ''; return {set innerHTML(v) { h = v; }, get innerHTML() { return h; },
+                querySelector: () => null, querySelectorAll: (q) => (q === 'img[src]' ? [{src: 'p.svg'}] : [])}; }};
+            const EXPORT_CSS = ['a.css'], EXPORT_RESET = '', EXPORT_GRAPH = {}, EXPORT_CLOCK = {};
+            const buildGraphSvg = () => '', buildClockSvg = () => '', clockMoves = () => [];
+            const inlineText = async () => { if (cssHook) { const h = cssHook; cssHook = null; h(); } return ''; };
+            const inlineImage = async () => { if (imgHook) { const h = imgHook; imgHook = null; h(); } return 'data:x'; };
+            const playerName = (col) => report.id + col, exportMoveTable = () => '', esc = String, tr = (k, d) => d;
+            const Core = {formatDate: String}, localPgnDate = () => '01.01.2027', fileStem = () => 'f';
+            const saveBlob = (b, name) => saved.push(b.html);
+            function Blob(parts) { this.html = parts.join(''); }
+            ${exportSrc}`, c);
+        return c;
+    };
+    const btn = {disabled: false, textContent: 'Export report'};
+    (async () => {
+        try {
+            const a = make();
+            a.cssHook = () => a.showPly(5);   // ArrowRight while the button reads "Building..."
+            await a.exportHtml(btn);
+            ok('REVIEW2-RARE-5: an arrow key during the export leaves the file on the start position',
+               a.saved.length === 1 && /data-board="0"/.test(a.saved[0]), a.saved);
+
+            const b = make();
+            vm.runInContext('retry = {ply: 3}; cursor = 3; boardAt = "retry";', b);
+            await b.exportHtml(btn);
+            ok('REVIEW2-VIS-9: exporting during a Retry keeps the attempt and puts its board back',
+               b.retry && b.boardAt === 'retry' && b.cursor === 3 && /data-board="0"/.test(b.saved[0] || ''), [b.retry, b.boardAt, b.saved]);
+
+            const c = make();
+            c.imgHook = () => { c.report = null; };   // Analyse game clears the report
+            let threw = null;
+            try { await c.exportHtml(btn); } catch (e) { threw = String(e); }
+            ok('REVIEW2-RARE-5: Analyse game during the export saves nothing and throws nothing', !threw && !c.saved.length, [threw, c.saved]);
+
+            const d = make();
+            d.imgHook = () => { d.report = {id: 'B', pgnText: ''}; };   // a classifier run lands its report
+            await d.exportHtml(btn);
+            ok('REVIEW2-RARE-5: a report swapped during the export is built again, never mixed with the old copy',
+               d.saved.length === 1 && /data-game="B"/.test(d.saved[0]) && /Bw vs Bb/.test(d.saved[0]), d.saved);
+            ok('REVIEW2-RARE-5: ...and the button comes back', !btn.disabled && btn.textContent === 'Export report', btn);
+        } catch (e) { fails++; console.log('FAIL REVIEW2-VIS-9/RARE-5 threw: ' + (e && e.stack || e)); }
+    })();
 }
