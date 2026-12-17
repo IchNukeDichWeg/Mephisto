@@ -2078,7 +2078,9 @@ function drawLiveStats(stats, bounds) {
     const NOTABLE = stats.notable || C.CLASS_NOTABLE || ['blunder', 'mistake', 'inaccuracy'];
     const COLOR = stats.colors || C.CLASS_COLOR || {};
     // tricky is an adjective: "2 tricky", never "2 trickys"
-    const PLURAL = {miss: 'misses', inaccuracy: 'inaccuracies', tricky: 'tricky'};
+    // brilliant and great are adjectives: "2 brilliants" read as a typo; the fallback says "move"
+    const ONE = {brilliant: 'brilliant move', great: 'great move'};
+    const PLURAL = {miss: 'misses', inaccuracy: 'inaccuracies', tricky: 'tricky', brilliant: 'brilliant moves', great: 'great moves'};
     // the panel's language: a whole "{n} blunders" string per class and number form, so a language
     // can inflect or reorder it; the English plural rule stays the fallback for a class with no key
     // on this #262421 strip the shared blunder and great colours were 4.3:1 (3.5:1 under the old .85
@@ -2089,11 +2091,14 @@ function drawLiveStats(stats, bounds) {
     const counted = (k, n) => {
         const word = (C.CLASS_LABEL || {})[k] || k;
         return n > 1 ? uiText(`panel.live.${k}_many`, `{n} ${PLURAL[k] || word + 's'}`, {n})
-            : uiText(`panel.live.${k}_one`, `{n} ${word}`, {n});
+            : uiText(`panel.live.${k}_one`, `{n} ${ONE[k] || word}`, {n});
     };
     const clean = uiText('panel.live.clean', 'clean');
     const side = (name, s) => {
-        const acc = (s.accuracy == null) ? ' - ' : `${s.accuracy}%`;
+        // no move of this side graded yet (Black after White's first move): a dash, not a verdict;
+        // " - · clean" read as a clean game with no accuracy
+        if (!s.moves) return `<span><b style="color:#fff">${name}</b> \u2013</span>`;
+        const acc = (s.accuracy == null) ? '\u2013' : `${s.accuracy}%`;
         const c = s.counts || {};
         const nameAll = (n) => NOTABLE.filter(k => n[k]).slice(0, 3).map(k =>
             `<span style="color:${STRIP_COLOR[k] || COLOR[k] || '#d8d8d8'}">${counted(k, n[k])}</span>`);

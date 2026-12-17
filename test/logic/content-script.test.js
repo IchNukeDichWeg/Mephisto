@@ -5467,3 +5467,31 @@ function panelDragRig(opts = {}) {
     ok('VIS-OVERLAYS-5 (3.1.343): ...a brilliant is named too, each in the classifier colour the panel sent',
        box.innerHTML.includes(`color:${MC.CLASS_COLOR.miss}">1 miss`) && box.innerHTML.includes(`color:${MC.CLASS_COLOR.brilliant}">2 brilliant`), box.innerHTML);
 }
+// ---- audit 3.1.343 VIS-OVERLAYS-4 / CONTENT1-VIS-6: Live Stats plurals and a side with no graded move ----
+// English read "2 brilliants" and "2 greats" (adjectives pluralised), and a side with no move yet read
+// "Black - · clean", a verdict on nothing.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
+    const i18n = (table) => table ? {MephistoI18n: {t: (k, d, v) => String(table[k] ?? d).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? String(v[n]) : m))}} : {};
+    const strip = (table, white, black) => {
+        const box = {style: {}, innerHTML: ''};
+        const c = vm.createContext({LIVESTATS_OVERLAY_ID: 'x', EVALHIST_OVERLAY_ID: 'y', EVALHIST_H: 96, BOARD_OVERLAY_Z: 1,
+            window: {scrollX: 0, scrollY: 0}, overlayEl: (id) => id === 'x' ? box : null, getOverlayRoot: () => ({appendChild() {}}),
+            document: {createElement: () => box}});
+        c.self = Object.assign(i18n(table), {MephistoClassify: {CLASS_NOTABLE: ['blunder', 'miss', 'mistake', 'inaccuracy', 'brilliant', 'great']}});
+        const side = (o) => Object.assign({moves: 10, accuracy: 71, best: 7, inaccuracy: 0, mistake: 0, blunder: 0, counts: {}}, o);
+        vm.runInContext(declSrc(cs, 'overlayBox') + '\n' + declSrc(cs, 'uiText') + '\n' + declSrc(cs, 'drawLiveStats'), c);
+        c.drawLiveStats({plies: 1, white: side(white), black: side(black)}, {left: 0, top: 0, width: 400, height: 400});
+        return box.innerHTML.replace(/<[^>]+>/g, '');
+    };
+    const w = {counts: {brilliant: 2, great: 1}}, none = {moves: 0, accuracy: null, best: 0};
+    const want = 'White 71% · 2 brilliant moves · 1 great moveBlack –';
+    ok('VIS-OVERLAYS-4 (3.1.343): English says "2 brilliant moves" and "1 great move", with the table and without one',
+       strip(en, w, none) === want && strip(null, w, none) === want, [strip(en, w, none), strip(null, w, none)]);
+    ok('CONTENT1-VIS-6 (3.1.343): a side with no graded move shows a dash, not " - · clean"',
+       !/clean|·\s*$/.test(strip(en, w, none).split('Black')[1]), strip(en, w, none));
+    ok('VIS-OVERLAYS-4 (3.1.343): no English Live Stats string pluralises brilliant or great with a bare "s"',
+       !Object.entries(en).some(([k, v]) => k.startsWith('panel.live.') && /\b(brilliants|greats)\b/.test(v)));
+}
