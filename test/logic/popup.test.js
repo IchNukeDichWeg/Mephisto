@@ -10034,7 +10034,7 @@ const G1 = (() => {
         ok('VIS-OVERLAYS-14: all three off only clears', sent.length === 1 && sent[0] === 'clear', sent);
         sent.length = 0;
         c.config.eval_history = true; c.draw_eval_bar_unevaluated(); sent.length = 0; c.redraw_eval_overlay();
-        ok('VIS-OVERLAYS-14: an unevaluated position redraws at 0.0 with no phase bands, as it was drawn', sent[1]?.draw.text === '0.0' && sent[1]?.draw.phases === null, sent);
+        ok('VIS-OVERLAYS-14: an unevaluated position redraws with no number and no phase bands, as it was drawn', sent[1]?.draw.text === '' && sent[1]?.draw.phases === null, sent);
         sent.length = 0;
         vm.runInContext('board4pc = {}', c); c.redraw_eval_overlay();
         ok('VIS-OVERLAYS-14: a 4PC game gets no 8x8 overlay back', sent.length === 1 && sent[0] === 'clear', sent);
@@ -10355,4 +10355,23 @@ const G1 = (() => {
         ok('POPUP2-VIS-14: no readout slots a colour word into a to-play template any more',
             !/panel\.msg\.to_play_best/.test(pj) && (pj.match(/to_play_best\(side, /g) || []).length === 2, (pj.match(/to_play_best\(side, /g) || []).length);
     } catch (e) { fails++; console.log('FAIL POPUP2-VIS-14 threw: ' + (e && e.stack || e)); }
+}
+// ---- audit 3.1.343 POPUP1-VIS-8: a database-answered puzzle position puts no "0.0" on the site bar ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    try {
+        const sent = [], fills = [];
+        const c = vm.createContext({
+            PANEL_ROOT: {getElementById: () => ({style: {}})}, config: {eval_bar: true, eval_history: false, live_stats: false},
+            eval_history: [], premove_tracker: {startFen: 'S', moves: []}, set_eval_bar_fill: (b, f) => fills.push(f),
+            live_stats: () => null, game_phases: () => null, request_draw_eval_bar: (d) => sent.push(d)});
+        vm.runInContext(['eval_overlay_last', 'send_eval_overlay', 'draw_eval_bar_unevaluated'].map(n => declSrc(psrc, n)).join('\n'), c);
+        c.draw_eval_bar_unevaluated();
+        ok('POPUP1-VIS-8: the site bar is drawn half-filled with an empty label, not a "0.0" equality score',
+           sent.length === 1 && sent[0].bar === true && sent[0].frac === 0.5 && sent[0].text === '' && fills[0] === 0.5, sent);
+        // the content script prints `text ?? ''`, so the empty label is a blank number, not "undefined"
+        const cs = declSrc(fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8'), 'drawEvalBar');
+        ok('POPUP1-VIS-8: ...and the site bar prints the label as given', /num\.textContent = text \?\? '';/.test(cs));
+    } catch (e) { fails++; console.log('FAIL POPUP1-VIS-8 threw: ' + (e && e.stack || e)); }
 }

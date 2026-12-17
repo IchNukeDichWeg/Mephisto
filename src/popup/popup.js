@@ -2095,11 +2095,12 @@ function set_eval_bar_fill(bar, frac) {
 }
 
 // A bar for a position no engine evaluated (a database-answered puzzle). Not record_eval_history:
-// 0.5 here means "not measured", not a measured equality.
+// 0.5 here means "not measured", not a measured equality, so the site bar carries no number: a "0.0"
+// there claimed a level position while the panel said "No evaluation".
 function draw_eval_bar_unevaluated() {
     const bar = PANEL_ROOT.getElementById('eval-bar-white');
     if (bar) set_eval_bar_fill(bar, 0.5);
-    eval_overlay_last = {frac: 0.5, text: '0.0', winningWhite: true, phases: false};
+    eval_overlay_last = {frac: 0.5, text: '', winningWhite: true, phases: false};
     send_eval_overlay();
 }
 
