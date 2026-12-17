@@ -4008,3 +4008,43 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok('...and to the restore badge', /keyboardPressable\(badge\)/.test(declSrc(cs, 'minimizeOverlay')));
     } catch (e) { fails++; console.log('FAIL SHOT-LIVE-18 threw: ' + (e && e.stack || e)); }
 }
+
+{
+    // VIS-PANELBOARD-6: the drag ghost was sized from host.clientWidth / 8, which ignores the in-page frame's
+    // transform: scale(), so at the default 0.8 scale a 43 px piece followed the pointer over 34 px squares.
+    // In the toolbar popup the inherited zoom 0.7 also scaled the ghost's left/top, so it trailed the pointer.
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    try {
+        const pb = fs.readFileSync(ROOT + '/src/scripts/panel-board.js', 'utf8');
+        const run = (zoom) => {
+            const made = [];
+            const el = (tag) => { const e = {tag, style: {}, classList: [], children: [], on: {}, className: '', currentCSSZoom: zoom,
+                appendChild(c) { this.children.push(c); return c; }, addEventListener(t, f) { this.on[t] = f; }, remove() { this.gone = true; },
+                get offsetWidth() { return parseFloat(this.style.width) || 0; }}; made.push(e); return e; };
+            const host = el('div'); host.clientWidth = 344;   // layout width; on screen it is 344 * 0.8
+            Object.defineProperty(host, 'innerHTML', {set() { host.children = []; }});
+            const win = {};
+            const c = vm.createContext({Math, requestAnimationFrame() {}, window: {addEventListener: (t, f) => { win[t] = f; }, removeEventListener() {}},
+                document: {createElement: el, body: el('body'), elementFromPoint: () => null}});
+            c.self = c;
+            vm.runInContext(pb, c);
+            c.MephistoBoard(host, {position: 'start', onMove: () => true});
+            const e2 = host.children[0].children[6].children[4];
+            const onScreen = 344 * 0.8 / 8;   // the pressed square's rect: 34.4 px
+            e2.on.pointerdown({button: 0, clientX: 100, clientY: 100, pointerId: 1, isPrimary: true, preventDefault() {},
+                currentTarget: {getBoundingClientRect: () => ({width: onScreen})}});
+            win.pointermove({clientX: 140, clientY: 60, pointerId: 1});
+            const ghost = made.find(e => e.tag === 'img' && /position:fixed/.test(e.style.cssText || ''));
+            const out = ghost && {w: ghost.style.width, zoom: ghost.style.zoom, left: ghost.style.left, top: ghost.style.top};
+            win.pointerup({clientX: 140, clientY: 60, pointerId: 1});
+            return out;
+        };
+        const inPage = run(1);
+        ok('VIS-PANELBOARD-6: in-page the ghost is the pressed square\'s on-screen size, not the unscaled layout size',
+           inPage && inPage.w === '34.4px' && !inPage.zoom, inPage);
+        ok('...and centred on the pointer', inPage && inPage.left === (140 - 34.4 / 2) + 'px' && inPage.top === (60 - 34.4 / 2) + 'px', inPage);
+        const popup = run(0.7);
+        ok('...in the zoomed toolbar popup the ghost undoes the inherited zoom, so its px are the screen\'s',
+           popup && Math.abs(parseFloat(popup.zoom) - 1 / 0.7) < 1e-9 && popup.w === '34.4px', popup);
+    } catch (e) { fails++; console.log('FAIL VIS-PANELBOARD-6 threw: ' + (e && e.stack || e)); }
+}

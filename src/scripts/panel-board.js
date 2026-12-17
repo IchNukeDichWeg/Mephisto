@@ -67,6 +67,8 @@
             if (!pos[alg] || ev.button !== 0) return; // only a real piece, only the left button
             dragFrom = alg; dragX = ev.clientX; dragY = ev.clientY; dragPointer = ev.pointerId;
             const selectedBefore = selected; // a press on a capture target is a click that may wobble
+            // the pressed square's ON-SCREEN size: clientWidth ignores the in-page frame's transform: scale()
+            const squarePx = ev.currentTarget?.getBoundingClientRect?.().width || 0;
             ev.preventDefault();
             const root = cfg.root || document;
             const move = (e) => {
@@ -76,10 +78,16 @@
                     // src can be '' in-page; alt='' keeps the broken-image glyph away
                     dragGhost.alt = '';
                     dragGhost.src = pieceUrl(pos[dragFrom]);
-                    const sz = host.clientWidth ? Math.floor(host.clientWidth / 8) : 40;
-                    dragGhost.style.cssText = `position:fixed;width:${sz}px;height:${sz}px;` +
-                        'pointer-events:none;z-index:2147483647;opacity:0.85';
+                    dragGhost.style.cssText = 'position:fixed;pointer-events:none;z-index:2147483647;opacity:0.85';
                     (root.body || root).appendChild(dragGhost);
+                    // Sized and placed in screen px, as the squares and the pointer are. In-page the ghost sits
+                    // outside the scaled frame (layout size, a 43 px piece over 34 px squares at the default 0.8
+                    // scale); the toolbar popup's zoom 0.7 scaled its left/top too, so it trailed the pointer at
+                    // 0.7x its position. Undo any inherited zoom, as the panel tooltip does.
+                    const z = dragGhost.currentCSSZoom || 1;
+                    if (z !== 1) dragGhost.style.zoom = String(1 / z);
+                    const sz = squarePx || (host.clientWidth ? Math.floor(host.clientWidth / 8) : 40);
+                    dragGhost.style.width = dragGhost.style.height = sz + 'px';
                 }
                 if (dragGhost) {
                     const sz = dragGhost.offsetWidth || 40;
