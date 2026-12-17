@@ -292,6 +292,7 @@
   "panel.black_to_move": "흑 차례",
   "panel.reload_the_page": "이 페이지를 새로고침하세요 - 확장 프로그램이 업데이트되었습니다",
   "panel.no_site_access": "이 사이트에 접근할 수 없습니다 - 확장 프로그램 권한을 확인하세요",
+  "panel.cannot_run_here": "이 페이지에서는 Mephisto를 실행할 수 없습니다",
   "panel.fourpc_detected": "4인 체스 - {seat} 차례",
   "panel.fourpc_needs_engine": "4인 체스를 분석하려면 Tetrarch 엔진을 선택하세요",
   "panel.no_move": "수 없음",

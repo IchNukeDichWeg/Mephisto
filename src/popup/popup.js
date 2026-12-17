@@ -133,6 +133,7 @@ function apply_language() {
     update_snap_follow_button();
     repaint_setup_fen_msg();
     paint_idle_detection();
+    paint_relay_status();     // the toolbar popup's dead-relay line is usually painted before the locale lands
     show_maia2_oppo_source();
     // apply() overwrote #chess_line_1 with the hint: repaint the cached move. Readout and score are cached as
     // builders, so both come back in the language just loaded (the first engine answer often beats the locale).
@@ -5776,21 +5777,59 @@ function panel_reload() {
 
 // The toolbar popup's dead-relay detector (the in-page panel is orphaned with its content script,
 // see stop_if_orphaned). Chrome names the cause, so report which:
-//   "Receiving end does not exist"  -> no live content script (extension reloaded, tab not)
+//   "Receiving end does not exist"  -> no live content script: the extension was reloaded and the tab
+//                                      was not, OR a page no extension may script (chrome://, the
+//                                      new-tab page, the Web Store) -- the tab's URL tells them apart
 //   "Cannot access contents of..."  -> no host permission for this site
 let relay_failures = 0;
+const RELAY_STATUS = {
+    access: ['panel.no_site_access', 'No access to this site - check the extension\'s permissions'],
+    cannot: ['panel.cannot_run_here', 'Mephisto cannot run on this page'],
+    reload: ['panel.reload_the_page', 'Reload this page - the extension was updated'],
+};
+// Kept by key, not text: the third failure lands within milliseconds of the popup opening, before
+// load_language's worker round-trip, so it was painted in English and stayed English (audit 3.1.343).
+let relay_status = null;   // {msg: RELAY_STATUS entry, text: what the line showed when painted}
 function note_relay_result(lastError) {
     // "message port closed" is a live content script's normal reply (it answers only detectVariant
     // and puzzleCaptureFor), so it proves a receiver exists.
     if (!lastError || /message port closed/i.test(String(lastError.message || lastError))) {
-        relay_failures = 0; return;
+        relay_failures = 0; relay_status = null; return;
     }
     if (++relay_failures !== 3) return; // exactly 3 -> report once, don't repaint every poll
     const why = String(lastError.message || lastError);
     console.warn('Mephisto: the panel cannot reach this tab\'s content script:', why);
-    set_detection_status(/access|permission/i.test(why)
-        ? i18n('panel.no_site_access', 'No access to this site - check the extension\'s permissions')
-        : i18n('panel.reload_the_page', 'Reload this page - the extension was updated'));
+    if (/access|permission/i.test(why)) return paint_relay_status(RELAY_STATUS.access);
+    relay_tab_url((url) => {
+        if (relay_failures >= 3) paint_relay_status(relay_unscriptable(url) ? RELAY_STATUS.cannot : RELAY_STATUS.reload);
+    });
+}
+
+// Chrome hides a tab's URL outside the host permissions (<all_urls> covers http, https and file), so an
+// empty URL is a chrome://, new-tab or similar page. The Web Store refuses every extension's scripts.
+function relay_unscriptable(url) {
+    if (!/^(https?|file):/i.test(url || '')) return true;
+    return /^https:\/\/(chromewebstore\.google\.com|chrome\.google\.com\/webstore)(\/|$)/i.test(url);
+}
+function relay_tab_url(cb) {
+    try {
+        const got = (t) => { void chrome.runtime.lastError; cb(t?.url || t?.pendingUrl || ''); };
+        if (MY_TAB_ID) chrome.tabs.get(MY_TAB_ID, got);
+        else chrome.tabs.query({active: true, currentWindow: true}, (tabs) => got(tabs?.[0]));   // send_to_active_tab's fallback
+    } catch (e) { cb(''); }   // extension context gone
+}
+
+// Paints a dead-relay status, or (no argument, from apply_language) repaints the one shown in the
+// language now loaded -- only while the line still shows it, since a later status owns the line.
+function paint_relay_status(msg) {
+    const el = PANEL_ROOT.getElementById('game-detection');
+    if (!el) return;
+    if (!msg) {
+        if (!relay_status || el.textContent.trim() !== relay_status.text) return;
+        msg = relay_status.msg;
+    }
+    set_detection_status(i18n(msg[0], msg[1]));
+    relay_status = {msg, text: el.textContent.trim()};
 }
 
 function send_to_active_tab(message) {

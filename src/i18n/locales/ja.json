@@ -292,6 +292,7 @@
   "panel.black_to_move": "黒番",
   "panel.reload_the_page": "このページを再読み込みしてください - 拡張機能が更新されました",
   "panel.no_site_access": "このサイトにアクセスできません - 拡張機能の権限を確認してください",
+  "panel.cannot_run_here": "Mephisto はこのページでは動作できません",
   "panel.fourpc_detected": "4人チェス - {seat} の手番",
   "panel.fourpc_needs_engine": "4人チェスを解析するには Tetrarch エンジンを選択してください",
   "panel.no_move": "手がありません",

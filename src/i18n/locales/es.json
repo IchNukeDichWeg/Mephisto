@@ -292,6 +292,7 @@
   "panel.black_to_move": "Juegan negras",
   "panel.reload_the_page": "Recarga esta página - la extensión se actualizó",
   "panel.no_site_access": "Sin acceso a este sitio - revisa los permisos de la extensión",
+  "panel.cannot_run_here": "Mephisto no puede ejecutarse en esta página",
   "panel.fourpc_detected": "Ajedrez de 4 jugadores - juega {seat}",
   "panel.fourpc_needs_engine": "Selecciona el motor Tetrarch para analizar ajedrez de 4 jugadores",
   "panel.no_move": "Sin jugada",

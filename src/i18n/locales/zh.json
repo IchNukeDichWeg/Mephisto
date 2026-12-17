@@ -292,6 +292,7 @@
   "panel.black_to_move": "轮到黑方",
   "panel.reload_the_page": "请重新加载此页面 - 扩展已更新",
   "panel.no_site_access": "无法访问此网站 - 请检查扩展权限",
+  "panel.cannot_run_here": "Mephisto 无法在此页面上运行",
   "panel.fourpc_detected": "四人国际象棋 - 轮到 {seat}",
   "panel.fourpc_needs_engine": "请选择 Tetrarch 引擎来分析四人国际象棋",
   "panel.no_move": "无着法",

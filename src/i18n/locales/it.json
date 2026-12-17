@@ -292,6 +292,7 @@
   "panel.black_to_move": "Muove il Nero",
   "panel.reload_the_page": "Ricarica questa pagina - l'estensione è stata aggiornata",
   "panel.no_site_access": "Nessun accesso a questo sito - controlla i permessi dell'estensione",
+  "panel.cannot_run_here": "Mephisto non può funzionare su questa pagina",
   "panel.fourpc_detected": "Scacchi a 4 giocatori - muove {seat}",
   "panel.fourpc_needs_engine": "Seleziona il motore Tetrarch per analizzare gli scacchi a 4 giocatori",
   "panel.no_move": "Nessuna mossa",

@@ -3787,7 +3787,10 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const c = vm.createContext({console: {warn() {}, log() {}}, shown: []});
     let res;
     try {
-        vm.runInContext('function set_detection_status(t) { shown.push(t); }\n' + s.slice(a, b)
+        // a lichess tab whose content script is gone; the detector reads the tab's URL to tell it from chrome://
+        vm.runInContext('function set_detection_status(t) { shown.push(t); }\nvar i18n = (k, d) => d, MY_TAB_ID = 5;\n'
+            + 'var chrome = {runtime: {}, tabs: {get: (id, cb) => cb({url: "https://lichess.org/abcdefgh"})}};\n'
+            + 'var PANEL_ROOT = {getElementById: () => ({textContent: shown[shown.length - 1] || ""})};\n' + s.slice(a, b)
             + ';this.note = note_relay_result; this.count = () => relay_failures;', c);
         // what Chrome hands every tabs.sendMessage callback when the content script answers nothing
         const closed = {message: 'The message port closed before a response was received.'};
@@ -6571,7 +6574,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
                       querySelectorAll: (s) => s === '[data-i18n-html]' ? [line] : []};
         const c = vm.createContext({navigator: {platform: 'MacIntel'}, PANEL_ROOT: root, readout_extras: () => '',
             sync_elo_slider() {}, annotate_hotkey_labels() {}, repaint_turn_switch() {}, update_snap_follow_button() {}, set_turn_switch() {}, repaint_setup_fen_msg() {},
-            paint_idle_detection() {}, show_maia2_oppo_source() {}, update_evaluation() {}, last_eval_string: null, sync_bot_row() {}});   // the status line has its own check (audit 3.1.337 POPUPHTML-1)
+            paint_idle_detection() {}, paint_relay_status() {}, show_maia2_oppo_source() {}, update_evaluation() {}, last_eval_string: null, sync_bot_row() {}});   // the status line has its own check (audit 3.1.337 POPUPHTML-1)
         c.self = c;
         vm.runInContext(isrc, c);
         c.MephistoI18n.setFallback(en); c.MephistoI18n.setStrings('de', de);
@@ -6629,7 +6632,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
                       querySelectorAll: (s) => s === '[data-i18n]' ? [side, follow].filter(n => n.dataset.i18n) : []};
         const c = vm.createContext({navigator: {platform: 'MacIntel'}, PANEL_ROOT: root, PANEL_TIP_HOST: root,
             sync_elo_slider() {}, annotate_hotkey_labels() {}, update_best_move_suffix() {}, update_best_move() {}, init_tooltips() {}, update_evaluation() {}, last_eval_string: null,
-            paint_idle_detection() {}, show_maia2_oppo_source() {}, sync_bot_row() {},   // the status line has its own check (audit 3.1.337 POPUPHTML-1)
+            paint_idle_detection() {}, paint_relay_status() {}, show_maia2_oppo_source() {}, sync_bot_row() {},   // the status line has its own check (audit 3.1.337 POPUPHTML-1)
             repaint_setup_fen_msg() {}, snap_crop: {x: 1}, snap_following: () => true});
         c.self = c;
         vm.runInContext(isrc, c);
@@ -6923,7 +6926,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
                       querySelectorAll: (s) => s === '[data-i18n-html]' ? [line] : []};
         const c = vm.createContext({PANEL_ROOT: root, PANEL_TIP_HOST: root, last_best_move_line: painted,
             sync_elo_slider() {}, annotate_hotkey_labels() {}, repaint_turn_switch() {}, update_snap_follow_button() {}, repaint_setup_fen_msg() {},
-            paint_idle_detection() {}, show_maia2_oppo_source() {}, sync_bot_row() {}, init_tooltips() {}, readout_extras: () => '', update_evaluation() {}, last_eval_string: null,
+            paint_idle_detection() {}, paint_relay_status() {}, show_maia2_oppo_source() {}, sync_bot_row() {}, init_tooltips() {}, readout_extras: () => '', update_evaluation() {}, last_eval_string: null,
             readout_text: (x) => typeof x === 'function' ? x() : x});
         c.self = c;
         vm.runInContext(isrc, c);
@@ -7663,7 +7666,7 @@ print(json.dumps(ns['panel_owned'](json.loads(sys.argv[2]))))`;
         vm.runInContext(`const i18n = (k, d, v) => MephistoI18n.t(k, d, v);
             function sync_elo_slider() {} function annotate_hotkey_labels() {} function repaint_turn_switch() {}
             function update_snap_follow_button() {} function update_best_move_suffix() {} function show_maia2_oppo_source() {} function sync_bot_row() {}
-            function repaint_setup_fen_msg() {} function update_evaluation() {} var last_eval_string = null;
+            function repaint_setup_fen_msg() {} function update_evaluation() {} function paint_relay_status() {} var last_eval_string = null;
             ${idleSrc}${fnOf('apply_language')}${fnOf('set_detection_status')}${fnOf('show_detection')}${fnOf('variant_label')}`, c);
         steps(c);
         return el.textContent;
@@ -9635,7 +9638,7 @@ const G1 = (() => {
               update_eval_bar=()=>{}, nps_is_trustworthy=()=>false, render_wdl=()=>{}, render_alt_lines=()=>{}, opp_alert_maybe_fire=()=>{},
               tb_show_tb=()=>false, tb_show_engine=()=>true, tablebase_label=()=>'', readout_extras=()=>'',
               sync_elo_slider=()=>{}, annotate_hotkey_labels=()=>{}, repaint_turn_switch=()=>{}, update_snap_follow_button=()=>{},
-              paint_idle_detection=()=>{}, show_maia2_oppo_source=()=>{}, repaint_setup_fen_msg=()=>{}, sync_bot_row=()=>{};
+              paint_idle_detection=()=>{}, paint_relay_status=()=>{}, show_maia2_oppo_source=()=>{}, repaint_setup_fen_msg=()=>{}, sync_bot_row=()=>{};
             let last_best_move_line = null, last_eval_string = null;`
             + psrc.slice(psrc.indexOf('const esc_html = '), psrc.indexOf('\n\n', psrc.indexOf('const esc_html = '))) + '\n'
             + ['color_name', 'to_play_best', 'readout_text', 'update_best_move', 'update_best_move_suffix', 'update_evaluation', 'apply_language',
@@ -10087,7 +10090,7 @@ const G1 = (() => {
             MephistoConfig: {get: () => JSON.stringify({fen, view: 'white'})}, SETUP_STASH_KEY: 'k', is_legal_position: () => true,
             show_setup_fen() {}, update_snap_follow_button() {}, update_turn_badge() {}, board: {orientation() {}, position() {}},
             sync_elo_slider() {}, annotate_hotkey_labels() {}, repaint_turn_switch() {}, paint_idle_detection() {}, show_maia2_oppo_source() {},
-            update_best_move_suffix() {}, update_evaluation() {}, last_eval_string: null, sync_bot_row() {}});
+            update_best_move_suffix() {}, update_evaluation() {}, last_eval_string: null, sync_bot_row() {}, paint_relay_status() {}});
         c.self = c;
         vm.runInContext(isrc, c);
         c.i18n = (k, d, v) => c.MephistoI18n.t(k, d, v);
@@ -11145,7 +11148,7 @@ const G1 = (() => {
         vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/bot-games.js', 'utf8'), c);
         vm.runInContext(`function bot_game_choices() { return self.MephistoBotGames.slice(); }
             function sync_elo_slider() {} function annotate_hotkey_labels() {} function repaint_turn_switch() {}
-            function update_snap_follow_button() {} function paint_idle_detection() {} function show_maia2_oppo_source() {}
+            function update_snap_follow_button() {} function paint_idle_detection() {} function paint_relay_status() {} function show_maia2_oppo_source() {}
             function update_best_move_suffix() {} function repaint_setup_fen_msg() {} function update_evaluation() {} var last_eval_string = null;
             ${['bot_result', 'on_computer_play_page', 'bot_select_title', 'bot_row_signature', 'sync_bot_row', 'apply_language'].map(n => declSrc(s, n)).join('\n')}
             sync_bot_row();`, c);
@@ -11624,4 +11627,50 @@ const G1 = (() => {
     const rule = /\n#game-detection \{([^}]*)\}/.exec(css)?.[1] || '';
     ok('SHOT-PANEL-5 (3.1.343): the status line is one line that ends in an ellipsis, not text cut under the next column',
        /overflow:\s*hidden/.test(rule) && /text-overflow:\s*ellipsis/.test(rule) && /white-space:\s*nowrap/.test(rule), rule);
+}
+// Audit 3.1.343 SHOT-PANEL-1 = VIS-I18N-10 = POPUP3-VIS-4: the toolbar popup's dead-relay line ("Reload this
+// page - the extension was updated") was painted on the third failed send, before load_language's worker
+// round-trip, so it stayed English in every language; and chrome://, the new-tab page and the Web Store
+// (no content script ever runs there) got the same false "extension was updated" text. Runs the REAL
+// note_relay_result, its URL check, the status painter and apply_language.
+{
+    const {ok, make, run} = G1;
+    const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
+    const de = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
+    const scenario = (url, steps) => {
+        const text = {v: 'No Chess Game Detected'};
+        const el = {title: '', dataset: {}, classList: {add() {}, remove() {}},
+            get innerText() { return text.v; }, set innerText(v) { text.v = String(v); },
+            get textContent() { return text.v; }, set textContent(v) { text.v = String(v); }};
+        const c = make(['=IDLE_DETECTION_EN', '=relay_failures', '=RELAY_STATUS', '=relay_status', 'note_relay_result', 'relay_unscriptable',
+            'relay_tab_url', 'paint_relay_status', 'paint_idle_detection', 'set_detection_status', 'show_detection', 'variant_label', 'apply_language'],
+            fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8') + `
+            MephistoI18n.setFallback(EN);
+            var i18n = (k, d, v) => MephistoI18n.t(k, d, v);
+            var config = {variant: 'chess'}, CHESSJS_VARIANTS = ['chess'], MY_TAB_ID = 7, last_eval_string = null, bot_row_signature = null;
+            var PANEL_ROOT = {getElementById: (id) => id === 'game-detection' ? EL : null, querySelectorAll: () => []};
+            var chrome = {runtime: {}, tabs: {get: (id, cb) => cb({id, url: URL})}};
+            function sync_elo_slider() {} function annotate_hotkey_labels() {} function repaint_turn_switch() {} function update_snap_follow_button() {}
+            function show_maia2_oppo_source() {} function update_best_move_suffix() {} function update_evaluation() {} function sync_bot_row() {}
+            function repaint_setup_fen_msg() {} var last_eval_string = null;`,
+            {EN: en, DE: de, EL: el, URL: url, JSON});
+        const dead = {message: 'Could not establish connection. Receiving end does not exist.'};
+        run(c, 'for (let i = 0; i < 3; i++) note_relay_result(D);'.replace('D', JSON.stringify(dead)));
+        const before = el.textContent;
+        steps?.(c, el);
+        run(c, "MephistoI18n.setStrings('de', DE); apply_language();");
+        return {before, after: el.textContent};
+    };
+    const lichess = scenario('https://lichess.org/abcdefgh');
+    ok('SHOT-PANEL-1 (3.1.343): a dead relay painted before the locale lands is repainted in the panel language',
+       lichess.before === en['panel.reload_the_page'] && lichess.after === de['panel.reload_the_page'], lichess);
+    const pages = ['chrome://newtab/', '', 'https://chromewebstore.google.com/detail/x', 'https://chrome.google.com/webstore/detail/x', 'chrome://extensions/']
+        .map(u => scenario(u).after);
+    ok('SHOT-PANEL-1 (3.1.343): chrome://, a hidden URL and the Web Store say Mephisto cannot run there, not "the extension was updated"',
+       pages.every(t => t === de['panel.cannot_run_here']), pages);
+    const file = scenario('file:///tmp/game.html').after;
+    ok('SHOT-PANEL-1 (3.1.343): a file:// page (scriptable with file access) still says to reload', file === de['panel.reload_the_page'], file);
+    const later = scenario('https://lichess.org/abcdefgh', (c, el) => { el.textContent = 'Game detected on lichess.org'; });
+    ok('SHOT-PANEL-1 (3.1.343): a status that replaced the dead-relay line is not overwritten by the language load',
+       later.after === 'Game detected on lichess.org', later);
 }

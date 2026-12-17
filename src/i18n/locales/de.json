@@ -292,6 +292,7 @@
   "panel.black_to_move": "Schwarz am Zug",
   "panel.reload_the_page": "Seite neu laden - die Erweiterung wurde aktualisiert",
   "panel.no_site_access": "Kein Zugriff auf diese Seite - Berechtigungen der Erweiterung prüfen",
+  "panel.cannot_run_here": "Mephisto kann auf dieser Seite nicht laufen",
   "panel.fourpc_detected": "4-Spieler-Schach - {seat} am Zug",
   "panel.fourpc_needs_engine": "Wähle die Tetrarch-Engine, um 4-Spieler-Schach zu analysieren",
   "panel.no_move": "Kein Zug",

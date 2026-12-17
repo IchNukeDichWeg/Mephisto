@@ -292,6 +292,7 @@
   "panel.black_to_move": "Zwart aan zet",
   "panel.reload_the_page": "Herlaad deze pagina - de extensie is bijgewerkt",
   "panel.no_site_access": "Geen toegang tot deze site - controleer de rechten van de extensie",
+  "panel.cannot_run_here": "Mephisto kan niet werken op deze pagina",
   "panel.fourpc_detected": "Vierspelersschaak - {seat} aan zet",
   "panel.fourpc_needs_engine": "Kies de Tetrarch-engine om vierspelersschaak te analyseren",
   "panel.no_move": "Geen zet",

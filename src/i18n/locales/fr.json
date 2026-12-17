@@ -292,6 +292,7 @@
   "panel.black_to_move": "Aux noirs de jouer",
   "panel.reload_the_page": "Rechargez cette page - l'extension a été mise à jour",
   "panel.no_site_access": "Pas d'accès à ce site - vérifiez les autorisations de l'extension",
+  "panel.cannot_run_here": "Mephisto ne peut pas fonctionner sur cette page",
   "panel.fourpc_detected": "Échecs à 4 joueurs - au tour de {seat}",
   "panel.fourpc_needs_engine": "Sélectionnez le moteur Tetrarch pour analyser les échecs à 4 joueurs",
   "panel.no_move": "Aucun coup",

@@ -292,6 +292,7 @@
   "panel.black_to_move": "Ruch czarnych",
   "panel.reload_the_page": "Odśwież tę stronę - rozszerzenie zostało zaktualizowane",
   "panel.no_site_access": "Brak dostępu do tej strony - sprawdź uprawnienia rozszerzenia",
+  "panel.cannot_run_here": "Mephisto nie może działać na tej stronie",
   "panel.fourpc_detected": "Szachy czteroosobowe - ruch {seat}",
   "panel.fourpc_needs_engine": "Wybierz silnik Tetrarch, aby analizować szachy czteroosobowe",
   "panel.no_move": "Brak ruchu",

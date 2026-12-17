@@ -292,6 +292,7 @@
   "panel.black_to_move": "Ход чёрных",
   "panel.reload_the_page": "Перезагрузите страницу - расширение было обновлено",
   "panel.no_site_access": "Нет доступа к этому сайту - проверьте разрешения расширения",
+  "panel.cannot_run_here": "Mephisto не может работать на этой странице",
   "panel.fourpc_detected": "Шахматы на четверых - ход {seat}",
   "panel.fourpc_needs_engine": "Выберите движок Tetrarch для анализа шахмат на четверых",
   "panel.no_move": "Нет хода",

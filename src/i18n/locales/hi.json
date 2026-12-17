@@ -292,6 +292,7 @@
   "panel.black_to_move": "काले की चाल",
   "panel.reload_the_page": "इस पेज को रीलोड करें - एक्सटेंशन अपडेट हो गया है",
   "panel.no_site_access": "इस साइट तक पहुँच नहीं - एक्सटेंशन की अनुमतियाँ जाँचें",
+  "panel.cannot_run_here": "Mephisto इस पेज पर नहीं चल सकता",
   "panel.fourpc_detected": "4-खिलाड़ी शतरंज - {seat} की चाल",
   "panel.fourpc_needs_engine": "4-खिलाड़ी शतरंज का विश्लेषण करने के लिए Tetrarch इंजन चुनें",
   "panel.no_move": "कोई चाल नहीं",
