@@ -10462,3 +10462,39 @@ const G1 = (() => {
         ok('SHOT-PANEL-7: the Score row prints signed pawns with two decimals ("+0.30", "+1.00"), as the alt lines and arrows do', bad.length === 0, bad);
     } catch (e) { fails++; console.log('FAIL SHOT-PANEL-7 threw: ' + (e && e.stack || e)); }
 }
+// ---- audit 3.1.343 VIS-FORMATS-1 / VIS-I18N-15: the 4-player mate readout names the side and counts unsigned ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'), dir = ROOT + '/src/i18n/locales';
+    try {
+        const c = vm.createContext({console: {log() {}, warn() {}}, Promise, Number, Math, shown: [], frame: null, dict: {}});
+        vm.runInContext(`var config = {autoplay: false, compute_time: 300, multiple_lines: 1};
+            var fourpc_last = '', fourpc_busy = false, fourpc_pending = null, board4pc = null;
+            const PANEL_ROOT = {getElementById() { return null; }};
+            function i18n(k, d, v) { return (dict[k] ?? d).replace(/\\{(\\w+)\\}/g, (m, n) => (v && n in v ? v[n] : m)); }
+            function clear_idle_reason() {} function show_4pc_board() {} function set_detection_status() {} function fourpc_drain() {}
+            function is_fourpc_engine() { return true; } function update_best_move() {} function update_evaluation(t) { shown.push(t); }
+            function request_remote_configure() { return Promise.resolve(); } function toggle_calculating() {} function format_nps() { return ''; }
+            function pawns_text(cp) { return String(cp); }
+            function native_send(cmd, args, onInfo) { onInfo(frame); return new Promise(() => {}); }
+            ${['FOURPC_SEAT_NAME', 'fourpc_mate_text', 'on_new_pos_4pc'].map(n => declSrc(psrc, n)).join('\n')}`, c);
+        // Tetrarch's mate is from the mover's team; `turn` is the FEN4's first letter
+        const paint = (seat, mode, turn, mate) => {
+            c.shown.length = 0; c.frame = {mate, depth: 9}; vm.runInContext(`fourpc_last = ''; fourpc_busy = false;`, c);
+            c.on_new_pos_4pc(`${seat}:${mode}:${turn}-0,0,0,0-1,1,1,1-x`);
+            return c.shown[0] && c.shown[0]();
+        };
+        ok('VIS-FORMATS-1: Teams, the other team mating yours reads "Your team is mated in 3", not "Checkmate in -3"',
+           paint('R', 'teams', 'B', 3) === 'Your team is mated in 3', paint('R', 'teams', 'B', 3));
+        ok('VIS-FORMATS-1: ...your team mating reads "Your team mates in 2"', paint('R', 'teams', 'Y', 2) === 'Your team mates in 2', paint('R', 'teams', 'Y', 2));
+        ok('VIS-FORMATS-1: ...FFA names the side to move: "Blue is mated in 4"', paint('R', 'ffa', 'B', -4) === 'Blue is mated in 4', paint('R', 'ffa', 'B', -4));
+        ok('VIS-FORMATS-1: ...an unread seat names the side to move: "Yellow mates in 5"', paint('?', 'teams', 'Y', 5) === 'Yellow mates in 5', paint('?', 'teams', 'Y', 5));
+        const bad = [];
+        for (const f of fs.readdirSync(dir).filter(n => n.endsWith('.json'))) {
+            c.dict = JSON.parse(fs.readFileSync(dir + '/' + f, 'utf8'));
+            const t = [paint('R', 'teams', 'Y', 5), paint('R', 'teams', 'B', 5), paint('R', 'ffa', 'G', 5), paint('R', 'ffa', 'G', -5)];
+            if (new Set(t).size !== 4 || t.some(x => !x.includes('5') || /-5|\{/.test(x)) || !t[2].includes('Green')) bad.push([f, t]);
+        }
+        ok('VIS-FORMATS-1: every locale has four distinct sentences, count unsigned, seat named', bad.length === 0, bad);
+    } catch (e) { fails++; console.log('FAIL VIS-FORMATS-1 threw: ' + (e && e.stack || e)); }
+}

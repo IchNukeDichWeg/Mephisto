@@ -8017,6 +8017,17 @@ function render_alt_lines_4pc(lines, flip) {
     panel.innerHTML = rows.join('');
 }
 
+// Tetrarch's signed mate count, already flipped to your team when `yourTeam` (Teams, your seat known),
+// otherwise from the side to move: the sentence names that side and counts unsigned, as mate_text does
+// (it read "Checkmate in -3" whenever your team was the one being mated).
+function fourpc_mate_text(mate, yourTeam, seatName) {
+    if (mate === 0) return i18n('panel.msg.checkmate', 'Checkmate!');
+    const n = Math.abs(mate);
+    if (yourTeam) return mate > 0 ? i18n('panel.msg.fourpc_team_mates_in', 'Your team mates in {n}', {n})
+        : i18n('panel.msg.fourpc_team_mated_in', 'Your team is mated in {n}', {n});
+    return mate > 0 ? i18n('panel.msg.fourpc_seat_mates_in', '{seat} mates in {n}', {seat: seatName, n})
+        : i18n('panel.msg.fourpc_seat_mated_in', '{seat} is mated in {n}', {seat: seatName, n});
+}
 // The 4PC eval bar: Team Red (R+Y) against Team Blue (B+G), your team from the bottom. The normal
 // update_eval_bar reads two-player state; this takes a score already normalised to your team.
 const FOURPC_SEAT_NAME = {R: 'Red', B: 'Blue', Y: 'Yellow', G: 'Green'};
@@ -8094,7 +8105,8 @@ function on_new_pos_4pc(payload) {
     // sign flipped each ply; normalised to your team. FFA is not zero-sum (paranoid search, root
     // seat's own terms), so it is shown unflipped.
     const team = (seat) => (seat === 'R' || seat === 'Y') ? 0 : 1;
-    const flip = (mode !== 'ffa' && ourSeat !== '?' && team(turn) !== team(ourSeat)) ? -1 : 1;
+    const yourTeam = mode !== 'ffa' && ourSeat !== '?';
+    const flip = (yourTeam && team(turn) !== team(ourSeat)) ? -1 : 1;
     set_detection_status(i18n('panel.fourpc_detected', '4-player chess - {seat} to move', {seat: seatName}));
     if (!is_fourpc_engine()) {
         update_best_move(i18n('panel.fourpc_needs_engine',
@@ -8109,7 +8121,7 @@ function on_new_pos_4pc(payload) {
     // the readout, from a streamed frame or the final line: the score flipped to your team
     const show_eval = (x, depth) => {
         const {mate, score} = x;
-        if ('mate' in x) update_evaluation(() => i18n('panel.msg.mate_in', 'Checkmate in {n}', {n: flip * mate}));
+        if ('mate' in x) update_evaluation(() => fourpc_mate_text(flip * mate, yourTeam, seatName));
         else if (Number.isFinite(score) && Number.isFinite(depth)) {
             update_evaluation(() => i18n('panel.msg.score_at_depth', 'Score: {score} at depth {depth}',
                 {score: pawns_text(flip * score), depth}));
