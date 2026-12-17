@@ -6006,7 +6006,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             last_eval: {fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
                 lines: [{pv: ['e2e4', 'e7e5'], score: 20}, {pv: [BAD, 'e7e5'], score: 10}]},
         });
-        vm.runInContext(esc + fn('function pv_moves(pv) {') + fn('function san_preview(fen, pv, plies = 6) {')
+        vm.runInContext(esc + declSrc(src, 'pawns_text') + '\n' + fn('function pv_moves(pv) {') + fn('function san_preview(fen, pv, plies = 6) {')
             + fn('function render_alt_lines() {') + 'render_alt_lines();', c);
         ok('POPUP1-1 (3.1.335): alt-lines panel carries no engine markup', !panel.innerHTML.includes('<img'), panel.innerHTML);
         ok('POPUP1-1 (3.1.335): alt-lines panel still shows the move as text', panel.innerHTML.includes('&lt;img'), panel.innerHTML);
@@ -9016,7 +9016,7 @@ const G1 = (() => {
 
     const ec = vm.createContext({}); ec.self = ec;
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), ec);
-    vm.runInContext(['ua_move_after', 'ua_result', 'ua_parse_info', 'ua_label'].map(n => fnOf(psrc, n)).join(''), ec);
+    vm.runInContext(['pawns_text', 'ua_move_after', 'ua_result', 'ua_parse_info', 'ua_label'].map(n => fnOf(psrc, n)).join(''), ec);
     const e = (x) => vm.runInContext(x, ec);
     const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
     const a = e(`ua_move_after(${JSON.stringify(START)}, 'e2e4', 'chess')`);
@@ -9077,7 +9077,7 @@ const G1 = (() => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
     const fnOf = (name) => declSrc(psrc, name) + '\n';
-    const fn = ['arrow_eval_side_of', 'arrow_pov_sign', 'arrow_pov', 'arrow_label'].map(fnOf).join('');
+    const fn = ['pawns_text', 'arrow_eval_side_of', 'arrow_pov_sign', 'arrow_pov', 'arrow_label'].map(fnOf).join('');
     const c = vm.createContext({});
     vm.runInContext(`var config = {arrow_labels: true, arrow_eval_side: 'white'}, turn = 'w', side = 'white'; function our_side() { return side; }` + fn, c);
     const lbl = (t, line) => vm.runInContext(`turn = ${JSON.stringify(t)}; arrow_label(${JSON.stringify(line)})`, c);
@@ -9634,20 +9634,20 @@ const G1 = (() => {
             let last_best_move_line = null, last_eval_string = null;`
             + psrc.slice(psrc.indexOf('const esc_html = '), psrc.indexOf('\n\n', psrc.indexOf('const esc_html = '))) + '\n'
             + ['color_name', 'to_play_best', 'readout_text', 'update_best_move', 'update_best_move_suffix', 'update_evaluation', 'apply_language',
-               'on_engine_evaluation', 'on_engine_best_move'].map(n => declSrc(psrc, n)).join('\n'), c);
+               'pawns_text', 'on_engine_evaluation', 'on_engine_best_move'].map(n => declSrc(psrc, n)).join('\n'), c);
         // a one-pass engine (Maia) answers once, in English, before the German table arrives
         vm.runInContext(`on_engine_evaluation(last_eval); on_engine_best_move('e2e4', null, true);`, c);
         const enLine = el.chess_line_1.innerHTML, enEval = el.evaluation.innerHTML;
         c.DE = de;
         vm.runInContext(`MephistoI18n.setStrings('de', DE); apply_language();`, c);
         const want = de['panel.msg.white_to_play_best'].replace('{move}', 'e2e4');
-        const wantEval = de['panel.msg.score_at_depth'].replace('{score}', '2.24').replace('{depth}', '1');
+        const wantEval = de['panel.msg.score_at_depth'].replace('{score}', '+2.24').replace('{depth}', '1');
         ok('SHOT-LIVE-5: the readout painted in English before the locale loaded is re-formatted in German by the language pass',
            enLine.startsWith('White to play') && el.chess_line_1.innerHTML === want, [enLine, el.chess_line_1.innerHTML]);
-        ok('SHOT-LIVE-5: ...and so is the Score line', enEval.startsWith('Score: 2.24') && el.evaluation.innerHTML === wantEval, [enEval, el.evaluation.innerHTML]);
+        ok('SHOT-LIVE-5: ...and so is the Score line', enEval.startsWith('Score: +2.24') && el.evaluation.innerHTML === wantEval, [enEval, el.evaluation.innerHTML]);
         // a later engine frame for another position still wins over the rebuilt one
         vm.runInContext(`last_eval = {fen: 'x', lines: [{score: -50, depth: 9}]}; on_engine_evaluation(last_eval);`, c);
-        ok('SHOT-LIVE-5: ...a new frame replaces it, in the loaded language', el.evaluation.innerHTML === de['panel.msg.score_at_depth'].replace('{score}', '-0.5').replace('{depth}', '9'), el.evaluation.innerHTML);
+        ok('SHOT-LIVE-5: ...a new frame replaces it, in the loaded language', el.evaluation.innerHTML === de['panel.msg.score_at_depth'].replace('{score}', '-0.50').replace('{depth}', '9'), el.evaluation.innerHTML);
     } catch (e) { fails++; console.log('FAIL SHOT-LIVE-5 threw: ' + (e && e.stack || e)); }
 }
 // ---- audit 3.1.343 SHOT-PANEL-16 / POPUP1-VIS-12: the Loaded row names the engine as the Engine dropdown does ----
@@ -10419,7 +10419,7 @@ const G1 = (() => {
             PANEL_ROOT: {getElementById: () => null}, config: {threads: 1}, update_eval_bar() {}, render_wdl() {}, render_alt_lines() {},
             update_evaluation: (t) => shown.push(t), opp_alert_maybe_fire() {}, last_pos_eval: null, last_eval: {fen: 'F'}, turn: 'b', dict: {}});
         vm.runInContext(`function i18n(k, d, v) { return (dict[k] ?? d).replace(/\\{(\\w+)\\}/g, (m, n) => (v && n in v ? v[n] : m)); }
-            ${['mate_text', 'on_engine_evaluation'].map(n => declSrc(psrc, n)).join('\n')}`, c);
+            ${['mate_text', 'pawns_text', 'on_engine_evaluation'].map(n => declSrc(psrc, n)).join('\n')}`, c);
         // the WASM parser stores mate White-relative: Black to move with "score mate 3" is mate -3
         const paint = (mate) => { shown.length = 0; c.on_engine_evaluation({lines: [{depth: 20, mate}]}); return shown[0] && shown[0](); };
         ok('SHOT-LIVE-8: Black mating reads "Black mates in 3"', paint(-3) === 'Black mates in 3', paint(-3));
@@ -10435,4 +10435,30 @@ const G1 = (() => {
         c.dict = JSON.parse(fs.readFileSync(dir + '/de.json', 'utf8'));
         ok('SHOT-LIVE-8: German reads "Matt in 4 für Schwarz"', paint(-4) === 'Matt in 4 für Schwarz', paint(-4));
     } catch (e) { fails++; console.log('FAIL SHOT-LIVE-8 threw: ' + (e && e.stack || e)); }
+}
+// ---- audit 3.1.343 SHOT-PANEL-7 / POPUP1-RARE-3: the Score row, the alt lines and the arrow labels print one score format ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    try {
+        const shown = [], panel = {style: {}, innerHTML: ''};
+        const c = vm.createContext({
+            PANEL_ROOT: {getElementById: (id) => id === 'alt-lines' ? panel : null}, config: {threads: 1, multiple_lines: 1, arrow_labels: true, arrow_eval_side: 'white'},
+            update_eval_bar() {}, render_wdl() {}, update_evaluation: (t) => shown.push(t), opp_alert_maybe_fire() {},
+            last_pos_eval: null, last_eval: {fen: 'F'}, turn: 'w', line_color: () => '#fff', san_preview: (f, pv) => pv.join(' '), esc_html: String,
+            our_side: () => 'white'});
+        vm.runInContext(`function i18n(k, d, v) { return d.replace(/\\{(\\w+)\\}/g, (m, n) => (v && n in v ? v[n] : m)); }
+            ${['mate_text', 'pawns_text', 'render_alt_lines', 'on_engine_evaluation', 'arrow_eval_side_of', 'arrow_pov_sign', 'arrow_pov', 'arrow_label', 'ua_label']
+                .map(n => declSrc(psrc, n)).join('\n')}`, c);
+        const row = (score) => { shown.length = 0; c.on_engine_evaluation({lines: [{depth: 20, score}]}); return shown[0] && shown[0](); };
+        const alt = (score) => { c.config.multiple_lines = 2; c.last_eval = {fen: 'F', lines: [{pv: ['e2e4'], score}]}; c.render_alt_lines(); c.config.multiple_lines = 1;
+            return (/class="alt-eval"[^>]*>([^<]*)</.exec(panel.innerHTML) || [])[1]; };
+        const want = {30: '+0.30', 100: '+1.00', '-5': '-0.05', 0: '0.00', '-250': '-2.50'};
+        const bad = [];
+        for (const [cp, txt] of Object.entries(want)) {
+            const got = [row(+cp), alt(+cp), c.arrow_label({score: +cp}), c.ua_label({cp: +cp})];
+            if (got[0] !== `Score: ${txt} at depth 20` || got.slice(1).some(g => g !== txt)) bad.push([cp, got]);
+        }
+        ok('SHOT-PANEL-7: the Score row prints signed pawns with two decimals ("+0.30", "+1.00"), as the alt lines and arrows do', bad.length === 0, bad);
+    } catch (e) { fails++; console.log('FAIL SHOT-PANEL-7 threw: ' + (e && e.stack || e)); }
 }

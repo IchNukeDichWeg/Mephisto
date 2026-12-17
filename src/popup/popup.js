@@ -69,6 +69,9 @@ const to_play_best = (c, move) => c === 'w'
 const mate_text = (mate) => mate === 0 ? i18n('panel.msg.checkmate', 'Checkmate!')
     : mate > 0 ? i18n('panel.msg.white_mates_in', 'White mates in {n}', {n: mate})
     : i18n('panel.msg.black_mates_in', 'Black mates in {n}', {n: Math.abs(mate)});
+// Centipawns -> signed pawns with two decimals (+0.30, -1.20, 0.00), one format for the eval row, the alt
+// lines and the arrow labels: the row printed a bare cp / 100 ("Score: 0.3", "Score: 1") beside "0.30".
+const pawns_text = (cp) => { const p = cp / 100; return (p > 0 ? '+' : '') + p.toFixed(2); };
 // A readout cached as a builder (see update_best_move) is formatted on each paint, so it follows the language.
 const readout_text = (x) => typeof x === 'function' ? x() : x;
 
@@ -2209,7 +2212,7 @@ function on_engine_evaluation(info) {
     }
     const {mate, score, depth} = l0;
     update_evaluation(('mate' in l0) ? () => mate_text(mate)
-        : () => i18n('panel.msg.score_at_depth', 'Score: {score} at depth {depth}', {score: score / 100.0, depth}));
+        : () => i18n('panel.msg.score_at_depth', 'Score: {score} at depth {depth}', {score: pawns_text(score), depth}));
     render_wdl(l0);
     render_alt_lines();
 
@@ -2493,7 +2496,7 @@ function render_alt_lines() {
         // Maia puts one eval on every line, so show its move probability instead (`maiaprob`, 1/10000
         // of ALL legal moves, so the lines can sum to under 100).
         const evalTxt = (line.maiaprob != null) ? `${(line.maiaprob / 100).toFixed(1)}%`
-            : ('mate' in line) ? `#${line.mate}` : (line.score / 100).toFixed(2);
+            : ('mate' in line) ? `#${line.mate}` : pawns_text(line.score);
         // eval coloured as the line's arrow (inline beats the dark-mode rule); the move itself, then
         // six dimmed plies of continuation
         const sans = san_preview(last_eval.fen, line.pv, 7).split(' ').filter(Boolean);
@@ -8004,7 +8007,7 @@ function render_alt_lines_4pc(lines, flip) {
         const moves = line.pv?.length ? line.pv : (line.move ? [line.move] : []);
         if (!moves.length) continue;
         const evalTxt = ('mate' in line) ? `#${flip * line.mate}`
-                                         : (flip * (line.score || 0) / 100).toFixed(2);
+                                         : pawns_text(flip * (line.score || 0));
         const head = moves[0];
         const cont = moves.slice(1, 7).join(' ');
         rows.push(`<div class="alt-line"><span class="alt-eval" style="color:${line_color(i)}">${evalTxt}</span> ` +
@@ -8109,7 +8112,7 @@ function on_new_pos_4pc(payload) {
         if ('mate' in x) update_evaluation(() => i18n('panel.msg.mate_in', 'Checkmate in {n}', {n: flip * mate}));
         else if (Number.isFinite(score) && Number.isFinite(depth)) {
             update_evaluation(() => i18n('panel.msg.score_at_depth', 'Score: {score} at depth {depth}',
-                {score: (flip * score / 100).toFixed(2), depth}));
+                {score: pawns_text(flip * score), depth}));
         }
     };
     const show_best = (move) => update_best_move(() => i18n('panel.msg.fourpc_to_play', '{seat} to play, best move is {move}',
@@ -9543,8 +9546,7 @@ function ua_parse_info(line) {
 function ua_label(white) {
     if (!white) return '';
     if (white.mate != null) return white.mate === 0 ? '#' : `#${white.mate}`;
-    const p = white.cp / 100;
-    return (p > 0 ? '+' : '') + p.toFixed(2);
+    return pawns_text(white.cp);
 }
 
 function ua_engine() {
@@ -10431,8 +10433,7 @@ function arrow_label(line) {
     const sign = arrow_pov_sign(turn);
     if (Number.isFinite(line.mate) && line.mate !== 0) return `#${sign * line.mate}`;
     if (!Number.isFinite(line.score)) return '';
-    const cp = sign * line.score / 100;
-    return (cp > 0 ? '+' : '') + cp.toFixed(2);
+    return pawns_text(sign * line.score);
 }
 
 // In the page a root-relative path resolves against the SITE (a request to chess.com or lichess for a
