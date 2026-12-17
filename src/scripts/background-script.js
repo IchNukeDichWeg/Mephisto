@@ -1150,8 +1150,9 @@ function ccrWaitComplete(tabId, timeoutMs) {
   });
 }
 
-// Borrow an open chess.com tab, or spawn one in the background (the caller closes it). Never one with
-// a game in it (page wrappers would see a socket the page never started), nor a discarded or frozen one.
+// Borrow an open chess.com tab, or spawn one in the background (the caller closes it unless the user
+// took it over). Never one with a game in it (page wrappers would see a socket the page never started),
+// nor a discarded or frozen one.
 const CCR_BUSY_PATH = /^\/(game|play|live|daily|variants|puzzles?)(\/|$)/;
 function ccrCalmTab(t) {
   if (t.id == null || t.discarded || t.frozen) return false;
@@ -1204,7 +1205,14 @@ async function chesscomAnalyzeOne({game}) {
     try { decoded = ccrDecodeFrames((res.frames || []).map(b64ToU8)); } catch (e) { decoded = {error: String(e.message || e)}; }
     return {sentBytes: bytes.length, sentB64: b64, viaTab: tab.url, spawnedTab: found.spawned, decoded, frames, closeCode: res.closeCode, closeReason: res.closeReason, note: res.note};
   } finally {
-    if (found.spawned) { try { await chrome.tabs.remove(tab.id); } catch { /* */ } }
+    // Close our spawned tab only while it is still in the background on a calm page: the review takes
+    // 20-100 s, and a user who switched to it or started a game there must not lose it.
+    if (found.spawned) {
+      try {
+        const now = await chrome.tabs.get(tab.id);
+        if (!now.active && ccrCalmTab(now)) await chrome.tabs.remove(tab.id);
+      } catch { /* already closed */ }
+    }
   }
 }
 

@@ -3326,3 +3326,27 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
     const nested = Uint8Array.from(mf(5, mf(1, t('A fine move'))));
     ok('BACKGROUND1-RARE-9: ...while a nested message that holds text is still read through', d.ccrText(nested) === 'A fine move', d.ccrText(nested));
 }
+
+// ==== BACKGROUND1-RARE-3: a spawned chess.com review tab the user took over is left open ====
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    // `later` is the spawned tab as Chrome reports it when the review returns; `inject` throws for a tab the user navigated
+    const run = async (later, injectFails = false) => {
+        const removed = [];
+        const c = vm.createContext({URL, Uint8Array, Array, String, ccrEncodeGameReview: () => [1], toB64: () => 'AQ==', b64ToU8: () => new Uint8Array(), ccrDecodeFrames: () => ({}),
+            ccrEnsureTab: async () => ({tab: {id: 99, url: ''}, spawned: true}),
+            chrome: {scripting: {executeScript: async () => { if (injectFails) throw new Error('Frame was removed'); return [{result: {frames: []}}]; }},
+                     tabs: {get: async (id) => ({id, ...later}), remove: async (id) => { removed.push(id); }}}});
+        vm.runInContext(decls(bg, ['CCR_BUSY_PATH', 'ccrCalmTab', 'chesscomAnalyzeOne']), c);
+        await vm.runInContext('chesscomAnalyzeOne({game: {moves: ["e4"]}})', c);
+        return removed.length;
+    };
+    ok('BACKGROUND1-RARE-3: a spawned tab still in the background on the home page is closed after the review',
+       await run({active: false, url: 'https://www.chess.com/home'}) === 1);
+    ok('BACKGROUND1-RARE-3: ...one the user switched to is left open', await run({active: true, url: 'https://www.chess.com/home'}) === 0);
+    ok('BACKGROUND1-RARE-3: ...one the user started a game in is left open, even after switching away',
+       await run({active: false, url: 'https://www.chess.com/game/live/123'}) === 0);
+    ok('BACKGROUND1-RARE-3: ...and a failed injection (the user navigated it) does not close the tab they are on',
+       await run({active: true, url: 'https://www.chess.com/play/online'}, true) === 0);
+})().catch(e => { fails++; console.log('FAIL BACKGROUND1-RARE-3 checks threw: ' + (e && e.stack || e)); });
