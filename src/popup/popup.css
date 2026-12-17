@@ -408,6 +408,16 @@ html, body {
     transition: background .18s;
 }
 #quick-settings .turn-switch.black::before { background: #26282d; }
+/* On the dark #202127 column that track was 1.09:1 and the black thumb 1.22:1 on it: Black to move
+   left only the label. An outline (3.24:1 on the column) and a ring on the thumb (3.31:1 on the
+   track) draw the pill again, still a different shade from the solid White track. */
+body.mephisto-dark #quick-settings .turn-switch.black::before {
+    background: #3a3d45;
+    box-shadow: inset 0 0 0 1px #6d7078, inset 0 1px 2px rgba(0, 0, 0, .35);
+}
+body.mephisto-dark #quick-settings .turn-switch.black .turn-thumb {
+    box-shadow: 0 0 0 1px #8a8e97, 0 1px 3px rgba(0, 0, 0, .55);
+}
 #quick-settings .turn-switch .turn-side {
     font-size: 12.5px;
     font-weight: 500;
