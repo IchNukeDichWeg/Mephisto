@@ -1831,14 +1831,14 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const a = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
     // the checks live in checkStartPos, shared by the FEN box and a PGN's [FEN] start (audit 3.1.331 ANALYSIS-1)
-    const blk = declSrc(a, 'checkStartPos') + '\n';
+    const blk = declSrc(a, 'tr') + '\n' + declSrc(a, 'checkStartPos') + '\n';
     const cx = vm.createContext({}); cx.self = cx;
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), cx);
     vm.runInContext(`const anVariant = () => 'chess'; const MephistoI18n = {t: (k, d) => d}; ${blk}`, cx);
     const why = (fen) => { try { vm.runInContext(`checkStartPos(new Chess('chess', ${JSON.stringify(fen)}), ${JSON.stringify(fen.split(' ')[0])})`, cx); return ''; } catch (e) { return e.message; } };
     ok('Analysis: an impossible standard position is refused with a reason, a normal one loads',
        why('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1') === '' && /king/.test(why('8/8/8/8/8/8/8/8 w - - 0 1'))
-       && /pawn/.test(why('P3k3/8/8/8/8/8/8/4K3 w - - 0 1')) && /too many/.test(why('qqqqkqqq/qqqqqqqq/qq6/8/8/8/8/4K3 w - - 0 1'))); }
+       && /pawn/.test(why('P3k3/8/8/8/8/8/8/4K3 w - - 0 1')) && /^Too many/.test(why('qqqqkqqq/qqqqqqqq/qq6/8/8/8/8/4K3 w - - 0 1'))); }
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const g = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     ok('a hotkey that already belongs to another action or macro is refused, and leaving the page ends a capture',

@@ -119,7 +119,7 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), mctx);
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), mctx);
     vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), mctx);
-    vm.runInContext(aj.slice(s0, s1), mctx);
+    vm.runInContext(declSrc(aj, 'tr') + '\n' + aj.slice(s0, s1), mctx);
     const run = (code) => vm.runInContext(code, mctx);
     const out = (fen, moves, plies = 0, v = 'chess') => run(`(() => { const c = new Chess('${v}'${fen ? `, '${fen}'` : ''});
         for (const m of ${JSON.stringify(moves)}) c.move(m); return matchOutcome(c, ${plies}); })()`);
@@ -282,12 +282,12 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
-    const tbWords = vm.runInNewContext('(' + declSrc(src, 'tbWords') + ')');
-    ok('dtm is plies: 17 is a mate in 9', tbWords({category: 'win', dtm: 17, dtz: 3}) === 'mate in 9');
-    ok('...and from the losing side too', tbWords({category: 'loss', dtm: -16}) === 'mated in 8');
-    ok('dtz alone is said as DTZ', tbWords({category: 'win', dtz: 27}) === 'winning, DTZ 27');
-    ok('no count is no number', tbWords({category: 'win'}) === 'winning' && tbWords({category: 'cursed-win'}) === 'winning (50-move drawn)');
-    ok('a draw stays a draw', tbWords({category: 'draw', dtz: 0}) === 'draw');
+    const tbLabel = vm.runInNewContext(declSrc(src, 'tr') + '\n' + declSrc(src, 'tbLabel') + '\ntbLabel');
+    ok('dtm is plies: 17 is a mate in 9', tbLabel({category: 'win', dtm: 17, dtz: 3}) === 'Tablebase: mate in 9');
+    ok('...and from the losing side too', tbLabel({category: 'loss', dtm: -16}) === 'Tablebase: mated in 8');
+    ok('dtz alone is said as DTZ', tbLabel({category: 'win', dtz: 27}) === 'Tablebase: winning, DTZ 27');
+    ok('no count is no number', tbLabel({category: 'win'}) === 'Tablebase: winning' && tbLabel({category: 'cursed-win'}) === 'Tablebase: winning (50-move drawn)');
+    ok('a draw stays a draw', tbLabel({category: 'draw', dtz: 0}) === 'Tablebase: draw');
 }
 // ---- OPT-17: Crazyhouse drop lines play and draw ----
 {
@@ -463,7 +463,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const a = an.indexOf('    if (tbEl) {'), b = an.indexOf('\n    }\n}\n', a) + 7;
     const POS = {fen: '8/8/8/8/8/8/k7/K6Q w - - 0 1'};
     let answer = {error: 'lichess cooling down'}, asked = 0;
-    const c = vm.createContext({tbCache: new Map(), TB_MAX_MEN: 7, pieceCount: () => 3, positions: [POS], cursor: 0, sanOf: () => 'Qb7', tbWords: () => 'mate in 3',
+    const c = vm.createContext({tbCache: new Map(), TB_MAX_MEN: 7, pieceCount: () => 3, positions: [POS], cursor: 0, sanOf: () => 'Qb7', tbLabel: () => 'Tablebase: mate in 3',
         tbEl: {textContent: ''}, pos: POS, Promise,
         chrome: {runtime: {lastError: null, sendMessage: (m, cb) => { asked++; cb(answer); }}}});
     vm.runInContext('run = async () => {\n' + an.slice(a, b) + '\n};', c);
@@ -578,7 +578,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const c = vm.createContext({tbEl, pending, positions: [{fen: 'K7/8/8/8/8/8/8/k6q b - - 0 1'}], cursor: 0, tbCache: new Map(), TB_MAX_MEN: 7,
         chrome: {runtime: {sendMessage: (m, cb) => pending.push(cb), lastError: null}}});
     vm.runInContext(`const $ = (id) => (id === 'an_tb' ? tbEl : null); const anVariant = () => 'chess';
-        const pieceCount = () => 3; const sanOf = () => 'Qh8'; const tbWords = () => 'win';
+        const pieceCount = () => 3; const sanOf = () => 'Qh8'; const tbLabel = () => 'Tablebase: win';
         ${decls(an, 'renderExtras')}`, c);
     const p = c.renderExtras(c.positions[0]);
     ok('ANALYSIS-4: a cache miss blanks the old verdict before the lookup answers', pending.length === 1 && tbEl.textContent === '', [pending.length, tbEl.textContent]);
@@ -1097,7 +1097,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         MephistoI18n: {t: (k, d) => { keys.push(k); return '(ALLOW)'; }},
         chrome: {runtime: {sendMessage: (m, cb) => cb(answers[m.tablebaseLookup.fen]), lastError: null}}});
     vm.runInContext(`const $ = (id) => (id === 'an_tb' ? tbEl : null); const anVariant = () => 'chess';
-        const pieceCount = () => 3; const sanOf = () => 'Qh8'; const tbWords = () => 'win';
+        const pieceCount = () => 3; const sanOf = () => 'Qh8'; const tbLabel = () => 'Tablebase: win';
         ${decls(an, 'renderExtras')}`, c);
     (async () => {
         await c.renderExtras(P1);
@@ -1138,7 +1138,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         res = {kept: root === good && node === good, said: c.st[0]};
     } catch (e) { res = {err: String(e.message || e)}; }
     ok('L40: a PGN that stops on an illegal move leaves the loaded game\'s tree in place', res?.kept === true, res);
-    ok('L41: ...and the page\'s own line reaches the user', JSON.stringify(res?.said) === JSON.stringify(['illegal move in the PGN: a6', 'err']), res?.said);
+    ok('L41: ...and the page\'s own line reaches the user', JSON.stringify(res?.said) === JSON.stringify(['Illegal move in the PGN: a6', 'err']), res?.said);
 }
 // ---- audit 3.1.331 ANALYSIS-1: a start position whose side NOT to move is in check never reaches the engine (FEN box and PGN [FEN]) ----
 {
@@ -1192,7 +1192,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
-    const c = {console, MephistoI18n: {t: (k, d) => d}};
+    const c = {console, MephistoI18n: {t: (k, d, v) => String(d).replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? String(v[x]) : m))}};
     c.self = c;
     vm.createContext(c);
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
@@ -1231,7 +1231,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('331 ANALYSIS-2: a pawn cannot be dropped on the last or the first rank, and still can in between',
        res.pawnLast?.played === false && res.pawnFirst?.played === false && res.pawnOk?.played === true, res);
     ok('331 ANALYSIS-2: a PGN replaying an illegal drop is refused, a legal one loads',
-       res.pgnBad?.[1] === 'err' && /illegal move in the PGN: N@a3/.test(res.pgnBad?.[0]) && res.pgnGood?.[1] !== 'err', [res.pgnBad, res.pgnGood]);
+       res.pgnBad?.[1] === 'err' && /Illegal move in the PGN: N@a3/.test(res.pgnBad?.[0]) && res.pgnGood?.[1] !== 'err', [res.pgnBad, res.pgnGood]);
     ok('331 ANALYSIS-2: an engine drop line is legal here only when the drop is (not into check, not onto the king, not a back-rank pawn)',
        JSON.stringify(res.legal) === JSON.stringify([false, true, false, false]), res.legal);
 }
@@ -2126,7 +2126,7 @@ globalThis.largeBoardTable = () => {
     const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const fn = (head) => declOf(aj, head);
     const c = vm.createContext({});
-    vm.runInContext(`const MATCH_VARIANTS = ['chess', 'fischerandom'];\n${fn('function matchRefusal(')}`, c);
+    vm.runInContext(`const MATCH_VARIANTS = ['chess', 'fischerandom'];\n${fn('const tr =')}${fn('function matchRefusal(')}`, c);
     const ENG = [{id: 'n1', kind: 'native'}, {id: 'n2', kind: 'native'}, {id: 'w1', kind: 'wasm'}];
     c.ENG = ENG;
     // the premise: the worker keys every options-page port on its own, so each side gets its own process
@@ -2459,7 +2459,7 @@ globalThis.largeBoardTable = () => {
     vm.runInContext(`const Core = self.MephistoReviewCore; const MAIA_BANDS = ['1100', '1200', '1300', '1400', '1500', '1600', '1700', '1800', '1900', '2200'];
         function anVariant() { return variant; } function newChess(fen) { return fen === undefined ? new Chess(anVariant()) : new Chess(anVariant(), fen); }
         const AN_DEPTH_MAX = 40; const $ = () => null;
-        ${['function threeCheckCounts(', 'function liftHoldings(', 'function keyOf(', 'function polyglotPositions(', 'function tbWords(',
+        ${['function threeCheckCounts(', 'function liftHoldings(', 'function keyOf(', 'function polyglotPositions(', 'const tr =', 'function tbLabel(',
            'function nearestMaia1Band(', 'function fmtCp(', 'function uciOfMove(', 'function nodeExtras(', 'function playDrop(', 'function engineFen('].map(fn).join('\n')}
         ${decls(an, 'MAIA2_FIRST_PLY', 'fenPly')}
         ${decls(an, 'MATCH_VARIANTS', 'MATCH_MAX_PLIES', 'MATCH_HASH', 'MATCH_MAX_MS', 'match', 'matchRefusal', 'matchOutcome', 'matchMove', 'matchScore', 'matchPgn')}`, c);
@@ -2484,12 +2484,12 @@ globalThis.largeBoardTable = () => {
     c.pb1 = pbook([[0, 1], [0, 1], [0, 2], [1, 2], [1, 2], [1, 2]]); c.pb2 = pbook([[5, 5]], 4); c.pb3 = new ArrayBuffer(10);
     ok('G6: analysis: polyglotPositions counts distinct 64-bit keys (both halves), ignoring a trailing partial entry',
        R('polyglotPositions(pb1)') === 3 && R('polyglotPositions(pb2)') === 1 && R('polyglotPositions(pb3)') === 0);
-    const tb = (o) => R(`tbWords(${j(o)})`);
-    ok('G6: analysis: tbWords: DTM is plies (mate in ceil(n/2)), DTZ is said as DTZ, no count says no count',
+    const tb = (o) => R(`tbLabel(${j(o)})`).replace(/^Tablebase: /, '');
+    ok('G6: analysis: tbLabel: DTM is plies (mate in ceil(n/2)), DTZ is said as DTZ, no count says no count',
        j([tb({category: 'win', dtm: 17}), tb({category: 'win', dtz: 5}), tb({category: 'win'}), tb({category: 'loss', dtm: -10}),
           tb({category: 'loss', dtz: -4}), tb({category: 'loss'})])
        === j(['mate in 9', 'winning, DTZ 5', 'winning', 'mated in 5', 'losing, DTZ 4', 'losing']));
-    ok('G6: analysis: tbWords: the 50-move categories, the syzygy ones, draw, and an unknown category is empty',
+    ok('G6: analysis: tbLabel: the 50-move categories, the syzygy ones, draw, and an unknown category is empty',
        j([tb({category: 'cursed-win', dtz: 101}), tb({category: 'cursed-win'}), tb({category: 'blessed-loss', dtz: -101}),
           tb({category: 'maybe-win'}), tb({category: 'maybe-loss'}), tb({category: 'syzygy-win', dtz: 3}), tb({category: 'syzygy-loss'}),
           tb({category: 'draw'}), tb({category: 'unknown'})])
@@ -2961,3 +2961,79 @@ globalThis.largeBoardTable = () => {
         .map(id => (els[id]?.options || []).filter(o => o.disabled).map(o => o.value).join());
     ok('...and all four selects show the same verdict', !err && verdicts.every(v => v === 'rodent-native'), verdicts);
 })().catch(e => { fails++; console.log('FAIL ANALYSIS-RARE-4 checks threw: ' + (e && e.stack || e)); });
+// ---- audit 3.1.343 SHOT-ANALYSIS-3 + ANALYSIS-VIS-11: the load, tablebase, book and match words are translated, and a failed load's line opens with a capital ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const ah = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.html', 'utf8');
+    // a stub that marks every looked-up word, so an English literal shows up as unmarked
+    const MARK = {t: (k) => `<<${k}>>`};
+    const c = {console};
+    c.self = c;
+    vm.createContext(c);
+    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
+    const els = {};
+    c.box = {value: ''}; c.st = []; c.els = els; c.esc = String;
+    let res = {};
+    try {
+        vm.runInContext(`const Core = self.MephistoReviewCore; let nodeSeq = 0, treeRoot = null, treeNode = null, cursor = 0, match = null, armedDrop = null;
+            const anVariant = () => 'chess'; const $ = (id) => (id === 'an_pgn' ? box : els[id] || (els[id] = {id, innerHTML: '', querySelectorAll: () => [], classList: {toggle() {}}}));
+            function status(t, k, id) { st.push([t, k || null, id || 'an_status']); }
+            const evalCache = new Map(), evalCache2 = new Map(), humanCache = new Map(), bandCache = new Map();
+            function relinkLine() {} function buildBoard() {} function renderMoves() {} function renderPockets() {} function go() {}
+            function setCfg() {} function onVariantChange() {} const PGN_VARIANTS = {};
+            ${decls(aj, 'threeCheckCounts', 'liftHoldings', 'newChess', 'mkNode')}
+            ${decls(aj, 'tr', 'variantName', 'engineLabel', 'setPick')}
+            ${decls(aj, 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras', 'tbLabel', 'lineRow', 'POCKET_GLYPHS', 'pocketHtml')}
+            ${decls(aj, 'MATCH_MAX_PLIES', 'matchScore', 'matchPgn', 'MATCH_REASONS', 'matchReasonText', 'matchStatus', 'matchEvent', 'renderMatch')}`, c);
+        const load = (text) => { c.st.length = 0; c.box.value = text; vm.runInContext('treeRoot = null; loadFromInput()', c); return c.st[0]; };
+        c.MephistoI18n = MARK;
+        res.marked = ['1. e4 e5 2. Nf3 Nc6 3. Bb5 a6', '1. e4', '[Event "x"]\n\n*', '8/8/8 w - - 0 1', '8/8/8/8/8/8/8/8 w - - 0 1', '1. e4 e5 2. Nf9']
+            .map(t => load(t)?.[0]);
+        res.tb = [{category: 'win', dtm: 9}, {category: 'maybe-loss'}, {category: 'syzygy-win', dtz: 3}, {category: 'draw'}]
+            .map(tb => vm.runInContext(`tbLabel(${JSON.stringify(tb)})`, c));
+        res.titles = vm.runInContext(`lineRow(0, '#000', 'e4', '', '+0.3', 50, 'e2e4') + pocketHtml('w', 'n', true) + pocketHtml('b', 'q', false)`, c);
+        const g = (round, white, result, reason, extra = {}) => ({round, white, startFen: new c.Chess().fen(), sans: ['e4', 'e5'], result, reason, ...extra});
+        vm.runInContext(`match = ${JSON.stringify({running: false, stopped: true, names: {A: 'SF', B: 'Fairy'}, variant: 'chess', budget: {kind: 'depth', value: 8},
+            games: [g(1, 'A', '1/2-1/2', 'move cap (200 moves)'), g(2, 'B', '0-1', 'Fairy gave no legal move (e1e9)', {noMove: {engine: 'Fairy', uci: 'e1e9'}}),
+                    g(3, 'A', '1-0', 'checkmate'), g(4, 'B', '*', 'stopped')]})}; match.standardFen = match.games[0].startFen; renderMatch();`, c);
+        res.table = els.an_match_games_out?.innerHTML || '';
+        res.score = c.st.find(x => x[2] === 'an_match_status')?.[0];
+        res.pgn = vm.runInContext('matchPgn(match.games[0], match.names, matchEvent(match), match.variant, match.standardFen)', c);
+        // with no locale (English defaults) a failed load still opens like the lines around it
+        c.MephistoI18n = undefined;
+        res.english = ['hello there', '8/8/8 w - - 0 1', '8/8/8/8/8/8/8/8 w - - 0 1', '8/8/8/8/8/8/8/PK4k1 w - - 0 1',
+                       '4k3/8/8/8/8/8/8/4R1K1 w - - 0 1', '1. e4 e5 2. Nf9'].map(t => load(t));
+    } catch (e) { res = {err: String(e.stack || e)}; }
+    ok('SHOT-ANALYSIS-3: every load line is a looked-up word (loaded, one move, no game, not a FEN, no king, illegal move)',
+       JSON.stringify(res.marked) === JSON.stringify(['<<an.loaded_moves>>', '<<an.loaded_one>>', '<<an.err_no_game>>', '<<an.err_not_fen>>',
+                                                      '<<an.err_kings>>', '<<an.err_illegal_move>>']), res.err || res.marked);
+    ok('SHOT-ANALYSIS-3: ...the tablebase line reuses the panel\'s translated verdicts, and the two it lacks have their own keys',
+       JSON.stringify(res.tb) === JSON.stringify(['<<panel.tb.mate>>', '<<an.tb_maybe_loss>>', '<<panel.tb.win_dtz>>', '<<panel.tb.draw>>']), res.tb);
+    ok('SHOT-ANALYSIS-3: ...the line rows\' and pockets\' hover titles are looked up',
+       /title="<<an\.click_to_play>>"/.test(res.titles) && /title="<<an\.pocket_drop>>"/.test(res.titles) && /title="<<an\.pocket_theirs>>"/.test(res.titles)
+       && !/Click to play|Held by|empty square/.test(res.titles), res.titles);
+    ok('SHOT-ANALYSIS-3: ...the match table\'s headers, reasons, Load button and score line are looked up',
+       !/>(White|Black|Result|Reason|Moves|Load)</.test(res.table) && /<<color\.white>>/.test(res.table) && /<<an\.match_result>>/.test(res.table)
+       && /<<an\.mr_cap>>/.test(res.table) && /<<an\.mr_no_move>>/.test(res.table) && /<<an\.mr_checkmate>>/.test(res.table)
+       && /<<an\.mr_stopped>>/.test(res.table) && /<<an\.load_btn>>/.test(res.table) && /<<an\.mr_stopped>>/.test(res.score || ''), res.table || res.err);
+    ok('SHOT-ANALYSIS-3: ...while the PGN a game exports keeps its English reason',
+       /\{move cap \(200 moves\)\} 1\/2-1\/2$/.test(res.pgn || ''), res.pgn);
+    ok('ANALYSIS-VIS-11: a failed load\'s line opens with a capital letter, like "Position loaded."',
+       Array.isArray(res.english) && res.english.every(x => x?.[1] === 'err' && /^[A-Z]/.test(x[0]))
+       && /^The side not to move is in check/.test(res.english[4]?.[0]) && /^Illegal move in the PGN: Nf9$/.test(res.english[5]?.[0]), res.english);
+    // the arrow buttons and the eval bar have hover titles too
+    const titled = ['an_first', 'an_prev', 'an_next', 'an_last', 'an_lg_prev', 'an_lg_next'].map(id => new RegExp(`id="${id}"[^>]*data-i18n-title="(an\\.[\\w]+)"`).exec(ah)?.[1]);
+    const evalTitle = /class="an-bar an-bar-eval"[^>]*data-i18n-title="(an\.[\w]+)"/.exec(ah)?.[1];
+    const locDir = ROOT + '/src/i18n/locales/';
+    const en = JSON.parse(fs.readFileSync(locDir + 'en.json', 'utf8'));
+    const missing = [];
+    for (const f of fs.readdirSync(locDir).filter(f => f.endsWith('.json'))) {
+        const j = JSON.parse(fs.readFileSync(locDir + f, 'utf8'));
+        for (const k of [...titled, evalTitle]) if (!k || !j[k] || (f !== 'en.json' && j[k] === en[k])) missing.push(`${f}:${k}`);
+    }
+    ok('SHOT-ANALYSIS-3: ...the move arrows and the eval bar carry data-i18n-title, translated in all 14 locales',
+       titled.every(Boolean) && evalTitle && !missing.length, [titled, evalTitle, missing.slice(0, 8)]);
+}

@@ -529,14 +529,15 @@ function loadFromInput() {
                 onVariantChange(true);
                 return;    // onVariantChange re-enters loadFromInput under the new rules
             }
-            if (!known) warn = `Variant "${tagged[1]}" is not one this board can play -- loading as standard.`;
+            if (!known) warn = tr('an.variant_unknown', 'Variant "{tag}" is not one this board can play -- loading as standard.',
+                                  {tag: tagged[1]});
         }
         if (/^[rnbqkpRNBQKP1-8/~]+(\[[a-zA-Z]*\])?\s+[wb]\s/.test(text)) {
             let {holdings, promoted, fen: fenText} = liftHoldings(text);
             const parts = fenText.split(/\s+/);
             // chess.js does NOT reliably throw on junk
             if ((parts[0] || '').split('/').length !== 8 || parts.length < 4) {
-                throw new Error('that does not look like a FEN');
+                throw new Error(tr('an.err_not_fen', 'That does not look like a FEN.'));
             }
             let checksLeft = {w: 3, b: 3};
             if (anVariant() === '3check') ({left: checksLeft, fen: fenText} = threeCheckCounts(fenText));
@@ -545,10 +546,10 @@ function loadFromInput() {
             treeRoot = mkNode(c.fen(), c.turn(), null, null, null,
                               {holdings, promoted, checksLeft});
             treeNode = treeRoot;
-            say('Position loaded.');
+            say(tr('an.loaded_position', 'Position loaded.'));
         } else {
             const game = Core.parsePgn(text)[0];
-            if (!game) throw new Error('no game found in that text');
+            if (!game) throw new Error(tr('an.err_no_game', 'No game found in that text.'));
             let start = game.startFen || undefined, checksLeft = {w: 3, b: 3}, holdings = {w: '', b: ''}, promoted = '';
             if (start) ({holdings, promoted, fen: start} = liftHoldings(start));
             if (start && anVariant() === '3check') ({left: checksLeft, fen: start} = threeCheckCounts(start));
@@ -563,20 +564,19 @@ function loadFromInput() {
                 // chess.js THROWS on an illegal SAN rather than returning null
                 let mv = null;
                 try { mv = san.includes('@') ? playDrop(c, san) : c.move(san); } catch (e) { /* illegal here */ }
-                if (!mv) throw new Error(`illegal move in the PGN: ${san}`);
+                if (!mv) throw new Error(tr('an.err_illegal_move', 'Illegal move in the PGN: {san}', {san}));
                 const child = mkNode(c.fen(), c.turn(), mv.san, uciOfMove(mv), at, nodeExtras(at, mv));
                 at.children.push(child);
                 at = child;
             }
             treeRoot = root;
             treeNode = treeRoot;
-            // the parser is lenient by design, so say what it understood
+            // the parser is lenient by design, so say what it understood; one or two plies are one move
             let n = 0;   // plies
             for (let x = treeRoot; x.children[0]; x = x.children[0]) n++;
-            const moves = Math.ceil(n / 2);
-            say(n === 0 ? 'No moves were understood in that text.'
-                 : n < 3 ? `Only ${moves} move${moves === 1 ? '' : 's'} understood -- check the text.`
-                 : `Loaded ${moves} moves.`, n === 0 ? 'err' : undefined);
+            say(n === 0 ? tr('an.loaded_none', 'No moves were understood in that text.')
+                 : n < 3 ? tr('an.loaded_one', 'Only 1 move understood -- check the text.')
+                 : tr('an.loaded_moves', 'Loaded {n} moves.', {n: Math.ceil(n / 2)}), n === 0 ? 'err' : undefined);
         }
     } catch (e) {
         return say(String(e.message || e), 'err');
@@ -598,13 +598,16 @@ function checkStartPos(c, placement) {
     if (['chess', 'fischerandom'].includes(v)) {
         const n = (re) => (placement.match(re) || []).length;
         const ranks = placement.split('/');
-        if (n(/K/g) !== 1 || n(/k/g) !== 1) throw new Error('each side needs exactly one king');
-        if (n(/[PNBRQK]/g) > 16 || n(/[pnbrqk]/g) > 16 || n(/P/g) > 8 || n(/p/g) > 8) throw new Error('too many pieces for a chess position');
-        if (/[Pp]/.test(ranks[0] + ranks[7])) throw new Error('a pawn cannot stand on the first or last rank');
+        if (n(/K/g) !== 1 || n(/k/g) !== 1) throw new Error(tr('an.err_kings', 'Each side needs exactly one king.'));
+        if (n(/[PNBRQK]/g) > 16 || n(/[pnbrqk]/g) > 16 || n(/P/g) > 8 || n(/p/g) > 8) {
+            throw new Error(tr('an.err_too_many', 'Too many pieces for a chess position.'));
+        }
+        if (/[Pp]/.test(ranks[0] + ranks[7])) throw new Error(tr('an.err_pawn_rank', 'A pawn cannot stand on the first or last rank.'));
     }
     if (v !== 'antichess' && v !== 'atomic' && c._isKingAttacked(c.turn() === 'w' ? 'b' : 'w')) {
-        throw new Error(MephistoI18n.t('an.err_king_en_prise',
-            'the side not to move is in check, so this position cannot happen -- check whose turn it is'));
+        // the large board says this key after "Not a Xiangqi FEN:", so it is lower-case; here it opens the line
+        const why = tr('an.err_king_en_prise', 'the side not to move is in check, so this position cannot happen -- check whose turn it is');
+        throw new Error(why.charAt(0).toUpperCase() + why.slice(1));
     }
 }
 
@@ -1337,7 +1340,7 @@ function pocketHtml(side, holdings, canArm) {
     for (const ch of holdings || '') counts[ch] = (counts[ch] || 0) + 1;
     return ['q', 'r', 'b', 'n', 'p'].filter(k => counts[k]).map(k =>
         `<span class="an-pk ${canArm && armedDrop === k ? 'an-pk-armed' : ''}" ${canArm ? `data-drop="${k}"` : ''}
-              title="${canArm ? `Click, then click an empty square to drop` : `Held by the opponent`}">
+              title="${esc(canArm ? tr('an.pocket_drop', 'Click, then click an empty square to drop') : tr('an.pocket_theirs', 'Held by the opponent'))}">
             ${POCKET_GLYPHS[side][k]}${counts[k] > 1 ? `<i>${counts[k]}</i>` : ''}</span>`).join('');
 }
 
@@ -1488,7 +1491,7 @@ function renderEval(pos, ev) {
 const RANK_COLOURS = ['#3fa45b', '#5c8bb0', '#a88865', '#8f8f8f', '#7f8b95'];
 
 function lineRow(i, colour, move, pv, value, barPct, uci) {
-    return `<div class="an-lrow ${i === 0 ? 'an-top' : ''}" style="--an-rank:${colour}" data-uci="${esc(uci)}" title="Click to play ${esc(move)}">
+    return `<div class="an-lrow ${i === 0 ? 'an-top' : ''}" style="--an-rank:${colour}" data-uci="${esc(uci)}" title="${esc(tr('an.click_to_play', 'Click to play {move}', {move}))}">
         <span class="an-lrank">${i + 1}</span>
         <span class="an-lmove">${esc(move)}${pv ? ` <span class="an-lpv">${esc(pv)}</span>` : ''}</span>
         <span class="an-lval">${esc(value)}</span>
@@ -1962,27 +1965,30 @@ async function renderExtras(pos) {
         // the panel's note for a local folder Chrome no longer lets the worker read
         const allow = tb.localNeedsAllow
             ? ' ' + MephistoI18n.t('panel.tb.local_allow', '(online: the local folder needs Re-allow in Settings)') : '';
-        const words = tbWords(tb);
-        tbEl.textContent = words ? `Tablebase: ${words}${san && tb.category !== 'draw' ? ` - ${san}` : ''}${allow}` : '';
+        const label = tbLabel(tb);
+        tbEl.textContent = label ? `${label}${san && tb.category !== 'draw' ? ` - ${san}` : ''}${allow}` : '';
     }
 }
 
-// The panel's reading (popup.js tablebase_label). dtm is in PLIES; dtz is no distance to a win; no
-// count at all is not a count of zero.
-function tbWords(tb) {
+// The panel's reading and its words (popup.js tablebase_label). dtm is in PLIES; dtz is no distance to
+// a win; no count at all is not a count of zero.
+function tbLabel(tb) {
     const c = tb.category;
     const hasDtm = tb.dtm != null, hasDtz = tb.dtz != null;
     const n = Math.abs((hasDtm ? tb.dtm : tb.dtz) ?? 0);
     const m = Math.ceil(n / 2);
-    if (c === 'win') return hasDtm ? `mate in ${m}` : hasDtz ? `winning, DTZ ${n}` : 'winning';
-    if (c === 'loss') return hasDtm ? `mated in ${m}` : hasDtz ? `losing, DTZ ${n}` : 'losing';
-    if (c === 'cursed-win') return hasDtz ? `winning, DTZ ${n} (50-move drawn)` : 'winning (50-move drawn)';
-    if (c === 'blessed-loss') return 'loss (50-move drawn)';
-    if (c === 'maybe-win') return 'winning, or drawn by the 50-move rule';
-    if (c === 'maybe-loss') return 'losing, or drawn by the 50-move rule';
-    if (c === 'syzygy-win') return hasDtz ? `winning, DTZ ${n}` : 'winning';
-    if (c === 'syzygy-loss') return hasDtz ? `losing, DTZ ${n}` : 'losing';
-    if (c === 'draw') return 'draw';
+    const win = () => hasDtz ? tr('panel.tb.win_dtz', 'Tablebase: winning, DTZ {n}', {n}) : tr('panel.tb.win', 'Tablebase: winning');
+    const loss = () => hasDtz ? tr('panel.tb.loss_dtz', 'Tablebase: losing, DTZ {n}', {n}) : tr('panel.tb.loss', 'Tablebase: losing');
+    if (c === 'win') return hasDtm ? tr('panel.tb.mate', 'Tablebase: mate in {m}', {m}) : win();
+    if (c === 'loss') return hasDtm ? tr('panel.tb.mated', 'Tablebase: mated in {m}', {m}) : loss();
+    if (c === 'cursed-win') return hasDtz ? tr('panel.tb.cursed', 'Tablebase: winning, DTZ {n} (50-move drawn)', {n})
+                                          : tr('panel.tb.cursed_nodtz', 'Tablebase: winning (50-move drawn)');
+    if (c === 'blessed-loss') return tr('panel.tb.blessed', 'Tablebase: loss (50-move drawn)');
+    if (c === 'maybe-win') return tr('an.tb_maybe_win', 'Tablebase: winning, or drawn by the 50-move rule');
+    if (c === 'maybe-loss') return tr('an.tb_maybe_loss', 'Tablebase: losing, or drawn by the 50-move rule');
+    if (c === 'syzygy-win') return win();
+    if (c === 'syzygy-loss') return loss();
+    if (c === 'draw') return tr('panel.tb.draw', 'Tablebase: draw');
     return '';
 }
 
@@ -1997,7 +2003,7 @@ async function onBookFile(e) {
             // and hung or crashed this tab on a big book
             const buffer = await file.arrayBuffer();
             const count = polyglotPositions(buffer);
-            if (!count) throw new Error('that .bin has no readable entries');
+            if (!count) throw new Error(tr('an.book_no_entries', 'that .bin has no readable entries'));
             bookMoves = {name: file.name, polyglot: buffer};
             status(tr('an.book_loaded', 'Book loaded: {name}, {count} positions.', {name: file.name, count}));
             renderBook();
@@ -2088,7 +2094,7 @@ function renderBook() {
     host.innerHTML = list.length ? list.map((m, i) =>
         lineRow(i, '#7d8a91', sanOf(pos.fen, m.uci), '', `${Math.round(m.weight / total * 100)}%`,
                 Core.clamp(m.weight / total * 100, 2, 100), m.uci)).join('')
-        : '<div class="an-lrow"><span></span><span class="an-lval">out of book</span><span></span></div>';
+        : `<div class="an-lrow"><span></span><span class="an-lval">${esc(tr('an.out_of_book', 'out of book'))}</span><span></span></div>`;
     wireLineClicks(host);
 }
 
@@ -2173,11 +2179,12 @@ let match = null;            // {running, stopped, engines, games, names, budget
 
 function matchRefusal(a, b, variant, engines) {
     const kind = (id) => engines.find(e => e.id === id)?.kind;
-    if (!kind(a) || !kind(b)) return 'Pick an engine for both sides.';
-    if (!MATCH_VARIANTS.includes(variant))
-        return 'A match needs to know when a game is over, and this page can only tell that for standard chess and Chess960.';
+    if (!kind(a) || !kind(b)) return tr('an.match_pick', 'Pick an engine for both sides.');
+    if (!MATCH_VARIANTS.includes(variant)) {
+        return tr('an.match_variant', 'A match needs to know when a game is over, and this page can only tell that for standard chess and Chess960.');
+    }
     if (variant === 'fischerandom' && (kind(a) === 'native' || kind(b) === 'native'))
-        return 'The native hosts are set up for standard chess only; use WASM engines for Chess960.';
+        return tr('an.match_960_native', 'The native hosts are set up for standard chess only; use WASM engines for Chess960.');
     return null;
 }
 
@@ -2242,6 +2249,20 @@ function matchPgn(g, names, event, variant, standardFen) {
     return tags.map(([k, v]) => `[${k} "${String(v).replace(/"/g, "'")}"]`).join('\n') + '\n\n' + body.join(' ');
 }
 
+// How a game ended, in the page's language. The PGN keeps the English reason, as it keeps its tags.
+const MATCH_REASONS = {
+    'checkmate': ['an.mr_checkmate', 'checkmate'], 'stalemate': ['an.mr_stalemate', 'stalemate'],
+    'insufficient material': ['an.mr_material', 'insufficient material'],
+    'threefold repetition': ['an.mr_threefold', 'threefold repetition'], '50-move rule': ['an.mr_fifty', '50-move rule'],
+    'stopped': ['an.mr_stopped', 'stopped'],
+};
+function matchReasonText(g) {
+    if (g.noMove) return tr('an.mr_no_move', '{engine} gave no legal move ({uci})', g.noMove);
+    if (g.reason === `move cap (${MATCH_MAX_PLIES / 2} moves)`) return tr('an.mr_cap', 'move cap ({n} moves)', {n: MATCH_MAX_PLIES / 2});
+    const k = MATCH_REASONS[g.reason];
+    return k ? tr(k[0], k[1]) : g.reason;
+}
+
 const matchStatus = (text, kind) => status(text, kind, 'an_match_status');
 
 function syncMatchUi() {
@@ -2268,11 +2289,12 @@ function renderMatch() {
     const s = matchScore(games);
     const rows = games.map((g, i) => `<tr><td>${g.round}</td><td>${esc(names[g.white])}</td>`
         + `<td>${esc(names[g.white === 'A' ? 'B' : 'A'])}</td><td>${esc(g.result)}</td>`
-        + `<td>${esc(g.reason || (match.running && i === games.length - 1 ? 'playing' : ''))}</td>`
+        + `<td>${esc(g.reason ? matchReasonText(g) : match.running && i === games.length - 1 ? tr('an.match_playing', 'playing') : '')}</td>`
         + `<td>${Math.ceil(g.sans.length / 2)}</td>`
-        + `<td>${match.running ? '' : `<button class="set-btn" type="button" data-game="${i}">Load</button>`}</td></tr>`).join('');
-    out.innerHTML = `<table class="an-match-t"><tr><th>#</th><th>White</th><th>Black</th><th>Result</th>`
-        + `<th>Reason</th><th>Moves</th><th></th></tr>${rows}</table>`;
+        + `<td>${match.running ? '' : `<button class="set-btn" type="button" data-game="${i}">${esc(tr('an.load_btn', 'Load'))}</button>`}</td></tr>`).join('');
+    const th = (key, dflt) => `<th>${esc(tr(key, dflt))}</th>`;
+    out.innerHTML = `<table class="an-match-t"><tr><th>#</th>${th('color.white', 'White')}${th('color.black', 'Black')}`
+        + `${th('an.match_result', 'Result')}${th('an.match_reason', 'Reason')}${th('an.lg_moves', 'Moves')}<th></th></tr>${rows}</table>`;
     // Load puts the game on the analysis board as an ordinary PGN
     out.querySelectorAll('[data-game]').forEach(btn => btn.addEventListener('click', () => {
         const g = games[+btn.dataset.game];
@@ -2287,7 +2309,7 @@ function renderMatch() {
     const scored = s.w + s.d + s.l;
     if (!match.running) {
         matchStatus(`${names.A} ${s.a} - ${s.b} ${names.B}` + (scored ? `  (A: +${s.w} =${s.d} -${s.l})` : '')
-            + (match.stopped ? ' - stopped' : '') + (match.error ? ` - ${match.error}` : ''),
+            + (match.stopped ? ` - ${tr('an.mr_stopped', 'stopped')}` : '') + (match.error ? ` - ${match.error}` : ''),
             match.error ? 'err' : undefined);
     }
 }
@@ -2315,7 +2337,9 @@ async function runMatch() {
     const rules = (fen) => fen === undefined ? new Chess(variant) : new Chess(variant, fen);
     const standardFen = rules().fen();
     const startFen = $('an_match_from')?.value === 'current' ? (positions[cursor]?.fen || standardFen) : standardFen;
-    if (matchOutcome(rules(startFen), 0)) return matchStatus('That position is already over; there is no game to play from it.', 'err');
+    if (matchOutcome(rules(startFen), 0)) {
+        return matchStatus(tr('an.match_over', 'That position is already over; there is no game to play from it.'), 'err');
+    }
     // the same engine on both sides still needs two names
     const names = a === b ? {A: `${engineLabel(a)} (A)`, B: `${engineLabel(b)} (B)`} : {A: engineLabel(a), B: engineLabel(b)};
     match = {running: true, stopped: false, engines: [], games: [], names, variant, standardFen,
@@ -2328,7 +2352,7 @@ async function runMatch() {
     if (arrows) arrows.innerHTML = '';
     const opts = {variant, limitKind: kind, limitValue: value, multipv: 1, threads: 1, hash: MATCH_HASH};
     try {
-        matchStatus(`Loading ${names.A} and ${names.B}...`);
+        matchStatus(tr('an.match_loading', 'Loading {a} and {b}...', {a: names.A, b: names.B}));
         const ea = makeEngine(a, opts, 'analysis-match-a');
         const eb = makeEngine(b, opts, 'analysis-match-b');
         match.engines = [ea, eb];
@@ -2356,6 +2380,7 @@ async function runMatch() {
                     // a move that is not legal here loses, the rule every match tool plays by
                     g.result = turn === 'w' ? '0-1' : '1-0';
                     g.reason = `${who[turn]} gave no legal move (${uci || 'none'})`;
+                    g.noMove = {engine: who[turn], uci: uci || '-'};
                     break;
                 }
                 g.sans.push(mv.san);
@@ -2363,7 +2388,8 @@ async function runMatch() {
                 board?.position(match.fen);
                 renderEval({fen: fenBefore, turn}, res);
                 const cp = res.lines[0].cp;
-                const line = `Game ${i + 1}/${n} - move ${Math.ceil(g.sans.length / 2)}: ${who[turn]} played ${mv.san}`
+                const line = tr('an.match_move', 'Game {game}/{games} - move {move}: {engine} played {san}',
+                                {game: i + 1, games: n, move: Math.ceil(g.sans.length / 2), engine: who[turn], san: mv.san})
                     + (cp != null ? ` (${fmtCp(cp)})` : '');
                 matchStatus(line);
                 status(line);
@@ -2387,7 +2413,7 @@ function stopMatch() {
     match.stopped = true;
     // stopSearch makes the running analyse() return on its bestmove; the loop then sees `stopped`
     for (const e of match.engines) { try { e.stopSearch?.(); } catch (err) { /* */ } }
-    matchStatus('Stopping...');
+    matchStatus(tr('an.match_stopping', 'Stopping...'));
 }
 
 // a drop (Fairy's 'N@f3+') is played by its SAN, anything else as from+to+promotion
