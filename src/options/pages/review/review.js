@@ -2078,8 +2078,19 @@ function showPly(ply) {
     const sel = document.querySelector(`.rv-mcell[data-ply="${cursor - 1}"]`);
     if (sel) {
         sel.classList.add('rv-sel');
-        sel.scrollIntoView({block: 'nearest'});
+        scrollMoveIntoList(sel);
     }
+}
+
+// Scroll the move list alone. scrollIntoView({block: 'nearest'}) also scrolls the window: in the narrow
+// layout the list sits under the board, so every arrow-key step dragged the board off screen.
+function scrollMoveIntoList(cell) {
+    const list = cell.closest('.rv-moves');
+    if (!list) return;
+    const c = cell.getBoundingClientRect(), l = list.getBoundingClientRect();
+    const top = l.top + list.clientTop, bottom = top + list.clientHeight;
+    if (c.top < top) list.scrollTop -= top - c.top;
+    else if (c.bottom > bottom) list.scrollTop += c.bottom - bottom;
 }
 
 // Same cp and squash as the graph, so bar and graph never disagree.

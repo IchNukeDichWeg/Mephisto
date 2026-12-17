@@ -5641,3 +5641,34 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
            && /rv-p-title">GM<.*rv-p-elo">2839</.test(dom.rv_player_bottom.innerHTML), dom.rv_player_bottom.innerHTML);
     } catch (e) { fails++; console.log('FAIL REVIEW2-VIS-15 threw: ' + (e && e.stack || e)); }
 }
+// ---- audit 3.1.343 SHOT-REVIEW-17: stepping through moves scrolls only the move list, never the page ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    try {
+        // a 200px list (1px border) at y 900, below the fold; each cell 25px tall, laid out by the list's scrollTop
+        let pageScrolled = 0;
+        const list = {scrollTop: 0, clientTop: 1, clientHeight: 200, getBoundingClientRect: () => ({top: 900, bottom: 902 + 200})};
+        const cells = Array.from({length: 40}, (_, i) => {
+            const cl = new Set();
+            return {ply: i, classList: {add: (x) => cl.add(x), remove: (x) => cl.delete(x), has: (x) => cl.has(x)},
+                closest: (q) => (q === '.rv-moves' ? list : null), scrollIntoView: () => { pageScrolled++; },
+                getBoundingClientRect: () => ({top: 901 + i * 25 - list.scrollTop, bottom: 901 + (i + 1) * 25 - list.scrollTop})};
+        });
+        const document = {querySelectorAll: () => cells.filter(x => x.classList.has('rv-sel')),
+            querySelector: (q) => cells[+/data-ply="(-?\d+)"/.exec(q)[1]] || null};
+        const c = vm.createContext({document, Math});
+        vm.runInContext('const endRetry = () => {}; const renderPlayers = () => {}; const drawArrows = () => {}; const renderEvalBar = () => {};'
+            + 'const renderDetail = () => {}; const setGraphCursor = () => {}; const syncMistakeNav = () => {}; var board = null, cursor = 0;'
+            + 'const Core = {clamp: (v, a, b) => Math.max(a, Math.min(b, v))};\n'
+            + 'var report = {positions: new Array(41).fill({fen: ""}), moves: new Array(40).fill({})};\n'
+            + ['showPly', 'scrollMoveIntoList'].map(n => declSrc(rj, n)).join('\n'), c);
+        vm.runInContext('showPly(3)', c);
+        const still = list.scrollTop;
+        vm.runInContext('showPly(20)', c);   // cell 19: 475..500 inside the list, 200 visible -> scroll by 300
+        const down = list.scrollTop;
+        vm.runInContext('showPly(5)', c);    // cell 4: back above the view -> scroll up to 100
+        const up = list.scrollTop;
+        ok('SHOT-REVIEW-17: the list scrolls just enough to show the selected move, and the page never scrolls',
+           pageScrolled === 0 && still === 0 && down === 300 && up === 100, {pageScrolled, still, down, up});
+    } catch (e) { fails++; console.log('FAIL SHOT-REVIEW-17 threw: ' + (e && e.stack || e)); }
+}
