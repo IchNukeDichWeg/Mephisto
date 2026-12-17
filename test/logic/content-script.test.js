@@ -4643,3 +4643,31 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok('VIS-PANELFRAME-7: a badge made anew mid-click (restore, minimize) is the one handed back', swapped === 'none|', swapped);
     }).catch(e => { fails++; console.log('FAIL VIS-PANELFRAME-7 checks threw: ' + (e && e.stack || e)); });
 }
+
+// ---- audit 3.1.343 VIS-A11Y-4: a minimized panel is off the keyboard too ----
+// Opacity 0 alone left a keyboard-focused toggle focused under the minimize hotkey, and Tab from the
+// page walked into the hidden controls (rig, lichess analysis: focus stayed on Autoplay).
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const el = () => ({style: {}, children: [], appendChild(k) { this.children.push(k); }, addEventListener() {}, remove() {}});
+    const c = vm.createContext({RESTORE_BADGE_ID: 'b', RESTORE_BADGE_SIZE: 38, RESTORE_BADGE_INSET: 12, root: el(),
+        restoreBadgeSpot: () => 'right: 12px; bottom: 12px;', applyPanelStyle() {}, blurred: 0, badge: null,
+        keyboardPressable() {},   // the badge's button role (an earlier lane); not what this checks
+        document: {createElement: () => { c.badge = el(); return c.badge; }}});
+    c.getOverlayRoot = () => c.root;
+    c.overlayEl = (id) => id === 'b' ? c.badge : null;
+    const frame = {style: {pointerEvents: 'auto'}};
+    const inside = {blur() { c.blurred++; }}, outside = {blur() { c.blurred += 100; }};
+    c.wrap = {style: {}, inert: false, querySelector: () => frame, contains: (n) => n === inside};
+    vm.runInContext('let overlayRoot = {activeElement: null};\n' + ['minimizeOverlay', 'restoreOverlay'].map(n => declSrc(cs, n)).join('\n'), c);
+    vm.runInContext('overlayRoot.activeElement = inFocus', Object.assign(c, {inFocus: inside}));
+    vm.runInContext('minimizeOverlay(wrap)', c);
+    ok('VIS-A11Y-4: minimize makes the panel inert and drops the focus a panel control held',
+       c.wrap.inert === true && c.blurred === 1, {inert: c.wrap.inert, blurred: c.blurred});
+    vm.runInContext('restoreOverlay(wrap, badge)', c);
+    ok('VIS-A11Y-4: restore gives the keyboard back', c.wrap.inert === false && c.wrap.style.pointerEvents === 'auto');
+    c.blurred = 0;
+    vm.runInContext('overlayRoot.activeElement = inFocus; minimizeOverlay(wrap)', Object.assign(c, {inFocus: outside}));
+    ok('VIS-A11Y-4: focus elsewhere in the closed root (not the panel) is left alone', c.blurred === 0 && c.wrap.inert === true, c.blurred);
+}

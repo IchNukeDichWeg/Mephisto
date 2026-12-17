@@ -983,6 +983,7 @@ function restoreOverlay(wrap, badge) {
     const hadFocus = !!badge?.matches?.(':focus');
     wrap.style.pointerEvents = 'auto';
     if (frame) frame.style.pointerEvents = 'auto';
+    wrap.inert = false;
     if (badge) badge.remove();
     applyPanelStyle();   // the Opacity setting, not a hard 100%
     if (hadFocus) wrap.querySelector('.mephisto-overlay-min')?.focus();
@@ -1029,12 +1030,18 @@ function restoreBadgeSpot() {
 
 // Minimize = hide the panel without tearing it down, so the engine and autoplay keep running.
 // pointer-events:none makes it click-through, so it cannot eat an autoplay click on a square.
+// inert takes it off the keyboard too: opacity 0 alone left a keyboard-focused toggle focused under
+// the minimize hotkey, for a later Space or arrow to change unseen, and Shift+Tab from the page
+// walked into the hidden controls (rig, lichess analysis: focus stayed on Autoplay).
 function minimizeOverlay(wrap) {
     const frame = wrap.querySelector('.mephisto-panel-box');
     wrap.style.opacity = '0';
     wrap.style.pointerEvents = 'none';
     // on the frame too: the drag's mouseup leaves an inline pointer-events:auto on it
     if (frame) frame.style.pointerEvents = 'none';
+    wrap.inert = true;
+    const f = overlayRoot?.activeElement;
+    if (f && wrap.contains(f)) f.blur();
     if (overlayEl(RESTORE_BADGE_ID)) return;
     const badge = document.createElement('div');
     badge.id = RESTORE_BADGE_ID;
