@@ -5367,6 +5367,27 @@ function planThinkDrift(thinkMs, rnd = Math.random) {
     return {startMs: Math.round(DRIFT_REST_MS + rnd() * (room - ms)), legs};
 }
 
+// Where the drift may wander: the board, half a square in (a hand over its own board), minus the
+// panel or its restore badge where one floats over it. Unclipped, the drift's mouseMoved events lit
+// the panel's hover states and opened its tooltips while the real mouse sat still. The largest strip
+// of the board beside, above or below it; null (no drift) when that is under two squares.
+const DRIFT_PANEL_GAP_PX = 4;
+function driftRect(board, sq) {
+    const r = {x: board.x + sq / 2, y: board.y + sq / 2, w: board.width - sq, h: board.height - sq};
+    const badge = overlayEl(RESTORE_BADGE_ID);
+    const p = (badge || overlayEl(PANEL_OVERLAY_ID))?.getBoundingClientRect?.();
+    const L = r.x, T = r.y, R = r.x + r.w, B = r.y + r.h;
+    if (!p || !(p.width > 0) || p.right <= L || p.left >= R || p.bottom <= T || p.top >= B) return r;
+    const g = DRIFT_PANEL_GAP_PX;
+    const best = [
+        {x: L, y: T, w: p.left - g - L, h: r.h},
+        {x: p.right + g, y: T, w: R - p.right - g, h: r.h},
+        {x: L, y: T, w: r.w, h: p.top - g - T},
+        {x: L, y: p.bottom + g, w: r.w, h: B - p.bottom - g},
+    ].filter(q => q.w > 0 && q.h > 0).sort((a, b) => b.w * b.h - a.w * a.h)[0];
+    return (best && best.w * best.h >= 2 * sq * sq) ? best : null;
+}
+
 // Arms the drift for one think; returns a cancel for a think that ends early. Only for a think the
 // panel drew (Humanize on), only on the CDP clicker (the python backend moves the real mouse, and a
 // person's hand is already on it), never in a hidden tab (nobody is moving a mouse over a board they
@@ -5379,10 +5400,10 @@ function armThinkDrift(thinkMs, board) {
     const timer = setTimeout(() => {
         if (document.hidden) return;
         try {
+            const rect = driftRect(board, sq);   // measured now: the panel may have moved during the think
+            if (!rect) return;
             Promise.resolve(sendToPanel({hover: true,
-                legs: plan.legs.map(l => ({dx: l.dx * sq, dy: l.dy * sq, ms: l.ms})),
-                // kept inside the board, half a square in: a hand over its own board, not over the panel
-                rect: {x: board.x + sq / 2, y: board.y + sq / 2, w: board.width - sq, h: board.height - sq}}))
+                legs: plan.legs.map(l => ({dx: l.dx * sq, dy: l.dy * sq, ms: l.ms})), rect}))
                 .catch(() => {});
         } catch (e) { /* orphaned content script: nothing to drift */ }
     }, plan.startMs);

@@ -5994,3 +5994,41 @@ function panelDragRig(opts = {}) {
            [bNow, cap.ms, bCapped]);
     })().catch(e => { fails++; console.log('FAIL CONTENT3-VIS-4 checks threw: ' + e); });
 }
+// ---- CONTENT3-VIS-3 (3.1.343): the think-time drift stays off a panel floating over the board ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const span = ['DRIFT_PANEL_GAP_PX', 'driftRect', 'armThinkDrift'].map(n => declSrc(s, n)).join('\n');
+    // a 640-px board at (40, 60); one square is 80 px
+    const board = {x: 40, y: 60, width: 640, height: 640};
+    const drift = (panel, badge = null) => {
+        const sent = [];
+        const c = vm.createContext({config: {humanize: true}, document: {hidden: false}, Promise, sent,
+            PANEL_OVERLAY_ID: 'p', RESTORE_BADGE_ID: 'b',
+            useBackend: () => false, planThinkDrift: () => ({startMs: 10, legs: [{dx: 1, dy: 0, ms: 300}]}),
+            setTimeout: (f) => { f(); return 1; }, clearTimeout: () => {},
+            sendToPanel: (m) => { sent.push(m.rect); },
+            overlayEl: (id) => { const r = id === 'p' ? panel : badge; return r && {getBoundingClientRect: () => r}; }});
+        vm.runInContext(span, c);
+        vm.runInContext('armThinkDrift(2000, ' + JSON.stringify(board) + ')', c);
+        return sent;
+    };
+    const hits = (r, p) => r.x < p.right && r.x + r.w > p.left && r.y < p.bottom && r.y + r.h > p.top;
+    const none = drift(null);
+    ok('CONTENT3-VIS-3 (3.1.343): with no panel over the board the drift keeps the whole board, half a square in',
+       JSON.stringify(none) === JSON.stringify([{x: 80, y: 100, w: 560, h: 560}]), none);
+    // the floating panel over the board's right-hand files (e-h), as in a 1024-px window
+    const right = {left: 300, right: 760, top: 120, bottom: 660, width: 460, height: 540};
+    const r1 = drift(right);
+    ok('...a panel over the right-hand files keeps the drift on the left of it, never under it',
+       r1.length === 1 && !hits(r1[0], right) && r1[0].x === 80 && r1[0].w > 0, r1);
+    const below = {left: 0, right: 800, top: 0, bottom: 400, width: 800, height: 400};
+    const r2 = drift(below);
+    ok('...a panel across the top half sends it below the panel', r2.length === 1 && !hits(r2[0], below) && r2[0].y > 400, r2);
+    const all = {left: 0, right: 800, top: 0, bottom: 690, width: 800, height: 690};
+    ok('...a panel over nearly the whole board leaves too little room: no drift at all', drift(all).length === 0, drift(all));
+    // minimised: the panel is invisible and click-through, only the badge counts
+    const badge = {left: 600, right: 640, top: 600, bottom: 640, width: 40, height: 40};
+    const r3 = drift(right, badge);
+    ok('...when minimised the restore badge is avoided instead of the hidden panel', r3.length === 1 && !hits(r3[0], badge) && r3[0].w * r3[0].h > 4 * 6400, r3);
+}
