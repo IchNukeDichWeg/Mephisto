@@ -493,6 +493,18 @@ function getOverlayRoot() {
         const f = root.activeElement;
         if (f && (f.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(f.tagName))) e.stopPropagation();
     });
+    // A toggle, button or slider clicked with the mouse kept focus, so a later Space (let through as a
+    // page scroll while Manual Mode is off) flipped it: Autoplay turned off mid-game. Focus that came
+    // from a pointer is dropped; a keyboard user's matches :focus-visible and stays. A select is only
+    // let go on `change`: blurring it on its opening click would shut the picker.
+    const dropPointerFocus = (e) => {
+        const f = root.activeElement;
+        if (!f || isTextEntry(f) || (f.tagName === 'SELECT' && e.type === 'click')) return;
+        if (f.matches?.(':focus-visible')) return;
+        f.blur?.();
+    };
+    root.addEventListener('click', dropPointerFocus);
+    root.addEventListener('change', dropPointerFocus);
     return overlayRoot;
 }
 

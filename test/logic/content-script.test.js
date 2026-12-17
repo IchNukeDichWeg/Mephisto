@@ -4270,3 +4270,32 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('CONTENT1-RARE-5: our closed panel root still shows its host first: a focused checkbox fires, the FEN box does not',
        press('a', host, [host], {tagName: 'INPUT', type: 'checkbox'}) === 'autoplay' && press('a', host, [host], {tagName: 'INPUT', type: 'text'}) === '');
 }
+
+// ---- audit 3.1.343 VIS-A11Y-1: a panel toggle clicked with the mouse lets go of focus ----
+// Chrome kept focus on the clicked checkbox, so a later Space (let through while Manual Mode is off)
+// flipped it: Autoplay went off mid-game. Rig 17.12.2026: Space after a click flipped Humanize.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const ovl = ['getOverlayRoot', 'isTextEntry'].map(n => declSrc(cs, n)).join('\n');
+    const handlers = {};
+    const root = {activeElement: null, addEventListener: (t, f) => { (handlers[t] ||= []).push(f); }};
+    const c = vm.createContext({overlayRoot: null, overlayHost: null,
+        document: {createElement: () => ({isConnected: true, attachShadow: () => root}), body: {appendChild() {}}}});
+    vm.runInContext(ovl + '\n; getOverlayRoot();', c);
+    // true when the focused element was blurred by the event
+    const fire = (type, el, keyboard = false) => {
+        let blurred = false;
+        root.activeElement = {...el, matches: (s) => s === ':focus-visible' && keyboard, blur: () => { blurred = true; }};
+        for (const f of handlers[type] || []) f({type});
+        return blurred;
+    };
+    const cb = {tagName: 'INPUT', type: 'checkbox'}, btn = {tagName: 'BUTTON'}, range = {tagName: 'INPUT', type: 'range'}, sel = {tagName: 'SELECT'};
+    ok('VIS-A11Y-1: a mouse-clicked checkbox, button or slider is blurred, so Space cannot flip it later',
+       fire('click', cb) && fire('click', btn) && fire('click', range) && fire('change', cb));
+    ok('VIS-A11Y-1: a keyboard user\'s focus (:focus-visible) stays put',
+       !fire('click', cb, true) && !fire('change', sel, true));
+    ok('VIS-A11Y-1: a select keeps focus on its opening click and lets go once a choice is made',
+       !fire('click', sel) && fire('change', sel));
+    ok('VIS-A11Y-1: a text box keeps its caret', !fire('click', {tagName: 'INPUT', type: 'text'}) && !fire('click', {tagName: 'TEXTAREA'}));
+}
