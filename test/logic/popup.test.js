@@ -3703,7 +3703,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
     const c = vm.createContext({console: {log() {}, warn() {}}, Promise, Number, Math, sent: []});
     vm.runInContext(`var config = {autoplay: true, help_mode: false, manual_mode: false, compute_time: 300, multiple_lines: 1};
         var fourpc_last = '', fourpc_busy = false, fourpc_pending = null, board4pc = null;
-        const FOURPC_SEAT_NAME = {R: 'Red', B: 'Blue', Y: 'Yellow', G: 'Green'};
+        ${declSrc(s, 'fourpc_seat_name')}
         const PANEL_ROOT = {getElementById() { return null; }};
         function clear_idle_reason() {} function show_4pc_board() {} function set_detection_status() {}
         function is_fourpc_engine() { return true; } function update_best_move() {} function update_evaluation() {}
@@ -5655,7 +5655,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const c = vm.createContext({console: {log() {}, warn() {}}, Promise, Number, Math, String, sent: [], calc: [], searches: 0});
     vm.runInContext(`var config = {autoplay: true, help_mode: false, manual_mode: false, compute_time: 300, multiple_lines: 1};
         var fourpc_last = '', fourpc_busy = false, fourpc_pending = null, board4pc = null;
-        const FOURPC_SEAT_NAME = {R: 'Red', B: 'Blue', Y: 'Yellow', G: 'Green'};
+        ${declSrc(s, 'fourpc_seat_name')}
         const PANEL_ROOT = {getElementById() { return null; }};
         function clear_idle_reason() {} function show_4pc_board() {} function set_detection_status() {}
         function is_fourpc_engine() { return true; } function update_best_move() {} function update_evaluation() {}
@@ -10493,7 +10493,7 @@ const G1 = (() => {
             function request_remote_configure() { return Promise.resolve(); } function toggle_calculating() {} function format_nps() { return ''; }
             function pawns_text(cp) { return String(cp); }
             function native_send(cmd, args, onInfo) { onInfo(frame); return new Promise(() => {}); }
-            ${['FOURPC_SEAT_NAME', 'fourpc_mate_text', 'on_new_pos_4pc'].map(n => declSrc(psrc, n)).join('\n')}`, c);
+            ${['fourpc_seat_name', 'fourpc_mate_text', 'on_new_pos_4pc'].map(n => declSrc(psrc, n)).join('\n')}`, c);
         // Tetrarch's mate is from the mover's team; `turn` is the FEN4's first letter
         const paint = (seat, mode, turn, mate) => {
             c.shown.length = 0; c.frame = {mate, depth: 9}; vm.runInContext(`fourpc_last = ''; fourpc_busy = false;`, c);
@@ -10509,7 +10509,7 @@ const G1 = (() => {
         for (const f of fs.readdirSync(dir).filter(n => n.endsWith('.json'))) {
             c.dict = JSON.parse(fs.readFileSync(dir + '/' + f, 'utf8'));
             const t = [paint('R', 'teams', 'Y', 5), paint('R', 'teams', 'B', 5), paint('R', 'ffa', 'G', 5), paint('R', 'ffa', 'G', -5)];
-            if (new Set(t).size !== 4 || t.some(x => !x.includes('5') || /-5|\{/.test(x)) || !t[2].includes('Green')) bad.push([f, t]);
+            if (new Set(t).size !== 4 || t.some(x => !x.includes('5') || /-5|\{/.test(x)) || !t[2].includes(c.dict['panel.fourpc_seat_green'] ?? 'Green')) bad.push([f, t]);   // the seat in the locale's own word (VIS-PANELBOARD-11)
         }
         ok('VIS-FORMATS-1: every locale has four distinct sentences, count unsigned, seat named', bad.length === 0, bad);
     } catch (e) { fails++; console.log('FAIL VIS-FORMATS-1 threw: ' + (e && e.stack || e)); }
@@ -12152,4 +12152,43 @@ const G1 = (() => {
     ok('POPUP4-VIS-13: ...followed by every shown line', (panel.innerHTML.match(/<div class="alt-line">/g) || []).length === 3);
     vm.runInContext('render_alt_lines_4pc', c)([lines[0]], 1);
     ok('POPUP4-VIS-13: a single line still hides the list (no lone header)', panel.style.display === 'none' && panel.innerHTML === '', panel.innerHTML);
+}
+// ---- audit 3.1.343 VIS-PANELBOARD-11 / POPUP4-VIS-3 / POPUP4-RARE-9: the 4-player seat name is translated in the status lines ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const de = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
+    const fill = (k, d, v) => String(de[k] ?? d).replace(/\{(\w+)\}/g, (_, x) => v && x in v ? v[x] : `{${x}}`);
+    const c = vm.createContext({console: {log() {}, warn() {}}, Promise, Number, Math, String, status: [], best: [], i18n: fill});
+    vm.runInContext(`var config = {autoplay: false, help_mode: false, manual_mode: false, compute_time: 300, multiple_lines: 1};
+        var fourpc_last = '', fourpc_busy = false, fourpc_pending = null, board4pc = null;
+        const PANEL_ROOT = {getElementById() { return null; }};
+        function clear_idle_reason() {} function show_4pc_board() {} function set_detection_status(t) { status.push(t); }
+        function is_fourpc_engine() { return true; } function update_best_move(t) { best.push(typeof t === 'function' ? t() : t); } function update_evaluation() {}   // readouts are builders (POPUP1)
+        function request_remote_configure() { return Promise.resolve(); }
+        function toggle_calculating() {} function format_nps() { return ''; } function fourpc_arrow_specs() { return []; }
+        function render_alt_lines_4pc() {} function update_eval_bar_4pc() {} function request_draw_hint() {}
+        function request_clear_hint() {} function request_console_log() {} function err_line() { return ''; }
+        function native_host_missing() { return false; }
+        function native_send() { return Promise.resolve({bestmove: 'd2d4', lines: []}); }
+        function request_automove_4pc() {}
+        ${declSrc(s, 'fourpc_seat_name')}
+        ${declSrc(s, 'fourpc_drain')}
+        ${declSrc(s, 'on_new_pos_4pc')}`, c);
+    (async () => {
+        try {
+            const tick = () => new Promise(r => setTimeout(r, 0));
+            vm.runInContext('on_new_pos_4pc', c)('R:teams:B-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-0-x');
+            for (let i = 0; i < 4; i++) await tick();
+            ok('VIS-PANELBOARD-11: a German panel names the seat in German in the status line ("Blau am Zug", was "Blue am Zug")',
+               c.status[0] === '4-Spieler-Schach - Blau am Zug', c.status);
+            ok('VIS-PANELBOARD-11: ...and in the best-move readout', c.best[c.best.length - 1] === 'Blau am Zug, bester Zug ist d2d4', c.best);
+            const names = ['red', 'blue', 'yellow', 'green'].map(n => 'panel.fourpc_seat_' + n);
+            const bad = fs.readdirSync(ROOT + '/src/i18n/locales').filter(f => f.endsWith('.json')).flatMap(f => {
+                const d = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8'));
+                return names.filter(k => !d[k] || (f !== 'en.json' && d[k] === ['Red', 'Blue', 'Yellow', 'Green'][names.indexOf(k)])).map(k => f + ':' + k);
+            });
+            ok('VIS-PANELBOARD-11: every locale has its own word for all four seats', bad.length === 0, bad);
+        } catch (e) { ok('VIS-PANELBOARD-11: harness ran', false, e.message); }
+    })();
 }

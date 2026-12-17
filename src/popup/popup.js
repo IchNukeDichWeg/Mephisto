@@ -8357,9 +8357,14 @@ function fourpc_mate_text(mate, yourTeam, seatName) {
     return mate > 0 ? i18n('panel.msg.fourpc_seat_mates_in', '{seat} mates in {n}', {seat: seatName, n})
         : i18n('panel.msg.fourpc_seat_mated_in', '{seat} is mated in {n}', {seat: seatName, n});
 }
+// The seat as a word for the translated status lines (an English name read "Red am Zug" in German).
+function fourpc_seat_name(seat) {
+    return ({R: i18n('panel.fourpc_seat_red', 'Red'), B: i18n('panel.fourpc_seat_blue', 'Blue'),
+             Y: i18n('panel.fourpc_seat_yellow', 'Yellow'), G: i18n('panel.fourpc_seat_green', 'Green')})[seat] || seat;
+}
+
 // The 4PC eval bar: Team Red (R+Y) against Team Blue (B+G), your team from the bottom. The normal
 // update_eval_bar reads two-player state; this takes a score already normalised to your team.
-const FOURPC_SEAT_NAME = {R: 'Red', B: 'Blue', Y: 'Yellow', G: 'Green'};
 const FOURPC_TEAM_COLOR = ['#c33c3c', '#3f72c4'];   // team Red (R+Y), team Blue (B+G)
 function update_eval_bar_4pc(line, flip, ourSeat) {
     const wrap = PANEL_ROOT.getElementById('eval-bar');
@@ -8429,7 +8434,7 @@ function on_new_pos_4pc(payload) {
     fourpc_last = fen4;
     const turn = fen4[0];
     const ours = (turn === ourSeat);
-    const seatName = FOURPC_SEAT_NAME[turn] || turn;
+    const seatName = fourpc_seat_name(turn);
     // Score perspective: in Teams Tetrarch scores from the mover's team and the seat rotates, so the
     // sign flipped each ply; normalised to your team. FFA is not zero-sum (paranoid search, root
     // seat's own terms), so it is shown unflipped.
