@@ -12008,3 +12008,51 @@ const G1 = (() => {
     ok('...the settings page\'s rebind list prints keys through the same helper, not its own English copy',
        /const pretty = \(k\) => !k \? ' - ' : MephistoConfig\.hotkeyPretty\(k, /.test(gj) && !/'Space'/.test(gj));
 }
+// ---- audit 3.1.343 SHOT-PANEL-12: the "(A)" hotkey hints reach 4.5:1 in every row state and on the title bar ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
+    const lum = h => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(x => x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4);
+        return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+    // an opacity on the hint blends its colour into the background first
+    const blend = (fg, bg, a) => '#' + [1, 3, 5].map(i => Math.round(parseInt(fg.slice(i, i + 2), 16) * a + parseInt(bg.slice(i, i + 2), 16) * (1 - a)).toString(16).padStart(2, '0')).join('');
+    const ratio = (fg, bg) => { const [d, l] = [lum(fg), lum(bg)].sort((x, y) => x - y); return (l + 0.05) / (d + 0.05); };
+    const cssVar = (block, name) => new RegExp(`--${name}:\\s*(#[0-9a-f]{6})`).exec(block)[1];
+    const rootBlock = css.slice(css.indexOf(':root, :host {'), css.indexOf('body.mephisto-dark {'));
+    const darkBlock = css.slice(css.indexOf('body.mephisto-dark {'), css.indexOf('html, body {'));
+    const qsLight = /#quick-settings \{[^}]*--mp-mute:\s*(#[0-9a-f]{6})/.exec(css)[1];
+    const qsDark = /body\.mephisto-dark #quick-settings \{[^}]*--mp-mute:\s*(#[0-9a-f]{6})/.exec(css)[1];
+    const pal = {light: {bg: cssVar(rootBlock, 'mp-bg'), hair: cssVar(rootBlock, 'mp-hair'), soft: cssVar(rootBlock, 'mp-on-soft'), dim: cssVar(rootBlock, 'mp-dim'), text: cssVar(rootBlock, 'mp-text'), mute: qsLight},
+                 dark: {bg: cssVar(darkBlock, 'mp-bg'), hair: cssVar(darkBlock, 'mp-hair'), soft: cssVar(darkBlock, 'mp-on-soft'), dim: cssVar(darkBlock, 'mp-dim'), text: cssVar(darkBlock, 'mp-text'), mute: qsDark}};
+    // the hint's colour per row state, as the stylesheet resolves it (the label's colour when no hint rule sets one)
+    const hintRule = sel => { const m = new RegExp(sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\{([^}]*)\\}').exec(css); return m && (/color:\s*var\(--mp-(\w+)\)/.exec(m[1]) || [])[1]; };
+    const unchecked = hintRule('#quick-settings .qs-toggle .qs-label .qs-hk') || 'dim';
+    const checked = hintRule('#quick-settings .qs-toggle:has(.qs-cb:checked) .qs-label .qs-hk') || (unchecked !== 'dim' ? unchecked : 'text');
+    const hintCss = /const HOTKEY_HINT_CSS = '([^']*)'/.exec(psrc)[1];
+    const op = +((/opacity:\s*([\d.]+)/.exec(hintCss) || [])[1] ?? 1);
+    const rows = [];
+    for (const th of ['light', 'dark']) {
+        const p = pal[th];
+        for (const [state, key, bg] of [['unchecked', unchecked, p.bg], ['hovered', unchecked, p.hair], ['checked', checked, p.soft]])
+            rows.push([th, state, +ratio(blend(p[key], bg, op), bg).toFixed(2)]);
+    }
+    ok('SHOT-PANEL-12: every quick-settings hotkey hint is at least 4.5:1 on its row in both themes (opacity 0.5 left 2.4:1 light, 3.2:1 dark)',
+       rows.every(r => r[2] >= 4.5), rows);
+    // the title-bar hint, read from what annotate_hotkey_labels writes on the span
+    const made = [];
+    const btn = {dataset: {}, title: 'Minimise', querySelector: () => null, appendChild: s => made.push(s)};
+    const c = vm.createContext({MephistoConfig: {hotkeys: () => ({minimize: 'i'})}, HOTKEY_TOGGLES: {},
+        document: {createElement: () => ({style: {}})},
+        PANEL_ROOT: {getElementById: () => null, querySelector: s => (s === '.mephisto-overlay-min' ? btn : null)}, hotkey_pretty: k => k.toUpperCase()});
+    vm.runInContext(`const HOTKEY_HINT_CSS = ${JSON.stringify(hintCss)};\n` + declSrc(psrc, 'annotate_hotkey_labels'), c);
+    c.annotate_hotkey_labels();
+    const barCss = /bar\.style\.cssText = 'height: 24px; background: (#[0-9a-f]{6}); color: (#[0-9a-f]{3,6});/.exec(fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8'));
+    const long = h => h.length === 4 ? '#' + [...h.slice(1)].map(x => x + x).join('') : h;
+    const [barBg, barText] = [long(barCss[1]), long(barCss[2])];
+    const span = made[0] || {style: {}};
+    const barOp = +((/opacity:\s*([\d.]+)/.exec(span.style.cssText || '') || [])[1] ?? 1);
+    const barFg = /^#[0-9a-f]{6}$/i.test(span.style.color || '') ? span.style.color : barText;   // else it inherits the bar's colour
+    const barRatio = +ratio(blend(barFg, barBg, barOp), barBg).toFixed(2);
+    ok('...and the title bar\'s "(I)" is at least 4.5:1 on the dark bar (was 3.8:1)', span.textContent === '(I)' && barRatio >= 4.5, [span.textContent, barBg, barFg, barOp, barRatio]);
+}

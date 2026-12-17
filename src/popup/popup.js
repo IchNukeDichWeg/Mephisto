@@ -7937,8 +7937,10 @@ const HOTKEY_TOGGLES = { // action -> the quick-settings checkbox it flips
 function hotkey_pretty(k) {
     return MephistoConfig.hotkeyPretty(k, (key, d) => i18n(key, d));
 }
-// One style for every shortcut hint: quick-settings rows and the title bar's two buttons.
-const HOTKEY_HINT_CSS = 'opacity:0.5;font-size:0.82em;margin-left:3px';
+// One style for every shortcut hint: quick-settings rows and the title bar's two buttons. The colour
+// is set per place (popup.css .qs-hk, the bar's own below), not by opacity: opacity:0.5 on the
+// label colour left the hints at 2.3:1 to 3.8:1, under the 4.5:1 small text needs.
+const HOTKEY_HINT_CSS = 'font-size:0.82em;margin-left:3px';
 
 // Shows the bound key on each toggle label, e.g. "Autoplay (A)", from the live bindings.
 function annotate_hotkey_labels() {
@@ -7976,6 +7978,8 @@ function annotate_hotkey_labels() {
         const hk = hint_in(el, 'mephisto-bar-hk');
         // fixed: the two glyphs differ in size, so 0.82em gave 10.7px and 14.8px
         hk.style.fontSize = '10.5px';
+        // dimmer than the bar's #ddd, still 5.8:1 on its #2d2d2d (the bar is dark in both themes)
+        hk.style.color = '#a8a8a8';
         hk.textContent = `(${key})`;
         // from the original title each time, or rebinds grow "(V) (V) (V)"
         if (el.dataset.baseTitle === undefined) el.dataset.baseTitle = el.title || '';
