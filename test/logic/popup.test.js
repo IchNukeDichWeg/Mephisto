@@ -12985,3 +12985,18 @@ const G1 = (() => {
         ok('...inside the 344px the board is drawn at (border-box)', /box-sizing:\s*border-box/.test(light) && /height:\s*344px/.test(light), light);
     } catch (e) { fails++; console.log('FAIL VIS-CSS-14 threw: ' + (e && e.stack || e)); }
 }
+
+{
+    // SHOT-PANEL-8 / VIS-CSS-3: #evaluation had a fixed 23px height but wraps, so a score + tablebase verdict
+    // ("... / Tablebase: winning, DTZ 27 (50-move drawn)", most de/ru strings) painted its second line over #wdl.
+    // Measured in the in-page panel: a 2-line score now pushes the 5th engine line to end 6px above the button row.
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    try {
+        const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+        const re = /([^{}]+)\{([^{}]*)\}/g; let m; const hits = [];
+        while ((m = re.exec(css))) if (m[1].split(',').some(s => s.trim() === '#evaluation')) hits.push(m[2]);
+        ok('SHOT-PANEL-8: no rule gives the wrapping score line a fixed height', hits.length > 0 && hits.every(b => !/(^|[;\s])height\s*:/.test(b)), hits);
+        ok('...it keeps its one-line 23px as a floor', hits.some(b => /min-height:\s*23px/.test(b)), hits);
+        ok('...and it wraps (white-space: normal)', hits.some(b => /white-space:\s*normal/.test(b)), hits);
+    } catch (e) { fails++; console.log('FAIL SHOT-PANEL-8 threw: ' + (e && e.stack || e)); }
+}

@@ -188,6 +188,8 @@ html, body {
 
 /* min-height, not height: "score / tablebase verdict" wraps in German or with a (50-move drawn) or
    (local) suffix, and a fixed 23px box painted the second line over #wdl and the line list below. */
+/* min-height: the score + tablebase verdict ("... / Tablebase: winning, DTZ 27 (50-move drawn)", and most
+   de/ru strings) wraps past the 378px column; a fixed height let the second line paint over #wdl. */
 #evaluation {
     min-height: 23px;
     z-index: 5;
