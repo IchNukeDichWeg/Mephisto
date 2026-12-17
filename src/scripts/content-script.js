@@ -2191,11 +2191,15 @@ function drawEvalHistory(history, bounds, flipped, phases, top) {
     const marks = [];
     // #a8a39d is 6.2:1 on the #262421 graph; the old #8a8580 was 4.3:1, under 4.5:1 for 10px text.
     // The dark halo keeps a label readable where it crosses the light white-ahead fill.
-    const label = (x, text) =>
-        `<text x="${(x + 3).toFixed(1)}" y="4" fill="#a8a39d" font-size="10" ` +
-        `stroke="#262421" stroke-width="2.5" stroke-linejoin="round" paint-order="stroke" ` +
-        `font-family="Roboto, Arial, sans-serif" transform="rotate(90 ${(x + 3).toFixed(1)},4)">` +
-        `${text}</text>`;
+    // Rotated 90 degrees, the glyphs stand ~8 px to the right of x + 3, so a divider in the last 12 px
+    // (a phase that began a ply or two ago) puts its label on the left of its line, inside the box.
+    const label = (x, text) => {
+        const lx = (x + 12 <= W ? x + 3 : x - 11).toFixed(1);
+        return `<text x="${lx}" y="4" fill="#a8a39d" font-size="10" ` +
+            `stroke="#262421" stroke-width="2.5" stroke-linejoin="round" paint-order="stroke" ` +
+            `font-family="Roboto, Arial, sans-serif" transform="rotate(90 ${lx},4)">` +
+            `${text}</text>`;
+    };
     marks.push(label(0, uiText('panel.evalhist.opening', 'Opening')));
     for (const [ply, text] of [[phases?.mid, uiText('panel.evalhist.middlegame', 'Middlegame')],
                                [phases?.end, uiText('panel.evalhist.endgame', 'Endgame')]]) {
@@ -2221,9 +2225,9 @@ function drawEvalHistory(history, bounds, flipped, phases, top) {
         `<path d="${area}" fill="url(#mp-eh)" fill-opacity="0.85"/>` +
         `<path d="${line}" fill="none" stroke="#d64f00" stroke-width="1.5" ` +
         `stroke-linejoin="round" stroke-linecap="round"/>` +
+        // no current-ply marker: the history ends at the current ply, so it always sat on the right
+        // edge, half clipped, a 0.5 px sliver saying no more than where the curve ends
         marks.join('') +
-        `<line x1="${pts[n - 1][0].toFixed(1)}" y1="0" ` +
-        `x2="${pts[n - 1][0].toFixed(1)}" y2="${H}" stroke="#d64f00" stroke-width="1"/>` +
         `</svg>`;
 }
 

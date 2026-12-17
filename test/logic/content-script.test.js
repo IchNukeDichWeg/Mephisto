@@ -5535,3 +5535,24 @@ function panelDragRig(opts = {}) {
     ok('VIS-OVERLAYS-1 (3.1.343): the panel\'s own host and layout containers taller than the board do not move it',
        ours.graph === '621px', ours);
 }
+
+// ---- audit 3.1.343 CONTENT1-VIS-16: the eval graph keeps a late divider's label inside and draws no edge sliver ----
+// The orange current-ply line sat at x = W (the history ends at the current ply), half clipped by the
+// box; a divider in the last few px had its rotated label (glyphs ~8 px right of x + 3) cut off.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const box = {style: {}, innerHTML: ''};
+    const c = vm.createContext({EVALHIST_OVERLAY_ID: 'y', EVALHIST_H: 96, BOARD_OVERLAY_Z: 1, Math, Number,
+        window: {scrollX: 0, scrollY: 0}, overlayEl: () => box, getOverlayRoot: () => ({appendChild() {}}),
+        document: {createElement: () => box}, self: {}});
+    vm.runInContext(declSrc(cs, 'overlayBox') + '\n' + declSrc(cs, 'uiText') + '\n' + declSrc(cs, 'drawEvalHistory'), c);
+    // 41 plies over 400 px: the endgame began at ply 39, 10 px from the right edge
+    c.drawEvalHistory(Array.from({length: 41}, () => 0.6), {left: 0, top: 0, width: 400, height: 400}, false, {mid: 10, end: 39});
+    const xs = [...box.innerHTML.matchAll(/<text x="([\d.]+)"/g)].map(m => +m[1]);
+    ok('CONTENT1-VIS-16 (3.1.343): a divider near the right edge keeps its label inside the box',
+       xs.length === 3 && xs.every(x => x + 9 <= 400), xs);
+    const edge = [...box.innerHTML.matchAll(/<line x1="([\d.]+)"[^>]*x2="([\d.]+)"/g)].filter(m => +m[1] >= 399.5);
+    ok('CONTENT1-VIS-16 (3.1.343): no half-clipped current-ply line on the right edge',
+       edge.length === 0, edge.map(m => m[0]));
+}
