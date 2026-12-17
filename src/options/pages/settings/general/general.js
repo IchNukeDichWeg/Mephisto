@@ -245,7 +245,7 @@ class GeneralSettings extends SettingsPage {
         this.registerFormElement('ponder', 'Pondering:', 'checkbox', false);
         this.registerFormElement('tablebase', 'Endgame Tablebase:', 'checkbox', false);
         this.registerFormElement('mirror_ratio', 'Mirror Ratio (%):', 'input', 90);
-        this.registerFormElement('refute', 'Refute My Mistakes:', 'checkbox', false);
+        this.registerFormElement('refute', 'Refute Your Mistakes:', 'checkbox', false);
         second_opinion = this.registerFormElement('second_opinion', 'Second Opinion:', 'checkbox', false);
         follow([second_opinion], sync_human_reply_row);
         this.registerFormElement('human_error', 'Suggest a Human Error:', 'checkbox', false);

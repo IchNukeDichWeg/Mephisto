@@ -4659,3 +4659,17 @@ const G7 = (() => {
        && /this\.bindZeroOff\(this\.registerFormElement\('forced_lines',/.test(gj)
        && /this\.bindZeroOff\(this\.registerFormElement\('user_arrow_replies',/.test(gj));
 }
+// ---- SHOT-GEN-LIGHT-18 (3.1.343): one case, one person and one dash style on the General page ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // "Solution source" sat among Title Case rows, "Refute My Mistakes" beside "Evals on Your Arrows",
+    // and one Panel note used &mdash; under a note written with " - "
+    const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
+    const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
+    const got = [en['set.puzzle_solution_source'], en['set.refute']];
+    ok('SHOT-GEN-LIGHT-18: Solution Source is Title Case and Refute Your Mistakes matches "Your Arrows", in the locale and the markup',
+       JSON.stringify(got) === '["Solution Source","Refute Your Mistakes"]' && /\n\s*Solution Source <i/.test(gh) && />Refute Your Mistakes</.test(gh), got);
+    const dashed = fs.readdirSync(ROOT + '/src/i18n/locales').filter(f => /&mdash;|—/.test(JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8'))['set.note.the_panel_button_row_bottom']));
+    ok('SHOT-GEN-LIGHT-18: the General page markup and the set-up-position note carry no em dash in any locale',
+       !/&mdash;|—/.test(gh) && !dashed.length, dashed);
+}

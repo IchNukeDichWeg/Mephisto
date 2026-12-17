@@ -315,7 +315,7 @@ software did not change, the measurement did.
 - **Tablebase Display** - **Both** (default) draws the tablebase move as an amber arrow beside the engine's lines and
   prints both readings (`Score: 2.31 at depth 24 / Tablebase: winning, DTZ 27`). **Tablebase only** and **Engine only**
   show one. Display only: the tablebase move is proved and the engine's is not, so it is always the move played.
-- **Refute my mistakes** - when a move of yours grades an inaccuracy or worse, the line that punishes it is drawn on the
+- **Refute your mistakes** - when a move of yours grades an inaccuracy or worse, the line that punishes it is drawn on the
   board.
 - **Time Trouble Mode** - below a threshold you set, the search is capped and the simulated delay drops to the floor a
   click needs. At ten seconds it is the cursor travel that loses games, not the depth.
