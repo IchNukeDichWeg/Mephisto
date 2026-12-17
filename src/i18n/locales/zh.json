@@ -222,6 +222,7 @@
   "panel.calibrated_apply": "搜索时间 {want} 毫秒与参考强度相当（当前 {now} 毫秒）。点按即可应用。",
   "panel.engine_advice_native": "{name} 已安装并在浏览器外运行，在本机更快。点按切换。",
   "panel.engine_advice_small": "本机 {cores} 核：{from} 实测 {a}k nps，{to} 实测 {b}k。点按切换。",
+  "panel.notice_dismiss": "关闭此通知",
   "panel.update_available": "有可用更新 - v{latest}（当前 v{current}）",
   "nav.getting_started": "快速上手",
   "nav.appearance": "外观",

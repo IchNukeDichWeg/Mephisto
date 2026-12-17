@@ -222,6 +222,7 @@
   "panel.calibrated_apply": "Suchzeit {want} ms entspricht der Referenzstärke (jetzt {now} ms). Zum Übernehmen tippen.",
   "panel.engine_advice_native": "{name} ist installiert und läuft außerhalb des Browsers, hier schneller. Zum Wechseln tippen.",
   "panel.engine_advice_small": "Kerne hier: {cores}. {from} misst {a}k NPS, {to} misst {b}k. Zum Wechseln tippen.",
+  "panel.notice_dismiss": "Diesen Hinweis schließen",
   "panel.update_available": "Update verfügbar - v{latest} (installiert: v{current})",
   "nav.getting_started": "Erste Schritte",
   "nav.appearance": "Darstellung",

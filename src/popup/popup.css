@@ -974,7 +974,7 @@ body.mephisto-compact #alt-lines {
     font-size: 11px;
     line-height: 1.35;
     white-space: normal;
-    padding: 4px 6px;
+    padding: 4px 20px;   /* 20px each side: room for #notice-close, and the text stays centred */
     border-radius: 3px;
     background: #e7f4f7;   /* opaque: the flow underneath is not always empty */
     color: #0b7285;
@@ -983,11 +983,32 @@ body.mephisto-compact #alt-lines {
 }
 #update-notice[hidden], #calibrate-notice[hidden], #engine-notice[hidden] { display: none; }
 #update-notice:hover { text-decoration: underline; }
+/* Dismisses the shown notice. Pinned to the slot's bottom-right corner, which is fixed (the slot is
+   anchored by bottom and right), so it sits on a notice of any height. */
+#notice-close {
+    position: absolute;
+    right: 198px;
+    bottom: 61px;
+    z-index: 21;
+    width: 16px;
+    height: 16px;
+    padding: 0;
+    border: 0;
+    border-radius: 2px;
+    background: transparent;
+    color: #0b7285;
+    font-size: 15px;
+    line-height: 16px;
+    cursor: pointer;
+}
+#notice-close:hover, #notice-close:focus-visible { background: rgba(11, 114, 133, 0.15); }
+#notice-close[hidden] { display: none; }
 /* An open set-up row is where the user is working, so a notice in its slot yields until it closes.
    Keyed on the row's inline display, and sibling-relative: a bare `body` selector is not rehomed. */
 #update-notice:has(~ #setup-fen-row:not([style*="display: none"])),
 #calibrate-notice:has(~ #setup-fen-row:not([style*="display: none"])),
-#engine-notice:has(~ #setup-fen-row:not([style*="display: none"])) { display: none; }
+#engine-notice:has(~ #setup-fen-row:not([style*="display: none"])),
+#notice-close:has(~ #setup-fen-row:not([style*="display: none"])) { display: none; }
 /* The line lists make room for a notice, not the other way round: showing it spends
    `calibrate_pending`, so a CSS-hidden notice is never seen. 56px measured: 66px still overlapped 4px. */
 #update-notice:not([hidden]) ~ #alt-lines,
@@ -1001,6 +1022,8 @@ body.mephisto-compact #alt-lines {
 #calibrate-notice:not([hidden]) ~ #book-lines .bk-head,
 #engine-notice:not([hidden]) ~ #book-lines .bk-head { display: none; }
 body.mephisto-dark #update-notice, body.mephisto-dark #calibrate-notice, body.mephisto-dark #engine-notice { color: #4dd0e1; background: #16323a; }
+body.mephisto-dark #notice-close { color: #4dd0e1; }
+body.mephisto-dark #notice-close:hover, body.mephisto-dark #notice-close:focus-visible { background: rgba(77, 208, 225, 0.18); }
 body.mephisto-dark #idle-reason { color: #e8c76a; background: rgba(232, 199, 106, 0.12); }
 body.mephisto-dark #quick-settings #qs_bot_play,
 body.mephisto-dark #quick-settings #qs_bot_draw,

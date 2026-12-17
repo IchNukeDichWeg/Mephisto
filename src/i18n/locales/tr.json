@@ -222,6 +222,7 @@
   "panel.calibrated_apply": "Arama süresi {want} ms referans güce denk geliyor (şu an {now} ms). Uygulamak için dokunun.",
   "panel.engine_advice_native": "{name} kurulu ve tarayıcı dışında çalışıyor, burada daha hızlı. Değiştirmek için dokunun.",
   "panel.engine_advice_small": "{cores} çekirdek burada: {from} {a}k nps ölçüyor, {to} {b}k ölçüyor. Değiştirmek için dokunun.",
+  "panel.notice_dismiss": "Bu bildirimi kapat",
   "panel.update_available": "Güncelleme var - v{latest} (sende v{current})",
   "nav.getting_started": "Başlangıç",
   "nav.appearance": "Görünüm",

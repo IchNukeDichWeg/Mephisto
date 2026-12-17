@@ -7705,6 +7705,8 @@ print(json.dumps(ns['panel_owned'](json.loads(sys.argv[2]))))`;
     const fnOf = (name) => { try { return declSrc(psrc, name) + '\n'; } catch (e) { return ''; } };
     const mkEl = () => { const el = {hidden: true, textContent: '', click() { el.onclick && el.onclick({preventDefault() {}}); }}; return el; };
     const key = (el, k) => { let prevented = false; el.onkeydown && el.onkeydown({key: k, currentTarget: el, preventDefault() { prevented = true; }}); return prevented; };
+    // the one-notice slot (show_notice / hide_notice) the notices go through
+    const NOTICE_SLOT = ['NOTICE_IDS', 'notice_queue', 'shown_notice', 'show_notice', 'hide_notice', 'sync_notice_close'].map(fnOf).join('');
 
     // engine notice: Enter / Space drive the dropdown's change, other keys do nothing
     {
@@ -7713,7 +7715,7 @@ print(json.dumps(ns['panel_owned'](json.loads(sys.argv[2]))))`;
             dispatchEvent: (ev) => changes.push(sel.value)};
         const c = vm.createContext({PANEL_ROOT: {getElementById: (id) => id === 'engine-notice' ? el : id === 'qs_engine' ? sel : null},
             config: {engine: 'sf18'}, navigator: {hardwareConcurrency: 2}, Event: class { constructor(t) { this.type = t; } }});
-        vm.runInContext(fnOf('show_engine_advice') + fnOf('notice_key'), c);
+        vm.runInContext(fnOf('show_engine_advice') + fnOf('notice_key') + NOTICE_SLOT, c);
         c.show_engine_advice({engine: 'sf18-lite', why: 'small', currentNps: 300000, candidateNps: 900000});
         const tabbed = key(el, 'Tab');
         ok('POPUPHTML-2 (3.1.337): Tab on the engine notice is left alone', !tabbed && changes.length === 0 && !el.hidden, {tabbed, changes});
@@ -7731,7 +7733,7 @@ print(json.dumps(ns['panel_owned'](json.loads(sys.argv[2]))))`;
             push_config: () => {}, console: {log() {}}});
         const a = psrc.indexOf('const CALIBRATION_SAMPLES');
         const consts = psrc.slice(psrc.lastIndexOf('\n', psrc.indexOf('CALIBRATION_TARGET_NODES =')) + 1, psrc.indexOf('\n', psrc.indexOf('CALIBRATION_TARGET_NODES =')) + 1);
-        vm.runInContext(consts + psrc.slice(a, psrc.indexOf('\n}\n', psrc.indexOf('function maybe_suggest_calibration(')) + 3) + fnOf('notice_key'), c);
+        vm.runInContext(consts + psrc.slice(a, psrc.indexOf('\n}\n', psrc.indexOf('function maybe_suggest_calibration(')) + 3) + fnOf('notice_key') + NOTICE_SLOT, c);
         for (let i = 0; i < 8; i++) c.record_nps_sample(20e6, {});   // fast machine, 8 searches: a much shorter search time
         const shown = !el.hidden;
         const spaced = key(el, ' ');
@@ -8766,7 +8768,7 @@ const G1 = (() => {
         const sent = [];
         let ready = null, lastError = null;
         const chrome = {runtime: {sendMessage: (m, cb) => { sent.push(m); if (cb) cb(ready); }, get lastError() { return lastError; }}};
-        const c = mk({chrome, UPDATE_REPO_SLUG: 'o/r'}, [fnSrc('show_update_notice')]);
+        const c = mk({chrome, UPDATE_REPO_SLUG: 'o/r', show_notice: (el) => { el.hidden = false; }}, [fnSrc('show_update_notice')]);
         const mkEl = () => ({hidden: true, textContent: '', href: ''});
         const res = {latest: '9.9', current: '9.8'};
         const el1 = mkEl();
@@ -12721,3 +12723,50 @@ const G1 = (() => {
     const snap = await click(0, false);
     ok('POPUP5-RARE-3: ...and a snap click keeps the plain 3 s', snap.r.timeout === true && snap.trace[0]?.ms === 3000, snap);
 })().catch(e => { fails++; console.log('FAIL POPUP5-RARE-3 click timeout check threw: ' + (e && e.stack || e)); });
+// ---- audit 3.1.343 POPUP5-VIS-2: two notices in one slot painted over each other, and none could be dismissed ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const html = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
+    const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
+    const els = {};
+    for (const id of ['update-notice', 'calibrate-notice', 'engine-notice', 'notice-close']) els[id] = {id, hidden: true, textContent: ''};
+    const sel = {value: 'big', options: [{value: 'big', textContent: 'Big'}, {value: 'small', textContent: 'Small'}], dispatchEvent() { sel.changed = sel.value; }};
+    const flags = {calibrate_pending: 'true'}, sets = {};
+    const c = vm.createContext({PANEL_ROOT: {getElementById: (id) => id === 'qs_engine' ? sel : els[id] || null},
+        config: {engine: 'big', compute_time: 1000, search_mode: 'time'}, navigator: {hardwareConcurrency: 2},
+        MephistoConfig: {get: (k) => flags[k], set: (k, v) => { sets[k] = v; }}, push_config() {}, console: {log() {}},
+        Event: class { constructor(t) { this.type = t; } }});
+    const a = psrc.indexOf('const CALIBRATION_SAMPLES');
+    const consts = psrc.slice(psrc.lastIndexOf('\n', psrc.indexOf('CALIBRATION_TARGET_NODES =')) + 1, psrc.indexOf('\n', psrc.indexOf('CALIBRATION_TARGET_NODES =')) + 1);
+    vm.runInContext(consts + psrc.slice(a, psrc.indexOf('\n}\n', psrc.indexOf('function maybe_suggest_calibration(')) + 3)
+        + ['show_engine_advice', 'notice_key', 'NOTICE_IDS', 'notice_queue', 'shown_notice', 'show_notice', 'hide_notice', 'sync_notice_close'].map(n => declSrc(psrc, n)).join('\n'), c);
+    const vis = () => Object.keys(els).filter(id => !els[id].hidden).join(',');
+    // a slow machine: the engine advice first, the calibration offer a few frames later
+    c.show_engine_advice({engine: 'small', why: 'small', currentNps: 300000, candidateNps: 900000});
+    for (let i = 0; i < 8; i++) c.record_nps_sample(1e6);
+    const both = vis();
+    ok('POPUP5-VIS-2: the calibration offer waits while the engine advice holds the slot', both === 'engine-notice,notice-close', both);
+    els['notice-close'].onclick({preventDefault() {}});
+    const after1 = vis();
+    ok('POPUP5-VIS-2: ...the close button dismisses the engine advice without switching, and the offer takes the slot',
+       after1 === 'calibrate-notice,notice-close' && sel.changed === undefined, {after1, changed: sel.changed});
+    els['notice-close'].onclick({preventDefault() {}});
+    const after2 = vis();
+    ok('POPUP5-VIS-2: ...dismissing the offer applies nothing and the close button goes with the last notice',
+       after2 === '' && sets.calibrated === undefined && sets.compute_time === undefined && sets.calibrate_pending === 'false', {after2, sets});
+    // applying a notice frees the slot the same way
+    els['engine-notice'].hidden = true;
+    c.show_engine_advice({engine: 'small', why: 'small', currentNps: 300000, candidateNps: 900000});
+    c.show_notice(els['update-notice']);
+    els['engine-notice'].onclick({preventDefault() {}});
+    ok('POPUP5-VIS-2: ...applying the shown notice brings the waiting one up', vis() === 'update-notice,notice-close' && sel.changed === 'small', vis());
+    const btn = (html.match(/<button id="notice-close"[^>]*>/) || [''])[0];
+    ok('POPUP5-VIS-2: the close button is a sibling after the notices, with a translated title',
+       html.indexOf('id="notice-close"') > html.indexOf('id="engine-notice"') && /data-i18n-title="panel\.notice_dismiss"/.test(btn) && /\shidden\b/.test(btn), btn);
+    const locales = fs.readdirSync(ROOT + '/src/i18n/locales').filter(f => f.endsWith('.json'));
+    const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'))['panel.notice_dismiss'];
+    const missing = locales.filter(f => { const v = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8'))['panel.notice_dismiss']; return !v || (f !== 'en.json' && v === en); });
+    ok('POPUP5-VIS-2: ...in all 14 locales', locales.length === 14 && missing.length === 0, missing);
+    ok('POPUP5-VIS-2: ...and it yields to the set-up row with the notices', css.includes('#notice-close:has(~ #setup-fen-row:not([style*="display: none"]))'));
+}

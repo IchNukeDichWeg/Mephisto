@@ -11239,7 +11239,7 @@ function maybe_suggest_calibration() {
         el.textContent = i18n('panel.calibrated', 'This machine measures {nps}M nps - ', {nps: (median / 1e6).toFixed(1)}) +
             i18n('panel.calibrated_apply', 'Search Time {want}ms matches the reference strength (now {now}ms). Tap to apply.',
                 {want, now: config.compute_time});
-        el.hidden = false;
+        show_notice(el);
         el.onclick = (e) => {
             e.preventDefault();
             config.compute_time = want;
@@ -11247,7 +11247,7 @@ function maybe_suggest_calibration() {
             MephistoConfig.set('calibrated', 'true');                 // raw flag, read as === 'true'
             const box = PANEL_ROOT.getElementById('qs_search');
             if (box) box.value = want;
-            el.hidden = true;
+            hide_notice(el);
             push_config();
             console.log(`Mephisto: search time calibrated to ${want}ms from ${(median / 1e6).toFixed(2)}M nps`);
         };
@@ -11382,10 +11382,10 @@ function show_engine_advice(advice) {
             'Cores here: {cores}. {from} measures {a}k nps, {to} measures {b}k. Tap to switch.',
             {cores: navigator.hardwareConcurrency || 0, from: nameOf(config.engine), to: nameOf(advice.engine),
              a: Math.round(advice.currentNps / 1000), b: Math.round(advice.candidateNps / 1000)});
-    el.hidden = false;
+    show_notice(el);
     el.onclick = (e) => {
         e.preventDefault();
-        el.hidden = true;
+        hide_notice(el);
         // the dropdown's change handler owns everything a switch entails
         sel.value = advice.engine;
         sel.dispatchEvent(new Event('change'));
@@ -11398,6 +11398,42 @@ function notice_key(e) {
     if (e.key !== 'Enter' && e.key !== ' ') return;
     e.preventDefault();
     e.currentTarget.click();
+}
+
+// ONE NOTICE AT A TIME. The three share one absolute slot, so two shown together painted one over the
+// other as a garbled two-layer box: a fresh install on a slow machine gets the engine advice and the
+// calibration offer a few frames apart. A later notice waits for the slot (its flag is already spent,
+// so it is shown once the slot frees in this panel, not on a later one). #notice-close hides the shown
+// notice without applying it; before it, an unwanted offer stayed over the readout all session.
+const NOTICE_IDS = ['update-notice', 'calibrate-notice', 'engine-notice'];
+let notice_queue = [];
+function shown_notice(except) {
+    return NOTICE_IDS.map((id) => PANEL_ROOT.getElementById(id)).find((n) => n && n !== except && !n.hidden) || null;
+}
+function show_notice(el) {
+    if (shown_notice(el)) {
+        if (!notice_queue.includes(el)) notice_queue.push(el);
+        return;
+    }
+    el.hidden = false;
+    sync_notice_close();
+}
+function hide_notice(el) {
+    el.hidden = true;
+    notice_queue = notice_queue.filter((n) => n !== el);
+    const next = notice_queue.shift();
+    if (next) show_notice(next);
+    else sync_notice_close();
+}
+function sync_notice_close() {
+    const btn = PANEL_ROOT.getElementById('notice-close');
+    if (!btn) return;
+    btn.hidden = !shown_notice(null);
+    btn.onclick = (e) => {
+        e.preventDefault();
+        const el = shown_notice(null);
+        if (el) hide_notice(el);
+    };
 }
 
 function check_for_update() {
@@ -11414,7 +11450,7 @@ function check_for_update() {
                 ? i18n('panel.updated_to_with_note', 'Updated to v{v} - {note}',
                     {v: note.version, note: note.headline})
                 : i18n('panel.updated_to', 'Updated to v{v}', {v: note.version});
-            el.hidden = false;
+            show_notice(el);
             const url = `https://github.com/${UPDATE_REPO_SLUG}/releases/tag/v${note.version}`;
             el.href = url;
             el.onclick = (e) => { e.preventDefault(); chrome.runtime.sendMessage({openUrl: url}); };
@@ -11430,7 +11466,7 @@ function check_for_update_assets(el) {
             el.textContent = i18n('panel.incomplete_install',
                 'Engines missing - you have the update-only download. Get the full zip.');
             el.href = `https://github.com/${UPDATE_REPO_SLUG}/releases/latest`;
-            el.hidden = false;
+            show_notice(el);
             el.onclick = (e) => { e.preventDefault(); chrome.runtime.sendMessage({openUrl: el.href}); };
         });
     } catch (e) { /* extension context gone */ }
@@ -11454,7 +11490,7 @@ function check_for_update_version(el) {
 function show_update_notice(el, res) {
     el.textContent = i18n('panel.update_available', 'Update available - v{latest} (you have v{current})',
                           {latest: res.latest, current: res.current});
-    el.hidden = false;
+    show_notice(el);
     // the real destination on the anchor too, in case the handler below never runs
     const url = res.url || `https://github.com/${UPDATE_REPO_SLUG}/releases/latest`;
     el.href = url;

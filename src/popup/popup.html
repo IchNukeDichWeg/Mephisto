@@ -396,6 +396,9 @@
 <a id="update-notice" target="_blank" rel="noreferrer noopener" hidden></a>
 <a id="calibrate-notice" role="button" tabindex="0" hidden></a>
 <a id="engine-notice" role="button" tabindex="0" hidden></a>
+<!-- one for whichever notice is shown (show_notice keeps it to one); a sibling, not a child, as a
+     button inside the notice's own role=button would be nested controls -->
+<button id="notice-close" type="button" hidden data-i18n-title="panel.notice_dismiss" title="Dismiss this notice">&times;</button>
 
 <div id="board"></div>
 <div id="eval-bar"><div id="eval-bar-white"></div></div>

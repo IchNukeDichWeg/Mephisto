@@ -222,6 +222,7 @@
   "panel.calibrated_apply": "Время поиска {want} мс соответствует эталонной силе (сейчас {now} мс). Нажмите, чтобы применить.",
   "panel.engine_advice_native": "{name} установлен и работает вне браузера, здесь быстрее. Нажмите, чтобы переключиться.",
   "panel.engine_advice_small": "Число ядер: {cores}. {from} даёт {a}k nps, {to} даёт {b}k. Нажмите, чтобы переключиться.",
+  "panel.notice_dismiss": "Закрыть это уведомление",
   "panel.update_available": "Доступно обновление - v{latest} (у вас v{current})",
   "nav.getting_started": "Начало работы",
   "nav.appearance": "Оформление",
