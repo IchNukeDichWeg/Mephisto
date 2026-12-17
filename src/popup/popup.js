@@ -3503,6 +3503,8 @@ function request_puzzle_solution(fen) {
         puzzle_from_page = false;
         console.log(`Puzzle DB: solution known -- ${res.solution}` +
                     (puzzle_rating ? ` (rated ${puzzle_rating})` : ''));
+        // a panel closed while the lookup was out keeps the answer for a reopen, but shows and plays nothing
+        if (!PANEL_BOOTED) return;
         update_best_move_suffix();
         // A deferred position isn't in last_eval yet, so re-enter on_new_pos (as a miss does) to record,
         // draw and play it; otherwise on_new_pos already ran and found nothing: show and play it here.
@@ -3521,7 +3523,8 @@ const PUZZLE_LOOKUP_WAIT_MS = 1500;
 
 function release_deferred_search(fen) {
     const w = puzzle_deferred;
-    if (!w || puzzle_key(w.fen) !== puzzle_key(fen)) return;
+    // a closed panel starts no search (a native or cloud engine would run for nobody)
+    if (!PANEL_BOOTED || !w || puzzle_key(w.fen) !== puzzle_key(fen)) return;
     puzzle_deferred = null;
     clearTimeout(puzzle_defer_timer);
     console.log('Puzzle DB: no entry for this position -- searching normally');
@@ -11556,6 +11559,8 @@ self.MephistoPanel = {
         // a puzzle move in its pre-move pause dies with the panel; it was never sent, so its record goes too
         if (puzzle_move_timer) { clearTimeout(puzzle_move_timer); puzzle_move_timer = null; puzzle_last_sent = {key: null, at: 0}; }
         clearTimeout(puzzle_retry_timer);
+        // a position waiting on the puzzle database: its watchdog re-entered on_new_pos on the closed panel
+        clearTimeout(puzzle_defer_timer); puzzle_deferred = null;
         // A panel that never booted still has ENGINE_CLIENT 'toolbar', so tearing down here killed an open
         // toolbar popup's engine.
         if (!PANEL_BOOTED) return;

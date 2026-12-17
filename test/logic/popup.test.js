@@ -4689,7 +4689,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         vm.runInContext(`var PANEL_BOOTED = false, ENGINE_CLIENT = 'toolbar', fen_poll_timer = null, maia2 = null, native_bg_port = null,
             native_bg_port_name = null, engine_ready = false, last_init_fp = null, engine_hint_arrows = [], user_arrows = [], ua_last_sent = '',
             setup_fen = null, snap_crop = null, setup_view = null, turn_override = null, turn_detected_prev = null, turn_detected_board = null, panel_rebuild_pending = false,
-            puzzle_move_timer = null, puzzle_retry_timer = null, snap_gen = 0;
+            puzzle_move_timer = null, puzzle_retry_timer = null, puzzle_defer_timer = null, puzzle_deferred = null, snap_gen = 0;
             function abandon_search() {} function dispose_threat_human() {} function ua_dispose() {} function snap_follow_stop() {} function stash_setup_state() {}
             ${stop}\n${m2}\nvar P = {${sus}};`, c);
         vm.runInContext('P.suspend()', c);
@@ -4875,7 +4875,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         const susp = sl('    suspend: () => {', '    // King-switch tap').replace(/^    suspend: /, 'var suspend = ').replace(/},\s*$/, '};');
         vm.runInContext(`var MephistoConfig = {set: (k, v) => { store[k] = v; }, get: (k) => store[k]};
             var setup_fen = null, snap_crop = null, setup_view = null, snap_flipped = false, PANEL_BOOTED = true, fen_poll_timer = null,
-                puzzle_move_timer = null, puzzle_retry_timer = null, puzzle_last_sent = {key: null, at: 0}, snap_gen = 0;
+                puzzle_move_timer = null, puzzle_retry_timer = null, puzzle_defer_timer = null, puzzle_deferred = null, puzzle_last_sent = {key: null, at: 0}, snap_gen = 0;
             var user_arrows = [], ua_last_sent = '', engine_hint_arrows = [], turn_override = null, turn_detected_prev = null, turn_detected_board = null;
             var abandon_search = () => {}, dispose_threat_human = () => {}, ua_dispose = () => {}, snap_follow_stop = () => {}, stop_current_engine = () => {};
             var IS_CONTENT_SCRIPT = true, location = {reload() {}};
@@ -5183,7 +5183,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         const sent = [];
         const c = vm.createContext({console: {log() {}, warn() {}}, setTimeout, clearTimeout, clearInterval, Date,
             config: {puzzle_mode: true, autoplay: true}, last_eval: {fen: '6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1'},
-            setup_fen: null, puzzle_last_sent: {key: null, at: 0}, puzzle_move_timer: null, puzzle_retry_timer: null,
+            setup_fen: null, puzzle_last_sent: {key: null, at: 0}, puzzle_move_timer: null, puzzle_retry_timer: null, puzzle_defer_timer: null, puzzle_deferred: null,
             puzzle_retry: {key: null, until: 0}, PUZZLE_MOVE_RETRY_MS: 1500, PUZZLE_MOVE_WINDOW_MS: 9000,
             puzzle_key: (f) => String(f).split(' ').slice(0, 2).join(' '), puzzle_move_delay_ms: () => 40,
             puzzle_move_ready: () => 'a1a8', show_puzzle_answer() {},
@@ -6826,7 +6826,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         const c = vm.createContext({window: {AudioContext: FakeCtx}, clearInterval() {}, clearTimeout() {}, setTimeout() {}});
         vm.runInContext(`var PANEL_BOOTED = true, config = {autoplay: true, background_play: true}, keep_alive_ctx = null,
             user_has_gestured = false, fen_poll_timer = null, panel_rebuild_pending = false, puzzle_move_timer = null,
-            puzzle_retry_timer = null, puzzle_last_sent = null, user_arrows = [], ua_last_sent = '', engine_hint_arrows = [],
+            puzzle_retry_timer = null, puzzle_defer_timer = null, puzzle_deferred = null, puzzle_last_sent = null, user_arrows = [], ua_last_sent = '', engine_hint_arrows = [],
             setup_fen = null, snap_crop = null, setup_view = null, turn_override = null, turn_detected_prev = null, turn_detected_board = null, snap_gen = 0;
             ${fn('function keep_alive_wanted() {')}
             ${fn('function keep_alive(')}
@@ -7060,7 +7060,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         const recheck = sl("PANEL_ROOT.getElementById('recheck')?.addEventListener('click', () => {", "\n    PANEL_ROOT.getElementById('selftest')")
             .replace("PANEL_ROOT.getElementById('recheck')?.addEventListener('click', ", 'var recheck = (').replace(/\);\s*$/, ');');
         vm.runInContext(`var config = {variant: 'chess', help_mode: false}, setup_fen = null, snap_crop = null, setup_view = null, snap_flipped = false,
-                PANEL_BOOTED = true, snap_gen = 0, fen_poll_timer = null, puzzle_move_timer = null, puzzle_retry_timer = null,
+                PANEL_BOOTED = true, snap_gen = 0, fen_poll_timer = null, puzzle_move_timer = null, puzzle_retry_timer = null, puzzle_defer_timer = null, puzzle_deferred = null,
                 puzzle_last_sent = {key: null, at: 0}, panel_rebuild_pending = false, user_arrows = [], ua_last_sent = '', engine_hint_arrows = [],
                 turn_override = null, turn_detected_prev = null, turn_detected_board = null, last_eval = {}, prev_ply_count = 0, opp_spend, opp_clock_mark, last_our_eval,
                 opp_turn_at, explorer_out_of_book, explorer_data, explorer_empty_streak, turn, fen_request_inflight = false;
@@ -10968,7 +10968,7 @@ const G1 = (() => {
         let answer = null;
         c.r = r;
         c.chrome = {runtime: {lastError: null, sendMessage: (m, cb) => { answer = cb; }}};
-        vm.runInContext(`var config = {variant: 'chess', puzzle_mode: true}, detected_prefix = 'li', PUZZLE_DB_SITES = ['li'];
+        vm.runInContext(`var config = {variant: 'chess', puzzle_mode: true}, detected_prefix = 'li', PUZZLE_DB_SITES = ['li'], PANEL_BOOTED = true;
             var puzzle_solutions = null, puzzle_rating = null, puzzle_from_page = false, puzzle_asked = null, puzzle_answered = null,
                 puzzle_deferred = null, puzzle_defer_timer = null, last_eval = {fen: ${JSON.stringify(A)}};
             var our_side = () => 'white', try_puzzle_capture = () => false, update_best_move_suffix = () => {}, draw_moves = () => {},
@@ -11361,4 +11361,59 @@ const G1 = (() => {
     });
     ok('POPUP2-VIS-15 / RARE-10 (3.1.343): "{side} wins", the "Start" chip and capitalised colours, in en.json and every popup.js fallback',
        bad.length === 0, bad);
+}
+// Audit 3.1.343 POPUP2-RARE-3: a panel closed while a position waited on the puzzle database still re-entered
+// on_new_pos: suspend() left the 1.5 s watchdog armed, and neither it nor the lookup's answer checked that the
+// panel was open, so a native or cloud engine started a search for nobody. Runs the REAL suspend,
+// release_deferred_search and request_puzzle_solution (with the REAL lib/chess.js).
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const A = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+    let err = null, r = {};
+    try {
+        // suspend: the watchdog is cleared and the deferral dropped, for a booted panel and a never-booted one alike
+        const a = s.indexOf('    suspend: () => {'), b = s.indexOf('\n    // King-switch tap', a);
+        const cleared = [];
+        const sc = vm.createContext({clearInterval() {}, clearTimeout: (t) => cleared.push(t)});
+        vm.runInContext(`var PANEL_BOOTED = false, fen_poll_timer = null, panel_rebuild_pending = false, puzzle_move_timer = null,
+            puzzle_retry_timer = null, puzzle_defer_timer = 'watchdog', puzzle_deferred = {fen: 'x'};
+            function keep_alive() {}\nvar P = {${s.slice(a, b)}};\nP.suspend();`, sc);
+        r.suspend = {cleared: cleared.includes('watchdog'), deferred: vm.runInContext('puzzle_deferred', sc)};
+        // the watchdog or a miss firing anyway: release_deferred_search starts nothing on a closed panel
+        const reentered = [];
+        const rc = vm.createContext({console: {log() {}}, clearTimeout() {}, on_new_pos: (f) => reentered.push(f)});
+        vm.runInContext(`var PANEL_BOOTED = false, puzzle_deferred = {fen: ${JSON.stringify(A)}, startFen: null, moves: ''}, puzzle_defer_timer = null;
+            const puzzle_key = (f) => String(f).split(' ').slice(0, 2).join(' ');\n` + declSrc(s, 'release_deferred_search')
+            + `\nrelease_deferred_search(${JSON.stringify(A)});`, rc);
+        r.closedRelease = reentered.length;
+        vm.runInContext(`PANEL_BOOTED = true; puzzle_deferred = {fen: ${JSON.stringify(A)}, startFen: null, moves: ''};
+            release_deferred_search(${JSON.stringify(A)});`, rc);
+        r.openRelease = reentered.length;
+        // a database hit landing after the close: kept for a reopen, nothing shown, played or searched
+        const c = vm.createContext({console: {log() {}, warn() {}}});
+        c.self = c;
+        vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+        const out = {played: [], shown: [], reentered: [], suffix: 0};
+        let answer = null;
+        c.out = out;
+        c.chrome = {runtime: {lastError: null, sendMessage: (m, cb) => { answer = cb; }}};
+        vm.runInContext(`var config = {variant: 'chess', puzzle_mode: true}, detected_prefix = 'li', PUZZLE_DB_SITES = ['li'], PANEL_BOOTED = true;
+            var puzzle_solutions = null, puzzle_rating = null, puzzle_from_page = false, puzzle_asked = null, puzzle_answered = null,
+                puzzle_deferred = null, puzzle_defer_timer = null, last_eval = {fen: ${JSON.stringify(A)}};
+            var our_side = () => 'white', try_puzzle_capture = () => false, update_best_move_suffix = () => { out.suffix++; }, draw_moves = () => {},
+                release_deferred_search = () => {}, show_puzzle_answer = (u) => out.shown.push(u),
+                maybe_play_puzzle_move = (f) => out.played.push(f), on_new_pos = (f) => out.reentered.push(f);`
+            + ['puzzle_db_enabled', 'puzzle_key', 'puzzle_expand', 'puzzle_pick', 'request_puzzle_solution'].map(n => declSrc(s, n)).join('\n'), c);
+        vm.runInContext(`request_puzzle_solution(${JSON.stringify(A)})`, c);
+        vm.runInContext('PANEL_BOOTED = false', c);   // closed while the lookup was out
+        answer({solution: 'e2e4 e7e5 g1f3'});
+        r.hit = {...out, line: vm.runInContext('puzzle_solutions ? puzzle_solutions.size : 0', c)};
+    } catch (e) { err = e.message; }
+    ok('POPUP2-RARE-3 (3.1.343): closing the panel clears the puzzle-database watchdog and drops the waiting position',
+       !err && r.suspend.cleared && r.suspend.deferred === null, err || r.suspend);
+    ok('POPUP2-RARE-3 (3.1.343): ...a deferred search released on a closed panel starts nothing; on an open one it still re-enters',
+       !err && r.closedRelease === 0 && r.openRelease === 1, err || r);
+    ok('POPUP2-RARE-3 (3.1.343): ...and a hit landing after the close keeps its line but shows, plays and searches nothing',
+       !err && r.hit.line > 0 && r.hit.played.length === 0 && r.hit.shown.length === 0 && r.hit.reentered.length === 0 && r.hit.suffix === 0, err || r.hit);
 }
