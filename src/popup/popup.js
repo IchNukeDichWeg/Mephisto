@@ -4598,7 +4598,18 @@ async function snap_position(crop) {
 }
 
 // drag-to-select overlay on the page; its rect goes through the recognise path with detection skipped
+// The toolbar popup closes on the click that starts the drag, so its crop had nobody to go to: the
+// veil took the drag and nothing happened. There it says where drag-select works instead.
 function request_drag_select() {
+    if (!IS_CONTENT_SCRIPT) {
+        const el = PANEL_ROOT.getElementById('setup_fen_msg');
+        const note = i18n('panel.fen.drag_floating_only',
+            'Drag-select works only in the floating panel: this popup closes when you click the page.');
+        // panel.fen.illegal_read ends with no full stop
+        const was = (el?.textContent || '').trim();
+        if (el) el.textContent = was ? `${was}${/[.!?。！？।…]$/.test(was) ? '' : '.'} ${note}` : note;
+        return;
+    }
     send_to_active_tab({dragSelect: true});
 }
 

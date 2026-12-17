@@ -660,8 +660,9 @@ function startDragSelect() {
         done();
         if (crop.w < 40 * r || crop.h < 40 * r) return; // a stray click, not a selection
         // Back to the panel to recognise with detection skipped. Only the floating panel shares this
-        // realm; the toolbar popup closes on the click that starts the drag.
-        if (self.MephistoPanel?.snapWithCrop) self.MephistoPanel.snapWithCrop(crop);
+        // realm; the toolbar popup closes on the click that starts the drag. popup.js is loaded here
+        // as a content script, so MephistoPanel exists unbooted too: its read then ran and was dropped.
+        if (self.MephistoPanel?.isBooted?.() && self.MephistoPanel.snapWithCrop) self.MephistoPanel.snapWithCrop(crop);
         else console.warn('Mephisto: drag-select needs the floating panel (the toolbar popup closes when you click the page)');
     });
 }

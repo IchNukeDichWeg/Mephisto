@@ -13432,3 +13432,23 @@ const G1 = (() => {
     const pad = (r.match(/\n\s*padding: (\d+)px 0 (\d+)px;/) || []).slice(1).map(Number);
     ok('TITLE-PAD: the title has bottom padding (0 put its descenders 1px off the rule) and nothing zeroes it',
        pad.length === 2 && pad[1] >= 10 && !/#title \{[^}]*padding-bottom: 0/.test(ocss), [pad, r.slice(0, 80)]); }
+// ---- audit 3.1.343 VIS-OVERLAYS-16: the toolbar popup says where drag-select works instead of raising a dead veil ----
+// The popup closes on the click that starts the drag, so the veil swallowed the drag and nothing happened.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const run = (inPage, text = 'MPH-V01: No board found on the screen. Drag a box around the board.') => {
+        const msg = {textContent: text}, sent = [];
+        const c = vm.createContext({IS_CONTENT_SCRIPT: inPage, PANEL_ROOT: {getElementById: (id) => id === 'setup_fen_msg' ? msg : null},
+            i18n: (k, d) => d, send_to_active_tab: (m) => sent.push(m)});
+        vm.runInContext(declSrc(s, 'request_drag_select') + '\nrequest_drag_select();', c);
+        return {sent, text: msg.textContent};
+    };
+    const tb = run(false), fp = run(true);
+    ok('VIS-OVERLAYS-16: the toolbar popup opens no veil and adds the floating-panel note to the message',
+       tb.sent.length === 0 && /^MPH-V01: .* Drag-select works only in the floating panel/.test(tb.text), tb);
+    ok('VIS-OVERLAYS-16: ...the floating panel still raises the veil, message untouched',
+       fp.sent.length === 1 && fp.sent[0].dragSelect === true && !/floating panel/.test(fp.text), fp);
+    const ill = run(false, 'Read a position that is not legal - try dragging a box around the board');
+    ok('VIS-OVERLAYS-16: ...a message with no full stop gets one before the note', /the board\. Drag-select works/.test(ill.text), ill.text);
+}

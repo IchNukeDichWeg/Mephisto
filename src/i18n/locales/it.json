@@ -227,6 +227,7 @@
   "panel.fen.follow_failed": "Inseguimento interrotto (cattura fallita)",
   "panel.fen.reading": "Lettura della scacchiera dallo schermo…",
   "panel.fen.illegal_read": "La posizione letta non è legale - prova a tracciare un riquadro attorno alla scacchiera",
+  "panel.fen.drag_floating_only": "La selezione con riquadro funziona solo nel pannello mobile: questo popup si chiude quando fai clic sulla pagina.",
   "panel.fen.not_valid": "FEN non valido",
   "panel.fen.illegal": "Posizione illegale",
   "panel.fen.set": "Impostata - il pannello non segue più la pagina",

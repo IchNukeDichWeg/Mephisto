@@ -227,6 +227,7 @@
   "panel.fen.follow_failed": "已停止跟随（截屏失败）",
   "panel.fen.reading": "正在从屏幕读取棋盘…",
   "panel.fen.illegal_read": "读到的局面不合规则 - 试着框选棋盘范围",
+  "panel.fen.drag_floating_only": "拖框选择只能在浮动面板中使用：点击页面时此弹出窗口会关闭。",
   "panel.fen.not_valid": "FEN 无效",
   "panel.fen.illegal": "局面不合规则",
   "panel.fen.set": "已设定 - 面板不再跟随页面",

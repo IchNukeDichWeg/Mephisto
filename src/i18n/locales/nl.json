@@ -227,6 +227,7 @@
   "panel.fen.follow_failed": "Volgen gestopt (opname mislukt)",
   "panel.fen.reading": "Het bord wordt van het scherm gelezen…",
   "panel.fen.illegal_read": "De gelezen stelling is niet legaal - probeer een kader om het bord te slepen",
+  "panel.fen.drag_floating_only": "Een kader slepen werkt alleen in het zwevende paneel: deze pop-up sluit zodra je op de pagina klikt.",
   "panel.fen.not_valid": "Ongeldige FEN",
   "panel.fen.illegal": "Onmogelijke stelling",
   "panel.fen.set": "Ingesteld - het paneel volgt de pagina niet meer",

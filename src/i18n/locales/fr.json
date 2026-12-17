@@ -227,6 +227,7 @@
   "panel.fen.follow_failed": "Suivi arrêté (échec de la capture)",
   "panel.fen.reading": "Lecture de l'échiquier à l'écran…",
   "panel.fen.illegal_read": "La position lue n'est pas légale - essayez de tracer un cadre autour de l'échiquier",
+  "panel.fen.drag_floating_only": "La sélection par cadre ne fonctionne que dans le panneau flottant : cette fenêtre se ferme quand vous cliquez sur la page.",
   "panel.fen.not_valid": "FEN invalide",
   "panel.fen.illegal": "Position illégale",
   "panel.fen.set": "Définie - le panneau ne suit plus la page",

@@ -227,6 +227,7 @@
   "panel.fen.follow_failed": "Śledzenie zatrzymane (przechwytywanie nie powiodło się)",
   "panel.fen.reading": "Odczytywanie szachownicy z ekranu…",
   "panel.fen.illegal_read": "Odczytana pozycja jest nieprawidłowa - spróbuj zaznaczyć ramkę wokół szachownicy",
+  "panel.fen.drag_floating_only": "Zaznaczanie ramką działa tylko w pływającym panelu: to okienko zamyka się po kliknięciu strony.",
   "panel.fen.not_valid": "Nieprawidłowy FEN",
   "panel.fen.illegal": "Pozycja niemożliwa",
   "panel.fen.set": "Ustawiono - panel nie śledzi już strony",

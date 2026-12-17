@@ -4402,3 +4402,37 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('VIS-OVERLAYS-10: every draw and both 400ms follow timers run the check',
        (cs.match(/hideUnderSitePopovers\(\);/g) || []).length === 3 && /overlayPlaced\[kind\] = payload;\n\s*hideUnderSitePopovers\(\);/.test(cs));
 }
+
+// ---- audit 3.1.343 VIS-OVERLAYS-16: a drag-select crop goes only to a BOOTED in-page panel ----
+// popup.js is a content script too, so MephistoPanel exists in toolbar-popup mode, unbooted: the crop
+// was captured, recognised and dropped without a word.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    class El {
+        constructor() { this.children = []; this.parent = null; this.style = {cssText: ''}; this.ls = {}; }
+        appendChild(c) { c.parent = this; this.children.push(c); return c; }
+        remove() { if (this.parent) { this.parent.children = this.parent.children.filter(x => x !== this); this.parent = null; } }
+        addEventListener(t, f) { this.ls[t] = f; }
+        querySelector() { return null; }
+    }
+    const root = new El();
+    const c = vm.createContext({document: {createElement: () => new El(), addEventListener() {}, removeEventListener() {}},
+        window: {devicePixelRatio: 1}, self: {}, warns: [], getOverlayRoot: () => root});
+    c.console = {warn: (m) => c.warns.push(m)};
+    vm.runInContext('let overlayHost = null, overlayRoot = null, dragVeil = null;\n' + declSrc(cs, 'startDragSelect'), c);
+    const drag = (booted) => {
+        const crops = [];
+        c.warns.length = 0;
+        c.self.MephistoPanel = {isBooted: () => booted, snapWithCrop: (cr) => crops.push(cr)};
+        vm.runInContext('startDragSelect()', c);
+        const veil = root.children[root.children.length - 1];
+        veil.ls.mousedown({clientX: 100, clientY: 100, preventDefault() {}});
+        veil.ls.mouseup({clientX: 300, clientY: 300});
+        return {crops: crops.length, warned: c.warns.length};
+    };
+    const off = drag(false), on = drag(true);
+    ok('VIS-OVERLAYS-16: an unbooted panel copy (toolbar-popup mode) gets no crop, and the console says why',
+       off.crops === 0 && off.warned === 1, off);
+    ok('VIS-OVERLAYS-16: ...the booted floating panel still gets it', on.crops === 1 && on.warned === 0, on);
+}

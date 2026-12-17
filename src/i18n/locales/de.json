@@ -227,6 +227,7 @@
   "panel.fen.follow_failed": "Verfolgung beendet (Aufnahme fehlgeschlagen)",
   "panel.fen.reading": "Brett wird vom Bildschirm gelesen…",
   "panel.fen.illegal_read": "Gelesene Stellung ist nicht regelkonform - ziehe einen Rahmen um das Brett",
+  "panel.fen.drag_floating_only": "Einen Rahmen ziehen geht nur im schwebenden Fenster: Dieses Popup schließt sich, sobald du auf die Seite klickst.",
   "panel.fen.not_valid": "Keine gültige FEN",
   "panel.fen.illegal": "Unmögliche Stellung",
   "panel.fen.set": "Gesetzt - das Panel folgt der Seite nicht mehr",

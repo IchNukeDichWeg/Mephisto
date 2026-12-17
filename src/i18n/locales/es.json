@@ -227,6 +227,7 @@
   "panel.fen.follow_failed": "Seguimiento detenido (falló la captura)",
   "panel.fen.reading": "Leyendo el tablero de la pantalla…",
   "panel.fen.illegal_read": "La posición leída no es legal - prueba a dibujar un recuadro alrededor del tablero",
+  "panel.fen.drag_floating_only": "Dibujar un recuadro solo funciona en el panel flotante: esta ventana emergente se cierra al hacer clic en la página.",
   "panel.fen.not_valid": "FEN no válido",
   "panel.fen.illegal": "Posición ilegal",
   "panel.fen.set": "Fijada - el panel ya no sigue la página",

@@ -227,6 +227,7 @@
   "panel.fen.follow_failed": "따라가기를 멈췄습니다(화면 캡처 실패)",
   "panel.fen.reading": "화면에서 보드를 읽는 중…",
   "panel.fen.illegal_read": "읽어 낸 국면이 성립하지 않습니다 - 보드 주위에 상자를 그려 보세요",
+  "panel.fen.drag_floating_only": "상자를 끌어 선택하는 기능은 떠 있는 패널에서만 작동합니다. 이 팝업은 페이지를 클릭하면 닫힙니다.",
   "panel.fen.not_valid": "올바르지 않은 FEN",
   "panel.fen.illegal": "성립하지 않는 국면",
   "panel.fen.set": "설정했습니다 - 패널이 더 이상 페이지를 따라가지 않습니다",

@@ -227,6 +227,7 @@
   "panel.fen.follow_failed": "Seguimento parado (a captura falhou)",
   "panel.fen.reading": "A ler o tabuleiro do ecrã…",
   "panel.fen.illegal_read": "A posição lida não é legal - tenta desenhar uma caixa à volta do tabuleiro",
+  "panel.fen.drag_floating_only": "A seleção por caixa só funciona no painel flutuante: este pop-up fecha quando você clica na página.",
   "panel.fen.not_valid": "FEN inválido",
   "panel.fen.illegal": "Posição ilegal",
   "panel.fen.set": "Definida - o painel já não segue a página",

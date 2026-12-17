@@ -227,6 +227,7 @@
   "panel.fen.follow_failed": "İzleme durduruldu (yakalama başarısız)",
   "panel.fen.reading": "Tahta ekrandan okunuyor…",
   "panel.fen.illegal_read": "Okunan konum kurallara uygun değil - tahtanın çevresine bir kutu çizmeyi dene",
+  "panel.fen.drag_floating_only": "Kutu çizerek seçme yalnızca kayan panelde çalışır: bu açılır pencere sayfaya tıkladığınızda kapanır.",
   "panel.fen.not_valid": "Geçersiz FEN",
   "panel.fen.illegal": "Geçersiz konum",
   "panel.fen.set": "Ayarlandı - panel artık sayfayı izlemiyor",

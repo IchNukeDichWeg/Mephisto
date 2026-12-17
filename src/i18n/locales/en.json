@@ -291,6 +291,7 @@
   "panel.fen.follow_failed": "Stopped following (the capture failed)",
   "panel.fen.reading": "Reading the board from the screen…",
   "panel.fen.illegal_read": "Read a position that is not legal - try dragging a box around the board",
+  "panel.fen.drag_floating_only": "Drag-select works only in the floating panel: this popup closes when you click the page.",
   "panel.fen.not_valid": "Not a valid FEN",
   "panel.fen.illegal": "Illegal position",
   "panel.fen.set": "Set - the panel is no longer following the page",
