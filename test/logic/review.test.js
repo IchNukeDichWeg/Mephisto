@@ -6318,3 +6318,30 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
            off.every(p => !p.steps && !p.prevented), off);
     } catch (e) { fails++; console.log('FAIL REVIEW2-VIS-11 threw: ' + (e && e.stack || e)); }
 }
+// ---- audit 3.1.343 VIS-A11Y-13: a focused toggle checkbox does not mute the board keys ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    try {
+        const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+        const c = vm.createContext({innerHeight: 800, $: () => ({getBoundingClientRect: () => ({top: 100, bottom: 500})})});
+        vm.runInContext('let report = {positions: [1, 2, 3, 4]}, retry = null, cursor = 1, steps = [];\n'
+            + 'const showPly = (n) => steps.push(n); const stepMistake = (d) => steps.push("m" + d);\n'
+            + declSrc(rj, 'boardOnScreen') + '\n' + declSrc(rj, 'onKey'), c);
+        // enough of Element.matches for the selector lists onKey uses: "tag" and "tag:not([type=x])"
+        const el = (tag, type) => ({closest: () => null, matches: (sel) => sel.split(',').some((s) => {
+            const m = s.trim().match(/^(\w+)((?::not\(\[type=\w+\]\))*)$/);
+            if (!m || m[1] !== tag) return false;
+            return [...m[2].matchAll(/\[type=(\w+)\]/g)].every(([, t]) => t !== type);
+        })});
+        const press = (target) => {
+            let prevented = false;
+            vm.runInContext('steps.length = 0', c);
+            vm.runInContext('onKey', c)({key: 'ArrowRight', target, preventDefault() { prevented = true; }});
+            return {steps: vm.runInContext('steps.join()', c), prevented};
+        };
+        const cb = press(el('input', 'checkbox'));
+        ok('VIS-A11Y-13: ArrowRight with a toggle checkbox focused still steps the board', cb.steps === '2' && cb.prevented, cb);
+        const typed = [el('input', 'text'), el('input', 'number'), el('textarea'), el('select')].map(press);
+        ok('VIS-A11Y-13: ...text, number, textarea and select keep their arrow keys', typed.every(p => !p.steps && !p.prevented), typed);
+    } catch (e) { fails++; console.log('FAIL VIS-A11Y-13 threw: ' + (e && e.stack || e)); }
+}

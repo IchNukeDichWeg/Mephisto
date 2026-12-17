@@ -4077,8 +4077,9 @@ function boardOnScreen() {
 function onKey(e) {
     // ...and the keys: on another options page they stepped a detached board
     if (!report || !$('rv_board')) return;
-    // optional call: a key dispatched at the document has no matches()
-    if (e.target.matches?.('input, textarea, select')) return;
+    // optional call: a key dispatched at the document has no matches(). A checkbox keeps focus after its
+    // label is clicked (the Explain/Strength toggles) and has no use for these keys, so it must not mute them
+    if (e.target.matches?.('textarea, select, input:not([type=checkbox])')) return;
     // a key meant for an open dialog (the chess.com caution) must not step the board behind it
     if (e.target.closest?.('dialog[open]')) return;
     // Alt/Cmd+arrow is the browser's Back/Forward and Ctrl+arrow a word or tab jump: stepping the board
