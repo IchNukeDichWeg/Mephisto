@@ -1024,7 +1024,7 @@ let lastNote = null;
 
 // A run that ends without its own outcome would leave this on the Game line for good: every run's
 // finally settles it.
-const stoppingNote = () => tr('rv.stopping', 'Stopping after this position...');
+const stoppingNote = () => tr('rv.stopping', 'Stopping after this position\u2026');
 const stoppedNote = () => tr('rv.stopped', 'Stopped.');
 function settleStopNote() {
     if ($('rv_pgn_status')?.textContent === stoppingNote()) note(stoppedNote());
@@ -1460,7 +1460,7 @@ function renderRetry() {
         const label = moveLabel({ply: m.ply, san: attempt.san});
         const g = attempt.grade;
         const bits = [];
-        if (attempt.pending) bits.push(`<b>${esc(label)}</b>`, esc(tr('rv.retry_checking', 'the engine is checking it...')));
+        if (attempt.pending) bits.push(`<b>${esc(label)}</b>`, esc(tr('rv.retry_checking', 'the engine is checking it\u2026')));
         else if (!g) bits.push(`<b>${esc(label)}</b>`, `<span class="rv-c-ungraded"><span class="rv-klass">${esc(shownLabel(UNGRADED))}</span></span>`,
                                esc(tr('rv.retry_no_score', 'the engine gave no score for it')));
         else {
@@ -2649,7 +2649,7 @@ async function sendToLichess(kind, btn) {
              {url: req.url});
     if (!confirm(ask)) return shareNote(tr('rv.nothing_sent', 'Nothing was sent.'));
     if (btn) btn.disabled = true;
-    shareNote(tr('rv.li_sending', 'Sending to lichess...'));
+    shareNote(tr('rv.li_sending', 'Sending to lichess\u2026'));
     try {
         const r = await fetch(req.url, req.init);
         const body = await r.json().catch(() => null);
@@ -2827,13 +2827,13 @@ async function fetchChesscom(user) {
 // openings and phases are standard.
 async function fetchLichess(user) {
     const clean = String(user || '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
-    if (!clean) throw new Error('Type a Lichess username first.');
+    if (!clean) throw new Error('Type a lichess username first.');
     const r = await fetch(`https://lichess.org/api/games/user/${clean}?max=40&clocks=true`
                           + '&perfType=ultraBullet,bullet,blitz,rapid,classical,correspondence',
                           {headers: {Accept: 'application/x-chess-pgn'}});
-    if (r.status === 404) throw new Error(`No Lichess player called "${clean}".`);
-    if (r.status === 429) throw new Error('Lichess is rate-limiting; wait a minute and try again.');
-    if (!r.ok) throw new Error(`Lichess answered ${r.status}`);
+    if (r.status === 404) throw new Error(`No lichess player called "${clean}".`);
+    if (r.status === 429) throw new Error('lichess is rate-limiting; wait a minute and try again.');
+    if (!r.ok) throw new Error(`lichess answered ${r.status}`);
     const text = (await r.text()).trim();
     if (!text) throw new Error(`No games found for "${clean}".`);
     return text;
@@ -3778,7 +3778,7 @@ class ReviewPage {
             const btn = $('rv_fetch_btn');
             const site = $('rv_fetch_site')?.value || 'chesscom';
             btn.disabled = true;
-            note(tr('rv.fetching', 'Fetching from {site}...', {site: site === 'lichess' ? 'lichess.org' : 'chess.com'}));
+            note(tr('rv.fetching', 'Fetching from {site}\u2026', {site: site === 'lichess' ? 'lichess.org' : 'chess.com'}));
             try { loadPgnText(await (site === 'lichess' ? fetchLichess : fetchChesscom)($('rv_user').value)); }
             catch (e) { note(String(e.message || e), true); }
             finally { btn.disabled = false; }
@@ -3883,9 +3883,9 @@ class ReviewPage {
         if (tierSel) {
             tierSel.innerHTML = Object.entries(EE_TIERS).map(([k, t]) => {
                 const bits = [t.movetime ? `${t.movetime / 1000}s a move` : `depth ${t.depth}`];
-                if (t.rating) bits.push(`~${t.rating}`);
+                if (t.rating) bits.push(`~${t.rating} Elo`);
                 if (t.match != null) bits.push(`${t.match.toFixed(1)}% match to ${t.matchOf}`);
-                return `<option value="${k}">${t.label} \u2014 ${bits.join(', ')}</option>`;
+                return `<option value="${k}">${t.label} - ${bits.join(', ')}</option>`;
             }).join('');
             tierSel.value = cfg('rv_ee_tier') || 'card';
             tierSel.addEventListener('change', () => { setCfg('rv_ee_tier', tierSel.value); eeSync(); sfSync(); });

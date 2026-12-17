@@ -1602,7 +1602,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const handler = (head) => { const a = rj.indexOf(head); return rj.slice(a, rj.indexOf('\n        });\n', a) + 12); };
     // the end of onInit's revisit block, from the status-line replay to the closing brace
     const ra = rj.indexOf("        // ...and the classifier's and chess.com's lines"), rb = rj.indexOf('\n    }\n}\n', ra) + 1;
-    const el = (id) => ({id, value: '', textContent: id === 'rv_ccr_run' ? 'Ask Chess.com' : '', disabled: false, scrollIntoView() {},
+    const el = (id) => ({id, value: '', textContent: id === 'rv_ccr_run' ? 'Ask chess.com' : '', disabled: false, scrollIntoView() {},
         addEventListener(ev, f) { this.click = f; }, classList: {add() {}, remove() {}, toggle() {}, contains: () => false}});
     const fresh = () => { const d = {}; return new Proxy(d, {get: (o, k) => (o[k] = o[k] || el(k))}); };
     let dom = fresh(), answer;
@@ -1624,7 +1624,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     answer({frames: ['AAA'], closeCode: 1000});
     await done;
     ok('L54: ...and enabled again, with its label, when the answer lands',
-       dom.rv_ccr_run.disabled === false && dom.rv_ccr_run.textContent === 'Ask Chess.com', [dom.rv_ccr_run.disabled, dom.rv_ccr_run.textContent]);
+       dom.rv_ccr_run.disabled === false && dom.rv_ccr_run.textContent === 'Ask chess.com', [dom.rv_ccr_run.disabled, dom.rv_ccr_run.textContent]);
     // the next revisit has no review out
     dom = fresh();
     vm.runInContext('(() => {\n' + rj.slice(ra, rb) + '})()', c);
@@ -2490,13 +2490,13 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const rsrc = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const a = rsrc.indexOf('const humanPass = (async'), b = rsrc.indexOf('\n    })();', a);
     ok('REVIEW-2 (3.1.333): the human pass ticks once per move, as the total assumes', a > 0 && /tick\(tr\('rv\.p_human', 'human model, move/.test(rsrc.slice(a, b))); }
-// ---- audit 3.1.333 REVIEW-8: "Stopping after this position..." never outlives the run ----
+// ---- audit 3.1.333 REVIEW-8: "Stopping after this position…" never outlives the run ----
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rsrc = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const finals = rsrc.split('} finally {').length - 1, settled = (rsrc.match(/settleStopNote\(\);/g) || []).length;
     ok('REVIEW-8 (3.1.333): all three review runs settle the Stop note in their finally', settled === 3, {finals, settled});
     const fn = (name) => declSrc(rsrc, name) + '\n';
-    const el = {textContent: 'Stopping after this position...', classList: {toggle() {}}};
+    const el = {textContent: 'Stopping after this position\u2026', classList: {toggle() {}}};
     const c = vm.createContext({$: () => el, report: null, lastNote: null});
     vm.runInContext(fn('tr') + fn('stoppingNote') + fn('stoppedNote') + fn('note') + fn('settleStopNote'), c);
     c.settleStopNote();
@@ -3187,7 +3187,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         return open >= 0 ? html.slice(open + 14, html.indexOf('"', open + 14)).replace(/\s+/g, ' ') : '';
     };
     const budget = tipBefore('Search budget');
-    const clf = tipBefore('Chess.com classifier (local)');
+    const clf = tipBefore('chess.com classifier (local)');
     ok('REVIEWHTML-2 (3.1.337): both tooltips found', !!budget && !!clf);
     const src = fs.readFileSync(ROOT + '/src/options/pages/review/ee-host.js', 'utf8');
     const tiersSrc = /const EE_TIERS = \{[\s\S]*?\n\};/.exec(src)[0];
