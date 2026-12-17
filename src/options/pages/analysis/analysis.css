@@ -287,8 +287,10 @@ html.dark .an-band-svg .an-axis-t { fill: #e08a7a; }
     font-variant-numeric: tabular-nums;
 }
 
-/* variations are quieter than the mainline: smaller, dimmer, indented */
-.an-vrow .an-vline { font-size: 12px; color: var(--mp-dim, #9aa0a6); padding: 1px 6px 3px; line-height: 1.55; }
+/* variations are quieter than the mainline: smaller, dimmer, indented. A variation row has only the
+   empty number cell and this line; auto-placed, the line got the White column alone and wrapped every
+   2-3 moves in 115px of the 260px list, so it spans both move columns (230px). */
+.an-vrow .an-vline { grid-column: 2 / -1; font-size: 12px; color: var(--mp-dim, #9aa0a6); padding: 1px 6px 3px; line-height: 1.55; }
 .an-vcell { cursor: pointer; border-radius: 3px; padding: 0 2px; }
 .an-vcell:hover { background: rgba(127, 127, 127, 0.18); }
 .an-vcell.an-sel { background: rgba(63, 164, 91, 0.28); }
