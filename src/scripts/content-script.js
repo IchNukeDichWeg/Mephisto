@@ -806,6 +806,11 @@ function removeOverlay() {
     // Suspend (stops the search, disposes the engine) BEFORE tearing the panel DOM down.
     try { self.MephistoPanel?.suspend?.(); } catch (e) { /* not yet booted */ }
     overlayOpenGen++;            // an open still waiting on its assets is cancelled by this close
+    // ...and so is a move still in its think: suspend stops the search, not this session, which then
+    // clicked after Panic or the X with Humanize thinks of seconds. The bump makes it superseded at
+    // its next click boundary. Not on the toolbar popup's disconnect: that closes on every page click.
+    moveGen++;
+    endMoving();
     overlayListeners?.abort();
     overlayListeners = null;
     overlayEl(PANEL_OVERLAY_ID)?.remove();

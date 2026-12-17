@@ -813,7 +813,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const k = vm.createContext({overlayHost: host, overlayRoot: {}, dragVeil: null, overlayOpenGen: 0, overlayListeners: null,
         self: {}, overlayEl: () => null, dropPendingOverlay: noop, clearEvalBar: noop, clearHintArrow: noop, clearMoveClass: noop,
         overlayFollow: noop, userArrowTimer: null, drawUserArrows: noop, positionObserver: null, pushDebounce: null,
-        PANEL_OVERLAY_ID: 'p', RESTORE_BADGE_ID: 'b', clearInterval: noop, clearTimeout: noop});
+        PANEL_OVERLAY_ID: 'p', RESTORE_BADGE_ID: 'b', clearInterval: noop, clearTimeout: noop, moveGen: 0, endMoving: noop});
     vm.runInContext(decls(csrc, ['clearPageDraws']) + decls(csrc, ['removeOverlay']) + 'removeOverlay();', k);
     ok('PAGEA-1: closing the panel (X or panic) removes the host div and forgets its root',
        removed === 1 && k.overlayHost === null && k.overlayRoot === null, [removed, k.overlayHost === null]);

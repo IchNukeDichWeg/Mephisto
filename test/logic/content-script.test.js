@@ -4457,3 +4457,49 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('CONTENT1-RARE-3: ...but a rebuild (reopenPanel -> removeOverlay) does not flash the name',
        !/applyHideOpponent/.test(declSrc(cs, 'removeOverlay')));
 }
+
+// ---- audit 3.1.343 CONTENT2-RARE-1: Panic or the X during the think calls off the move ----
+// suspend() stops the panel's search, not the content script's session: after the think the clicks ran
+// on a page with no panel left.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const half = ['halfClicked', 'fromClickInFlight', 'leftSelected', 'HISTORY_HOLD_MS', 'chesscomViewingHistory'].map(n => declSrc(s, n)).join('\n') + '\n';
+    const c = vm.createContext({console: {log() {}, warn() {}}, setTimeout, clearTimeout, Promise, Date, Math, inputs: [], closeInThink: false,
+        DOMRect: function (x, y, w, h) { Object.assign(this, {x, y, width: w, height: h}); }});
+    vm.runInContext(`var site = 'lichess', moveGen = 0, pendingForPush = null, lastAimed = null, movingWatchdog = null;
+        var config = {think_time: 0, think_variance: 0, move_time: 50, move_variance: 0, autoplay: true}, moving = false;
+        var movingSince = 0, movingBudget = 0, movingSpeculative = false, overlayOpenGen = 0, overlayListeners = null;
+        var self = {MephistoPanel: {suspend() {}}}, suspended = 0;
+        var document = {querySelector: () => null};
+        const DROP_RE = /^[A-Z]@/, UCI_RE = /^[a-h][1-8][a-h][1-8][qrbnk]?$/, DRAG_MIN_MS = 250, POCKET_ROLE = {};
+        const FITTS_REF_ID = 2, PANEL_OVERLAY_ID = 'p', RESTORE_BADGE_ID = 'r';
+        function overlayEl() { return null; } function clearPageDraws() {} function schedulePush() {}
+        function promiseTimeout(ms) { return new Promise(r => setTimeout(r, Math.min(ms, 5))); }
+        // Panic lands inside the think
+        function thinkWait(ms) { if (closeInThink) removeOverlay(); return Promise.resolve(false); }
+        function armThinkDrift() { return () => {}; }
+        function warmClicker() { return Promise.resolve(); }
+        function clickableBoardBounds() { return {x: 0, y: 0, width: 800, height: 800}; }
+        function getOrientation() { return 'white'; }
+        function is4PC() { return false; } function boardStillMatchesAnalysis() { return true; }
+        function moveHeldBack() { return null; }
+        function isChesscomVariants() { return false; } function cbGeometry() { return null; }
+        function cursorPathFor() { return 0; } function dropMove() {} function bgLog() {} function repushAsResume() {}
+        async function simulateClickSquare() { inputs.push('click'); }
+        async function simulateDragSquares() { inputs.push('drag'); }
+        ${half.replace('let halfClicked', 'var halfClicked').replace('let fromClickInFlight', 'var fromClickInFlight')}
+        ${['beginMoving', 'endMoving', 'removeOverlay', 'squareIndex8', 'simulateMove'].map(n => declSrc(s, n)).join('\n')}`, c);
+    const play = async (close) => {
+        c.inputs.length = 0; c.closeInThink = close;
+        const gen = vm.runInContext('beginMoving(0)', c);
+        await vm.runInContext(`simulateMove('e2e4', false, 0, ${gen})`, c);
+        return {clicks: c.inputs.join(','), moving: vm.runInContext('moving', c)};
+    };
+    (async () => {
+        const open = await play(false), closed = await play(true);
+        ok('CONTENT2-RARE-1: with the panel open the move is clicked', open.clicks === 'click,click', open);
+        ok('CONTENT2-RARE-1: a close or Panic inside the think clicks nothing, and the moving latch is released',
+           closed.clicks === '' && closed.moving === false, closed);
+    })();
+}
