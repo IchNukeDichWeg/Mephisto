@@ -5470,3 +5470,24 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
            JSON.stringify(f) === JSON.stringify(['59s', '1:00 min', '2:05 min', '2.3s', '60:00 min']), f);
     } catch (e) { fails++; console.log('FAIL REVIEW1-VIS-13 threw: ' + (e && e.stack || e)); }
 }
+// ---- audit 3.1.343 SHOT-REVIEW-13: the eval graph's phase labels neither overprint each other nor run off the right edge ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    try {
+        const c = vm.createContext({Math, String});
+        vm.runInContext('var report = null; const esc = String; const Core = {clamp: (v, a, b) => Math.max(a, Math.min(b, v))};'
+            + 'const phaseLabel = (k) => ({middlegame: "Middlegame", endgame: "Endgame"})[k]; const moveLabel = () => ""; const classLabel = () => ""; const CLASS_COLOUR = {};\n'
+            + ['phaseLabelCtx', 'svgTextWidth', 'buildGraphSvg'].map(n => declSrc(rj, n)).join('\n'), c);
+        const labels = (mid, end) => {
+            c.__ph = {mid, end};
+            const svg = vm.runInContext('report = {positions: Array.from({length: 81}, () => ({lines: [{cp: 0}]})), moves: [], phases: __ph}; buildGraphSvg(true, {w: 480, h: 210})', c);
+            return [...svg.matchAll(/<text x="([\d.]+)"[^>]*>([^<]*)</g)].map(m => ({x: +m[1], label: m[2], right: +m[1] + vm.runInContext(`svgTextWidth(${JSON.stringify(m[2])}, 11)`, c)}));
+        };
+        const close = labels(60, 68), edge = labels(30, 78), apart = labels(20, 50);
+        ok('SHOT-REVIEW-13: dividers 8 plies apart on a 480 px graph keep one label, not two printed over each other',
+           close.length === 1 && close[0].label === 'Endgame', close);
+        ok('SHOT-REVIEW-13: an endgame two plies from the end keeps its whole label inside the graph', edge.length === 2 && edge.every(l => l.right <= 480 && l.x >= 0), edge);
+        ok('SHOT-REVIEW-13: phases far apart keep both labels, each just right of its divider',
+           apart.length === 2 && apart[0].x === 20 / 80 * 480 + 6 && apart[1].x === 50 / 80 * 480 + 6, apart);
+    } catch (e) { fails++; console.log('FAIL SHOT-REVIEW-13 threw: ' + (e && e.stack || e)); }
+}

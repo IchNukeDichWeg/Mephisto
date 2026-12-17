@@ -1584,6 +1584,17 @@ function buildClockSvg(box) {
     </svg>`;
 }
 
+// Phase labels are translated, so their width is measured, not assumed ("middlegame" is ~62 px at
+// 11 px, its Japanese name about half). Off the DOM a per-character estimate stands in.
+let phaseLabelCtx = null;
+function svgTextWidth(s, px) {
+    try {
+        phaseLabelCtx ??= document.createElement('canvas').getContext('2d');
+        phaseLabelCtx.font = `${px}px -apple-system, system-ui, sans-serif`;
+        return phaseLabelCtx.measureText(s).width;
+    } catch { return [...s].reduce((w, ch) => w + (ch.charCodeAt(0) >= 0x2e80 ? px : px * 0.6), 0); }
+}
+
 // `live` uses the page's CSS variables and a cursor; the export needs literal colours, no cursor.
 function buildGraphSvg(live, box) {
     // 1:1 with its panel: with preserveAspectRatio="none" any viewBox mismatch IS a distortion (1000x150
@@ -1607,13 +1618,18 @@ function buildGraphSvg(live, box) {
         .join('');
     // phases on lichess's own divider, as lines: fill already means "who is better"
     const ph = report.phases || {};
-    const phaseSvg = [[ph.mid, phaseLabel('middlegame')], [ph.end, phaseLabel('endgame')]].filter(([ply]) => ply != null).map(([ply, label]) => {
-        const px = x(Math.min(ply, pts.length - 1));
-        return `<line x1="${px.toFixed(1)}" y1="0" x2="${px.toFixed(1)}" y2="${H}" `
+    const marks = [[ph.mid, phaseLabel('middlegame')], [ph.end, phaseLabel('endgame')]].filter(([ply]) => ply != null).map(([ply, label]) => {
+        const px = x(Math.min(ply, pts.length - 1)), w = svgTextWidth(label, 11);
+        // right of its divider, slid back inside near the right edge: an endgame in the last ~50 px was cut off
+        return {px, label, tx: Math.max(2, Math.min(px + 6, W - 4 - w)), w};
+    });
+    // A middlegame label that would run into the endgame's is left out (its divider stays): ten plies
+    // apart in an 80-ply game on the ~480 px graph printed one word over the other.
+    const phaseSvg = marks.map((m, i) => `<line x1="${m.px.toFixed(1)}" y1="0" x2="${m.px.toFixed(1)}" y2="${H}" `
             + `stroke="${col.mid}" stroke-width="1" stroke-dasharray="4 4" opacity="0.85"/>`
-            + `<text x="${(px + 6).toFixed(1)}" y="13" fill="${col.mid}" font-size="11" `
-            + `font-family="-apple-system, system-ui, sans-serif">${esc(label)}</text>`;
-    }).join('');
+            + (marks[i + 1] && m.tx + m.w + 6 > marks[i + 1].tx ? ''
+                : `<text x="${m.tx.toFixed(1)}" y="13" fill="${col.mid}" font-size="11" `
+                + `font-family="-apple-system, system-ui, sans-serif">${esc(m.label)}</text>`)).join('');
 
     return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
         <rect x="0" y="0" width="${W}" height="${MID}" fill="${col.up}"/>
