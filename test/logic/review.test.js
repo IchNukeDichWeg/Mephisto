@@ -4238,7 +4238,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     vm.runInContext('const Core = self.MephistoReviewCore; let report = null; const $ = (id) => id === "rv_clock" ? host : null;'
         + 'const esc = (s) => String(s); const shownClass = (m) => m.klass || "ungraded"; const moveLabel = (m) => m.san;'
         + fn('tr')
-        + fn('incrementFromTimeControl') + fn('fillThinkTime') + fn('renderClock') + fn('buildClockSvg'), c);
+        + fn('incrementFromTimeControl') + fn('fillThinkTime') + fn('clockMoves') + fn('renderClock') + fn('buildClockSvg'), c);
     // 3+2 blitz: 1.e4 (180) e5 (180) 2.Nf3 (175: 7s used with the 2s back) Nc6 (181: 1s used) 3.Bc4 blunder (150: 27s)
     const moves = [['e4', 180, 'book'], ['e5', 180, 'book'], ['Nf3', 175, 'best'], ['Nc6', 181, 'best'], ['Bc4', 150, 'blunder']]
         .map(([san, clk, klass], ply) => ({san, clk, klass, ply, color: ply % 2 ? 'b' : 'w'}));
@@ -5279,4 +5279,29 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         const cell = vm.runInContext('moveCell({ply: 3, color: "w", san: "Qh5", klass: "blunder", cpLoss: 120})', mctx);
         ok('REVIEW1-VIS-14: a move\'s loss uses the ASCII hyphen, not U+2212', /<span class="rv-loss">-120<\/span>/.test(cell) && !/−/.test(cell), cell);
     } catch (e) { fails++; console.log('FAIL REVIEW1-VIS-14 threw: ' + (e && e.stack || e)); }
+}
+// ---- audit 3.1.343 REVIEW1-VIS-1: the graph is measured after the clock strip and Key moments take their room ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    try {
+        // a fixed 400px column: the graph gets what the visible clock strip (56+8) and chip row (40+8) leave
+        const el = (id) => { const cls = new Set(['hidden']); return {id, innerHTML: '', isConnected: true,
+            classList: {add: (c) => cls.add(c), remove: (c) => cls.delete(c), contains: (c) => cls.has(c), toggle: (c, on) => (on ? cls.add(c) : cls.delete(c))},
+            querySelector: () => ({addEventListener() {}}), getBoundingClientRect: () => ({width: 600, height: 0})}; };
+        const dom = new Proxy({}, {get: (o, k) => (o[k] = o[k] || el(k))});
+        const shown = (id) => !dom[id].classList.contains('hidden');
+        dom.rv_graph.getBoundingClientRect = () => ({width: 600, height: 400 - (shown('rv_clock') ? 64 : 0) - (shown('rv_turning') ? 48 : 0)});
+        const measured = [];
+        const ctx = vm.createContext({Number, $: (id) => dom[id], addEventListener() {}, document: {querySelector: () => null}});
+        vm.runInContext('var report = {moves: [{seconds: 3}, {seconds: 5}], positions: [{}, {}, {}], book: {}};\n'
+            + 'function renderTurning() { $("rv_turning").classList.remove("hidden"); }\n'
+            + 'function buildGraphSvg(live, box) { __measured.push(box.h); return "<svg></svg>"; }\nfunction buildClockSvg() { return "<svg></svg>"; }\n'
+            + ['renderHeader', 'renderCards', 'renderTimeCards', 'renderMoves', 'renderIndicators', 'renderHumanReport', 'renderStrength', 'ensureBoard', 'showPly', 'setGraphCursor']
+                .map(n => `function ${n}() {}`).join('\n') + '\n'
+            + ['renderReport', 'renderGraph', 'clockMoves', 'renderClock'].map(n => declSrc(rj, n)).join('\n'), Object.assign(ctx, {__measured: measured}));
+        vm.runInContext('renderReport()', ctx);
+        const final = dom.rv_graph.getBoundingClientRect().height;
+        ok('REVIEW1-VIS-1: the first report sizes the graph to the room left once the clock strip and Key moments show',
+           measured.length === 1 && measured[0] === final && final === 288, [measured, final]);
+    } catch (e) { fails++; console.log('FAIL REVIEW1-VIS-1 threw: ' + (e && e.stack || e)); }
 }

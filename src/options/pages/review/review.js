@@ -1143,8 +1143,9 @@ function renderReport() {
     $('rv_fit').disabled = !report.moves.some(m => m.cpLoss != null);
     renderHeader();
     renderCards();
-    renderGraph();
+    // the chips first: they share the graph's column, and renderGraph sizes its viewBox to what is left
     renderTurning();
+    renderGraph();
     renderTimeCards();
     renderMoves();
     renderIndicators();
@@ -1477,6 +1478,9 @@ function renderTimeCards() {
 // The eval graph, clamped so one mate cannot flatten the rest; a click jumps the board there.
 function renderGraph() {
     const host = $('rv_graph');
+    // The clock strip shares the column: shown before the graph is measured, or the viewBox keeps the
+    // height the strip then takes and preserveAspectRatio="none" squashes the graph (~100px of ~250).
+    $('rv_clock')?.classList.toggle('hidden', !clockMoves().length);
     const r = host.getBoundingClientRect();
     const svg = buildGraphSvg(true, {w: r.width, h: r.height});
     if (!svg) return;
@@ -1500,10 +1504,11 @@ function plyAtClick(el, e) {
 // The seconds each move took (fillThinkTime), on the eval graph's x axis: White's bars rise, Black's
 // hang, square-root scaled so one long think does not flatten the rest. Inaccuracy or worse wears its
 // colour, so time trouble lines up with the errors. No clocks, no strip.
+const clockMoves = () => report.ccr ? [] : report.moves.filter(m => Number.isFinite(m.seconds));
 function renderClock() {
     const host = $('rv_clock');
     if (!host) return;
-    const timed = report.ccr ? [] : report.moves.filter(m => Number.isFinite(m.seconds));
+    const timed = clockMoves();
     host.classList.toggle('hidden', !timed.length);
     if (!timed.length) { host.innerHTML = ''; return; }
     const r = host.getBoundingClientRect();
