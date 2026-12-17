@@ -20,6 +20,8 @@ const MephistoUpdater = (function () {
     const MAX_ZIP = 64 * 1024 * 1024; // the update archive is ~7 MB
     // Every visible failure carries an MPH-U.. code (registry in i18n.js); `detail` is for the console.
     const fail = (code, vars, detail) => MephistoI18n.fail(code, vars, detail);
+    // the progress lines land in Settings' status line, in the panel's language
+    const t = (k, d, v) => MephistoI18n.t(k, d, v);
     const parseJson = (bytes) => JSON.parse(new TextDecoder().decode(bytes));
 
     // The picked folder's handle: IndexedDB clones it; chrome.storage would turn it into `{}`.
@@ -330,7 +332,7 @@ const MephistoUpdater = (function () {
             const bytes = await readFileAt(dir, p);
             if (bytes) { await writeFile(gen, p, bytes); saved.push(p); }
             else added.push(p); // a file this update introduces: rolling back has to DELETE it
-            if (++n % 40 === 0) onStatus(`Backing up… ${n}/${paths.length}`);
+            if (++n % 40 === 0) onStatus(t('set.upd_backing_up_n', 'Backing up… {n}/{total}', {n, total: paths.length}));
         }
         await writeFile(backup, 'manifest.json', new TextEncoder().encode(
             JSON.stringify({...m, to, saved, added}, null, 2)));
@@ -370,7 +372,7 @@ const MephistoUpdater = (function () {
         const stale = await backupStale(dir, backup, m);
         if (stale) throw fail('MPH-U12', null, stale);
 
-        onStatus(`Reading the backup of v${m.version}…`);
+        onStatus(t('set.upd_reading_backup', 'Reading the backup of v{version}…', {version: m.version}));
         const restore = [];
         for (const p of (m.saved || [])) {
             const bytes = await readFileAt(gen, p);
@@ -380,7 +382,7 @@ const MephistoUpdater = (function () {
         let n = 0;
         for (const f of restore) {
             await writeFile(dir, f.path, f.bytes).catch(e => { throw stoppedPartWay(e, n); });
-            if (++n % 40 === 0 || n === restore.length) onStatus(`Restoring… ${n}/${restore.length}`);
+            if (++n % 40 === 0 || n === restore.length) onStatus(t('set.upd_restoring', 'Restoring… {n}/{total}', {n, total: restore.length}));
         }
         // files the update ADDED go too, or two builds mix
         for (const p of (m.added || [])) await removeFileAt(dir, p);
@@ -418,7 +420,7 @@ const MephistoUpdater = (function () {
         if (stale) { await removeEntry(dir, STAGING); throw fail('MPH-U14', null, stale); }
         const {version, paths, from: wentOver} = parseJson(raw);
 
-        onStatus(`Reading the staged v${version}…`);
+        onStatus(t('set.upd_reading_staged', 'Reading the staged v{version}…', {version}));
         const files = [];
         for (const p of paths) {
             const bytes = await readFileAt(staging, p);
@@ -458,7 +460,7 @@ const MephistoUpdater = (function () {
         let n = 0;
         for (const f of manifestLast(files)) {
             await writeFile(dir, f.path, f.bytes).catch(e => { throw stoppedPartWay(e, n); });
-            if (++n % 40 === 0 || n === files.length) onStatus(`Installing… ${n}/${files.length}`);
+            if (++n % 40 === 0 || n === files.length) onStatus(t('set.upd_installing', 'Installing… {n}/{total}', {n, total: files.length}));
         }
     }
     async function readBackupManifest(dir) {   // null when none or unreadable
@@ -500,7 +502,7 @@ const MephistoUpdater = (function () {
         if (marker) await removeEntry(dir, STAGING);
         const installed = await verifyFolder(dir); // re-checked every run, not only when it was picked
 
-        onStatus('Checking for a newer release…');
+        onStatus(t('set.upd_checking_newer', 'Checking for a newer release…'));
         const rel = await check({force: true});
         if (!rel.latest) throw fail('MPH-U06', null, 'the release lookup answered without a version');
         if (!rel.newer) return {already: true, version: rel.latest};
@@ -508,14 +510,14 @@ const MephistoUpdater = (function () {
         if (!isNewer(rel.latest, installed.version)) return {already: true, version: installed.version, reload: true};
         if (!rel.asset) throw fail('MPH-U07', null, `release v${rel.latest} has no update archive`);
 
-        onStatus(`Downloading v${rel.latest}…`);
+        onStatus(t('set.upd_downloading', 'Downloading v{version}…', {version: rel.latest}));
         const res = await fetch(rel.asset, {credentials: 'omit'});
         if (!res.ok) throw fail('MPH-U08', {status: res.status});
         if (+res.headers.get('content-length') > MAX_ZIP) throw fail('MPH-U09', null, 'far too big to be the update archive');
         const buf = await res.arrayBuffer();
         if (buf.byteLength > MAX_ZIP) throw fail('MPH-U09', null, 'far too big to be the update archive');
 
-        onStatus('Reading the archive…');
+        onStatus(t('set.upd_reading_archive', 'Reading the archive…'));
         const files = await readUpdateArchive(buf, rel.latest);
         checkGlue(await readFileAt(dir, GLUE), files);
         await checkGlueFiles(dir, files);
@@ -524,20 +526,20 @@ const MephistoUpdater = (function () {
         if (keyed) mf.bytes = keyed;
 
         // 1. STAGE.
-        onStatus(`Staging ${files.length} files…`);
+        onStatus(t('set.upd_staging_files', 'Staging {files} files…', {files: files.length}));
         await removeEntry(dir, STAGING);
         const staging = await dir.getDirectoryHandle(STAGING, {create: true});
         let n = 0;
         for (const f of files) {
             await writeFile(staging, f.path, f.bytes);
-            if (++n % 40 === 0 || n === files.length) onStatus(`Staging… ${n}/${files.length}`);
+            if (++n % 40 === 0 || n === files.length) onStatus(t('set.upd_staging', 'Staging… {n}/{total}', {n, total: files.length}));
         }
         await writeFile(staging, STAGED_MARKER, new TextEncoder().encode(
             JSON.stringify({version: rel.latest, from: installed.version, paths: files.map(f => f.path)})));
 
         // 2. BACK UP. A valid backup of the version the folder still names is KEPT (whichever update
         // made it) and extended: after a cut-off run the folder may be half written.
-        onStatus(`Backing up v${installed.version}…`);
+        onStatus(t('set.upd_backing_up', 'Backing up v{version}…', {version: installed.version}));
         const prev = await readBackupManifest(dir);
         const keep = prev && prev.version === installed.version && Array.isArray(prev.saved)
             && !(await backupStale(dir, await dir.getDirectoryHandle(BACKUP), prev));

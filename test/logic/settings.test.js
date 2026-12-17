@@ -362,7 +362,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const g = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
-    ok('the autostart checks the grant without prompting', /if \(await MephistoUpdater\.folder\(\)\) runInstall\(\);\s*else say\('One click needed/.test(g));
+    ok('the autostart checks the grant without prompting', /if \(await MephistoUpdater\.folder\(\)\) runInstall\(\);\s*else say\(t\('set\.upd_one_click', 'One click needed/.test(g));
 }
 // ---- OPT-6: a revisited page starts with no form elements ----
 {
@@ -464,7 +464,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const a = g.indexOf('const res = await MephistoUpdater.finishStaged(say);'), b = g.indexOf('return true;', a);
     const block = g.slice(a, b);
     ok('resume reads res.installed and leaves the whats-new and installed-version notes',
-       /v\$\{res\.installed\}/.test(block) && !/res\.version/.test(block) && /mephisto_whats_new/.test(block) && /mephisto_installed_version: res\.installed/.test(block));
+       /\{version: res\.installed, files: res\.files\}/.test(block) && !/res\.version/.test(block) && /mephisto_whats_new/.test(block) && /mephisto_installed_version: res\.installed/.test(block));
 }
 // ---- audit 3.1.328 REVIEW-2: a native depth review is not capped at 8 s a position ----
 {
@@ -1261,7 +1261,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const a = g.indexOf("rollbackBtn?.addEventListener('click', () => act(async () => {"), b = g.indexOf('\n        }, ', a);
     if (a < 0 || b < 0) return ok('UPDATER-7: the Roll Back handler is where the check expects it', false);
     const store = {mephisto_installed_version: '3.1.332'}, reloads = [];
-    const c = vm.createContext({store, reloads, buttons: [], say() {}, oops: () => '', failed: async () => {},
+    const c = vm.createContext({store, reloads, buttons: [], say() {}, oops: () => '', failed: async () => {}, t: (k, d) => d, reloading: () => '',
         setTimeout: (f) => f(), MephistoUpdater: {rollback: async () => ({version: '3.1.331', files: 5, removed: 0})},
         chrome: {runtime: {reload: () => reloads.push(Object.assign({}, store))}, storage: {local: {set: async (o) => { Object.assign(store, o); }}}}});
     vm.runInContext('var rollbackBtn = {addEventListener: (ev, f) => { rollbackBtn.click = f; }};\n' + declSrc(g, 'act') + '\n' + g.slice(a, g.indexOf('\n', b + 1)), c);
@@ -5269,3 +5269,46 @@ const HK = (() => {
        els.humanize_top_readout.textContent === '100% acc · 0% drop' && /id="humanize_top_readout"><\/td>/.test(html),
        els.humanize_top_readout.textContent);
 }
+// ---- SHOT-GEN-DARK-1 / GENERALJS-VIS-1 (3.1.343): the updater status line follows the page language ----
+(async () => {
+    const {ok, el, general} = G7;
+    // the "Off - Mephisto downloads nothing…" line sat in English under a German Updates section, and the
+    // lines told a German reader to press "Install Update" next to a button reading "Update installieren"
+    const loc = (l) => JSON.parse(fs.readFileSync(ROOT + `/src/i18n/locales/${l}.json`, 'utf8'));
+    const de = loc('de'), en = loc('en');
+    const i18n = {lang: 'de', t: (k, d, v) => String(de[k] ?? d).replace(/\{(\w+)\}/g, (m, x) => v && x in v ? String(v[x]) : m),
+        errMsg: (e) => e.code, errText: (c) => c, bytes: (b) => `${(b / 1e6).toFixed(1).replace('.', ',')} MB`};   // i18n.js bytes() with de's mark
+    const run = async (up) => {
+        const els = {};
+        for (const id of ['auto_update_checkbox', 'update_check_btn', 'update_folder_btn', 'update_install_btn', 'update_rollback_btn',
+            'update_resume_btn', 'update_status']) els[id] = el();
+        els.update_rollback_btn.textContent = de['set.roll_back'];
+        const MephistoUpdater = Object.assign({enabled: async () => true, hasPermission: async () => true, savedFolder: async () => ({name: 'mephisto'}),
+            rollbackInfo: async () => null, pendingInstall: async () => null, check: async () => null, isReady: async () => false, folder: async () => null}, up);
+        const {page} = general({getElementById: (id) => els[id] || null}, {MephistoI18n: i18n, MephistoUpdater, navigator: {},
+            chrome: {runtime: {getManifest: () => ({version: '3.1.343'})}, storage: {local: {get: async () => ({}), remove: async () => {}}}}});
+        page.initUpdater();
+        for (let i = 0; i < 20; i++) await Promise.resolve();
+        return [els.update_status.textContent, els.update_rollback_btn.textContent];
+    };
+    const off = await run({enabled: async () => false});
+    const avail = await run({rollbackInfo: async () => ({version: '3.1.342'}),
+        check: async () => ({latest: '3.1.344', newer: true, asset: true, size: 7.1e6})});
+    const nofolder = await run({savedFolder: async () => null});
+    ok('SHOT-GEN-DARK-1: with the page in German the Off line, the update line and the Roll Back label are German',
+       off[0] === de['set.upd_off'] && off[0] !== en['set.upd_off']
+       && avail[0] === 'Update verfügbar - v3.1.344 (7,1 MB). Drücke „Update installieren“.' && avail[1] === 'Zurück auf v3.1.342',
+       [off, avail]);
+    ok('GENERALJS-VIS-1: a line that names a button uses the button\'s translated label',
+       nofolder[0].includes('„' + de['set.choose_extension_folder'] + '“') && avail[0].includes(de['set.install_update']), nofolder);
+    const g = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const up = fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8');
+    const body = g.slice(g.indexOf('    initUpdater() {'), g.indexOf('    initPuzzleDb() {'));
+    ok('SHOT-GEN-DARK-1: no updater line is an English literal any more (Settings and the install progress)',
+       !/say\(['`]/.test(body) && !/textContent = `/.test(body) && !/onStatus\(['`]/.test(up), [body.match(/say\(['`][^)]{0,40}/), up.match(/onStatus\(['`][^)]{0,40}/)]);
+    const keys = Object.keys(en).filter(k => k.startsWith('set.upd_') || k === 'set.roll_back_to');
+    const ph = (s) => (s.match(/\{\w+\}/g) || []).sort().join();
+    const bad = fs.readdirSync(ROOT + '/src/i18n/locales').filter(f => f.endsWith('.json')).map(f => f.slice(0, -5)).filter(l => l !== 'en')
+        .flatMap(l => { const d = loc(l); return keys.filter(k => !d[k] || d[k] === en[k] || ph(d[k]) !== ph(en[k])).map(k => l + ':' + k); });
+    ok('SHOT-GEN-DARK-1: every updater line is translated in all 13 other locales, with the same placeholders', keys.length >= 36 && !bad.length, bad);
+})().catch(e => { fails++; console.log('FAIL SHOT-GEN-DARK-1 checks threw: ' + (e && e.stack || e)); });

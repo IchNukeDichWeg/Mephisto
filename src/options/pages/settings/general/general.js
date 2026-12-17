@@ -1247,7 +1247,16 @@ class GeneralSettings extends SettingsPage {
             'update_status'].map($);
         if (!cb || !checkBtn || !folderBtn || !installBtn || !status) return; // stale cached page html
 
-        const say = (t) => { status.textContent = t; };
+        const say = (line) => { status.textContent = line; };
+        const t = (k, d, v) => MephistoI18n.t(k, d, v);
+        // the lines name buttons by their translated label: a German reader was told to press
+        // "Install Update" next to a button reading "Update installieren"
+        const btn = {
+            folder: () => t('set.choose_extension_folder', 'Choose Extension Folder'),
+            install: () => t('set.install_update', 'Install Update'),
+            resume: () => t('set.finish_update', 'Finish Interrupted Update'),
+        };
+        const reloading = () => t('set.upd_reloading', 'Reloading the extension; reload your game tabs.');
         // `changed` adds "Nothing was changed.", never after a write that stopped part-way (MPH-U18)
         const oops = (e, fallback, changed) => {
             console.warn('Mephisto updater:', e);
@@ -1273,25 +1282,31 @@ class GeneralSettings extends SettingsPage {
             cb.checked = on;
             buttons.forEach(b => b.disabled = !granted);
             Object.assign(st, {on, granted, dir: null, back: null, pending: null});
-            if (!on) { layout(); return say('Off - Mephisto downloads nothing and asks GitHub for nothing extra.'); }
+            if (!on) { layout(); return say(t('set.upd_off', 'Off - Mephisto downloads nothing and asks GitHub for nothing extra.')); }
             if (!granted) {
                 layout();
-                return say('On, but Chrome is no longer holding the download permission - ' +
-                    'switch this off and on again to ask for it.');
+                return say(t('set.upd_no_permission',
+                    'On, but Chrome is no longer holding the download permission - switch this off and on again to ask for it.'));
             }
             const dir = await MephistoUpdater.savedFolder();
             st.dir = dir;
-            if (!dir) { layout(); return say(`On - you have v${current}. Choose the extension folder to finish setting this up.`); }
-            say(`On - you have v${current}, and updates go into "${dir.name}".`);
+            if (!dir) {
+                layout();
+                return say(t('set.upd_need_folder', 'On - you have v{version}. Press {button} to finish setting this up.',
+                    {version: current, button: btn.folder()}));
+            }
+            say(t('set.upd_on', 'On - you have v{version}, and updates go into "{folder}".', {version: current, folder: dir.name}));
             const [back, pending] = await Promise.all([
                 MephistoUpdater.rollbackInfo().catch(() => null),
                 MephistoUpdater.pendingInstall().catch(() => null),
             ]);
             Object.assign(st, {back, pending});
-            if (back && rollbackBtn) rollbackBtn.textContent = `Roll Back to v${back.version}`;
+            if (back && rollbackBtn) rollbackBtn.textContent = t('set.roll_back_to', 'Roll Back to v{version}', {version: back.version});
             layout();
-            if (pending) return say(`An update to v${pending.version} was interrupted before it finished. ` +
-                `Press Finish Interrupted Update - the files are already downloaded.`);
+            if (pending) {
+                return say(t('set.upd_interrupted', 'An update to v{version} was interrupted before it finished. Press {button} - the files are already downloaded.',
+                    {version: pending.version, button: btn.resume()}));
+            }
             report(await MephistoUpdater.check().catch(() => null), dir);
         };
 
@@ -1299,18 +1314,25 @@ class GeneralSettings extends SettingsPage {
             st.dir = dir || null;
             if (rel && rel.latest) latest = rel;
             layout();
-            if (!rel || !rel.latest) return say(`On - you have v${current}. Could not reach GitHub just now.`);
-            if (!rel.newer) return say(`Up to date - v${current} is the newest release.`);
-            if (!dir) return say(`Update available - v${rel.latest}. Choose the extension folder, then press Install Update.`);
-            if (!rel.asset) return say(`Update available - v${rel.latest}, but that release has no update archive. Download the full zip.`);
-            say(`Update available - v${rel.latest} (${(rel.size / 1e6).toFixed(1)} MB). Press Install Update.`);
+            if (!rel || !rel.latest) return say(t('set.upd_unreachable', 'On - you have v{version}. Could not reach GitHub just now.', {version: current}));
+            if (!rel.newer) return say(t('set.upd_current', 'Up to date - v{version} is the newest release.', {version: current}));
+            if (!dir) {
+                return say(t('set.upd_available_folder', 'Update available - v{version}. Press {folder}, then {install}.',
+                    {version: rel.latest, folder: btn.folder(), install: btn.install()}));
+            }
+            if (!rel.asset) {
+                return say(t('set.upd_no_archive', 'Update available - v{version}, but that release has no update archive. Download the full zip.',
+                    {version: rel.latest}));
+            }
+            say(t('set.upd_available', 'Update available - v{version} ({size}). Press {button}.',
+                {version: rel.latest, size: MephistoI18n.bytes(rel.size).replace(/ /g, '\u00a0'), button: btn.install()}));
         };
 
         cb.addEventListener('change', async () => {
             if (cb.checked) {
                 const granted = await MephistoUpdater.requestPermission().catch(() => false);
                 await MephistoUpdater.setEnabled(granted);
-                if (!granted) say('Chrome did not grant the download permission, so this stays off.');
+                if (!granted) say(t('set.upd_denied', 'Chrome did not grant the download permission, so this stays off.'));
             } else {
                 // intent FIRST: chrome.permissions.remove can answer false and keep the permission
                 await MephistoUpdater.setEnabled(false);
@@ -1320,7 +1342,7 @@ class GeneralSettings extends SettingsPage {
         });
 
         checkBtn.addEventListener('click', async () => {
-            say('Checking…');
+            say(t('set.upd_checking', 'Checking…'));
             buttons.forEach(b => b.disabled = true);
             const rel = await MephistoUpdater.check({force: true}).catch(() => null);
             report(rel, await MephistoUpdater.savedFolder());
@@ -1331,10 +1353,10 @@ class GeneralSettings extends SettingsPage {
             try {
                 const picked = await MephistoUpdater.pickFolder();
                 st.forceFolder = false;
-                say(`Folder set - "${picked.name}", holding v${picked.version}.`);
+                say(t('set.upd_folder_set', 'Folder set - "{folder}", holding v{version}.', {folder: picked.name, version: picked.version}));
                 report(latest || await MephistoUpdater.check().catch(() => null), {name: picked.name});
             } catch (e) {
-                if (e?.name !== 'AbortError') say(oops(e, 'Could not use that folder', false));
+                if (e?.name !== 'AbortError') say(oops(e, t('set.upd_folder_failed', 'Could not use that folder'), false));
             }
         });
 
@@ -1352,10 +1374,10 @@ class GeneralSettings extends SettingsPage {
         const runInstall = () => act(async () => {
             const res = await MephistoUpdater.install(say);
             if (res.already && res.reload) {
-                say(MephistoI18n.t('set.update_in_folder', 'v{version} is already in the extension folder, but Chrome has not loaded it yet. Reloading the extension; reload your game tabs.', {version: res.version}));
+                say(t('set.update_in_folder', 'v{version} is already in the extension folder, but Chrome has not loaded it yet. Reloading the extension; reload your game tabs.', {version: res.version}));
                 return true;
             } else if (res.already) {
-                say(`Up to date - v${res.version} is the newest release.`);
+                say(t('set.upd_current', 'Up to date - v{version} is the newest release.', {version: res.version}));
                 return false;
             }
             // the panel shows what changed once, then clears the note
@@ -1364,30 +1386,31 @@ class GeneralSettings extends SettingsPage {
             }});
             // a durable record of what is on disk: getManifest() reports the OLD version until reload
             await chrome.storage.local.set({mephisto_installed_version: res.installed});
-            const kept = res.backedUp ? ` Roll back to v${res.from} from this page if it misbehaves.` : '';
-            say(`Installed v${res.installed} over v${res.from} - ${res.files} files.${kept} ` +
-                `Reloading the extension; reload your game tabs.`);
+            const kept = res.backedUp ? ' ' + t('set.upd_kept', 'You can roll back to v{version} from this page if it misbehaves.', {version: res.from}) : '';
+            say(t('set.upd_installed', 'Installed v{version} over v{from} - {files} files.', {version: res.installed, from: res.from, files: res.files})
+                + kept + ' ' + reloading());
             return true;
-        }, 'Update failed, and nothing was changed');
+        }, t('set.upd_install_failed', 'Update failed, and nothing was changed'));
         installBtn.addEventListener('click', runInstall);
 
         rollbackBtn?.addEventListener('click', () => act(async () => {
             const res = await MephistoUpdater.rollback(say);
             // or the panel would never offer the release rolled back from again
             await chrome.storage.local.set({mephisto_installed_version: res.version});
-            say(`Rolled back to v${res.version} - ${res.files} files restored` +
-                `${res.removed ? `, ${res.removed} removed` : ''}. Reloading the extension; reload your game tabs.`);
+            say((res.removed
+                ? t('set.upd_rolled_back_removed', 'Rolled back to v{version} - {files} files restored, {removed} removed.', {version: res.version, files: res.files, removed: res.removed})
+                : t('set.upd_rolled_back', 'Rolled back to v{version} - {files} files restored.', {version: res.version, files: res.files}))
+                + ' ' + reloading());
             return true;
-        }, 'Roll back failed, and nothing was changed'));
+        }, t('set.upd_rollback_failed', 'Roll back failed, and nothing was changed')));
 
         resumeBtn?.addEventListener('click', () => act(async () => {
             const res = await MephistoUpdater.finishStaged(say);
             await chrome.storage.local.set({mephisto_whats_new: {version: res.installed, headline: res.headline || '', at: Date.now()},
                                             mephisto_installed_version: res.installed});
-            say(`Finished the update to v${res.installed} - ${res.files} files. ` +
-                `Reloading the extension; reload your game tabs.`);
+            say(t('set.upd_finished', 'Finished the update to v{version} - {files} files.', {version: res.installed, files: res.files}) + ' ' + reloading());
             return true;
-        }, 'Could not finish the update, and nothing was changed'));
+        }, t('set.upd_finish_failed', 'Could not finish the update, and nothing was changed')));
 
         // The panel's "click to install" flag holds the click's time. It is cleared BEFORE anything runs,
         // under a lock (no second install from a reload or another tab), and honoured only right after.
@@ -1408,7 +1431,7 @@ class GeneralSettings extends SettingsPage {
             if (!(await MephistoUpdater.isReady())) return;
             // the folder grant lapses across a browser restart, and asking again needs a click
             if (await MephistoUpdater.folder()) runInstall();
-            else say('One click needed: the browser wants the folder confirmed. Press Install Update.');
+            else say(t('set.upd_one_click', 'One click needed: the browser wants the folder confirmed. Press {button}.', {button: btn.install()}));
         };
 
         render().then(autostart);
