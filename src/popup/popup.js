@@ -5528,15 +5528,28 @@ async function copy_text(text) {
     }
 }
 
-// Copy `text`, flashing the button's icon as the receipt (Copy FEN, Copy PGN)
+// Copy `text` and flash a receipt for 900 ms: ✓ / ✕ on the icon (Copy FEN, Copy PGN), or the words on a
+// text button (Copy Analysis), which has no icon and showed nothing. Nothing to copy (no position, no
+// moves yet) is a receipt too: the click did nothing visible before. The label is saved once per flash
+// and one restore is pending per button: a second click inside the window saved the ✓ as the label and
+// put it back after the first restore, for good.
+const copy_receipt_timers = new Map();
 async function copy_to_button(id, text) {
-    if (!text) return;
-    const icon = PANEL_ROOT.getElementById(id)?.querySelector('.mp-icon');
-    const ok = await copy_text(text);
-    if (!icon) return;
-    const prev_icon = icon.textContent;
-    icon.textContent = ok ? '✓' : '✕';
-    setTimeout(() => { icon.textContent = prev_icon; }, 900);
+    const btn = PANEL_ROOT.getElementById(id);
+    const ok = text ? await copy_text(text) : false;
+    if (!btn) return;
+    const icon = btn.querySelector('.mp-icon');
+    const el = icon || btn;
+    if (!copy_receipt_timers.has(id)) el.dataset.copyLabel = el.textContent;
+    el.textContent = icon ? (ok ? '✓' : '✕')
+        : !text ? i18n('panel.copy_nothing', 'Nothing')
+        : ok ? i18n('panel.copied', 'Copied') : i18n('panel.copy_failed', 'Failed');
+    clearTimeout(copy_receipt_timers.get(id));
+    copy_receipt_timers.set(id, setTimeout(() => {
+        copy_receipt_timers.delete(id);
+        // a translated label is looked up again: the language may have changed during the flash
+        el.textContent = el.dataset.i18n ? i18n(el.dataset.i18n, el.dataset.copyLabel) : el.dataset.copyLabel;
+    }, 900));
 }
 
 // Everything the panel shows about this position as plain text (not markdown: it gets pasted anywhere)

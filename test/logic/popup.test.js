@@ -11465,3 +11465,49 @@ const G1 = (() => {
     ok('POPUP3-VIS-2 (3.1.343): Maia lines (one eval each, a probability per move) give no confidence label; a score engine and a single legal move still do',
        got.maia === '' && got.stockfish === 'Several equal' && got.onlyMove === 'Only move', got);
 }
+// Audit 3.1.343 POPUP3-VIS-9 / POPUP3-RARE-6 / POPUP3-VIS-3 / POPUP3-RARE-3: copy_to_button gave Copy Analysis
+// (a text button, no .mp-icon) no receipt at all, did nothing visible with nothing to copy, and a second
+// click inside the 900 ms flash saved the ✓ as the label, so FEN/PGN read ✓ for good. Runs the REAL
+// copy_to_button with a fake clock.
+(async () => {
+    const {ok, make, run} = G1;
+    const label = (t) => { const n = {textContent: t, dataset: {}}; return n; };
+    const fenIcon = label('FEN');
+    const els = {copyfen: {querySelector: (s) => s === '.mp-icon' ? fenIcon : null},
+                 qs_copyanalysis: Object.assign(label('Copy'), {querySelector: () => null})};
+    els.qs_copyanalysis.dataset.i18n = 'panel.copy';
+    const timers = [];
+    let next = 1, copyOk = true, copied = [];
+    const c = make(['=copy_receipt_timers', 'copy_to_button'], `var i18n = (k, d) => d;`, {
+        PANEL_ROOT: {getElementById: (id) => els[id] || null}, Map,
+        copy_text: async (t) => { copied.push(t); return copyOk; },
+        setTimeout: (f) => { const id = next++; timers.push({id, f}); return id; },
+        clearTimeout: (id) => { const i = timers.findIndex(t => t.id === id); if (i >= 0) timers.splice(i, 1); }});
+    const flush = () => { while (timers.length) timers.shift().f(); };
+    const click = (id, text) => run(c, `copy_to_button(${JSON.stringify(id)}, ${JSON.stringify(text)})`);
+    let err = null;
+    const got = {};
+    try {
+        await click('qs_copyanalysis', 'FEN: x');
+        got.analysis = els.qs_copyanalysis.textContent; flush(); got.analysisBack = els.qs_copyanalysis.textContent;
+        copyOk = false; await click('qs_copyanalysis', 'FEN: x');
+        got.analysisFail = els.qs_copyanalysis.textContent; flush();
+        copyOk = true; copied = [];
+        await click('qs_copyanalysis', null);
+        got.analysisEmpty = els.qs_copyanalysis.textContent; flush();
+        await click('copyfen', '');
+        got.fenEmpty = fenIcon.textContent; got.copiedEmpty = copied.length; flush();
+        // a double-click: the second copy lands while the first ✓ is still showing
+        await click('copyfen', '8/8/8/8/8/8/8/K6k w - - 0 1');
+        await click('copyfen', '8/8/8/8/8/8/8/K6k w - - 0 1');
+        got.fenFlash = fenIcon.textContent; flush(); got.fenBack = fenIcon.textContent;
+        await click('copyfen', '8/8/8/8/8/8/8/K6k w - - 0 1'); flush(); got.fenThird = fenIcon.textContent;
+    } catch (e) { err = e.message; }
+    ok('POPUP3-VIS-9 (3.1.343): Copy Analysis flashes "Copied" on its own text, then reads "Copy" again',
+       !err && got.analysis === 'Copied' && got.analysisBack === 'Copy', err || got);
+    ok('POPUP3-VIS-9 (3.1.343): ...and a failed copy says "Failed" instead of nothing', !err && got.analysisFail === 'Failed', err || got);
+    ok('POPUP3-RARE-6 (3.1.343): nothing to copy shows a receipt (✕ on FEN, "Nothing" on Copy Analysis) and copies nothing',
+       !err && got.fenEmpty === '✕' && got.analysisEmpty === 'Nothing' && got.copiedEmpty === 0, err || got);
+    ok('POPUP3-VIS-3 (3.1.343): a double-click on FEN flashes ✓ and the label comes back as FEN, also after a later click',
+       !err && got.fenFlash === '✓' && got.fenBack === 'FEN' && got.fenThird === 'FEN', err || got);
+})();
