@@ -1469,6 +1469,7 @@ async function initialize_engine(reuseWarm = false) {
     if (reuseWarm && engine_ready && fp === last_init_fp) {
         if (WASM_ENGINES.includes(config.engine)) engine = offscreen_engine;
         console.log('Engine warm - reused as-is (no reconfigure)');
+        update_engine_id();   // a reopened in-page panel is fresh markup ("-"), and no net line comes again
         return;
     }
     // The net stays loaded only when its identity (engine + variant + Maia band) is unchanged.
@@ -1528,7 +1529,9 @@ async function initialize_engine(reuseWarm = false) {
         }
     }
     engine_ready = true;
-    if (last_init_engine !== config.engine) { engine_net_seen = ''; update_engine_id(); }
+    if (last_init_engine !== config.engine) engine_net_seen = '';
+    // every time, not only on an engine switch: a reload with the net kept rebuilt the row as "-"
+    update_engine_id();
     last_init_engine = config.engine;
     last_init_variant = config.variant;
     last_init_maia = config.maia_level;

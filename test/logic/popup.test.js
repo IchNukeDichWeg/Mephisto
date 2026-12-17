@@ -10248,3 +10248,33 @@ const G1 = (() => {
             els.qs_maia3_elo.value === '2100' && els.qs_maia3_elo.props['--fill'] === '75%', [els.qs_maia3_elo.value, els.qs_maia3_elo.props]);
     } catch (e) { fails++; console.log('FAIL POPUP1-VIS-3 threw: ' + (e && e.stack || e)); }
 }
+// ---- audit 3.1.343 POPUP1-VIS-5: a reopened in-page panel shows the loaded engine and net, not "-" ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    try {
+        let row;
+        const fresh = () => { row = {textContent: '-', title: ''}; };   // the markup a reopen rebuilds
+        const sel = {options: [{value: 'remote', textContent: 'Remote Engine'}]};
+        const c = vm.createContext({console: {log() {}, warn() {}}, Promise, JSON,
+            PANEL_ROOT: {getElementById: (id) => id === 'qs_engine_id' ? row : id === 'qs_engine' ? sel : null}});
+        vm.runInContext(`var config = {engine: 'remote', variant: 'chess', memory: 64, threads: 1, elo: 0, premove: false, maia_level: '1500', rodent_personality: '---'};
+            var engine, engine_ready = false, last_init_engine = null, last_init_variant = null, last_init_maia = null, last_init_fp = null;
+            var one_pass_owed = 0, pending_engine_options = {}, search_active = false, remote_multipv_set = null, engine_net_seen = '';
+            var WASM_ENGINES = [], offscreen_engine = {};
+            var is_remote = () => true, effective_multipv = () => 1, remote_engine_options = () => ({}),
+                request_remote_configure = () => Promise.resolve({}), note_remote_elo = () => {}, on_remote_error = () => {};
+            ${['engine_label', 'update_engine_id', 'initialize_engine'].map(n => declSrc(pj, n)).join('\n')}`, c);
+        fresh();
+        await vm.runInContext('initialize_engine(true)', c);
+        vm.runInContext("engine_net_seen = 'lc0-t3.onnx'; update_engine_id();", c);   // the net line, once per load
+        ok('POPUP1-VIS-5: the first open shows the engine and its net', row.textContent === 'Remote Engine - lc0-t3.onnx', row.textContent);
+        fresh();
+        await vm.runInContext('initialize_engine(true)', c);   // warm reopen: same fingerprint
+        ok('POPUP1-VIS-5: a warm reopen fills the rebuilt row from what is known', row.textContent === 'Remote Engine - lc0-t3.onnx', row.textContent);
+        fresh();
+        vm.runInContext('config.elo = 1800;', c);
+        await vm.runInContext('initialize_engine(true)', c);   // same engine, new fingerprint: the net stays loaded
+        ok('POPUP1-VIS-5: a reload that keeps the engine fills the rebuilt row too', row.textContent === 'Remote Engine - lc0-t3.onnx', row.textContent);
+    } catch (e) { fails++; console.log('FAIL POPUP1-VIS-5 threw: ' + (e && e.stack || e)); }
+})();
