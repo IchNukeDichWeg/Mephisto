@@ -23,11 +23,18 @@
 
 <body>
 <button data-i18n-tip="panel.tip.settings" id="config" class="waves-effect waves-light btn tooltipped" data-position="left" data-tooltip="Settings">
-    <i class="mp-icon">⚙</i>
+    <svg class="mp-svg-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
+         stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="3"/>
+        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+    </svg>
 </button>
 <button data-i18n-tip="panel.tip.re_detect_the_game_rescan" id="recheck" class="waves-effect waves-light btn tooltipped" data-position="left"
         data-tooltip="Re-detect the game: rescan the page and restart the analysis">
-    <i class="mp-icon">↻</i>
+    <svg class="mp-svg-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
+         stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M23 4v6h-6"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
+    </svg>
 </button>
 <button data-i18n-tip="panel.tip.set_up_a_position_paste" id="setupfen" aria-label="Set up a position" data-i18n-aria="panel.aria.setup_fen" class="waves-effect waves-light btn tooltipped" data-position="left"
         data-tooltip="Set up a position: paste a FEN to analyse it instead of the board on the page. While a position is set the panel stops following the page; click again (or Re-detect) to go back to the live game.">
@@ -51,7 +58,10 @@
          stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h4l2-6 3 12 2-6h5"/></svg>
 </button>
 <button data-i18n-tip="panel.tip.analysis_board" id="analyze" class="waves-effect waves-light btn tooltipped" data-position="right" data-tooltip="Analysis Board">
-    <i class="mp-icon">⧉</i>
+    <svg class="mp-svg-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
+         stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="3" width="13" height="13" rx="1"/><rect x="8" y="8" width="13" height="13" rx="1"/>
+    </svg>
 </button>
 <button data-i18n-tip="panel.tip.copy_the_current_fen" id="copyfen" class="waves-effect waves-light btn tooltipped" data-position="right" data-tooltip="Copy the current FEN">
     <i class="mp-icon mp-label">FEN</i>

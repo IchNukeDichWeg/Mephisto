@@ -297,29 +297,31 @@ html, body {
     white-space: nowrap;
 }
 
-/* The bottom button row. FEN/PGN end at x=152 of the 378px column, leaving 226px: 5x48 does not fit,
-   five 42px buttons on a 45px pitch do (left edges 156/201/246/291/336), clear of quick settings. */
+/* The bottom button row: one 4px gap and a 5px inset at both ends of the 378px column (5..373 holds
+   6x42 + 2x44 + 7x4 = 368). Mixed 48/46/42 widths on gaps of 5/2/4/3px read as uneven, and the gear
+   ended on the quick-settings border. FEN/PGN keep 2px more for their text; the icons sit on a 46px
+   pitch (left edges 147/193/239/285/331). */
 #config, #recheck, #selftest, #setupfen, #snapfen, #analyze, #copyfen, #copypgn {
     position: absolute;
     bottom: 5px;
     min-width: 0;
     padding: 0;
 }
-#config, #recheck, #selftest, #setupfen, #snapfen {
+#config, #recheck, #selftest, #setupfen, #snapfen, #analyze {
     width: 42px;
     display: flex;
     align-items: center;
     justify-content: center;
 }
-#config   { right: 190px; }
-#recheck  { right: 235px; } /* beside the settings gear */
-#selftest { right: 280px; } /* beside re-detect */
-#setupfen { right: 325px; } /* set up a position by FEN */
-#snapfen  { right: 370px; } /* read the position off the screen */
-#analyze { left: 5px; width: 48px; }
-#copyfen, #copypgn { width: 46px; }
-#copyfen { left: 58px; }
-#copypgn { left: 106px; }
+#config   { right: 195px; }
+#recheck  { right: 241px; } /* beside the settings gear */
+#selftest { right: 287px; } /* beside re-detect */
+#setupfen { right: 333px; } /* set up a position by FEN */
+#snapfen  { right: 379px; } /* read the position off the screen */
+#analyze { left: 5px; }
+#copyfen, #copypgn { width: 44px; }
+#copyfen { left: 51px; }
+#copypgn { left: 99px; }
 
 #quick-settings {
     position: absolute;
@@ -815,10 +817,11 @@ body.mephisto-dark #eval-bar {
 body.mephisto-dark #alt-lines::-webkit-scrollbar { width: 8px; }
 body.mephisto-dark #alt-lines::-webkit-scrollbar-thumb { background: #34353d; border-radius: 4px; }
 
-/* Panel button glyphs, not the Material-Icons webfont: a page's CSP can block that remote fetch.
-   Their size is pinned per button id below. */
+/* Panel button labels (FEN/PGN), not the Material-Icons webfont: a page's CSP can block that remote
+   fetch. Their size is pinned per button id below. */
 .mp-icon { font-style: normal; }
-/* inline-SVG button icon (self-test): vertically centred, inherits the button's text colour */
+/* inline-SVG button icon (every icon button): vertically centred, inherits the button's text colour.
+   The gear and Analysis Board glyphs drew visibly smaller than the 20px SVGs beside them. */
 .mp-svg-icon { display: block; }
 
 /* The in-page panel is a fixed-height box (measured 646px of content in a 540px box with every row
@@ -1094,8 +1097,6 @@ body.mephisto-dark #game-detection.unsupported { color: #ff7a70; }
     font-weight: 600;
     letter-spacing: .3px;
 }
-#config .mp-icon, #recheck .mp-icon, #selftest .mp-icon, #setupfen .mp-icon,
-#snapfen .mp-icon, #analyze .mp-icon { font-size: 19px; line-height: 26px; }
 
 /* Readout: the move keeps the weight; everything under it is smaller, quieter and tabular. */
 #moves {
