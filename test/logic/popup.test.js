@@ -13452,3 +13452,40 @@ const G1 = (() => {
     const ill = run(false, 'Read a position that is not legal - try dragging a box around the board');
     ok('VIS-OVERLAYS-16: ...a message with no full stop gets one before the note', /the board\. Drag-select works/.test(ill.text), ill.text);
 }
+
+// ---- audit 3.1.343 CONTENT2-RARE-1: a close calls off a puzzle move in its think, so the reopened panel may send it again ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const fn = (name) => { try { return declSrc(psrc, name) + '\n'; } catch (e) { return ''; } };
+    const sl = (from, to) => { const a = psrc.indexOf(from); return psrc.slice(a, psrc.indexOf(to, a)); };
+    const run = async (rebuild) => {
+        const sent = [];
+        const c = vm.createContext({console: {log() {}, warn() {}}, setTimeout, clearTimeout, clearInterval, Date,
+            config: {puzzle_mode: true, autoplay: true}, last_eval: {fen: '6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1'},
+            setup_fen: null, puzzle_last_sent: {key: null, at: 0}, puzzle_move_timer: null, puzzle_retry_timer: null,
+            puzzle_retry: {key: null, until: 0}, PUZZLE_MOVE_RETRY_MS: 1500, PUZZLE_MOVE_WINDOW_MS: 9000,
+            puzzle_defer_timer: null, puzzle_deferred: null,   // suspend() drops a deferred puzzle move too
+            puzzle_key: (f) => String(f).split(' ').slice(0, 2).join(' '), puzzle_move_delay_ms: () => 20,
+            puzzle_move_ready: () => 'a1a8', show_puzzle_answer() {},
+            bgTrace() {}, our_side: () => 'white', safe_deselect_square: () => null, fresh_timing: () => ({think_time: 0}),
+            move_situation: () => null, our_turn_at: 0, session_counted_fen: null, session_note_move() {}, analysed_push_key: 'k',
+            send_to_active_tab: (m) => sent.push(m), search_active: false, pending_stops: 0, stop_charged_at: 0, remote_gen: 0,
+            native_inflight: null, send_engine_uci() {}, PANEL_BOOTED: true, snap_gen: 0, fen_poll_timer: null,
+            dispose_threat_human() {}, ua_dispose() {}, user_arrows: [], ua_last_sent: '', engine_hint_arrows: [],
+            snap_crop: null, setup_view: null, snap_follow_stop() {}, stash_setup_state() {}, stop_current_engine() {},
+            turn_override: null, turn_detected_prev: null, turn_detected_board: null, panel_rebuild_pending: false});
+        vm.runInContext(fn('puzzle_send_still_wanted') + sl('function request_automove(', 'function request_double_premove(')
+            + fn('abandon_search') + 'var Panel = {' + sl('    suspend: () => {', '    // King-switch tap') + '};', c);
+        vm.runInContext("request_automove('a1a8')", c);
+        await new Promise(r => setTimeout(r, 80));   // past the pause: the move is with the content script, in its think
+        // the X or Panic (closePanel calls the session off), or an engine change (the session plays on)
+        vm.runInContext(`panel_rebuild_pending = ${rebuild}; Panel.suspend(); PANEL_BOOTED = true; request_automove('a1a8')`, c);
+        await new Promise(r => setTimeout(r, 80));
+        return sent.filter(m => m.automove).length;
+    };
+    try {
+        ok('CONTENT2-RARE-1: closed while the sent puzzle move thinks, then reopened: the move is sent again', await run(false) === 2);
+        ok('CONTENT2-RARE-1: ...but not after a rebuild, where the first one still plays', await run(true) === 1);
+    } catch (e) { fails++; console.log('FAIL CONTENT2-RARE-1 checks threw: ' + (e && e.stack || e)); }
+})();

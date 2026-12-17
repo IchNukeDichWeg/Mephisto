@@ -11997,6 +11997,10 @@ self.MephistoPanel = {
         panel_rebuild_pending = false;
         // a puzzle move in its pre-move pause dies with the panel; it was never sent, so its record goes too
         if (puzzle_move_timer) { clearTimeout(puzzle_move_timer); puzzle_move_timer = null; puzzle_last_sent = {key: null, at: 0}; }
+        // ...and so does one already sent: a close calls off a move still in its think (closePanel), so
+        // on reopen "already moved from this position" waited for a reply that never came. A rebuild
+        // keeps it: there the sent move still plays.
+        if (!rebuild) puzzle_last_sent = {key: null, at: 0};
         clearTimeout(puzzle_retry_timer);
         // a position waiting on the puzzle database: its watchdog re-entered on_new_pos on the closed panel
         clearTimeout(puzzle_defer_timer); puzzle_deferred = null;
