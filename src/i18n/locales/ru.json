@@ -698,6 +698,7 @@
   "an.match_stopping": "Остановка...",
   "an.pocket_drop": "Щёлкните, затем щёлкните пустое поле, чтобы поставить фигуру",
   "an.pocket_theirs": "В руке у соперника",
+  "an.pocket_empty": "нет фигур в руке",
   "an.click_to_play": "Щёлкните, чтобы сыграть {move}",
   "an.eval_title": "Оценка",
   "an.nav_start": "Начало",

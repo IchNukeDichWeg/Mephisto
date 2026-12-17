@@ -698,6 +698,7 @@
   "an.match_stopping": "正在停止...",
   "an.pocket_drop": "点击后再点一个空格即可打入",
   "an.pocket_theirs": "对手手中的棋子",
+  "an.pocket_empty": "手中无棋子",
   "an.click_to_play": "点击走 {move}",
   "an.eval_title": "评估",
   "an.nav_start": "开头",

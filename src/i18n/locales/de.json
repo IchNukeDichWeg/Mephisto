@@ -698,6 +698,7 @@
   "an.match_stopping": "Wird gestoppt...",
   "an.pocket_drop": "Klicke, dann auf ein leeres Feld, um die Figur einzusetzen",
   "an.pocket_theirs": "Beim Gegner in der Hand",
+  "an.pocket_empty": "keine Figuren in der Hand",
   "an.click_to_play": "Klicken, um {move} zu spielen",
   "an.eval_title": "Bewertung",
   "an.nav_start": "Anfang",

@@ -698,6 +698,7 @@
   "an.match_stopping": "Parando...",
   "an.pocket_drop": "Clique e depois clique numa casa vazia para colocar a peça",
   "an.pocket_theirs": "Na mão do adversário",
+  "an.pocket_empty": "nenhuma peça na mão",
   "an.click_to_play": "Clique para jogar {move}",
   "an.eval_title": "Avaliação",
   "an.nav_start": "Início",

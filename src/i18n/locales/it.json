@@ -698,6 +698,7 @@
   "an.match_stopping": "Arresto in corso...",
   "an.pocket_drop": "Fai clic, poi clic su una casa vuota per paracadutare",
   "an.pocket_theirs": "In mano all'avversario",
+  "an.pocket_empty": "nessun pezzo in mano",
   "an.click_to_play": "Fai clic per giocare {move}",
   "an.eval_title": "Valutazione",
   "an.nav_start": "Inizio",

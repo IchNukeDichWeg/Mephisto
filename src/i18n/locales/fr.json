@@ -698,6 +698,7 @@
   "an.match_stopping": "Arrêt en cours...",
   "an.pocket_drop": "Cliquez, puis cliquez sur une case vide pour parachuter",
   "an.pocket_theirs": "Dans la réserve de l'adversaire",
+  "an.pocket_empty": "aucune pièce en réserve",
   "an.click_to_play": "Cliquez pour jouer {move}",
   "an.eval_title": "Évaluation",
   "an.nav_start": "Début",

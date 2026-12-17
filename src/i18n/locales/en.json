@@ -698,6 +698,7 @@
   "an.match_stopping": "Stopping...",
   "an.pocket_drop": "Click, then click an empty square to drop",
   "an.pocket_theirs": "Held by the opponent",
+  "an.pocket_empty": "no pieces in hand",
   "an.click_to_play": "Click to play {move}",
   "an.eval_title": "Evaluation",
   "an.nav_start": "Start",

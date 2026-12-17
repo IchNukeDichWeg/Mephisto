@@ -698,6 +698,7 @@
   "an.match_stopping": "Stoppen...",
   "an.pocket_drop": "Klik, en klik dan op een leeg veld om het stuk te plaatsen",
   "an.pocket_theirs": "In handen van de tegenstander",
+  "an.pocket_empty": "geen stukken in de hand",
   "an.click_to_play": "Klik om {move} te spelen",
   "an.eval_title": "Evaluatie",
   "an.nav_start": "Begin",

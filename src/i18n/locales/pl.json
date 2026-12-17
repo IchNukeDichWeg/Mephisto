@@ -698,6 +698,7 @@
   "an.match_stopping": "Zatrzymywanie...",
   "an.pocket_drop": "Kliknij, a potem kliknij puste pole, aby postawić bierkę",
   "an.pocket_theirs": "W ręce przeciwnika",
+  "an.pocket_empty": "brak bierek w ręce",
   "an.click_to_play": "Kliknij, aby zagrać {move}",
   "an.eval_title": "Ocena",
   "an.nav_start": "Początek",

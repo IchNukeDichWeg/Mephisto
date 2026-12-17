@@ -698,6 +698,7 @@
   "an.match_stopping": "Deteniendo...",
   "an.pocket_drop": "Haz clic y luego en una casilla vacía para soltar la pieza",
   "an.pocket_theirs": "En manos del rival",
+  "an.pocket_empty": "ninguna pieza en mano",
   "an.click_to_play": "Haz clic para jugar {move}",
   "an.eval_title": "Evaluación",
   "an.nav_start": "Inicio",

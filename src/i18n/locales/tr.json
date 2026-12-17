@@ -698,6 +698,7 @@
   "an.match_stopping": "Durduruluyor...",
   "an.pocket_drop": "Tıklayın, sonra taşı koymak için boş bir kareye tıklayın",
   "an.pocket_theirs": "Rakibin elinde",
+  "an.pocket_empty": "elde taş yok",
   "an.click_to_play": "{move} oynamak için tıklayın",
   "an.eval_title": "Değerlendirme",
   "an.nav_start": "Başlangıç",

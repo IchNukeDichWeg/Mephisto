@@ -698,6 +698,7 @@
   "an.match_stopping": "중지하는 중...",
   "an.pocket_drop": "클릭한 다음 빈 칸을 클릭하면 기물을 놓습니다",
   "an.pocket_theirs": "상대가 보유한 기물",
+  "an.pocket_empty": "손에 든 기물 없음",
   "an.click_to_play": "클릭하면 {move}을(를) 둡니다",
   "an.eval_title": "평가",
   "an.nav_start": "처음",

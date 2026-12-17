@@ -3704,3 +3704,19 @@ globalThis.largeBoardTable = () => {
     ok('ANALYSIS-VIS-19: the column-1 title carries no data-i18n, so the page\'s i18n pass after init() cannot write "Engine moves" back over the engine name',
        /<span id="an_engine_title">Engine moves<\/span>/.test(html) && !/data-i18n="an\.engine_moves"/.test(html));
 }
+// ---- ANALYSIS-VIS-9: the crazyhouse "no pieces in hand" line goes through the page's language ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const de = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
+    const host = () => ({innerHTML: '', classList: {toggle() {}}, querySelectorAll: () => []});
+    const els = {an_pocket_top: host(), an_pocket_bottom: host()};
+    const c = vm.createContext({$: id => els[id] || null, anVariant: () => 'crazyhouse', esc: String, flipped: false, armedDrop: null,
+        positions: [{fen: '', turn: 'w', holdings: {w: '', b: ''}}], cursor: 0, pocketHtml: () => '', armDrop() {},
+        MephistoI18n: {t: (k, d) => de[k] ?? d}});
+    vm.runInContext(decls(an, 'tr', 'renderPockets'), c);
+    c.renderPockets();
+    ok('ANALYSIS-VIS-9: an empty crazyhouse pocket reads in the page\'s language, not hard-coded English',
+       de['an.pocket_empty'] && els.an_pocket_top.innerHTML.includes(de['an.pocket_empty']) && !/no pieces in hand/.test(els.an_pocket_bottom.innerHTML),
+       [els.an_pocket_top.innerHTML]);
+}

@@ -1380,7 +1380,7 @@ function renderPockets() {
     const pos = positions[cursor];
     if (!pos) return;
     // arming only on the side TO MOVE; an-pk-row puts the pieces in the grid's board column
-    const row = (html) => `<div class="an-pk-row">${html || '<span class="an-pk-none">no pieces in hand</span>'}</div>`;
+    const row = (html) => `<div class="an-pk-row">${html || `<span class="an-pk-none">${esc(tr('an.pocket_empty', 'no pieces in hand'))}</span>`}</div>`;
     for (const [host, side] of [[top, flipped ? 'w' : 'b'], [bottom, flipped ? 'b' : 'w']]) {
         host.innerHTML = row(pocketHtml(side, pos.holdings?.[side], pos.turn === side));
         host.querySelectorAll('[data-drop]').forEach(el => el.addEventListener('click', () => armDrop(el.dataset.drop)));

@@ -698,6 +698,7 @@
   "an.match_stopping": "रोका जा रहा है...",
   "an.pocket_drop": "क्लिक करें, फिर मोहरा रखने के लिए किसी खाली खाने पर क्लिक करें",
   "an.pocket_theirs": "प्रतिद्वंद्वी के हाथ में",
+  "an.pocket_empty": "हाथ में कोई मोहरा नहीं",
   "an.click_to_play": "{move} चलने के लिए क्लिक करें",
   "an.eval_title": "मूल्यांकन",
   "an.nav_start": "शुरुआत",

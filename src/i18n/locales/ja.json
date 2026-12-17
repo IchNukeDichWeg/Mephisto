@@ -698,6 +698,7 @@
   "an.match_stopping": "停止中...",
   "an.pocket_drop": "クリックしてから空きマスをクリックすると駒を打てます",
   "an.pocket_theirs": "相手の持ち駒",
+  "an.pocket_empty": "持ち駒なし",
   "an.click_to_play": "クリックで {move} を指す",
   "an.eval_title": "評価値",
   "an.nav_start": "最初",
