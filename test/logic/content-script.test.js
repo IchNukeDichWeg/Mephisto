@@ -1649,7 +1649,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const span = '\n' + declSrc(cs, 'clickLandsOn') + '\n' + declSrc(cs, 'pressControl') + '\n';
+    const span = '\n' + declSrc(cs, 'clickLandsOn') + '\n' + declSrc(cs, 'pressControl') + '\nfunction useBackend() { return false; }\n' + declSrc(cs, 'trustedPress') + '\n';
     // the control never leaves the document (a chess.com button behind its modal); `top` is what sits at its centre
     const run = (top, answer) => {
         const c = vm.createContext({cdp: 0, clicks: 0, END_ACTION_VERIFY_MS: 400, setTimeout: (f) => f(), console: {}});
@@ -2281,7 +2281,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             setTimeout: (f) => { timers.push(f); return timers.length; }, clearTimeout() {},
             GRIND_SITES: {lichess: {box: () => ({})}}, panelRunning: () => true, heldWhileAway: () => false,
             config: {accept_rematch: true, autoplay: true}, rematchOffer: () => btn, REMATCH_PAUSE_MS: [0, 0], REMATCH_VERIFY_MS: 0, REMATCH_REARM_MS: 0});
-        vm.runInContext('var rematchTimer = null; const GRIND_VERIFY_MS = 0;' + ['clickLandsOn', 'grindClick', 'rematchTick'].map(n => declSrc(csrc, n)).join('\n') + '\n', c);
+        vm.runInContext('var rematchTimer = null; const GRIND_VERIFY_MS = 0; function useBackend() { return false; }' + ['clickLandsOn', 'trustedPress', 'grindClick', 'rematchTick'].map(n => declSrc(csrc, n)).join('\n') + '\n', c);
         if (which === 'grind') vm.runInContext('grindClick', c)(btn);
         else { vm.runInContext('rematchTick()', c); timers.shift()(); }
         const cdp = sent.filter(m => m.cdpClick).length;
@@ -2617,6 +2617,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         function setInterval() {}
         function rematchOffer() { return btnEl; } function grindNewGameButton() { return btnEl; }
         function grindClick() { clicks.push('grind'); } function clickLandsOn() { return true; }
+        function useBackend() { return false; }
+        ${declSrc(s, 'trustedPress') + '\n'}
         function puzzleNextButton() { return btnEl; } function puzzleNextDelayMs() { return 0; }
         function simulateClickSquare() { clicks.push('next'); return Promise.resolve(); }
         function bgLogAlways() {}
@@ -2903,7 +2905,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 (() => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const press = '\n' + declSrc(cs, 'clickLandsOn') + '\n' + declSrc(cs, 'pressControl') + '\n';
+    const press = '\n' + declSrc(cs, 'clickLandsOn') + '\n' + declSrc(cs, 'pressControl') + '\nfunction useBackend() { return false; }\n' + declSrc(cs, 'trustedPress') + '\n';
     const span = ['RESIGN_CHECK_MS', 'CONFIRM_POLL_MS', 'repushAsResume', 'resignFailed', 'doGameAction'].map(n => declSrc(cs, n)).join('\n') + '\n';
     // workerMs: how long the worker takes to land a trusted click (1.4-1.6 s measured under load)
     const run = (kind, workerMs) => {
@@ -3023,6 +3025,10 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             const REMATCH_PAUSE_MS = [1200, 2800], REMATCH_VERIFY_MS = 1500, REMATCH_REARM_MS = 6000;
             function rematchOffer() { return offer ? btnEl : null; } function grindNewGameButton() { return btnEl; }
             function grindClick() { clicks.push('grind'); } function clickLandsOn() { return true; }
+            function useBackend() { return false; }
+            ${declSrc(s, 'trustedPress') + '\n'}
+        function useBackend() { return false; }
+        ${declSrc(s, 'trustedPress') + '\n'}
             function bgLogAlways() {}
             ${declSrc(s, 'tabActive') + '\n'}
             ${declSrc(s, 'grindCancel') + '\n'}
@@ -5745,6 +5751,8 @@ function panelDragRig(opts = {}) {
             ${declSrc(s, 'GRIND_VERIFY_MS')}
             const REMATCH_PAUSE_MS = [0, 0], REMATCH_REARM_MS = 6000;
             ${declSrc(s, 'REMATCH_VERIFY_MS')}
+            function useBackend() { return false; }
+            ${declSrc(s, 'trustedPress') + '\n'}
             ${declSrc(s, 'grindClick') + '\n'}
             ${declSrc(s, 'rematchTick') + '\n'}`, c);
         if (which === 'grind') vm.runInContext('grindClick', c)(btn); else vm.runInContext('rematchTick()', c);
@@ -5834,4 +5842,40 @@ function panelDragRig(opts = {}) {
     ok('CONTENT3-RARE-8 (3.1.343): a draw accepted at once brings the game-over modal, and its primary button is not pressed',
        confirm('game-over') === null, confirm('game-over'));
     ok('...while the draw or resign confirm of a live game is still found', confirm('confirm') === 'confirm', confirm('confirm'));
+}
+// ---- CONTENT3-RARE-4 (3.1.343): with the Python backend on, game-end presses go the backend's way, never a raw debugger click ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const span = ['clickLandsOn', 'trustedPress', 'pressControl', 'grindClick', 'BACKEND_RETRY_MS', 'backendDownUntil', 'backendRefused']
+        .map(n => declSrc(cs, n)).join('\n') + '\n';
+    // answer: what the panel returns for the backend click (undefined = done; {backendFailed} = nobody on localhost:8080)
+    const run = async (which, backend, answer) => {
+        const st = {cdp: 0, panel: [], clicks: 0, landed: 0};
+        const el = {getBoundingClientRect: () => ({left: 100, top: 200, width: 40, height: 20}), click: () => { st.clicks++; }, contains: (n) => n === el};
+        const c = vm.createContext({el, Date, Promise, setTimeout: (f) => f(), GRIND_VERIFY_MS: 0, site: 'lichess',
+            GRIND_SITES: {lichess: {box: () => st.clicks ? null : {}}},
+            document: {contains: () => true, elementFromPoint: () => el},
+            chrome: {runtime: {lastError: undefined, sendMessage: (m, cb) => { if (m.cdpClick) st.cdp++; cb && cb({ok: true}); }}},
+            useBackend: () => backend, toClickXY: (x, y) => [x * 2 + 1, y * 2 + 2],
+            sendToPanel: (m) => { st.panel.push(m); return Promise.resolve(answer); }});
+        vm.runInContext(span, c);
+        if (which === 'press') vm.runInContext('pressControl(el, () => { landed++; })', Object.assign(c, {landed: 0}));
+        else vm.runInContext('grindClick(el)', c);
+        for (let i = 0; i < 5; i++) await Promise.resolve();
+        st.landed = c.landed;
+        return st;
+    };
+    (async () => {
+        let r = await run('press', true, undefined);
+        ok('CONTENT3-RARE-4 (3.1.343): Auto Resign with the Python backend sends the press to the backend at screen coordinates, no debugger click',
+           r.cdp === 0 && r.panel.length === 1 && r.panel[0].click && r.panel[0].backend === true && r.panel[0].x === 241 && r.panel[0].y === 422
+           && r.clicks === 0 && r.landed === 1, r);
+        r = await run('press', true, {backendFailed: true});
+        ok('...a backend that does not answer falls back to one direct click', r.cdp === 0 && r.clicks === 1 && r.landed === 1, r);
+        r = await run('grind', true, undefined);
+        ok('...Grind Mode\'s New Game goes the same way', r.cdp === 0 && r.panel.length === 1 && r.panel[0].backend === true, r);
+        r = await run('press', false, undefined);
+        ok('...and without the backend the press is still the debugger\'s trusted click', r.cdp === 1 && r.panel.length === 0 && r.clicks === 0, r);
+    })();
 }

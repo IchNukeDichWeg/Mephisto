@@ -4595,6 +4595,24 @@ function clickLandsOn(el, x, y) {
     try { const hit = document.elementFromPoint(x, y); return !!hit && (hit === el || el.contains(hit)); }
     catch (e) { return false; }
 }
+// One trusted press at CSS (x, y) for a game-end control; `done(ok)` once it settled. With the Python
+// backend on it goes the way a move does: a raw cdpClick attached the debugger at game end (the infobar
+// that backend exists to avoid) and clicked a point measured before that infobar shrank the page.
+function trustedPress(x, y, done) {
+    if (useBackend()) {
+        let sent;
+        try {
+            const [sx, sy] = toClickXY(x, y);
+            sent = sendToPanel({click: true, x: sx, y: sy, travelMs: 0, sentAt: Date.now(), backend: true});
+        } catch (e) { done(false); return; }
+        Promise.resolve(sent).then(backendRefused).then(() => done(true), () => done(false));
+        return;
+    }
+    try {
+        chrome.runtime.sendMessage({cdpClick: true, x, y, travelMs: 0},
+            (res) => { void chrome.runtime.lastError; done(!!res?.ok); });
+    } catch (e) { done(false); }
+}
 function grindClick(el) {
     const r = el.getBoundingClientRect();
     if (!r.width || !r.height) return;
@@ -4605,10 +4623,7 @@ function grindClick(el) {
     }, GRIND_VERIFY_MS);
     // covered: no coordinate click at all; the check clicks the element itself
     if (!clickLandsOn(el, x, y)) { verify(); return; }
-    try {
-        chrome.runtime.sendMessage({cdpClick: true, x, y, travelMs: 0},
-            () => { void chrome.runtime.lastError; verify(); });
-    } catch (e) { verify(); }
+    trustedPress(x, y, verify);
 }
 
 // ---- RESIGNING AND OFFERING A DRAW -------------------------------------------------------------
@@ -4652,8 +4667,8 @@ const END_ACTION_SITES = {
 };
 
 // ONE press: a trusted click when the centre of `el` is on `el` itself, falling back to el.click()
-// only when the worker reports the click failed; when covered (our panel sits over lichess's control
-// row) el.click() directly. Clicking again because the control was "still there" double-clicked a
+// only when the worker (or the Python backend) reports the click failed; when covered (our panel
+// sits over lichess's control row) el.click() directly. Clicking again because the control was "still there" double-clicked a
 // control that stays mounted behind its own confirm, closing the confirm or offering twice.
 // `landed` runs once the press has happened, so a caller times what it opens from then.
 function pressControl(el, landed = () => {}) {
@@ -4664,13 +4679,10 @@ function pressControl(el, landed = () => {}) {
         try { el.click(); } catch (e) { /* silent by design */ }
     };
     if (!r.width || !r.height || !clickLandsOn(el, x, y)) { direct(); landed(); return; }   // covered
-    try {
-        chrome.runtime.sendMessage({cdpClick: true, x, y, travelMs: 0}, (res) => {
-            void chrome.runtime.lastError;
-            if (!res?.ok) direct();                  // refused, failed, or no worker: the click never happened
-            landed();
-        });
-    } catch (e) { direct(); landed(); }
+    trustedPress(x, y, (ok) => {
+        if (!ok) direct();                           // refused, failed, or no worker: the click never happened
+        landed();
+    });
 }
 
 // The panel withholds the move once it resigns, so a resign that did not happen is reported and the
@@ -4794,10 +4806,7 @@ function rematchTick() {
         }, REMATCH_VERIFY_MS);
         // covered by our panel: no coordinate click; the still-glowing check presses it
         if (!clickLandsOn(btn, x, y)) { verify(); return; }
-        try {
-            chrome.runtime.sendMessage({cdpClick: true, x, y, travelMs: 0},
-                () => { void chrome.runtime.lastError; verify(); });
-        } catch (e) { verify(); }
+        trustedPress(x, y, verify);
     }, lo + Math.random() * (hi - lo));
 }
 
