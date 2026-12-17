@@ -436,6 +436,7 @@
   "rv.budget": "Budget",
   "rv.depth": "Tiefe",
   "rv.time_per_move": "Zeit pro Zug",
+  "rv.unit_s": "s",
   "rv.lines": "Mehrere Linien",
   "rv.human_model": "Menschmodell",
   "rv.off": "Aus",

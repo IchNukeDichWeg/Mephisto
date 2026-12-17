@@ -436,6 +436,7 @@
   "rv.budget": "Presupuesto",
   "rv.depth": "Profundidad",
   "rv.time_per_move": "Tiempo por jugada",
+  "rv.unit_s": "s",
   "rv.lines": "Líneas múltiples",
   "rv.human_model": "Modelo humano",
   "rv.off": "Apagado",

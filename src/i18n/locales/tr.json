@@ -436,6 +436,7 @@
   "rv.budget": "Bütçe",
   "rv.depth": "Derinlik",
   "rv.time_per_move": "Hamle başına süre",
+  "rv.unit_s": "sn",
   "rv.lines": "Çoklu varyant",
   "rv.human_model": "İnsan modeli",
   "rv.off": "Kapalı",

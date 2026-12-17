@@ -436,6 +436,7 @@
   "rv.budget": "预算",
   "rv.depth": "深度",
   "rv.time_per_move": "每步用时",
+  "rv.unit_s": "秒",
   "rv.lines": "多变例",
   "rv.human_model": "人类模型",
   "rv.off": "关",

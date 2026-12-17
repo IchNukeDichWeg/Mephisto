@@ -544,6 +544,7 @@
   "rv.budget": "Budget",
   "rv.depth": "Depth",
   "rv.time_per_move": "Time per move",
+  "rv.unit_s": "s",
   "rv.lines": "Multi Lines",
   "rv.human_model": "Human model",
   "rv.off": "Off",

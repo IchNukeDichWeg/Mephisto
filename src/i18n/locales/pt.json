@@ -436,6 +436,7 @@
   "rv.budget": "Orçamento",
   "rv.depth": "Profundidade",
   "rv.time_per_move": "Tempo por lance",
+  "rv.unit_s": "s",
   "rv.lines": "Múltiplas linhas",
   "rv.human_model": "Modelo humano",
   "rv.off": "Desligado",

@@ -436,6 +436,7 @@
   "rv.budget": "Budget",
   "rv.depth": "Diepte",
   "rv.time_per_move": "Tijd per zet",
+  "rv.unit_s": "s",
   "rv.lines": "Meerdere lijnen",
   "rv.human_model": "Menselijk model",
   "rv.off": "Uit",

@@ -436,6 +436,7 @@
   "rv.budget": "Бюджет",
   "rv.depth": "Глубина",
   "rv.time_per_move": "Время на ход",
+  "rv.unit_s": "с",
   "rv.lines": "Несколько линий",
   "rv.human_model": "Модель человека",
   "rv.off": "Выкл.",

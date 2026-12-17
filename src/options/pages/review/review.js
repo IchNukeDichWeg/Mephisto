@@ -3284,8 +3284,12 @@ function syncLimitUi(fromInput, typing = false) {
     if (typing && !isFinite(parseFloat(num.value))) return;
     const isD = kind === 'depth';
     num.step = isD ? 1 : 0.5;            // the -/+ buttons read this
-    num.min = isD ? 1 : 0.1;
+    // The arrow keys step from min, so a 0.1 min put them on 0.6, 1.1 while the buttons gave 1.5
+    // from the default 1. A 0 min keeps both on whole halves; the clamp below keeps 0.1 the floor.
+    num.min = isD ? 1 : 0;
     num.max = isD ? 40 : 300;
+    const unit = $('rv_limit_unit');
+    if (unit) unit.hidden = isD;         // a depth is a bare ply count; a time is seconds
     let disp = fromInput ? parseFloat(num.value)
                          : (isD ? storedFor('depth') : storedFor('time') / 1000);
     if (!isFinite(disp)) disp = isD ? DEPTH_DEFAULT : TIME_DEFAULT_MS_UI / 1000;

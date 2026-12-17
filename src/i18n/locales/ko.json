@@ -436,6 +436,7 @@
   "rv.budget": "예산",
   "rv.depth": "깊이",
   "rv.time_per_move": "수당 시간",
+  "rv.unit_s": "초",
   "rv.lines": "다중 수순",
   "rv.human_model": "인간 모델",
   "rv.off": "끔",

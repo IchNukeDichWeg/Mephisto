@@ -436,6 +436,7 @@
   "rv.budget": "予算",
   "rv.depth": "深さ",
   "rv.time_per_move": "1手あたりの時間",
+  "rv.unit_s": "秒",
   "rv.lines": "複数候補手",
   "rv.human_model": "人間モデル",
   "rv.off": "オフ",

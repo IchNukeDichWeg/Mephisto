@@ -6113,3 +6113,20 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
            {rendered, status: dom.rv_ee_status.textContent});
     } catch (e) { fails++; console.log('FAIL REVIEW2-RARE-3 threw: ' + (e && e.stack || e)); }
 })();
+// ---- audit 3.1.343 REVIEW2-VIS-12: the time budget names its unit and the arrow keys step like the buttons ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const els = {rv_limit_kind: {value: 'time'}, rv_limit_num: {value: ''}, rv_limit_value: {value: ''}, rv_limit_unit: {hidden: true}};
+    const c = vm.createContext({$: id => els[id], isFinite, parseFloat, Math, String, storedFor: (k) => k === 'time' ? 1000 : 16,
+        DEPTH_DEFAULT: 20, TIME_DEFAULT_MS_UI: 1000, setCfg() {}, PER_KIND_KEY: {time: 'rv_limit_time', depth: 'rv_limit_depth'}, updateEngineOptions() {}});
+    vm.runInContext(declSrc(rv, 'syncLimitUi'), c);
+    c.syncLimitUi();
+    const n = els.rv_limit_num;
+    // what Chrome's stepUp() lands on for the focused box: the next multiple of step counted from min
+    const stepUp = (v) => { const base = +n.min, st = +n.step; return Math.round((Math.floor((v - base) / st + 1e-9) + 1) * st * 1e6) / 1e6 + base; };
+    ok('REVIEW2-VIS-12: Arrow-Up from the default 1 s gives 1.5, the same as the + button', +n.value === 1 && stepUp(1) === 1 + +n.step, {min: n.min, step: n.step, up: stepUp(1)});
+    ok('REVIEW2-VIS-12: the time box shows its seconds unit', els.rv_limit_unit.hidden === false);
+    els.rv_limit_kind.value = 'depth'; c.syncLimitUi();
+    ok('REVIEW2-VIS-12: ...and a depth hides it', els.rv_limit_unit.hidden === true);
+}
