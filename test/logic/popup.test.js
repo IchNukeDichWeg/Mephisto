@@ -6474,7 +6474,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         await new Promise(r => setTimeout(r, 20));
         const settled = vm.runInContext('second_opinion_label()', c);
         ok('POPUP4-3 (3.1.335): once the engine settles on the net\'s own pick, no "almost never the engine\'s"',
-           settled === 'A 1500 plays g1f3 (45%)', settled);
+           settled === '1500-rated players play g1f3 (45%)', settled);
         // the reverse: the engine moves to a move the net rarely plays, after the ask
         vm.runInContext(`last_eval.lines = [{move: 'h2h4'}]; last_eval.bestmove = 'h2h4';`, c);
         const off = vm.runInContext('second_opinion_label()', c);
@@ -6483,7 +6483,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         // control: a near-equal second choice is not a disagreement
         vm.runInContext(`last_eval.lines = [{move: 'e2e4'}]; last_eval.bestmove = 'e2e4';`, c);
         const near = vm.runInContext('second_opinion_label()', c);
-        ok('POPUP4-3 (3.1.335): an engine move the net plays 30% of the time is no disagreement', near === 'A 1500 plays g1f3 (45%)', near);
+        ok('POPUP4-3 (3.1.335): an engine move the net plays 30% of the time is no disagreement', near === '1500-rated players play g1f3 (45%)', near);
     })().catch(e => { fails++; console.log('FAIL POPUP4-3 threw ' + e.message); });
 })();
 // ---- POPUP4-4: the engine-advice bench never runs beside a live search ----
@@ -7379,12 +7379,12 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         vm.runInContext(`last_eval.lines = [{move: 'g1f3'}]; last_eval.bestmove = 'g1f3'; request_second_opinion('F', 'g1f3');`, c);
         await turn();
         const first = vm.runInContext('second_opinion_label()', c);
-        ok('POPUP5-1 (3.1.337): the first ask lands', first === 'A 1500 plays g1f3 (45%)', first);
+        ok('POPUP5-1 (3.1.337): the first ask lands', first === '1500-rated players play g1f3 (45%)', first);
         // a settings change re-pushes the SAME fen: on_new_pos rebuilds last_eval, the search asks again
         vm.runInContext(`last_eval = {fen: 'F', lines: [{move: 'g1f3'}], bestmove: 'g1f3'}; request_second_opinion('F', 'g1f3');`, c);
         await turn();
         const again = vm.runInContext('second_opinion_label()', c);
-        ok('POPUP5-1 (3.1.337): a same-position re-push gets its Second Opinion back', again === 'A 1500 plays g1f3 (45%)', again);
+        ok('POPUP5-1 (3.1.337): a same-position re-push gets its Second Opinion back', again === '1500-rated players play g1f3 (45%)', again);
         // still once per position while last_eval holds
         const before = vm.runInContext('asks', c);
         vm.runInContext(`safety_human_cache.clear(); request_second_opinion('F', 'g1f3');`, c);
@@ -7393,10 +7393,10 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         // the Human Reply rating changes: the label must not show the new rating beside the old net's numbers
         vm.runInContext(`config.threat_human_elo = 2200; settings_changed('threat_human_elo');`, c);
         const mid = vm.runInContext('second_opinion_label()', c);
-        ok('POPUP5-1 (3.1.337): a rating change drops the old answer at once', mid === '' || /^A 2200 plays e2e4 \(62%\)/.test(mid), mid);
+        ok('POPUP5-1 (3.1.337): a rating change drops the old answer at once', mid === '' || /^2200-rated players play e2e4 \(62%\)/.test(mid), mid);
         await turn();
         const after = vm.runInContext('second_opinion_label()', c);
-        ok('POPUP5-1 (3.1.337): ...and asks again at the new rating', /^A 2200 plays e2e4 \(62%\)/.test(after), after);
+        ok('POPUP5-1 (3.1.337): ...and asks again at the new rating', /^2200-rated players play e2e4 \(62%\)/.test(after), after);
         // an answer asked at the old rating that lands after the change is dropped
         vm.runInContext(`last_eval = {fen: 'G', lines: [{move: 'g1f3'}], bestmove: 'g1f3'}; config.threat_human_elo = 1500; safety_human_cache.clear();
             request_second_opinion('G', 'g1f3'); config.threat_human_elo = 2200;`, c);
@@ -12518,4 +12518,18 @@ const G1 = (() => {
     const after = c.session_stats_label();
     ok('POPUP5-VIS-13: yesterday\'s totals show before midnight and are gone after it, before the first move',
        /moves 2/.test(before) && after === '', [before, after]);
+}
+// ---- audit 3.1.343 POPUP5-VIS-7: 'A {elo} plays' read 'A 1800 plays' / 'A 800 likely replies' ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // the rating dial reaches 800 and 1800, which take 'An': the English sentences carry no article at all
+    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
+    const bad = [];
+    for (const k of ['panel.msg.human_reply', 'panel.msg.second_opinion', 'panel.msg.second_opinion_off']) {
+        const fb = new RegExp(`i18n\\('${k.replace(/\./g, '\\.')}',\\s*'((?:[^'\\\\]|\\\\.)*)'`).exec(s);
+        for (const [where, v] of [['en.json', en[k]], ['popup.js', fb && fb[1]]])
+            if (!v || !v.includes('{elo}') || /\bAn? \{elo\}/.test(v)) bad.push(`${where} ${k}: ${v}`);
+    }
+    ok('POPUP5-VIS-7: no English rating sentence puts a fixed "A" before {elo}', bad.length === 0, bad);
 }

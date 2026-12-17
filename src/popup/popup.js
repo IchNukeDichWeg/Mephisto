@@ -10678,13 +10678,14 @@ function second_opinion_disagrees(o) {
     return (forEngine ? forEngine.prob : 0) < SECOND_OPINION_LOW;
 }
 
+// No article before {elo}: the dial runs 600-2600, and 800 and 1800 read 'An', not 'A'.
 function second_opinion_label() {
     const o = config.second_opinion ? last_eval.secondOpinion : null;
     if (!o) return '';
     const vars = {elo: threat_human_elo(), move: notate(last_eval.fen, o.uci), pct: (o.prob * 100).toFixed(0)};
     return second_opinion_disagrees(o)
-        ? i18n('panel.msg.second_opinion_off', 'A {elo} plays {move} ({pct}%) - and almost never the engine\'s', vars)
-        : i18n('panel.msg.second_opinion', 'A {elo} plays {move} ({pct}%)', vars);
+        ? i18n('panel.msg.second_opinion_off', '{elo}-rated players play {move} ({pct}%) - and almost never the engine\'s', vars)
+        : i18n('panel.msg.second_opinion', '{elo}-rated players play {move} ({pct}%)', vars);
 }
 
 // Suggest a Human Error, panel half: computed once per position when settled (the first frame at this
@@ -10773,7 +10774,7 @@ function human_error_label() {
 function human_reply_label() {
     if (!config.threat_analysis || !config.threat_human || !last_eval.humanReply) return '';
     const r = last_eval.humanReply;
-    return i18n('panel.msg.human_reply', 'A {elo} likely replies {move} ({pct}%)',
+    return i18n('panel.msg.human_reply', '{elo}-rated players likely reply {move} ({pct}%)',
                 {elo: threat_human_elo(), move: notate_after_best(r.uci), pct: (r.prob * 100).toFixed(0)});
 }
 
