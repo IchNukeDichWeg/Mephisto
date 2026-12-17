@@ -4668,8 +4668,9 @@ const END_ACTION_SITES = {
 
 // ONE press: a trusted click when the centre of `el` is on `el` itself, falling back to el.click()
 // only when the worker (or the Python backend) reports the click failed; when covered (our panel
-// sits over lichess's control row) el.click() directly. Clicking again because the control was "still there" double-clicked a
-// control that stays mounted behind its own confirm, closing the confirm or offering twice.
+// sits over lichess's control row) el.click() directly. Clicking again because the control was
+// "still there" double-clicked a control that stays mounted behind its own confirm, closing the
+// confirm or offering twice.
 // `landed` runs once the press has happened, so a caller times what it opens from then.
 function pressControl(el, landed = () => {}) {
     const r = el.getBoundingClientRect();
