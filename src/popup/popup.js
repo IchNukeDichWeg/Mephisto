@@ -615,7 +615,6 @@ async function initPanel(root, tabId) {
                 // ...AND SAY WHY, or the panel reports "Game detected" and analyses nothing, for
                 // ever. The commonest cause is a VARIANT board while the panel is set to standard
                 // chess (Horde starts with 36 white pawns and no white king).
-                // English, like every other string on this line (see health_rows).
                 set_idle_reason(illegal_scrape_reason(fen));
                 turn = turn_before;
                 return;
@@ -2570,7 +2569,7 @@ function note_unsupported_variant(name) {
     const el = PANEL_ROOT.getElementById('game-detection');
     if (el) {
         el.classList.add('unsupported');
-        el.innerText = `${name} is not a variant this engine has - the analysis below is standard chess`;
+        el.innerText = i18n('panel.msg.variant_unsupported', '{name} is not a variant this engine has - the analysis below is standard chess', {name});
     }
 }
 
@@ -2775,9 +2774,11 @@ function illegal_scrape_reason(fen) {
     const count = (re) => (placement.match(re) || []).length;
     const variantish = (!config.variant || config.variant === 'chess')
         && (count(/P/g) > 8 || count(/p/g) > 8 || count(/K/g) !== 1 || count(/k/g) !== 1);
+    // the control names come from their own keys, so the hint matches the labels the user sees
     return variantish
-        ? 'That position is not legal in standard chess - if this is a variant game, set Variant in the Engine tab (or press Detect beside it).'
-        : 'The position read off the board was not legal, so it was not analysed. A half-drawn board usually fixes itself on the next move.';
+        ? i18n('panel.msg.illegal_variant', 'That position is not legal in standard chess - if this is a variant game, set {variant} in the {tab} tab (or press ↻ beside it).',
+            {variant: i18n('panel.variant', 'Variant'), tab: i18n('panel.tab_engine', 'Engine')})
+        : i18n('panel.msg.illegal_position', 'The position read off the board was not legal, so it was not analysed. A half-drawn board usually fixes itself on the next move.');
 }
 
 function is_legal_position(fen) {
@@ -5604,7 +5605,7 @@ function set_detection_status(text) {
         // reuse the dropdown's own label rather than keeping a second name map in sync
         const opt = [...(PANEL_ROOT.getElementById('qs_variant')?.options || [])]
             .find(o => o.value === config.variant);
-        el.innerText = `${opt ? opt.innerText : config.variant}: analysis not supported`;
+        el.innerText = i18n('panel.msg.variant_no_analysis', '{name}: analysis not supported', {name: opt ? opt.innerText : config.variant});
         el.classList.add('unsupported');
         return;
     }

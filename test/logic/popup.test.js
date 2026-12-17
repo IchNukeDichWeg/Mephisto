@@ -10699,3 +10699,34 @@ const G1 = (() => {
     ok('POPUP2-VIS-1 (3.1.343): other status lines are titled and not clickable (a stale handler is cleared)',
        oob.html === '<div class="bk-opening bk-note" title="Out of book">Out of book</div>' && oob.click === null, oob);
 }
+
+// Audit 3.1.343 POPUP2-RARE-8: the unsupported-variant notes and both refused-scrape reasons go through
+// i18n, with the Variant and Engine names from their own keys. Runs the REAL note_unsupported_variant,
+// illegal_scrape_reason and set_detection_status under a key-echo i18n.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const el = {innerText: '', classList: {add() {}, remove() {}}};
+    const c = vm.createContext({config: {variant: 'chess'}, CHESSJS_VARIANTS: ['chess'], i18n: (k, d, v) => `[${k}${v ? ' ' + Object.values(v).join(',') : ''}]`,
+        PANEL_ROOT: {getElementById: (id) => id === 'qs_variant' ? {options: [{value: 'janggi', innerText: 'Janggi'}]} : el}});
+    let r = {};
+    try {
+        vm.runInContext(['note_unsupported_variant', 'illegal_scrape_reason', 'set_detection_status'].map(n => declSrc(s, n)).join('\n'), c);
+        c.note_unsupported_variant('Grand'); r.note = el.innerText;
+        r.variant = c.illegal_scrape_reason('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQ1BNR w kq - 0 1');
+        r.bad = c.illegal_scrape_reason('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1');
+        c.config.variant = 'janggi'; c.set_detection_status('x'); r.det = el.innerText;
+    } catch (e) { r.threw = e.message; }
+    ok('POPUP2-RARE-8 (3.1.343): the unsupported-variant line is a translated key with the name filled in', r.note === '[panel.msg.variant_unsupported Grand]', r);
+    ok('POPUP2-RARE-8 (3.1.343): the refused-scrape reasons are translated, naming the Variant control and Engine tab by their keys',
+       r.variant === '[panel.msg.illegal_variant [panel.variant],[panel.tab_engine]]' && r.bad === '[panel.msg.illegal_position]', r);
+    ok('POPUP2-RARE-8 (3.1.343): "analysis not supported" is translated too', r.det === '[panel.msg.variant_no_analysis Janggi]', r);
+    const keys = ['panel.msg.variant_unsupported', 'panel.msg.variant_no_analysis', 'panel.msg.illegal_variant', 'panel.msg.illegal_position'];
+    const dir = ROOT + '/src/i18n/locales/', en = JSON.parse(fs.readFileSync(dir + 'en.json', 'utf8'));
+    const gaps = fs.readdirSync(dir).filter(f => f.endsWith('.json')).flatMap(f => {
+        const d = JSON.parse(fs.readFileSync(dir + f, 'utf8'));
+        return keys.filter(k => !d[k] || (f !== 'en.json' && d[k] === en[k])
+            || (en[k].match(/\{\w+\}/g) || []).some(p => !d[k].includes(p))).map(k => f + ' ' + k);
+    });
+    ok('POPUP2-RARE-8 (3.1.343): the four keys are in all 14 locales, translated, with every placeholder', gaps.length === 0, gaps);
+}
