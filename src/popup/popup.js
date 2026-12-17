@@ -148,6 +148,7 @@ function apply_language() {
     paint_idle_detection();
     paint_relay_status();     // the toolbar popup's dead-relay line is usually painted before the locale lands
     show_maia2_oppo_source();
+    paint_memory_label();
     // apply() overwrote #chess_line_1 with the hint: repaint the cached move. Readout and score are cached as
     // builders, so both come back in the language just loaded (the first engine answer often beats the locale).
     update_best_move_suffix();
@@ -1403,10 +1404,9 @@ function init_quick_settings() {
     }
     // Memory is the last value slider: its label follows the drag (Threads/Lines steppers show it in the field)
     const memSlider = PANEL_ROOT.getElementById('qs_memory');
-    const memLabel = PANEL_ROOT.getElementById('qs_memory_val');
-    if (memSlider && memLabel) {
-        memLabel.textContent = memSlider.value;
-        memSlider.addEventListener('input', () => { memLabel.textContent = memSlider.value; });
+    if (memSlider) {
+        paint_memory_label();
+        memSlider.addEventListener('input', paint_memory_label);
     }
     // Runs last, after the Elo and Maia sliders got their real ranges.
     for (const r of PANEL_ROOT.querySelectorAll('input[type=range]')) {
@@ -1699,6 +1699,12 @@ function note_remote_elo(reply) {
     const cap = config.elo > 0 && config.elo <= (ELO_RANGE[config.engine] || [1320, 3190])[1];
     remote_elo_refused = cap && reply.refused_options.some(k => k === 'UCI_Elo' || k === 'UCI_LimitStrength');
     sync_elo_slider();
+}
+// "512 MB" with the unit in the UI language (ru "512 МБ", fr "512 Mo"), as the Memory tooltip writes it.
+// Code-written like the Elo label, so apply_language repaints it.
+function paint_memory_label() {
+    const memSlider = PANEL_ROOT.getElementById('qs_memory'), memLabel = PANEL_ROOT.getElementById('qs_memory_val');
+    if (memSlider && memLabel) memLabel.textContent = i18n('unit.mb', '{n} MB', {n: memSlider.value});
 }
 function paint_elo_slider() {
     const eloSlider = PANEL_ROOT.getElementById('qs_elo'), eloLabel = PANEL_ROOT.getElementById('qs_elo_val');
