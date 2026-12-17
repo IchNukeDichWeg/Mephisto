@@ -40,14 +40,14 @@ function connect() {
     return port;
 }
 
-// The host's error, with the move it broke at: the parser names only token and seat, and a repeated
-// token is otherwise impossible to find. `ply` is the 0-based token index, every seat counted.
 // The page's translation when the i18n script is loaded, the English with its {vars} filled otherwise.
 function tr(key, en, vars) {
     const I = self.MephistoI18n;
     return I && I.t ? I.t(key, en, vars) : en.replace(/\{(\w+)\}/g, (m, k) => String(vars?.[k] ?? m));
 }
 
+// The host's error, with the move it broke at: the parser names only token and seat, and a repeated
+// token is otherwise impossible to find. `ply` is the 0-based token index, every seat counted.
 function errorText(frame) {
     if (typeof frame.ply !== 'number') return frame.error;
     return tr('rv.4pc_error_at_ply', "{error} (move {n}, counting every player's move from the start)", {error: frame.error, n: frame.ply + 1});
