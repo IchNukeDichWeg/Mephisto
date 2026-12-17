@@ -4106,8 +4106,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const side = (counts) => ({moves: 10, accuracy: 80, best: 8, inaccuracy: 0, mistake: 0, blunder: 0, counts});
     c.drawLiveStats({plies: 20, white: side({tricky: 2, good: 5}), black: side({tricky: 1, blunder: 1})}, {left: 0, top: 0, width: 400, height: 400});
     const text = box.innerHTML.replace(/<[^>]+>/g, '');
-    ok('TRICKY-STRIP: "2 tricky" (no "trickys"), after the errors, in #7a66f4',
-       text === 'White 80% · 2 trickyBlack 80% · 1 blunder · 1 tricky' && /color:#7a66f4">2 tricky</.test(box.innerHTML), text);
+    ok('TRICKY-STRIP: "2 tricky" (no "trickys"), after the errors, in the strip\'s lighter #9585f6 (VIS-OVERLAYS-11: #7a66f4 was 3.71:1)',
+       text === 'White 80% · 2 trickyBlack 80% · 1 blunder · 1 tricky' && /color:#9585f6">2 tricky</.test(box.innerHTML), text);
 }
 
 // ---- audit 3.1.343 CONTENT1-RARE-15: two tabs on one site keep each other's custom starts ----
@@ -5341,4 +5341,75 @@ function panelDragRig(opts = {}) {
        JSON.stringify(graph(de)) === '["Eröffnung","Mittelspiel","Endspiel"]', graph(de));
     ok('CONTENT1-RARE-14 (3.1.343): ...and in English without a table',
        JSON.stringify(graph(null)) === '["Opening","Middlegame","Endgame"]', graph(null));
+}
+
+// ---- audit 3.1.343 VIS-OVERLAYS-11 / CONTENT1-VIS-14: the board overlays' text meets WCAG AA ----
+// White on the amber Mistake toast was 2.8:1; the Live Stats blunder / great words were ~3.5:1 under a
+// .85 opacity; the eval graph's 10px phase labels were 4.3:1. Each is measured here from the real
+// render with the real classifier colours, so a later colour change is caught too.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const rgb = (h) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+    const lum = (c) => { const l = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+        const [r, g, b] = typeof c === 'string' ? rgb(c) : c; return 0.2126 * l(r) + 0.7152 * l(g) + 0.0722 * l(b); };
+    const blend = (fg, bg, a) => rgb(fg).map((v, i) => v * a + rgb(bg)[i] * (1 - a));
+    const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+    // the toast: title and the 0.92-opacity move line against its own background
+    let placed = null;
+    for (const k of ['inaccuracy', 'mistake', 'miss', 'blunder']) {
+        const c = vm.createContext({window: {}, Number, JSON, String, self: {},
+            clickableBoardBounds: () => ({left: 0, top: 0, width: 400, height: 400}),
+            overlayEl: () => null, getOverlayRoot: () => ({appendChild: (el) => { placed = el; }}),
+            document: {createElement: () => ({style: {}, innerHTML: '', remove() {}})},
+            requestAnimationFrame: () => {}, setTimeout: () => 0, clearTimeout: () => {},
+            OPP_ALERT_ID: 'opp', BOARD_OVERLAY_Z: 9, oppAlertTimer: null});
+        placed = null;
+        vm.runInContext(declSrc(cs, 'OPP_ALERT_STYLE') + '\n' + declSrc(cs, 'uiText') + '\n' + declSrc(cs, 'showOppAlert') + '\n'
+            + `showOppAlert(${JSON.stringify(k)}, 14, 'Nf6', 'g8f6')`, c);
+        const css = placed ? placed.style.cssText : '';
+        const bg = (css.match(/background: (#[0-9a-f]{6})/i) || [])[1], fg = (css.match(/[^-]color: (#[0-9a-f]{6}|#fff)\b/i) || [])[1];
+        const fg6 = fg === '#fff' ? '#ffffff' : fg;
+        const title = bg && fg6 ? ratio(fg6, bg) : 0, move = bg && fg6 ? ratio(blend(fg6, bg, 0.92), bg) : 0;
+        ok(`VIS-OVERLAYS-11 (3.1.343): the ${k} toast text is >= 4.5:1 (title and move line)`,
+           title >= 4.5 && move >= 4.5 && /opacity:0\.92/.test(placed.innerHTML), [bg, fg, +title.toFixed(2), +move.toFixed(2)]);
+    }
+    // the Live Stats strip: every notable class word against the strip, with any opacity on the way
+    const C = vm.createContext({});
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), C);
+    const MC = vm.runInContext('MephistoClassify', C);
+    const box = {style: {}, innerHTML: ''};
+    const sc = vm.createContext({LIVESTATS_OVERLAY_ID: 'x', EVALHIST_OVERLAY_ID: 'y', EVALHIST_H: 96, BOARD_OVERLAY_Z: 1,
+        window: {scrollX: 0, scrollY: 0}, overlayEl: (id) => id === 'x' ? box : null, getOverlayRoot: () => ({appendChild() {}}),
+        document: {createElement: () => box}, self: {MephistoClassify: MC}});
+    vm.runInContext(declSrc(cs, 'overlayBox') + '\n' + declSrc(cs, 'uiText') + '\n' + declSrc(cs, 'drawLiveStats'), sc);
+    const counts = Object.fromEntries(MC.CLASS_NOTABLE.map(k => [k, 1]));
+    const side = (o) => Object.assign({moves: 10, accuracy: 71, best: 7, inaccuracy: 0, mistake: 0, blunder: 0}, o);
+    // three named per side, so 7 classes (Tricky since lane 11) take two draws: three each, then the rest
+    const notable = MC.CLASS_NOTABLE;
+    const pick = (ks) => Object.fromEntries(ks.map(k => [k, counts[k]]));
+    const colours = [];
+    for (const [w, b] of [[notable.slice(0, 3), notable.slice(3, 6)], [notable.slice(6), []]]) {
+        box.innerHTML = '';
+        sc.drawLiveStats({plies: 20, white: side({counts: pick(w)}), black: side({counts: pick(b)})},
+                         {left: 0, top: 0, width: 400, height: 400});
+        colours.push(...[...box.innerHTML.matchAll(/color:(#[0-9a-f]{6})">([^<]+)</gi)].map(m => [m[2], m[1]]));
+    }
+    const stripBg = (box.style.cssText || '').match(/background: (#[0-9a-f]{6})/i)?.[1] || '#262421';
+    const opac = box.innerHTML.match(/opacity:\s*([\d.]+)/);
+    const a = opac ? Number(opac[1]) : 1;
+    const worst = colours.map(([w, col]) => [w, +ratio(blend(col, stripBg, a), stripBg).toFixed(2)]).filter(([, r]) => r < 4.5);
+    ok('VIS-OVERLAYS-11 (3.1.343): every Live Stats class word is >= 4.5:1 on the strip',
+       colours.length === notable.length && worst.length === 0, {n: colours.length, worst});
+    // the eval graph's phase labels against the graph's background
+    const gbox = {style: {}, innerHTML: ''};
+    const gc = vm.createContext({EVALHIST_OVERLAY_ID: 'y', EVALHIST_H: 96, BOARD_OVERLAY_Z: 1, Math, Number,
+        window: {scrollX: 0, scrollY: 0}, overlayEl: () => gbox, getOverlayRoot: () => ({appendChild() {}}),
+        document: {createElement: () => gbox}, self: {}});
+    vm.runInContext(declSrc(cs, 'overlayBox') + '\n' + declSrc(cs, 'uiText') + '\n' + declSrc(cs, 'drawEvalHistory'), gc);
+    gc.drawEvalHistory(Array.from({length: 60}, () => 0.5), {left: 0, top: 0, width: 400, height: 400}, false, {mid: 20, end: 40});
+    const gBg = (gbox.style.cssText || '').match(/background: (#[0-9a-f]{6})/i)?.[1] || '#262421';
+    const fills = [...gbox.innerHTML.matchAll(/<text[^>]*fill="(#[0-9a-f]{6})"/gi)].map(m => m[1]);
+    ok('VIS-OVERLAYS-11 (3.1.343): the eval graph phase labels are >= 4.5:1',
+       fills.length === 3 && fills.every(f => ratio(f, gBg) >= 4.5), fills.map(f => +ratio(f, gBg).toFixed(2)));
 }

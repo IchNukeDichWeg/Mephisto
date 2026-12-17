@@ -1846,10 +1846,12 @@ function drawMoveClass(msg) {
 // Opponent-mistake toast over the top of the board, in the closed shadow root.
 const OPP_ALERT_ID = 'mephisto-opp-alert';
 // a label with no style here never fires; the title is one string per class, so a language can put
-// "opponent" and the class word in its own order (it was English over a translated panel)
+// "opponent" and the class word in its own order (it was English over a translated panel).
+// fg: white on the amber was 2.8:1, under even the 3:1 large-text floor; near-black there is 6.1:1
+// (5.5:1 for the 0.92-opacity move line). White on the other three is 5.2-5.4:1.
 const OPP_ALERT_STYLE = {
     inaccuracy: {key: 'panel.opp_alert.inaccuracy', text: 'Opponent Inaccuracy', bg: '#1e6fb8'},
-    mistake:    {key: 'panel.opp_alert.mistake',    text: 'Opponent Mistake',    bg: '#c8901a'},
+    mistake:    {key: 'panel.opp_alert.mistake',    text: 'Opponent Mistake',    bg: '#c8901a', fg: '#1b1b1b'},
     miss:       {key: 'panel.opp_alert.miss',       text: 'Opponent Miss',       bg: '#b5482f'},
     blunder:    {key: 'panel.opp_alert.blunder',    text: 'Opponent Blunder',    bg: '#c0392b'},
 };
@@ -1872,7 +1874,7 @@ function showOppAlert(label, drop, san, uci) {
     el.style.cssText =
         `position: fixed; left: ${bounds.left + bounds.width / 2}px; top: ${bounds.top + 10}px; ` +
         `transform: translateX(-50%); z-index: ${BOARD_OVERLAY_Z}; pointer-events: none; text-align: center; ` +
-        `background: ${style.bg}; color: #fff; font: 700 19px Roboto, sans-serif; ` +
+        `background: ${style.bg}; color: ${style.fg || '#fff'}; font: 700 19px Roboto, sans-serif; ` +
         `padding: 9px 18px; border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,0.5); ` +
         `opacity: 0; transition: opacity 0.2s;`;
     getOverlayRoot().appendChild(el);
@@ -2067,6 +2069,11 @@ function drawLiveStats(stats, bounds) {
     const PLURAL = {miss: 'misses', inaccuracy: 'inaccuracies', tricky: 'tricky'};
     // the panel's language: a whole "{n} blunders" string per class and number form, so a language
     // can inflect or reorder it; the English plural rule stays the fallback for a class with no key
+    // on this #262421 strip the shared blunder and great colours were 4.3:1 (3.5:1 under the old .85
+    // detail opacity), under the 4.5:1 that 11px text needs; these lighter shades of the same hues are
+    // 4.9:1 and 5.3:1; tricky's #7a66f4 was 3.71:1, its 20%-lighter #9585f6 is 5.1:1. The panel and
+    // report keep the shared ones, on their own backgrounds.
+    const STRIP_COLOR = {blunder: '#fb5a48', great: '#6f9cc2', tricky: '#9585f6'};
     const counted = (k, n) => {
         const word = (C.CLASS_LABEL || {})[k] || k;
         return n > 1 ? uiText(`panel.live.${k}_many`, `{n} ${PLURAL[k] || word + 's'}`, {n})
@@ -2077,7 +2084,7 @@ function drawLiveStats(stats, bounds) {
         const acc = (s.accuracy == null) ? ' - ' : `${s.accuracy}%`;
         const c = s.counts || {};
         const nameAll = (n) => NOTABLE.filter(k => n[k]).slice(0, 3).map(k =>
-            `<span style="color:${(C.CLASS_COLOR || {})[k] || '#d8d8d8'}">${counted(k, n[k])}</span>`);
+            `<span style="color:${STRIP_COLOR[k] || (C.CLASS_COLOR || {})[k] || '#d8d8d8'}">${counted(k, n[k])}</span>`);
         const named = nameAll(c);
         // nothing graded yet: name the coarse counters the same way
         const coarse = nameAll(s);
@@ -2085,7 +2092,7 @@ function drawLiveStats(stats, bounds) {
         const detail = named.length ? named.join(' \u00b7 ')
             : (Object.keys(c).length ? clean : fallback);
         return `<span><b style="color:#fff">${name}</b> ${acc}` +
-               `<span style="opacity:.85"> \u00b7 ${detail}</span></span>`;
+               `<span> \u00b7 ${detail}</span></span>`;
     };
     box.innerHTML = side(uiText('panel.live.white', 'White'), stats.white) +
                     side(uiText('panel.live.black', 'Black'), stats.black);
@@ -2124,8 +2131,11 @@ function drawEvalHistory(history, bounds, flipped, phases) {
 
     // phase dividers (lichess's Divider, ported in the panel), only for phases that occurred
     const marks = [];
+    // #a8a39d is 6.2:1 on the #262421 graph; the old #8a8580 was 4.3:1, under 4.5:1 for 10px text.
+    // The dark halo keeps a label readable where it crosses the light white-ahead fill.
     const label = (x, text) =>
-        `<text x="${(x + 3).toFixed(1)}" y="4" fill="#8a8580" font-size="10" ` +
+        `<text x="${(x + 3).toFixed(1)}" y="4" fill="#a8a39d" font-size="10" ` +
+        `stroke="#262421" stroke-width="2.5" stroke-linejoin="round" paint-order="stroke" ` +
         `font-family="Roboto, Arial, sans-serif" transform="rotate(90 ${(x + 3).toFixed(1)},4)">` +
         `${text}</text>`;
     marks.push(label(0, uiText('panel.evalhist.opening', 'Opening')));
