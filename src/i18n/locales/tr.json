@@ -492,6 +492,7 @@
   "an.flip": "Çevir",
   "an.prob": "Olasılık",
   "an.by_rating": "Puana göre hamleler",
+  "an.bands_none": "Burada gösterilecek insan hamlesi yok.",
   "an.idle": "Bir konum kurun ya da tahtada oynamaya başlayın.",
   "an.tip.engine": "Aşağıdaki bütçe izin verdiği sürece konumu hangi motorun analiz ettiği.",
   "an.tip.human": "Motorun yanındaki insan modeli: bu puandaki bir oyuncunun burada büyük olasılıkla oynayacağı hamle.",

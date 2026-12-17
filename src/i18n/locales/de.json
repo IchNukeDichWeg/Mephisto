@@ -492,6 +492,7 @@
   "an.flip": "Drehen",
   "an.prob": "Wahrscheinlichkeit",
   "an.by_rating": "Züge nach Wertung",
+  "an.bands_none": "Hier gibt es keine menschlichen Züge zu zeigen.",
   "an.idle": "Stelle eine Position auf, oder spiele einfach auf dem Brett los.",
   "an.tip.engine": "Welche Engine die Stellung analysiert, so lange es das Budget unten erlaubt.",
   "an.tip.human": "Das menschliche Modell neben der Engine: was ein Spieler dieser Wertung hier am ehesten spielen würde.",

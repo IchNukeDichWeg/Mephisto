@@ -492,6 +492,7 @@
   "an.flip": "Girar",
   "an.prob": "Probabilidad",
   "an.by_rating": "Jugadas por rating",
+  "an.bands_none": "Aquí no hay jugadas humanas que mostrar.",
   "an.idle": "Monta una posición, o simplemente empieza a jugar en el tablero.",
   "an.tip.engine": "Qué motor analiza la posición, durante lo que permita el presupuesto de abajo.",
   "an.tip.human": "El modelo humano junto al motor: lo que un jugador de este rating jugaría aquí con más probabilidad.",

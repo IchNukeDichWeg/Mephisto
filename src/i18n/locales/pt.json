@@ -492,6 +492,7 @@
   "an.flip": "Virar",
   "an.prob": "Probabilidade",
   "an.by_rating": "Lances por rating",
+  "an.bands_none": "Não há lances humanos para mostrar aqui.",
   "an.idle": "Monte uma posição, ou simplesmente comece a jogar no tabuleiro.",
   "an.tip.engine": "Qual motor analisa a posição, enquanto o orçamento abaixo permitir.",
   "an.tip.human": "O modelo humano ao lado do motor: o que um jogador deste rating mais provavelmente jogaria aqui.",

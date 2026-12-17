@@ -3969,3 +3969,24 @@ globalThis.largeBoardTable = () => {
         ok('...without a second load for the same position', c.built === 1 && fail.length === 0, [c.built, fail.length]);
     })().catch(e => { fails++; console.log('FAIL ANALYSIS-RARE-11 failed-prefetch check threw: ' + (e && e.stack || e)); });
 }
+// ---- audit 3.1.343 SHOT-ANALYSIS-23: a position with no human move (mate, stalemate, every band failed) says so, no bare grid ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const meta = {textContent: ''}, cls = new Set();
+    const els = {an_bands_wrap: {style: {}}, an_bands_meta: meta,
+                 an_bands: {innerHTML: '<svg>OLD</svg>', clientWidth: 600, classList: {add: (k) => cls.add(k), remove: (k) => cls.delete(k)}}};
+    const pos = {fen: 'mated', turn: 'w'};
+    const c = vm.createContext({Promise, Math, bandRun: 0, cursor: 0, positions: [pos], bandCache: new Map([['mated|maia3', {600: [], 700: []}]]),
+        lastBands: null, prefetching: null, BAND_SHOW_MAX: 8, $: (id) => els[id] || null, esc: (s) => String(s),
+        cfg: (k) => (k === 'an_human' ? 'maia3' : 1500), anVariant: () => 'chess', largeGame: () => false, tr: (k, d) => d,
+        bandSteps: () => [600, 700], bandKey: (f, k) => f + '|' + k, bandSeries: () => [], schedulePrefetch() {},
+        bandGeo: () => { throw new Error('an empty chart was laid out'); }});
+    vm.runInContext(decls(an, 'drawBands', 'renderBands', 'bandsFor'), c);
+    vm.runInContext('renderBands(positions[0])', c).then(() => {
+        ok('SHOT-ANALYSIS-23: no move to chart shows a one-line note, not the empty grid and its rating range',
+           els.an_bands.innerHTML === '<div class="an-note">No human moves to show here.</div>' && meta.textContent === '',
+           [els.an_bands.innerHTML, meta.textContent]);
+        ok('...and the export leaves the empty chart out', vm.runInContext('bandsFor(positions[0])', c) === null);
+    }, (e) => { fails++; console.log('FAIL SHOT-ANALYSIS-23 check threw: ' + (e && e.stack || e)); });
+}

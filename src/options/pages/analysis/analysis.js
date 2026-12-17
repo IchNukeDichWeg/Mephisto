@@ -763,7 +763,8 @@ function exportBandTable(bands) {
 
 // the chart only if it was swept for this position, by the model now chosen
 function bandsFor(pos) {
-    return lastBands?.pos?.fen === pos.fen && lastBands.kind === cfg('an_human') ? lastBands : null;
+    // an empty chart (a finished position) exports no heading over a table with no columns
+    return lastBands?.pos?.fen === pos.fen && lastBands.kind === cfg('an_human') && lastBands.series?.length !== 0 ? lastBands : null;
 }
 
 async function exportPosition(btn) {
@@ -2062,6 +2063,12 @@ function schedulePrefetch() {
 // Draws at the host's width. A resize redraws the chart on screen (lastBands): scaled instead, a
 // window widened after the draw brought the oversized text back.
 function drawBands(host, steps, series) {
+    // NO LINE TO DRAW (mate, stalemate, or every band's analyse failed): the bare grid with its axes and
+    // rating range read as a chart still loading, beside a human column that already said Checkmate
+    if (!series.length) {
+        host.innerHTML = `<div class="an-note">${esc(tr('an.bands_none', 'No human moves to show here.'))}</div>`;
+        return;
+    }
     const geo = bandGeo(host.clientWidth, series.map(s => s.san));
     // a redraw replaces the focused chart: the keyboard keeps its place on it (show() reads __bandAt)
     const focused = host.contains?.(globalThis.document?.activeElement);
@@ -2124,13 +2131,13 @@ async function renderBands(pos) {
             return;
         }
     }
-    if (meta) meta.textContent = `${steps[0]}-${steps[steps.length - 1]}`;
     const acc = bandCache.get(key) || {};
     const totals = new Map();
     for (const b of steps) for (const x of (acc[b] || [])) totals.set(x.uci, (totals.get(x.uci) || 0) + x.prob);
     // every move that clears 1% at ANY band, best first
     const moves = [...totals.entries()].sort((a, b) => b[1] - a[1]).map(e => e[0]);
     const series = bandSeries(pos, steps, acc, moves).filter(sr => sr.top >= 0.01).slice(0, BAND_SHOW_MAX);
+    if (meta) meta.textContent = series.length ? `${steps[0]}-${steps[steps.length - 1]}` : '';
     host.classList?.remove('an-bands-busy');
     drawBands(host, steps, series);
     lastBands = {pos, steps, series, kind};           // what an export would have to describe

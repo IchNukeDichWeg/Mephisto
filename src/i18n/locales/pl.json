@@ -492,6 +492,7 @@
   "an.flip": "Obróć",
   "an.prob": "Prawdopodobieństwo",
   "an.by_rating": "Ruchy według rankingu",
+  "an.bands_none": "Tu nie ma ludzkich ruchów do pokazania.",
   "an.idle": "Ustaw pozycję albo po prostu zacznij grać na szachownicy.",
   "an.tip.engine": "Który silnik analizuje pozycję, tak długo, jak pozwala budżet poniżej.",
   "an.tip.human": "Model ludzki obok silnika: co gracz o tym rankingu najprawdopodobniej by tu zagrał.",

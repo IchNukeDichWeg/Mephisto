@@ -492,6 +492,7 @@
   "an.flip": "Retourner",
   "an.prob": "Probabilité",
   "an.by_rating": "Coups par classement",
+  "an.bands_none": "Aucun coup humain à afficher ici.",
   "an.idle": "Mettez en place une position, ou jouez simplement sur l'échiquier.",
   "an.tip.engine": "Quel moteur analyse la position, tant que le budget ci-dessous le permet.",
   "an.tip.human": "Le modèle humain à côté du moteur : ce qu'un joueur de ce classement jouerait le plus probablement ici.",

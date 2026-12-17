@@ -592,6 +592,7 @@
   "an.tip.time": "How hard the engine works on each position. Time: it thinks that many seconds, and the last notch is no limit at all -- it keeps thinking until you move on. Depth: it searches exactly that many plies deep and stops, the same answer on any machine.",
   "an.prob": "Probability",
   "an.by_rating": "Moves by rating",
+  "an.bands_none": "No human moves to show here.",
   "an.idle": "Set up a position, or just start playing on the board.",
   "an.tip.engine": "Which engine analyses the position, for as long as the budget below allows.",
   "an.tip.human": "The human model shown beside the engine: what a player of this rating would most likely play here.",

@@ -492,6 +492,7 @@
   "an.flip": "Draaien",
   "an.prob": "Waarschijnlijkheid",
   "an.by_rating": "Zetten per rating",
+  "an.bands_none": "Hier zijn geen menselijke zetten te tonen.",
   "an.idle": "Zet een stelling op, of begin gewoon te spelen op het bord.",
   "an.tip.engine": "Welke engine de stelling analyseert, zolang het budget hieronder het toelaat.",
   "an.tip.human": "Het menselijke model naast de engine: wat een speler van deze rating hier het waarschijnlijkst zou spelen.",

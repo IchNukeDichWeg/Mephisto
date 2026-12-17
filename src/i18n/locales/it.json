@@ -492,6 +492,7 @@
   "an.flip": "Ruota",
   "an.prob": "Probabilità",
   "an.by_rating": "Mosse per punteggio",
+  "an.bands_none": "Nessuna mossa umana da mostrare qui.",
   "an.idle": "Imposta una posizione, o inizia semplicemente a giocare sulla scacchiera.",
   "an.tip.engine": "Quale motore analizza la posizione, finché il budget sotto lo consente.",
   "an.tip.human": "Il modello umano accanto al motore: cosa giocherebbe più probabilmente qui un giocatore di questo punteggio.",
