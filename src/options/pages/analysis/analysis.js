@@ -1534,6 +1534,17 @@ function emptyColumnWord(pos, done) {
     return gameOverAt(pos)?.word || (done ? tr('an.game_over', 'game over') : tr('an.thinking', 'thinking…'));
 }
 
+// The bar's number, written as Game Review writes its own: one decimal, and -0.01..-0.05 is "0.0",
+// never "-0.0". A mate is "#3" as in the engine rows; a mate already on the board is the result.
+function evalBarText(cp) {
+    if (Core.isMateScore(cp)) {
+        const n = Core.MATE_CP - Math.abs(cp);
+        return n === 0 ? (cp > 0 ? '1-0' : '0-1') : `${cp > 0 ? '#' : '-#'}${n}`;
+    }
+    const v = Math.round(cp / 10) / 10;
+    return (v === 0 ? 0 : v).toFixed(1);
+}
+
 function renderEval(pos, ev) {
     const top = (ev?.lines || []).find(l => legalHere(pos.fen, l.pv?.[0]));
     const cp = top ? top.cp : gameOverAt(pos)?.cp;
@@ -1544,8 +1555,10 @@ function renderEval(pos, ev) {
         : Core.clamp(50 + 50 * Math.tanh(cp / 400), 2, 98);
     if (fill) fill.style.height = `${pct}%`;
     if (label) {
-        label.textContent = cp == null ? '' : (mated ? (cp > 0 ? 'M' : '-M') + (Core.MATE_CP - Math.abs(cp)) : (cp / 100).toFixed(1));
-        label.classList.toggle('an-num-top', pct < 50);
+        const text = cp == null ? '' : evalBarText(cp);
+        label.textContent = text;
+        // a score that rounds to 0.0 reads at the bottom like any level one, not on Black's side
+        label.classList.toggle('an-num-top', pct < 50 && text !== '0.0');
     }
     const wdlEl = $('an_wdl_line');
     if (wdlEl) {
@@ -2394,7 +2407,8 @@ function renderMatch() {
 
 function fmtCp(cp) {
     if (cp == null) return '';
-    return Core.isMateScore(cp) ? `${cp > 0 ? '' : '-'}M${Core.MATE_CP - Math.abs(cp)}`
+    // one mate notation on the page: "#3", as the engine rows and the eval bar write it
+    return Core.isMateScore(cp) ? `${cp > 0 ? '#' : '-#'}${Core.MATE_CP - Math.abs(cp)}`
         : `${cp > 0 ? '+' : ''}${(cp / 100).toFixed(2)}`;
 }
 

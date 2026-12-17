@@ -405,7 +405,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const els = {an_evalfill: {style: {}}, an_evallabel: {textContent: '', classList: {toggle() {}}}, an_engine_lines: {innerHTML: '', querySelectorAll: () => []}};
     Object.assign(c, {wireLineClicks() {}, esc: String, $: id => els[id] || null, cfg: () => 3, anVariant: () => 'chess', Core: {MATE_CP: 100000, isMateScore: cp => Math.abs(cp) > 90000, clamp: (v, a, b) => Math.max(a, Math.min(b, v)), winPercent: () => 50}});
     vm.runInContext(decls(an, 'tr', 'newChess')
-        + decls(an, 'GAME_OVER_BY_RULES', 'HILL', 'ALL_SQUARES', 'variantEnd', 'gameOverAt', 'emptyColumnWord', 'renderEval') + '\n'
+        + decls(an, 'GAME_OVER_BY_RULES', 'HILL', 'ALL_SQUARES', 'variantEnd', 'gameOverAt', 'emptyColumnWord', 'evalBarText', 'renderEval') + '\n'
         + decls(an, 'legalHere', 'engineRowsHtml', 'renderEngineLines'), c);
     const mate = {fen: 'rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3', turn: 'w'};
     vm.runInContext('renderEval', c)(mate, {lines: [], done: true});
@@ -2508,8 +2508,9 @@ globalThis.largeBoardTable = () => {
        R(`fenPly('${START}')`) === 0 && R(`fenPly('x b - - 0 5')`) === 9 && R('MAIA2_FIRST_PLY') === 10
        && j(['1500', 2050, 2600, 1000, 'x', 1949, 2051].map(b => R(`nearestMaia1Band(${j(b)})`))) === j(['1500', '1900', '2200', '1100', '1100', '1900', '2200']));
     const MATE = R('Core.MATE_CP');
-    ok('G6: analysis: fmtCp signs pawns to two places and writes mates as M<n>',
-       j([null, 123, -50, 0, MATE - 3, -(MATE - 2)].map(v => R(`fmtCp(${v})`))) === j(['', '+1.23', '-0.50', '0.00', 'M3', '-M2']));
+    // ANALYSIS-VIS-3 (3.1.343): mates were "M3" here and "#3" in the engine rows; one notation now
+    ok('G6: analysis: fmtCp signs pawns to two places and writes mates as #<n>, as the engine rows do',
+       j([null, 123, -50, 0, MATE - 3, -(MATE - 2)].map(v => R(`fmtCp(${v})`))) === j(['', '+1.23', '-0.50', '0.00', '#3', '-#2']));
     ok('G6: analysis: uciOfMove: a drop is its SAN without check marks, a move is from+to+promotion',
        R(`uciOfMove({san: 'N@f3+'})`) === 'N@f3' && R(`uciOfMove({from: 'e7', to: 'e8', promotion: 'q', san: 'e8=Q+'})`) === 'e7e8q'
        && R(`uciOfMove({from: 'g1', to: 'f3', san: 'Nf3'})`) === 'g1f3');
@@ -3398,7 +3399,7 @@ globalThis.largeBoardTable = () => {
     Object.assign(c, {$: id => els[id] || null, esc: String, cfg: () => 0, anVariant: () => c.variant,
         Core: {MATE_CP: 100000, isMateScore: cp => Math.abs(cp) > 90000, clamp: (v, a, b) => Math.max(a, Math.min(b, v))}});
     vm.runInContext(decls(an, 'tr', 'newChess', 'playDrop', 'legalHere')
-        + decls(an, 'GAME_OVER_BY_RULES', 'HILL', 'ALL_SQUARES', 'variantEnd', 'gameOverAt', 'renderEval'), c);
+        + decls(an, 'GAME_OVER_BY_RULES', 'HILL', 'ALL_SQUARES', 'variantEnd', 'gameOverAt', 'evalBarText', 'renderEval'), c);
     // the engine's answer at a finished position: a done search with no line (its pv-less mate 0 is dropped)
     const bar = (variant, fen, turn, extra = {}) => {
         c.variant = variant; els.an_evalfill.style.height = ''; els.an_evallabel.textContent = '';
@@ -3430,4 +3431,35 @@ globalThis.largeBoardTable = () => {
     ok('ANALYSIS-RARE-12: ...Antichess out of pieces wins, Horde wiped out loses', filled(anti, '100%') && filled(horde, '0%'), {anti, horde});
     const live = bar('kingofthehill', 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1', 'b');
     ok('ANALYSIS-RARE-12: ...a running King of the Hill game is not over', live[0] === '50%' && live[1] === '', live);
+}
+// ---- SHOT-ANALYSIS-7 / VIS-FORMATS-6 / ANALYSIS-VIS-3: the eval bar never reads "-0.0" or "M0", and writes mates as the rows do ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const c = {console}; c.self = c; vm.createContext(c);
+    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    vm.runInContext('var Chess = self.Chess || Chess;', c);
+    const top = new Set();
+    const els = {an_evalfill: {style: {}}, an_evallabel: {textContent: '', classList: {toggle: (k, on) => (on ? top.add(k) : top.delete(k))}}};
+    Object.assign(c, {$: id => els[id] || null, esc: String, cfg: () => 0, anVariant: () => 'chess',
+        Core: {MATE_CP: 100000, isMateScore: cp => Math.abs(cp) > 90000, clamp: (v, a, b) => Math.max(a, Math.min(b, v))}});
+    vm.runInContext(decls(an, 'tr', 'newChess', 'playDrop', 'legalHere')
+        + decls(an, 'GAME_OVER_BY_RULES', 'HILL', 'ALL_SQUARES', 'variantEnd', 'gameOverAt')
+        + (an.includes('function evalBarText(') ? declSrc(an, 'evalBarText') + '\n' : '') + declSrc(an, 'renderEval'), c);
+    const START = {fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', turn: 'w'};
+    const bar = (cp, pos = START) => {
+        c.renderEval(pos, cp === undefined ? {lines: [], done: true} : {lines: [{cp, pv: ['e2e4']}]});
+        return [els.an_evallabel.textContent, top.has('an-num-top')];
+    };
+    const small = [-1, -3, -4, -5].map(cp => bar(cp));
+    ok('SHOT-ANALYSIS-7 / VIS-FORMATS-6: -0.01..-0.05 read "0.0" at the bottom, never "-0.0" on Black\'s side',
+       small.every(([t, onTop]) => t === '0.0' && !onTop), small);
+    const real = [bar(-6), bar(44), bar(-123)];
+    ok('...a real score keeps its sign and side: -0.1 on top, 0.4 and -1.2 as before',
+       JSON.stringify(real) === JSON.stringify([['-0.1', true], ['0.4', false], ['-1.2', true]]), real);
+    const mates = [bar(100000 - 3), bar(-(100000 - 2))];
+    ok('ANALYSIS-VIS-3: a mate on the bar is "#3" / "-#2", as the engine rows write it, not "M3"',
+       JSON.stringify(mates) === JSON.stringify([['#3', false], ['-#2', true]]), mates);
+    const fool = bar(undefined, {fen: 'rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3', turn: 'w'});
+    ok('ANALYSIS-VIS-3: ...and a checkmate already on the board reads its result (0-1), not "-M0"', fool[0] === '0-1', fool);
 }
