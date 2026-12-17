@@ -12439,3 +12439,33 @@ const G1 = (() => {
     ok('POPUP5-VIS-10: a failed arrow eval is drawn with a neutral mark, not a chess annotation glyph (was "?")',
        typeof label === 'string' && label.length > 0 && !/[?!]/.test(label) && !marks.includes(label) && label !== '…', label);
 }
+// ---- audit 3.1.343 POPUP5-VIS-12: the safety-net warning glued 'drops it - ' to a sentence that starts with a capital ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const loc = (lang) => JSON.parse(fs.readFileSync(`${ROOT}/src/i18n/locales/${lang}.json`, 'utf8'));
+    const run = (lang, set) => {
+        const L = loc(lang);
+        const c = vm.createContext({set, i18n: (k, d, v) => String(L[k] ?? d).replace(/\{(\w+)\}/g, (m, x) => (v && x in v) ? String(v[x]) : m)});
+        vm.runInContext(`var config = {safety_net: true}, last_eval = {fen: 'F'};
+            function our_turn_now() { return true; } function safety_net_showing() { return set; } function notate(f, u) { return u.toUpperCase(); }
+            ${declSrc(s, 'safety_net_label')}`, c);
+        return vm.runInContext('safety_net_label()', c);
+    };
+    const one = {moves: ['g1f3'], likelyThrows: true, likely: 'd1d5'}, two = {moves: ['g1f3', 'b1c3'], likelyThrows: true, likely: 'd1d5'};
+    ok('POPUP5-VIS-12: one whole sentence pair, no " - " joint before a capital (was "drops it - Only one move holds")',
+       run('en', one) === 'Your likely D1D5 drops it. Only one move holds: G1F3', run('en', one));
+    ok('POPUP5-VIS-12: ...and with several holding moves', run('en', two) === 'Your likely D1D5 drops it. 2 moves hold: G1F3, B1C3', run('en', two));
+    ok('POPUP5-VIS-12: without the likely move the plain sentences are unchanged',
+       run('en', {moves: ['g1f3'], likelyThrows: false}) === 'Only one move holds: G1F3' && run('en', {moves: ['g1f3', 'b1c3']}) === '2 moves hold: G1F3, B1C3');
+    const bad = [];
+    for (const f of fs.readdirSync(ROOT + '/src/i18n/locales').filter(f => f.endsWith('.json'))) {
+        const lang = f.slice(0, -5);
+        for (const set of [one, two]) {
+            const out = run(lang, set);
+            if (/\{\w+\}| - /.test(out) || !out.includes('D1D5') || !out.includes('G1F3')) bad.push(`${lang}: ${out}`);
+        }
+        if ('panel.msg.net_likely_throws' in loc(lang)) bad.push(`${lang}: the old prefix key is still there`);
+    }
+    ok('POPUP5-VIS-12: in all locales both warnings fill every placeholder and carry no glued " - "', bad.length === 0, bad.slice(0, 4));
+}

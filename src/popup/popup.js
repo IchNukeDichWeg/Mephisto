@@ -10165,17 +10165,21 @@ function safety_net_label() {
     if (!set) return '';
     if (set.needMoreLines) return i18n('panel.msg.net_needs_lines', 'Safety net needs more than one line');
     if (set.forced || !set.moves.length) return '';
-    // a warning that names your own likely move as the danger is actionable; a bare list is homework
-    const prefix = set.likelyThrows
-        ? i18n('panel.msg.net_likely_throws', 'Your likely {move} drops it - ',
-               {move: notate(last_eval.fen, set.likely)})
-        : '';
+    // a warning that names your own likely move as the danger is actionable; a bare list is homework.
+    // Whole-sentence keys, not a prefix glued to the plain ones: each language sets its own case and
+    // punctuation (the glued form read 'drops it - Only one move holds').
+    const vars = {likely: set.likelyThrows ? notate(last_eval.fen, set.likely) : ''};
     if (set.moves.length === 1) {
-        return prefix + i18n('panel.msg.net_only_one', 'Only one move holds: {move}',
-                    {move: notate(last_eval.fen, set.moves[0])});
+        vars.move = notate(last_eval.fen, set.moves[0]);
+        return set.likelyThrows
+            ? i18n('panel.msg.net_likely_throws_only', 'Your likely {likely} drops it. Only one move holds: {move}', vars)
+            : i18n('panel.msg.net_only_one', 'Only one move holds: {move}', vars);
     }
-    return prefix + i18n('panel.msg.net_holds', '{n} moves hold: {moves}',
-                {n: set.moves.length, moves: set.moves.map(u => notate(last_eval.fen, u)).join(', ')});
+    vars.n = set.moves.length;
+    vars.moves = set.moves.map(u => notate(last_eval.fen, u)).join(', ');
+    return set.likelyThrows
+        ? i18n('panel.msg.net_likely_throws_holds', 'Your likely {likely} drops it. {n} moves hold: {moves}', vars)
+        : i18n('panel.msg.net_holds', '{n} moves hold: {moves}', vars);
 }
 
 // "Ours" without Autoplay: the net is for when YOU are moving.
