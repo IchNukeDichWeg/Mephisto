@@ -1261,6 +1261,7 @@
   "rv.d_human_other": "das Menschmodell erwartete {move}",
   "rv.stopping": "Halte nach dieser Stellung an...",
   "rv.stopped": "Angehalten.",
+  "rv.eta_left": "noch ca. {t}",
   "rv.paste_pgn": "Füge zuerst ein PGN ein.",
   "rv.paste_pgn4": "Füge zuerst ein PGN4 von chess.com ein.",
   "rv.no_games": "In diesem Text wurde keine Partie gefunden. Ein PGN braucht mindestens einen Zug.",

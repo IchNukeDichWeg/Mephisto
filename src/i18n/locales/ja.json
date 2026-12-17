@@ -1261,6 +1261,7 @@
   "rv.d_human_other": "人間モデルの予想は {move}",
   "rv.stopping": "この局面の後で停止します...",
   "rv.stopped": "停止しました。",
+  "rv.eta_left": "残り約{t}",
   "rv.paste_pgn": "まず PGN を貼り付けてください。",
   "rv.paste_pgn4": "まず chess.com の PGN4 を貼り付けてください。",
   "rv.no_games": "そのテキストに対局が見つかりません。PGN には少なくとも1手が必要です。",

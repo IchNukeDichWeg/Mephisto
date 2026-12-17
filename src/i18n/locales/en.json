@@ -1261,6 +1261,7 @@
   "rv.d_human_other": "the human model expected {move}",
   "rv.stopping": "Stopping after this position...",
   "rv.stopped": "Stopped.",
+  "rv.eta_left": "~{t} left",
   "rv.paste_pgn": "Paste a PGN first.",
   "rv.paste_pgn4": "Paste a chess.com PGN4 first.",
   "rv.no_games": "No games found in that text. A PGN needs at least one move.",

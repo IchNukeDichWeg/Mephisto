@@ -1261,6 +1261,7 @@
   "rv.d_human_other": "insan modeli {move} bekliyordu",
   "rv.stopping": "Bu konumdan sonra durduruluyor...",
   "rv.stopped": "Durduruldu.",
+  "rv.eta_left": "~{t} kaldı",
   "rv.paste_pgn": "Önce bir PGN yapıştırın.",
   "rv.paste_pgn4": "Önce bir chess.com PGN4'ü yapıştırın.",
   "rv.no_games": "Bu metinde oyun bulunamadı. Bir PGN en az bir hamle içermelidir.",

@@ -1261,6 +1261,7 @@
   "rv.d_human_other": "人类模型预期 {move}",
   "rv.stopping": "将在此局面后停止...",
   "rv.stopped": "已停止。",
+  "rv.eta_left": "剩余约 {t}",
   "rv.paste_pgn": "请先粘贴 PGN。",
   "rv.paste_pgn4": "请先粘贴 chess.com 的 PGN4。",
   "rv.no_games": "该文本中未找到棋局。PGN 至少需要一步棋。",

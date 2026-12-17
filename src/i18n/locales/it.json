@@ -1261,6 +1261,7 @@
   "rv.d_human_other": "il modello umano si aspettava {move}",
   "rv.stopping": "Mi fermo dopo questa posizione...",
   "rv.stopped": "Interrotto.",
+  "rv.eta_left": "mancano ~{t}",
   "rv.paste_pgn": "Incolla prima un PGN.",
   "rv.paste_pgn4": "Incolla prima un PGN4 di chess.com.",
   "rv.no_games": "Nessuna partita trovata in quel testo. Un PGN deve contenere almeno una mossa.",

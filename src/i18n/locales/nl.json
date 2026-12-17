@@ -1261,6 +1261,7 @@
   "rv.d_human_other": "het menselijke model verwachtte {move}",
   "rv.stopping": "Stopt na deze stelling...",
   "rv.stopped": "Gestopt.",
+  "rv.eta_left": "nog ~{t}",
   "rv.paste_pgn": "Plak eerst een PGN.",
   "rv.paste_pgn4": "Plak eerst een PGN4 van chess.com.",
   "rv.no_games": "Geen partijen gevonden in die tekst. Een PGN heeft minstens één zet nodig.",

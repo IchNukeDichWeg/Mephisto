@@ -1261,6 +1261,7 @@
   "rv.d_human_other": "o modelo humano esperava {move}",
   "rv.stopping": "Parando após esta posição...",
   "rv.stopped": "Interrompido.",
+  "rv.eta_left": "faltam ~{t}",
   "rv.paste_pgn": "Cole um PGN primeiro.",
   "rv.paste_pgn4": "Cole um PGN4 do chess.com primeiro.",
   "rv.no_games": "Nenhuma partida encontrada nesse texto. Um PGN precisa de pelo menos um lance.",

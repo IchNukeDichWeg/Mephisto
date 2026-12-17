@@ -1261,6 +1261,7 @@
   "rv.d_human_other": "model ludzki przewidywał {move}",
   "rv.stopping": "Zatrzymanie po tej pozycji...",
   "rv.stopped": "Zatrzymano.",
+  "rv.eta_left": "zostało ~{t}",
   "rv.paste_pgn": "Najpierw wklej PGN.",
   "rv.paste_pgn4": "Najpierw wklej PGN4 z chess.com.",
   "rv.no_games": "W tym tekście nie znaleziono partii. PGN musi zawierać co najmniej jeden ruch.",

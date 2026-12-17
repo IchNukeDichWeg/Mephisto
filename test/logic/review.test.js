@@ -2619,7 +2619,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 (() => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const etaSrc = ['eta', 'etaText', 'progress'].map(n => declSrc(rj, n)).join('\n') + '\n';
+    const etaSrc = ['tr', 'eta', 'etaText', 'progress'].map(n => declSrc(rj, n)).join('\n') + '\n';
     const now = {t: 1e9};
     const els = {rv_progress_text: {textContent: ''}, rv_progress_bar: {style: {}}};
     const ctx = vm.createContext({Date: {now: () => now.t}, Math, String, $: (id) => els[id] || null});
@@ -4325,7 +4325,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const now = {t: 1e9};
     const ctx = vm.createContext({Date: {now: () => now.t}, Math, String});
-    vm.runInContext(['eta', 'etaText'].map(n => declSrc(rj, n)).join('\n').replace('const eta', 'var eta'), ctx);
+    vm.runInContext(['tr', 'eta', 'etaText'].map(n => declSrc(rj, n)).join('\n').replace('const eta', 'var eta'), ctx);
     const at = (frac, secs) => { vm.runInContext('eta.t0 = 0; eta.last = 1; etaText(0.001)', ctx); now.t += secs * 1000; return vm.runInContext(`etaText(${frac})`, ctx); };
     const long = at(0.1, 634.7), short = at(0.5, 42), mid = at(0.5, 380);
     ok('VIS-FORMATS-12: a review ETA past an hour reads h:mm:ss (~1:35:12), under one m:ss (~0:42, ~6:20)',
@@ -5232,3 +5232,29 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
            inside === 0 && vm.runInContext('steps.length', c) === 1, [inside, vm.runInContext('steps.length', c)]);
     } catch (e) { fails++; console.log('FAIL REVIEW1-RARE-5 onKey threw: ' + (e && e.stack || e)); }
 })().catch(e => { fails++; console.log('FAIL VIS-A11Y-11 checks threw: ' + (e && e.stack || e)); });
+// ---- audit 3.1.343 REVIEW1-VIS-12: a long run's ETA reads in hours, and drops the seconds past ten minutes ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    try {
+        const now = {t: 1e9};
+        const ctx = vm.createContext({Date: {now: () => now.t}, Math, String});
+        vm.runInContext(['tr', 'eta', 'etaText'].map(n => declSrc(rj, n)).join('\n').replace('const eta', 'var eta'), ctx);
+        // at 50% the time left equals the time spent
+        const left = (spent) => { vm.runInContext('eta.t0 = 0; eta.last = 1;', ctx); vm.runInContext('etaText(0.5)', ctx); now.t += spent * 1000; return vm.runInContext('etaText(0.5)', ctx); };
+        const got = [45, 380, 1265, 3590, 11225, 3600 * 26].map(left);
+        // merged with VIS-FORMATS-12: the stopwatch form stays (as the tablebase download writes it), the words are translated
+        ok('REVIEW1-VIS-12: a long run reads in hours as a stopwatch (~3:07:05), never "~187m 05s"',
+           JSON.stringify(got) === JSON.stringify([' · ~0:45 left', ' · ~6:20 left', ' · ~21:05 left', ' · ~59:50 left', ' · ~3:07:05 left', ' · ~26:00:00 left']), got);
+        const locs = Object.fromEntries(['de', 'en', 'es', 'fr', 'hi', 'it', 'ja', 'ko', 'nl', 'pl', 'pt', 'ru', 'tr', 'zh']
+            .map(l => [l, JSON.parse(fs.readFileSync(ROOT + `/src/i18n/locales/${l}.json`, 'utf8'))]));
+        const bad = [];
+        for (const [l, d] of Object.entries(locs))
+            if (!d['rv.eta_left'] || !d['rv.eta_left'].includes('{t}') || (l !== 'en' && d['rv.eta_left'] === locs.en['rv.eta_left'])) bad.push(l);
+        ok('REVIEW1-VIS-12: "~{t} left" is translated in all 14 locales and keeps its placeholder', !bad.length, bad);
+        const de = vm.createContext({Date: {now: () => now.t}, Math, String});
+        vm.runInContext(declSrc(rj, 'eta').replace('const eta', 'var eta') + '\n' + declSrc(rj, 'etaText')
+            + '\nfunction tr(k, d, v) { return ' + JSON.stringify(locs.de['rv.eta_left']) + '.replace("{t}", v.t); }', de);
+        vm.runInContext('eta.t0 = 0; eta.last = 1; etaText(0.5)', de); now.t += 380 * 1000;
+        ok('REVIEW1-VIS-12: ...and a German panel reads it in German', vm.runInContext('etaText(0.5)', de) === ' · noch ca. 6:20', vm.runInContext('etaText(0.5)', de));
+    } catch (e) { fails++; console.log('FAIL REVIEW1-VIS-12 threw: ' + (e && e.stack || e)); }
+}

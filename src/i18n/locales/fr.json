@@ -1261,6 +1261,7 @@
   "rv.d_human_other": "le modèle humain attendait {move}",
   "rv.stopping": "Arrêt après cette position...",
   "rv.stopped": "Arrêté.",
+  "rv.eta_left": "encore ~{t}",
   "rv.paste_pgn": "Collez d'abord un PGN.",
   "rv.paste_pgn4": "Collez d'abord un PGN4 de chess.com.",
   "rv.no_games": "Aucune partie trouvée dans ce texte. Un PGN doit contenir au moins un coup.",

@@ -1261,6 +1261,7 @@
   "rv.d_human_other": "인간 모델의 예상은 {move}",
   "rv.stopping": "이 국면 후 중지합니다...",
   "rv.stopped": "중지됨.",
+  "rv.eta_left": "약 {t} 남음",
   "rv.paste_pgn": "먼저 PGN을 붙여 넣으세요.",
   "rv.paste_pgn4": "먼저 chess.com PGN4를 붙여 넣으세요.",
   "rv.no_games": "그 텍스트에서 대국을 찾지 못했습니다. PGN에는 최소 한 수가 있어야 합니다.",

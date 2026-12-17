@@ -1261,6 +1261,7 @@
   "rv.d_human_other": "el modelo humano esperaba {move}",
   "rv.stopping": "Deteniendo tras esta posición...",
   "rv.stopped": "Detenido.",
+  "rv.eta_left": "quedan ~{t}",
   "rv.paste_pgn": "Pega primero un PGN.",
   "rv.paste_pgn4": "Pega primero un PGN4 de chess.com.",
   "rv.no_games": "No se encontró ninguna partida en ese texto. Un PGN necesita al menos una jugada.",

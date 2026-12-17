@@ -1000,9 +1000,10 @@ function etaText(frac) {
     if (frac < 0.03 || frac >= 1) return '';
     const s = Math.round((Date.now() - eta.t0) / 1000 * (1 - frac) / frac);
     if (s < 1) return '';
-    // a stopwatch, m:ss and h:mm:ss from an hour, as the tablebase download writes it ("~95m 12s" had no hours)
+    // a stopwatch, m:ss and h:mm:ss from an hour, as the tablebase download writes it ("~95m 12s" had no hours);
+    // the words around it through tr(), they were English in every locale
     const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, ss = String(s % 60).padStart(2, '0');
-    return ` · ~${h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`} left`;
+    return ' · ' + tr('rv.eta_left', '~{t} left', {t: h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`});
 }
 
 function progress(frac, text) {
