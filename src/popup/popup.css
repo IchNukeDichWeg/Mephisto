@@ -962,11 +962,14 @@ button.mephisto-fix-chip:focus-visible { outline: 1px solid var(--mp-on); outlin
     overflow-wrap: anywhere;
 }
 
+/* min-height, not height: rehomed in-page this rule outranks #mephisto-panel-body's height: 100%, so
+   a box grown past 778px by a notice row showed the frame's light #f0f0f0 under the dark body. Both
+   explorer heights are floors for that reason. */
 body.mephisto-book:not(.mephisto-compact) {
-    height: 792px; /* 646 + BOOK_H (146) -- keep in sync with content-script.js */
+    min-height: 792px; /* 646 + BOOK_H (146) -- keep in sync with content-script.js */
 }
 body.mephisto-book-note:not(.mephisto-compact) {
-    height: 673px; /* 646 + BOOK_NOTE_H (27): the explorer's one-line status -- keep in sync with content-script.js */
+    min-height: 673px; /* 646 + BOOK_NOTE_H (27): the explorer's one-line status -- keep in sync with content-script.js */
 }
 
 /* Compact mode (apply_compact): status, move, score, 3 lines and the pinned quick settings. */

@@ -3865,7 +3865,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const P = vm.runInContext('POPUP_H', c), B = vm.runInContext('BOOK_H', c), N = vm.runInContext('BOOK_NOTE_H', c);
     ok('POPUP2-VIS-4 (3.1.343): the one-line status adds one row (27px), not the 132px book block', h('note') === P + N && N === 27 && h('book') === P + B, [h('note'), h('book')]);
     ok('POPUP2-VIS-4 (3.1.343): a bare true is still the book block, false nothing', h(true) === P + B && h(false) === P, [h(true), h(false)]);
-    const cssH = (sel) => Number((css.match(new RegExp(sel.replace(/[.:()]/g, '\\$&') + '\\s*\\{\\s*height:\\s*(\\d+)px')) || [])[1]);
+    const cssH = (sel) => Number((css.match(new RegExp(sel.replace(/[.:()]/g, '\\$&') + '\\s*\\{\\s*(?:min-)?height:\\s*(\\d+)px')) || [])[1]);
     ok('POPUP2-VIS-4 (3.1.343): popup.css body heights match POPUP_H + BOOK_H and + BOOK_NOTE_H',
        cssH('body.mephisto-book:not(.mephisto-compact)') === P + B && cssH('body.mephisto-book-note:not(.mephisto-compact)') === P + N,
        [cssH('body.mephisto-book:not(.mephisto-compact)'), cssH('body.mephisto-book-note:not(.mephisto-compact)')]);

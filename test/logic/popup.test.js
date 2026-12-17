@@ -13048,3 +13048,21 @@ const G1 = (() => {
            tops.every(t => t.length > 0 && t.every(v => v === '0')), tops);
     } catch (e) { fails++; console.log('FAIL VIS-PANELBOARD-2 threw: ' + (e && e.stack || e)); }
 }
+
+{
+    // VIS-PANELFRAME-10: rehomed in-page, `body.mephisto-book:not(.mephisto-compact)` is (1,2,0) and beat
+    // #mephisto-panel-body's height: 100% (1,0,0). A box grown past 778px kept a 778px body, and the
+    // frame's light #f0f0f0 showed under the dark theme (rig: frame 809px, body 778px). It is a floor now.
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    try {
+        const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+        const rules = []; const re = /([^{}]+)\{([^{}]*)\}/g; let m;
+        while ((m = re.exec(css))) rules.push({sels: m[1].split(',').map(s => s.trim()), body: m[2]});
+        const book = rules.filter(r => r.sels.some(s => /^body\.mephisto-book\b/.test(s)));
+        ok('VIS-PANELFRAME-10: the explorer keeps its 792px (646 + BOOK_H 146) as a min-height', book.some(r => /min-height:\s*792px/.test(r.body)), book.map(r => r.body.trim()));
+        ok('...and no body.mephisto-book rule sets a fixed height that outranks the panel body\'s 100%',
+           book.length > 0 && book.every(r => !/(^|[;\s])height\s*:/.test(r.body)), book.map(r => r.body.trim()));
+        const fill = rules.find(r => r.sels.includes('#mephisto-panel-body') && /height:\s*100%/.test(r.body));
+        ok('...which is still there', !!fill);
+    } catch (e) { fails++; console.log('FAIL VIS-PANELFRAME-10 threw: ' + (e && e.stack || e)); }
+}
