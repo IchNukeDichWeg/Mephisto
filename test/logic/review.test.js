@@ -2925,7 +2925,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const getAt = html.indexOf('id="rv_ee_get"');
     const block = html.lastIndexOf('<div class="rv-mode', getAt);
     ok('REVIEWHTML-1 (3.1.335): download row sits in the local-mode block', /data-mode="local"/.test(html.slice(block, block + 60)));
-    const err = (js.match(/built\.prose = \{error: '([^']*)'\}/) || [])[1] || '';
+    const err = (js.match(/built\.prose = \{error: tr\('rv\.ee_not_downloaded', '([^']*)'\)\}/) || [])[1] || '';
     ok('REVIEWHTML-1 (3.1.335): not-downloaded error names the Review with select', /Review with/.test(err), err);
 })();
 // ---- REVIEW1-1 (3.1.337): leaving 4-player chess still honours the pasted game's own Variant tag ----
@@ -5816,4 +5816,20 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok('REVIEW2-VIS-14: ...the move list tooltip says "≥1000" too', /lost ≥1000 centipawns/.test(tip), tip);
         ok('REVIEW2-VIS-14: ...and so does the exported move table', /<td class="n">\$\{m\.cpLoss == null \? '' : esc\(lossNum\(m\)\)\}<\/td>/.test(declSrc(rj, 'exportMoveTable')));
     } catch (e) { fails++; console.log('FAIL REVIEW2-VIS-14 threw: ' + (e && e.stack || e)); }
+}
+// ---- audit 3.1.343 REVIEW2-VIS-3 follow-up: the "explanation engine is not downloaded" commentary note is translated ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    try {
+        // renderHeader prints prose.error as is under "No commentary:", so a literal there stays English in every locale
+        const left = [...rj.matchAll(/prose = \{error: ([`'"])[A-Za-z]/g)].map(m => rj.slice(m.index, m.index + 70));
+        ok('REVIEW2-VIS-3: no commentary error is an English literal', !left.length, left);
+        const de = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
+        const c = vm.createContext({console}); c.self = c;
+        vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), c);
+        c.MephistoI18n.setFallback(de);
+        vm.runInContext(declSrc(rj, 'tr'), c);
+        const said = vm.runInContext(`tr('rv.no_commentary', 'x', {error: tr('rv.ee_not_downloaded', 'x')})`, c);
+        ok('REVIEW2-VIS-3: ...and under German the missing-engine note reads German', /^Kein Kommentar: die Erklär-Engine ist nicht heruntergeladen/.test(said), said);
+    } catch (e) { fails++; console.log('FAIL REVIEW2-VIS-3 follow-up threw: ' + (e && e.stack || e)); }
 }

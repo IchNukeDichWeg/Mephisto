@@ -1259,6 +1259,7 @@
   "rv.tc_day": "1 jour par coup",
   "rv.tc_days": "{n} jours par coup",
   "rv.no_commentary": "Pas de commentaire : {error}",
+  "rv.ee_not_downloaded": "le moteur d’explications n’est pas téléchargé - réglez Analyser avec sur le classificateur de chess.com et téléchargez-le là",
   "rv.commentary_by": "Commentaires du coach de chess.com v{v} sur notre propre analyse - {got} coups sur {of}",
   "rv.commentary_disagreed": ", et il en a évalué {n} autrement que nous",
   "rv.commentary_agreed": ", d'accord avec nos évaluations sur toute la partie",

@@ -2911,7 +2911,7 @@ async function onRun(all = false) {
             // UCI_Variant chess, so a variant game came back about another game or as a 180 s timeout.
             if (cfg('rv_explain') && !cancel && (rig?.opts?.variant || 'chess') === 'chess') {
                 const assets = await eeCached();
-                if (!assets) built.prose = {error: 'the explanation engine is not downloaded - set Review with to chess.com\u2019s classifier and download it there'};
+                if (!assets) built.prose = {error: tr('rv.ee_not_downloaded', 'the explanation engine is not downloaded - set Review with to chess.com\u2019s classifier and download it there')};
                 else {
                     progress(base + span * 0.97, label + tr('rv.p_coach', 'asking chess.com\u2019s coach'));
                     try {

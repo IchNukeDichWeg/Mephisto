@@ -1259,6 +1259,7 @@
   "rv.tc_day": "1 giorno per mossa",
   "rv.tc_days": "{n} giorni per mossa",
   "rv.no_commentary": "Nessun commento: {error}",
+  "rv.ee_not_downloaded": "il motore delle spiegazioni non è scaricato - imposta Analizza con sul classificatore di chess.com e scaricalo lì",
   "rv.commentary_by": "Commento del coach di chess.com v{v} sulla nostra analisi - {got} mosse su {of}",
   "rv.commentary_disagreed": ", e ne ha valutate {n} diversamente da noi",
   "rv.commentary_agreed": ", d'accordo con le nostre valutazioni ovunque",

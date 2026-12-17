@@ -1259,6 +1259,7 @@
   "rv.tc_day": "1 dzień na ruch",
   "rv.tc_days": "{n} dni na ruch",
   "rv.no_commentary": "Brak komentarza: {error}",
+  "rv.ee_not_downloaded": "silnik objaśnień nie jest pobrany - ustaw Analizuj za pomocą na klasyfikator chess.com i pobierz go tam",
   "rv.commentary_by": "Komentarz trenera chess.com v{v} do naszej własnej analizy - {got} z {of} ruchów",
   "rv.commentary_disagreed": ", a {n} ocenił inaczej niż my",
   "rv.commentary_agreed": ", w pełni zgodny z naszymi ocenami",

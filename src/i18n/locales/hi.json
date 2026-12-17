@@ -1259,6 +1259,7 @@
   "rv.tc_day": "प्रति चाल 1 दिन",
   "rv.tc_days": "प्रति चाल {n} दिन",
   "rv.no_commentary": "कोई टिप्पणी नहीं: {error}",
+  "rv.ee_not_downloaded": "व्याख्या इंजन डाउनलोड नहीं है - इससे समीक्षा करें को chess.com के वर्गीकरणकर्ता पर रखें और वहीं से उसे डाउनलोड करें",
   "rv.commentary_by": "हमारे अपने विश्लेषण पर chess.com के कोच v{v} की टिप्पणी - {of} में से {got} चालें",
   "rv.commentary_disagreed": ", और उसने {n} को हमसे अलग आँका",
   "rv.commentary_agreed": ", हर जगह हमारे आकलन से सहमत",

@@ -1259,6 +1259,7 @@
   "rv.tc_day": "1 día por jugada",
   "rv.tc_days": "{n} días por jugada",
   "rv.no_commentary": "Sin comentarios: {error}",
+  "rv.ee_not_downloaded": "el motor de explicaciones no está descargado - pon Analizar con en el clasificador de chess.com y descárgalo allí",
   "rv.commentary_by": "Comentarios del entrenador de chess.com v{v} sobre nuestro propio análisis - {got} de {of} jugadas",
   "rv.commentary_disagreed": ", y calificó {n} de forma distinta a nosotros",
   "rv.commentary_agreed": ", de acuerdo con nuestras calificaciones en todo",

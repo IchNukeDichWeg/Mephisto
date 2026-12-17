@@ -1259,6 +1259,7 @@
   "rv.tc_day": "1手1日",
   "rv.tc_days": "1手{n}日",
   "rv.no_commentary": "解説なし: {error}",
+  "rv.ee_not_downloaded": "解説エンジンがダウンロードされていません - 解析方法を chess.com の分類器にして、そこでダウンロードしてください",
   "rv.commentary_by": "当方の解析に対する chess.com コーチ v{v} の解説 - {of} 手中 {got} 手",
   "rv.commentary_disagreed": "、うち {n} 手は当方と異なる評価",
   "rv.commentary_agreed": "、評価はすべて当方と一致",

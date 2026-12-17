@@ -1259,6 +1259,7 @@
   "rv.tc_day": "1 dag per zet",
   "rv.tc_days": "{n} dagen per zet",
   "rv.no_commentary": "Geen commentaar: {error}",
+  "rv.ee_not_downloaded": "de uitlegengine is niet gedownload - zet Analyseren met op de classificator van chess.com en download hem daar",
   "rv.commentary_by": "Commentaar van de coach van chess.com v{v} op onze eigen analyse - {got} van {of} zetten",
   "rv.commentary_disagreed": ", en {n} ervan beoordeelde hij anders dan wij",
   "rv.commentary_agreed": ", overal eens met onze beoordelingen",

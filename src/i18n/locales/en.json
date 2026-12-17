@@ -1259,6 +1259,7 @@
   "rv.tc_day": "1 day per move",
   "rv.tc_days": "{n} days per move",
   "rv.no_commentary": "No commentary: {error}",
+  "rv.ee_not_downloaded": "the explanation engine is not downloaded - set Review with to chess.com’s classifier and download it there",
   "rv.commentary_by": "Commentary by chess.com’s coach v{v} on our own analysis - {got} of {of} moves",
   "rv.commentary_disagreed": ", and it graded {n} differently from us",
   "rv.commentary_agreed": ", agreeing with our grades throughout",

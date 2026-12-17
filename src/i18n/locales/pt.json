@@ -1259,6 +1259,7 @@
   "rv.tc_day": "1 dia por lance",
   "rv.tc_days": "{n} dias por lance",
   "rv.no_commentary": "Sem comentários: {error}",
+  "rv.ee_not_downloaded": "o motor de explicações não foi baixado - defina Analisar com como o classificador do chess.com e baixe-o lá",
   "rv.commentary_by": "Comentários do treinador do chess.com v{v} sobre nossa própria análise - {got} de {of} lances",
   "rv.commentary_disagreed": ", e avaliou {n} de forma diferente de nós",
   "rv.commentary_agreed": ", de acordo com nossas avaliações em tudo",

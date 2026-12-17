@@ -1259,6 +1259,7 @@
   "rv.tc_day": "每步1天",
   "rv.tc_days": "每步{n}天",
   "rv.no_commentary": "无解说：{error}",
+  "rv.ee_not_downloaded": "解说引擎尚未下载 - 请将分析方式设为 chess.com 分类器，并在那里下载",
   "rv.commentary_by": "chess.com 教练 v{v} 对我们自己分析的解说 - {of} 步中的 {got} 步",
   "rv.commentary_disagreed": "，其中 {n} 步的评级与我们不同",
   "rv.commentary_agreed": "，与我们的评级完全一致",

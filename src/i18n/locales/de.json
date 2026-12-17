@@ -1259,6 +1259,7 @@
   "rv.tc_day": "1 Tag pro Zug",
   "rv.tc_days": "{n} Tage pro Zug",
   "rv.no_commentary": "Kein Kommentar: {error}",
+  "rv.ee_not_downloaded": "die Erklär-Engine ist nicht heruntergeladen - stelle Analysieren mit auf den Klassifizierer von chess.com und lade sie dort herunter",
   "rv.commentary_by": "Kommentar von chess.coms Coach v{v} zu unserer eigenen Analyse - {got} von {of} Zügen",
   "rv.commentary_disagreed": ", und {n} davon bewertete er anders als wir",
   "rv.commentary_agreed": ", durchweg einig mit unseren Bewertungen",

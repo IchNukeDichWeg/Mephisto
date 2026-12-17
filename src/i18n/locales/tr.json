@@ -1259,6 +1259,7 @@
   "rv.tc_day": "hamle başına 1 gün",
   "rv.tc_days": "hamle başına {n} gün",
   "rv.no_commentary": "Yorum yok: {error}",
+  "rv.ee_not_downloaded": "açıklama motoru indirilmemiş - Analiz aracı ayarını chess.com sınıflandırıcısı yapın ve oradan indirin",
   "rv.commentary_by": "Kendi analizimiz üzerine chess.com koçu v{v} yorumları - {of} hamlenin {got} tanesi",
   "rv.commentary_disagreed": ", ve {n} tanesini bizden farklı değerlendirdi",
   "rv.commentary_agreed": ", tüm değerlendirmelerimizle uyumlu",

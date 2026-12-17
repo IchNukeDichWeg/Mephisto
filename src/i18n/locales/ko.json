@@ -1259,6 +1259,7 @@
   "rv.tc_day": "수당 1일",
   "rv.tc_days": "수당 {n}일",
   "rv.no_commentary": "해설 없음: {error}",
+  "rv.ee_not_downloaded": "해설 엔진이 다운로드되지 않았습니다 - 분석 방식을 chess.com 분류기로 바꾸고 거기서 다운로드하세요",
   "rv.commentary_by": "자체 분석에 대한 chess.com 코치 v{v}의 해설 - {of}수 중 {got}수",
   "rv.commentary_disagreed": ", 그중 {n}수는 우리와 다르게 평가",
   "rv.commentary_agreed": ", 모든 평가가 우리와 일치",
