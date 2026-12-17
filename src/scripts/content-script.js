@@ -4622,8 +4622,13 @@ const endActionAt = {resign: 0, draw: 0};
 
 // chess.com hangs its in-game controls off utility classes, so the class fragment is tried first
 // (it survives translation) and the visible label second (it does not, hence the alternatives).
+// Whole class words and whole label words only: a bare "draw" substring also matched a tournament's
+// Withdraw button or a "drawer" panel, and the confirm poll then confirmed leaving the event.
 function ccGameControl(labelRe, cls) {
-    const byClass = [...document.querySelectorAll(`button[class*="${cls}"], [class*="${cls}"] button`)].find(usableControl);
+    const named = (e) => (e.getAttribute('class') || '').toLowerCase().split(/[\s_-]+/).includes(cls);
+    const byClass = [...document.querySelectorAll(`[class*="${cls}"]`)].filter(named)
+        .flatMap((e) => (e.tagName || '').toUpperCase() === 'BUTTON' ? [e] : [...e.querySelectorAll('button')])
+        .find(usableControl);
     if (byClass) return byClass;
     const text = (e) => `${e.getAttribute('aria-label') || ''} ${e.getAttribute('title') || ''} ${e.textContent || ''}`;
     return [...document.querySelectorAll('button')].filter(usableControl).find((b) => labelRe.test(text(b))) || null;
@@ -4638,7 +4643,7 @@ const END_ACTION_SITES = {
     },
     chesscom: {
         resign: () => ccGameControl(/resign|aufgeben|abandonar|rendirse|abandonner/i, 'resign'),
-        draw: () => ccGameControl(/draw|remis|tablas|nulle|patta/i, 'draw'),
+        draw: () => ccGameControl(/\b(draw|remis|tablas|nulle|patta)\b/i, 'draw'),
         confirm: () => document.querySelector('[class*="modal"] .cc-button-primary, [class*="popover"] .cc-button-primary'),
     },
 };

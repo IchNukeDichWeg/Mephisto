@@ -5787,3 +5787,33 @@ function panelDragRig(opts = {}) {
     ok('CONTENT3-RARE-2 review (3.1.343): a last move drawn in a mark colour at 0.5 is still the pair (e2-e4); only the 0.8 mark is skipped',
        JSON.stringify(pair) === '[52,54]', pair);
 }
+// ---- CONTENT3-RARE-7 (3.1.343): chess.com Auto Draw never takes a Withdraw button or a "drawer" for the draw control ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const btn = (id, cls, label) => ({id, tagName: 'BUTTON', offsetParent: {}, disabled: false, textContent: label,
+        getAttribute: (a) => a === 'class' ? cls : a === 'aria-label' ? label : null, querySelectorAll: () => []});
+    const box = (cls, kids) => ({tagName: 'DIV', getAttribute: (a) => a === 'class' ? cls : null, querySelectorAll: () => kids});
+    // what a querySelectorAll over the page returns: substring class selectors as the browser reads them
+    const pick = (nodes) => {
+        const all = nodes.flatMap((n) => [n, ...(n.tagName === 'DIV' ? n.querySelectorAll('button') : [])]);
+        const doc = {querySelectorAll: (q) => {
+            if (q === 'button') return all.filter((n) => n.tagName === 'BUTTON');
+            const frag = (/\[class\*="([^"]+)"\]/.exec(q) || [])[1];
+            return all.filter((n) => (n.getAttribute('class') || '').includes(frag));
+        }};
+        const c = vm.createContext({document: doc});
+        vm.runInContext(`${declSrc(s, 'usableControl')}\n${declSrc(s, 'ccGameControl')}\n${declSrc(s, 'END_ACTION_SITES')}`, c);
+        return vm.runInContext('END_ACTION_SITES.chesscom.draw()', c)?.id ?? null;
+    };
+    const withdraw = btn('withdraw', 'cc-button-component tournament-withdraw-button', 'Withdraw');
+    const drawer = box('sidebar-drawer', [btn('drawer-close', 'cc-button-component', 'Close')]);
+    const offer = btn('offer', 'cc-button-component cc-button-secondary', 'Offer Draw');
+    const classed = btn('classed', 'draw-button-component', '');
+    ok('CONTENT3-RARE-7 (3.1.343): a tournament Withdraw button before the draw control is not taken by class or label',
+       pick([withdraw, offer]) === 'offer', pick([withdraw, offer]));
+    ok('...nor a button inside a "drawer" panel', pick([drawer, offer]) === 'offer', pick([drawer, offer]));
+    ok('...and with no draw control on the page, nothing is pressed', pick([withdraw, drawer]) === null, pick([withdraw, drawer]));
+    ok('...while a whole "draw" class word still finds the control first', pick([withdraw, offer, classed]) === 'classed',
+       pick([withdraw, offer, classed]));
+}
