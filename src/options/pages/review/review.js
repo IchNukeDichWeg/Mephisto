@@ -1354,7 +1354,7 @@ function renderRetry() {
     const reveal = attempt && !attempt.pending;
     $('rv_lines').innerHTML = !reveal ? '' : (before.lines || []).slice(0, report.opts.multipv).map(l =>
         `<div class="rv-line"><span class="rv-score">${esc(scoreText(l.cp))}</span>
-            <span class="rv-pv">${esc(pvToSan(retry.fen, l.pv).join(' '))}</span></div>`).join('');
+            ${pvSpan(retry.fen, l.pv)}</div>`).join('');
     drawArrows({lines: reveal && attempt.grade?.best ? [before.lines[0]] : []},
                attempt ? {uci: attempt.uci, klass: attempt.grade?.klass || null} : null);
     renderEvalBar(reveal && attempt.grade ? {lines: [{cp: attempt.grade.cp}]} : before);
@@ -2151,8 +2151,15 @@ function renderDetail(pos, played) {
         // White's perspective, matching the bar and graph. From cp alone: `mate` is side-to-move relative
         // from WASM but white-relative from a native host; cp is white-relative everywhere.
         return `<div class="rv-line"><span class="rv-score">${esc(scoreText(l.cp))}</span>
-            <span class="rv-pv">${esc(pvToSan(pos.fen, l.pv).join(' '))}</span></div>`;
+            ${pvSpan(pos.fen, l.pv)}</div>`;
     }).join('');
+}
+
+// An engine line, cut with an ellipsis where its column ends (about six moves of twelve in the 290px
+// move column): the full line is its tooltip.
+function pvSpan(fen, pv) {
+    const san = esc(pvToSan(fen, pv).join(' '));
+    return `<span class="rv-pv" title="${san}">${san}</span>`;
 }
 
 // UCI -> SAN under the rendered report's rules; an illegal pv tail stops rather than throws. A drop

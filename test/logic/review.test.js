@@ -4812,3 +4812,19 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     // measured in the rig: Russian at an 820px window, "Перевернуть" ran past its border, "‹ Ошибка" left its 30px height
     ok('SHOT-REVIEW-16: .rv-nav wraps and its button labels stay on one line',
        /flex-wrap:\s*wrap/.test(rule('.rv-nav')) && /white-space:\s*nowrap/.test(rule('.rv-nav .set-btn')), [rule('.rv-nav'), rule('.rv-nav .set-btn')]); }
+// ---- audit 3.1.343 SHOT-REVIEW-12: an engine line cut by its ellipsis shows the whole line as its tooltip ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rsrc = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    try {
+        const c = vm.createContext({pvToSan: (fen, pv) => pv.map(u => u === 'q' ? 'Qxf7+' : u === 'x' ? '"<x>"' : u)});
+        vm.runInContext(declSrc(rsrc, 'esc') + '\n' + declSrc(rsrc, 'pvSpan'), c);
+        const pv = ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Nf6', 'Ng5', 'd5', 'exd5', 'Nxd5', 'Nxf7', 'q'];
+        const got = c.pvSpan('fen', pv);
+        ok('SHOT-REVIEW-12: the line span carries all twelve moves as its title as well as its text',
+           got === `<span class="rv-pv" title="${pv.join(' ').replace('q', 'Qxf7+')}">${pv.join(' ').replace('q', 'Qxf7+')}</span>`, got);
+        ok('SHOT-REVIEW-12: ...a quote or bracket in the text cannot break out of the title',
+           c.pvSpan('fen', ['x']) === '<span class="rv-pv" title="&quot;&lt;x&gt;&quot;">&quot;&lt;x&gt;&quot;</span>', c.pvSpan('fen', ['x']));
+    } catch (e) { fails++; console.log('FAIL SHOT-REVIEW-12 threw: ' + (e && e.message || e)); }
+    const spans = [...rsrc.matchAll(/class="rv-pv"[^>]*>/g)].map(m => m[0]);
+    ok('SHOT-REVIEW-12: ...the move view and the Retry view both draw their lines with it, and no rv-pv span lacks a title',
+       (rsrc.match(/\$\{pvSpan\((?:pos|retry)\.fen, l\.pv\)\}/g) || []).length === 2 && spans.every(s => /title=/.test(s)), spans); }
