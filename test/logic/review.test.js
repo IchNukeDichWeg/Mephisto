@@ -2021,8 +2021,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         const c = vm.createContext({indexedDB, fetch: fetchImpl, Blob, setTimeout, Promise, Number, Math, String, Error, TextEncoder});
         c.self = c;
         const ee = vm.runInContext(src.replace(/^export \{[^}]*\};?\s*$/m, '') + '\n({eeVersion, eeUpdate, eeCached, eeDownload, eeForget})', c);
-        store.set('js:1.124.57', 'JS of 1.124.57'); store.set('wasm:1.124.57', new TextEncoder().encode('1.124.57').buffer);
-        store.set('installed-version', '1.124.57');
+        store.set('js:1.130.70', 'JS of 1.130.70'); store.set('wasm:1.130.70', new TextEncoder().encode('1.130.70').buffer);
+        store.set('installed-version', '1.130.70');
         return {ee, store};
     };
     const body = (ver) => { let sent = false; return {ok: true, headers: {get: () => String(ver.length)},
@@ -2042,19 +2042,19 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             return body(v);
         });
         await ee.eeVersion();
-        const upd = ee.eeUpdate('1.125.0', () => {}).then(() => 'updated', e => 'failed: ' + e.message);
+        const upd = ee.eeUpdate('1.131.0', () => {}).then(() => 'updated', e => 'failed: ' + e.message);
         await wait(10);
         const mid = await ee.eeCached();
         ok('EEHOST-1: Classify during an update still finds the installed engine (not "Download the engine first")',
-           !!mid && mid.js === 'JS of 1.124.57', mid && mid.js);
+           !!mid && mid.js === 'JS of 1.130.70', mid && mid.js);
         const get = ee.eeDownload(() => {});
         const res = await upd;
         await get;
         ok('EEHOST-1: ...the failed update reports its error', res === 'failed: Failed to fetch', res);
         ok('EEHOST-1: a Download pressed mid-update stores the INSTALLED build under its own keys, never the newer bytes',
-           store.get('js:1.124.57') === 'JS of 1.124.57' && dec(store.get('wasm:1.124.57')) === '1.124.57' && !store.has('js:1.125.0'),
-           [store.get('js:1.124.57'), dec(store.get('wasm:1.124.57')), [...store.keys()]]);
-        ok('EEHOST-1: ...and the installed version still reads 1.124.57', await ee.eeVersion() === '1.124.57' && store.get('installed-version') === '1.124.57');
+           store.get('js:1.130.70') === 'JS of 1.130.70' && dec(store.get('wasm:1.130.70')) === '1.130.70' && !store.has('js:1.131.0'),
+           [store.get('js:1.130.70'), dec(store.get('wasm:1.130.70')), [...store.keys()]]);
+        ok('EEHOST-1: ...and the installed version still reads 1.130.70', await ee.eeVersion() === '1.130.70' && store.get('installed-version') === '1.130.70');
     }
     // 2) a successful update: old engine readable during the download, the new one installed after, old blobs dropped
     {
@@ -2065,16 +2065,16 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             return body(v);
         });
         await ee.eeVersion();
-        const upd = ee.eeUpdate('1.125.0', () => {});
+        const upd = ee.eeUpdate('1.131.0', () => {});
         await wait(10);
         const mid = await ee.eeCached();
         await upd;
         const after = await ee.eeCached();
         ok('EEHOST-1: during a successful update the old engine is served; after it, the new one under its own keys',
-           mid && mid.js === 'JS of 1.124.57' && after && after.js === 'JS of 1.125.0' && dec(after.wasm) === '1.125.0',
+           mid && mid.js === 'JS of 1.130.70' && after && after.js === 'JS of 1.131.0' && dec(after.wasm) === '1.131.0',
            [mid && mid.js, after && after.js]);
         ok('EEHOST-1: ...the version is stamped and the old blobs are gone',
-           store.get('installed-version') === '1.125.0' && !store.has('js:1.124.57') && !store.has('wasm:1.124.57'), [...store.keys()]);
+           store.get('installed-version') === '1.131.0' && !store.has('js:1.130.70') && !store.has('wasm:1.130.70'), [...store.keys()]);
     }
     ok('EEHOST-1: Remove engine is disabled while the update downloads, and re-enabled after',
        /if \(forget\) forget\.disabled = true;\s*await eeUpdate\(target,/.test(rsrc)
@@ -2579,27 +2579,27 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         }, Blob, setTimeout, Promise, Number, Math, String, Error, TextEncoder});
         c.self = c;
         const ee = vm.runInContext(src.replace(/^export \{[^}]*\};?\s*$/m, '') + '\n({eeVersion, eeUpdate, eeCached, eeDownload})', c);
-        store.set('js:1.124.57', 'JS of 1.124.57'); store.set('wasm:1.124.57', new TextEncoder().encode('1.124.57').buffer);
-        store.set('installed-version', '1.124.57');
+        store.set('js:1.130.70', 'JS of 1.130.70'); store.set('wasm:1.130.70', new TextEncoder().encode('1.130.70').buffer);
+        store.set('installed-version', '1.130.70');
         return {ee, store, closed: () => closed};
     };
     try {
         // 1) the new wasm's put succeeds as a request, then its commit aborts
         {
-            const {ee, store} = load('wasm:1.125.0');
+            const {ee, store} = load('wasm:1.131.0');
             await ee.eeVersion();
-            const res = await ee.eeUpdate('1.125.0', () => {}).then(() => 'updated', e => 'failed: ' + (e && (e.name || e.message)));
+            const res = await ee.eeUpdate('1.131.0', () => {}).then(() => 'updated', e => 'failed: ' + (e && (e.name || e.message)));
             ok('EEHOST-1 (3.1.335): an update whose wasm commit aborts reports a failure, not success', res === 'failed: QuotaExceededError', res);
-            ok('EEHOST-1 (3.1.335): ...the installed version stays 1.124.57 and its engine is kept',
-               store.get('installed-version') === '1.124.57' && store.get('js:1.124.57') === 'JS of 1.124.57' && store.has('wasm:1.124.57'),
+            ok('EEHOST-1 (3.1.335): ...the installed version stays 1.130.70 and its engine is kept',
+               store.get('installed-version') === '1.130.70' && store.get('js:1.130.70') === 'JS of 1.130.70' && store.has('wasm:1.130.70'),
                [...store.keys()]);
             const cached = await ee.eeCached();
-            ok('EEHOST-1 (3.1.335): ...and Classify still finds the old engine', !!cached && cached.js === 'JS of 1.124.57', cached && cached.js);
+            ok('EEHOST-1 (3.1.335): ...and Classify still finds the old engine', !!cached && cached.js === 'JS of 1.130.70', cached && cached.js);
         }
         // 2) a plain Download whose commit aborts rejects instead of saying "stored"
         {
-            const {ee, store} = load('wasm:1.124.57');
-            store.delete('wasm:1.124.57');
+            const {ee, store} = load('wasm:1.130.70');
+            store.delete('wasm:1.130.70');
             const res = await ee.eeDownload(() => {}).then(() => 'stored', e => 'failed: ' + (e && (e.name || e.message)));
             ok('EEHOST-1 (3.1.335): a Download whose commit aborts rejects', res === 'failed: QuotaExceededError', res);
         }
@@ -2607,10 +2607,10 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         {
             const {ee, store, closed} = load(null);
             await ee.eeVersion();
-            await ee.eeUpdate('1.125.0', () => {});
+            await ee.eeUpdate('1.131.0', () => {});
             const after = await ee.eeCached();
             ok('EEHOST-1 (3.1.335): a committed update installs the new engine and drops the old one',
-               store.get('installed-version') === '1.125.0' && after && after.js === 'JS of 1.125.0' && !store.has('js:1.124.57'),
+               store.get('installed-version') === '1.131.0' && after && after.js === 'JS of 1.131.0' && !store.has('js:1.130.70'),
                [...store.keys()]);
             ok('EEHOST-1 (3.1.335): ...each transaction closes its connection', closed() >= 7, closed());
         }
@@ -3638,7 +3638,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     eq('G4: sfUrl keeps bare builds in the Stockfish folder and reads a slashed id from the assets root; cache keys are scoped',
         [ee.sfUrl('stockfish-16.1-single'), ee.sfUrl('Torch/torch-4'), ee.eeBase('1.2.3'), ee.kJs('1'), ee.kWasm('2'), ee.kSfJs('b'), ee.kSfWasm('b'), ee.kJs()],
         ['https://www.chess.com/r2/assets-chess-engine/Stockfish/stockfish-16.1-single', 'https://www.chess.com/r2/assets-chess-engine/Torch/torch-4',
-         'https://www.chess.com/r2/assets-chess-engine/explanation-engine/1.2.3/default/', 'js:1', 'wasm:2', 'sfjs:b', 'sfwasm:b', 'js:1.124.57']);
+         'https://www.chess.com/r2/assets-chess-engine/explanation-engine/1.2.3/default/', 'js:1', 'wasm:2', 'sfjs:b', 'sfwasm:b', 'js:1.130.70']);
     ok('G4: pack counts the script characters plus the wasm bytes', ee.pack('abc', new ArrayBuffer(5)).bytes === 8);
     ok('G4: EE_CLASS maps their thirteen names, greatFind to great', Object.keys(ee.EE_CLASS).length === 13 && ee.EE_CLASS.greatFind === 'great');
     const live = new Set(['1.124.58', '1.125.0', '1.125.1']);
@@ -4674,3 +4674,13 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const fallbacks = [...rj.matchAll(/tr\('(rv\.charm_\w+)', '((?:[^'\\]|\\.)*)'/g)].map(m => [m[1], m[2].replace(/\\u2019/g, '’').replace(/\\u2026/g, '…')]);
     ok('CHARM: the page\'s English fallbacks are en.json\'s text', fallbacks.length >= 7 && fallbacks.every(([k, t]) => en[k] === t), fallbacks.filter(([k, t]) => en[k] !== t));
 })();
+
+// TRICKY FLOOR (17.12.2026): Tricky needs chess.com's Charm model. 1.130.70 asks for the model chess.com still
+// serves and grades Tricky; 1.124.57 asks for m-spiffy-emu and grades none (builds in between unchecked).
+{
+    const src = fs.readFileSync(ROOT + '/src/options/pages/review/ee-host.js', 'utf8');
+    const floor = (src.match(/^const EE_VERSION = '([\d.]+)';/m) || [])[1];
+    const [ma, mi, pa] = String(floor).split('.').map(Number);
+    eq('TRICKY-FLOOR: the classifier floor is at least 1.130.70, the first build that loads the Charm model',
+       [floor, ma > 1 || (ma === 1 && (mi > 130 || (mi === 130 && pa >= 70)))], [floor, true]);
+}

@@ -262,14 +262,16 @@ returned a byte-identical review for all four strength tiers, so there is no tie
 **chess.com's own move classifier, running on your machine: free, unlimited, network off.** It downloads chess.com's
 engines and explanation engine and drives them the way their site does, so the verdicts are theirs: Book, Brilliant,
 Great, Best, Excellent, Good, Forced, Inaccuracy, Mistake, Miss, Blunder, with the accuracies and a one-line
-commentary. Their newest class, **Tricky** (!?), needs one more download: chess.com's human-move model (11.4 MB,
-**Download model** in the same section, removed with **Remove model**). Over 150 lichess games (9,819 plies) their
-engine 1.130.70 with the model graded 2 moves Tricky and turned 2 Best moves into Great; the other 9,815 grades did not
-change. Without the model no move is Tricky, and neither is one on the older 1.124.57 build, which asks for a model
-chess.com no longer serves (**Check for update** gets the newer one). A Tricky from chess.com's online review shows as
-Tricky.
+commentary. Their newest class, **Tricky** (!?), also needs chess.com's human-move model, a separate 11.4 MB download
+(**Download model** in the same section, **Remove model** deletes it). Without the model no move is Tricky. On 150
+lichess games (9,819 plies), their engine 1.130.70 with the model graded 2 moves Tricky and changed 2 Best moves to
+Great; the other 9,815 grades stayed the same. Build 1.124.57 asks for a model chess.com no longer serves, so
+Mephisto now uses 1.130.70 or newer. An older build you already downloaded is deleted, and the engine has to be
+downloaded again. A Tricky in chess.com's online review also shows as Tricky.
 
-Measured on nine diverse games (337 plies, ratings 1080-2812), each also reviewed by chess.com itself. **Decision
+These numbers were measured with build 1.124.57 on nine diverse games (337 plies, ratings 1080-2812), each also
+reviewed by chess.com itself. Build 1.130.70 has not been measured on these games; on the 150 games above it changed 4
+of 9,819 grades. **Decision
 plies** exclude book moves, which both sides get free:
 
 | what it reproduces | all plies | decision plies |

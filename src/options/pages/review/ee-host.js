@@ -6,7 +6,7 @@
 // in a sandboxed page: its glue calls eval(), and the sandbox CSP is widened for its blob worker.
 
 // The FLOOR: a newer build found by eeCheckUpdate() overrides it and is remembered (eeVersion()).
-const EE_VERSION = '1.124.57';
+const EE_VERSION = '1.130.70';
 let eeVer = EE_VERSION;
 const eeBase = (v = eeVer) => `https://www.chess.com/r2/assets-chess-engine/explanation-engine/${v}/default/`;
 const EE_DB = 'mephisto-ee';
@@ -33,7 +33,8 @@ const sfUrl = (build) => build.includes('/')
 // The card reproduces chess.com's post-game card; the other four are their Game Review tiers, which
 // are DEPTHS by their own bundle (t9e maps 18/22/24/26 to Fast/Standard/Deep/Maximum and posts
 // `analysisDepth`). `match` is agreement over nine diverse games (337 plies, ratings 1080-2812)
-// against `matchOf`; an earlier 95-96% was 83% book plies and measured nothing.
+// against `matchOf`, measured on build 1.124.57 (1.130.70 changed 4 of 9,819 grades on 150 other games,
+// not re-measured here); an earlier 95-96% was 83% book plies and measured nothing.
 const EE_TIERS = {
     card:     {label: 'Post-game review', build: SF_BUILD,   depth: 10, movetime: 0, rating: null,
                match: 96.2, matchOf: 'their post-game card'},
@@ -219,7 +220,7 @@ const eeForget = () => forgetPair(kJs, kWasm);
 // chess.com's Charm human-move model, the file their own page loads (shared.eager.js builds
 // r2/assets-chess-engine/models/topaz_jackdaw.bin.q8mix, no version segment or query; 11,946,339
 // bytes, 17.12.2026). Their engine grades a move Tricky only with it loaded under the key its build
-// asks for: 1.130.70 asks for m-topaz-jackdaw. The floor build 1.124.57 asks for m-spiffy-emu, a
+// asks for: 1.130.70 asks for m-topaz-jackdaw. The old floor build 1.124.57 asks for m-spiffy-emu, a
 // model their page no longer names, and grades no Tricky with this one (it says "not loaded").
 const CHARM_URL = 'https://www.chess.com/r2/assets-chess-engine/models/topaz_jackdaw.bin.q8mix';
 const CHARM_KEY = 'm-topaz-jackdaw';
