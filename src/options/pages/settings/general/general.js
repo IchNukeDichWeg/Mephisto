@@ -1211,6 +1211,9 @@ class GeneralSettings extends SettingsPage {
             set(r, storedNumber(r.key, r.dflt), false);
             r.num.addEventListener('change', () => set(r, r.num.value));
         });
+        // the top move gives up nothing, but reads in the same "acc · drop" form as the rows under it
+        const top = document.getElementById('humanize_top_readout');
+        if (top) top.textContent = readoutText(0);
         // the mix populates first, so its summary saw empty cp fields
         this.updateHumanizeSummary();
     }

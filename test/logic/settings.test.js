@@ -5255,3 +5255,17 @@ const HK = (() => {
        && asked[1] === 'BUSY\n\nImport the settings file anyway?' && p.sets.length === 1 && p.page.leaving === true && asked.at(-1) === 'reload',
        {cancelled, asked, sets: p.sets, leaving: p.page.leaving});
 })().catch(e => { fails++; console.log('FAIL GENERALJS-RARE-2 checks threw: ' + (e && e.stack || e)); });
+// ---- GENERALJS-VIS-18 (3.1.343): the Top move row reads in the same "acc · drop" form as the others ----
+{
+    const {ok, el, general} = G7;
+    const els = {humanize_top_readout: el(), humanize_mix_summary: el()};
+    for (const k of ['humanize_cp_second', 'humanize_cp_third', 'humanize_cp_fourth', 'humanize_cp_inaccuracy', 'humanize_cp_mistake', 'humanize_cp_blunder']) {
+        els[`${k}_num`] = el({type: 'number'}); els[`${k}_readout`] = el();
+    }
+    const {page} = general({getElementById: (id) => els[id] || null}, {MephistoConfig: {get: () => null, set() {}}});
+    page.initHumanizeThresholds();
+    const html = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
+    ok('GENERALJS-VIS-18: the Top move readout is filled as "100% acc · 0% drop", not a bare static "100%"',
+       els.humanize_top_readout.textContent === '100% acc · 0% drop' && /id="humanize_top_readout"><\/td>/.test(html),
+       els.humanize_top_readout.textContent);
+}
