@@ -1761,7 +1761,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const src = declSrc(cs, 'overlayBox') + '\n' + declSrc(cs, 'drawLiveStats');
+    const src = declSrc(cs, 'overlayBox') + '\n' + declSrc(cs, 'uiText') + '\n' + declSrc(cs, 'drawLiveStats');
     const box = {style: {}, innerHTML: ''};
     const strip = (cls, white, black) => {
         const c = vm.createContext({LIVESTATS_OVERLAY_ID: 'x', EVALHIST_OVERLAY_ID: 'y', EVALHIST_H: 96, BOARD_OVERLAY_Z: 1,
@@ -4102,7 +4102,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         document: {createElement: () => box}});
     c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
-    vm.runInContext(declSrc(cs, 'overlayBox') + '\n' + declSrc(cs, 'drawLiveStats'), c);
+    vm.runInContext(declSrc(cs, 'overlayBox') + '\n' + declSrc(cs, 'uiText') + '\n' + declSrc(cs, 'drawLiveStats'), c);
     const side = (counts) => ({moves: 10, accuracy: 80, best: 8, inaccuracy: 0, mistake: 0, blunder: 0, counts});
     c.drawLiveStats({plies: 20, white: side({tricky: 2, good: 5}), black: side({tricky: 1, blunder: 1})}, {left: 0, top: 0, width: 400, height: 400});
     const text = box.innerHTML.replace(/<[^>]+>/g, '');
@@ -5293,4 +5293,52 @@ function panelDragRig(opts = {}) {
        enHtml.includes('\u26a0 Opponent Miss (\u221214%)'), enHtml);
     ok('CONTENT1-VIS-5 (3.1.343): with no string table loaded the English title still shows',
        run({}, 'blunder').includes('Opponent Blunder'), run({}, 'blunder'));
+}
+
+// ---- audit 3.1.343 CONTENT1-RARE-14: Live Stats and the eval graph's phase labels follow the panel's language ----
+// The strip's side names, "clean" and the English plural rule, and the graph's Opening / Middlegame /
+// Endgame were English literals beside a translated panel.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const loc = (l) => JSON.parse(fs.readFileSync(ROOT + `/src/i18n/locales/${l}.json`, 'utf8'));
+    const i18n = (table) => table ? {MephistoI18n: {t: (k, d, v) => String(table[k] ?? d).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? String(v[n]) : m))}} : {};
+    const NOTABLE = ['blunder', 'miss', 'mistake', 'inaccuracy', 'brilliant', 'great'];
+    const strip = (table, white, black) => {
+        const box = {style: {}, innerHTML: ''};
+        const c = vm.createContext({LIVESTATS_OVERLAY_ID: 'x', EVALHIST_OVERLAY_ID: 'y', EVALHIST_H: 96, BOARD_OVERLAY_Z: 1,
+            window: {scrollX: 0, scrollY: 0}, overlayEl: (id) => id === 'x' ? box : null, getOverlayRoot: () => ({appendChild() {}}),
+            document: {createElement: () => box}});
+        c.self = Object.assign(i18n(table), {MephistoClassify: {CLASS_NOTABLE: NOTABLE}});
+        const side = (o) => Object.assign({moves: 10, accuracy: 71, best: 7, inaccuracy: 0, mistake: 0, blunder: 0, counts: {}}, o);
+        vm.runInContext(declSrc(cs, 'overlayBox') + '\n' + declSrc(cs, 'uiText') + '\n' + declSrc(cs, 'drawLiveStats'), c);
+        c.drawLiveStats({plies: 20, white: side(white), black: side(black)}, {left: 0, top: 0, width: 400, height: 400});
+        return box.innerHTML.replace(/<[^>]+>/g, '');
+    };
+    const de = loc('de'), ru = loc('ru'), en = loc('en');
+    const w = {counts: {blunder: 2, miss: 1, inaccuracy: 3}}, b = {counts: {good: 4}};
+    ok('CONTENT1-RARE-14 (3.1.343): the Live Stats strip is German in German',
+       strip(de, w, b) === 'Weiß 71% · 2 grobe Fehler · 1 verpasste Chance · 3 UngenauigkeitenSchwarz 71% · fehlerfrei', strip(de, w, b));
+    ok('CONTENT1-RARE-14 (3.1.343): ...Russian takes its own word order for a plural count',
+       strip(ru, w, b) === 'Белые 71% · грубые ошибки: 2 · 1 упущенный шанс · неточности: 3Чёрные 71% · без ошибок', strip(ru, w, b));
+    const engl = 'White 71% · 2 blunders · 1 miss · 3 inaccuraciesBlack 71% · clean';
+    ok('CONTENT1-RARE-14 (3.1.343): ...English reads as before, with the table and without one',
+       strip(en, w, b) === engl && strip(null, w, b) === engl, [strip(en, w, b), strip(null, w, b)]);
+    ok('CONTENT1-RARE-14 (3.1.343): every Live Stats class has both count forms in every language',
+       ['de', 'en', 'es', 'fr', 'hi', 'it', 'ja', 'ko', 'nl', 'pl', 'pt', 'ru', 'tr', 'zh'].every(l => { const t = loc(l);
+           return NOTABLE.every(k => /\{n\}/.test(t[`panel.live.${k}_one`] || '') && /\{n\}/.test(t[`panel.live.${k}_many`] || '')); }));
+    // the eval graph's phase labels
+    const graph = (table) => {
+        const box = {style: {}, innerHTML: ''};
+        const c = vm.createContext({EVALHIST_OVERLAY_ID: 'y', EVALHIST_H: 96, BOARD_OVERLAY_Z: 1, Math, Number,
+            window: {scrollX: 0, scrollY: 0}, overlayEl: () => box, getOverlayRoot: () => ({appendChild() {}}),
+            document: {createElement: () => box}, self: i18n(table)});
+        vm.runInContext(declSrc(cs, 'overlayBox') + '\n' + declSrc(cs, 'uiText') + '\n' + declSrc(cs, 'drawEvalHistory'), c);
+        c.drawEvalHistory(Array.from({length: 60}, () => 0.5), {left: 0, top: 0, width: 400, height: 400}, false, {mid: 20, end: 40});
+        return (box.innerHTML.match(/<text[^>]*>([^<]*)<\/text>/g) || []).map(t => t.replace(/<[^>]+>/g, ''));
+    };
+    ok('CONTENT1-RARE-14 (3.1.343): the eval graph names the phases in German',
+       JSON.stringify(graph(de)) === '["Eröffnung","Mittelspiel","Endspiel"]', graph(de));
+    ok('CONTENT1-RARE-14 (3.1.343): ...and in English without a table',
+       JSON.stringify(graph(null)) === '["Opening","Middlegame","Endgame"]', graph(null));
 }

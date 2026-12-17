@@ -2065,21 +2065,30 @@ function drawLiveStats(stats, bounds) {
     const NOTABLE = C.CLASS_NOTABLE || ['blunder', 'mistake', 'inaccuracy'];
     // tricky is an adjective: "2 tricky", never "2 trickys"
     const PLURAL = {miss: 'misses', inaccuracy: 'inaccuracies', tricky: 'tricky'};
+    // the panel's language: a whole "{n} blunders" string per class and number form, so a language
+    // can inflect or reorder it; the English plural rule stays the fallback for a class with no key
+    const counted = (k, n) => {
+        const word = (C.CLASS_LABEL || {})[k] || k;
+        return n > 1 ? uiText(`panel.live.${k}_many`, `{n} ${PLURAL[k] || word + 's'}`, {n})
+            : uiText(`panel.live.${k}_one`, `{n} ${word}`, {n});
+    };
+    const clean = uiText('panel.live.clean', 'clean');
     const side = (name, s) => {
         const acc = (s.accuracy == null) ? ' - ' : `${s.accuracy}%`;
         const c = s.counts || {};
         const nameAll = (n) => NOTABLE.filter(k => n[k]).slice(0, 3).map(k =>
-            `<span style="color:${(C.CLASS_COLOR || {})[k] || '#d8d8d8'}">${n[k]} ${n[k] > 1 ? (PLURAL[k] || ((C.CLASS_LABEL || {})[k] || k) + 's') : ((C.CLASS_LABEL || {})[k] || k)}</span>`);
+            `<span style="color:${(C.CLASS_COLOR || {})[k] || '#d8d8d8'}">${counted(k, n[k])}</span>`);
         const named = nameAll(c);
         // nothing graded yet: name the coarse counters the same way
         const coarse = nameAll(s);
-        const fallback = coarse.length ? coarse.join(' \u00b7 ') : 'clean';
+        const fallback = coarse.length ? coarse.join(' \u00b7 ') : clean;
         const detail = named.length ? named.join(' \u00b7 ')
-            : (Object.keys(c).length ? 'clean' : fallback);
+            : (Object.keys(c).length ? clean : fallback);
         return `<span><b style="color:#fff">${name}</b> ${acc}` +
                `<span style="opacity:.85"> \u00b7 ${detail}</span></span>`;
     };
-    box.innerHTML = side('White', stats.white) + side('Black', stats.black);
+    box.innerHTML = side(uiText('panel.live.white', 'White'), stats.white) +
+                    side(uiText('panel.live.black', 'Black'), stats.black);
 }
 
 // The eval graph under the board, shaped like lichess's: the area between the curve and the midline
@@ -2119,8 +2128,9 @@ function drawEvalHistory(history, bounds, flipped, phases) {
         `<text x="${(x + 3).toFixed(1)}" y="4" fill="#8a8580" font-size="10" ` +
         `font-family="Roboto, Arial, sans-serif" transform="rotate(90 ${(x + 3).toFixed(1)},4)">` +
         `${text}</text>`;
-    marks.push(label(0, 'Opening'));
-    for (const [ply, text] of [[phases?.mid, 'Middlegame'], [phases?.end, 'Endgame']]) {
+    marks.push(label(0, uiText('panel.evalhist.opening', 'Opening')));
+    for (const [ply, text] of [[phases?.mid, uiText('panel.evalhist.middlegame', 'Middlegame')],
+                               [phases?.end, uiText('panel.evalhist.endgame', 'Endgame')]]) {
         if (!Number.isInteger(ply) || ply <= 0 || ply >= n) continue;
         const x = xAt(ply);
         marks.push(`<line x1="${x.toFixed(1)}" y1="0" x2="${x.toFixed(1)}" y2="${H}" ` +
