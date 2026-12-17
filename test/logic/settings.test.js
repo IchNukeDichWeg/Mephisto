@@ -5739,3 +5739,49 @@ const HK = (() => {
     ok('SHOT-GEN-LIGHT-10: ...anything else under the mouse is left alone', Object.keys(other.attrs).length === 0);
     ok('SHOT-GEN-LIGHT-10: ...on every options page, from one document listener', /document\.addEventListener\('mouseover', titleClippedSelect\)/.test(osrc));
 }
+// ---- audit 3.1.343 SHOT-SMALLPAGES-4 / SHOT-GEN-DARK-11: selects line up with the control column ----
+// The column was 234px (200px under 1100px) while Materialize's content-box select input was 250px +
+// 26/9px padding + 2px border = 287px (217px under 992px), so every select stuck 53px (17px) out left of
+// the toggles and steppers. Both now read ONE width, --set-ctl-w, and the select is border-box, so its
+// label box keeps 250px (180px): the fr/es labels sized for it still fit.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const raw = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    // rules with the media query they sit in ('' at top level)
+    const rules = [];
+    const walk = (src, media) => {
+        for (let i = 0; i < src.length;) {
+            const open = src.indexOf('{', i); if (open < 0) break;
+            const head = src.slice(i, open).trim();
+            let depth = 1, j = open + 1;
+            for (; j < src.length && depth; j++) depth += src[j] === '{' ? 1 : src[j] === '}' ? -1 : 0;
+            const body = src.slice(open + 1, j - 1);
+            if (head.startsWith('@media')) walk(body, head);
+            else rules.push({media, sels: head.split(',').map(s => s.trim()), decl: Object.fromEntries(
+                body.split(';').map(d => d.split(':')).filter(p => p.length > 1).map(([k, ...v]) => [k.trim(), v.join(':').trim().replace(/\s*!important$/, '')]))});
+            i = j;
+        }
+    };
+    walk(raw, '');
+    const COL = '.set-sec .set-ctl:not(.rv-oneline):not(:has(> .set-btn)):not(:has(> .set-ta))';
+    const SEL = '.set-ctl .select-wrapper input.select-dropdown';
+    const px = (v) => parseFloat(v) || 0;
+    const at = (vw) => {   // the cascade for these two rules at viewport width vw (max-width queries only)
+        const on = (m) => !m || (/max-width:\s*(\d+)px/.test(m) && vw <= +m.match(/max-width:\s*(\d+)px/)[1] && !/min-width/.test(m));
+        const live = rules.filter(r => on(r.media));
+        const get = (sel, prop) => live.filter(r => r.sels.includes(sel) && r.decl[prop] !== undefined).map(r => r.decl[prop]).pop();
+        const vars = {}; for (const r of live) if (r.sels.includes(':root') && r.decl['--set-ctl-w']) vars.w = r.decl['--set-ctl-w'];
+        const res = (v) => v && v.replace(/var\(--set-ctl-w\)/, vars.w);
+        const col = res(get(COL, 'flex-basis')) || res((get(COL, 'flex') || '').split(/\s+/)[2]);
+        const pad = (get(SEL, 'padding') || '').split(/\s+/).map(px);
+        const border = px((get(SEL, 'border') || '').split(/\s+/)[0]) * 2;
+        const w = px(res(get(SEL, 'width')));
+        const outer = get(SEL, 'box-sizing') === 'border-box' ? w : w + pad[1] + pad[3] + border;
+        return {col: px(col), outer, box: outer - pad[1] - pad[3] - border};
+    };
+    for (const vw of [1440, 1150, 1050, 900, 820]) {
+        const g = at(vw);
+        ok(`SHOT-SMALLPAGES-4: at ${vw}px a select is exactly as wide as the control column`, g.col > 0 && g.outer === g.col, g);
+    }
+    ok('SHOT-GEN-DARK-11: ...with a 250px label box on wide windows and 180px under 1100px', at(1440).box === 250 && at(1050).box === 180 && at(820).box === 180, [at(1440), at(1050)]);
+}

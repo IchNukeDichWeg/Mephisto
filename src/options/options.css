@@ -217,9 +217,12 @@ h3.set-h {
     border-bottom: 1px solid var(--mp-hair);
     min-height: 46px;
 }
-/* ONE CONTROL COLUMN, fixed width and right-aligned, so controls line up down the page */
+/* ONE CONTROL COLUMN, fixed width and right-aligned, so controls line up down the page. Its width IS a
+   select's: the 250px label box plus 26/9px padding and 1px borders. At 234px the selects stuck 53px out
+   left of every toggle and stepper (886 vs 939 at 1440px, 17px at 820px). */
+:root { --set-ctl-w: 287px; }
 .set-sec .set-ctl:not(.rv-oneline):not(:has(> .set-btn)):not(:has(> .set-ta)) {
-    flex: 0 0 234px;
+    flex: 0 0 var(--set-ctl-w);
     justify-content: flex-end;
     gap: 7px;
 }
@@ -423,7 +426,8 @@ input.set-secret:focus, input.set-path:focus { outline: none; border-color: var(
     line-height: 28px !important;
     margin: 0 !important;
     padding: 0 26px 0 9px !important;
-    width: 250px;
+    width: var(--set-ctl-w);   /* the control column, border-box: a 250px label box */
+    box-sizing: border-box;
     border: 1px solid var(--mp-ctl) !important;
     border-radius: 4px;
     background: var(--mp-bg);
@@ -724,12 +728,14 @@ html.dark .limit-warn { color: #d8a628; }
         padding-right: 4px;
     }
     .set-keys { grid-template-columns: 1fr; }
-    .set-ctl .select-wrapper input.select-dropdown { width: 180px; }
 }
 
-/* the 234px control block gives ground before the label does */
+/* the control column (and with it every select, a 180px label box) gives ground before the label does.
+   One breakpoint for both: at 992-1100px the 287px selects stuck 87px out of a 200px column. Keeping 287
+   there instead wrapped 9 more ru labels at 1050px; 180 clips de/ru Panel Style, whose full label is the
+   box's hover title (options.js titleClippedSelect). */
 @media (max-width: 1100px) {
-    .set-sec .set-ctl:not(.rv-oneline):not(:has(> .set-btn)):not(:has(> .set-ta)) { flex-basis: 200px; }
+    :root { --set-ctl-w: 217px; }
 }
 /* no room for two columns: the control drops under its label */
 @media (max-width: 760px) {
