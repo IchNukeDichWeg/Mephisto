@@ -1417,8 +1417,10 @@ async function toggleOverlay() {
     let dragFromX, dragFromY, startLeft, startTop, dragging = false, dragMoved = false;
     bar.addEventListener('mousedown', e => {
         if (!panelPress(e)) return;
-        if (e.target.classList.contains('mephisto-overlay-close')) return;
-        if (e.target.classList.contains('mephisto-overlay-min')) return;
+        // A press anywhere on a bar button (its glyph and its shortcut hint are child spans) is that
+        // button's: a drag from it moved the panel under the cursor, the mouseup landed on the same
+        // button, and its click then toggled Compact or minimized the panel too.
+        if (e.target.closest('.mephisto-overlay-compact, .mephisto-overlay-min, .mephisto-overlay-close')) return;
         dragging = true; dragMoved = false;
         frame.style.pointerEvents = 'none';
         const rect = wrap.getBoundingClientRect();

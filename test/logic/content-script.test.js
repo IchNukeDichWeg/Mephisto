@@ -5044,3 +5044,22 @@ function panelDragRig(opts = {}) {
     ok('VIS-PANELFRAME-5: a left-button drag still moves the panel', r.rect().left === 500 && r.rect().top === 200 && r.state.saved === 1,
        [r.rect().left, r.rect().top, r.state.saved]);
 }
+
+// ---- audit 3.1.343 VIS-PANELFRAME-4: a press on a bar button, glyph or hint included, is no drag ----
+// The drag moved the panel under the cursor, so the mouseup and the click landed on the button it
+// started on: dragging from the compact glyph toggled Compact, from the shortcut hint minimized.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    for (const k of ['compact', 'glyph', 'min', 'hint', 'close']) {
+        const r = panelDragRig({left: 400, top: 100});
+        r.down(r.btn[k], 800, 110);
+        r.move(700, 300);
+        r.up();
+        ok(`VIS-PANELFRAME-4: a press on the bar's ${k} does not drag the panel`,
+           r.rect().left === 400 && r.rect().top === 100 && r.state.saved === 0, [r.rect().left, r.rect().top]);
+    }
+    const r = panelDragRig({left: 400, top: 100});
+    r.down(r.bar, 300 + 400, 110);
+    r.move(600, 300);
+    ok('VIS-PANELFRAME-4: the bar itself still drags', r.rect().left === 300 && r.rect().top === 290, [r.rect().left, r.rect().top]);
+}
