@@ -1068,10 +1068,14 @@ function labelPanelBar(scope = overlayEl(PANEL_OVERLAY_ID)) {
 }
 
 // Keyboard focus ring for the bar buttons and the badge: Materialize's button:focus sets outline none
-// (and a teal background, which the buttons' inline background beats).
+// (and a teal background, which the buttons' inline background beats). The hover tint needs !important
+// for the same reason, the other way round: their inline background:none beat a plain :hover rule.
 const BAR_FOCUS_CSS = '\n.mephisto-overlay-compact:focus-visible, .mephisto-overlay-min:focus-visible, ' +
     '.mephisto-overlay-close:focus-visible { outline: 2px solid #8ab4f8; outline-offset: -2px; border-radius: 4px; }\n' +
-    `#${RESTORE_BADGE_ID}:focus-visible { outline: 2px solid #8ab4f8; outline-offset: 2px; }\n`;
+    `#${RESTORE_BADGE_ID}:focus-visible { outline: 2px solid #8ab4f8; outline-offset: 2px; }\n` +
+    '.mephisto-overlay-compact:hover, .mephisto-overlay-min:hover, .mephisto-overlay-close:hover ' +
+    '{ background: rgba(255,255,255,0.14) !important; border-radius: 4px; color: #fff !important; }\n' +
+    `#${RESTORE_BADGE_ID}:hover { background: #444 !important; }\n`;
 
 // Minimize = hide the panel without tearing it down, so the engine and autoplay keep running.
 // pointer-events:none makes it click-through, so it cannot eat an autoplay click on a square.

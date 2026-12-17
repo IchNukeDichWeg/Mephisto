@@ -4846,3 +4846,18 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     }
     ok('VIS-PANELFRAME-9: all 14 locales carry the frame texts, translated, with {why} kept', bad.length === 0, bad);
 }
+
+// ---- audit 3.1.343 CONTENT1-VIS-18: the title-bar buttons and the badge answer a hover ----
+// They gave no hover feedback: a plain :hover rule loses to the buttons' inline background:none, so
+// the tint must be !important (rig: the Minimize hover background went from transparent to the tint).
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const c = vm.createContext({RESTORE_BADGE_ID: 'mephisto-restore-badge'});
+    vm.runInContext(declSrc(cs, 'BAR_FOCUS_CSS') + '\nglobalThis.css = BAR_FOCUS_CSS;', c);
+    const rules = [...c.css.matchAll(/([^{}]+)\{([^}]*)\}/g)].map(m => ({sel: m[1].trim(), body: m[2]}));
+    const hovered = (sel) => rules.find(r => r.sel.split(',').map(x => x.trim()).includes(sel) && /background:[^;]*!important/.test(r.body));
+    ok('CONTENT1-VIS-18: each bar button has a hover tint that beats its inline background',
+       ['.mephisto-overlay-compact:hover', '.mephisto-overlay-min:hover', '.mephisto-overlay-close:hover'].every(hovered), rules.map(r => r.sel));
+    ok('CONTENT1-VIS-18: so does the restore badge', !!hovered('#mephisto-restore-badge:hover'), rules.map(r => r.sel));
+}
