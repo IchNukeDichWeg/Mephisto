@@ -330,7 +330,10 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
           let json = null;
           try { json = JSON.parse(text); } catch { /* an error page, not JSON */ }
           if (!json) return {retry: false, error: `${p.label} did not return JSON`};
-          return {value: p.parse(json, turn, want)};
+          // A provider's own refusal comes as 200 + an error body: an error, never a value, or it was
+          // cached and served for 15 s without asking again.
+          const parsed = p.parse(json, turn, want);
+          return parsed?.error ? {retry: false, error: parsed.error} : {value: parsed};
         } catch (e) {
           return {retry: e.name === 'AbortError',
                   error: e.name === 'AbortError'

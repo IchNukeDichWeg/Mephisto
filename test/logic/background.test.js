@@ -3180,3 +3180,33 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
     ok('BACKGROUND1-RARE-8: the report labels the cold-start and trace times as UTC',
        /--- worker cold starts, UTC/.test(rep) && /--- last 1 trace lines, UTC ---/.test(rep) && rep.includes('17.12 18:02:11'), rep.split('\n').slice(-6));
 })().catch(e => { fails++; console.log('FAIL BACKGROUND1-RARE-8 checks threw: ' + (e && e.stack || e)); });
+
+// ==== BACKGROUND1-RARE-6: a provider error inside a 200 answer is not cached as an answer ====
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const bsrc = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const providers = decls(bsrc, ['CLOUD_PROVIDERS']);
+    const ha = bsrc.indexOf('  if (msg.cloudAnalyse) {'), hb = bsrc.indexOf('\n    return true;\n  }\n', ha) + '\n    return true;\n  }\n'.length;
+    // the first answer of each provider is its JSON-level failure, every later one a real move
+    const answers = {'chess-api': [{type: 'error', text: 'overloaded'}], 'stockfish.online': [{success: false, data: 'busy'}]};
+    let fetches = 0;
+    const c = vm.createContext({Math, Number, String, JSON, Map, Promise, Date, Array, AbortController, setTimeout, clearTimeout, console,
+        fetch: async (url) => { fetches++; const k = url.includes('chess-api') ? 'chess-api' : 'stockfish.online';
+            const j = answers[k].shift() || (k === 'chess-api' ? {move: 'e2e4', eval: 0.3, depth: 14} : {success: true, bestmove: 'bestmove e2e4', evaluation: 0.3, continuation: 'e2e4'});
+            return {ok: true, status: 200, text: async () => JSON.stringify(j)}; }});
+    vm.runInContext(`const CLOUD_TIMEOUT_MS = 20000, CLOUD_CACHE_MS = 15000, CLOUD_RETRY_PAUSE_MS = 0, CLOUD_429_PAUSE_MS = 0;
+        const cloudCache = new Map(), cloudInFlight = new Map();
+        function cloudEnvelope(pv) { return {bestmove: pv[0]}; }
+        ${providers}
+        function ask(q) { return new Promise(res => { (function (msg, sender, sendResponse) { ${bsrc.slice(ha, hb)} })({cloudAnalyse: q}, {}, res); }); }`, c);
+    const fen = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1';
+    for (const engine of ['cloud-chessapi', 'cloud-stockfish-online']) {
+        fetches = 0;
+        const first = await c.ask({engine, fen, depth: 10, thinkMs: null});
+        const again = await c.ask({engine, fen, depth: 10, thinkMs: null});
+        const third = await c.ask({engine, fen, depth: 10, thinkMs: null});
+        ok(`BACKGROUND1-RARE-6: ${engine}: a 200 with an error body is shown as the error, not cached: the next ask fetches and gets the move`,
+           first.error && !first.bestmove && again.bestmove === 'e2e4' && fetches === 2, {first, again, fetches});
+        ok(`BACKGROUND1-RARE-6: ${engine}: ...and a real answer is still cached`, third.bestmove === 'e2e4' && fetches === 2, {third, fetches});
+    }
+})().catch(e => { fails++; console.log('FAIL BACKGROUND1-RARE-6 checks threw: ' + (e && e.stack || e)); });
