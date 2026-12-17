@@ -2500,7 +2500,9 @@ function matchScore(games) {
 function matchPgn(g, names, event, variant, standardFen) {
     const tags = [['Event', event], ['Site', 'Mephisto Analysis'], ['Round', String(g.round)],
                   ['White', names[g.white]], ['Black', names[g.white === 'A' ? 'B' : 'A']], ['Result', g.result]];
-    if (variant === 'fischerandom') tags.push(['Variant', 'Chess960']);
+    // ALWAYS tagged: an untagged game loads under whatever variant the page shows by then, so a
+    // standard game Loaded after a switch to atomic or antichess failed as an illegal move
+    tags.push(['Variant', variant === 'fischerandom' ? 'Chess960' : 'Standard']);
     if (g.startFen !== standardFen) tags.push(['SetUp', '1'], ['FEN', g.startFen]);
     const [, side, , , , full] = g.startFen.split(' ');
     let num = +full || 1, white = side !== 'b';

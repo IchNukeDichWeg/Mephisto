@@ -2563,8 +2563,8 @@ globalThis.largeBoardTable = () => {
     const g2 = {round: 2, white: 'B', startFen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 7', sans: ['e5', 'Nf3'], result: '1-0', reason: ''};
     c.g1 = g1; c.g2 = g2;
     const pg1 = R(`matchPgn(g1, {A: 'X', B: 'Y "q"'}, 'Ev', 'chess', ${j(START)})`), pg2 = R(`matchPgn(g2, {A: 'X', B: 'Y'}, 'Ev', 'fischerandom', ${j(START)})`);
-    ok('G6: analysis: matchPgn writes the seven tags, quotes swapped for apostrophes, numbered moves and the reason as a closing comment',
-       pg1 === '[Event "Ev"]\n[Site "Mephisto Analysis"]\n[Round "1"]\n[White "X"]\n[Black "Y \'q\'"]\n[Result "*"]\n\n1. e4 e5 2. Nf3 {stopped} *', pg1);
+    ok('G6: analysis: matchPgn writes the seven tags (a standard game tagged Standard), quotes swapped for apostrophes, numbered moves and the reason as a closing comment',
+       pg1 === '[Event "Ev"]\n[Site "Mephisto Analysis"]\n[Round "1"]\n[White "X"]\n[Black "Y \'q\'"]\n[Result "*"]\n[Variant "Standard"]\n\n1. e4 e5 2. Nf3 {stopped} *', pg1);
     ok('G6: analysis: matchPgn from a set-up Black-to-move position: Chess960 tag, SetUp/FEN tags and "7... e5"',
        pg2 === '[Event "Ev"]\n[Site "Mephisto Analysis"]\n[Round "2"]\n[White "Y"]\n[Black "X"]\n[Result "1-0"]\n[Variant "Chess960"]\n[SetUp "1"]\n'
             + '[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 7"]\n\n7... e5 8. Nf3 1-0', pg2);
@@ -4026,4 +4026,19 @@ globalThis.largeBoardTable = () => {
     const below = at(1350), above = at(850), inside = at(1000);
     ok('SHOT-ANALYSIS-2 / ANALYSIS-VIS-5: a cell below or above the list scrolls the list just enough, the page not at all',
        below === 277 && above === 149 && inside === 200 && pageScrolls === 0 && cls.has('an-sel'), {below, above, inside, pageScrolls});
+}
+// ---- audit 3.1.343 ANALYSIS-RARE-6: a standard match game carries [Variant "Standard"], so Load after a variant switch replays it as standard ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const c = vm.createContext({});
+    vm.runInContext(decls(an, 'PGN_VARIANTS', 'matchPgn'), c);
+    const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+    c.g = {round: 1, white: 'A', startFen: START, sans: ['e4', 'd5', 'exd5'], result: '*', reason: 'stopped'};
+    // the tag loadFromInput reads, mapped the way it maps it
+    const rules = (v) => vm.runInContext(`(() => { const t = /\\[Variant\\s+"([^"]+)"\\]/.exec(matchPgn(g, {A: 'X', B: 'Y'}, 'Ev', ${JSON.stringify(v)}, ${JSON.stringify(START)}))?.[1];
+                                                  return t ? PGN_VARIANTS[t.trim().toLowerCase()] : null; })()`, c);
+    const std = rules('chess'), c960 = rules('fischerandom');
+    ok('ANALYSIS-RARE-6: a standard match game is tagged so Load switches the page back to standard; a Chess960 one to Chess960',
+       std === 'chess' && c960 === 'fischerandom', {std, c960});
 }
