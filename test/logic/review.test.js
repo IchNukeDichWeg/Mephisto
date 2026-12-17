@@ -5392,3 +5392,33 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok('SHOT-REVIEW-20: every locale has its own singular for the accuracy line and the header', !miss.length, miss);
     } catch (e) { fails++; console.log('FAIL SHOT-REVIEW-20 threw: ' + (e && e.stack || e)); }
 }
+// ---- audit 3.1.343 REVIEW1-VIS-9: the Retry line is one language, not German buttons around English prose ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    try {
+        const de = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
+        const els = {rv_move_detail: {innerHTML: ''}, rv_lines: {innerHTML: ''}};
+        const c = vm.createContext({String, Math, $: (id) => els[id] || null,
+            MephistoI18n: {t: (k, d, v) => String(de[k] ?? d).replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? String(v[x]) : m))}});
+        vm.runInContext('const UNGRADED = "ungraded"; const shownLabel = (k) => k; const scoreText = String; const pvSpan = () => "";'
+            + 'const uciToSan = () => "Sf3"; const drawArrows = () => {}; const renderEvalBar = () => {}; const moveLabel = (m) => m.san; const showPly = () => {};'
+            + 'var report = null, retry = null;\n' + ['tr', 'esc', 'renderRetry'].map(n => declSrc(rj, n)).join('\n'), c);
+        const line = (m, attempt) => {
+            c.__r = {ply: 0, fen: 'x', m, attempt};
+            vm.runInContext('report = {opts: {multipv: 1}, positions: [{lines: [{cp: 0, pv: ["e2e4"]}]}]}; retry = __r; renderRetry();', c);
+            return els.rv_move_detail.innerHTML;
+        };
+        const m = {color: 'b', san: 'Dxe4', uci: 'd8e4', winAfter: 20};
+        const shots = [line(m, null), line(m, {san: 'Sf6', uci: 'g8f6', pending: true}), line(m, {san: 'Sf6', uci: 'g8f6', pending: false, grade: null}),
+                       line(m, {san: 'Sf6', uci: 'g8f6', grade: {klass: 'best', winAfter: 61.6, rank: 1}}),
+                       line(m, {san: 'Sf6', uci: 'g8f6', grade: {klass: 'good', winAfter: 40, rank: 2, best: 'g1f3'}}),
+                       line({...m, uci: 'g8f6'}, {san: 'Sf6', uci: 'g8f6', grade: {klass: 'good', winAfter: 40, rank: 2, best: 'g1f3'}})];
+        const english = shots.filter(h => /Find a better|Play it on|engine is checking|gave no score|win chance|from the game|game move left|first choice|engine played|White|Black/.test(h));
+        ok('REVIEW1-VIS-9: in German every state of the Retry line is German, buttons and prose alike', !english.length, english);
+        ok('REVIEW1-VIS-9: the prompt keeps the bold game move in the translator\'s word order, for the right side',
+           /besseren Zug als <b>Dxe4<\/b> für Schwarz/.test(shots[0]), shots[0]);
+        ok('REVIEW1-VIS-9: a graded attempt names the win chance and the engine\'s move in German',
+           /Gewinnchance Schwarz 62%/.test(shots[3]) && /erste Wahl der Engine/.test(shots[3]) && /Partiezug ließ 20%/.test(shots[4])
+           && /die Engine spielte Sf3/.test(shots[4]) && /der Zug aus der Partie/.test(shots[5]), shots.slice(3));
+    } catch (e) { fails++; console.log('FAIL REVIEW1-VIS-9 threw: ' + (e && e.stack || e)); }
+}

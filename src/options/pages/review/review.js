@@ -1426,32 +1426,38 @@ function retryMove(from, to, promotion) {
     return true;
 }
 
-// English prose like the rest of the report; the buttons go through the locale files.
+// Translated, unlike the rest of the report's prose: the heading and buttons on this one line are,
+// and an English sentence between translated buttons reads as two languages in one line.
 function renderRetry() {
     if (!retry) return;
     const {m, attempt} = retry;
     const before = report.positions[retry.ply];
-    const side = m.color === 'w' ? 'White' : 'Black';
+    const w = m.color === 'w';
     const btn = (id, key, dflt) => `<button type="button" class="set-btn rv-retry-btn" id="${id}">${esc(tr(key, dflt))}</button>`;
+    // {move} stays a placeholder through tr() and esc(), then takes the bold move in the translator's word order
+    const withMove = (text, label) => esc(text).split('{move}').join(`<b>${esc(label)}</b>`);
     const el = $('rv_move_detail');
     let html = `<span class="rv-retry-h">${esc(tr('rv.retry', 'Retry'))}</span> `;
     if (!attempt) {
-        html += `Find a better move than <b>${esc(moveLabel(m))}</b> for ${side}. Play it on the board.`
+        html += withMove(w ? tr('rv.retry_find_w', 'Find a better move than {move} for White. Play it on the board.')
+                           : tr('rv.retry_find_b', 'Find a better move than {move} for Black. Play it on the board.'), moveLabel(m))
             + ` ${btn('rv_retry_back', 'rv.back_to_game', 'Back to the game')}`;
     } else {
         // numbered from the start FEN: a game set up at move 30 must not label the attempt "1."
         const label = moveLabel({ply: m.ply, san: attempt.san});
         const g = attempt.grade;
         const bits = [];
-        if (attempt.pending) bits.push(`<b>${esc(label)}</b>`, 'the engine is checking it...');
-        else if (!g) bits.push(`<b>${esc(label)}</b>`, `<span class="rv-c-ungraded"><span class="rv-klass">${esc(shownLabel(UNGRADED))}</span></span>`, 'the engine gave no score for it');
+        if (attempt.pending) bits.push(`<b>${esc(label)}</b>`, esc(tr('rv.retry_checking', 'the engine is checking it...')));
+        else if (!g) bits.push(`<b>${esc(label)}</b>`, `<span class="rv-c-ungraded"><span class="rv-klass">${esc(shownLabel(UNGRADED))}</span></span>`,
+                               esc(tr('rv.retry_no_score', 'the engine gave no score for it')));
         else {
+            const n = Math.round(g.winAfter);
             bits.push(`<span class="rv-c-${g.klass}"><span class="rv-klass">${shownLabel(g.klass)}</span></span> <b>${esc(label)}</b>`);
-            bits.push(`${side}'s win chance ${Math.round(g.winAfter)}%`);
-            if (attempt.uci === m.uci) bits.push('the move from the game');
-            else if (m.winAfter != null) bits.push(`the game move left ${Math.round(m.winAfter)}%`);
-            if (g.rank === 1) bits.push("the engine's first choice");
-            else if (g.best) bits.push(`the engine played ${esc(uciToSan(retry.fen, g.best))}`);
+            bits.push(esc(w ? tr('rv.retry_win_w', 'White\'s win chance {n}%', {n}) : tr('rv.retry_win_b', 'Black\'s win chance {n}%', {n})));
+            if (attempt.uci === m.uci) bits.push(esc(tr('rv.retry_game_move', 'the move from the game')));
+            else if (m.winAfter != null) bits.push(esc(tr('rv.retry_game_left', 'the game move left {n}%', {n: Math.round(m.winAfter)})));
+            if (g.rank === 1) bits.push(esc(tr('rv.retry_first', 'the engine\'s first choice')));
+            else if (g.best) bits.push(esc(tr('rv.retry_engine_played', 'the engine played {move}', {move: uciToSan(retry.fen, g.best)})));
         }
         html += bits.join(' · ') + ` ${btn('rv_retry_again', 'rv.try_again', 'Try again')} ${btn('rv_retry_back', 'rv.back_to_game', 'Back to the game')}`;
     }
