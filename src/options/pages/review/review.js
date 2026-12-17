@@ -257,7 +257,8 @@ function buildPositions(game, variant = 'chess') {
         });
         seen.add(posKey());
         // A finished position gets no engine lines, so its score comes from the rules. Fairy variants end
-        // by rules chess.js does not know, so no terminal claim is made for them.
+        // by rules chess.js does not know, so no terminal claim is made for them here; assemble() scores a
+        // fairy end the engine left blank from the PGN result.
         positions.push({
             fen: chess.fen(), turn: chess.turn(),
             over: fairy ? null : (chess.isCheckmate() ? 'mate' : (chess.isGameOver() ? 'draw' : null)),
@@ -809,6 +810,16 @@ function assemble(game, positions, moves, book, opts) {
         if (p.lines?.length) continue;
         if (p.over === 'mate') p.lines = [{cp: p.turn === 'w' ? -Core.MATE_CP : Core.MATE_CP, mate: null, pv: []}];
         else if (p.over === 'draw') p.lines = [{cp: 0, mate: null, pv: []}];
+    }
+    // A fairy game decided on the board (crazyhouse mate, third check, king on the hill, an exploded
+    // king) has no `over`: chess.js does not know those rules. Fairy-Stockfish answers that position
+    // with a pv-less depth-0 score, which parseInfo drops, so the deciding move went ungraded and the
+    // graph fell to 0. An empty last position is scored from the PGN result instead, as above.
+    const last = positions[positions.length - 1];
+    if (RV_FAIRY_ONLY.includes(opts.variant) && last && !last.lines?.length) {
+        const res = game.result || game.tags?.Result;
+        if (res === '1-0' || res === '0-1') last.lines = [{cp: res === '1-0' ? Core.MATE_CP : -Core.MATE_CP, mate: null, pv: []}];
+        else if (res === '1/2-1/2') last.lines = [{cp: 0, mate: null, pv: []}];
     }
     for (const m of moves) {
         const before = positions[m.ply];

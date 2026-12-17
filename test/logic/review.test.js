@@ -4941,3 +4941,35 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     } catch (e) { fails++; console.log('FAIL SHOT-REVIEW-11 threw: ' + (e && e.message || e)); }
     ok('SHOT-REVIEW-11: the page wires it on open', /M\.Tooltip\.init\([^\n]*\n\s*watchToc\(\);/.test(rsrc));
 }
+// ---- audit 3.1.343 REVIEW1-RARE-2: a fairy game decided on the board grades its deciding move from the PGN result ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    try {
+        const c = {console: {log() {}}}; c.self = c; vm.createContext(c);
+        vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+        vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
+        vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
+        vm.runInContext('const Core = self.MephistoReviewCore; function cfg() { return null; }\nfunction countClasses() { return {}; }\n'
+            + declSrc(rj, 'RV_FAIRY_ONLY') + '\n' + declSrc(rj, 'assemble'), c);
+        // White's last move ends the game; Fairy-Stockfish gave the final position no line (parseInfo drops a pv-less one)
+        const run = (variant, result, lastLines) => vm.runInContext(`(() => {
+            const fen = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2';
+            const positions = [{fen, turn: 'w', lines: [{cp: 250, mate: null, pv: ['g1f3']}, {cp: 200, mate: null, pv: ['b1c3']}], depth: 10},
+                               {fen: 'rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2', turn: 'b', lines: ${JSON.stringify(lastLines)}, depth: 0}];
+            const moves = [{san: 'Nf3', uci: 'g1f3', color: 'w', ply: 0}];
+            const r = assemble({tags: {Result: ${JSON.stringify(result)}}, result: ${JSON.stringify(result)}}, positions, moves, {plies: 0}, {variant: ${JSON.stringify(variant)}, multipv: 2});
+            return {klass: moves[0].klass || null, acc: moves[0].acc ?? null, cp: positions[1].lines[0]?.cp ?? null, accW: r.accuracy.w};
+        })()`, c);
+        const MATE = vm.runInContext('Core.MATE_CP', c);
+        const won = run('3check', '1-0', []);
+        ok('REVIEW1-RARE-2: a three-check win by the last move grades that move and scores the end as mate',
+           !!won.klass && won.acc > 99 && won.cp === MATE && won.accW > 99, won);
+        const lost = run('crazyhouse', '0-1', []), drawn = run('atomic', '1/2-1/2', []);
+        ok('REVIEW1-RARE-2: ...a 0-1 end scores mate for Black, a 1/2-1/2 end 0', lost.cp === -MATE && drawn.cp === 0 && !!lost.klass && !!drawn.klass, [lost, drawn]);
+        const open = run('kingofthehill', '*', []), chess = run('chess', '1-0', []);
+        ok('REVIEW1-RARE-2: an unfinished fairy game and a standard game make no claim from the result',
+           open.klass === null && open.cp === null && chess.klass === null && chess.cp === null, [open, chess]);
+        const searched = run('horde', '1-0', [{cp: 40, mate: null, pv: ['b8c6']}]);
+        ok('REVIEW1-RARE-2: an end the engine did score keeps its own score', searched.cp === 40, searched);
+    } catch (e) { fails++; console.log('FAIL REVIEW1-RARE-2 threw: ' + (e && e.stack || e)); }
+}
