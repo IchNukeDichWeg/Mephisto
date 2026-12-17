@@ -4934,3 +4934,38 @@ const G7 = (() => {
     ok('VIS-FORMATS-12: clockTime is m:ss under an hour and h:mm:ss from one, never negative',
        JSON.stringify(got) === JSON.stringify(['0:05', '0:59', '7:07', '1:00:00', '8:17:12', '0:00']), got);
 }
+// ---- GENERALJS-RARE-3 (3.1.343): the host permission is asked while the click is still live ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // chrome.permissions.request came after the folder's write prompt; a user who read that prompt for
+    // more than ~5 s had no activation left, the request threw, and the page showed MPH-T04
+    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const a = gj.indexOf("        const TB_BASE = "), b = gj.indexOf('\n        sync();', a);
+    const body = a < 0 || b < 0 ? '' : gj.slice(a, b);
+    const env = (request) => {
+        const order = [], log = [], els = {};
+        const mk = (id) => (els[id] = els[id] || {id, textContent: '', value: '', disabled: false, handlers: {}, addEventListener(ev, fn) { this.handlers[ev] = fn; }});
+        const handle = {requestPermission: async () => { order.push('folder prompt'); return 'granted'; }};
+        const ctx = {$: mk, say: (t, bad) => log.push((bad ? '[BAD] ' : '') + t), notifyWorker() {}, confirm: () => true,
+            fetch: async () => ({ok: true, text: async () => ''}), console: {warn() {}, log() {}}, AbortController,
+            self: {MephistoTbStore: {getHandle: async () => { order.push('getHandle'); return handle; }}},
+            chrome: {permissions: {request: (o) => { order.push('host request'); return request(o); }}},
+            t: (k, d) => d, num: (x) => String(x), MephistoI18n: {errText: (c) => `ERR ${c}`}, tbDownload: {run: null}};
+        new Function(...Object.keys(ctx), body)(...Object.values(ctx));
+        return {order, log, click: () => els.tb_download.handlers.click()};
+    };
+    if (!body) { ok('GENERALJS-RARE-3: the download handler slices out of general.js', false); return; }
+    const e1 = env(async () => true);
+    const p1 = e1.click();
+    const sync1 = e1.order.slice();
+    await p1;
+    ok('GENERALJS-RARE-3: the host permission is requested inside the click, before the folder lookup and its prompt',
+       sync1[0] === 'host request' && e1.order.indexOf('host request') < e1.order.indexOf('folder prompt'), [sync1, e1.order]);
+    ok('GENERALJS-RARE-3: ...and a granted request goes on to the file list', e1.log.some(l => /ERR MPH-T05/.test(l)) && !e1.log.some(l => /MPH-T04/.test(l)), e1.log);
+    const e2 = env(async () => { throw new Error('This function must be called during a user gesture'); });
+    await e2.click();
+    const e3 = env(() => { throw new TypeError('no permissions API'); });
+    await e3.click();
+    ok('GENERALJS-RARE-3: a refused or throwing request still ends on MPH-T04, never an escape',
+       e2.log[e2.log.length - 1] === '[BAD] ERR MPH-T04' && e3.log[e3.log.length - 1] === '[BAD] ERR MPH-T04', [e2.log, e3.log]);
+})();

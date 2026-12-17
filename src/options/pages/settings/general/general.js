@@ -630,6 +630,11 @@ class GeneralSettings extends SettingsPage {
                 return;
             }
             const run = tbDownload.run = {stop: false, started: false, abort: new AbortController(), report: null};
+            // ASKED BEFORE THE FIRST AWAIT: chrome.permissions.request needs the click's activation (~5 s),
+            // which the folder's write prompt below outlasts for anyone who reads it (MPH-T04 though all allowed)
+            let hostAsk;
+            try { hostAsk = chrome.permissions.request({origins: ['https://tablebase.lichess.ovh/*']}).catch(() => false); }
+            catch (e) { hostAsk = Promise.resolve(false); }
             try {   // FINALLY: an escape must not leave the run claimed and the button on "Stop"
                 const dirs = tbChosenDirs();
                 const handle = await self.MephistoTbStore.getHandle().catch(() => null);
@@ -637,8 +642,7 @@ class GeneralSettings extends SettingsPage {
                 let perm = 'denied';
                 try { perm = await handle.requestPermission({mode: 'readwrite'}); } catch (e) { /* */ }
                 if (perm !== 'granted') { say(MephistoI18n.errText('MPH-T03'), true); return; }
-                let host = false;
-                try { host = await chrome.permissions.request({origins: ['https://tablebase.lichess.ovh/*']}); } catch (e) { /* */ }
+                const host = await hostAsk;
                 if (!host) { say(MephistoI18n.errText('MPH-T04'), true); return; }
                 run.started = true;
                 tbBtn(t('set.tb_stop', 'Stop'));
