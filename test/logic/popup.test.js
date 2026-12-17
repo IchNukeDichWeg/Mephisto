@@ -2578,7 +2578,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         await vm.runInContext(`fail = new Error('no net'); ua_ask({fenAfter: 'Q'}, 0, () => true)`, c);
         ok('a failed load is marked rather than swallowed', vm.runInContext(`ua_failed.has('Q|0')`, c));
     })();
-    ok('a recent failure shows ? and does not ask again', /< UA_RETRY_MS\) label = '\?';\s*else ua_ask\(/.test(psrc));
+    ok('a recent failure shows the neutral failed label and does not ask again', /< UA_RETRY_MS\) label = UA_FAILED_LABEL;\s*else ua_ask\(/.test(psrc));
 }
 // ---- SYS-6: a new position or Re-detect ends the old panel line ----
 {
@@ -12418,4 +12418,24 @@ const G1 = (() => {
         await tick();
         ok('POPUP5-RARE-1: ...after 30 s the load is tried again, once', inits() === 2, inits());
     })();
+}
+// ---- audit 3.1.343 POPUP5-VIS-10: a failed arrow eval was labelled '?', the chess "mistake" glyph ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const c = vm.createContext({sent: []});
+    vm.runInContext(`var config = {user_arrow_evals: true, user_arrow_replies: 0, variant: 'chess'};
+        var last_eval = {fen: 'F w'}, user_arrows = ['e2e4'], ua_last_sent = '';
+        const ua_cache = new Map(), ua_failed = new Map([['A|0', Date.now()]]);
+        function ua_move_after() { return {uci: 'e2e4', fenAfter: 'A'}; } function ua_ask() { return Promise.resolve(); }
+        function send_to_active_tab(m) { sent.push(m); }
+        ${declSrc(s, 'UA_RETRY_MS')}
+        ${declSrc(s, 'UA_FAILED_LABEL')}
+        ${declSrc(s, 'HZ_ERR_MARK')}
+        ${declSrc(s, 'refresh_user_arrows')}`, c);
+    vm.runInContext('refresh_user_arrows()', c);
+    const label = c.sent[0]?.items?.[0]?.label;
+    const marks = vm.runInContext('Object.values(HZ_ERR_MARK)', c);
+    ok('POPUP5-VIS-10: a failed arrow eval is drawn with a neutral mark, not a chess annotation glyph (was "?")',
+       typeof label === 'string' && label.length > 0 && !/[?!]/.test(label) && !marks.includes(label) && label !== '…', label);
 }

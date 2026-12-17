@@ -9905,9 +9905,11 @@ let ua_id = null, ua_ready = null;
 const ua_cache = new Map();      // `${fenAfter}|${replies}` -> {white: {cp}|{mate}, replies: [{uci, white}]}
 let ua_serial = Promise.resolve();
 const ua_pending = new Set();   // keys queued and not answered yet: an arrow is asked about once
-// A failed question shows "?" for this long (an immediate re-ask looped on a failed load); a timeout
-// also drops the client so the next question builds a new one.
+// A failed question shows UA_FAILED_LABEL for this long (an immediate re-ask looped on a failed load);
+// a timeout also drops the client so the next question builds a new one.
 const UA_RETRY_MS = 30000;
+// a neutral "no eval": '?' next to your own arrow read as the chess mistake glyph (HZ_ERR_MARK)
+const UA_FAILED_LABEL = '–';
 const ua_failed = new Map();     // same key -> when it failed
 let ua_last_sent = '';
 
@@ -10035,7 +10037,7 @@ function refresh_user_arrows() {
         else {
             const hit = ua_cache.get(`${after.fenAfter}|${replies}`);
             if (hit) { label = ua_label(arrow_pov(hit.white, fen.split(' ')[1])); reply = replies && newest ? hit.replies.slice(0, replies).map(r => r.uci) : []; }
-            else if (Date.now() - (ua_failed.get(`${after.fenAfter}|${replies}`) || 0) < UA_RETRY_MS) label = '?';
+            else if (Date.now() - (ua_failed.get(`${after.fenAfter}|${replies}`) || 0) < UA_RETRY_MS) label = UA_FAILED_LABEL;
             else ua_ask(after, replies, () => last_eval.fen === fen && user_arrows.includes(arrow))
                 .then(() => { if (last_eval.fen === fen) refresh_user_arrows(); }).catch(() => {});
         }
