@@ -2096,7 +2096,7 @@ async function renderBands(pos) {
         // as it was, it named moves that may be illegal here, readout live, beside a column saying thinking
         host.classList?.add('an-bands-busy');
         if (meta && !pre?.at) meta.textContent = `0/${steps.length}`;
-        let got;
+        let got = null;
         try {
             const onStep = (i, n) => {
                 if (meta && cursor >= 0 && positions[cursor]?.fen === pos.fen) meta.textContent = `${i}/${n}`;
@@ -2110,14 +2110,19 @@ async function renderBands(pos) {
         } catch (err) {
             // A NET THAT CANNOT LOAD: the callers do not await this, so the rejection went unhandled,
             // and the previous position's chart (hover readout and all) stayed under the new board
-            if (run !== bandRun || positions[cursor]?.fen !== pos.fen) return;
+            got = null;
+        }
+        // superseded: the newer renderBands owns the chart and its busy mark
+        if (run !== bandRun || positions[cursor]?.fen !== pos.fen) return;
+        if (!got) {
+            // NO RESULT, NOT SUPERSEDED (the load failed, or the borrowed human net was disposed mid-sweep):
+            // the chart would stay dimmed with its readout off, and it is the last position's anyway
             host.classList?.remove('an-bands-busy');
             host.innerHTML = '';
             lastBands = null;
             if (meta) meta.textContent = tr('an.not_running', 'not running');
             return;
         }
-        if (!got || run !== bandRun || positions[cursor]?.fen !== pos.fen) return;
     }
     if (meta) meta.textContent = `${steps[0]}-${steps[steps.length - 1]}`;
     const acc = bandCache.get(key) || {};

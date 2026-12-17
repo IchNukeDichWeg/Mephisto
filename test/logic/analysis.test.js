@@ -842,6 +842,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         function renderHumanLines() {} function render() {} function status() {} function engineOpts() { return {}; }
         function leftDuringLoad() { return false; } const anVariant = () => 'chess'; const humanCacheKey = (f) => f;
         const bandKey = (f, k) => f + k; function bandSteps() { return [1100, 1900]; } async function queueSweep(f) { return f(); }
+        const tr = (k, d) => d;
         async function sweepBands() { swept++; return null; }
         function makeEngine() {
             built++;
@@ -3911,4 +3912,27 @@ globalThis.largeBoardTable = () => {
         ok('...and the busy chart is faded with its readout off',
            /\.an-bands-busy \.an-band-svg \{ opacity: \.3;/.test(css) && /\.an-bands-busy \.an-band-tip \{ visibility: hidden; \}/.test(css));
     })().catch(e => { fails++; console.log('FAIL ANALYSIS-VIS-4 check threw: ' + (e && e.stack || e)); });
+}
+// ---- audit 3.1.343 ANALYSIS-VIS-4 follow-up: a sweep that ends with no result un-dims and clears the chart ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const cls = new Set(['x']), meta = {textContent: '600-2600'};
+    const els = {an_bands_wrap: {style: {}}, an_bands_meta: meta,
+                 an_bands: {innerHTML: '<svg>OLD</svg>', classList: {add: (k) => cls.add(k), remove: (k) => cls.delete(k)}}};
+    const c = vm.createContext({Promise, Math, bandRun: 0, cursor: 0, positions: [{fen: 'p0', turn: 'w'}], bandCache: new Map(),
+        lastBands: {pos: {fen: 'old'}}, prefetching: null, BAND_MULTIPV: 12, BAND_SHOW_MAX: 8, $: (id) => els[id] || null,
+        cfg: (k) => (k === 'an_human' ? 'maia3' : 1500), anVariant: () => 'chess', largeGame: () => false, tr: (k, d) => d,
+        bandSteps: () => [600, 700, 800], bandKey: (f, k) => f + '|' + k, takesRating: () => true,
+        bandSeries: () => [], drawBands() {}, schedulePrefetch() {}});
+    // the borrowed human net is disposed (and not replaced) after the first band: the sweep ends with null
+    c.human = {send() {}, analyse: async () => { c.human = null; return {lines: [{pv: ['e2e4'], prob: 1}]}; }};
+    const h = c.human;
+    c.ensureHuman = async () => h;
+    vm.runInContext(decls(an, 'bandChain', 'queueSweep', 'sweepBands', 'renderBands'), c);
+    vm.runInContext('renderBands(positions[0])', c).then(() => {
+        ok('ANALYSIS-VIS-4: a sweep that ends with no result does not leave the old chart dimmed, readout off',
+           !cls.has('an-bands-busy') && els.an_bands.innerHTML === '' && meta.textContent === 'not running' && c.lastBands === null,
+           [[...cls], els.an_bands.innerHTML, meta.textContent]);
+    }, (e) => { fails++; console.log('FAIL ANALYSIS-VIS-4 no-result check threw: ' + (e && e.stack || e)); });
 }
