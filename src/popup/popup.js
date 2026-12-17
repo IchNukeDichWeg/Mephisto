@@ -2461,7 +2461,8 @@ function render_explorer() {
     if (!panel) return;
     const show = config.explorer && (explorer_data?.moves?.length || explorer_error || explorer_out_of_book);
     panel.style.display = show ? '' : 'none';
-    apply_explorer(!!show); // grow/shrink the fixed-size panel box to match
+    // grow/shrink the fixed-size panel box to match: a status alone is one row, not the 6-row book block
+    apply_explorer(!show ? false : explorer_data?.moves?.length ? 'book' : 'note');
     if (!show) { panel.innerHTML = ''; return; }
     if (!explorer_data?.moves?.length) { // say WHY there is no book data
         panel.innerHTML = `<div class="bk-opening">${explorer_error
@@ -2493,9 +2494,13 @@ function render_explorer() {
 }
 
 // The panel is a fixed-size box the content script scales: the overlay needs it enlarged (see setPanelBook).
-function apply_explorer(show) {
-    panel_body()?.classList.toggle('mephisto-book', !!show);
-    self.MephistoContent?.setPanelBook?.(!!show);
+// mode: false, 'book' (heading + 5 moves) or 'note' (the one-line Out of book / unavailable status, which
+// held the whole 132px book block open, about 105px of it empty, for the rest of every game).
+function apply_explorer(mode) {
+    const body = panel_body();
+    body?.classList.toggle('mephisto-book', mode === 'book');
+    body?.classList.toggle('mephisto-book-note', mode === 'note');
+    self.MephistoContent?.setPanelBook?.(mode || false);
 }
 
 // one row per engine line under the board when Multi Lines > 1

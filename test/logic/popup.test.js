@@ -10582,3 +10582,33 @@ const G1 = (() => {
     run(c, `orient = 'black'; render_wdl({wdl: [999, 1, 0]})`);
     ok('SHOT-PANEL-6: ...also as the first item with the board flipped', el.textContent === 'Black 0.0% | Draw 0.1% | White 99.9%', el.textContent);
 }
+
+// Audit 3.1.343 POPUP2-VIS-4: Out of book (or an unavailable explorer) is one line, so it grows the panel
+// by one row, not the 132px book block that stood ~105px empty for the rest of every game. Runs the REAL
+// render_explorer and apply_explorer.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const escAt = s.indexOf('const esc_html = ');
+    const esc = s.slice(escAt, s.indexOf(');\n', escAt) + 3);
+    const run = (state) => {
+        const panel = {style: {}, innerHTML: ''}, cls = new Set(), sent = [];
+        const c = vm.createContext(Object.assign({
+            PANEL_ROOT: {getElementById: () => panel}, config: {explorer: true},
+            explorer_data: null, explorer_error: null, explorer_out_of_book: false, explorer_wanted: null, draw_book_moves: () => {},
+            panel_body: () => ({classList: {toggle: (k, on) => { if (on) cls.add(k); else cls.delete(k); }}}),
+            MephistoContent: {setPanelBook: (m) => sent.push(m)},
+        }, state));
+        c.self = c;
+        vm.runInContext(esc + declSrc(s, 'apply_explorer') + '\n' + declSrc(s, 'render_explorer') + '\nrender_explorer();', c);
+        return {cls: [...cls].sort().join(' '), sent: sent[sent.length - 1]};
+    };
+    const book = run({explorer_data: {fen: 'f', moves: [{san: 'e4', white: 5, draws: 3, black: 2}]}});
+    ok('POPUP2-VIS-4 (3.1.343): book moves still grow the full book block', book.cls === 'mephisto-book' && book.sent === 'book', book);
+    const oob = run({explorer_out_of_book: true});
+    ok('POPUP2-VIS-4 (3.1.343): Out of book grows one row, not the book block', oob.cls === 'mephisto-book-note' && oob.sent === 'note', oob);
+    const err = run({explorer_error: 'HTTP 500'});
+    ok('POPUP2-VIS-4 (3.1.343): an unavailable explorer grows one row too', err.cls === 'mephisto-book-note' && err.sent === 'note', err);
+    const off = run({config: {explorer: false}, explorer_out_of_book: true});
+    ok('POPUP2-VIS-4 (3.1.343): Explorer off grows nothing', off.cls === '' && off.sent === false, off);
+}

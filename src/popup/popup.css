@@ -184,7 +184,8 @@ html, body {
 }
 
 /* Engine lines and the opening explorer under the board. Alt lines: 14px header + 5 x 21px rows fit
-   without scrolling; book: heading + 5 moves (6 x 21px). The panel grows by BOOK_H for the book. */
+   without scrolling; book: heading + 5 moves (6 x 21px). The panel grows by BOOK_H for the book,
+   by BOOK_NOTE_H for its one-line status alone. */
 #alt-lines, #book-lines {
     width: 368px;
     margin: 6px 0 0 5px;
@@ -843,6 +844,9 @@ body.mephisto-dark #alt-lines::-webkit-scrollbar-thumb { background: #34353d; bo
 
 body.mephisto-book:not(.mephisto-compact) {
     height: 778px; /* 646 + BOOK_H (132) -- keep in sync with content-script.js */
+}
+body.mephisto-book-note:not(.mephisto-compact) {
+    height: 673px; /* 646 + BOOK_NOTE_H (27): the explorer's one-line status -- keep in sync with content-script.js */
 }
 
 /* Compact mode (apply_compact): status, move, score, 3 lines and the pinned quick settings. */

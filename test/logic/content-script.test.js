@@ -3850,3 +3850,24 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok(`ISSUE-3: chess.com ${name} coordinates read a White board as White`, run(mk(false), false) === 'white', run(mk(false), false));
     }
 }
+
+// Audit 3.1.343 POPUP2-VIS-4: the explorer's one-line status grows the panel by BOOK_NOTE_H, the book by
+// BOOK_H, and popup.css sizes the body to the same totals. Runs the REAL panelH and setPanelBook.
+{
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    try {
+    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
+    const c = vm.createContext({resizePanelBox: () => {}});
+    vm.runInContext(['COMPACT_H', 'panelCompact', 'BOOK_H', 'BOOK_NOTE_H', 'panelBook', 'panelH', 'POPUP_H', 'setPanelBook'].map(n => declSrc(s, n)).join('\n')
+        + '\nvar H = (m) => { setPanelBook(m); return panelH(); };', c);
+    const h = (m) => vm.runInContext(`H(${JSON.stringify(m)})`, c);
+    const P = vm.runInContext('POPUP_H', c), B = vm.runInContext('BOOK_H', c), N = vm.runInContext('BOOK_NOTE_H', c);
+    ok('POPUP2-VIS-4 (3.1.343): the one-line status adds one row (27px), not the 132px book block', h('note') === P + N && N === 27 && h('book') === P + B, [h('note'), h('book')]);
+    ok('POPUP2-VIS-4 (3.1.343): a bare true is still the book block, false nothing', h(true) === P + B && h(false) === P, [h(true), h(false)]);
+    const cssH = (sel) => Number((css.match(new RegExp(sel.replace(/[.:()]/g, '\\$&') + '\\s*\\{\\s*height:\\s*(\\d+)px')) || [])[1]);
+    ok('POPUP2-VIS-4 (3.1.343): popup.css body heights match POPUP_H + BOOK_H and + BOOK_NOTE_H',
+       cssH('body.mephisto-book:not(.mephisto-compact)') === P + B && cssH('body.mephisto-book-note:not(.mephisto-compact)') === P + N,
+       [cssH('body.mephisto-book:not(.mephisto-compact)'), cssH('body.mephisto-book-note:not(.mephisto-compact)')]);
+    } catch (e) { fails++; console.log('FAIL POPUP2-VIS-4 (3.1.343) threw: ' + (e && e.message || e)); }
+}

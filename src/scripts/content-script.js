@@ -327,8 +327,8 @@ self.MephistoContent = {
         `scrape=${scrapeCount} avg ${scrapeCount ? (scrapeMs / scrapeCount).toFixed(1) : 0}ms`,
     ].filter(Boolean).join('  '),
     detectVariant: () => variantFacts(),
-        // apply_explorer: the fixed-size box grows to fit the book block (the overlay never scrolls)
-    setPanelBook: (on) => setPanelBook(on),
+    // apply_explorer: the fixed-size box grows to fit the book block or its one-line status (the overlay never scrolls)
+    setPanelBook: (mode) => setPanelBook(mode),
     // the title bar's minimize button lives out here, so its hotkey is answered here too
     toggleMinimize: () => toggleMinimizeOverlay(),
     // apply_compact: the panel is a fixed-size scaled box (see setPanelCompact); also syncs the title-bar icon
@@ -400,8 +400,11 @@ const COMPACT_H = 280;     // compact: status/move/score + up to 4 lines, and th
 let panelCompact = false;  // popup.js owns the setting; this mirrors it for the sizing math below
 const BOOK_H = 132;        // extra height for the opening-explorer overlay (heading + 5 book moves at
                            // 21px, no scrolling). Keep in sync with popup.css body.mephisto-book.
-let panelBook = false;     // likewise mirrored: the overlay only grows the panel while it's shown
-const panelH = () => panelCompact ? COMPACT_H : (POPUP_H + (panelBook ? BOOK_H : 0));
+const BOOK_NOTE_H = 27;    // the explorer's one-line status alone (Out of book, unavailable): the 6px gap
+                           // + one 21px row. Keep in sync with popup.css body.mephisto-book-note.
+let panelBook = false;     // likewise mirrored (false, 'book' or 'note'): the overlay only grows the panel while it's shown
+const panelH = () => panelCompact ? COMPACT_H
+    : (POPUP_H + (panelBook === 'book' ? BOOK_H : panelBook === 'note' ? BOOK_NOTE_H : 0));
 const POPUP_W = 568;       // the popup page's fixed layout size (popup.css html,body)
 const POPUP_H = 646; // matches popup.css body height (whichever column is taller)
 const OVERLAY_SCALE = 0.8; // default render scale for fresh installs; resizing the panel persists a width
@@ -812,8 +815,8 @@ function setPanelCompact(on) {
 }
 
 // the opening-explorer overlay adds a block under the alternative lines
-function setPanelBook(on) {
-    panelBook = !!on;
+function setPanelBook(mode) {
+    panelBook = mode === 'note' ? 'note' : mode ? 'book' : false;   // a bare true is the full book block
     resizePanelBox();
 }
 
