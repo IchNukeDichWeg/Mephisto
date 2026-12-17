@@ -5045,12 +5045,28 @@ function backendRefused(r) {
 // zoom; one factor is exact only when every display has the same scale. macOS uses points on both
 // sides; Linux is left as it was (not measured).
 const BACKEND_PHYSICAL_PX = /^Win/.test(globalThis.navigator?.userAgentData?.platform || globalThis.navigator?.platform || '');
+// Where the page's top-left corner is on screen, MEASURED from the last real mouse event: its screen
+// point minus its page point (screen = window corner + origin + client x zoom, constant across zooms
+// 0.8-1.5 in the rig). The outerHeight - innerHeight guess counted DevTools docked at the bottom as
+// bar above the page (every click that much too low) and missed a side panel on the left (too far
+// left). Kept relative to the window corner, so a moved window still fits; dropped on resize, which
+// docking or a side panel causes. Until a mouse event comes, the guess stands (in the rig's window
+// the guess was 17 px off in y, the measured origin exact).
+let backendOrigin = null;
+window.addEventListener('mousemove', (e) => {
+    if (!e.isTrusted || !config?.python_autoplay_backend) return;
+    backendOrigin = {sx: e.screenX - window.screenX, cx: e.clientX, sy: e.screenY - window.screenY, cy: e.clientY};
+}, {capture: true, passive: true});
+window.addEventListener('resize', () => { backendOrigin = null; });
 function toClickXY(x, y) {
     if (!useBackend()) return [x, y];
     refreshPageZoom();   // for the next click: a zoom set before the backend was switched on
-    const topBarHeight = window.outerHeight - window.innerHeight * page_zoom;   // both in screen pixels
+    const m = backendOrigin;
+    // the guess: everything that is not page sits above it (both terms in screen pixels)
+    const left = m ? m.sx - m.cx * page_zoom : 0;
+    const top = m ? m.sy - m.cy * page_zoom : window.outerHeight - window.innerHeight * page_zoom;
     const k = BACKEND_PHYSICAL_PX ? (window.devicePixelRatio || 1) / (page_zoom || 1) : 1;
-    return [(window.screenX + x * page_zoom) * k, (window.screenY + topBarHeight + y * page_zoom) * k];
+    return [(window.screenX + left + x * page_zoom) * k, (window.screenY + top + y * page_zoom) * k];
 }
 
 function getRandomSampledXY(bounds, range = 0.8) {

@@ -157,7 +157,7 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc} = require('./harness');
     // the Python backend at 125% zoom: a CSS point scales by Chrome's zoom before the screen offset
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const span = ['BACKEND_RETRY_MS', 'backendDownUntil', 'useBackend', 'backendRefused', 'BACKEND_PHYSICAL_PX', 'toClickXY'].map(n => declSrc(csrc, n)).join('\n') + '\n';
+    const span = ['BACKEND_RETRY_MS', 'backendDownUntil', 'useBackend', 'backendRefused', 'BACKEND_PHYSICAL_PX', 'backendOrigin', 'toClickXY'].map(n => declSrc(csrc, n)).join('\n') + '\n';
     const c = vm.createContext({window: {screenX: 100, screenY: 50, outerHeight: 1000, innerHeight: 720},
         config: {python_autoplay_backend: true}, page_zoom: 1.25, refreshPageZoom() {}, tabActive: () => true});
     vm.runInContext('var page_zoom = 1.25;' + span, c);
@@ -297,7 +297,7 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc} = require('./harness');
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
-    const span = ['BACKEND_RETRY_MS', 'backendDownUntil', 'useBackend', 'backendRefused', 'BACKEND_PHYSICAL_PX', 'toClickXY'].map(n => declSrc(csrc, n)).join('\n') + '\n';
+    const span = ['BACKEND_RETRY_MS', 'backendDownUntil', 'useBackend', 'backendRefused', 'BACKEND_PHYSICAL_PX', 'backendOrigin', 'toClickXY'].map(n => declSrc(csrc, n)).join('\n') + '\n';
     const c = vm.createContext({console: {log() {}, warn() {}}, config: {python_autoplay_backend: true}, page_zoom: 1,
         window: {outerHeight: 900, innerHeight: 800, screenX: 10, screenY: 20}, refreshPageZoom() {}, tabActive: () => true});
     vm.runInContext(span + `; var now = Date.now; Date.now = () => now() + (globalThis.skew || 0);`, c);
@@ -1464,7 +1464,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const span = ['BACKEND_RETRY_MS', 'backendDownUntil', 'useBackend', 'backendRefused', 'BACKEND_PHYSICAL_PX', 'toClickXY'].map(n => declSrc(s, n)).join('\n') + '\n';
+    const span = ['BACKEND_RETRY_MS', 'backendDownUntil', 'useBackend', 'backendRefused', 'BACKEND_PHYSICAL_PX', 'backendOrigin', 'toClickXY'].map(n => declSrc(s, n)).join('\n') + '\n';
     // screenX 200, chrome bar 80 DIP above a 900-DIP viewport; the point is 100,50 CSS px into the page
     const at = (platform, dpr, zoom, uaPlatform) => {
         const c = vm.createContext({Date, config: {python_autoplay_backend: true}, tabActive: () => true, refreshPageZoom: () => {},
@@ -5905,4 +5905,34 @@ function panelDragRig(opts = {}) {
     ok('CONTENT3-RARE-6 (3.1.343): drill A\'s board answer landing after the hop to drill B is not B\'s start; B asks for its own',
        hop.first === null && hop.then === 'puz:' + B && hop.asks === 2, hop);
     ok('...while an answer for the same drill is still taken', still.first === 'puz:' + A && still.asks === 1, still);
+}
+// ---- CONTENT3-RARE-5 (3.1.343): Python backend clicks aim from the measured page origin, not a guess about the window ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const listeners = s.slice(s.indexOf('let backendOrigin = null;'), s.indexOf('function toClickXY('));
+    const span = ['BACKEND_RETRY_MS', 'backendDownUntil', 'useBackend', 'BACKEND_PHYSICAL_PX'].map(n => declSrc(s, n)).join('\n')
+        + '\n' + listeners + '\n' + declSrc(s, 'toClickXY') + '\n';
+    // the page's true top-left on screen is (ox, oy) past the window corner (100, 50); outer 1000 tall, inner `ih` CSS px
+    const at = ({ox, oy, ih, zoom = 1, move = true, trusted = true, resize = false}) => {
+        const on = {};
+        const window = {screenX: 100, screenY: 50, outerHeight: 1000, innerHeight: ih, addEventListener: (t, f) => { (on[t] = on[t] || []).push(f); }};
+        const c = vm.createContext({Date, window, config: {python_autoplay_backend: true}, tabActive: () => true, refreshPageZoom() {}, navigator: {platform: 'MacIntel'}});
+        vm.runInContext(`var page_zoom = ${zoom};` + span, c);
+        // a real mouse at page point (300, 200)
+        if (move) on.mousemove.forEach(f => f({isTrusted: trusted, clientX: 300, clientY: 200, screenX: 100 + ox + 300 * zoom, screenY: 50 + oy + 200 * zoom}));
+        if (resize) on.resize.forEach(f => f());
+        return vm.runInContext('toClickXY(400, 200)', c).map(v => Math.round(v * 100) / 100);
+    };
+    // DevTools docked at the bottom: a 100-px bar above a 500-px page, 400 px of DevTools below it
+    const dt = at({ox: 0, oy: 100, ih: 500});
+    ok('CONTENT3-RARE-5 (3.1.343): DevTools docked at the bottom no longer pushes a backend click down by its height',
+       JSON.stringify(dt) === '[500,350]', dt);
+    const sp = at({ox: 320, oy: 100, ih: 900});
+    ok('...a side panel on the left moves the click right by its width', JSON.stringify(sp) === '[820,350]', sp);
+    const z = at({ox: 320, oy: 100, ih: 720, zoom: 1.25});
+    ok('...also at 125% zoom', JSON.stringify(z) === '[920,400]', z);
+    const guess = [at({ox: 0, oy: 100, ih: 900, move: false}), at({ox: 0, oy: 100, ih: 500, trusted: false}), at({ox: 0, oy: 100, ih: 500, resize: true})];
+    ok('...before any real mouse event, for a scripted one, and after a resize the old guess stands (all chrome above the page)',
+       JSON.stringify(guess) === '[[500,350],[500,750],[500,750]]', guess);
 }
