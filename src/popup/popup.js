@@ -59,6 +59,11 @@ const i18n = (key, dflt, vars) => {
 };
 // 'w'/'b' -> the side's name in the loaded language; readout builders call it so a language change renames it.
 const color_name = (c) => c === 'w' ? i18n('color.white', 'White') : i18n('color.black', 'Black');
+// "White to play, best move is e4": one whole sentence per side, because a colour word slotted into a
+// template reads wrong where it inflects ("Tocca a Il Bianco" in Italian, "Ruch Białe" in Polish).
+const to_play_best = (c, move) => c === 'w'
+    ? i18n('panel.msg.white_to_play_best', 'White to play, best move is {move}', {move})
+    : i18n('panel.msg.black_to_play_best', 'Black to play, best move is {move}', {move});
 // A readout cached as a builder (see update_best_move) is formatted on each paint, so it follows the language.
 const readout_text = (x) => typeof x === 'function' ? x() : x;
 
@@ -1943,8 +1948,7 @@ function on_engine_best_move(best, threat, isTerminal=false) {
         // Pondering the opponent's turn: say so, or it looks like a stalled search (Maia can't ponder)
         const pondering = config.ponder && toplay_side !== our_side() && !is_one_pass();
         const fen = last_eval.fen, move = best, side = turn;
-        update_best_move(() => `${pondering ? i18n('panel.msg.pondering', 'Pondering - ') : ''}` + i18n('panel.msg.to_play_best', '{side} to play, best move is {move}',
-            {side: color_name(side), move: esc_html(notate(fen, move))}));
+        update_best_move(() => `${pondering ? i18n('panel.msg.pondering', 'Pondering - ') : ''}` + to_play_best(side, esc_html(notate(fen, move))));
     }
 
     if (toplay_side === our_side()) {
@@ -3171,8 +3175,7 @@ function request_tablebase(fen) {
             && move_possible_here(fen, pick)) {
             last_eval.bestmove = pick;
             const side = turn;
-            update_best_move(() => i18n('panel.msg.to_play_best', '{side} to play, best move is {move}',
-                {side: color_name(side), move: notate(fen, pick)}));
+            update_best_move(() => to_play_best(side, notate(fen, pick)));
             render_move_reason(pick);
             draw_moves();
             return;

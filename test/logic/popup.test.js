@@ -4847,7 +4847,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
               draw_human_reply=()=>{}, draw_safety_net=()=>{}, note_engine_healthy=()=>{}, toggle_calculating=()=>{},
               is_one_pass=()=>false, clear_next_move_eta=()=>{}, set_idle_reason=()=>{};`
             + psrc.slice(psrc.indexOf('const esc_html = '), psrc.indexOf('\n\n', psrc.indexOf('const esc_html = '))) + '\n'   // the readout escapes the move (audit 3.1.335 POPUP1-1)
-            + declSrc(psrc, 'color_name') + '\n' + on_engine_best_move_src, c);
+            + declSrc(psrc, 'color_name') + '\n' + declSrc(psrc, 'to_play_best') + '\n' + on_engine_best_move_src, c);
         try { vm.runInContext(`on_engine_best_move('e2e4', null, true)`, c); } catch (err) { return {err: err.message}; }
         return {best: vm.runInContext('last_eval.bestmove || null', c), played, shown};
     };
@@ -4971,7 +4971,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             var turn = 'b', last_eval = {fen: '', lines: [{score: 0, depth: 20}]}, last_pos = {startFen: null, moves: ''};
             var is_remote = () => false, flush_held_eval = () => {}, update_evaluation = (t) => shown.push('eval:' + (typeof t === 'function' ? t() : t)), update_best_move = (t) => shown.push(typeof t === 'function' ? t() : t),
                 clear_next_move_eta = () => {}, toggle_calculating = () => {}, is_one_pass = () => false, move_possible_here = () => false, engine_out_of_sync = () => shown.push('sync');`
-            + fn('color_name') + fn('VARIANT_REASONS') + fn('variant_result') + fn('on_engine_best_move'), c);
+            + fn('color_name') + fn('to_play_best') + fn('VARIANT_REASONS') + fn('variant_result') + fn('on_engine_best_move'), c);
         // a real chess.js 3check game: white checks whenever it can, black never does, until white has given three
         const game = vm.runInContext(`(() => {
             const g = new Chess('3check'); let checks = 0; const ucis = [];
@@ -6014,13 +6014,13 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 
     // 2. the readout line ("White to play, best move is ...")
     {
-        const at = src.indexOf("i18n('panel.msg.to_play_best'");
+        const at = src.indexOf("to_play_best(side, esc_html(");
         const s = src.lastIndexOf('update_best_move(', at);
         const line = src.slice(s, src.indexOf(';\n', at) + 1);
         let shown = null;
         const c = vm.createContext({
             update_best_move: (h) => { shown = typeof h === 'function' ? h() : h; }, notate: (fen, u) => u,   // notate's fallback: the raw string
-            pondering: false, color_name: () => 'White', side: 'w', move: BAD, fen: 'x',
+            pondering: false, to_play_best: (c, m) => 'White to play, best move is ' + m, side: 'w', move: BAD, fen: 'x',
         });
         vm.runInContext(esc + line, c);
         ok('POPUP1-1 (3.1.335): readout carries no engine markup', typeof shown === 'string' && !shown.includes('<img'), shown);
@@ -9633,14 +9633,14 @@ const G1 = (() => {
               paint_idle_detection=()=>{}, show_maia2_oppo_source=()=>{}, repaint_setup_fen_msg=()=>{};
             let last_best_move_line = null, last_eval_string = null;`
             + psrc.slice(psrc.indexOf('const esc_html = '), psrc.indexOf('\n\n', psrc.indexOf('const esc_html = '))) + '\n'
-            + ['color_name', 'readout_text', 'update_best_move', 'update_best_move_suffix', 'update_evaluation', 'apply_language',
+            + ['color_name', 'to_play_best', 'readout_text', 'update_best_move', 'update_best_move_suffix', 'update_evaluation', 'apply_language',
                'on_engine_evaluation', 'on_engine_best_move'].map(n => declSrc(psrc, n)).join('\n'), c);
         // a one-pass engine (Maia) answers once, in English, before the German table arrives
         vm.runInContext(`on_engine_evaluation(last_eval); on_engine_best_move('e2e4', null, true);`, c);
         const enLine = el.chess_line_1.innerHTML, enEval = el.evaluation.innerHTML;
         c.DE = de;
         vm.runInContext(`MephistoI18n.setStrings('de', DE); apply_language();`, c);
-        const want = de['panel.msg.to_play_best'].replace('{side}', de['color.white']).replace('{move}', 'e2e4');
+        const want = de['panel.msg.white_to_play_best'].replace('{move}', 'e2e4');
         const wantEval = de['panel.msg.score_at_depth'].replace('{score}', '2.24').replace('{depth}', '1');
         ok('SHOT-LIVE-5: the readout painted in English before the locale loaded is re-formatted in German by the language pass',
            enLine.startsWith('White to play') && el.chess_line_1.innerHTML === want, [enLine, el.chess_line_1.innerHTML]);
@@ -9714,7 +9714,7 @@ const G1 = (() => {
             var puzzle_from_page = false, puzzle_rating = null, puzzle_solutions = null;
             let last_best_move_line = null, last_eval_string = null;
             const esc_html = (s) => String(s);\n`
-            + ['color_name', 'readout_text', 'update_best_move', 'update_best_move_suffix', 'update_evaluation', 'last_puzzle_answer',
+            + ['color_name', 'to_play_best', 'readout_text', 'update_best_move', 'update_best_move_suffix', 'update_evaluation', 'last_puzzle_answer',
                'show_puzzle_answer', 'show_board_result', 'VARIANT_REASONS', 'on_engine_best_move'].map(n => declSrc(psrc, n)).join('\n'), c);
         // paint in English, load German, then the two repaints apply_language makes (SHOT-LIVE-5 pins that it makes them)
         const relang = (paint) => {
@@ -10330,4 +10330,29 @@ const G1 = (() => {
         ok('VIS-I18N-12: on_engine_best_move words the reason through i18n inside the repaint builder',
             /\$\{i18n\(`panel\.msg\.variant_reason\.\$\{reason\}`, VARIANT_REASONS\[reason\]/.test(best) && !/` - \$\{reason\}`/.test(best));
     } catch (e) { fails++; console.log('FAIL VIS-I18N-12 threw: ' + (e && e.stack || e)); }
+}
+// ---- audit 3.1.343 POPUP2-VIS-14: the "White to play, best move is" readout is one whole sentence per side ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'), dir = ROOT + '/src/i18n/locales';
+    try {
+        const said = (lang, c) => {
+            const d = JSON.parse(fs.readFileSync(dir + '/' + lang + '.json', 'utf8'));
+            const cx = vm.createContext({i18n: (k, dflt, v) => (d[k] ?? dflt).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m))});
+            vm.runInContext(declSrc(pj, 'color_name') + '\n' + declSrc(pj, 'to_play_best') + '\nthis.out = to_play_best(' + JSON.stringify(c) + ", 'e4');", cx);
+            return cx.out;
+        };
+        ok('POPUP2-VIS-14: Italian reads "Tocca al Bianco", not "Tocca a Il Bianco"', said('it', 'w') === 'Tocca al Bianco, la mossa migliore è e4', said('it', 'w'));
+        ok('POPUP2-VIS-14: Polish takes the genitive, "Ruch czarnych"', said('pl', 'b') === 'Ruch czarnych, najlepszy ruch to e4', said('pl', 'b'));
+        ok('POPUP2-VIS-14: Portuguese has no capitalised article mid-sentence', said('pt', 'w') === 'Jogam as brancas, o melhor lance é e4', said('pt', 'w'));
+        ok('POPUP2-VIS-14: English unchanged', said('en', 'w') === 'White to play, best move is e4' && said('en', 'b') === 'Black to play, best move is e4');
+        const bad = [];
+        for (const f of fs.readdirSync(dir).filter(n => n.endsWith('.json'))) {
+            const lang = f.slice(0, -5), w = said(lang, 'w'), b = said(lang, 'b');
+            if (w === b || /\{/.test(w + b) || !w.includes('e4') || !b.includes('e4')) bad.push([lang, w, b]);
+        }
+        ok('POPUP2-VIS-14: every locale has both sentences, filled in and different', bad.length === 0, bad);
+        ok('POPUP2-VIS-14: no readout slots a colour word into a to-play template any more',
+            !/panel\.msg\.to_play_best/.test(pj) && (pj.match(/to_play_best\(side, /g) || []).length === 2, (pj.match(/to_play_best\(side, /g) || []).length);
+    } catch (e) { fails++; console.log('FAIL POPUP2-VIS-14 threw: ' + (e && e.stack || e)); }
 }
