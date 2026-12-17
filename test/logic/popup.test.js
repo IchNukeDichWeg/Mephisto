@@ -7720,7 +7720,7 @@ print(json.dumps(ns['panel_owned'](json.loads(sys.argv[2]))))`;
         const a = psrc.indexOf('const CALIBRATION_SAMPLES');
         const consts = psrc.slice(psrc.lastIndexOf('\n', psrc.indexOf('CALIBRATION_TARGET_NODES =')) + 1, psrc.indexOf('\n', psrc.indexOf('CALIBRATION_TARGET_NODES =')) + 1);
         vm.runInContext(consts + psrc.slice(a, psrc.indexOf('\n}\n', psrc.indexOf('function maybe_suggest_calibration(')) + 3) + fnOf('notice_key'), c);
-        for (let i = 0; i < 8; i++) c.record_nps_sample(20e6);   // fast machine: a much shorter search time
+        for (let i = 0; i < 8; i++) c.record_nps_sample(20e6, {});   // fast machine, 8 searches: a much shorter search time
         const shown = !el.hidden;
         const spaced = key(el, ' ');
         ok('POPUPHTML-2 (3.1.337): Space on the calibrate notice applies the measured search time',
@@ -10374,4 +10374,38 @@ const G1 = (() => {
         const cs = declSrc(fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8'), 'drawEvalBar');
         ok('POPUP1-VIS-8: ...and the site bar prints the label as given', /num\.textContent = text \?\? '';/.test(cs));
     } catch (e) { fails++; console.log('FAIL POPUP1-VIS-8 threw: ' + (e && e.stack || e)); }
+}
+// ---- audit 3.1.343 POPUP5-RARE-2: machine calibration medians 8 full-thread searches, not 8 frames ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    try {
+        const c = vm.createContext({
+            PANEL_ROOT: {getElementById: () => ({textContent: ''})}, config: {threads: 5}, remote: false, offered: 0, search_threads_set: 5,
+            update_eval_bar() {}, nps_is_trustworthy: () => true, format_nps: String, record_advice_nps() {}, update_evaluation() {},
+            i18n: (k, d) => d, render_wdl() {}, render_alt_lines() {}, opp_alert_maybe_fire() {}, last_pos_eval: null, last_eval: {fen: 'F'}, turn: 'w'});
+        vm.runInContext(`function is_remote() { return remote; }
+            ${['CALIBRATION_SAMPLES', 'nps_samples', 'nps_sample_search', 'record_nps_sample', 'on_engine_evaluation'].map(n => declSrc(psrc, n)).join('\n')}
+            function maybe_suggest_calibration() { offered++; this.median = [...nps_samples].sort((a, b) => a - b)[4]; nps_samples = null; }
+            this.count = () => nps_samples ? nps_samples.length : -1;
+            this.reset = () => { nps_samples = []; nps_sample_search = null; };`, c);
+        // one search reports depth 12..20, the way a full-thread search on our turn does
+        const search = (nps, threads) => {
+            vm.runInContext(`search_threads_set = ${threads}`, c);
+            const ev = {fen: 'F', lines: [null]};
+            for (let d = 12; d <= 20; d++) { ev.lines[0] = {depth: d, score: 10, nps: nps + d}; c.on_engine_evaluation(ev); }
+        };
+        search(2e6, 5); search(2e6, 5);
+        ok('POPUP5-RARE-2: two searches of 9 deep frames each are two samples, and no offer yet', c.count() === 2 && c.offered === 0, [c.count(), c.offered]);
+        c.reset();
+        for (let i = 0; i < 6; i++) search(8e5, 2);
+        ok('POPUP5-RARE-2: a search capped at 2 of the 5 Threads (the opponent\'s turn) adds no sample', c.count() === 0, c.count());
+        for (let i = 0; i < 8; i++) { search(8e5, 2); search(2e6, 5); }
+        ok('POPUP5-RARE-2: alternating capped and full searches, the offer comes after 8 full ones and reads the full speed',
+           c.offered === 1 && c.median >= 2e6, [c.offered, c.median]);
+        // a native engine has no per-turn cap: its searches count whatever the WASM tracker holds
+        c.offered = 0; c.reset(); vm.runInContext('remote = true', c);
+        for (let i = 0; i < 8; i++) search(3e6, null);
+        ok('POPUP5-RARE-2: a native engine\'s searches are sampled', c.offered === 1 && c.median >= 3e6, [c.offered, c.median]);
+    } catch (e) { fails++; console.log('FAIL POPUP5-RARE-2 threw: ' + (e && e.stack || e)); }
 }

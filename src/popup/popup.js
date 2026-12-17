@@ -2195,7 +2195,12 @@ function on_engine_evaluation(info) {
     if (npsEl && nps_is_trustworthy(l0)) {
         npsEl.textContent = format_nps(l0.nps);
         // calibration samples: same filter, plus depth >= 12 so the machine is measured at speed
-        if (Number.isFinite(l0.depth) && l0.depth >= 12) { record_nps_sample(l0.nps); record_advice_nps(l0.nps); }
+        if (Number.isFinite(l0.depth) && l0.depth >= 12) {
+            // not a search capped below the user's Threads (the opponent's turn under Autoplay): at 2 of 5
+            // threads it measured a slower machine and offered a Search Time up to 2.5x too long
+            if (is_remote() || search_threads_set === config.threads) record_nps_sample(l0.nps, info);
+            record_advice_nps(l0.nps);
+        }
     }
     const {mate, score, depth} = l0;
     update_evaluation(('mate' in l0) ? () => i18n('panel.msg.mate_in', 'Checkmate in {n}', {n: mate})
@@ -10690,14 +10695,19 @@ async function request_backend_drag(x0, y0, x1, y1, ms) {
 // normal play gives the search time for a reference node count, OFFERED once per install, applied only on
 // a click (never silently rewriting a setting).
 const CALIBRATION_TARGET_NODES = 1_500_000; // ~ what 300ms buys on the reference machine
-const CALIBRATION_SAMPLES = 8;              // completed searches to median before saying anything
+const CALIBRATION_SAMPLES = 8;              // searches to median before saying anything (one sample each)
 const CALIBRATION_MIN_MS = 200, CALIBRATION_MAX_MS = 2000;
 let nps_samples = [];
+let nps_sample_search = null;               // the search (its last_eval) the newest sample came from
 
-function record_nps_sample(nps) {
+// `search`: the reading's last_eval. One search reports depth 12, 13, 14...: each frame replaces that
+// search's sample, so the median is over 8 searches, not the first 8 frames of one or two.
+function record_nps_sample(nps, search) {
     if (nps_samples === null) return;                 // already suggested (or dismissed) this install
     if (!Number.isFinite(nps) || nps <= 0) return;
-    nps_samples.push(nps);
+    if (search && search === nps_sample_search && nps_samples.length) nps_samples[nps_samples.length - 1] = nps;
+    else nps_samples.push(nps);
+    nps_sample_search = search;
     if (nps_samples.length >= CALIBRATION_SAMPLES) maybe_suggest_calibration();
 }
 
