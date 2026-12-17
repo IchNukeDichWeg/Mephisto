@@ -13606,3 +13606,15 @@ const G1 = (() => {
     ok('VIS-OVERLAYS-5 (3.1.343): live_stats sends the class list and colours with the counts',
        st.notable === MC.CLASS_NOTABLE && st.colors === MC.CLASS_COLOR && st.black.counts.miss === 1, {notable: st.notable, colors: !!st.colors, counts: st.black.counts});
 }
+// ---- audit 3.1.343 VIS-OVERLAYS-13: the site eval bar reads "#" on a checkmated position, not "M0" ----
+// Native hosts answer a mated position with {mate: 0, depth: 0}; held under EVAL_MIN_DEPTH and flushed on
+// bestmove, it reached the bar as "M0".
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const c = vm.createContext({Math, String});
+    vm.runInContext(declSrc(pj, 'eval_bar_text'), c);
+    const got = [c.eval_bar_text({mate: 0, depth: 0}), c.eval_bar_text({mate: 1}), c.eval_bar_text({mate: -2})];
+    ok('VIS-OVERLAYS-13 (3.1.343): mate 0 reads "#", mate n still M<n>',
+       JSON.stringify(got) === JSON.stringify(['#', 'M1', 'M2']), got);
+}

@@ -2244,9 +2244,10 @@ function flush_held_eval() {
 
 // The site bar's number: the score magnitude in pawns, or "M3". The bar is 28 px wide and "100.0" in its
 // bold 12 px is ~30 px, cut at both edges, so 100 pawns and up (a tablebase win is 20000 cp less the ply)
-// drops the decimal: "200" is ~20 px.
+// drops the decimal: "200" is ~20 px. Mate 0 (native hosts send it for a mated position, flushed on
+// bestmove) is the mate itself, "#" as in ua_label, not "M0".
 function eval_bar_text(line) {
-    if ('mate' in line) return `M${Math.abs(line.mate)}`;
+    if ('mate' in line) return line.mate === 0 ? '#' : `M${Math.abs(line.mate)}`;
     const pawns = Math.abs(line.score) / 100;
     return (pawns >= 99.95) ? String(Math.round(pawns)) : pawns.toFixed(1);
 }
