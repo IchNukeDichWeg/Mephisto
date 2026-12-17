@@ -1879,7 +1879,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         let finish;
         const PuzzleDB = {count: async (site) => site ? 5 : {li: 0, cc: 0}, clear: async () => {},
             importCsv: (f, progress) => { progress({rows: 10, kept: 5}); return new Promise(r => { finish = () => r({kept: 5, rows: 10, site: 'li'}); }); }};
-        const c = vm.createContext({PuzzleDB, Chess: function () {}, MephistoI18n: {errText: (k) => `ERR ${k}`}, console: {warn() {}},
+        const c = vm.createContext({PuzzleDB, Chess: function () {}, MephistoI18n: {errText: (k) => `ERR ${k}`, t: (k, d, v) => d.replace(/\{(\w+)\}/g, (m, x) => v[x]), num: (x, d) => Number(x).toFixed(d)}, console: {warn() {}},
             document: {getElementById: (id) => el(id)}, puzzleImport: {running: false, line: ''}, Date});
         vm.runInContext(declSrc(gj, 'groupDigits') + '\nvar P = class {\n' + gj.slice(a, b) + '\n};', c);
         const init = () => { els = {}; vm.runInContext('new P().initPuzzleDb()', c); return els; };
@@ -2030,7 +2030,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     for (const id of ['puzzle_db_btn', 'puzzle_db_clear_btn', 'puzzle_db_clear_li_btn', 'puzzle_db_clear_cc_btn', 'puzzle_db_file', 'puzzle_db_status']) els[id] = el(id);
     let finish;
     const c = vm.createContext({console, Date, puzzleImport: {running: false, line: ''}, document: {getElementById: (id) => els[id] || null},
-        MephistoI18n: {errText: (k) => k},
+        MephistoI18n: {errText: (k) => k, t: (k, d) => d},
         PuzzleDB: {count: async () => ({li: 1, cc: 0}), clear: async () => {},
                    importCsv: () => new Promise((r) => { finish = r; })}});
     vm.runInContext(declSrc(gj, 'groupDigits'), c);
@@ -4360,7 +4360,8 @@ const G7 = (() => {
     let shown = '';
     Object.defineProperty(els.puzzle_db_status, 'textContent', {get: () => shown, set: (v) => { shown = v; lines.push(v); }});
     const c = vm.createContext({console, Date, puzzleImport: {running: false, line: ''}, document: {getElementById: (id) => els[id] || null},
-        MephistoI18n: {errText: (k) => k},
+        MephistoI18n: {errText: (k) => k, t: (k, d, v) => String(d).replace(/\{(\w+)\}/g, (m, x) => v && x in v ? String(v[x]) : m),
+            num: (x, d) => Number(x).toFixed(d)},   // the minutes in the progress line
         PuzzleDB: {count: async (site) => site ? 1500000 : {li: 3456789, cc: 1234}, clear: async () => {},
                    importCsv: async (f, progress) => { progress({rows: 5678, kept: 1234}); return {rows: 2000000, kept: 1500000, site: 'li'}; }}});
     try {
@@ -5312,3 +5313,52 @@ const HK = (() => {
         .flatMap(l => { const d = loc(l); return keys.filter(k => !d[k] || d[k] === en[k] || ph(d[k]) !== ph(en[k])).map(k => l + ':' + k); });
     ok('SHOT-GEN-DARK-1: every updater line is translated in all 13 other locales, with the same placeholders', keys.length >= 36 && !bad.length, bad);
 })().catch(e => { fails++; console.log('FAIL SHOT-GEN-DARK-1 checks threw: ' + (e && e.stack || e)); });
+// ---- VIS-I18N-8 / GENERALJS-RARE-9 (3.1.343): Copy Diagnostics and the puzzle database speak the page language ----
+(async () => {
+    const {ok, el, general} = G7;
+    // both status lines were English literals on a translated page, and the puzzle counts were grouped by
+    // a bare toLocaleString(), so the browser's locale and not the panel's language picked the separator
+    const loc = (l) => JSON.parse(fs.readFileSync(ROOT + `/src/i18n/locales/${l}.json`, 'utf8'));
+    const de = loc('de'), en = loc('en');
+    const i18n = {lang: 'de', t: (k, d, v) => String(de[k] ?? d).replace(/\{(\w+)\}/g, (m, x) => v && x in v ? String(v[x]) : m),
+        errText: (c) => c, errMsg: (e) => e.code};
+    const dbtn = el(), dstat = el();
+    const d = general({getElementById: (id) => ({copy_diag_btn: dbtn, copy_diag_status: dstat})[id] || null},
+        {MephistoI18n: i18n, navigator: {clipboard: {writeText: async () => {}}},
+         chrome: {runtime: {lastError: null, sendMessage: (msg, cb) => cb({report: 'x\n'.repeat(1499) + 'x'})}}});
+    d.page.initCopyDiagnostics();
+    dbtn.fire('click'); await new Promise(r => setTimeout(r, 0));
+    const els = {puzzle_db_btn: el(), puzzle_db_file: el({files: []}), puzzle_db_status: el()};
+    let counts = {li: 1234567, cc: 0};
+    const p = general({getElementById: (id) => els[id] || null},
+        {MephistoI18n: i18n, PuzzleDB: {count: async () => counts, clear: async () => { counts = {li: 0, cc: 0}; }}});
+    p.page.initPuzzleDb();
+    await new Promise(r => setTimeout(r, 0));
+    const loaded = els.puzzle_db_status.textContent;
+    els.puzzle_db_clear_btn = el();
+    const q = general({getElementById: (id) => els[id] || null},
+        {MephistoI18n: i18n, PuzzleDB: {count: async () => counts, clear: async () => { counts = {li: 0, cc: 0}; }}});
+    q.page.initPuzzleDb();
+    els.puzzle_db_clear_btn.fire('click');
+    const removing = els.puzzle_db_status.textContent;
+    await new Promise(r => setTimeout(r, 0));
+    ok('VIS-I18N-8: in German Copy Diagnostics reads "Kopiert - 1\'500 Zeilen…" and the puzzle line groups like the rest of the page (VIS-FORMATS-4)',
+       dstat.textContent === 'Kopiert - 1\'500 Zeilen. Füge sie in deinen Bericht ein.'
+       && loaded === 'Geladene Aufgabenstellungen: 1\'234\'567 Lichess. Der Taktik-Modus spielt die bekannte Lösung.',
+       [dstat.textContent, loaded]);
+    ok('GENERALJS-RARE-9: Remove all and the empty database read German too',
+       removing === de['set.pz_removing_all'] && els.puzzle_db_status.textContent === de['set.pz_none'] && de['set.pz_none'] !== en['set.pz_none'],
+       [removing, els.puzzle_db_status.textContent]);
+    const g = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const slice = (a, b) => g.slice(g.indexOf(a), g.indexOf(b));
+    const diag = slice('    initCopyDiagnostics() {', '    initUpdater() {'), pz = g.slice(g.indexOf('    initPuzzleDb() {'));
+    const pop = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    ok('GENERALJS-RARE-9: no English template left in the diagnostics and puzzle lines, and no bare toLocaleString() on the page or the book counts',
+       !/textContent = [`']/.test(diag) && !/textContent = `/.test(pz) && !/say\([`']/.test(pz) && !/toLocaleString\(\)/.test(g) && !/toLocaleString\(\)/.test(pop),
+       [diag.match(/textContent = [`'][^;]{0,30}/), pz.match(/(textContent = `|say\([`'])[^;]{0,30}/)]);
+    const keys = Object.keys(en).filter(k => k.startsWith('set.diag_') || k.startsWith('set.pz_'));
+    const ph = (s) => (s.match(/\{\w+\}/g) || []).sort().join();
+    const bad = fs.readdirSync(ROOT + '/src/i18n/locales').filter(f => f.endsWith('.json')).map(f => f.slice(0, -5)).filter(l => l !== 'en')
+        .flatMap(l => { const x = loc(l); return keys.filter(k => !x[k] || x[k] === en[k] || ph(x[k]) !== ph(en[k])).map(k => l + ':' + k); });
+    ok('VIS-I18N-8: every diagnostics and puzzle line is translated in all 13 other locales, with the same placeholders', keys.length === 11 && !bad.length, bad);
+})().catch(e => { fails++; console.log('FAIL VIS-I18N-8 checks threw: ' + (e && e.stack || e)); });

@@ -41,7 +41,7 @@ const hideRow = (id, hide) => $(id)?.classList.toggle('hidden', hide);
 const showRow = (id, on) => { if ($(id)) $(id).style.display = on ? '' : 'none'; };
 
 // A visible count, grouped like the panel's NPS readout (popup.js group_digits): 3456789 -> "3'456'789".
-// Never a bare toLocaleString(): it follows the browser locale, 3,456,789 on an en-US browser.
+// Never the bare toLocaleString: it follows the browser locale, 3,456,789 on an en-US browser.
 function groupDigits(n) {
     return Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, "'");
 }
@@ -1222,19 +1222,22 @@ class GeneralSettings extends SettingsPage {
         const btn = document.getElementById('copy_diag_btn');
         const status = document.getElementById('copy_diag_status');
         if (!btn || !status) return; // stale cached page html
+        const t = (k, d, v) => MephistoI18n.t(k, d, v);
         btn.addEventListener('click', () => {
-            status.textContent = 'Collecting…';
+            status.textContent = t('set.diag_collecting', 'Collecting…');
             chrome.runtime.sendMessage({diagnostics: {site: 'settings page'}}, async (res) => {
                 if (chrome.runtime.lastError || !res || res.error) {
-                    status.textContent = `Could not collect diagnostics: ` +
-                        `${chrome.runtime.lastError?.message || res?.error || 'no answer'}`;
+                    // the reason stays the technical text: it is what a bug report needs
+                    status.textContent = t('set.diag_failed', 'Could not collect diagnostics: {why}',
+                        {why: chrome.runtime.lastError?.message || res?.error || 'no answer'});
                     return;
                 }
                 try {
                     await navigator.clipboard.writeText(res.report);
-                    status.textContent = `Copied - ${res.report.split('\n').length} lines. Paste it into your report.`;
+                    status.textContent = t('set.diag_copied', 'Copied - {n} lines. Paste it into your report.',
+                        {n: groupDigits(res.report.split('\n').length)});
                 } catch (e) {
-                    status.textContent = `Collected, but the clipboard refused: ${e.message || e}`;
+                    status.textContent = t('set.diag_clipboard', 'Collected, but the clipboard refused: {why}', {why: e.message || e});
                 }
             });
         });
@@ -1445,12 +1448,14 @@ class GeneralSettings extends SettingsPage {
         const file = document.getElementById('puzzle_db_file');
         const status = document.getElementById('puzzle_db_status');
         if (!btn || !file || !status) return; // stale cached page html
-        const n = groupDigits;
+        const t = (k, d, v) => MephistoI18n.t(k, d, v);
+        // counts grouped as the panel's NPS readout (VIS-FORMATS-4); minutes with the language's decimal mark
+        const n = (x, d = 0) => d ? MephistoI18n.num(x, d) : groupDigits(x);
         // by id, so a running import reaches the page on screen after a re-init
-        const say = (t) => {
-            puzzleImport.line = t;
+        const say = (line) => {
+            puzzleImport.line = line;
             const el = document.getElementById('puzzle_db_status');
-            if (el) el.textContent = t;
+            if (el) el.textContent = line;
         };
         // ALL the Remove buttons: importCsv commits in batches, so a Remove mid-import keeps only the tail
         const busy = (on) => ['puzzle_db_btn', 'puzzle_db_clear_btn', 'puzzle_db_clear_li_btn', 'puzzle_db_clear_cc_btn']
@@ -1462,8 +1467,8 @@ class GeneralSettings extends SettingsPage {
                 if (c.li) parts.push(`${n(c.li)} Lichess`);
                 if (c.cc) parts.push(`${n(c.cc)} Chess.com`);
                 status.textContent = parts.length
-                    ? `${parts.join(' · ')} puzzle positions loaded. Puzzle Mode plays the known solution.`
-                    : 'No puzzle database loaded - Puzzle Mode uses the engine.';
+                    ? t('set.pz_loaded', '{counts} puzzle positions loaded. Puzzle Mode plays the known solution.', {counts: parts.join(' · ')})
+                    : t('set.pz_none', 'No puzzle database loaded - Puzzle Mode uses the engine.');
             } catch (e) {
                 console.warn('Mephisto puzzle database:', e);
                 status.textContent = MephistoI18n.errText('MPH-P04');
@@ -1473,12 +1478,12 @@ class GeneralSettings extends SettingsPage {
         btn.addEventListener('click', () => file.click());
         const wireClear = (id, site, label) => {
             document.getElementById(id)?.addEventListener('click', async () => {
-                status.textContent = `Removing ${label}…`;
+                status.textContent = site ? t('set.pz_removing', 'Removing {site}…', {site: label}) : t('set.pz_removing_all', 'Removing all…');
                 try { await PuzzleDB.clear(site); } catch (e) { /* reported by idle() */ }
                 idle();
             });
         };
-        wireClear('puzzle_db_clear_btn', undefined, 'all');
+        wireClear('puzzle_db_clear_btn');
         wireClear('puzzle_db_clear_li_btn', 'li', 'Lichess');
         wireClear('puzzle_db_clear_cc_btn', 'cc', 'Chess.com');
         file.addEventListener('change', async () => {
@@ -1492,7 +1497,7 @@ class GeneralSettings extends SettingsPage {
             }
             puzzleImport.running = true;
             busy(true);
-            say('Reading… (this takes roughly half an hour for the Lichess file; leave this page open)');
+            say(t('set.pz_reading', 'Reading… (this takes roughly half an hour for the Lichess file; leave this page open)'));
             try {
                 const t0 = Date.now();
                 // SAN -> UCI for the chess.com rows, here: the service worker has no chess.js
@@ -1512,8 +1517,8 @@ class GeneralSettings extends SettingsPage {
                 };
                 const res = await PuzzleDB.importCsv(f, ({rows, kept}) => {
                     const mins = (Date.now() - t0) / 60000;
-                    say(`Importing… ${n(kept)} positions from ${n(rows)} puzzles ` +
-                        `(${mins.toFixed(1)} min)`);
+                    say(t('set.pz_importing', 'Importing… {kept} positions from {rows} puzzles ({mins} min)',
+                        {kept: n(kept), rows: n(rows), mins: n(mins, 1)}));
                 }, {sanToUci});
                 if (!res.kept) {
                     say(MephistoI18n.errText('MPH-P03'));
@@ -1522,8 +1527,8 @@ class GeneralSettings extends SettingsPage {
                 // COUNT, not `kept`: two puzzles can share a position, the key
                 const stored = await PuzzleDB.count(res.site);
                 const which = res.site === 'cc' ? 'Chess.com' : 'Lichess';
-                say(`Done - ${n(stored)} ${which} puzzle positions loaded from ` +
-                    `${n(res.rows)} puzzles. Puzzle Mode will play the known solution.`);
+                say(t('set.pz_done', 'Done - {stored} {site} puzzle positions loaded from {rows} puzzles. Puzzle Mode will play the known solution.',
+                    {stored: n(stored), site: which, rows: n(res.rows)}));
             } catch (e) {
                 console.warn('Mephisto puzzle import:', e);
                 say(MephistoI18n.errText('MPH-P02'));
