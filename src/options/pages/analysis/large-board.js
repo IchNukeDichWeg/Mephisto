@@ -102,6 +102,8 @@ function largeCandidates(legal, from, to) {
 const $ = (id) => document.getElementById(id);
 const t = (key, dflt, vars) => (self.MephistoI18n?.t ? self.MephistoI18n.t(key, dflt, vars)
     : String(dflt).replace(/\{(\w+)\}/g, (m, k) => (vars && k in vars ? vars[k] : m)));
+// the shared node readout (i18n.js); the logic tests run this file without the i18n layer
+const nodesText = (n) => (self.MephistoI18n?.nodes ? self.MephistoI18n.nodes(n) : `${Math.round(n)} nodes`);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
     ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 
@@ -406,7 +408,7 @@ function renderLines(res, idle) {
     const host = $('an_lg_lines'), meta = $('an_lg_meta');
     if (meta) {
         meta.textContent = idle || (res ? t('an.meta_depth', 'depth {depth}', {depth: res.depth})
-            + `${res.nodes ? ` · ${(res.nodes / 1000).toFixed(0)}k` : ''}${res.done ? ` · ${t('an.meta_done', 'done')}` : ''}` : '');
+            + `${res.nodes ? ` · ${nodesText(res.nodes)}` : ''}${res.done ? ` · ${t('an.meta_done', 'done')}` : ''}` : '');
         meta.dataset.state = idle || !res ? '' : res.done ? 'done' : 'search';
     }
     const h = $('an_lg_lines_h');
@@ -539,4 +541,4 @@ function hideLargeGame() {
     return chain;
 }
 
-export {LARGE_ENGINE, LARGE_GAMES, parseLargeFen, parseLargeMove, largeCandidates, showLargeGame, hideLargeGame, esc};
+export {LARGE_ENGINE, LARGE_GAMES, parseLargeFen, parseLargeMove, largeCandidates, showLargeGame, hideLargeGame, esc, nodesText};

@@ -164,8 +164,12 @@ html.dark .an-status.an-err { color: #f07a7a; }
 .an-cols.an-cols-3 { grid-template-columns: 1fr 1fr 1fr; }
 @media (max-width: 980px) { .an-cols.an-cols-3 { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 620px) { .an-cols, .an-cols.an-cols-3 { grid-template-columns: 1fr; } }
+/* a meta too long to share the line (a long search's node count, a long locale) drops below the title
+   whole, right-aligned, instead of squeezing both into two-line halves */
 .an-col-h {
     display: flex;
+    flex-wrap: wrap;
+    column-gap: 8px;
     justify-content: space-between;
     align-items: baseline;
     font-size: 12px;
@@ -174,7 +178,7 @@ html.dark .an-status.an-err { color: #f07a7a; }
     padding-bottom: 4px;
     border-bottom: 1px solid var(--mp-line);
 }
-.an-col-sub { font-weight: 400; font-size: 11px; color: var(--mp-dim); }
+.an-col-sub { font-weight: 400; font-size: 11px; color: var(--mp-dim); margin-left: auto; text-align: right; }
 
 .an-lines { font-size: 12.5px; }
 /* a line is CLICKABLE: clicking it plays that move on the board */

@@ -240,10 +240,27 @@ function nativeUpdate() {
         : t('native.update', 're-run the native-host installer');
 }
 
+// A node count for a search readout: 950 nodes, 91k, 1.2M, 245M, 1.0B, at most three digits before
+// the unit so the width stays steady (raw thousands read "1234568k" after a long search). The unit
+// words are per locale (Mio./Mrd. in German) and so is the decimal mark.
+const NODE_UNITS = [[1e9, 'ui.nodes_b', '{n}B nodes'], [1e6, 'ui.nodes_m', '{n}M nodes'], [1e3, 'ui.nodes_k', '{n}k nodes']];
+function nodes(count) {
+    const n = Math.max(0, Math.round(Number(count) || 0));
+    // 0.9995 of a unit already prints as 1.0 of it, so 999,960 is 1.0M, never 1000k
+    const unit = NODE_UNITS.find(([size]) => n >= size * 0.9995);
+    if (!unit) return t('ui.nodes', '{n} nodes', {n});
+    const x = n / unit[0], digits = x < 9.95 ? 1 : 0;
+    let num;
+    try {
+        num = new Intl.NumberFormat(current, {minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: false}).format(x);
+    } catch (e) { num = x.toFixed(digits); }
+    return t(unit[1], unit[2], {n: num});
+}
+
 root.MephistoI18n = {
     LANGUAGES, LANG_CODES, DEFAULT_LANG,
     t, apply, use, setStrings, setFallback, fetchLocale, format, num, bytes,
-    ERRORS, errText, errMsg, fail, nativeSetup, nativeUpdate,
+    ERRORS, errText, errMsg, fail, nativeSetup, nativeUpdate, nodes,
     get lang() { return current; },
 };
 

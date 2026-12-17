@@ -6,7 +6,7 @@ import {SettingsPage} from "../../util/SettingsPage.js";
 const {bufferLookup: lookupPolyglot} = self.MephistoPolyglot;
 import {wirePgnDrop} from "../../util/dragdrop.js";
 import {refreshLimitWarnings} from "../../util/limits.js";
-import {showLargeGame, hideLargeGame, esc} from "./large-board.js";
+import {showLargeGame, hideLargeGame, esc, nodesText} from "./large-board.js";
 
 const Core = self.MephistoReviewCore;
 const {ENGINES, MAIA_BANDS, makeEngine, nativeHostAvailable,
@@ -1071,7 +1071,7 @@ async function analyseNow(gen) {
     const wantDepth = String(cfg('an_limit_kind')) === 'depth'
         ? Math.max(1, Math.min(AN_DEPTH_MAX, +cfg('an_depth') || CFG.an_depth)) : 0;
     const meta1 = (res) => tr('an.meta_depth', 'depth {depth}', {depth: res.depth})
-        + `${res.nodes ? ` · ${(res.nodes / 1000).toFixed(0)}k` : ''}${res.done ? ` · ${tr('an.meta_done', 'done')}` : ''}`;
+        + `${res.nodes ? ` · ${nodesText(res.nodes)}` : ''}${res.done ? ` · ${tr('an.meta_done', 'done')}` : ''}`;
     // One column's search. The engine sees the node's FULL state; the caches stay keyed by the plain
     // fen. A native search that failed says so, as a failed start does.
     const startColumn = (eng, col, cache, draw, failed) => eng.startInfinite(engineFen(pos), pos.turn, (res) => {

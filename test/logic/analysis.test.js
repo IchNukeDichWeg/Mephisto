@@ -1300,6 +1300,8 @@ globalThis.largeBoardHarness = (table, {failStart = false} = {}) => {
     ctx.self = ctx;
     ctx.MephistoEngines = {WasmEngine: Eng};
     ctx.MephistoReviewCore = {isMateScore: () => false};
+    // the real i18n layer (no locale loaded, so English): the meta's node count is its nodes()
+    vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), ctx);
     vm.runInContext(src + '\n;this.L = {showLargeGame, hideLargeGame};', ctx);
     const tick = () => new Promise(r => setTimeout(r, 0));
     return {
@@ -1757,6 +1759,7 @@ globalThis.largeBoardTable = () => {
         ctx.self = ctx;
         ctx.MephistoEngines = {WasmEngine: Eng};
         ctx.MephistoReviewCore = {isMateScore: () => false};
+        vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), ctx);
         vm.runInContext(src + '\n;this.L = {showLargeGame, hideLargeGame};', ctx);
         const tick = () => new Promise(r => setTimeout(r, 0));
         return {L: ctx.L, el, sent,
@@ -1831,6 +1834,7 @@ globalThis.largeBoardTable = () => {
         ctx.self = ctx;
         ctx.MephistoEngines = {WasmEngine: Eng};
         ctx.MephistoReviewCore = {isMateScore: () => false};
+        vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), ctx);
         vm.runInContext(src + '\n;this.L = {showLargeGame, hideLargeGame};', ctx);
         return {L: ctx.L, el, searches, opts: () => opts};
     };
@@ -1843,7 +1847,7 @@ globalThis.largeBoardTable = () => {
         for (let i = 0; i < 1000 && !(h.searches.length && h.searches[0].stopped() && /done/.test(h.el('an_lg_meta').textContent)); i++) await wait(10);
         const end = h.el('an_lg_meta').textContent;
         ok('LARGEBOARD-2 (3.1.335): a time-budget search marks the meta "done" once the timer stops it',
-           h.searches.length === 1 && h.searches[0].stopped() && end === 'depth 17 · 4210k · done (0.05s)', end);
+           h.searches.length === 1 && h.searches[0].stopped() && end === 'depth 17 · 4.2M nodes · done (0.05s)', end);
         // the infinite notch (secs 0) never stops on its own, so it never claims to be done
         h = harness({multipv: 1, threads: 1, hash: 16, depth: 0, secs: 0});
         h.L.showLargeGame('shogi', h.opts);
@@ -1852,7 +1856,7 @@ globalThis.largeBoardTable = () => {
         for (let i = 0; i < 1000 && !/^depth /.test(h.el('an_lg_meta').textContent); i++) await wait(10);
         await wait(120);
         ok('LARGEBOARD-2 (3.1.335): ...while an infinite search keeps its live meta with no "done"',
-           h.el('an_lg_meta').textContent === 'depth 17 · 4210k' && !h.searches[0].stopped(), h.el('an_lg_meta').textContent);
+           h.el('an_lg_meta').textContent === 'depth 17 · 4.2M nodes' && !h.searches[0].stopped(), h.el('an_lg_meta').textContent);
     } catch (e) { fails++; console.log('FAIL LARGEBOARD-2 (3.1.335): the harness threw ' + (e && e.stack || e)); }
 })();
 {
@@ -2188,6 +2192,7 @@ globalThis.largeBoardTable = () => {
         ctx.self = ctx;
         ctx.MephistoEngines = {WasmEngine: Eng};
         ctx.MephistoReviewCore = {isMateScore: () => false};
+        vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), ctx);
         vm.runInContext(src + '\n;this.L = {showLargeGame, hideLargeGame};', ctx);
         const tick = () => new Promise(r => setTimeout(r, 0));
         return {L: ctx.L, el, engines, stops, queue,
@@ -2205,7 +2210,7 @@ globalThis.largeBoardTable = () => {
         h.el('an_lg_start').fire('click'); await h.settle();
         ok('LARGEBOARD-1 (3.1.337): after a refresh timed out on a silent engine, the next action builds a fresh engine and answers',
            h.engines.length === 2 && h.engines[0].disposed && h.el('an_lg_fen').value === S0 && h.el('an_lg_status').textContent === ''
-           && h.el('an_lg_meta').textContent === 'depth 17 · 4210k',
+           && h.el('an_lg_meta').textContent === 'depth 17 · 4.2M nodes',
            [h.engines.length, h.engines[0].disposed, st1, h.el('an_lg_status').textContent, h.el('an_lg_meta').textContent]);
         // 2. the WASM instance aborts during a live search: said at once, and the next action neither waits on its bestmove nor reuses it
         h = harness();
@@ -2214,12 +2219,12 @@ globalThis.largeBoardTable = () => {
         h.engines[0].die();
         const st2 = h.el('an_lg_status').textContent, meta2 = h.el('an_lg_meta').textContent;
         ok('LARGEBOARD-1 (3.1.337): an engine error frame during a live search shows the error and "not running" at once, not the last depth',
-           liveMeta === 'depth 17 · 4210k' && st2 === 'RuntimeError: memory access out of bounds' && meta2 === 'not running'
+           liveMeta === 'depth 17 · 4.2M nodes' && st2 === 'RuntimeError: memory access out of bounds' && meta2 === 'not running'
            && h.text('an_lg_lines') === 'not running' && h.engines[0].disposed, [liveMeta, st2, meta2, h.text('an_lg_lines')]);
         h.el('an_lg_start').fire('click'); await h.settle();
         ok('LARGEBOARD-1 (3.1.337): ...and the next action runs on a fresh engine without stopping the dead search',
            h.engines.length === 2 && !h.stops.includes(h.engines[0]) && h.el('an_lg_status').textContent === ''
-           && h.el('an_lg_meta').textContent === 'depth 17 · 4210k', [h.engines.length, h.stops.length, h.el('an_lg_status').textContent]);
+           && h.el('an_lg_meta').textContent === 'depth 17 · 4.2M nodes', [h.engines.length, h.stops.length, h.el('an_lg_status').textContent]);
         // 3. the abort lands while a refresh is asking: the status keeps the real reason, not "engine disposed"
         h = harness();
         h.L.showLargeGame('shogi', h.opts); await h.settle();
@@ -2272,6 +2277,7 @@ globalThis.largeBoardTable = () => {
         ctx.self = ctx;
         ctx.MephistoEngines = {WasmEngine: Eng};
         ctx.MephistoReviewCore = {isMateScore: () => false};
+        vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), ctx);
         vm.runInContext(src + '\n;this.L = {showLargeGame, hideLargeGame};', ctx);
         const tick = () => new Promise(r => setTimeout(r, 0));
         return {L: ctx.L, el, searched,
@@ -2341,6 +2347,7 @@ globalThis.largeBoardTable = () => {
         ctx.self = ctx;
         ctx.MephistoEngines = {WasmEngine: Eng};
         ctx.MephistoReviewCore = {isMateScore: () => false};
+        vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), ctx);
         vm.runInContext(src + '\n;this.L = {showLargeGame, hideLargeGame};', ctx);
         const tick = () => new Promise(r => setTimeout(r, 0));
         return {L: ctx.L, el,
@@ -2853,17 +2860,18 @@ globalThis.largeBoardTable = () => {
        [els.an_engine2_select?.innerHTML.slice(0, 60), els.an_human_select?.innerHTML]);
     ok('...an empty column says "thinking…" in the chosen language', !err && c.emptyColumnWord({fen: 'x'}, false) === '<<an.thinking>>');
     // the budget timers read the meta's state, never its words, which are translated now
-    const lc = vm.createContext({self: {MephistoI18n: I18N}, document: {getElementById: el}});
+    // the node count goes through the i18n layer's nodes() too (audit 3.1.343 VIS-FORMATS-10)
+    const lc = vm.createContext({self: {MephistoI18n: {...I18N, nodes: (n) => `<<nodes ${n}>>`}}, document: {getElementById: el}});
     let lerr = null;
     try {
-        vm.runInContext(declSrc(lj, 't') + '\n' + declSrc(lj, 'esc') + '\nconst $ = (id) => document.getElementById(id); let lastLines = [], game = null;\n'
+        vm.runInContext(declSrc(lj, 't') + '\n' + declSrc(lj, 'nodesText') + '\n' + declSrc(lj, 'esc') + '\nconst $ = (id) => document.getElementById(id); let lastLines = [], game = null;\n'
                         + declSrc(lj, 'notRunning') + '\n' + declSrc(lj, 'renderLines'), lc);
         vm.runInContext('renderLines({depth: 12, nodes: 91000})', lc);
     } catch (e) { lerr = String(e.message || e); }
     const searching = [els.an_lg_meta?.textContent, els.an_lg_meta?.dataset.state];
     if (!lerr) vm.runInContext('renderLines(null, notRunning())', lc);
     ok('VIS-I18N-4: the large board\'s meta is translated and carries its state for the budget timer',
-       !lerr && searching[0] === '<<an.meta_depth>> · 91k' && searching[1] === 'search'
+       !lerr && searching[0] === '<<an.meta_depth>> · <<nodes 91000>>' && searching[1] === 'search'
        && els.an_lg_meta.textContent === '<<an.not_running>>' && els.an_lg_meta.dataset.state === '', lerr || [searching, els.an_lg_meta?.textContent]);
     ok('...and its budget stop tests that state, not /^depth /',
        !/\/\^depth \//.test(lj + aj) && /m\.dataset\.state === 'search'/.test(lj) && /m2\.dataset\.state === 'search'/.test(aj));
@@ -3187,4 +3195,27 @@ globalThis.largeBoardTable = () => {
         ok('...and the note keeps its {model} slot in every locale', fs.readdirSync(ROOT + '/src/i18n/locales').filter(f => f.endsWith('.json'))
             .every(f => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8'))['an.export_human_note']?.includes('{model}')));
     })().catch(e => { fails++; console.log('FAIL ANALYSIS-VIS-12 export check threw: ' + (e && e.stack || e)); });
+}
+// ---- audit 3.1.343 SHOT-ANALYSIS-15 / VIS-FORMATS-10: one translated node readout, scaled k/M/B, for the analysis metas and Settings ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const c = vm.createContext({});
+    let got = {}, err = '';
+    try {
+        vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), c);
+        const I = c.MephistoI18n;
+        const counts = [950, 91000, 999960, 4210000, 245123000, 1e9];
+        got.en = counts.map(n => I.nodes(n));
+        I.setStrings('de', JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8')));
+        got.de = counts.map(n => I.nodes(n));
+    } catch (e) { err = String(e.stack || e); }
+    ok('SHOT-ANALYSIS-15: a long search reads 245M nodes, not 245123k; 999,960 is 1.0M, never 1000k',
+       !err && JSON.stringify(got.en) === JSON.stringify(['950 nodes', '91k nodes', '1.0M nodes', '4.2M nodes', '245M nodes', '1.0B nodes']), err || got.en);
+    ok('VIS-FORMATS-10: in German the units, the word and the decimal mark are German',
+       JSON.stringify(got.de) === JSON.stringify(['950 Knoten', '91 Tsd. Knoten', '1,0 Mio. Knoten', '4,2 Mio. Knoten', '245 Mio. Knoten', '1,0 Mrd. Knoten']), got.de);
+    // every reader goes through it: the two analysis metas and the Settings Analysis Limit
+    ok('...the analysis meta, the large board meta and the Settings readout all use it, none builds its own "k"',
+       /nodesText\(res\.nodes\)/.test(aj) && !/nodes \/ 1000\)\.toFixed/.test(aj + gj) && /return MephistoI18n\.nodes\(v\);/.test(gj));
 }

@@ -3285,6 +3285,10 @@ const G7 = (() => {
     };
     const i18n = {t: (k, d, v) => String(d ?? k).replace(/\{(\w+)\}/g, (m, n) => (v && n in v) ? String(v[n]) : m),
         errText: (code, v) => `ERR ${code}${v && v.key ? ' ' + v.key : ''}`, errMsg: (e) => `MSG ${e.code}`, apply() {}};
+    // the node readout is the real i18n layer's (English, no locale loaded), shared with the Analysis page
+    const realI18n = vm.createContext({});
+    vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), realI18n);
+    i18n.nodes = realI18n.MephistoI18n.nodes;
     const formSrc = fs.readFileSync(ROOT + '/src/options/util/FormElement.js', 'utf8').replace(/^export /m, '');
     const pageSrc = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8').replace(/^import .*$/m, '').replace('export class', 'class');
     const generalSrc = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');

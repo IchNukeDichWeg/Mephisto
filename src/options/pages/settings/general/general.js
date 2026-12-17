@@ -136,14 +136,14 @@ class GeneralSettings extends SettingsPage {
             if (mode === 'nodes') return Math.round(1e6 * Math.pow(1000, (p - 1) / 59));
             return p * 1000;
         };
-        // nodes as 1.0M / 47M / 1.0B: two digits on a log slider, and a steady width
+        // nodes as 1.0M / 47M / 1.0B (MephistoI18n.nodes, the analysis readouts' format): two digits
+        // on a log slider, and a steady width
         const analysis_limit_label = (mode, pos) => {
             const v = analysis_limit_value(mode, pos);
             if (v == null) return MephistoI18n.t('set.no_limit', 'No Limit');
             if (mode === 'depth') return MephistoI18n.t('set.limit_depth_at', 'Depth {n}', {n: v});
             if (mode === 'time') return `${v / 1000}s`;
-            return v >= 1e9 ? `${(v / 1e9).toFixed(1)}B nodes`
-                 : v >= 1e6 ? `${(v / 1e6).toFixed(v < 1e7 ? 1 : 0)}M nodes` : `${v} nodes`;
+            return MephistoI18n.nodes(v);
         };
         const sync_analysis_limit = () => {
             const out = document.getElementById('analysis_limit_range')?.closest('.set-row')?.querySelector('.set-val');
