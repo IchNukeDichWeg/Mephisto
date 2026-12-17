@@ -175,11 +175,19 @@ const UPDATE_REPO_SLUG = 'IchNukeDichWeg/Mephisto';
 const NO_ELO_ENGINES = [...ONE_PASS_ENGINES, 'tetrarch-native', 'cloud-chessapi', 'cloud-stockfish-online'];
 // The net that actually answered (blank until the engine says so), shown beside the engine asked for.
 let engine_net_seen = '';
+// The engine as the Engine dropdown names it ("SF 19 Small WASM"), or its stored key when no option matches.
+function engine_label() {
+    const sel = PANEL_ROOT?.getElementById?.('qs_engine');
+    return [...(sel?.options || [])].find(o => o.value === config.engine)?.textContent?.trim() || config.engine;
+}
+// The dropdown's name, not the storage key ('stockfish-19-small-nnue'): the key disagreed with the select right
+// above and pushed the net past the ellipsis. The key and the full net stay in the hover title.
 function update_engine_id() {
     const el = PANEL_ROOT?.getElementById?.('qs_engine_id');
     if (!el) return;
-    el.textContent = engine_net_seen ? `${config.engine} - ${engine_net_seen}` : config.engine;
-    el.title = el.textContent;
+    const net = engine_net_seen ? ` - ${engine_net_seen}` : '';
+    el.textContent = engine_label() + net;
+    el.title = `${engine_label()} (${config.engine})${net}`;
 }
 
 // Native-messaging engines; port name == engine value (see NATIVE_HOSTS).
@@ -5249,9 +5257,7 @@ function game_log_comment(ply) {
 // Provenance tags: the standard `Annotator`, everything else namespaced `Mephisto` so no reader finds our
 // meaning on a tag it knows. Not in the movetext: a comment before move 1 is mishandled by some readers.
 function pgn_provenance_tags() {
-    const sel = PANEL_ROOT?.getElementById?.('qs_engine');
-    const engine = [...(sel?.options || [])].find(o => o.value === config.engine)?.textContent?.trim()
-                   || config.engine;
+    const engine = engine_label();
     const net = engine_net_seen ? ` net ${engine_net_seen}` : '';
     const budget = searching_by_depth() ? `depth ${config.compute_depth}` : `${config.compute_time}ms`;
     let version = '';

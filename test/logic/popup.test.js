@@ -262,7 +262,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
         + 'var PANEL_ROOT = {getElementById: () => ({options: [{value: "stockfish-19-nnue", textContent: "SF 19 WASM"}]})};\n'
         + 'var chrome = {runtime: {getManifest: () => ({version: "9.9.9"})}};\n'
         + 'function searching_by_depth() { return config.search_mode === "depth"; }\n'
-        + (declsOf(pj, ['pgn_provenance_tags']) + '\n'), c);
+        + (declsOf(pj, ['engine_label', 'pgn_provenance_tags']) + '\n'), c);
     const tags = c.pgn_provenance_tags();
     console.log('   ' + tags.join('\n   '));
     ok('the annotator is named, with the version', tags.some(t => t === '[Annotator "Mephisto 9.9.9"]'), tags[0]);
@@ -9648,4 +9648,25 @@ const G1 = (() => {
         vm.runInContext(`last_eval = {fen: 'x', lines: [{score: -50, depth: 9}]}; on_engine_evaluation(last_eval);`, c);
         ok('SHOT-LIVE-5: ...a new frame replaces it, in the loaded language', el.evaluation.innerHTML === de['panel.msg.score_at_depth'].replace('{score}', '-0.5').replace('{depth}', '9'), el.evaluation.innerHTML);
     } catch (e) { fails++; console.log('FAIL SHOT-LIVE-5 threw: ' + (e && e.stack || e)); }
+}
+// ---- audit 3.1.343 SHOT-PANEL-16 / POPUP1-VIS-12: the Loaded row names the engine as the Engine dropdown does ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'), html = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
+    try {
+        // the shipped dropdown's options, read from the markup
+        const sh = html.slice(html.indexOf('<select id="qs_engine"'), html.indexOf('</select>', html.indexOf('<select id="qs_engine"')));
+        const options = [...sh.matchAll(/<option value="([^"]+)"[^>]*>([^<]+)<\/option>/g)].map(m => ({value: m[1], textContent: m[2]}));
+        const idEl = {textContent: '', title: ''};
+        const root = {getElementById: (id) => id === 'qs_engine' ? {options} : id === 'qs_engine_id' ? idEl : null};
+        const c = vm.createContext({PANEL_ROOT: root, config: {engine: 'stockfish-19-small-nnue'}});
+        vm.runInContext('var engine_net_seen = "";\n' + declSrc(psrc, 'engine_label') + '\n' + declSrc(psrc, 'update_engine_id'), c);
+        c.update_engine_id();
+        ok('SHOT-PANEL-16: the Loaded row shows the dropdown\'s name, not the storage key', idEl.textContent === 'SF 19 Small WASM', idEl.textContent);
+        vm.runInContext('engine_net_seen = "nn-37f18f62d772.nnue"; config.engine = "maia2"; update_engine_id();', c);
+        ok('SHOT-PANEL-16: ...with the reported net after it', idEl.textContent === 'Maia (rating vs opponent) - nn-37f18f62d772.nnue', idEl.textContent);
+        ok('SHOT-PANEL-16: ...and the key and the full net in the hover title', idEl.title === 'Maia (rating vs opponent) (maia2) - nn-37f18f62d772.nnue', idEl.title);
+        vm.runInContext('engine_net_seen = ""; config.engine = "gone-engine"; update_engine_id();', c);
+        ok('SHOT-PANEL-16: ...an engine with no option still shows its key', idEl.textContent === 'gone-engine', idEl.textContent);
+    } catch (e) { fails++; console.log('FAIL SHOT-PANEL-16 threw: ' + (e && e.stack || e)); }
 }
