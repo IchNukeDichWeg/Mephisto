@@ -1052,6 +1052,12 @@ class GeneralSettings extends SettingsPage {
             }
             // wait for the real key; AltGraph too, or no AltGr symbol (@ # | [ ] { } \ ~ €) could be bound
             if (['Control', 'Alt', 'AltGraph', 'Shift', 'Meta', 'Fn', 'Hyper', 'Super', 'Symbol', 'OS'].includes(e.key)) return;
+            // A dead key (^ ´ on a German layout) reports 'Dead', an IME keystroke 'Process': stored, one
+            // binding would fire for EVERY dead key or every composed letter on the game page. Refused.
+            if (e.isComposing || ['Dead', 'Process', 'Unidentified'].includes(e.key)) {
+                say(t('set.hk_unbindable', 'That key cannot be a hotkey: it is an accent or input-method key. Pick another key, or Esc to cancel.'));
+                return;
+            }
             const k = MephistoConfig.hotkeyString(e);
             // a key with another owner is REFUSED: the listener acts on the first owner it finds
             const owner = MephistoConfig.hotkeyOwner(k, mi);

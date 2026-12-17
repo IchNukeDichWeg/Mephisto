@@ -1029,6 +1029,7 @@
   "set.macro_remove": "Remover",
   "set.macro_key_clash": "{key} já é usada por “{owner}” - escolhe outra tecla, ou Esc para cancelar.",
   "set.hk_capture_hint": "Prima a nova tecla. Esc ou Tab cancela, Backspace apaga.",
+  "set.hk_unbindable": "Essa tecla não pode ser um atalho: é uma tecla de acento ou do método de entrada. Escolha outra tecla, ou Esc para cancelar.",
   "set.hk_press": "prima uma tecla…",
   "set.macro_reset_cleared": "Atalhos repostos. {n} tecla(s) de macro coincidiam com um atalho predefinido reposto e foram limpas - as macros mantêm-se.",
   "panel.shortcuts_title": "Atalhos de teclado",

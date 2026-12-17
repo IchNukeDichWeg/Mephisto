@@ -12018,7 +12018,7 @@ const G1 = (() => {
     ok('POPUP4-VIS-14: a German panel names Space, Ctrl and Shift in German (was "Space" beside "Leertaste" in its own text)',
        mac[0] === 'Leertaste' && mac[1] === 'Strg+Umschalt+Leertaste', mac);
     ok('...the Command key reads ⌘ on a Mac (was "Meta+K"), an arrow as an arrow (was "ArrowLeft")', mac[2] === '⌘+K' && mac[3] === '←', mac);
-    ok('...a plus key keeps its plus after Strg; Alt and an unbound action read as before', mac[4] === 'Strg++' && mac[5] === 'Alt+Q' && mac[6] === '', mac);
+    ok('...a plus key keeps its plus after Strg; Option reads ⌥ on a Mac (GENERALJS-VIS-13); an unbound action reads empty', mac[4] === 'Strg++' && mac[5] === '⌥+Q' && mac[6] === '', mac);
     const [win, linux] = [pretty('Win32', ['Meta+k'])[0], pretty('Linux x86_64', ['Meta+k'])[0]];
     ok('...and the same key reads Win on Windows, Meta elsewhere', win === 'Win+K' && linux === 'Meta+K', [win, linux]);
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');

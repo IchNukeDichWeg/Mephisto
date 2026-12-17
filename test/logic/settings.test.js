@@ -5083,7 +5083,11 @@ const HK = (() => {
             getElementById: (id) => els[id] || (els[id] = body.appendChild(el('div'))),
             addEventListener(t, f) { if (t === 'keydown') doc.keydown.push(f); }});
         doc.activeElement = body;
-        const c = vm.createContext({store, queueMicrotask, setTimeout() {}, document: doc,
+        // config-store.js's own hotkeyPretty, loaded under this navigator (⌘ / ⌥ on a Mac, Win elsewhere)
+        const realHotkeyPretty = (navigator) => { const k = {console, location: {protocol: 'https:'}, navigator: navigator || {platform: 'Linux'},
+            chrome: {storage: {local: {get: async () => ({}), set() {}, remove() {}}, onChanged: {addListener() {}}}}}; k.self = k;
+            vm.createContext(k); vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8'), k); return k.MephistoConfig.hotkeyPretty; };
+        const c = vm.createContext({store, queueMicrotask, setTimeout() {}, document: doc, navigator: opts.navigator,
             $: (id) => doc.getElementById(id),
             Option: function (text, value) { this.text = text; this.value = value; },
             // opts.tr: a stand-in language, {key: text}
@@ -5092,8 +5096,7 @@ const HK = (() => {
                 hotkeyCustom: () => [], get: (k) => store[k], set: (k, v) => { store[k] = v; }, remove: (k) => { delete store[k]; },
                 hotkeys: () => JSON.parse(store.hotkeys || '{"manual_play":" "}'), hotkeyMacros: () => JSON.parse(store.hotkey_macros || '[]'),
                 hotkeyString: (e) => e.key, hotkeyOwner: () => null,
-                hotkeyPretty: (k, t, sep = '+') => k.split(/\+(?=.)/).map(p => p === ' ' ? t('key.space', 'Space')   // config-store.js's, minus Ctrl/Shift/Meta
-                    : ({ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓'})[p] || (p.length === 1 ? p.toUpperCase() : p)).join(sep)}});
+                hotkeyPretty: realHotkeyPretty(opts.navigator)}});
         vm.runInContext('class Page { formElements = [];\n' + methods + '}\nvar page = new Page(); page.initHotkeys(); page.initClassifyChips();', c);
         const key = (k, extra) => { let prevented = false;
             doc.keydown.forEach(f => f(Object.assign({key: k, preventDefault() { prevented = true; }, stopPropagation() {}}, extra)));
@@ -5169,3 +5172,25 @@ const HK = (() => {
     ok('VIS-A11Y-12: Tab ends a capture unprevented (focus moves on), a repeated Enter binds nothing, Add macro + Tab leaves the key unset',
        JSON.stringify(got) === JSON.stringify([false, '', ' ', 'a:manual_play', 'capturing', true, '', '']), got);
 })().catch(e => { fails++; console.log('FAIL VIS-A11Y-12 checks threw: ' + (e && e.stack || e)); });
+// ---- GENERALJS-VIS-13 / GENERALJS-RARE-6 (3.1.343): dead keys and IME keys are refused; Mac shows ⌘ / ⌥ ----
+(async () => {
+    const {ok, make} = HK;
+    const h = make({store: {hotkeys: JSON.stringify({manual_play: ' ', autoplay: 'Alt+å', copy_fen: 'Meta+f'})}});
+    await Promise.resolve();
+    const got = [];
+    h.press('a:manual_play');
+    for (const [k, extra] of [['Dead'], ['Dead', {shiftKey: true}], ['Process'], ['Unidentified'], ['a', {isComposing: true}]]) {
+        h.key(k, extra);
+        got.push(h.find('a:manual_play').className === 'capturing' && /cannot be a hotkey/.test(h.els.hotkey_macro_msg.textContent));
+    }
+    got.push(JSON.parse(h.store.hotkeys).manual_play);
+    h.key('k');
+    got.push(JSON.parse(h.store.hotkeys).manual_play, h.els.hotkey_macro_msg.textContent);
+    ok('GENERALJS-RARE-6: Dead, Process, Unidentified and a composing key keep the capture open with a reason; the next real key binds',
+       JSON.stringify(got) === JSON.stringify([true, true, true, true, true, ' ', 'k', '']), got);
+    const names = (navigator) => { const m = make({navigator, store: {hotkeys: JSON.stringify({autoplay: 'Alt+å', copy_fen: 'Meta+f'})}});
+        return Promise.resolve().then(() => [m.find('a:autoplay').textContent, m.find('a:copy_fen').textContent]); };
+    const mac = await names({platform: 'MacIntel'}), win = await names({platform: 'Win32'});
+    ok('GENERALJS-VIS-13: on a Mac an Option / Cmd binding reads "⌥ + Å" / "⌘ + F", on Windows Alt / Win',
+       JSON.stringify([mac, win]) === JSON.stringify([['⌥ + Å', '⌘ + F'], ['Alt + Å', 'Win + F']]), [mac, win]);
+})().catch(e => { fails++; console.log('FAIL GENERALJS-VIS-13 checks threw: ' + (e && e.stack || e)); });

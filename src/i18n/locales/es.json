@@ -1029,6 +1029,7 @@
   "set.macro_remove": "Quitar",
   "set.macro_key_clash": "{key} ya lo usa «{owner}» - elige otra tecla o pulsa Esc para cancelar.",
   "set.hk_capture_hint": "Pulsa la nueva tecla. Esc o Tab cancela, Retroceso la borra.",
+  "set.hk_unbindable": "Esa tecla no puede ser un atajo: es una tecla de acento o del método de entrada. Elige otra tecla o pulsa Esc para cancelar.",
   "set.hk_press": "pulsa una tecla…",
   "set.macro_reset_cleared": "Atajos restablecidos. {n} tecla(s) de macro coincidían con un valor por defecto restaurado y se borraron - las macros se conservan.",
   "panel.shortcuts_title": "Atajos de teclado",

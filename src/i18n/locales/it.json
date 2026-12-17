@@ -1029,6 +1029,7 @@
   "set.macro_remove": "Rimuovi",
   "set.macro_key_clash": "{key} è già usato da «{owner}» - scegli un altro tasto, o Esc per annullare.",
   "set.hk_capture_hint": "Premi il nuovo tasto. Esc o Tab annulla, Backspace cancella.",
+  "set.hk_unbindable": "Quel tasto non può essere una scorciatoia: è un tasto di accento o del metodo di input. Scegli un altro tasto, o Esc per annullare.",
   "set.hk_press": "premi un tasto…",
   "set.macro_reset_cleared": "Scorciatoie ripristinate. {n} tasto/i di macro coincidevano con un predefinito ripristinato e sono stati svuotati - le macro restano.",
   "panel.shortcuts_title": "Scorciatoie da tastiera",

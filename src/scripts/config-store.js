@@ -126,7 +126,9 @@
             const meta = /mac/i.test(plat) ? '⌘' : /win/i.test(plat) ? 'Win' : 'Meta';
             const named = {' ': ['key.space', 'Space'], Ctrl: ['key.ctrl', 'Ctrl'], Shift: ['key.shift', 'Shift']};
             const arrows = {ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓'};
-            return k.split(/\+(?=.)/).map(p => named[p] ? t(...named[p]) : p === 'Meta' ? meta
+            // on a Mac, Option reads as its own ⌥: an Option binding shows "⌥ + Å", the character that key types
+            const alt = meta === '⌘' ? '⌥' : 'Alt';
+            return k.split(/\+(?=.)/).map(p => named[p] ? t(...named[p]) : p === 'Meta' ? meta : p === 'Alt' ? alt
                 : arrows[p] || (p.length === 1 ? p.toUpperCase() : p)).join(sep);
         },
         // A keydown's combo ("Alt+a", " ", "ArrowUp", "?"): what is stored is exactly what is compared.
