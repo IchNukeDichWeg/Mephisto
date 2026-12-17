@@ -8187,11 +8187,20 @@ function shortcut_sheet_rows(keys, macros, labels) {
 }
 
 let shortcut_sheet_esc = null; // the Esc listener while the sheet is open; removed with it
+// While the sheet covers the panel, the controls under it are inert (Tab and Space reached them
+// unseen) and focus sits on the sheet; closing gives both back.
+let shortcut_sheet_inert = [];
+let shortcut_sheet_prev = null;
 
 function close_shortcut_sheet() {
     PANEL_ROOT.getElementById?.('mp-shortcuts')?.remove();
     if (shortcut_sheet_esc) document.removeEventListener('keydown', shortcut_sheet_esc, true);
     shortcut_sheet_esc = null;
+    for (const e of shortcut_sheet_inert) e.inert = false;
+    shortcut_sheet_inert = [];
+    const prev = shortcut_sheet_prev;
+    shortcut_sheet_prev = null;
+    if (prev?.isConnected) prev.focus?.({preventScroll: true});
 }
 
 function toggle_shortcut_sheet() {
@@ -8214,6 +8223,10 @@ function toggle_shortcut_sheet() {
     sheet.id = 'mp-shortcuts';
     const title = el('div', 'font-weight:bold;font-size:14px;line-height:22px;margin-bottom:4px',
         i18n('panel.shortcuts_title', 'Keyboard shortcuts'));
+    sheet.setAttribute('role', 'dialog');
+    sheet.setAttribute('aria-modal', 'true');
+    sheet.setAttribute('aria-label', title.textContent);
+    sheet.tabIndex = -1;
     const grid = el('div', 'display:grid;grid-template-columns:1fr 1fr;gap:0 18px');
     // translated per action; a custom toggle is listed under the setting it flips
     const labels = Object.fromEntries(Object.entries(MephistoConfig.HOTKEY_LABELS).map(([a, l]) => [a, i18n('hk.' + a, l)]));
@@ -8232,7 +8245,12 @@ function toggle_shortcut_sheet() {
             {key: hotkey_pretty(keys.shortcuts) || i18n('panel.shortcuts_click', 'A click')}));
     sheet.append(title, grid, hint);
     sheet.addEventListener('click', close_shortcut_sheet);
+    // the panel's own focus, else the page's (the key is usually pressed on the board)
+    shortcut_sheet_prev = PANEL_ROOT.activeElement || document.activeElement || null;
+    shortcut_sheet_inert = [...host.children].filter(c => !c.inert);
+    for (const c of shortcut_sheet_inert) c.inert = true;
     host.appendChild(sheet);
+    sheet.focus?.({preventScroll: true});
     // Esc is no binding, so the sheet listens itself while open; a panel torn down under it (panic, a
     // reload) leaves the listener, which then removes only itself. Not close_shortcut_sheet(): when the
     // first key afterwards is the shortcuts key, a new sheet opens earlier in the same keypress, and that

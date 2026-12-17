@@ -496,10 +496,10 @@
                     <pre id="rv_ccr_out" class="rv-ccr-out hidden"></pre>
                 </div>
 
-                <div id="rv_ccr_consent" class="ccr-modal hidden">
+                <dialog id="rv_ccr_consent" class="ccr-modal" aria-labelledby="rv_ccr_consent_h" aria-describedby="rv_ccr_consent_p">
                     <div class="ccr-modal-box">
-                        <h4 data-i18n="rv.consent_h">Heads up</h4>
-                        <p data-i18n="rv.consent_body">chess.com Game Review sends the loaded game to chess.com from your own
+                        <h4 id="rv_ccr_consent_h" data-i18n="rv.consent_h">Heads up</h4>
+                        <p id="rv_ccr_consent_p" data-i18n="rv.consent_body">chess.com Game Review sends the loaded game to chess.com from your own
                            session, the same way their site does. There's a small chance chess.com
                            could flag automated requests, so use it at your own discretion - Mephisto
                            isn't responsible for anything that happens to your account.</p>
@@ -508,7 +508,7 @@
                             <button id="rv_ccr_accept" class="set-btn set-btn-go" type="button" disabled>Got it (10)</button>
                         </div>
                     </div>
-                </div>
+                </dialog>
             </section>
 
             <section id="rv-report" class="set-sec scrollspy hidden">

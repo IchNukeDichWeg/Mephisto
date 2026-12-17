@@ -503,7 +503,9 @@ html.dark .rv-ev-strong  { color: #e06060; }
 #rv-analysis .set-ctl.rv-budget > .set-step { flex: 0 0 auto; }
 #rv-analysis .set-ctl.rv-budget .set-step input[type=number] { width: 58px; }
 
-.ccr-modal { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.55); }
+/* a <dialog> shown with showModal(): the UA centres it in the top layer, the box draws the card */
+.ccr-modal { padding: 0; border: none; background: transparent; max-width: 472px; overflow: visible; }
+.ccr-modal::backdrop { background: rgba(0, 0, 0, 0.55); }
 .ccr-modal-box { background: var(--mp-raised, #1c1e20); color: var(--mp-text); border: 1px solid var(--mp-hair); border-radius: 10px; max-width: 440px; margin: 16px; padding: 20px 22px; box-shadow: 0 12px 44px rgba(0, 0, 0, 0.5); }
 /* #e0a53f was 2.1:1 on the light box, #9a5d00 is 5.0:1; dark mode takes html.dark h4 (var(--mp-text)) */
 .ccr-modal-box h4 { margin: 0 0 10px; color: #9a5d00; font-size: 16px; font-weight: 700; }

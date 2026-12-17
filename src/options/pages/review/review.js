@@ -962,6 +962,8 @@ let ccrInFlight = false;    // a chess.com review is out: a revisited page's but
 
 // One-time caution gate before the first chess.com review (the game leaves on the user's own
 // session): 10 s before Accept goes live. Accept is remembered (ccr_consent), decline is not.
+// A modal <dialog>: the page behind is inert, so Tab stays in the box and Enter on the Run button
+// cannot open a second gate whose countdown would race the first; Esc declines.
 function ccrConsent() {
     return new Promise((resolve) => {
         if (cfg('ccr_consent')) return resolve(true);
@@ -970,15 +972,22 @@ function ccrConsent() {
         let n = 10;
         accept.disabled = true;
         accept.textContent = tr('rv.consent_ok_n', 'Got it ({n})', {n});
-        modal.classList.remove('hidden');
+        modal.showModal();
+        decline.focus();   // the one live button until the countdown ends
         const tick = setInterval(() => {
             n -= 1;
             if (n <= 0) { clearInterval(tick); accept.disabled = false; accept.textContent = tr('rv.consent_ok', 'Got it'); }
             else accept.textContent = tr('rv.consent_ok_n', 'Got it ({n})', {n});
         }, 1000);
-        const done = (val) => { clearInterval(tick); modal.classList.add('hidden'); accept.onclick = null; decline.onclick = null; resolve(val); };
+        const done = (val) => {
+            clearInterval(tick);
+            accept.onclick = null; decline.onclick = null; modal.oncancel = null;
+            if (modal.open) modal.close();
+            resolve(val);
+        };
         accept.onclick = () => { setCfg('ccr_consent', true); done(true); };
         decline.onclick = () => done(false);
+        modal.oncancel = (e) => { e.preventDefault(); done(false); };   // Esc
     });
 }
 
@@ -3483,8 +3492,13 @@ class ReviewPage {
                 $('rv_ccr_ticket')?.classList.toggle('hidden', !bad);
             };
             if (!pgn.trim()) return say(tr('rv.ccr_no_game', 'Load a game first - paste a PGN or fetch one above.'), true);
-            if (!(await ccrConsent())) return say(tr('rv.ccr_cancelled', 'Cancelled - accept the caution to run a chess.com review.'), false);
+            // off before the gate, not after: a second press while it counts down would open a second one
             btn.disabled = true;
+            if (!(await ccrConsent())) {
+                btn.disabled = false;
+                btn.focus?.();   // the dialog's own focus return found the button still off
+                return say(tr('rv.ccr_cancelled', 'Cancelled - accept the caution to run a chess.com review.'), false);
+            }
             const was = btn.textContent;
             btn.textContent = tr('rv.ccr_asking', 'Asking\u2026');
             // a constant, so it cannot vanish in the round trip like a select on a closed page
@@ -3845,6 +3859,8 @@ function onKey(e) {
     if (!report || !$('rv_board')) return;
     // optional call: a key dispatched at the document has no matches()
     if (e.target.matches?.('input, textarea, select')) return;
+    // a key meant for an open dialog (the chess.com caution) must not step the board behind it
+    if (e.target.closest?.('dialog[open]')) return;
     if (e.key === 'Escape' && retry) { showPly(retry.ply + 1); e.preventDefault(); return; }
     if (e.key === 'ArrowLeft' && e.shiftKey) { stepMistake(-1); e.preventDefault(); return; }
     if (e.key === 'ArrowRight' && e.shiftKey) { stepMistake(1); e.preventDefault(); return; }

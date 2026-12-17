@@ -4889,7 +4889,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         .filter(m => /[A-Za-z]/.test(m[2].replace(/&\w+;/g, '')) && !['rv_ee_update', 'rv_sf_get', 'rv_ccr_accept'].includes(m[1])).map(m => m[1]);
     ok('VIS-I18N-3: every worded button has a key, apart from the three review.js labels', !bareBtns.length, bareBtns);
     ok('VIS-I18N-3: the consent dialog, the username box, the eval bar, the nav arrows and the 4-player header are keyed',
-       /<h4 data-i18n="rv\.consent_h">/.test(html) && /<p data-i18n="rv\.consent_body">/.test(html) && /data-i18n-ph="rv\.user_ph"/.test(html)
+       /<h4 [^>]*data-i18n="rv\.consent_h">/.test(html) && /<p [^>]*data-i18n="rv\.consent_body">/.test(html) && /data-i18n-ph="rv\.user_ph"/.test(html)
        && /data-i18n-title="rv\.evaluation"/.test(html) && ['start', 'prev', 'next', 'end'].every(k => html.includes(`data-i18n-title="rv.nav_${k}"`))
        && /<h3 data-i18n="rv\.4pc_h"/.test(html));
     // run the real code under a German lookup: the consent countdown and the grade names follow the language
@@ -4897,7 +4897,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const deT = (k, d, v) => String(k in de ? de[k] : d).replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? v[x] : m));
     try {
         const timers = [];
-        const el = () => ({disabled: false, textContent: '', onclick: null, classList: {add() {}, remove() {}}});
+        const el = () => ({disabled: false, textContent: '', onclick: null, classList: {add() {}, remove() {}}, showModal() {}, close() {}, focus() {}});
         const dom = {rv_ccr_consent: el(), rv_ccr_accept: el(), rv_ccr_decline: el()};
         const c = vm.createContext({MephistoI18n: {t: deT}, String, $: (id) => dom[id], cfg: () => false, setCfg() {},
             setInterval: (f) => { timers.push(f); return 1; }, clearInterval() {}, Promise});
@@ -5171,3 +5171,64 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok('REVIEW1-VIS-6: the eval line names the best move as the move list writes it', /best Nj1-i3$/.test(c.line), c.line);
     } catch (e) { fails++; console.log('FAIL REVIEW1-VIS-6 threw: ' + (e && e.stack || e)); }
 }
+// ---- audit 3.1.343 VIS-A11Y-11 + REVIEW1-RARE-5: the chess.com caution is a modal dialog, and its Run button is off while it counts down ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const html = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
+    ok('VIS-A11Y-11: the caution is a <dialog> named by its heading and paragraph',
+       /<dialog id="rv_ccr_consent" [^>]*aria-labelledby="rv_ccr_consent_h"[^>]*aria-describedby="rv_ccr_consent_p"/.test(html)
+       && /<h4 id="rv_ccr_consent_h"/.test(html) && /<p id="rv_ccr_consent_p"/.test(html) && !/class="ccr-modal hidden"/.test(html));
+    try {
+        // the real gate over a fake dialog: showModal, focus on Cancel, Esc declines
+        const timers = [], log = [];
+        const el = (id) => ({id, disabled: false, textContent: '', onclick: null, open: false,
+            showModal() { this.open = true; log.push('modal'); }, close() { this.open = false; log.push('close'); }, focus() { log.push('focus:' + id); }});
+        const dom = {rv_ccr_consent: el('rv_ccr_consent'), rv_ccr_accept: el('rv_ccr_accept'), rv_ccr_decline: el('rv_ccr_decline')};
+        const c = vm.createContext({String, Promise, $: (id) => dom[id], cfg: () => false, setCfg() {},
+            setInterval: (f) => { timers.push(f); return timers.length; }, clearInterval() {}});
+        vm.runInContext(['tr', 'ccrConsent'].map(n => declSrc(rj, n)).join('\n'), c);
+        const p = vm.runInContext('ccrConsent()', c);
+        ok('VIS-A11Y-11: the gate opens modal (inert page, Tab trapped) with focus on Cancel',
+           dom.rv_ccr_consent.open && log.join() === 'modal,focus:rv_ccr_decline' && dom.rv_ccr_accept.disabled, log);
+        const esc = {prevented: false, preventDefault() { this.prevented = true; }};
+        dom.rv_ccr_consent.oncancel(esc);
+        ok('VIS-A11Y-11: Esc declines and closes the dialog', (await p) === false && !dom.rv_ccr_consent.open && esc.prevented
+           && dom.rv_ccr_consent.oncancel === null && dom.rv_ccr_accept.onclick === null);
+    } catch (e) { fails++; console.log('FAIL VIS-A11Y-11 gate threw: ' + (e && e.stack || e)); }
+    try {
+        // the real Run handler: the button is already off when the gate opens, and back on after a decline
+        const handler = (head) => { const a = rj.indexOf(head); return rj.slice(a, rj.indexOf('\n        });\n', a) + 12); };
+        const el = (id) => ({id, value: '', textContent: '', disabled: false, scrollIntoView() {}, focused: false, focus() { this.focused = true; },
+            addEventListener(ev, f) { this.click = f; }, classList: {add() {}, remove() {}, toggle() {}, contains: () => false}});
+        const d = {}; const dom = new Proxy(d, {get: (o, k) => (o[k] = o[k] || el(k))});
+        let offAtGate = null;
+        const c = vm.createContext({console: {warn() {}}, JSON, Math, String, Promise, $: (id) => dom[id],
+            games: [{}], gameText: () => '1. e4 *', ccrConsent: async () => { offAtGate = dom.rv_ccr_run.disabled; return false; },
+            buildCcrGame: () => ({}), renderBatch() {}, CCR_TIER_SENT: 'Standard',
+            MephistoI18n: {errText: (k) => k, t: (k, dd, v) => String(dd).replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? v[x] : m))},
+            chrome: {runtime: {sendMessage: async () => ({})}}});
+        vm.runInContext('var running = false, report = null, batchReports = null, ccrJson = "", ccrLastError = "", ccrLastDetail = "";\nlet ccrInFlight = false;\n'
+            + ['tr', 'awayStatus', 'statusLine', 'ccrPaneAway', 'ccrPane'].map(n => declSrc(rj, n)).join('\n') + '\n\n'
+            + handler("$('rv_ccr_run')?.addEventListener('click', async () => {"), c);
+        await dom.rv_ccr_run.click();
+        ok('REVIEW1-RARE-5: the Run button is off before the gate opens, so a second press cannot start a second countdown',
+           offAtGate === true, offAtGate);
+        ok('REVIEW1-RARE-5: ...and on again, with focus back, after a decline',
+           dom.rv_ccr_run.disabled === false && dom.rv_ccr_run.focused && /Cancelled/.test(dom.rv_ccr_status.textContent),
+           [dom.rv_ccr_run.disabled, dom.rv_ccr_run.focused, dom.rv_ccr_status.textContent]);
+    } catch (e) { fails++; console.log('FAIL REVIEW1-RARE-5 handler threw: ' + (e && e.stack || e)); }
+    try {
+        // onKey: an arrow pressed inside the open dialog does not step the board behind it
+        const c = vm.createContext({});
+        vm.runInContext('let report = {positions: [1, 2, 3]}, retry = null, cursor = 1, steps = [];\n'
+            + 'const $ = () => ({}); const showPly = (n) => steps.push(n); const stepMistake = () => steps.push("m");\n'
+            + declSrc(rj, 'onKey'), c);
+        const key = (inDialog) => ({key: 'ArrowRight', target: {matches: () => false, closest: (q) => (inDialog && q === 'dialog[open]' ? {} : null)}, preventDefault() {}});
+        vm.runInContext('onKey', c)(key(true));
+        const inside = vm.runInContext('steps.length', c);
+        vm.runInContext('onKey', c)(key(false));
+        ok('REVIEW1-RARE-5: an arrow key inside the open caution leaves the board alone; outside it still steps',
+           inside === 0 && vm.runInContext('steps.length', c) === 1, [inside, vm.runInContext('steps.length', c)]);
+    } catch (e) { fails++; console.log('FAIL REVIEW1-RARE-5 onKey threw: ' + (e && e.stack || e)); }
+})().catch(e => { fails++; console.log('FAIL VIS-A11Y-11 checks threw: ' + (e && e.stack || e)); });

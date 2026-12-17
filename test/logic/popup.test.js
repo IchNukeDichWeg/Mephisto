@@ -1208,7 +1208,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     else {
         const byId = (n, id) => n.id === id ? n : n.children.reduce((f, c) => f || byId(c, id), null);
         let body;
-        const mk = () => ({children: [], style: {}, parent: null, id: '',
+        const mk = () => ({children: [], style: {}, parent: null, id: '', setAttribute() {},
             append(...c) { c.forEach(x => this.appendChild(x)); },
             appendChild(c) { c.parent = this; this.children.push(c); },
             addEventListener() {}, remove() { if (this.parent) { this.parent.children = this.parent.children.filter(x => x !== this); this.parent = null; } },
@@ -12124,7 +12124,7 @@ const G1 = (() => {
     const mk = () => ({children: [], style: {}, parent: null, id: '',
         append(...c) { c.forEach(x => this.appendChild(x)); },
         appendChild(c) { c.parent = this; this.children.push(c); },
-        addEventListener() {}, remove() { if (this.parent) { this.parent.children = this.parent.children.filter(x => x !== this); this.parent = null; } },
+        addEventListener() {}, setAttribute() {}, remove() { if (this.parent) { this.parent.children = this.parent.children.filter(x => x !== this); this.parent = null; } },
         get isConnected() { let p = this; while (p.parent) p = p.parent; return p === body; }});
     body = mk();
     // document capture listeners, dispatched as the DOM does: the list is copied when the event starts,
@@ -12137,7 +12137,7 @@ const G1 = (() => {
     const c = vm.createContext({document, PANEL_ROOT: {getElementById: id => byId(body, id)}, panel_body: () => body,
         MephistoConfig: {hotkeys: () => ({shortcuts: '?'}), HOTKEY_LABELS: {shortcuts: 'Show shortcuts'}, hotkeyCustom: () => [], HOTKEY_CUSTOM: [], hotkeyMacros: () => []},
         i18n: (k, d) => d, hotkey_pretty: k => k || ''});
-    vm.runInContext(['shortcut_sheet_rows', 'shortcut_sheet_esc', 'close_shortcut_sheet', 'toggle_shortcut_sheet'].map(n => declSrc(psrc, n)).join('\n'), c);
+    vm.runInContext(['shortcut_sheet_prev', 'shortcut_sheet_rows', 'shortcut_sheet_esc', 'close_shortcut_sheet', 'toggle_shortcut_sheet'].map(n => declSrc(psrc, n)).join('\n'), c);
     // the content script's hotkey listener, registered first: the shortcuts key toggles the sheet
     document.addEventListener('keydown', e => { if (e.key === '?') vm.runInContext('toggle_shortcut_sheet()', c); }, true);
     const ev = key => ({key, prevented: false, preventDefault() { this.prevented = true; }, stopPropagation() {}});
@@ -13732,4 +13732,41 @@ const G1 = (() => {
     ok('...and a forced premove chain stops before an underpromotion', chain.sent === 'one:e1d1', chain);
     const whole = premove('e1d1', ['e1d1', 'd1c1']);
     ok('...a chain without one is queued whole', whole.sent === 'chain:e1d1 d1c1', whole);
+}
+// ---- audit 3.1.343 VIS-A11Y-11: the shortcut sheet is a dialog that takes focus and makes the panel under it inert ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    try {
+        let body;
+        const byId = (n, id) => n.id === id ? n : n.children.reduce((f, c) => f || byId(c, id), null);
+        const mk = (name = '') => ({name, children: [], style: {}, parent: null, id: '', attrs: {}, inert: false, focused: 0,
+            setAttribute(k, v) { this.attrs[k] = String(v); }, focus() { this.focused++; },
+            append(...c) { c.forEach(x => this.appendChild(x)); },
+            appendChild(c) { c.parent = this; this.children.push(c); },
+            addEventListener() {}, remove() { if (this.parent) { this.parent.children = this.parent.children.filter(x => x !== this); this.parent = null; } },
+            get isConnected() { let p = this; while (p.parent) p = p.parent; return p === body; }});
+        body = mk('body');
+        const lines = mk('lines'), buttons = mk('buttons'), already = mk('already'); already.inert = true;
+        body.append(lines, buttons, already);
+        const docL = new Set();
+        const c = vm.createContext({console,
+            document: {createElement: () => mk(), addEventListener: (t, f) => docL.add(f), removeEventListener: (t, f) => docL.delete(f), activeElement: null},
+            PANEL_ROOT: {getElementById: (id) => byId(body, id), activeElement: buttons},
+            panel_body: () => body, i18n: (k, d, v) => String(d).replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? v[x] : m)),
+            hotkey_pretty: (k) => k || '', shortcut_sheet_rows: () => [['Toggle Autoplay', 'A']],
+            MephistoConfig: {hotkeys: () => ({shortcuts: '?'}), HOTKEY_LABELS: {}, hotkeyCustom: () => [], hotkeyMacros: () => [], HOTKEY_CUSTOM: []}});
+        const a = src.indexOf('let shortcut_sheet_esc'), b = src.indexOf('// true if handled: only then does the content script swallow');
+        vm.runInContext(src.slice(a, b), c);
+        vm.runInContext('toggle_shortcut_sheet()', c);
+        const sheet = byId(body, 'mp-shortcuts');
+        ok('VIS-A11Y-11: the sheet is a labelled modal dialog and takes focus',
+           sheet && sheet.attrs.role === 'dialog' && sheet.attrs['aria-modal'] === 'true' && sheet.attrs['aria-label'] === 'Keyboard shortcuts'
+           && sheet.tabIndex === -1 && sheet.focused === 1, sheet && [sheet.attrs, sheet.tabIndex, sheet.focused]);
+        ok('VIS-A11Y-11: ...the panel controls under it are inert, so Tab and Space cannot reach them unseen',
+           lines.inert && buttons.inert && already.inert && !sheet.inert, [lines.inert, buttons.inert, sheet.inert]);
+        vm.runInContext('toggle_shortcut_sheet()', c);
+        ok('VIS-A11Y-11: closing gives the controls back and focus returns where it was; an element inert before stays inert',
+           !byId(body, 'mp-shortcuts') && !lines.inert && !buttons.inert && already.inert && buttons.focused === 1 && docL.size === 0,
+           [lines.inert, buttons.inert, already.inert, buttons.focused]);
+    } catch (e) { fails++; console.log('FAIL VIS-A11Y-11 sheet threw: ' + (e && e.stack || e)); }
 }
