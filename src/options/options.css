@@ -330,7 +330,9 @@ input.set-path {
 input.set-secret:focus, input.set-path:focus { outline: none; border-color: var(--mp-on); }
 
 /* stepper: [-] value [+], the buttons exactly as tall as the field */
-.set-step { display: inline-flex; align-items: stretch; gap: 4px; }
+/* flex-end: in the control column the stepper grows to the free width, and packed left its [+] ended
+   85px short of the toggles and selects above it (1089 vs 1173 at 1440px) */
+.set-step { display: inline-flex; align-items: stretch; justify-content: flex-end; gap: 4px; }
 .set-step input[type=number] {
     text-align: center;
     width: 82px;
