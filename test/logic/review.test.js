@@ -5365,3 +5365,30 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok('REVIEW1-VIS-10: no locale still says ms or "(s)" in the budget and lines', !bad.length, bad);
     } catch (e) { fails++; console.log('FAIL REVIEW1-VIS-10 threw: ' + (e && e.stack || e)); }
 }
+// ---- audit 3.1.343 SHOT-REVIEW-20 + REVIEW1-VIS-11: "1 move", "1 line", and no blank centipawn-loss row ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    try {
+        const dom = {rv_cards: {innerHTML: ''}, rv_header: {innerHTML: ''}};
+        const c = vm.createContext({String, Number, Object, $: (id) => dom[id], ENGINES: [{id: 'sf', label: 'Stockfish'}],
+            Core: {formatDate: () => '', CLASS_ORDER: ['best'], phaseAccuracy: () => ({opening: {acc: null, n: 0}, middlegame: {acc: null, n: 0}, endgame: {acc: null, n: 0}})}});
+        vm.runInContext('var report = null; const classIcon = () => ""; const classLabel = (k) => k; const phaseLabel = (k) => k; const CLASS_TIP = {};\n'
+            + ['tr', 'esc', 'playerName', 'playerElo', 'playerLine', 'formatTimeControl', 'renderHeader', 'renderCards'].map(n => declSrc(rj, n)).join('\n'), c);
+        const cards = (w, b) => { c.__i = {w, b}; vm.runInContext('report = {game: {tags: {White: "A", Black: "B"}, result: "1-0"}, accuracy: {w: 90, b: null}, indicators: __i, counts: {w: {best: 1}, b: {}}, moves: [], phases: {}}; renderCards();', c);
+            return dom.rv_cards.innerHTML; };
+        const html = cards({moves: 1, acpl: 12, top1: null, secMedian: null}, {moves: 0, acpl: null, top1: null, secMedian: null});
+        ok('SHOT-REVIEW-20: one graded move reads "accuracy over 1 move", never "1 moves"',
+           /accuracy over 1 move</.test(html) && !/1 moves/.test(html), html.replace(/\s+/g, ' ').slice(0, 300));
+        ok('SHOT-REVIEW-20: a side with no centipawn loss (a chess.com Game Review) shows no blank "Avg. centipawn loss" row, a real one stays',
+           (html.match(/Avg\. centipawn loss/g) || []).length === 1 && /Avg\. centipawn loss<\/span><span>12</.test(html), html.replace(/\s+/g, ' '));
+        c.__o = {limitKind: 'depth', limitValue: 12, multipv: 1};
+        vm.runInContext('report = {game: {tags: {}, result: "*"}, book: {}, moves: [], opts: __o, engineId: "sf"}; renderHeader();', c);
+        ok('SHOT-REVIEW-20: a single-line review header reads "1 line"', /Stockfish, depth 12, 1 line</.test(dom.rv_header.innerHTML), dom.rv_header.innerHTML);
+        const batch = declSrc(rj, 'renderBatch');
+        ok('REVIEW1-VIS-11: the batch card pluralizes its move count and hides a null centipawn loss',
+           /\$\{p\.ind\.moves\} move\$\{p\.ind\.moves === 1 \? '' : 's'\}/.test(batch) && !/p\.ind\.acpl \?\? ' - '/.test(batch));
+        const locs = ['de', 'en', 'es', 'fr', 'hi', 'it', 'ja', 'ko', 'nl', 'pl', 'pt', 'ru', 'tr', 'zh'].map(l => [l, JSON.parse(fs.readFileSync(ROOT + `/src/i18n/locales/${l}.json`, 'utf8'))]);
+        const miss = locs.filter(([l, d]) => !d['rv.card_accuracy_one'] || !d['rv.hdr_line_one'] || (l !== 'en' && (d['rv.card_accuracy_one'] === 'accuracy over 1 move' || d['rv.hdr_line_one'] === '1 line'))).map(([l]) => l);
+        ok('SHOT-REVIEW-20: every locale has its own singular for the accuracy line and the header', !miss.length, miss);
+    } catch (e) { fails++; console.log('FAIL SHOT-REVIEW-20 threw: ' + (e && e.stack || e)); }
+}

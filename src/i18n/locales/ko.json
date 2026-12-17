@@ -1246,6 +1246,8 @@
   "rv.commentary_disagreed": ", 그중 {n}수는 우리와 다르게 평가",
   "rv.commentary_agreed": ", 모든 평가가 우리와 일치",
   "rv.card_accuracy": "{n}수 기준 정확도",
+  "rv.card_accuracy_one": "1수 기준 정확도",
+  "rv.hdr_line_one": "1개 라인",
   "rv.card_acpl": "평균 센티폰 손실",
   "rv.card_top1": "엔진 최선수 일치",
   "rv.card_think": "생각 시간 중앙값",

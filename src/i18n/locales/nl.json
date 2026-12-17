@@ -1246,6 +1246,8 @@
   "rv.commentary_disagreed": ", en {n} ervan beoordeelde hij anders dan wij",
   "rv.commentary_agreed": ", overal eens met onze beoordelingen",
   "rv.card_accuracy": "nauwkeurigheid over {n} zetten",
+  "rv.card_accuracy_one": "nauwkeurigheid over 1 zet",
+  "rv.hdr_line_one": "1 variant",
   "rv.card_acpl": "Gem. centipionverlies",
   "rv.card_top1": "Eerste keus van de engine",
   "rv.card_think": "Mediane bedenktijd",

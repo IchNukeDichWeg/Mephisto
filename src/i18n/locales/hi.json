@@ -1246,6 +1246,8 @@
   "rv.commentary_disagreed": ", और उसने {n} को हमसे अलग आँका",
   "rv.commentary_agreed": ", हर जगह हमारे आकलन से सहमत",
   "rv.card_accuracy": "{n} चालों में सटीकता",
+  "rv.card_accuracy_one": "1 चाल में सटीकता",
+  "rv.hdr_line_one": "1 लाइन",
   "rv.card_acpl": "औसत सेंटीपॉन हानि",
   "rv.card_top1": "इंजन की पहली पसंद",
   "rv.card_think": "मध्य सोच समय",

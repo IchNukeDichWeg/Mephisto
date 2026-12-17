@@ -1246,6 +1246,8 @@
   "rv.commentary_disagreed": ", und {n} davon bewertete er anders als wir",
   "rv.commentary_agreed": ", durchweg einig mit unseren Bewertungen",
   "rv.card_accuracy": "Genauigkeit über {n} Züge",
+  "rv.card_accuracy_one": "Genauigkeit über 1 Zug",
+  "rv.hdr_line_one": "1 Variante",
   "rv.card_acpl": "Ø Centipawn-Verlust",
   "rv.card_top1": "Erste Wahl der Engine",
   "rv.card_think": "Median der Bedenkzeit",

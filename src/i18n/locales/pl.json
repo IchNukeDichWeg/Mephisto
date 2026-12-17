@@ -1246,6 +1246,8 @@
   "rv.commentary_disagreed": ", a {n} ocenił inaczej niż my",
   "rv.commentary_agreed": ", w pełni zgodny z naszymi ocenami",
   "rv.card_accuracy": "dokładność - ruchów: {n}",
+  "rv.card_accuracy_one": "dokładność - 1 ruch",
+  "rv.hdr_line_one": "1 linia",
   "rv.card_acpl": "Średnia strata centypionów",
   "rv.card_top1": "Pierwszy wybór silnika",
   "rv.card_think": "Mediana czasu namysłu",

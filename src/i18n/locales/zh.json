@@ -1246,6 +1246,8 @@
   "rv.commentary_disagreed": "，其中 {n} 步的评级与我们不同",
   "rv.commentary_agreed": "，与我们的评级完全一致",
   "rv.card_accuracy": "{n} 步的准确率",
+  "rv.card_accuracy_one": "1 步的准确率",
+  "rv.hdr_line_one": "1 条变化",
   "rv.card_acpl": "平均厘兵损失",
   "rv.card_top1": "引擎首选",
   "rv.card_think": "思考时间中位数",

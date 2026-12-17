@@ -1246,6 +1246,8 @@
   "rv.commentary_disagreed": ", и {n} оценил иначе, чем мы",
   "rv.commentary_agreed": ", во всём согласен с нашими оценками",
   "rv.card_accuracy": "точность - ходов: {n}",
+  "rv.card_accuracy_one": "точность - 1 ход",
+  "rv.hdr_line_one": "1 линия",
   "rv.card_acpl": "Средняя потеря сантипешек",
   "rv.card_top1": "Первый выбор движка",
   "rv.card_think": "Медианное время на ход",

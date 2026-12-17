@@ -1214,7 +1214,7 @@ function renderHeader() {
             : tr('rv.hdr_ms', '{n} s/move', {n: +(report.opts.limitValue / 1000).toFixed(2)});
         const name = report.opts.engineName || (eng ? eng.label : report.engineId);
         const pool = report.opts.workers > 1 ? tr('rv.hdr_engines', ', {n} engines', {n: report.opts.workers}) : '';
-        bits.push(`${esc(name)}, ${esc(budget)}, ${esc(tr('rv.hdr_lines', '{n} lines', {n: report.opts.multipv}))}${esc(pool)}`);
+        bits.push(`${esc(name)}, ${esc(budget)}, ${esc(report.opts.multipv === 1 ? tr('rv.hdr_line_one', '1 line') : tr('rv.hdr_lines', '{n} lines', {n: report.opts.multipv}))}${esc(pool)}`);
     }
     // the classifier's verdict on the game sits under the names, not in the scrolling status
     const summary = report.ee?.summary || report.ccrSummary || report.prose?.summary || '';
@@ -1254,10 +1254,11 @@ function renderCards() {
         return `<div class="rv-card">
             <h4>${esc(playerLine(color))}</h4>
             <div class="rv-big">${acc == null ? ' - ' : acc.toFixed(1) + '%'}</div>
-            <div class="rv-sub">${esc(tr('rv.card_accuracy', 'accuracy over {n} moves', {n: ind.moves}))}</div>
+            <div class="rv-sub">${esc(ind.moves === 1 ? tr('rv.card_accuracy_one', 'accuracy over 1 move')
+                : tr('rv.card_accuracy', 'accuracy over {n} moves', {n: ind.moves}))}</div>
             ${phases}
             <div style="margin-top:10px">${rows}</div>
-            <div class="rv-kv" style="margin-top:8px"><span>${esc(tr('rv.card_acpl', 'Avg. centipawn loss'))}</span><span>${ind.acpl ?? ' - '}</span></div>
+            ${ind.acpl == null ? '' : `<div class="rv-kv" style="margin-top:8px"><span>${esc(tr('rv.card_acpl', 'Avg. centipawn loss'))}</span><span>${ind.acpl}</span></div>`}
             ${ind.top1 == null ? '' : `<div class="rv-kv"><span>${esc(tr('rv.card_top1', 'Engine\'s first choice'))}</span><span>${(ind.top1 * 100).toFixed(0)}%</span></div>`}
             ${ind.secMedian == null ? '' : `<div class="rv-kv"><span>${esc(tr('rv.card_think', 'Median think time'))}</span><span>${ind.secMedian.toFixed(1)}s</span></div>`}
         </div>`;
@@ -1935,13 +1936,13 @@ function renderBatch() {
         <h4>${esc(p.name)}</h4>
         <div class="rv-big">${p.acc == null ? ' - ' : p.acc.toFixed(1) + '%'}</div>
         <div class="rv-sub">mean accuracy over ${p.games} game${p.games === 1 ? '' : 's'},
-            ${p.ind.moves} moves</div>
+            ${p.ind.moves} move${p.ind.moves === 1 ? '' : 's'}</div>
         <div style="margin-top:10px">
           <div class="rv-kv"><span>Engine's first choice, real choices</span>
             <span>${p.ind.realTop1 == null ? ' - ' : Math.round(p.ind.realTop1 * 100) + '%'}</span></div>
           <div class="rv-kv"><span>...in sharp positions</span>
             <span>${p.ind.sharpTop1 == null ? ' - ' : Math.round(p.ind.sharpTop1 * 100) + '%'}</span></div>
-          <div class="rv-kv"><span>${esc(tr('rv.card_acpl', 'Avg. centipawn loss'))}</span><span>${p.ind.acpl ?? ' - '}</span></div>
+          ${p.ind.acpl == null ? '' : `<div class="rv-kv"><span>${esc(tr('rv.card_acpl', 'Avg. centipawn loss'))}</span><span>${p.ind.acpl}</span></div>`}
         </div>
         <div class="rv-ev" style="margin-top:10px">
           <span class="rv-ev-flag rv-ev-${p.est.level}">${esc(p.est.level)}</span>${esc(p.est.text)}

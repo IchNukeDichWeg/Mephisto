@@ -1246,6 +1246,8 @@
   "rv.commentary_disagreed": ", and it graded {n} differently from us",
   "rv.commentary_agreed": ", agreeing with our grades throughout",
   "rv.card_accuracy": "accuracy over {n} moves",
+  "rv.card_accuracy_one": "accuracy over 1 move",
+  "rv.hdr_line_one": "1 line",
   "rv.card_acpl": "Avg. centipawn loss",
   "rv.card_top1": "Engine's first choice",
   "rv.card_think": "Median think time",

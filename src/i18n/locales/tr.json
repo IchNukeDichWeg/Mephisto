@@ -1246,6 +1246,8 @@
   "rv.commentary_disagreed": ", ve {n} tanesini bizden farklı değerlendirdi",
   "rv.commentary_agreed": ", tüm değerlendirmelerimizle uyumlu",
   "rv.card_accuracy": "{n} hamlede doğruluk",
+  "rv.card_accuracy_one": "1 hamlede doğruluk",
+  "rv.hdr_line_one": "1 hat",
   "rv.card_acpl": "Ort. santipiyon kaybı",
   "rv.card_top1": "Motorun ilk tercihi",
   "rv.card_think": "Ortanca düşünme süresi",

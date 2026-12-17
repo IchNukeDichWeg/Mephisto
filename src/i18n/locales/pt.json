@@ -1246,6 +1246,8 @@
   "rv.commentary_disagreed": ", e avaliou {n} de forma diferente de nós",
   "rv.commentary_agreed": ", de acordo com nossas avaliações em tudo",
   "rv.card_accuracy": "precisão em {n} lances",
+  "rv.card_accuracy_one": "precisão em 1 lance",
+  "rv.hdr_line_one": "1 linha",
   "rv.card_acpl": "Perda média de centipeões",
   "rv.card_top1": "Primeira escolha do motor",
   "rv.card_think": "Tempo de reflexão mediano",

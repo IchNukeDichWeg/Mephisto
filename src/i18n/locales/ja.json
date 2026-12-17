@@ -1246,6 +1246,8 @@
   "rv.commentary_disagreed": "、うち {n} 手は当方と異なる評価",
   "rv.commentary_agreed": "、評価はすべて当方と一致",
   "rv.card_accuracy": "{n} 手の精度",
+  "rv.card_accuracy_one": "1 手の精度",
+  "rv.hdr_line_one": "読み筋 1 本",
   "rv.card_acpl": "平均センチポーン損失",
   "rv.card_top1": "エンジンの第一候補",
   "rv.card_think": "思考時間の中央値",
