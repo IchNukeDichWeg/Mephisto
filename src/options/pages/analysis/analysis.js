@@ -2037,7 +2037,10 @@ async function sweepBands(pos, kind, run, onStep) {
 
 // SWEEP THE NEXT PLY WHILE YOU ARE LOOKING AT THIS ONE (21 forward passes per step with Maia 3).
 // Only ONE ply ahead: anything more is work for a position nobody may look at.
+// STEPPING ONTO THE PREFETCHED PLY ADOPTS ITS SWEEP (`prefetching`): renderBands bumped bandRun, which
+// threw the prefetch away mid-sweep and started that same position again from band 1.
 let prefetchTimer = null;
+let prefetching = null;   // {key, run, done, at, onStep, err}: the prefetch sweep queued or running
 function schedulePrefetch() {
     if (prefetchTimer) clearTimeout(prefetchTimer);
     prefetchTimer = setTimeout(() => {
@@ -2047,7 +2050,12 @@ function schedulePrefetch() {
         if (!kind || !next || largeGame()) return;
         if (bandCache.has(bandKey(next.fen, kind))) return;
         const run = bandRun;                       // a newer visible sweep supersedes this one
-        queueSweep(() => sweepBands(next, kind, run, null).catch(() => null));
+        const job = {key: bandKey(next.fen, kind), run, at: null, onStep: null, err: null};
+        // the progress goes to whoever adopts the sweep; a failure is kept for it to report
+        job.done = queueSweep(() => sweepBands(next, kind, run, (i, n) => { job.at = [i, n]; job.onStep?.(i, n); })
+            .catch((err) => { job.err = err; return null; }));
+        prefetching = job;
+        job.done.then(() => { if (prefetching === job) prefetching = null; });
     }, 500);
 }
 
@@ -2080,13 +2088,21 @@ async function renderBands(pos) {
     wrap.style.display = '';
     const steps = bandSteps(kind);
     const key = bandKey(pos.fen, kind);
-    const run = ++bandRun;
+    // the prefetch of this very position, not superseded since: it carries on as this sweep
+    const pre = prefetching?.key === key && prefetching.run === bandRun && !bandCache.has(key) ? prefetching : null;
+    const run = pre ? bandRun : ++bandRun;
     if (!bandCache.has(key)) {
         let got;
         try {
-            got = await queueSweep(() => sweepBands(pos, kind, run, (i, n) => {
+            const onStep = (i, n) => {
                 if (meta && cursor >= 0 && positions[cursor]?.fen === pos.fen) meta.textContent = `${i}/${n}`;
-            }));
+            };
+            if (pre) {
+                pre.onStep = onStep;
+                if (pre.at) onStep(...pre.at);
+                got = await pre.done;
+                if (pre.err) throw pre.err;
+            } else got = await queueSweep(() => sweepBands(pos, kind, run, onStep));
         } catch (err) {
             // A NET THAT CANNOT LOAD: the callers do not await this, so the rejection went unhandled,
             // and the previous position's chart (hover readout and all) stayed under the new board

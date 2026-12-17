@@ -834,7 +834,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const fn = (head) => declOf(an, head);
     const c = vm.createContext({Promise, game: 'chess', built: 0, swept: 0, firstStart: null});
     vm.runInContext(`let bandRun = 0, human = null, humanKey = null, engine = null, engine2 = null, analyseChain = Promise.resolve(), humanChain = Promise.resolve();
-        let pageGen = 0, lastBands = null; const cursor = 0, positions = [{fen: 'start', turn: 'w'}], humanCache = new Map(), bandCache = new Map(), CFG = {an_band: 1500};
+        let pageGen = 0, lastBands = null, prefetching = null; const cursor = 0, positions = [{fen: 'start', turn: 'w'}], humanCache = new Map(), bandCache = new Map(), CFG = {an_band: 1500};
         const cfg = (k) => (k === 'an_human' ? 'maia1' : k === 'an_game' ? game : 1500);
         const el = () => ({style: {}, textContent: ''}); const $ = (id) => (['an_bands_wrap', 'an_bands', 'an_bands_meta'].includes(id) ? el() : null);
         function syncBandRow() {} function stopMatch() {} async function stopSearch() {} function showLargeGame() {}
@@ -3820,7 +3820,7 @@ globalThis.largeBoardTable = () => {
     const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
     const els = {an_bands_wrap: {style: {}}, an_bands: {innerHTML: '<svg>OLD CHART</svg>'}, an_bands_meta: {textContent: '600-2600'}};
     const c = vm.createContext({Promise, Math, bandRun: 0, cursor: 0, positions: [{fen: 'new', turn: 'w'}], bandCache: new Map(),
-        lastBands: {pos: {fen: 'old'}}, human: null, BAND_MULTIPV: 12, $: (id) => els[id] || null,
+        lastBands: {pos: {fen: 'old'}}, prefetching: null, human: null, BAND_MULTIPV: 12, $: (id) => els[id] || null,
         cfg: (k) => (k === 'an_human' ? 'maia3' : 1500), anVariant: () => 'chess', largeGame: () => false,
         tr: (k, d) => d, bandSteps: () => [600, 700], bandKey: (f, k) => f + '|' + k, takesRating: () => true,
         ensureHuman: () => Promise.reject(new Error('maia3 weights missing')),
@@ -3850,4 +3850,36 @@ globalThis.largeBoardTable = () => {
            made.length === 3 && made.every(e => e.disposed === 1) && r && r[1200].length === 0 && r[1300].length === 1,
            made.map(e => [e.id, e.disposed]));
     }).catch(e => { fails++; console.log('FAIL ANALYSIS-RARE-8 check threw: ' + (e && e.stack || e)); });
+}
+// ---- audit 3.1.343 ANALYSIS-RARE-11: stepping onto the prefetched ply carries on with its sweep, not from band 1 ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const pending = [], timers = [], meta = {textContent: ''};
+    const els = {an_bands_wrap: {style: {}}, an_bands: {innerHTML: ''}, an_bands_meta: meta};
+    const c = vm.createContext({Promise, Math, bandRun: 0, cursor: 0, positions: [{fen: 'p0', turn: 'w'}, {fen: 'p1', turn: 'b'}],
+        bandCache: new Map(), lastBands: null, BAND_MULTIPV: 12, BAND_SHOW_MAX: 8, drawn: 0, $: (id) => els[id] || null,
+        cfg: (k) => (k === 'an_human' ? 'maia3' : 1500), anVariant: () => 'chess', largeGame: () => false, tr: (k, d) => d,
+        bandSteps: () => [600, 700, 800], bandKey: (f, k) => f + '|' + k, takesRating: () => true,
+        bandSeries: () => [], drawBands: () => { c.drawn++; },
+        setTimeout: (fn) => { timers.push(fn); return timers.length; }, clearTimeout: () => {}});
+    c.human = {passes: 0, send() {}, analyse() { c.human.passes++; return new Promise(r => pending.push(r)); }};
+    c.ensureHuman = async () => c.human;
+    vm.runInContext(decls(an, 'bandChain', 'queueSweep', 'sweepBands', 'prefetchTimer', 'prefetching', 'schedulePrefetch', 'renderBands'), c);
+    (async () => {
+        const settle = async () => { for (let i = 0; i < 30; i++) await null; };
+        vm.runInContext('schedulePrefetch()', c);
+        timers.shift()();                               // the 500 ms prefetch timer fires on p0: p1 starts sweeping
+        await settle();
+        const before = c.human.passes;                  // band 1 of p1 in flight
+        c.cursor = 1;
+        const shown = vm.runInContext('renderBands(positions[1])', c);
+        await settle();
+        const progress = meta.textContent;
+        while (pending.length) { pending.shift()({lines: [{pv: ['e7e5'], prob: 1}]}); await settle(); }
+        await shown;
+        ok('ANALYSIS-RARE-11: the step onto the prefetched ply adopts its sweep (3 passes for 3 bands, drawn once)',
+           before === 1 && c.human.passes === 3 && c.drawn === 1 && c.bandCache.has('p1|maia3'), [before, c.human.passes, c.drawn]);
+        ok('...and the header picks up the prefetch\'s progress at once', progress === '1/3', progress);
+    })().catch(e => { fails++; console.log('FAIL ANALYSIS-RARE-11 check threw: ' + (e && e.stack || e)); });
 }
