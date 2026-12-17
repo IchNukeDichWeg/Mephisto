@@ -4676,13 +4676,13 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 
     // chess.com Game Review online: the answer lands while another options page is open
     const ccr = await run(handler("$('rv_ccr_run')?.addEventListener('click', async () => {") + fn('function renderCcrReport(')
-                          + (declsOf(rj, ['awayStatus', 'statusLine', 'ccrPaneAway', 'ccrPane']) + '\n'),
+                          + (declsOf(rj, ['tr', 'awayStatus', 'statusLine', 'ccrPaneAway', 'ccrPane']) + '\n'),
         ['rv_ccr_run', 'rv_game_select', 'rv_ccr_out', 'rv_ccr_status', 'rv_ccr_strength', 'rv_ccr_copy',
          'rv_ccr_save', 'rv_ccr_ticket', 'rv_pgn', 'rv-report', 'rv_export', 'rv_fit'], (away) => ({
             games: [{}], gameText: () => '1. e4 e5 *', ccrConsent: async () => true, buildCcrGame: () => ({}),
             chrome: {runtime: {sendMessage: async () => { away(); return {decoded: {review: {moves: [{}]}}}; }}},
             buildCcrReport: () => ({ccr: true, ccrStrength: null, moves: []}), renderCcrReview: () => '',
-            ccrJson: '', ccrLastError: '', ccrLastDetail: '', MephistoI18n: {errText: (k) => k}, CCR_TIER_SENT: 'Standard',
+            ccrJson: '', ccrLastError: '', ccrLastDetail: '', MephistoI18n: {errText: (k) => k, t: (k, d, v) => String(d).replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? v[x] : m))}, CCR_TIER_SENT: 'Standard',
             renderHeader() {}, renderCards() {}, renderGraph() {}, renderMoves() {}, ensureBoard() {}, showPly() {}}));
     ok('L24: a chess.com review answered on another options page does not throw', !ccr.thrown, ccr.thrown);
     const tier = vm.runInContext('report && report.ccrStrength', ccr.c);

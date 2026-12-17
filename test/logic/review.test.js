@@ -347,7 +347,7 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc} = require('./harness');
 
     // both grades: the real moveCell / coachGrade, run with and without Explain the moves
     const mctx = vm.createContext({Math});
-    vm.runInContext(['esc', 'evalLabel'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['CLASS_LABEL', 'UNGRADED', 'shownClass', 'shownLabel'].map(n => declSrc(rj, n)).join('\n') + '\n'
+    vm.runInContext(['tr', 'esc', 'evalLabel'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['CLASS_LABEL', 'classLabel', 'UNGRADED', 'shownClass', 'shownLabel'].map(n => declSrc(rj, n)).join('\n') + '\n'
                     + ['CLASS_BADGE', 'classBadge', 'classIcon', 'arrow'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['coachGrade', 'moveCell'].map(n => declSrc(rj, n)).join('\n') + '\n'
                     + '\nvar report = null;', mctx);
     const cell = (prose, m) => { mctx.__p = prose; mctx.__m = m; return vm.runInContext('report = {prose: __p}; moveCell(__m)', mctx); };
@@ -360,7 +360,7 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc} = require('./harness');
     ok('both grades: no marker when the two grades agree',
        !/rv-alt/.test(cell({got: 1}, {...alt, classAlt: 'mistake'})));
     ok('both grades: the move detail shows the coach grade beside ours',
-       /const alt = coachGrade\(played\)/.test(rj) && /chess\.com's coach: <span class="rv-klass">\$\{CLASS_LABEL\[alt\]\}/.test(rj));
+       /const alt = coachGrade\(played\)/.test(rj) && /tr\('rv\.coach_grade', 'chess\.com\\'s coach:'\)\)\} <span class="rv-klass">\$\{esc\(classLabel\(alt\)\)\}/.test(rj));
 
     // the share card, drawn on a recording context in both themes
     const W = 1200, H = 630;
@@ -467,7 +467,7 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc} = require('./harness');
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const s0 = rj.indexOf('await sfSearch(sf, positions'), s1 = rj.indexOf('built = assemble(', s0);
     const okS = s0 > 0 && s1 > s0 && /if \(cancel\) throw new Error\('stopped'\);/.test(rj.slice(s0, s1))
-        && /eeSay\(cancel \? 'Stopped\.'/.test(rj.slice(s1));
+        && /eeSay\(cancel \? stoppedNote\(\)/.test(rj.slice(s1));
     if (!okS) fails++;
     console.log(`${okS ? 'ok  ' : 'FAIL'} a cancelled search throws before assemble, and the catch reports "Stopped."`);
 }
@@ -599,7 +599,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         const ENGINES = [{id: 'sf19', label: 'a', kind: 'wasm'}, {id: 'sf18', label: 'b', kind: 'wasm'}, {id: 'nat', label: 'c', kind: 'native'}];
         const sel = {value: '', innerHTML: '', get options() {
             return ENGINES.map(e => ({value: e.id, disabled: e.kind === 'native' && nativeAvailable && !nativeAvailable[e.id]})); }};
-        vm.runInNewContext(declSrc(src, 'tr') + '\n' + body + '; updateEngineOptions();', {ENGINES, nativeAvailable, esc: s => s, $: () => sel,
+        vm.runInNewContext(declSrc(src, 'tr') + '\n' + body + '; updateEngineOptions();', {ENGINES, nativeAvailable, esc: s => s, tr: (k, d) => d, $: () => sel,
             cfg: () => stored, setCfg: (k, v) => writes.push(v)});
         return {value: sel.value, writes};
     };
@@ -613,7 +613,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     ok('the fit switches Play-like matching off, and says so',
-       /setCfg\('humanize_match', false\);\s*btn\.textContent = `Fitted from \$\{fit\.n\} moves - Play-like matching off`/.test(src));
+       /setCfg\('humanize_match', false\);\s*btn\.textContent = tr\('rv\.fit_done', 'Fitted from \{n\} moves - Play-like matching off', \{n: fit\.n\}\);/.test(src));
     ok('SIMP-MODEL: ...and clears a target accuracy, so the settings page\'s Error Model reads Custom mix',
        /setCfg\('humanize_target_acc', 0\);\s*setCfg\('humanize_match', false\);/.test(src));
 }
@@ -833,7 +833,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         uciToSan: () => '', Core: {phaseOf: () => ''}, String,
         report: {phases: {}, positions: [{lines: [{cp: 200}]}, {lines: [{cp: 200}]}],
                  moves: [{ply: 0, san: 'e4', color: 'w', evalBefore: 200}, {ply: 1, san: 'e5', color: 'b', evalBefore: -200}]}});
-    const ungradedSrc = ['UNGRADED', 'shownClass', 'shownLabel'].map(n => declSrc(rv, n)).join('\n');
+    const ungradedSrc = ['tr', 'classLabel', 'UNGRADED', 'shownClass', 'shownLabel'].map(n => declSrc(rv, n)).join('\n');
     vm.runInContext(ungradedSrc + '\n' + exportSrc, c);
     const html = String(vm.runInContext('exportMoveTable()', c));
     ok('White +2 reads +2.00 on both rows', (html.match(/\+2\.00/g) || []).length === 2 && !/-2\.00/.test(html), html.slice(0, 300));
@@ -1488,7 +1488,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         drawn: [], render4pc: () => { c.drawn.push({box: dom.rv_pgn?.value, board: vm.runInContext('typeof board4pc === "undefined" ? null : board4pc', c)}); },
         parsePgnBox() {}, renderReport() {}, renderBatch() {}});
     vm.runInContext('var running = false, cancel = false, report = null, batchReports = null, batchInputText = "", lastNote = null;\n'
-        + 'var fourpcReport = null, fourpcPly = 0, fourpcText = "", board4pc = null;\n' + fn('run4pcReview'), c);
+        + 'var fourpcReport = null, fourpcPly = 0, fourpcText = "", board4pc = null;\n' + fn('tr') + fn('run4pcReview'), c);
     // the real 4-player run, then the board it drew with is left behind on the old page
     el('rv_pgn').value = '[Variant "Teams"]\n1. h2-h3 .. ';
     await c.run4pcReview();
@@ -1564,10 +1564,10 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         buildPositions: () => ({positions: [], moves: []}), sfSearch: async () => { dom = null; }, EE_MULTIPV: 2, EE_DEPTH: 10,
         cfg: () => false, lookupOpening: async () => ({}), assemble: () => ({}), sfNiceName: () => 'SF', SF16_BUILD: 'y',
         eeRun: async () => ({}), eeCommands: () => [], eeElo: () => null, applyEeVerdict() {}, charmCached: async () => null, eeEngineLabel: () => '', eeInstalled: 1, disposeRig() {}, settleStopNote() {},
-        ccrConsent: async () => true, buildCcrGame: () => ({}), MephistoI18n: {errText: (k) => k}, CCR_TIER_SENT: 'Standard',
+        ccrConsent: async () => true, buildCcrGame: () => ({}), MephistoI18n: {errText: (k) => k, t: (k, d, v) => String(d).replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? v[x] : m))}, CCR_TIER_SENT: 'Standard',
         chrome: {runtime: {sendMessage: async () => { dom = null; return {frames: ['AAA', 'BBB'], closeCode: 1000}; }}}});
     vm.runInContext('var running = false, cancel = false, report = null, batchReports = null, ccrJson = "", ccrLastError = "", ccrLastDetail = "";\n'
-        + ['awayStatus', 'statusLine', 'ccrPaneAway', 'ccrPane'].map(n => declSrc(rj, n)).join('\n') + '\n\n'
+        + ['tr', 'awayStatus', 'statusLine', 'ccrPaneAway', 'ccrPane'].map(n => declSrc(rj, n)).join('\n') + '\n\n'
         + rj.match(/^ {8}const eeSay = [^\n]*$/m)[0] + '\n'
         + handler("$('rv_ee_run')?.addEventListener('click', async () => {")
         + handler("$('rv_ccr_run')?.addEventListener('click', async () => {"), c);
@@ -1607,11 +1607,11 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     let dom = fresh(), answer;
     const c = vm.createContext({console: {warn() {}}, JSON, Math, String, Promise, $: (id) => dom[id],
         games: [{}], gameText: () => '1. e4 *', ccrConsent: async () => true, buildCcrGame: () => ({}), renderBatch() {},
-        MephistoI18n: {errText: (k) => k}, eeReady: Promise.resolve(), CCR_TIER_SENT: 'Standard',
+        MephistoI18n: {errText: (k) => k, t: (k, d, v) => String(d).replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? v[x] : m))}, eeReady: Promise.resolve(), CCR_TIER_SENT: 'Standard',
         chrome: {runtime: {sendMessage: () => new Promise(r => { answer = r; })}}});
     vm.runInContext('var running = false, report = null, batchReports = null, ccrJson = "", ccrLastError = "", ccrLastDetail = "";\n'
         + (rj.includes('let ccrInFlight') ? 'let ccrInFlight = false;\n' : '')
-        + ['awayStatus', 'statusLine', 'ccrPaneAway', 'ccrPane'].map(n => declSrc(rj, n)).join('\n') + '\n\n'
+        + ['tr', 'awayStatus', 'statusLine', 'ccrPaneAway', 'ccrPane'].map(n => declSrc(rj, n)).join('\n') + '\n\n'
         + handler("$('rv_ccr_run')?.addEventListener('click', async () => {"), c);
     const done = dom.rv_ccr_run.click();
     await new Promise(r => setTimeout(r, 0));
@@ -1691,7 +1691,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('REVIEW-GAMETYPE: an untagged standard game under a Chess960 Game type switches back to Chess', r.seen.join() === 'chess' && r.store.rv_variant === 'chess', [r.seen, r.store.rv_variant]);
     r = await run([''], false, 'variant');
     ok('REVIEW-GAMETYPE: ...while an untagged game under a Fairy variant keeps that variant', r.seen.join() === 'crazyhouse', r.seen);
-    ok('REVIEW-1: ...and the list wires that pick to the detection', /const said = detectVariantFrom\(selectedGame\(\)\);[\s\S]{0,200}\$\('rv_game_select'\)\?\.addEventListener\('change', \(\) => \{ clearTimeout\(pickTimer\); syncPick\(false\); \}\);/.test(rj));
+    ok('REVIEW-1: ...and the list wires that pick to the detection', /const said = detectVariantFrom\(selectedGame\(\)\);[\s\S]{0,300}\$\('rv_game_select'\)\?\.addEventListener\('change', \(\) => \{ clearTimeout\(pickTimer\); syncPick\(false\); \}\);/.test(rj));
     ok('REVIEW-1: the real startRig takes a game\'s own rules ahead of the dropdown', /const variant = override \? 'chess' : \(rules \|\| rvChessVariant\(\)\);/.test(rj));
     ok('REVIEW-1: parsePgnBox marks every game\'s rules', /games = text\.trim\(\) \? Core\.parsePgn\(text\) : \[\];\s*markGameRules\(games\);/.test(rj));
 })().catch(e => { fails++; console.log('FAIL REVIEW-1 checks threw: ' + (e && e.stack || e)); });
@@ -1755,7 +1755,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
                         accuracy: [90, 80], moves: [{ply: 0, seatName: 'Red', token: 'e2-e4', klass: 'best', teamCpAfter: 10}],
                         evals: [{}, {}], seatName: {r: 'Red', b: 'Blue'}}; },
             disconnect(){ disconnects++; } };
-        ` + ['lastNote', 'STOPPING_NOTE', 'settleStopNote', 'note'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['fourpcReport', 'fourpcText', 'run4pcReview', 'board4pc', 'render4pc', 'show4pcPly'].map(n => declSrc(rj, n)).join('\n') + '\n' + `
+        ` + ['tr', 'lastNote', 'stoppingNote', 'stoppedNote', 'settleStopNote', 'note'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['fourpcReport', 'fourpcText', 'run4pcReview', 'board4pc', 'render4pc', 'show4pcPly'].map(n => declSrc(rj, n)).join('\n') + '\n' + `
         $('rv_pgn').value = '[Variant "Teams"] 1. e2-e4';
         self.st = () => ({lastNote, disconnects, running, kept: !!fourpcReport});`, c);
     let threw = null;
@@ -1787,7 +1787,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
                         evals: [{}, {}], seatName: {r: 'Red', b: 'Blue'}}; },
             scoreText: (cp) => cp == null ? null : String(cp),   // render4pc prints through it (REVIEW4PC-1)
             disconnect(){} };
-        ` + ['lastNote', 'STOPPING_NOTE', 'settleStopNote', 'note'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['fourpcReport', 'fourpcText', 'run4pcReview', 'board4pc', 'render4pc', 'show4pcPly'].map(n => declSrc(rj, n)).join('\n') + '\n' + `
+        ` + ['tr', 'lastNote', 'stoppingNote', 'stoppedNote', 'settleStopNote', 'note'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['fourpcReport', 'fourpcText', 'run4pcReview', 'board4pc', 'render4pc', 'show4pcPly'].map(n => declSrc(rj, n)).join('\n') + '\n' + `
         self.st = () => ({head: $('rv4_head').textContent, hidden: hidden.has('rv-4pc'), status: $('rv_pgn_status').textContent,
                           report: !!fourpcReport, text: fourpcText});
         self.paste = (t) => { $('rv_pgn').value = t; };`, c);
@@ -2170,7 +2170,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         note: t => { status.textContent = t || ''; }});
     vm.runInContext('var games = [], running = false;'
         + 'function selectedGame() { return games[+$("rv_game_select").value] || games[0]; }'
-        + ['cfg', 'setCfg', 'RV_FAIRY_ONLY', 'RV_FAIRY_ENGINE', 'RV_PGN_VARIANTS', 'RV_PGN4_VARIANTS', 'is4pcGame', 'rvChessVariant', 'reportVariant', 'syncGameTypeUi', 'looks960', 'variantLabel', 'detectVariantFrom', 'markGameRules'].map(n => declSrc(src, n)).join('\n') + '\n'
+        + ['tr', 'cfg', 'setCfg', 'RV_FAIRY_ONLY', 'RV_FAIRY_ENGINE', 'RV_PGN_VARIANTS', 'RV_PGN4_VARIANTS', 'is4pcGame', 'rvChessVariant', 'reportVariant', 'syncGameTypeUi', 'looks960', 'variantLabel', 'detectVariantFrom', 'markGameRules'].map(n => declSrc(src, n)).join('\n') + '\n'
         + ';(function () {' + wiring + '})();', c);
     const drain = () => { while (timers.length) timers.shift()(); };
     const scenario = (pgn) => {
@@ -2496,8 +2496,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('REVIEW-8 (3.1.333): all three review runs settle the Stop note in their finally', settled === 3, {finals, settled});
     const fn = (name) => declSrc(rsrc, name) + '\n';
     const el = {textContent: 'Stopping after this position...', classList: {toggle() {}}};
-    const c = vm.createContext({STOPPING_NOTE: 'Stopping after this position...', $: () => el, report: null, lastNote: null});
-    vm.runInContext(fn('note') + fn('settleStopNote'), c);
+    const c = vm.createContext({$: () => el, report: null, lastNote: null});
+    vm.runInContext(fn('tr') + fn('stoppingNote') + fn('stoppedNote') + fn('note') + fn('settleStopNote'), c);
     c.settleStopNote();
     ok('REVIEW-8 (3.1.333): ...which turns the pending note into "Stopped."', el.textContent === 'Stopped.', el.textContent);
     el.textContent = 'Classified'; c.settleStopNote();
@@ -2526,8 +2526,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.333 REVIEW-11/12/13: move count, think-time label, the rating a borrowed Maia gets back ----
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rsrc = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    ok('REVIEW-11 (3.1.333): the "1 game read" note counts full moves, not plies', rsrc.includes('Math.ceil(games[0].moves.length / 2)} moves'));
-    ok('REVIEW-12 (3.1.333): seconds spent on a move are not called "on the clock"', !rsrc.includes('s on the clock`') && rsrc.includes('s spent`'));
+    ok('REVIEW-11 (3.1.333): the "1 game read" note counts full moves, not plies', rsrc.includes("tr('rv.one_game_read', '1 game read - {n} moves.', {n: Math.ceil(games[0].moves.length / 2)})"));
+    ok('REVIEW-12 (3.1.333): seconds spent on a move are not called "on the clock"', !rsrc.includes('s on the clock') && rsrc.includes("'{s}s spent'"));
     ok('REVIEW-13 (3.1.333): strengthPass hands Maia back at the run\'s own rating', /const back = rig\?\.opts\?\.humanLevel \?\? ratingFor/.test(rsrc)); }
 // ---- audit 3.1.333 REVIEW-14: Explain the moves shows only where it does something ----
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
@@ -2726,7 +2726,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             + `var games = ${JSON.stringify(games)}, is4pcGame = ${is4pc}, report = {old: 1};\n`
             + 'var retry = {ply: 5}, retryEngine = {dispose() { disposed++; }};\n'
             + 'function showPly(n) { return n; }\n'
-            + fn('endRetry') + '\n' + fn('onRun') + '\n' + handlers, c);
+            + fn('tr') + fn('endRetry') + '\n' + fn('onRun') + '\n' + handlers, c);
         return c;
     };
     ok('REVIEW2-2 (3.1.335): both Analyse handlers were found', (handlers.match(/addEventListener/g) || []).length === 2, handlers);
@@ -2778,7 +2778,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         const els = {};
         const timers = [];
         const c = vm.createContext({String, Object, console,
-            MephistoI18n: {t: (k, d) => (k in nl ? nl[k] : d)}, prompt: () => '1', fitHumanize: () => fit,
+            MephistoI18n: {t: (k, d, v) => String(k in nl ? nl[k] : d).replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? v[x] : m))},
+            prompt: () => '1', fitHumanize: () => fit,
             MephistoConfig: {set() {}}, setCfg() {}, setTimeout: (f, ms) => { timers.push(f); },
             $: (id) => (els[id] = els[id] || {id, textContent: nl['rv.fit_humanize'], on: {}, addEventListener(ev, f) { this.on[ev] = f; }})});
         vm.runInContext(trLine + '\nvar report = {moves: [], game: {tags: {}}};\n' + rv.slice(a, b), c);
@@ -3079,7 +3080,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             + 'function renderReport() {} function renderBatch() {} function render4pc() {} function run4pcReview() {}'
             + 'function eeSay() {} const eeCached = async () => ({}); function eeSync() {} const eeTier = () => ({movetime: 1000, build: "x", label: "Card"});'
             + 'const sfCached = pending;\n'
-            + fn('parsePgnBox') + fn('syncRunAll') + fn('selectedGame')
+            + fn('tr') + fn('parsePgnBox') + fn('syncRunAll') + fn('selectedGame')
             + ['batchInputText', 'runInputText', 'onRun'].map(n => declSrc(rj, n)).join('\n') + '\n'
             + 'function revisit() {\n' + cut('        const said = lastNote;', "        // ...and the classifier's and chess.com's lines") + '}\n'
             + handler("$('rv_ee_run')?.addEventListener('click', async () => {"), c);
@@ -4214,7 +4215,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     ok('REVIEW-BOOKEXIT: the bundled table carries the ECO code in front of every name', Object.values(book).every(v => /^[A-E]\d\d /.test(v)));
     ok('REVIEW-BOOKEXIT: the header and the move detail both name it',
-       /left theory with \$\{esc\(moveLabel\(exit\)\)\}/.test(rj) && /played === Core\.bookExit\(report\.moves, report\.book\)/.test(rj));
+       /tr\('rv\.left_theory', ', left theory with \{move\}', \{move: moveLabel\(exit\)\}\)/.test(rj) && /played === Core\.bookExit\(report\.moves, report\.book\)/.test(rj));
 }
 // ---- REVIEW-CLOCK: the per-move clock strip under the eval graph ----
 {
@@ -4231,6 +4232,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     c.host = host;
     vm.runInContext('const Core = self.MephistoReviewCore; let report = null; const $ = (id) => id === "rv_clock" ? host : null;'
         + 'const esc = (s) => String(s); const shownClass = (m) => m.klass || "ungraded"; const moveLabel = (m) => m.san;'
+        + fn('tr')
         + fn('incrementFromTimeControl') + fn('fillThinkTime') + fn('renderClock') + fn('buildClockSvg'), c);
     // 3+2 blitz: 1.e4 (180) e5 (180) 2.Nf3 (175: 7s used with the 2s back) Nc6 (181: 1s used) 3.Bc4 blunder (150: 27s)
     const moves = [['e4', 180, 'book'], ['e5', 180, 'book'], ['Nf3', 175, 'best'], ['Nc6', 181, 'best'], ['Bc4', 150, 'blunder']]
@@ -4490,7 +4492,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('TRICKY-SHOW: review.css colours Tricky in light (#6a55e8) and dark (#9a8af7), and so does the export',
        /^\.rv-c-tricky\s*\{ --rv-c: #6a55e8; --rv-t: #6a55e8; \}/m.test(css) && /^html\.dark \.rv-c-tricky\s*\{ --rv-c: #9a8af7; --rv-t: #9a8af7; \}/m.test(css)
        && /\.rv-c-tricky \{ --rv-c: #9a8af7; --rv-t: #9a8af7; \}/.test(rj));
-    const g = vm.createContext({Core, esc: (s) => String(s), moveLabel: (m) => m.san, CLASS_LABEL: {tricky: 'Tricky', blunder: 'Blunder', best: 'Best'},
+    const g = vm.createContext({Core, esc: (s) => String(s), moveLabel: (m) => m.san, tr: (k, d) => d, phaseLabel: (k) => k, classLabel: (k) => ({tricky: 'Tricky', blunder: 'Blunder', best: 'Best'})[k], CLASS_LABEL: {tricky: 'Tricky', blunder: 'Blunder', best: 'Best'},
         CLASS_COLOUR: {tricky: '#6a55e8', blunder: '#b03030', best: '#2f7d41'}, document: {getElementById: () => null}, $: () => null,
         report: {positions: [{lines: [{cp: 0}]}, {lines: [{cp: 30}]}, {lines: [{cp: 20}]}, {lines: [{cp: -400}]}],
                  moves: [{ply: 0, san: 'e4', klass: 'best'}, {ply: 1, san: 'f5', klass: 'tricky'}, {ply: 2, san: 'Qh5', klass: 'blunder'}], phases: {}}});
@@ -4852,3 +4854,58 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     // measured in the rig at 1440: "Review with" started at x 883, Preset and Explain at 939
     ok('SHOT-REVIEW-19: the plain Analysis controls take the "Review with" width above 1100px', mode >= 290 && rest === mode, [mode, rest]);
     ok('SHOT-REVIEW-19: ...and #rv_mode has no fixed width of its own that would outgrow its cell', !/#rv_mode\s*\{[^}]*width/.test(css)); }
+// ---- audit 3.1.343 SHOT-REVIEW-3 / VIS-I18N-3: Game Review's controls, consent dialog and report follow the UI language ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rsrc = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const html = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
+    const LANGS = ['de', 'en', 'es', 'fr', 'hi', 'it', 'ja', 'ko', 'nl', 'pl', 'pt', 'ru', 'tr', 'zh'];
+    const locs = Object.fromEntries(LANGS.map(l => [l, JSON.parse(fs.readFileSync(`${ROOT}/src/i18n/locales/${l}.json`, 'utf8'))]));
+    const unesc = (s) => s.replace(/\\u([0-9a-f]{4})/gi, (m, h) => String.fromCharCode(parseInt(h, 16))).replace(/\\'/g, "'");
+    // every literal tr('key', 'English') the page calls: present in all 14 locales, its English the same as en.json
+    const calls = [...rsrc.matchAll(/\btr\('([\w.]+)', '((?:[^'\\]|\\.)*)'/g)].map(m => [m[1], unesc(m[2])]);
+    const dyn = ['brilliant', 'great', 'best', 'excellent', 'good', 'book', 'forced', 'inaccuracy', 'mistake', 'miss', 'blunder', 'ungraded']
+        .map(k => 'rv.class.' + k).concat(['opening', 'middlegame', 'endgame'].map(k => 'rv.phase.' + k));
+    const missing = [...new Set(calls.map(c => c[0]).concat(dyn))].flatMap(k => LANGS.filter(l => typeof locs[l][k] !== 'string').map(l => `${l}:${k}`));
+    ok('SHOT-REVIEW-3: every key review.js translates exists in all 14 locales', calls.length > 70 && !missing.length, missing.slice(0, 10));
+    const drift = calls.filter(([k, d]) => locs.en[k] !== undefined && locs.en[k] !== d).map(c => c[0]);
+    ok('SHOT-REVIEW-3: ...and each English fallback in review.js matches en.json', !drift.length, drift);
+    const htmlKeys = [...html.matchAll(/data-i18n(?:-tip|-ph|-title)?="([^"]+)"/g)].map(m => m[1]);
+    const hMissing = [...new Set(htmlKeys)].flatMap(k => LANGS.filter(l => typeof locs[l][k] !== 'string').map(l => `${l}:${k}`));
+    ok('SHOT-REVIEW-3: every data-i18n key in review.html exists in all 14 locales', !hMissing.length, hMissing.slice(0, 10));
+    // no visible English left without a key: row labels, options, worded buttons, the consent dialog, the nav titles
+    const bareLabels = [...html.matchAll(/<span class="tooltipped"[^>]*>\s*([^<]+)/g)].map(m => m[1].trim());
+    ok('VIS-I18N-3: no row label is a bare English tooltipped span', !bareLabels.length, bareLabels);
+    // the site names are proper nouns; Normal/High are written by wireCpuUse; Maia bands are numbers
+    const bareOpts = [...html.matchAll(/<option value="([^"]*)"(?![^>]*data-i18n)[^>]*>([^<]*)</g)]
+        .filter(m => !['chesscom', 'lichess', 'normal', 'high'].includes(m[1])).map(m => m[2]);
+    ok('VIS-I18N-3: every option outside the site names and the CPU levels has a key', !bareOpts.length, bareOpts);
+    // rv_ee_update, rv_sf_get and rv_ccr_accept are written by review.js (version, build, countdown)
+    const bareBtns = [...html.matchAll(/<button id="(\w+)"(?![^>]*data-i18n=)[^>]*>([^<]*)<\/button>/g)]
+        .filter(m => /[A-Za-z]/.test(m[2].replace(/&\w+;/g, '')) && !['rv_ee_update', 'rv_sf_get', 'rv_ccr_accept'].includes(m[1])).map(m => m[1]);
+    ok('VIS-I18N-3: every worded button has a key, apart from the three review.js labels', !bareBtns.length, bareBtns);
+    ok('VIS-I18N-3: the consent dialog, the username box, the eval bar, the nav arrows and the 4-player header are keyed',
+       /<h4 data-i18n="rv\.consent_h">/.test(html) && /<p data-i18n="rv\.consent_body">/.test(html) && /data-i18n-ph="rv\.user_ph"/.test(html)
+       && /data-i18n-title="rv\.evaluation"/.test(html) && ['start', 'prev', 'next', 'end'].every(k => html.includes(`data-i18n-title="rv.nav_${k}"`))
+       && /<h3 data-i18n="rv\.4pc_h"/.test(html));
+    // run the real code under a German lookup: the consent countdown and the grade names follow the language
+    const de = locs.de;
+    const deT = (k, d, v) => String(k in de ? de[k] : d).replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? v[x] : m));
+    try {
+        const timers = [];
+        const el = () => ({disabled: false, textContent: '', onclick: null, classList: {add() {}, remove() {}}});
+        const dom = {rv_ccr_consent: el(), rv_ccr_accept: el(), rv_ccr_decline: el()};
+        const c = vm.createContext({MephistoI18n: {t: deT}, String, $: (id) => dom[id], cfg: () => false, setCfg() {},
+            setInterval: (f) => { timers.push(f); return 1; }, clearInterval() {}, Promise});
+        vm.runInContext(['tr', 'CLASS_LABEL', 'classLabel', 'UNGRADED', 'shownClass', 'shownLabel', 'phaseLabel', 'ccrConsent'].map(n => declSrc(rsrc, n)).join('\n'), c);
+        vm.runInContext('ccrConsent()', c);
+        const first = dom.rv_ccr_accept.textContent;
+        for (let i = 0; i < 10; i++) timers[0]();
+        ok('VIS-I18N-3: the consent countdown runs in the UI language', first === 'Verstanden (10)' && dom.rv_ccr_accept.textContent === 'Verstanden',
+           [first, dom.rv_ccr_accept.textContent]);
+        const got = vm.runInContext('[shownLabel("blunder"), shownLabel(UNGRADED), classLabel("inaccuracy"), phaseLabel("middlegame")]', c);
+        ok('SHOT-REVIEW-3: the grade and phase names on the page are the German ones',
+           JSON.stringify(got) === JSON.stringify(['Grober Fehler', 'Nicht bewertet', 'Ungenauigkeit', 'Mittelspiel']), got);
+        ok('SHOT-REVIEW-3: ...while the share card keeps its English table', vm.runInContext('CLASS_LABEL.blunder', c) === 'Blunder'
+           && /labels: CLASS_LABEL,/.test(rsrc));
+    } catch (e) { fails++; console.log('FAIL SHOT-REVIEW-3 threw: ' + (e && e.message || e)); }
+}

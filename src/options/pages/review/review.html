@@ -1,5 +1,6 @@
 <!-- Game Review. Runs on this page: the PGN never leaves the browser. Every control id is read by
-     review.js; `.scrollspy` ids match the table of contents; long tooltips are English-only. -->
+     review.js; `.scrollspy` ids match the table of contents. Labels whose text review.js writes
+     (rv_ee_update, rv_sf_get, rv_ccr_accept, the CPU levels) carry no data-i18n: apply() would undo it. -->
 <div class="row">
     <div class="col s12 m9 xl9">
         <div class="big-section">
@@ -49,7 +50,7 @@
                             <option value="chesscom">Chess.com</option>
                             <option value="lichess">Lichess</option>
                         </select>
-                        <input id="rv_user" class="rv-input browser-default" type="text" placeholder="username" spellcheck="false">
+                        <input id="rv_user" class="rv-input browser-default" type="text" data-i18n-ph="rv.user_ph" placeholder="username" spellcheck="false">
                         <button id="rv_fetch_btn" class="set-btn" type="button" data-i18n="rv.fetch">Fetch games</button>
                     </div>
                 </div>
@@ -79,7 +80,7 @@
 
                 <div class="set-row">
                     <div class="set-lbl">
-                        <span class="tooltipped" data-position="right"
+                        <span data-i18n="rv.review_with" data-i18n-tip="rv.tip.review_with" class="tooltipped" data-position="right"
                               data-tooltip="Which review to run. Mephisto's own engine is fully configurable and
                                             offline. chess.com's classifier reproduces their post-game card on this
                                             machine, also offline, after a one-time engine download. chess.com Game
@@ -91,9 +92,9 @@
                     </div>
                     <div class="set-ctl">
                         <select id="rv_mode" class="rv-select browser-default">
-                            <option value="own">Mephisto's engine - offline, configurable</option>
-                            <option value="local">chess.com's classifier - offline, on this machine</option>
-                            <option value="online">chess.com Game Review - sends the game to chess.com</option>
+                            <option value="own" data-i18n="rv.mode_own">Mephisto's engine - offline, configurable</option>
+                            <option value="local" data-i18n="rv.mode_local">chess.com's classifier - offline, on this machine</option>
+                            <option value="online" data-i18n="rv.mode_online">chess.com Game Review - sends the game to chess.com</option>
                         </select>
                     </div>
                 </div>
@@ -126,7 +127,7 @@
                 <!-- only onRun reads rv_explain; the classifier and online modes always carry the commentary -->
                 <div class="set-row" data-for="own" data-chess-only>
                     <div class="set-lbl">
-                        <span class="tooltipped" data-position="right"
+                        <span data-i18n="rv.explain" data-i18n-tip="rv.tip.explain" class="tooltipped" data-position="right"
                               data-tooltip="Adds chess.com's coach commentary to THIS review - a sentence per move and a
                                             line about the game - while every number stays ours. Their explanation engine
                                             is engine-agnostic: it is fed the lines our own engine found, at our own
@@ -152,7 +153,7 @@
                     <div class="set-adv-body" id="review_adv" hidden>
                         <div id="rv_variant_row" class="set-row">
                             <div class="set-lbl">
-                                <span class="tooltipped" data-position="right"
+                                <span data-i18n="rv.game_type" data-i18n-tip="rv.tip.game_type" class="tooltipped" data-position="right"
                                       data-tooltip="Which rules this game plays by. Set automatically from a pasted PGN's
                                                     Variant tag or a Chess960 start position. Chess is the full review;
                                                     Chess960 gets the full own-engine review (no opening names -- random
@@ -166,19 +167,19 @@
                             </div>
                             <div class="set-ctl rv-btns">
                                 <select id="rv_variant" class="rv-select browser-default">
-                                    <option value="chess">Chess</option>
-                                    <option value="chess960">Chess960</option>
-                                    <option value="variant">Chess variants</option>
-                                    <option value="4pc">4-player chess</option>
+                                    <option value="chess" data-i18n="an.game_chess">Chess</option>
+                                    <option value="chess960" data-i18n="panel.chess960">Chess960</option>
+                                    <option value="variant" data-i18n="rv.variant_variants">Chess variants</option>
+                                    <option value="4pc" data-i18n="rv.variant_4pc">4-player chess</option>
                                 </select>
                                 <select id="rv_variant_which" class="rv-select browser-default hidden">
-                                    <option value="crazyhouse">Crazyhouse</option>
-                                    <option value="3check">Three-check</option>
-                                    <option value="kingofthehill">King of the Hill</option>
-                                    <option value="antichess">Antichess</option>
-                                    <option value="atomic">Atomic</option>
-                                    <option value="horde">Horde</option>
-                                    <option value="racingkings">Racing Kings</option>
+                                    <option value="crazyhouse" data-i18n="panel.crazyhouse">Crazyhouse</option>
+                                    <option value="3check" data-i18n="panel.three_check">Three-check</option>
+                                    <option value="kingofthehill" data-i18n="panel.king_of_the_hill">King of the Hill</option>
+                                    <option value="antichess" data-i18n="panel.antichess">Antichess</option>
+                                    <option value="atomic" data-i18n="panel.atomic">Atomic</option>
+                                    <option value="horde" data-i18n="panel.horde">Horde</option>
+                                    <option value="racingkings" data-i18n="panel.racing_kings">Racing Kings</option>
                                 </select>
                             </div>
                         </div>
@@ -294,9 +295,9 @@
                             <div class="set-ctl rv-btns">
                                 <select id="rv_human" class="rv-select browser-default">
                                     <option value="" data-i18n="rv.off">Off</option>
-                                    <option value="maia">Maia 1 (band)</option>
-                                    <option value="maia2">Maia 2 (you vs opponent)</option>
-                                    <option value="maia3">Maia 3 (rating)</option>
+                                    <option value="maia" data-i18n="rv.maia1">Maia 1 (band)</option>
+                                    <option value="maia2" data-i18n="rv.maia2">Maia 2 (you vs opponent)</option>
+                                    <option value="maia3" data-i18n="rv.maia3">Maia 3 (rating)</option>
                                 </select>
                                 <select id="rv_maia_band" class="rv-select rv-narrow browser-default hidden">
                                 </select>
@@ -391,10 +392,10 @@
                 </div>
 
                 <div class="rv-mode hidden" data-mode="online">
-                <!-- chess.com's own review, run in a chess.com tab on your session. Not data-i18n'd yet. -->
+                <!-- chess.com's own review, run in a chess.com tab on your session -->
                 <div class="set-row">
                     <div class="set-lbl">
-                        <span class="tooltipped" data-position="right"
+                        <span data-i18n="rv.ccr_label" data-i18n-tip="rv.tip.ccr" class="tooltipped" data-position="right"
                               data-tooltip="chess.com's OWN Game Review -- the real one from their site, not a
                                             Mephisto imitation. It uses YOUR chess.com session: if a chess.com tab is open
                                             it runs there, otherwise it opens one in the background and closes it again --
@@ -408,10 +409,10 @@
                         </span>
                     </div>
                     <div class="set-ctl rv-oneline">
-                        <button id="rv_ccr_run" class="set-btn set-btn-go" type="button">Ask Chess.com</button>
-                        <button id="rv_ccr_copy" class="set-btn hidden" type="button">Copy JSON</button>
-                        <button id="rv_ccr_save" class="set-btn hidden" type="button">Save .json</button>
-                        <button id="rv_ccr_ticket" class="set-btn hidden" type="button">Copy error &amp; open ticket</button>
+                        <button id="rv_ccr_run" class="set-btn set-btn-go" type="button" data-i18n="rv.ccr_ask">Ask Chess.com</button>
+                        <button id="rv_ccr_copy" class="set-btn hidden" type="button" data-i18n="rv.ccr_copy_json">Copy JSON</button>
+                        <button id="rv_ccr_save" class="set-btn hidden" type="button" data-i18n="rv.ccr_save">Save .json</button>
+                        <button id="rv_ccr_ticket" class="set-btn hidden" type="button" data-i18n="rv.ccr_ticket">Copy error &amp; open ticket</button>
                     </div>
                 </div>
                 </div>
@@ -420,7 +421,7 @@
                 <!-- chess.com's own classifier, downloaded on request (their licensed Torch build) -->
                 <div class="set-row">
                     <div class="set-lbl">
-                        <span class="tooltipped" data-position="right"
+                        <span data-i18n="rv.ee_budget" data-i18n-tip="rv.tip.ee_budget" class="tooltipped" data-position="right"
                               data-tooltip="How hard the engine looks before their classifier judges the move.
                                             The first setting reproduces chess.com's free post-game card: exactly,
                                             with their engine at their depth, once their Stockfish 18 Lite is
@@ -439,7 +440,7 @@
                 </div>
                 <div class="set-row">
                     <div class="set-lbl">
-                        <span class="tooltipped" data-position="right"
+                        <span data-i18n="rv.ee_label" data-i18n-tip="rv.tip.ee_label" class="tooltipped" data-position="right"
                               data-tooltip="chess.com's own move classifier -- the one behind the Book/Best/Excellent
                                             card you get after a game -- running HERE, offline. It is fed searches at
                                             their settings (depth 10, 2 lines on the post-game card; the Search
@@ -453,24 +454,24 @@
                         </span>
                     </div>
                     <div class="set-ctl rv-oneline">
-                        <button id="rv_ee_get" class="set-btn" type="button">Download engine (28.7 MB)</button>
-                        <button id="rv_ee_run" class="set-btn set-btn-go" type="button" disabled>Classify like chess.com</button>
+                        <button id="rv_ee_get" class="set-btn" type="button" data-i18n="rv.ee_get">Download engine (28.7 MB)</button>
+                        <button id="rv_ee_run" class="set-btn set-btn-go" type="button" disabled data-i18n="rv.ee_run">Classify like chess.com</button>
                         <button id="rv_ee_update" class="set-btn hidden" type="button">Check for update</button>
-                        <button id="rv_ee_forget" class="set-btn hidden" type="button">Remove engine</button>
+                        <button id="rv_ee_forget" class="set-btn hidden" type="button" data-i18n="rv.ee_forget">Remove engine</button>
                     </div>
                 </div>
                 <div id="rv_ee_status" class="rv-status"></div>
 
                 <div class="set-row">
                     <div class="set-lbl">
-                        <span class="tooltipped" data-position="right"
+                        <span data-i18n="rv.sf_label" data-i18n-tip="rv.tip.sf_label" class="tooltipped" data-position="right"
                               data-tooltip="chess.com's own search engine - the exact one their review searches with, and the row follows the Search budget. For the post-game card it is their Stockfish 18 Lite (7.3 MB) and optional: without it the classifier is fed our Stockfish 19 (WASM) instead, which agrees on most moves but differs by 30-60 centipawns here and there, enough to move a move between Good and Excellent. Fast, Standard, Deep and Maximum need their Stockfish 16.1 (69 MB) and do not run without it. Kept afterwards. GPLv3.">
                             Chess.com search engine <i class="material-icons info-tooltip" aria-hidden="true">info</i>
                         </span>
                     </div>
                     <div class="set-ctl rv-oneline">
                         <button id="rv_sf_get" class="set-btn" type="button">Download Stockfish (7.3 MB)</button>
-                        <button id="rv_sf_forget" class="set-btn hidden" type="button">Remove</button>
+                        <button id="rv_sf_forget" class="set-btn hidden" type="button" data-i18n="rv.sf_forget">Remove</button>
                     </div>
                 </div>
                 <div id="rv_sf_status" class="rv-status"></div>
@@ -497,13 +498,13 @@
 
                 <div id="rv_ccr_consent" class="ccr-modal hidden">
                     <div class="ccr-modal-box">
-                        <h4>Heads up</h4>
-                        <p>chess.com Game Review sends the loaded game to chess.com from your own
+                        <h4 data-i18n="rv.consent_h">Heads up</h4>
+                        <p data-i18n="rv.consent_body">chess.com Game Review sends the loaded game to chess.com from your own
                            session, the same way their site does. There's a small chance chess.com
                            could flag automated requests, so use it at your own discretion - Mephisto
                            isn't responsible for anything that happens to your account.</p>
                         <div class="ccr-modal-btns">
-                            <button id="rv_ccr_decline" class="set-btn" type="button">Cancel</button>
+                            <button id="rv_ccr_decline" class="set-btn" type="button" data-i18n="rv.cancel">Cancel</button>
                             <button id="rv_ccr_accept" class="set-btn set-btn-go" type="button" disabled>Got it (10)</button>
                         </div>
                     </div>
@@ -532,7 +533,7 @@
                     <div class="rv-left">
                         <div class="rv-boardrow">
                             <div id="rv_player_top" class="rv-player"></div>
-                            <div class="rv-bar" title="Evaluation">
+                            <div class="rv-bar" data-i18n-title="rv.evaluation" title="Evaluation">
                                 <div id="rv_evalfill" class="rv-bar-fill"></div>
                                 <span id="rv_evallabel" class="rv-bar-num">0.0</span>
                             </div>
@@ -550,10 +551,10 @@
                             </div>
                         </div>
                         <div class="rv-nav">
-                            <button id="rv_first" class="set-btn" type="button" title="Start">&laquo;</button>
-                            <button id="rv_prev" class="set-btn" type="button" title="Previous">&lsaquo;</button>
-                            <button id="rv_next" class="set-btn" type="button" title="Next">&rsaquo;</button>
-                            <button id="rv_last" class="set-btn" type="button" title="End">&raquo;</button>
+                            <button id="rv_first" class="set-btn" type="button" data-i18n-title="rv.nav_start" title="Start">&laquo;</button>
+                            <button id="rv_prev" class="set-btn" type="button" data-i18n-title="rv.nav_prev" title="Previous">&lsaquo;</button>
+                            <button id="rv_next" class="set-btn" type="button" data-i18n-title="rv.nav_next" title="Next">&rsaquo;</button>
+                            <button id="rv_last" class="set-btn" type="button" data-i18n-title="rv.nav_end" title="End">&raquo;</button>
                             <!-- Shift+Left / Shift+Right do the same -->
                             <button id="rv_prev_mistake" class="set-btn" type="button" data-i18n="rv.prev_mistake"
                                     data-i18n-title="rv.tip.mistake_nav"
@@ -620,7 +621,7 @@
             </section>
 
             <section id="rv-4pc" class="set-sec hidden">
-                <h3 class="set-h">4-player review</h3>
+                <h3 data-i18n="rv.4pc_h" class="set-h">4-player review</h3>
                 <div id="rv4_head" class="rv-status"></div>
                 <div class="rv4-row">
                     <div class="rv4-boardwrap">

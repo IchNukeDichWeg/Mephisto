@@ -84,7 +84,7 @@ function looks960(fen) {
 
 // The dropdown's name for a rules id, so messages say what the page shows.
 function variantLabel(id) {
-    if (id === 'chess') return 'Chess';
+    if (id === 'chess') return tr('an.game_chess', 'Chess');
     if (id === 'chess960' || id === 'fischerandom') return 'Chess960';
     const opt = [...($('rv_variant_which')?.options || [])].find(o => o.value === id);
     return opt ? opt.textContent.trim() : String(id);
@@ -663,7 +663,7 @@ async function run4pcReview() {
     const M = self.Mephisto4PC;
     if (!M) return note('The 4-player module did not load.', true);
     const text = ($('rv_pgn')?.value || '').trim();
-    if (!text) return note('Paste a chess.com PGN4 first.', true);
+    if (!text) return note(tr('rv.paste_pgn4', 'Paste a chess.com PGN4 first.'), true);
     running = true; cancel = false;
     // a new run is a new game's report: a failed run B must not leave game A's report under it
     fourpcReport = null; fourpcText = '';
@@ -673,7 +673,7 @@ async function run4pcReview() {
     note('');
     // show the section at once: a minute-long native search otherwise looks like an ignored click
     $('rv-4pc')?.classList.remove('hidden');
-    if ($('rv4_head')) $('rv4_head').textContent = 'Replaying the game with the Tetrarch engine\u2026';
+    if ($('rv4_head')) $('rv4_head').textContent = tr('rv.4pc_replaying', 'Replaying the game with the Tetrarch engine\u2026');
     try {
         // Tetrarch takes a movetime (its depth means something else), so a Depth budget searches the
         // Time budget the row would show.
@@ -690,7 +690,7 @@ async function run4pcReview() {
         $('rv-4pc')?.scrollIntoView({behavior: 'smooth', block: 'start'});
     } catch (e) {
         $('rv-4pc')?.classList.add('hidden');   // no report: the section's header still said "Replaying..."
-        note(cancel ? 'Stopped.' : String(e.message || e), !cancel);
+        note(cancel ? stoppedNote() : String(e.message || e), !cancel);
         progress(0, '');   // as onRun's catch: ends the ETA clock
     } finally {
         running = false; cancel = false;
@@ -713,7 +713,7 @@ function render4pc() {
     $('rv-4pc')?.classList.remove('hidden');
     const C = self.MephistoClassify || {};
     const who = ['Red', 'Blue', 'Yellow', 'Green'].map(s => r.tags?.[s]).filter(Boolean).join(' · ');
-    $('rv4_head').textContent = `${r.variant || 'Teams'} · ${r.frames.length - 1} plies`
+    $('rv4_head').textContent = `${r.variant || 'Teams'} · ${tr('rv.4pc_plies', '{n} plies', {n: r.frames.length - 1})}`
         + (who ? ` · ${who}` : '')
         + (r.terminations?.length ? ` · ${r.terminations.map(t => `${t.seat} ${t.reason}`).join(', ')}` : '');
 
@@ -728,7 +728,7 @@ function render4pc() {
         const headline = r.accuracy[t] != null ? r.accuracy[t] + '%' : (byMatch ? `${m.hit}/${m.of}` : ' - ');
         return `<div class="rv4-team"><h4>${esc(name)}</h4>`
              + `<div class="rv4-acc">${headline}</div>`
-             + `<div class="rv4-sub">${byMatch ? "engine's move" : 'accuracy'} · ${named || 'clean'}</div></div>`;
+             + `<div class="rv4-sub">${esc(byMatch ? tr('rv.4pc_engine_move', 'engine\'s move') : tr('rv.4pc_accuracy', 'accuracy'))} · ${named || esc(tr('rv.4pc_clean', 'clean'))}</div></div>`;
     }).join('');
 
     $('rv4_moves').innerHTML = r.moves.map(m => {
@@ -756,14 +756,14 @@ function show4pcPly(ply) {
     board4pc?.position(f.fen4);
     const ev = r.evals[fourpcPly] || {};
     const cp = self.Mephisto4PC.scoreText(ev.teamCp);
-    $('rv4_ply').textContent = `ply ${fourpcPly} of ${r.frames.length - 1}`;
+    $('rv4_ply').textContent = tr('rv.4pc_ply', 'ply {n} of {of}', {n: fourpcPly, of: r.frames.length - 1});
     // FFA scores are the mover's own (paranoid search); Teams scores are one fixed team's. `ev.mover`:
     // after an implied elimination `f.turn` is the stuck seat.
     const side = ev.mover || f.turn;
-    $('rv4_evalline').textContent = `${r.seatName[side] || side} to move`
-        + (cp == null ? '' : (r.isFfa ? ` · ${cp} for ${r.seatName[side] || side}`
-                                      : ` · ${cp} for ${r.teamNames[0]}`))
-        + (ev.best ? ` · best ${ev.best}` : '');
+    $('rv4_evalline').textContent = tr('rv.4pc_to_move', '{seat} to move', {seat: r.seatName[side] || side})
+        + (cp == null ? '' : ' · ' + tr('rv.4pc_score_for', '{cp} for {who}',
+                                        {cp, who: r.isFfa ? (r.seatName[side] || side) : r.teamNames[0]}))
+        + (ev.best ? ' · ' + tr('rv.4pc_best', 'best {move}', {move: ev.best}) : '');
     $('rv4_moves').querySelectorAll('.rv4-mv').forEach(el =>
         el.classList.toggle('rv4-sel', +el.dataset.ply === fourpcPly));
 }
@@ -905,12 +905,12 @@ function ccrConsent() {
         if (!modal || !accept || !decline) return resolve(true);   // no gate in the DOM -> do not block
         let n = 10;
         accept.disabled = true;
-        accept.textContent = `Got it (${n})`;
+        accept.textContent = tr('rv.consent_ok_n', 'Got it ({n})', {n});
         modal.classList.remove('hidden');
         const tick = setInterval(() => {
             n -= 1;
-            if (n <= 0) { clearInterval(tick); accept.disabled = false; accept.textContent = 'Got it'; }
-            else accept.textContent = `Got it (${n})`;
+            if (n <= 0) { clearInterval(tick); accept.disabled = false; accept.textContent = tr('rv.consent_ok', 'Got it'); }
+            else accept.textContent = tr('rv.consent_ok_n', 'Got it ({n})', {n});
         }, 1000);
         const done = (val) => { clearInterval(tick); modal.classList.add('hidden'); accept.onclick = null; decline.onclick = null; resolve(val); };
         accept.onclick = () => { setCfg('ccr_consent', true); done(true); };
@@ -949,9 +949,10 @@ let lastNote = null;
 
 // A run that ends without its own outcome would leave this on the Game line for good: every run's
 // finally settles it.
-const STOPPING_NOTE = 'Stopping after this position...';
+const stoppingNote = () => tr('rv.stopping', 'Stopping after this position...');
+const stoppedNote = () => tr('rv.stopped', 'Stopped.');
 function settleStopNote() {
-    if ($('rv_pgn_status')?.textContent === STOPPING_NOTE) note('Stopped.');
+    if ($('rv_pgn_status')?.textContent === stoppingNote()) note(stoppedNote());
 }
 
 function note(text, bad) {
@@ -1008,6 +1009,7 @@ const CLASS_COLOUR = {
     inaccuracy: '#b8860b', mistake: '#cc7722', blunder: '#b03030', ungraded: '#9aa0a6', tricky: '#6a55e8',
 };
 
+// English, and the share card's own labels: its canvas layout is sized for them. The page shows classLabel.
 const CLASS_LABEL = {
     brilliant: 'Brilliant', great: 'Great', best: 'Best', excellent: 'Excellent', good: 'Good',
     book: 'Book', forced: 'Forced', inaccuracy: 'Inaccuracy', mistake: 'Mistake', miss: 'Miss',
@@ -1015,10 +1017,13 @@ const CLASS_LABEL = {
 };
 // The class nobody knows yet explains itself on hover; read at render time, after the locale loaded.
 const CLASS_TIP = {tricky: () => tr('rv.tip.class_tricky', 'Tricky: a Good move or an Inaccuracy that sets the opponent a hard problem, a sacrifice or a threat (a fork, a mate threat) most players at that rating would not play.')};
+const classLabel = (k) => tr(`rv.class.${k}`, CLASS_LABEL[k]);
 // A move with no eval on one side: neutral grey, no badge, never counted.
 const UNGRADED = 'ungraded';
 const shownClass = (m) => m.klass || UNGRADED;
-const shownLabel = (k) => (k === UNGRADED ? 'Not graded' : CLASS_LABEL[k]);
+const shownLabel = (k) => (k === UNGRADED ? tr('rv.class.ungraded', 'Not graded') : classLabel(k));
+// "Opening" / "Middlegame" / "Endgame": the cards, the strength cards and the graph's dividers
+const phaseLabel = (k) => tr(`rv.phase.${k}`, k.charAt(0).toUpperCase() + k.slice(1));
 
 // ---- FIT HUMANIZE TO A REAL PLAYER --------------------------------------------------------------
 // Counting this player's moves per cp-loss band IS the Humanize mix that reproduces them: the
@@ -1098,7 +1103,7 @@ function renderHeader() {
     // ECO, name, and the first move past the last position the table names
     if (report.book.name) {
         const exit = Core.bookExit(report.moves, report.book);
-        bits.push(esc(report.book.name) + (exit ? `, left theory with ${esc(moveLabel(exit))}` : ''));
+        bits.push(esc(report.book.name) + (exit ? esc(tr('rv.left_theory', ', left theory with {move}', {move: moveLabel(exit)})) : ''));
     }
     if (report.ccr) {
         bits.push(`chess.com Game Review${report.ccrStrength ? ` - ${esc(report.ccrStrength)}` : ''}`);
@@ -1106,10 +1111,11 @@ function renderHeader() {
         // engineName is set when chess.com's own Stockfish searched, not ours
         const eng = ENGINES.find(e => e.id === report.engineId);
         const budget = report.opts.limitKind === 'depth'
-            ? `depth ${report.opts.limitValue}` : `${report.opts.limitValue}ms/move`;
+            ? tr('rv.hdr_depth', 'depth {n}', {n: report.opts.limitValue})
+            : tr('rv.hdr_ms', '{n}ms/move', {n: report.opts.limitValue});
         const name = report.opts.engineName || (eng ? eng.label : report.engineId);
-        const pool = report.opts.workers > 1 ? `, ${report.opts.workers} engines` : '';
-        bits.push(`${esc(name)}, ${budget}, ${report.opts.multipv} line(s)${pool}`);
+        const pool = report.opts.workers > 1 ? tr('rv.hdr_engines', ', {n} engines', {n: report.opts.workers}) : '';
+        bits.push(`${esc(name)}, ${esc(budget)}, ${esc(tr('rv.hdr_lines', '{n} line(s)', {n: report.opts.multipv}))}${esc(pool)}`);
     }
     // the classifier's verdict on the game sits under the names, not in the scrolling status
     const summary = report.ee?.summary || report.ccrSummary || report.prose?.summary || '';
@@ -1120,13 +1126,13 @@ function renderHeader() {
         + (summary ? `<div class="rv-gamenote">\u201c${esc(summary)}\u201d</div>` : '')
         // The prose is chess.com's coach and every number is ours: say so, with how often they disagreed.
         + (report.prose
-            ? `<div class="rv-meta">${report.prose.error
-                ? `No commentary: ${esc(report.prose.error)}`
-                : `Commentary by chess.com\u2019s coach v${esc(String(report.prose.version || '?'))} on our own analysis`
-                  + ` \u2014 ${report.prose.got} of ${report.prose.of} moves`
+            ? `<div class="rv-meta">${esc(report.prose.error
+                ? tr('rv.no_commentary', 'No commentary: {error}', {error: report.prose.error})
+                : tr('rv.commentary_by', 'Commentary by chess.com\u2019s coach v{v} on our own analysis - {got} of {of} moves',
+                     {v: String(report.prose.version || '?'), got: report.prose.got, of: report.prose.of})
                   + (report.prose.disagreed
-                      ? `, and it graded ${report.prose.disagreed} differently from us`
-                      : ', agreeing with our grades throughout')}</div>`
+                      ? tr('rv.commentary_disagreed', ', and it graded {n} differently from us', {n: report.prose.disagreed})
+                      : tr('rv.commentary_agreed', ', agreeing with our grades throughout')))}</div>`
             : '');
 }
 
@@ -1137,23 +1143,24 @@ function renderCards() {
         const counts = report.counts[color];
         const rows = Core.CLASS_ORDER
             .filter(k => counts[k])
-            .map(k => `<div class="rv-kv rv-c-${k}"${CLASS_TIP[k] ? ` title="${esc(CLASS_TIP[k]())}"` : ''}><span>${classIcon(k)}<b>${CLASS_LABEL[k]}</b></span><span>${counts[k]}</span></div>`)
+            .map(k => `<div class="rv-kv rv-c-${k}"${CLASS_TIP[k] ? ` title="${esc(CLASS_TIP[k]())}"` : ''}><span>${classIcon(k)}<b>${esc(classLabel(k))}</b></span><span>${counts[k]}</span></div>`)
             .join('');
         const ph = Core.phaseAccuracy(report.moves, color, report.phases);
         const phases = Object.values(ph).some(x => x.acc != null)
-            ? `<div class="rv-phases">${[['opening', 'Opening'], ['middlegame', 'Middlegame'], ['endgame', 'Endgame']].map(([k, lab]) =>
-                `<span title="${esc(`${lab}: ${ph[k].n} move${ph[k].n === 1 ? '' : 's'}`)}"><i>${lab}</i>`
+            ? `<div class="rv-phases">${['opening', 'middlegame', 'endgame'].map(k => [k, phaseLabel(k)]).map(([k, lab]) =>
+                `<span title="${esc(ph[k].n === 1 ? tr('rv.phase_move_one', '{phase}: 1 move', {phase: lab})
+                    : tr('rv.phase_moves', '{phase}: {n} moves', {phase: lab, n: ph[k].n}))}"><i>${esc(lab)}</i>`
                 + `<b>${ph[k].acc == null ? '-' : ph[k].acc.toFixed(0) + '%'}</b></span>`).join('')}</div>`
             : '';
         return `<div class="rv-card">
             <h4>${esc(playerLine(color))}</h4>
             <div class="rv-big">${acc == null ? ' - ' : acc.toFixed(1) + '%'}</div>
-            <div class="rv-sub">accuracy over ${ind.moves} moves</div>
+            <div class="rv-sub">${esc(tr('rv.card_accuracy', 'accuracy over {n} moves', {n: ind.moves}))}</div>
             ${phases}
             <div style="margin-top:10px">${rows}</div>
-            <div class="rv-kv" style="margin-top:8px"><span>Avg. centipawn loss</span><span>${ind.acpl ?? ' - '}</span></div>
-            ${ind.top1 == null ? '' : `<div class="rv-kv"><span>Engine's first choice</span><span>${(ind.top1 * 100).toFixed(0)}%</span></div>`}
-            ${ind.secMedian == null ? '' : `<div class="rv-kv"><span>Median think time</span><span>${ind.secMedian.toFixed(1)}s</span></div>`}
+            <div class="rv-kv" style="margin-top:8px"><span>${esc(tr('rv.card_acpl', 'Avg. centipawn loss'))}</span><span>${ind.acpl ?? ' - '}</span></div>
+            ${ind.top1 == null ? '' : `<div class="rv-kv"><span>${esc(tr('rv.card_top1', 'Engine\'s first choice'))}</span><span>${(ind.top1 * 100).toFixed(0)}%</span></div>`}
+            ${ind.secMedian == null ? '' : `<div class="rv-kv"><span>${esc(tr('rv.card_think', 'Median think time'))}</span><span>${ind.secMedian.toFixed(1)}s</span></div>`}
         </div>`;
     };
     $('rv_cards').innerHTML = card('w') + card('b');
@@ -1167,10 +1174,11 @@ function renderTurning() {
     const keys = Core.keyMoments(report.moves, 5);
     el.classList.toggle('hidden', !keys.length);
     if (!keys.length) { el.innerHTML = ''; return; }
-    el.innerHTML = `<span class="rv-keys-h">Key moments</span>` + keys.map(k => {
+    el.innerHTML = `<span class="rv-keys-h">${esc(tr('rv.key_moments', 'Key moments'))}</span>` + keys.map(k => {
         const kl = shownClass(k.m);
-        const tip = `${moveLabel(k.m)} ${shownLabel(kl)}: White ${Math.round(k.wBefore)}% to ${Math.round(k.wAfter)}%`
-            + (k.turning ? ' - the game turned here' : '');
+        const tip = tr('rv.key_tip', '{move} {grade}: White {a}% to {b}%',
+            {move: moveLabel(k.m), grade: shownLabel(kl), a: Math.round(k.wBefore), b: Math.round(k.wAfter)})
+            + (k.turning ? tr('rv.key_turned', ' - the game turned here') : '');
         const chip = `<button type="button" class="rv-key rv-c-${kl}${k.turning ? ' rv-key-turn' : ''}" data-ply="${k.ply}" title="${esc(tip)}">`
             + `${classIcon(kl)}<b>${esc(moveLabel(k.m))}</b>`
             + `<span class="rv-key-sw">${Math.round(k.wBefore)}\u2192${Math.round(k.wAfter)}%</span></button>`;
@@ -1336,7 +1344,7 @@ function renderRetry() {
         const g = attempt.grade;
         const bits = [];
         if (attempt.pending) bits.push(`<b>${esc(label)}</b>`, 'the engine is checking it...');
-        else if (!g) bits.push(`<b>${esc(label)}</b>`, '<span class="rv-c-ungraded"><span class="rv-klass">Not graded</span></span>', 'the engine gave no score for it');
+        else if (!g) bits.push(`<b>${esc(label)}</b>`, `<span class="rv-c-ungraded"><span class="rv-klass">${esc(shownLabel(UNGRADED))}</span></span>`, 'the engine gave no score for it');
         else {
             bits.push(`<span class="rv-c-${g.klass}"><span class="rv-klass">${shownLabel(g.klass)}</span></span> <b>${esc(label)}</b>`);
             bits.push(`${side}'s win chance ${Math.round(g.winAfter)}%`);
@@ -1450,7 +1458,7 @@ function buildClockSvg(box) {
         <rect x="0" y="0" width="${W}" height="${H}" fill="var(--mp-raised)"/>
         <line x1="0" y1="${MID}" x2="${W}" y2="${MID}" stroke="var(--mp-line)" stroke-width="1"/>
         ${bars}
-        <text x="4" y="11" ${font}>time per move</text>
+        <text x="4" y="11" ${font}>${esc(tr('rv.time_per_move', 'Time per move'))}</text>
         <text x="${W - 4}" y="11" text-anchor="end" ${font}>${top >= 60 ? (top / 60).toFixed(1) + ' min' : Math.round(top) + 's'}</text>
         <line id="rv_clock_cursor" x1="0" y1="0" x2="0" y2="${H}" stroke="var(--mp-on)" stroke-width="2"/>
     </svg>`;
@@ -1475,16 +1483,16 @@ function buildGraphSvg(live, box) {
         .filter(m => m.klass === 'blunder' || m.klass === 'mistake' || m.klass === 'tricky')
         .map(m => `<circle cx="${x(m.ply + 1).toFixed(1)}" cy="${y(report.positions[m.ply + 1].lines?.[0]?.cp ?? 0).toFixed(1)}"
                     r="5" fill="${live ? 'var(--rv-c)' : CLASS_COLOUR[m.klass]}" stroke="${col.bg}" stroke-width="1.5"
-                    ${live ? `class="rv-c-${m.klass}"` : ''}><title>${esc(moveLabel(m))} ${CLASS_LABEL[m.klass]}</title></circle>`)
+                    ${live ? `class="rv-c-${m.klass}"` : ''}><title>${esc(moveLabel(m))} ${esc(classLabel(m.klass))}</title></circle>`)
         .join('');
     // phases on lichess's own divider, as lines: fill already means "who is better"
     const ph = report.phases || {};
-    const phaseSvg = [[ph.mid, 'middlegame'], [ph.end, 'endgame']].filter(([ply]) => ply != null).map(([ply, label]) => {
+    const phaseSvg = [[ph.mid, phaseLabel('middlegame')], [ph.end, phaseLabel('endgame')]].filter(([ply]) => ply != null).map(([ply, label]) => {
         const px = x(Math.min(ply, pts.length - 1));
         return `<line x1="${px.toFixed(1)}" y1="0" x2="${px.toFixed(1)}" y2="${H}" `
             + `stroke="${col.mid}" stroke-width="1" stroke-dasharray="4 4" opacity="0.85"/>`
             + `<text x="${(px + 6).toFixed(1)}" y="13" fill="${col.mid}" font-size="11" `
-            + `font-family="-apple-system, system-ui, sans-serif">${label}</text>`;
+            + `font-family="-apple-system, system-ui, sans-serif">${esc(label)}</text>`;
     }).join('');
 
     return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
@@ -1552,7 +1560,7 @@ function moveCell(m) {
     // White's perspective like every number on the page: a black mistake reads +N.
     const swing = (m.cpLoss == null || m.cpLoss < 1) ? null : Math.round(m.cpLoss) * (m.color === 'w' ? -1 : 1);
     const loss = swing == null ? '' : (swing > 0 ? `+${swing}` : `−${Math.abs(swing)}`);
-    const title = shownLabel(k) + (alt ? ` - chess.com's coach: ${CLASS_LABEL[alt]}` : '');
+    const title = shownLabel(k) + (alt ? ` - ${tr('rv.coach_grade', 'chess.com\'s coach:')} ${classLabel(alt)}` : '');
     return `<div class="rv-mcell rv-c-${k}${alt ? ' rv-alt' : ''}" data-ply="${m.ply}" title="${esc(title)}">
         ${classIcon(k)}<span class="rv-san">${esc(m.san)}</span>
         <span class="rv-loss">${loss}</span></div>`;
@@ -1601,7 +1609,6 @@ function renderStrength() {
       + `<b>This is a strength estimate, not a fair-play measurement</b>: a player using an engine reads as `
       + `STRONGER here, not as suspicious, and one game is a small sample however it is counted.`;
 
-    const PHASE_LBL = {opening: 'Opening', middlegame: 'Middlegame', endgame: 'Endgame'};
     const card = (color, s) => {
         if (!s) return '';
         const spread = s.low === s.high ? `${s.low}` : `${s.low}–${s.high}`;
@@ -1615,7 +1622,7 @@ function renderStrength() {
         }).join('');
         const ph = ['opening', 'middlegame', 'endgame']
             .filter(k => s.phases[k])
-            .map(k => `<span><b>${PHASE_LBL[k]}</b> ${s.phases[k].best}</span>`).join('');
+            .map(k => `<span><b>${esc(phaseLabel(k))}</b> ${s.phases[k].best}</span>`).join('');
         return `<div class="rv-card">
             <h4>${esc(playerName(color))}</h4>
             <div class="rv-big">${s.best}</div>
@@ -1830,7 +1837,7 @@ function renderBatch() {
             <span>${p.ind.realTop1 == null ? ' - ' : Math.round(p.ind.realTop1 * 100) + '%'}</span></div>
           <div class="rv-kv"><span>...in sharp positions</span>
             <span>${p.ind.sharpTop1 == null ? ' - ' : Math.round(p.ind.sharpTop1 * 100) + '%'}</span></div>
-          <div class="rv-kv"><span>Avg. centipawn loss</span><span>${p.ind.acpl ?? ' - '}</span></div>
+          <div class="rv-kv"><span>${esc(tr('rv.card_acpl', 'Avg. centipawn loss'))}</span><span>${p.ind.acpl ?? ' - '}</span></div>
         </div>
         <div class="rv-ev" style="margin-top:10px">
           <span class="rv-ev-flag rv-ev-${p.est.level}">${esc(p.est.level)}</span>${esc(p.est.text)}
@@ -2124,22 +2131,22 @@ function renderDetail(pos, played) {
     const el = $('rv_move_detail');
     if (!el) return;
     if (!played) {
-        el.innerHTML = `<span class="rv-meta">Start position${report.book.name ? ` - ${esc(report.book.name)}` : ''}.</span>`;
+        el.innerHTML = `<span class="rv-meta">${esc(tr('rv.start_position', 'Start position'))}${report.book.name ? ` - ${esc(report.book.name)}` : ''}.</span>`;
     } else {
         const k = shownClass(played);
         const alt = coachGrade(played);
         const bits = [`<span class="rv-c-${k}"><span class="rv-klass">${shownLabel(k)}</span></span>`
-            + (alt ? ` <span class="rv-c-${alt} rv-alt-grade">- chess.com's coach: <span class="rv-klass">${CLASS_LABEL[alt]}</span></span>` : ''),
+            + (alt ? ` <span class="rv-c-${alt} rv-alt-grade">- ${esc(tr('rv.coach_grade', 'chess.com\'s coach:'))} <span class="rv-klass">${esc(classLabel(alt))}</span></span>` : ''),
             `<b>${esc(moveLabel(played))}</b>`];
-        if (played.cpLoss > 0) bits.push(`gave up ${Math.round(played.cpLoss)}cp`);
-        if (played.rank) bits.push(`engine's #${played.rank}`);
-        else if (played.best) bits.push(`engine played ${esc(uciToSan(report.positions[played.ply].fen, played.best))}`);
-        if (played.seconds != null) bits.push(`${played.seconds.toFixed(1)}s spent`);
-        if (played === Core.bookExit(report.moves, report.book)) bits.push('the first move out of the opening book');
+        if (played.cpLoss > 0) bits.push(esc(tr('rv.d_gave_up', 'gave up {n}cp', {n: Math.round(played.cpLoss)})));
+        if (played.rank) bits.push(esc(tr('rv.d_rank', 'engine\'s #{n}', {n: played.rank})));
+        else if (played.best) bits.push(esc(tr('rv.d_engine_played', 'engine played {move}', {move: uciToSan(report.positions[played.ply].fen, played.best)})));
+        if (played.seconds != null) bits.push(esc(tr('rv.d_spent', '{s}s spent', {s: played.seconds.toFixed(1)})));
+        if (played === Core.bookExit(report.moves, report.book)) bits.push(esc(tr('rv.d_book_exit', 'the first move out of the opening book')));
         if (played.maiaMove) {
-            bits.push(played.maiaMatch
-                ? 'the human model expected this'
-                : `the human model expected ${esc(uciToSan(report.positions[played.ply].fen, played.maiaMove))}`);
+            bits.push(esc(played.maiaMatch
+                ? tr('rv.d_human_this', 'the human model expected this')
+                : tr('rv.d_human_other', 'the human model expected {move}', {move: uciToSan(report.positions[played.ply].fen, played.maiaMove)})));
         }
         if (played.commentary) bits.push(`<span class="rv-ccr-say">${esc(played.commentary)}</span>`);
         el.innerHTML = bits.join(' · ') + (canRetry(played)
@@ -2630,9 +2637,10 @@ function parsePgnBox(pick) {
         row.classList.add('hidden');
     }
     if (!text.trim()) note('');
-    else if (!games.length) note('No games found in that text. A PGN needs at least one move.', true);
-    else note(`${games.length} game${games.length > 1 ? 's' : ''} read`
-        + (games.length === 1 ? ` - ${Math.ceil(games[0].moves.length / 2)} moves` : '') + '.'
+    else if (!games.length) note(tr('rv.no_games', 'No games found in that text. A PGN needs at least one move.'), true);
+    else note((games.length === 1
+            ? tr('rv.one_game_read', '1 game read - {n} moves.', {n: Math.ceil(games[0].moves.length / 2)})
+            : tr('rv.games_read', '{n} games read.', {n: games.length}))
         + detectVariantFrom(selectedGame()));
     syncRunAll();
 }
@@ -2659,7 +2667,7 @@ let runInputText = '', runInputPick = '0';
 // `all`: a per-click choice; a stored toggle silently turned later pastes into N analyses.
 async function onRun(all = false) {
     if (running) return;
-    if (!games.length) return note('Paste a PGN first.', true);
+    if (!games.length) return note(tr('rv.paste_pgn', 'Paste a PGN first.'), true);
     // Four-player takes its own lane (review-4pc.js): no chess.js positions, 8x8 board or human pass.
     // The GAME decides: setCfg's cache write can land after the click. A new run is a new game's report,
     // so the old one goes first, before the four-player branch too.
@@ -2749,7 +2757,7 @@ async function onRun(all = false) {
         else if (done[done.length - 1].strengthStopped) note('Stopped: the strength estimate did not finish, so this report has none.');
         $('rv-report')?.scrollIntoView({behavior: 'smooth', block: 'start'});
     } catch (e) {
-        if (cancel) note('Stopped.');
+        if (cancel) note(stoppedNote());
         else note(String(e.message || e), true);
         progress(0, '');
         $('rv_progress_wrap')?.classList.add('hidden');
@@ -3067,7 +3075,7 @@ function updateEngineOptions() {
         // overwrote the saved engine below
         const missing = e.kind === 'native' && nativeAvailable?.[e.id] === false;
         return `<option value="${e.id}"${missing ? ' disabled' : ''}>`
-            + `${esc(e.label + (missing ? ' - host not installed' : ''))}</option>`;
+            + `${esc(e.label + (missing ? tr('rv.host_missing', ' - host not installed') : ''))}</option>`;
     }).join('');
     const opt = [...sel.options].find(o => o.value === current && !o.disabled);
     sel.value = opt ? current : ([...sel.options].find(o => !o.disabled)?.value || ENGINES[0].id);
@@ -3177,7 +3185,7 @@ class ReviewPage {
             if (running) { pickTimer = setTimeout(syncPick, 250, true); return; }
             if (games.length < 2) return;
             const said = detectVariantFrom(selectedGame());
-            if (!late) note(`${games.length} games read.` + said);
+            if (!late) note(tr('rv.games_read', '{n} games read.', {n: games.length}) + said);
             else if (said && $('rv_pgn_status')) $('rv_pgn_status').textContent += said;
         };
         $('rv_game_select')?.addEventListener('change', () => { clearTimeout(pickTimer); syncPick(false); });
@@ -3197,7 +3205,7 @@ class ReviewPage {
             get.classList.toggle('hidden', !!have);
             forget?.classList.toggle('hidden', !have);
             upd?.classList.toggle('hidden', !have);
-            if (upd) upd.textContent = eeFound ? `Update to v${eeFound}` : 'Check for update';
+            if (upd) upd.textContent = eeFound ? tr('rv.ee_update_to', 'Update to v{v}', {v: eeFound}) : tr('rv.ee_check_update', 'Check for update');
             run.disabled = !have;
             if (have) eeSay(`Engine ready (${mb(have.bytes)} MB, v${eeInstalled}, kept on this machine).`
                 + (eeFound ? ` v${eeFound} is available.` : ''));
@@ -3258,7 +3266,7 @@ class ReviewPage {
             const build = sfBuildNow();
             const have = await sfCached(build);
             const get = $('rv_sf_get');
-            if (get) get.textContent = `Download ${sfNiceName(build)} (${sfSize(build)})`;
+            if (get) get.textContent = tr('rv.sf_download', 'Download {name} ({size})', {name: sfNiceName(build), size: sfSize(build)});
             get?.classList.toggle('hidden', !!have);
             $('rv_sf_forget')?.classList.toggle('hidden', !have);
             sfSay(have
@@ -3383,7 +3391,7 @@ class ReviewPage {
                 // optional: ended on another options page, there is no report to scroll to
                 $('rv-report')?.scrollIntoView({behavior: 'smooth', block: 'start'});
             } catch (e) {
-                eeSay(cancel ? 'Stopped.' : String(e.message || e), !cancel);
+                eeSay(cancel ? stoppedNote() : String(e.message || e), !cancel);
                 progress(0, '');
                 $('rv_progress_wrap')?.classList.add('hidden');
             } finally {
@@ -3409,14 +3417,14 @@ class ReviewPage {
                 ccrLastDetail = bad ? (detail || '') : '';
                 $('rv_ccr_ticket')?.classList.toggle('hidden', !bad);
             };
-            if (!pgn.trim()) return say('Load a game first - paste a PGN or fetch one above.', true);
-            if (!(await ccrConsent())) return say('Cancelled - accept the caution to run a chess.com review.', false);
+            if (!pgn.trim()) return say(tr('rv.ccr_no_game', 'Load a game first - paste a PGN or fetch one above.'), true);
+            if (!(await ccrConsent())) return say(tr('rv.ccr_cancelled', 'Cancelled - accept the caution to run a chess.com review.'), false);
             btn.disabled = true;
             const was = btn.textContent;
-            btn.textContent = 'Asking…';
+            btn.textContent = tr('rv.ccr_asking', 'Asking\u2026');
             // a constant, so it cannot vanish in the round trip like a select on a closed page
             const tier = CCR_TIER_SENT;
-            say(`Sent to chess.com (${tier}). The game leaves this machine now; waiting on their answer…`);
+            say(tr('rv.ccr_sent', 'Sent to chess.com ({tier}). The game leaves this machine now; waiting on their answer\u2026', {tier}));
             ccrPane(null, false, false);
             const game = buildCcrGame(pgn);
             if (game.error) { btn.disabled = false; btn.textContent = was; return say(game.error, true); }
@@ -3454,8 +3462,8 @@ class ReviewPage {
                     ccrPane(renderCcrReview(review, pgn), true, true);
                 }
                 const rt = review.ratings && review.ratings.white != null
-                    ? `, ~${review.ratings.white}/${review.ratings.black} rating` : '';
-                say(`Reviewed by chess.com via your logged-in tab${rt}. The board below is playable; Save for the raw protobuf.`);
+                    ? tr('rv.ccr_rating', ', ~{w}/{b} rating', {w: review.ratings.white, b: review.ratings.black}) : '';
+                say(tr('rv.ccr_done', 'Reviewed by chess.com via your logged-in tab{rating}. The board below is playable; Save for the raw protobuf.', {rating: rt}));
                 return;
             }
             if (!n) {
@@ -3467,9 +3475,9 @@ class ReviewPage {
             ccrPane(ccrJson, true, true);
         });
         $('rv_ccr_copy')?.addEventListener('click', async (e) => {
-            try { await navigator.clipboard.writeText(ccrJson || ''); e.target.textContent = 'Copied ✓'; }
-            catch (err) { e.target.textContent = 'Copy failed'; }
-            setTimeout(() => e.target.textContent = 'Copy JSON', 1200);
+            try { await navigator.clipboard.writeText(ccrJson || ''); e.target.textContent = tr('rv.copied', 'Copied ✓'); }
+            catch (err) { e.target.textContent = tr('rv.copy_failed', 'Copy failed'); }
+            setTimeout(() => e.target.textContent = tr('rv.ccr_copy_json', 'Copy JSON'), 1200);
         });
         $('rv_ccr_save')?.addEventListener('click', () =>
             saveBlob(new Blob([ccrJson || ''], {type: 'application/json'}), 'chesscom-review.json'));
@@ -3477,8 +3485,8 @@ class ReviewPage {
             const body = `Mephisto chess.com review error:\n${ccrLastError || '(no message)'}\n`
                 + (ccrLastDetail ? `Detail: ${ccrLastDetail}\n` : '') + `\nWhat I did:\n`;
             navigator.clipboard.writeText(body).catch(() => {});
-            e.target.textContent = 'Copied ✓ - opening ticket';
-            setTimeout(() => { e.target.textContent = 'Copy error & open ticket'; }, 1500);
+            e.target.textContent = tr('rv.ccr_ticket_copied', 'Copied ✓ - opening ticket');
+            setTimeout(() => { e.target.textContent = tr('rv.ccr_ticket', 'Copy error & open ticket'); }, 1500);
             window.open('https://github.com/IchNukeDichWeg/Mephisto/issues/new', '_blank', 'noopener');
         });
         // drop a PGN anywhere on the section; a non-file drag is left alone
@@ -3490,7 +3498,7 @@ class ReviewPage {
         });
         $('rv_clip_btn').addEventListener('click', async () => {
             try { loadPgnText(await navigator.clipboard.readText()); }
-            catch (e) { note('Could not read the clipboard. Paste into the box instead.', true); }
+            catch (e) { note(tr('rv.clipboard_failed', 'Could not read the clipboard. Paste into the box instead.'), true); }
         });
         $('rv_sample_btn').addEventListener('click', () => loadPgnText(SAMPLE_PGN));
         $('rv_clear_btn').addEventListener('click', () => loadPgnText(''));
@@ -3498,7 +3506,7 @@ class ReviewPage {
             const btn = $('rv_fetch_btn');
             const site = $('rv_fetch_site')?.value || 'chesscom';
             btn.disabled = true;
-            note(`Fetching from ${site === 'lichess' ? 'lichess.org' : 'chess.com'}...`);
+            note(tr('rv.fetching', 'Fetching from {site}...', {site: site === 'lichess' ? 'lichess.org' : 'chess.com'}));
             try { loadPgnText(await (site === 'lichess' ? fetchLichess : fetchChesscom)($('rv_user').value)); }
             catch (e) { note(String(e.message || e), true); }
             finally { btn.disabled = false; }
@@ -3647,7 +3655,7 @@ class ReviewPage {
             // An unbounded search never returns on its own: interrupt it on EVERY engine of the pool, or N-1
             // keep searching after "Stopped.".
             for (const e of (activeEngines.length ? activeEngines : [activeEngine])) try { e?.stopSearch?.(); } catch (err) { /* already gone */ }
-            note(STOPPING_NOTE);
+            note(stoppingNote());
         });
         $('rv_export').addEventListener('click', () => exportHtml($('rv_export')));
         $('rv_pgn_copy')?.addEventListener('click', copyPgn);
@@ -3669,13 +3677,13 @@ class ReviewPage {
             const btn = $('rv_fit');
             // the translated label (data-i18n), not an English literal
             const fitLabel = () => tr('rv.fit_humanize', 'Fit Humanize to a player');
-            if (!fit) { btn.textContent = 'No gradeable moves'; setTimeout(() => btn.textContent = fitLabel(), 2500); return; }
+            if (!fit) { btn.textContent = tr('rv.fit_none', 'No gradeable moves'); setTimeout(() => btn.textContent = fitLabel(), 2500); return; }
             for (const [k, v] of Object.entries(fit.pct)) MephistoConfig.set(`humanize_${k}`, String(v));
             // Play-like matching and a target accuracy both override these shares, so without this the fit
             // changed nothing. The pair is the Error Model "Custom mix".
             setCfg('humanize_target_acc', 0);
             setCfg('humanize_match', false);
-            btn.textContent = `Fitted from ${fit.n} moves - Play-like matching off`;
+            btn.textContent = tr('rv.fit_done', 'Fitted from {n} moves - Play-like matching off', {n: fit.n});
             setTimeout(() => btn.textContent = fitLabel(), 4000);
         });
         $('rv_first').addEventListener('click', () => showPly(0));
@@ -3741,7 +3749,7 @@ class ReviewPage {
         if (charmSaid?.bad) charmReady.finally(() => statusLine('rv_charm_status', charmSaid.text, true));
         // ...and a chess.com review still out: this button would send a second game
         const ccrBtn = $('rv_ccr_run');
-        if (ccrInFlight && ccrBtn) { ccrBtn.disabled = true; ccrBtn.textContent = 'Asking\u2026'; }
+        if (ccrInFlight && ccrBtn) { ccrBtn.disabled = true; ccrBtn.textContent = tr('rv.ccr_asking', 'Asking\u2026'); }
     }
 }
 
