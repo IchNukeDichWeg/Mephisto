@@ -2025,7 +2025,17 @@ function drawEvalBar({frac, text, winningWhite, history, phases, stats, bar: wan
     const white = bar.querySelector('.mephisto-evalbar-white');
     const num = bar.querySelector('.mephisto-evalbar-num');
 
-    bar.style.left = `${bounds.left + window.scrollX - GAP - BAR_W}px`;
+    // left of the board, or right of it when that would start off the page: lichess's two-column layout
+    // puts the board 11-14 px from the left edge (1024x768, 960x1000), and the bar sat at x -25, unseen.
+    // On the right the gap is 2 px, not 8: lichess's side column starts 15 px past the board and its clock
+    // digits 30 px (measured at 960-1024 px), so the bar ends just short of them. Over the board it would
+    // hide pieces, so x 0 is only the last resort for a board with no room on either side.
+    let barX = bounds.left + window.scrollX - GAP - BAR_W;
+    if (barX < 0) {
+        const right = bounds.left + bounds.width + 2;
+        barX = (right + BAR_W <= document.documentElement.clientWidth) ? right + window.scrollX : 0;
+    }
+    bar.style.left = `${barX}px`;
     bar.style.top = `${bounds.top + window.scrollY}px`;
     bar.style.width = `${BAR_W}px`;
     bar.style.height = `${bounds.height}px`;

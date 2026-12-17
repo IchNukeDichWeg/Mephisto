@@ -5413,3 +5413,32 @@ function panelDragRig(opts = {}) {
     ok('VIS-OVERLAYS-11 (3.1.343): the eval graph phase labels are >= 4.5:1',
        fills.length === 3 && fills.every(f => ratio(f, gBg) >= 4.5), fills.map(f => +ratio(f, gBg).toFixed(2)));
 }
+// ---- audit 3.1.343 SHOT-LIVE-2: the site eval bar never starts off the page when the board hugs the left edge ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const mkEl = () => {
+        const kids = [];
+        return {style: {}, id: '', className: '', textContent: '', kids, append: (...k) => kids.push(...k),
+            querySelector: (sel) => kids.find(k => '.' + k.className === sel) || null};
+    };
+    let placed = {}, bounds = null;
+    const c = vm.createContext({window: {scrollX: 0, scrollY: 0}, Math,
+        getOrientation: () => 'white', clickableBoardBounds: () => bounds,
+        clearEvalBar: () => {}, drawEvalHistory: () => {}, drawLiveStats: () => {},
+        overlayEl: (id) => placed[id] || null, getOverlayRoot: () => ({appendChild: (el) => { placed[el.id] = el; }}),
+        document: {createElement: mkEl, documentElement: {clientWidth: 1024}},
+        EVALBAR_OVERLAY_ID: 'bar', BOARD_OVERLAY_Z: 9});
+    vm.runInContext(declSrc(s, 'overlayBox') + '\n' + declSrc(s, 'drawEvalBar'), c);
+    const leftAt = (b, sx = 0, vw = 1024) => {
+        bounds = b; c.window.scrollX = sx; c.document.documentElement.clientWidth = vw;
+        vm.runInContext("drawEvalBar({frac: 0.6, text: '0.3', winningWhite: true})", c);
+        return parseFloat(placed.bar.style.left);
+    };
+    // lichess at 1024x768: board 11..598 (measured live), right column from 613
+    const got = [leftAt({left: 100, top: 60, width: 500, height: 500}), leftAt({left: 11, top: 60, width: 587, height: 587}),
+                 leftAt({left: 11, top: 60, width: 587, height: 587}, 20), leftAt({left: 11, top: 60, width: 587, height: 587}, 40), leftAt({left: 4, top: 0, width: 1016, height: 1016})];
+    ok('SHOT-LIVE-2 (3.1.343): room on the left keeps the bar there; a flush-left board gets it on its right; no room anywhere clamps to 0',
+       JSON.stringify(got) === JSON.stringify([64, 600, 620, 15, 0]), got);
+    ok('SHOT-LIVE-2 (3.1.343): the bar is never placed at a negative page x', got.every(x => x >= 0), got);
+}
