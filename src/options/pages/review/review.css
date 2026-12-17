@@ -327,7 +327,10 @@ html.dark .rv-player .rv-p-title { color: #c9a227; }
 }
 .rv-detail .rv-klass { font-weight: 600; color: var(--rv-t); }
 
-.rv-lines { flex: 0 0 auto; margin-top: 10px; }
+/* Five lines (29px each) at most, the rest a scroll away, and it gives way before the move list does: at
+   Lines 10 on a 1200px window the 289px of lines left the move list 2px of a 340px column and pushed
+   the column 46px past the board. */
+.rv-lines { flex: 0 1 auto; margin-top: 10px; max-height: 146px; overflow-y: auto; }
 .rv-line {
     display: flex;
     gap: 10px;
@@ -539,6 +542,8 @@ html.dark .rv-ev-strong  { color: #e06060; }
     .rv-boardrow { grid-template-columns: 26px minmax(0, 1fr); }
     .rv-rightcell { grid-column: 1 / -1; grid-row: 4; position: static; }
     .rv-right { position: static; }
+    /* below the board the page scrolls: every line shows */
+    .rv-lines { max-height: none; }
     /* one column: multicol under a max-height spilled sideways and overflow-x:hidden cut the game */
     .rv-moves { max-height: 420px; }
 }
