@@ -185,9 +185,11 @@ html.dark .an-status.an-err { color: #f07a7a; }
 .an-lrow:first-child { border-top: none; }
 .an-lrow:hover { background: var(--mp-hair); }
 .an-lrow.an-top { font-weight: 600; }
+/* black digits: the fills are also the arrows' colours, so they stay, and #fff on them was 2.9-4.4:1.
+   #000 is 4.8:1 on the darkest (#a8657f, the human rows) and up to 7.2:1 on the rest (AA wants 4.5:1). */
 .an-lrank {
     font-size: 10px;
-    color: #fff;
+    color: #000;
     background: var(--an-rank, #7f8b95);
     border-radius: 50%;
     width: 16px; height: 16px;

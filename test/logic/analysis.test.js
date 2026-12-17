@@ -2710,3 +2710,22 @@ globalThis.largeBoardTable = () => {
        && /\.an-bar-flip \.an-bar-num \{ bottom: auto; top: 4px; \}/.test(css)
        && /\.an-bar-flip \.an-bar-num\.an-num-top \{ top: auto; bottom: 4px; \}/.test(css));
 }
+// ---- SHOT-ANALYSIS-21: a line's rank digit is 4.5:1 or more on every rank fill (white was 2.9-4.4:1) ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const lum = (h) => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255)
+        .map(x => x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+    const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const css = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const list = (name) => ((aj.match(new RegExp(`const ${name} = \\[([^\\]]*)\\]`)) || [, ''])[1].match(/#[0-9a-f]{6}/gi) || []);
+    // every fill a row can get: both engines' ranks, the literal ones (human, book) and the CSS fallback
+    const fills = [...new Set([...list('RANK_COLOURS'), ...list('RANK_COLOURS_B'),
+        ...[...aj.matchAll(/lineRow\(i, '(#[0-9a-f]{6})'/gi)].map(m => m[1]),
+        ...(css.match(/\.an-lrank \{[^}]*background: var\(--an-rank, (#[0-9a-f]{6})\)/) || []).slice(1)])];
+    const hex = (h) => h && (h.length === 4 ? '#' + [...h.slice(1)].map(x => x + x).join('') : h);
+    const text = hex((css.match(/\.an-lrank \{[^}]*?color: (#[0-9a-f]{6}|#[0-9a-f]{3});/i) || [, null])[1]);
+    const worst = text ? Math.min(...fills.map(f => ratio(text, f))) : 0;
+    ok('SHOT-ANALYSIS-21: the rank fills are found (both engines, human, book)', fills.length >= 9, fills);
+    ok('...the rank digit is 4.5:1 or more on every one of them', !!text && worst >= 4.5, { text, worst: +worst.toFixed(2) });
+}
