@@ -337,8 +337,10 @@ function onKey(e) {
     if (e.key === 'ArrowLeft') { go(cursor - 1); e.preventDefault(); }
     else if (e.key === 'ArrowRight') { go(cursor + 1); e.preventDefault(); }
     // Space plays the engine's first choice, read off the rendered row (legal HERE); with no move to
-    // play, space still scrolls
+    // play, space still scrolls. On a focused button or link Space is that control's own press: Chrome
+    // keeps focus on a clicked button, so Flip then Space played a move and swallowed the press.
     else if (e.key === ' ' || e.code === 'Space') {
+        if (e.target?.closest?.('button, a, [role="button"]')) return;
         const uci = topEngineUci();
         if (uci) { playUci(uci); e.preventDefault(); }
     }

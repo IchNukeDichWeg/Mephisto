@@ -2913,3 +2913,21 @@ globalThis.largeBoardTable = () => {
     ok('ANALYSIS-RARE-2: leaving within the 300 ms runs no applyGame (it started a hidden shogi/xiangqi search)', run(true) === 0, run(true));
     ok('...staying, the delayed applyGame still runs once', run(false) === 1, run(false));
 }
+// ---- audit 3.1.343 SHOT-ANALYSIS-17 / ANALYSIS-VIS-6: Space on a focused button presses the button ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const played = [];
+    const c = vm.createContext({$: () => ({}), largeGame: () => false, cursor: 3, go() {}, topEngineUci: () => 'e2e4',
+                                playUci: (u) => played.push(u)});
+    vm.runInContext(declSrc(aj, 'onKey'), c);
+    // a stand-in for Element.closest over a tag name
+    const target = (tagName) => ({tagName, closest: (sel) => (sel.split(',').map(x => x.trim().toLowerCase()).includes(tagName.toLowerCase()) ? {} : null)});
+    const press = (tagName) => { const ev = {key: ' ', code: 'Space', target: target(tagName), prevented: false, preventDefault() { this.prevented = true; }};
+        c.onKey(ev); return ev.prevented; };
+    const onButton = press('BUTTON'), onLink = press('A');
+    ok('SHOT-ANALYSIS-17: Space on a focused button or link plays nothing and leaves the press to the control',
+       played.length === 0 && !onButton && !onLink, [played, onButton, onLink]);
+    const onBody = press('BODY');
+    ok('...Space on the page itself still plays the engine\'s top move', played.join() === 'e2e4' && onBody, [played, onBody]);
+}
