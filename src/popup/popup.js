@@ -2581,11 +2581,13 @@ function render_explorer() {
     for (const m of explorer_data.moves.slice(0, 5)) {
         const w = Number(m.white) || 0, d = Number(m.draws) || 0, b = Number(m.black) || 0, n = w + d + b;
         if (!n) continue;
-        const pct = v => Math.round(100 * v / n);
+        // the running total is rounded, not each share: 1/1/1 games read 33/33/33%, a sum of 99. This
+        // way the three sum to 100, each within 1 of its true share, and a share with no games stays 0.
+        const upToW = Math.round(100 * w / n), upToD = Math.round(100 * (w + d) / n);
         // the configured notation, as the lines above (the explorer sends both; castling uci is the king's step)
         const mv = (config.move_notation === 'uci' && m.uci) ? m.uci : m.san;
         moves.push(`<div class="bk-line"><b>${esc_html(mv)}</b> ` +
-            `<span class="bk-pct">${pct(w)}/${pct(d)}/${pct(b)}%</span> ` +
+            `<span class="bk-pct">${upToW}/${upToD - upToW}/${100 - upToD}%</span> ` +
             `<span class="bk-pct">(${group_digits(n)})</span></div>`);
     }
     // W/D/L is White's side, as the database reports it: without this header a Black player read the
@@ -7829,9 +7831,12 @@ function live_stats(history, startFen = eval_history_game, seen = eval_seen) {
         if (klass) s.counts[klass] = (s.counts[klass] || 0) + 1;
         out.plies = i + 1;
     }
+    // Rounded, but 100 only for a mean of 100: accuracy_from_drop already scores a 0.22-point drop as
+    // 100, so a game with one small slip (a mean of 99.5 to 99.99) read "100%" like a flawless one.
     for (const side of ['white', 'black']) {
         const a = acc[side];
-        out[side].accuracy = a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : null;
+        const mean = a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+        out[side].accuracy = mean === null ? null : mean >= 100 ? 100 : Math.min(99, Math.round(mean));
     }
     return out;
 }

@@ -5024,3 +5024,13 @@ const G7 = (() => {
            JSON.stringify(got) === JSON.stringify([[undefined, false], [undefined, true], [undefined, true]]), got);
     }).catch(e => ok('GENERALJS-RARE-3 review: the folder flag check runs', false, String(e)));
 }
+// ---- VIS-FORMATS-13 (3.1.343): the tablebase download reads 100% only when every file is in ----
+{
+    const {ok, generalSrc} = G7;
+    const c = vm.createContext({Math});
+    vm.runInContext(declSrc(generalSrc, 'tbPct') + '\nthis.f = tbPct;', c);
+    const got = [[289, 290], [290, 290], [1, 3], [0, 0]].map(([a, b]) => c.f(a, b));
+    ok('VIS-FORMATS-13: tablebase progress is floored: 289/290 files is 99%, all of them 100%, no files 0%',
+       JSON.stringify(got) === JSON.stringify([99, 100, 33, 0]), got);
+    ok('VIS-FORMATS-13: ...and report() uses it', /const pct = tbPct\(done \+ skipped, total\);/.test(generalSrc));
+}

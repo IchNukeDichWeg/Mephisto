@@ -13327,3 +13327,33 @@ const G1 = (() => {
         ok('...the right end of the Elo slider is translated (de)', eloLbl.textContent === '3190+ / Volle Stärke', eloLbl.textContent);
     } catch (e) { fails++; console.log('FAIL SHOT-PANEL-17 threw: ' + (e && e.stack || e)); }
 }
+// VIS-FORMATS-13: Live Stats says 100% only for a flawless mean, and the explorer's three shares sum to 100.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const fnS = (n) => declSrc(psrc, n) + '\n';
+    try {
+        const c = vm.createContext({classify_history: () => []});
+        vm.runInContext('var eval_history_game = null, eval_seen = [];' + fnS('accuracy_from_drop') + fnS('win_drop_label') + fnS('live_stats'), c);
+        // White's one move drops 0.3 win% points: about 99.97, which rounded read "100%"
+        const slip = vm.runInContext('live_stats([0.5, 0.497], "startpos-ish w")', c).white.accuracy;
+        const clean = vm.runInContext('live_stats([0.5, 0.5, 0.5], "startpos-ish w")', c).white.accuracy;
+        const plain = vm.runInContext('live_stats([0.5, 0.4], "startpos-ish w")', c).white.accuracy;
+        ok('VIS-FORMATS-13: Live Stats: a small slip is 99%, not 100%', slip === 99, slip);
+        ok('VIS-FORMATS-13: ...a flawless game still reads 100%, and other means still round', clean === 100 && plain === Math.round(103.1668 * Math.exp(-0.04354 * 10) - 2.1669), [clean, plain]);
+    } catch (e) { fails++; console.log('FAIL VIS-FORMATS-13 live stats threw: ' + (e && e.stack || e)); }
+    try {
+        const escAt = psrc.indexOf('const esc_html = ');
+        const esc = psrc.slice(escAt, psrc.indexOf(');\n', escAt) + 3);
+        const s = psrc.indexOf('function render_explorer() {');
+        const panel = {style: {}, innerHTML: ''};
+        const c = vm.createContext({PANEL_ROOT: {getElementById: () => panel}, config: {explorer: true}, explorer_error: null, explorer_out_of_book: false,
+            explorer_wanted: null, apply_explorer: () => {}, draw_book_moves: () => {},
+            explorer_data: {fen: 'f', moves: [{san: 'e4', white: 1, draws: 1, black: 1}, {san: 'd4', white: 1, draws: 0, black: 2}, {san: 'c4', white: 5, draws: 3, black: 2}]}});
+        vm.runInContext(esc + fnS('group_digits') + psrc.slice(s, psrc.indexOf('\n}\n', s) + 3) + 'render_explorer();', c);   // the game counts are grouped
+        const shares = [...panel.innerHTML.matchAll(/<span class="bk-pct">(\d+)\/(\d+)\/(\d+)%<\/span>/g)].map(m => [+m[1], +m[2], +m[3]]);
+        ok('VIS-FORMATS-13: explorer: every row sums to 100 (1/1/1 games read 33/33/33)', shares.length === 3 && shares.every(r => r[0] + r[1] + r[2] === 100), shares);
+        ok('VIS-FORMATS-13: ...a share with no games is 0, and exact shares are unchanged',
+           shares[1][1] === 0 && shares[2].join('/') === '50/30/20', shares);
+    } catch (e) { fails++; console.log('FAIL VIS-FORMATS-13 explorer threw: ' + (e && e.stack || e)); }
+}

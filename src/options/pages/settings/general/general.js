@@ -599,6 +599,8 @@ class GeneralSettings extends SettingsPage {
             const left = Math.max(0, totalMb - mb);
             return {mb, totalMb, rate, eta: rate > 0 ? left / rate : (left > 0 ? null : 0)};
         };
+        // Floored: rounded, 289 of 290 files read "100%" while the last (often the largest) still loads.
+        const tbPct = (finished, total) => total > 0 ? Math.floor(finished * 100 / total) : 0;
         // a stopwatch, m:ss and h:mm:ss from an hour, as review.js etaText writes it: "497m12s" for a
         // six-man set (149 GB, hours) was hard to read and spelled minutes with the metre's symbol
         const clockTime = (secs) => {
@@ -677,7 +679,7 @@ class GeneralSettings extends SettingsPage {
                 const report = () => {
                     const elapsed = (Date.now() - t0) / 1000;
                     const {mb, totalMb, rate, eta} = tbEta(bytes, skippedBytes, totalBytes, elapsed);
-                    const pct = Math.round((done + skipped) * 100 / total);
+                    const pct = tbPct(done + skipped, total);
                     say(t('set.tb_progress', '{pct}%  {files}/{total} files  {mb}/{totalMb} MB  {rate} MB/s  elapsed {elapsed}  ETA {eta}',
                         {pct, files: num(done + skipped), total: num(total), mb: num(mb), totalMb: num(totalMb), rate: num(rate, 1),
                          elapsed: clockTime(elapsed), eta: eta === null ? '--' : clockTime(eta)})
