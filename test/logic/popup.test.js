@@ -9378,11 +9378,14 @@ const G1 = (() => {
             'HZ_GUARD_SHARE', 'hz_moves_left', 'hz_flag_guard_ms', 'hz_flag_guard', 'HZ_INC_THINK_SHARE', 'hz_inc_think_ms', 'hz_clock_rail',
             'HZ_LOW_CLOCK_SEARCH_MS', 'hz_search_ms']) + '\n';
         // no jitter: Math.random pinned to 0, so the rail is its cap
-        const c = vm.createContext({Date, Math: Object.assign(Object.create(Math), {random: () => 0}), last_clocks: null, parseInt, String, Number});
+        // and the time pinned: hz_search_ms and hz_clock_rail each read Date.now(), and a millisecond ticking
+        // between them under a loaded suite gave a cap 1 ms off the search's (failed twice at 6 jobs)
+        const NOW = Date.now();
+        const c = vm.createContext({Date: class extends Date { static now() { return NOW; } }, Math: Object.assign(Object.create(Math), {random: () => 0}), last_clocks: null, parseInt, String, Number});
         vm.runInContext(src, c);
         const FIRST = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
         const run = (mine, ms, fen = FIRST) => {
-            c.last_clocks = mine == null ? null : {mine, at: Date.now()};
+            c.last_clocks = mine == null ? null : {mine, at: NOW};
             return vm.runInContext(`[hz_search_ms(${ms}, ${JSON.stringify(fen)}), hz_clock_rail(Number.MAX_VALUE, ${JSON.stringify(fen)})]`, c);
         };
         ok('HZ-SEARCH-CAP: no clock read, the search is untouched', run(null, 300)[0] === 300 && run(null, 1200)[0] === 1200);
