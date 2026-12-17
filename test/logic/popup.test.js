@@ -11704,7 +11704,7 @@ const G1 = (() => {
     const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
     const de = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
     const el = {textContent: ''};
-    const c = make(['=eta_timer', '=ETA_LABEL_KEY', 'eta_label', '=HUMANIZE_LABEL', '=eta_nf', 'eta_secs_text', 'set_move_countdown'],
+    const c = make(['=eta_timer', '=ETA_LABEL_KEY', 'eta_label', '=HUMANIZE_LABEL', '=fmt_num', 'set_move_countdown'],
         fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8') + `
         MephistoI18n.setFallback(EN); MephistoI18n.setStrings('de', DE);
         var i18n = (k, d, v) => MephistoI18n.t(k, d, v);
@@ -11888,9 +11888,10 @@ const G1 = (() => {
     const run = (lang, target, source, category) => {
         const dict = loc(lang), el = {textContent: ''};
         const c = vm.createContext({Date: {now: () => 1000}, Intl, Number, String, clearInterval() {}, setInterval() { return 1; },
-            PANEL_ROOT: {getElementById: () => el}, fresh_timing: () => ({}),
-            MephistoI18n: {lang, t: (k, d, v) => String(k in dict ? dict[k] : d).replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? v[x] : m))}});
-        vm.runInContext(`${declSrc(s, 'i18n')}\n${fnS('eta_timer')}${fnS('ETA_LABEL_KEY')}${fnS('eta_label')}${fnS('eta_nf')}${fnS('eta_secs_text')}${fnS('set_move_countdown')}
+            PANEL_ROOT: {getElementById: () => el}, fresh_timing: () => ({}), EN: loc('en'), DICT: dict});
+        // the real i18n.js: its num() writes the countdown's decimal (fmt_num), so a stub would hide a wrong separator
+        vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8') + `\nMephistoI18n.setFallback(EN); MephistoI18n.setStrings(${JSON.stringify(lang)}, DICT);`, c);
+        vm.runInContext(`${declSrc(s, 'i18n')}\n${fnS('fmt_num')}${fnS('eta_timer')}${fnS('ETA_LABEL_KEY')}${fnS('eta_label')}${fnS('set_move_countdown')}
             set_move_countdown(${target}, ${JSON.stringify(source)}, ${JSON.stringify(category)});`, c);
         return el.textContent;
     };
@@ -11901,14 +11902,14 @@ const G1 = (() => {
        run('ru', 2500, 'Mirror Time', null) === 'Сходит через 1,5 с (Зеркало времени)' && run('en', 2500, 'Humanize', 'second line') === 'Playing in 1.5s (Humanize) · second line'
        && run('ja', 2500, 'Humanize', null).startsWith('1.5 '), [run('ru', 2500, 'Mirror Time', null), run('ja', 2500, 'Humanize', null)]);
     {   // the first countdown can start while the panel is still English: the next tick follows the language
-        const en = loc('en'), deD = loc('de'), el = {textContent: ''}, I = {lang: 'en', dict: en};
+        const en = loc('en'), deD = loc('de'), el = {textContent: ''};
         let tickFn = null;
         const c = vm.createContext({Date: {now: () => 1000}, Intl, Number, String, clearInterval() {}, setInterval(f) { tickFn = f; return 1; },
-            PANEL_ROOT: {getElementById: () => el}, fresh_timing: () => ({}),
-            MephistoI18n: {get lang() { return I.lang; }, t: (k, d, v) => String(k in I.dict ? I.dict[k] : d).replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? v[x] : m))}});
-        vm.runInContext(`${declSrc(s, 'i18n')}\n${fnS('eta_timer')}${fnS('ETA_LABEL_KEY')}${fnS('eta_label')}${fnS('eta_nf')}${fnS('eta_secs_text')}${fnS('set_move_countdown')}
+            PANEL_ROOT: {getElementById: () => el}, fresh_timing: () => ({}), EN: en, DE: deD});
+        vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8') + '\nMephistoI18n.setFallback(EN);', c);
+        vm.runInContext(`${declSrc(s, 'i18n')}\n${fnS('fmt_num')}${fnS('eta_timer')}${fnS('ETA_LABEL_KEY')}${fnS('eta_label')}${fnS('set_move_countdown')}
             set_move_countdown(2500, 'Clock Mode', null);`, c);
-        I.lang = 'de'; I.dict = deD; tickFn && tickFn();
+        vm.runInContext("MephistoI18n.setStrings('de', DE);", c); tickFn && tickFn();
         ok('...and a language that loads mid-countdown reaches the number too (the first live German countdown read "0.7 s")', el.textContent === 'Spielt in 1,5 s (Uhr-Modus)', el.textContent);
     }
     const now = run('de', 1000, 'Reflex', 'instant response');
