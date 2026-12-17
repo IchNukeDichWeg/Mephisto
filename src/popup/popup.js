@@ -9680,7 +9680,9 @@ function draw_moves() {
     }
 
     clear_annotations();
-    const hint_arrows = []; // mirrored onto the site's board in Help Mode, or onto a read screen region
+    // Mirrored onto the site's board in Help Mode, or onto a read screen region. `under`: drawn there
+    // before the engine lines, in push order, as this panel stacks them (walk, chain, tablebase pick).
+    const hint_arrows = [];
     const page_arrows = config.help_mode || !!snap_region();
     // The forced continuation, drawn first so the live arrows sit on top. Memoized on its inputs: six
     // legal-move generations per info frame on the click thread is the cost that made 3s timeouts.
@@ -9711,7 +9713,7 @@ function draw_moves() {
         for (const step of pv_walk_memo) {
             if (step.ply < skip) continue;
             draw_move(step.uci, wcol, PANEL_ROOT.getElementById('move-annotations'), 0.10, step.ply + 1, '', arrow_side(step.ply));
-            if (config.help_mode) hint_arrows.push({move: step.uci, width: 0.10, color: wcol, rank: step.ply + 1, label: ''});
+            if (config.help_mode) hint_arrows.push({move: step.uci, width: 0.10, color: wcol, rank: step.ply + 1, label: '', under: true});
         }
     }
     for (let i = chain.length - 1; i >= 1; i--) {   // ply 0 is the panel's own line arrow
@@ -9721,7 +9723,7 @@ function draw_moves() {
         const ramp = forced_ramp(step.ours);
         const color = ramp[Math.min(Math.floor((step.ply - 1) / 2), ramp.length - 1)];
         draw_move(step.uci, color, PANEL_ROOT.getElementById('move-annotations'), 0.12, 0, '', arrow_side(step.ply));
-        if (page_arrows) hint_arrows.push({move: step.uci, width: 0.12, color, rank: 0, label: ''});
+        if (page_arrows) hint_arrows.push({move: step.uci, width: 0.12, color, rank: 0, label: '', under: true});
     }
     // Badge and label sit at the arrow's head, so arrows sharing a target (exd5 / Nxd5) overprinted
     // them: each later labelled arrow on a square takes the next slot (arrow_badge_svg staggers it).
@@ -9744,7 +9746,7 @@ function draw_moves() {
         const tb_col = user_color('arrow_color_tb', TB_COLOR);
         draw_move(tb_arrow, tb_col, PANEL_ROOT.getElementById('move-annotations'), 0.25, 0, tb_label, turn,
                   take_slot(tb_arrow, 0, tb_label));
-        if (page_arrows) hint_arrows.push({move: tb_arrow, width: 0.25, color: tb_col, rank: 0, label: tb_label});
+        if (page_arrows) hint_arrows.push({move: tb_arrow, width: 0.25, color: tb_col, rank: 0, label: tb_label, under: true});
     }
 
     // As many arrows as you asked to see, not as the engine searched (Humanize put six on a board set to one).

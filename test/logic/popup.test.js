@@ -13565,3 +13565,16 @@ const G1 = (() => {
        mirror(false).theme === '"dark"', mirror(false));
     ok('CONTENT1-VIS-17: ...and never in-page, where localStorage is the site\'s', !('theme' in mirror(true)), mirror(true));
 }
+
+// ---- audit 3.1.343 VIS-OVERLAYS-8: the arrows the panel draws under the engine lines are flagged so ----
+// The site board drew the PV walk, forced line and tablebase pick over line 1; drawHintArrows now draws
+// the `under` ones first, so draw_moves must flag exactly those three pushes.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const dm = declSrc(psrc, 'draw_moves');
+    const pushes = [...dm.matchAll(/hint_arrows\.push\(\{move: ([\w.\[\]]+)[^\n]*\}\)/g)].map(m => [m[1], /under: true/.test(m[0])]);
+    const under = pushes.filter(p => p[1]).map(p => p[0]);
+    ok('VIS-OVERLAYS-8: draw_moves flags the walk, forced-line and tablebase arrows (and nothing else) as under',
+       JSON.stringify(under) === JSON.stringify(['step.uci', 'step.uci', 'tb_arrow']) && pushes.length >= 6, pushes);
+}

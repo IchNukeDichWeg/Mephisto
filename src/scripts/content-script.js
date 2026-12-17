@@ -1573,7 +1573,8 @@ function hintBadgeInk(fill) {
     return lum > 0.179 ? '#000' : '#fff';
 }
 
-// arrows: [{move: 'e2e4' (or a drop, 'N@d5'), width: 0..0.25 squares, color, rank, label}, ...], best line first.
+// arrows: [{move: 'e2e4' (or a drop, 'N@d5'), width: 0..0.25 squares, color, rank, label, under}, ...], best line
+// first among those without `under`.
 // `region`: the board the screen reader follows, {x, y, w, h, flipped} in captured-image (device) pixels.
 function drawHintArrows(arrows, region) {
     // four-player moves (`m8l8`) need their own pattern and geometry; everything after is shared
@@ -1613,7 +1614,11 @@ function drawHintArrows(arrows, region) {
     }
 
     let lines = '';
-    for (const arrow of [...arrows].reverse()) { // best line comes first; draw it last so it sits on top
+    // The stacking of the panel: the arrows it draws under the engine lines (PV walk, forced line,
+    // tablebase pick; flagged `under`) first, in their own order, then the rest bottom-up, as the best
+    // line comes first and must end on top. A plain reverse put the walk's numbered discs over line 1.
+    const order = [...arrows.filter(a => a.under), ...arrows.filter(a => !a.under).reverse()];
+    for (const arrow of order) {
         const color = arrow.color || '#15781b';
         const stroke = Math.max(2, (arrow.width || 0.2) * square);
         const r = square * 0.17, ink = hintBadgeInk(color);

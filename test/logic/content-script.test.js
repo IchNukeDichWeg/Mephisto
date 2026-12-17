@@ -5175,3 +5175,36 @@ function panelDragRig(opts = {}) {
     svg = draw([{move: 'e2e4', width: 0.2, color: '#15781b', rank: 1, label: ''}]);
     ok('VIS-OVERLAYS-9: a plain move draws no piece letter', /<line /.test(svg) && !/>[PNBRQK]<\/text>/.test(svg), svg);
 }
+
+// ---- audit 3.1.343 VIS-OVERLAYS-8: the site board stacks the arrows as the panel does ----
+// drawHintArrows reversed the whole list to put line 1 on top, but the PV walk, forced line and
+// tablebase pick come BEFORE the engine lines, so they landed on top and covered line 1's rank disc.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const drawn = [];
+    const c = vm.createContext({JSON, Math, Set, RegExp, String, UCI_RE: /^[a-h][1-8][a-h][1-8][qrbnk]?$/,
+        HINT_OVERLAY_ID: 'hint', lastHintKey: null, fourPCHintLogKey: null,
+        is4PC: () => false, clickableBoardBounds: () => null, getOrientation: () => 'white', overlayEl: () => null,
+        clearHintArrow() {}, bgLogAlways() {}, arrowAlpha: () => 0.8,
+        boardGeometry: () => ({bounds: {left: 0, top: 0, width: 800, height: 800}, square: 100,
+            squareCenter: (sq) => [(sq.charCodeAt(0) - 97 + 0.5) * 100, (8 - +sq[1] + 0.5) * 100]}),
+        boardSvg: () => ({}), getOverlayRoot: () => ({appendChild: (svg) => drawn.push(svg.innerHTML)})});
+    vm.runInContext(declSrc(csrc, 'DROP_RE') + '\n' + declSrc(csrc, 'hintBadgeInk') + '\n' + declSrc(csrc, 'drawHintArrows'), c);   // hintBadgeInk: the badge digit's colour
+    // the order draw_moves pushes them in: walk plies, a forced ply, the tablebase pick, lines 1-2, an extra
+    c.drawHintArrows([
+        {move: 'd7d5', width: 0.1, color: '#walk1', rank: 2, label: '', under: true},
+        {move: 'c1g5', width: 0.1, color: '#walk2', rank: 3, label: '', under: true},
+        {move: 'f1b5', width: 0.12, color: '#chain', rank: 0, label: '', under: true},
+        {move: 'g1f3', width: 0.25, color: '#tb', rank: 0, label: 'TB', under: true},
+        {move: 'e2e4', width: 0.2, color: '#line1', rank: 1, label: '+0.30'},
+        {move: 'd2d4', width: 0.2, color: '#line2', rank: 2, label: '+0.20'},
+        {move: 'c2c4', width: 0.16, color: '#human', rank: 0, label: 'H'},
+    ], null);
+    const svg = drawn[0] || '';
+    const seq = [...svg.matchAll(/<line [^>]*stroke="(#\w+)"/g)].map(m => m[1]);
+    ok('VIS-OVERLAYS-8: walk, forced line and tablebase arrows go down first in push order, line 1 last',
+       JSON.stringify(seq) === JSON.stringify(['#walk1', '#walk2', '#chain', '#tb', '#human', '#line2', '#line1']), seq);
+    ok('VIS-OVERLAYS-8: ...so line 1\'s rank disc is drawn after the walk\'s numbered discs',
+       svg.lastIndexOf('fill="#line1" opacity="0.92"') > svg.lastIndexOf('fill="#walk2" opacity="0.92"'), seq);
+}
