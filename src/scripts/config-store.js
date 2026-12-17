@@ -394,6 +394,17 @@
                     if ('dark_mode' in CACHE) api.remove('dark_mode');
                 }
             } catch { /* corrupt -> System until the next load */ }
+            // TRICKY JOINED THE BADGES: a "Show which" list saved before it existed gets it once. Every
+            // class turned off stays off; a list saved later says on purpose whether Tricky is in it, and
+            // an empty one (every badge off) asked for none.
+            try {
+                if (loaded && !CACHE.__tricky_badge) {
+                    const write = {__tricky_badge: '1'};
+                    const which = cached('live_classify_which', null);
+                    if (Array.isArray(which) && which.length && !which.includes('tricky')) write.live_classify_which = JSON.stringify([...which, 'tricky']);
+                    commit(write);
+                }
+            } catch { /* corrupt -> the readers' default: every class */ }
             ready = true;
         },
     };

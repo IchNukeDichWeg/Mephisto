@@ -6137,3 +6137,42 @@ const HK = (() => {
        /class="set-chip on"/.test(chip) && /background:#7a66f4/.test(chip) && chip.includes('title="Tricky: &#34;a&#34; &#60;b&#62;"') && asked.includes('rv.tip.class_tricky'), chip);
     ok('TRICKY-CHIP: ...and no other chip carries a title', (els.live_classify_which.innerHTML.match(/ title="/g) || []).length === 1);
 }
+// ---- TRICKY-MIGRATE: a badge list saved before Tricky existed gets it once, nothing else turned back on ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8');
+    // storage persists across boots, so a second load sees what the first one wrote
+    const boot = async (disk) => {
+        const c = vm.createContext({console, location: {protocol: 'https:'}, chrome: {storage: {local: {get: async () => ({...disk}),
+            set(o) { Object.assign(disk, o); }, remove(k) { delete disk[k]; }}, onChanged: {addListener() {}}}}});
+        c.self = c; c.window = c;
+        vm.runInContext(cs, c);
+        await c.MephistoConfig.ready;
+        return {which: c.MephistoConfig.get('live_classify_which') ?? null, flag: c.MephistoConfig.get('__tricky_badge') ?? null};
+    };
+    const old = {live_classify_which: JSON.stringify(['brilliant', 'great', 'blunder'])};
+    const later = {live_classify_which: JSON.stringify(['brilliant']), __tricky_badge: '1'};
+    const has = {live_classify_which: JSON.stringify(['tricky', 'blunder'])};
+    const fresh = {}, bad = {live_classify_which: 'x{'}, none = {live_classify_which: '[]'};
+    (async () => {
+        const a = await boot(old), a2 = await boot(old);
+        ok('TRICKY-MIGRATE: an old list gains tricky at the end, every class the user turned off stays off',
+           a.which === JSON.stringify(['brilliant', 'great', 'blunder', 'tricky']) && a.flag === '1', a);
+        ok('TRICKY-MIGRATE: ...and only once: the next load leaves it as it is', a2.which === a.which && JSON.parse(old.live_classify_which).filter(k => k === 'tricky').length === 1, {a2, disk: old});
+        const l = await boot(later);
+        ok('TRICKY-MIGRATE: a list saved after the change without tricky (turned off on purpose) stays without it', l.which === JSON.stringify(['brilliant']), l);
+        const h = await boot(has);
+        ok('TRICKY-MIGRATE: a list that already holds tricky is not doubled', h.which === JSON.stringify(['tricky', 'blunder']) && h.flag === '1', h);
+        const f = await boot(fresh), b = await boot(bad);
+        ok('TRICKY-MIGRATE: no saved list (every class on) writes none; a corrupt one is left to the readers', f.which === null && f.flag === '1' && b.which === 'x{' && b.flag === '1', {f, b});
+        const e = await boot(none);
+        ok('TRICKY-MIGRATE: an empty list (every badge turned off) stays empty', e.which === '[]' && e.flag === '1', e);
+        // unreadable storage: nothing is known, so nothing is written and the next good load migrates
+        const c = vm.createContext({console, location: {protocol: 'https:'}, chrome: {storage: {local: {get: async () => { throw new Error('io'); },
+            set() { throw new Error('no write expected'); }, remove() {}}, onChanged: {addListener() {}}}}});
+        c.self = c; c.window = c;
+        vm.runInContext(cs, c);
+        await c.MephistoConfig.ready;
+        ok('TRICKY-MIGRATE: an unreadable storage read sets no marker', (c.MephistoConfig.get('__tricky_badge') ?? null) === null);
+    })().catch(e => { fails++; console.log('FAIL TRICKY-MIGRATE threw: ' + (e && e.stack || e)); });
+}
