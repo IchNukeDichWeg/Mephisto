@@ -150,10 +150,21 @@ ul.table-of-contents a {
     padding-bottom: 3px;
 }
 ul.table-of-contents li { padding: 0; }
+/* Materialize's `.table-of-contents a:hover` / `a.active` (0,2,1) outrank the rule above and set 15px /
+   14px padding and a #ee6e73 bar: every hover and every scrollspy step shifted the label 4px, which
+   re-wrapped "Beyond the engine" at 820px. Same padding and bar width in every state; hover comes
+   first so the active entry keeps its green bar under the mouse. The active weight is a text-shadow,
+   not font-weight 500: the wider bold glyphs still re-wrapped de "Jenseits der Engine" at 820px. */
+ul.table-of-contents a:hover {
+    padding-left: 10px;
+    border-left: 2px solid var(--mp-line);
+}
 ul.table-of-contents a.active {
     color: var(--mp-text) !important;
-    border-left-color: var(--mp-on);
-    font-weight: 500;
+    padding-left: 10px;
+    border-left: 2px solid var(--mp-on);
+    font-weight: 400;
+    text-shadow: 0.4px 0 0 currentColor;
 }
 .toc-wrapper { position: relative; margin-top: 42px; }
 
