@@ -2242,6 +2242,15 @@ function flush_held_eval() {
     if (line) update_eval_bar(line, true);
 }
 
+// The site bar's number: the score magnitude in pawns, or "M3". The bar is 28 px wide and "100.0" in its
+// bold 12 px is ~30 px, cut at both edges, so 100 pawns and up (a tablebase win is 20000 cp less the ply)
+// drops the decimal: "200" is ~20 px.
+function eval_bar_text(line) {
+    if ('mate' in line) return `M${Math.abs(line.mate)}`;
+    const pawns = Math.abs(line.score) / 100;
+    return (pawns >= 99.95) ? String(Math.round(pawns)) : pawns.toFixed(1);
+}
+
 function update_eval_bar(line, force = false) {
     const bar = PANEL_ROOT.getElementById('eval-bar-white');
     if (!bar || !line) return;
@@ -2268,9 +2277,8 @@ function update_eval_bar(line, force = false) {
 
     // mirror the bar onto the site board (score inside, on the winning side's end); a one-pass net's as the
     // leading side's expected score
-    const text = ('mate' in line) ? `M${Math.abs(line.mate)}`
-        : one_pass ? `${Math.max(one_pass_pct(line.score), 100 - one_pass_pct(line.score))}%`
-        : (Math.abs(line.score) / 100).toFixed(1);
+    const text = one_pass && !('mate' in line)
+        ? `${Math.max(one_pass_pct(line.score), 100 - one_pass_pct(line.score))}%` : eval_bar_text(line);
     eval_overlay_last = {frac, text, winningWhite: frac >= 0.5, phases: true};
     send_eval_overlay();
     eval_bar_fen = last_eval.fen;   // what the bar now shows, so the next position knows to hold

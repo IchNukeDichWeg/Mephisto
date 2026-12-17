@@ -10042,7 +10042,7 @@ const G1 = (() => {
             live_stats: () => ({n: 1}), game_phases: () => ['opening'],
             request_draw_eval_bar: (d) => sent.push({draw: d}), request_clear_eval_bar: () => sent.push('clear')});
         vm.runInContext(['EVAL_MIN_DEPTH', 'eval_bar_fen', 'held_eval_line', 'eval_overlay_last', 'send_eval_overlay', 'redraw_eval_overlay',
-            'update_eval_bar', 'draw_eval_bar_unevaluated'].map(n => declSrc(psrc, n)).join('\n'), c);
+            'eval_bar_text', 'update_eval_bar', 'draw_eval_bar_unevaluated'].map(n => declSrc(psrc, n)).join('\n'), c);
         c.update_eval_bar({score: 150, depth: 20});
         ok('VIS-OVERLAYS-14: an engine line draws the bar as before', sent.length === 1 && sent[0].draw.text === '1.5' && sent[0].draw.bar === true && sent[0].draw.history === null, sent);
         sent.length = 0;
@@ -10559,7 +10559,7 @@ const G1 = (() => {
         vm.runInContext(`function i18n(k, d, v) { return d.replace(/\\{(\\w+)\\}/g, (m, n) => (v && n in v ? v[n] : m)); }
             function is_one_pass() { return one; }
             var eval_bar_fen = null, held_eval_line = null, eval_overlay_last = null; function send_eval_overlay() {}
-            ${['EVAL_MIN_DEPTH', 'mate_text', 'pawns_text', 'one_pass_expected', 'one_pass_pct', 'update_eval_bar', 'on_engine_evaluation'].map(n => declSrc(psrc, n)).join('\n')}`, c);
+            ${['EVAL_MIN_DEPTH', 'mate_text', 'pawns_text', 'one_pass_expected', 'one_pass_pct', 'eval_bar_text', 'update_eval_bar', 'on_engine_evaluation'].map(n => declSrc(psrc, n)).join('\n')}`, c);
         const paint = (score, depth, onePass) => {
             shown.length = 0; fills.length = 0; c.one = onePass;
             c.on_engine_evaluation({lines: [{depth, score}]});
@@ -13577,4 +13577,17 @@ const G1 = (() => {
     const under = pushes.filter(p => p[1]).map(p => p[0]);
     ok('VIS-OVERLAYS-8: draw_moves flags the walk, forced-line and tablebase arrows (and nothing else) as under',
        JSON.stringify(under) === JSON.stringify(['step.uci', 'step.uci', 'tb_arrow']) && pushes.length >= 6, pushes);
+}
+// ---- audit 3.1.343 VIS-FORMATS-16: the site eval bar's number fits its 28 px at 100 pawns and up ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const c = vm.createContext({Math, String});
+    vm.runInContext(declSrc(pj, 'eval_bar_text'), c);
+    const t = (line) => c.eval_bar_text(line);
+    const got = [t({score: 37}), t({score: -1234}), t({score: 9994}), t({score: 9995}), t({score: -19987}), t({score: 12800}), t({mate: -3})];
+    ok('VIS-FORMATS-16 (3.1.343): scores under 100 pawns keep one decimal, 100 and up drop it, mates read M<n>',
+       JSON.stringify(got) === JSON.stringify(['0.4', '12.3', '99.9', '100', '200', '128', 'M3']), got);
+    ok('VIS-FORMATS-16 (3.1.343): the site bar message carries eval_bar_text, not its own toFixed(1)',
+       /: eval_bar_text\(line\);\n    eval_overlay_last = \{frac, text,/.test(pj), null);
 }
