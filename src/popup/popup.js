@@ -4116,7 +4116,9 @@ function update_snap_follow_button() {
     const btn = PANEL_ROOT.getElementById('snap_follow');
     if (!btn) return;
     btn.hidden = !snap_crop;
-    btn.textContent = snap_following() ? i18n('panel.stop_following', 'Stop following') : i18n('panel.follow_screen', 'Follow screen');
+    const follow = i18n('panel.follow_screen', 'Follow screen'), stop = i18n('panel.stop_following', 'Stop following');
+    btn.textContent = snap_following() ? stop : follow;
+    btn.dataset.alt = snap_following() ? follow : stop;   // reserves the other label's width (popup.css #snap_follow::after)
     btn.classList.toggle('following', snap_following());
 }
 

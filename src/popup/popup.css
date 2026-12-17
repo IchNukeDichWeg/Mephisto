@@ -682,7 +682,7 @@ body.mephisto-dark #panel-line .pl-current { background: #4dd0e1; color: #10201f
 
 /* Follow-screen button: hidden until a capture gives it an area to re-scan. */
 #snap_follow[hidden] { display: none; }
-#snap_follow.following { color: #0b7285; font-weight: 600; }
+#snap_follow.following { color: #0b7285; }   /* colour only: a bolder label was wider and moved the FEN box */
 body.mephisto-dark #snap_follow.following { color: #4dd0e1; }
 
 /* Dark mode (Appearance settings -> class `mephisto-dark` on body) */
@@ -758,7 +758,8 @@ body.mephisto-dark #alt-lines::-webkit-scrollbar-thumb { background: #34353d; bo
 }
 
 /* Set-up-position row, shown while a manual FEN is entered/held. Flip board / Follow screen share
-   the FEN box's line, the message goes under all three: stacked, they ran under the button row. */
+   the FEN box's line (Follow wraps under it when the labels are long), the message goes under all
+   three: stacked, they ran under the button row. */
 #setup-fen-row {
     display: flex;
     flex-wrap: wrap;
@@ -774,7 +775,7 @@ body.mephisto-dark #alt-lines::-webkit-scrollbar-thumb { background: #34353d; bo
 /* panel tokens, and `color-scheme` stops the UA repainting the caret and selection as a form field */
 #setup_fen_input {
     flex: 1 1 0;
-    min-width: 0;
+    min-width: 120px;   /* room for a FEN's start; longer button labels (ru, fr) wrap Follow under it instead */
     width: 100%;
     height: 26px;
     font: 13px 'Roboto', monospace;
@@ -814,6 +815,18 @@ body.mephisto-dark #alt-lines::-webkit-scrollbar-thumb { background: #34353d; bo
     line-height: 26px;
     padding: 0 8px;
     color: var(--mp-dim);   /* the id beats Materialize's .btn-flat #343434 (1.5:1 on the dark panel) */
+    /* Materialize's uppercase 14px left the FEN box ~30px in German and pushed Follow off the line in Russian */
+    font-size: 12px;
+    text-transform: none;
+}
+/* The button is as wide as the wider of its two labels (data-alt holds the other one), so pressing
+   Follow / Stop neither moves the FEN box nor wraps the row in one state only (French did). */
+#snap_follow::after {
+    content: attr(data-alt);
+    display: block;
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
 }
 #setup_fen_msg { order: 2; flex-basis: 100%; }
 

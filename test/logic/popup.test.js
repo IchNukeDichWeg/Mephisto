@@ -9916,3 +9916,30 @@ const G1 = (() => {
            /document\.addEventListener\('keydown',[^\n]*Escape[^\n]*,\s*true\)/.test(declSrc(psrc, 'init_tooltips')));
     } catch (e) { fails++; console.log('FAIL VIS-A11Y-10 threw: ' + (e && e.stack || e)); }
 }
+// ---- audit 3.1.343 POPUP2-VIS-11: the FEN row keeps its layout when Follow / Stop is pressed, in any language ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
+    try {
+        const btn = {hidden: true, textContent: '', dataset: {}, classList: {s: new Set(), toggle(c, on) { on ? this.s.add(c) : this.s.delete(c); }}};
+        let following = false;
+        const L = {'panel.follow_screen': 'Bildschirm verfolgen', 'panel.stop_following': 'Nicht mehr verfolgen'};
+        const c = vm.createContext({PANEL_ROOT: {getElementById: (id) => id === 'snap_follow' ? btn : null}, snap_crop: {x: 1},
+            snap_following: () => following, i18n: (k, d) => L[k] || d});
+        vm.runInContext(declSrc(psrc, 'update_snap_follow_button'), c);
+        c.update_snap_follow_button();
+        ok('POPUP2-VIS-11: idle, the button reads Follow and holds Stop as the width reserve',
+           btn.textContent === L['panel.follow_screen'] && btn.dataset.alt === L['panel.stop_following'] && !btn.hidden, [btn.textContent, btn.dataset.alt]);
+        following = true; c.update_snap_follow_button();
+        ok('POPUP2-VIS-11: ...and following, the other way round',
+           btn.textContent === L['panel.stop_following'] && btn.dataset.alt === L['panel.follow_screen'], [btn.textContent, btn.dataset.alt]);
+        const rule = (sel) => { const m = new RegExp(sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\{([^}]*)\\}').exec(css); return m ? m[1] : ''; };
+        const after = rule('#snap_follow::after');
+        ok('POPUP2-VIS-11: the reserve is drawn as a zero-height, invisible line', /content:\s*attr\(data-alt\)/.test(after) && /height:\s*0/.test(after) && /visibility:\s*hidden/.test(after), after);
+        const btns = rule('#setup_fen_flip, #snap_follow');
+        ok('POPUP2-VIS-11: the two buttons drop Materialize\'s uppercase 14px', /text-transform:\s*none/.test(btns) && /font-size:\s*12px/.test(btns), btns);
+        ok('POPUP2-VIS-11: the following state is colour only, not a wider bold label', !/font-weight/.test(rule('#snap_follow.following')));
+        ok('POPUP2-VIS-11: the FEN box keeps a usable minimum width', /min-width:\s*120px/.test(rule('#setup_fen_input')), rule('#setup_fen_input'));
+    } catch (e) { fails++; console.log('FAIL POPUP2-VIS-11 threw: ' + (e && e.stack || e)); }
+}
