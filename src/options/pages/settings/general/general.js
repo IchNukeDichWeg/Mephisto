@@ -513,15 +513,21 @@ class GeneralSettings extends SettingsPage {
         const bigNote = (men) => Object.keys(men || {}).some(n => +n > 5)
             ? ' ' + MephistoI18n.t('set.tb_big_online', '6- and 7-man tables are too large to read in the browser: those positions use the native host path below, or the online lookup.')
             : '';
-        const menList = (men) => Object.keys(men).sort().map(n => `${n}-man: ${men[n]}`).join(', ');
+        // every line here follows the panel's language, numbers included (the own-book line does the same)
+        const t = (k, d, v) => MephistoI18n.t(k, d, v);
+        const num = (x, d = 0) => new Intl.NumberFormat(MephistoI18n.lang || 'en', {minimumFractionDigits: d, maximumFractionDigits: d}).format(x);
+        const menList = (men) => Object.keys(men).sort().map(n => t('set.tb_men_count', '{n}-man: {count}', {n, count: num(men[n])})).join(', ');
+        const tablesLine = (count, men, browser) => browser
+            ? t('set.tb_tables_browser', '{count} tables ({men}). Tablebase answers from this folder first, in the browser.', {count: num(count), men: menList(men)})
+            : t('set.tb_tables_native', '{count} tables ({men}). Tablebase answers from this folder first, through the native host.', {count: num(count), men: menList(men)});
         const sync = async () => {
             const perm = await self.MephistoTbStore.permission();
             $('tb_forget')?.classList.toggle('hidden', perm === 'missing');
             $('tb_allow')?.classList.toggle('hidden', perm !== 'prompt');
             if (perm === 'missing') {
                 let hostPath = ''; try { hostPath = String(JSON.parse(MephistoConfig.get('tb_path')) || '').trim(); } catch (e) { /* unset */ }
-                say(hostPath ? 'No folder chosen - Tablebase reads the Host Path through the native host, then the online lookup. Press Check to test it.'
-                             : 'No folder chosen - Tablebase uses the online lookup.');
+                say(hostPath ? t('set.tb_none_host', 'No folder chosen: Tablebase reads the Host Path through the native host, then the online lookup. Press Check to test it.')
+                             : t('set.tb_none', 'No folder chosen: Tablebase uses the online lookup.'));
             } else if (perm === 'prompt') {
                 say(MephistoI18n.errText('MPH-T02'), true);
             } else {
@@ -529,7 +535,7 @@ class GeneralSettings extends SettingsPage {
                 if (tbDownload.run?.report) { tbDownload.run.report(); return; }
                 const inv = await self.MephistoTbStore.inventory().catch(() => null);
                 if (!inv || !inv.tables) { say(MephistoI18n.errText('MPH-T01'), true); return; }
-                say(`${inv.tables} tables (${menList(inv.men)}). Tablebase answers from this folder first, in-browser.` + bigNote(inv.men));
+                say(tablesLine(inv.tables, inv.men, true) + bigNote(inv.men));
             }
         };
         const changed = async () => { notifyWorker(); await sync(); };
@@ -550,17 +556,19 @@ class GeneralSettings extends SettingsPage {
             await changed();
         });
         $('tb_check')?.addEventListener('click', () => {
-            say('Checking…');
+            say(t('set.tb_checking', 'Checking…'));
             chrome.runtime.sendMessage({tbInfo: true}, (res) => {
                 const err = res?.error || '';
                 if (/re-allowing/.test(err)) { say(MephistoI18n.errText('MPH-T02'), true); return; }
                 if (/holds no Syzygy/.test(err)) { say(MephistoI18n.errText('MPH-T01'), true); return; }
+                // the worker words these two in English; the fix itself comes from the same i18n helpers
+                if (/no native engine host/.test(err)) { say(t('set.tb_no_host', 'No native engine host is installed: {fix}.', {fix: MephistoI18n.nativeSetup()}), true); return; }
+                if (/predates tablebase/.test(err)) { say(t('set.tb_old_host', 'The installed native host is too old to read tablebases: {fix}.', {fix: MephistoI18n.nativeUpdate()}), true); return; }
                 if (/native (engine )?host/.test(err)) { say(err, true); return; }
+                if (err === 'no folder chosen') { say(t('set.tb_none', 'No folder chosen: Tablebase uses the online lookup.')); return; }
                 if (!res || res.error) { say(MephistoI18n.errText('MPH-T07', {detail: res?.error || 'no answer'}), true); return; }
                 if (!res.tables) { say(MephistoI18n.errText('MPH-T01'), true); return; }
-                const how = res.route === 'browser' ? 'in-browser' : 'via the native host';
-                say(`${res.tables} tables (${menList(res.men)}). Tablebase answers from this folder first, ${how}.`
-                    + (res.route === 'browser' ? bigNote(res.men) : ''));
+                say(tablesLine(res.tables, res.men, res.route === 'browser') + (res.route === 'browser' ? bigNote(res.men) : ''));
             });
         });
         // DOWNLOAD THE TABLES into the picked folder. The server's index gives each file's exact SIZE,
@@ -611,7 +619,7 @@ class GeneralSettings extends SettingsPage {
                 if (live.started && !live.stop) {
                     live.stop = true;
                     live.abort.abort();
-                    tbBtn('Download tables', true);
+                    tbBtn(t('set.tb_download', 'Download tables'), true);
                 }
                 return;
             }
@@ -619,7 +627,7 @@ class GeneralSettings extends SettingsPage {
             try {   // FINALLY: an escape must not leave the run claimed and the button on "Stop"
                 const dirs = tbChosenDirs();
                 const handle = await self.MephistoTbStore.getHandle().catch(() => null);
-                if (!handle) { say('Choose a folder first - that is where the tables go.', true); return; }
+                if (!handle) { say(t('set.tb_choose_first', 'Choose a folder first: that is where the tables go.'), true); return; }
                 let perm = 'denied';
                 try { perm = await handle.requestPermission({mode: 'readwrite'}); } catch (e) { /* */ }
                 if (perm !== 'granted') { say(MephistoI18n.errText('MPH-T03'), true); return; }
@@ -627,8 +635,8 @@ class GeneralSettings extends SettingsPage {
                 try { host = await chrome.permissions.request({origins: ['https://tablebase.lichess.ovh/*']}); } catch (e) { /* */ }
                 if (!host) { say(MephistoI18n.errText('MPH-T04'), true); return; }
                 run.started = true;
-                tbBtn('Stop');
-                say('Reading the file list...');
+                tbBtn(t('set.tb_stop', 'Stop'));
+                say(t('set.tb_reading_list', 'Reading the file list…'));
                 const wanted = [];
                 for (const dir of dirs) {
                     let html = '';
@@ -639,9 +647,9 @@ class GeneralSettings extends SettingsPage {
                 }
                 // the whole set's real size, an upper bound (complete files are skipped later)
                 const wantGb = wanted.reduce((a, f) => a + f.size, 0) / 1e9;
-                if (!run.stop && wantGb > 10 && !confirm(`${dirs.join(', ')}: ${wanted.length} files, about `
-                                                         + `${wantGb.toFixed(0)} GB in all (files already complete are skipped). Continue?`)) {
-                    say(`Cancelled - the set is about ${wantGb.toFixed(0)} GB in all.`);
+                if (!run.stop && wantGb > 10 && !confirm(t('set.tb_confirm_big', '{dirs}: {files} files, about {gb} GB in all (files already complete are skipped). Continue?',
+                                                           {dirs: dirs.join(', '), files: num(wanted.length), gb: num(wantGb)}))) {
+                    say(t('set.tb_cancelled', 'Cancelled: the set is about {gb} GB in all.', {gb: num(wantGb)}));
                     return;
                 }
 
@@ -654,10 +662,10 @@ class GeneralSettings extends SettingsPage {
                     const elapsed = (Date.now() - t0) / 1000;
                     const {mb, totalMb, rate, eta} = tbEta(bytes, skippedBytes, totalBytes, elapsed);
                     const pct = Math.round((done + skipped) * 100 / total);
-                    say(`${pct}%  ${done + skipped}/${total} files  ${mb.toFixed(0)}/${totalMb.toFixed(0)} MB  `
-                        + `${rate.toFixed(1)} MB/s  elapsed ${minSec(elapsed)}  `
-                        + (eta === null ? 'ETA --' : `ETA ${minSec(eta)}`)
-                        + (failed ? `  (${failed} failed)` : ''));
+                    say(t('set.tb_progress', '{pct}%  {files}/{total} files  {mb}/{totalMb} MB  {rate} MB/s  elapsed {elapsed}  ETA {eta}',
+                        {pct, files: num(done + skipped), total: num(total), mb: num(mb), totalMb: num(totalMb), rate: num(rate, 1),
+                         elapsed: minSec(elapsed), eta: eta === null ? '--' : minSec(eta)})
+                        + (failed ? '  ' + t('set.tb_progress_failed', '({n} failed)', {n: num(failed)}) : ''));
                 };
                 const queue = wanted.slice();
                 const worker = async () => {
@@ -711,17 +719,19 @@ class GeneralSettings extends SettingsPage {
                 await Promise.all(Array.from({length: tbParallel(dirs)}, worker));
                 const stopped = run.stop;
                 run.report = null;
-                tbBtn('Download tables');
-                say(`${quota ? MephistoI18n.errText('MPH-T06') + ' ' : stopped ? 'Stopped. ' : 'Done. '}${done} downloaded (${(bytes / 1e6).toFixed(0)} MB), `
-                    + `${skipped} already there${failed ? `, ${failed} failed` : ''}. Press Check to verify.`,
+                tbBtn(t('set.tb_download', 'Download tables'));
+                const tally = {done: num(done), mb: num(bytes / 1e6), skipped: num(skipped), failed: num(failed)};
+                say(`${quota ? MephistoI18n.errText('MPH-T06') : stopped ? t('set.tb_stopped', 'Stopped.') : t('set.tb_done', 'Done.')} `
+                    + (failed ? t('set.tb_summary_failed', '{done} downloaded ({mb} MB), {skipped} already there, {failed} failed. Press Check to verify.', tally)
+                              : t('set.tb_summary', '{done} downloaded ({mb} MB), {skipped} already there. Press Check to verify.', tally)),
                     failed > 0);
                 notifyWorker();
             } finally {
                 tbDownload.run = null;      // only now: this run's workers have all returned
-                tbBtn('Download tables', false);
+                tbBtn(t('set.tb_download', 'Download tables'), false);
             }
         });
-        if (tbDownload.run?.started) tbBtn(tbDownload.run.stop ? 'Download tables' : 'Stop', !!tbDownload.run.stop);
+        if (tbDownload.run?.started) tbBtn(tbDownload.run.stop ? t('set.tb_download', 'Download tables') : t('set.tb_stop', 'Stop'), !!tbDownload.run.stop);
 
         sync();
     }

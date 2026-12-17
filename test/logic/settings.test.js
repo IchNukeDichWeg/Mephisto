@@ -785,7 +785,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         };
         const ctx = {$: mk, say: (t, bad) => log.push((bad ? '[BAD] ' : '') + t), notifyWorker() {}, fetch: fetchFn, confirm: () => true,
             console: {warn() {}, log() {}}, AbortController, self: {MephistoTbStore: {getHandle: async () => handle}},
-            chrome: {permissions: {request: async () => true}}, MephistoI18n: {errText: (c) => `ERR ${c}`}, tbDownload: {run: null}};
+            t: (k, d, v) => d.replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? String(v[x]) : m)), num: (x, d = 0) => x.toFixed(d), chrome: {permissions: {request: async () => true}}, MephistoI18n: {errText: (c) => `ERR ${c}`}, tbDownload: {run: null}};
         new Function(...Object.keys(ctx), body)(...Object.values(ctx));
         const btn = els.tb_download;
         return {log, st, files, btn, click: () => (btn.disabled ? Promise.resolve() : btn.handlers.click())};
@@ -856,7 +856,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     };
     const ctx = {$: mk, say: (t, bad) => log.push((bad ? '[BAD] ' : '') + t), notifyWorker() {}, fetch: fetchFn, confirm: () => true,
         console: {warn() {}, log() {}}, AbortController, self: {MephistoTbStore: {getHandle: async () => handle}},
-        chrome: {permissions: {request: async () => true}}, MephistoI18n: {errText: (c) => `ERR ${c}`}, tbDownload: {run: null}};
+        t: (k, d, v) => d.replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? String(v[x]) : m)), num: (x, d = 0) => x.toFixed(d), chrome: {permissions: {request: async () => true}}, MephistoI18n: {errText: (c) => `ERR ${c}`}, tbDownload: {run: null}};
     new Function(...Object.keys(ctx), body)(...Object.values(ctx));
     await els.tb_download.handlers.click();
     await sleep(10);
@@ -1850,7 +1850,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             mk('tb_download_men').value = '345'; mk('tb_download_kind').value = 'wdl';
             const ctx = {$: mk, say: (t) => log.push(t), notifyWorker() {}, fetch: fetchFn, confirm: () => true,
                 console: {warn() {}, log() {}}, AbortController, self: {MephistoTbStore: {getHandle: async () => handle}},
-                chrome: {permissions: {request: async () => true}}, MephistoI18n: {errText: (c) => `ERR ${c}`}, tbDownload};
+                t: (k, d, v) => d.replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? String(v[x]) : m)), num: (x, d = 0) => x.toFixed(d), chrome: {permissions: {request: async () => true}}, MephistoI18n: {errText: (c) => `ERR ${c}`}, tbDownload};
             new Function(...Object.keys(ctx), body)(...Object.values(ctx));
             return els.tb_download;
         };
@@ -4881,4 +4881,46 @@ const G7 = (() => {
         return v.some(x => !x) || new Set(v).size !== K.length || (l !== 'en' && v.filter((x, i) => x === loc('en')[`set.verdict.${K[i]}`]).length > 1);
     });
     ok('VIS-A11Y-14: every locale names all eleven verdicts, eleven distinct names, translated', !bad.length, bad);
+}
+// ---- GENERALJS-VIS-5 (3.1.343): the tablebase status lines follow the panel's language ----
+{
+    const {ok, el, general} = G7;
+    // every tablebase status line, the progress line and the >10 GB confirm were English literals
+    const loc = (l) => JSON.parse(fs.readFileSync(ROOT + `/src/i18n/locales/${l}.json`, 'utf8'));
+    const de = loc('de'), en = loc('en');
+    const i18n = {lang: 'de', t: (k, d, v) => String(de[k] ?? d).replace(/\{(\w+)\}/g, (m, x) => v && x in v ? String(v[x]) : m),
+                  errText: (c) => `ERR ${c}`, nativeSetup: () => 'SETUP', nativeUpdate: () => 'UPDATE'};
+    const run = async (perm, inv, tbInfo) => {
+        const els = {tb_path_status: el(), tb_check: el(), tb_forget: el(), tb_allow: el(), tb_download: el()};
+        const {page} = general({getElementById: (id) => els[id] || null}, {MephistoI18n: i18n, Intl,
+            MephistoConfig: {get: () => '""'},
+            MephistoTbStore: {permission: async () => perm, inventory: async () => inv},
+            chrome: {runtime: {sendMessage: (m, cb) => cb && cb(tbInfo)}}});
+        page.initTablebaseFolder();
+        await new Promise(r => setTimeout(r, 0));
+        const first = els.tb_path_status.textContent;
+        els.tb_check.fire('click');
+        return {first, check: els.tb_path_status.textContent};
+    };
+    const nb = (s) => String(s).replace(/[  ]/g, ' ');
+    Promise.all([run('missing', null, {error: 'no native engine host installed - x'}), run('missing', null, {error: 'no folder chosen'}),
+                 run('granted', {tables: 1234, men: {3: 5, 4: 30}}, {tables: 1234, men: {3: 5, 4: 30}, route: 'native'})]).then(([none, unset, have]) => {
+        ok('GENERALJS-VIS-5: no folder reads in German, and so does a missing native host on Check',
+           none.first === de['set.tb_none'] && none.check === 'Kein nativer Engine-Host installiert: SETUP.', none);
+        ok('GENERALJS-VIS-5: Check with no folder and no Host Path says so in German, not "(no folder chosen)" inside MPH-T07',
+           unset.check === de['set.tb_none'], unset);
+        ok('GENERALJS-VIS-5: a folder\'s table count reads in German, with a German number and "-Steiner"',
+           nb(have.first).startsWith('1.234 Tabellen (3-Steiner: 5, 4-Steiner: 30). ') && /im Browser/.test(have.first)
+           && /über den nativen Host\.$/.test(have.check), have);
+    }).catch(e => ok('GENERALJS-VIS-5: the tablebase status runs', false, String(e)));
+    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const body = gj.slice(gj.indexOf('initTablebaseFolder() {'), gj.indexOf('// ONE SELECT OVER TWO SWITCHES'));
+    ok('GENERALJS-VIS-5: the tablebase code hands say(), confirm() and the button no English literal',
+       !/(say|confirm|tbBtn)\((['"]|`\w)/.test(body), body.match(/(say|confirm|tbBtn)\((['"]|`\w).{0,40}/g));
+    const K = Object.keys(en).filter(k => /^set\.tb_(none|men_count|tables_|checking|no_host|old_host|choose_first|stop$|reading_list|confirm_big|cancelled|progress|stopped|done|summary)/.test(k));
+    const bad = fs.readdirSync(ROOT + '/src/i18n/locales').filter(f => f.endsWith('.json')).map(f => f.slice(0, -5)).filter(l => {
+        const d = loc(l);
+        return K.some(k => !d[k] || (l !== 'en' && d[k] === en[k]) || (en[k].match(/\{\w+\}/g) || []).some(p => !d[k].includes(p)));
+    });
+    ok('GENERALJS-VIS-5: every locale translates the 19 tablebase lines and keeps their placeholders', K.length === 19 && !bad.length, [K.length, bad]);
 }
