@@ -12192,3 +12192,37 @@ const G1 = (() => {
         } catch (e) { ok('VIS-PANELBOARD-11: harness ran', false, e.message); }
     })();
 }
+// ---- audit 3.1.343 POPUP4-VIS-5: in free-for-all the 4-player eval bar shows only our own turn's score ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const c = vm.createContext({console: {log() {}, warn() {}}, Promise, Number, Math, String, bars: []});
+    vm.runInContext(`var config = {autoplay: false, help_mode: false, manual_mode: false, compute_time: 300, multiple_lines: 1};
+        var fourpc_last = '', fourpc_busy = false, fourpc_pending = null, board4pc = null;
+        const PANEL_ROOT = {getElementById() { return null; }};
+        function clear_idle_reason() {} function show_4pc_board() {} function set_detection_status() {}
+        function is_fourpc_engine() { return true; } function update_best_move() {} function update_evaluation() {}
+        function request_remote_configure() { return Promise.resolve(); }
+        function toggle_calculating() {} function format_nps() { return ''; } function fourpc_arrow_specs() { return []; }
+        function render_alt_lines_4pc() {} function request_draw_hint() {}
+        function request_clear_hint() {} function request_console_log() {} function err_line() { return ''; }
+        function native_host_missing() { return false; }
+        function update_eval_bar_4pc(line, flip, seat) { bars.push([line.score, flip, seat]); }
+        function native_send() { return Promise.resolve({bestmove: 'd2d4', lines: [{move: 'd2d4', score: 300, depth: 9}]}); }
+        function request_automove_4pc() {}
+        ${declSrc(s, 'fourpc_seat_name')}
+        ${declSrc(s, 'fourpc_drain')}
+        ${declSrc(s, 'on_new_pos_4pc')}`, c);
+    (async () => {
+        try {
+            const tick = () => new Promise(r => setTimeout(r, 0));
+            const push = async (mode, turn, n) => { vm.runInContext('on_new_pos_4pc', c)(`R:${mode}:${turn}-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-${n}-x`); for (let i = 0; i < 4; i++) await tick(); };
+            await push('ffa', 'B', 1);
+            ok('POPUP4-VIS-5: in FFA an opponent\'s search (Blue to move, we are Red) leaves the bar alone', c.bars.length === 0, c.bars);
+            await push('ffa', 'R', 2);
+            ok('POPUP4-VIS-5: ...our own turn\'s search paints it, unflipped', c.bars.length === 1 && c.bars[0][1] === 1 && c.bars[0][2] === 'R', c.bars);
+            await push('teams', 'B', 3);
+            ok('POPUP4-VIS-5: in Teams every ply still paints the bar, flipped to our team', c.bars.length === 2 && c.bars[1][1] === -1, c.bars);
+        } catch (e) { ok('POPUP4-VIS-5: harness ran', false, e.message); }
+    })();
+}

@@ -8485,8 +8485,10 @@ function on_new_pos_4pc(payload) {
             toggle_calculating(false);
             show_best(best);
             if (line) show_eval(line, line.depth ?? 0);
-            // not gated on config.eval_bar (the page overlay's toggle), as in the normal path
-            if (line) update_eval_bar_4pc(line, flip, ourSeat);
+            // not gated on config.eval_bar (the page overlay's toggle), as in the normal path. In FFA the
+            // score is the mover's own, so only our turn's search is our share: an opponent's +3.00 had
+            // filled the bar in our colour on three plies of four.
+            if (line && (mode !== 'ffa' || ours)) update_eval_bar_4pc(line, flip, ourSeat);
             // Arrows deduped on the move (lines can transpose), built once for the page board, the
             // panel board and the list.
             const arrows = fourpc_arrow_specs(res.lines, best);
