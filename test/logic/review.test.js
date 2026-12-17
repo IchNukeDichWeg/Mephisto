@@ -5582,7 +5582,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         const moves = [1, 1, 1, 2, 4, 99].map((r, i) => ({color: 'w', maiaRank: r, ply: i}));
         vm.runInContext('const esc = String; const playerName = String;\n'
             + 'var report = {moves: ' + JSON.stringify(moves) + '};\n'
-            + ['maiaBuckets', 'HUMAN_LABEL', 'renderHumanChart'].map(n => declSrc(rj, n)).join('\n'), c);
+            + ['tr', 'maiaBuckets', 'humanBucketLabels', 'renderHumanChart'].map(n => declSrc(rj, n)).join('\n'), c);
         vm.runInContext('renderHumanChart()', c);
         const segs = [...el.innerHTML.matchAll(/<div class="rv-hseg ([^"]*)" style="([^"]*)"/g)].map(m => [m[1], m[2]]);
         const swatches = [...el.innerHTML.matchAll(/<i ([^>]*)><\/i>/g)].map(m => m[1]);
@@ -5598,4 +5598,27 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok('SHOT-REVIEW-8: every step clears 3:1 on its own theme surface (#ffffff light, #16171b dark)',
            light.every(h => h && ratio(h, '#ffffff') >= 3) && dark.every(h => h && ratio(h, '#16171b') >= 3), {light, dark});
     } catch (e) { fails++; console.log('FAIL SHOT-REVIEW-8 threw: ' + (e && e.stack || e)); }
+}
+// ---- audit 3.1.343 REVIEW1-VIS-16: the human-likeness cards and the chart beside them name the buckets the same way, translated ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    try {
+        const de = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
+        const mk = () => ({innerHTML: '', textContent: '', onclick: null, classList: {toggle() {}}});
+        const els = Object.fromEntries(['rv-human', 'rv_human_cards', 'rv_human_chart', 'rv_human_note'].map(id => [id, mk()]));
+        const c = vm.createContext({String, Math, $: (id) => els[id] || null, __lang: null,
+            MephistoI18n: {t: (k, d, v) => String((c.__lang && c.__lang[k]) ?? d).replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? String(v[x]) : m))}});
+        const moves = [1, 2, 4, 99].map((r, i) => ({color: 'w', maiaRank: r, rank: 2, ply: i}));
+        vm.runInContext('const esc = String; const playerName = String; const moveLabel = () => ""; const showPly = () => {};'
+            + 'const cfg = () => true; const takesRating = () => false; const ratingFor = () => 0; const humanJudgedBy = () => "";\n'
+            + 'var report = {humanLevel: 1500, moves: ' + JSON.stringify(moves) + '};\n'
+            + ['tr', 'maiaBuckets', 'humanBucketLabels', 'renderHumanChart', 'renderHumanReport'].map(n => declSrc(rj, n)).join('\n'), c);
+        const names = () => { vm.runInContext('renderHumanReport()', c);
+            return {cards: [...els.rv_human_cards.innerHTML.matchAll(/<div class="rv-kv"><span>([^<]*)<\/span>/g)].map(m => m[1]),
+                    legend: [...els.rv_human_chart.innerHTML.matchAll(/<\/i>([^<]*)<\/span>/g)].map(m => m[1])}; };
+        const en = names(); c.__lang = de; const ger = names();
+        ok('REVIEW1-VIS-16: the cards use the legend\'s four names, in English and in German',
+           en.cards.length === 4 && JSON.stringify(en.cards) === JSON.stringify(en.legend) && en.cards[0] === 'Its first choice'
+           && JSON.stringify(ger.cards) === JSON.stringify(ger.legend) && ger.cards[0] === 'Seine erste Wahl', {en, ger});
+    } catch (e) { fails++; console.log('FAIL REVIEW1-VIS-16 threw: ' + (e && e.stack || e)); }
 }
