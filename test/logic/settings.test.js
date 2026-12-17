@@ -5603,3 +5603,20 @@ const HK = (() => {
        !pieces.hint && !pieces.none && JSON.stringify(pieces.toc) === '["Board and pieces"]'
        && !empty.none && !empty.hint && empty.secs.length === 2 && empty.toc.length === 2, {pieces, empty});
 }
+// ---- audit 3.1.343 SHOT-SMALLPAGES-6: Restore Defaults on Appearance keeps the language ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const sp = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8').replace(/^import .*$/m, '').replace('export class', 'class');
+    const ap = fs.readFileSync(ROOT + '/src/options/pages/settings/appearance/appearance.js', 'utf8').replace(/^import .*$/gm, '');
+    const store = {language: '"de"', arrow_palette: '"custom"', arrow_color_threat: '"#123456"'};
+    const shown = {};
+    const c = vm.createContext({console, MephistoConfig: {get: (k) => store[k], remove: (k) => { delete store[k]; }, set: (k, v) => { store[k] = v; }}});
+    vm.runInContext(sp + '\n' + ap.slice(0, ap.indexOf('\ndefine(')) + '\nvar page = new AppearanceSettings();', c);
+    const fe = (name, dflt) => ({name, default: dflt, setValue: (v) => { shown[name] = v; }});
+    c.page.formElements = [fe('language', 'en'), fe('arrow_palette', 'default'), fe('arrow_color_threat', '')];
+    c.page.onResetConfigValues();
+    ok('SHOT-SMALLPAGES-6: Appearance Restore Defaults keeps the stored language and shows it, not English',
+       store.language === '"de"' && shown.language === 'de', [store, shown]);
+    ok('SHOT-SMALLPAGES-6: ...and still resets the palette and the custom colours', !('arrow_palette' in store) && !('arrow_color_threat' in store)
+       && shown.arrow_palette === 'default' && shown.arrow_color_threat === '', [store, shown]);
+}

@@ -86,6 +86,13 @@ class AppearanceSettings extends SettingsPage {
             });
         }
     }
+
+    // Restore Defaults keeps the language: the default is English, so a German page reset to undo one
+    // colour came back in English, with the Language row to find again in a language the user may not read.
+    onResetConfigValues() {
+        this.clearConfigValues(['language']);
+        this.pullConfigValues();
+    }
 }
 
 define({
