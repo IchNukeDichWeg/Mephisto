@@ -636,7 +636,7 @@ function startDragSelect() {
     const box = document.createElement('div');
     box.style.cssText = 'position:fixed;border:2px solid #14b8a6;background:rgba(20,184,166,0.15);display:none';
     const hint = document.createElement('div');
-    hint.textContent = 'Drag a box around the board  ·  Esc to cancel';
+    hint.textContent = uiText('panel.drag_hint', 'Drag a box around the board  ·  Esc to cancel');
     hint.style.cssText = 'position:fixed;top:12px;left:50%;transform:translateX(-50%);' +
         'background:#1b1c22;color:#fff;padding:6px 12px;border-radius:6px;font:14px sans-serif';
     veil.appendChild(box); veil.appendChild(hint);
@@ -1030,9 +1030,12 @@ function restoreBadgeSpot() {
     return 'top: 4px; right: 4px;';
 }
 
-// A UI string in the panel's language (popup.js loads the table before the panel is built).
-function uiText(key, dflt) {
-    try { return self.MephistoI18n?.t(key, dflt) ?? dflt; } catch (e) { return dflt; }
+// A UI string in the panel's language (popup.js loads the table before the panel is built). Before the
+// first open on a page the table is not loaded yet, so the opening placeholder says it in English.
+function uiText(key, dflt, vars) {
+    // the fallback fills {name} too: a raw "{why}" would hide the reason a start failed
+    const own = () => dflt.replace(/\{(\w+)\}/g, (m, k) => (vars && k in vars ? String(vars[k]) : m));
+    try { return self.MephistoI18n?.t(key, dflt, vars) ?? own(); } catch (e) { return own(); }
 }
 
 // The badge says autoplay is running only when it is: the old fixed text claimed it with Autoplay off.
@@ -1059,6 +1062,9 @@ function labelPanelBar(scope = overlayEl(PANEL_OVERLAY_ID)) {
         el.dataset.baseTitle = text;
         el.title = text;
     }
+    // the grip sits beside the bar, in the panel box: only the whole-box scope reaches it
+    const grip = scope?.querySelector('.mephisto-overlay-grip');
+    if (grip) grip.title = uiText('panel.grip.resize', 'Resize');
 }
 
 // Keyboard focus ring for the bar buttons and the badge: Materialize's button:focus sets outline none
@@ -1162,13 +1168,13 @@ async function toggleOverlay() {
         'width: 220px; padding: 12px 14px; border-radius: 8px; background: #23242a; color: #e6e6e6; ' +
         'font: 13px/18px -apple-system, "Roboto", system-ui, sans-serif; ' +
         'box-shadow: 0 6px 24px rgba(0,0,0,0.45);';
-    placeholder.textContent = 'Mephisto - starting…';
+    placeholder.textContent = uiText('panel.boot.starting', 'Mephisto - starting…');
     overlayRoot.appendChild(placeholder);
     const assetsAsked = Date.now();
     const myOpen = ++overlayOpenGen;
     const slow = setTimeout(() => {
-        placeholder.textContent = 'Mephisto - waiting for the extension’s background worker. ' +
-            'It can be slow to start after a browser restart.';
+        placeholder.textContent = uiText('panel.boot.slow', 'Mephisto - waiting for the extension’s ' +
+            'background worker. It can be slow to start after a browser restart.');
     }, 2500);
 
     // The saved language's table rides beside the assets, so the panel paints translated (see below).
@@ -1186,8 +1192,8 @@ async function toggleOverlay() {
     } catch (e) {
         clearTimeout(slow);
         bgLogAlways('panel assets failed', {ms: Date.now() - assetsAsked, why: String(e && e.message || e)});
-        placeholderFailed(placeholder, 'Mephisto could not start: ' + (e && e.message || e) +
-            '. Reload this page, or reload the extension on chrome://extensions.');
+        placeholderFailed(placeholder, uiText('panel.boot.failed_start', 'Mephisto could not start: {why}. ' +
+            'Reload this page, or reload the extension on chrome://extensions.', {why: e && e.message || e}));
         return;   // the placeholder stays, so the failure is visible
     }
     clearTimeout(slow);
@@ -1203,8 +1209,10 @@ async function toggleOverlay() {
     }
     if (!assets || assets.error || !assets.html) {
         bgLogAlways('panel assets unavailable', {error: assets && assets.error});
-        placeholderFailed(placeholder, 'Mephisto could not load its panel' +
-            (assets?.error ? `: ${assets.error}` : '.') + ' Try reloading this page.');
+        placeholderFailed(placeholder, assets?.error
+            ? uiText('panel.boot.failed_load_why', 'Mephisto could not load its panel: {why}. Try reloading this page.',
+                {why: assets.error})
+            : uiText('panel.boot.failed_load', 'Mephisto could not load its panel. Try reloading this page.'));
         return;
     }
     placeholder.remove();   // replaced by the real panel below
@@ -1291,7 +1299,8 @@ async function toggleOverlay() {
 
     // resize grip: rescales the whole panel (aspect-locked: the layout is fixed, the SCALE changes)
     const grip = document.createElement('div');
-    grip.title = 'Resize';
+    grip.className = 'mephisto-overlay-grip';
+    grip.title = uiText('panel.grip.resize', 'Resize');
     grip.style.cssText = 'position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; ' +
         'cursor: nwse-resize; z-index: 10; ' +
         'background: linear-gradient(135deg, transparent 50%, rgba(120,120,120,0.7) 50%); ' +

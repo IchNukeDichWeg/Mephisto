@@ -2508,7 +2508,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     // the real getOverlayRoot + startDragSelect, on a tiny fake DOM
-    const code = 'let overlayHost = null, overlayRoot = null, dragVeil = null;\n' + ['getOverlayRoot', 'startDragSelect'].map(n => declSrc(csrc, n) + '\n').join('')
+    const code = 'let overlayHost = null, overlayRoot = null, dragVeil = null;\n' + ['uiText', 'getOverlayRoot', 'startDragSelect'].map(n => declSrc(csrc, n) + '\n').join('')
         + ';globalThis.start = startDragSelect; globalThis.st = () => ({host: overlayHost, root: overlayRoot, veil: dragVeil});'
         + 'globalThis.closeWhileVeil = () => { if (!dragVeil) { overlayHost?.remove(); overlayHost = null; overlayRoot = null; } };';
     class El {
@@ -4421,7 +4421,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const c = vm.createContext({document: {createElement: () => new El(), addEventListener() {}, removeEventListener() {}},
         window: {devicePixelRatio: 1}, self: {}, warns: [], getOverlayRoot: () => root});
     c.console = {warn: (m) => c.warns.push(m)};
-    vm.runInContext('let overlayHost = null, overlayRoot = null, dragVeil = null;\n' + declSrc(cs, 'startDragSelect'), c);
+    vm.runInContext('let overlayHost = null, overlayRoot = null, dragVeil = null;\n' + declSrc(cs, 'uiText') + '\n' + declSrc(cs, 'startDragSelect'), c);
     const drag = (booted) => {
         const crops = [];
         c.warns.length = 0;
@@ -4530,7 +4530,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const c = vm.createContext({document: {createElement: () => new El(), addEventListener() {}, removeEventListener() {}},
         window: {devicePixelRatio: 1}, self: {MephistoPanel: {isBooted: () => true, snapWithCrop: (cr) => crops.push(cr)}},
         console: {warn() {}}, getOverlayRoot: () => root});
-    vm.runInContext('let overlayHost = null, overlayRoot = null, dragVeil = null;\n' + declSrc(cs, 'startDragSelect'), c);
+    vm.runInContext('let overlayHost = null, overlayRoot = null, dragVeil = null;\n' + declSrc(cs, 'uiText') + '\n' + declSrc(cs, 'startDragSelect'), c);
     vm.runInContext('startDragSelect()', c);
     const veil = root.children[0];
     const drag = (dx, dy) => { veil.ls.mousedown({clientX: 100, clientY: 100, preventDefault() {}}); veil.ls.mouseup({clientX: 100 + dx, clientY: 100 + dy}); };
@@ -4560,7 +4560,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             chrome: {runtime: {sendMessage: (m) => { if (m.getPanelAssets) { log.push('assets asked'); return Promise.resolve({html: '<div></div>'}); } }}},
             overlayEl: () => null, notePanelState() {}, getOverlayRoot: () => new El(), bgLogAlways() {}, loadSiteValues: async () => {},
             defaultPanelTop: () => 4, readOverlayBox: () => { log.push('build'); throw STOP; }});
-        vm.runInContext('const PANEL_OVERLAY_ID = "p"; const LANG_WAIT_MS = 40; let overlayOpenGen = 0;\n' + declSrc(cs, 'toggleOverlay'), c);
+        vm.runInContext('const PANEL_OVERLAY_ID = "p"; const LANG_WAIT_MS = 40; let overlayOpenGen = 0;\n' + declSrc(cs, 'uiText') + '\n' + declSrc(cs, 'toggleOverlay'), c);
         try { await vm.runInContext('toggleOverlay()', c); } catch (e) { if (e !== STOP) throw e; }
         return log.join(',');
     };
@@ -4767,4 +4767,82 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const tog = declSrc(cs, 'toggleOverlay');
     ok('VIS-PANELFRAME-12: the placeholder and the fresh-install panel both use it',
        (tog.match(/top: \$\{defaultPanelTop\(\)\}px; right: 0;/g) || []).length === 2 && !/'top: 4px; right: 0/.test(tog));
+}
+
+// ---- audit 3.1.343 VIS-PANELFRAME-9 / VIS-I18N-13 / CONTENT1-VIS-7: the frame's own texts follow the language ----
+// The opening placeholder, the slow-worker and failure texts, the resize grip and the drag-select hint
+// were English literals in every language, beside a panel already translated.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const de = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
+    const tr = (k, d, v) => String(de[k] ?? d).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? String(v[n]) : m));
+    const el = (tag) => ({tag, style: {}, attrs: {}, dataset: {}, kids: [], on: {}, textContent: '', isConnected: true,
+        addEventListener(t, f) { this.on[t] = f; }, setAttribute(k, v) { this.attrs[k] = String(v); },
+        appendChild(k) { this.kids.push(k); }, remove() { this.isConnected = false; }});
+    const root = {kids: [], appendChild(k) { this.kids.push(k); }};
+    const c = vm.createContext({PANEL_OVERLAY_ID: 'mephisto-overlay', LANG_WAIT_MS: 1, Date, Promise, Error, JSON, String,
+        setTimeout: (f, ms) => (ms === 2500 ? (c.slowFn = f, 1) : setTimeout(f, ms)), clearTimeout() {},
+        document: {createElement: el}, MephistoI18n: {t: tr}, MephistoConfig: {get: () => null},
+        chrome: {runtime: {sendMessage: () => Promise.reject(new Error('timed out after 20s'))}}});
+    c.self = c;
+    Object.assign(c, {overlayEl: () => null, notePanelState() {}, closePanel() {}, getOverlayRoot: () => root,
+        defaultPanelTop: () => 4, bgLogAlways() {}, loadSiteValues: async () => {}});
+    vm.runInContext('let overlayOpenGen = 0;\n' +
+        ['uiText', 'placeholderFailed', 'toggleOverlay'].map(n => declSrc(cs, n)).join('\n'), c);
+    (async () => {
+        const run = vm.runInContext('toggleOverlay()', c);
+        const ph = root.kids[0];
+        ok('VIS-PANELFRAME-9: the opening placeholder is in the panel language',
+           ph?.textContent === de['panel.boot.starting'] && /^Mephisto - /.test(ph.textContent), ph?.textContent);
+        c.slowFn?.();
+        ok('VIS-PANELFRAME-9: so is the slow-worker text', ph?.textContent === de['panel.boot.slow'], ph?.textContent);
+        await run;
+        ok('VIS-PANELFRAME-9: the start failure is translated with the reason filled in',
+           ph?.textContent === tr('panel.boot.failed_start', '', {why: 'timed out after 20s'}) && /timed out after 20s/.test(ph.textContent)
+           && !/could not start/.test(ph.textContent), ph?.textContent);
+        // the bad-assets path
+        root.kids = [];
+        c.chrome.runtime.sendMessage = async () => ({error: 'no html'});
+        await vm.runInContext('toggleOverlay()', c);
+        ok('CONTENT1-VIS-7: the load failure is translated, with and without a reason',
+           root.kids[0]?.textContent === tr('panel.boot.failed_load_why', '', {why: 'no html'}), root.kids[0]?.textContent);
+        root.kids = [];
+        c.chrome.runtime.sendMessage = async () => ({});
+        await vm.runInContext('toggleOverlay()', c);
+        ok('CONTENT1-VIS-7: ...and the plain load failure', root.kids[0]?.textContent === de['panel.boot.failed_load'], root.kids[0]?.textContent);
+    })().catch(e => { fails++; console.log('FAIL VIS-PANELFRAME-9: toggleOverlay threw  (got ' + JSON.stringify(String(e)) + ')'); });
+    // no table at all: the English default still gets its reason, never a raw "{why}"
+    const c2 = vm.createContext({});
+    c2.self = c2;
+    vm.runInContext(declSrc(cs, 'uiText'), c2);
+    const raw = vm.runInContext("uiText('panel.boot.failed_start', 'could not start: {why}.', {why: 'boom'})", c2);
+    ok('VIS-PANELFRAME-9: the English fallback fills the reason in', raw === 'could not start: boom.', raw);
+    // the grip, relabelled with the bar on a language switch
+    const c3 = vm.createContext({PANEL_OVERLAY_ID: 'mephisto-overlay', MephistoI18n: {t: tr}});
+    c3.self = c3;
+    c3.overlayEl = () => null;
+    vm.runInContext(['uiText', 'BAR_LABELS', 'labelPanelBar'].map(n => declSrc(cs, n)).join('\n'), c3);
+    const parts = {};
+    c3.scope = {querySelector: (sel) => (parts[sel] = parts[sel] || el('div'))};
+    vm.runInContext('labelPanelBar(scope)', c3);
+    ok('VIS-I18N-13: the resize grip is named in the panel language', parts['.mephisto-overlay-grip']?.title === de['panel.grip.resize'],
+       parts['.mephisto-overlay-grip']?.title);
+    ok('VIS-I18N-13: the built grip carries the class labelPanelBar finds, and its text at build time',
+       /grip\.className = 'mephisto-overlay-grip';\s*grip\.title = uiText\('panel\.grip\.resize'/.test(declSrc(cs, 'toggleOverlay')));
+    ok('VIS-PANELFRAME-9: the drag-select hint is looked up, not an English literal',
+       /hint\.textContent = uiText\('panel\.drag_hint', /.test(declSrc(cs, 'startDragSelect')));
+    // every locale has every key, with the reason slot kept
+    const keys = ['panel.grip.resize', 'panel.boot.starting', 'panel.boot.slow', 'panel.boot.failed_start',
+        'panel.boot.failed_load', 'panel.boot.failed_load_why', 'panel.drag_hint'];
+    const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
+    const bad = [];
+    for (const f of fs.readdirSync(ROOT + '/src/i18n/locales')) {
+        const d = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8'));
+        for (const k of keys) {
+            if (typeof d[k] !== 'string' || (f !== 'en.json' && d[k] === en[k] && k !== 'panel.grip.resize')
+                || (/\{why\}/.test(en[k]) !== /\{why\}/.test(d[k]))) bad.push(f + ':' + k);
+        }
+    }
+    ok('VIS-PANELFRAME-9: all 14 locales carry the frame texts, translated, with {why} kept', bad.length === 0, bad);
 }
