@@ -3814,3 +3814,21 @@ globalThis.largeBoardTable = () => {
        c.bandGeo(924, ['e4', 'd4', 'Nf3']).X1 === 576 && c.bandGeo(924).X1 === 576
        && JSON.stringify(shortKey) === JSON.stringify([['e4', 546], ['Nf3', 576]]), shortKey);
 }
+// ---- audit 3.1.343 ANALYSIS-RARE-7: a ratings sweep whose net cannot load clears the old chart, no unhandled rejection ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const els = {an_bands_wrap: {style: {}}, an_bands: {innerHTML: '<svg>OLD CHART</svg>'}, an_bands_meta: {textContent: '600-2600'}};
+    const c = vm.createContext({Promise, Math, bandRun: 0, cursor: 0, positions: [{fen: 'new', turn: 'w'}], bandCache: new Map(),
+        lastBands: {pos: {fen: 'old'}}, human: null, BAND_MULTIPV: 12, $: (id) => els[id] || null,
+        cfg: (k) => (k === 'an_human' ? 'maia3' : 1500), anVariant: () => 'chess', largeGame: () => false,
+        tr: (k, d) => d, bandSteps: () => [600, 700], bandKey: (f, k) => f + '|' + k, takesRating: () => true,
+        ensureHuman: () => Promise.reject(new Error('maia3 weights missing')),
+        makeEngine: () => ({start: () => Promise.reject(new Error('maia3 weights missing')), dispose() {}})});
+    vm.runInContext(decls(an, 'bandChain', 'queueSweep', 'sweepBands', 'renderBands'), c);
+    vm.runInContext('renderBands(positions[0])', c).then(() => {
+        ok('ANALYSIS-RARE-7: a sweep whose net cannot load clears the previous position\'s chart and says not running',
+           els.an_bands.innerHTML === '' && els.an_bands_meta.textContent === 'not running' && c.lastBands === null,
+           [els.an_bands.innerHTML, els.an_bands_meta.textContent]);
+    }, (e) => { fails++; console.log('FAIL ANALYSIS-RARE-7: renderBands rejected (unhandled at its callers): ' + (e && e.message || e)); });
+}

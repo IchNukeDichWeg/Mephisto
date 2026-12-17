@@ -2080,9 +2080,20 @@ async function renderBands(pos) {
     const key = bandKey(pos.fen, kind);
     const run = ++bandRun;
     if (!bandCache.has(key)) {
-        const got = await queueSweep(() => sweepBands(pos, kind, run, (i, n) => {
-            if (meta && cursor >= 0 && positions[cursor]?.fen === pos.fen) meta.textContent = `${i}/${n}`;
-        }));
+        let got;
+        try {
+            got = await queueSweep(() => sweepBands(pos, kind, run, (i, n) => {
+                if (meta && cursor >= 0 && positions[cursor]?.fen === pos.fen) meta.textContent = `${i}/${n}`;
+            }));
+        } catch (err) {
+            // A NET THAT CANNOT LOAD: the callers do not await this, so the rejection went unhandled,
+            // and the previous position's chart (hover readout and all) stayed under the new board
+            if (run !== bandRun || positions[cursor]?.fen !== pos.fen) return;
+            host.innerHTML = '';
+            lastBands = null;
+            if (meta) meta.textContent = tr('an.not_running', 'not running');
+            return;
+        }
         if (!got || run !== bandRun || positions[cursor]?.fen !== pos.fen) return;
     }
     if (meta) meta.textContent = `${steps[0]}-${steps[steps.length - 1]}`;
