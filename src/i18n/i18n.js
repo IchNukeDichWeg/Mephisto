@@ -38,6 +38,23 @@ function t(key, dflt, vars) {
     return format(strings[key] ?? fallback[key] ?? dflt ?? key, vars);
 }
 
+// A live decimal written the way the locale's own text writes it (de.json '0,5 s', fr '1,6x'), so a
+// '65.1%' never sits under a heading whose tooltip says '0,5'. Keyed on the UI language, not Intl,
+// which follows the browser's locale. Chess evals (+0.44) keep the point: they are notation, written
+// so on German and French chess sites too.
+const DECIMAL_COMMA = new Set(['de', 'es', 'fr', 'it', 'nl', 'pl', 'pt', 'ru', 'tr']);
+function num(x, digits = 0) {
+    const s = Number(x).toFixed(digits);
+    return DECIMAL_COMMA.has(current) ? s.replace('.', ',') : s;
+}
+
+// a byte count with the UI language's unit (ru МБ, fr Mo)
+function bytes(b) {
+    return b >= 1e9 ? t('unit.gb', '{n} GB', {n: num(b / 1e9, 2)})
+         : b >= 1e6 ? t('unit.mb', '{n} MB', {n: num(b / 1e6, 1)})
+         : t('unit.kb', '{n} KB', {n: Math.max(1, Math.round(b / 1e3))});
+}
+
 // apply()'s lookup: null when NEITHER table holds the key, so the markup keeps its English (t() would
 // write the raw key over every label)
 function lookup(key) {
@@ -225,7 +242,7 @@ function nativeUpdate() {
 
 root.MephistoI18n = {
     LANGUAGES, LANG_CODES, DEFAULT_LANG,
-    t, apply, use, setStrings, setFallback, fetchLocale, format,
+    t, apply, use, setStrings, setFallback, fetchLocale, format, num, bytes,
     ERRORS, errText, errMsg, fail, nativeSetup, nativeUpdate,
     get lang() { return current; },
 };

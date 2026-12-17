@@ -578,6 +578,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     s2.self = s2;
     vm.createContext(s2);
     vm.runInContext('var config = {session_stats: true};\nfunction our_side() { return "white"; }\n'
+        + 'var fmt_num = (x, d) => Number(x).toFixed(d);\n'
         + 'var STATS = {white: {accuracy: 90}, black: {accuracy: 10}};\n'
         + 'function live_stats(h) { return (h && h.length) ? STATS : {white: {accuracy: null}, black: {accuracy: null}}; }\n'
         + 'var STORE = {};\n'
@@ -3747,7 +3748,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const c = vm.createContext({console, Promise, Date, Math, String, setImmediate, ENGINE_CLIENT: '7', PANEL_BOOTED: true, snap_gen: 0,
         PANEL_ROOT: {getElementById: (id) => id === 'mephisto-overlay' ? wrap : id === 'setup-fen-row' ? {style: {}} : null},
         requestAnimationFrame: (f) => setImmediate(f),
-        setup_fen_msg: (t) => msgs.push(t), i18n: (k, d, v) => d.replace(/\{(\w+)\}/g, (_, x) => v[x]),
+        setup_fen_msg: (t) => msgs.push(t), i18n: (k, d, v) => d.replace(/\{(\w+)\}/g, (_, x) => v[x]), fmt_num: (x, d) => x.toFixed(d),
         err_line: (code) => code, err_code_line: () => null, request_drag_select() {}, resolve_click_tab: async () => 7,
         chrome: {runtime: {onMessage: {addListener: (f) => listeners.add(f), removeListener: (f) => listeners.delete(f)}},
             sendMessage: null}});
@@ -6535,6 +6536,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         const c = {console, Date, JSON, Number, Array, Math, STORE};
         c.self = c; vm.createContext(c);
         vm.runInContext('var config = {session_stats: true};\nfunction our_side() { return "white"; }\n'
+            + 'var fmt_num = (x, d) => Number(x).toFixed(d);\n'
             + `var STATS = {white: {accuracy: ${acc}}, black: {accuracy: 10}};\n`
             + 'function live_stats(h) { return (h && h.length) ? STATS : {white: {accuracy: null}, black: {accuracy: null}}; }\n'
             + 'var MephistoConfig = {get: (k) => (k in STORE) ? STORE[k] : null, set: (k, v) => { STORE[k] = v; }};\n'
@@ -7733,7 +7735,7 @@ print(json.dumps(ns['panel_owned'](json.loads(sys.argv[2]))))`;
         const c = vm.createContext({PANEL_ROOT: {getElementById: (id) => id === 'calibrate-notice' ? el : id === 'qs_search' ? box : null},
             config: {compute_time: 1000, search_mode: 'time'},
             MephistoConfig: {get: (k) => flags[k], set: (k, v) => { sets[k] = v; }},
-            push_config: () => {}, console: {log() {}}});
+            push_config: () => {}, console: {log() {}}, fmt_num: (x, d) => x.toFixed(d)});
         const a = psrc.indexOf('const CALIBRATION_SAMPLES');
         const consts = psrc.slice(psrc.lastIndexOf('\n', psrc.indexOf('CALIBRATION_TARGET_NODES =')) + 1, psrc.indexOf('\n', psrc.indexOf('CALIBRATION_TARGET_NODES =')) + 1);
         vm.runInContext(consts + psrc.slice(a, psrc.indexOf('\n}\n', psrc.indexOf('function maybe_suggest_calibration(')) + 3) + fnOf('notice_key') + NOTICE_SLOT, c);
@@ -8028,7 +8030,7 @@ const G1 = (() => {
 // ---- G1: pv_moves / esc_html / download_progress_text ----
 {
     const {ok, make, run} = G1;
-    const c = make(['pv_moves', '=esc_html', 'download_progress_text']);
+    const c = make(['pv_moves', '=esc_html', '=fmt_num', 'download_progress_text']);
     ok('G1: pv_moves splits a WASM string and stringifies a native list',
         JSON.stringify(run(c, `[pv_moves('e2e4 e7e5'), pv_moves(['g1f3', 5]), pv_moves(null), pv_moves('')]`)) === '[["e2e4","e7e5"],["g1f3","5"],[""],[""]]');
     ok('G1: esc_html escapes the five markup characters and blanks null',
@@ -8331,7 +8333,7 @@ const G1 = (() => {
 {
     const {ok, make, run} = G1;
     const el = {textContent: 'x', style: {display: ''}};
-    const c = make(['render_wdl'], `var orient = 'white'; var board = {orientation: () => orient}; var PANEL_ROOT = {getElementById: () => el};`, {el});
+    const c = make(['=fmt_num', 'render_wdl'], `var orient = 'white'; var board = {orientation: () => orient}; var PANEL_ROOT = {getElementById: () => el};`, {el});
     run(c, `render_wdl({wdl: [600, 300, 100]})`);
     ok('G1: render_wdl from White lists White first, black share derived', el.textContent === 'White 60.0% | Draw 30.0% | Black 10.0%' && el.style.display === '', el.textContent);
     run(c, `orient = 'black'; render_wdl({wdl: [125, 250, 625]})`);
@@ -10531,7 +10533,7 @@ const G1 = (() => {
             var i18n = (k, d, v) => d.replace(/\\{(\\w+)\\}/g, (_, n) => v[n]);
             var last_eval = {fen: 'F', activeLines: 3, lines: [{move: 'e2e4', score: 30, depth: 20}, {move: 'd2d4', score: -5}, {move: 'c2c4', score: 0}]};
             function tablebase_label() { return ''; } function notate(f, m) { return m; }
-            ${['pawns_text', 'engine_label', 'pv_moves', 'pv_text', 'analysis_text'].map(n => declSrc(psrc, n)).join('\n')}`, c);
+            ${['pawns_text', 'fmt_num', 'engine_label', 'pv_moves', 'pv_text', 'analysis_text'].map(n => declSrc(psrc, n)).join('\n')}`, c);
         const at = vm.runInContext('analysis_text()', c);
         ok('SHOT-PANEL-7: the copied analysis signs its scores like the panel: "+0.30", "-0.05", "0.00"',
            at === 'FEN: F\nEngine: e\nScore: +0.30 at depth 20\n1. e2e4 (+0.30)\n2. d2d4 (-0.05)\n3. c2c4 (0.00)', at);
@@ -10587,7 +10589,7 @@ const G1 = (() => {
             var i18n = (k, d, v) => d.replace(/\\{(\\w+)\\}/g, (_, n) => v[n]);
             var last_eval = {fen: 'F', activeLines: 2, lines: [{move: 'e2e4', score: 224, depth: 1, maiaprob: 4123}, {move: 'd2d4', score: 224, depth: 1, maiaprob: 2950}]};
             function tablebase_label() { return ''; } function notate(f, m) { return m; }
-            ${['pawns_text', 'one_pass_expected', 'one_pass_pct', 'engine_label', 'pv_moves', 'pv_text', 'analysis_text'].map(n => declSrc(psrc, n)).join('\n')}`, c);
+            ${['pawns_text', 'fmt_num', 'one_pass_expected', 'one_pass_pct', 'engine_label', 'pv_moves', 'pv_text', 'analysis_text'].map(n => declSrc(psrc, n)).join('\n')}`, c);
         const at = vm.runInContext('analysis_text()', c);
         ok('POPUP1-VIS-9 review: a one-pass net copies as "Expected score for White: 78%" with move probabilities, no pawns or "depth 1"',
            at === 'FEN: F\nEngine: maia2\nExpected score for White: 78%\n1. e2e4 (41.2%)\n2. d2d4 (29.5%)', at);
@@ -10597,7 +10599,7 @@ const G1 = (() => {
 {
     const {ok, make, run} = G1;
     const el = {textContent: '', style: {display: ''}};
-    const c = make(['render_wdl'], `var orient = 'white'; var board = {orientation: () => orient}; var PANEL_ROOT = {getElementById: () => el};`, {el});
+    const c = make(['render_wdl'], `var fmt_num = (x, d) => Number(x).toFixed(d); var orient = 'white'; var board = {orientation: () => orient}; var PANEL_ROOT = {getElementById: () => el};`, {el});
     const rows = [[999, 1, 0], [997, 3, 0], [998, 2, 0], [1000, 0, 0]].map(w => { run(c, `render_wdl({wdl: ${JSON.stringify(w)}})`); return el.textContent; });
     ok('SHOT-PANEL-6: wdl 999/1/0 and 997/3/0 read "Black 0.0%", never "-0.0%"',
        rows[0] === 'White 99.9% | Draw 0.1% | Black 0.0%' && rows[1] === 'White 99.7% | Draw 0.3% | Black 0.0%' && rows.every(r => !r.includes('-')), rows);
@@ -11534,7 +11536,7 @@ const G1 = (() => {
     const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
     const line = (n) => { const at = psrc.indexOf(`const ${n} = `); return psrc.slice(at, psrc.indexOf('\n', at)).replace(/^const /, 'var '); };
     const c = make(['engine_label', 'pv_moves', 'pv_text', 'analysis_text'],
-        `${['pawns_text', 'one_pass_expected', 'one_pass_pct'].map(line).join('\n')}   // popup.js's own one-liners (POPUP1)
+        `${['pawns_text', 'fmt_num', 'fmt_num', 'one_pass_expected', 'one_pass_pct'].map(line).join('\n')}   // popup.js's own one-liners (POPUP1)
          var i18n = (k, d, v) => d.replace(/\\{(\\w+)\\}/g, (_, n) => v[n]);
          var config = {engine: 'maia2', move_notation: 'uci', variant: 'chess'};
          var PANEL_ROOT = {getElementById: () => ({options: [{value: 'maia2', textContent: ' Maia (rating vs opponent) '}]})};
@@ -11559,7 +11561,7 @@ const G1 = (() => {
     const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
     const line = (n) => { const at = psrc.indexOf(`const ${n} = `); return psrc.slice(at, psrc.indexOf('\n', at)).replace(/^const /, 'var '); };
     const c = make(['engine_label', 'pv_moves', 'pv_text', 'tablebase_label', 'analysis_text'],
-        fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8') + ['pawns_text', 'one_pass_expected', 'one_pass_pct'].map(line).join('\n') + `
+        fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8') + ['pawns_text', 'fmt_num', 'one_pass_expected', 'one_pass_pct'].map(line).join('\n') + `
         MephistoI18n.setFallback(EN); MephistoI18n.setStrings('de', DE);
         var i18n = (k, d, v) => MephistoI18n.t(k, d, v);
         var config = {engine: 'stockfish-19-nnue', move_notation: 'uci', variant: 'chess'};
@@ -12516,7 +12518,7 @@ const G1 = (() => {
         var config = {session_stats: true}; var STORE = {};
         var MephistoConfig = {get: (k) => (k in STORE) ? STORE[k] : null, set: (k, v) => { STORE[k] = v; }};
         function our_side() { return 'white'; } function live_stats() { return {white: {accuracy: null}}; }
-        var eval_history = []; var eval_history_game = 'g';
+        var eval_history = []; var eval_history_game = 'g'; var fmt_num = (x, d) => Number(x).toFixed(d);   // popup.js's, without a locale
         ${s.slice(s.indexOf('const SESSION_KEY'), s.indexOf('const END_GAME_STREAK'))}
         session = session_fresh();`, c);
     c.session_note_move(2000); c.session_note_move(2000);
@@ -12739,7 +12741,7 @@ const G1 = (() => {
     const c = vm.createContext({PANEL_ROOT: {getElementById: (id) => id === 'qs_engine' ? sel : els[id] || null},
         config: {engine: 'big', compute_time: 1000, search_mode: 'time'}, navigator: {hardwareConcurrency: 2},
         MephistoConfig: {get: (k) => flags[k], set: (k, v) => { sets[k] = v; }}, push_config() {}, console: {log() {}},
-        Event: class { constructor(t) { this.type = t; } }});
+        Event: class { constructor(t) { this.type = t; } }, fmt_num: (x, d) => Number(x).toFixed(d)});   // the calibration line's number (VIS-FORMATS)
     const a = psrc.indexOf('const CALIBRATION_SAMPLES');
     const consts = psrc.slice(psrc.lastIndexOf('\n', psrc.indexOf('CALIBRATION_TARGET_NODES =')) + 1, psrc.indexOf('\n', psrc.indexOf('CALIBRATION_TARGET_NODES =')) + 1);
     vm.runInContext(consts + psrc.slice(a, psrc.indexOf('\n}\n', psrc.indexOf('function maybe_suggest_calibration(')) + 3)

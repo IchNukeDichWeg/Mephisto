@@ -82,6 +82,9 @@ const one_pass_pct = (cp) => Math.min(99, Math.max(1, Math.round(one_pass_expect
 // A readout cached as a builder (see update_best_move) is formatted on each paint, so it follows the language.
 const readout_text = (x) => typeof x === 'function' ? x() : x;
 
+// a decimal in the UI language's separator (de '45,3%'); evals keep the point, see MephistoI18n.num
+const fmt_num = (x, digits) => { try { return MephistoI18n.num(x, digits); } catch (e) { return Number(x).toFixed(digits); } };
+
 // Error codes (registry: MephistoI18n.ERRORS; table: README "Error codes"), shown as "MPH-U02: <message>".
 const err_line = (code, vars) => { try { return MephistoI18n.errText(code, vars); } catch (e) { return String(code); } };
 const err_code_line = (err) => {
@@ -2262,11 +2265,11 @@ function render_wdl(line) {
     const wdl = line?.wdl;
     if (!Array.isArray(wdl) || wdl.length !== 3) { el.textContent = ''; el.style.display = 'none'; return; }
     el.style.display = '';
-    const w = `${i18n('color.white', 'White')} ${(wdl[0] / 10).toFixed(1)}%`;
-    const d = `${i18n('panel.msg.draw', 'Draw')} ${(wdl[1] / 10).toFixed(1)}%`;
+    const w = `${i18n('color.white', 'White')} ${fmt_num(wdl[0] / 10, 1)}%`;
+    const d = `${i18n('panel.msg.draw', 'Draw')} ${fmt_num(wdl[1] / 10, 1)}%`;
     // derive the third in integer permille so the row always sums to 100: the float form
     // 100 - 99.9 - 0.1 is -5.7e-15, which toFixed prints as "-0.0" (wdl 999 1 0, 997 3 0)
-    const b = `${i18n('color.black', 'Black')} ${(Math.max(0, 1000 - wdl[0] - wdl[1]) / 10).toFixed(1)}%`;
+    const b = `${i18n('color.black', 'Black')} ${fmt_num(Math.max(0, 1000 - wdl[0] - wdl[1]) / 10, 1)}%`;
     el.textContent = (board.orientation() === 'black') ? `${b} | ${d} | ${w}` : `${w} | ${d} | ${b}`;
 }
 
@@ -2569,7 +2572,7 @@ function render_alt_lines() {
         if (!line || !line.pv) continue;
         // Maia puts one eval on every line, so show its move probability instead (`maiaprob`, 1/10000
         // of ALL legal moves, so the lines can sum to under 100).
-        const evalTxt = (line.maiaprob != null) ? `${(line.maiaprob / 100).toFixed(1)}%`
+        const evalTxt = (line.maiaprob != null) ? `${fmt_num(line.maiaprob / 100, 1)}%`
             : ('mate' in line) ? `#${line.mate}` : pawns_text(line.score);
         // the line's arrow colour as a chip before the eval (--line); the digits stay in the text colour,
         // as the arrow colours as text were 2.2:1 (amber on white) to 3.5:1, under WCAG's 4.5:1. Then the
@@ -2621,7 +2624,7 @@ function download_progress_text(message) {
     if (!m) return null;
     const got = Number(m[2]), total = Number(m[3]);
     return i18n('panel.msg.downloading_net', 'Downloading {file}: {pct}% of {mb} MB (first use only)',
-        {file: m[1], pct: total ? Math.floor(100 * got / total) : 0, mb: (total / 1e6).toFixed(1)});
+        {file: m[1], pct: total ? Math.floor(100 * got / total) : 0, mb: fmt_num(total / 1e6, 1)});
 }
 
 // Paint once per frame, not per line (a mate-in-one sends 245 lines in 50 ms). Lines are still parsed
@@ -5585,7 +5588,7 @@ function analysis_text() {
     for (let i = 0; i < (last_eval.activeLines || 0); i++) {
         const l = last_eval.lines?.[i];
         if (!l || !l.move) continue;
-        const score = (l.maiaprob != null) ? `${(l.maiaprob / 100).toFixed(1)}%`
+        const score = (l.maiaprob != null) ? `${fmt_num(l.maiaprob / 100, 1)}%`
             : ('mate' in l && l.mate != null) ? `#${l.mate}` : pawns_text(l.score);
         // the PV in the panel's Move Notation
         out.push(`${i + 1}. ${notate(fen, l.move)} (${score})${l.pv ? '  ' + pv_text(fen, l.pv) : ''}`);
@@ -10401,7 +10404,7 @@ function session_stats_label() {
     // on show until its first move of the new day
     if (session.day !== session_day()) session = session_fresh();
     if (!session.moves) return '';
-    const avg = (session.think_ms / session.moves / 1000).toFixed(1);
+    const avg = fmt_num(session.think_ms / session.moves / 1000, 1);
     // open games count, read live on this page and as last stored elsewhere; with none open, live alone
     const here = session_game_id();
     const live = session_live_accuracy();
@@ -11239,7 +11242,7 @@ function maybe_suggest_calibration() {
         if (Math.abs(want - config.compute_time) < Math.max(100, config.compute_time * 0.25)) return;
         const el = PANEL_ROOT.getElementById('calibrate-notice');
         if (!el) return;
-        el.textContent = i18n('panel.calibrated', 'This machine measures {nps}M nps - ', {nps: (median / 1e6).toFixed(1)}) +
+        el.textContent = i18n('panel.calibrated', 'This machine measures {nps}M nps - ', {nps: fmt_num(median / 1e6, 1)}) +
             i18n('panel.calibrated_apply', 'Search Time {want} ms matches the reference strength (now {now} ms). Click to apply.',
                 {want, now: config.compute_time});
         show_notice(el);

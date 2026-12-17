@@ -179,7 +179,7 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc} = require('./harness');
     // the panel half: the move-line text for a download in progress
     const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
     const dctx = vm.createContext({});
-    vm.runInContext(declSrc(pj, 'download_progress_text'), dctx);
+    vm.runInContext(declSrc(pj, 'fmt_num') + '\n' + declSrc(pj, 'download_progress_text'), dctx);
     const dl = (m) => vm.runInContext('download_progress_text', dctx)(m);
     ok('the panel turns a download note into a percentage of the size',
         dl('info string mephisto-download nn-1a298aa575a0.nnue 49255592 98511183')

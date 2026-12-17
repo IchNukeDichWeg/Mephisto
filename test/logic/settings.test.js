@@ -4369,3 +4369,38 @@ const G7 = (() => {
            lines.some(l => l.includes("1'234 positions from 5'678 puzzles")) && done.includes("1'500'000") && done.includes("2'000'000") && !/\d,\d{3}/.test(lines.join() + done), [lines, done]);
     } catch (e) { fails++; console.log('FAIL VIS-FORMATS-4 (3.1.343) threw: ' + (e && e.stack || e)); }
 })();
+
+{
+    // VIS-FORMATS-9: a live decimal follows the UI language's separator, as the locale's own text does
+    // (de.json writes '0,5 s'), and a byte count carries that language's unit (ru МБ, fr Mo). Keyed on the
+    // UI language: a German page showed '65.1%' and 'Speicher: 1.25 GB' beside tooltips saying '0,5'.
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const loc = (l) => JSON.parse(fs.readFileSync(ROOT + `/src/i18n/locales/${l}.json`, 'utf8'));
+    const c = vm.createContext({}); c.self = c;
+    vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), c);
+    const I = c.MephistoI18n, en = loc('en');
+    I.setFallback(en);
+    const as = (l, f) => { I.setStrings(l, l === 'en' ? en : loc(l)); return f(); };
+    const got = {};
+    for (const l of ['en', 'de', 'fr', 'ru', 'ja']) got[l] = as(l, () => [I.num(45.25 + 0.05, 1), I.bytes(1.25e9), I.bytes(1.5e6), I.bytes(2e3)]);
+    ok('VIS-FORMATS-9: English and Japanese keep the decimal point and the SI unit',
+       got.en.join('|') === '45.3|1.25 GB|1.5 MB|2 KB' && got.ja.join('|') === '45.3|1.25 GB|1.5 MB|2 KB', [got.en, got.ja]);
+    ok('...German writes the comma its own text uses', got.de.join('|') === '45,3|1,25 GB|1,5 MB|2 KB', got.de);
+    ok('...French and Russian get the comma and their own unit', got.fr.join('|') === '45,3|1,25 Go|1,5 Mo|2 Ko'
+       && got.ru.join('|') === '45,3|1,25 ГБ|1,5 МБ|2 КБ', [got.fr, got.ru]);
+    // the panel's WDL line, run with the real i18n in German
+    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const el = {style: {}, textContent: ''};
+    const p = vm.createContext({MephistoI18n: I, PANEL_ROOT: {getElementById: () => el}, board: {orientation: () => 'white'}});
+    vm.runInContext(declSrc(pj, 'i18n') + '\n' + declSrc(pj, 'fmt_num') + '\n' + declSrc(pj, 'render_wdl'), p);
+    as('de', () => p.render_wdl({wdl: [453, 320, 227]}));
+    ok('...the panel WDL line in German reads "Weiß 45,3%"', el.textContent === 'Weiß 45,3% | Remis 32,0% | Schwarz 22,7%', el.textContent);
+    // the Settings storage line and the Analysis percentages go through the same helpers
+    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    ok('...the Settings storage line formats with MephistoI18n.bytes', /const fmt = MephistoI18n\.bytes;/.test(gj) && !/toFixed\(2\)\} GB/.test(gj));
+    // the panel's console diagnostics stay in English with the point; only what the user reads is checked
+    const pl = pj.split('\n');
+    const shown = pl.filter((l, i) => /toFixed\(1\)\}%/.test(l) && !pl.slice(Math.max(0, i - 3), i + 1).some(x => /console\.log\(/.test(x)));
+    ok('...no Analysis or panel percentage is a bare toFixed', !/toFixed\(1\)\}%/.test(aj) && shown.length === 0, shown);
+}

@@ -174,8 +174,7 @@ class GeneralSettings extends SettingsPage {
         const storEl = document.getElementById('storage_row');
         if (storEl && navigator.storage?.estimate) {
             navigator.storage.estimate().then(est => {
-                const fmt = (b) => b >= 1e9 ? `${(b / 1e9).toFixed(2)} GB`
-                    : b >= 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1e3))} KB`;
+                const fmt = MephistoI18n.bytes;
                 const idb = est.usageDetails?.indexedDB;
                 storEl.textContent = MephistoI18n.t('set.storage',
                     'Storage: {used} used{idb} - of {quota} available to this browser profile.', {

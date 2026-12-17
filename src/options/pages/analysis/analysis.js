@@ -694,7 +694,7 @@ function exportBandTable(bands) {
     const {steps, series} = bands;
     const head = `<tr><th>Rating</th>${series.map(s => `<th>${esc(s.san)}</th>`).join('')}</tr>`;
     const rows = steps.map((b, i) =>
-        `<tr><td>${esc(b)}</td>${series.map(s => `<td>${(s.ys[i] * 100).toFixed(1)}%</td>`).join('')}</tr>`).join('');
+        `<tr><td>${esc(b)}</td>${series.map(s => `<td>${MephistoI18n.num(s.ys[i] * 100, 1)}%</td>`).join('')}</tr>`).join('');
     return `<table class="an-export-t">${head}${rows}</table>`;
 }
 
@@ -1198,7 +1198,7 @@ function renderCmp(pos, cols) {
     }
     const pct = (c, uci) => {
         const m = (c.moves || []).find(x => x.uci === uci);
-        return m && m.prob != null ? `${(m.prob * 100).toFixed(1)}%` : '-';
+        return m && m.prob != null ? `${MephistoI18n.num(m.prob * 100, 1)}%` : '-';
     };
     const head = `<tr><th></th>${cols.map(c => `<th>${esc(c.label)}</th>`).join('')}</tr>`;
     const body = moves.map(uci =>
@@ -1424,7 +1424,7 @@ function renderEval(pos, ev) {
             // permille, side-to-move relative -> white-first, each number named
             const [w, d, l] = pos.turn === 'w' ? wdl : [wdl[2], wdl[1], wdl[0]];
             wdlEl.innerHTML = [['w', 'White', w], ['d', 'Draw', d], ['b', 'Black', l]]
-                .map(([k, name, v]) => `<span class="an-wdl-seg an-wdl-${k}">${name} ${(v / 10).toFixed(1)}%</span>`).join('');
+                .map(([k, name, v]) => `<span class="an-wdl-seg an-wdl-${k}">${name} ${MephistoI18n.num(v / 10, 1)}%</span>`).join('');
         }
     }
 }
@@ -1495,7 +1495,7 @@ function renderHumanLines(pos, hum) {
     if (title) title.textContent = kind ? `Human ${cfg('an_band')}`
         : (cfg('an_human') && anVariant() !== 'chess' ? 'Human model (standard chess only)' : 'Human model off');
     host.innerHTML = (hum && hum.length) ? hum.map((h, i) =>
-        lineRow(i, '#a8657f', sanOf(pos.fen, h.uci), '', `${(h.prob * 100).toFixed(1)}%`,
+        lineRow(i, '#a8657f', sanOf(pos.fen, h.uci), '', `${MephistoI18n.num(h.prob * 100, 1)}%`,
                 Core.clamp(h.prob * 100, 2, 100), h.uci)).join('')
         : `<div class="an-lrow"><span></span><span class="an-lval">${kind ? emptyColumnWord(pos, !!hum) : 'off'}</span><span></span></div>`;
     wireLineClicks(host);
@@ -1692,7 +1692,7 @@ function wireBandsHover(host, steps, series, geo) {
         // the colour is a DOT: the palette's pale end is unreadable as text
         tip.innerHTML = `<h6>${esc(steps[i])}</h6>` + series.map(s =>
             `<div><span><i class="${s.cls}"></i>${esc(s.san)}</span>`
-          + `<b>${(s.ys[i] * 100).toFixed(1)}%</b></div>`).join('');
+          + `<b>${MephistoI18n.num(s.ys[i] * 100, 1)}%</b></div>`).join('');
         tip.classList.add('on');
         // kept inside the chart: past the middle it flips to the other side of the cursor
         const px = (xOf(i) - X0) / (X1 - X0);
