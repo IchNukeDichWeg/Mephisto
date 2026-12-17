@@ -12469,3 +12469,16 @@ const G1 = (() => {
     }
     ok('POPUP5-VIS-12: in all locales both warnings fill every placeholder and carry no glued " - "', bad.length === 0, bad.slice(0, 4));
 }
+// ---- audit 3.1.343 POPUP5-VIS-12 follow-up: ru/pl glued a fixed plural to {n} ('Держат 5 хода', 'ruchów' for 2-4) ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // Russian and Polish pick the noun form by the number (2-4 vs 5+): with no plural machinery the
+    // count must stand apart, as '({n})', so one string reads right for every n.
+    const bad = [];
+    for (const lang of ['ru', 'pl']) {
+        const L = JSON.parse(fs.readFileSync(`${ROOT}/src/i18n/locales/${lang}.json`, 'utf8'));
+        for (const k of ['panel.msg.net_holds', 'panel.msg.net_likely_throws_holds'])
+            if (!String(L[k]).includes('({n})')) bad.push(`${lang} ${k}: ${L[k]}`);
+    }
+    ok('POPUP5-VIS-12: ru/pl safety-net counts stand apart as "({n})", not before a noun in one fixed case', bad.length === 0, bad);
+}
