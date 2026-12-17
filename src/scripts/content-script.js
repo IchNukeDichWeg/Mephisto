@@ -885,19 +885,26 @@ function compactContentH(frame) {
 // shrank and grew with them would move the button row under the cursor. setPanelCompact() starts over.
 let compactFitH = 0;
 
+// The frame height resizePanelBox sets at the panel's live scale. One copy for it and the content
+// watcher: the watcher's own max(panelH, content) never matched a ceiling-capped height, so content
+// taller than the ceiling re-ran the resize on every mutation burst (~7 a second while lines stream).
+function panelTargetH(wrap, frame) {
+    if (panelCompact) return Math.max(compactFitH, compactContentH(frame));   // grow-only, see compactFitH
+    let h = panelH();
+    const scale = wrap.offsetWidth / POPUP_W;  // the live scale: the user may have resized the panel
+    const content = panelContentH(frame);
+    const ceiling = Math.floor(Math.max(240, (window.innerHeight - 60) / (scale || 1)));
+    if (content > h) h = Math.min(content, Math.max(h, ceiling));
+    return h;
+}
+
 function resizePanelBox() {
     const wrap = overlayEl(PANEL_OVERLAY_ID);
     const frame = wrap?.querySelector('.mephisto-panel-box');
     if (!wrap || !frame) return;
     let scale = wrap.offsetWidth / POPUP_W; // the live scale: the user may have resized the panel
-    let h = panelH();
-    if (panelCompact) {
-        h = compactFitH = Math.max(compactFitH, compactContentH(frame));
-    } else {
-        const content = panelContentH(frame);
-        const ceiling = Math.floor(Math.max(240, (window.innerHeight - 60) / (scale || 1)));
-        if (content > h) h = Math.min(content, Math.max(h, ceiling));
-    }
+    const h = panelTargetH(wrap, frame);
+    if (panelCompact) compactFitH = h;
     // The height follows the width, so a width saved in a taller window (or a window made shorter)
     // stood taller than the window: a 681 px panel was 799 px in a 700 px window, its last rows and
     // the only resize grip below the fold. The width is cut to where the box fits, the grip's rule
@@ -949,8 +956,7 @@ function watchPanelContent(frame) {
             const wrap = overlayEl(PANEL_OVERLAY_ID);
             const f = wrap?.querySelector('.mephisto-panel-box');
             if (!f) return;
-            const want = panelCompact ? Math.max(compactFitH, compactContentH(f)) : Math.max(panelH(), panelContentH(f));
-            if (Math.abs(parseFloat(f.style.height) - want) > 1) resizePanelBox();
+            if (Math.abs(parseFloat(f.style.height) - panelTargetH(wrap, f)) > 1) resizePanelBox();
         }, 150);
     });
     obs.observe(body, {childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class']});

@@ -3960,7 +3960,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         const c = vm.createContext({getComputedStyle: (e) => ({position: e.pos, bottom: e.bottom}), POPUP_W: 568,
             keepPanelInView: () => {}, panelContentH: () => 0, panelH: () => 280, PANEL_OVERLAY_ID: 'x', window: {innerHeight: 1000, innerWidth: 1600},
             document: {documentElement: {clientHeight: 1000}}});   // panelViewH: the width-to-fit rule (CONTENT1-RARE-1)
-        vm.runInContext(['COMPACT_H', 'COMPACT_MIN_H', 'compactContentH', 'compactFitH', 'panelCompact', 'resizePanelBox', 'panelViewH', 'setPanelCompact']
+        vm.runInContext(['COMPACT_H', 'COMPACT_MIN_H', 'compactContentH', 'compactFitH', 'panelCompact', 'panelTargetH', 'resizePanelBox', 'panelViewH', 'setPanelCompact']
             .map(n => declSrc(cs, n)).join('\n') + '\nthis.fitH = () => compactFitH;', c);
         const fit = (o) => c.compactContentH(make(o));
         ok('SHOT-LIVE-11: no lines, no notice: the floor (150), not the fixed 280', fit({}) === 150, fit({}));
@@ -3978,8 +3978,9 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok('...and keeps it when the next move shows fewer lines (grow-only while compact is on)', frame.style.height === '210px', frame.style.height);
         c.setPanelCompact(false); c.setPanelCompact(true);
         ok('...until compact is switched again', frame.style.height === '150px', frame.style.height);
-        ok('...the content watcher wants the fitted height in compact, not panelH()\'s 280',
-           /const want = panelCompact \? Math\.max\(compactFitH, compactContentH\(f\)\)/.test(declSrc(cs, 'watchPanelContent')));
+        ok('...the content watcher wants the fitted height in compact, not panelH()\'s 280 (one helper, panelTargetH, since CONTENT1-RARE-11)',
+           /panelTargetH\(wrap, f\)/.test(declSrc(cs, 'watchPanelContent'))
+           && /if \(panelCompact\) return Math\.max\(compactFitH, compactContentH\(frame\)\)/.test(declSrc(cs, 'panelTargetH')));
     } catch (e) { fails++; console.log('FAIL SHOT-LIVE-11 threw: ' + (e && e.stack || e)); }
 }
 
@@ -4352,7 +4353,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         PANEL_OVERLAY_ID: 'p', window: {innerWidth: 1024, innerHeight: 700}, document: {documentElement: {clientHeight: 700}},
         keepPanelInView() {}, wrap: null, overlayEl: (id) => id === 'p' ? c.wrap : null,
         compactFitH: 0, compactContentH: () => 280});   // compact sizes by its content since SHOT-LIVE-11
-    vm.runInContext(['panelH', 'panelContentH', 'resizePanelBox', 'panelViewH'].map(n => declSrc(cs, n)).join('\n'), c);
+    vm.runInContext(['panelH', 'panelContentH', 'panelTargetH', 'resizePanelBox', 'panelViewH'].map(n => declSrc(cs, n)).join('\n'), c);
     const run = (width, {vh = 700, iw = 1024, content = 600, pe = 'auto', compact = false} = {}) => {
         c.window.innerHeight = vh; c.document.documentElement.clientHeight = vh; c.window.innerWidth = iw; c.panelCompact = compact;
         const frame = {style: {pointerEvents: pe, transform: `scale(${width / 568})`}, querySelector: () => ({scrollHeight: content})};
@@ -4569,4 +4570,34 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
            slow === 'lang asked,assets asked,lang in,build', slow);
         ok('CONTENT1-VIS-17: a locale that never answers costs the cap, never the panel', hung === 'lang asked,assets asked,build', hung);
     })().catch(e => { fails++; console.log('FAIL CONTENT1-VIS-17 checks threw: ' + (e && e.stack || e)); });
+}
+
+// ---- audit 3.1.343 CONTENT1-RARE-11: the content watcher wants the height resizePanelBox sets ----
+// Content taller than the ceiling: the watcher's own max(panelH, content) never matched the capped
+// height, so every mutation burst ran the resize again (~7 a second while engine lines stream).
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const c = vm.createContext({POPUP_W: 568, POPUP_H: 646, COMPACT_H: 280, BOOK_H: 132, panelCompact: false, panelBook: false,
+        PANEL_OVERLAY_ID: 'p', window: {innerWidth: 1024, innerHeight: 700}, resizes: 0, timer: null, obsCb: null,
+        setTimeout: (f) => { c.timer = f; return 1; }, wrap: null, overlayEl: (id) => id === 'p' ? c.wrap : null,
+        compactFitH: 0, compactContentH: () => 280});   // compact fits its content (SHOT-LIVE-11)
+    c.MutationObserver = class { constructor(cb) { c.obsCb = cb; } observe() {} };
+    vm.runInContext('let panelGrowTimer = null; function resizePanelBox() { resizes++; }\n'
+        + ['panelH', 'panelContentH', 'panelTargetH', 'watchPanelContent'].map(n => declSrc(cs, n)).join('\n'), c);
+    const tick = (frameH, content, {scale = 0.8, compact = false} = {}) => {
+        c.panelCompact = compact; c.resizes = 0;
+        const body = {dataset: {}, scrollHeight: content};
+        const frame = {style: {height: `${frameH}px`}, querySelector: () => body};
+        c.wrap = {offsetWidth: 568 * scale, querySelector: () => frame};
+        vm.runInContext('watchPanelContent(wrap.querySelector())', c);
+        c.obsCb(); c.timer();
+        return c.resizes;
+    };
+    // scale 0.8 in a 700 px window: ceiling floor((700 - 60) / 0.8) = 800; content 1000 is capped there
+    ok('CONTENT1-RARE-11: content taller than the ceiling, the box already at the cap: no resize', tick(800, 1000) === 0, tick(800, 1000));
+    ok('CONTENT1-RARE-11: a real change still resizes (taller content, shorter content)',
+       tick(700, 1000) === 1 && tick(800, 700) === 1);
+    ok('CONTENT1-RARE-11: content that fits, and compact, settle as before',
+       tick(700, 700) === 0 && tick(646, 500) === 0 && tick(280, 1000, {compact: true}) === 0);
 }
