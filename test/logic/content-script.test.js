@@ -2662,8 +2662,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         setTimeout: (f, ms) => { q.push({at: now + ms, f}); return q.length; }, seen: [], buttonUp: false, scrapes: []});
     const advanceTo = (t) => { for (;;) { q.sort((a, b) => a.at - b.at); const n = q[0]; if (!n || n.at > t) break; q.shift(); now = n.at; n.f(); } now = t; };
     vm.runInContext(`var config = {}, pushDebounce = null, lastPushKey = 'white|FEN', lastDisplayKey = null, lastScrapeFail = '', moving = false;
-        const MEPHISTO_BUILD = 'x', NO_SCRAPE_RETRY_MS = 40, NO_SCRAPE_MAX_RETRIES = 10;
-        let noScrapeRetries = 0, scrapeCount = 0, scrapeMs = 0;
+        const MEPHISTO_BUILD = 'x', NO_SCRAPE_RETRY_MS = 40, NO_SCRAPE_MAX_RETRIES = 10, NO_SCRAPE_STALL_PAD_MS = 10, ANIM_STALL_MS = 700;
+        let noScrapeRetries = 0, scrapeCount = 0, scrapeMs = 0, animStallSince = 0;
         function scrapeStorming() { return false; } function bgLog() {} function getOrientation() { return 'white'; }
         function tryScrapePosition() { return scrapes.length ? scrapes.shift() : 'FEN'; }
         function maybeAdvancePuzzle() { seen.push(buttonUp); }
@@ -5633,4 +5633,52 @@ function panelDragRig(opts = {}) {
        r3 === '14', r3);
     ok('CONTENT2-RARE-3 (3.1.343): a dead piece never replaces a live occupant, and dead pieces still occupy their squares',
        /yP/.test(r13) && !/bQ/.test(r13) && /bK/.test(r8), [r13, r8]);
+}
+// ---- audit 3.1.343 CONTENT2-RARE-2: the scrape-retry chain reaches a stuck animation, and a spent budget is renewed ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    // fake clock: timers run in due order; no 1 s fallback poll exists here, so only the chain can read
+    let now = 1000; const q = [];
+    const c = vm.createContext({console: {log() {}, warn() {}}, performance: {now: () => now}, Date: {now: () => now},
+        setTimeout: (f, ms) => { q.push({at: now + ms, f}); return q.length; }, mode: 'stuck', reads: [], scrapes: []});
+    const advanceTo = (t) => { for (;;) { q.sort((a, b) => a.at - b.at); const n = q[0]; if (!n || n.at > t) break; q.shift(); now = n.at; n.f(); } now = t; };
+    vm.runInContext(`var config = {}, pushDebounce = null, lastPushKey = 'white|FEN', lastDisplayKey = null, lastScrapeFail = '', moving = false;
+        const MEPHISTO_BUILD = 'x';
+        let scrapeCount = 0, scrapeMs = 0;
+        ${declSrc(s, 'ANIM_STALL_MS')}
+        ${declSrc(s, 'animStallSince')}
+        ${declSrc(s, 'animationStalled') + '\n'}
+        ${declSrc(s, 'NO_SCRAPE_RETRY_MS')}
+        ${declSrc(s, 'NO_SCRAPE_MAX_RETRIES')}
+        ${declSrc(s, 'NO_SCRAPE_STALL_PAD_MS')}
+        ${declSrc(s, 'noScrapeRetries')}
+        function scrapeStorming() { return false; } function bgLog() {} function getOrientation() { return 'white'; }
+        function maybeAdvancePuzzle() {}
+        // 'stuck': a piece never leaves .anim, so only the stall rule lets a read through (as scrapePosition)
+        function tryScrapePosition() {
+            if (mode === 'stuck') { if (!animationStalled()) return 'no'; animStallSince = 0; reads.push(Date.now()); return 'FEN'; }
+            const r = scrapes.length ? scrapes.shift() : 'FEN'; if (r !== 'no') reads.push(Date.now()); return r;
+        }
+        ${declSrc(s, 'schedulePush') + '\n'}
+        ${declSrc(s, 'pushPosition') + '\n'}`, c);
+    vm.runInContext('schedulePush()', c);
+    advanceTo(1000 + 1500);
+    const firstNo = 1000 + 30;
+    ok('CONTENT2-RARE-2 (3.1.343): a stuck animation is read by the retry chain just past the 700 ms stall threshold',
+       c.reads.length === 1 && c.reads[0] - firstNo > 700 && c.reads[0] - firstNo <= 760, c.reads.map(t => t - firstNo));
+    ok('CONTENT2-RARE-2 (3.1.343): ...and the chain then stops', q.length === 0, q.length);
+    // a streak that spends the whole budget (no board during an SPA navigation)...
+    c.mode = 'list'; c.reads.length = 0;
+    for (let i = 0; i < 20; i++) c.scrapes.push('no');
+    vm.runInContext('schedulePush()', c);
+    advanceTo(now + 2000);
+    c.scrapes.length = 0;
+    // ...then the next move animates once: its mutation burst must get a fast retry, not wait for the poll
+    c.scrapes.push('no');
+    const t0 = now;
+    vm.runInContext('schedulePush()', c);
+    advanceTo(now + 500);
+    ok('CONTENT2-RARE-2 (3.1.343): a new mutation burst after a spent retry streak still gets a fast retry',
+       c.reads.length === 1 && c.reads[0] - t0 <= 30 + 40 + 5, c.reads.map(t => t - t0));
 }

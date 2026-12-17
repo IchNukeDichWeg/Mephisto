@@ -3852,6 +3852,9 @@ function schedulePush() {
     if (pushDebounce) return;
     pushDebounce = setTimeout(() => {
         pushDebounce = null;
+        // a new burst gets a fresh retry budget: one spent streak (an SPA navigation with no board)
+        // otherwise left every later animated move to the 1 s poll
+        noScrapeRetries = 0;
         pushPosition();
         // the control row swapping is a mutation too: look for the Next button
         try { maybeAdvancePuzzle(); } catch (e) { /* never let this break a scrape */ }
@@ -3862,6 +3865,9 @@ function schedulePush() {
 // instead of waiting up to a second for the fallback poll.
 const NO_SCRAPE_RETRY_MS = 40;
 const NO_SCRAPE_MAX_RETRIES = 10; // 10 x 40ms = 400ms, then let the fallback poll take over
+// ...except a stuck animation: it scrapes only once ANIM_STALL_MS have passed, which the 400ms chain
+// never reaches, so one last retry lands just past that threshold instead of up to 1 s later.
+const NO_SCRAPE_STALL_PAD_MS = 10;
 let noScrapeRetries = 0;
 
 // Scrape watchdog: a page that mutates continuously turns scrapes into a loop that pins the main
@@ -3909,9 +3915,12 @@ function pushPosition() {
     scrapeCount++;
     scrapeMs += performance.now() - t0;
     if (res === 'no') {            // transient (animating, no board): never push, never dedupe
+        const stallWait = animStallSince ? animStallSince + ANIM_STALL_MS + NO_SCRAPE_STALL_PAD_MS - Date.now() : 0;
+        const retry = noScrapeRetries < NO_SCRAPE_MAX_RETRIES || (noScrapeRetries === NO_SCRAPE_MAX_RETRIES && stallWait > 0);
         bgLog('scrape returned nothing', {why: lastScrapeFail, retry: noScrapeRetries,
-            giveUp: noScrapeRetries >= NO_SCRAPE_MAX_RETRIES, build: MEPHISTO_BUILD});
-        if (noScrapeRetries < NO_SCRAPE_MAX_RETRIES) {
+            giveUp: !retry, build: MEPHISTO_BUILD});
+        if (retry) {
+            const wait = noScrapeRetries < NO_SCRAPE_MAX_RETRIES ? NO_SCRAPE_RETRY_MS : stallWait;
             noScrapeRetries++;
             // reuse pushDebounce so a mutation mid-retry folds into this chain; it looks for the Next
             // button too, since a puzzle's end often lands while our last move is still animating
@@ -3919,7 +3928,7 @@ function pushPosition() {
                 pushDebounce = null;
                 pushPosition();
                 try { maybeAdvancePuzzle(); } catch (e) { /* never let this break a scrape */ }
-            }, NO_SCRAPE_RETRY_MS);
+            }, wait);
         }
         return;
     }
