@@ -542,6 +542,8 @@
   "panel.native_host_old": "Native host verouderd - {hint} en herlaad daarna de pagina.",
   "panel.native_host_old_short": "host verouderd: {hint}",
   "panel.native_host_down": "Native host reageert niet - {hint}",
+  "panel.native_host_probing": "Native host wordt gecontroleerd…",
+  "panel.native_host_ok": "Native host reageert",
   "native.setup": "voer het native-host-installatieprogramma eenmaal uit (zie de README)",
   "native.setup_win": "stel hem eenmaal in met de Windows-stappen uit de README",
   "native.update": "voer het native-host-installatieprogramma opnieuw uit",

@@ -542,6 +542,8 @@
   "panel.native_host_old": "네이티브 호스트가 오래되었습니다 - {hint}. 그런 다음 페이지를 새로 고치세요.",
   "panel.native_host_old_short": "호스트가 오래됨: {hint}",
   "panel.native_host_down": "네이티브 호스트가 응답하지 않습니다 - {hint}",
+  "panel.native_host_probing": "네이티브 호스트 확인 중…",
+  "panel.native_host_ok": "네이티브 호스트가 응답하고 있습니다",
   "native.setup": "네이티브 호스트 설치 프로그램을 한 번 실행하세요(README 참고)",
   "native.setup_win": "README의 Windows 단계로 한 번 설정하세요",
   "native.update": "네이티브 호스트 설치 프로그램을 다시 실행하세요",

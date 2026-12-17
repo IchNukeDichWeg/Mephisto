@@ -542,6 +542,8 @@
   "panel.native_host_old": "Hôte natif obsolète - {hint}, puis rechargez la page.",
   "panel.native_host_old_short": "hôte obsolète : {hint}",
   "panel.native_host_down": "L'hôte natif ne répond pas - {hint}",
+  "panel.native_host_probing": "Vérification de l'hôte natif…",
+  "panel.native_host_ok": "L'hôte natif répond",
   "native.setup": "exécutez une fois l'installateur de l'hôte natif (voir le README)",
   "native.setup_win": "configurez-le une fois avec les étapes Windows du README",
   "native.update": "relancez l'installateur de l'hôte natif",

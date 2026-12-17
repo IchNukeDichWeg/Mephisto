@@ -356,6 +356,8 @@
   "panel.native_host_old": "Native host out of date - {hint}, then reload the page.",
   "panel.native_host_old_short": "host out of date: {hint}",
   "panel.native_host_down": "Native host not responding - {hint}",
+  "panel.native_host_probing": "Checking the native host…",
+  "panel.native_host_ok": "Native host is responding",
   "native.setup": "run the native-host installer once (see the README)",
   "native.setup_win": "set it up once with the README's Windows steps",
   "native.update": "re-run the native-host installer",

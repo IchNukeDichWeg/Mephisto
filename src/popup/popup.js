@@ -5729,7 +5729,7 @@ async function refresh_engine_health() {
     if (!NATIVE_ENGINES.includes(config.engine)) { el.style.display = 'none'; return; }
     el.style.display = '';
     el.className = 'probing';
-    el.title = 'Checking the native host…';
+    el.title = i18n('panel.native_host_probing', 'Checking the native host…');
     const want = config.engine; // a switch mid-probe must not let a stale result paint the new engine
     const frame = await native_host_probe(native_port_name());
     if (config.engine !== want) return;
@@ -5737,7 +5737,7 @@ async function refresh_engine_health() {
     if (old) bgTrace('native host out of date', {engine: want, protocol: frame.protocol ?? 'none', want: NATIVE_HOST_PROTOCOL});
     el.className = old ? 'old' : ok ? 'ok' : 'down';
     el.title = old ? i18n('panel.native_host_old', 'Native host out of date - {hint}, then reload the page.', {hint: native_update_hint()})
-        : ok ? 'Native host is responding' : i18n('panel.native_host_down', 'Native host not responding - {hint}', {hint: native_setup_hint()});
+        : ok ? i18n('panel.native_host_ok', 'Native host is responding') : i18n('panel.native_host_down', 'Native host not responding - {hint}', {hint: native_setup_hint()});
 }
 
 // A variant chess.js can't replay says so, not a normal status over the wrong position.

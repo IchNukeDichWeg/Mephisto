@@ -542,6 +542,8 @@
   "panel.native_host_old": "O host nativo está desatualizado - {hint} e recarrega a página.",
   "panel.native_host_old_short": "host desatualizado: {hint}",
   "panel.native_host_down": "O host nativo não responde - {hint}",
+  "panel.native_host_probing": "Verificando o host nativo…",
+  "panel.native_host_ok": "O host nativo responde",
   "native.setup": "executa o instalador do host nativo uma vez (vê o README)",
   "native.setup_win": "configura-o uma vez com os passos para Windows do README",
   "native.update": "volta a executar o instalador do host nativo",

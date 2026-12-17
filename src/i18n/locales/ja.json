@@ -542,6 +542,8 @@
   "panel.native_host_old": "ネイティブホストが古くなっています - {hint}。その後ページを再読み込みしてください。",
   "panel.native_host_old_short": "ホストが古い: {hint}",
   "panel.native_host_down": "ネイティブホストが応答しません - {hint}",
+  "panel.native_host_probing": "ネイティブホストを確認中…",
+  "panel.native_host_ok": "ネイティブホストは応答しています",
   "native.setup": "ネイティブホストのインストーラーを一度実行してください（README 参照）",
   "native.setup_win": "README の Windows 手順で一度セットアップしてください",
   "native.update": "ネイティブホストのインストーラーを再実行してください",

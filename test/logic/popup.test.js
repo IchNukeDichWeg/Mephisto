@@ -11561,3 +11561,31 @@ const G1 = (() => {
     ok('VIS-I18N-16 (3.1.343): a German Copy Analysis has its engine and score lines in German, like the tablebase line under them',
        got === want && !/Score:|Tablebase:/.test(got), got);   // German says "Engine" too
 }
+// Audit 3.1.343 POPUP3-VIS-8: the engine-health dot's "probing" and "ok" titles were English literals beside
+// the translated "down" and "out of date" ones. Runs the REAL refresh_engine_health with the German locale.
+{
+    const {ok, make, run} = G1;
+    const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
+    const de = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
+    const dot = {style: {}, className: '', title: ''};
+    const c = make(['refresh_engine_health'],
+        fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8') + `
+        MephistoI18n.setFallback(EN); MephistoI18n.setStrings('de', DE);
+        var i18n = (k, d, v) => MephistoI18n.t(k, d, v);
+        var config = {engine: 'native'}, NATIVE_ENGINES = ['native'], NATIVE_HOST_PROTOCOL = 1;
+        var PANEL_ROOT = {getElementById: () => DOT};
+        var native_port_name = () => 'p', native_host_outdated = () => false, bgTrace = () => {};
+        var native_update_hint = () => '', native_setup_hint = () => '';
+        var release = null, native_host_probe = () => new Promise(r => { release = r; });`,
+        {EN: en, DE: de, DOT: dot, JSON, Promise});
+    (async () => {
+        const p = run(c, 'refresh_engine_health()');
+        const probing = dot.title;
+        run(c, 'release({protocol: 1})');
+        await p;
+        const answered = dot.title;
+        ok('POPUP3-VIS-8 (3.1.343): the health dot says "checking" and "responding" in the panel language',
+           probing === de['panel.native_host_probing'] && answered === de['panel.native_host_ok']
+           && probing !== en['panel.native_host_probing'] && answered !== en['panel.native_host_ok'], {probing, answered});
+    })().catch(e => ok('POPUP3-VIS-8 (3.1.343): refresh_engine_health ran', false, e.message));
+}

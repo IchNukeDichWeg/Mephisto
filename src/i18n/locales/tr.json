@@ -542,6 +542,8 @@
   "panel.native_host_old": "Yerel sunucu güncel değil - {hint}, sonra sayfayı yeniden yükle.",
   "panel.native_host_old_short": "sunucu güncel değil: {hint}",
   "panel.native_host_down": "Yerel host yanıt vermiyor - {hint}",
+  "panel.native_host_probing": "Yerel host denetleniyor…",
+  "panel.native_host_ok": "Yerel host yanıt veriyor",
   "native.setup": "yerel host yükleyicisini bir kez çalıştır (bkz. README)",
   "native.setup_win": "README'deki Windows adımlarıyla bir kez kur",
   "native.update": "yerel host yükleyicisini yeniden çalıştır",
