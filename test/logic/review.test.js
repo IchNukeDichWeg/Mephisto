@@ -5330,3 +5330,21 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
            [vs.slice(0, 80), dom.rv_player_bottom.innerHTML]);
     } catch (e) { fails++; console.log('FAIL VIS-FORMATS-3 threw: ' + (e && e.stack || e)); }
 }
+// ---- audit 3.1.343 SHOT-REVIEW-23: minutes read "min" on the clock card, the clock strip and the English ETA ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    try {
+        const ctx = vm.createContext({Math, String, Number, Infinity});
+        vm.runInContext('var report = {positions: new Array(5).fill({}), moves: [{ply: 0, color: "w", seconds: 4, san: "e4"}, {ply: 1, color: "b", seconds: 90, san: "e5"}]};\n'
+            + 'const esc = (s) => String(s); const shownClass = () => "best"; const moveLabel = (m) => m.san; const Core = {STOP_CLASSES: []};\n'
+            + ['tr', 'TIME_BUCKETS', 'buildClockSvg'].map(n => declSrc(rj, n)).join('\n'), ctx);
+        const labels = vm.runInContext('TIME_BUCKETS.map(b => b[1])', ctx);
+        ok('SHOT-REVIEW-23: the clock card\'s minute buckets read "min", never the metre\'s "m"',
+           labels.slice(-2).join() === '1–2 min,>2 min' && labels.every(l => !/\dm$/.test(l)), labels);
+        const top = /text-anchor="end"[^>]*>([^<]*)</.exec(vm.runInContext('buildClockSvg({w: 400, h: 56})', ctx))[1];
+        ok('SHOT-REVIEW-23: the clock strip labels a 90 s think 1.5 min', top === '1.5 min', top);
+        const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
+        // the ETA is a stopwatch (VIS-FORMATS-12, ~6:20 left), so it carries no minute symbol to get wrong
+        ok('SHOT-REVIEW-23: the English ETA writes no "m" for minutes (a stopwatch: ~{t} left)', en['rv.eta_left'] === '~{t} left', en['rv.eta_left']);
+    } catch (e) { fails++; console.log('FAIL SHOT-REVIEW-23 threw: ' + (e && e.stack || e)); }
+}

@@ -1008,7 +1008,7 @@ function etaText(frac) {
 
 function progress(frac, text) {
     // An empty line ends the run and its clock: otherwise a run stopped at 8% handed its start to the
-    // next (5% in, 20 s after a 10-minute gap: ~203m left for ~6m).
+    // next (5% in, 20 s after a 10-minute gap: ~203 min left for ~6 min).
     if (!text) { eta.t0 = 0; eta.last = 1; }
     $('rv_progress_wrap')?.classList.remove('hidden');
     const bar = $('rv_progress_bar');
@@ -1468,9 +1468,9 @@ function renderRetry() {
 
 // How the clock was spent per player: steady, spiky or flat say different things, and the median
 // cannot. Ten roughly logarithmic buckets (five piled blitz into the first two): think time is many
-// moves under a second and a long tail past a minute.
+// moves under a second and a long tail past a minute. Minutes are "min": "m" is the metre.
 const TIME_BUCKETS = [[1, '≤1s'], [2, '1–2s'], [3, '2–3s'], [5, '3–5s'], [8, '5–8s'],
-                      [15, '8–15s'], [30, '15–30s'], [60, '30–60s'], [120, '1–2m'], [Infinity, '>2m']];
+                      [15, '8–15s'], [30, '15–30s'], [60, '30–60s'], [120, '1–2 min'], [Infinity, '>2 min']];
 function renderTimeCards() {
     const wrap = $('rv_time_wrap'), host = $('rv_time_cards');
     if (!wrap || !host) return;
