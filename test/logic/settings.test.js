@@ -325,7 +325,7 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc} = require('./harness');
     }
     ok('...every message key exists in all 14 locales with the same {placeholders} as the English default', langs.length === 14 && missing.length === 0 && phBad.length === 0, {missing: missing.slice(0, 5), phBad: phBad.slice(0, 5)});
     ok('...the English default in the registry is the text in en.json (one source, no drift), and no locale left the English in place', reg.every(e => loc.en[e.key] === e.en) && same.length === 0, same.slice(0, 5));
-    ok('...the helper keys are in all 14 locales too (Nothing was changed, the README pointer)', langs.every(l => loc[l]['err.nothing_changed'] && /<a href="https:\/\/github\.com\/IchNukeDichWeg\/Mephisto#error-codes">/.test(loc[l]['err.see_readme'])));
+    ok('...the helper keys are in all 14 locales too (Nothing was changed, the README pointer)', langs.every(l => loc[l]['err.nothing_changed'] && /<a href="https:\/\/github\.com\/IchNukeDichWeg\/Mephisto#error-codes" target="_blank" rel="noopener">/.test(loc[l]['err.see_readme'])));
     // every code token anywhere in the shipped source is a registered one, and every registered one is used outside the registry
     const walk = (d) => fs.readdirSync(d, {withFileTypes: true}).flatMap(f => f.isDirectory() ? walk(d + '/' + f.name) : [d + '/' + f.name]);
     const srcFiles = walk(ROOT + '/src').filter(f => /\.(js|html)$/.test(f) && !/i18n\.js$/.test(f));
@@ -6079,4 +6079,24 @@ const HK = (() => {
     }
     const dh = fs.readFileSync(ROOT + '/src/options/pages/disclaimers/disclaimers.html', 'utf8');
     ok('VIS-I18N-2: the account-ban warning is one of the translated lines', /data-i18n-html="disc\.ban_warning"/.test(dh) && Object.values(locs).every(d => /<b>[^<]+<\/b>/.test(d['disc.ban_warning'] || '')));
+}
+// ---- audit 3.1.343 SHOT-SMALLPAGES-13: an outside link on About / Getting Started / Disclaimers opens a new tab ----
+// with no target the click took the options tab itself to lichess or GitHub; a data-i18n-html line rebuilds its
+// link from the locale string, so the locales must carry the target too, not just the markup
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const path = require('path');
+    const locDir = path.join(ROOT, 'src/i18n/locales');
+    const locs = Object.fromEntries(fs.readdirSync(locDir).filter(f => f.endsWith('.json')).map(f => [f.slice(0, -5), JSON.parse(fs.readFileSync(path.join(locDir, f), 'utf8'))]));
+    const sameTab = (s) => [...s.matchAll(/<a\b[^>]*\bhref="https?:[^>]*>/g)].map(m => m[0]).filter(a => !/\btarget="_blank"/.test(a) || !/\brel="[^"]*\bnoopener\b[^"]*"/.test(a));
+    const bad = [];
+    let links = 0;
+    for (const page of ['about', 'getting-started', 'disclaimers']) {
+        const html = fs.readFileSync(ROOT + `/src/options/pages/${page}/${page}.html`, 'utf8');
+        links += (html.match(/<a\b[^>]*\bhref="https?:/g) || []).length;
+        bad.push(...sameTab(html).map(a => `${page}: ${a}`));
+        for (const m of html.matchAll(/data-i18n-html="([^"]+)"/g))
+            for (const [lang, d] of Object.entries(locs)) bad.push(...sameTab(d[m[1]] || '').map(a => `${lang}:${m[1]}: ${a}`));
+    }
+    ok('SHOT-SMALLPAGES-13: every outside link on the three prose pages, markup and all 14 locales, opens in a new tab', links >= 7 && bad.length === 0, [links, bad.slice(0, 4)]);
 }

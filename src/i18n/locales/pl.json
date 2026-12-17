@@ -255,7 +255,7 @@
   "about.intro_thanks": "Dziękuję, że wypróbowujesz i wspierasz Mephisto Chess Extension! Moim celem jest zapewnienie jak najlepszych wrażeń z korzystania z tego produktu.",
   "about.intro_rate": "Zostaw ocenę i rozważ współpracę przy projekcie. Każda pomoc się przyda!",
   "about.contribute": "Jak pomóc",
-  "about.contribute_text": "Dziękuję za chęć pomocy przy Mephisto! Szczegóły budowy technicznej, instrukcję lokalnego uruchomienia do prac programistycznych i więcej znajdziesz w projekcie na GitHubie (<a href=\"https://github.com/IchNukeDichWeg/Mephisto\">GitHub: Mephisto</a>).",
+  "about.contribute_text": "Dziękuję za chęć pomocy przy Mephisto! Szczegóły budowy technicznej, instrukcję lokalnego uruchomienia do prac programistycznych i więcej znajdziesz w projekcie na GitHubie (<a href=\"https://github.com/IchNukeDichWeg/Mephisto\" target=\"_blank\" rel=\"noopener\">GitHub: Mephisto</a>).",
   "about.ways": "Jak możesz pomóc",
   "about.way_ideas": "Zgłaszanie pomysłów dla Mephisto",
   "about.way_bugs": "Znajdowanie i opisywanie błędów w Mephisto",
@@ -266,7 +266,7 @@
   "about.name_history": "W swoich czasach mechanizm sprawiał wrażenie, że potrafi grać mocne partie szachowe z ludzkim przeciwnikiem. Mówi się, że Mephisto nigdy nie przegrał partii. Był pierwszym automatem, który wygrał turniej szachowy, gdy w 1878 roku wystartował w turnieju Counties Chess Association w Londynie.",
   "about.name_illusion": "Później jednak wyszło na jaw, że Mephisto był w rzeczywistości jedynie wymyślną iluzją. Ukryty mistrz szachowy sterował maszyną zdalnie za pomocą urządzeń elektromechanicznych i zwodził niczego nieświadomych graczy.",
   "about.name_today": "Dziś silniki szachowe znacznie przewyższają nawet najlepszych ludzkich graczy. Jak na ironię, dzisiejsi mistrzowie szachowi to maszyny.",
-  "about.wikipedia": "Artykuł w Wikipedii (po angielsku): <a href=\"https://en.wikipedia.org/wiki/Mephisto_(automaton)\">Mephisto</a>",
+  "about.wikipedia": "Artykuł w Wikipedii (po angielsku): <a href=\"https://en.wikipedia.org/wiki/Mephisto_(automaton)\" target=\"_blank\" rel=\"noopener\">Mephisto</a>",
   "gs.intro": "Mephisto to rozszerzenie przeglądarki, które na Chess.com i Lichess oblicza następny najlepszy ruch i potrafi grać automatycznie. Start jest prosty!",
   "gs.usage": "Obsługa",
   "gs.usage_text": "Kliknięcie ikony Mephisto pokazuje lub ukrywa jego pływający panel bezpośrednio na stronie i automatycznie odczytuje z bieżącej strony pozycję szachową do analizy. Panel możesz przeciągnąć w dowolne miejsce za pasek tytułu i zamknąć przyciskiem ×.",
@@ -289,7 +289,7 @@
   "gs.premove": "Przedruch",
   "gs.premove_text": "Gdy przeciwnik myśli, Mephisto przygotowuje i sprawdza odpowiedź na jego najbardziej prawdopodobny ruch. Jeśli go zagra, odpowiedź pada od razu; każdy inny ruch wraca do zwykłego liczenia, więc chybiony typ nic nie kosztuje. Gdy odpowiedź nie mogłaby być legalna po żadnym innym ruchu przeciwnika (ruchy wymuszone, odbicia), zostaje zagrana jako prawdziwy przedruch jeszcze w jego turze. Wymaga autogrania.",
   "gs.python": "Backend Pythona",
-  "gs.python_text": "Kliknięcia i przeciągnięcia wykonuje poza przeglądarką backend w Pythonie. Symulowane ruchy myszy generuje <a href=\"https://pyautogui.readthedocs.io/en/latest/\">PyAutoGUI</a>. Aby ten tryb działał, musisz uruchomić <a href=\"https://github.com/IchNukeDichWeg/Mephisto/blob/master/src/scripts/mephisto-clicker.py\">mephisto-clicker.py</a> na swoim komputerze.",
+  "gs.python_text": "Kliknięcia i przeciągnięcia wykonuje poza przeglądarką backend w Pythonie. Symulowane ruchy myszy generuje <a href=\"https://pyautogui.readthedocs.io/en/latest/\" target=\"_blank\" rel=\"noopener\">PyAutoGUI</a>. Aby ten tryb działał, musisz uruchomić <a href=\"https://github.com/IchNukeDichWeg/Mephisto/blob/master/src/scripts/mephisto-clicker.py\" target=\"_blank\" rel=\"noopener\">mephisto-clicker.py</a> na swoim komputerze.",
   "gs.python_note": "<i>UWAGA</i>: ten skrypt przejmuje kontrolę nad myszą, gdy Mephisto go uruchomi.",
   "gs.puzzle": "Tryb zadań",
   "gs.puzzle_text": "Mephisto nastawia się na szybkie i automatyczne rozwiązywanie zadań. Włącz to przy automatycznej grze w minigry z zadaniami, takie jak Puzzle Rush na Chess.com czy Puzzle Storm na Lichess, gdzie wynik zależy od liczby zadań rozwiązanych w ustalonym czasie.",
@@ -1288,5 +1288,5 @@
   "set.upd_reading_backup": "Odczytywanie kopii zapasowej v{version}…",
   "set.upd_restoring": "Przywracanie… {n}/{total}",
   "set.upd_reading_staged": "Odczytywanie przygotowanej v{version}…",
-  "err.see_readme": "Przy błędach przed komunikatem pojawia się kod, np. MPH-U02. Wszystkie kody, razem z tym, co zrobić, są w README w sekcji <a href=\"https://github.com/IchNukeDichWeg/Mephisto#error-codes\">Error codes</a>."
+  "err.see_readme": "Przy błędach przed komunikatem pojawia się kod, np. MPH-U02. Wszystkie kody, razem z tym, co zrobić, są w README w sekcji <a href=\"https://github.com/IchNukeDichWeg/Mephisto#error-codes\" target=\"_blank\" rel=\"noopener\">Error codes</a>."
 }

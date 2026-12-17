@@ -255,7 +255,7 @@
   "about.intro_thanks": "Mephisto Chess Extension をお試しいただき、応援していただきありがとうございます。この製品でできる限り快適な使い心地を提供することが私の目標です。",
   "about.intro_rate": "ぜひ評価を残し、開発への協力もご検討ください。どんな協力も大歓迎です。",
   "about.contribute": "協力するには",
-  "about.contribute_text": "Mephisto への協力に関心をお持ちいただきありがとうございます。技術的な設計、ローカルでの開発手順などの詳細は GitHub のプロジェクトページ (<a href=\"https://github.com/IchNukeDichWeg/Mephisto\">GitHub: Mephisto</a>) をご覧ください。",
+  "about.contribute_text": "Mephisto への協力に関心をお持ちいただきありがとうございます。技術的な設計、ローカルでの開発手順などの詳細は GitHub のプロジェクトページ (<a href=\"https://github.com/IchNukeDichWeg/Mephisto\" target=\"_blank\" rel=\"noopener\">GitHub: Mephisto</a>) をご覧ください。",
   "about.ways": "協力の方法",
   "about.way_ideas": "Mephisto へのアイデアを出す",
   "about.way_bugs": "Mephisto の不具合を見つけて記録する",
@@ -266,7 +266,7 @@
   "about.name_history": "当時、この機械は人間を相手に強いチェスを指せるように見えました。Mephisto は一度も負けなかったと言われています。1878 年にロンドンの Counties Chess Association の大会に出場し、チェスの大会で優勝した最初の自動人形となりました。",
   "about.name_illusion": "しかし後に、Mephisto は実は手の込んだ仕掛けにすぎなかったことが明らかになりました。人目につかない場所に隠れたチェスの名手が電気機械的な仕組みで機械を遠隔操作し、何も知らない対局者をだましていたのです。",
   "about.name_today": "現代では、チェスエンジンは最強の人間のプレイヤーさえはるかにしのいでいます。皮肉なことに、今日のチェスの名手は機械なのです。",
-  "about.wikipedia": "Wikipedia の記事 (英語): <a href=\"https://en.wikipedia.org/wiki/Mephisto_(automaton)\">Mephisto</a>",
+  "about.wikipedia": "Wikipedia の記事 (英語): <a href=\"https://en.wikipedia.org/wiki/Mephisto_(automaton)\" target=\"_blank\" rel=\"noopener\">Mephisto</a>",
   "gs.intro": "Mephisto は、Chess.com と Lichess で次の最善手を計算し、自動で対局できるブラウザ拡張機能です。すぐに使い始められます。",
   "gs.usage": "使い方",
   "gs.usage_text": "Mephisto のアイコンをクリックすると、ページ上のフローティングパネルが表示または非表示になり、現在のページから解析するチェスの局面が自動で読み取られます。パネルはタイトルバーをドラッグして好きな場所に動かせ、× で閉じられます。",
@@ -289,7 +289,7 @@
   "gs.premove": "プリムーブ",
   "gs.premove_text": "相手が考えている間に、Mephisto は相手の最も可能性の高い手への応手を確定させておきます。相手がその手を指せば応手は即座に指され、それ以外の手なら通常の探索に戻るので、読みが外れても損はありません。相手がほかのどの手を指しても応手が合法になり得ない場合 (強制手、取り返し) は、相手の手番中に本物のプリムーブとして指します。自動着手が必要です。",
   "gs.python": "Python バックエンド",
-  "gs.python_text": "クリックとドラッグは、ブラウザの外で Python バックエンドが行います。マウス操作の再現には <a href=\"https://pyautogui.readthedocs.io/en/latest/\">PyAutoGUI</a> を使います。このモードを使うには、<a href=\"https://github.com/IchNukeDichWeg/Mephisto/blob/master/src/scripts/mephisto-clicker.py\">mephisto-clicker.py</a> をローカルで実行しておく必要があります。",
+  "gs.python_text": "クリックとドラッグは、ブラウザの外で Python バックエンドが行います。マウス操作の再現には <a href=\"https://pyautogui.readthedocs.io/en/latest/\" target=\"_blank\" rel=\"noopener\">PyAutoGUI</a> を使います。このモードを使うには、<a href=\"https://github.com/IchNukeDichWeg/Mephisto/blob/master/src/scripts/mephisto-clicker.py\" target=\"_blank\" rel=\"noopener\">mephisto-clicker.py</a> をローカルで実行しておく必要があります。",
   "gs.python_note": "<i>注意</i>: Mephisto がこのスクリプトを有効にすると、マウスを操作します。",
   "gs.puzzle": "パズルモード",
   "gs.puzzle_text": "Mephisto がパズルを効率よく自動で解くように最適化されます。Chess.com の Puzzle Rush や Lichess の Puzzle Storm のように、決められた時間内に解いたパズルの数でスコアが決まるミニゲームを自動でプレイするときにオンにしてください。",
@@ -1288,5 +1288,5 @@
   "set.upd_reading_backup": "v{version} のバックアップを読み込んでいます…",
   "set.upd_restoring": "復元中… {n}/{total}",
   "set.upd_reading_staged": "準備済みの v{version} を読み込んでいます…",
-  "err.see_readme": "失敗すると、メッセージの前に MPH-U02 のようなコードが表示されます。すべてのコードと対処法は README の <a href=\"https://github.com/IchNukeDichWeg/Mephisto#error-codes\">Error codes</a> に載っています。"
+  "err.see_readme": "失敗すると、メッセージの前に MPH-U02 のようなコードが表示されます。すべてのコードと対処法は README の <a href=\"https://github.com/IchNukeDichWeg/Mephisto#error-codes\" target=\"_blank\" rel=\"noopener\">Error codes</a> に載っています。"
 }

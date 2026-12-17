@@ -255,7 +255,7 @@
   "about.intro_thanks": "Bedankt dat je Mephisto Chess Extension uitprobeert en steunt! Mijn doel is om met dit product de best mogelijke gebruikerservaring te bieden.",
   "about.intro_rate": "Laat een beoordeling achter en overweeg om bij te dragen. Alle hulp is welkom!",
   "about.contribute": "Bijdragen",
-  "about.contribute_text": "Bedankt voor je interesse om bij te dragen aan Mephisto! Bekijk het project op GitHub (<a href=\"https://github.com/IchNukeDichWeg/Mephisto\">GitHub: Mephisto</a>) voor details over het technische ontwerp, instructies om lokaal te ontwikkelen en meer.",
+  "about.contribute_text": "Bedankt voor je interesse om bij te dragen aan Mephisto! Bekijk het project op GitHub (<a href=\"https://github.com/IchNukeDichWeg/Mephisto\" target=\"_blank\" rel=\"noopener\">GitHub: Mephisto</a>) voor details over het technische ontwerp, instructies om lokaal te ontwikkelen en meer.",
   "about.ways": "Manieren om bij te dragen",
   "about.way_ideas": "Ideeën voor Mephisto aandragen",
   "about.way_bugs": "Bugs in Mephisto opsporen en beschrijven",
@@ -266,7 +266,7 @@
   "about.name_history": "In zijn tijd leek het mechanisme sterk te kunnen schaken tegen een menselijke tegenstander. Er wordt gezegd dat Mephisto nooit een partij verloor. Het was de eerste automaat die een schaaktoernooi won, toen hij in 1878 in Londen meedeed aan de Counties Chess Association.",
   "about.name_illusion": "Later bleek echter dat Mephisto in werkelijkheid niets meer was dan een vernuftige illusie. Een verborgen schaakmeester bestuurde de machine elektromechanisch op afstand en misleidde nietsvermoedende spelers.",
   "about.name_today": "Tegenwoordig zijn schaakengines zelfs de beste menselijke spelers ver de baas. Ironisch genoeg zijn de schaakmeesters van nu machines.",
-  "about.wikipedia": "Wikipedia-artikel (Engels): <a href=\"https://en.wikipedia.org/wiki/Mephisto_(automaton)\">Mephisto</a>",
+  "about.wikipedia": "Wikipedia-artikel (Engels): <a href=\"https://en.wikipedia.org/wiki/Mephisto_(automaton)\" target=\"_blank\" rel=\"noopener\">Mephisto</a>",
   "gs.intro": "Mephisto is een browserextensie die op Chess.com en Lichess de volgende beste zet berekent en automatisch kan spelen. Aan de slag gaan is eenvoudig!",
   "gs.usage": "Gebruik",
   "gs.usage_text": "Een klik op het Mephisto-pictogram toont of verbergt het zwevende paneel direct op de pagina en leest de huidige pagina automatisch uit op een schaakstelling om te analyseren. Je sleept het paneel aan de titelbalk overal naartoe en sluit het met het ×.",
@@ -289,7 +289,7 @@
   "gs.premove": "Voorzet",
   "gs.premove_text": "Terwijl de tegenstander nadenkt, legt Mephisto een antwoord op diens meest waarschijnlijke zet vast. Speelt die het, dan volgt het antwoord meteen; elke andere zet valt terug op een normale zoektocht, dus een verkeerde gok kost niets. Als het antwoord na geen enkele andere zet van de tegenstander legaal kan zijn (gedwongen zetten, terugslaan), wordt het tijdens diens beurt als echte voorzet gespeeld. Vereist automatisch spelen.",
   "gs.python": "Python-backend",
-  "gs.python_text": "Klikken en sleepbewegingen worden buiten de browser uitgevoerd door een Python-backend. De gesimuleerde muisacties worden gemaakt met <a href=\"https://pyautogui.readthedocs.io/en/latest/\">PyAutoGUI</a>. Voor deze modus moet je <a href=\"https://github.com/IchNukeDichWeg/Mephisto/blob/master/src/scripts/mephisto-clicker.py\">mephisto-clicker.py</a> lokaal draaien.",
+  "gs.python_text": "Klikken en sleepbewegingen worden buiten de browser uitgevoerd door een Python-backend. De gesimuleerde muisacties worden gemaakt met <a href=\"https://pyautogui.readthedocs.io/en/latest/\" target=\"_blank\" rel=\"noopener\">PyAutoGUI</a>. Voor deze modus moet je <a href=\"https://github.com/IchNukeDichWeg/Mephisto/blob/master/src/scripts/mephisto-clicker.py\" target=\"_blank\" rel=\"noopener\">mephisto-clicker.py</a> lokaal draaien.",
   "gs.python_note": "<i>LET OP</i>: dit script neemt de muis over zodra Mephisto het activeert.",
   "gs.puzzle": "Puzzelmodus",
   "gs.puzzle_text": "Mephisto richt zich op het snel en automatisch oplossen van puzzels. Zet dit aan als je puzzelminigames automatisch speelt, zoals Puzzle Rush op Chess.com of Puzzle Storm op Lichess, waar je score afhangt van zoveel mogelijk puzzels oplossen in een vaste tijd.",
@@ -1288,5 +1288,5 @@
   "set.upd_reading_backup": "Back-up van v{version} lezen…",
   "set.upd_restoring": "Herstellen… {n}/{total}",
   "set.upd_reading_staged": "Klaargezette v{version} lezen…",
-  "err.see_readme": "Bij fouten staat een code zoals MPH-U02 voor de melding. Alle codes, met wat je moet doen, staan in de README onder <a href=\"https://github.com/IchNukeDichWeg/Mephisto#error-codes\">Error codes</a>."
+  "err.see_readme": "Bij fouten staat een code zoals MPH-U02 voor de melding. Alle codes, met wat je moet doen, staan in de README onder <a href=\"https://github.com/IchNukeDichWeg/Mephisto#error-codes\" target=\"_blank\" rel=\"noopener\">Error codes</a>."
 }

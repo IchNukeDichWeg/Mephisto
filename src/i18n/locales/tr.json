@@ -255,7 +255,7 @@
   "about.intro_thanks": "Mephisto Chess Extension'ı denediğin ve desteklediğin için teşekkürler! Amacım bu ürünle mümkün olan en iyi kullanım deneyimini sunmak.",
   "about.intro_rate": "Lütfen bir puan bırak ve katkıda bulunmayı düşün. Her türlü yardım değerlidir!",
   "about.contribute": "Nasıl katkıda bulunulur",
-  "about.contribute_text": "Mephisto'ya katkıda bulunmak istediğin için teşekkürler! Teknik tasarımın ayrıntıları, yerelde geliştirme talimatları ve daha fazlası için GitHub'daki projeye göz at (<a href=\"https://github.com/IchNukeDichWeg/Mephisto\">GitHub: Mephisto</a>).",
+  "about.contribute_text": "Mephisto'ya katkıda bulunmak istediğin için teşekkürler! Teknik tasarımın ayrıntıları, yerelde geliştirme talimatları ve daha fazlası için GitHub'daki projeye göz at (<a href=\"https://github.com/IchNukeDichWeg/Mephisto\" target=\"_blank\" rel=\"noopener\">GitHub: Mephisto</a>).",
   "about.ways": "Katkı yolları",
   "about.way_ideas": "Mephisto için fikir vermek",
   "about.way_bugs": "Mephisto'daki hataları bulmak ve belgelemek",
@@ -266,7 +266,7 @@
   "about.name_history": "Döneminde bu mekanizma, insan bir rakibe karşı güçlü bir satranç oyunu oynayabiliyor gibi görünüyordu. Mephisto'nun hiç oyun kaybetmediği söylenir. 1878'de Londra'da Counties Chess Association turnuvasına katılınca satranç turnuvası kazanan ilk otomat oldu.",
   "about.name_illusion": "Ancak daha sonra Mephisto'nun aslında ustaca hazırlanmış bir yanılsamadan ibaret olduğu ortaya çıktı. Gözlerden uzakta saklanan bir satranç ustası makineyi elektromekanik yollarla uzaktan yönetiyor ve hiçbir şeyden habersiz oyuncuları kandırıyordu.",
   "about.name_today": "Günümüzde satranç motorları en iyi insan oyuncuları bile çok geride bırakıyor. İşin ironik yanı, bugünün satranç ustaları makineler.",
-  "about.wikipedia": "Wikipedia maddesi (İngilizce): <a href=\"https://en.wikipedia.org/wiki/Mephisto_(automaton)\">Mephisto</a>",
+  "about.wikipedia": "Wikipedia maddesi (İngilizce): <a href=\"https://en.wikipedia.org/wiki/Mephisto_(automaton)\" target=\"_blank\" rel=\"noopener\">Mephisto</a>",
   "gs.intro": "Mephisto, Chess.com ve Lichess'te bir sonraki en iyi hamleyi hesaplayan ve otomatik oynayabilen bir tarayıcı eklentisidir. Başlamak kolay!",
   "gs.usage": "Kullanım",
   "gs.usage_text": "Mephisto simgesine tıklamak, yüzen panelini doğrudan sayfada açıp kapatır ve analiz edilecek satranç konumunu geçerli sayfadan otomatik olarak okur. Paneli başlık çubuğundan tutup istediğin yere sürükleyebilir, × ile kapatabilirsin.",
@@ -289,7 +289,7 @@
   "gs.premove": "Ön hamle",
   "gs.premove_text": "Rakip düşünürken Mephisto onun en olası hamlesine bir yanıtı önceden doğrular. Rakip o hamleyi oynarsa yanıt anında gelir; başka bir hamlede normal aramaya dönülür, yani yanlış tahmin hiçbir şeye mal olmaz. Yanıt rakibin başka hiçbir hamlesinden sonra yasal olamıyorsa (zorunlu hamleler, geri almalar), onun sırasında gerçek bir ön hamle olarak oynanır. Otomatik oynatma gerekir.",
   "gs.python": "Python arka ucu",
-  "gs.python_text": "Tıklama ve sürükleme işlemleri tarayıcı dışında bir Python arka ucu tarafından yapılır. Taklit fare hareketleri <a href=\"https://pyautogui.readthedocs.io/en/latest/\">PyAutoGUI</a> ile üretilir. Bu modun çalışması için <a href=\"https://github.com/IchNukeDichWeg/Mephisto/blob/master/src/scripts/mephisto-clicker.py\">mephisto-clicker.py</a> dosyasını yerelde çalıştırman gerekir.",
+  "gs.python_text": "Tıklama ve sürükleme işlemleri tarayıcı dışında bir Python arka ucu tarafından yapılır. Taklit fare hareketleri <a href=\"https://pyautogui.readthedocs.io/en/latest/\" target=\"_blank\" rel=\"noopener\">PyAutoGUI</a> ile üretilir. Bu modun çalışması için <a href=\"https://github.com/IchNukeDichWeg/Mephisto/blob/master/src/scripts/mephisto-clicker.py\" target=\"_blank\" rel=\"noopener\">mephisto-clicker.py</a> dosyasını yerelde çalıştırman gerekir.",
   "gs.python_note": "<i>NOT</i>: Bu betik, Mephisto tarafından etkinleştirildiğinde farenin kontrolünü alır.",
   "gs.puzzle": "Problem modu",
   "gs.puzzle_text": "Mephisto problemleri hızlı ve otomatik çözmeye göre ayarlanır. Chess.com'un Puzzle Rush'ı ve Lichess'in Puzzle Storm'u gibi, puanın belirli bir sürede olabildiğince çok problem çözmeye bağlı olduğu problem mini oyunlarını otomatik oynarken bunu aç.",
@@ -1288,5 +1288,5 @@
   "set.upd_reading_backup": "v{version} yedeği okunuyor…",
   "set.upd_restoring": "Geri yükleniyor… {n}/{total}",
   "set.upd_reading_staged": "Hazırlanan v{version} okunuyor…",
-  "err.see_readme": "Hatalarda iletinin önünde MPH-U02 gibi bir kod görünür. Tüm kodlar, ne yapılacağıyla birlikte README'de <a href=\"https://github.com/IchNukeDichWeg/Mephisto#error-codes\">Error codes</a> altında listelenir."
+  "err.see_readme": "Hatalarda iletinin önünde MPH-U02 gibi bir kod görünür. Tüm kodlar, ne yapılacağıyla birlikte README'de <a href=\"https://github.com/IchNukeDichWeg/Mephisto#error-codes\" target=\"_blank\" rel=\"noopener\">Error codes</a> altında listelenir."
 }

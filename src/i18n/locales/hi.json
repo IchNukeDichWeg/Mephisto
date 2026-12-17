@@ -255,7 +255,7 @@
   "about.intro_thanks": "Mephisto Chess Extension को आज़माने और उसका समर्थन करने के लिए धन्यवाद! मेरा लक्ष्य इस उत्पाद के साथ सबसे अच्छा उपयोग अनुभव देना है।",
   "about.intro_rate": "कृपया रेटिंग दें और योगदान देने पर विचार करें। हर मदद का स्वागत है!",
   "about.contribute": "योगदान कैसे दें",
-  "about.contribute_text": "Mephisto में योगदान देने में रुचि के लिए धन्यवाद! तकनीकी डिज़ाइन, लोकल डेवलपमेंट के निर्देश और बहुत कुछ के लिए GitHub पर प्रोजेक्ट देखें (<a href=\"https://github.com/IchNukeDichWeg/Mephisto\">GitHub: Mephisto</a>)।",
+  "about.contribute_text": "Mephisto में योगदान देने में रुचि के लिए धन्यवाद! तकनीकी डिज़ाइन, लोकल डेवलपमेंट के निर्देश और बहुत कुछ के लिए GitHub पर प्रोजेक्ट देखें (<a href=\"https://github.com/IchNukeDichWeg/Mephisto\" target=\"_blank\" rel=\"noopener\">GitHub: Mephisto</a>)।",
   "about.ways": "योगदान के तरीके",
   "about.way_ideas": "Mephisto के लिए सुझाव देना",
   "about.way_bugs": "Mephisto की खामियाँ ढूँढना और उन्हें दर्ज करना",
@@ -266,7 +266,7 @@
   "about.name_history": "अपने समय में यह यंत्र किसी इंसानी प्रतिद्वंद्वी के ख़िलाफ़ मज़बूत शतरंज खेलता दिखता था। कहा जाता है कि Mephisto ने कभी कोई बाज़ी नहीं हारी। 1878 में लंदन में Counties Chess Association के टूर्नामेंट में उतरकर यह शतरंज टूर्नामेंट जीतने वाला पहला स्वचालित यंत्र बना।",
   "about.name_illusion": "लेकिन बाद में पता चला कि Mephisto असल में एक चतुर भ्रम भर था। नज़रों से छिपा एक शतरंज मास्टर विद्युत-यांत्रिक तरीक़े से दूर से मशीन चलाता था और बेख़बर खिलाड़ियों को धोखा देता था।",
   "about.name_today": "आज शतरंज इंजन सबसे अच्छे इंसानी खिलाड़ियों से भी कहीं आगे हैं। विडंबना यह है कि आज के शतरंज मास्टर मशीनें हैं।",
-  "about.wikipedia": "विकिपीडिया लेख (अंग्रेज़ी में): <a href=\"https://en.wikipedia.org/wiki/Mephisto_(automaton)\">Mephisto</a>",
+  "about.wikipedia": "विकिपीडिया लेख (अंग्रेज़ी में): <a href=\"https://en.wikipedia.org/wiki/Mephisto_(automaton)\" target=\"_blank\" rel=\"noopener\">Mephisto</a>",
   "gs.intro": "Mephisto एक ब्राउज़र एक्सटेंशन है जो Chess.com और Lichess पर अगली सबसे अच्छी चाल निकालता है और अपने आप खेल सकता है। शुरुआत करना आसान है!",
   "gs.usage": "उपयोग",
   "gs.usage_text": "Mephisto के आइकन पर क्लिक करने से उसका तैरता पैनल सीधे पेज पर दिखता या छिपता है, और मौजूदा पेज से विश्लेषण के लिए शतरंज की स्थिति अपने आप पढ़ ली जाती है। पैनल को उसकी टाइटल बार से कहीं भी खींचा जा सकता है और × से बंद किया जा सकता है।",
@@ -289,7 +289,7 @@
   "gs.premove": "प्रीमूव",
   "gs.premove_text": "जब विरोधी सोच रहा होता है, Mephisto उसकी सबसे संभावित चाल का जवाब पक्का करके रखता है। अगर वह वही चाल चलता है तो जवाब तुरंत खेला जाता है; कोई और चाल होने पर सामान्य खोज होती है, इसलिए ग़लत अंदाज़े का कोई नुक़सान नहीं। जब विरोधी की किसी और चाल के बाद वह जवाब कभी वैध नहीं हो सकता (मजबूर चालें, वापस मोहरा मारना), तो उसे उसकी बारी में ही असली प्रीमूव के रूप में खेल दिया जाता है। इसके लिए स्वतः चाल चालू होनी चाहिए।",
   "gs.python": "Python बैकएंड",
-  "gs.python_text": "क्लिक और ड्रैग ब्राउज़र के बाहर एक Python बैकएंड से किए जाते हैं। नकली माउस क्रियाएँ <a href=\"https://pyautogui.readthedocs.io/en/latest/\">PyAutoGUI</a> से बनती हैं। इस मोड के काम करने के लिए आपको <a href=\"https://github.com/IchNukeDichWeg/Mephisto/blob/master/src/scripts/mephisto-clicker.py\">mephisto-clicker.py</a> अपने कंप्यूटर पर चलाना होगा।",
+  "gs.python_text": "क्लिक और ड्रैग ब्राउज़र के बाहर एक Python बैकएंड से किए जाते हैं। नकली माउस क्रियाएँ <a href=\"https://pyautogui.readthedocs.io/en/latest/\" target=\"_blank\" rel=\"noopener\">PyAutoGUI</a> से बनती हैं। इस मोड के काम करने के लिए आपको <a href=\"https://github.com/IchNukeDichWeg/Mephisto/blob/master/src/scripts/mephisto-clicker.py\" target=\"_blank\" rel=\"noopener\">mephisto-clicker.py</a> अपने कंप्यूटर पर चलाना होगा।",
   "gs.python_note": "<i>ध्यान दें</i>: Mephisto के चालू करने पर यह स्क्रिप्ट माउस का नियंत्रण ले लेती है।",
   "gs.puzzle": "पहेली मोड",
   "gs.puzzle_text": "Mephisto पहेलियों को तेज़ी से हल करने और अपने आप निपटाने के हिसाब से काम करता है। Chess.com के Puzzle Rush और Lichess के Puzzle Storm जैसे पहेली मिनी-गेम अपने आप खेलते समय इसे चालू करें, जहाँ स्कोर इस पर निर्भर करता है कि तय समय में कितनी ज़्यादा पहेलियाँ हल हुईं।",
@@ -1288,5 +1288,5 @@
   "set.upd_reading_backup": "v{version} का बैकअप पढ़ा जा रहा है…",
   "set.upd_restoring": "बहाल हो रहा है… {n}/{total}",
   "set.upd_reading_staged": "तैयार की गई v{version} पढ़ी जा रही है…",
-  "err.see_readme": "विफलता होने पर संदेश के आगे MPH-U02 जैसा कोड दिखता है। सभी कोड, क्या करना है के साथ, README के <a href=\"https://github.com/IchNukeDichWeg/Mephisto#error-codes\">Error codes</a> में सूचीबद्ध हैं।"
+  "err.see_readme": "विफलता होने पर संदेश के आगे MPH-U02 जैसा कोड दिखता है। सभी कोड, क्या करना है के साथ, README के <a href=\"https://github.com/IchNukeDichWeg/Mephisto#error-codes\" target=\"_blank\" rel=\"noopener\">Error codes</a> में सूचीबद्ध हैं।"
 }

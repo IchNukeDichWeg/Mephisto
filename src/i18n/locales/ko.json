@@ -255,7 +255,7 @@
   "about.intro_thanks": "Mephisto Chess Extension을 사용해 주시고 응원해 주셔서 감사합니다! 이 제품으로 가능한 한 최고의 사용 경험을 드리는 것이 제 목표입니다.",
   "about.intro_rate": "평점을 남겨 주시고 기여도 고려해 주세요. 어떤 도움이든 환영합니다!",
   "about.contribute": "기여하는 방법",
-  "about.contribute_text": "Mephisto에 기여하는 데 관심을 가져 주셔서 감사합니다! 기술 설계, 로컬 개발 방법 등 자세한 내용은 GitHub의 프로젝트(<a href=\"https://github.com/IchNukeDichWeg/Mephisto\">GitHub: Mephisto</a>)를 확인하세요.",
+  "about.contribute_text": "Mephisto에 기여하는 데 관심을 가져 주셔서 감사합니다! 기술 설계, 로컬 개발 방법 등 자세한 내용은 GitHub의 프로젝트(<a href=\"https://github.com/IchNukeDichWeg/Mephisto\" target=\"_blank\" rel=\"noopener\">GitHub: Mephisto</a>)를 확인하세요.",
   "about.ways": "기여 방법",
   "about.way_ideas": "Mephisto에 대한 아이디어 제안",
   "about.way_bugs": "Mephisto의 버그를 찾아 기록하기",
@@ -266,7 +266,7 @@
   "about.name_history": "당시 이 기계는 사람을 상대로 강한 체스를 두는 것처럼 보였습니다. Mephisto는 한 번도 지지 않았다고 전해집니다. 1878년 런던의 Counties Chess Association 대회에 출전해 체스 대회에서 우승한 최초의 자동인형이 되었습니다.",
   "about.name_illusion": "그러나 나중에 Mephisto는 사실 정교한 눈속임에 불과했다는 것이 밝혀졌습니다. 숨어 있던 체스 고수가 전기기계 장치로 기계를 원격 조종하며 아무것도 모르는 상대를 속였던 것입니다.",
   "about.name_today": "오늘날 체스 엔진은 최고의 인간 선수조차 훨씬 능가합니다. 아이러니하게도 오늘날의 체스 고수는 기계입니다.",
-  "about.wikipedia": "위키백과 문서(영어): <a href=\"https://en.wikipedia.org/wiki/Mephisto_(automaton)\">Mephisto</a>",
+  "about.wikipedia": "위키백과 문서(영어): <a href=\"https://en.wikipedia.org/wiki/Mephisto_(automaton)\" target=\"_blank\" rel=\"noopener\">Mephisto</a>",
   "gs.intro": "Mephisto는 Chess.com과 Lichess에서 다음 최선의 수를 계산하고 자동으로 둘 수 있는 브라우저 확장 프로그램입니다. 시작하기는 쉽습니다!",
   "gs.usage": "사용법",
   "gs.usage_text": "Mephisto 아이콘을 클릭하면 페이지 위에 떠 있는 패널이 켜지거나 꺼지고, 현재 페이지에서 분석할 체스 포지션을 자동으로 읽어 옵니다. 패널은 제목 표시줄을 끌어 원하는 곳으로 옮길 수 있고 ×로 닫을 수 있습니다.",
@@ -289,7 +289,7 @@
   "gs.premove": "프리무브",
   "gs.premove_text": "상대가 생각하는 동안 Mephisto는 상대의 가장 그럴듯한 수에 대한 응수를 미리 확정해 둡니다. 상대가 그 수를 두면 응수를 즉시 두고, 다른 수를 두면 일반 탐색으로 돌아가므로 예측이 빗나가도 손해가 없습니다. 상대의 다른 어떤 수 뒤에도 그 응수가 합법일 수 없는 경우(강제 수, 되잡기)에는 상대 차례에 진짜 프리무브로 둡니다. 자동 두기가 필요합니다.",
   "gs.python": "Python 백엔드",
-  "gs.python_text": "클릭과 드래그는 브라우저 밖의 Python 백엔드가 수행합니다. 흉내 낸 마우스 동작은 <a href=\"https://pyautogui.readthedocs.io/en/latest/\">PyAutoGUI</a>로 만들어집니다. 이 모드를 쓰려면 <a href=\"https://github.com/IchNukeDichWeg/Mephisto/blob/master/src/scripts/mephisto-clicker.py\">mephisto-clicker.py</a>를 로컬에서 실행해야 합니다.",
+  "gs.python_text": "클릭과 드래그는 브라우저 밖의 Python 백엔드가 수행합니다. 흉내 낸 마우스 동작은 <a href=\"https://pyautogui.readthedocs.io/en/latest/\" target=\"_blank\" rel=\"noopener\">PyAutoGUI</a>로 만들어집니다. 이 모드를 쓰려면 <a href=\"https://github.com/IchNukeDichWeg/Mephisto/blob/master/src/scripts/mephisto-clicker.py\" target=\"_blank\" rel=\"noopener\">mephisto-clicker.py</a>를 로컬에서 실행해야 합니다.",
   "gs.python_note": "<i>참고</i>: Mephisto가 이 스크립트를 활성화하면 스크립트가 마우스를 제어합니다.",
   "gs.puzzle": "퍼즐 모드",
   "gs.puzzle_text": "Mephisto가 퍼즐을 빠르게 자동으로 푸는 데 맞춰 동작합니다. Chess.com의 Puzzle Rush나 Lichess의 Puzzle Storm처럼 정해진 시간 안에 최대한 많은 퍼즐을 풀어야 점수가 오르는 퍼즐 미니게임을 자동으로 할 때 켜 두세요.",
@@ -1288,5 +1288,5 @@
   "set.upd_reading_backup": "v{version} 백업을 읽는 중…",
   "set.upd_restoring": "복원 중… {n}/{total}",
   "set.upd_reading_staged": "준비된 v{version}을(를) 읽는 중…",
-  "err.see_readme": "실패하면 메시지 앞에 MPH-U02 같은 코드가 표시됩니다. 모든 코드와 대처 방법은 README의 <a href=\"https://github.com/IchNukeDichWeg/Mephisto#error-codes\">Error codes</a>에 있습니다."
+  "err.see_readme": "실패하면 메시지 앞에 MPH-U02 같은 코드가 표시됩니다. 모든 코드와 대처 방법은 README의 <a href=\"https://github.com/IchNukeDichWeg/Mephisto#error-codes\" target=\"_blank\" rel=\"noopener\">Error codes</a>에 있습니다."
 }

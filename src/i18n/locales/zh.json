@@ -255,7 +255,7 @@
   "about.intro_thanks": "感谢您试用并支持 Mephisto Chess Extension！我的目标是让这个产品带来尽可能好的使用体验。",
   "about.intro_rate": "请留下评分，也欢迎参与贡献。任何帮助都非常感谢！",
   "about.contribute": "如何贡献",
-  "about.contribute_text": "感谢您有意为 Mephisto 做贡献！技术设计详情、本地开发说明等内容请查看 GitHub 上的项目（<a href=\"https://github.com/IchNukeDichWeg/Mephisto\">GitHub: Mephisto</a>）。",
+  "about.contribute_text": "感谢您有意为 Mephisto 做贡献！技术设计详情、本地开发说明等内容请查看 GitHub 上的项目（<a href=\"https://github.com/IchNukeDichWeg/Mephisto\" target=\"_blank\" rel=\"noopener\">GitHub: Mephisto</a>）。",
   "about.ways": "贡献方式",
   "about.way_ideas": "为 Mephisto 出主意",
   "about.way_bugs": "发现并记录 Mephisto 的错误",
@@ -266,7 +266,7 @@
   "about.name_history": "在那个年代，这台机器看起来能与人类对手下出高水平的棋。据说 Mephisto 从未输过一盘棋。1878 年它参加了伦敦的 Counties Chess Association 比赛，成为第一台赢得国际象棋比赛的自动机。",
   "about.name_illusion": "然而后来真相大白：Mephisto 其实只是一个精心设计的骗局。一位藏在暗处的国际象棋大师通过机电装置远程操控这台机器，骗过了毫无防备的棋手。",
   "about.name_today": "如今，国际象棋引擎的实力远超最顶尖的人类棋手。讽刺的是，今天的国际象棋大师是机器。",
-  "about.wikipedia": "维基百科条目（英文）：<a href=\"https://en.wikipedia.org/wiki/Mephisto_(automaton)\">Mephisto</a>",
+  "about.wikipedia": "维基百科条目（英文）：<a href=\"https://en.wikipedia.org/wiki/Mephisto_(automaton)\" target=\"_blank\" rel=\"noopener\">Mephisto</a>",
   "gs.intro": "Mephisto 是一款浏览器扩展，可以在 Chess.com 和 Lichess 上计算下一步最佳着法并自动走棋。上手很简单！",
   "gs.usage": "使用方法",
   "gs.usage_text": "点击 Mephisto 图标会直接在页面上显示或隐藏它的浮动面板，并自动从当前页面读取要分析的棋局。按住标题栏可以把面板拖到任意位置，点 × 即可关闭。",
@@ -289,7 +289,7 @@
   "gs.premove": "预走",
   "gs.premove_text": "对手思考时，Mephisto 会预先确认对其最可能着法的应着。对手如果走了这步，应着会立即走出；走其他着法则回到正常搜索，所以猜错也没有任何损失。如果对手走任何其他着法后这步应着都不可能合法（被迫着法、吃回），就会在对手的回合里作为真正的预走走出。需要开启自动走子。",
   "gs.python": "Python 后端",
-  "gs.python_text": "点击和拖动由浏览器之外的 Python 后端完成。模拟的鼠标操作由 <a href=\"https://pyautogui.readthedocs.io/en/latest/\">PyAutoGUI</a> 生成。要使用此模式，您需要在本地运行 <a href=\"https://github.com/IchNukeDichWeg/Mephisto/blob/master/src/scripts/mephisto-clicker.py\">mephisto-clicker.py</a>。",
+  "gs.python_text": "点击和拖动由浏览器之外的 Python 后端完成。模拟的鼠标操作由 <a href=\"https://pyautogui.readthedocs.io/en/latest/\" target=\"_blank\" rel=\"noopener\">PyAutoGUI</a> 生成。要使用此模式，您需要在本地运行 <a href=\"https://github.com/IchNukeDichWeg/Mephisto/blob/master/src/scripts/mephisto-clicker.py\" target=\"_blank\" rel=\"noopener\">mephisto-clicker.py</a>。",
   "gs.python_note": "<i>注意</i>：Mephisto 启用此脚本后，它会接管鼠标。",
   "gs.puzzle": "习题模式",
   "gs.puzzle_text": "Mephisto 会针对快速自动解题进行优化。在自动玩 Chess.com 的 Puzzle Rush、Lichess 的 Puzzle Storm 这类在固定时间内解题越多得分越高的习题小游戏时，请开启此模式。",
@@ -1288,5 +1288,5 @@
   "set.upd_reading_backup": "正在读取 v{version} 的备份…",
   "set.upd_restoring": "正在恢复… {n}/{total}",
   "set.upd_reading_staged": "正在读取已准备好的 v{version}…",
-  "err.see_readme": "出现故障时，消息前会显示类似 MPH-U02 的代码。所有代码及对应的处理办法都列在 README 的 <a href=\"https://github.com/IchNukeDichWeg/Mephisto#error-codes\">Error codes</a> 一节。"
+  "err.see_readme": "出现故障时，消息前会显示类似 MPH-U02 的代码。所有代码及对应的处理办法都列在 README 的 <a href=\"https://github.com/IchNukeDichWeg/Mephisto#error-codes\" target=\"_blank\" rel=\"noopener\">Error codes</a> 一节。"
 }
