@@ -5668,3 +5668,27 @@ const HK = (() => {
        !/\.set-lbl > span \{[^}]*inline-flex/.test(css) && /\.set-lbl:has\(> \.set-tip\) \{ display: block; \}/.test(css)
        && /\.set-lbl \.info-tooltip \{ display: inline;/.test(css) && /\.set-lbl \.info-tooltip::before \{ content: '\\2060'; font-family: sans-serif; \}/.test(css));
 }
+// ---- audit 3.1.343 SHOT-GEN-LIGHT-8 / SHOT-GEN-DARK-9 / SHOT-GEN-DARK-10 / SHOT-SMALLPAGES-10: options.css states ----
+// Materialize's `.table-of-contents a:hover` / `a.active` (0,2,1) set 15px / 14px padding: every hover and
+// scrollspy step moved the TOC label 4px and re-wrapped long entries. Hover and active keep the base padding
+// and a 2px bar, hover before active (same specificity, so the later rule wins under the mouse), and the
+// active entry stays at weight 400 (bold re-wrapped de "Jenseits der Engine" at 820px). The Custom arrow
+// palette's last row sits in its own wrapper, so `.set-row:last-of-type` ate the hairline above Advanced.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const css = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m, i) => ({i, sel: m[1].trim(), decl: Object.fromEntries(
+        m[2].split(';').map(d => d.split(':')).filter(p => p.length > 1).map(([k, ...v]) => [k.trim(), v.join(':').trim()]))}));
+    const rule = (sel) => rules.filter(r => r.sel === sel).pop() || {i: -1, decl: {}};
+    const base = rule('ul.table-of-contents a'), hover = rule('ul.table-of-contents a:hover'), active = rule('ul.table-of-contents a.active');
+    const bar = (r) => (r.decl['border-left'] || '').split(/\s+/)[0];
+    ok('SHOT-GEN-LIGHT-8: a hovered TOC entry keeps the base 10px padding and 2px bar',
+       base.decl['padding-left'] === '10px' && hover.decl['padding-left'] === base.decl['padding-left'] && bar(hover) === '2px', hover.decl);
+    ok('SHOT-GEN-DARK-10: ...so does the active entry, at weight 400',
+       active.decl['padding-left'] === base.decl['padding-left'] && bar(active) === '2px' && /^(400|normal)?$/.test(active.decl['font-weight'] || ''), active.decl);
+    ok('SHOT-GEN-DARK-9: ...and the active rule comes after hover, so its green bar wins under the mouse',
+       hover.i >= 0 && active.i > hover.i && /--mp-on\b/.test(active.decl['border-left'] || ''), [hover.i, active.i]);
+    const custom = rule('#arrow_custom_block > .set-row:last-of-type');
+    ok('SHOT-SMALLPAGES-10: the Custom arrow palette\'s last row keeps its hairline above Advanced',
+       /^1px solid /.test(custom.decl['border-bottom'] || ''), custom.decl);
+}
