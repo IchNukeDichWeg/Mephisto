@@ -2420,7 +2420,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const body = a < 0 || b < 0 ? '' : csrc.slice(csrc.indexOf('{', a) + 1, b);
     let pushed = 0, saved = 0;
     const c = {dragging: true, dragMoved: true, panelDock: 'right', frame: {style: {}},
-               wrap: {getBoundingClientRect: () => ({left: 700})}, saveOverlayBox: () => { saved++; }, overlayEl: () => null, RESTORE_BADGE_ID: "b",
+               wrap: {getBoundingClientRect: () => ({left: 700, right: 1154})}, saveOverlayBox: () => { saved++; }, overlayEl: () => null, RESTORE_BADGE_ID: "b",
+               window: {innerWidth: 1500}, document: {documentElement: {clientWidth: 1500}}, applyPanelStyle() {},
                self: {MephistoPanel: {panelStyleChanged: () => { pushed++; }}}};
     vm.createContext(c);
     try { vm.runInContext('(() => {' + body + '})()', c); } catch (e) { console.log('  threw ' + e.message); }
@@ -5106,5 +5107,29 @@ function panelDragRig(opts = {}) {
         n.up();
         ok(`CONTENT1-RARE-10: ...and an ordinary ${what} still makes the panel clickable again`,
            n.frame.style.pointerEvents === 'auto', n.frame.style.pointerEvents);
+    }
+}
+
+// ---- audit 3.1.343 CONTENT1-VIS-11: a docked panel moved only up or down stays docked ----
+// The drag end undocked when the panel's left was not 0, which a right-docked panel never has: every
+// vertical move of one set Dock to Free, and it stopped following the window's right edge.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    for (const dock of ['right', 'left']) {
+        const r = panelDragRig({dock, top: 100, width: 454, vw: 1500});
+        const x = dock === 'right' ? 1200 : 200;
+        r.down(r.btn.slot, x, 110);
+        r.move(x, 400);
+        r.up();
+        ok(`CONTENT1-VIS-11: a ${dock}-docked panel moved straight down stays docked ${dock}`,
+           r.c.panelDock === dock && r.state.styleChanged === 0 && r.rect().top === 390, [r.c.panelDock, r.rect().top]);
+        ok(`CONTENT1-VIS-11: ...and is put back on its edge before the box is saved`, r.state.styled === 1 && r.state.saved === 1,
+           [r.state.styled, r.state.saved]);
+        const m = panelDragRig({dock, top: 100, width: 454, vw: 1500});
+        m.down(m.btn.slot, 700, 110);
+        m.move(dock === 'right' ? 400 : 1000, 110);
+        m.up();
+        ok(`CONTENT1-VIS-11: a ${dock}-docked panel dragged off its edge still undocks`,
+           m.c.panelDock === 'free' && m.state.styleChanged === 1, [m.c.panelDock, m.state.styleChanged]);
     }
 }

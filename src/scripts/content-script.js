@@ -1454,11 +1454,19 @@ async function toggleOverlay() {
         if (!overlayEl(RESTORE_BADGE_ID)) frame.style.pointerEvents = 'auto';
         // a click on the bar is not a drag: it would store a right-docked panel as undocked
         if (!dragMoved) return;
-        // dragging a docked panel undocks it
-        if (panelDock !== 'free' && (wrap.getBoundingClientRect().left !== 0)) {
-            panelDock = 'free';
-            // the Dock select reads its value only on open; tell it
-            self.MephistoPanel?.panelStyleChanged?.();
+        // dragging a docked panel undocks it, unless it still touches its edge: moved only up or down,
+        // a right-docked panel keeps its right edge as a left-docked one keeps left 0 (the old check
+        // was left !== 0 alone, so every vertical move of a right-docked panel undocked it)
+        if (panelDock !== 'free') {
+            const r = wrap.getBoundingClientRect();
+            const vw = Math.min(window.innerWidth, document.documentElement.clientWidth || window.innerWidth);
+            if (panelDock === 'left' ? r.left !== 0 : Math.abs(r.right - vw) > 1) {
+                panelDock = 'free';
+                // the Dock select reads its value only on open; tell it
+                self.MephistoPanel?.panelStyleChanged?.();
+            } else {
+                applyPanelStyle(); // anchored by right: 0 again, so it follows the next window resize
+            }
         }
         saveOverlayBox(wrap);
     }, {signal});
