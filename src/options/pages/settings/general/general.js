@@ -910,7 +910,7 @@ class GeneralSettings extends SettingsPage {
                 const label = document.createElement('span');
                 label.textContent = t('set.macro_n', 'Macro {n}', {n: i + 1});
                 const cap = `macro:${i}`;
-                const keyBtn = smallBtn(capturing === cap ? 'press a key…' : pretty(m.key),
+                const keyBtn = smallBtn(capturing === cap ? t('set.hk_press', 'press a key…') : pretty(m.key),
                     () => toggleCapture(cap), `m:${i}`);
                 keyBtn.className = (capturing === cap) ? 'capturing' : '';
                 const steps = document.createElement('span');
@@ -1022,7 +1022,7 @@ class GeneralSettings extends SettingsPage {
                 row.className = 'set-key';
                 const label = document.createElement('span');
                 label.textContent = LABELS[action];
-                const btn = smallBtn((capturing === action) ? 'press a key…' : pretty(bindings[action]),
+                const btn = smallBtn((capturing === action) ? t('set.hk_press', 'press a key…') : pretty(bindings[action]),
                     () => toggleCapture(action), `a:${action}`);
                 btn.className = (capturing === action) ? 'capturing' : '';
                 row.append(label, btn);

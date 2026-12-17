@@ -5086,12 +5086,14 @@ const HK = (() => {
         const c = vm.createContext({store, queueMicrotask, setTimeout() {}, document: doc,
             $: (id) => doc.getElementById(id),
             Option: function (text, value) { this.text = text; this.value = value; },
-            MephistoI18n: {t: (k, d, v) => String(d).replace(/\{(\w+)\}/g, (m, n) => (v && n in v) ? String(v[n]) : m)},
+            // opts.tr: a stand-in language, {key: text}
+            MephistoI18n: {t: (k, d, v) => String((opts.tr || {})[k] ?? d).replace(/\{(\w+)\}/g, (m, n) => (v && n in v) ? String(v[n]) : m)},
             MephistoConfig: {HOTKEY_LABELS: {manual_play: 'Play move'}, HOTKEY_MACRO_MAX_STEPS: 8, HOTKEY_CUSTOM: [],
                 hotkeyCustom: () => [], get: (k) => store[k], set: (k, v) => { store[k] = v; }, remove: (k) => { delete store[k]; },
                 hotkeys: () => JSON.parse(store.hotkeys || '{"manual_play":" "}'), hotkeyMacros: () => JSON.parse(store.hotkey_macros || '[]'),
                 hotkeyString: (e) => e.key, hotkeyOwner: () => null,
-                hotkeyPretty: (k, t, sep = '+') => k.split(/\+(?=.)/).map(p => p === ' ' ? t('key.space', 'Space') : (p.length === 1 ? p.toUpperCase() : p)).join(sep)}});   // the stub the other hotkey tests use
+                hotkeyPretty: (k, t, sep = '+') => k.split(/\+(?=.)/).map(p => p === ' ' ? t('key.space', 'Space')   // config-store.js's, minus Ctrl/Shift/Meta
+                    : ({ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓'})[p] || (p.length === 1 ? p.toUpperCase() : p)).join(sep)}});
         vm.runInContext('class Page { formElements = [];\n' + methods + '}\nvar page = new Page(); page.initHotkeys(); page.initClassifyChips();', c);
         const key = (k, extra) => { let prevented = false;
             doc.keydown.forEach(f => f(Object.assign({key: k, preventDefault() { prevented = true; }, stopPropagation() {}}, extra)));
@@ -5136,3 +5138,15 @@ const HK = (() => {
     h2.find('a:manual_play').on.click();
     ok('GENERALJS-VIS-11: ...but a rebuild with focus outside the editor moves no focus', h2.focused() === 'body', h2.focused());
 })().catch(e => { fails++; console.log('FAIL GENERALJS-VIS-11 checks threw: ' + (e && e.stack || e)); });
+// ---- GENERALJS-VIS-7 (3.1.343): the hotkey editor's capture text and key names follow the language ----
+(async () => {
+    const {ok, make} = HK;
+    const h = make({tr: {'set.hk_press': 'Taste drücken…', 'key.space': 'Leertaste'},   // key.space: MephistoConfig.hotkeyPretty's key
+        store: {hotkeys: JSON.stringify({manual_play: ' ', pv_back: 'Shift+ArrowLeft'}), hotkey_macros: JSON.stringify([{key: 'Alt+ ', steps: ['manual_play']}])}});
+    await Promise.resolve();
+    const got = [h.find('a:manual_play').textContent, h.find('a:pv_back').textContent, h.find('m:0').textContent];
+    h.press('a:manual_play'); got.push(h.find('a:manual_play').textContent);
+    h.press('m:0'); got.push(h.find('m:0').textContent);
+    ok('GENERALJS-VIS-7: Space, the arrows and "press a key…" are shown in the panel language, not English',
+       JSON.stringify(got) === JSON.stringify(['Leertaste', 'Shift + ←', 'Alt + Leertaste', 'Taste drücken…', 'Taste drücken…']), got);
+})().catch(e => { fails++; console.log('FAIL GENERALJS-VIS-7 checks threw: ' + (e && e.stack || e)); });
