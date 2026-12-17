@@ -6553,7 +6553,9 @@ function drawing_moves(lines) {
     for (const line of (lines || [])) {
         const uci = line && line.move;
         if (!uci) continue;
-        const pv = String(line.pv || '').trim().split(/\s+/).filter(Boolean);
+        // pv_moves: a native host's pv is a list, and String() of it was one comma-joined token that never
+        // matched the move, so only the move itself was checked for a draw
+        const pv = pv_moves(line.pv).map(m => m.trim()).filter(Boolean);
         const walk = (pv[0] === uci) ? pv.slice(0, CONTEMPT_PV_PLIES) : [uci];
         const level = Math.abs(line_cp_ours(line)) <= CONTEMPT_LEVEL_CP;
         let played = 0, drew = false;

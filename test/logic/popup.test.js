@@ -292,7 +292,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     // contempt_pick stands down where playstyle_applies() hides the row (POPUP3-5), so the real one rides along
     vm.runInContext('var config = {variant: "chess"}; var last_eval = {}; var last_pos = {};\n'
         + 'var CLOUD_ENGINES = ["cloud-chessapi"], FOURPC_ENGINES = ["tetrarch-native"];\n'
-        + 'function line_cp_ours(l) { return l.cp; }\n' + (declSrc(pj, 'playstyle_applies') + '\n')
+        + 'function line_cp_ours(l) { return l.cp; }\n' + (declSrc(pj, 'playstyle_applies') + '\n') + (declSrc(pj, 'pv_moves') + '\n')
         + pj.slice(pj.indexOf('const CONTEMPT_CP'), pj.indexOf('function humanize_pick(best')), c);
     const setup = (cfg, fen, moves, lines, startFen) => {
         c.config = {variant: 'chess', ...cfg};
@@ -11739,4 +11739,31 @@ const G1 = (() => {
        tMaia.every(t => t >= 600 && t <= 2000), tMaia.filter(t => t < 600 || t > 2000));
     ok('...control: a searched engine\'s two close lines in a level game still sit on it (2000+ ms)',
        tSf.every(t => t >= 2000), tSf.filter(t => t < 2000));
+}
+// Audit 3.1.343 POPUP3-RARE-4: native hosts send pv as a list; drawing_moves read it with String(), which
+// joined it into one comma token that never matched the move, so Fighter only checked the move itself and
+// missed a repetition further down a native engine's level line. Runs the REAL contempt_pick.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const c = {console};
+    c.self = c;
+    vm.createContext(c);
+    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    vm.runInContext('var config = {variant: "chess"}; var last_eval = {}; var last_pos = {};\n'
+        + 'var CLOUD_ENGINES = ["cloud-chessapi"], FOURPC_ENGINES = ["tetrarch-native"];\n'
+        + 'function line_cp_ours(l) { return l.cp; }\n' + declSrc(pj, 'playstyle_applies') + '\n' + declSrc(pj, 'pv_moves') + '\n'
+        + pj.slice(pj.indexOf('const CONTEMPT_CP'), pj.indexOf('function humanize_pick(best')), c);
+    const five = 'g1f3 g8f6 f3g1 f6g8 g1f3';
+    const mid = (() => { const b = new c.Chess('chess'); for (const u of five.split(' ')) b.move({from: u.slice(0,2), to: u.slice(2,4)}); return b.fen(); })();
+    const pick = (pv, engine) => {
+        c.config = {variant: 'chess', playstyle: 'fighter', engine};
+        c.last_eval = {fen: mid, lines: [{move: 'g8f6', cp: 0, pv}, {move: 'b8c6', cp: -25}]};
+        c.last_pos = {startFen: new c.Chess('chess').fen(), moves: five};
+        return c.contempt_pick('g8f6');
+    };
+    ok('POPUP3-RARE-4 (3.1.343): a native host\'s pv list that repeats down the line is a draw Fighter avoids',
+       pick(['g8f6', 'f3g1', 'f6g8'], 'sf19-native') === 'b8c6', pick(['g8f6', 'f3g1', 'f6g8'], 'sf19-native'));
+    ok('...the same line as a WASM pv string reads the same', pick('g8f6 f3g1 f6g8', 'stockfish') === 'b8c6');
+    ok('...control: a list that does not repeat keeps the move', pick(['g8f6', 'd2d4', 'e7e6'], 'sf19-native') === 'g8f6');
 }
