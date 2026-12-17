@@ -4880,11 +4880,12 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             var IS_CONTENT_SCRIPT = true, location = {reload() {}};
             self.MephistoContent = {reopenPanel: () => { suspend(); PANEL_BOOTED = true; }};`
             + sl('const SETUP_STASH_KEY', 'let explorer_empty_streak') + sl('function panel_reload() {', '\n}\n') + '\n}\n' + susp, c);
-        const fen = () => (JSON.parse(store.setup_fen_stash || 'null') || {}).fen || null;
+        // in-page the position rides in setup_carry (POPUP1-RARE-1, 3.1.343: no shared storage key)
+        const fen = () => vm.runInContext('setup_carry && setup_carry.fen', c) || null;
         vm.runInContext(`setup_fen = ${JSON.stringify(SETUP)}; stash_setup_state(); setup_fen = ${JSON.stringify(FLIP)}; panel_reload();`, c);
-        ok('POPUP1-2: an in-page Engine/Variant rebuild keeps the stash through suspend, with the position as it is now (turn flipped)', fen() === FLIP, store.setup_fen_stash);
+        ok('POPUP1-2: an in-page Engine/Variant rebuild keeps the stash through suspend, with the position as it is now (turn flipped)', fen() === FLIP && !('setup_fen_stash' in store), store);
         vm.runInContext('suspend()', c);
-        ok('POPUP1-2: ...a real close afterwards still clears it', fen() === null, store.setup_fen_stash);
+        ok('POPUP1-2: ...a real close afterwards still clears it', fen() === null, store);
     } catch (e) { ok('POPUP1-2: in-page harness ran', false, e.message); }
     // (b) init order: REAL initialize_engine (not awaited, as initPanel does), restore's on_new_pos while the
     // engine loads, then initPanel's REAL re-fetch statement. The held search must still be driven.
@@ -5155,7 +5156,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const f2 = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2';
     let err = null;
     try {
-        vm.runInContext(`const SETUP_STASH_KEY = 'setup_stash';
+        vm.runInContext(`const SETUP_STASH_KEY = 'setup_stash'; var setup_carry = null, IS_CONTENT_SCRIPT = true;
             var setup_fen = ${JSON.stringify(f2)}, snap_crop = null, setup_view = null, snap_flipped = false, turn = 'w', last_eval = {}, prev_ply_count,
                 explorer_out_of_book, explorer_data, explorer_empty_streak, panel_line_idx = 1, shown = null;
             var panel_line_base = ${JSON.stringify(base)}, panel_line = [{fen: ${JSON.stringify(f1)}}, {fen: ${JSON.stringify(f2)}}];
@@ -10090,7 +10091,9 @@ const G1 = (() => {
         vm.runInContext(isrc, c);
         c.i18n = (k, d, v) => c.MephistoI18n.t(k, d, v);
         vm.runInContext(['setup_fen_msg_builder', 'setup_fen_msg', 'repaint_setup_fen_msg', 'apply_language'].map(n => declSrc(psrc, n)).join('\n')
-            + '\nvar setup_fen = null, snap_crop = null, setup_view = null, snap_flipped = false, turn = "w";\n' + declSrc(psrc, 'restore_setup_state'), c);
+            // the held position arrives as the in-page carry (POPUP2: one carry per tab, no global stash)
+            + '\nvar setup_fen = null, snap_crop = null, setup_view = null, snap_flipped = false, turn = "w", IS_CONTENT_SCRIPT = true;\n'
+            + `var setup_carry = {fen: '${fen}', view: 'white'};\n` + declSrc(psrc, 'restore_setup_state'), c);
         c.restore_setup_state();
         ok('POPUP1-RARE-5: on open (no table yet) the restore line is the English default', msg.textContent === en['panel.fen.restored'], msg.textContent);
         c.MephistoI18n.setFallback(en); c.MephistoI18n.setStrings('de', de);
@@ -10876,3 +10879,72 @@ const G1 = (() => {
     ok('POPUP2-RARE-9 (3.1.343): Chess960 refuses nine pawns, seventeen pieces and two kings a side',
        r.ninePawns === false && r.seventeen === false && r.twoKings === false, r);
 }
+
+// Audit 3.1.343 POPUP1-RARE-1: a held position was stashed under ONE storage key that every panel adopted on
+// boot, so tab A's held position took over tab B's fresh panel (and blocked its live game), and any tab's close
+// wiped the stash for the rest. Now in-page the position rides in memory across a rebuild only, and the toolbar
+// popup parks it in storage under its tab right before its reload, read once. Runs the REAL stash, park,
+// restore and panel_reload.
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const fn = (name) => { try { return declSrc(s, name) + '\n'; } catch (e) { return ''; } };
+    const A = '8/8/8/4k3/8/8/4P3/4K3 w - - 0 1', B = '8/8/8/4k3/8/8/3P4/4K3 b - - 0 1';
+    const boot = (inPage, tab, store) => {
+        const c = vm.createContext({JSON, Date, Promise, store, reloads: []});
+        c.MephistoConfig = {get: (k) => store[k] ?? null, set: (k, v) => { store[k] = v; }, remove: (k) => { delete store[k]; }};
+        c.chrome = {storage: {local: {get: async () => ({})}}};
+        vm.runInContext(`var IS_CONTENT_SCRIPT = ${inPage}, MY_TAB_ID = ${tab}, setup_carry = null, setup_fen = null, snap_crop = null, setup_view = null,
+                snap_flipped = false, turn = 'w', panel_rebuild_pending = false, shown = null;
+            var board = {position() {}, orientation() {}}, location = {reload: () => reloads.push(1)}, self = {};
+            var is_legal_position = () => true, show_setup_fen = () => {}, setup_fen_msg = () => {}, update_snap_follow_button = () => {},
+                update_turn_badge = () => {}, i18n = (k, d) => d, on_new_pos = (f) => { shown = f; };
+            const SETUP_STASH_KEY = 'setup_fen_stash', SETUP_STASH_MAX_AGE_MS = 10000;`
+            + ['stash_setup_state', 'park_setup_state', 'restore_setup_state', 'panel_reload'].map(fn).join(''), c);
+        return c;
+    };
+    const r = {};
+    try {
+        // in-page: tab 1 holds A; tab 2 boots fresh, with an old-format global stash and a toolbar park for tab 1 in storage
+        const store = {setup_fen_stash: JSON.stringify({fen: A})};
+        const t1 = boot(true, 1, store);
+        vm.runInContext(`setup_fen = ${JSON.stringify(A)}; stash_setup_state();`, t1);
+        const t2 = boot(true, 2, store);
+        r.otherTab = [vm.runInContext('restore_setup_state()', t2), vm.runInContext('setup_fen', t2)];
+        // tab 2 holds B, then closes (suspend's stash with setup_fen null): tab 1's held position is untouched
+        vm.runInContext(`setup_fen = ${JSON.stringify(B)}; stash_setup_state(); setup_fen = null; stash_setup_state();`, t2);
+        r.closeKeeps = vm.runInContext('setup_carry && setup_carry.fen', t1);
+        // tab 1 rebuilds (suspend kept the carry, setup_fen cleared): its own position comes back
+        vm.runInContext('setup_fen = null; restore_setup_state();', t1);
+        r.rebuild = vm.runInContext('setup_fen', t1);
+        // and a later fresh open of tab 1 after a real close restores nothing
+        vm.runInContext('setup_fen = null; stash_setup_state(); setup_fen = null;', t1);
+        r.fresh = [vm.runInContext('restore_setup_state()', t1), vm.runInContext('setup_fen', t1)];
+        // toolbar popup: a hold without a reload writes nothing; a reload parks it for this tab only, read once
+        const tstore = {};
+        const p1 = boot(false, 7, tstore);
+        vm.runInContext(`setup_fen = ${JSON.stringify(A)}; stash_setup_state();`, p1);
+        r.holdWrites = Object.keys(tstore);
+        vm.runInContext('panel_reload()', p1);
+        await new Promise(res => setTimeout(res, 0));
+        r.reloaded = vm.runInContext('reloads.length', p1);
+        const other = boot(false, 8, Object.assign({}, tstore));
+        r.toolbarOtherTab = vm.runInContext('restore_setup_state()', other);
+        const p2 = boot(false, 7, tstore);
+        r.toolbarSame = [vm.runInContext('restore_setup_state()', p2), vm.runInContext('setup_fen', p2), 'setup_fen_stash' in tstore];
+        const stale = boot(false, 7, {setup_fen_stash: JSON.stringify({fen: A, tab: 7, at: Date.now() - 60000})});
+        r.stale = vm.runInContext('restore_setup_state()', stale);
+        const old = boot(false, 7, {setup_fen_stash: JSON.stringify({fen: A})});
+        r.oldFormat = vm.runInContext('restore_setup_state()', old);
+    } catch (e) { r.threw = e.message; }
+    ok('POPUP1-RARE-1 (3.1.343): a fresh panel in another tab does not adopt a held position from tab 1 or a stored stash',
+       r.otherTab && r.otherTab[0] === false && r.otherTab[1] === null, r);
+    ok('POPUP1-RARE-1 (3.1.343): closing tab 2\'s panel leaves tab 1\'s held position alone, and tab 1\'s rebuild restores it',
+       r.closeKeeps === A && r.rebuild === A, r);
+    ok('POPUP1-RARE-1 (3.1.343): after a real close, a fresh open restores nothing', r.fresh && r.fresh[0] === false && r.fresh[1] === null, r);
+    ok('POPUP1-RARE-1 (3.1.343): the toolbar popup writes storage only on its reload, and reloads after the write',
+       Array.isArray(r.holdWrites) && r.holdWrites.length === 0 && r.reloaded === 1, r);
+    ok('POPUP1-RARE-1 (3.1.343): the parked position comes back in the same tab\'s reloaded popup only, once',
+       r.toolbarOtherTab === false && r.toolbarSame && r.toolbarSame[0] === true && r.toolbarSame[1] === A && r.toolbarSame[2] === false, r);
+    ok('POPUP1-RARE-1 (3.1.343): a stale park and the old untagged global stash are ignored', r.stale === false && r.oldFormat === false, r);
+})();

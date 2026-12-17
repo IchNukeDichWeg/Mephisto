@@ -3178,22 +3178,41 @@ let snap_crop = null;        // the screen rect the last capture came from, for 
 // use) re-seeded the held position. snap_follow_tick has its own guard.
 let snap_gen = 0;
 
-// A panel reload rebuilds this script: park a held position in storage across it.
+// A panel reload rebuilds the panel: carry a held position across it, and ONLY across it. One global storage
+// key, adopted on every boot, leaked a held position into every other tab's panel (where it blocked the live
+// game) and any tab's close wiped it for the rest. In-page, popup.js survives the rebuild (one copy per tab),
+// so the position waits in setup_carry; the toolbar popup's location.reload starts a new document, so
+// panel_reload parks it in storage under its tab, and the reloaded popup reads it once.
 const SETUP_STASH_KEY = 'setup_fen_stash';
-// In-page a rebuild ends in suspend, which (as the real close) clears the stash: panel_reload sets this
+const SETUP_STASH_MAX_AGE_MS = 10000;   // a reload that never booted (popup closed mid-reload) must not leave it behind
+let setup_carry = null;
+// In-page a rebuild ends in suspend, which (as the real close) clears the carry: panel_reload sets this
 // one-shot so that suspend keeps it.
 let panel_rebuild_pending = false;
 
 function stash_setup_state() {
+    setup_carry = setup_fen ? {fen: setup_fen, crop: snap_crop, view: setup_view, flipped: snap_flipped} : null;
+}
+
+// Toolbar popup, right before location.reload: resolves once the write is in, as storage answers in order.
+function park_setup_state() {
+    stash_setup_state();
+    if (!setup_carry) return Promise.resolve();
     try {
-        MephistoConfig.set(SETUP_STASH_KEY, JSON.stringify(setup_fen
-            ? {fen: setup_fen, crop: snap_crop, view: setup_view, flipped: snap_flipped} : null));
-    } catch (e) { /* storage unavailable: the reload loses it */ }
+        MephistoConfig.set(SETUP_STASH_KEY, JSON.stringify({...setup_carry, tab: MY_TAB_ID, at: Date.now()}));
+        return chrome.storage.local.get(SETUP_STASH_KEY);
+    } catch (e) { return Promise.resolve(); }   // storage unavailable: the reload loses it
 }
 
 function restore_setup_state() {
     try {
-        const raw = JSON.parse(MephistoConfig.get(SETUP_STASH_KEY) || 'null');
+        let raw = setup_carry;
+        setup_carry = null;
+        if (!IS_CONTENT_SCRIPT) {
+            const parked = JSON.parse(MephistoConfig.get(SETUP_STASH_KEY) || 'null');
+            if (parked) MephistoConfig.remove(SETUP_STASH_KEY);   // read once
+            if (parked && parked.tab === MY_TAB_ID && Date.now() - parked.at < SETUP_STASH_MAX_AGE_MS) raw = parked;
+        }
         if (!raw?.fen || !is_legal_position(raw.fen)) return false;
         setup_fen = raw.fen;
         snap_crop = raw.crop || null;
@@ -5648,7 +5667,8 @@ function panel_reload() {
         if (self.MephistoContent?.reopenPanel) { stash_setup_state(); panel_rebuild_pending = true; }
         self.MephistoContent?.reopenPanel?.(); return;
     }
-    location.reload();
+    const reload = () => location.reload();
+    park_setup_state().then(reload, reload);
 }
 
 // The toolbar popup's dead-relay detector (the in-page panel is orphaned with its content script,
@@ -11466,7 +11486,7 @@ self.MephistoPanel = {
         setup_fen = null; snap_crop = null; setup_view = null;
         snap_gen++;   // a screen read still in flight lands on a closed panel and is dropped
         try { snap_follow_stop(); } catch (e) { /* ignore */ }
-        // setup_fen is null -> clears the stash; a rebuild keeps it for restore_setup_state
+        // setup_fen is null -> clears the carry; a rebuild keeps it for restore_setup_state
         if (!rebuild) { try { stash_setup_state(); } catch (e) { /* ignore */ } }
         try { stop_current_engine(); } catch (e) { /* ignore */ }
         // Drop any manual turn override so reopening auto-adjusts to the current position's real side.
