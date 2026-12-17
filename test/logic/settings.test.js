@@ -6017,3 +6017,29 @@ const HK = (() => {
     ok('SHOT-SMALLPAGES-3: the About picture caps at its column width, not a fixed 500px', capsAtColumn, max);
     ok('...and keeps its aspect ratio as it shrinks (height auto)', /height:\s*auto\s*;/.test(rule), rule.trim());
 }
+// ---- audit 3.1.343 VIS-CSS-27 / SHOT-SMALLPAGES-17: the About page is translated, not English around one translated line ----
+// only err.see_readme carried a key, so a German page read English, one German paragraph, English
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const path = require('path');
+    const html = fs.readFileSync(ROOT + '/src/options/pages/about/about.html', 'utf8');
+    const locDir = path.join(ROOT, 'src/i18n/locales');
+    const locs = Object.fromEntries(fs.readdirSync(locDir).filter(f => f.endsWith('.json')).map(f => [f.slice(0, -5), JSON.parse(fs.readFileSync(path.join(locDir, f), 'utf8'))]));
+    // the words apply() leaves alone: a data-i18n-html block is replaced whole, a data-i18n the text right after its tag
+    const untranslated = html.replace(/<(\w+)[^>]*\bdata-i18n-html="[^"]+"[^>]*>[\s\S]*?<\/\1>/g, '')
+        .replace(/(<\w+[^>]*\bdata-i18n="[^"]+"[^>]*>)[^<]*/g, '$1')
+        .replace(/<[^>]+>/g, ' ').replace(/&\w+;/g, ' ').split(/\s+/).filter(Boolean);
+    ok('VIS-CSS-27: every word on the About page sits under a translation key', untranslated.length === 0, untranslated.slice(0, 8));
+    const keys = [...new Set([...html.matchAll(/data-i18n(?:-html)?="([^"]+)"/g)].map(m => m[1]))];
+    const bad = [];
+    for (const [lang, d] of Object.entries(locs)) for (const k of keys) {
+        if (typeof d[k] !== 'string' || !d[k].trim()) bad.push(`${lang}:${k} missing`);
+        else if (lang !== 'en' && d[k] === locs.en[k]) bad.push(`${lang}:${k} is the English text`);
+        // a translation keeps every link of the English
+        const hrefs = (s) => [...s.matchAll(/href="([^"]+)"/g)].map(m => m[1]).join();
+        if (d[k] && hrefs(d[k]) !== hrefs(locs.en[k] || '')) bad.push(`${lang}:${k} links differ`);
+    }
+    ok('VIS-CSS-27: ...each of its keys is in all 14 locales, translated, with the English links', keys.length >= 15 && Object.keys(locs).length === 14 && bad.length === 0, [keys.length, bad.slice(0, 5)]);
+    const en = keys.map(k => locs.en[k]).join(' ');
+    ok('SHOT-SMALLPAGES-17: GitHub is spelled one way and "chess tournament" takes no capital', !/Github|Chess tournament/.test(en + html) && /GitHub: Mephisto/.test(en) && /a chess tournament/.test(en));
+}
