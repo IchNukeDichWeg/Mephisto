@@ -542,6 +542,8 @@
   "an.tip.wdl": "Pokaż procenty wygranej, remisu i przegranej silnika obok szachownicy.",
   "an.tip.book": "Pokaż posunięcia książkowe dla pozycji z księgi wczytanej poniżej.",
   "set.filter_ph": "Szukaj w tych ustawieniach…",
+  "set.filter_none": "Żadne ustawienie na tej stronie nie pasuje do tego wyszukiwania.",
+  "set.filter_via_custom": "Wybierz „Własna” w Palecie strzałek, aby edytować kolory strzałek.",
   "set.advanced": "Zaawansowane",
   "set.storage": "Pamięć: {used} zajęte{idb} z {quota} dostępnych dla tego profilu przeglądarki.",
   "set.imported_n": "Zaimportowano ustawienia: {n}. Otwarte panele przejmą je przy następnym ruchu; załaduj ponownie kartę z partią, aby zastosować zmianę silnika od razu.",

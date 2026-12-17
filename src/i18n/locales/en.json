@@ -150,6 +150,8 @@
   "set.busy_tb_download": "A tablebase download is still running. It stops if you go on, and the file in progress is lost.",
   "set.import_anyway": "Import the settings file anyway?",
   "set.filter_ph": "Search these settings…",
+  "set.filter_none": "No setting on this page matches this search.",
+  "set.filter_via_custom": "Choose Custom under Arrow Palette to edit the arrow colours.",
   "set.advanced": "Advanced",
   "set.storage": "Storage: {used} used{idb} of {quota} available to this browser profile.",
   "set.imported_n": "Imported {n} settings. Open panels pick them up on their next move; reload the game tab to apply an engine change now.",

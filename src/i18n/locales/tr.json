@@ -542,6 +542,8 @@
   "an.tip.wdl": "Motorun kazanma, beraberlik ve kaybetme yüzdelerini tahtanın yanında göster.",
   "an.tip.book": "Aşağıda yüklediğiniz bir kitaptan bu konumun kitap hamlelerini göster.",
   "set.filter_ph": "Bu ayarlarda ara…",
+  "set.filter_none": "Bu sayfada bu aramayla eşleşen bir ayar yok.",
+  "set.filter_via_custom": "Ok renklerini düzenlemek için Ok paleti altında “Özel”i seçin.",
   "set.advanced": "Gelişmiş",
   "set.storage": "Depolama: bu tarayıcı profiline açık {quota} içinden {used} kullanımda{idb}.",
   "set.imported_n": "{n} ayar içe aktarıldı. Açık paneller bunları bir sonraki hamlede alır; bir motor değişikliğini hemen uygulamak için oyun sekmesini yeniden yükleyin.",

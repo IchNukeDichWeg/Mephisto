@@ -104,7 +104,8 @@ export class SettingsPage {
     }
 
     // A SEARCH BOX OVER THE ROWS. A row matches on its label AND its tooltip; a section whose heading
-    // matches keeps all its rows. Sections with no surviving row fold away.
+    // matches keeps all its rows. Sections with no surviving row fold away, and so do their entries in
+    // the side contents (#toc); a search with no hit at all says so (#settings_filter_none).
     wireFilter() {
         const box = document.getElementById('settings_filter');
         if (!box) return;
@@ -127,6 +128,16 @@ export class SettingsPage {
                     .toLowerCase();
                 row.classList.toggle('filter-hidden', !!q && !hay.includes(q) && !headHit.has(row.closest('.set-sec')));
             }
+            // A block another setting keeps hidden (Appearance's custom arrow colours, shown only under
+            // Palette = Custom) answers through that setting's row and a hint: its own rows cannot be seen,
+            // and "threat" found nothing on a page that has a Threat colour.
+            for (const block of document.querySelectorAll('[data-filter-via]')) {
+                const hit = !!q && block.classList.contains('hidden')
+                    && [...block.querySelectorAll(ROWS)].some(r => !r.classList.contains('filter-hidden'));
+                if (hit) document.getElementById(block.getAttribute('data-filter-via'))?.classList.toggle('filter-hidden', false);
+                const hint = document.getElementById(block.getAttribute('data-filter-hint'));
+                if (hint) hint.hidden = !hit;
+            }
             // a match only counts where it can be seen, or a hidden row holds its section open bare
             const seen = r => !r.classList.contains('filter-hidden') && !r.closest?.('.hidden') && r.style?.display !== 'none';
             for (const adv of document.querySelectorAll('.set-adv')) {
@@ -139,6 +150,13 @@ export class SettingsPage {
             for (const sec of document.querySelectorAll('.set-sec')) {
                 const rows = [...sec.querySelectorAll(ROWS)];
                 if (rows.length) sec.classList.toggle('filter-hidden', !!q && !rows.some(seen));
+            }
+            // a miss left the box over a blank page, and the contents linked to the folded sections
+            const none = document.getElementById('settings_filter_none');
+            if (none) none.hidden = !q || [...document.querySelectorAll(ROWS)].some(r => seen(r) && !r.closest?.('.filter-hidden'));
+            for (const a of document.getElementById('toc')?.querySelectorAll?.('a[href^="#"]') || []) {
+                const sec = document.getElementById(a.getAttribute('href').slice(1));
+                (a.closest('li') || a).classList.toggle('filter-hidden', !!sec?.classList.contains('filter-hidden'));
             }
             mo?.takeRecords(); // the folds just written are this filter's own, not the page's
         };

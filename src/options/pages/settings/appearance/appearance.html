@@ -8,6 +8,7 @@
                        placeholder="Search these settings…" data-i18n-aria="set.filter_ph" aria-label="Search these settings…"
                        spellcheck="false" autocomplete="off">
             </div>
+            <p id="settings_filter_none" class="set-note" hidden data-i18n="set.filter_none">No setting on this page matches this search.</p>
 
             <section id="board_and_pieces" class="set-sec scrollspy">
                 <h3 data-i18n="set.board_and_pieces" class="set-h">Board and pieces</h3>
@@ -93,7 +94,8 @@
                     </div>
                 </div>
 
-                <div id="arrow_custom_block" class="hidden">
+                <p id="arrow_custom_hint" class="set-note" hidden data-i18n="set.filter_via_custom">Choose Custom under Arrow Palette to edit the arrow colours.</p>
+                <div id="arrow_custom_block" class="hidden" data-filter-via="arrow_palette_row" data-filter-hint="arrow_custom_hint">
                 <div class="set-row">
                     <div class="set-lbl"><span data-i18n-tip="set.tip.arrow_color_line1" class="tooltipped" data-position="right" data-tooltip="Colour of the arrow for the first line."><span data-i18n="set.arrow_color_line1">Line 1 Arrow</span></span></div>
                     <div class="set-ctl">

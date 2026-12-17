@@ -5542,3 +5542,64 @@ const HK = (() => {
     ok('GENERALJS-VIS-20: the import line shows the byte percentage, the counts, the rate, the elapsed time and the ETA',
        lines[0] === 'Importing… 25% · 400 positions from 500 puzzles · 5 puzzles/s · 1.7 min, about 5 min left', lines);
 })().catch(e => { fails++; console.log('FAIL GENERALJS-VIS-20 checks threw: ' + (e && e.stack || e)); });
+// ---- audit 3.1.343 SHOT-SMALLPAGES-7: a search with no hit says so, the contents follow the folds, and a
+// custom colour row hidden behind the palette answers through the palette row with a hint ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const sp = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8');
+    const fa = sp.indexOf('    wireFilter() {'), fn = sp.slice(fa, sp.indexOf('\n    }\n', fa) + 7);
+    // a small DOM: tag, class, [attr] and [attr^="x"] selectors, comma lists, closest, ids
+    class El {
+        constructor(tag, cls = '', attrs = {}, kids = []) { this.tag = tag; this.cls = new Set(cls.split(' ').filter(Boolean)); this.attrs = attrs; this.parent = null; this.childNodes = []; this.hidden = false; this.style = {};
+            const self = this; this.classList = {contains: c => self.cls.has(c), toggle: (c, on) => { on ? self.cls.add(c) : self.cls.delete(c); }};
+            for (const k of kids) this.append(k); }
+        append(k) { if (typeof k === 'string') k = {nodeType: 3, nodeValue: k, parent: this}; else k.parent = this; this.childNodes.push(k); }
+        get nodeType() { return 1; }
+        get textContent() { return this.childNodes.map(n => n.nodeType === 3 ? n.nodeValue : n.textContent).join(''); }
+        getAttribute(a) { return a in this.attrs ? this.attrs[a] : null; }
+        matches(sel) { return sel.split(',').some(one => { one = one.trim();
+            const m = one.match(/^([a-z0-9]*)((?:\.[\w-]+)*)(?:\[([\w-]+)(?:\^="([^"]*)")?\])?$/); if (!m) throw new Error('selector ' + one);
+            return (!m[1] || m[1] === this.tag) && m[2].split('.').filter(Boolean).every(c => this.cls.has(c))
+                && (!m[3] || (m[3] in this.attrs && (m[4] === undefined || String(this.attrs[m[3]]).startsWith(m[4])))); }); }
+        querySelectorAll(sel) { const out = []; const walk = (e) => { for (const n of e.childNodes) if (n.nodeType === 1) { if (n.matches(sel)) out.push(n); walk(n); } }; walk(this); return out; }
+        querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+        closest(sel) { for (let e = this; e && e.nodeType === 1; e = e.parent) if (e.matches(sel)) return e; return null; }
+    }
+    const E = (tag, cls, attrs, ...kids) => new El(tag, cls, attrs, kids);
+    const row = (label, attrs = {}) => E('div', 'set-row', attrs, E('div', 'set-lbl', {}, E('span', '', {}, label)));
+    const box = E('input', '', {id: 'settings_filter'}); box.value = '';
+    let listener = null; box.addEventListener = (t, f) => { listener = f; };
+    const none = E('p', 'set-note', {id: 'settings_filter_none'}); none.hidden = true;
+    const hint = E('p', 'set-note', {id: 'arrow_custom_hint'}); hint.hidden = true;
+    const custom = E('div', 'hidden', {id: 'arrow_custom_block', 'data-filter-via': 'arrow_palette_row', 'data-filter-hint': 'arrow_custom_hint'},
+        row('Line 1 Arrow'), row('Threat Arrow'));
+    const palette = row('Arrow Palette', {id: 'arrow_palette_row'});
+    const board = E('section', 'set-sec', {id: 'board_and_pieces'}, E('h3', 'set-h', {}, 'Board and pieces'), row('Pieces'));
+    const arrows = E('section', 'set-sec', {id: 'arrow_colours'}, E('h3', 'set-h', {}, 'Arrow colours'), palette, hint, custom, row('Arrow Opacity'));
+    const toc = E('ul', '', {id: 'toc'}, E('li', '', {}, E('a', '', {href: '#board_and_pieces'}, 'Board and pieces')),
+        E('li', '', {}, E('a', '', {href: '#arrow_colours'}, 'Arrow colours')));
+    const root = E('div', '', {}, box, none, board, arrows, toc);
+    const byId = (id) => root.querySelectorAll('[id]').find(e => e.attrs.id === id) || null;
+    const c = vm.createContext({document: {getElementById: byId, querySelectorAll: s => root.querySelectorAll(s)}});
+    vm.runInContext('var page = {' + fn.trim() + '};', c);
+    c.page.wireFilter();
+    const look = (q) => { box.value = q; listener(); return {none: !none.hidden, hint: !hint.hidden,
+        secs: [board, arrows].filter(s => !s.cls.has('filter-hidden')).map(s => s.attrs.id),
+        toc: toc.querySelectorAll('li').filter(l => !l.cls.has('filter-hidden')).map(l => l.textContent),
+        palette: !palette.cls.has('filter-hidden')}; };
+    const miss = look('xyz');
+    ok('SHOT-SMALLPAGES-7: a search with no hit shows the "no setting matches" line and folds every contents entry',
+       miss.none && miss.secs.length === 0 && miss.toc.length === 0, miss);
+    const threat = look('threat');
+    ok('SHOT-SMALLPAGES-7: "threat" under the Default palette keeps Arrow colours, shows the palette row and the Custom hint',
+       !threat.none && threat.hint && threat.palette && JSON.stringify(threat.secs) === '["arrow_colours"]' && JSON.stringify(threat.toc) === '["Arrow colours"]', threat);
+    custom.classList.toggle('hidden', false);
+    const shown = look('threat');
+    ok('SHOT-SMALLPAGES-7: ...with Custom chosen the row itself shows, without the hint or the palette row',
+       !shown.hint && !shown.palette && JSON.stringify(shown.secs) === '["arrow_colours"]', shown);
+    custom.classList.toggle('hidden', true);
+    const pieces = look('pieces'), empty = look('');
+    ok('SHOT-SMALLPAGES-7: a hit elsewhere hides the hint and the line; an empty box shows every section and contents entry',
+       !pieces.hint && !pieces.none && JSON.stringify(pieces.toc) === '["Board and pieces"]'
+       && !empty.none && !empty.hint && empty.secs.length === 2 && empty.toc.length === 2, {pieces, empty});
+}

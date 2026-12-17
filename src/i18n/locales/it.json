@@ -542,6 +542,8 @@
   "an.tip.wdl": "Mostra le percentuali di vittoria, patta e sconfitta del motore accanto alla scacchiera.",
   "an.tip.book": "Mostra le mosse di libro per la posizione da un libro caricato sotto.",
   "set.filter_ph": "Cerca in queste impostazioni…",
+  "set.filter_none": "Nessuna impostazione di questa pagina corrisponde a questa ricerca.",
+  "set.filter_via_custom": "Scegli «Personalizzata» in Palette delle frecce per modificare i colori delle frecce.",
   "set.advanced": "Avanzate",
   "set.storage": "Spazio: {used} in uso{idb} su {quota} disponibili per questo profilo del browser.",
   "set.imported_n": "Importate {n} impostazioni. I pannelli aperti le recepiscono alla mossa successiva; ricarica la scheda della partita per applicare subito una modifica del motore.",

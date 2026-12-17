@@ -542,6 +542,8 @@
   "an.tip.wdl": "Mostrar as porcentagens de vitória, empate e derrota do motor ao lado do tabuleiro.",
   "an.tip.book": "Mostrar lances de livro para a posição a partir de um livro carregado abaixo.",
   "set.filter_ph": "Pesquisar nestas definições…",
+  "set.filter_none": "Nenhuma definição desta página corresponde a esta pesquisa.",
+  "set.filter_via_custom": "Escolha «Personalizada» em Paleta das setas para editar as cores das setas.",
   "set.advanced": "Avançado",
   "set.storage": "Armazenamento: {used} em uso{idb} de {quota} disponíveis para este perfil do navegador.",
   "set.imported_n": "Importadas {n} definições. Os painéis abertos assumem-nas no próximo lance; recarrega o separador da partida para aplicar já uma alteração do motor.",
