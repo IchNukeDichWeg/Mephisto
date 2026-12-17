@@ -5133,3 +5133,17 @@ function panelDragRig(opts = {}) {
            m.c.panelDock === 'free' && m.state.styleChanged === 1, [m.c.panelDock, m.state.styleChanged]);
     }
 }
+
+// ---- audit 3.1.343 CONTENT1-RARE-13: the board overlays draw past the board's edge ----
+// The move-class badge reaches ~0.06 square past its square, the arrow labels and rank circles past the
+// edge ranks. The SVG layer kept the UA's overflow: hidden and cut them flat on the outer files and ranks.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const c = vm.createContext({BOARD_OVERLAY_Z: 5, window: {scrollX: 0, scrollY: 0},
+        document: {createElementNS: () => ({style: {}, setAttribute() {}})}});
+    vm.runInContext(declSrc(csrc, 'boardSvg'), c);
+    const css = vm.runInContext("boardSvg('x', {left: 10, top: 20, width: 600, height: 600})", c).style.cssText;
+    ok('CONTENT1-RARE-13: the board overlay SVG lets its badge and labels draw past the board',
+       /overflow: visible/.test(css) && /pointer-events: none/.test(css), css);
+}

@@ -1548,14 +1548,17 @@ function boardGeometry(fourpc, region) {
     return {bounds, square, squareCenter};
 }
 
-// an SVG layer over the board rectangle, in page coordinates, under the panel
+// an SVG layer over the board rectangle, in page coordinates, under the panel. Overflow visible: the
+// move-class badge pokes ~0.06 square past its square (4 px on a 75 px one) and the arrow labels and
+// rank circles past the edge rank, so the UA's `svg:not(:root) {overflow: hidden}` cut them flat on
+// the board's outer files and ranks. The layer takes no clicks, so drawing past the board costs nothing.
 function boardSvg(id, bounds) {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.id = id;
     svg.setAttribute('width', bounds.width);
     svg.setAttribute('height', bounds.height);
     svg.style.cssText = `position: absolute; left: ${bounds.left + window.scrollX}px; ` +
-        `top: ${bounds.top + window.scrollY}px; z-index: ${BOARD_OVERLAY_Z}; pointer-events: none;`;
+        `top: ${bounds.top + window.scrollY}px; z-index: ${BOARD_OVERLAY_Z}; pointer-events: none; overflow: visible;`;
     return svg;
 }
 
