@@ -1951,8 +1951,9 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const say = (m) => { for (const f of c.self.listeners.slice()) f(m); };
     tick(100000); say({kind: 'line', line: 'info string mephisto-download nn.nnue 1 2'}); tick(200000); say({kind: 'line', line: 'info string mephisto-download nn.nnue 2 2'}); tick(250000); say({kind: 'ready'});
     setTimeout(() => ok('an options-page engine load times out on 120 s of silence, not 120 s of downloading', c.out === 'ready', c.out), 20);
-    ok('a failed Human Reply load is forgotten so the next ask retries, and its timeout is reset by download progress',
-       /mine\.catch\(\(\) => \{ if \(threat_human_ready === mine\) \{ threat_human_ready = null; threat_human_elo_loaded = null; \} \}\);/.test(psrc)
+    // forgotten, and retried after HUMAN_RETRY_MS rather than at once (POPUP5-RARE-1 runs the backoff)
+    ok('a failed Human Reply load is forgotten so a later ask retries, and its timeout is reset by download progress',
+       /mine\.catch\(\(\) => \{\s*if \(threat_human_ready !== mine\) return;\s*threat_human_ready = null;\s*threat_human_elo_loaded = null;\s*threat_human_failed_at = Date\.now\(\);\s*\}\);/.test(psrc)
        && /mephisto-download\/\.test\(m\.line \|\| ''\)\) \{ clearTimeout\(timer\); timer = arm\(\); \}/.test(psrc)); }
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const u = fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8');
@@ -12381,4 +12382,40 @@ const G1 = (() => {
     }
     ok('VIS-PANELBOARD-5: up to 4 badges and labels on one square never overlap and stay on the board (slot 0 unchanged)', bad.length === 0, bad.slice(0, 6));
     ok('VIS-PANELBOARD-5: ...slot 0 keeps the old spot', /cx='4.5' cy='4.16'/.test(vm.runInContext(`arrow_badge_svg(4.5, 4.5, '#000', 1, '', 0)`, c)));
+}
+// ---- audit 3.1.343 POPUP5-RARE-1: a failed Maia-3 load was retried on every engine frame, with no backoff ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const c = vm.createContext({sent: [], listeners: new Set(), now: 1000000});
+    vm.runInContext(`const ENGINE_CLIENT = '7'; var config = {threat_human_elo: 1500};
+        const Date = {now: () => now};
+        const safety_human_cache = new Map(), human_inflight = new Map();
+        const chrome = {runtime: {sendMessage: (m) => { sent.push(m); return Promise.resolve(); },
+            onMessage: {addListener: (f) => listeners.add(f), removeListener: (f) => listeners.delete(f)}}};
+        ${['threat_human_id', 'threat_human_elo_loaded', 'threat_human_ready', 'threat_human_cache'].map(n => declSrc(s, n)).join('\n')}
+        ${declSrc(s, 'HUMAN_RETRY_MS')}
+        ${declSrc(s, 'threat_human_failed_at')}
+        ${declSrc(s, 'threat_human_elo')}
+        ${declSrc(s, 'ensure_threat_human')}`, c);
+    const inits = () => c.sent.filter(m => m.cmd === 'init').length;
+    const tick = () => new Promise(r => setImmediate(r));
+    (async () => {
+        // the offscreen document answers the init with an error, as an offline or blocked model download does
+        const first = vm.runInContext('ensure_threat_human()', c);
+        await tick();
+        for (const f of [...c.listeners]) f({fromOffscreen: true, clientId: '7:hr', kind: 'error', error: 'MPH-N01'});
+        let failed = false; await first.catch(() => { failed = true; }); await tick();
+        ok('POPUP5-RARE-1: the failed load rejects', failed && inits() === 1, inits());
+        // the next engine frames, a moment later: no new init, no new download
+        let rejected = 0;
+        for (let i = 0; i < 5; i++) { c.now += 200; await vm.runInContext('ensure_threat_human()', c).catch(() => { rejected++; }); }
+        ok('POPUP5-RARE-1: asks in the next 30 s reject at once and send no new init (was one init, and one download, per frame)',
+           rejected === 5 && inits() === 1, {rejected, inits: inits()});
+        // after the backoff, one new attempt
+        c.now += 30000;
+        vm.runInContext('ensure_threat_human()', c).catch(() => {});
+        await tick();
+        ok('POPUP5-RARE-1: ...after 30 s the load is tried again, once', inits() === 2, inits());
+    })();
 }

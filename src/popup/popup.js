@@ -9736,12 +9736,20 @@ let threat_human_id = null;      // offscreen clientId, minted per panel boot
 let threat_human_elo_loaded = null;
 let threat_human_ready = null;   // the in-flight init, so two asks share one load
 let threat_human_cache = new Map();   // fen-after-our-move -> {uci, prob}, valid for ONE rating
+// A failed load is not retried for this long. Every engine frame on our turn asks again, and each new
+// 'init' clears the offscreen backoff and starts a fresh model download: an offline or blocked fetch
+// fails in milliseconds, so it looped once per frame (the ':ua' client's UA_RETRY_MS, same fix).
+const HUMAN_RETRY_MS = 30000;
+let threat_human_failed_at = 0;
 
 function threat_human_elo() {
     return Math.max(600, Math.min(2600, Math.round(Number(config.threat_human_elo) || 1500)));
 }
 
 function ensure_threat_human() {
+    if (!threat_human_ready && Date.now() - threat_human_failed_at < HUMAN_RETRY_MS) {
+        return Promise.reject(new Error('maia load failed, retrying later'));
+    }
     const elo = threat_human_elo();
     if (threat_human_ready && threat_human_elo_loaded === elo) return threat_human_ready;
     if (threat_human_ready && threat_human_elo_loaded !== null) {
@@ -9784,7 +9792,12 @@ function ensure_threat_human() {
     })();
     // a failed load must not be handed back as the answer to every later ask
     const mine = threat_human_ready;
-    mine.catch(() => { if (threat_human_ready === mine) { threat_human_ready = null; threat_human_elo_loaded = null; } });
+    mine.catch(() => {
+        if (threat_human_ready !== mine) return;
+        threat_human_ready = null;
+        threat_human_elo_loaded = null;
+        threat_human_failed_at = Date.now();
+    });
     return threat_human_ready;
 }
 
@@ -9795,6 +9808,7 @@ function dispose_threat_human() {
     threat_human_id = null;
     threat_human_ready = null;
     threat_human_elo_loaded = null;
+    threat_human_failed_at = 0;
     threat_human_cache.clear();
     safety_human_cache.clear();
     human_inflight.clear();
