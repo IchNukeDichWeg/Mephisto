@@ -548,7 +548,7 @@ function estimate(evidenceLines, ind) {
     if (!(ind.sharpN >= 6)) missing.push('more sharp positions');
     const list = missing.length > 1 ? `${missing.slice(0, -1).join(', ')} or ${missing[missing.length - 1]}` : missing[0];
     const why = confidence === 'reasonable'
-        ? 'On the fullest picture this page can build from one game -- which is still one game.'
+        ? 'On the fullest picture this page can build from one game, which is still one game.'
         : `${confidence === 'weak' ? 'On very little.' : 'On a partial picture.'} ${list[0].toUpperCase()}${list.slice(1)} would sharpen it.`;
     return {level, score, confidence, text: `${TEXT[level]} ${why}`};
 }

@@ -4973,3 +4973,14 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok('REVIEW1-RARE-2: an end the engine did score keeps its own score', searched.cp === 40, searched);
     } catch (e) { fails++; console.log('FAIL REVIEW1-RARE-2 threw: ' + (e && e.stack || e)); }
 }
+// ---- audit 3.1.343 REVIEW1-VIS-15: the review page's visible text uses one dash style, never a typewriter '--' or an em dash ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const bad = [];
+    for (const f of ['review.js', 'review-core.js']) {
+        fs.readFileSync(ROOT + '/src/options/pages/review/' + f, 'utf8').split('\n').forEach((l, i) => {
+            const code = l.replace(/^\s*(\/\/|\*|\/\*).*$/, '').replace(/\s\/\/\s.*$/, '');   // comments may keep their '--'
+            if (/[\w)] -- \w/.test(code) || /—/.test(code)) bad.push(`${f}:${i + 1}`);
+        });
+    }
+    ok('REVIEW1-VIS-15: no visible review string writes " -- " or an em dash', bad.length === 0, bad);
+}

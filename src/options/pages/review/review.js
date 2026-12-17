@@ -377,7 +377,7 @@ async function runReview(game, rig, onProgress) {
             if (cancel || engineFailed) return;   // the run's own note stands (see engineFailed)
             humanFailed = true;
             // A missing Maia net must not throw the whole review away: the engine pass is the report.
-            note(`Human model unavailable (${e.message}) -- the rest of the report is unaffected.`, true);
+            note(`Human model unavailable (${e.message}) - the rest of the report is unaffected.`, true);
         }
     })();
 
@@ -418,7 +418,7 @@ function strengthModel(kind) { return takesRating(kind) ? kind : 'maia'; }
 function humanJudgedBy(kind, band) {
     const rated = kind === 'maia' || takesRating(kind);
     return `Judged against ${humanLabel(kind) || 'the human model'}${rated ? ` at ${band}` : ''}. This says nothing`
-        + ` about whether a move was GOOD -- it is how expected the move was from `
+        + ` about whether a move was GOOD: it is how expected the move was from `
         + (rated ? 'a human at that rating.' : 'the human games it learned from.');
 }
 
@@ -647,7 +647,7 @@ async function startRig(override, rules) {
         try {
             await human.start();
         } catch (e) {
-            note(`Human model unavailable (${e.message}) -- the rest of the report is unaffected.`, true);
+            note(`Human model unavailable (${e.message}) - the rest of the report is unaffected.`, true);
             try { human.dispose(); } catch (e2) { /* */ }
             human = null;
         }
@@ -1686,7 +1686,7 @@ function renderStrength() {
                  + `${alt}</li>`;
         }).join('');
         return `<div class="rv-str-ev">
-            <h4>${esc(playerName(color))} reads as ${s.best}, not ${s.rival} — because of these</h4>
+            <h4>${esc(playerName(color))} reads as ${s.best}, not ${s.rival} - because of these</h4>
             <ol>${rows}</ol></div>`;
     };
     $('rv_strength_evidence').innerHTML = evidence('w', st.w) + evidence('b', st.b);
