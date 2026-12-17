@@ -936,6 +936,10 @@ body.mephisto-book-note:not(.mephisto-compact) {
 body.mephisto-compact {
     height: 280px; /* keep in sync with COMPACT_H in content-script.js */
 }
+/* The toolbar popup window is sized from html, which kept its 646px, so a compact popup stayed full
+   height with a light html band under the 280px body (dark theme paints only body). */
+html.toolbar-popup:has(> body.mephisto-compact) { height: 280px; }
+html.toolbar-popup:has(> body.mephisto-dark) { background-color: #16171b; }
 body.mephisto-compact #board,
 body.mephisto-compact #eval-bar,
 body.mephisto-compact #wdl,
