@@ -2418,7 +2418,19 @@ function renderMoves() {
 function highlightMove() {
     document.querySelectorAll('.an-mcell.an-sel').forEach(e => e.classList.remove('an-sel'));
     const sel = document.querySelector(`.an-mcell[data-node="${treeNode?.id}"]`);
-    if (sel) { sel.classList.add('an-sel'); sel.scrollIntoView({block: 'nearest'}); }
+    if (sel) { sel.classList.add('an-sel'); scrollListTo(sel); }
+}
+
+// ONLY THE LIST SCROLLS. render() calls highlightMove on a settings change and when the human column
+// lands seconds later; scrollIntoView also scrolled the page, which yanked a reader of Setup or the
+// chart back to the move list and slid the control they were pressing out from under the pointer.
+function scrollListTo(cell) {
+    const list = cell.closest?.('.an-moves');
+    if (!list) return;
+    const box = list.getBoundingClientRect(), c = cell.getBoundingClientRect();
+    const top = box.top + list.clientTop, bottom = top + list.clientHeight;
+    if (c.top < top) list.scrollTop -= top - c.top;
+    else if (c.bottom > bottom) list.scrollTop += c.bottom - bottom;
 }
 
 // ENGINE VS ENGINE on this board, colours alternating. The page's own analysis stands down meanwhile

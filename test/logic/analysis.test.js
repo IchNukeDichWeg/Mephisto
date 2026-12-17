@@ -4010,3 +4010,20 @@ globalThis.largeBoardTable = () => {
     ok('...spanning the whole row in the muted page font (no monospace)',
        /grid-column:\s*1 \/ -1/.test(rule) && /color:\s*var\(--mp-dim\)/.test(rule) && !/font-family/.test(rule), rule);
 }
+// ---- audit 3.1.343 SHOT-ANALYSIS-2 / ANALYSIS-VIS-5: highlighting the move scrolls the move list only, never the page ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    // the list sits at page y 900-1300 (1px border); the page itself is scrolled to Setup
+    const list = {scrollTop: 200, clientTop: 1, clientHeight: 398, getBoundingClientRect: () => ({top: 900, bottom: 1300})};
+    let pageScrolls = 0, cellTop = 0;
+    const cls = new Set();
+    const cell = {classList: {add: (k) => cls.add(k), remove: (k) => cls.delete(k)}, closest: (q) => (q === '.an-moves' ? list : null),
+                  getBoundingClientRect: () => ({top: cellTop, bottom: cellTop + 26}), scrollIntoView: () => { pageScrolls++; }};
+    const c = vm.createContext({treeNode: {id: 7}, document: {querySelectorAll: () => [], querySelector: (q) => (q.includes('"7"') ? cell : null)}});
+    vm.runInContext(decls(an, 'highlightMove', 'scrollListTo'), c);
+    const at = (y) => { cellTop = y; list.scrollTop = 200; vm.runInContext('highlightMove()', c); return list.scrollTop; };
+    const below = at(1350), above = at(850), inside = at(1000);
+    ok('SHOT-ANALYSIS-2 / ANALYSIS-VIS-5: a cell below or above the list scrolls the list just enough, the page not at all',
+       below === 277 && above === 149 && inside === 200 && pageScrolls === 0 && cls.has('an-sel'), {below, above, inside, pageScrolls});
+}
