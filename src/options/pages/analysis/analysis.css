@@ -60,7 +60,10 @@ html.dark .an-status.an-err { color: #f07a7a; }
 
 .an-f-wide { flex: 1 1 420px; }
 .an-f-wide .set-ta { min-height: 52px; }
-.an-f-btns { flex-direction: row; align-items: center; gap: 8px; padding-bottom: 1px; }
+.an-f-btns { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; padding-bottom: 1px; }
+/* the button row may shrink to the column and wrap: in ru the four load buttons need ~483px and ran
+   60px past the section into the sticky contents column at an 820px window */
+.an-grid-load > .an-f-btns { flex-shrink: 1; }
 
 /* eval bar + board + move list. ONE bar width for the board row and the crazyhouse pockets, so the
    pieces in hand line up with the a-file. */
