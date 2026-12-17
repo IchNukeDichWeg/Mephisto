@@ -415,15 +415,23 @@ function renderLines(res, idle) {
     if (h && game) h.textContent = t('an.lg_lines', 'Engine lines, scored for {side}', {side: sideName('w')});
     if (!host) return;
     const Core = self.MephistoReviewCore;
+    // a search redraws these rows several times a second: the focused row's PLACE keeps the focus,
+    // as on the chess rows (analysis.js setLineRows), or every update threw a keyboard user out
+    const active = document.activeElement;
+    const at = active && host.contains?.(active) ? [...host.querySelectorAll('.an-lrow[data-move]')].indexOf(active) : -1;
     host.innerHTML = lastLines.length ? lastLines.map((l, i) => {
         // the chess rows' format (analysis.js scoreText): "+0.44", a mate "#3" / "#-3"
         const val = Core.isMateScore(l.cp) ? (l.cp > 0 ? '#' : '#-') + (Math.abs(l.mate ?? 0) || '')
             : (l.cp >= 0 ? '+' : '') + (l.cp / 100).toFixed(2);
-        return `<div class="an-lrow${i === 0 ? ' an-top' : ''}" data-move="${esc(l.pv[0])}">
+        return `<div class="an-lrow${i === 0 ? ' an-top' : ''}" data-move="${esc(l.pv[0])}" role="button" tabindex="0">
             <span class="an-lrank">${i + 1}</span>
             <span class="an-lmove">${esc(l.pv[0])} <span class="an-lpv">${esc(l.pv.slice(1, 10).join(' '))}</span></span>
             <span class="an-lval">${esc(val)}</span></div>`;
     }).join('') : `<div class="an-lrow"><span></span><span class="an-lval">${esc(idle || t('an.thinking', 'thinking…'))}</span><span></span></div>`;
+    if (at >= 0) {
+        const rows = host.querySelectorAll('.an-lrow[data-move]');
+        rows[Math.min(at, rows.length - 1)]?.focus();
+    }
 }
 
 function renderMoves() {
@@ -509,6 +517,14 @@ function wire() {
     $('an_lg_lines')?.addEventListener('click', (ev) => {
         const row = ev.target.closest?.('[data-move]');
         if (row) play(row.dataset.move);
+    });
+    // Enter or Space on a focused row plays it, as on the chess rows: lines 2+ had no keyboard path
+    $('an_lg_lines')?.addEventListener('keydown', (ev) => {
+        if (ev.key !== 'Enter' && ev.key !== ' ') return;
+        const row = ev.target.closest?.('[data-move]');
+        if (!row) return;
+        ev.preventDefault();
+        play(row.dataset.move);
     });
     // the page's shared controls: MultiPV/threads/hash need a fresh engine, a budget only a fresh search
     for (const id of ['an_lines_input', 'an_threads_input', 'an_hash_input'])

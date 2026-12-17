@@ -3554,3 +3554,66 @@ globalThis.largeBoardTable = () => {
        && /\.an-mcell:not\(\[data-node\]\)\s*\{\s*cursor:\s*default/.test(css) && /\.an-mcell:not\(\[data-node\]\):hover\s*\{\s*background:\s*none/.test(css));
     ok('SHOT-ANALYSIS-18: a focused line or move cell shows a focus ring', /\.an-lrow:focus-visible,\s*\n?\s*\.an-mcell:focus-visible\s*\{[^}]*outline:\s*2px/.test(css));
 }
+// ---- SHOT-ANALYSIS-18 / ANALYSIS-VIS-7 (review): the shogi/xiangqi line rows are keyboard buttons too ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/options/pages/analysis/large-board.js', 'utf8').replace(/^export \{[^}]*\};?\s*$/m, '');
+    // renderLines alone, against a host whose innerHTML turns each data-move into a fresh element, as the browser does
+    const doc = {activeElement: null};
+    const mk = (move) => ({dataset: {move}, focus() { doc.activeElement = this; }});
+    const host = {kids: [],
+        set innerHTML(h) { this.html = h; if (this.kids.includes(doc.activeElement)) doc.activeElement = null;
+            this.kids = [...h.matchAll(/data-move="([^"]*)"/g)].map(m => mk(m[1])); },
+        get innerHTML() { return this.html; },
+        querySelectorAll() { return this.kids; }, contains(e) { return this.kids.includes(e); }};
+    const r = {document: doc, $: (id) => (id === 'an_lg_lines' ? host : null), lastLines: [], game: null, t: (k, d) => d,
+               esc: String, self: {MephistoReviewCore: {isMateScore: () => false}}};
+    vm.createContext(r);
+    vm.runInContext(declSrc(src, 'renderLines') + ';this.set = (l) => { lastLines = l; };', r);
+    const line = (m) => ({pv: [m], cp: 20});
+    r.set(['h3e3', 'b3e3', 'g4g5'].map(line)); r.renderLines({depth: 9});
+    ok('SHOT-ANALYSIS-18 (review): a large-board line row is a focusable button',
+       /<div class="an-lrow[^"]*" data-move="b3e3" role="button" tabindex="0">/.test(host.innerHTML), host.innerHTML.slice(0, 120));
+    host.kids[1].focus();
+    r.set(['c4c5', 'b3e3', 'h3e3'].map(line)); r.renderLines({depth: 10});
+    ok('SHOT-ANALYSIS-18 (review): ...and a search redraw keeps the focus on line 2', doc.activeElement === host.kids[1], doc.activeElement?.dataset);
+    // Enter or Space through the REAL wiring, against a stub Fairy whose perft lists the rows' moves
+    const X0 = 'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w - - 0 1';
+    const els = {};
+    const el = (id) => els[id] || (els[id] = {id, h: {}, value: '', textContent: '', innerHTML: '', className: '', dataset: {},
+        classList: {toggle() {}}, setAttribute() {}, addEventListener(t, f) { (this.h[t] = this.h[t] || []).push(f); },
+        fire(t, ev) { for (const f of this.h[t] || []) f(ev || {}); }});
+    const queue = [];
+    class Eng {
+        constructor() { this.listeners = []; }
+        async start() {}
+        dispose() {}
+        emit(lines) { for (const l of lines) for (const f of this.listeners.slice()) f({kind: 'line', line: l}); }
+        once(pred) { return new Promise((res) => { const f = (m) => { if (pred(m)) { this.listeners.splice(this.listeners.indexOf(f), 1); res(m); } }; this.listeners.push(f); }); }
+        send(c) {
+            if (c === 'd') queue.push(() => this.emit(['Fen: ' + X0, 'Checkers: ']));
+            if (c === 'go perft 1') queue.push(() => this.emit(['h3e3: 1', 'b3e3: 1', 'Nodes searched: 2']));
+        }
+        startInfinite() { return {stop: async () => {}}; }
+    }
+    const ctx = vm.createContext({document: {getElementById: el, activeElement: null}, window: {confirm: () => false}, setTimeout, clearTimeout, console});
+    ctx.self = ctx;
+    ctx.MephistoEngines = {WasmEngine: Eng};
+    ctx.MephistoReviewCore = {isMateScore: () => false};
+    const tick = () => new Promise(res => setTimeout(res, 0));
+    const settle = async () => { for (let idle = 0, i = 0; idle < 5 && i < 500; i++) { await tick(); if (queue.length) { queue.shift()(); idle = 0; } else idle++; } };
+    try {
+        vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), ctx);
+        vm.runInContext(src + '\n;this.L = {showLargeGame};', ctx);
+        ctx.L.showLargeGame('xiangqi', () => ({multipv: 2, threads: 1, hash: 16, depth: 0, secs: 0})); await settle();
+        const press = (key, move) => { let prevented = false;
+            el('an_lg_lines').fire('keydown', {key, preventDefault() { prevented = true; },
+                target: {closest: (s) => (s === '[data-move]' ? {dataset: {move}} : null)}}); return prevented; };
+        const other = press('a', 'b3e3');
+        const before = el('an_lg_moves').innerHTML;
+        const enter = press('Enter', 'b3e3'); await settle();
+        const played = el('an_lg_moves').innerHTML.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+        ok('SHOT-ANALYSIS-18 (review): Enter on a large-board line plays it (and does not scroll); other keys do nothing',
+           !other && before === '' && enter && /b3e3/.test(played), {other, before, enter, played});
+    } catch (e) { fails++; console.log('FAIL SHOT-ANALYSIS-18 (review): the large-board harness threw ' + (e && e.stack || e)); }
+})();
