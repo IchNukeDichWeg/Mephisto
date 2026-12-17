@@ -218,6 +218,15 @@ html.dark .an-status.an-err { color: #f07a7a; }
 .an-book { margin-top: 16px; }
 /* a Compare nets table for a position no longer on the board: kept (it took tens of seconds) but faded */
 .an-cmp-stale { opacity: .45; }
+/* compact like the match table: Materialize's defaults gave 50px rows, left-aligned percentages and a
+   rgba(0,0,0,.12) row rule that vanishes on the dark page */
+.an-cmp-table { border-collapse: collapse; width: 100%; margin-top: 6px; }
+.an-cmp-table tr { border-bottom: 0; }
+.an-cmp-table th, .an-cmp-table td { border-bottom: 1px solid var(--mp-hair); border-radius: 0; padding: 4px 8px; text-align: left; }
+.an-cmp-table th { font-weight: 600; color: var(--mp-dim); }
+.an-cmp-table th + th, .an-cmp-table td.n { text-align: right; font-variant-numeric: tabular-nums; }
+/* a net that failed, or no net answered: said like a status line */
+.an-note { margin-top: 8px; font-size: 13px; color: var(--mp-dim); }
 
 /* Moves by rating: ONE chart, each line named at its end, a readout that follows the pointer */
 .an-bands { margin-top: 18px; position: relative; }
