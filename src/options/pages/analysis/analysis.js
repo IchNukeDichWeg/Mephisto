@@ -1648,12 +1648,15 @@ function engineRowsHtml(pos, ev, second) {
     }).join('') : `<div class="an-lrow"><span></span><span class="an-lval">${esc(emptyColumnWord(pos, ev?.done))}</span><span></span></div>`;
 }
 
-// `second`: the second engine's column, titled with the engine that runs
+// `second`: the second engine's column, titled with the engine that runs. Next to it the first column
+// names its engine too: a generic "Engine moves" beside "Stockfish 11 HCE (WASM)" left the reader to
+// scroll up to the Engine select to learn what column 1 runs.
 function renderEngineLines(pos, ev, second = false) {
     const host = $(second ? 'an_engine2_lines' : 'an_engine_lines');
     if (!host) return;
-    const title = second && $('an_engine2_title');
-    if (title) title.textContent = ENGINES.find(x => x.id === engineFor(cfg('an_engine2')))?.label || tr('an.engine2', 'Second engine');
+    const title = $(second ? 'an_engine2_title' : 'an_engine_title');
+    if (title) title.textContent = second ? ENGINES.find(x => x.id === engineFor(cfg('an_engine2')))?.label || tr('an.engine2', 'Second engine')
+        : cfg('an_engine2') ? engineLabel(engineFor(cfg('an_engine'))) : tr('an.engine_moves', 'Engine moves');
     setLineRows(host, engineRowsHtml(pos, ev, second));
 }
 

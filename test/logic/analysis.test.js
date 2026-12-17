@@ -3681,3 +3681,26 @@ globalThis.largeBoardTable = () => {
     const m = bars(afterE4, [{cp: -(100000 - 3), pv: ['e7e5']}]);   // a Black mate in 3, White-relative
     ok('SHOT-ANALYSIS-28: a mate for Black fills Black\'s bar', m[0] === 100, m);
 }
+// ---- ANALYSIS-VIS-19: with a second engine on, column 1 names its engine as column 2 does ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const html = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.html', 'utf8');
+    const store = {an_engine: 'stockfish-18-nnue', an_engine2: ''};
+    const els = {an_engine_title: {textContent: 'Engine moves'}, an_engine2_title: {textContent: ''}, an_engine_lines: {}, an_engine2_lines: {}};
+    const c = vm.createContext({$: id => els[id] || null, cfg: k => store[k], anVariant: () => 'chess', setLineRows() {}, engineRowsHtml: () => '',
+        ENGINES: [{id: 'stockfish-18-nnue', label: 'Stockfish 18 NNUE (WASM)'}, {id: 'stockfish-11-hce', label: 'Stockfish 11 HCE (WASM)'}]});
+    vm.runInContext(decls(an, 'tr', 'engineLabel', 'engineFor', 'renderEngineLines'), c);
+    const pos = {fen: '', turn: 'w'};
+    c.renderEngineLines(pos, null);
+    const off = els.an_engine_title.textContent;
+    store.an_engine2 = 'stockfish-11-hce';
+    c.renderEngineLines(pos, null); c.renderEngineLines(pos, null, true);
+    const on = [els.an_engine_title.textContent, els.an_engine2_title.textContent];
+    store.an_engine2 = '';
+    c.renderEngineLines(pos, null);
+    ok('ANALYSIS-VIS-19: one engine keeps "Engine moves"; with two, each column is titled with its engine; turning the second off restores it',
+       off === 'Engine moves' && on[0] === 'Stockfish 18 NNUE (WASM)' && on[1] === 'Stockfish 11 HCE (WASM)' && els.an_engine_title.textContent === 'Engine moves', {off, on});
+    ok('ANALYSIS-VIS-19: the column-1 title carries no data-i18n, so the page\'s i18n pass after init() cannot write "Engine moves" back over the engine name',
+       /<span id="an_engine_title">Engine moves<\/span>/.test(html) && !/data-i18n="an\.engine_moves"/.test(html));
+}
