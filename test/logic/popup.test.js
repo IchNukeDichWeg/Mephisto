@@ -9681,7 +9681,7 @@ const G1 = (() => {
         const fire = (type, target) => (ls[type] || []).forEach(f => f({type, target}));
         const el = (tagName, type) => ({tagName, type, focused: true, blur() { this.focused = false; }});
         const c = vm.createContext({WeakSet});
-        vm.runInContext(['pick_by_pointer', 'blur_after_pointer_pick', 'pick_blur_roots', 'wire_pick_blur'].map(n => declSrc(psrc, n)).join('\n'), c);
+        vm.runInContext(['pick_by_pointer', 'blur_after_pointer_pick', 'blur_after_pointer_click', 'pick_blur_roots', 'wire_pick_blur'].map(n => declSrc(psrc, n)).join('\n'), c);
         c.wire_pick_blur(root); c.wire_pick_blur(root);   // a panel reopen reuses the in-page root
         ok('VIS-A11Y-2: the listeners go on once per root', (ls.change || []).length === 1 && (ls.pointerdown || []).length === 1, Object.keys(ls).map(k => [k, ls[k].length]));
         const pick = (by, target) => { fire(by === 'mouse' ? 'pointerdown' : 'keydown', target); fire('change', target); return target.focused; };
@@ -9974,4 +9974,31 @@ const G1 = (() => {
         I.apply({querySelectorAll: (s) => s === '[data-i18n-aria]' ? [node] : []});
         ok('POPUP1-VIS-18: apply() translates aria-label from data-i18n-aria', node.attrs['aria-label'] === loc.de['panel.aria.self_test'], node.attrs);
     } catch (e) { fails++; console.log('FAIL POPUP1-VIS-18 threw: ' + (e && e.stack || e)); }
+}
+// ---- audit 3.1.343 VIS-A11Y-3: a button, the turn switch or a checkbox clicked with the mouse gives Space / Enter back ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    try {
+        const ls = {};
+        const root = {addEventListener: (type, f) => { (ls[type] = ls[type] || []).push(f); }};
+        const fire = (type, target) => (ls[type] || []).forEach(f => f({type, target}));
+        // closest() as the DOM answers it for the selector the code asks: the element itself when it matches
+        const el = (tag, attrs = {}) => { const n = {tag, attrs, focused: true, blur() { this.focused = false; },
+            closest(sel) { const self = sel.split(',').map(s => s.trim()).some(s => s === tag || (s === '[role="button"]' && attrs.role === 'button')
+                || (s === 'input[type="checkbox"]' && tag === 'input' && attrs.type === 'checkbox'));
+                return self ? n : (n.parent ? n.parent.closest(sel) : null); }}; return n; };
+        const c = vm.createContext({WeakSet});
+        vm.runInContext(['pick_by_pointer', 'blur_after_pointer_pick', 'blur_after_pointer_click', 'pick_blur_roots', 'wire_pick_blur'].map(n => declSrc(psrc, n)).join('\n'), c);
+        c.wire_pick_blur(root); c.wire_pick_blur(root);
+        ok('VIS-A11Y-3: one click listener per root', (ls.click || []).length === 1, (ls.click || []).length);
+        const click = (by, target, clickTarget = target) => { fire(by === 'mouse' ? 'pointerdown' : 'keydown', target); fire('click', clickTarget); return target.focused; };
+        ok('VIS-A11Y-3: a button clicked with the mouse loses focus, so Space / Enter cannot click it again', click('mouse', el('button')) === false);
+        const btn = el('button'), icon = el('svg'); icon.parent = btn;
+        ok('VIS-A11Y-3: ...also when the press lands on its icon', click('mouse', btn, icon) === false);
+        ok('VIS-A11Y-3: ...so does the turn switch (a div with role=button)', click('mouse', el('div', {role: 'button'})) === false);
+        ok('VIS-A11Y-3: ...and a checkbox ticked with the mouse, which Space toggled again', click('mouse', el('input', {type: 'checkbox'})) === false);
+        ok('VIS-A11Y-3: ...a button pressed with Space / Enter keeps focus for the keyboard user', click('key', el('button')) === true && click('key', el('div', {role: 'button'})) === true);
+        ok('VIS-A11Y-3: ...a text field or a plain label is left alone', click('mouse', el('input', {type: 'text'})) === true && click('mouse', el('label')) === true);
+    } catch (e) { fails++; console.log('FAIL VIS-A11Y-3 threw: ' + (e && e.stack || e)); }
 }

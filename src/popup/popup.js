@@ -277,6 +277,15 @@ function blur_after_pointer_pick(e) {
     if (!pick_by_pointer || !t || !(t.tagName === 'SELECT' || (t.tagName === 'INPUT' && t.type === 'range'))) return;
     t.blur();
 }
+// A button (and the turn switch, a focusable div) clicked with the mouse kept focus too, so the next Space or
+// Enter clicked it again: a stepper stepped once more, Re-detect dropped a held position, Review Game opened a
+// second tab, the turn switch flipped the side back (seen in the rig). A checkbox ticked through its label kept
+// it as well, and Space toggled it again (Autoplay). Dropped the same way; after the control's own handler ran,
+// so a button that moves focus on purpose (Set up a position to the FEN box) keeps that.
+function blur_after_pointer_click(e) {
+    const t = pick_by_pointer && e.target?.closest?.('button, [role="button"], input[type="checkbox"]');
+    if (t) t.blur();
+}
 // the in-page root survives a panel reopen, so the listeners go on once per root
 const pick_blur_roots = new WeakSet();
 function wire_pick_blur(root) {
@@ -285,6 +294,7 @@ function wire_pick_blur(root) {
     root.addEventListener('pointerdown', () => { pick_by_pointer = true; }, true);
     root.addEventListener('keydown', () => { pick_by_pointer = false; }, true);
     root.addEventListener('change', blur_after_pointer_pick);
+    root.addEventListener('click', blur_after_pointer_click);
 }
 
 async function initPanel(root, tabId) {
