@@ -796,6 +796,9 @@ body.mephisto-dark .line1-extra .human-error { color: var(--he-dark, inherit); }
 #panel-line .pl-move:focus-visible { outline: 1px solid var(--mp-on); outline-offset: 0; }
 #panel-line .pl-move:hover { background: rgba(0, 0, 0, 0.08); }
 #panel-line .pl-current { background: #0b7285; color: #fff; }
+/* the green ring all but vanished on the teal current move, which is where focus sits after a jump:
+   a ring in the move's own text colour (white in light, dark in dark) stands out on that fill */
+#panel-line .pl-current:focus-visible { outline: 1px solid currentColor; outline-offset: -2px; }
 body.mephisto-dark #panel-line .pl-move:hover { background: rgba(255, 255, 255, 0.12); }
 body.mephisto-dark #panel-line .pl-current { background: #4dd0e1; color: #10201f; }
 
