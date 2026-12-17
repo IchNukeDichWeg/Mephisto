@@ -2072,9 +2072,11 @@ function drawLiveStats(stats, bounds) {
     box.style.width = `${Math.max(1, Math.round(bounds.width))}px`;
     box.style.boxSizing = 'border-box';
     // named, worst first, in the class's own colour ("clean" when nothing happened); names and
-    // colours come from the shared classifier, so strip, badge and report agree
+    // colours come from the shared classifier, so strip, badge and report agree. The panel sends its
+    // list and colours with the counts: a toolbar popup's classifier never reaches this world.
     const C = self.MephistoClassify || {};
-    const NOTABLE = C.CLASS_NOTABLE || ['blunder', 'mistake', 'inaccuracy'];
+    const NOTABLE = stats.notable || C.CLASS_NOTABLE || ['blunder', 'mistake', 'inaccuracy'];
+    const COLOR = stats.colors || C.CLASS_COLOR || {};
     // tricky is an adjective: "2 tricky", never "2 trickys"
     const PLURAL = {miss: 'misses', inaccuracy: 'inaccuracies', tricky: 'tricky'};
     // the panel's language: a whole "{n} blunders" string per class and number form, so a language
@@ -2094,7 +2096,7 @@ function drawLiveStats(stats, bounds) {
         const acc = (s.accuracy == null) ? ' - ' : `${s.accuracy}%`;
         const c = s.counts || {};
         const nameAll = (n) => NOTABLE.filter(k => n[k]).slice(0, 3).map(k =>
-            `<span style="color:${STRIP_COLOR[k] || (C.CLASS_COLOR || {})[k] || '#d8d8d8'}">${counted(k, n[k])}</span>`);
+            `<span style="color:${STRIP_COLOR[k] || COLOR[k] || '#d8d8d8'}">${counted(k, n[k])}</span>`);
         const named = nameAll(c);
         // nothing graded yet: name the coarse counters the same way
         const coarse = nameAll(s);

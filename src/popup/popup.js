@@ -7888,6 +7888,11 @@ function live_stats(history, startFen = eval_history_game, seen = eval_seen) {
         const mean = a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
         out[side].accuracy = mean === null ? null : mean >= 100 ? 100 : Math.min(99, Math.round(mean));
     }
+    // The tab's strip names and colours these counts, but a toolbar popup loads the classifier into
+    // its own page only, never the tab's content world: the strip there had no class list or colours,
+    // left misses unnamed and called a side whose only error was a miss "clean". So they travel along.
+    const C = globalThis.MephistoClassify;   // self's: classify-core.js sets it there
+    if (C) { out.notable = C.CLASS_NOTABLE; out.colors = C.CLASS_COLOR; }
     return out;
 }
 

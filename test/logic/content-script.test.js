@@ -5442,3 +5442,28 @@ function panelDragRig(opts = {}) {
        JSON.stringify(got) === JSON.stringify([64, 600, 620, 15, 0]), got);
     ok('SHOT-LIVE-2 (3.1.343): the bar is never placed at a negative page x', got.every(x => x >= 0), got);
 }
+// ---- audit 3.1.343 VIS-OVERLAYS-5: a toolbar popup's Live Stats strip names and colours a miss ----
+// The toolbar popup loads the classifier into its own page only, so the tab's content world had no class
+// list: the strip named only blunder/mistake/inaccuracy, all grey, and a side whose only error was a
+// miss read "clean". The panel now sends the list and colours with the counts.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const C = vm.createContext({});
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), C);
+    const MC = vm.runInContext('MephistoClassify', C);
+    const box = {style: {}, innerHTML: ''};
+    const c = vm.createContext({LIVESTATS_OVERLAY_ID: 'x', EVALHIST_OVERLAY_ID: 'y', EVALHIST_H: 96, BOARD_OVERLAY_Z: 1,
+        window: {scrollX: 0, scrollY: 0}, overlayEl: (id) => id === 'x' ? box : null, getOverlayRoot: () => ({appendChild() {}}),
+        document: {createElement: () => box}, self: {}});   // no MephistoClassify: the tab of a toolbar popup
+    vm.runInContext(declSrc(cs, 'overlayBox') + '\n' + declSrc(cs, 'uiText') + '\n' + declSrc(cs, 'drawLiveStats'), c);
+    const side = (o) => Object.assign({moves: 10, accuracy: 71, best: 9, inaccuracy: 0, mistake: 0, blunder: 0, counts: {}}, o);
+    c.drawLiveStats({plies: 20, notable: MC.CLASS_NOTABLE, colors: MC.CLASS_COLOR,
+                     white: side({counts: {best: 9, miss: 1}}), black: side({counts: {best: 8, brilliant: 2}})},
+                    {left: 0, top: 0, width: 400, height: 400});
+    const text = box.innerHTML.replace(/<[^>]+>/g, '');
+    ok('VIS-OVERLAYS-5 (3.1.343): with no classifier in the tab, a lone miss is named, not "clean"',
+       /White 71% · 1 miss/.test(text) && !/White[^B]*clean/.test(text), text);
+    ok('VIS-OVERLAYS-5 (3.1.343): ...a brilliant is named too, each in the classifier colour the panel sent',
+       box.innerHTML.includes(`color:${MC.CLASS_COLOR.miss}">1 miss`) && box.innerHTML.includes(`color:${MC.CLASS_COLOR.brilliant}">2 brilliant`), box.innerHTML);
+}

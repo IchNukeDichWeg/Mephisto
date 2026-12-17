@@ -13591,3 +13591,18 @@ const G1 = (() => {
     ok('VIS-FORMATS-16 (3.1.343): the site bar message carries eval_bar_text, not its own toFixed(1)',
        /: eval_bar_text\(line\);\n    eval_overlay_last = \{frac, text,/.test(pj), null);
 }
+// ---- audit 3.1.343 VIS-OVERLAYS-5: live_stats carries the classifier's class list and colours ----
+// The tab of a toolbar popup has no classifier of its own, so the strip draws with what the panel sends.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const C = vm.createContext({});
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), C);
+    const MC = vm.runInContext('MephistoClassify', C);
+    const c = vm.createContext({classify_history: () => ['best', 'miss'], MephistoClassify: MC});
+    vm.runInContext('var eval_history_game = "", eval_seen = null;' + declSrc(psrc, 'accuracy_from_drop') + '\n'
+        + declSrc(psrc, 'win_drop_label') + '\n' + declSrc(psrc, 'live_stats'), c);
+    const st = vm.runInContext('live_stats([0.5, 0.5, 0.2])', c);
+    ok('VIS-OVERLAYS-5 (3.1.343): live_stats sends the class list and colours with the counts',
+       st.notable === MC.CLASS_NOTABLE && st.colors === MC.CLASS_COLOR && st.black.counts.miss === 1, {notable: st.notable, colors: !!st.colors, counts: st.black.counts});
+}
