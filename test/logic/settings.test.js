@@ -4451,3 +4451,13 @@ const G7 = (() => {
     ok('SHOT-GEN-LIGHT-17: ja says レート for a rating, never レーティング', long.length === 0, long);
     ok('...and Settings names Play Like Rating as the panel does', ja['set.play_like_rating'] === ja['panel.maia3_elo'], [ja['set.play_like_rating'], ja['panel.maia3_elo']]);
 }
+
+{
+    // VIS-CSS-29: section headings are sentence case ("Arrow colours" on the same page); this was the one
+    // Title Case heading, in the page and in its section nav.
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
+    const ah = fs.readFileSync(ROOT + '/src/options/pages/settings/appearance/appearance.html', 'utf8');
+    ok('VIS-CSS-29: the Appearance heading reads "Board and pieces", in en.json, the heading and the section nav',
+       en['set.board_and_pieces'] === 'Board and pieces' && (ah.match(/>Board and pieces</g) || []).length === 2 && !/Board and Pieces/.test(ah), en['set.board_and_pieces']);
+}
