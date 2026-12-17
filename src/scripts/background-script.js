@@ -726,10 +726,17 @@ async function updateCheck(force = false) {   // force: the Updates page's butto
 // ONE lichess budget for every lookup: a 429/503 parks them all until the cooldown (Retry-After when
 // sent) ends. A blocked call fails at once, and every caller treats that as "no answer".
 const LICHESS_COOLDOWN_MS = 60_000; // fallback when Retry-After is absent
+// The deadline is mirrored in storage.session: the worker is evicted after ~30 s idle, and a global
+// alone forgot a 60 s ban on every cold start, so the next lookup drew another 429.
 let lichess_blocked_until = 0;
 let lichess_blocked_status = 0;   // the 429 or 503 that started it: only a 429 is a rate limit, a 503 is an outage
+let lichessBlockRead = null;   // the stored deadline, read once per worker
 
-function lichess_blocked() {
+async function lichess_blocked() {
+    lichessBlockRead ??= chrome.storage.session.get('lichess_blocked_until').then((o) => {
+        lichess_blocked_until = Math.max(lichess_blocked_until, Number(o?.lichess_blocked_until) || 0);
+    }, () => {});
+    await lichessBlockRead;
     return Date.now() < lichess_blocked_until;
 }
 
@@ -739,6 +746,7 @@ function lichess_note_response(res, label) {   // true if it was a rate limit
     const ms = Number.isFinite(retry) && retry > 0 ? retry * 1000 : LICHESS_COOLDOWN_MS;
     lichess_blocked_until = Date.now() + ms;
     lichess_blocked_status = res.status;
+    chrome.storage.session.set({lichess_blocked_until}).catch(() => {});
     console.warn(`Mephisto: lichess rate-limited (${label}, HTTP ${res.status}) -- ` +
         `pausing all lichess lookups for ${Math.round(ms / 1000)}s`);
     return true;
@@ -867,7 +875,7 @@ async function tbMergeOnlineDtm(local, fen, path) {
   try {
     const men = (fen.split(' ')[0].match(/[a-zA-Z]/g) || []).length;
     const noDtz = local.dtz == null || local.moves.some(m => m.dtz == null);
-    if ((men > 5 && !noDtz) || lichess_blocked()) return;
+    if ((men > 5 && !noDtz) || await lichess_blocked()) return;
     const r = await fetch(`${TABLEBASE_HOST}/${path}?fen=${encodeURIComponent(fen)}`, {signal: AbortSignal.timeout(4000)});
     lichess_note_response(r, 'tablebase');
     const online = r.ok ? await r.json() : null;
@@ -1304,7 +1312,7 @@ async function tablebaseLookup({fen, variant}) {
       return local;
     }
   }
-  if (lichess_blocked()) return {error: 'lichess cooling down', ...(needsAllow ? {localNeedsAllow: true} : {})}; // cached hits above still answer
+  if (await lichess_blocked()) return {error: 'lichess cooling down', ...(needsAllow ? {localNeedsAllow: true} : {})}; // cached hits above still answer
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), 4000); // a miss just means the engine plays instead
   let out;
@@ -1344,7 +1352,7 @@ async function explorerLookup({fen, db}) {
   if (explorerCache.has(key)) return explorerCache.get(key);
   // `kind` is what the panel shows, translated (explorer_note); `error` is the English detail for the console
   // a 503 (lichess down) is no rate limit: the panel shows its status code, like any other failed answer
-  if (lichess_blocked()) return {error: `HTTP ${lichess_blocked_status} (lichess cooling down)`, kind: lichess_blocked_status === 429 ? 'rate' : 'http'};
+  if (await lichess_blocked()) return {error: `HTTP ${lichess_blocked_status} (lichess cooling down)`, kind: lichess_blocked_status === 429 ? 'rate' : 'http'};
   // NOT URLSearchParams: its '+' for the FEN's spaces matched nothing, a 200 that reads as "out of book"
   const params = Object.entries({...cfg.params, fen, topGames: '0', recentGames: '0'})
     .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&');
@@ -2269,7 +2277,7 @@ async function archiveFetch(url, init) {
 
 async function fetchArchivePgn(site, user, max) {
     if (site === 'lichess') {
-        if (lichess_blocked()) throw new Error('lichess cooling down');
+        if (await lichess_blocked()) throw new Error('lichess cooling down');
         const r = await archiveFetch(`https://lichess.org/api/games/user/${encodeURIComponent(user)}`
                               + `?max=${max}&perfType=blitz,rapid,classical`,
                               {headers: {Accept: 'application/x-chess-pgn'}});
@@ -2351,7 +2359,7 @@ async function streamerLookup({site, username}) {
   try {
     // A failed answer is not "not streaming": errors are returned, never cached.
     if (site === 'lichess') {
-      if (lichess_blocked()) return {error: 'lichess cooling down'};
+      if (await lichess_blocked()) return {error: 'lichess cooling down'};
       const r = await fetch(`https://lichess.org/api/user/${encodeURIComponent(user)}`,
                             {signal: AbortSignal.timeout(4000)});
       lichess_note_response(r, 'streamer');
