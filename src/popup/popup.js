@@ -11958,7 +11958,9 @@ self.MephistoPanel = {
             on_new_pos(flipped, flipped, '');
             return;
         }
-        const cur = last_eval.fen?.split(' ')[1] === 'b' ? 'b' : 'w';
+        // A pending override is the side on screen: the flip empties last_eval.fen until the re-scrape lands,
+        // so a second tap in that window read '' as White and could not undo a first tap made on White.
+        const cur = turn_override || (last_eval.fen?.split(' ')[1] === 'b' ? 'b' : 'w');
         turn_override = (cur === 'w') ? 'b' : 'w';
         set_turn_switch(turn_override); // instant feedback; the re-analysis repaints it from the FEN
         try { abandon_search(); } catch (e) { /* */ }

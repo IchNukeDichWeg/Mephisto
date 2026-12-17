@@ -12907,3 +12907,21 @@ const G1 = (() => {
     ok('POPUP5-VIS-6: the 4PC detail of a panel-raised MPH-E05 is its own detail, not its whole message',
        c.native_error_detail(switched) === 'die Engine wurde gewechselt' && c.native_error_detail(new Error('Native engine: boom')) === 'boom', c.native_error_detail(switched));
 }
+// ---- audit 3.1.343 POPUP5-RARE-4: a second tap on the turn switch before the re-scrape could not undo the first on White ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const a = psrc.indexOf('    flipTurn: () => {'), body = psrc.slice(a, psrc.indexOf('\n    },\n', a) + 7);
+    const run = (side, taps) => {
+        const c = vm.createContext({});
+        vm.runInContext(`var setup_fen = null, turn_override = null, last_eval = {fen: '8/8/8/8/8/8/8/K6k ${side} - - 0 1'}, pushes = 0, shown = [];
+            function set_turn_switch(t) { shown.push(t); } function abandon_search() {} function push_config() { pushes++; }
+            var P = {${body}};`, c);
+        for (let i = 0; i < taps; i++) c.P.flipTurn();   // all before the re-scrape lands
+        return {override: c.turn_override, shown: c.shown.join('')};
+    };
+    const w2 = run('w', 2), b2 = run('b', 2), w3 = run('w', 3);
+    ok('POPUP5-RARE-4: two quick taps with White to move end back on White', w2.override === 'w' && w2.shown === 'bw', w2);
+    ok('POPUP5-RARE-4: ...with Black to move they end back on Black', b2.override === 'b' && b2.shown === 'wb', b2);
+    ok('POPUP5-RARE-4: ...and a third tap flips again', w3.override === 'b' && w3.shown === 'bwb', w3);
+}
