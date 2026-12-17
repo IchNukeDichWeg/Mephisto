@@ -107,7 +107,7 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc} = require('./harness');
 {
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     let asmSrc = '', fairySrc = '';
-    try { asmSrc = declSrc(rj, 'assemble'); fairySrc = declSrc(rj, 'RV_FAIRY_ONLY'); } catch (e) { /* reported just below */ }
+    try { asmSrc = declSrc(rj, 'LOSS_CAP') + '\n' + declSrc(rj, 'assemble'); fairySrc = declSrc(rj, 'RV_FAIRY_ONLY'); } catch (e) { /* reported just below */ }
     const actx = {console: {log() {}}};
     actx.self = actx;
     vm.createContext(actx);
@@ -348,7 +348,7 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc} = require('./harness');
     // both grades: the real moveCell / coachGrade, run with and without Explain the moves
     const mctx = vm.createContext({Math});
     vm.runInContext(['tr', 'esc', 'evalLabel'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['CLASS_LABEL', 'classLabel', 'UNGRADED', 'shownClass', 'shownLabel'].map(n => declSrc(rj, n)).join('\n') + '\n'
-                    + ['CLASS_BADGE', 'classBadge', 'classIcon', 'arrow'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['coachGrade', 'moveCell'].map(n => declSrc(rj, n)).join('\n') + '\n'
+                    + ['CLASS_BADGE', 'classBadge', 'classIcon', 'arrow'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['LOSS_CAP', 'lossNum', 'coachGrade', 'moveCell'].map(n => declSrc(rj, n)).join('\n') + '\n'
                     + '\nvar report = null;', mctx);
     const cell = (prose, m) => { mctx.__p = prose; mctx.__m = m; return vm.runInContext('report = {prose: __p}; moveCell(__m)', mctx); };
     const alt = {ply: 4, color: 'w', san: 'Nc3', klass: 'mistake', classAlt: 'inaccuracy', cpLoss: 80};
@@ -828,7 +828,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const exportSrc = declSrc(rv, 'exportMoveTable') + '\n';
+    const exportSrc = ['LOSS_CAP', 'lossNum', 'exportMoveTable'].map(n => declSrc(rv, n)).join('\n') + '\n';
     const c = vm.createContext({esc: s => String(s), moveLabel: m => m.san, CLASS_LABEL: {}, scoreText: cp => (cp >= 0 ? '+' : '') + (cp / 100).toFixed(2),
         uciToSan: () => '', Core: {phaseOf: () => ''}, String,
         report: {phases: {}, positions: [{lines: [{cp: 200}]}, {lines: [{cp: 200}]}],
@@ -1125,7 +1125,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     try {
         vm.runInContext('const Core = self.MephistoReviewCore; function cfg() { return null; } function countClasses() { return {}; }\n'
             + declSrc(rj, 'RV_FAIRY_ONLY') + '\n'
-            + declSrc(rj, 'assemble'), c);
+            + declSrc(rj, 'LOSS_CAP') + '\n' + declSrc(rj, 'assemble'), c);
         // 29 moves where the think time grows with the gap between the engine's two lines (a human
         // slowing down for the hard ones), then one fast move in a position whose first line is a mate
         res = vm.runInContext(`(() => {
@@ -1710,7 +1710,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             let report = null, running = false, cancel = false; const ENGINES = [];
             function note(){} async function lookupOpening(){ return {name: null, plies: 0}; } async function strengthPass(){ return null; } function strengthKind(){ return null; }
             ` + ['RV_FAIRY_ONLY', 'RV_FAIRY_ENGINE', 'RV_PGN_VARIANTS', 'RV_PGN4_VARIANTS', 'is4pcGame', 'rvChessVariant', 'reportVariant', 'syncGameTypeUi'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['tr', 'threeCheckCounts', 'buildPositions', 'tryMove', 'fillThinkTime', 'incrementFromTimeControl', 'runReview'].map(n => declSrc(rj, n)).join('\n') + '\n'
-            + ['assemble', 'countClasses'].map(n => declSrc(rj, n)).join('\n') + '\n' + `
+            + ['LOSS_CAP', 'assemble', 'countClasses'].map(n => declSrc(rj, n)).join('\n') + '\n' + `
             class Fake { analyse(){ return new Promise(res => { const r = (d) => { clearTimeout(t); this.cur = null;
                     res({lines: [{cp: d === 16 ? 30 : -250, mate: null, pv: ['e2e4'], depth: d}], depth: d}); };
                 const t = setTimeout(() => r(16), 30); this.cur = r; }); }
@@ -4956,7 +4956,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
         vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
         vm.runInContext('const Core = self.MephistoReviewCore; function cfg() { return null; }\nfunction countClasses() { return {}; }\n'
-            + declSrc(rj, 'RV_FAIRY_ONLY') + '\n' + declSrc(rj, 'assemble'), c);
+            + declSrc(rj, 'RV_FAIRY_ONLY') + '\n' + declSrc(rj, 'LOSS_CAP') + '\n' + declSrc(rj, 'assemble'), c);
         // White's last move ends the game; Fairy-Stockfish gave the final position no line (parseInfo drops a pv-less one)
         const run = (variant, result, lastLines) => vm.runInContext(`(() => {
             const fen = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2';
@@ -5276,7 +5276,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok('REVIEW1-VIS-14: a plain eval on the bar keeps its ASCII minus', bar(-120) === '-1.2', bar(-120));
         const mctx = vm.createContext({Math});
         vm.runInContext(['tr', 'esc', 'evalLabel'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['CLASS_LABEL', 'classLabel', 'UNGRADED', 'shownClass', 'shownLabel'].map(n => declSrc(rj, n)).join('\n') + '\n'
-                        + ['CLASS_BADGE', 'classBadge', 'classIcon', 'arrow'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['coachGrade', 'moveCell'].map(n => declSrc(rj, n)).join('\n') + '\nvar report = {prose: null};', mctx);
+                        + ['CLASS_BADGE', 'classBadge', 'classIcon', 'arrow'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['LOSS_CAP', 'lossNum', 'coachGrade', 'moveCell'].map(n => declSrc(rj, n)).join('\n') + '\nvar report = {prose: null};', mctx);
         const cell = vm.runInContext('moveCell({ply: 3, color: "w", san: "Qh5", klass: "blunder", cpLoss: 120})', mctx);
         ok('REVIEW1-VIS-14: a move\'s loss uses the ASCII hyphen, not U+2212', /<span class="rv-loss">-120<\/span>/.test(cell) && !/−/.test(cell), cell);
     } catch (e) { fails++; console.log('FAIL REVIEW1-VIS-14 threw: ' + (e && e.stack || e)); }
@@ -5703,7 +5703,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     try {
         const mctx = vm.createContext({Math});
         vm.runInContext(['tr', 'esc', 'evalLabel'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['CLASS_LABEL', 'classLabel', 'UNGRADED', 'shownClass', 'shownLabel'].map(n => declSrc(rj, n)).join('\n') + '\n'
-                        + ['CLASS_BADGE', 'classBadge', 'classIcon', 'arrow'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['coachGrade', 'moveCell'].map(n => declSrc(rj, n)).join('\n') + '\nvar report = {prose: null};', mctx);
+                        + ['CLASS_BADGE', 'classBadge', 'classIcon', 'arrow'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['LOSS_CAP', 'lossNum', 'coachGrade', 'moveCell'].map(n => declSrc(rj, n)).join('\n') + '\nvar report = {prose: null};', mctx);
         const title = (m) => /title="([^"]*)"/.exec(vm.runInContext(`moveCell(${JSON.stringify(m)})`, mctx))[1];
         const b = title({ply: 4, color: 'b', san: 'Nd4', klass: 'blunder', cpLoss: 246});
         const w = title({ply: 3, color: 'w', san: 'Qh5', klass: 'mistake', cpLoss: 120});
@@ -5792,4 +5792,28 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok('REVIEW2-VIS-3: under German the run note, the busy label and the progress line read German',
            /Fairy-Stockfish.*Atomic/.test(said) && /Wird erstellt/.test(said) && /Stellung 3 von 40/.test(said), said);
     } catch (e) { fails++; console.log('FAIL REVIEW2-VIS-3 threw: ' + (e && e.stack || e)); }
+}
+// ---- audit 3.1.343 REVIEW2-VIS-14: a loss at the 1000cp cap is not printed as an exact 1000, a missed mate says so ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    try {
+        const dom = {rv_move_detail: {innerHTML: ''}, rv_lines: {innerHTML: ''}};
+        const ctx = vm.createContext({Math, String, $: (id) => dom[id],
+            Core: {MATE_CP: 100000, isMateScore: (cp) => Math.abs(cp) > 90000, bookExit: () => null},
+            report: {book: {}, positions: [{fen: ''}], opts: {multipv: 1}, prose: null},
+            uciToSan: () => 'Nf3', moveLabel: (m) => m.san, canRetry: () => false, startRetry() {}, pvSpan: () => ''});
+        vm.runInContext(['tr', 'esc', 'CLASS_LABEL', 'classLabel', 'UNGRADED', 'shownClass', 'shownLabel', 'CLASS_BADGE', 'classBadge', 'classIcon',
+            'coachGrade', 'LOSS_CAP', 'lossNum', 'moveCell', 'renderDetail'].filter(n => n !== 'LOSS_CAP' && n !== 'lossNum' || new RegExp(`const ${n}\\b`).test(rj))
+            .map(n => declSrc(rj, n)).join('\n'), ctx);
+        const detail = (m) => { vm.runInContext(`renderDetail({lines: []}, ${JSON.stringify(m)})`, ctx); return dom.rv_move_detail.innerHTML.replace(/<[^>]*>/g, ''); };
+        const mate = detail({ply: 0, color: 'w', san: 'Qd1', klass: 'miss', cpLoss: 1000, evalBefore: 99998, evalAfter: 250});
+        const drop = detail({ply: 0, color: 'b', san: 'Nf6', klass: 'blunder', cpLoss: 1000, evalBefore: 300, evalAfter: -1400});
+        const small = detail({ply: 0, color: 'b', san: 'Nf6', klass: 'mistake', cpLoss: 180, evalBefore: 30, evalAfter: -150});
+        ok('REVIEW2-VIS-14: a move that let a forced mate go says so, not "gave up 1000cp"', /let a forced mate go/.test(mate) && !/1000/.test(mate), mate);
+        ok('REVIEW2-VIS-14: ...a capped 10-pawn drop reads "≥1000cp", and an ordinary loss keeps its exact number',
+           /gave up ≥1000cp/.test(drop) && /gave up 180cp/.test(small), [drop, small]);
+        const tip = /title="([^"]*)"/.exec(vm.runInContext(`moveCell(${JSON.stringify({ply: 3, color: 'w', san: 'Qd1', klass: 'miss', cpLoss: 1000})})`, ctx))[1];
+        ok('REVIEW2-VIS-14: ...the move list tooltip says "≥1000" too', /lost ≥1000 centipawns/.test(tip), tip);
+        ok('REVIEW2-VIS-14: ...and so does the exported move table', /<td class="n">\$\{m\.cpLoss == null \? '' : esc\(lossNum\(m\)\)\}<\/td>/.test(declSrc(rj, 'exportMoveTable')));
+    } catch (e) { fails++; console.log('FAIL REVIEW2-VIS-14 threw: ' + (e && e.stack || e)); }
 }

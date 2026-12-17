@@ -1275,6 +1275,7 @@
   "rv.loss_tip": "{n} centipions perdus, {s} du point de vue des Blancs",
   "rv.start_position": "Position de départ",
   "rv.d_gave_up": "a cédé {n}cp",
+  "rv.d_missed_mate": "a laissé passer un mat forcé",
   "rv.d_rank": "n° {n} du moteur",
   "rv.d_engine_played": "le moteur a joué {move}",
   "rv.d_spent": "{s} s utilisées",

@@ -872,7 +872,7 @@ function assemble(game, positions, moves, book, opts) {
         m.evalAfter = afterCp * sign;
         m.winBefore = Core.winPercent(bestCp * sign);
         m.winAfter = Core.winPercent(afterCp * sign);
-        m.cpLoss = Math.max(0, Math.min(1000, m.evalBefore - m.evalAfter));
+        m.cpLoss = Math.max(0, Math.min(LOSS_CAP, m.evalBefore - m.evalAfter));
         m.acc = Core.moveAccuracy(m.winBefore, m.winAfter);
         m.best = before.lines[0].pv[0];
         m.bestLines = before.lines;
@@ -1077,6 +1077,11 @@ function scoreText(cp, mate) {
     }
     return (cp >= 0 ? '+' : '') + (cp / 100).toFixed(2);
 }
+
+// assemble's ceiling on a move's cp loss. A missed mate (a ~99,500 gap) and a real 10-pawn drop both land
+// on it, so lossNum prints it as "≥1000", never as an exact 1000.
+const LOSS_CAP = 1000;
+const lossNum = (m) => (m.cpLoss >= LOSS_CAP ? `\u2265${LOSS_CAP}` : String(Math.round(m.cpLoss)));
 
 // The twelve light fills (--rv-c) review.css declares, as literals for the board arrows and the export graph (no stylesheet).
 const CLASS_COLOUR = {
@@ -1703,7 +1708,7 @@ function moveCell(m) {
     const loss = swing == null ? '' : (swing > 0 ? `+${swing}` : `-${Math.abs(swing)}`);
     // the bare number carries no unit and reads as a gain for a Black mistake: the tooltip says both
     const title = shownLabel(k) + (alt ? ` - ${tr('rv.coach_grade', 'chess.com\'s coach:')} ${classLabel(alt)}` : '')
-        + (loss ? ` - ${tr('rv.loss_tip', 'lost {n} centipawns, {s} from White\'s view', {n: Math.abs(swing), s: loss})}` : '');
+        + (loss ? ` - ${tr('rv.loss_tip', 'lost {n} centipawns, {s} from White\'s view', {n: lossNum(m), s: loss})}` : '');
     return `<div class="rv-mcell rv-c-${k}${alt ? ' rv-alt' : ''}" data-ply="${m.ply}" title="${esc(title)}">
         ${classIcon(k)}<span class="rv-san">${esc(m.san)}</span>
         <span class="rv-loss">${loss}</span></div>`;
@@ -2316,7 +2321,9 @@ function renderDetail(pos, played) {
         const bits = [`<span class="rv-c-${k}"><span class="rv-klass">${shownLabel(k)}</span></span>`
             + (alt ? ` <span class="rv-c-${alt} rv-alt-grade">- ${esc(tr('rv.coach_grade', 'chess.com\'s coach:'))} <span class="rv-klass">${esc(classLabel(alt))}</span></span>` : ''),
             `<b>${esc(moveLabel(played))}</b>`];
-        if (played.cpLoss > 0) bits.push(esc(tr('rv.d_gave_up', 'gave up {n}cp', {n: Math.round(played.cpLoss)})));
+        // a mate the mover had and gave away is not a number of centipawns: the cap would read it as 1000
+        if (played.cpLoss >= LOSS_CAP && Core.isMateScore(played.evalBefore) && played.evalBefore > 0) bits.push(esc(tr('rv.d_missed_mate', 'let a forced mate go')));
+        else if (played.cpLoss > 0) bits.push(esc(tr('rv.d_gave_up', 'gave up {n}cp', {n: lossNum(played)})));
         if (played.rank) bits.push(esc(tr('rv.d_rank', 'engine\'s #{n}', {n: played.rank})));
         else if (played.best) bits.push(esc(tr('rv.d_engine_played', 'engine played {move}', {move: uciToSan(report.positions[played.ply].fen, played.best)})));
         if (played.seconds != null) bits.push(esc(tr('rv.d_spent', '{s}s spent', {s: played.seconds.toFixed(1)})));
@@ -2450,7 +2457,7 @@ function exportMoveTable() {
         <td>${esc(moveLabel(m))}</td>
         <td class="rv-c-${shownClass(m)}"><b>${esc(shownLabel(shownClass(m)))}</b></td>
         <td class="n">${whiteCp(m) == null ? '' : esc(scoreText(whiteCp(m), null))}</td>
-        <td class="n">${m.cpLoss == null ? '' : Math.round(m.cpLoss)}</td>
+        <td class="n">${m.cpLoss == null ? '' : esc(lossNum(m))}</td>
         <td class="n">${m.rank ?? ''}</td>
         <td class="n">${m.seconds == null ? '' : m.seconds.toFixed(1)}</td>
         <td>${m.best ? esc(uciToSan(report.positions[m.ply].fen, m.best)) : ''}</td>

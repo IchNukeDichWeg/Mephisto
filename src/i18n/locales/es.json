@@ -1275,6 +1275,7 @@
   "rv.loss_tip": "perdió {n} centipeones, {s} desde el punto de vista de las blancas",
   "rv.start_position": "Posición inicial",
   "rv.d_gave_up": "cedió {n}cp",
+  "rv.d_missed_mate": "dejó escapar un mate forzado",
   "rv.d_rank": "n.º {n} del motor",
   "rv.d_engine_played": "el motor jugó {move}",
   "rv.d_spent": "{s} s empleados",

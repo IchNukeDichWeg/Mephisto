@@ -1275,6 +1275,7 @@
   "rv.loss_tip": "{n}센티폰 손실, 백 기준 {s}",
   "rv.start_position": "시작 국면",
   "rv.d_gave_up": "{n}cp 손실",
+  "rv.d_missed_mate": "강제 체크메이트를 놓침",
   "rv.d_rank": "엔진 {n}순위",
   "rv.d_engine_played": "엔진은 {move}",
   "rv.d_spent": "{s}초 사용",

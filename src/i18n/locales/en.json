@@ -1275,6 +1275,7 @@
   "rv.loss_tip": "lost {n} centipawns, {s} from White's view",
   "rv.start_position": "Start position",
   "rv.d_gave_up": "gave up {n}cp",
+  "rv.d_missed_mate": "let a forced mate go",
   "rv.d_rank": "engine's #{n}",
   "rv.d_engine_played": "engine played {move}",
   "rv.d_spent": "{s}s spent",

@@ -1275,6 +1275,7 @@
   "rv.loss_tip": "потеряно {n} сантипешек, {s} с точки зрения белых",
   "rv.start_position": "Начальная позиция",
   "rv.d_gave_up": "потеря {n}cp",
+  "rv.d_missed_mate": "упустил форсированный мат",
   "rv.d_rank": "№{n} у движка",
   "rv.d_engine_played": "движок сыграл {move}",
   "rv.d_spent": "потрачено {s} с",

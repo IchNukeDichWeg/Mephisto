@@ -1275,6 +1275,7 @@
   "rv.loss_tip": "{n}センチポーンの損失、白から見て {s}",
   "rv.start_position": "開始局面",
   "rv.d_gave_up": "{n}cp を損失",
+  "rv.d_missed_mate": "強制メイトを逃した",
   "rv.d_rank": "エンジン第{n}候補",
   "rv.d_engine_played": "エンジンの手は {move}",
   "rv.d_spent": "{s}秒消費",

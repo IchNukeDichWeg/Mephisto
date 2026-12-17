@@ -1275,6 +1275,7 @@
   "rv.loss_tip": "persi {n} centipedoni, {s} dal punto di vista del Bianco",
   "rv.start_position": "Posizione iniziale",
   "rv.d_gave_up": "ha ceduto {n}cp",
+  "rv.d_missed_mate": "si è lasciato sfuggire un matto forzato",
   "rv.d_rank": "n. {n} del motore",
   "rv.d_engine_played": "il motore ha giocato {move}",
   "rv.d_spent": "{s} s impiegati",

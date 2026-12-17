@@ -1275,6 +1275,7 @@
   "rv.loss_tip": "strata {n} centypionów, {s} z perspektywy białych",
   "rv.start_position": "Pozycja początkowa",
   "rv.d_gave_up": "oddano {n}cp",
+  "rv.d_missed_mate": "przepuścił wymuszonego mata",
   "rv.d_rank": "nr {n} silnika",
   "rv.d_engine_played": "silnik zagrał {move}",
   "rv.d_spent": "zużyto {s} s",
