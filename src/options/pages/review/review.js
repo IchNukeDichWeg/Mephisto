@@ -1430,6 +1430,8 @@ function retryMove(from, to, promotion) {
 // and an English sentence between translated buttons reads as two languages in one line.
 function renderRetry() {
     if (!retry) return;
+    // a search that answers after the user left for another options page: nothing to draw into
+    if (!$('rv_lines')) { endRetry(false); return; }
     const {m, attempt} = retry;
     const before = report.positions[retry.ply];
     const w = m.color === 'w';
@@ -3822,6 +3824,8 @@ class ReviewPage {
         // pagehide, not beforeunload: it also fires on discard and browser navigation
         window.removeEventListener('pagehide', stopOnUnload);
         window.addEventListener('pagehide', stopOnUnload);
+        window.removeEventListener('hashchange', leaveRetryOnRoute);
+        window.addEventListener('hashchange', leaveRetryOnRoute);
 
         // the panel's Review Game; it waits on storage, so it lands after the restore below
         takePanelGame(isCurrent);
@@ -3882,6 +3886,13 @@ async function takePanelGame(isCurrent) {
     loadPgnText(got.pgn);
     const run = $('rv_run');
     if (games.length === 1 && run && !run.disabled && !run.classList.contains('hidden')) run.click();
+}
+
+// The page loader has no onLeave hook, so leaving the route is the signal: a Retry engine (the
+// review's full hash) otherwise lived on, lease kept alive, until the user came back to Review.
+// A run is not stopped here: it is meant to go on while the user looks at another page.
+function leaveRetryOnRoute() {
+    if (!location.hash.startsWith('#review')) endRetry(false);
 }
 
 function stopOnUnload() {

@@ -5422,3 +5422,30 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
            && /die Engine spielte Sf3/.test(shots[4]) && /der Zug aus der Partie/.test(shots[5]), shots.slice(3));
     } catch (e) { fails++; console.log('FAIL REVIEW1-VIS-9 threw: ' + (e && e.stack || e)); }
 }
+// ---- audit 3.1.343 REVIEW1-RARE-1: leaving Review mid-Retry neither throws nor keeps the Retry engine alive ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    try {
+        const els = {};
+        const c = vm.createContext({String, Math, $: (id) => els[id] || null, location: {hash: '#analysis'}});
+        vm.runInContext('let disposed = 0, rebuilt = 0; const ensureBoard = () => { rebuilt++; }; const tr = (k, d) => d; const esc = String;'
+            + 'const UNGRADED = "ungraded"; const shownLabel = (k) => k; const scoreText = String; const pvSpan = () => ""; const moveLabel = (m) => m.san;'
+            + 'const uciToSan = () => ""; const drawArrows = () => {}; const renderEvalBar = () => {}; const showPly = () => {};\n'
+            + ['retry', 'retryEngine', 'retrySeq', 'endRetry', 'renderRetry', 'leaveRetryOnRoute'].map(n => declSrc(rj, n)).join('\n')
+            + '\nconst arm = () => { retry = {ply: 0, fen: "x", m: {color: "w", san: "e4", uci: "e2e4"}, attempt: {san: "d4", uci: "d2d4", pending: false, grade: {klass: "good", winAfter: 50, rank: 2}}};'
+            + ' retryEngine = {dispose() { disposed++; }}; report = {opts: {multipv: 1}, positions: [{lines: []}]}; };\nvar report = null;', c);
+        let threw = null;
+        try { vm.runInContext('arm(); renderRetry();', c); } catch (e) { threw = String(e); }
+        ok('REVIEW1-RARE-1: a Retry search answering on another options page does not throw on the missing #rv_lines', !threw, threw);
+        ok('REVIEW1-RARE-1: ...and it ends Retry and disposes its engine, without rebuilding a board that is not there',
+           vm.runInContext('retry === null && retryEngine === null && disposed === 1 && rebuilt === 0', c), vm.runInContext('[!!retry, !!retryEngine, disposed, rebuilt]', c));
+        vm.runInContext('arm(); disposed = 0; location.hash = "#review"; leaveRetryOnRoute();', c);
+        const stay = vm.runInContext('[!!retry, disposed]', c);
+        vm.runInContext('location.hash = "#settings/general"; leaveRetryOnRoute();', c);
+        const left = vm.runInContext('[!!retry, !!retryEngine, disposed]', c);
+        ok('REVIEW1-RARE-1: a route change away from Review ends an idle Retry and frees its engine; staying on Review keeps it',
+           JSON.stringify(stay) === '[true,0]' && JSON.stringify(left) === '[false,false,1]', {stay, left});
+        ok('REVIEW1-RARE-1: onInit binds the route listener once per injection, like pagehide',
+           /removeEventListener\('hashchange', leaveRetryOnRoute\);\s*window\.addEventListener\('hashchange', leaveRetryOnRoute\)/.test(rj));
+    } catch (e) { fails++; console.log('FAIL REVIEW1-RARE-1 threw: ' + (e && e.stack || e)); }
+}
