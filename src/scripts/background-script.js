@@ -382,7 +382,14 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
       // Follow-screen loop in a background tab read another tab's board.
       const tab = await tabOfAsker(msg, sender);
       if (!tab || tab.id == null) return {error: 'no sender tab'};
-      if (!tab.active) return {error: 'tab is not visible'};
+      // sender.tab is a snapshot from the send, and the capture takes whatever the window shows NOW: the
+      // window's active tab is read again before and after it, so a tab switch in between drops the
+      // frame instead of reading another tab's board.
+      const shown = async () => {
+        const [act] = await chrome.tabs.query({active: true, windowId: tab.windowId}).catch(() => []);
+        return act?.id === tab.id;
+      };
+      if (!tab.active || !(await shown())) return {error: 'tab is not visible'};
       // JPEG, not PNG: megabytes of lossless encode for a frame downsampled to 256x256 (see
       // SNAP_JPEG_QUALITY).
       const t0 = Date.now();
@@ -392,6 +399,7 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
       // a panel that hid itself for the frame can come back now, not after the read
       const notify = msg.captureAndRecognize.notify;
       if (typeof notify === 'string') chrome.tabs.sendMessage(tab.id, {snapCaptured: notify}, () => void chrome.runtime.lastError);
+      if (!(await shown())) return {error: 'tab is not visible'};
       await ensureOffscreen();
       const t1 = Date.now();
       // clientId: the cached board box is per panel, or same-sized windows shared one crop

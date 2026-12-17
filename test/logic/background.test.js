@@ -3210,3 +3210,30 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
         ok(`BACKGROUND1-RARE-6: ${engine}: ...and a real answer is still cached`, third.bestmove === 'e2e4' && fetches === 2, {third, fetches});
     }
 })().catch(e => { fails++; console.log('FAIL BACKGROUND1-RARE-6 checks threw: ' + (e && e.stack || e)); });
+
+// ==== BACKGROUND1-RARE-2: a tab switch during the Follow-screen capture drops the frame ====
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const s = b.indexOf('  if (msg.captureAndRecognize) {'), e = b.indexOf('\n  }\n', s) + 4;
+    const handler = b.slice(s, e);
+    // `active`: the window's active tab id before the capture, then after it
+    const run = (active) => new Promise((res) => {
+        const log = {recognised: 0, queries: 0};
+        const chrome = {runtime: {lastError: null, sendMessage: async () => { log.recognised++; return {fen: 'x'}; }},
+            tabs: {query: async (q) => [{id: active[Math.min(log.queries++, active.length - 1)], windowId: q.windowId}],
+                   captureVisibleTab: async () => 'data:image/jpeg;base64,AAAA', sendMessage() {}}};
+        const sendResponse = (r) => res({r, log});
+        new Function('msg', 'sender', 'chrome', 'sendResponse',
+            'let snapCaptureMs, snapRecogniseMs, snapStages, snapBytes; const SNAP_JPEG_QUALITY = 80;'
+            + 'const tabOfAsker = async (m, s) => s.tab; const ensureOffscreen = async () => {};'
+            + 'const reply = (p) => { p.then(sendResponse).catch(e => sendResponse({error: String(e)})); return true; };'
+            + handler)({captureAndRecognize: {crop: null}}, {tab: {id: 7, windowId: 1, active: true}}, chrome, sendResponse);
+    });
+    const stay = await run([7, 7]), away = await run([7, 9]), before = await run([9]);
+    ok('BACKGROUND1-RARE-2: the asker still in front after the capture: the frame is recognised', stay.r.fen === 'x' && stay.log.recognised === 1, stay);
+    ok('BACKGROUND1-RARE-2: a switch to another tab during the capture drops the frame unread',
+       away.r.error === 'tab is not visible' && away.log.recognised === 0, away);
+    ok('BACKGROUND1-RARE-2: ...and so does a switch made before the capture (sender.tab still says active)',
+       before.r.error === 'tab is not visible' && before.log.recognised === 0, before);
+})().catch(e => { fails++; console.log('FAIL BACKGROUND1-RARE-2 checks threw: ' + (e && e.stack || e)); });
