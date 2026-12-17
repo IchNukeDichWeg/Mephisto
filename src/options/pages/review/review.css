@@ -304,8 +304,11 @@ html.dark .rv-player .rv-p-title { color: #c9a227; }
 .rv-board .black-3c85d .notation-322f9 { color: #33210f; }
 .rv-board img { display: block; }
 
-.rv-nav { display: flex; gap: 6px; margin-top: 10px; }
-.rv-nav .set-btn { min-width: 42px; }
+/* The row wraps and a label never does: the 42px min-width let the buttons shrink below their text,
+   so in Russian at an 820px window "‹ Ошибка" broke out of its 30px height and "Перевернуть" ran
+   past its border (the row needs about 463px, the column had 423px). */
+.rv-nav { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.rv-nav .set-btn { min-width: 42px; white-space: nowrap; }
 
 .rv-detail {
     /* never shrink: squeezed in the board-height column, the border cut through the commentary */

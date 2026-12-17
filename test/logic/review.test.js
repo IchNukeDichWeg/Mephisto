@@ -4805,3 +4805,10 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const rings = [ratio(theme(lightRoot, ring) || '#ffffff', theme(lightRoot, 'mp-bg')), ratio(theme(darkRoot, ring) || '#16171b', theme(darkRoot, 'mp-bg'))];
     ok('SHOT-REVIEW-10: ...the dots\' ring is 3:1 or more on both pages (the white and black fills are not)', rings.every(r => r >= 3), [ring, rings]);
     ok('SHOT-REVIEW-10: ...and the exported dark block keeps the gold', /\.rv-player \.rv-p-title \{ color: #c9a227; \}/.test(declSrc(rsrc, 'EXPORT_RESET'))); }
+// ---- audit 3.1.343 SHOT-REVIEW-16: the board nav row wraps instead of squeezing its labels ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const css = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8');
+    const rule = (sel) => { const i = css.indexOf('\n' + sel + ' {'); return i < 0 ? '' : css.slice(i, css.indexOf('}', i)); };
+    // measured in the rig: Russian at an 820px window, "Перевернуть" ran past its border, "‹ Ошибка" left its 30px height
+    ok('SHOT-REVIEW-16: .rv-nav wraps and its button labels stay on one line',
+       /flex-wrap:\s*wrap/.test(rule('.rv-nav')) && /white-space:\s*nowrap/.test(rule('.rv-nav .set-btn')), [rule('.rv-nav'), rule('.rv-nav .set-btn')]); }
