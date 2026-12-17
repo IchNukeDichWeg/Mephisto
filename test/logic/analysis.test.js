@@ -2669,3 +2669,22 @@ globalThis.largeBoardTable = () => {
        && /\.an-movescell \{[^}]*grid-row: 3;[^}]*position: static;/.test(cq[2])
        && /\.an-boardrow \.an-nav \{ grid-column: 1 \/ -1; grid-row: 4; \}/.test(cq[2]));
 }
+// ---- SHOT-ANALYSIS-22: the board coordinates on Analysis and Game Review are AA on their own square (were 1.9:1) ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const lum = (h) => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255)
+        .map(x => x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+    const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+    const lib = fs.readFileSync(ROOT + '/lib/chessboard/chessboard.min.css', 'utf8');
+    const sq = (cls) => (lib.match(new RegExp(`\\.${cls}\\{background-color:(#[0-9a-f]{6})`, 'i')) || [, '#000000'])[1];
+    const got = {};
+    for (const [file, pre] of [['analysis/analysis.css', 'an-board'], ['review/review.css', 'rv-board']]) {
+        const css = fs.readFileSync(ROOT + '/src/options/pages/' + file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+        const col = (cls) => (css.match(new RegExp(`\\.${pre} \\.${cls} \\.notation-322f9 \\{ color: (#[0-9a-f]{6}); \\}`, 'i')) || [, null])[1];
+        const base = (css.match(new RegExp(`\\.${pre} \\.notation-322f9 \\{([^}]*)\\}`)) || [, ''])[1];
+        const light = col('white-1e1d7'), dark = col('black-3c85d');
+        got[pre] = { light: light && +ratio(light, sq('white-1e1d7')).toFixed(2), dark: dark && +ratio(dark, sq('black-3c85d')).toFixed(2), base };
+        ok(`SHOT-ANALYSIS-22: ${pre} coordinates are 4.5:1 or more on both square colours, at full opacity`,
+           !!light && !!dark && ratio(light, sq('white-1e1d7')) >= 4.5 && ratio(dark, sq('black-3c85d')) >= 4.5 && !/opacity/.test(base), got[pre]);
+    }
+}

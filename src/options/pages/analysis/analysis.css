@@ -87,7 +87,12 @@ html.dark .an-status.an-err { color: #f07a7a; }
 .an-boardrow .an-nav { grid-column: 3; grid-row: 2; margin-top: 0; }
 .an-board-wrap { position: relative; width: 100%; aspect-ratio: 1; }
 .an-board { width: 100%; height: 100%; }
-.an-board .notation-322f9 { font-size: 11px; opacity: .8; }
+/* chessboard.js draws each coordinate in the other square's colour, 2.2:1, and opacity .8 made it 1.9:1.
+   Both shades are AA (4.5:1) on their own square: #7a5230 4.97:1 on #f0d9b5, #33210f 4.88:1 on #b58863.
+   Light text on the dark squares tops out at 3.15:1 (white), so both read dark. */
+.an-board .notation-322f9 { font-size: 11px; }
+.an-board .white-1e1d7 .notation-322f9 { color: #7a5230; }
+.an-board .black-3c85d .notation-322f9 { color: #33210f; }
 .an-board img { display: block; }
 .an-arrows { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
 
