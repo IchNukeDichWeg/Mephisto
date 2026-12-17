@@ -7943,6 +7943,23 @@ function hotkey_pretty(k) {
 // an inline one beats the .qs-hk margin-left:auto that puts the row hints in one column at the right edge.
 const HOTKEY_HINT_CSS = 'font-size:0.82em';
 
+// A row hint that pushes its label onto a second line is hidden: Russian "Режим подсказки (H)" wrapped
+// and made its row taller than its neighbours. The label is what the row is for, and the key is still
+// on the shortcut sheet. A label that wraps without the hint keeps it, the hint is not the cause.
+function fit_hotkey_hint(label) {
+    const hk = label.querySelector('.qs-hk');
+    const text = [...label.childNodes].find(n => n.nodeType === 3 && n.textContent.trim());
+    if (!hk || !text || !label.getClientRects().length) return; // a closed tab: no layout to measure yet
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    const lines = () => new Set([...range.getClientRects()].map(r => Math.round(r.top))).size;
+    hk.hidden = false;
+    if (lines() > 1) { hk.hidden = true; if (lines() > 1) hk.hidden = false; }
+}
+// Rows in a closed tab or the folded More have no size when the hints are made; the observer fits
+// each one when it first gets a size.
+let hotkey_hint_fit_obs = null;
+
 // Shows the bound key on each toggle label, e.g. "Autoplay (A)", from the live bindings.
 function annotate_hotkey_labels() {
     const keys = MephistoConfig.hotkeys();
@@ -7964,6 +7981,9 @@ function annotate_hotkey_labels() {
         if (!keys[action]) { label.querySelector('.qs-hk')?.remove(); continue; }
         // updated, not skipped if present: a rebound key must not advertise the old one
         hint_in(label, 'qs-hk').textContent = `(${hotkey_pretty(keys[action])})`;
+        fit_hotkey_hint(label);
+        if (typeof ResizeObserver === 'function')
+            (hotkey_hint_fit_obs ||= new ResizeObserver(es => es.forEach(e => fit_hotkey_hint(e.target)))).observe(label);
     }
     // the title bar's two buttons: the content script's markup, in the same shadow root
     for (const [action, cls] of [['compact', 'mephisto-overlay-compact'],

@@ -12067,7 +12067,7 @@ const G1 = (() => {
     const input = {closest: () => ({querySelector: () => label})};
     const btn = {dataset: {}, title: 'Minimise', querySelector: () => null, appendChild() {}};
     const c = vm.createContext({MephistoConfig: {hotkeys: () => ({autoplay: 'a', minimize: 'i'})}, HOTKEY_TOGGLES: {autoplay: 'qs_autoplay'},
-        document: {createElement: mk},
+        document: {createElement: mk}, fit_hotkey_hint() {},
         PANEL_ROOT: {getElementById: () => input, querySelector: s => (s === '.mephisto-overlay-min' ? btn : null)}, hotkey_pretty: k => k.toUpperCase()});
     vm.runInContext(declSrc(psrc, 'HOTKEY_HINT_CSS') + '\n' + declSrc(psrc, 'annotate_hotkey_labels'), c);
     c.annotate_hotkey_labels();
@@ -12075,4 +12075,24 @@ const G1 = (() => {
     ok('SHOT-PANEL-11: the row hint carries no inline margin, so the stylesheet\'s margin-left:auto puts it at the right edge',
        !!row && !/margin/.test(row.style.cssText || '') && /\.qs-label \.qs-hk \{ margin-left: auto;/.test(css), row && row.style.cssText);
     ok('SHOT-PANEL-11: ...and the title-bar hint keeps its 3px gap from the glyph', !!bar && bar.style.marginLeft === '3px', bar && bar.style);
+}
+// ---- audit 3.1.343 POPUP4-VIS-9: a hint that wraps its label goes, one that is not the cause stays ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    // a fake layout: the text takes `w` px, the hint 30 px unless hidden, the label line is 110 px
+    const fit = (w) => {
+        const hk = {hidden: false};
+        const text = {nodeType: 3, textContent: 'Режим подсказки'};
+        const label = {querySelector: s => (s === '.qs-hk' ? hk : null), childNodes: [text], getClientRects: () => [{}]};
+        const c = vm.createContext({document: {createRange: () => ({selectNodeContents() {},
+            getClientRects: () => (w + (hk.hidden ? 0 : 30) > 110 ? [{top: 0}, {top: 16}] : [{top: 0}])})}});
+        vm.runInContext(declSrc(psrc, 'fit_hotkey_hint'), c);
+        c.fit_hotkey_hint(label);
+        return hk.hidden;
+    };
+    ok('POPUP4-VIS-9: a label that fits alone but wraps with its "(H)" loses the hint', fit(100) === true);
+    ok('POPUP4-VIS-9: ...one that fits with it keeps it, and one that wraps anyway keeps it too', fit(60) === false && fit(140) === false);
+    ok('POPUP4-VIS-9: every row hint is fitted when made and again when its row first gets a size',
+       /fit_hotkey_hint\(label\);\s*if \(typeof ResizeObserver === 'function'\)\s*\(hotkey_hint_fit_obs \|\|= new ResizeObserver\(es => es\.forEach\(e => fit_hotkey_hint\(e\.target\)\)\)\)\.observe\(label\);/.test(declSrc(psrc, 'annotate_hotkey_labels')));
 }
