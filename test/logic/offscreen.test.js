@@ -1580,3 +1580,42 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        calls.some(([s, o]) => s === 1900 && o === 1500) && calls.some(([s, o]) => s === eloBucketOf(c2, 1900) && o === eloBucketOf(c2, 1500)), calls);
     function eloBucketOf(ctx, v) { return vm.runInContext(`eloBucket(${v})`, ctx); }
 })().catch(e => { fails++; console.log('FAIL MAIA SCORE checks threw: ' + (e && e.stack || e)); });
+
+// ==== A SYSTEM SLEEP DOES NOT READ AS EVERY PANEL GOING SILENT ====
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // The whole offscreen host on a simulated clock. A suspend is the wall clock jumping while no timer
+    // runs; at wake the 20 s sweep fires before the client's next ping.
+    const src = fs.readFileSync(ROOT + '/src/offscreen/offscreen.js', 'utf8').replace(/await import\(/g, 'await __imp(');
+    let now = 1e6, listener; const timers = [], out = [], uci = [];
+    const tick = () => new Promise(r => setImmediate(r));
+    const mk = (fn, ms, iv) => { const t = {at: now + ms, fn, iv}; timers.push(t); return t; };
+    const advance = async (ms) => { await tick(); const end = now + ms;
+        for (;;) { timers.sort((a, b) => a.at - b.at); const t = timers[0]; if (!t || t.at > end) break;
+            now = t.at; if (t.iv) t.at += t.iv; else timers.shift(); t.fn(); await tick(); } now = end; await tick(); };
+    const sleepFor = (ms) => { now += ms; for (const t of timers) t.at += ms; };   // timers pause, Date.now() does not
+    const c = {console: {log() {}}, Date: {now: () => now},
+        setTimeout: (f, ms) => mk(f, ms, 0), setInterval: (f, ms) => mk(f, ms, ms),
+        clearTimeout: (t) => { const i = timers.indexOf(t); if (i >= 0) timers.splice(i, 1); },
+        window: {close() {}},
+        __imp: async () => ({default: () => new Promise(r => mk(() => r({uci(l) { uci.push(l); }, getRecommendedNnue: () => null, setNnueBuffer() {}}), 5, 0))}),
+        chrome: {runtime: {sendMessage: (m) => out.push(m), onMessage: {addListener: (f) => listener = f}}}};
+    vm.createContext(c); vm.runInContext(src, c);
+    const msg = (id, o) => listener({toOffscreen: true, clientId: id, ...o}, {}, () => {});
+    const has = (id) => vm.runInContext(`Object.keys(clients).includes(${JSON.stringify(id)})`, c);
+    msg('rv-0', {cmd: 'init', engine: 'stockfish-11-hce', variant: 'chess'});
+    await advance(30);
+    msg('rv-0', {cmd: 'uci', line: 'go depth 20'});
+    await advance(5000);
+    sleepFor(6 * 60000);                     // the lid closed for 6 minutes mid-search
+    await advance(16000);                    // the sweep fires at wake, before the next ping
+    ok('SLEEP: a 6 min suspend keeps the engine and its running search (no stop, no dispose)',
+       has('rv-0') && !uci.includes('stop'), {has: has('rv-0'), uci});
+    sleepFor(2 * 60000);
+    await advance(16000);
+    ok('SLEEP: a 2 min suspend does not stop the search either', !uci.includes('stop'), uci);
+    await advance(90000);                    // awake now, and the client really went silent
+    ok('SLEEP: ...a client silent past the lease while awake is still stopped', uci.includes('stop'), uci);
+    await advance(300000);
+    ok('SLEEP: ...and disposed once silent 5 min', !has('rv-0'));
+})().catch(e => { fails++; console.log('FAIL SLEEP checks threw: ' + (e && e.stack || e)); });

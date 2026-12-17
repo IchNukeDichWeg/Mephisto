@@ -67,7 +67,22 @@ function orphanedSearches(now, lease = LEASE_MS) {
     return Object.keys(searching).filter(id => searching[id] && now - (lastSeen[id] || 0) > lease);
 }
 
+// A sweep far later than LEASE_SWEEP_MS means the machine slept: timers stop in suspend, Date.now() does
+// not, so every silence measured now includes the sleep. The first sweep after wake can run before the
+// panels' 15 s pings, and it stopped every search and, after 5 min, disposed every engine with its
+// bestmove swallowed (a running Game Review then failed after 180 s). Such a sweep re-stamps every client
+// and stops nothing. LEASE_MS + one sweep stays above the ~60 s spacing hidden-page throttling can give.
+const SLEEP_GAP_MS = LEASE_MS + LEASE_SWEEP_MS;
+let lastSweepAt = Date.now();
+
 function stopOrphanedSearches(now = Date.now()) {
+    const gap = now - lastSweepAt;
+    lastSweepAt = now;
+    if (gap > SLEEP_GAP_MS) {
+        console.log(`[Mephisto] offscreen: ${Math.round(gap / 1000)} s without a sweep -- woke from sleep, leases renewed`);
+        for (const id of Object.keys(lastSeen)) lastSeen[id] = now;
+        return;
+    }
     for (const id of orphanedSearches(now)) {
         console.log(`[Mephisto] offscreen: lease expired for ${id} -- stopping an orphaned search`);
         searching[id] = 0;
