@@ -3310,3 +3310,42 @@ globalThis.largeBoardTable = () => {
     vm.runInContext('render();', c);
     ok('ANALYSIS-VIS-16: ...and with no table, nothing is marked stale', !cls.has('an-cmp-stale'), [...cls]);
 })().catch(e => { fails++; console.log('FAIL ANALYSIS-VIS-16 checks threw: ' + (e && e.stack || e)); });
+// ---- audit 3.1.343 ANALYSIS-RARE-10: an armed pocket piece does not hijack a piece's click-click move ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const fn = (head) => declOf(aj, head);
+    // a 400px board, white at the bottom: square (file f, rank r) is at x = 25 + 50f, y = 25 + 50(8 - r)
+    const listeners = {};
+    const host = {querySelector: () => null, getBoundingClientRect: () => ({left: 0, top: 0, width: 400, height: 400}),
+                  addEventListener: (type, f, capture) => { listeners[type] = {f, capture}; }};
+    const at = (sq) => ({clientX: 25 + 50 * (sq.charCodeAt(0) - 97), clientY: 25 + 50 * (8 - Number(sq[1]))});
+    const played = [];
+    const c = vm.createContext({host, played, occupied: new Set(['c1', 'e1', 'e8'])});
+    vm.runInContext(`var flipped = false, positions = [{fen: 'zh'}], cursor = 0; const anVariant = () => 'crazyhouse';
+        const newChess = () => ({get: (sq) => occupied.has(sq) ? {type: 'b'} : null});
+        function playMove(from, to, promo, drop) { played.push(drop ? drop + '@' + to : from + to); return true; }
+        function renderPockets() {}
+        ${fn('let armedDrop')}
+        ${fn('function armDrop(')}
+        ${fn('function wireDropClicks(')}
+        wireDropClicks(host);`, c);
+    const press = (sq) => { listeners.pointerdown?.f(at(sq)); listeners.click?.f(at(sq)); };
+    // arm the pocket knight, change your mind: click the c1 bishop, then its target g5
+    vm.runInContext('armedDrop = null; armDrop("n")', c);   // armDrop toggles: start disarmed
+    press('c1'); press('g5');
+    ok('ANALYSIS-RARE-10: knight armed, then the bishop clicked and g5 clicked: no knight is dropped on g5',
+       !c.played.includes('n@g5') && vm.runInContext('armedDrop', c) === null, {played: c.played, armed: vm.runInContext('armedDrop', c)});
+    // a drag from the bishop ends with a click on the empty target: also no drop
+    c.played.length = 0;
+    vm.runInContext('armedDrop = null; armDrop("n")', c);   // armDrop toggles: start disarmed
+    listeners.pointerdown?.f(at('c1')); listeners.click?.f(at('f4'));
+    ok('ANALYSIS-RARE-10: ...a drag off a piece that ends on an empty square drops nothing either', c.played.length === 0, c.played);
+    // control: armed, a click straight on an empty square still drops
+    c.played.length = 0;
+    vm.runInContext('armedDrop = null; armDrop("n")', c);   // armDrop toggles: start disarmed
+    press('f3');
+    ok('ANALYSIS-RARE-10: ...an armed knight clicked straight onto an empty square still drops (N@f3)',
+       JSON.stringify(c.played) === '["n@f3"]', c.played);
+    ok('ANALYSIS-RARE-10: ...both listeners run in the capture phase, ahead of the board\'s own', listeners.pointerdown?.capture === true && listeners.click?.capture === true);
+}

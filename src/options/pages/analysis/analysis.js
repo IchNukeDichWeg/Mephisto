@@ -1349,7 +1349,7 @@ function legalTargets(from) {
 }
 
 // Crazyhouse pockets: two strips that follow the flip. Clicking a held piece ARMS it, the next click
-// on an empty square drops it; clicking it again or Escape disarms.
+// on an empty square drops it; clicking it again, pressing a piece on the board or Escape disarms.
 let armedDrop = null;   // 'p'|'n'|'b'|'r'|'q' from the side to move's pocket, or null
 
 function armDrop(type) {
@@ -1387,20 +1387,31 @@ function renderPockets() {
 
 // an armed drop lands on the next board click; with no `from` square, it is read off the geometry
 function wireDropClicks(host) {
-    host.addEventListener('click', (e) => {
-        if (!armedDrop || anVariant() !== 'crazyhouse') return;
+    // the square under the pointer, and whether a piece stands on it (null off the board)
+    const hit = (e) => {
         const inner = host.querySelector('.board-b72b1') || host;
         const r = inner.getBoundingClientRect();
-        if (!r.width) return;
+        if (!r.width) return null;
         const fx = Math.floor(((e.clientX - r.left) / r.width) * 8);
         const fy = Math.floor(((e.clientY - r.top) / r.height) * 8);
-        if (fx < 0 || fx > 7 || fy < 0 || fy > 7) return;
+        if (fx < 0 || fx > 7 || fy < 0 || fy > 7) return null;
         const file = flipped ? 7 - fx : fx;
         const rank = flipped ? fy + 1 : 8 - fy;
         const sq = String.fromCharCode(97 + file) + rank;
+        try { return {sq, occupied: !!newChess(positions[cursor].fen).get(sq)}; } catch (err) { return null; }
+    };
+    // pressing on a piece (to select it or drag it) means the user changed their mind: the armed piece
+    // stayed armed, and the piece's own target click (or the click a drag ends with) dropped it there
+    host.addEventListener('pointerdown', (e) => {
+        if (!armedDrop || anVariant() !== 'crazyhouse') return;
+        if (hit(e)?.occupied) armDrop(null);
+    }, true);
+    host.addEventListener('click', (e) => {
+        if (!armedDrop || anVariant() !== 'crazyhouse') return;
+        const at = hit(e);
         // an occupied square falls through to normal click handling
-        try { if (newChess(positions[cursor].fen).get(sq)) return; } catch (err) { return; }
-        playMove(null, sq, null, armedDrop);
+        if (!at || at.occupied) return;
+        playMove(null, at.sq, null, armedDrop);
     }, true);
 }
 
