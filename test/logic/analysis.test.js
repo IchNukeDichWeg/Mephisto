@@ -4066,3 +4066,27 @@ globalThis.largeBoardTable = () => {
     ok('ANALYSIS: fenPly agrees with maia2 openingPly, so a set-up middlegame is not labelled "Maia-3 in the opening"',
        got.every(([a, b]) => a === b) && got[3][0] >= 10, got);
 }
+// ---- audit 3.1.343 REVIEW1-VIS-14 follow-up: the analysis eval bar writes a mate as its engine lines do ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    try {
+        const c = {console}; c.self = c; vm.createContext(c);
+        vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+        vm.runInContext('var Chess = self.Chess || Chess;', c);
+        const els = {an_evalfill: {style: {}}, an_evallabel: {textContent: '', classList: {toggle() {}}}};
+        Object.assign(c, {$: id => els[id] || null, cfg: () => 4, anVariant: () => 'chess', RANK_COLOURS: ['a', 'b', 'c', 'd', 'e'], RANK_COLOURS_B: ['a', 'b', 'c', 'd', 'e'],
+            sanOf: () => 'x', pvText: () => '', lineRow: (i, col, san, pv, val) => val,
+            Core: {MATE_CP: 100000, isMateScore: cp => Math.abs(cp) > 99000, clamp: (v, a, b) => Math.max(a, Math.min(b, v)), winPercent: () => 50}});
+        vm.runInContext(declSrc(an, 'newChess') + '\n' + decls(an, 'GAME_OVER_BY_RULES', 'gameOverAt', 'legalHere', 'scoreText', 'evalBarText', 'engineRowsHtml', 'renderEval'), c);
+        const pos = {fen: 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4', turn: 'w'};
+        const got = [99997, -99997, -151].map(cp => {
+            const ev = {lines: [{cp, pv: ['h5f7']}]};
+            c.renderEval(pos, ev);
+            return [els.an_evallabel.textContent, c.engineRowsHtml(pos, ev)];
+        });
+        // Black's mate is "#-3", the house form since VIS-FORMATS-11 (Game Review's scoreText)
+        ok('REVIEW1-VIS-14: the analysis bar reads #3 / #-3 exactly as the engine line beside it, a cp eval keeps its number',
+           JSON.stringify(got) === JSON.stringify([['#3', '#3'], ['#-3', '#-3'], ['-1.5', '-1.51']]), got);
+    } catch (e) { fails++; console.log('FAIL REVIEW1-VIS-14 analysis bar threw: ' + (e && e.stack || e)); }
+}
