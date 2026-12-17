@@ -963,9 +963,9 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const pb = fs.readFileSync(ROOT + '/src/scripts/panel-board.js', 'utf8');
     ok('panel-board.js calls onRender after the board is in the DOM (8x8 renderer)',
        /host\.appendChild\(board\);\s*\n\s*if \(onRender\) \{ try \{ onRender\(pos, board\)/.test(pb));
-    ok('both toggles are live config keys and re-render the board on change',
+    ok('both toggles are live config keys and re-render the board on change (the 8x8 one only: VIS-PANELBOARD-10)',
        /'material_balance', 'square_heatmap',/.test(psrc)
-       && /key === 'material_balance' \|\| key === 'square_heatmap'\) \{ try \{ board\.resize\(\)/.test(psrc));
+       && /key === 'material_balance' \|\| key === 'square_heatmap'\) && !board4pc\) \{ try \{ board\.resize\(\)/.test(psrc));
     const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
     ok('#material is one clipped line and costs no height while hidden',
        /#material \{[^}]*height: 20px;[^}]*white-space: nowrap;/.test(css)
@@ -12249,4 +12249,23 @@ const G1 = (() => {
     // a move really sent from A still blocks a second one there
     vm.runInContext(`request_automove('e7e5')`, c);
     ok('POPUP4-RARE-2: ...and once really sent, a second move from the same position is still refused', c.timers.length === 0 && c.sent.length === 1, c.sent);
+}
+// ---- audit 3.1.343 VIS-PANELBOARD-10: a Material Balance / Heatmap change mid 4-player game must not paint the 8x8 board over the 14x14 one ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    // the live-config handler's own line, run for each key and board state
+    const at = s.indexOf("if ((key === 'material_balance' || key === 'square_heatmap')");
+    const line = at < 0 ? s.slice(s.indexOf("if (key === 'material_balance' || key === 'square_heatmap')"), s.indexOf('\n', s.indexOf("if (key === 'material_balance' || key === 'square_heatmap')")))
+                        : s.slice(at, s.indexOf('\n', at));
+    const run = (key, fourpc) => {
+        const c = vm.createContext({key, resized: 0});
+        vm.runInContext(`var board = {resize() { resized++; }}, board4pc = ${fourpc ? '{}' : 'null'};\n${line}`, c);
+        return c.resized;
+    };
+    ok('VIS-PANELBOARD-10: with the 4-player board up, a Material Balance change leaves #board alone (was an 8x8 repaint over it)', run('material_balance', true) === 0, run('material_balance', true));
+    ok('VIS-PANELBOARD-10: ...and a Square Control Heatmap change too', run('square_heatmap', true) === 0, run('square_heatmap', true));
+    ok('VIS-PANELBOARD-10: ...on the 8x8 board both still repaint at once', run('material_balance', false) === 1 && run('square_heatmap', false) === 1);
+    ok('VIS-PANELBOARD-10: ...and leaving 4-player chess repaints the 8x8 board (with the current overlays)',
+       /function hide_4pc_board\(\) \{[\s\S]*?board\.position\(board\.position\(\)\);/.test(s));
 }

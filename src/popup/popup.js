@@ -9254,7 +9254,9 @@ function watch_config_changes() {
                     own_book = null;
                     if (last_eval.fen) { request_explorer(last_eval.fen); request_own_book(last_eval.fen); }
                 }
-                if (key === 'material_balance' || key === 'square_heatmap') { try { board.resize(); } catch (e) { /* */ } }
+                // not while the 14x14 board owns the shared #board host: the 8x8 render painted the last
+                // two-player position over it until the next 4-player move (it has neither overlay)
+                if ((key === 'material_balance' || key === 'square_heatmap') && !board4pc) { try { board.resize(); } catch (e) { /* */ } }
                 // display-only: repaint now; with Autoplay off there may be no next frame
                 if (key === 'tablebase' || key === 'tablebase_show') { draw_moves(); update_evaluation(last_eval_string); }
                 if (key === 'refute' || key === 'second_opinion' || key === 'human_error') {
