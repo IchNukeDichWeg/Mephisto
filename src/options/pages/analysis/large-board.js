@@ -189,7 +189,7 @@ function engineDied(why) {
     disposeEngine();
     status(died, 'err');
     lastLines = [];         // lines from a search that crashed are not shown as its answer
-    renderLines(null, 'not running');
+    renderLines(null, notRunning());
     drawArrow();
 }
 
@@ -234,7 +234,7 @@ function refresh() {
     chain = chain.then(() => refreshNow(want, gen)).catch(e => {
         disposeEngine();   // never cache an engine a refresh failed on
         status(died || String(e.message || e), 'err');
-        renderLines(null, 'not running');    // see renderLines: nothing is searching after a failure
+        renderLines(null, notRunning());    // see renderLines: nothing is searching after a failure
     });
     return chain;
 }
@@ -263,12 +263,12 @@ async function refreshNow(want, gen) {
     render();
     renderMoves();
     if (impossible) {
-        renderLines(null, 'not running');
+        renderLines(null, notRunning());
         const why = t('an.err_king_en_prise', 'the side not to move is in check, so this position cannot happen -- check whose turn it is');
         return status(t('an.lg_bad_fen', 'Not a {game} FEN: {why}', {game: gameName(), why}), 'err');
     }
     if (!legal.length) {
-        renderLines(null, 'not running');
+        renderLines(null, notRunning());
         return status(t('an.lg_no_moves', 'No legal moves: the side to move has lost.'));
     }
     const o = getOpts();
@@ -283,8 +283,12 @@ async function refreshNow(want, gen) {
     if (!o.depth && o.secs) budgetTimer = setTimeout(() => {
         stopSearch().then(() => {
             if (gen !== posGen || live) return;
+            // the state, not the words: they are translated (see renderLines)
             const m = $('an_lg_meta');
-            if (m && /^depth /.test(m.textContent) && !/done/.test(m.textContent)) m.textContent += ` · done (${o.secs}s)`;
+            if (m && m.dataset.state === 'search') {
+                m.textContent += ` · ${t('an.meta_done_secs', 'done ({secs}s)', {secs: o.secs})}`;
+                m.dataset.state = 'done';
+            }
         });
     }, o.secs * 1000);
 }
@@ -394,10 +398,17 @@ function drawArrow() {
     g.innerHTML = `<line x1="${fx}" y1="${fy}" x2="${fx + (tx - fx) * k}" y2="${fy + (ty - fy) * k}" class="an-lg-best" marker-end="url(#an-lg-head)"/>`;
 }
 
-// `idle` names an end state (no search will run); renderLines(null) alone says "thinking…".
+const notRunning = () => t('an.not_running', 'not running');
+
+// `idle` names an end state (no search will run); renderLines(null) alone says "thinking…". The meta's
+// dataset.state ('search' | 'done' | '') is what the budget timer reads, as its words are translated.
 function renderLines(res, idle) {
     const host = $('an_lg_lines'), meta = $('an_lg_meta');
-    if (meta) meta.textContent = idle || (res ? `depth ${res.depth}${res.nodes ? ` · ${(res.nodes / 1000).toFixed(0)}k` : ''}${res.done ? ' · done' : ''}` : '');
+    if (meta) {
+        meta.textContent = idle || (res ? t('an.meta_depth', 'depth {depth}', {depth: res.depth})
+            + `${res.nodes ? ` · ${(res.nodes / 1000).toFixed(0)}k` : ''}${res.done ? ` · ${t('an.meta_done', 'done')}` : ''}` : '');
+        meta.dataset.state = idle || !res ? '' : res.done ? 'done' : 'search';
+    }
     const h = $('an_lg_lines_h');
     if (h && game) h.textContent = t('an.lg_lines', 'Engine lines, scored for {side}', {side: sideName('w')});
     if (!host) return;
@@ -409,7 +420,7 @@ function renderLines(res, idle) {
             <span class="an-lrank">${i + 1}</span>
             <span class="an-lmove">${esc(l.pv[0])} <span class="an-lpv">${esc(l.pv.slice(1, 10).join(' '))}</span></span>
             <span class="an-lval">${esc(val)}</span></div>`;
-    }).join('') : `<div class="an-lrow"><span></span><span class="an-lval">${esc(idle || 'thinking…')}</span><span></span></div>`;
+    }).join('') : `<div class="an-lrow"><span></span><span class="an-lval">${esc(idle || t('an.thinking', 'thinking…'))}</span><span></span></div>`;
 }
 
 function renderMoves() {

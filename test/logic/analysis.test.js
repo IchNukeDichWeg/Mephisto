@@ -254,7 +254,7 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
     ok('an Analysis engine that fails to start stops saying "thinking…" in its column and its lines, and says why on the status line',
-       /const notRunning = \(col\) => \{\s*const m = \$\(`an_\$\{col\}_meta`\), l = \$\(`an_\$\{col\}_lines`\);\s*if \(m\) m\.textContent = 'not running';\s*if \(l\) l\.innerHTML = '[^']*not running/.test(an)
+       /const notRunning = \(col\) => \{\s*const m = \$\(`an_\$\{col\}_meta`\), l = \$\(`an_\$\{col\}_lines`\);\s*setMeta\(m, tr\('an\.not_running', 'not running'\)\);\s*if \(l\) l\.innerHTML = `[^`]*tr\('an\.not_running', 'not running'\)/.test(an)
        && /try \{ e = await ensureEngine\(\); \} catch \(err\) \{[\s\S]{0,300}?notRunning\('engine'\);[\s\S]{0,100}?return status\(String\(err\.message \|\| err\), 'err'\);/.test(an)); }
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // Compare nets asks Maia-1 only for a band it has (F15)
@@ -267,7 +267,7 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
        JSON.stringify(got) === JSON.stringify(['2200', '1900', '2200', '1500', '1100', '1100']), got);
     ok('...the Maia-2 column says when it is Maia-3\'s opening answer, on the same ply limit as offscreen/maia2.js',
        asrc.match(/const MAIA2_FIRST_PLY = (\d+);/)[1] === fs.readFileSync(ROOT + '/src/offscreen/maia2.js', 'utf8').match(/export const MAIA2_FIRST_PLY = (\d+);/)[1]
-       && /net\.id === 'maia2' && fenPly\(pos\.fen\) < MAIA2_FIRST_PLY\) \? `\$\{net\.label\} \(Maia-3 in the opening\)`/.test(asrc));
+       && /net\.id === 'maia2' && fenPly\(pos\.fen\) < MAIA2_FIRST_PLY\) \? tr\('an\.cmp_maia3_opening', '\{net\} \(Maia-3 in the opening\)', \{net: net\.label\}\)/.test(asrc));
     ok('...and the column is labelled with the band it actually played (Maia-2 at the rating it can tell apart, ANALYSIS-6)', /const netBand = net\.id === 'maia' \? nearestMaia1Band\(band\)\s*: net\.id === 'maia2' \? ratingFor\('maia2', band\) : band;/.test(asrc) && /maiaLevel: netBand,\s*elos: \[netBand, netBand\]/.test(asrc)); }
 // ---- OPT-5: analyses queued on a left page do not run ----
 {
@@ -403,8 +403,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
     vm.runInContext('var Chess = self.Chess || Chess;', c);
     const els = {an_evalfill: {style: {}}, an_evallabel: {textContent: '', classList: {toggle() {}}}, an_engine_lines: {innerHTML: '', querySelectorAll: () => []}};
-    Object.assign(c, {wireLineClicks() {}, $: id => els[id] || null, cfg: () => 3, anVariant: () => 'chess', Core: {MATE_CP: 100000, isMateScore: cp => Math.abs(cp) > 90000, clamp: (v, a, b) => Math.max(a, Math.min(b, v)), winPercent: () => 50}});
-    vm.runInContext(declSrc(an, 'newChess') + '\n'
+    Object.assign(c, {wireLineClicks() {}, esc: String, $: id => els[id] || null, cfg: () => 3, anVariant: () => 'chess', Core: {MATE_CP: 100000, isMateScore: cp => Math.abs(cp) > 90000, clamp: (v, a, b) => Math.max(a, Math.min(b, v)), winPercent: () => 50}});
+    vm.runInContext(decls(an, 'tr', 'newChess')
         + decls(an, 'GAME_OVER_BY_RULES', 'gameOverAt', 'emptyColumnWord', 'renderEval') + '\n'
         + decls(an, 'legalHere', 'engineRowsHtml', 'renderEngineLines'), c);
     const mate = {fen: 'rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3', turn: 'w'};
@@ -508,7 +508,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             function setCfg() {} function onVariantChange() {} const PGN_VARIANTS = {crazyhouse: 'crazyhouse'};
             ${decls(aj, 'threeCheckCounts', 'liftHoldings', 'newChess')}
             ${decls(aj, 'mkNode')}
-            ${decls(aj, 'variantName', 'engineLabel', 'setPick')}
+            ${decls(aj, 'tr', 'variantName', 'engineLabel', 'setPick')}
             ${decls(aj, 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras')}`, c);
         const fen = 'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R[Nq] w KQkq - 0 1';
         const load = (text) => { c.box.value = text; vm.runInContext('loadFromInput()', c); return vm.runInContext('treeRoot', c); };
@@ -526,7 +526,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const c = {console, variant: 'chess'}; c.self = c; vm.createContext(c);
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
     Object.assign(c, {anVariant: () => c.variant, Core: {MATE_CP: 100000}});
-    vm.runInContext(declSrc(an, 'newChess') + '\n'
+    vm.runInContext(decls(an, 'tr', 'newChess')
         + decls(an, 'GAME_OVER_BY_RULES', 'gameOverAt', 'emptyColumnWord'), c);
     const word = (variant, fen, turn) => { c.variant = variant; return [c.emptyColumnWord({fen, turn}, true), c.gameOverAt({fen, turn})?.cp ?? null]; };
     ok('ANALYSIS-2: Antichess, the side to move has no pieces: "game over", no 0.0',
@@ -553,7 +553,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         function loadFromInput() { status(...loadLine); }
         ${declSrc(an, 'status')}
         ${decls(an, 'NATIVE_960_WASM', 'engineFor')}
-        ${decls(an, 'variantName', 'engineLabel', 'setPick')}
+        ${decls(an, 'tr', 'variantName', 'engineLabel', 'setPick')}
         ${decls(an, 'onVariantChange', 'refuseFairyOnly', 'swapNote')}`, c);
     Object.assign(conf, {an_variant: 'fischerandom', an_engine: 'sf18-native', an_engine2: ''});
     c.onVariantChange(false);
@@ -654,7 +654,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         function loadFromInput() { status(...loadLine); }
         ${declSrc(an, 'status')}
         ${decls(an, 'NATIVE_960_WASM', 'engineFor')}
-        ${decls(an, 'variantName', 'engineLabel', 'setPick')}
+        ${decls(an, 'tr', 'variantName', 'engineLabel', 'setPick')}
         ${decls(an, 'onVariantChange', 'refuseFairyOnly', 'swapNote')}`, c);
     Object.assign(conf, {an_variant: 'fischerandom', an_engine: 'sf18-native', an_engine2: ''});
     c.onVariantChange(true);
@@ -686,7 +686,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             function setCfg() {} function onVariantChange() {} const PGN_VARIANTS = {crazyhouse: 'crazyhouse'};
             ${decls(aj, 'threeCheckCounts', 'liftHoldings', 'newChess')}
             ${decls(aj, 'mkNode')}
-            ${decls(aj, 'variantName', 'engineLabel', 'setPick')}
+            ${decls(aj, 'tr', 'variantName', 'engineLabel', 'setPick')}
             ${decls(aj, 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras')}`, c);
         const fen = 'r1bqkbnr/pppp1ppp/2n1p3/3Q~4/8/8/PPPP1PPP/RNB1KBNR[Nn] b KQkq - 0 1';
         const load = (text) => { c.st.length = 0; c.box.value = text; vm.runInContext('treeRoot = null; loadFromInput()', c); return vm.runInContext('treeRoot', c); };
@@ -721,7 +721,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             function setCfg() {} function onVariantChange() {} const PGN_VARIANTS = {crazyhouse: 'crazyhouse'};
             ${decls(aj, 'threeCheckCounts', 'liftHoldings', 'newChess')}
             ${decls(aj, 'mkNode')}
-            ${decls(aj, 'variantName', 'engineLabel', 'setPick')}
+            ${decls(aj, 'tr', 'variantName', 'engineLabel', 'setPick')}
             ${decls(aj, 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras')}`, c);
         // a promoted queen on d5, taken by the e6 pawn; then the pawn that took it moves on to d4
         c.box.value = '[Variant "Crazyhouse"]\n[SetUp "1"]\n[FEN "r1bqkbnr/pppp1ppp/2n1p3/3Q~4/8/8/PPPP1PPP/RNB1KBNR[Nn] b KQkq - 0 1"]\n\n1... exd5 2. N@c3 d4 *';
@@ -753,7 +753,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             ${decls(aj, 'threeCheckCounts', 'liftHoldings', 'newChess')}
             ${decls(aj, 'mkNode')}
             ${decls(aj, 'engineFen')}
-            ${decls(aj, 'variantName', 'engineLabel', 'setPick')}
+            ${decls(aj, 'tr', 'variantName', 'engineLabel', 'setPick')}
             ${decls(aj, 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras')}`, c);
         // b7xa8=Q: Fairy-Stockfish 14.0.1 itself answers "Q~6k/8/8/8/8/8/8/K7[R] b - - 0 1" for this line
         c.box.value = '[Variant "Crazyhouse"]\n[SetUp "1"]\n[FEN "r6k/1P6/8/8/8/8/8/K7[] w - - 0 1"]\n\n1. bxa8=Q *';
@@ -795,7 +795,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             ${declSrc(aj, 'PGN_VARIANTS')}
             ${decls(aj, 'threeCheckCounts', 'liftHoldings', 'newChess')}
             ${decls(aj, 'mkNode')}
-            ${decls(aj, 'variantName', 'engineLabel', 'setPick')}
+            ${decls(aj, 'tr', 'variantName', 'engineLabel', 'setPick')}
             ${decls(aj, 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras')}`, c);
         const load = (from, text) => { c.conf.an_variant = from; c.st.length = 0; c.box.value = text; vm.runInContext('loadFromInput()', c);
             return {variant: c.conf.an_variant, last: c.st[c.st.length - 1]}; };
@@ -901,7 +901,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             ${decls(aj, 'NATIVE_960_WASM', 'engineFor')}
             ${decls(aj, 'threeCheckCounts', 'liftHoldings', 'newChess')}
             ${decls(aj, 'mkNode')}
-            ${decls(aj, 'variantName', 'engineLabel', 'setPick')}
+            ${decls(aj, 'tr', 'variantName', 'engineLabel', 'setPick')}
             ${decls(aj, 'onVariantChange', 'refuseFairyOnly', 'swapNote')}
             ${decls(aj, 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras')}`, c);
         const pick = (variant, engine, text) => {
@@ -941,7 +941,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             function status(t, k) { said.push([t, k]); } function reloadEngine() { reloads++; }
             const ENGINES = [{id: 'sf18-native', label: 'Stockfish 18 (native)', kind: 'native'}, {id: 'stockfish-18-nnue', label: 'Stockfish 18', kind: 'wasm'}];
             ${decls(aj, 'NATIVE_960_WASM', 'engineFor')}
-            ${decls(aj, 'variantName', 'engineLabel', 'setPick')}
+            ${decls(aj, 'tr', 'variantName', 'engineLabel', 'setPick')}
             ${aj.includes('function swapNote(') ? decls(aj, 'swapNote') : ''}
             const FAIRY_ENGINE = 'fairy-stockfish-14-nnue', FAIRY_ONLY = ['crazyhouse'];
             ${aj.includes('function refuseFairyOnly(') ? decls(aj, 'refuseFairyOnly') : ''}
@@ -981,7 +981,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const buf = new ArrayBuffer(16 * rows.length), v = new DataView(buf);
     rows.forEach((r, i) => { v.setBigUint64(i * 16, r.k); v.setUint16(i * 16 + 8, r.m); v.setUint16(i * 16 + 10, r.w); });
     try { vm.runInContext('var bookMoves = null;\n' + cut('const {bufferLookup', 'import {wirePgnDrop}')
-        + decls(an, 'onBookFile', 'keyOf', 'polyglotPositions', 'renderBook'), c); } catch (e) { console.log('slice threw: ' + e.message); }
+        + decls(an, 'tr', 'onBookFile', 'keyOf', 'polyglotPositions', 'renderBook'), c); } catch (e) { console.log('slice threw: ' + e.message); }
     (async () => {
         try { await c.onBookFile({target: {files: [{name: 'big.bin', arrayBuffer: async () => buf}], value: 'x'}}); } catch (e) { c.said = 'threw ' + e.message; }
         ok('ANALYSISB-3: loading a .bin does not expand it entry by entry into a Map', parsed === 0, parsed);
@@ -1130,7 +1130,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             ${declSrc(aj, 'newChess')}
             ${decls(aj, 'threeCheckCounts', 'liftHoldings', 'newChess')}
             ${decls(aj, 'mkNode')}
-            ${decls(aj, 'variantName', 'engineLabel', 'setPick')}
+            ${decls(aj, 'tr', 'variantName', 'engineLabel', 'setPick')}
             ${decls(aj, 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras')}`, c);
         const load = (text) => { c.st.length = 0; c.box.value = text; vm.runInContext('loadFromInput()', c); return vm.runInContext('[treeRoot, treeNode]', c); };
         const [good] = load('1. e4 e5 2. Nf3 Nc6 3. Bb5 a6');
@@ -1167,7 +1167,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             function newChess(fen) { return fen === undefined ? new Chess(anVariant()) : new Chess(anVariant(), fen); }
             ${decls(aj, 'threeCheckCounts', 'liftHoldings', 'newChess')}
             ${decls(aj, 'mkNode')}
-            ${decls(aj, 'variantName', 'engineLabel', 'setPick')}
+            ${decls(aj, 'tr', 'variantName', 'engineLabel', 'setPick')}
             ${decls(aj, 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras')}`, c);
         const enPrise = '4k3/8/8/8/8/8/8/4R1K1 w - - 0 1';   // white to move with the black king in check from e1
         res = {fen: load('chess', enPrise), pgn: load('chess', `[SetUp "1"]\n[FEN "${enPrise}"]\n\n1. Kf2 *`),
@@ -1209,7 +1209,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             function newChess(fen) { return fen === undefined ? new Chess(anVariant()) : new Chess(anVariant(), fen); }
             ${decls(aj, 'threeCheckCounts', 'liftHoldings', 'newChess')}
             ${decls(aj, 'mkNode')}
-            ${decls(aj, 'variantName', 'engineLabel', 'setPick')}
+            ${decls(aj, 'tr', 'variantName', 'engineLabel', 'setPick')}
             ${decls(aj, 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras')}
             ${decls(aj, 'playMove')}
             ${decls(aj, 'legalHere', 'engineRowsHtml')}`, c);
@@ -1270,7 +1270,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 globalThis.largeBoardHarness = (table, {failStart = false} = {}) => {
     const src = fs.readFileSync(ROOT + '/src/options/pages/analysis/large-board.js', 'utf8').replace(/^export \{[^}]*\};?\s*$/m, '');
     const els = {};
-    const el = (id) => els[id] || (els[id] = {id, h: {}, value: '', textContent: '', innerHTML: '', className: '',
+    const el = (id) => els[id] || (els[id] = {id, h: {}, value: '', textContent: '', innerHTML: '', className: '', dataset: {},
         classList: {toggle() {}}, setAttribute() {}, addEventListener(t, f) { (this.h[t] = this.h[t] || []).push(f); },
         fire(t, ev) { for (const f of this.h[t] || []) f(ev || {}); }});
     const queue = [], sent = [];
@@ -1444,7 +1444,7 @@ globalThis.largeBoardTable = () => {
         ENGINES: [{id: 'stockfish-18-nnue', label: 'Stockfish 18'}, {id: 'fairy-stockfish-14-nnue', label: 'Fairy-Stockfish 14'}],
         $: (id) => sels[id] || null});
     try {
-        vm.runInContext(decls(aj, 'AN_VARIANTS', 'FAIRY_ONLY', 'FAIRY_ENGINE', 'anVariant', 'variantName', 'engineLabel', 'setPick') + decls(aj, 'cfg', 'setCfg')
+        vm.runInContext(decls(aj, 'tr', 'AN_VARIANTS', 'FAIRY_ONLY', 'FAIRY_ENGINE', 'anVariant', 'variantName', 'engineLabel', 'setPick') + decls(aj, 'cfg', 'setCfg')
             + declSrc(aj, 'refuseFairyOnly') + '\n', c);
     } catch (e) { console.log('ANALYSIS-1 slice threw: ' + e.message); }
     const set = (k, v) => { store[k] = JSON.stringify(v); };
@@ -1476,6 +1476,8 @@ globalThis.largeBoardTable = () => {
         const anVariant = () => 'chess', cfg = () => '1500', nearestMaia1Band = (b) => b, fenPly = () => 9, engineOpts = () => ({});
         const makeEngine = () => ({start: async () => {}, dispose() {}, analyse: async () => { if (step) step(); return {lines: [{pv: ['e2e4'], prob: 0.5}]}; }});
         function renderCmp(pos, cols) { drawn.push(pos.ply); }
+        const esc = String;
+        ${decls(aj, 'tr')}
         ${i < 0 ? '' : aj.slice(i, j)}`, c);
     // one line of nodes; stepping rebuilds nothing, it only moves the cursor (go() keeps the same node objects)
     const run = async (from, to) => {
@@ -1554,15 +1556,15 @@ globalThis.largeBoardTable = () => {
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
-    const body = decls(aj, 'analyseNow');
-    const els = {}, $ = (id) => (els[id] = els[id] || {id, textContent: '', innerHTML: '', classList: {toggle() {}}});
+    const body = decls(aj, 'tr', 'setMeta', 'engine2Unavailable', 'analyseNow');
+    const els = {}, $ = (id) => (els[id] = els[id] || {id, textContent: '', innerHTML: '', dataset: {}, classList: {toggle() {}}});
     const calls = [];
     let release2 = null;
     const fake = {startInfinite: () => ({stop: () => Promise.resolve()})};
     const store = {an_time: 5, an_limit_kind: 'time', an_depth: 20, an_engine2: 'sf18'};
     const run = async (mode) => {
         calls.length = 0;
-        const pc = vm.createContext({Math, String, Promise, Error, console, $, cfg: (k) => store[k], CFG: {an_depth: 20}, AN_DEPTH_MAX: 99, AN_INFINITE: 999,
+        const pc = vm.createContext({Math, String, Promise, Error, console, $, esc: String, cfg: (k) => store[k], CFG: {an_depth: 20}, AN_DEPTH_MAX: 99, AN_INFINITE: 999,
             pageGen: 0, match: null, largeGame: () => false, cursor: 0, positions: [{fen: 'f', turn: 'w'}], stopSearch: () => Promise.resolve(),
             ensureEngine: async () => fake,
             // the second engine is still loading when the page is left; it then resolves null (disposed) or throws
@@ -1652,8 +1654,9 @@ globalThis.largeBoardTable = () => {
     const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
     const fn = (sig) => declOf(aj, sig);
     const settle = async () => { for (let k = 0; k < 50; k++) await null; };
-    const mkEls = () => { const els = {}; return [els, (id) => (els[id] = els[id] || {id, textContent: '', innerHTML: '', classList: {toggle() {}}})]; };
-    const extra = aj.includes('function humanUnavailable(') ? fn('function humanUnavailable(') : '';
+    const mkEls = () => { const els = {}; return [els, (id) => (els[id] = els[id] || {id, textContent: '', innerHTML: '', dataset: {}, classList: {toggle() {}}})]; };
+    const extra = decls(aj, 'tr', 'setMeta', 'engine2Unavailable') + 'const esc = String;\n'
+        + (aj.includes('function humanUnavailable(') ? fn('function humanUnavailable(') : '');
     // analyseNow: the swallowed rejection of humanFor
     {
         const [els, $] = mkEls();
@@ -1725,7 +1728,7 @@ globalThis.largeBoardTable = () => {
                    xiangqi: {'': {fen: X0, legal: ['h3e3']}}};
     const harness = () => {
         const els = {};
-        const el = (id) => els[id] || (els[id] = {id, h: {}, value: '', textContent: '', innerHTML: '', className: '',
+        const el = (id) => els[id] || (els[id] = {id, h: {}, value: '', textContent: '', innerHTML: '', className: '', dataset: {},
             classList: {toggle() {}}, setAttribute() {}, addEventListener(t, f) { (this.h[t] = this.h[t] || []).push(f); },
             fire(t, ev) { for (const f of this.h[t] || []) f(ev || {}); }});
         const queue = [], sent = [];
@@ -1799,7 +1802,7 @@ globalThis.largeBoardTable = () => {
     const S0 = 'lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL[] w - - 0 1';
     const harness = (opts) => {
         const els = {};
-        const el = (id) => els[id] || (els[id] = {id, h: {}, value: '', textContent: '', innerHTML: '', className: '',
+        const el = (id) => els[id] || (els[id] = {id, h: {}, value: '', textContent: '', innerHTML: '', className: '', dataset: {},
             classList: {toggle() {}}, setAttribute() {}, addEventListener(t, f) { (this.h[t] = this.h[t] || []).push(f); },
             fire(t, ev) { for (const f of this.h[t] || []) f(ev || {}); }});
         const searches = [];
@@ -1979,7 +1982,7 @@ globalThis.largeBoardTable = () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
     const fn = (head) => declOf(aj, head);
-    const els = {}, $ = (id) => (els[id] = els[id] || {id, textContent: '', innerHTML: '', classList: {toggle() {}}});
+    const els = {}, $ = (id) => (els[id] = els[id] || {id, textContent: '', innerHTML: '', dataset: {}, classList: {toggle() {}}});
     const log = [], timers = [], drains = [];
     let busy = 0;
     // a WASM-like engine: stop() resolves only when the old search's bestmove arrives (drain())
@@ -1999,6 +2002,7 @@ globalThis.largeBoardTable = () => {
         function renderEval() {} function renderEngineLines() {} function renderEngine2Lines() {} function renderArrows() {} function render() {}
         function humanFor() { return Promise.resolve(); } function renderBands() {} function renderBook() {} function humanUnavailable() {}
         ${fn('function stopSearch()')}
+        ${decls(aj, 'tr', 'setMeta', 'engine2Unavailable')}
         let analyseChain = Promise.resolve();
         ${fn('function analyseCurrent()')}
         ${fn('async function analyseNow(gen) {')}`, c);
@@ -2098,6 +2102,7 @@ globalThis.largeBoardTable = () => {
         const makeEngine = (id) => { log.push('make:' + id); return {start: async () => { log.push('start:' + id); if (onStart) onStart(id); },
             dispose() { log.push('dispose:' + id); }, analyse: async () => { log.push('analyse:' + id); return {lines: [{pv: ['e2e4'], prob: 0.5}]}; }}; };
         function renderCmp() { log.push('render'); }
+        ${decls(aj, 'tr')}
         ${aj.slice(i, j)}`, c);
     // the user leaves for Settings while Maia-2 loads (teardown bumps pageGen)
     c.onStart = (id) => { if (id === 'maia2') vm.runInContext('pageGen++', c); };
@@ -2143,7 +2148,7 @@ globalThis.largeBoardTable = () => {
     const S0 = 'lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL[] w - - 0 1';
     const harness = () => {
         const els = {};
-        const el = (id) => els[id] || (els[id] = {id, h: {}, value: '', textContent: '', innerHTML: '', className: '',
+        const el = (id) => els[id] || (els[id] = {id, h: {}, value: '', textContent: '', innerHTML: '', className: '', dataset: {},
             classList: {toggle() {}}, setAttribute() {}, addEventListener(t, f) { (this.h[t] = this.h[t] || []).push(f); },
             fire(t, ev) { for (const f of this.h[t] || []) f(ev || {}); }});
         const queue = [], engines = [], stops = [];
@@ -2244,7 +2249,7 @@ globalThis.largeBoardTable = () => {
                    [SHOGI]: ['e2e9', 'e2e3', 'e1d1']};
     const harness = () => {
         const els = {};
-        const el = (id) => els[id] || (els[id] = {id, h: {}, value: '', textContent: '', innerHTML: '', className: '',
+        const el = (id) => els[id] || (els[id] = {id, h: {}, value: '', textContent: '', innerHTML: '', className: '', dataset: {},
             classList: {toggle() {}}, setAttribute() {}, addEventListener(t, f) { (this.h[t] = this.h[t] || []).push(f); },
             fire(t, ev) { for (const f of this.h[t] || []) f(ev || {}); }});
         const queue = [], searched = [];
@@ -2312,7 +2317,7 @@ globalThis.largeBoardTable = () => {
                   'h3e3 h8e8 b3e3': [], 'h8e8 h3e3 b8e8': []};
     const harness = () => {
         const els = {};
-        const el = (id) => els[id] || (els[id] = {id, h: {}, value: '', textContent: '', innerHTML: '', className: '',
+        const el = (id) => els[id] || (els[id] = {id, h: {}, value: '', textContent: '', innerHTML: '', className: '', dataset: {},
             classList: {toggle() {}}, setAttribute() {}, addEventListener(t, f) { (this.h[t] = this.h[t] || []).push(f); },
             fire(t, ev) { for (const f of this.h[t] || []) f(ev || {}); }});
         const queue = [];
@@ -2562,7 +2567,7 @@ globalThis.largeBoardTable = () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
     const c = {Core: {clamp: (v, a, b) => Math.min(b, Math.max(a, v))}, esc: (x) => String(x)};
-    vm.runInNewContext(['BAND_PX_PER_UNIT', 'bandGeo', 'BAND_LABEL_GAP', 'bandsChart'].map(n => declSrc(src, n)).join('\n')
+    vm.runInNewContext(['tr', 'BAND_PX_PER_UNIT', 'bandGeo', 'BAND_LABEL_GAP', 'bandsChart'].map(n => declSrc(src, n)).join('\n')
         + ';this.bandGeo = bandGeo; this.bandsChart = bandsChart; this.GAP = BAND_LABEL_GAP;', c);
     // measured: a fixed 340-unit box in the 924 px column drew 8.5-unit text at 21 px
     ok('BAND-CHART: the box is ~1.5 px a unit, 340 the floor, 960 the cap',
@@ -2819,4 +2824,60 @@ globalThis.largeBoardTable = () => {
     }
     ok('...a pick after it still reloads: engine, WDL, variant, game, second engine, human model, budget kind',
        !err && n.reloadEngine === 2 && n.reloadEngine2 === 1 && n.onVariantChange === 1 && n.applyGame === 1 && n.reloadHuman === 1 && n.go === 1, n);
+}
+// ---- audit 3.1.343 VIS-I18N-4: the Analysis page's own words follow the chosen language ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const lj = fs.readFileSync(ROOT + '/src/options/pages/analysis/large-board.js', 'utf8');
+    const ah = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.html', 'utf8');
+    // a stub that marks every looked-up word, so an English literal shows up as unmarked
+    const I18N = {t: (k) => `<<${k}>>`};
+    const els = {};
+    const el = (id) => els[id] || (els[id] = {id, innerHTML: '', textContent: '', dataset: {}, options: [], value: ''});
+    const c = vm.createContext({MephistoI18n: I18N, $: el, esc: String, cfg: (k) => (k === 'an_human' ? 'maia' : ''),
+        ENGINES: [{id: 'sf', label: 'SF', kind: 'wasm'}], nativeHostAvailable: async () => true, humanLabel: (k) => k,
+        bandSteps: () => [], anVariant: () => 'chess', newChess: () => ({isCheckmate: () => false, isStalemate: () => false})});
+    let err = null;
+    try {
+        vm.runInContext(decls(aj, 'tr', 'AN_VARIANTS', 'variantName', 'fillEngineSelect', 'fillSelects', 'GAME_OVER_BY_RULES',
+                              'gameOverAt', 'emptyColumnWord', 'renderHumanLines'), c);
+        vm.runInContext('fillSelects()', c);
+    } catch (e) { err = String(e.message || e); }
+    ok('VIS-I18N-4: the Variant select names come from the panel\'s translated keys',
+       !err && /<<panel\.three_check>>/.test(els.an_variant_select.innerHTML) && !/Three-check|King of the Hill/.test(els.an_variant_select.innerHTML),
+       err || els.an_variant_select?.innerHTML);
+    ok('...the Second engine and Human model "Off" options are ui.off',
+       !err && /<option value="">&?<<ui\.off>>|<option value=""><<ui\.off>>/.test(els.an_engine2_select.innerHTML)
+       && /<<ui\.off>>/.test(els.an_human_select.innerHTML) && !/>Off</.test(els.an_engine2_select.innerHTML + els.an_human_select.innerHTML),
+       [els.an_engine2_select?.innerHTML.slice(0, 60), els.an_human_select?.innerHTML]);
+    ok('...an empty column says "thinking…" in the chosen language', !err && c.emptyColumnWord({fen: 'x'}, false) === '<<an.thinking>>');
+    // the budget timers read the meta's state, never its words, which are translated now
+    const lc = vm.createContext({self: {MephistoI18n: I18N}, document: {getElementById: el}});
+    let lerr = null;
+    try {
+        vm.runInContext(declSrc(lj, 't') + '\n' + declSrc(lj, 'esc') + '\nconst $ = (id) => document.getElementById(id); let lastLines = [], game = null;\n'
+                        + declSrc(lj, 'notRunning') + '\n' + declSrc(lj, 'renderLines'), lc);
+        vm.runInContext('renderLines({depth: 12, nodes: 91000})', lc);
+    } catch (e) { lerr = String(e.message || e); }
+    const searching = [els.an_lg_meta?.textContent, els.an_lg_meta?.dataset.state];
+    if (!lerr) vm.runInContext('renderLines(null, notRunning())', lc);
+    ok('VIS-I18N-4: the large board\'s meta is translated and carries its state for the budget timer',
+       !lerr && searching[0] === '<<an.meta_depth>> · 91k' && searching[1] === 'search'
+       && els.an_lg_meta.textContent === '<<an.not_running>>' && els.an_lg_meta.dataset.state === '', lerr || [searching, els.an_lg_meta?.textContent]);
+    ok('...and its budget stop tests that state, not /^depth /',
+       !/\/\^depth \//.test(lj + aj) && /m\.dataset\.state === 'search'/.test(lj) && /m2\.dataset\.state === 'search'/.test(aj));
+    ok('...the PGN box placeholder is translated', /id="an_pgn"[^>]*data-i18n-ph="an\.pgn_ph"/.test(ah));
+    // every word the two scripts look up, in all 14 locales with the English placeholders
+    const keys = [...new Set([...aj.matchAll(/\btr\('([\w.]+)'/g), ...lj.matchAll(/\bt\('([\w.]+)'/g), ...ah.matchAll(/data-i18n-ph="([\w.]+)"/g)].map(m => m[1]))];
+    const locDir = ROOT + '/src/i18n/locales/';
+    const en = JSON.parse(fs.readFileSync(locDir + 'en.json', 'utf8'));
+    const ph = (s) => JSON.stringify((String(s).match(/\{\w+\}/g) || []).sort());
+    const missing = [];
+    for (const f of fs.readdirSync(locDir).filter(f => f.endsWith('.json'))) {
+        const j = JSON.parse(fs.readFileSync(locDir + f, 'utf8'));
+        for (const k of keys) if (!j[k] || ph(j[k]) !== ph(en[k]) || (f !== 'en.json' && /^an\.(?!lg_|game_)/.test(k) && j[k] === en[k])) missing.push(`${f}:${k}`);
+    }
+    ok(`VIS-I18N-4: all ${keys.length} looked-up Analysis words are in all 14 locales, translated, same placeholders`,
+       keys.length >= 45 && !missing.length, missing.slice(0, 12));
 }

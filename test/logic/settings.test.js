@@ -1132,8 +1132,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('ENGINES-2: our own Stop (and a dispose after it) reports nothing', held.errors.length === 0, held);
     // the page half: analyseNow shows the failure the way a failed start does
     const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
-    const body = declSrc(aj, 'analyseNow');
-    const els = {}, $ = (id) => (els[id] = els[id] || {id, textContent: '', innerHTML: '', classList: {toggle() {}}});
+    const body = ['tr', 'setMeta', 'engine2Unavailable', 'analyseNow'].map(n => declSrc(aj, n)).join('\n') + '\nconst esc = String;';
+    const els = {}, $ = (id) => (els[id] = els[id] || {id, textContent: '', innerHTML: '', dataset: {}, classList: {toggle() {}}});
     const st = [];
     const fake = (msg) => ({startInfinite: (fen, turn, onUpdate, o) => { Promise.resolve().then(() => o.onError?.(new Error(msg))); return {stop: () => Promise.resolve()}; }});
     const store = {an_time: 999, an_limit_kind: 'time', an_depth: 20, an_engine2: 'sf18-native'};

@@ -13,6 +13,9 @@ const {ENGINES, MAIA_BANDS, makeEngine, nativeHostAvailable,
        takesRating, ratingSteps, ratingFor, humanLabel} = self.MephistoEngines;
 
 const $ = (id) => document.getElementById(id);
+// the English default is also what the logic tests read: they run the page's code without MephistoI18n
+const tr = (key, dflt, vars) => (typeof MephistoI18n !== 'undefined' ? MephistoI18n.t(key, dflt, vars)
+    : String(dflt).replace(/\{(\w+)\}/g, (m, k) => (vars && k in vars ? String(vars[k]) : m)));
 
 // its own settings: an analysis runs on different numbers from live play
 const CFG = {
@@ -54,17 +57,22 @@ let treeNode = null;     // the node on screen == positions[cursor]
 let nodeSeq = 0;         // ids for the move-list markup
 
 // Which rules the board plays by; every Chess() is built through newChess so the variant reaches all
-// of it. Human model, bands, tablebase and opening names are standard chess only.
+// of it. Human model, bands, tablebase and opening names are standard chess only. The English name is
+// also the PGN [Variant] tag, so it stays here; the panel's key gives the name a user reads.
 const AN_VARIANTS = [
-    ['chess', 'Standard'], ['fischerandom', 'Chess960'], ['crazyhouse', 'Crazyhouse'],
-    ['3check', 'Three-check'], ['kingofthehill', 'King of the Hill'], ['antichess', 'Antichess'],
-    ['atomic', 'Atomic'], ['horde', 'Horde'], ['racingkings', 'Racing Kings'],
+    ['chess', 'Standard', 'panel.standard'], ['fischerandom', 'Chess960', 'panel.chess960'],
+    ['crazyhouse', 'Crazyhouse', 'panel.crazyhouse'], ['3check', 'Three-check', 'panel.three_check'],
+    ['kingofthehill', 'King of the Hill', 'panel.king_of_the_hill'], ['antichess', 'Antichess', 'panel.antichess'],
+    ['atomic', 'Atomic', 'panel.atomic'], ['horde', 'Horde', 'panel.horde'], ['racingkings', 'Racing Kings', 'panel.racing_kings'],
 ];
 // the variants only Fairy-Stockfish can analyse; chess + 960 run on any mainline SF (UCI_Chess960)
 const FAIRY_ONLY = ['crazyhouse', '3check', 'kingofthehill', 'antichess', 'atomic', 'horde', 'racingkings'];
 const FAIRY_ENGINE = 'fairy-stockfish-14-nnue';
 function anVariant() { return String(cfg('an_variant') || 'chess'); }
-const variantName = (id) => (AN_VARIANTS.find(x => x[0] === id) || [id, id])[1];
+const variantName = (id) => {
+    const v = AN_VARIANTS.find(x => x[0] === id);
+    return !v ? id : v[2] ? tr(v[2], v[1]) : v[1];
+};
 const engineLabel = (id) => ENGINES.find(e => e.id === id)?.label || id;
 // a setting and its `<key>_select` moved together
 function setPick(key, value) {
@@ -343,7 +351,7 @@ function fillEngineSelect(sel, head = '') {
     for (const e of ENGINES.filter(x => x.kind === 'native')) {
         nativeHostAvailable(e.id).then(ok => {
             const opt = [...sel.options].find(o => o.value === e.id);
-            if (opt && !ok) { opt.disabled = true; opt.text = `${e.label} (not installed)`; }
+            if (opt && !ok) { opt.disabled = true; opt.text = tr('an.not_installed', '{engine} (not installed)', {engine: e.label}); }
         });
     }
 }
@@ -353,10 +361,10 @@ function fillSelects() {
     if (es && !es.options.length) fillEngineSelect(es);
     const vs = $('an_variant_select');
     if (vs && !vs.options.length) {
-        vs.innerHTML = AN_VARIANTS.map(([id, label]) => `<option value="${id}">${label}</option>`).join('');
+        vs.innerHTML = AN_VARIANTS.map(([id]) => `<option value="${id}">${esc(variantName(id))}</option>`).join('');
     }
     const e2 = $('an_engine2_select');
-    if (e2 && !e2.options.length) fillEngineSelect(e2, '<option value="">Off</option>');
+    if (e2 && !e2.options.length) fillEngineSelect(e2, `<option value="">${esc(tr('ui.off', 'Off'))}</option>`);
     // the match offers exactly what the analysis can run
     for (const [id, dflt] of [['an_match_a', cfg('an_engine')], ['an_match_b', 'stockfish-11-hce']]) {
         const ms = $(id);
@@ -367,7 +375,7 @@ function fillSelects() {
     const hs = $('an_human_select');
     if (hs && !hs.options.length) {
         hs.innerHTML = ['maia', 'maia2', 'maia3'].map(k => `<option value="${k}">${humanLabel(k)}</option>`).join('')
-                     + '<option value="">Off</option>';
+                     + `<option value="">${esc(tr('ui.off', 'Off'))}</option>`;
     }
     const bs = $('an_band_select');
     if (bs && !bs.options.length) bs.innerHTML = bandSteps(cfg('an_human')).map(b => `<option value="${b}">${b}</option>`).join('');
@@ -443,14 +451,15 @@ function onVariantChange(quiet) {
     const tag = /\[Variant\s+"([^"]+)"\]/.exec($('an_pgn')?.value || '')?.[1];
     const forced = tag ? (PGN_VARIANTS[tag.trim().toLowerCase()] || 'chess') : null;
     if (forced && forced !== v) {
-        notes.push(`The game in the box is tagged [Variant "${tag}"], so it is analysed as ${variantName(forced)}; clear the box to analyse ${variantName(v)}.`);
+        notes.push(tr('an.tag_forces_variant', 'The game in the box is tagged [Variant "{tag}"], so it is analysed as {variant}; clear the box to analyse {picked}.',
+                      {tag, variant: variantName(forced), picked: variantName(v)}));
         v = forced;
         setPick('an_variant', v);
     }
     if (FAIRY_ONLY.includes(v)) {
         if (cfg('an_engine') !== FAIRY_ENGINE) {
             setPick('an_engine', FAIRY_ENGINE);
-            if (!quiet) notes.push(`Engine switched to Fairy-Stockfish: only it plays ${variantName(v)}.`);
+            if (!quiet) notes.push(tr('an.switched_to_fairy', 'Engine switched to Fairy-Stockfish: only it plays {variant}.', {variant: variantName(v)}));
         }
         if (cfg('an_engine2') && cfg('an_engine2') !== FAIRY_ENGINE) setPick('an_engine2', '');
     }
@@ -487,7 +496,8 @@ function refuseFairyOnly(key, fallback) {
 // The line for an engine engineFor() swaps on this board, '' for one it runs as picked.
 function swapNote(id) {
     const use = engineFor(id);
-    return use === id ? '' : `${engineLabel(id)} cannot castle in Chess960; using ${engineLabel(use)} here.`;
+    return use === id ? '' : tr('an.swap_960', '{engine} cannot castle in Chess960; using {use} here.',
+                                {engine: engineLabel(id), use: engineLabel(use)});
 }
 
 // One box takes either: a FEN is placement data followed by a side to move, anything else is a game.
@@ -667,11 +677,11 @@ function pgnText() {
 }
 
 async function copyOut(text, what) {
-    if (!text) return status(`There is no ${what} to copy yet.`, 'err');
+    if (!text) return status(tr('an.copy_none', 'There is no {what} to copy yet.', {what}), 'err');
     try {
         await navigator.clipboard.writeText(text);
-        status(`${what} copied.`);
-    } catch (e) { status(`Could not copy the ${what}: ${e.message || e}`, 'err'); }
+        status(tr('an.copy_done', '{what} copied.', {what}));
+    } catch (e) { status(tr('an.copy_failed', 'Could not copy the {what}: {err}', {what, err: e.message || e}), 'err'); }
 }
 
 // THE POSITION, NOT A PICTURE OF IT: one self-contained file (board, line, chart and the table
@@ -733,7 +743,7 @@ async function exportPosition(btn) {
     const pos = positions[cursor];
     if (!pos) return;
     const label = btn?.textContent;
-    if (btn) { btn.disabled = true; btn.textContent = 'Building…'; }
+    if (btn) { btn.disabled = true; btn.textContent = tr('an.export_building', 'Building…'); }
     try {
         const css = (await Promise.all(AN_EXPORT_CSS.map(inlineText))).join('\n') + AN_EXPORT_RESET;
         const bands = bandsFor(pos);
@@ -779,9 +789,9 @@ ${exportBandTable(bands)}` : ''}
         a.download = `position-${pos.fen.split(' ')[0].replace(/\W+/g, '').slice(0, 24)}.html`;
         a.click();
         setTimeout(() => URL.revokeObjectURL(url), 5000);
-        status('Position exported.');
+        status(tr('an.export_done', 'Position exported.'));
     } catch (e) {
-        status('Could not build the export: ' + (e.message || e), 'err');
+        status(tr('an.export_failed', 'Could not build the export: {err}', {err: e.message || e}), 'err');
     } finally {
         if (btn) { btn.disabled = false; btn.textContent = label; }
     }
@@ -790,10 +800,10 @@ ${exportBandTable(bands)}` : ''}
 async function pasteFromClipboard() {
     try {
         const text = (await navigator.clipboard.readText() || '').trim();
-        if (!text) return status('The clipboard is empty.', 'err');
+        if (!text) return status(tr('an.clip_empty', 'The clipboard is empty.'), 'err');
         $('an_pgn').value = text;
         loadFromInput();
-    } catch (e) { status('Could not read the clipboard: ' + (e.message || e), 'err'); }
+    } catch (e) { status(tr('an.clip_failed', 'Could not read the clipboard: {err}', {err: e.message || e}), 'err'); }
 }
 
 function engineOpts() {
@@ -1015,13 +1025,12 @@ async function analyseNow(gen) {
     const at = cursor;
     const pos = positions[at];
     if (!pos) return;
-    const meta = $('an_engine_meta');
-    if (meta) meta.textContent = 'thinking…';
+    setMeta($('an_engine_meta'), tr('an.thinking', 'thinking…'));
     // a column whose engine failed stops claiming a search (col: 'engine' | 'engine2')
     const notRunning = (col) => {
         const m = $(`an_${col}_meta`), l = $(`an_${col}_lines`);
-        if (m) m.textContent = 'not running';
-        if (l) l.innerHTML = '<div class="an-lrow"><span></span><span class="an-lval">not running</span><span></span></div>';
+        setMeta(m, tr('an.not_running', 'not running'));
+        if (l) l.innerHTML = `<div class="an-lrow"><span></span><span class="an-lval">${esc(tr('an.not_running', 'not running'))}</span><span></span></div>`;
     };
     await stopSearch();                 // the previous search must be finished, not merely told to stop
     if (gen !== pageGen) return;
@@ -1038,15 +1047,15 @@ async function analyseNow(gen) {
     // depth mode caps the go command itself; the meta reports the depth actually searched
     const wantDepth = String(cfg('an_limit_kind')) === 'depth'
         ? Math.max(1, Math.min(AN_DEPTH_MAX, +cfg('an_depth') || CFG.an_depth)) : 0;
-    const meta1 = (res) => `depth ${res.depth}${res.nodes ? ` · ${(res.nodes / 1000).toFixed(0)}k` : ''}${res.done ? ' · done' : ''}`;
+    const meta1 = (res) => tr('an.meta_depth', 'depth {depth}', {depth: res.depth})
+        + `${res.nodes ? ` · ${(res.nodes / 1000).toFixed(0)}k` : ''}${res.done ? ` · ${tr('an.meta_done', 'done')}` : ''}`;
     // One column's search. The engine sees the node's FULL state; the caches stay keyed by the plain
     // fen. A native search that failed says so, as a failed start does.
     const startColumn = (eng, col, cache, draw, failed) => eng.startInfinite(engineFen(pos), pos.turn, (res) => {
         if (cursor !== at || positions[at]?.fen !== pos.fen) return;
         cache.set(pos.fen, res);
         draw(res);
-        const m = $(`an_${col}_meta`);
-        if (m) m.textContent = meta1(res);
+        setMeta($(`an_${col}_meta`), meta1(res), res.done ? 'done' : 'search');
     }, {depth: wantDepth, onError: (err) => {
         if (cursor !== at || positions[at]?.fen !== pos.fen) return;
         notRunning(col);
@@ -1062,14 +1071,13 @@ async function analyseNow(gen) {
         try {
             const e2 = await ensureEngine2();
             if (e2 && cursor === at && positions[at]?.fen === pos.fen) {
-                const m2 = $('an_engine2_meta');
-                if (m2) m2.textContent = 'thinking…';
+                setMeta($('an_engine2_meta'), tr('an.thinking', 'thinking…'));
                 liveSearch2 = startColumn(e2, 'engine2', evalCache2, (res) => renderEngineLines(pos, res, true),
-                                          (err) => `Second engine unavailable (${err.message || err})`);
+                                          (err) => engine2Unavailable(err));
             }
         } catch (err) {
             notRunning('engine2');
-            status(`Second engine unavailable (${err.message || err})`, 'err');
+            status(engine2Unavailable(err), 'err');
         }
         // left while it loaded: humanFor below would build a Maia net under the NEW generation
         if (gen !== pageGen) return;
@@ -1086,11 +1094,12 @@ async function analyseNow(gen) {
             analyseChain = analyseChain.then(stop, stop);
             analyseChain.then((stopped) => {
                 if (!stopped || cursor !== at || positions[at]?.fen !== pos.fen) return;
+                const done = ` · ${tr('an.meta_done_secs', 'done ({secs}s)', {secs})}`;
                 const m = $('an_engine_meta');
-                if (m && !/done/.test(m.textContent)) m.textContent += ` · done (${secs}s)`;
+                if (m && m.dataset.state !== 'done') setMeta(m, m.textContent + done, 'done');
                 // stop() swallows the second engine's own done frame; mark its row here
                 const m2 = $('an_engine2_meta');
-                if (m2 && /^depth /.test(m2.textContent) && !/done/.test(m2.textContent)) m2.textContent += ` · done (${secs}s)`;
+                if (m2 && m2.dataset.state === 'search') setMeta(m2, m2.textContent + done, 'done');
             }, () => {});
         }, secs * 1000);
     }
@@ -1099,6 +1108,15 @@ async function analyseNow(gen) {
     renderBands(pos);
     renderBook();
 }
+
+// A column's meta line. `state` ('search' | 'done' | '') is what the budget timer reads: the words
+// are translated, so matching "depth" or "done" in them no longer can.
+function setMeta(el, text, state = '') {
+    if (!el) return;
+    el.textContent = text;
+    el.dataset.state = state;
+}
+const engine2Unavailable = (err) => tr('an.engine2_unavailable', 'Second engine unavailable ({err})', {err: err?.message || err});
 
 function humanCacheKey(fen) { return `${fen}|${cfg('an_human')}|${cfg('an_band')}`; }
 
@@ -1170,20 +1188,20 @@ async function compareNets() {
     const gen = pageGen;
     const out = $('an_cmp_out'), meta = $('an_cmp_meta'), btn = $('an_cmp');
     if (!pos || !out) return;
-    if (anVariant() !== 'chess') { out.innerHTML = '<div class="an-note">The human nets know standard chess only.</div>'; return; }
+    if (anVariant() !== 'chess') { out.innerHTML = `<div class="an-note">${esc(tr('an.cmp_std_only', 'The human nets know standard chess only.'))}</div>`; return; }
     btn.disabled = true;
     const band = String(cfg('an_band') || CFG.an_band);
     const cols = [];
     try {
         for (const net of CMP_NETS) {
             if (gen !== pageGen) return;
-            meta.textContent = `loading ${net.label}...`;
+            meta.textContent = tr('an.cmp_loading', 'loading {net}…', {net: net.label});
             // Maia-1 plays its nearest band and Maia-2 the rating it can tell apart, and the header says so
             const netBand = net.id === 'maia' ? nearestMaia1Band(band)
                 : net.id === 'maia2' ? ratingFor('maia2', band) : band;
             // Maia-2 hands its first plies to Maia-3 (offscreen/maia2.js)
             const label = netBand !== band ? `${net.label} (${netBand})`
-                : (net.id === 'maia2' && fenPly(pos.fen) < MAIA2_FIRST_PLY) ? `${net.label} (Maia-3 in the opening)` : net.label;
+                : (net.id === 'maia2' && fenPly(pos.fen) < MAIA2_FIRST_PLY) ? tr('an.cmp_maia3_opening', '{net} (Maia-3 in the opening)', {net: net.label}) : net.label;
             // its own client id per net, or the second init replaces the first (see WasmEngine)
             const h = makeEngine(net.id, {...engineOpts(), multipv: 5, maiaLevel: netBand,
                                           elos: [netBand, netBand]}, `analysis-cmp-${net.id}`);
@@ -1206,10 +1224,10 @@ async function compareNets() {
     }
     // the user may have stepped on meanwhile; compared by node, as the same line keeps positions[atPly]
     if (positions[cursor] !== pos) {
-        meta.textContent = `discarded - the board moved on (was ply ${atPly}, at ${band})`;
+        meta.textContent = tr('an.cmp_discarded', 'discarded: the board moved on (was ply {ply}, at {band})', {ply: atPly, band});
         return;
     }
-    meta.textContent = `at ${band}, ply ${atPly}`;
+    meta.textContent = tr('an.cmp_at', 'at {band}, ply {ply}', {band, ply: atPly});
     renderCmp(pos, cols);
 }
 
@@ -1219,7 +1237,7 @@ function renderCmp(pos, cols) {
     const moves = [];
     for (const c of cols) for (const m of (c.moves || [])) if (!moves.includes(m.uci)) moves.push(m.uci);
     if (!moves.length) {
-        out.innerHTML = `<div class="an-note">${cols.map(c => `${esc(c.label)}: ${esc(c.error || 'no answer')}`).join('<br>')}</div>`;
+        out.innerHTML = `<div class="an-note">${cols.map(c => `${esc(c.label)}: ${esc(c.error || tr('an.cmp_no_answer', 'no answer'))}`).join('<br>')}</div>`;
         return;
     }
     const pct = (c, uci) => {
@@ -1422,12 +1440,14 @@ function gameOverAt(pos) {
     if (!GAME_OVER_BY_RULES.includes(anVariant())) return null;
     try {
         const c = newChess(pos.fen);
-        if (c.isCheckmate()) return {word: 'Checkmate', cp: pos.turn === 'w' ? -Core.MATE_CP : Core.MATE_CP};
-        if (c.isStalemate()) return {word: 'Stalemate', cp: 0};
+        if (c.isCheckmate()) return {word: tr('an.checkmate', 'Checkmate'), cp: pos.turn === 'w' ? -Core.MATE_CP : Core.MATE_CP};
+        if (c.isStalemate()) return {word: tr('an.stalemate', 'Stalemate'), cp: 0};
     } catch (e) { /* an unreadable fen is not a finished game */ }
     return null;
 }
-function emptyColumnWord(pos, done) { return gameOverAt(pos)?.word || (done ? 'game over' : 'thinking…'); }
+function emptyColumnWord(pos, done) {
+    return gameOverAt(pos)?.word || (done ? tr('an.game_over', 'game over') : tr('an.thinking', 'thinking…'));
+}
 
 function renderEval(pos, ev) {
     const top = (ev?.lines || []).find(l => legalHere(pos.fen, l.pv?.[0]));
@@ -1449,8 +1469,8 @@ function renderEval(pos, ev) {
         else {
             // permille, side-to-move relative -> white-first, each number named
             const [w, d, l] = pos.turn === 'w' ? wdl : [wdl[2], wdl[1], wdl[0]];
-            wdlEl.innerHTML = [['w', 'White', w], ['d', 'Draw', d], ['b', 'Black', l]]
-                .map(([k, name, v]) => `<span class="an-wdl-seg an-wdl-${k}">${name} ${MephistoI18n.num(v / 10, 1)}%</span>`).join('');
+            wdlEl.innerHTML = [['w', tr('color.white', 'White'), w], ['d', tr('panel.msg.draw', 'Draw'), d], ['b', tr('color.black', 'Black'), l]]
+                .map(([k, name, v]) => `<span class="an-wdl-seg an-wdl-${k}">${esc(name)} ${MephistoI18n.num(v / 10, 1)}%</span>`).join('');
         }
     }
 }
@@ -1497,7 +1517,7 @@ function engineRowsHtml(pos, ev, second) {
         const pct = Core.clamp(Core.winPercent(cp), 2, 100);
         return lineRow(i, (second ? RANK_COLOURS_B : RANK_COLOURS)[Math.min(i, 4)], sanOf(pos.fen, l.pv?.[0]),
                        pvText(pos.fen, l.pv, 4), val, pct, l.pv?.[0] || '');
-    }).join('') : `<div class="an-lrow"><span></span><span class="an-lval">${emptyColumnWord(pos, ev?.done)}</span><span></span></div>`;
+    }).join('') : `<div class="an-lrow"><span></span><span class="an-lval">${esc(emptyColumnWord(pos, ev?.done))}</span><span></span></div>`;
 }
 
 // `second`: the second engine's column, titled with the engine that runs
@@ -1505,7 +1525,7 @@ function renderEngineLines(pos, ev, second = false) {
     const host = $(second ? 'an_engine2_lines' : 'an_engine_lines');
     if (!host) return;
     const title = second && $('an_engine2_title');
-    if (title) title.textContent = ENGINES.find(x => x.id === engineFor(cfg('an_engine2')))?.label || 'Second engine';
+    if (title) title.textContent = ENGINES.find(x => x.id === engineFor(cfg('an_engine2')))?.label || tr('an.engine2', 'Second engine');
     host.innerHTML = engineRowsHtml(pos, ev, second);
     wireLineClicks(host);
 }
@@ -1518,21 +1538,22 @@ function renderHumanLines(pos, hum) {
     if (!host) return;
     const title = $('an_human_title');
     const kind = anVariant() === 'chess' ? cfg('an_human') : '';
-    if (title) title.textContent = kind ? `Human ${cfg('an_band')}`
-        : (cfg('an_human') && anVariant() !== 'chess' ? 'Human model (standard chess only)' : 'Human model off');
+    if (title) title.textContent = kind ? tr('an.human_at', 'Human {band}', {band: cfg('an_band')})
+        : (cfg('an_human') && anVariant() !== 'chess' ? tr('an.human_std_only', 'Human model (standard chess only)')
+            : tr('an.human_off', 'Human model off'));
     host.innerHTML = (hum && hum.length) ? hum.map((h, i) =>
         lineRow(i, '#a8657f', sanOf(pos.fen, h.uci), '', `${MephistoI18n.num(h.prob * 100, 1)}%`,
                 Core.clamp(h.prob * 100, 2, 100), h.uci)).join('')
-        : `<div class="an-lrow"><span></span><span class="an-lval">${kind ? emptyColumnWord(pos, !!hum) : 'off'}</span><span></span></div>`;
+        : `<div class="an-lrow"><span></span><span class="an-lval">${esc(kind ? emptyColumnWord(pos, !!hum) : tr('an.col_off', 'off'))}</span><span></span></div>`;
     wireLineClicks(host);
 }
 
 // a model that failed to load says so, as the engine columns do
 function humanUnavailable(pos, err) {
-    status(`Human model unavailable (${err?.message || err})`, 'err');
+    status(tr('an.human_unavailable', 'Human model unavailable ({err})', {err: err?.message || err}), 'err');
     if (positions[cursor]?.fen !== pos.fen) return;
     const host = $('an_human_lines');
-    if (host) host.innerHTML = '<div class="an-lrow"><span></span><span class="an-lval">not running</span><span></span></div>';
+    if (host) host.innerHTML = `<div class="an-lrow"><span></span><span class="an-lval">${esc(tr('an.not_running', 'not running'))}</span><span></span></div>`;
 }
 
 function renderArrows(pos, ev, hum) {
@@ -1682,13 +1703,13 @@ function bandsChart(steps, series, geo) {
                text-anchor="end" class="${s.cls}" fill="${s.colour}">${esc(s.san)}</text>`).join('');
 
     return `<svg class="an-band-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img"
-                 aria-label="How likely a human of each rating is to play each move">
+                 aria-label="${esc(tr('an.chart_aria', 'How likely a human of each rating is to play each move'))}">
         <defs><linearGradient id="anBandFade" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" class="${lead ? lead.cls : 'an-ser an-s0'}" stop-color="${lead ? lead.colour : BAND_COLOURS[0]}" stop-opacity=".22"/>
             <stop offset="100%" class="${lead ? lead.cls : 'an-ser an-s0'}" stop-color="${lead ? lead.colour : BAND_COLOURS[0]}" stop-opacity="0"/>
         </linearGradient></defs>
         <text x="13" y="${(Y0 + Y1) / 2}" font-size="9.5" font-weight="600" class="an-axis-t" fill="#a84a3a" text-anchor="middle"
-              transform="rotate(-90 13 ${(Y0 + Y1) / 2})">Maia probability</text>
+              transform="rotate(-90 13 ${(Y0 + Y1) / 2})">${esc(tr('an.axis_prob', 'Maia probability'))}</text>
         ${rows}${cols}${key}${area}${lines}
         <g class="an-band-cursor" style="display:none">
             <line y1="${Y0}" y2="${Y1}" stroke="currentColor" stroke-opacity=".45" stroke-width="1"/>
@@ -1968,7 +1989,7 @@ async function onBookFile(e) {
             const count = polyglotPositions(buffer);
             if (!count) throw new Error('that .bin has no readable entries');
             bookMoves = {name: file.name, polyglot: buffer};
-            status(`Book loaded: ${file.name}, ${count} positions.`);
+            status(tr('an.book_loaded', 'Book loaded: {name}, {count} positions.', {name: file.name, count}));
             renderBook();
             return;
         }
@@ -2000,10 +2021,10 @@ async function onBookFile(e) {
             }
         }
         bookMoves = {name: file.name, entries};
-        status(`Book loaded: ${file.name}, ${entries.size} positions.`);
+        status(tr('an.book_loaded', 'Book loaded: {name}, {count} positions.', {name: file.name, count: entries.size}));
         renderBook();
     } catch (err) {
-        status('Could not read that book: ' + (err.message || err), 'err');
+        status(tr('an.book_failed', 'Could not read that book: {err}', {err: err.message || err}), 'err');
     }
 }
 
@@ -2117,7 +2138,7 @@ function renderMoves() {
         }
     }
     el.innerHTML = rows.join('')
-        || '<div class="an-mrow"><span class="an-mnum"></span><span class="an-mcell">play a move</span><span></span></div>';
+        || `<div class="an-mrow"><span class="an-mnum"></span><span class="an-mcell">${esc(tr('an.play_a_move', 'play a move'))}</span><span></span></div>`;
     el.querySelectorAll('[data-node]').forEach(c =>
         c.addEventListener('click', (e) => { e.stopPropagation(); goNode(nodeIndex.get(+c.dataset.node)); }));
 }
