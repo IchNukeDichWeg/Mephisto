@@ -3914,6 +3914,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const c = vm.createContext({out: null});
     // a 400 px board, White at the bottom: a1 is (25, 375), h8 (375, 25)
     vm.runInContext(`${declSrc(s, 'UCI_RE')}
+        ${declSrc(s, 'DROP_RE')}
         let lastHintKey = null, fourPCHintLogKey = null; const HINT_OVERLAY_ID = 'h';
         function is4PC() { return false; } function clickableBoardBounds() { return null; } function getOrientation() { return 'white'; }
         function overlayEl() { return null; } function clearHintArrow() {} function bgLogAlways() {} function arrowAlpha() { return 0.6; }
@@ -5146,4 +5147,31 @@ function panelDragRig(opts = {}) {
     const css = vm.runInContext("boardSvg('x', {left: 10, top: 20, width: 600, height: 600})", c).style.cssText;
     ok('CONTENT1-RARE-13: the board overlay SVG lets its badge and labels draw past the board',
        /overflow: visible/.test(css) && /pointer-events: none/.test(css), css);
+}
+
+// ---- audit 3.1.343 VIS-OVERLAYS-9: Help Mode shows a drop and the promotion piece on the site's board ----
+// The arrows were filtered with UCI_RE alone, so a crazyhouse drop (N@d5) as the best line drew nothing,
+// and an under-promotion (e7e8n) drew a bare arrow that read as a pawn push the user then queened.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const drawn = [];
+    const c = vm.createContext({JSON, Math, Set, RegExp, String, UCI_RE: /^[a-h][1-8][a-h][1-8][qrbnk]?$/,
+        HINT_OVERLAY_ID: 'hint', lastHintKey: null, fourPCHintLogKey: null,
+        is4PC: () => false, clickableBoardBounds: () => null, getOrientation: () => 'white', overlayEl: () => null,
+        clearHintArrow() {}, bgLogAlways() {}, arrowAlpha: () => 0.8,
+        boardGeometry: () => ({bounds: {left: 0, top: 0, width: 800, height: 800}, square: 100,
+            squareCenter: (sq) => [(sq.charCodeAt(0) - 97 + 0.5) * 100, (8 - +sq[1] + 0.5) * 100]}),
+        boardSvg: () => ({}), getOverlayRoot: () => ({appendChild: (svg) => drawn.push(svg.innerHTML)})});
+    vm.runInContext(declSrc(csrc, 'DROP_RE') + '\n' + declSrc(csrc, 'hintBadgeInk') + '\n' + declSrc(csrc, 'drawHintArrows'), c);   // hintBadgeInk: the badge digit's colour
+    const draw = (arrows) => { drawn.length = 0; c.lastHintKey = null; c.drawHintArrows(arrows, null); return drawn[0] || ''; };
+    let svg = draw([{move: 'N@d5', width: 0.2, color: '#15781b', rank: 1, label: '+1.20'}]);
+    ok('VIS-OVERLAYS-9: a crazyhouse drop is drawn as a ring on its square with the piece letter',
+       /<circle cx="350" cy="350" r="40" fill="none" stroke="#15781b"/.test(svg) && />N<\/text>/.test(svg)
+       && />1<\/text>/.test(svg) && />\+1\.20<\/text>/.test(svg), svg);
+    svg = draw([{move: 'e7e8n', width: 0.2, color: '#15781b', rank: 1, label: ''}]);
+    ok('VIS-OVERLAYS-9: an under-promotion names its piece at the arrow head',
+       /<line /.test(svg) && /<circle cx="414" cy="20"/.test(svg) && />N<\/text>/.test(svg), svg);
+    svg = draw([{move: 'e2e4', width: 0.2, color: '#15781b', rank: 1, label: ''}]);
+    ok('VIS-OVERLAYS-9: a plain move draws no piece letter', /<line /.test(svg) && !/>[PNBRQK]<\/text>/.test(svg), svg);
 }

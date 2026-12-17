@@ -1573,14 +1573,17 @@ function hintBadgeInk(fill) {
     return lum > 0.179 ? '#000' : '#fff';
 }
 
-// arrows: [{move: 'e2e4', width: 0..0.25 squares, color, rank, label}, ...], best line first.
+// arrows: [{move: 'e2e4' (or a drop, 'N@d5'), width: 0..0.25 squares, color, rank, label}, ...], best line first.
 // `region`: the board the screen reader follows, {x, y, w, h, flipped} in captured-image (device) pixels.
 function drawHintArrows(arrows, region) {
     // four-player moves (`m8l8`) need their own pattern and geometry; everything after is shared
     const fourpc = is4PC();
     const SQ4 = '[a-n](?:1[0-4]|[1-9])';
     const moveRe = fourpc ? new RegExp(`^${SQ4}${SQ4}[qrbnQRBN]?$`) : UCI_RE;
-    arrows = (arrows || []).filter(a => a && moveRe.test(a.move ?? ''));
+    // a crazyhouse drop (`N@d5`) has no from-square: it gets a ring and its piece letter, as the panel
+    // draws it; filtered out with the moves, the best line of a drop showed nothing on the site's board
+    const isDrop = m => !fourpc && DROP_RE.test(m);
+    arrows = (arrows || []).filter(a => a && (moveRe.test(a.move ?? '') || isDrop(a.move ?? '')));
     // redrawn on every engine update: skip while the arrows AND the board's place are unchanged
     let where = null;
     try {
@@ -1613,22 +1616,46 @@ function drawHintArrows(arrows, region) {
     for (const arrow of [...arrows].reverse()) { // best line comes first; draw it last so it sits on top
         const color = arrow.color || '#15781b';
         const stroke = Math.max(2, (arrow.width || 0.2) * square);
-        // a 4PC square is 2 OR 3 characters (`a1` .. `n14`), so the split cannot be a fixed offset
-        const [from, to] = fourpc
-            ? arrow.move.match(new RegExp(`^(${SQ4})(${SQ4})`)).slice(1, 3)
-            : [arrow.move.substring(0, 2), arrow.move.substring(2, 4)];
-        const [x0, y0] = squareCenter(from);
-        const [x1, y1] = squareCenter(to);
-        // pull the line back so the arrowhead tip lands on the target square's center
-        const dist = Math.hypot(x1 - x0, y1 - y0) || 1;
-        const xh = x1 - (x1 - x0) / dist * square * 0.4;
-        const yh = y1 - (y1 - y0) / dist * square * 0.4;
-        lines += `<line x1="${x0}" y1="${y0}" x2="${xh}" y2="${yh}" stroke="${color}" stroke-width="${stroke}"
-            stroke-linecap="round" opacity="${arrowAlpha()}" marker-end="url(#${markerId(color)})"/>`;
-        // the rank and the line's eval at the head of the arrow: badge above, label below, mirrored when
-        // the shaft climbs into the head square (a label below sat on its own shaft); the label is a pill
-        // in the arrow colour like the badge (arrow_badge_svg in popup.js draws the panel's the same way)
-        const r = square * 0.17, side = y1 < y0 ? -1 : 1, ink = hintBadgeInk(color);
+        const r = square * 0.17, ink = hintBadgeInk(color);
+        // side: the badge goes above the head and the label below, mirrored when the shaft climbs into
+        // the head square (a label below sat on its own shaft); a drop has no shaft
+        let x1, y1, side = 1;
+        if (isDrop(arrow.move)) {
+            [x1, y1] = squareCenter(arrow.move.slice(2, 4));
+            lines += `<circle cx="${x1}" cy="${y1}" r="${Math.max(1, square / 2 - stroke / 2)}" fill="none"` +
+                ` stroke="${color}" stroke-width="${stroke}" opacity="${arrowAlpha()}"/>` +
+                `<text x="${x1}" y="${y1}" text-anchor="middle" dominant-baseline="central"` +
+                ` font-size="${square * 0.36}" font-weight="800" fill="${color}" stroke="#000"` +
+                ` stroke-width="${square * 0.05}" paint-order="stroke"` +
+                ` font-family="system-ui, sans-serif">${arrow.move[0]}</text>`;
+        } else {
+            // a 4PC square is 2 OR 3 characters (`a1` .. `n14`), so the split cannot be a fixed offset
+            const [from, to] = fourpc
+                ? arrow.move.match(new RegExp(`^(${SQ4})(${SQ4})`)).slice(1, 3)
+                : [arrow.move.substring(0, 2), arrow.move.substring(2, 4)];
+            const [x0, y0] = squareCenter(from);
+            [x1, y1] = squareCenter(to);
+            // pull the line back so the arrowhead tip lands on the target square's center
+            const dist = Math.hypot(x1 - x0, y1 - y0) || 1;
+            const xh = x1 - (x1 - x0) / dist * square * 0.4;
+            const yh = y1 - (y1 - y0) / dist * square * 0.4;
+            lines += `<line x1="${x0}" y1="${y0}" x2="${xh}" y2="${yh}" stroke="${color}" stroke-width="${stroke}"
+                stroke-linecap="round" opacity="${arrowAlpha()}" marker-end="url(#${markerId(color)})"/>`;
+            side = y1 < y0 ? -1 : 1;
+            // The promotion piece, top left of the target square (the class badge has the top right): the
+            // panel shows it, and a bare arrow read e7e8n as a pawn push the user then queened.
+            const promo = (arrow.move.match(/[qrbnk]$/i) || [])[0];
+            if (promo) {
+                const px = x1 - square * 0.36, py = y1 - square * 0.3;   // clear of the rank disc beside it
+                lines += `<circle cx="${px}" cy="${py}" r="${r}" fill="#fff"` +
+                    ` stroke="${color}" stroke-width="${square * 0.04}" opacity="0.95"/>` +
+                    `<text x="${px}" y="${py}" text-anchor="middle"` +
+                    ` dominant-baseline="central" font-size="${square * 0.24}" font-weight="800" fill="${color}"` +
+                    ` font-family="system-ui, sans-serif">${promo.toUpperCase()}</text>`;
+            }
+        }
+        // the rank and the line's eval at the head of the arrow; the label is a pill in the arrow colour
+        // like the badge (arrow_badge_svg in popup.js draws the panel's the same way)
         if (arrow.rank) {
             const by = y1 - side * square * 0.34;
             lines += `<circle cx="${x1}" cy="${by}" r="${r}" fill="${color}" opacity="0.92"/>` +
