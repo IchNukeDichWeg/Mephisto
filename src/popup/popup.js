@@ -7208,11 +7208,17 @@ function humanize_pick(best, overridden = false) {
     // reflex moves first: the recapture or only legal move, instantly
     const lastOpp = last_eval.lastMove; // opponent's move that produced this position (lan)
     // only a true recapture: their move captured (halfmove 0) and we take back on that square; a piece
-    // that merely moved in to attack is not a reflex
+    // that merely moved in to attack is not a reflex. Any pawn move also zeroes the clock, so a pawn that
+    // moved straight (it never captures) is ruled out: after 1.e4 d5, exd5 was an instant reflex.
     const halfmove = parseInt(String(fen).split(' ')[4]);   // NaN for an unreadable fen: no false reflex
-    const recapture = lastOpp && halfmove === 0 && best.slice(2, 4) === lastOpp.slice(2, 4);
-    let forced = false;
-    try { forced = new Chess(config.variant, fen).moves().length === 1; } catch (e) { /* variant fen chess.js can't parse */ }
+    let forced = false, pawnPush = false;
+    try {
+        const board = new Chess(config.variant, fen);
+        forced = board.moves().length === 1;
+        // the piece now on their to-square is the one that moved; a straight promotion was a pawn too
+        pawnPush = !!lastOpp && lastOpp[0] === lastOpp[2] && (!!lastOpp[4] || board.get(lastOpp.slice(2, 4))?.type === 'p');
+    } catch (e) { /* variant fen chess.js can't parse */ }
+    const recapture = lastOpp && halfmove === 0 && !pawnPush && best.slice(2, 4) === lastOpp.slice(2, 4);
 
     // WHAT to play (only Humanize deviates). The swing is read before last_our_eval moves on: the
     // punish guard and the think need it.

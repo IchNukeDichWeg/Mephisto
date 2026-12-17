@@ -11767,3 +11767,38 @@ const G1 = (() => {
     ok('...the same line as a WASM pv string reads the same', pick('g8f6 f3g1 f6g8', 'stockfish') === 'b8c6');
     ok('...control: a list that does not repeat keeps the move', pick(['g8f6', 'd2d4', 'e7e6'], 'sf19-native') === 'g8f6');
 }
+// Audit 3.1.343 POPUP3-RARE-1: any pawn move zeroes the halfmove clock, so taking a pawn that was only
+// pushed (1.e4 d5 exd5) read as a recapture: an instant 0-150 ms move with no Humanize roll. Runs the REAL
+// humanize_pick on the REAL lib/chess.js, with a true recapture as the control.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const fnS = (n) => declSrc(s, n) + '\n';
+    const c = vm.createContext({console: {log() {}, warn() {}}, Math, Date, Map, String, parseInt, Number, Infinity, NaN});
+    c.self = c;
+    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    vm.runInContext(`var config = {variant: 'chess', engine: 'stockfish'};
+        var turn = 'w', last_our_eval = null, humanize_roll = null, hz_think_rhythm = null;
+        var last_eval = {};
+        const HUMAN_TIME_MEAN = {};
+        function line_cp_ours(l) { return l.score; } function win_percent(cp) { return 50 + cp / 10; }
+        function first_move() { return false; } function in_opening() { return false; } function complexity_k() { return 1; }
+        function humanize_flag(k, d) { return d; } function humanize_tc_inputs() { return null; }
+        function clock_budget_ms() { return null; } function hz_clock_rail(t) { return t; } function in_time_trouble() { return false; }
+        ${fnS('lines_share_one_eval')}${fnS('humanize_pick')}`, c);
+    const pick = (fen, lastMove, best, side) => {
+        c.turn = side;
+        c.last_eval = {fen, lastMove, lines: [{move: best, pv: best, score: 0}, {move: 'a2a3', pv: 'a2a3', score: -200}]};
+        return vm.runInContext(`humanize_pick(${JSON.stringify(best)})`, c);
+    };
+    // 1.e4 d5: White's exd5 takes a pawn that was pushed, not one that captured
+    const pushed = pick('rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq d6 0 2', 'd7d5', 'e4d5', 'w');
+    ok('POPUP3-RARE-1 (3.1.343): taking a pawn that was only pushed is not a recapture reflex',
+       pushed.source !== 'Reflex' && pushed.think >= 250, pushed);
+    // 1.e4 e5 2.Nf3 d5 3.exd5: Black's Qxd5 takes back the pawn that captured
+    const back = pick('rnbqkbnr/ppp2ppp/8/3Pp3/8/5N2/PPPP1PPP/RNBQKB1R b KQkq - 0 3', 'e4d5', 'd8d5', 'b');
+    ok('...control: taking back a pawn that captured is still the instant reflex', back.source === 'Reflex' && back.think < 150, back);
+    // a straight promotion is a pawn move too: the new queen did not capture anything
+    const promo = pick('rQ6/7k/8/8/8/8/8/6K1 b - - 0 50', 'b7b8q', 'a8b8', 'b');
+    ok('...a straight promotion is no capture either', promo.source !== 'Reflex', promo);
+}
