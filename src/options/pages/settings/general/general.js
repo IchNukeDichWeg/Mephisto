@@ -215,10 +215,12 @@ class GeneralSettings extends SettingsPage {
         const storEl = document.getElementById('storage_row');
         if (storEl && navigator.storage?.estimate) {
             navigator.storage.estimate().then(est => {
-                const fmt = MephistoI18n.bytes;
+                // the shared byte format (decimal SI, the language's mark and unit words), spaces non-breaking:
+                // ja wrapped "619 | KB" across lines
+                const fmt = (b) => MephistoI18n.bytes(b).replace(/ /g, '\u00a0');
                 const idb = est.usageDetails?.indexedDB;
                 storEl.textContent = MephistoI18n.t('set.storage',
-                    'Storage: {used} used{idb} - of {quota} available to this browser profile.', {
+                    'Storage: {used} used{idb} of {quota} available to this browser profile.', {
                         used: fmt(est.usage || 0),
                         idb: idb > 1e6 ? ` (${MephistoI18n.t('set.storage_idb', '{size} of it in IndexedDB: puzzles, opening book, Game Review engines', {size: fmt(idb)})})` : '',
                         quota: fmt(est.quota || 0),
@@ -428,7 +430,7 @@ class GeneralSettings extends SettingsPage {
             try { info = await self.MephistoBooks.info(); } catch (e) { /* no store yet */ }
             $('own_book_remove')?.classList.toggle('hidden', !info);
             say(info
-                ? `${info.name} - ${groupDigits(info.entries)} book moves (${(info.bytes / 1048576).toFixed(1)} MB). Book Moves uses this book.`
+                ? `${info.name} - ${groupDigits(info.entries)} book moves (${(info.bytes / 1e6).toFixed(1)} MB). Book Moves uses this book.`
                 : 'No book loaded - Book Moves uses the online database.');
         };
         $('own_book_load')?.addEventListener('click', () => $('own_book_file')?.click());
@@ -575,8 +577,8 @@ class GeneralSettings extends SettingsPage {
         // Skipped (complete) files leave the total, or a nearly-done resume reads "300/900 MB, ETA 41m"
         // with 40 MB left. No rate yet with bytes left: no ETA.
         const tbEta = (bytes, skippedBytes, totalBytes, elapsed) => {
-            const mb = bytes / 1048576;
-            const totalMb = Math.max(0, totalBytes - skippedBytes) / 1048576;
+            const mb = bytes / 1e6;
+            const totalMb = Math.max(0, totalBytes - skippedBytes) / 1e6;
             const rate = elapsed > 0 ? mb / elapsed : 0;
             const left = Math.max(0, totalMb - mb);
             return {mb, totalMb, rate, eta: rate > 0 ? left / rate : (left > 0 ? null : 0)};
@@ -629,7 +631,7 @@ class GeneralSettings extends SettingsPage {
                     for (const f of files) wanted.push({...f, dir});
                 }
                 // the whole set's real size, an upper bound (complete files are skipped later)
-                const wantGb = wanted.reduce((a, f) => a + f.size, 0) / 1073741824;
+                const wantGb = wanted.reduce((a, f) => a + f.size, 0) / 1e9;
                 if (!run.stop && wantGb > 10 && !confirm(`${dirs.join(', ')}: ${wanted.length} files, about `
                                                          + `${wantGb.toFixed(0)} GB in all (files already complete are skipped). Continue?`)) {
                     say(`Cancelled - the set is about ${wantGb.toFixed(0)} GB in all.`);
@@ -703,7 +705,7 @@ class GeneralSettings extends SettingsPage {
                 const stopped = run.stop;
                 run.report = null;
                 tbBtn('Download tables');
-                say(`${quota ? MephistoI18n.errText('MPH-T06') + ' ' : stopped ? 'Stopped. ' : 'Done. '}${done} downloaded (${(bytes / 1048576).toFixed(0)} MB), `
+                say(`${quota ? MephistoI18n.errText('MPH-T06') + ' ' : stopped ? 'Stopped. ' : 'Done. '}${done} downloaded (${(bytes / 1e6).toFixed(0)} MB), `
                     + `${skipped} already there${failed ? `, ${failed} failed` : ''}. Press Check to verify.`,
                     failed > 0);
                 notifyWorker();
@@ -1197,7 +1199,7 @@ class GeneralSettings extends SettingsPage {
             if (!rel.newer) return say(`Up to date - v${current} is the newest release.`);
             if (!dir) return say(`Update available - v${rel.latest}. Choose the extension folder, then press Install Update.`);
             if (!rel.asset) return say(`Update available - v${rel.latest}, but that release has no update archive. Download the full zip.`);
-            say(`Update available - v${rel.latest} (${(rel.size / 1048576).toFixed(1)} MB). Press Install Update.`);
+            say(`Update available - v${rel.latest} (${(rel.size / 1e6).toFixed(1)} MB). Press Install Update.`);
         };
 
         cb.addEventListener('change', async () => {

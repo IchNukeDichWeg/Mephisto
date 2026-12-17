@@ -3722,7 +3722,7 @@ const G7 = (() => {
     Object.assign(vals, {tb_download_men: '6', tb_download_kind: 'dtz'});
     ok('G7: tbChosenDirs crosses the men and kind choices', both === JSON.stringify(['3-4-5-wdl', '6-wdl']) && JSON.stringify(c.dirs()) === JSON.stringify(['6-dtz']), both);
     ok('G7: tbParallel runs four fetches, two while a six-man directory is in the run', c.par(['3-4-5-wdl']) === 4 && c.par(['3-4-5-wdl', '6-dtz']) === 2);
-    const MB = 1048576;
+    const MB = 1e6;   // decimal, like every size on the page (GENERALJS-VIS-16)
     const e1 = c.eta(100 * MB, 300 * MB, 900 * MB, 10);
     ok('G7: tbEta takes skipped bytes off the total and measures the rate on downloaded bytes only',
        e1.mb === 100 && e1.totalMb === 600 && e1.rate === 10 && e1.eta === 50, e1);
@@ -3877,7 +3877,7 @@ const G7 = (() => {
     await new Promise(r => setTimeout(r, 0));
     ok('G7: own book: no book says the online database is used, and hides Remove',
        els.own_book_status.textContent === 'No book loaded - Book Moves uses the online database.' && els.own_book_remove.classList.contains('hidden'), els.own_book_status.textContent);
-    info = {name: 'gm.bin', entries: 123456, bytes: 2 * 1048576};
+    info = {name: 'gm.bin', entries: 123456, bytes: 2e6};   // 2.0 MB decimal, not 1.9 (GENERALJS-VIS-16)
     page.initOwnBook();
     await new Promise(r => setTimeout(r, 0));
     ok('G7: own book: a loaded book names itself, its size and move count, and shows Remove',
@@ -4403,7 +4403,7 @@ const G7 = (() => {
     // the Settings storage line and the Analysis percentages go through the same helpers
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
-    ok('...the Settings storage line formats with MephistoI18n.bytes', /const fmt = MephistoI18n\.bytes;/.test(gj) && !/toFixed\(2\)\} GB/.test(gj));
+    ok('...the Settings storage line formats with MephistoI18n.bytes', /const fmt = \(b\) => MephistoI18n\.bytes\(b\)/.test(gj) && !/toFixed\(2\)\} GB/.test(gj));
     // the panel's console diagnostics stay in English with the point; only what the user reads is checked
     const pl = pj.split('\n');
     const shown = pl.filter((l, i) => /toFixed\(1\)\}%/.test(l) && !pl.slice(Math.max(0, i - 3), i + 1).some(x => /console\.log\(/.test(x)));
@@ -4769,4 +4769,30 @@ const G7 = (() => {
     const bad = fs.readdirSync(ROOT + '/src/i18n/locales').filter(f => f.endsWith('.json')).map(f => f.slice(0, -5))
         .filter(l => { const v = loc(l)['set.hz_readout'] || ''; return !v.includes('{acc}') || !v.includes('{drop}') || (l !== 'en' && v === loc('en')['set.hz_readout']); });
     ok('GENERALJS-VIS-8: every locale translates the readout and keeps both placeholders', !bad.length, bad);
+}
+// ---- SHOT-GEN-LIGHT-6 / SHOT-GEN-DARK-4 / GENERALJS-VIS-16 (3.1.343): one size format on the Settings page ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // the Storage row read "64.40 GB" / "620 KB" in every language (ru under a "7 МБ" note), floored 0 B to
+    // "1 KB", and divided by 1e6 while the book, tablebase and update lines divided by 1048576 for the same "MB"
+    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const loc = (l) => JSON.parse(fs.readFileSync(ROOT + `/src/i18n/locales/${l}.json`, 'utf8'));
+    // the page formats through the shared MephistoI18n.bytes (the panel's format), with no-break spaces
+    let got = null, err = null;
+    try {
+        const c = vm.createContext({navigator: {platform: 'MacIntel'}}); c.self = c;
+        vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), c);
+        c.MephistoI18n.setFallback(loc('en'));
+        const run = (l) => { c.MephistoI18n.setStrings(l, loc(l)); return [620e3, 28.7e6, 64.39e9].map(b => c.MephistoI18n.bytes(b)); };
+        got = {ru: run('ru'), fr: run('fr')};
+    } catch (e) { err = String(e); }
+    ok('SHOT-GEN-DARK-4: sizes use the language\'s decimal mark and unit words, decimal MB',
+       !err && JSON.stringify(got) === JSON.stringify({ru: ['620 КБ', '28,7 МБ', '64,39 ГБ'], fr: ['620 Ko', '28,7 Mo', '64,39 Go']}), err || got);
+    ok('SHOT-GEN-DARK-4: no size breaks between number and unit (ja "619 KB" wrapped)',
+       /const fmt = \(b\) => MephistoI18n\.bytes\(b\)\.replace\(\/ \/g, '\\u00a0'\);/.test(gj));
+    ok('GENERALJS-VIS-16: no binary divisor is left on the page, and the Storage row formats through fmt',
+       !/1048576|1073741824|1024 \* 1024/.test(gj) && /used: fmt\(est\.usage/.test(gj) && /quota: fmt\(est\.quota/.test(gj));
+    const bad = fs.readdirSync(ROOT + '/src/i18n/locales').filter(f => f.endsWith('.json')).map(f => f.slice(0, -5))
+        .filter(l => { const v = loc(l)['set.storage'] || ''; return !['{used}', '{idb}', '{quota}'].every(p => v.includes(p)) || / - /.test(v) || /のうち。$/.test(v); });
+    ok('SHOT-GEN-LIGHT-6: the Storage sentence reads as one sentence in every locale (no "used - of")', !bad.length, bad);
 }

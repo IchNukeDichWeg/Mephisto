@@ -134,7 +134,7 @@
   "set.restore_defaults": "Restore Defaults",
   "set.filter_ph": "Search these settings…",
   "set.advanced": "Advanced",
-  "set.storage": "Storage: {used} used{idb} - of {quota} available to this browser profile.",
+  "set.storage": "Storage: {used} used{idb} of {quota} available to this browser profile.",
   "set.imported_n": "Imported {n} settings. Open panels pick them up on their next move; reload the game tab to apply an engine change now.",
   "set.import_empty": "This file holds no settings. Importing it puts every setting back to its default. Continue?",
   "set.warn_threads": "This machine has {cores} cores - {n} threads will fight each other and search slower, not faster.",
