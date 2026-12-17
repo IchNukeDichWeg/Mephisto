@@ -1272,6 +1272,7 @@
   "rv.key_tip": "{move} {grade}: wit van {a}% naar {b}%",
   "rv.key_turned": " - hier kantelde de partij",
   "rv.coach_grade": "coach van chess.com:",
+  "rv.loss_tip": "{n} centipionnen verloren, {s} vanuit wit gezien",
   "rv.start_position": "Beginstelling",
   "rv.d_gave_up": "gaf {n}cp weg",
   "rv.d_rank": "nr. {n} van de engine",

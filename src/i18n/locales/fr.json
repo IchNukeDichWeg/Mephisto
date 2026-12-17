@@ -1272,6 +1272,7 @@
   "rv.key_tip": "{move} {grade} : Blancs de {a} % à {b} %",
   "rv.key_turned": " - la partie a basculé ici",
   "rv.coach_grade": "coach de chess.com :",
+  "rv.loss_tip": "{n} centipions perdus, {s} du point de vue des Blancs",
   "rv.start_position": "Position de départ",
   "rv.d_gave_up": "a cédé {n}cp",
   "rv.d_rank": "n° {n} du moteur",

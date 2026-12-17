@@ -1700,7 +1700,9 @@ function moveCell(m) {
     const swing = (m.cpLoss == null || m.cpLoss < 1) ? null : Math.round(m.cpLoss) * (m.color === 'w' ? -1 : 1);
     // an ASCII hyphen, as evalLabel and scoreText print every other negative number on the page
     const loss = swing == null ? '' : (swing > 0 ? `+${swing}` : `-${Math.abs(swing)}`);
-    const title = shownLabel(k) + (alt ? ` - ${tr('rv.coach_grade', 'chess.com\'s coach:')} ${classLabel(alt)}` : '');
+    // the bare number carries no unit and reads as a gain for a Black mistake: the tooltip says both
+    const title = shownLabel(k) + (alt ? ` - ${tr('rv.coach_grade', 'chess.com\'s coach:')} ${classLabel(alt)}` : '')
+        + (loss ? ` - ${tr('rv.loss_tip', 'lost {n} centipawns, {s} from White\'s view', {n: Math.abs(swing), s: loss})}` : '');
     return `<div class="rv-mcell rv-c-${k}${alt ? ' rv-alt' : ''}" data-ply="${m.ply}" title="${esc(title)}">
         ${classIcon(k)}<span class="rv-san">${esc(m.san)}</span>
         <span class="rv-loss">${loss}</span></div>`;

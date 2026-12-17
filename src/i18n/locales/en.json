@@ -1272,6 +1272,7 @@
   "rv.key_tip": "{move} {grade}: White {a}% to {b}%",
   "rv.key_turned": " - the game turned here",
   "rv.coach_grade": "chess.com's coach:",
+  "rv.loss_tip": "lost {n} centipawns, {s} from White's view",
   "rv.start_position": "Start position",
   "rv.d_gave_up": "gave up {n}cp",
   "rv.d_rank": "engine's #{n}",

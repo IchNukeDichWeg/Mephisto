@@ -1272,6 +1272,7 @@
   "rv.key_tip": "{move} {grade}: białe z {a}% na {b}%",
   "rv.key_turned": " - tu partia się odwróciła",
   "rv.coach_grade": "trener chess.com:",
+  "rv.loss_tip": "strata {n} centypionów, {s} z perspektywy białych",
   "rv.start_position": "Pozycja początkowa",
   "rv.d_gave_up": "oddano {n}cp",
   "rv.d_rank": "nr {n} silnika",

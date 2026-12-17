@@ -1272,6 +1272,7 @@
   "rv.key_tip": "{move} {grade}: सफ़ेद {a}% से {b}%",
   "rv.key_turned": " - यहीं खेल पलटा",
   "rv.coach_grade": "chess.com कोच:",
+  "rv.loss_tip": "{n} सेंटीपॉन गंवाए, सफ़ेद की दृष्टि से {s}",
   "rv.start_position": "प्रारंभिक स्थिति",
   "rv.d_gave_up": "{n}cp गँवाए",
   "rv.d_rank": "इंजन का #{n}",

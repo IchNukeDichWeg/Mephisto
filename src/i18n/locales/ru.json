@@ -1272,6 +1272,7 @@
   "rv.key_tip": "{move} {grade}: белые с {a}% до {b}%",
   "rv.key_turned": " - здесь партия переломилась",
   "rv.coach_grade": "тренер chess.com:",
+  "rv.loss_tip": "потеряно {n} сантипешек, {s} с точки зрения белых",
   "rv.start_position": "Начальная позиция",
   "rv.d_gave_up": "потеря {n}cp",
   "rv.d_rank": "№{n} у движка",

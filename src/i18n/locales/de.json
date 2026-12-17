@@ -1272,6 +1272,7 @@
   "rv.key_tip": "{move} {grade}: Weiß {a}% auf {b}%",
   "rv.key_turned": " - hier kippte die Partie",
   "rv.coach_grade": "Coach von chess.com:",
+  "rv.loss_tip": "{n} Centipawns verloren, {s} aus Sicht von Weiß",
   "rv.start_position": "Ausgangsstellung",
   "rv.d_gave_up": "gab {n}cp ab",
   "rv.d_rank": "Engine-Rang {n}",

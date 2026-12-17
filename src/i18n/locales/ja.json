@@ -1272,6 +1272,7 @@
   "rv.key_tip": "{move} {grade}: 白 {a}% → {b}%",
   "rv.key_turned": " - ここで形勢が逆転",
   "rv.coach_grade": "chess.com コーチ:",
+  "rv.loss_tip": "{n}センチポーンの損失、白から見て {s}",
   "rv.start_position": "開始局面",
   "rv.d_gave_up": "{n}cp を損失",
   "rv.d_rank": "エンジン第{n}候補",

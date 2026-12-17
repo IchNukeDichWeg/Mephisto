@@ -1272,6 +1272,7 @@
   "rv.key_tip": "{move} {grade}: brancas de {a}% para {b}%",
   "rv.key_turned": " - aqui a partida virou",
   "rv.coach_grade": "treinador do chess.com:",
+  "rv.loss_tip": "perdeu {n} centipeões, {s} do ponto de vista das brancas",
   "rv.start_position": "Posição inicial",
   "rv.d_gave_up": "cedeu {n}cp",
   "rv.d_rank": "nº {n} do motor",

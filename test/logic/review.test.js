@@ -354,7 +354,7 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc} = require('./harness');
     const alt = {ply: 4, color: 'w', san: 'Nc3', klass: 'mistake', classAlt: 'inaccuracy', cpLoss: 80};
     const withP = cell({got: 3, of: 3, disagreed: 1}, alt);
     ok('both grades: a move the coach graded differently is marked, ours stays the class',
-       /rv-c-mistake rv-alt/.test(withP) && /title="Mistake - chess.com&#39;s coach: Inaccuracy"/.test(withP), withP.slice(0, 160));
+       /rv-c-mistake rv-alt/.test(withP) && /title="Mistake - chess.com&#39;s coach: Inaccuracy - lost 80 centipawns, -80 from White&#39;s view"/.test(withP), withP.slice(0, 160));
     ok('both grades: no marker when Explain the moves did not run, or failed',
        !/rv-alt/.test(cell(null, alt)) && !/rv-alt/.test(cell({error: 'x'}, alt)));
     ok('both grades: no marker when the two grades agree',
@@ -5696,4 +5696,25 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
            && /top:\s*4px/.test(rule('.rv-bar.rv-bar-flip .rv-bar-num')) && /bottom:\s*4px/.test(rule('.rv-bar.rv-bar-flip .rv-bar-num.rv-num-top')),
            [rule('.rv-bar.rv-bar-flip .rv-bar-fill'), rule('.rv-bar.rv-bar-flip .rv-bar-num'), rule('.rv-bar.rv-bar-flip .rv-bar-num.rv-num-top')]);
     } catch (e) { fails++; console.log('FAIL SHOT-REVIEW-2 threw: ' + (e && e.stack || e)); }
+}
+// ---- audit 3.1.343 SHOT-REVIEW-22: a move's bare loss number says in its tooltip what it is and whose view ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    try {
+        const mctx = vm.createContext({Math});
+        vm.runInContext(['tr', 'esc', 'evalLabel'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['CLASS_LABEL', 'classLabel', 'UNGRADED', 'shownClass', 'shownLabel'].map(n => declSrc(rj, n)).join('\n') + '\n'
+                        + ['CLASS_BADGE', 'classBadge', 'classIcon', 'arrow'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['coachGrade', 'moveCell'].map(n => declSrc(rj, n)).join('\n') + '\nvar report = {prose: null};', mctx);
+        const title = (m) => /title="([^"]*)"/.exec(vm.runInContext(`moveCell(${JSON.stringify(m)})`, mctx))[1];
+        const b = title({ply: 4, color: 'b', san: 'Nd4', klass: 'blunder', cpLoss: 246});
+        const w = title({ply: 3, color: 'w', san: 'Qh5', klass: 'mistake', cpLoss: 120});
+        const none = title({ply: 0, color: 'w', san: 'e4', klass: 'best', cpLoss: 0});
+        ok('SHOT-REVIEW-22: the loss tooltip names centipawns and White\'s view, with the cell\'s own signed number',
+           /lost 246 centipawns, \+246 from White&#39;s view/.test(b)
+           && /lost 120 centipawns, -120 from White/.test(w) && !/centipawns/.test(none), {b, w, none});
+        const locs = Object.fromEntries(['de', 'en', 'es', 'fr', 'hi', 'it', 'ja', 'ko', 'nl', 'pl', 'pt', 'ru', 'tr', 'zh']
+            .map(l => [l, JSON.parse(fs.readFileSync(ROOT + `/src/i18n/locales/${l}.json`, 'utf8'))]));
+        const bad = Object.entries(locs).filter(([l, d]) => !d['rv.loss_tip'] || !d['rv.loss_tip'].includes('{n}') || !d['rv.loss_tip'].includes('{s}')
+            || (l !== 'en' && d['rv.loss_tip'] === locs.en['rv.loss_tip'])).map(([l]) => l);
+        ok('SHOT-REVIEW-22: the loss tooltip is translated in all 14 locales and keeps {n} and {s}', !bad.length, bad);
+    } catch (e) { fails++; console.log('FAIL SHOT-REVIEW-22 threw: ' + (e && e.stack || e)); }
 }

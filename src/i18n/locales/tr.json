@@ -1272,6 +1272,7 @@
   "rv.key_tip": "{move} {grade}: Beyaz %{a} → %{b}",
   "rv.key_turned": " - oyun burada döndü",
   "rv.coach_grade": "chess.com koçu:",
+  "rv.loss_tip": "{n} santipiyon kayıp, Beyaz açısından {s}",
   "rv.start_position": "Başlangıç konumu",
   "rv.d_gave_up": "{n}cp kaybetti",
   "rv.d_rank": "motorun {n}. tercihi",

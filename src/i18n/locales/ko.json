@@ -1272,6 +1272,7 @@
   "rv.key_tip": "{move} {grade}: 백 {a}% → {b}%",
   "rv.key_turned": " - 여기서 승부가 갈림",
   "rv.coach_grade": "chess.com 코치:",
+  "rv.loss_tip": "{n}센티폰 손실, 백 기준 {s}",
   "rv.start_position": "시작 국면",
   "rv.d_gave_up": "{n}cp 손실",
   "rv.d_rank": "엔진 {n}순위",

@@ -1272,6 +1272,7 @@
   "rv.key_tip": "{move} {grade}：白方 {a}% → {b}%",
   "rv.key_turned": " - 局势在此逆转",
   "rv.coach_grade": "chess.com 教练：",
+  "rv.loss_tip": "损失 {n} 厘兵，按白方视角为 {s}",
   "rv.start_position": "初始局面",
   "rv.d_gave_up": "损失 {n}cp",
   "rv.d_rank": "引擎第 {n} 选",
