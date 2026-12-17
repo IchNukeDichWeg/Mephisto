@@ -577,7 +577,7 @@
   "an.tip.engine2": "Aynı konumda, ilkinin yanında ikinci bir motor. Yanıtladığı soru: küçük ağ, büyüğün gördüğünü görüyor mu?",
   "panel.msg.resyncing": "Motor başka bir konum için yanıt verdi - tahta yeniden okunuyor.",
   "panel.msg.engine_quiet": "Motor yanıt vermeyi bıraktı - arama yeniden başlatılıyor.",
-  "panel.msg.variant_unsupported": "{name} bu motorun desteklediği bir varyant değil - aşağıdaki analiz standart satranç içindir",
+  "panel.msg.variant_unsupported": "Standart satranç olarak analiz edildi: bu motorda {name} yok",
   "panel.msg.variant_no_analysis": "{name}: analiz desteklenmiyor",
   "panel.msg.illegal_variant": "Bu konum standart satrançta geçerli değil - bu bir varyant oyunuysa {tab} sekmesinde {variant} ayarını yapın (veya yanındaki ↻ düğmesine basın).",
   "panel.msg.illegal_position": "Tahtadan okunan konum geçerli değildi, bu yüzden analiz edilmedi. Yarım çizilmiş bir tahta genelde bir sonraki hamlede düzelir.",

@@ -577,7 +577,7 @@
   "an.tip.engine2": "Eine zweite Engine an derselben Stellung, neben der ersten. Die Frage, die sie beantwortet: Sieht das kleine Netz, was das große sieht?",
   "panel.msg.resyncing": "Die Engine hat für eine andere Stellung geantwortet - das Brett wird neu gelesen.",
   "panel.msg.engine_quiet": "Die Engine antwortet nicht mehr - die Suche wird neu gestartet.",
-  "panel.msg.variant_unsupported": "{name} ist keine Variante dieser Engine - die Analyse unten ist Standardschach",
+  "panel.msg.variant_unsupported": "Als Standardschach analysiert: diese Engine kennt {name} nicht",
   "panel.msg.variant_no_analysis": "{name}: Analyse nicht unterstützt",
   "panel.msg.illegal_variant": "Diese Stellung ist im Standardschach nicht legal - ist das eine Variantenpartie, stelle {variant} im Tab {tab} ein (oder drücke ↻ daneben).",
   "panel.msg.illegal_position": "Die vom Brett gelesene Stellung war nicht legal und wurde nicht analysiert. Ein halb gezeichnetes Brett behebt sich meist beim nächsten Zug.",

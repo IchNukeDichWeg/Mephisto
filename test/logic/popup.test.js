@@ -670,7 +670,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     // ...where it can still be read. The detection line is repainted on every engine frame, so the
     // result used to be correct and invisible during a live game.
     ok('the self-test result also lands where the panel does not paint over it',
-       /el\.innerText = line;[\s\S]{0,600}?set_idle_reason\(line\);/.test(pj));
+       /show_detection\(el, line\);[\s\S]{0,600}?set_idle_reason\(line\);/.test(pj));
     // ...and stays there. During a live game the panel clears the idle line on every engine frame,
     // so without the hold the result was wiped within a frame of being written.
     ok('...and a clear cannot wipe it while the hold is up',
@@ -6322,7 +6322,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
     const a = psrc.indexOf('const SELF_TEST_MS'), b = psrc.indexOf('\n}\n', psrc.indexOf('async function run_self_test(')) + 3;
-    const setIdle = (declSrc(psrc, 'set_idle_reason') + '\n');
+    const setIdle = (declSrc(psrc, 'set_idle_reason') + '\n') + (declSrc(psrc, 'show_detection') + '\n');
     const run = async (secondAt, native) => {
         let now = 0, timers = [], tid = 0;
         const cls = new Set();
@@ -7662,7 +7662,7 @@ print(json.dumps(ns['panel_owned'](json.loads(sys.argv[2]))))`;
             function sync_elo_slider() {} function annotate_hotkey_labels() {} function repaint_turn_switch() {}
             function update_snap_follow_button() {} function update_best_move_suffix() {} function show_maia2_oppo_source() {}
             function repaint_setup_fen_msg() {} function update_evaluation() {} var last_eval_string = null;
-            ${idleSrc}${fnOf('apply_language')}${fnOf('set_detection_status')}`, c);
+            ${idleSrc}${fnOf('apply_language')}${fnOf('set_detection_status')}${fnOf('show_detection')}${fnOf('variant_label')}`, c);
         steps(c);
         return el.textContent;
     };
@@ -10711,7 +10711,7 @@ const G1 = (() => {
         PANEL_ROOT: {getElementById: (id) => id === 'qs_variant' ? {options: [{value: 'janggi', innerText: 'Janggi'}]} : el}});
     let r = {};
     try {
-        vm.runInContext(['note_unsupported_variant', 'illegal_scrape_reason', 'set_detection_status'].map(n => declSrc(s, n)).join('\n'), c);
+        vm.runInContext(['note_unsupported_variant', 'variant_label', 'show_detection', 'illegal_scrape_reason', 'set_detection_status'].map(n => declSrc(s, n)).join('\n'), c);
         c.note_unsupported_variant('Grand'); r.note = el.innerText;
         r.variant = c.illegal_scrape_reason('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQ1BNR w kq - 0 1');
         r.bad = c.illegal_scrape_reason('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1');
@@ -10786,4 +10786,37 @@ const G1 = (() => {
         return (!d['panel.col_book'] || (f !== 'en.json' && d['panel.col_book'] === en['panel.col_book'])) ? [f] : [];
     });
     ok('POPUP2-VIS-5 (3.1.343): panel.col_book is in all 14 locales, translated', gaps.length === 0, gaps);
+}
+
+// Audit 3.1.343 SHOT-LIVE-19 / POPUP2-VIS-8: in the floating panel the status line is one ellipsized line in
+// the title bar, so the unsupported-variant warning lost its "standard chess" half. The line now carries its
+// full text as a tooltip on every write, the consequence comes first, and the engine's raw UCI id
+// ("kingofthehill") is shown as the dropdown's label. Runs the REAL writers under a key-echo i18n.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const el = {innerText: '', title: '', textContent: '', dataset: {}, classList: {add() {}, remove() {}}};
+    const c = vm.createContext({config: {variant: 'chess'}, CHESSJS_VARIANTS: ['chess'], i18n: (k, d, v) => `[${k}${v ? ' ' + Object.values(v).join(',') : ''}]`,
+        PANEL_ROOT: {getElementById: (id) => id === 'qs_variant' ? {options: [{value: 'kingofthehill', innerText: 'King of the Hill'}, {value: 'duck', innerText: 'Duck'}]} : el}});
+    const r = {};
+    try {
+        vm.runInContext('const IDLE_DETECTION_EN = "No Chess Game Detected";\n'
+            + ['note_unsupported_variant', 'variant_label', 'show_detection', 'set_detection_status', 'paint_idle_detection'].map(n => declSrc(s, n)).join('\n'), c);
+        c.note_unsupported_variant('kingofthehill'); r.note = [el.innerText, el.title];
+        c.set_detection_status('Game detected on lichess.org'); r.live = [el.innerText, el.title];
+        c.config.variant = 'duck'; c.set_detection_status('x'); r.duck = [el.innerText, el.title];
+        el.textContent = 'No Chess Game Detected'; el.title = 'stale'; c.paint_idle_detection(); r.idle = [el.textContent, el.title];
+    } catch (e) { r.threw = e.message; }
+    ok('SHOT-LIVE-19 (3.1.343): the unsupported-variant note names the variant by its dropdown label and carries the full text as a tooltip',
+       r.note && r.note[0] === '[panel.msg.variant_unsupported King of the Hill]' && r.note[1] === r.note[0], r);
+    ok('SHOT-LIVE-19 (3.1.343): a later status replaces the tooltip too, so it never shows a stale warning',
+       r.live && r.live[1] === 'Game detected on lichess.org' && r.duck && r.duck[1] === '[panel.msg.variant_no_analysis Duck]', r);
+    ok('SHOT-LIVE-19 (3.1.343): the idle line drops a stale tooltip', r.idle && r.idle[1] === r.idle[0] && r.idle[0] === '[panel.no_chess_game_detected]', r);
+    const dir = ROOT + '/src/i18n/locales/';
+    const late = fs.readdirSync(dir).filter(f => f.endsWith('.json')).filter(f => {
+        const t = JSON.parse(fs.readFileSync(dir + f, 'utf8'))['panel.msg.variant_unsupported'] || '';
+        return !t.includes('{name}') || t.indexOf('{name}') < 12;
+    });
+    ok('SHOT-LIVE-19 (3.1.343): every locale says the analysis is standard chess before naming the variant, so the ellipsis cuts the name, not the warning',
+       late.length === 0, late);
 }

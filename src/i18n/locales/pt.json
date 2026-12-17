@@ -577,7 +577,7 @@
   "an.tip.engine2": "Um segundo motor na mesma posição, ao lado do primeiro. A pergunta que ele responde: a rede pequena vê o que a grande vê?",
   "panel.msg.resyncing": "O motor respondeu para outra posição - relendo o tabuleiro.",
   "panel.msg.engine_quiet": "O motor parou de responder - reiniciando a busca.",
-  "panel.msg.variant_unsupported": "{name} não é uma variante deste motor - a análise abaixo é de xadrez padrão",
+  "panel.msg.variant_unsupported": "Analisado como xadrez padrão: este motor não tem {name}",
   "panel.msg.variant_no_analysis": "{name}: análise não suportada",
   "panel.msg.illegal_variant": "Essa posição não é legal no xadrez padrão - se for uma partida de variante, defina {variant} no separador {tab} (ou prima ↻ ao lado).",
   "panel.msg.illegal_position": "A posição lida do tabuleiro não era legal, por isso não foi analisada. Um tabuleiro desenhado a meio costuma corrigir-se na jogada seguinte.",

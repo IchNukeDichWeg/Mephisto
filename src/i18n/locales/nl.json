@@ -577,7 +577,7 @@
   "an.tip.engine2": "Een tweede engine op dezelfde stelling, naast de eerste. De vraag die hij beantwoordt: ziet het kleine net wat het grote ziet?",
   "panel.msg.resyncing": "De engine antwoordde voor een andere stelling - het bord wordt opnieuw gelezen.",
   "panel.msg.engine_quiet": "De engine reageert niet meer - de zoekopdracht wordt herstart.",
-  "panel.msg.variant_unsupported": "{name} is geen variant van deze engine - de analyse hieronder is gewoon schaak",
+  "panel.msg.variant_unsupported": "Geanalyseerd als gewoon schaak: deze engine kent {name} niet",
   "panel.msg.variant_no_analysis": "{name}: analyse niet ondersteund",
   "panel.msg.illegal_variant": "Die stelling is niet legaal in gewoon schaak - als dit een variantpartij is, stel dan {variant} in op het tabblad {tab} (of druk op ↻ ernaast).",
   "panel.msg.illegal_position": "De van het bord gelezen stelling was niet legaal en is dus niet geanalyseerd. Een half getekend bord herstelt zich meestal bij de volgende zet.",

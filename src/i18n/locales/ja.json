@@ -577,7 +577,7 @@
   "an.tip.engine2": "同じ局面をもう1つのエンジンで、最初のものと並べて解析します。答える問いは:小さなネットは大きなネットが見えているものを見えているか?",
   "panel.msg.resyncing": "エンジンが別の局面に対して応答しました - 盤面を読み直しています。",
   "panel.msg.engine_quiet": "エンジンが応答しなくなりました - 探索を再開しています。",
-  "panel.msg.variant_unsupported": "{name}はこのエンジンのルールにありません - 下の解析は通常のチェスです",
+  "panel.msg.variant_unsupported": "通常のチェスとして解析: このエンジンは{name}に未対応",
   "panel.msg.variant_no_analysis": "{name}: 解析には対応していません",
   "panel.msg.illegal_variant": "この局面は通常のチェスでは不正です - バリアントの対局なら、{tab}タブで{variant}を設定してください（または横の↻を押してください）。",
   "panel.msg.illegal_position": "盤面から読み取った局面が不正だったため、解析しませんでした。描画途中の盤面はふつう次の手で直ります。",

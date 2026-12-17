@@ -2568,13 +2568,29 @@ function render_alt_lines() {
     panel.innerHTML = head + rows.join('');
 }
 
-// Fairy ignores an unknown UCI_Variant and answers standard chess: say so in the status line.
+// Fairy ignores an unknown UCI_Variant and answers standard chess: say so in the status line. The
+// consequence comes first: the floating panel's title bar ellipsizes the line (277 px, about 50 characters,
+// at a 1280 px window).
 function note_unsupported_variant(name) {
     const el = PANEL_ROOT.getElementById('game-detection');
     if (el) {
         el.classList.add('unsupported');
-        el.innerText = i18n('panel.msg.variant_unsupported', '{name} is not a variant this engine has - the analysis below is standard chess', {name});
+        show_detection(el, i18n('panel.msg.variant_unsupported', 'Analysed as standard chess: this engine has no {name}', {name: variant_label(name)}));
     }
+}
+
+// The dropdown's own label for a variant id (the engine reports the raw UCI id, "kingofthehill"), rather
+// than a second name map to keep in sync.
+function variant_label(v) {
+    const opt = [...(PANEL_ROOT.getElementById('qs_variant')?.options || [])].find(o => o.value === v);
+    return opt ? opt.innerText : v;
+}
+
+// The status line, with the full text as its tooltip: in the floating panel's title bar it is one
+// ellipsized line, and nothing else could show the cut-off end.
+function show_detection(el, text) {
+    el.innerText = text;
+    el.title = text;
 }
 
 // First-use net downloads (model-fetch.js) report `info string mephisto-download <file> <got> <total>`;
@@ -5606,15 +5622,12 @@ function set_detection_status(text) {
     const el = PANEL_ROOT.getElementById('game-detection');
     if (!el) return;
     if (!CHESSJS_VARIANTS.includes(config.variant)) {
-        // reuse the dropdown's own label rather than keeping a second name map in sync
-        const opt = [...(PANEL_ROOT.getElementById('qs_variant')?.options || [])]
-            .find(o => o.value === config.variant);
-        el.innerText = i18n('panel.msg.variant_no_analysis', '{name}: analysis not supported', {name: opt ? opt.innerText : config.variant});
+        show_detection(el, i18n('panel.msg.variant_no_analysis', '{name}: analysis not supported', {name: variant_label(config.variant)}));
         el.classList.add('unsupported');
         return;
     }
     el.classList.remove('unsupported');
-    el.innerText = text;
+    show_detection(el, text);
 }
 
 // Translated here, and only while the line still shows the idle text (English markup or the last
@@ -5625,7 +5638,7 @@ function paint_idle_detection() {
     if (!el) return;
     const shown = el.textContent.trim();
     if (shown !== IDLE_DETECTION_EN && shown !== el.dataset.idle) return;   // a live status: leave it
-    el.textContent = el.dataset.idle = i18n('panel.no_chess_game_detected', IDLE_DETECTION_EN);
+    el.textContent = el.title = el.dataset.idle = i18n('panel.no_chess_game_detected', IDLE_DETECTION_EN);
 }
 
 function panel_reload() {
@@ -7402,7 +7415,7 @@ async function run_self_test() {
     if (!self_test_saved) self_test_saved = {prev: el.innerText, wasUnsupported: el.classList.contains('unsupported'), timer: 0};
     const saved = self_test_saved;
     el.classList.remove('unsupported');
-    el.innerText = 'Self-test: running…';
+    show_detection(el, 'Self-test: running…');
     const scrapeOK = !!last_eval.fen;
     const engineOK = !!last_eval.lines?.[0]?.pv;
     let nativePart = '', nativeOK = true;
@@ -7418,7 +7431,7 @@ async function run_self_test() {
     const featPart = feats.map(r => ` · ${r.label} ${mark(r.ok)}`).join('');
     const allOK = scrapeOK && engineOK && nativeOK && feats.every(r => r.ok);
     const line = `Self-test - Scrape ${mark(scrapeOK)} · Engine ${mark(engineOK)}${nativePart}${featPart}`;
-    el.innerText = line;
+    show_detection(el, line);
     el.classList.toggle('unsupported', !allOK);
     // Also on the idle line: the detection line is repainted every engine frame, so in a live game the
     // result was never visible (sampling every 120ms never caught it).
@@ -7427,7 +7440,7 @@ async function run_self_test() {
     clearTimeout(saved.timer);
     saved.timer = setTimeout(() => {
         self_test_saved = null;
-        el.innerText = saved.prev;
+        show_detection(el, saved.prev);
         el.classList.toggle('unsupported', saved.wasUnsupported);
         idle_hold_until = 0;
         set_idle_reason('');

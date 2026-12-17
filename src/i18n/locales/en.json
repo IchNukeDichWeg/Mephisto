@@ -577,7 +577,7 @@
   "an.tip.engine2": "A second engine on the same position, beside the first. The question it answers: does the small net see what the big one sees?",
   "panel.msg.resyncing": "The engine answered for a different position - re-reading the board.",
   "panel.msg.engine_quiet": "The engine went quiet - restarting the search.",
-  "panel.msg.variant_unsupported": "{name} is not a variant this engine has - the analysis below is standard chess",
+  "panel.msg.variant_unsupported": "Analysed as standard chess: this engine has no {name}",
   "panel.msg.variant_no_analysis": "{name}: analysis not supported",
   "panel.msg.illegal_variant": "That position is not legal in standard chess - if this is a variant game, set {variant} in the {tab} tab (or press ↻ beside it).",
   "panel.msg.illegal_position": "The position read off the board was not legal, so it was not analysed. A half-drawn board usually fixes itself on the next move.",

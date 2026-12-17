@@ -577,7 +577,7 @@
   "an.tip.engine2": "Un second moteur sur la même position, à côté du premier. La question à laquelle il répond : le petit réseau voit-il ce que voit le grand ?",
   "panel.msg.resyncing": "Le moteur a répondu pour une autre position - relecture de l'échiquier.",
   "panel.msg.engine_quiet": "Le moteur ne répond plus - relance de la recherche.",
-  "panel.msg.variant_unsupported": "{name} n'est pas une variante de ce moteur - l'analyse ci-dessous est celle des échecs standard",
+  "panel.msg.variant_unsupported": "Analysé en échecs standard : ce moteur ne connaît pas {name}",
   "panel.msg.variant_no_analysis": "{name} : analyse non prise en charge",
   "panel.msg.illegal_variant": "Cette position n'est pas légale aux échecs standard - s'il s'agit d'une variante, réglez {variant} dans l'onglet {tab} (ou appuyez sur ↻ à côté).",
   "panel.msg.illegal_position": "La position lue sur l'échiquier n'était pas légale, elle n'a donc pas été analysée. Un échiquier à moitié affiché se corrige en général au coup suivant.",
