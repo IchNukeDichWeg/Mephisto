@@ -111,20 +111,40 @@ function bgTrace(...args) {
 }
 
 // The panel can't fetch extension URLs (isolated world, no web_accessible_resources): the worker sends the strings.
+// A table already loaded is not asked for again, and a load in flight is shared: the content script starts
+// it beside the asset fetch (preload_language) and initPanel picks up the same one.
+let loaded_lang = null;
+let lang_loading = null;   // {lang, p}
 function load_language(lang) {
-    return new Promise((resolve) => {
+    if (lang === loaded_lang && MephistoI18n.lang === lang) return Promise.resolve();
+    if (lang_loading?.lang === lang) return lang_loading.p;
+    const p = new Promise((resolve) => {
         try {
             chrome.runtime.sendMessage({i18nStrings: {lang}}, (res) => {
                 if (!chrome.runtime.lastError && res && !res.error) {
                     MephistoI18n.setFallback(res.en || res.strings);
                     MephistoI18n.setStrings(lang, res.strings || res.en);
+                    loaded_lang = lang;
                 }
                 resolve();
             });
         } catch (e) {
             resolve(); // extension context gone -- English, which is what the markup already says
         }
-    });
+    }).finally(() => { if (lang_loading?.p === p) lang_loading = null; });
+    lang_loading = {lang, p};
+    return p;
+}
+
+// The saved language's table, fetched while the content script still waits for the panel's assets, so
+// the panel is translated before its first paint instead of one worker round-trip after it.
+function preload_language() {
+    return MephistoConfig.init().then(() => {
+        let lang = null;
+        try { lang = JSON.parse(MephistoConfig.get('language')); } catch (e) { /* unset */ }
+        lang = lang || MephistoI18n.DEFAULT_LANG;
+        if (lang !== MephistoI18n.lang) return load_language(lang);
+    }).catch(() => { /* the panel's own load in initPanel still runs */ });
 }
 
 // popup.html says lang="en" and in-page the panel inherits the SITE's lang, so neither follows the
@@ -513,6 +533,11 @@ async function initPanel(root, tabId) {
     }
     apply_theme();   // Light / Dark / System (set in Appearance)
     watch_system_theme();
+    // The markup is English. A table already in memory (preloaded, or from an earlier open) goes on now,
+    // before the first worker wait below lets the browser paint: the full pass follows further down.
+    if (config.language && config.language !== MephistoI18n.DEFAULT_LANG && config.language === MephistoI18n.lang) {
+        MephistoI18n.apply(PANEL_ROOT);
+    }
     apply_compact();
     // Keep-alive tone, gated on Background Play: without it moves defer anyway, and Chrome marks audible tabs.
     const on_gesture = () => { user_has_gestured = true; keep_alive(keep_alive_wanted(), true); };
@@ -840,7 +865,8 @@ async function initPanel(root, tabId) {
     annotate_hotkey_labels(); // show each toggle's shortcut next to it, e.g. "Autoplay (A)"
     init_tooltips(PANEL_ROOT, PANEL_TIP_HOST);
     set_panel_lang(); // English panels never reach apply_language, and in-page they would read as the site's language
-    // The locale loads after the panel is painted (worker round-trip). Hotkey suffixes are snapshots, so they
+    // The locale table is normally in memory by now (preload_language); otherwise it loads after the panel
+    // is painted (worker round-trip). Hotkey suffixes are snapshots, so they
     // are redone; a tip reads its text on hover, so the second init_tooltips only binds rows added since.
     // Also when the table in memory is another language (after Restore Defaults).
     const wantLang = config.language || MephistoI18n.DEFAULT_LANG;
@@ -11961,6 +11987,7 @@ async function call_backend(url, data) {
 // the content-script calls this to boot the panel inside its closed shadow root
 self.MephistoPanel = {
     initPanel,
+    preloadLanguage: () => preload_language(),
     isBooted: () => PANEL_BOOTED,
     // the drag-select overlay (content-script) hands back a crop in image pixels; re-run the
     // recognise path with board detection skipped

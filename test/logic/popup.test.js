@@ -13489,3 +13489,45 @@ const G1 = (() => {
         ok('CONTENT2-RARE-1: ...but not after a rebuild, where the first one still plays', await run(true) === 1);
     } catch (e) { fails++; console.log('FAIL CONTENT2-RARE-1 checks threw: ' + (e && e.stack || e)); }
 })();
+
+// ---- audit 3.1.343 CONTENT1-VIS-17: a German panel paints German: the table is preloaded, reused, and applied early ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const isrc = fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8');
+    const de = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
+    const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
+    const fn = (n) => { try { return declSrc(src, n) + '\n'; } catch (e) { return ''; } };
+    const asked = [];
+    const c = vm.createContext({Promise, setTimeout, MephistoConfig: {init: async () => {}, get: (k) => (k === 'language' ? '"de"' : null)},
+        chrome: {runtime: {sendMessage: (m, cb) => { asked.push(m.i18nStrings.lang); setTimeout(() => cb({strings: de, en}), 5); }}}});
+    c.self = c;
+    vm.runInContext(isrc, c);
+    vm.runInContext('let loaded_lang = null;\nlet lang_loading = null;\n' + fn('load_language') + fn('preload_language'), c);
+    try {
+        // the content script's preload and initPanel's own load overlap: one worker round-trip
+        await Promise.all([vm.runInContext('preload_language()', c), vm.runInContext('load_language("de")', c)]);
+        ok('CONTENT1-VIS-17: a preload and initPanel\'s load in flight together ask the worker once', asked.join() === 'de' && c.MephistoI18n.lang === 'de', asked);
+        await vm.runInContext('load_language("de")', c); await vm.runInContext('preload_language()', c);
+        ok('CONTENT1-VIS-17: a table already in memory is not asked for again (every later open)', asked.join() === 'de', asked);
+        await vm.runInContext('load_language("en")', c);
+        ok('CONTENT1-VIS-17: another language still loads (Restore Defaults back to English)', asked.join() === 'de,en' && c.MephistoI18n.lang === 'en', asked);
+    } catch (e) { fails++; console.log('FAIL CONTENT1-VIS-17 load checks threw: ' + (e && e.stack || e)); }
+    // initPanel puts a table in memory on the markup before its first worker wait can paint
+    const init = declSrc(src, 'initPanel');
+    const m = /\n    (if \(config\.language && [^\n]*\{\n\s*MephistoI18n\.apply\(PANEL_ROOT\);\n\s*\})/.exec(init);
+    const pieces = init.indexOf('await chrome.runtime.sendMessage({getPieces');
+    ok('CONTENT1-VIS-17: initPanel applies a loaded table before the getPieces wait', !!m && pieces > 0 && init.indexOf(m[1]) < pieces);
+    const early = (language, inMemory) => {
+        const node = {dataset: {i18n: 'panel.tab_play'}, childNodes: [{nodeType: 3, textContent: 'Play'}], firstElementChild: null};
+        const root = {querySelectorAll: (s) => (s === '[data-i18n]' ? [node] : [])};
+        const k = vm.createContext({PANEL_ROOT: root, config: {language}});
+        k.self = k;
+        vm.runInContext(isrc, k);
+        if (inMemory) { k.MephistoI18n.setFallback(en); k.MephistoI18n.setStrings(inMemory, inMemory === 'de' ? de : en); }
+        if (m) vm.runInContext(m[1], k);
+        return node.childNodes[0].textContent;
+    };
+    ok('CONTENT1-VIS-17: German in memory: the markup is German from the start', de['panel.tab_play'] && early('de', 'de') === de['panel.tab_play'], early('de', 'de'));
+    ok('CONTENT1-VIS-17: no table yet, or English: the markup is left for the load below', early('de', null) === 'Play' && early('en', 'en') === 'Play');
+})();

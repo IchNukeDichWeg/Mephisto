@@ -482,6 +482,7 @@ const panelH = () => panelCompact ? COMPACT_H
 const POPUP_W = 568;       // the popup page's fixed layout size (popup.css html,body)
 const POPUP_H = 646; // matches popup.css body height (whichever column is taller)
 const OVERLAY_SCALE = 0.8; // default render scale for fresh installs; resizing the panel persists a width
+const LANG_WAIT_MS = 1000; // cap on the wait for the locale table after the assets; it lands first (rig: German from the first frame, 3 of 3 opens)
 
 // Anti-detection: every injected node lives in one CLOSED shadow root under one attribute-less host
 // div, so a page cannot query, pierce or enumerate it. Lazily created once per tab.
@@ -1073,6 +1074,9 @@ async function toggleOverlay() {
             'It can be slow to start after a browser restart.';
     }, 2500);
 
+    // The saved language's table rides beside the assets, so the panel paints translated (see below).
+    let langReady = null;
+    try { langReady = self.MephistoPanel?.preloadLanguage?.(); } catch (e) { /* English then */ }
     let assets;
     try {
         // only the chosen board theme's texture is inlined (784 KB of the old payload was the other two)
@@ -1091,6 +1095,9 @@ async function toggleOverlay() {
     }
     clearTimeout(slow);
     bgLogAlways('panel assets', {ms: Date.now() - assetsAsked});
+    // Built before the table landed, a German panel painted in English and switched a moment later, on
+    // every open. Capped, so a slow locale costs a flash, never a panel.
+    if (langReady) await Promise.race([langReady, new Promise(r => setTimeout(r, LANG_WAIT_MS))]);
     await loadSiteValues();
     // dismissed or reopened while the worker was answering
     if (myOpen !== overlayOpenGen || !placeholder.isConnected) {
