@@ -11319,3 +11319,29 @@ const G1 = (() => {
        !err && b && b.title.includes('<panel.fen.chip_put_back>') && msg.textContent.includes('<panel.fen.could_not_fix>')
        && !/white|black/.test(msg.textContent + b.title) && msg.textContent.includes('<panel.fen.rule_no_king_b>, <panel.fen.rule_pawns_w> 9'), err || [msg.textContent, b && b.title]);
 }
+// Audit 3.1.343 POPUP2-RARE-5: a least-sure chip fix left Follow Screen running. The screen still shows the
+// misread square, no move explains a one-square change, and after SNAP_RESEED_AFTER reads (~2 s) the loop
+// re-seeded over the fix. The fix now ends following (and says so) and fences off a read in flight.
+// Runs the REAL apply_square_fix against the REAL lib/chess.js.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const run = (following) => {
+        const log = {stops: 0, msg: '', pos: null};
+        const c = vm.createContext({config: {variant: 'chess'}, setup_fen: '4k3/8/8/8/4n3/8/8/4K3 w - - 0 1', snap_gen: 5,
+            PANEL_ROOT: {getElementById: () => null}, is_legal_position: () => true, stash_setup_state() {}, panel_line_reset() {},
+            abandon_search() {}, snap_following: () => following, snap_follow_stop() { log.stops++; },
+            setup_fen_msg(m) { log.msg = m; }, on_new_pos(f) { log.pos = f; }});
+        c.self = c;
+        vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+        vm.runInContext(['FIX_GLYPHS', 'fix_piece_name', 'apply_square_fix'].map(n => declSrc(s, n)).join('\n') + "\napply_square_fix('e4', 'N');", c);
+        return {...log, gen: c.snap_gen, fen: c.setup_fen};
+    };
+    let on, off, err = null;
+    try { on = run(true); off = run(false); } catch (e) { err = e.message; }
+    ok('POPUP2-RARE-5 (3.1.343): a chip fix while following the screen stops the follow loop and says so',
+       !err && on.stops === 1 && on.pos === on.fen && /^4k3\/8\/8\/8\/4N3\//.test(on.fen) && / · Stopped following$/.test(on.msg), err || on);
+    ok('POPUP2-RARE-5 (3.1.343): ...and fences off a read in flight (snap_gen moves on)', !err && on.gen === 6, err || on);
+    ok('POPUP2-RARE-5 (3.1.343): ...and without Follow on, nothing is stopped and the message is the plain fix',
+       !err && off.stops === 0 && off.msg === 'e4 is ♘ now.', err || off);
+}

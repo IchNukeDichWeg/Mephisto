@@ -4436,13 +4436,20 @@ function apply_square_fix(square, piece) {
         setup_fen_msg(i18n('panel.fen.fix_illegal', 'Making {square} {piece} would not be a legal position.', {square, piece: fix_piece_name(piece)}));
         return;
     }
+    // Follow Screen still reads the misread square: no move explains the one-square difference, so it
+    // re-seeded over the fix ~2 s later (SNAP_RESEED_AFTER). The fix ends following; snap_crop stays, the
+    // board is still the one on screen. A read in flight must not land over it either.
+    const was_following = snap_following();
+    if (was_following) snap_follow_stop();
+    snap_gen++;
     setup_fen = next;
     const input = PANEL_ROOT.getElementById('setup_fen_input');
     if (input) input.value = next;
     stash_setup_state();
     panel_line_reset(next);
     abandon_search();
-    setup_fen_msg(i18n('panel.fen.fix_done', '{square} is {piece} now.', {square, piece: fix_piece_name(piece)}));
+    setup_fen_msg(i18n('panel.fen.fix_done', '{square} is {piece} now.', {square, piece: fix_piece_name(piece)})
+        + (was_following ? ` · ${i18n('panel.fen.stopped_following', 'Stopped following')}` : ''));
     on_new_pos(next, next, '');
 }
 
