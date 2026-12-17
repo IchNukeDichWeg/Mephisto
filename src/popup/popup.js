@@ -9606,7 +9606,7 @@ function draw_moves() {
     // them: each later labelled arrow on a square takes the next slot (arrow_badge_svg staggers it).
     const slots = new Map();
     const take_slot = (move, rank, label) => {
-        if (!(rank || label) || !move || move.includes('@')) return 0;
+        if (!(rank || label) || !move) return 0;   // a drop (N@f3) is labelled too: it shares f3 with Ng1f3
         const to = move.substring(2, 4), k = slots.get(to) || 0;
         slots.set(to, k + 1);
         return k;
@@ -10940,6 +10940,7 @@ function draw_move(move, color, overlay, stroke_width = 0.225, rank = 0, label =
                 height='43px' src='${piecePath}' alt='${pieceIdentifier}'>` : ''}
             <svg style='position: absolute; z-index: -1; left: 0; top: 0;' width='344px' height='344px' viewBox='0, 0, 8, 8'>
                 <circle cx='${x}' cy='${y}' r='${0.45 + stroke_diff}' fill='transparent' opacity='0.4' stroke='${color}' stroke-width='${stroke_width}' />
+                ${arrow_badge_svg(x, y, color, rank, label, slot)}
             </svg>
         `);
     } else {

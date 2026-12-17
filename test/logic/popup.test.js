@@ -12587,3 +12587,34 @@ const G1 = (() => {
     const safe = line ? vm.runInContext(`(() => { const arrow = {label: '<1%'}; ${line} return safe; })()`, hc) : null;
     ok('POPUP5-VIS-11: ...and so does the page overlay', safe === '&lt;1%', safe);
 }
+// ---- audit 3.1.343 VIS-PANELBOARD-9: a crazyhouse drop line had no rank badge and no eval label ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const c = vm.createContext({html: []});
+    vm.runInContext(`var config = {arrow_opacity: 75}, turn = 'w', PANEL_ASSETS = null, IS_CONTENT_SCRIPT = true;
+        var board = {orientation: () => 'white'};
+        const layer = {insertAdjacentHTML: (w, h) => html.push(h), lastElementChild: null};
+        ${['contrast_hex', 'arrow_badge_ink', 'arrow_alpha', 'arrow_piece_src', 'arrow_badge_svg', 'draw_move']
+            .filter(n => s.includes('function ' + n + '(')).map(n => declSrc(s, n)).join('\n')}`, c);
+    vm.runInContext(`draw_move('N@f3', '#0f9d58', layer, 0.2, 2, '+0.8')`, c);
+    const drop = c.html.join('');
+    ok('VIS-PANELBOARD-9: a drop line carries its rank badge', />2<\/text>/.test(drop) && /<circle cx='5.5' cy='5.16'/.test(drop), drop);
+    ok('VIS-PANELBOARD-9: ...and its eval label', />\+0\.8<\/text>/.test(drop), drop);
+    // draw_moves gives the drop a slot of its own when it shares a target with a board move
+    const d = vm.createContext({drawn: []});
+    vm.runInContext(`var turn = 'w', last_draw_trace = null, forced_chain_key = null, forced_chain_memo = [], pv_walk_key = null, pv_walk_memo = [];
+        var config = {multiple_lines: 2, arrow_rank: true, help_mode: false};
+        var last_eval = {fen: 'x w', activeLines: 2, lines: [{move: 'g1f3', score: 50}, {move: 'N@f3', score: 20}]};
+        const PANEL_ROOT = {getElementById: () => ({})};
+        function puzzle_pick() { return null; } function bgTrace() {} function clear_annotations() {} function snap_region() { return null; }
+        function tablebase_pick() { return null; } function tb_show_tb() { return false; } function tb_show_engine() { return true; }
+        function line_color(i) { return 'c' + i; } function arrow_label(l) { return String(l.score); } function user_color(k, d) { return d; }
+        function human_error_shown() { return null; } function draw_refutation() {} function draw_last_move_class() {} function push_hint_arrows() {}
+        function draw_move(move, color, overlay, width, rank, label, side, slot) { drawn.push({move, rank, label, slot}); }
+        ${declSrc(s, 'draw_moves')}`, d);
+    vm.runInContext('draw_moves()', d);
+    const at = (m) => d.drawn.find(x => x.move === m);
+    ok('VIS-PANELBOARD-9: ...the drop on f3 takes slot 1 next to Ng1-f3, with its rank and label',
+       at('g1f3')?.slot === 0 && at('N@f3')?.slot === 1 && at('N@f3')?.rank === 2 && at('N@f3')?.label === '20', d.drawn);
+}
