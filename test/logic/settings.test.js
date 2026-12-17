@@ -4461,3 +4461,16 @@ const G7 = (() => {
     ok('VIS-CSS-29: the Appearance heading reads "Board and pieces", in en.json, the heading and the section nav',
        en['set.board_and_pieces'] === 'Board and pieces' && (ah.match(/>Board and pieces</g) || []).length === 2 && !/Board and Pieces/.test(ah), en['set.board_and_pieces']);
 }
+
+{
+    // VIS-I18N-17 follow-up: in ko and hi the panel name is an adverb/adjective ('인간처럼', 'मानवीय'), so the
+    // Humanize model tip has to quote it before it can be the sentence's subject: bare '인간처럼이' is not Korean.
+    // ja and ru already quote it (「人間らしく」が, «Очеловечить»).
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const dir = ROOT + '/src/i18n/locales/', bad = [];
+    for (const [l, open, close] of [['ko', "'", "'"], ['hi', "'", "'"], ['ja', '「', '」'], ['ru', '«', '»']]) {
+        const j = JSON.parse(fs.readFileSync(dir + l + '.json', 'utf8'));
+        if (!j['set.tip.humanize_model'].includes(open + j['panel.humanize'] + close)) bad.push(l + ': ' + j['set.tip.humanize_model'].slice(0, 30));
+    }
+    ok('VIS-I18N-17: ko, hi, ja and ru quote the panel name in the Humanize model tip', bad.length === 0, bad);
+}
