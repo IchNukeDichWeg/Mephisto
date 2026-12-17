@@ -4707,3 +4707,40 @@ const G7 = (() => {
     ok('SHOT-GEN-DARK-8: the error status lines and the off mix total both use --mp-bad',
        /el\.style\.color = bad \? 'var\(--mp-bad\)'/.test(gj) && /#humanize_mix_total\.off\s*\{\s*color:\s*var\(--mp-bad\)/.test(css));
 }
+// ---- GENERALJS-VIS-19 (3.1.343): the Analysis Limit readout's slot fits the language's widest label ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // a fixed 92px slot fit "1.0B nodes" but not ru "Без ограничения" (15 characters, ~117px), so the
+    // range track moved under the cursor at the No Limit stop
+    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const ru = {'set.no_limit': 'Без ограничения', 'set.limit_depth_at': 'Глубина {n}'};
+    const i18n = {lang: 'ru', t: (k, d, v) => (i18n.lang === 'ru' && ru[k] || d).replace(/\{(\w+)\}/g, (m, x) => v && x in v ? v[x] : m)};
+    // i18n.js's nodes() in English (the Analysis Limit labels use it since an earlier lane)
+    i18n.nodes = (count) => { const n = Math.max(0, Math.round(Number(count) || 0));
+        const u = [[1e9, 'B'], [1e6, 'M'], [1e3, 'k']].find(([z]) => n >= z * 0.9995);
+        if (!u) return `${n} nodes`; const x = n / u[0]; return `${x.toFixed(x < 9.95 ? 1 : 0)}${u[1]} nodes`; };
+    // the probe is a laid-out copy of the readout: 8px per character stands in for the monospace font
+    let measured = 0, err = null, fit = null, attached = 0;
+    const out = {style: {}, cloneNode: (deep) => ({style: {}, deep, textContent: '',
+        getBoundingClientRect() { measured++; return {width: 8 * [...this.textContent].length}; }, remove() { attached--; }})};
+    try {
+        const c = vm.createContext({MephistoI18n: i18n, Math, Number,
+            document: {body: {appendChild: (e) => { attached++; return e; }}}});
+        const code = ['ANALYSIS_LIMIT_MAX', 'analysis_limit_value', 'analysis_limit_label', 'analysis_limit_fitted', 'fit_analysis_limit']
+            .map(n => declSrc(gj, n)).join('\n');
+        fit = vm.runInContext(code + '\nfit_analysis_limit', c);
+        fit(out);
+    } catch (e) { err = String(e); }
+    const first = out.style.minWidth, n1 = measured;
+    ok('GENERALJS-VIS-19: the slot is sized to the widest label of every mode (ru No Limit, 15 characters), and the probe is removed',
+       !err && first === '120px' && n1 === 3 * 61 && attached === 0, err || [first, n1, attached]);
+    let again = null;
+    if (!err) {
+        measured = 0; fit(out); const same = measured;
+        i18n.lang = 'en'; fit(out);
+        again = [same, measured, out.style.minWidth];
+    }
+    ok('GENERALJS-VIS-19: dragging does not re-measure; a language change does, and English ("1.0B nodes") is narrower',
+       JSON.stringify(again) === JSON.stringify([0, 3 * 61, '80px']), again);
+    ok('GENERALJS-VIS-19: sync measures before it writes the label', /fit_analysis_limit\(out\);\s*\n\s*out\.innerText = analysis_limit_label\(/.test(gj));
+}

@@ -158,10 +158,32 @@ class GeneralSettings extends SettingsPage {
             if (mode === 'time') return `${v / 1000}s`;
             return MephistoI18n.nodes(v);
         };
+        // The readout's slot is as wide as the widest label of every mode in the active language, so the
+        // slider's edge stays still while dragged and across modes. The CSS 92px fits "1.0B nodes" but not
+        // ru "Без ограничения" or pt "Profundidade 60" (~117px): the track jumped at those stops.
+        let analysis_limit_fitted = null;
+        const fit_analysis_limit = (out) => {
+            if (analysis_limit_fitted === MephistoI18n.lang) return;
+            // a laid-out copy, so the font and its fallbacks (Cyrillic, CJK, Devanagari) are the readout's own.
+            // In <body> because the row may sit in a collapsed Advanced block, where nothing has a width.
+            const probe = out.cloneNode(false);
+            probe.style.cssText = 'position: absolute; visibility: hidden; min-width: 0; white-space: nowrap';
+            document.body.appendChild(probe);
+            let w = 0;
+            for (const mode of ['depth', 'time', 'nodes']) {
+                for (let p = 1; p <= ANALYSIS_LIMIT_MAX; p++) {
+                    probe.textContent = analysis_limit_label(mode, p);
+                    w = Math.max(w, probe.getBoundingClientRect().width);
+                }
+            }
+            probe.remove();
+            if (w > 0) { out.style.minWidth = `${Math.ceil(w)}px`; analysis_limit_fitted = MephistoI18n.lang; }   // else the CSS floor stays
+        };
         const sync_analysis_limit = () => {
             const out = document.getElementById('analysis_limit_range')?.closest('.set-row')?.querySelector('.set-val');
-            if (out) out.innerText = analysis_limit_label(analysis_limit_mode_select.getValue(),
-                                                         analysis_limit_range.getValue());
+            if (!out) return;
+            fit_analysis_limit(out);
+            out.innerText = analysis_limit_label(analysis_limit_mode_select.getValue(), analysis_limit_range.getValue());
         };
         document.getElementById('analysis_limit_range')?.addEventListener('input', sync_analysis_limit);
         follow([analysis_limit_mode_select, analysis_limit_range], sync_analysis_limit);

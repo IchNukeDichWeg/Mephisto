@@ -372,7 +372,8 @@ input.set-secret:focus, input.set-path:focus { outline: none; border-color: var(
     font-variant-numeric: tabular-nums;
     font-weight: 400 !important;
 }
-/* room for the widest readout (German "1,0 Mrd. Knoten", 15 characters of this monospace font), so
+/* room for the widest English readout (German "1,0 Mrd. Knoten", 15 characters of this monospace font); general.js measures the active language's
+   widest label and widens it, so
    the slider's edge stays still while dragged */
 .set-val-wide { min-width: 16ch; }
 .set-unit { font-size: 12px; color: var(--mp-mute); }
