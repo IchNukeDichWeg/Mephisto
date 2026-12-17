@@ -3486,3 +3486,17 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
     release();
     ok('STORES-RARE-3: once it is done, the next Install runs', await again === 'MPH-U03' && asked === 2, [await again, asked]);
 })().catch(e => { fails++; console.log('FAIL STORES-RARE-3 checks threw: ' + (e && e.stack || e)); });
+
+// ---- audit 3.1.343 CONTENT1-VIS-17 (review): the popup's early theme tag stays out of the in-page markup ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const bsrc = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const c = vm.createContext({panelAssetCache: null, TEXTURED_THEMES: ['wood', 'marble', 'newspaper'], PANEL_CSS: [],
+        text: async (p) => fs.readFileSync(ROOT + '/' + p, 'utf8'), inlineCssUrls: async (css) => css});
+    vm.runInContext(decls(bsrc, ['buildPanelAssets']), c);
+    vm.runInContext('buildPanelAssets(null)', c).then((a) => {
+        ok('CONTENT1-VIS-17: the panel markup carries no <script> (theme-early.js is the toolbar popup\'s own)',
+           /theme-early\.js/.test(fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8'))
+           && a.html.includes('id="config"') && !/<script/i.test(a.html), a.html.slice(0, 120));
+    }).catch(e => { fails++; console.log('FAIL CONTENT1-VIS-17 asset check threw: ' + (e && e.stack || e)); });
+}

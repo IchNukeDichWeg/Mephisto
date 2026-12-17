@@ -13531,3 +13531,37 @@ const G1 = (() => {
     ok('CONTENT1-VIS-17: German in memory: the markup is German from the start', de['panel.tab_play'] && early('de', 'de') === de['panel.tab_play'], early('de', 'de'));
     ok('CONTENT1-VIS-17: no table yet, or English: the markup is left for the load below', early('de', null) === 'Play' && early('en', 'en') === 'Play');
 })();
+
+// ---- audit 3.1.343 CONTENT1-VIS-17 (review): a dark toolbar popup paints dark from its first frame ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const early = fs.readFileSync(ROOT + '/src/popup/theme-early.js', 'utf8');
+    const run = (stored, osDark) => {
+        const cls = new Set();
+        const c = vm.createContext({JSON, localStorage: {getItem: () => stored},
+            matchMedia: () => ({matches: osDark}), document: {body: {classList: {add: (k) => cls.add(k)}}}});
+        vm.runInContext(early, c);
+        return cls.has('mephisto-dark');
+    };
+    ok('CONTENT1-VIS-17: the early tag paints Dark dark, and System on a dark OS',
+       run('"dark"', false) && run('"system"', true), [run('"dark"', false), run('"system"', true)]);
+    ok('CONTENT1-VIS-17: ...and leaves Light, System on a light OS, no mirror and a corrupt one light',
+       !run('"light"', true) && !run('"system"', false) && !run(null, true) && !run('{bad', true));
+    const ph = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
+    ok('CONTENT1-VIS-17: it is the first thing in <body>, ahead of the markup it colours',
+       /<body>\s*<script src="theme-early\.js"><\/script>\s*</.test(ph) && ph.indexOf('theme-early.js') < ph.indexOf('<button'));
+    // apply_theme keeps the mirror current on the popup page, and never writes the site's storage in-page
+    const src = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const mirror = (isContent) => {
+        const ls = {};
+        const body = {classList: {toggle: () => {}}};
+        const c = vm.createContext({JSON, IS_CONTENT_SCRIPT: isContent, config: {theme: 'dark'}, panel_body: () => body,
+            MephistoConfig: {themeIsDark: (t) => t === 'dark'}, localStorage: {setItem: (k, v) => { ls[k] = v; }}});
+        vm.runInContext(declSrc(src, 'apply_theme'), c);
+        vm.runInContext('apply_theme()', c);
+        return ls;
+    };
+    ok('CONTENT1-VIS-17: apply_theme refreshes the mirror on the popup page (a worker-stored theme never reached it)',
+       mirror(false).theme === '"dark"', mirror(false));
+    ok('CONTENT1-VIS-17: ...and never in-page, where localStorage is the site\'s', !('theme' in mirror(true)), mirror(true));
+}

@@ -4286,7 +4286,7 @@ const G7 = (() => {
     // the panel: apply_theme follows config.theme, and the one listener re-applies on a system change
     const fn = (name) => declSrc(pj, name) + '\n';
     let listener = null; const cls = {on: null};
-    const c = vm.createContext({config: {theme: 'system'}, osDark: false,
+    const c = vm.createContext({config: {theme: 'system'}, osDark: false, IS_CONTENT_SCRIPT: true,
         MephistoConfig: {themeIsDark: (t) => t === 'dark' || (t === 'system' && c.osDark)},
         panel_body: () => ({classList: {toggle: (k, on) => { if (k === 'mephisto-dark') cls.on = on; }}}),
         matchMedia: () => ({addEventListener: (t, f) => { listener = f; }})});

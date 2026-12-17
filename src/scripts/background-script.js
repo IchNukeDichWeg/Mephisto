@@ -1410,8 +1410,10 @@ async function buildPanelAssets(board) {
   const want = TEXTURED_THEMES.includes(board) ? board : null;
   if (panelAssetCache && panelAssetCache.board === want) return panelAssetCache.assets;
   const rawHtml = await text('src/popup/popup.html');
-  // body markup only -- the scripts in <head> already run as content scripts
-  const body = rawHtml.replace(/[\s\S]*<body[^>]*>/i, '').replace(/<\/body>[\s\S]*/i, '');
+  // body markup only -- the scripts in <head> already run as content scripts. The popup's early theme
+  // tag at the top of <body> goes too: in-page it would never run, and its src would point at the site.
+  const body = rawHtml.replace(/[\s\S]*<body[^>]*>/i, '').replace(/<\/body>[\s\S]*/i, '')
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>\s*/gi, '');
   let css = (await Promise.all(PANEL_CSS.map(text))).join('\n');
   // Rehome the popup PAGE's selectors onto the panel container. Every `body.mephisto-*` carries the
   // id too, or the id'd base rule would outrank dark mode (and a bare one would style the SITE's body).
