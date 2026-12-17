@@ -4559,7 +4559,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
                 return langMs == null ? new Promise(() => {}) : new Promise(r => setTimeout(() => { log.push('lang in'); r(); }, langMs)); }}},
             chrome: {runtime: {sendMessage: (m) => { if (m.getPanelAssets) { log.push('assets asked'); return Promise.resolve({html: '<div></div>'}); } }}},
             overlayEl: () => null, notePanelState() {}, getOverlayRoot: () => new El(), bgLogAlways() {}, loadSiteValues: async () => {},
-            readOverlayBox: () => { log.push('build'); throw STOP; }});
+            defaultPanelTop: () => 4, readOverlayBox: () => { log.push('build'); throw STOP; }});
         vm.runInContext('const PANEL_OVERLAY_ID = "p"; const LANG_WAIT_MS = 40; let overlayOpenGen = 0;\n' + declSrc(cs, 'toggleOverlay'), c);
         try { await vm.runInContext('toggleOverlay()', c); } catch (e) { if (e !== STOP) throw e; }
         return log.join(',');
@@ -4748,4 +4748,23 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const tog = declSrc(cs, 'toggleOverlay');
     ok('CONTENT1-VIS-12: both failure paths (no answer, bad assets) put the close button up',
        (tog.match(/placeholderFailed\(placeholder, /g) || []).length === 2 && !/placeholder\.textContent = 'Mephisto could not/.test(tog));
+}
+
+// ---- audit 3.1.343 VIS-PANELFRAME-12: a fresh panel opens below the site's top bar ----
+// At top 4 px the title bar sat on lichess's sign-in, Preferences and account menu (header#top, 0-60 px).
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const hdr = (top, bottom, width) => ({getBoundingClientRect: () => ({top, bottom, height: bottom - top, width})});
+    const c = vm.createContext({window: {innerWidth: 1580}, heads: []});
+    c.document = {querySelectorAll: () => c.heads};
+    vm.runInContext(declSrc(cs, 'defaultPanelTop'), c);
+    const at = (heads) => { c.heads = heads; return vm.runInContext('defaultPanelTop()', c); };
+    ok('VIS-PANELFRAME-12: under lichess\'s 60 px header the panel starts at 64 px', at([hdr(0, 60, 1580)]) === 64, at([hdr(0, 60, 1580)]));
+    ok('VIS-PANELFRAME-12: no top bar (chess.com desktop, a hidden 0 px one) keeps 4 px', at([]) === 4 && at([hdr(0, 0, 0)]) === 4);
+    ok('VIS-PANELFRAME-12: an article header, a tall hero or one further down is not the menu row',
+       at([hdr(0, 50, 400)]) === 4 && at([hdr(0, 400, 1580)]) === 4 && at([hdr(300, 360, 1580)]) === 4);
+    const tog = declSrc(cs, 'toggleOverlay');
+    ok('VIS-PANELFRAME-12: the placeholder and the fresh-install panel both use it',
+       (tog.match(/top: \$\{defaultPanelTop\(\)\}px; right: 0;/g) || []).length === 2 && !/'top: 4px; right: 0/.test(tog));
 }

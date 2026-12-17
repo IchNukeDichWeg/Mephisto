@@ -1110,6 +1110,23 @@ function notePanelState(state) {
     try { chrome.runtime.sendMessage({panelState: state}, () => void chrome.runtime.lastError); } catch (e) { /* worker asleep */ }
 }
 
+// Fresh installs open below the site's top bar, not on it: at top 4 px the title bar covered lichess's
+// sign-in, Preferences and account menu (header#top, 0-60 px; rig, 17.12.2026). chess.com has no top
+// bar on desktop, so it keeps 4 px. Only a short bar across most of the top counts: a tall or narrow
+// <header> (an article's) is not the site's menu row.
+function defaultPanelTop() {
+    let top = 4;
+    try {
+        for (const h of document.querySelectorAll('header, [role=banner]')) {
+            const r = h.getBoundingClientRect();
+            if (r.top <= 4 && r.bottom > top && r.height <= 120 && r.width >= window.innerWidth / 2) {
+                top = Math.round(r.bottom) + 4;
+            }
+        }
+    } catch (e) { /* the corner it always had */ }
+    return top;
+}
+
 // A failed open leaves the placeholder up so the failure is seen, now with a close button. Without
 // one only the toolbar icon or a reload took down a box sitting on the site's account menu: the
 // hotkeys stay dead until the panel boots. The bar's class, so BAR_FOCUS_CSS rings it too.
@@ -1140,7 +1157,7 @@ async function toggleOverlay() {
     // Something on screen before anything is awaited: a slow-waking worker meant ten seconds of nothing.
     const placeholder = document.createElement('div');
     placeholder.id = PANEL_OVERLAY_ID;
-    placeholder.style.cssText = 'position: fixed; top: 4px; right: 0; z-index: 2147483646; ' +
+    placeholder.style.cssText = `position: fixed; top: ${defaultPanelTop()}px; right: 0; z-index: 2147483646; ` +
         'width: 220px; padding: 12px 14px; border-radius: 8px; background: #23242a; color: #e6e6e6; ' +
         'font: 13px/18px -apple-system, "Roboto", system-ui, sans-serif; ' +
         'box-shadow: 0 6px 24px rgba(0,0,0,0.45);';
@@ -1190,14 +1207,15 @@ async function toggleOverlay() {
         return;
     }
     placeholder.remove();   // replaced by the real panel below
-    // saved geometry wins (drag/resize persists it); fresh installs get the scaled default at top-right
+    // saved geometry wins (drag/resize persists it); fresh installs get the scaled default at top-right,
+    // under the site's top bar
     const saved = readOverlayBox();
     const startW = saved ? saved.width : Math.round(POPUP_W * OVERLAY_SCALE);
     let scale = startW / POPUP_W;
     const wrap = document.createElement('div');
     wrap.id = PANEL_OVERLAY_ID;
     wrap.style.cssText = 'position: fixed; z-index: 2147483646; ' +
-        (saved ? `top: ${saved.top}px; left: ${saved.left}px; ` : 'top: 4px; right: 0; ') +
+        (saved ? `top: ${saved.top}px; left: ${saved.left}px; ` : `top: ${defaultPanelTop()}px; right: 0; `) +
         `width: ${startW}px; height: ${Math.round(24 + POPUP_H * scale)}px; ` +
         'border-radius: 8px; overflow: hidden; background: #f0f0f0; ' +
         'box-shadow: 0 6px 24px rgba(0,0,0,0.45);';
