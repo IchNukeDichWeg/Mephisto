@@ -620,7 +620,7 @@
                 <div id="rv_strength_compare" class="rv-str-compare"></div>
             </section>
 
-            <section id="rv-4pc" class="set-sec hidden">
+            <section id="rv-4pc" class="set-sec scrollspy hidden">
                 <h3 data-i18n="rv.4pc_h" class="set-h">4-player review</h3>
                 <div id="rv4_head" class="rv-status"></div>
                 <div class="rv4-row">
@@ -660,14 +660,16 @@
     </div>
 
     <div class="col hide-on-small-only m3 xl3 sticky-top">
+        <!-- review.js syncToc hides an entry while its section is hidden; these start as their sections do -->
         <ul id="toc" class="section table-of-contents">
             <li><a href="#rv-game" data-i18n="rv.game">Game</a></li>
             <li><a href="#rv-analysis" data-i18n="rv.analysis">Analysis</a></li>
-            <li><a href="#rv-report" data-i18n="rv.report">Report</a></li>
-            <li><a href="#rv-batch" data-i18n="rv.across_games">Across games</a></li>
-            <li><a href="#rv-human" data-i18n="rv.human_likeness">Human likeness</a></li>
-            <li><a href="#rv-strength" data-i18n="rv.strength_h">Strength estimate</a></li>
-            <li><a href="#rv-indicators" data-i18n="rv.indicators">Fair-play indicators</a></li>
+            <li class="hidden"><a href="#rv-report" data-i18n="rv.report">Report</a></li>
+            <li class="hidden"><a href="#rv-batch" data-i18n="rv.across_games">Across games</a></li>
+            <li class="hidden"><a href="#rv-human" data-i18n="rv.human_likeness">Human likeness</a></li>
+            <li class="hidden"><a href="#rv-strength" data-i18n="rv.strength_h">Strength estimate</a></li>
+            <li class="hidden"><a href="#rv-4pc" data-i18n="rv.4pc_h">4-player review</a></li>
+            <li class="hidden"><a href="#rv-indicators" data-i18n="rv.indicators">Fair-play indicators</a></li>
         </ul>
     </div>
 </div>

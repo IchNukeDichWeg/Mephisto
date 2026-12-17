@@ -888,6 +888,24 @@ function countClasses(moves, color) {
 
 // ---- rendering --------------------------------------------------------------------------------
 
+// The table of contents lists only the sections on screen. A section stays display:none until a run
+// fills it, and ScrollSpy reads a hidden section's offset as 0, so its link jumped up or nowhere.
+// onInit runs this on every class change of a listed section, wherever the code hides or shows it.
+function syncToc() {
+    for (const a of document.querySelectorAll('#toc a[href^="#rv-"]')) {
+        const sec = document.getElementById(a.getAttribute('href').slice(1));
+        a.parentElement.classList.toggle('hidden', !sec || sec.classList.contains('hidden'));
+    }
+}
+function watchToc() {
+    syncToc();
+    const obs = new MutationObserver(syncToc);
+    for (const a of document.querySelectorAll('#toc a[href^="#rv-"]')) {
+        const sec = document.getElementById(a.getAttribute('href').slice(1));
+        if (sec) obs.observe(sec, {attributes: true, attributeFilter: ['class']});
+    }
+}
+
 // The chess.com classifier build actually INSTALLED; EE_VERSION is only the floor. The report must
 // name what searched, or a disagreement with chess.com is undiagnosable.
 let eeInstalled = EE_VERSION;
@@ -3175,6 +3193,7 @@ class ReviewPage {
         // a newer page load took over while this one waited
         if (!isCurrent()) return;
         M.Tooltip.init(document.querySelectorAll('.tooltipped'), {enterDelay: 1000});
+        watchToc();
 
         $('rv_pgn').addEventListener('input', parsePgnBox);
         // A picked game sets the Game type (not parsePgnBox, which loses the pick). During a run it waits

@@ -4909,3 +4909,35 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
            && /labels: CLASS_LABEL,/.test(rsrc));
     } catch (e) { fails++; console.log('FAIL SHOT-REVIEW-3 threw: ' + (e && e.message || e)); }
 }
+// ---- audit 3.1.343 SHOT-REVIEW-11: the table of contents lists only the sections on screen, the 4-player one included ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rsrc = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const html = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
+    const toc = html.slice(html.indexOf('<ul id="toc"'), html.indexOf('</ul>', html.indexOf('<ul id="toc"')));
+    const links = [...toc.matchAll(/<li( class="hidden")?><a href="#([\w-]+)"/g)].map(m => [m[2], !!m[1]]);
+    const spies = [...html.matchAll(/<section id="([\w-]+)" class="([^"]*)"/g)].filter(m => /\bscrollspy\b/.test(m[2])).map(m => [m[1], /\bhidden\b/.test(m[2])]);
+    ok('SHOT-REVIEW-11: every scrollspy section has a ToC entry and back, the 4-player review included',
+       spies.some(s => s[0] === 'rv-4pc') && JSON.stringify(spies.map(s => s[0]).sort()) === JSON.stringify(links.map(l => l[0]).sort()), [spies, links]);
+    ok('SHOT-REVIEW-11: ...and each entry starts hidden exactly when its section does',
+       links.every(([id, h]) => spies.find(s => s[0] === id)?.[1] === h), links);
+    // the real syncToc/watchToc on a stub DOM: entries follow their sections through every class change
+    try {
+        const mkCls = (on) => { const s = new Set(on ? ['hidden'] : []); return {toggle: (k, v) => (v ? s.add(k) : s.delete(k)), add: (k) => s.add(k), remove: (k) => s.delete(k), contains: (k) => s.has(k)}; };
+        const ids = links.map(l => l[0]);
+        const secs = Object.fromEntries(ids.map(id => [id, {id, classList: mkCls(id !== 'rv-game' && id !== 'rv-analysis')}]));
+        const anchors = ids.map(id => ({getAttribute: () => '#' + id, parentElement: {classList: mkCls(false)}}));
+        let observer = null; const watched = [];
+        const c = vm.createContext({document: {querySelectorAll: () => anchors, getElementById: (id) => secs[id] || null},
+            MutationObserver: class { constructor(f) { observer = f; } observe(el, o) { watched.push([el.id, o.attributeFilter.join()]); } }});
+        vm.runInContext(declSrc(rsrc, 'syncToc') + '\n' + declSrc(rsrc, 'watchToc') + '\nwatchToc();', c);
+        const shown = () => anchors.filter(a => !a.parentElement.classList.contains('hidden')).map(a => a.getAttribute().slice(1));
+        ok('SHOT-REVIEW-11: before a run only Game and Analysis are listed', shown().join() === 'rv-game,rv-analysis', shown());
+        ok('SHOT-REVIEW-11: ...and every listed section is watched for its class', watched.length === ids.length && watched.every(w => w[1] === 'class'), watched);
+        secs['rv-report'].classList.remove('hidden'); secs['rv-indicators'].classList.remove('hidden'); observer();
+        ok('SHOT-REVIEW-11: a plain review adds Report and Fair-play, not Across games or Strength',
+           shown().join() === 'rv-game,rv-analysis,rv-report,rv-indicators', shown());
+        secs['rv-report'].classList.add('hidden'); secs['rv-indicators'].classList.add('hidden'); secs['rv-4pc'].classList.remove('hidden'); observer();
+        ok('SHOT-REVIEW-11: a 4-player run lists its own section instead', shown().join() === 'rv-game,rv-analysis,rv-4pc', shown());
+    } catch (e) { fails++; console.log('FAIL SHOT-REVIEW-11 threw: ' + (e && e.message || e)); }
+    ok('SHOT-REVIEW-11: the page wires it on open', /M\.Tooltip\.init\([^\n]*\n\s*watchToc\(\);/.test(rsrc));
+}
