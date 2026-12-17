@@ -5,3 +5,18 @@
 .section p:last-child {
     margin-bottom: 0;
 }
+
+/* Autoplay's own options sit indented under it. As bare <b> labels they read as more modes, and their
+   text started 34px below the label against 29px under a mode's h5 (measured at 1440px); the h6
+   takes the h5's 4px bottom margin so both gaps are 29px. */
+#content .gs-sub {
+    margin-left: 4px;
+    padding-left: 14px;
+    border-left: 2px solid var(--mp-line);
+}
+#content .gs-sub h6 {
+    font-size: 13.5px;
+    font-weight: 600;
+    line-height: 110%;
+    margin: 14px 0 4px;
+}
