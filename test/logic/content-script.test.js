@@ -5718,3 +5718,43 @@ function panelDragRig(opts = {}) {
     ok('CONTENT3-RARE-2 (3.1.343): the side to move comes from the piece on THIS board\'s e4 (White moved, Black to play)',
        branch.length > 0 && turn === 'b', turn);
 }
+// ---- audit 3.1.343 CONTENT3-RARE-3: Grind / Accept Rematch time their fallback click from the trusted click's landing ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    // fake clock; the worker answers `workerMs` after the send, and a trusted click that works ends the
+    // finished-game state (grind: the box goes; rematch: the offer stops glowing) when it lands
+    const run = (which, workerMs, works) => {
+        let now = 0; const q = [];
+        const advanceTo = (t) => { for (;;) { q.sort((a, b) => a.at - b.at); const n = q[0]; if (!n || n.at > t) break; q.shift(); now = n.at; n.f(); } now = t; };
+        const st = {finished: true, untrusted: 0, trusted: 0};
+        const btn = {click() { st.untrusted++; st.finished = false; }, getBoundingClientRect: () => ({left: 0, top: 0, width: 40, height: 20}),
+            classList: {contains: (k) => k === 'glowing' && st.finished}, offsetParent: {}, disabled: false};
+        const c = vm.createContext({Math, site: 'lichess', bgLogAlways() {}, grindCancel() {},
+            document: {contains: () => true},
+            chrome: {runtime: {lastError: null, sendMessage: (m, cb) => {
+                q.push({at: now + workerMs, f: () => { st.trusted++; if (works) st.finished = false; cb && cb({ok: true}); }}); }}},
+            setTimeout: (f, ms) => { q.push({at: now + (ms || 0), f}); return q.length; }, clearTimeout() {},
+            GRIND_SITES: {lichess: {box: () => st.finished ? {} : null}}, panelRunning: () => true, heldWhileAway: () => false,
+            config: {accept_rematch: true, autoplay: true}, rematchOffer: () => st.finished ? btn : null, clickLandsOn: () => true});
+        vm.runInContext(`var rematchTimer = null, grindSeenFollowUp = true;
+            ${declSrc(s, 'GRIND_VERIFY_MS')}
+            const REMATCH_PAUSE_MS = [0, 0], REMATCH_REARM_MS = 6000;
+            ${declSrc(s, 'REMATCH_VERIFY_MS')}
+            ${declSrc(s, 'grindClick') + '\n'}
+            ${declSrc(s, 'rematchTick') + '\n'}`, c);
+        if (which === 'grind') vm.runInContext('grindClick', c)(btn); else vm.runInContext('rematchTick()', c);
+        advanceTo(10000);
+        return st;
+    };
+    let r = run('grind', 1500, true);
+    ok('CONTENT3-RARE-3 (3.1.343): Grind Mode with a worker 1.5 s slow presses New Game once (the trusted click), no untrusted second press',
+       r.trusted === 1 && r.untrusted === 0, r);
+    r = run('grind', 100, false);
+    ok('CONTENT3-RARE-3 (3.1.343): ...and a trusted click that did nothing still falls back to the button', r.untrusted === 1, r);
+    r = run('rematch', 2000, true);
+    ok('CONTENT3-RARE-3 (3.1.343): Accept Rematch with a worker 2 s slow accepts once, no untrusted second press',
+       r.trusted === 1 && r.untrusted === 0, r);
+    r = run('rematch', 100, false);
+    ok('CONTENT3-RARE-3 (3.1.343): ...and a trusted click that did nothing still falls back to the offer', r.untrusted === 1, r);
+}

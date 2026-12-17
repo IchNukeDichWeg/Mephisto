@@ -4581,7 +4581,9 @@ function grindCancel(why) {
 
 // A trusted click first, then a CHECK: a coordinate click can be taken by whatever is over that
 // point (our panel, a toast, a cookie bar). If the game is still finished a moment later, click the
-// element itself: an ordinary site button, so nothing depends on the click being trusted.
+// element itself: an ordinary site button, so nothing depends on the click being trusted. The moment
+// is timed from the worker's REPLY, as pressControl does: timed from the send, a worker slow under
+// load (1.4-1.6 s) pressed AFTER the fallback, on whatever had replaced the button.
 const GRIND_VERIFY_MS = 800;
 // Would a click at (x, y) land on `el`? Our panel covers lichess's end-of-game row at common window
 // sizes, so a trusted click there pressed a PANEL control. Anything unreadable counts as covered.
@@ -4593,15 +4595,16 @@ function grindClick(el) {
     const r = el.getBoundingClientRect();
     if (!r.width || !r.height) return;
     const x = r.left + r.width / 2, y = r.top + r.height / 2;
-    // covered: no coordinate click at all; the check below clicks the element itself
-    if (clickLandsOn(el, x, y)) try {
-        chrome.runtime.sendMessage({cdpClick: true, x, y, travelMs: 0},
-            () => void chrome.runtime.lastError);
-    } catch (e) { /* silent by design */ }
-    setTimeout(() => {
+    const verify = () => setTimeout(() => {
         if (!GRIND_SITES[site]?.box()) return;   // it worked; the game is on its way
         try { el.click(); } catch (e) { /* silent by design */ }
     }, GRIND_VERIFY_MS);
+    // covered: no coordinate click at all; the check clicks the element itself
+    if (!clickLandsOn(el, x, y)) { verify(); return; }
+    try {
+        chrome.runtime.sendMessage({cdpClick: true, x, y, travelMs: 0},
+            () => { void chrome.runtime.lastError; verify(); });
+    } catch (e) { verify(); }
 }
 
 // ---- RESIGNING AND OFFERING A DRAW -------------------------------------------------------------
@@ -4767,19 +4770,22 @@ function rematchTick() {
         bgLogAlways('rematch: accepting the opponent\'s offer', {site});
         const r = btn.getBoundingClientRect();
         const x = r.left + r.width / 2, y = r.top + r.height / 2;
-        // covered by our panel: no coordinate click; the still-glowing check below presses it
-        if (clickLandsOn(btn, x, y)) try {
-            chrome.runtime.sendMessage({cdpClick: true, x, y, travelMs: 0},
-                () => void chrome.runtime.lastError);
-        } catch (e) { /* silent by design */ }
-        // only while the offer still glows: a click on a rematch already accepted reads as our own offer
-        setTimeout(() => {
+        // only while the offer still glows: a click on a rematch already accepted reads as our own offer.
+        // Timed from the worker's reply (see GRIND_VERIFY_MS): from the send, a slow worker's trusted
+        // click landed after this fallback had already accepted.
+        const verify = () => setTimeout(() => {
             if (document.contains(btn) && btn.classList.contains('glowing')) try { btn.click(); } catch (e) { /* silent */ }
             // The grind countdown this cancelled is owed again if the rematch did not start (an offer
             // withdrawn as we clicked). Not at once: the press above may still be redirecting, and a
             // rematch that starts navigates away and takes this timer with it.
             setTimeout(() => { grindSeenFollowUp = false; }, REMATCH_REARM_MS);
         }, REMATCH_VERIFY_MS);
+        // covered by our panel: no coordinate click; the still-glowing check presses it
+        if (!clickLandsOn(btn, x, y)) { verify(); return; }
+        try {
+            chrome.runtime.sendMessage({cdpClick: true, x, y, travelMs: 0},
+                () => { void chrome.runtime.lastError; verify(); });
+        } catch (e) { verify(); }
     }, lo + Math.random() * (hi - lo));
 }
 
