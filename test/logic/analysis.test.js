@@ -3066,3 +3066,48 @@ globalThis.largeBoardTable = () => {
     // init() goes through loadStart too, so the first visit shows the same hint (MephistoI18n.apply re-sets it)
     ok('...the page opens through loadStart, so the first visit starts on the hint', /\n\s+loadStart\(\);\n\s+watchBoardSize\(\);/.test(aj));
 }
+// ---- audit 3.1.343 ANALYSIS-RARE-9: a [Variant]-tagged game that fails to load leaves the page's variant (and engine) alone ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const c = {console};
+    c.self = c;
+    vm.createContext(c);
+    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
+    c.box = {value: ''}; c.st = []; c.conf = {an_variant: 'chess'}; c.switches = []; c.went = 0;
+    let res = {};
+    try {
+        // onVariantChange is stood in by what it does here: the engine swap (recorded, with the tree it
+        // would analyse) and re-entering loadFromInput under the new rules
+        vm.runInContext(`const Core = self.MephistoReviewCore; let nodeSeq = 0, treeRoot = null, treeNode = null, cursor = 0;
+            const anVariant = () => conf.an_variant; const $ = (id) => (id === 'an_pgn' ? box : null); function status(t, k) { st.push([t, k]); }
+            const evalCache = new Map(), evalCache2 = new Map(), humanCache = new Map(), bandCache = new Map();
+            function relinkLine() {} function buildBoard() {} function renderMoves() {} function renderPockets() {} function go() { went++; }
+            function setCfg(k, v) { conf[k] = v; } function onVariantChange() { switches.push([conf.an_variant, treeRoot]); loadFromInput(); }
+            ${declSrc(aj, 'PGN_VARIANTS')}
+            ${decls(aj, 'threeCheckCounts', 'liftHoldings', 'newChess', 'mkNode')}
+            ${decls(aj, 'tr', 'variantName', 'engineLabel', 'setPick')}
+            ${decls(aj, 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras')}`, c);
+        const load = (text) => { c.st.length = 0; c.box.value = text; vm.runInContext('loadFromInput()', c); return vm.runInContext('treeRoot', c); };
+        const std = load('1. e4 e5 2. Nf3 Nc6 3. Bb5 a6');
+        const went = c.went;
+        const bad = load('[Variant "Atomic"]\n\n1. e4 e5 2. Nf3 Qz9 *');
+        res.bad = {kept: bad === std, variant: c.conf.an_variant, switches: c.switches.length, said: c.st[c.st.length - 1], went: c.went - went};
+        const badZh = load('[Variant "Crazyhouse"]\n\n1. e4 d5 2. exd5 Q@a1 *');
+        res.badZh = {kept: badZh === std, variant: c.conf.an_variant, switches: c.switches.length, said: c.st[c.st.length - 1]};
+        // a good tagged game still switches, once, and loads under its rules
+        const good = load('[Variant "Atomic"]\n\n1. e4 d5 2. exd5 *');
+        res.good = {variant: c.conf.an_variant, switches: c.switches.length, said: c.st[c.st.length - 1], plies: good?.children[0]?.children[0]?.children[0] ? 3 : 0,
+                    fresh: good !== std};
+    } catch (e) { res = {err: String(e.stack || e)}; }
+    ok('ANALYSIS-RARE-9: an Atomic-tagged game with an illegal move keeps the standard game, the variant and the engine, and says why',
+       res.bad?.kept === true && res.bad.variant === 'chess' && res.bad.switches === 0 && res.bad.went === 0
+       && JSON.stringify(res.bad.said) === JSON.stringify(['Illegal move in the PGN: Qz9', 'err']), res.err || res.bad);
+    ok('...a Crazyhouse-tagged game with an illegal drop as well',
+       res.badZh?.kept === true && res.badZh.variant === 'chess' && res.badZh.switches === 0 && res.badZh.said?.[1] === 'err', res.badZh);
+    ok('...while a tagged game that replays still switches the page once and loads under its rules',
+       res.good?.variant === 'atomic' && res.good.switches === 1 && res.good.fresh && res.good.plies === 3
+       && res.good.said?.[0] === 'Loaded 2 moves.' && res.good.said?.[1] !== 'err', res.good);
+}

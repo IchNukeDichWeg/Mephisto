@@ -102,7 +102,7 @@ function liftHoldings(fen) {
                        b: (held[1].match(/[a-z]/g) || []).join('')},
             promoted, fen: fen.replace(/\[[a-zA-Z]*\]/, '')};
 }
-function newChess(fen) { return fen === undefined ? new Chess(anVariant()) : new Chess(anVariant(), fen); }
+function newChess(fen, v = anVariant()) { return fen === undefined ? new Chess(v) : new Chess(v, fen); }
 
 // crazyhouse only: pockets and promoted squares live on the node (a captured PROMOTED piece is
 // pocketed as a pawn). `??` for promoted: '' after capturing the last one is a value.
@@ -518,21 +518,9 @@ function loadFromInput() {
     // an unknown tag's warning goes IN FRONT of the load's own line, which would overwrite it
     let warn = '';
     const say = (t, kind) => status(warn ? `${warn} ${t}`.trim() : t, warn ? 'err' : kind);
-    try {
-        // a [Variant] tag decides the rules BEFORE anything is replayed
-        const tagged = /\[Variant\s+"([^"]+)"\]/.exec(text);
-        if (tagged) {
-            const known = PGN_VARIANTS[tagged[1].trim().toLowerCase()];
-            // an unknown tag (the panel's Duck, Seirawan, ...) loads as standard, not the board's variant
-            const v = known || 'chess';
-            if (v !== anVariant()) {
-                setPick('an_variant', v);
-                onVariantChange(true);
-                return;    // onVariantChange re-enters loadFromInput under the new rules
-            }
-            if (!known) warn = tr('an.variant_unknown', 'Variant "{tag}" is not one this board can play -- loading as standard.',
-                                  {tag: tagged[1]});
-        }
+    // The box replayed under rules `v`: the start node and the load's own line, or a throw. Nothing on
+    // the page changes here, so a failed load leaves the old tree whole.
+    const read = (v) => {
         if (/^[rnbqkpRNBQKP1-8/~]+(\[[a-zA-Z]*\])?\s+[wb]\s/.test(text)) {
             let {holdings, promoted, fen: fenText} = liftHoldings(text);
             const parts = fenText.split(/\s+/);
@@ -541,47 +529,65 @@ function loadFromInput() {
                 throw new Error(tr('an.err_not_fen', 'That does not look like a FEN.'));
             }
             let checksLeft = {w: 3, b: 3};
-            if (anVariant() === '3check') ({left: checksLeft, fen: fenText} = threeCheckCounts(fenText));
-            const c = newChess(fenText);
-            checkStartPos(c, parts[0]);
-            treeRoot = mkNode(c.fen(), c.turn(), null, null, null,
-                              {holdings, promoted, checksLeft});
-            treeNode = treeRoot;
-            say(tr('an.loaded_position', 'Position loaded.'));
-        } else {
-            const game = Core.parsePgn(text)[0];
-            if (!game) throw new Error(tr('an.err_no_game', 'No game found in that text.'));
-            let start = game.startFen || undefined, checksLeft = {w: 3, b: 3}, holdings = {w: '', b: ''}, promoted = '';
-            if (start) ({holdings, promoted, fen: start} = liftHoldings(start));
-            if (start && anVariant() === '3check') ({left: checksLeft, fen: start} = threeCheckCounts(start));
-            const c = newChess(start);
-            if (start) checkStartPos(c, start.split(/\s+/)[0]);
-            // adopted only once every move replayed, so a failed load leaves the old tree whole
-            const root = mkNode(c.fen(), c.turn(), null, null, null,
-                                {holdings, promoted, checksLeft});
-            let at = root;
-            for (const rec of game.moves) {
-                const san = typeof rec === 'string' ? rec : rec.san;
-                // chess.js THROWS on an illegal SAN rather than returning null
-                let mv = null;
-                try { mv = san.includes('@') ? playDrop(c, san) : c.move(san); } catch (e) { /* illegal here */ }
-                if (!mv) throw new Error(tr('an.err_illegal_move', 'Illegal move in the PGN: {san}', {san}));
-                const child = mkNode(c.fen(), c.turn(), mv.san, uciOfMove(mv), at, nodeExtras(at, mv));
-                at.children.push(child);
-                at = child;
-            }
-            treeRoot = root;
-            treeNode = treeRoot;
-            // the parser is lenient by design, so say what it understood; one or two plies are one move
-            let n = 0;   // plies
-            for (let x = treeRoot; x.children[0]; x = x.children[0]) n++;
-            say(n === 0 ? tr('an.loaded_none', 'No moves were understood in that text.')
-                 : n < 3 ? tr('an.loaded_one', 'Only 1 move understood -- check the text.')
-                 : tr('an.loaded_moves', 'Loaded {n} moves.', {n: Math.ceil(n / 2)}), n === 0 ? 'err' : undefined);
+            if (v === '3check') ({left: checksLeft, fen: fenText} = threeCheckCounts(fenText));
+            const c = newChess(fenText, v);
+            checkStartPos(c, parts[0], v);
+            return {root: mkNode(c.fen(), c.turn(), null, null, null, {holdings, promoted, checksLeft}),
+                    line: [tr('an.loaded_position', 'Position loaded.')]};
         }
+        const game = Core.parsePgn(text)[0];
+        if (!game) throw new Error(tr('an.err_no_game', 'No game found in that text.'));
+        let start = game.startFen || undefined, checksLeft = {w: 3, b: 3}, holdings = {w: '', b: ''}, promoted = '';
+        if (start) ({holdings, promoted, fen: start} = liftHoldings(start));
+        if (start && v === '3check') ({left: checksLeft, fen: start} = threeCheckCounts(start));
+        const c = newChess(start, v);
+        if (start) checkStartPos(c, start.split(/\s+/)[0], v);
+        const root = mkNode(c.fen(), c.turn(), null, null, null,
+                            {holdings, promoted, checksLeft});
+        let at = root;
+        for (const rec of game.moves) {
+            const san = typeof rec === 'string' ? rec : rec.san;
+            // chess.js THROWS on an illegal SAN rather than returning null
+            let mv = null;
+            try { mv = san.includes('@') ? playDrop(c, san) : c.move(san); } catch (e) { /* illegal here */ }
+            if (!mv) throw new Error(tr('an.err_illegal_move', 'Illegal move in the PGN: {san}', {san}));
+            const child = mkNode(c.fen(), c.turn(), mv.san, uciOfMove(mv), at, nodeExtras(at, mv, v));
+            at.children.push(child);
+            at = child;
+        }
+        // the parser is lenient by design, so say what it understood; one or two plies are one move
+        let n = 0;   // plies
+        for (let x = root; x.children[0]; x = x.children[0]) n++;
+        return {root, line: [n === 0 ? tr('an.loaded_none', 'No moves were understood in that text.')
+                             : n < 3 ? tr('an.loaded_one', 'Only 1 move understood -- check the text.')
+                             : tr('an.loaded_moves', 'Loaded {n} moves.', {n: Math.ceil(n / 2)}), n === 0 ? 'err' : undefined]};
+    };
+    let loaded;
+    try {
+        // a [Variant] tag decides the rules BEFORE anything is replayed
+        const tagged = /\[Variant\s+"([^"]+)"\]/.exec(text);
+        if (tagged) {
+            const known = PGN_VARIANTS[tagged[1].trim().toLowerCase()];
+            // an unknown tag (the panel's Duck, Seirawan, ...) loads as standard, not the board's variant
+            const v = known || 'chess';
+            if (!known) warn = tr('an.variant_unknown', 'Variant "{tag}" is not one this board can play -- loading as standard.',
+                                  {tag: tagged[1]});
+            if (v !== anVariant()) {
+                // replayed under the tag's rules FIRST: switching first swapped the engine and analysed
+                // the OLD game under the new rules, and a game that then failed to load left it so
+                read(v);
+                setPick('an_variant', v);
+                onVariantChange(true);
+                return;    // onVariantChange re-enters loadFromInput under the new rules
+            }
+        }
+        loaded = read(anVariant());
     } catch (e) {
         return say(String(e.message || e), 'err');
     }
+    treeRoot = loaded.root;
+    treeNode = treeRoot;
+    say(...loaded.line);
     relinkLine();
     evalCache.clear(); evalCache2.clear(); humanCache.clear(); bandCache.clear();
     buildBoard();
@@ -593,9 +599,8 @@ function loadFromInput() {
 // A pasted start position has to be one a game can reach: an impossible one wedges the engine, and
 // with the side NOT to move in check Stockfish exits and the wasm build crashes out of bounds (the
 // guard popup.js has for a scraped board). Antichess and atomic kings may stand "attacked".
-// `placement` is the board field with pockets and promoted marks already lifted.
-function checkStartPos(c, placement) {
-    const v = anVariant();
+// `placement` is the board field with pockets and promoted marks already lifted; `v` the rules.
+function checkStartPos(c, placement, v = anVariant()) {
     if (['chess', 'fischerandom'].includes(v)) {
         const n = (re) => (placement.match(re) || []).length;
         const ranks = placement.split('/');
@@ -629,9 +634,9 @@ function playDrop(c, san) {
     return mv && !c._isKingAttacked(side) ? mv : null;
 }
 
-// The node state a move carries forward: crazyhouse pockets + promoted squares, three-check counts.
-function nodeExtras(parent, mv) {
-    const v = anVariant();
+// The node state a move carries forward under rules `v`: crazyhouse pockets + promoted squares,
+// three-check counts.
+function nodeExtras(parent, mv, v = anVariant()) {
     const out = {};
     if (v === 'crazyhouse') {
         let {w, b} = parent.holdings || {w: '', b: ''};
