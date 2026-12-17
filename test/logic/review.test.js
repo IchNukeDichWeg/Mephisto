@@ -4720,3 +4720,17 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     eq('EE-SWEPT: with no engine cached the Review page says why (rv.ee_swept), once per visit so Remove keeps its own line',
        /else if \(eeSwept\(\) && !eeSweptSaid && \(eeSweptSaid = true\)\) eeSay\(tr\('rv\.ee_swept'/.test(rv), true);
 })();
+// ---- audit 3.1.343 VIS-FORMATS-17: the time-vs-complexity correlation never prints "-0.00" ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const c = vm.createContext({console}); c.self = c;
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
+    const K = c.MephistoReviewCore;
+    const ind = (r) => ({moves: 12, realTop1: 1, realN: 8, top1: 1, top3: 1, sharpTop1: 1, sharpN: 4, streak: 18,
+        byPhase: {middlegame: {n: 8, top1: 1}, endgame: {n: 8, top1: 1}}, accStdev: 0, accMean: 99,
+        secCv: 0.5, secMedian: 1, timeVsComplexity: r, fastTop1: 1, fastN: 4, maiaTop1: 0, maiaTop3: 0,
+        maiaN: 8, engineNotHuman: 8, acpl: 5, mcpl: 0});
+    const num = (r) => (/got: (\S+)\.$/.exec((K.evidence(ind(r), {}).find(e => e.key === 'effort') || {}).text || '') || [])[1];
+    const got = [-0.003, -0.0049, 0.002, -0.006, 0.456, -0.5].map(num);
+    ok('VIS-FORMATS-17: an r just under zero prints 0.00, other values keep their sign and two decimals',
+       JSON.stringify(got) === JSON.stringify(['0.00', '0.00', '0.00', '-0.01', '0.46', '-0.50']), got); }

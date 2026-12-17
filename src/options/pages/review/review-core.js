@@ -476,7 +476,8 @@ function evidence(ind, opts) {
     if (ind.timeVsComplexity != null && enough) {
         // negative or near zero is the suspicious direction
         add('effort', band(0.5 - ind.timeVsComplexity / 2, 0.72, 0.62, 0.55),
-            `Correlation between how hard a position was and how long it got: ${ind.timeVsComplexity.toFixed(2)}.`,
+            // rounded first, then `|| 0`: an r in (-0.005, 0) printed "-0.00"
+            `Correlation between how hard a position was and how long it got: ${(Math.round(ind.timeVsComplexity * 100) / 100 || 0).toFixed(2)}.`,
             'A human thinks longer when the position is sharper, which shows up as a positive number. '
             + 'Around zero means the clock was spent without reference to the board.');
     }
