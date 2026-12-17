@@ -16,6 +16,12 @@ const $ = (id) => document.getElementById(id);
 // the English default is also what the logic tests read: they run the page's code without MephistoI18n
 const tr = (key, dflt, vars) => (typeof MephistoI18n !== 'undefined' ? MephistoI18n.t(key, dflt, vars)
     : String(dflt).replace(/\{(\w+)\}/g, (m, k) => (vars && k in vars ? String(vars[k]) : m)));
+// A count grouped in the page's language: a Polyglot book holds millions of positions, and
+// "2345678 positions" cannot be read at a glance. Never the browser's own locale.
+const countText = (n) => {
+    const lang = typeof MephistoI18n !== 'undefined' && MephistoI18n.lang || 'en';
+    try { return new Intl.NumberFormat(lang, {maximumFractionDigits: 0}).format(n); } catch (e) { return String(n); }
+};
 
 // its own settings: an analysis runs on different numbers from live play
 const CFG = {
@@ -2015,7 +2021,7 @@ async function onBookFile(e) {
             const count = polyglotPositions(buffer);
             if (!count) throw new Error(tr('an.book_no_entries', 'that .bin has no readable entries'));
             bookMoves = {name: file.name, polyglot: buffer};
-            status(tr('an.book_loaded', 'Book loaded: {name}, {count} positions.', {name: file.name, count}));
+            status(tr('an.book_loaded', 'Book loaded: {name}, {count} positions.', {name: file.name, count: countText(count)}));
             renderBook();
             return;
         }
@@ -2047,7 +2053,7 @@ async function onBookFile(e) {
             }
         }
         bookMoves = {name: file.name, entries};
-        status(tr('an.book_loaded', 'Book loaded: {name}, {count} positions.', {name: file.name, count: entries.size}));
+        status(tr('an.book_loaded', 'Book loaded: {name}, {count} positions.', {name: file.name, count: countText(entries.size)}));
         renderBook();
     } catch (err) {
         status(tr('an.book_failed', 'Could not read that book: {err}', {err: err.message || err}), 'err');
