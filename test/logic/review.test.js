@@ -4786,3 +4786,22 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('SHOT-REVIEW-1: the board track is capped by the window height, with room for the strips and the nav row (92px)',
        /^34px minmax\(300px, var\(--rv-board-cap\)\) minmax\(290px, 1fr\)$/.test(cols.trim()) && +cap >= 92, [cols, cap]);
     ok('SHOT-REVIEW-1: ...the export lifts the cap to the board it carries', /\.rv-boardrow \{ --rv-board-cap: max-content; \}/.test(declSrc(rsrc, 'EXPORT_RESET'))); }
+// ---- audit 3.1.343 SHOT-REVIEW-10: the player-colour dots and the title badge read in both themes ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const css = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8');
+    const opt = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8');
+    const rsrc = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const lum = (h) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255)
+        .map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+    const ratio = (a, b) => { const x = lum(a), y = lum(b); return +((Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)).toFixed(2); };
+    const rule = (src, sel) => { const i = src.indexOf('\n' + sel + ' {'); return i < 0 ? '' : src.slice(i, src.indexOf('}', i)); };
+    const colour = (src, sel) => (/(?:^|[;{\s])color:\s*(#[0-9a-f]{6})/.exec(rule(src, sel)) || [])[1] || '#ffffff';
+    const theme = (block, name) => (new RegExp(`--${name}:\\s*(#[0-9a-f]{6})`).exec(block) || [])[1];
+    const lightRoot = rule(opt, ':root'), darkRoot = rule(opt, 'html.dark');
+    const tL = colour(css, '.rv-player .rv-p-title'), tD = colour(css, 'html.dark .rv-player .rv-p-title');
+    ok('SHOT-REVIEW-10: the title badge is 4.5:1 or more on the light page and the dark one',
+       ratio(tL, theme(lightRoot, 'mp-bg')) >= 4.5 && ratio(tD, theme(darkRoot, 'mp-bg')) >= 4.5, [tL, tD]);
+    const ring = (/border:\s*1px solid var\(--([\w-]+)\)/.exec(rule(css, '.rv-player .rv-p-dot')) || [])[1];
+    const rings = [ratio(theme(lightRoot, ring) || '#ffffff', theme(lightRoot, 'mp-bg')), ratio(theme(darkRoot, ring) || '#16171b', theme(darkRoot, 'mp-bg'))];
+    ok('SHOT-REVIEW-10: ...the dots\' ring is 3:1 or more on both pages (the white and black fills are not)', rings.every(r => r >= 3), [ring, rings]);
+    ok('SHOT-REVIEW-10: ...and the exported dark block keeps the gold', /\.rv-player \.rv-p-title \{ color: #c9a227; \}/.test(declSrc(rsrc, 'EXPORT_RESET'))); }

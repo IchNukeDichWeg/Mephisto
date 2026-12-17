@@ -2225,6 +2225,7 @@ const EXPORT_RESET = `
     .rv-c-tricky { --rv-c: #9a8af7; --rv-t: #9a8af7; }
     .rv-ev-notable { color: #d8a628; } .rv-ev-high { color: #e08a3c; }
     .rv-ev-strong { color: #e06060; }
+    .rv-player .rv-p-title { color: #c9a227; }
   }
 `;
 
