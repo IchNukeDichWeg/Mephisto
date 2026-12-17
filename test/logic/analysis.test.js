@@ -334,7 +334,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     vm.createContext(core);
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), core);
     vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), core);
-    const body = decls(src, 'moveNumberOf', 'varLineHtml', 'renderMoves');
+    const body = decls(src, 'CELL_KEYS', 'moveNumberOf', 'varLineHtml', 'renderMoves');
     const list = (fen, sans) => {
         const root = {fen, parent: null, children: []}; let n = root, id = 0;
         for (const san of sans) { const k = {san, id: ++id, parent: n, children: []}; n.children.push(k); n = k; }
@@ -347,13 +347,13 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     };
     let h = list('4k3/8/8/8/8/8/8/4K3 b - - 0 30', ['Ke7', 'Ke2', 'Ke6']);
     ok('Black to move on move 30: White cell empty, row 30, reply on 31',
-       /an-mnum">30<\/span><span class="an-mcell" >\.\.\.<\/span><span class="an-mcell" data-node="1">Ke7/.test(h)
-       && /an-mnum">31<\/span><span class="an-mcell" data-node="2">Ke2<\/span><span class="an-mcell" data-node="3">Ke6/.test(h), h);
+       /an-mnum">30<\/span><span class="an-mcell" >\.\.\.<\/span><span class="an-mcell" data-node="1"[^>]*>Ke7/.test(h)
+       && /an-mnum">31<\/span><span class="an-mcell" data-node="2"[^>]*>Ke2<\/span><span class="an-mcell" data-node="3"[^>]*>Ke6/.test(h), h);
     ok('a variation on it is numbered from the FEN too', /31\. alt/.test(h), h);
     h = list('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', ['e4', 'e5', 'Nf3']);
     ok('a normal game is unchanged',
-       /an-mnum">1<\/span><span class="an-mcell" data-node="1">e4<\/span><span class="an-mcell" data-node="2">e5/.test(h)
-       && /an-mnum">2<\/span><span class="an-mcell" data-node="3">Nf3/.test(h), h);
+       /an-mnum">1<\/span><span class="an-mcell" data-node="1"[^>]*>e4<\/span><span class="an-mcell" data-node="2"[^>]*>e5/.test(h)
+       && /an-mnum">2<\/span><span class="an-mcell" data-node="3"[^>]*>Nf3/.test(h), h);
 }
 // ---- audit 3.1.328 ANALYSIS-1: a disposed human net ends the band sweep ----
 {
@@ -406,7 +406,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     Object.assign(c, {wireLineClicks() {}, esc: String, $: id => els[id] || null, cfg: () => 3, anVariant: () => 'chess', Core: {MATE_CP: 100000, isMateScore: cp => Math.abs(cp) > 90000, clamp: (v, a, b) => Math.max(a, Math.min(b, v)), winPercent: () => 50}});
     vm.runInContext(decls(an, 'tr', 'newChess')
         + decls(an, 'GAME_OVER_BY_RULES', 'HILL', 'ALL_SQUARES', 'variantEnd', 'gameOverAt', 'emptyColumnWord', 'evalBarText', 'renderEval') + '\n'
-        + decls(an, 'legalHere', 'scoreText', 'engineRowsHtml', 'renderEngineLines'), c);
+        + decls(an, 'legalHere', 'scoreText', 'engineRowsHtml', 'setLineRows', 'renderEngineLines'), c);
     const mate = {fen: 'rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3', turn: 'w'};
     vm.runInContext('renderEval', c)(mate, {lines: [], done: true});
     vm.runInContext('renderEngineLines', c)(mate, {lines: [], done: true});
@@ -983,7 +983,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const buf = new ArrayBuffer(16 * rows.length), v = new DataView(buf);
     rows.forEach((r, i) => { v.setBigUint64(i * 16, r.k); v.setUint16(i * 16 + 8, r.m); v.setUint16(i * 16 + 10, r.w); });
     try { vm.runInContext('var bookMoves = null;\n' + cut('const {bufferLookup', 'import {wirePgnDrop}')
-        + decls(an, 'tr', 'countText', 'onBookFile', 'keyOf', 'polyglotPositions', 'renderBook'), c); } catch (e) { console.log('slice threw: ' + e.message); }
+        + decls(an, 'tr', 'countText', 'onBookFile', 'keyOf', 'polyglotPositions', 'setLineRows', 'renderBook'), c); } catch (e) { console.log('slice threw: ' + e.message); }
     (async () => {
         try { await c.onBookFile({target: {files: [{name: 'big.bin', arrayBuffer: async () => buf}], value: 'x'}}); } catch (e) { c.said = 'threw ' + e.message; }
         ok('ANALYSISB-3: loading a .bin does not expand it entry by entry into a Map', parsed === 0, parsed);
@@ -1006,7 +1006,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         lineRow: (i, col, san) => `<${san}>`, Core: {clamp: (x) => x, parsePgn: () => []}});
     c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
-    try { vm.runInContext('var bookMoves = null; const lookupPolyglot = () => [];\n' + decls(an, 'onBookFile', 'keyOf', 'polyglotPositions', 'renderBook'), c); }
+    try { vm.runInContext('var bookMoves = null; const lookupPolyglot = () => [];\n' + decls(an, 'onBookFile', 'keyOf', 'polyglotPositions', 'setLineRows', 'renderBook'), c); }
     catch (e) { console.log('slice threw: ' + e.message); }
     // keys as lichess / python-chess / Stockfish write them: '-' unless a capture is possible
     const book = {
@@ -1040,7 +1040,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         lineRow: (i, col, san) => `<${san}>`, Core: {clamp: (x) => x}, variant: 'chess'});
     try {
         vm.runInContext(declSrc(an, 'anVariant') + '\nconst lookupPolyglot = () => [];\nvar bookMoves = {name: "b.json", entries: new Map()};\n'
-            + decls(an, 'keyOf', 'polyglotPositions', 'renderBook'), c);
+            + decls(an, 'keyOf', 'polyglotPositions', 'setLineRows', 'renderBook'), c);
         vm.runInContext(`bookMoves.entries.set(keyOf('${START}'), [{uci: 'e2e4', weight: 1}]);`, c);
     } catch (e) { console.log('slice threw: ' + e.message); }
     const show = (v) => { c.variant = v; els.an_book_lines && (els.an_book_lines.innerHTML = ''); try { c.renderBook(); } catch (e) { return 'threw ' + e.message; }
@@ -2854,7 +2854,7 @@ globalThis.largeBoardTable = () => {
     let err = null;
     try {
         vm.runInContext(decls(aj, 'tr', 'AN_VARIANTS', 'variantName', 'fillEngineSelect', 'fillSelects', 'GAME_OVER_BY_RULES',
-                              'HILL', 'ALL_SQUARES', 'variantEnd', 'gameOverAt', 'emptyColumnWord', 'renderHumanLines'), c);
+                              'HILL', 'ALL_SQUARES', 'variantEnd', 'gameOverAt', 'emptyColumnWord', 'setLineRows', 'renderHumanLines'), c);
         vm.runInContext('fillSelects()', c);
     } catch (e) { err = String(e.message || e); }
     ok('VIS-I18N-4: the Variant select names come from the panel\'s translated keys',
@@ -3238,7 +3238,7 @@ globalThis.largeBoardTable = () => {
     const said = [];
     const c = vm.createContext({console, Intl, $: () => null, cfg: () => false, anVariant: () => 'chess', status: (t) => said.push(t),
         positions: [], cursor: 0, Core: {clamp: (x) => x, parsePgn: () => []}});
-    vm.runInContext('var bookMoves = null; const lookupPolyglot = () => [];\n' + decls(an, 'tr', 'countText', 'onBookFile', 'keyOf', 'renderBook'), c);
+    vm.runInContext('var bookMoves = null; const lookupPolyglot = () => [];\n' + decls(an, 'tr', 'countText', 'onBookFile', 'keyOf', 'setLineRows', 'renderBook'), c);
     // 12,345 distinct (made-up but distinct) position keys
     const book = {};
     for (let i = 0; i < 12345; i++) book[`8/8/8/8/8/8/8/${i} w - - 0 1`] = ['e2e4'];
@@ -3487,4 +3487,70 @@ globalThis.largeBoardTable = () => {
     const lg = L ? [{cp: 44}, {cp: -151}, {cp: 0}, {cp: MATE - 3, mate: 3}, {cp: -(MATE - 3), mate: -3}].map(l => L.val(l)) : null;
     ok('VIS-FORMATS-11: ...and the shogi/xiangqi rows too ("+0.44", "-1.51", "+0.00", "#3", "#-3")',
        JSON.stringify(lg) === JSON.stringify(['+0.44', '-1.51', '+0.00', '#3', '#-3']), lg);
+}
+// ---- SHOT-ANALYSIS-18 / ANALYSIS-VIS-7: every line and move cell is a keyboard button, and a redraw keeps its focus ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const css = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.css', 'utf8');
+    const doc = {activeElement: null};
+    class El {
+        constructor(data) { this.dataset = data; this.ls = {}; }
+        addEventListener(t, f) { (this.ls[t] = this.ls[t] || []).push(f); }
+        focus() { doc.activeElement = this; }
+        key(k) { let prevented = false; for (const f of this.ls.keydown || []) f({key: k, preventDefault() { prevented = true; }}); return prevented; }
+    }
+    // a host whose innerHTML turns each data-uci / data-node into a fresh element, as the browser does
+    const host = (attr) => ({
+        kids: [],
+        set innerHTML(h) { this.html = h; if (this.kids.includes(doc.activeElement)) doc.activeElement = null;
+            this.kids = [...h.matchAll(new RegExp(`${attr}="([^"]*)"`, 'g'))].map(m => new El({[attr === 'data-uci' ? 'uci' : 'node']: m[1]})); },
+        get innerHTML() { return this.html; },
+        querySelectorAll() { return this.kids; },
+        querySelector(sel) { const id = sel.match(/"(\d+)"/)?.[1]; return this.kids.find(k => k.dataset.node === id) || null; },
+        contains(e) { return this.kids.includes(e); },
+    });
+    const played = [], went = [];
+    const c = {document: doc, esc: String, tr: (k, d, v) => d.replace('{move}', v?.move ?? ''), playUci: (u) => played.push(u)};
+    vm.createContext(c);
+    vm.runInContext(decls(an, 'lineRow', 'wireLineClicks', 'setLineRows'), c);
+    const row = c.lineRow(1, '#000', 'Nf3', '', '+0.44', 50, 'g1f3');
+    ok('SHOT-ANALYSIS-18: an engine, human or book line is a focusable button', /role="button"/.test(row) && /tabindex="0"/.test(row), row);
+    const lines = host('data-uci');
+    c.setLineRows(lines, ['e2e4', 'g1f3', 'd2d4'].map((u, i) => c.lineRow(i, '#000', u, '', '', 50, u)).join(''));
+    const enter = lines.kids[1].key('Enter'), space = lines.kids[2].key(' '), other = lines.kids[0].key('a');
+    ok('SHOT-ANALYSIS-18: Enter or Space on line 2 or 3 plays it (and does not scroll); other keys do nothing',
+       JSON.stringify(played) === JSON.stringify(['g1f3', 'd2d4']) && enter && space && !other, {played, enter, space, other});
+    lines.kids[1].focus();
+    c.setLineRows(lines, ['c2c4', 'b1c3', 'e2e4'].map((u, i) => c.lineRow(i, '#000', u, '', '', 50, u)).join(''));
+    ok('SHOT-ANALYSIS-18: a search redraw keeps the focus on line 2, not dropped to the page', doc.activeElement === lines.kids[1], doc.activeElement?.dataset);
+    c.setLineRows(lines, c.lineRow(0, '#000', 'e4', '', '', 50, 'e2e4'));
+    ok('SHOT-ANALYSIS-18: ...and on the last line when the redraw has fewer', doc.activeElement === lines.kids[0], doc.activeElement?.dataset);
+
+    // the move list: mainline and variation cells, through the real renderMoves
+    const core = {console: {log() {}}, URLSearchParams}; core.self = core; vm.createContext(core);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), core);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), core);
+    const root = {fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', parent: null, children: []};
+    let n = root, id = 0;
+    for (const san of ['e4', 'e5', 'Nf3']) { const k = {san, id: ++id, parent: n, children: []}; n.children.push(k); n = k; }
+    root.children[0].children.push({san: 'c5', id: 99, parent: root.children[0], children: []});
+    const moves = host('data-node');
+    const m = {Core: core.MephistoReviewCore, treeRoot: root, nodeIndex: new Map(), $: () => moves, esc: s => s, document: doc};
+    m.goNode = (node) => { went.push(node?.san); vm.runInContext('renderMoves()', m); };
+    vm.createContext(m);
+    vm.runInContext(decls(an, 'CELL_KEYS', 'moveNumberOf', 'varLineHtml', 'renderMoves') + 'renderMoves();', m);
+    const cells = (moves.innerHTML.match(/<span class="an-mcell[^>]*data-node[^>]*>/g) || []);
+    ok('SHOT-ANALYSIS-18: every move and variation cell is a focusable button',
+       cells.length === 4 && cells.every(t => /role="button"/.test(t) && /tabindex="0"/.test(t)), cells);
+    const alt = moves.kids.find(k => k.dataset.node === '99');
+    alt.focus();
+    const pressed = alt.key('Enter');
+    ok('SHOT-ANALYSIS-18: Enter on a variation cell jumps there, and the redrawn list keeps the focus on that cell',
+       went.join() === 'c5' && pressed && doc.activeElement?.dataset.node === '99' && moves.kids.includes(doc.activeElement), {went, focus: doc.activeElement?.dataset});
+    ok('ANALYSIS-VIS-7: a placeholder row or "play a move" cell gets no pointer and no hover',
+       /\.an-lrow:not\(\[data-uci\]\):not\(\[data-move\]\)\s*\{\s*cursor:\s*default/.test(css)
+       && /\.an-lrow:not\(\[data-uci\]\):not\(\[data-move\]\):hover\s*\{\s*background:\s*none/.test(css)
+       && /\.an-mcell:not\(\[data-node\]\)\s*\{\s*cursor:\s*default/.test(css) && /\.an-mcell:not\(\[data-node\]\):hover\s*\{\s*background:\s*none/.test(css));
+    ok('SHOT-ANALYSIS-18: a focused line or move cell shows a focus ring', /\.an-lrow:focus-visible,\s*\n?\s*\.an-mcell:focus-visible\s*\{[^}]*outline:\s*2px/.test(css));
 }

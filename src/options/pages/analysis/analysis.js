@@ -1583,7 +1583,7 @@ function renderEval(pos, ev) {
 const RANK_COLOURS = ['#3fa45b', '#5c8bb0', '#a88865', '#8f8f8f', '#7f8b95'];
 
 function lineRow(i, colour, move, pv, value, barPct, uci) {
-    return `<div class="an-lrow ${i === 0 ? 'an-top' : ''}" style="--an-rank:${colour}" data-uci="${esc(uci)}" title="${esc(tr('an.click_to_play', 'Click to play {move}', {move}))}">
+    return `<div class="an-lrow ${i === 0 ? 'an-top' : ''}" style="--an-rank:${colour}" data-uci="${esc(uci)}" role="button" tabindex="0" title="${esc(tr('an.click_to_play', 'Click to play {move}', {move}))}">
         <span class="an-lrank">${i + 1}</span>
         <span class="an-lmove">${esc(move)}${pv ? ` <span class="an-lpv">${esc(pv)}</span>` : ''}</span>
         <span class="an-lval">${esc(value)}</span>
@@ -1591,13 +1591,32 @@ function lineRow(i, colour, move, pv, value, barPct, uci) {
     </div>`;
 }
 
-// clicking a line plays it, which is the fastest way to walk a variation
+// clicking a line plays it, which is the fastest way to walk a variation; Enter or Space on a
+// focused line does the same, so lines 2+ and the human and book rows are reachable without a mouse
 function wireLineClicks(host) {
     host?.querySelectorAll('.an-lrow[data-uci]').forEach(row => {
         const uci = row.dataset.uci;
         if (!uci) return;
         row.addEventListener('click', () => playUci(uci));
+        row.addEventListener('keydown', (e) => {
+            if (e.key !== 'Enter' && e.key !== ' ') return;
+            e.preventDefault();
+            playUci(uci);
+        });
     });
+}
+
+// A search redraws its rows several times a second: the focused row's PLACE (line 2 stays line 2)
+// gets the focus back, or every update dropped a keyboard user to the top of the page.
+function setLineRows(host, html) {
+    const active = globalThis.document?.activeElement;
+    const at = active && host.contains?.(active) ? [...host.querySelectorAll('.an-lrow[data-uci]')].indexOf(active) : -1;
+    host.innerHTML = html;
+    wireLineClicks(host);
+    if (at >= 0) {
+        const rows = host.querySelectorAll('.an-lrow[data-uci]');
+        rows[Math.min(at, rows.length - 1)]?.focus();
+    }
 }
 
 // A line whose first move is not legal HERE belongs to another position (a stopped search's tail),
@@ -1631,8 +1650,7 @@ function renderEngineLines(pos, ev, second = false) {
     if (!host) return;
     const title = second && $('an_engine2_title');
     if (title) title.textContent = ENGINES.find(x => x.id === engineFor(cfg('an_engine2')))?.label || tr('an.engine2', 'Second engine');
-    host.innerHTML = engineRowsHtml(pos, ev, second);
-    wireLineClicks(host);
+    setLineRows(host, engineRowsHtml(pos, ev, second));
 }
 
 // the second engine's column: same rows, its own palette
@@ -1646,11 +1664,10 @@ function renderHumanLines(pos, hum) {
     if (title) title.textContent = kind ? tr('an.human_at', 'Human {band}', {band: cfg('an_band')})
         : (cfg('an_human') && anVariant() !== 'chess' ? tr('an.human_std_only', 'Human model (standard chess only)')
             : tr('an.human_off', 'Human model off'));
-    host.innerHTML = (hum && hum.length) ? hum.map((h, i) =>
+    setLineRows(host, (hum && hum.length) ? hum.map((h, i) =>
         lineRow(i, '#a8657f', sanOf(pos.fen, h.uci), '', `${numText(h.prob * 100, 1)}%`,
                 Core.clamp(h.prob * 100, 2, 100), h.uci)).join('')
-        : `<div class="an-lrow"><span></span><span class="an-lval">${esc(kind ? emptyColumnWord(pos, !!hum) : tr('an.col_off', 'off'))}</span><span></span></div>`;
-    wireLineClicks(host);
+        : `<div class="an-lrow"><span></span><span class="an-lval">${esc(kind ? emptyColumnWord(pos, !!hum) : tr('an.col_off', 'off'))}</span><span></span></div>`);
 }
 
 // a model that failed to load says so, as the engine columns do
@@ -2183,11 +2200,10 @@ function renderBook() {
     if (meta) meta.textContent = bookMoves.name;
     // a share of the whole book entry, not of the five rows shown
     const total = raw.reduce((a, b) => a + b.weight, 0) || 1;
-    host.innerHTML = list.length ? list.map((m, i) =>
+    setLineRows(host, list.length ? list.map((m, i) =>
         lineRow(i, '#7d8a91', sanOf(pos.fen, m.uci), '', `${Math.round(m.weight / total * 100)}%`,
                 Core.clamp(m.weight / total * 100, 2, 100), m.uci)).join('')
-        : `<div class="an-lrow"><span></span><span class="an-lval">${esc(tr('an.out_of_book', 'out of book'))}</span><span></span></div>`;
-    wireLineClicks(host);
+        : `<div class="an-lrow"><span></span><span class="an-lval">${esc(tr('an.out_of_book', 'out of book'))}</span><span></span></div>`);
 }
 
 // ---- move list ----------------------------------------------------------------------------------
@@ -2202,6 +2218,9 @@ function moveNumberOf(node) {
     return Core.plyMove(treeRoot.fen, ply - 1);
 }
 
+// a move cell is a button for the keyboard: Tab reaches any mainline or variation move, Enter or Space jumps there
+const CELL_KEYS = 'role="button" tabindex="0"';
+
 function varLineHtml(node) {
     // one variation: this node onward, down FIRST children, with sub-variations nested
     const parts = [];
@@ -2210,7 +2229,7 @@ function varLineHtml(node) {
     while (n) {
         const {num, white} = moveNumberOf(n);
         const prefix = white ? `${num}. ` : (first ? `${num}... ` : '');
-        parts.push(`<span class="an-mcell an-vcell" data-node="${n.id}">${prefix}${esc(n.san || '')}</span>`);
+        parts.push(`<span class="an-mcell an-vcell" data-node="${n.id}" ${CELL_KEYS}>${prefix}${esc(n.san || '')}</span>`);
         for (const alt of n.children.slice(1)) parts.push(`<span class="an-var">(${varLineHtml(alt)})</span>`);
         n = n.children[0];
         first = false;
@@ -2221,6 +2240,8 @@ function varLineHtml(node) {
 function renderMoves() {
     const el = $('an_moves');
     if (!el) return;
+    const active = globalThis.document?.activeElement;
+    const focused = active && el.contains?.(active) ? active.dataset?.node : null;
     nodeIndex.clear();
     (function index(n) { nodeIndex.set(n.id, n); n.children.forEach(index); })(treeRoot);
     // the mainline in numbered pairs, each branching move's variations after its row
@@ -2234,8 +2255,8 @@ function renderMoves() {
         const w = cells[i], b = cells[i + 1];
         const {num} = Core.plyMove(treeRoot.fen, i - (blackFirst ? 1 : 0));
         rows.push(`<div class="an-mrow"><span class="an-mnum">${num}</span>`
-            + `<span class="an-mcell" ${w ? `data-node="${w.id}"` : ''}>${w ? esc(w.san || '') : '...'}</span>`
-            + `<span class="an-mcell" ${b ? `data-node="${b.id}"` : ''}>${esc(b?.san || '')}</span></div>`);
+            + `<span class="an-mcell" ${w ? `data-node="${w.id}" ${CELL_KEYS}` : ''}>${w ? esc(w.san || '') : '...'}</span>`
+            + `<span class="an-mcell" ${b ? `data-node="${b.id}" ${CELL_KEYS}` : ''}>${esc(b?.san || '')}</span></div>`);
         for (const branchOwner of [w, b]) {
             // siblings of a MAINLINE move: the variations you could have played instead
             if (!branchOwner?.parent || branchOwner.parent.children[0] !== branchOwner) continue;
@@ -2247,8 +2268,16 @@ function renderMoves() {
     }
     el.innerHTML = rows.join('')
         || `<div class="an-mrow"><span class="an-mnum"></span><span class="an-mcell">${esc(tr('an.play_a_move', 'play a move'))}</span><span></span></div>`;
-    el.querySelectorAll('[data-node]').forEach(c =>
-        c.addEventListener('click', (e) => { e.stopPropagation(); goNode(nodeIndex.get(+c.dataset.node)); }));
+    el.querySelectorAll('[data-node]').forEach(c => {
+        c.addEventListener('click', (e) => { e.stopPropagation(); goNode(nodeIndex.get(+c.dataset.node)); });
+        c.addEventListener('keydown', (e) => {
+            if (e.key !== 'Enter' && e.key !== ' ') return;
+            e.preventDefault();
+            goNode(nodeIndex.get(+c.dataset.node));
+        });
+    });
+    // goNode redraws this list: the cell a key picked keeps the focus
+    if (focused != null) el.querySelector(`[data-node="${focused}"]`)?.focus();
 }
 
 function highlightMove() {

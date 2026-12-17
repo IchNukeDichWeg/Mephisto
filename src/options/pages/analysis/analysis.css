@@ -199,6 +199,12 @@ html.dark .an-status.an-err { color: #f07a7a; }
 }
 .an-lrow:first-child { border-top: none; }
 .an-lrow:hover { background: var(--mp-hair); }
+/* a placeholder row ("thinking…", "off", "out of book") plays nothing, so it must not look like it does;
+   the large board's rows carry data-move instead of data-uci */
+.an-lrow:not([data-uci]):not([data-move]) { cursor: default; }
+.an-lrow:not([data-uci]):not([data-move]):hover { background: none; }
+.an-lrow:focus-visible,
+.an-mcell:focus-visible { outline: 2px solid var(--mp-on); outline-offset: -2px; }
 .an-lrow.an-top { font-weight: 600; }
 /* black digits: the fills are also the arrows' colours, so they stay, and #fff on them was 2.9-4.4:1.
    #000 is 4.8:1 on the darkest (#a8657f, the human rows) and up to 7.2:1 on the rest (AA wants 4.5:1). */
@@ -287,6 +293,9 @@ html.dark .an-band-svg .an-axis-t { fill: #e08a7a; }
 }
 /* --mp-hair / --mp-on-soft, as Game Review's move list */
 .an-mcell:hover { background: var(--mp-hair); }
+/* "play a move" and a Black-first "..." are no moves to jump to */
+.an-mcell:not([data-node]) { cursor: default; }
+.an-mcell:not([data-node]):hover { background: none; }
 .an-mcell.an-sel { background: var(--mp-on-soft); font-weight: 600; }
 
 /* the search budget, pushed to the row's right edge. Fixed widths for the select and the readout,
