@@ -353,7 +353,7 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc} = require('./harness');
     ok('Autoplay switched off during the think stops it', held({ap: false}) === 'autoplay');
     ok('...but not a move asked for by hand', held({ap: false, manual: true}) === null);
     ok('tabbing away holds it, unless Background Play is on', held({ap: true, active: false}) === 'hidden' && held({ap: true, active: false, bg: true}) === null);
-    ok('the click guard asks, after the board check', /boardStillMatchesAnalysis\(pendingForPush\)\) \{\s*dropMove\('The board moved on while it was thinking[\s\S]{0,700}const held = moveHeldBack\(\);/.test(csrc));
+    ok('the click guard asks, after the board check', /boardStillMatchesAnalysis\(pendingForPush\)\) \{\s*dropMove\(\{key: 'panel\.msg\.board_moved_on'[\s\S]{0,700}const held = moveHeldBack\(\);/.test(csrc));
 }
 // ---- PAGE-16: a move that clicked nothing has nothing to verify ------------------------------
 {

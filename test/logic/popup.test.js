@@ -13618,3 +13618,40 @@ const G1 = (() => {
     ok('VIS-OVERLAYS-13 (3.1.343): mate 0 reads "#", mate n still M<n>',
        JSON.stringify(got) === JSON.stringify(['#', 'M1', 'M2']), got);
 }
+// ---- audit 3.1.343 VIS-I18N-6 / CONTENT2-VIS-1: a move the page did not play is explained in the panel's language ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const loc = (l) => JSON.parse(fs.readFileSync(ROOT + `/src/i18n/locales/${l}.json`, 'utf8'));
+    // the real lookup (i18n.js) and the real panel wrapper, in German
+    const c = vm.createContext({console, i18n: undefined});
+    c.self = c;
+    vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), c);
+    vm.runInContext('var config = {variant: "chess"};\n' + declSrc(pj, 'i18n') + '\n' + declSrc(pj, 'move_dropped_text')
+        + '\n' + declSrc(pj, 'illegal_scrape_reason') + '\nthis.t = (r) => move_dropped_text(r); this.ill = (f) => illegal_scrape_reason(f);', c);
+    const de = loc('de');
+    c.MephistoI18n.setFallback(loc('en'));
+    c.MephistoI18n.setStrings('de', de);
+    // every reason the content script sends is a key, never prose, and all 14 locales translate it
+    const sent = [...cs.matchAll(/dropMove\((\{key: '([\w.]+)')?/g)];
+    const keys = [...new Set(sent.map(m => m[2]).filter(Boolean))];
+    ok('VIS-I18N-6 (3.1.343): every dropMove call sends a message key, not an English sentence',
+       sent.length >= 8 && sent.filter(m => !/^dropMove\(reason/.test(cs.slice(m.index, m.index + 16))).every(m => m[2]), sent.map(m => m[2] || '(text)'));
+    const langs = ['de', 'en', 'es', 'fr', 'hi', 'it', 'ja', 'ko', 'nl', 'pl', 'pt', 'ru', 'tr', 'zh'];
+    const en = loc('en');
+    const missing = [];
+    for (const l of langs) { const d = loc(l); for (const k of keys.concat(['panel.msg.illegal_variant', 'panel.msg.illegal_position'])) if (!d[k] || (l !== 'en' && d[k] === en[k])) missing.push(`${l}:${k}`); }
+    ok('VIS-I18N-6 (3.1.343): ...and each key is translated in all 14 locales', keys.length >= 7 && missing.length === 0, missing);
+    ok('VIS-I18N-6 (3.1.343): the board-moved-on drop reads in German',
+       c.t({key: 'panel.msg.board_moved_on', text: 'The board moved on'}) === de['panel.msg.board_moved_on'], c.t({key: 'panel.msg.board_moved_on', text: 'x'}));
+    ok('CONTENT2-VIS-1 (3.1.343): a 4PC promotion names the piece in the panel language, not its UCI letter',
+       c.t({key: 'panel.msg.promo_by_hand', text: 'Promotion to {piece}', vars: {piece: 'q'}}) === de['panel.msg.promo_by_hand'].replace('{piece}', de['piece.queen']),
+       c.t({key: 'panel.msg.promo_by_hand', text: 'x', vars: {piece: 'q'}}));
+    ok('CONTENT2-VIS-1 (3.1.343): a drop keeps its move in the translated line',
+       c.t({key: 'panel.msg.drop_not_in_pocket', text: 'x', vars: {move: 'N@d5'}}).includes('N@d5') && !/pocket/.test(c.t({key: 'panel.msg.drop_not_in_pocket', text: 'x', vars: {move: 'N@d5'}})));
+    ok('VIS-I18N-6 (3.1.343): an illegal scraped position is explained in German too',
+       c.ill('8/8/8/8/8/8/8/K6k w - - 0 1') === de['panel.msg.illegal_position'], c.ill('8/8/8/8/8/8/8/K6k w - - 0 1'));
+    ok('VIS-I18N-6 (3.1.343): the panel passes the content script\'s reason through the translator',
+       /if \(response\.moveDropped\) \{ set_idle_reason\(move_dropped_text\(response\.moveDropped\)\); return; \}/.test(pj));
+}

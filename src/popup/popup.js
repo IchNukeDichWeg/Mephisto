@@ -594,7 +594,7 @@ async function initPanel(root, tabId) {
         // ignore other tabs' broadcasts (background messages have no sender.tab)
         if (MY_TAB_ID && sender.tab && sender.tab.id !== MY_TAB_ID) return;
         // the content script could not play a move: say why in the panel
-        if (response.moveDropped) { set_idle_reason(response.moveDropped); return; }
+        if (response.moveDropped) { set_idle_reason(move_dropped_text(response.moveDropped)); return; }
         if (response.gameActionFailed) { resign_gave_up(response.reason); return; }
         // the arrows drawn on the site's board changed (see USER ARROWS)
         if (Array.isArray(response.userArrows)) {
@@ -2910,6 +2910,17 @@ function illegal_scrape_reason(fen) {
         ? i18n('panel.msg.illegal_variant', 'That position is not legal in standard chess - if this is a variant game, set {variant} in the {tab} tab (or press ↻ beside it).',
             {variant: i18n('panel.variant', 'Variant'), tab: i18n('panel.tab_engine', 'Engine')})
         : i18n('panel.msg.illegal_position', 'The position read off the board was not legal, so it was not analysed. A half-drawn board usually fixes itself on the next move.');
+}
+
+// The content script's reason for a move it did not play ({key, text, vars}, see dropMove), in the
+// panel's language: it has no locale of its own. A plain string is shown as it is.
+function move_dropped_text(reason) {
+    if (typeof reason === 'string') return reason;
+    if (!reason || !reason.key) return '';
+    const vars = Object.assign({}, reason.vars);
+    const piece = {p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king'}[String(vars.piece || '').toLowerCase()];
+    if (piece) vars.piece = i18n('piece.' + piece, piece[0].toUpperCase() + piece.slice(1));
+    return i18n(reason.key, reason.text || '', vars);
 }
 
 function is_legal_position(fen) {

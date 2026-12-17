@@ -231,7 +231,7 @@ function handleExtensionMessage(response, sender, sendResponse) {
         pendingForPush = response.forPush || null;
         pendingManual = !!response.manual;
         if (!response.fourpc && !boardStillMatchesAnalysis(response.forPush)) {
-            dropMove('The board moved on while it was thinking - re-analysing.',
+            dropMove({key: 'panel.msg.board_moved_on', text: 'The board moved on while it was thinking: re-analysing.'},
                 'DROPPED: board no longer matches the analysed position');
             mismatchAborts++;
             console.warn(`Mephisto: board changed since the analysed position -- move dropped, re-scraping (${mismatchAborts} so far)`);
@@ -254,7 +254,8 @@ function handleExtensionMessage(response, sender, sendResponse) {
             // Dispatch on the SHAPE of the message, never on our own config copy: the two copies can
             // disagree, and the wrong reader then silently skipped the move.
             if (response.fourpc && !is4PCGame()) {
-                dropMove('This four-player board is not playable - open a game or the analysis board.',
+                dropMove({key: 'panel.msg.fourpc_not_playable',
+                    text: 'This four-player board is not playable: open a game or the analysis board.'},
                     'DROPPED: 4PC move outside a game url', {path: location.pathname});
                 endMoving();
             } else if (response.fourpc) {
@@ -3495,7 +3496,8 @@ async function promote4PC(piece) {
         if (!found) await promiseTimeout(120);
     }
     if (!found) {
-        dropMove(`Promotion to ${want.toUpperCase()} - pick the piece on the board yourself.`,
+        dropMove({key: 'panel.msg.promo_by_hand', text: 'Promotion to {piece}: pick the piece on the board yourself.',
+            vars: {piece: want}},
             'PROMOTION: no picker matched the expected shape', {piece: want});
         return;
     }
@@ -3512,7 +3514,7 @@ function simulateMove4PC(move, think = null, sessionGen = undefined) {
     const superseded = () => sessionGen !== undefined && sessionGen !== moveGen;
     const m = new RegExp(`^(${SQ})(${SQ})([qrbnQRBN]?)$`).exec(move ?? '');
     if (!m) {
-        dropMove('The engine returned a move this board does not understand.',
+        dropMove({key: 'panel.msg.move_not_understood', text: 'The engine returned a move this board does not understand.'},
             'DROPPED: invalid 4PC move', {move});
         return Promise.resolve();
     }
@@ -3523,7 +3525,7 @@ function simulateMove4PC(move, think = null, sessionGen = undefined) {
         return pt ? new DOMRect(pt.x - geo.size / 2, pt.y - geo.size / 2, geo.size, geo.size) : null;
     };
     if (!rectOf(m[1]) || !rectOf(m[2])) {
-        dropMove('Could not find that square on the board - is it fully visible?',
+        dropMove({key: 'panel.msg.square_not_found', text: 'Could not find that square on the board. Is it fully visible?'},
             'DROPPED: 4PC move has no on-screen square', {move});
         return Promise.resolve();
     }
@@ -3898,10 +3900,11 @@ function scrapeStorming() {
 }
 
 // A move was not played, and why: to the trace and to the panel ("it just does nothing" was the
-// least actionable report).
-function dropMove(userText, ...trace) {
+// least actionable report). The reason goes as {key, text, vars}: the content script has no locale,
+// so the panel translates it (English `text` is the fallback). A `piece` var is a letter (q/r/b/n).
+function dropMove(reason, ...trace) {
     bgLogAlways(...trace);
-    try { sendToPanel({moveDropped: userText}); } catch (e) { /* panel not booted */ }
+    try { sendToPanel({moveDropped: reason}); } catch (e) { /* panel not booted */ }
 }
 
 // Timed: a scrape runs on the site's own thread (giving the engine fewer threads under load made it
@@ -5301,7 +5304,8 @@ function simulateMove(move, deselect, think = null, sessionGen = undefined) {
     // false, not undefined, on every refusal: simulateMoveVerified skips its verify, retries and
     // give-up re-push only on `=== false` (a refused drop was re-asked every few seconds)
     if (isDrop && site !== 'lichess') {
-        dropMove(`The best move is a drop (${move}). Autoplay places pocket pieces on lichess only: play it yourself.`,
+        dropMove({key: 'panel.msg.drop_lichess_only', vars: {move},
+            text: 'The best move is a drop ({move}). Autoplay places pocket pieces on lichess only: play it yourself.'},
             'DROPPED: a drop on a site without pocket support', {move, site});
         return Promise.resolve(false);
     }
@@ -5356,7 +5360,7 @@ function simulateMove(move, deselect, think = null, sessionGen = undefined) {
         // advances itself (Auto-Next puzzles) can move on inside it (measured: g1g2, right for an
         // endgame, played into an unrelated middlegame).
         if (!is4PC() && pendingForPush && !boardStillMatchesAnalysis(pendingForPush)) {
-            dropMove('The board moved on while it was thinking - re-analysing.',
+            dropMove({key: 'panel.msg.board_moved_on', text: 'The board moved on while it was thinking: re-analysing.'},
                 'DROPPED: board moved on during the think delay');
             mismatchAborts++;
             lastAimed = `${move}->NOT CLICKED (board moved on during the think)`;
@@ -5415,7 +5419,8 @@ function simulateMove(move, deselect, think = null, sessionGen = undefined) {
             // measured now, like the board: the pocket sits beside it and moves with it
             const pocket = pocketPieceBounds(move[0]);
             if (!pocket) {
-                dropMove(`The best move is a drop (${move}), but that piece is not in your pocket on the page: play it yourself.`,
+                dropMove({key: 'panel.msg.drop_not_in_pocket', vars: {move},
+                    text: 'The best move is a drop ({move}), but that piece is not in your pocket on the page: play it yourself.'},
                     'DROPPED: pocket piece not found', {move});
                 lastAimed = `${move}->NOT CLICKED (no ${POCKET_ROLE[move[0]]} in the pocket)`;
                 return false;
