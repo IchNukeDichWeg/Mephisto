@@ -7610,13 +7610,16 @@ function fresh_timing(situation) {
 // the usual "nothing happens" cause), shown for SELF_TEST_MS.
 const SELF_TEST_MS = 6000;
 // The status line from before the first of overlapping runs, and the one restore timer; a second
-// click inside 6 s used to restore the first run's result for good.
-let self_test_saved = null;   // {prev, wasUnsupported, timer}
+// click inside 6 s used to restore the first run's result for good. The idle line and its hold are
+// saved too: the restore used to zero any hold, so a notice held before the run (the Infinity
+// "Reload this page" pin) or raised during it was wiped for good.
+let self_test_saved = null;   // {prev, wasUnsupported, reason, hold, line, ownHold, timer}
 
 async function run_self_test() {
     const el = PANEL_ROOT.getElementById('game-detection');
     if (!el) return;
-    if (!self_test_saved) self_test_saved = {prev: el.innerText, wasUnsupported: el.classList.contains('unsupported'), timer: 0};
+    if (!self_test_saved) self_test_saved = {prev: el.innerText, wasUnsupported: el.classList.contains('unsupported'),
+        reason: idle_reason_text, hold: idle_hold_until, line: '', ownHold: 0, timer: 0};
     const saved = self_test_saved;
     el.classList.remove('unsupported');
     show_detection(el, i18n('panel.selftest.running', 'Self-test: running…'));
@@ -7642,14 +7645,22 @@ async function run_self_test() {
     // Also on the idle line: the detection line is repainted every engine frame, so in a live game the
     // result was never visible (sampling every 120ms never caught it).
     idle_hold_until = Date.now() + SELF_TEST_MS;
+    saved.ownHold = idle_hold_until;
+    saved.line = line;
     set_idle_reason(line);
     clearTimeout(saved.timer);
     saved.timer = setTimeout(() => {
         self_test_saved = null;
-        show_detection(el, saved.prev);
-        el.classList.toggle('unsupported', saved.wasUnsupported);
+        // a line someone wrote since (the orphan pin, a newer status) is newer than ours: leave it
+        if (el.textContent === saved.line) {
+            show_detection(el, saved.prev);
+            el.classList.toggle('unsupported', saved.wasUnsupported);
+        }
+        if (idle_hold_until !== saved.ownHold) return;   // another hold was raised during the run
+        const hold = saved.reason && saved.hold > Date.now() ? saved.hold : 0;
         idle_hold_until = 0;
-        set_idle_reason('');
+        set_idle_reason(saved.reason);
+        idle_hold_until = hold;
     }, SELF_TEST_MS);
 }
 

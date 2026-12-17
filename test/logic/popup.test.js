@@ -6334,7 +6334,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const run = async (secondAt, native) => {
         let now = 0, timers = [], tid = 0;
         const cls = new Set();
-        const el = {innerText: 'No Chess Game Detected', classList: {contains: (k) => cls.has(k), remove: (k) => cls.delete(k),
+        const el = {innerText: 'No Chess Game Detected', get textContent() { return this.innerText; }, classList: {contains: (k) => cls.has(k), remove: (k) => cls.delete(k),
             toggle: (k, on) => { if (on) cls.add(k); else cls.delete(k); }}};
         const idle = {textContent: '', hidden: true};
         let resolveProbe = [];
@@ -11933,4 +11933,53 @@ const G1 = (() => {
         ok('...and that the host answers in German (was "Native host is responding")', els['engine-health'].title === 'Nativer Host antwortet', els['engine-health'].title);
         // the two variant lines are POPUP1's (panel.msg.variant_*), checked with its own tests
     }).catch(e => { fails++; console.log('FAIL VIS-I18N-11 threw: ' + (e && e.stack || e)); });
+})();
+// ---- audit 3.1.343 POPUP4-RARE-1 / POPUP4-VIS-7: the Self-test restore puts the idle line back and never lowers a newer hold ----
+(() => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const a = psrc.indexOf('const SELF_TEST_MS'), b = psrc.indexOf('\n}\n', psrc.indexOf('async function run_self_test(')) + 3;
+    const WHY = 'Reload this page - the extension was updated';
+    // `before` runs ahead of the click, `during` at 2 s into the 6 s window; returns what stands at 20 s
+    const run = async (before, during) => {
+        let now = 1000, timers = [], tid = 0;
+        const el = {innerText: 'Status from before', get textContent() { return this.innerText; }, classList: {contains: () => false, remove() {}, toggle() {}}};
+        const idle = {textContent: '', hidden: true};
+        const c = vm.createContext({
+            PANEL_ROOT: {getElementById: (id) => id === 'game-detection' ? el : id === 'idle-reason' ? idle : null},
+            last_eval: {}, config: {engine: 'sf18'}, NATIVE_ENGINES: [], feature_rows: () => [], health_state: () => ({}),
+            i18n: (k, d) => d, Date: {now: () => now}, Infinity,
+            setTimeout: (f, ms) => { timers.push({at: now + ms, f, id: ++tid}); return tid; },
+            clearTimeout: (id) => { timers = timers.filter(t => t.id !== id); }});
+        vm.runInContext('let idle_hold_until = 0, idle_reason_text = "";' + declSrc(psrc, 'set_idle_reason') + '\n' + declSrc(psrc, 'show_detection') + '\n' + psrc.slice(a, b)
+            + `\nfunction pin(why) { idle_hold_until = Infinity; set_idle_reason(why); PANEL_ROOT.getElementById('game-detection').innerText = why; }
+               function hold10(t) { idle_hold_until = Date.now() + 10000; set_idle_reason(t); }`, c);
+        const advance = (to) => {
+            for (;;) {
+                timers.sort((x, y) => x.at - y.at);
+                const t = timers[0];
+                if (!t || t.at > to) break;
+                timers.shift(); now = t.at; t.f();
+            }
+            now = to;
+        };
+        if (before) vm.runInContext(before, c);
+        await c.run_self_test();
+        advance(3000);
+        if (during) vm.runInContext(during, c);
+        advance(7500);
+        const at7 = idle.textContent;
+        advance(20000);
+        return {detection: el.innerText, idle: idle.textContent, at7, hold: vm.runInContext('idle_hold_until', c)};
+    };
+    return Promise.all([run('', `pin(${JSON.stringify(WHY)})`), run('', 'hold10("Resign: gave up")'), run(`pin(${JSON.stringify(WHY)})`, ''), run('', '')])
+        .then(([orphanDuring, heldDuring, orphanBefore, plain]) => {
+            ok('POPUP4-RARE-1: an extension reload inside the 6 s window keeps the "Reload this page" pin on both lines (the restore wiped it for good)',
+               orphanDuring.detection === WHY && orphanDuring.idle === WHY && orphanDuring.hold === Infinity, orphanDuring);
+            ok('...and a 10 s held message raised inside the window stands its full 10 s',
+               heldDuring.at7 === 'Resign: gave up' && heldDuring.hold === 13000, heldDuring);
+            ok('POPUP4-VIS-7: a Self-test over the pinned reload notice puts it back on the idle line, pinned (it was cleared for good)',
+               orphanBefore.idle === WHY && orphanBefore.hold === Infinity && orphanBefore.detection === WHY, orphanBefore);
+            ok('...and a plain run still restores the status line and clears its result', plain.detection === 'Status from before' && plain.idle === '' && plain.hold === 0, plain);
+        }).catch(e => { fails++; console.log('FAIL POPUP4-RARE-1 threw: ' + (e && e.stack || e)); });
 })();
