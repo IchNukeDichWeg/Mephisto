@@ -305,6 +305,7 @@
   "set.sec.humanize_move_mix": "Humanisieren - Zugmischung",
   "set.category": "Kategorie",
   "set.accuracy": "Genauigkeit",
+  "set.hz_readout": "{acc}% Gen. · {drop}% Verlust",
   "set.note.how_often_each_quality_of": "Wie oft ein Zug jeder Qualität gespielt wird. Die sieben Anteile müssen zusammen 100 ergeben. Jeder Schwellenwert gibt an, wie viel schlechter als der beste Zug dieses Band sein darf, in Centipawns.",
   "set.note.giving_a_share_to_anything": "Einen Anteil an etwas unterhalb der fast-besten Bänder zu vergeben zwingt die Engine, eine breitere Liste zu durchsuchen, damit ein so schlechter Zug überhaupt zur Wahl steht - das kostet Suchtiefe. Eine reine Mischung aus Top + Zweitem hält die Suche günstiger.",
   "set.note.priority_time_mirror_clock": "Priorität - Zeit: Spiegeln ▸ Uhr ▸ Humanisieren ▸ Suchzeit. Zug: Buch ▸ Humanisieren ▸ bester Engine-Zug.",

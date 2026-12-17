@@ -305,6 +305,7 @@
   "set.sec.humanize_move_mix": "Humaniser - mélange de coups",
   "set.category": "Catégorie",
   "set.accuracy": "Précision",
+  "set.hz_readout": "{acc} % préc. · {drop} % perte",
   "set.note.how_often_each_quality_of": "À quelle fréquence chaque qualité de coup est jouée. Les sept parts doivent totaliser 100. Chaque seuil indique de combien cette plage peut être moins bonne que le meilleur coup, en centipions.",
   "set.note.giving_a_share_to_anything": "Donner une part à quelque chose sous les plages quasi optimales oblige le moteur à chercher une liste plus large pour qu'un coup aussi mauvais existe parmi les candidats - cela coûte de la profondeur. Un mélange purement Meilleur + Deuxième garde la recherche moins coûteuse.",
   "set.note.priority_time_mirror_clock": "Priorité - Temps : Miroir ▸ Horloge ▸ Humaniser ▸ Temps de recherche. Coup : Livre ▸ Humaniser ▸ meilleur du moteur.",

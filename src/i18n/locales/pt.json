@@ -305,6 +305,7 @@
   "set.sec.humanize_move_mix": "Humanizar - mistura de lances",
   "set.category": "Categoria",
   "set.accuracy": "Precisão",
+  "set.hz_readout": "{acc}% prec. · {drop}% queda",
   "set.note.how_often_each_quality_of": "Com que frequência cada qualidade de lance é jogada. As sete parcelas devem somar 100. Cada limiar indica quanto pior que o melhor essa faixa pode ser, em centipeões.",
   "set.note.giving_a_share_to_anything": "Dar uma parcela a algo abaixo das faixas quase ótimas obriga o motor a pesquisar uma lista mais ampla para que exista um lance tão ruim entre os candidatos - isso custa profundidade. Uma mistura pura de Melhor + Segundo mantém a busca mais barata.",
   "set.note.priority_time_mirror_clock": "Prioridade - Tempo: Espelho ▸ Relógio ▸ Humanizar ▸ Tempo de busca. Lance: Livro ▸ Humanizar ▸ melhor do motor.",

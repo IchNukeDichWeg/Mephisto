@@ -305,6 +305,7 @@
   "set.sec.humanize_move_mix": "Umanizza - mix di mosse",
   "set.category": "Categoria",
   "set.accuracy": "Precisione",
+  "set.hz_readout": "{acc}% prec. · {drop}% calo",
   "set.note.how_often_each_quality_of": "Quanto spesso viene giocata ogni qualità di mossa. Le sette quote devono sommare 100. Ogni soglia indica quanto peggio della migliore può essere quella fascia, in centipedoni.",
   "set.note.giving_a_share_to_anything": "Assegnare una quota a qualcosa sotto le fasce quasi ottimali obbliga il motore a cercare una lista più ampia perché esista una mossa così scarsa tra le candidate: questo costa profondità. Un mix di sole Migliore + Seconda mantiene la ricerca più economica.",
   "set.note.priority_time_mirror_clock": "Priorità - Tempo: Specchio ▸ Orologio ▸ Umanizza ▸ Tempo di ricerca. Mossa: Libro ▸ Umanizza ▸ migliore del motore.",

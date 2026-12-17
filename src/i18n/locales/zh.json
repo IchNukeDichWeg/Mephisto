@@ -305,6 +305,7 @@
   "set.sec.humanize_move_mix": "拟人化 - 着法组合",
   "set.category": "类别",
   "set.accuracy": "准确率",
+  "set.hz_readout": "准确率 {acc}% · 下降 {drop}%",
   "set.note.how_often_each_quality_of": "每种质量的着法被走出的频率。七个占比之和必须为 100。每个阈值表示该区间可以比最佳着法差多少，以百分兵为单位。",
   "set.note.giving_a_share_to_anything": "给接近最佳区间以下的类别分配占比，会迫使引擎搜索更宽的候选列表，以便真的存在这么差的着法可选——这会牺牲搜索深度。只用最佳 + 次佳的组合可以保持较低的搜索开销。",
   "set.note.priority_time_mirror_clock": "优先级 - 时间：镜像 ▸ 时钟 ▸ 拟人化 ▸ 搜索时间。着法：开局库 ▸ 拟人化 ▸ 引擎最佳。",

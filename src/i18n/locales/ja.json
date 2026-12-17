@@ -305,6 +305,7 @@
   "set.sec.humanize_move_mix": "人間らしく - 手の構成",
   "set.category": "カテゴリ",
   "set.accuracy": "精度",
+  "set.hz_readout": "精度 {acc}% · 低下 {drop}%",
   "set.note.how_often_each_quality_of": "各品質の手が指される頻度です。7 つの割合の合計は 100 でなければなりません。各しきい値は、その帯が最善手よりどれだけ悪くてよいかをセンチポーンで表します。",
   "set.note.giving_a_share_to_anything": "ほぼ最善の帯より下に割合を与えると、それほど悪い手が候補に存在するようエンジンがより広いリストを探索するため、探索の深さを失います。最善 + 次善だけの構成なら探索は安く済みます。",
   "set.note.priority_time_mirror_clock": "優先順位 - 時間: ミラー ▸ クロック ▸ 人間らしく ▸ 探索時間。手: ブック ▸ 人間らしく ▸ エンジンの最善手。",

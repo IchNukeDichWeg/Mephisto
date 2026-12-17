@@ -305,6 +305,7 @@
   "set.sec.humanize_move_mix": "Uczłowiecz - miks ruchów",
   "set.category": "Kategoria",
   "set.accuracy": "Dokładność",
+  "set.hz_readout": "{acc}% dokł. · {drop}% spadek",
   "set.note.how_often_each_quality_of": "Jak często grany jest ruch każdej jakości. Siedem udziałów musi sumować się do 100. Każdy próg określa, o ile gorszy od najlepszego może być dany przedział, w centypionach.",
   "set.note.giving_a_share_to_anything": "Przydzielenie udziału czemuś poniżej pasm bliskich najlepszemu zmusza silnik do przeszukania szerszej listy, aby tak słaby ruch w ogóle istniał do wyboru - to kosztuje głębokość. Czysta mieszanka Najlepszy + Drugi utrzymuje tańsze przeszukiwanie.",
   "set.note.priority_time_mirror_clock": "Priorytet - Czas: Lustro ▸ Zegar ▸ Uczłowiecz ▸ Czas wyszukiwania. Ruch: Księga ▸ Uczłowiecz ▸ najlepszy silnika.",

@@ -4744,3 +4744,29 @@ const G7 = (() => {
        JSON.stringify(again) === JSON.stringify([0, 3 * 61, '80px']), again);
     ok('GENERALJS-VIS-19: sync measures before it writes the label', /fit_analysis_limit\(out\);\s*\n\s*out\.innerText = analysis_limit_label\(/.test(gj));
 }
+// ---- GENERALJS-VIS-8 (3.1.343): the Humanize Accuracy readouts are translated ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // the threshold rows and the Total row read "88% acc · 12% drop" in every language
+    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const loc = (l) => JSON.parse(fs.readFileSync(ROOT + `/src/i18n/locales/${l}.json`, 'utf8'));
+    const de = loc('de');
+    const i18n = {lang: 'de', t: (k, d, v) => String(de[k] ?? d).replace(/\{(\w+)\}/g, (m, x) => v && x in v ? String(v[x]) : m)};
+    let got = null, err = null;
+    try {
+        const c = vm.createContext({MephistoI18n: i18n, Math});
+        vm.runInContext(['moveQuality', 'qualityText'].map(n => declSrc(gj, n)).join('\n') + '\nthis.q = moveQuality; this.t = qualityText;', c);
+        const at = (cp) => { const {acc, drop} = c.q(cp); return c.t(acc, drop); };
+        got = [at(0), at(377)];
+    } catch (e) { err = String(e); }
+    ok('GENERALJS-VIS-8: German reads "100% Gen. · 0% Verlust" and the 377cp default "… · 30% Verlust"',
+       !err && got[0] === '100% Gen. · 0% Verlust' && /^\d+% Gen\. · 30% Verlust$/.test(got[1]), err || got);
+    const body = (name) => { const i = gj.indexOf(name); return gj.slice(i, gj.indexOf('\n    }\n', i)); };
+    ok('GENERALJS-VIS-8: both the threshold readout and the mix summary go through qualityText, no English template left',
+       !/\}% acc · \$\{/.test(gj)
+       && /qualityText\(acc \/ share, drop \/ share\)/.test(body('updateHumanizeSummary() {'))
+       && /return qualityText\(acc, drop\)/.test(body('initHumanizeThresholds() {')));
+    const bad = fs.readdirSync(ROOT + '/src/i18n/locales').filter(f => f.endsWith('.json')).map(f => f.slice(0, -5))
+        .filter(l => { const v = loc(l)['set.hz_readout'] || ''; return !v.includes('{acc}') || !v.includes('{drop}') || (l !== 'en' && v === loc('en')['set.hz_readout']); });
+    ok('GENERALJS-VIS-8: every locale translates the readout and keeps both placeholders', !bad.length, bad);
+}

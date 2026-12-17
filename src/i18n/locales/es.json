@@ -305,6 +305,7 @@
   "set.sec.humanize_move_mix": "Humanizar - mezcla de jugadas",
   "set.category": "Categoría",
   "set.accuracy": "Precisión",
+  "set.hz_readout": "{acc}% prec. · {drop}% caída",
   "set.note.how_often_each_quality_of": "Con qué frecuencia se juega cada calidad de jugada. Las siete cuotas deben sumar 100. Cada umbral indica cuánto peor que la mejor puede ser esa banda, en centipeones.",
   "set.note.giving_a_share_to_anything": "Dar una cuota a algo por debajo de las bandas casi óptimas obliga al motor a buscar una lista más amplia para que exista una jugada así de mala entre las candidatas, y eso cuesta profundidad. Una mezcla pura de Mejor + Segunda mantiene la búsqueda más barata.",
   "set.note.priority_time_mirror_clock": "Prioridad - Tiempo: Espejo ▸ Reloj ▸ Humanizar ▸ Tiempo de búsqueda. Jugada: Libro ▸ Humanizar ▸ mejor del motor.",

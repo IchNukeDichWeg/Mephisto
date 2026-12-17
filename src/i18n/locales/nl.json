@@ -305,6 +305,7 @@
   "set.sec.humanize_move_mix": "Menselijk maken - zetmix",
   "set.category": "Categorie",
   "set.accuracy": "Nauwkeurigheid",
+  "set.hz_readout": "{acc}% nauwk. · {drop}% verlies",
   "set.note.how_often_each_quality_of": "Hoe vaak elke kwaliteit zet wordt gespeeld. De zeven aandelen moeten samen 100 zijn. Elke drempel geeft aan hoeveel slechter dan de beste die band mag zijn, in centipionnen.",
   "set.note.giving_a_share_to_anything": "Een aandeel geven aan iets onder de bijna-beste banden dwingt de engine een bredere lijst te doorzoeken zodat zo'n slechte zet überhaupt bestaat om uit te kiezen - dat kost zoekdiepte. Een zuivere mix van Beste + Tweede houdt het zoeken goedkoper.",
   "set.note.priority_time_mirror_clock": "Prioriteit - Tijd: Spiegel ▸ Klok ▸ Menselijk maken ▸ Zoektijd. Zet: Boek ▸ Menselijk maken ▸ beste van de engine.",

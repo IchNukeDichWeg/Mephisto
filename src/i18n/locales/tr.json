@@ -305,6 +305,7 @@
   "set.sec.humanize_move_mix": "İnsanlaştır - hamle karışımı",
   "set.category": "Kategori",
   "set.accuracy": "Doğruluk",
+  "set.hz_readout": "%{acc} doğr. · %{drop} düşüş",
   "set.note.how_often_each_quality_of": "Her hamle kalitesinin ne sıklıkta oynandığı. Yedi pay toplamı 100 olmalıdır. Her eşik, o bandın en iyiden ne kadar kötü olabileceğini santipiyon cinsinden belirtir.",
   "set.note.giving_a_share_to_anything": "En iyiye yakın bantların altındaki bir şeye pay vermek, motoru o kadar kötü bir hamlenin seçilebilmesi için daha geniş bir liste aramaya zorlar - bu derinliğe mal olur. Yalnızca En iyi + İkinci karışımı aramayı daha ucuz tutar.",
   "set.note.priority_time_mirror_clock": "Öncelik - Süre: Ayna ▸ Saat ▸ İnsanlaştır ▸ Arama süresi. Hamle: Kitap ▸ İnsanlaştır ▸ motorun en iyisi.",

@@ -11,6 +11,12 @@ function moveQuality(lossCp) {
     return {acc, drop};
 }
 
+// the Accuracy column's "88% acc · 12% drop": a translated template, so word order, the % position (tr "%88")
+// and the abbreviations follow the language
+function qualityText(acc, drop) {
+    return MephistoI18n.t('set.hz_readout', '{acc}% acc · {drop}% drop', {acc: Math.round(acc), drop: Math.round(drop)});
+}
+
 // the seven mix categories and the threshold that defines each (the top move gives up nothing), then
 // each one's default share and threshold
 const HUMANIZE_BANDS = [
@@ -1073,7 +1079,7 @@ class GeneralSettings extends SettingsPage {
             drop += s * q.drop;
         }
         cell.textContent = share > 0
-            ? `${Math.round(acc / share)}% acc · ${Math.round(drop / share)}% drop`
+            ? qualityText(acc / share, drop / share)
             : ' - ';
     }
 
@@ -1088,7 +1094,7 @@ class GeneralSettings extends SettingsPage {
 
         const readoutText = (loss) => {
             const {acc, drop} = moveQuality(loss);
-            return `${Math.round(acc)}% acc · ${Math.round(drop)}% drop`;
+            return qualityText(acc, drop);
         };
         const set = (row, val, persist = true) => {
             // whole centipawns: a 5cp snap showed the 377 default as 375, a boundary nobody could type

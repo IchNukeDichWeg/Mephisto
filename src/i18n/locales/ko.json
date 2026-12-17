@@ -305,6 +305,7 @@
   "set.sec.humanize_move_mix": "인간처럼 - 수 구성",
   "set.category": "분류",
   "set.accuracy": "정확도",
+  "set.hz_readout": "정확도 {acc}% · 하락 {drop}%",
   "set.note.how_often_each_quality_of": "각 품질의 수가 얼마나 자주 두어지는지입니다. 일곱 비율의 합은 100이어야 합니다. 각 임계값은 해당 구간이 최선수보다 얼마나 나빠도 되는지를 센티폰 단위로 나타냅니다.",
   "set.note.giving_a_share_to_anything": "차선에 가까운 구간보다 아래에 비율을 주면 그만큼 나쁜 수가 후보에 존재하도록 엔진이 더 넓은 목록을 탐색해야 하므로 탐색 깊이를 잃습니다. 최선 + 차선만으로 구성하면 탐색이 더 저렴하게 유지됩니다.",
   "set.note.priority_time_mirror_clock": "우선순위 - 시간: 미러 ▸ 클록 ▸ 인간처럼 ▸ 탐색 시간. 수: 오프닝북 ▸ 인간처럼 ▸ 엔진 최선수.",
