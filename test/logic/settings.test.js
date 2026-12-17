@@ -5395,3 +5395,30 @@ const HK = (() => {
     ok('GENERALJS-RARE-5: switching updates off during the first check, or during a Check, leaves "Off" with no button on offer',
        off(first) && off(check), [first, check]);
 })().catch(e => { fails++; console.log('FAIL GENERALJS-RARE-5 checks threw: ' + (e && e.stack || e)); });
+// ---- GENERALJS-VIS-17 (3.1.343): the folder confirmation stays on screen next to the update line ----
+(async () => {
+    const {ok, el, general, i18n} = G7;
+    // "Folder set - …" was said and then replaced by report() in the same tick, so it was never painted
+    const flush = async () => { for (let i = 0; i < 30; i++) await Promise.resolve(); };
+    const run = async (checkFirst) => {
+        const els = {};
+        for (const id of ['auto_update_checkbox', 'update_check_btn', 'update_folder_btn', 'update_install_btn', 'update_rollback_btn',
+            'update_resume_btn', 'update_status']) els[id] = el();
+        const MephistoUpdater = {enabled: async () => true, hasPermission: async () => true, savedFolder: async () => null,
+            rollbackInfo: async () => null, pendingInstall: async () => null, isReady: async () => false, folder: async () => null,
+            pickFolder: async () => ({name: 'mephisto', version: '3.1.343'}),
+            check: async () => ({latest: '3.1.344', newer: true, asset: true, size: 7.1e6})};
+        const {page} = general({getElementById: (id) => els[id] || null}, {MephistoI18n: i18n, MephistoUpdater, navigator: {},
+            chrome: {runtime: {getManifest: () => ({version: '3.1.343'})}, storage: {local: {get: async () => ({}), remove: async () => {}}}}});
+        page.initUpdater();
+        await flush();
+        if (checkFirst) { els.update_check_btn.fire('click'); await flush(); }
+        els.update_folder_btn.fire('click');
+        await flush();
+        return els.update_status.textContent;
+    };
+    const want = 'Folder set - "mephisto", holding v3.1.343. Update available - v3.1.344 (7.1\u00a0MB). Press Install Update.';
+    const known = await run(true), fresh = await run(false);
+    ok('GENERALJS-VIS-17: after Choose Extension Folder the line names the folder and its version, then the update',
+       known === want && fresh === want, [known, fresh]);
+})().catch(e => { fails++; console.log('FAIL GENERALJS-VIS-17 checks threw: ' + (e && e.stack || e)); });

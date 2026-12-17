@@ -1322,21 +1322,24 @@ class GeneralSettings extends SettingsPage {
             if (my === gen) report(rel, dir);
         };
 
-        const report = (rel, dir) => {
+        // `lead` goes in front of the line: the folder confirmation, which a plain say() before this
+        // was replaced in the same tick and never painted
+        const report = (rel, dir, lead) => {
+            const out = (line) => say(lead ? lead + ' ' + line : line);
             st.dir = dir || null;
             if (rel && rel.latest) latest = rel;
             layout();
-            if (!rel || !rel.latest) return say(t('set.upd_unreachable', 'On - you have v{version}. Could not reach GitHub just now.', {version: current}));
-            if (!rel.newer) return say(t('set.upd_current', 'Up to date - v{version} is the newest release.', {version: current}));
+            if (!rel || !rel.latest) return out(t('set.upd_unreachable', 'On - you have v{version}. Could not reach GitHub just now.', {version: current}));
+            if (!rel.newer) return out(t('set.upd_current', 'Up to date - v{version} is the newest release.', {version: current}));
             if (!dir) {
-                return say(t('set.upd_available_folder', 'Update available - v{version}. Press {folder}, then {install}.',
+                return out(t('set.upd_available_folder', 'Update available - v{version}. Press {folder}, then {install}.',
                     {version: rel.latest, folder: btn.folder(), install: btn.install()}));
             }
             if (!rel.asset) {
-                return say(t('set.upd_no_archive', 'Update available - v{version}, but that release has no update archive. Download the full zip.',
+                return out(t('set.upd_no_archive', 'Update available - v{version}, but that release has no update archive. Download the full zip.',
                     {version: rel.latest}));
             }
-            say(t('set.upd_available', 'Update available - v{version} ({size}). Press {button}.',
+            out(t('set.upd_available', 'Update available - v{version} ({size}). Press {button}.',
                 {version: rel.latest, size: MephistoI18n.bytes(rel.size).replace(/ /g, '\u00a0'), button: btn.install()}));
         };
 
@@ -1368,8 +1371,11 @@ class GeneralSettings extends SettingsPage {
             try {
                 const picked = await MephistoUpdater.pickFolder();
                 st.forceFolder = false;
-                say(t('set.upd_folder_set', 'Folder set - "{folder}", holding v{version}.', {folder: picked.name, version: picked.version}));
-                report(latest || await MephistoUpdater.check().catch(() => null), {name: picked.name});
+                const set = t('set.upd_folder_set', 'Folder set - "{folder}", holding v{version}.', {folder: picked.name, version: picked.version});
+                say(set);
+                const my = ++gen;
+                const rel = latest || await MephistoUpdater.check().catch(() => null);
+                if (my === gen) report(rel, {name: picked.name}, set);
             } catch (e) {
                 if (e?.name !== 'AbortError') say(oops(e, t('set.upd_folder_failed', 'Could not use that folder'), false));
             }
