@@ -12370,18 +12370,19 @@ const G1 = (() => {
     // the staggered badges and labels never sit on each other, and stay on the board, on every target square
     const num = (h, tag, k, i) => Number([...h.matchAll(new RegExp(`<${tag}[^>]*\\b${k}='([-\\d.]+)'`, 'g'))][i]?.[1]);
     const bad = [];
-    for (let x = 0.5; x < 8; x++) for (let y = 0.5; y < 8; y++) {
-        const at = [0, 1, 2, 3].map(k => vm.runInContext(`arrow_badge_svg(${x}, ${y}, '#000', ${k + 1}, '+1.2', ${k})`, c))
+    // the labels are 0.28-tall pills since VIS-PANELBOARD-4, mirrored above the head for a shaft from below
+    for (const below of [false, true]) for (let x = 0.5; x < 8; x++) for (let y = 0.5; y < 8; y++) {
+        const at = [0, 1, 2, 3].map(k => vm.runInContext(`arrow_badge_svg(${x}, ${y}, '#000', ${k + 1}, '+1.2', ${k}, ${below})`, c))
             .map(h => ({bx: num(h, 'circle', 'cx', 0), ly: num(h, 'text', 'y', 1)}));
         for (let a = 0; a < at.length; a++) {
-            if (at[a].bx - 0.17 < 0 || at[a].bx + 0.17 > 8 || (a && (at[a].ly - 0.15 < 0 || at[a].ly + 0.15 > 8))) bad.push(`${x},${y} slot ${a} off board`);
+            if (at[a].bx - 0.17 < 0 || at[a].bx + 0.17 > 8 || at[a].ly - 0.14 < 0 || at[a].ly + 0.14 > 8) bad.push(`${x},${y} slot ${a} off board`);
             for (let b = 0; b < a; b++) {
                 if (Math.abs(at[a].bx - at[b].bx) < 0.34) bad.push(`${x},${y} badges ${b}/${a}`);
                 if (Math.abs(at[a].ly - at[b].ly) < 0.28) bad.push(`${x},${y} labels ${b}/${a}`);
             }
         }
     }
-    ok('VIS-PANELBOARD-5: up to 4 badges and labels on one square never overlap and stay on the board (slot 0 unchanged)', bad.length === 0, bad.slice(0, 6));
+    ok('VIS-PANELBOARD-5: up to 4 badges and labels on one square never overlap and stay on the board, either way up', bad.length === 0, bad.slice(0, 6));
     ok('VIS-PANELBOARD-5: ...slot 0 keeps the old spot', /cx='4.5' cy='4.16'/.test(vm.runInContext(`arrow_badge_svg(4.5, 4.5, '#000', 1, '', 0)`, c)));
 }
 // ---- audit 3.1.343 POPUP5-RARE-1: a failed Maia-3 load was retried on every engine frame, with no backoff ----
@@ -12583,8 +12584,8 @@ const G1 = (() => {
     const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const hc = vm.createContext({});
     const hint = cs.slice(cs.indexOf('function drawHintArrows('));
-    const line = /const safe = String\(arrow\.label\).*$/m.exec(hint)?.[0];
-    const safe = line ? vm.runInContext(`(() => { const arrow = {label: '<1%'}; ${line} return safe; })()`, hc) : null;
+    const line = /const safe = text\.replace\(.*$/m.exec(hint)?.[0];
+    const safe = line ? vm.runInContext(`(() => { const text = String('<1%'); ${line} return safe; })()`, hc) : null;
     ok('POPUP5-VIS-11: ...and so does the page overlay', safe === '&lt;1%', safe);
 }
 // ---- audit 3.1.343 VIS-PANELBOARD-9: a crazyhouse drop line had no rank badge and no eval label ----
@@ -12641,4 +12642,52 @@ const G1 = (() => {
     ok('VIS-PANELBOARD-8: ...dark on line 3 amber, white kept on line 1 blue',
        vm.runInContext(`arrow_badge_ink(LINE_COLORS[2])`, c) === '#000' && vm.runInContext(`arrow_badge_ink(LINE_COLORS[0])`, c) === '#fff');
     ok('VIS-PANELBOARD-8: ...and a colour that is not #rrggbb keeps white', vm.runInContext(`arrow_badge_ink('rgb(1, 2, 3)')`, c) === '#fff');
+}
+// ---- audit 3.1.343 VIS-PANELBOARD-4 / SHOT-LIVE-12 / VIS-CSS-24: an arrow's label was drawn on its own shaft ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const c = vm.createContext({html: []});
+    vm.runInContext(`var config = {arrow_opacity: 75}, turn = 'w', PANEL_ASSETS = null, IS_CONTENT_SCRIPT = true;
+        var board = {orientation: () => 'white'};
+        const layer = {insertAdjacentHTML: (w, h) => html.push(h), lastElementChild: null};
+        ${['LINE_COLORS', 'contrast_hex', 'arrow_badge_ink', 'arrow_alpha', 'arrow_piece_src', 'arrow_badge_svg', 'draw_move'].map(n => declSrc(s, n)).join('\n')}`, c);
+    const attr = (h, tag, k) => Number(new RegExp(`<${tag}\\b[^>]*\\b${k}='([-\\d.e]+)'`).exec(h)?.[1]);
+    const sq = (i) => 'abcdefgh'[i % 8] + (1 + Math.floor(i / 8));
+    // every arrow on the board, at the widest stroke (0.25): the label's pill must clear the shaft
+    const bad = [], noPill = [];
+    for (let a = 0; a < 64; a++) for (let b = 0; b < 64; b++) {
+        if (a === b) continue;
+        c.html.length = 0;
+        vm.runInContext(`draw_move('${sq(a) + sq(b)}', LINE_COLORS[0], layer, 0.25, 1, '+0.31')`, c);
+        const h = c.html.join('');
+        const [x0, y0, x1, y1] = ['x1', 'y1', 'x2', 'y2'].map(k => attr(h, 'line', k));
+        const rx = attr(h, 'rect', 'x'), ry = attr(h, 'rect', 'y'), rw = attr(h, 'rect', 'width'), rh = attr(h, 'rect', 'height');
+        if (![rx, ry, rw, rh].every(Number.isFinite)) { noPill.push(sq(a) + sq(b)); continue; }
+        for (let t = 0; t <= 40; t++) {
+            const px = x0 + (x1 - x0) * t / 40, py = y0 + (y1 - y0) * t / 40;
+            const dx = Math.max(rx - px, 0, px - (rx + rw)), dy = Math.max(ry - py, 0, py - (ry + rh));
+            if (Math.hypot(dx, dy) < 0.125) { bad.push(sq(a) + sq(b)); break; }
+        }
+    }
+    ok('VIS-PANELBOARD-4: every label is a pill in the arrow colour', noPill.length === 0, noPill.slice(0, 5));
+    ok('VIS-PANELBOARD-4: ...that never covers its own shaft, from any square to any square', bad.length === 0, {n: bad.length, first: bad.slice(0, 8)});
+    c.html.length = 0;
+    vm.runInContext(`draw_move('e2e4', LINE_COLORS[0], layer, 0.225, 1, '70%')`, c);
+    const up = c.html.join('');
+    ok('VIS-PANELBOARD-4: e2-e4 puts "70%" above the head and the badge below it',
+       attr(up, 'text', 'y') > 4.5 && Number(/<text[^>]*y='([-\d.]+)'[^>]*>70%</.exec(up)?.[1]) < 4.5, up);
+    c.html.length = 0;
+    vm.runInContext(`draw_move('e7e5', LINE_COLORS[0], layer, 0.225, 1, '+0.2')`, c);
+    const down = c.html.join('');
+    ok('VIS-PANELBOARD-4: ...e7-e5 keeps the badge above and the label below',
+       attr(down, 'circle', 'cy') < 3.5 && Number(/<text[^>]*y='([-\d.]+)'[^>]*>\+0\.2</.exec(down)?.[1]) > 3.5, down);
+    // a mirrored label must not land on the label of the square above it (a retreat, a drop, a sideways move there)
+    const pill = (h) => { const y = attr(h, 'rect', 'y'); return [y, y + attr(h, 'rect', 'height')]; };
+    const lo = pill(vm.runInContext(`arrow_badge_svg(4.5, 4.5, '#000', 0, '+1.0', 0, true)`, c));
+    const hi = pill(vm.runInContext(`arrow_badge_svg(4.5, 3.5, '#000', 0, '+1.0', 0, false)`, c));
+    ok('VIS-PANELBOARD-4: ...nor on the label of the square above', hi[1] <= lo[0] + 1e-9, {hi, lo});
+    // the label's text takes the badge's ink, so it reads on its pill
+    const amber = vm.runInContext(`arrow_badge_svg(4.5, 4.5, LINE_COLORS[2], 0, '+0.18')`, c);
+    ok('VIS-PANELBOARD-4: ...and its text reads on the pill (dark on amber)', /fill='#e0a400'[^>]*\/><text[^>]*fill='#000'>\+0\.18</.test(amber), amber);
 }

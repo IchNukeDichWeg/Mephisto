@@ -3897,5 +3897,32 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('VIS-PANELBOARD-8: the page overlay picks the same digit colour as the panel board', JSON.stringify(got) === JSON.stringify(want), {got, want});
     ok('VIS-PANELBOARD-8: ...dark on amber and green, white on blue', got[2] === '#000' && got[1] === '#000' && got[0] === '#fff', got);
     const hint = declSrc(s, 'drawHintArrows');
-    ok('VIS-PANELBOARD-8: ...and drawHintArrows draws the digit in it', /font-weight="700" fill="\$\{hintBadgeInk\(color\)\}"/.test(hint));
+    ok('VIS-PANELBOARD-8: ...and drawHintArrows draws the digit in it',
+       /ink = hintBadgeInk\(color\)/.test(hint) && /font-weight="700" fill="\$\{ink\}"[\s\S]{0,80}\$\{arrow\.rank\}/.test(hint));
+}
+// ---- audit 3.1.343 VIS-PANELBOARD-4 / SHOT-LIVE-12 / VIS-CSS-24: the page overlay drew a label on its own shaft ----
+{
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const c = vm.createContext({out: null});
+    // a 400 px board, White at the bottom: a1 is (25, 375), h8 (375, 25)
+    vm.runInContext(`${declSrc(s, 'UCI_RE')}
+        let lastHintKey = null, fourPCHintLogKey = null; const HINT_OVERLAY_ID = 'h';
+        function is4PC() { return false; } function clickableBoardBounds() { return null; } function getOrientation() { return 'white'; }
+        function overlayEl() { return null; } function clearHintArrow() {} function bgLogAlways() {} function arrowAlpha() { return 0.6; }
+        function boardGeometry() { return {bounds: {left: 0, top: 0, width: 400, height: 400}, square: 50,
+            squareCenter: (q) => [(q.charCodeAt(0) - 97) * 50 + 25, (8 - Number(q[1])) * 50 + 25]}; }
+        function boardSvg() { return {set innerHTML(v) { out = v; }}; } function getOverlayRoot() { return {appendChild() {}}; }
+        ${declSrc(s, 'hintBadgeInk')}
+        ${declSrc(s, 'drawHintArrows')}`, c);
+    const draw = (move, label) => { vm.runInContext(`lastHintKey = null; drawHintArrows([{move: '${move}', width: 0.25, color: '#0a5bd3', rank: 1, label: '${label}'}])`, c); return c.out; };
+    const ty = (h, txt) => Number(new RegExp(`<text[^>]*y="([-\\d.]+)"[^>]*>${txt.replace(/[+.]/g, '\\$&')}<`).exec(h)?.[1]);
+    const up = draw('e2e4', '70%');
+    // e4's centre is y 225; the e2-e4 shaft fills the column below it
+    ok('VIS-PANELBOARD-4: on the page, e2-e4 puts "70%" above the head, clear of its shaft, and the badge below',
+       ty(up, '70%') < 225 - 50 * 0.25 && ty(up, '1') > 225, up);
+    ok('VIS-PANELBOARD-4: ...as a pill in the arrow colour with readable text',
+       /<rect[^>]*fill="#0a5bd3"[^>]*\/><text[^>]*fill="#fff"[^>]*>70%</.test(up), up);
+    const down = draw('e7e5', '+0.2');
+    ok('VIS-PANELBOARD-4: ...and e7-e5 keeps the label below and the badge above', ty(down, '+0.2') > 175 && ty(down, '1') < 175, down);
 }

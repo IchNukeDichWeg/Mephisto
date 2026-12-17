@@ -1269,20 +1269,27 @@ function drawHintArrows(arrows, region) {
         const yh = y1 - (y1 - y0) / dist * square * 0.4;
         lines += `<line x1="${x0}" y1="${y0}" x2="${xh}" y2="${yh}" stroke="${color}" stroke-width="${stroke}"
             stroke-linecap="round" opacity="${arrowAlpha()}" marker-end="url(#${markerId(color)})"/>`;
-        // the rank and the line's eval at the head of the arrow
-        const r = square * 0.17;
+        // the rank and the line's eval at the head of the arrow: badge above, label below, mirrored when
+        // the shaft climbs into the head square (a label below sat on its own shaft); the label is a pill
+        // in the arrow colour like the badge (arrow_badge_svg in popup.js draws the panel's the same way)
+        const r = square * 0.17, side = y1 < y0 ? -1 : 1, ink = hintBadgeInk(color);
         if (arrow.rank) {
-            lines += `<circle cx="${x1}" cy="${y1 - square * 0.34}" r="${r}" fill="${color}" opacity="0.92"/>` +
-                `<text x="${x1}" y="${y1 - square * 0.34}" text-anchor="middle" dominant-baseline="central"` +
-                ` font-size="${square * 0.24}" font-weight="700" fill="${hintBadgeInk(color)}"` +
+            const by = y1 - side * square * 0.34;
+            lines += `<circle cx="${x1}" cy="${by}" r="${r}" fill="${color}" opacity="0.92"/>` +
+                `<text x="${x1}" y="${by}" text-anchor="middle" dominant-baseline="central"` +
+                ` font-size="${square * 0.24}" font-weight="700" fill="${ink}"` +
                 ` font-family="system-ui, sans-serif">${arrow.rank}</text>`;
         }
         if (arrow.label) {
+            const text = String(arrow.label);
             // escaped, not stripped: a Maia '<1%' must keep its '<'
-            const safe = String(arrow.label).replace(/[<>&]/g, (c) => ({'<': '&lt;', '>': '&gt;', '&': '&amp;'})[c]);
-            lines += `<text x="${x1}" y="${y1 + square * 0.42}" text-anchor="middle" dominant-baseline="central"` +
-                ` font-size="${square * 0.30}" font-weight="700" fill="${color}" opacity="0.95"` +
-                ` stroke="#000" stroke-width="${square * 0.05}" paint-order="stroke"` +
+            const safe = text.replace(/[<>&]/g, (c) => ({'<': '&lt;', '>': '&gt;', '&': '&amp;'})[c]);
+            const h = square * 0.28, w = square * (0.12 + 0.16 * text.length);
+            const ly = Math.min(bounds.height - h / 2, Math.max(h / 2, y1 + side * square * 0.36));
+            lines += `<rect x="${x1 - w / 2}" y="${ly - h / 2}" width="${w}" height="${h}" rx="${h / 2}"` +
+                ` fill="${color}" opacity="0.92"/>` +
+                `<text x="${x1}" y="${ly}" text-anchor="middle" dominant-baseline="central"` +
+                ` font-size="${square * 0.26}" font-weight="700" fill="${ink}"` +
                 ` font-family="system-ui, sans-serif">${safe}</text>`;
         }
     }

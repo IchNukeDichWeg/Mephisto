@@ -10976,7 +10976,7 @@ function draw_move(move, color, overlay, stroke_width = 0.225, rank = 0, label =
                 </defs>
                 <line x1='${ax0}' y1='${ay0}' x2='${ax1}' y2='${ay1}' stroke='${color}' fill='${color}' opacity='${arrow_alpha(0.4)}'
                     stroke-width='${stroke_width}' marker-end='url(#arrow-${marker_id})'/>
-                ${arrow_badge_svg(x1, y1, color, rank, label, slot)}
+                ${arrow_badge_svg(x1, y1, color, rank, label, slot, dy < 0)}
             </svg>
         `);
 
@@ -10994,25 +10994,41 @@ function draw_move(move, color, overlay, stroke_width = 0.225, rank = 0, label =
 }
 
 // Rank badge and eval at the arrow's head, in board units (viewBox 0..8) so it scales with the board.
+// The badge sits above the head and the label below it; `from_below` (the shaft climbs into the head
+// square, every forward move of the side at the bottom) mirrors the two, because a label below was
+// drawn on its own shaft: blue '70%' on the blue e2-e4 line. The label is a pill in the arrow colour
+// with black or white text (arrow_badge_ink), as the badge is: arrow-coloured text with a thin outline
+// read about 1.9:1 on a dark square.
+// The pill is 0.28 tall at 0.36 from the centre, so a mirrored label and the one of the square next to
+// it (or a badge and the label of the square above) only touch.
 // `slot` k > 0 is the k-th labelled arrow on the same target: its badge moves sideways towards the
-// board's centre and its label stacks below the others (above the badge where that leaves the board).
-function arrow_badge_svg(x1, y1, color, rank, label, slot = 0) {
+// board's centre and its label stacks on its side of the head (on the badge's side, past the badge,
+// where that leaves the board).
+function arrow_badge_svg(x1, y1, color, rank, label, slot = 0, from_below = false) {
     if (!rank && !label) return '';
     const parts = [];
+    const side = from_below ? -1 : 1;   // +1: badge above the head, label below
+    const PILL_H = 0.28, STEP = 0.3;   // a step taller than the pill, so stacked labels never touch
     const bx = x1 + (x1 < 4 ? 1 : -1) * 0.38 * slot;
-    let ly = y1 + 0.42 + 0.3 * slot;
-    if (slot && ly + 0.15 > 8) ly = y1 - 0.66 - 0.3 * (slot - 1);
+    const by = y1 - side * 0.34;
+    let ly = y1 + side * (0.36 + STEP * slot);
+    if (slot && (ly - PILL_H / 2 < 0 || ly + PILL_H / 2 > 8)) ly = y1 - side * (0.66 + STEP * (slot - 1));
+    ly = Math.min(8 - PILL_H / 2, Math.max(PILL_H / 2, ly));   // the edge rank's label stays on the board
+    const ink = arrow_badge_ink(color);
     if (rank) {
-        parts.push(`<circle cx='${bx}' cy='${y1 - 0.34}' r='0.17' fill='${color}' opacity='0.92'/>` +
-            `<text x='${bx}' y='${y1 - 0.34}' text-anchor='middle' dominant-baseline='central'` +
-            ` font-size='0.24' font-weight='700' fill='${arrow_badge_ink(color)}'>${rank}</text>`);
+        parts.push(`<circle cx='${bx}' cy='${by}' r='0.17' fill='${color}' opacity='0.92'/>` +
+            `<text x='${bx}' y='${by}' text-anchor='middle' dominant-baseline='central'` +
+            ` font-size='0.24' font-weight='700' fill='${ink}'>${rank}</text>`);
     }
     if (label) {
+        const text = String(label);
         // escaped, not stripped: the label is interpolated into markup, and a Maia '<1%' must keep its '<'
-        const safe = String(label).replace(/[<>&]/g, (c) => ({'<': '&lt;', '>': '&gt;', '&': '&amp;'})[c]);
-        parts.push(`<text x='${x1}' y='${ly}' text-anchor='middle' dominant-baseline='central'` +
-            ` font-size='0.30' font-weight='700' fill='${color}' opacity='0.95'` +
-            ` stroke='#000' stroke-width='0.05' paint-order='stroke'>${safe}</text>`);
+        const safe = text.replace(/[<>&]/g, (c) => ({'<': '&lt;', '>': '&gt;', '&': '&amp;'})[c]);
+        const w = 0.12 + 0.16 * text.length;   // ~0.6 em a character at 0.26 bold, plus a margin
+        parts.push(`<rect x='${x1 - w / 2}' y='${ly - PILL_H / 2}' width='${w}' height='${PILL_H}' rx='${PILL_H / 2}'` +
+            ` fill='${color}' opacity='0.92'/>` +
+            `<text x='${x1}' y='${ly}' text-anchor='middle' dominant-baseline='central'` +
+            ` font-size='0.26' font-weight='700' fill='${ink}'>${safe}</text>`);
     }
     return parts.join('');
 }
