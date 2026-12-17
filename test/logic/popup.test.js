@@ -10854,3 +10854,25 @@ const G1 = (() => {
        /background:\s*var\(--line/.test(before) && /content:\s*''/.test(before)
        && /\n#alt-lines \.alt-eval \{[^}]*color:\s*var\(--mp-text\)/.test(css) && /body\.mephisto-dark #alt-lines \.alt-eval \{ color: #fff; \}/.test(css), before);
 }
+
+// Audit 3.1.343 POPUP2-RARE-9: the piece-count guard (>16 a side, >8 pawns, one king each) ran for standard
+// chess only, so a torn Chess960 read with extra material reached the WASM engine and wedged it. Runs the REAL
+// is_legal_position against the REAL lib/chess.js with config.variant = 'fischerandom'.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const c = vm.createContext({console, config: {variant: 'fischerandom'}});
+    c.self = c;
+    const r = {};
+    try {
+        vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+        vm.runInContext(declSrc(s, 'is_legal_position'), c);
+        r.start = c.is_legal_position('bqnbrkrn/pppppppp/8/8/8/8/PPPPPPPP/BQNBRKRN w GEge - 0 1');
+        r.ninePawns = c.is_legal_position('bqnbrkrn/pppppppp/8/8/P7/8/PPPPPPPP/BQNBRKRN w - - 0 1');
+        r.seventeen = c.is_legal_position('bqnbrkrn/pppppppp/8/8/8/N7/PPPPPPPP/BQNBRKRN w - - 0 1');
+        r.twoKings = c.is_legal_position('bqnbrkrn/pppppppp/8/8/8/8/PPPPPPPP/BQKBRKRN w - - 0 1');
+    } catch (e) { r.threw = e.message; }
+    ok('POPUP2-RARE-9 (3.1.343): a Chess960 start position still passes', r.start === true, r);
+    ok('POPUP2-RARE-9 (3.1.343): Chess960 refuses nine pawns, seventeen pieces and two kings a side',
+       r.ninePawns === false && r.seventeen === false && r.twoKings === false, r);
+}

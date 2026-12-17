@@ -2809,9 +2809,9 @@ function is_legal_position(fen) {
     } catch (e) {
         return false;
     }
-    // Piece counts, standard chess only (Horde has 36 pawns): the WASM Stockfish rejects >32 pieces and its
-    // input stays wedged for the life of the offscreen document.
-    if (!config.variant || config.variant === 'chess') {
+    // Piece counts, standard chess and Chess960 (same material; Horde has 36 pawns): the WASM Stockfish rejects
+    // >32 pieces and its input stays wedged for the life of the offscreen document.
+    if (!config.variant || config.variant === 'chess' || config.variant === 'fischerandom') {
         const placement = fen.split(' ')[0];
         const count = (re) => (placement.match(re) || []).length;
         if (count(/[PNBRQK]/g) > 16 || count(/[pnbrqk]/g) > 16) return false;
