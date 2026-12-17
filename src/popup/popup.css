@@ -333,6 +333,9 @@ html, body {
     background: #e7e7e7;
     /* the page's #676d75 is 5.2:1 on white but 4.22:1 on this grey (tabs, More, the engine id) */
     --mp-mute: #5d636b;   /* 4.9:1 here */
+    /* the off-toggle outline: --mp-line (#cfd2d5) is 1.23:1 on this grey, so the off buttons barely
+       read as buttons; this is 3.18:1, over the 3:1 a control boundary needs */
+    --qs-toggle-line: #7b8187;
     border-left: 1px solid #d0d0d0;
     font: 13px 'Roboto', sans-serif;
     line-height: normal;
@@ -498,7 +501,7 @@ body.mephisto-dark #quick-settings .turn-switch.black .turn-thumb {
     height: 28px;
     margin-bottom: 4px;
     padding: 0 9px;
-    border: 1px solid var(--mp-line);
+    border: 1px solid var(--qs-toggle-line);
     border-radius: 4px;
     background: var(--mp-bg);
     cursor: pointer;
@@ -794,6 +797,7 @@ body.mephisto-dark #game-detection {
 body.mephisto-dark #quick-settings {
     background: #202127;
     --mp-mute: #8a909a;   /* the dark value again: the light override above sits on this element */
+    --qs-toggle-line: #6e727b;   /* 3.33:1 on #202127; --mp-line (#34353d) is 1.32:1 */
     border-left-color: #2e2f36;
 }
 /* :not([type=range]) and :not(.qs-inline-select): both are painted on the element (a gradient track,
