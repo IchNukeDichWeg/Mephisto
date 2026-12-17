@@ -1856,12 +1856,14 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const fn = declSrc(psrc, 'on_remote_error') + '\n';
     // the real registry and the panel's real err_* helpers, so the line shown is the coded one
-    const helpers = ['err_line', 'err_code_line', 'err_fail'].map(n => declSrc(psrc, n)).join('\n');
+    const helpers = ['err_line', 'err_code_line', 'err_fail', 'native_error_detail'].map(n => declSrc(psrc, n)).join('\n');
     const run = (err, native) => { const c = vm.createContext({console: {error() {}, warn() {}}, TypeError, String, Object, Error, RegExp}); c.self = c; c.err = err;
         vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), c);
         vm.runInContext(`var shown; function update_best_move(t) { shown = t; } function toggle_calculating() {} function uses_native() { return ${native}; } function uses_cloud() { return false; } function i18n(k, d) { return d; } ${helpers} ${fn}; on_remote_error(err)`, c); return c.shown; };
-    ok('a Remote Engine that is not running says so, coded; any other error is shown as it is',
-       /^MPH-E02: .*localhost:9090/.test(run(new TypeError('Failed to fetch'), false)) && run(new Error('boom'), false) === 'boom' && run(new TypeError('x'), true) === 'x'); }
+    // POPUP5-VIS-6: an uncoded error is no longer shown bare, it goes inside the translated MPH-E05 frame
+    ok('a Remote Engine that is not running says so, coded; any other error is shown in its own words inside MPH-E05',
+       /^MPH-E02: .*localhost:9090/.test(run(new TypeError('Failed to fetch'), false)) && run(new Error('boom'), false) === 'MPH-E05: Engine error - boom'
+       && run(new TypeError('x'), true) === 'MPH-E05: Engine error - x' && run(new Error('Native engine: bad option'), true) === 'MPH-E05: Engine error - bad option'); }
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const lum = (h) => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(v => v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
     const ratio = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
@@ -2132,6 +2134,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const log = [], c = vm.createContext({TypeError, String, console: {warn: (...x) => log.push('warn ' + x.join(' ')), error: (...x) => log.push('error ' + x.join(' '))}});
     vm.runInContext(`var native = false; function uses_native() { return native; } function uses_cloud() { return false; }
         function i18n(k, d) { return d; } function err_line(code) { return code; } function err_code_line() { return null; }
+        function native_error_detail(e) { return String(e); }
         function update_best_move() {} function toggle_calculating() {} ${on_remote_error_src}`, c);
     vm.runInContext(`on_remote_error(new TypeError('Failed to fetch')); native = true;
         on_remote_error(new Error('Stockfish 19 (native) native host unavailable (Specified native messaging host not found.)'));
@@ -12847,3 +12850,60 @@ const G1 = (() => {
     }
     ok('POPUP5-VIS-5: ...in all 14 locales', bad.length === 0, bad);
 })().catch(e => { fails++; console.log('FAIL POPUP5-VIS-5 diagnostics check threw: ' + (e && e.stack || e)); });
+// ---- audit 3.1.343 POPUP5-VIS-6: raw English engine errors replaced the move readout in a translated panel ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const loc = (l) => JSON.parse(fs.readFileSync(`${ROOT}/src/i18n/locales/${l}.json`, 'utf8'));
+    const de = loc('de');
+    const port = {msg: null, gone: null, disconnect() {}, onMessage: {addListener: (f) => { port.msg = f; }}, onDisconnect: {addListener: (f) => { port.gone = f; }}};
+    const c = vm.createContext({console: {log() {}, warn() {}, error() {}}, shown: [], want: 'n1', Map, Error, TypeError, String, RegExp, Object,
+        chrome: {runtime: {connect: () => port}}});
+    c.self = c;
+    vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), c);
+    c.MephistoI18n.setFallback(loc('en'));
+    c.MephistoI18n.setStrings('de', de);
+    delete c.i18n;   // the panel's own wrapper, not the harness passthrough
+    vm.runInContext(`var native_bg_port = null, native_bg_port_name = null, native_pending = new Map();
+        var config = {engine: 'cloud'}; function native_port_name() { return want; }
+        function uses_native() { return false; } function uses_cloud() { return true; } function cloud_fen_after() { return null; }
+        function update_best_move(t) { shown.push(t); } function toggle_calculating() {}
+        ${['i18n', 'err_line', 'err_code_line', 'err_fail', 'native_error_detail', 'native_host_missing', 'native_bg', 'on_remote_error', 'request_remote_analysis'].map(n => declSrc(psrc, n)).join('\n')}`, c);
+    const pend = () => new Promise((resolve) => { const id = c.native_pending.size + 1; c.native_pending.set(id, {resolve, reject: resolve}); });
+    const show = (err) => { c.shown.length = 0; c.on_remote_error(err); return c.shown[0]; };
+    const frame = (k) => `MPH-E05: ${de['panel.msg.engine_error'].replace('{detail}', de[k])}`;
+    c.native_bg();
+    let p = pend();
+    port.gone();
+    const closed = await p;
+    ok('POPUP5-VIS-6: a dropped engine port shows a translated line, not "Native engine background port closed"',
+       show(closed) === frame('panel.msg.engine_port_closed'), show(closed));
+    ok('POPUP5-VIS-6: ...and the 4PC lane still reads it as "host missing"', c.native_host_missing(closed) === true, closed.message);
+    c.native_bg(); p = pend(); c.want = 'n2'; c.native_bg();
+    const switched = await p;
+    ok('POPUP5-VIS-6: ...an engine switch mid-search is translated too', show(switched) === frame('panel.msg.engine_switched'), show(switched));
+    p = pend(); port.msg({id: 1, error: 'Unknown option: Foo'});
+    const host = await p;
+    ok('POPUP5-VIS-6: ...a host error frame keeps the host\'s words inside the translated frame',
+       show(host) === `MPH-E05: ${de['panel.msg.engine_error'].replace('{detail}', 'Unknown option: Foo')}`, show(host));
+    let cloud;
+    try { await c.request_remote_analysis('8/8/8/8/8/8/8/8 w - - 0 1', 300, ['e2e4']); } catch (e) { cloud = e; }
+    ok('POPUP5-VIS-6: ...and a cloud position that cannot be replayed is translated', cloud && show(cloud) === frame('panel.msg.cloud_no_position'), cloud && show(cloud));
+    const en = loc('en'), bad = [];
+    for (const f of fs.readdirSync(ROOT + '/src/i18n/locales').filter(f => f.endsWith('.json'))) {
+        const j = loc(f.slice(0, -5));
+        for (const k of ['panel.msg.engine_switched', 'panel.msg.engine_port_closed', 'panel.msg.cloud_no_position'])
+            if (!j[k] || (f !== 'en.json' && j[k] === en[k])) bad.push(`${f} ${k}`);
+    }
+    ok('POPUP5-VIS-6: ...in all 14 locales', bad.length === 0, bad);
+})().catch(e => { fails++; console.log('FAIL POPUP5-VIS-6 engine error check threw: ' + (e && e.stack || e)); });
+// POPUP5-VIS-6, the 4PC lane: an engine switch mid-search is framed once, not "Engine error - MPH-E05: Engine error - ..."
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const c = vm.createContext({});
+    vm.runInContext(declSrc(psrc, 'native_error_detail'), c);
+    const switched = Object.assign(new Error('MPH-E05: Engine error - die Engine wurde gewechselt [engine switched]'), {code: 'MPH-E05', vars: {detail: 'die Engine wurde gewechselt'}});
+    ok('POPUP5-VIS-6: the 4PC detail of a panel-raised MPH-E05 is its own detail, not its whole message',
+       c.native_error_detail(switched) === 'die Engine wurde gewechselt' && c.native_error_detail(new Error('Native engine: boom')) === 'boom', c.native_error_detail(switched));
+}

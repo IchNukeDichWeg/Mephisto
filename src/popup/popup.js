@@ -8534,6 +8534,9 @@ function native_host_missing(e) {
 
 // A host error capped at 120 characters, keeping the end too: Tetrarch's reason is its last stderr line.
 function native_error_detail(e) {
+    // an MPH-E05 the panel raised itself already carries its (translated) detail: framing its message
+    // again would print "Engine error - MPH-E05: Engine error - ..."
+    if (e?.code === 'MPH-E05' && e.vars?.detail) return String(e.vars.detail);
     const why = String(e?.message || e || '').replace(/^Native engine: /, '');
     return why.length <= 120 ? why : `${why.slice(0, 54)} ... ${why.slice(-61)}`;
 }
@@ -11629,7 +11632,9 @@ function native_bg() {
     if (native_bg_port && native_bg_port_name !== want) {
         try { native_bg_port.disconnect(); } catch (e) { /* already gone */ }
         native_bg_port = null;
-        for (const pend of native_pending.values()) pend.reject(new Error('engine switched'));
+        for (const pend of native_pending.values()) {
+            pend.reject(err_fail('MPH-E05', {detail: i18n('panel.msg.engine_switched', 'the engine was switched')}, 'engine switched'));
+        }
         native_pending.clear();
     }
     if (native_bg_port) return native_bg_port;
@@ -11651,7 +11656,9 @@ function native_bg() {
     });
     native_bg_port.onDisconnect.addListener(() => {
         native_bg_port = null;
-        for (const p of native_pending.values()) p.reject(new Error('Native engine background port closed'));
+        // the log detail keeps "port closed" in the message: native_host_missing reads it
+        const why = i18n('panel.msg.engine_port_closed', 'the connection to the engine closed. Reload the page');
+        for (const p of native_pending.values()) p.reject(err_fail('MPH-E05', {detail: why}, 'Native engine background port closed'));
         native_pending.clear();
     });
     return native_bg_port;
@@ -11787,7 +11794,10 @@ async function request_remote_analysis(fen, time, moves = null, depth = null, no
         // Moves mode: a cloud provider takes ONE fen, so the moves are applied here, or every answer after
         // move 1 was for the starting position.
         const target = cloud_fen_after(fen, moves);
-        if (!target) throw new Error('could not work out the current position for the cloud engine');
+        if (!target) {
+            throw err_fail('MPH-E05', {detail: i18n('panel.msg.cloud_no_position',
+                'could not work out the current position for the cloud engine')});
+        }
         // a finished position is answered here as a local engine does: chess-api.com returns INVALID_INPUT
         // for mate and stalemate, a red console error at the end of every game
         try { if (!new Chess(config.variant, target).moves().length) return {bestmove: '(none)', threat: '(none)', lines: []}; }
@@ -11848,7 +11858,10 @@ function on_remote_error(err) {
     // engine that IS there stays an error
     const expected = unreachable || err?.code === 'MPH-E01' || /native host unavailable/.test(String(err?.message || ''));
     (expected ? console.warn : console.error)('Mephisto:', err?.message || err);
-    update_best_move(unreachable ? err_line('MPH-E02') : (err_code_line(err) || err.message));
+    // An uncoded failure (a native host's own error frame) still gets the translated frame, as the 4PC lane
+    // does; only the host's words inside it stay as they came.
+    update_best_move(unreachable ? err_line('MPH-E02')
+        : (err_code_line(err) || err_line('MPH-E05', {detail: native_error_detail(err)})));
     toggle_calculating(false);
 }
 
