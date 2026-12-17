@@ -8856,7 +8856,7 @@ const G1 = (() => {
     c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
     vm.runInContext((declsOf(q, ['SEATS', 'SEAT_NAME', 'TEAM_OF', 'TEAM_NAME']) + '\n')
-        + ['lineCp', 'moverOf', 'seatOfMove', 'errorText', 'toTeamCp', 'scoreText'].map(n => fnSrc(q, n)).join('\n')
+        + ['lineCp', 'moverOf', 'cellAt', 'seatOfMove', 'errorText', 'toTeamCp', 'scoreText'].map(n => fnSrc(q, n)).join('\n')
         + '\nthis.T = {lineCp, moverOf, seatOfMove, errorText, toTeamCp, scoreText};', c);
     const T = c.T;
     eq('G4: 4PC lineCp prefers score, then cp, then a mate encoded by distance',

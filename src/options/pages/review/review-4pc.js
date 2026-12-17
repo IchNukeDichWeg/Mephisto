@@ -114,10 +114,11 @@ function moverOf(f, next, isFfa, best) {
     return f.turn;
 }
 
-// The seat whose live piece stands on `move`'s from-square in `fen4`, or null. FEN4's board is the
-// last '-' field, rank 14 first; a cell is a run of empties or seat letter + type ('d' first = dead).
-function seatOfMove(fen4, move) {
-    const m = /^([a-n])(1[0-4]|[1-9])/.exec(String(move || ''));
+// The FEN4 cell on square `sq` ('h2'): '' when empty, null off the board or for a bad FEN4. FEN4's
+// board is the last '-' field, rank 14 first; a cell is a run of empties or seat letter + type
+// ('d' first = dead, then the type, or the old seat and the type).
+function cellAt(fen4, sq) {
+    const m = /^([a-n])(1[0-4]|[1-9])$/.exec(String(sq || ''));
     if (!m || typeof fen4 !== 'string') return null;
     const rows = fen4.slice(fen4.lastIndexOf('-') + 1).split('/');
     const row = rows[14 - Number(m[2])];
@@ -125,12 +126,38 @@ function seatOfMove(fen4, move) {
     let file = 0;
     const want = 'abcdefghijklmn'.indexOf(m[1]);
     for (const cell of row.split(',')) {
-        if (/^\d+$/.test(cell)) { file += parseInt(cell, 10); continue; }
-        if (file === want) { const s = cell[0] ? cell[0].toUpperCase() : ''; return SEATS.includes(s) ? s : null; }
-        if (file > want) return null;
+        if (/^\d+$/.test(cell)) {
+            file += parseInt(cell, 10);
+            if (file > want) return '';
+            continue;
+        }
+        if (file === want) return cell;
         file++;
     }
     return null;
+}
+
+const SQ_RE = /^([a-n](?:1[0-4]|[1-9]))([a-n](?:1[0-4]|[1-9]))([qrbnkd]?)$/;
+
+// The seat whose live piece stands on `move`'s from-square in `fen4`, or null.
+function seatOfMove(fen4, move) {
+    const m = /^([a-n](?:1[0-4]|[1-9]))/.exec(String(move || ''));
+    const cell = m && cellAt(fen4, m[1]);
+    if (!cell) return null;
+    const s = cell[0].toUpperCase();
+    return SEATS.includes(s) ? s : null;
+}
+
+// An engine move ('j1i3', 'h13h14q') in the PGN4 long algebraic the move list prints ('Nj1-i3',
+// 'h13-h14=Q'), read off the position it is played from; the raw move when that position does not
+// hold it. No '+'/'#' and no O-O: those need the rules, which live in the host.
+function moveToken(fen4, move) {
+    const m = SQ_RE.exec(String(move || ''));
+    const from = m && cellAt(fen4, m[1]);
+    if (!from) return move || null;
+    const type = from[from.length - 1].toUpperCase();
+    return (type === 'P' ? '' : type) + m[1] + (cellAt(fen4, m[2]) ? 'x' : '-') + m[2]
+         + (m[3] ? '=' + m[3].toUpperCase() : '');
 }
 
 function scoreText(cp) {
@@ -251,7 +278,7 @@ async function runReview(pgn4Text, {movetime = 1000, onProgress, isCancelled} = 
             matched, groupNames, teamNames: TEAM_NAME, seatName: SEAT_NAME};
 }
 
-root.Mephisto4PC = {replay, analyse, runReview, disconnect, toTeamCp, scoreText,
+root.Mephisto4PC = {replay, analyse, runReview, disconnect, toTeamCp, scoreText, moveToken,
                     SEATS, SEAT_NAME, TEAM_OF, TEAM_NAME};
 
 })(typeof self !== 'undefined' ? self : globalThis);

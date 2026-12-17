@@ -3339,7 +3339,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok('REVIEW4PC-1 (3.1.337): review-4pc.js has the from-square reader', at >= 0);
         if (at >= 0) {
             const c = vm.createContext({});
-            vm.runInContext("const SEATS = ['R', 'B', 'Y', 'G'];\n" + declSrc(src, 'seatOfMove'), c);
+            vm.runInContext("const SEATS = ['R', 'B', 'Y', 'G'];\n" + declSrc(src, 'cellAt') + '\n' + declSrc(src, 'seatOfMove'), c);
             const START = 'R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-0-3,yR,yN,yB,yK,yQ,yB,yN,yR,3/3,yP,yP,yP,yP,yP,yP,yP,yP,3/14/' +
                 'bR,bP,10,gP,gR/bN,bP,10,gP,gN/bB,bP,10,gP,gB/bK,bP,10,gP,gQ/bQ,bP,10,gP,gK/bB,bP,10,gP,gB/' +
                 'bN,bP,10,gP,gN/bR,bP,10,gP,gR/14/3,rP,rP,rP,rP,rP,rP,rP,rP,3/3,rR,rN,rB,rQ,rK,rB,rN,rR,3';
@@ -5136,4 +5136,38 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const rule = (/\.rv4-klass \{[^}]*\}/.exec(css) || [''])[0];
     ok('VIS-CSS-25: the badge is outlined in --rv-c with --rv-t text (4.5:1 in both themes)',
        /border: 1px solid var\(--rv-c\)/.test(rule) && /color: var\(--rv-t\)/.test(rule) && !/#12210a/.test(rule), rule);
+}
+// ---- audit 3.1.343 REVIEW1-VIS-6: 4-player accuracy always one decimal, and the best move in the move list's PGN4 notation ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    // Tetrarch's classic start (rK h1, rQ g1, rN j1)
+    const START = 'R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-0-3,yR,yN,yB,yK,yQ,yB,yN,yR,3/3,yP,yP,yP,yP,yP,yP,yP,yP,3/14/' +
+        'bR,bP,10,gP,gR/bN,bP,10,gP,gN/bB,bP,10,gP,gB/bK,bP,10,gP,gQ/bQ,bP,10,gP,gK/bB,bP,10,gP,gB/' +
+        'bN,bP,10,gP,gN/bR,bP,10,gP,gR/14/3,rP,rP,rP,rP,rP,rP,rP,rP,3/3,rR,rN,rB,rQ,rK,rB,rN,rR,3';
+    try {
+        const c = vm.createContext({console: {log() {}}}); c.self = c;
+        vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
+        vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-4pc.js', 'utf8'), c);
+        const M = c.Mephisto4PC;
+        const got = [['j1i3'], ['h2h4'], ['b4c4'], ['g1g5'], ['h2h3r'], ['h7h12'], ['a1a2'], ['zz'], [null]].map(([mv]) => M.moveToken(START, mv));
+        ok('REVIEW1-VIS-6: moveToken writes the engine move as PGN4 long algebraic (piece, -/x, =promotion), raw when the square is empty',
+           JSON.stringify(got) === JSON.stringify(['Nj1-i3', 'h2-h4', 'b4-c4', 'Qg1-g5', 'h2-h3=R', 'h7h12', 'a1a2', 'zz', null]), got);
+        ok('REVIEW1-VIS-6: a piece on the target square makes it a capture, a dead piece too',
+           M.moveToken(START, 'h1h2') === 'Kh1xh2' && M.moveToken(START.replace('bR,bP,10,gP,gR/bN', 'bR,bP,10,gP,dR/bN'), 'm11n11') === 'm11xn11',
+           [M.moveToken(START, 'h1h2'), M.moveToken(START.replace('bR,bP,10,gP,gR/bN', 'bR,bP,10,gP,dR/bN'), 'm11n11')]);
+        vm.runInContext(`
+            const els = {};
+            const $ = (id) => (els[id] ||= {textContent: '', innerHTML: '', classList: {add(){}, remove(){}}, querySelectorAll(){ return []; }});
+            const esc = s => String(s);
+            self.MephistoBoard4PC = function () { return {position() {}, resize() {}}; };
+            ` + ['tr', 'CLASS_LABEL', 'classLabel', 'fourpcReport', 'board4pc', 'watch4pcBoardSize', 'show4pcPly', 'render4pc'].map(n => declSrc(rj, n)).join('\n') + `
+            fourpcReport = {variant: 'Teams', frames: [{fen4: ${JSON.stringify(START)}, turn: 'R'}, {fen4: ${JSON.stringify(START)}, turn: 'B'}],
+                            evals: [{teamCp: 20, best: 'j1i3', mover: 'R'}, {}], tags: {}, teamNames: ['Red & Yellow', 'Blue & Green'],
+                            counts: [{}, {}], accuracy: [90, 87.3], seatName: {R: 'Red', B: 'Blue'}, moves: []};
+            render4pc(); show4pcPly(0);
+            self.teams = $('rv4_teams').innerHTML; self.line = $('rv4_evalline').textContent;`, c);
+        ok('REVIEW1-VIS-6: both team cards print accuracy to one decimal ("90.0%" beside "87.3%")',
+           /rv4-acc">90\.0%</.test(c.teams) && /rv4-acc">87\.3%</.test(c.teams), c.teams);
+        ok('REVIEW1-VIS-6: the eval line names the best move as the move list writes it', /best Nj1-i3$/.test(c.line), c.line);
+    } catch (e) { fails++; console.log('FAIL REVIEW1-VIS-6 threw: ' + (e && e.stack || e)); }
 }

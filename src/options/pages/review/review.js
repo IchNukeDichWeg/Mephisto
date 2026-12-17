@@ -741,7 +741,8 @@ function render4pc() {
         // FFA has no per-move accuracy: the honest number is how often the seat played the engine's move
         const m = r.matched?.[t];
         const byMatch = r.accuracy[t] == null && m && r.isFfa;
-        const headline = r.accuracy[t] != null ? r.accuracy[t] + '%' : (byMatch ? `${m.hit}/${m.of}` : ' - ');
+        // one decimal always, as the 2-player cards: side by side, '90%' and '87.3%' read as two precisions
+        const headline = r.accuracy[t] != null ? r.accuracy[t].toFixed(1) + '%' : (byMatch ? `${m.hit}/${m.of}` : ' - ');
         return `<div class="rv4-team"><h4>${esc(name)}</h4>`
              + `<div class="rv4-acc">${headline}</div>`
              + `<div class="rv4-sub">${esc(byMatch ? tr('rv.4pc_engine_move', 'engine\'s move') : tr('rv.4pc_accuracy', 'accuracy'))} · ${named || esc(tr('rv.4pc_clean', 'clean'))}</div></div>`;
@@ -797,7 +798,8 @@ function show4pcPly(ply) {
     $('rv4_evalline').textContent = tr('rv.4pc_to_move', '{seat} to move', {seat: r.seatName[side] || side})
         + (cp == null ? '' : ' · ' + tr('rv.4pc_score_for', '{cp} for {who}',
                                         {cp, who: r.isFfa ? (r.seatName[side] || side) : r.teamNames[0]}))
-        + (ev.best ? ' · ' + tr('rv.4pc_best', 'best {move}', {move: ev.best}) : '');
+        // in the move list's PGN4 notation ('Nj1-i3'), not the engine's 'j1i3'
+        + (ev.best ? ' · ' + tr('rv.4pc_best', 'best {move}', {move: self.Mephisto4PC.moveToken(f.fen4, ev.best)}) : '');
     $('rv4_moves').querySelectorAll('.rv4-mv').forEach(el =>
         el.classList.toggle('rv4-sel', +el.dataset.ply === fourpcPly));
 }
