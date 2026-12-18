@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Chess.com clock study, step 2: the think-time numbers from fetch_chesscom.py's games.
 
-The same quantities Stage C took from lichess for popup.js's HUMANIZE THINK block, by the same
+The same quantities Stage C took from lichess for the HUMANIZE THINK block (src/popup/humanize-core.js), by the same
 rules, so the two can be set side by side:
   * a move's spend = the mover's clock before it - after it + increment; each side's first move is
     left out (lichess does not time it; chess.com does, but the two are kept alike);

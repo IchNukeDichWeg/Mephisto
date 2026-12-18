@@ -10,8 +10,8 @@ actually need, by iterative proportional fitting over the per-move cells:
 
 IPF reproduces every one of those four margins exactly in-sample, so the check that matters is the
 hold-out month. Separately for inaccuracy+, mistake+ and blunder. --js prints the tables the panel
-ships (popup.js HUMANIZE_TC_TABLES): per class, the TC level by rating band and the clock and phase
-factors per TC, all relative to the n-weighted BLITZ mean at that band, so a user's share keeps
+ships (the HUMANIZE TIME CONTROL block, src/popup/humanize-core.js): per class, the TC level by rating
+band and the clock and phase factors per TC, all relative to the n-weighted BLITZ mean at that band, so a user's share keeps
 meaning "this rate in an average blitz game" and every other TC, clock and phase scales from it.
 The win% factor is fitted (it de-confounds the other three: a low clock is also a decided position)
 but is not shipped; the winning-position guard owns that dimension.

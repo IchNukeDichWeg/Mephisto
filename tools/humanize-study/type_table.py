@@ -1,4 +1,4 @@
-"""The players' error-type mix per rating band, for Humanize's type-aware pick (HZ_TYPE_MIX in popup.js).
+"""The players' error-type mix per rating band, for Humanize's type-aware pick (HZ_TYPE_MIX in src/popup/humanize-core.js).
 
 usage: python3 tools/humanize-study/type_table.py <run dir> <accounts.tsv> [--tc blitz]
 
