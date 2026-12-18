@@ -9333,7 +9333,13 @@ function maybe_autodetect_variant() {
         // has no "done" signal. No search on the old rules meanwhile (an illegal check in Racing Kings).
         variant_switch_pending = true;
         abandon_search();
-        setTimeout(() => apply_detected_variant(v), 500);
+        // A switch that throws (no engine to pick) reloaded nothing, and the flag then held every search
+        // for good: it is dropped and the position searched on the rules in force.
+        setTimeout(() => apply_detected_variant(v).catch((e) => {
+            console.warn('Mephisto: the variant switch failed:', e);
+            variant_switch_pending = false;
+            if (PANEL_BOOTED) search_same_position();
+        }), 500);
     });
 }
 let variant_switch_pending = false;

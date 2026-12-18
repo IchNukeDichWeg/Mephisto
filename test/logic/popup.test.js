@@ -2152,7 +2152,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const init = psrc.slice(psrc.indexOf('async function initPanel('), psrc.indexOf('await MephistoConfig.init();'));
     const onp = psrc.slice(psrc.indexOf('function on_new_pos('), psrc.indexOf('if (puzzle_db_enabled() && !puzzle_have', psrc.indexOf('function on_new_pos(')));
     ok('a detected variant holds the search until the panel reopens on the right engine, and the reopen releases it',
-       /variant_switch_pending = true;\s*abandon_search\(\);\s*setTimeout\(\(\) => apply_detected_variant\(v\), 500\);/.test(psrc)
+       /variant_switch_pending = true;\s*abandon_search\(\);\s*(\/\/[^\n]*\s*)*setTimeout\(\(\) => apply_detected_variant\(v\)\.catch\(/.test(psrc)
        && /if \(variant_switch_pending\) \{ abandon_search\(\); return; \}/.test(onp) && /variant_switch_pending = false;/.test(init)); }
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
     // no search is sent into a WASM engine that is still loading; initialize_engine drives it after the preamble
@@ -2919,7 +2919,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         const store = new Map(), applied = [];
         const c = vm.createContext({IS_CONTENT_SCRIPT: inPage, autodetected_urls: new Set(), config: {variant: 'chess', engine: 'stockfish'},
             needs_fairy_engine: () => false, FAIRY_ENGINES: [], console: {log() {}}, abandon_search() {}, variant_switch_pending: false,
-            setTimeout: (f) => f(), apply_detected_variant: (v) => applied.push(v),
+            setTimeout: (f) => f(), apply_detected_variant: (v) => { applied.push(v); return Promise.resolve(); },
             sessionStorage: {getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v)},
             request_detect_variant: (cb) => cb('crazyhouse', 'https://lichess.org/abc', true)});
         vm.runInContext(src_maybe_autodetect_variant, c);
@@ -13941,3 +13941,19 @@ const G1 = (() => {
     ok('DECIDE-GUARD-1: the local bestmove goes through it; request_automove counts every ask',
        /decide_move\(best, threat\);/.test(psrc) && /return;\s*\}\s*request_automove\.asks = \(request_automove\.asks \|\| 0\) \+ 1;/.test(psrc.slice(psrc.indexOf('function request_automove('))));
 }
+// ---- VARIANT-SWITCH-FAIL-1: a variant switch that throws does not hold every search for good ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const c = vm.createContext({console: {log() {}, warn() {}}, setTimeout: (f) => f(), Promise, searched: 0, IS_CONTENT_SCRIPT: true, PANEL_BOOTED: true});
+    vm.runInContext(`var config = {variant: 'chess', engine: 'stockfish'}, variant_switch_pending = false; const autodetected_urls = new Set();
+        function request_detect_variant(cb) { cb('crazyhouse', 'https://x/variants/crazyhouse/game/1', true); }
+        function needs_fairy_engine() { return true; } const FAIRY_ENGINES = ['fairy']; function abandon_search() {}
+        function apply_detected_variant() { return Promise.reject(new Error('no fairy engine available')); }
+        function search_same_position() { searched++; }
+        ${declSrc(psrc, 'maybe_autodetect_variant')}`, c);
+    vm.runInContext('maybe_autodetect_variant()', c);
+    await new Promise(r => setImmediate(r));
+    ok('VARIANT-SWITCH-FAIL-1: a switch that fails drops the hold and searches the position again (it held every search for good)',
+       vm.runInContext('variant_switch_pending', c) === false && c.searched === 1, [vm.runInContext('variant_switch_pending', c), c.searched]);
+})().catch(e => { fails++; console.log('FAIL VARIANT-SWITCH-FAIL-1 threw: ' + (e && e.stack || e)); });
