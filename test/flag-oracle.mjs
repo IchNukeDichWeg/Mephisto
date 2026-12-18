@@ -26,12 +26,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import {fileURLToPath} from 'node:url';
+import {createRequire} from 'node:module';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const POPUP = fs.readFileSync(path.join(ROOT, 'src/popup/popup.js'), 'utf8');
+// popup.js and the panel files split out of it, as one text
+const POPUP = createRequire(import.meta.url)(path.join(ROOT, 'test', 'panel-source.js')).panelSource(ROOT);
 const slice = (from, to) => {
     const a = POPUP.indexOf(from), b = POPUP.indexOf(to, a);
-    if (a < 0 || b < 0) throw new Error(`popup.js: cannot find ${a < 0 ? from : to} -- has the code moved?`);
+    if (a < 0 || b < 0) throw new Error(`panel source: cannot find ${a < 0 ? from : to} -- has the code moved?`);
     return POPUP.slice(a, b);
 };
 function rngFrom(seed) {

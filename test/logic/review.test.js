@@ -1,6 +1,6 @@
 // Logic checks: Game Review and classify-core.js.
 // Run alone with: node test/logic/review.test.js
-const {fs, vm, ROOT, eq, suiteSource, declSrc} = require('./harness');
+const {fs, vm, ROOT, eq, suiteSource, declSrc, panelSource} = require('./harness');
 
 // ---- Game Review move classification, executed against the real core -------------------------
 // The published chess.com scheme (user call 2026-08-15): Brilliant, Great, Book, Best, Excellent,
@@ -4572,7 +4572,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('TRICKY-OWN: the switch carries its measurement (labels, split, held-out precision and recall)',
        /\/\/ OFF: REJECTED against chess\.com's own labels \(17\.12\.2026\)[\s\S]*?75\/75[\s\S]*?Precision 0, recall 0\.[\s\S]*?\nconst TRICKY = false;/.test(cc));
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const pj = panelSource();
     ok('TRICKY-OWN: the Review feeds the played and the engine move\'s threats and the human model\'s rank',
        /threats: \(\) => \(m\.best \? \{played: Core\.threatsOf\(Chess, opts\.variant, before\.fen, m\.uci\),\s*best: Core\.threatsOf\(Chess, opts\.variant, before\.fen, m\.best\)\} : null\),\s*humanRank: m\.maiaRank,/.test(declSrc(rj, 'assemble')));
     ok('TRICKY-OWN: the panel feeds them too, from its own first line of the same position',

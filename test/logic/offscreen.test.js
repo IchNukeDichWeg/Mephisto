@@ -1,6 +1,6 @@
 // Logic checks: the offscreen document (engines, models, vision).
 // Run alone with: node test/logic/offscreen.test.js
-const {fs, vm, ROOT, eq, suiteSource, declSrc} = require('./harness');
+const {fs, vm, ROOT, eq, suiteSource, declSrc, panelSource} = require('./harness');
 
 // =================================================================================================
 // REBUILT 2026-09-05. The suite this file used to be was damaged beyond repair while reconciling it
@@ -16,7 +16,7 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc} = require('./harness');
 {
     console.log('\nengine wiring:');
     const off = fs.readFileSync(ROOT + '/src/offscreen/offscreen.js', 'utf8');
-    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const pj = panelSource();
     const cs = fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8');
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const map = {};
@@ -177,7 +177,7 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc} = require('./harness');
         && releaseUrl('engines-v2', 'a.nnue') === REL + 'engines-v2/a.nnue');
 
     // the panel half: the move-line text for a download in progress
-    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const pj = panelSource();
     const dctx = vm.createContext({});
     vm.runInContext(declSrc(pj, 'fmt_num') + '\n' + declSrc(pj, 'download_progress_text'), dctx);
     const dl = (m) => vm.runInContext('download_progress_text', dctx)(m);
@@ -486,7 +486,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const legal10 = (u) => { try { vm.runInContext(`new Chess('chess', 'r1bqk2r/1pppbppp/p1n2n2/4p3/B3P3/5N2/PPPP1PPP/RNBQ1RK1 w kq - 6 6').move(${JSON.stringify(u)})`, c); return true; } catch (e) { return false; } };
     ok('...and the ply-10 answer is for the position set before ITS go', legal10((best[1] || '').split(' ')[1]), best);
     // premove_is_safe: a reply illegal after every opponent move is not "bound to the prediction"
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const sc = vm.createContext({}); sc.self = sc;
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), sc);
     vm.runInContext("var config = {variant: 'chess'};" + declSrc(psrc, 'premove_is_safe'), sc);
@@ -858,7 +858,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('...a read that does not ask for fresh still takes the cached box (the cache itself is unchanged)',
        c.timing.cachedBox === true && c.box.x === 480 && detects === 3, [c.box, detects]);
     // the panel's press asks for fresh, in the page and in the toolbar popup; the worker forwards it
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const fn = (head, end) => { const i = s.indexOf(head), j = s.indexOf(end, i); return i < 0 || j < 0 ? '' : s.slice(i, j); };
     const code = declSrc(s, 'panel_hide') + '\n' + declSrc(s, 'with_panel_hidden') + '\n'
         + declSrc(s, 'download_progress_text') + '\n'
@@ -1020,7 +1020,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const again = await fetchModel('/lib/engine/maia3', 'cut.onnx').then(b => b.byteLength, e => String(e));
     ok('...and the next load downloads it again', again === good.length, again);
     // the panel half: that exact text is shown as the translated "cut short, try again" line, not MPH-E05
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const helpers = ['err_line', 'err_code_line', 'err_fail'].map(n => declSrc(psrc, n)).join('\n'), onErr = declSrc(psrc, 'on_engine_error') + '\n';
     const pc = vm.createContext({console: {error() {}, warn() {}, log() {}}, String, Object, Error, RegExp, TypeError}); pc.self = pc;
     vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), pc);

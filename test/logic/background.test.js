@@ -1,6 +1,6 @@
 // Logic checks: the service worker and updater.
 // Run alone with: node test/logic/background.test.js
-const {fs, vm, ROOT, eq, suiteSource, declSrc} = require('./harness');
+const {fs, vm, ROOT, eq, suiteSource, declSrc, panelSource} = require('./harness');
 // The source of several whole declarations, in source order, as the vm runs them.
 const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 
@@ -212,7 +212,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
                && /failed\(oops\(e, fallback, true\)\)/.test(g) && /\}, t\('set\.upd_install_failed', 'Update failed, and nothing was changed'\)\);/.test(g)
                && /say\(oops\(e, t\('set\.upd_folder_failed', 'Could not use that folder'\), false\)\)/.test(g); })());
     // ---- the panel: a coded engine message (a model download, MPH-N..) is shown as its registry line ----
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const helpers = ['err_line', 'err_code_line', 'err_fail'].map(n => declSrc(psrc, n)).join('\n');
     const onErr = decls(psrc, ['on_engine_error']);
     const pc = vm.createContext({console: {error() {}, warn() {}, log() {}}, String, Object, Error, RegExp, TypeError}); pc.self = pc;
@@ -653,7 +653,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        (bsrc.match(/sendResponse\(\{error: String\(e\), refused: !!e\?\.attachRefused/g) || []).length === 2);
 
     // panel: a refused answer is said on the panel with its code and answered as a refusal; a plain error is not
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const p = vm.createContext({console: {log() {}, warn() {}}, Date, String, Promise, idle: null, answer: null,
         document: {hidden: false}});
     vm.runInContext(`var idle_hold_until = 0, MY_TAB_ID = 5, IS_CONTENT_SCRIPT = true;
@@ -827,7 +827,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
-    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const pj = panelSource();
     const c = vm.createContext({console: {log() {}, warn() {}}});
     c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
@@ -914,7 +914,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
-    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const pj = panelSource();
     const F = '8/8/8/8/8/8/R7/K6k w - - 0 1';
     let perm = 'prompt', online = true;
     const c = vm.createContext({console: {log() {}, warn() {}}, AbortController, setTimeout, clearTimeout,
@@ -1289,7 +1289,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
-    const ps = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const ps = panelSource();
     const w = vm.createContext({list: null, archiveFetch: async (u) => w.list === 'down' ? {ok: false, status: 503} : {ok: true, json: async () => w.list},
         lichess_blocked: () => false, lichess_note_response() {}, encodeURIComponent, Promise, Error, Math, Map, Date, String, Array});
     vm.runInContext(decls(bg, ['capMap', 'OPP_PREP_TTL_MS', 'OPP_PREP_MAX_GAMES', 'OPP_PREP_CACHE_MAX', 'oppPrepCache', 'splitPgnGames']) + decls(bg, ['fetchArchivePgn', 'oppPrepLookup', 'archiveGamesLookup', 'PLAYER_BOOK_MAX_GAMES', 'PLAYER_BOOK_TTL_MS', 'PLAYER_BOOK_CACHE_MAX', 'playerBookCache', 'playerBookLookup']), w);
@@ -2997,7 +2997,7 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const pj = panelSource();
     const ba = bg.indexOf('  if (msg.openReview) {');
     const ra = rj.indexOf('async function takePanelGame('), pa = pj.indexOf('function review_game() {');
     if (ba < 0 || ra < 0 || pa < 0) return ok('REVIEW-GAME: the worker, Review page and panel halves are all there', false, [ba, ra, pa]);

@@ -1,6 +1,6 @@
 // Logic checks: the content scripts (content-script.js, panel-board.js, bot-games.js).
 // Run alone with: node test/logic/content-script.test.js
-const {fs, vm, ROOT, eq, suiteSource, declSrc} = require('./harness');
+const {fs, vm, ROOT, eq, suiteSource, declSrc, panelSource} = require('./harness');
 
 // From-Position start capture (content-script): the page's initialFen -- or, on vs-AI pages that
 // ship no round JSON, the variant-link editor href (turn included!) -- must win over the piece
@@ -203,7 +203,7 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc} = require('./harness');
 {
     // audit 3.1.319: lichess variants ran as standard chess; the Variant select left Stockfish loaded
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8'), psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8'), psrc = panelSource();
     const cfn = (name) => declSrc(csrc, name) + '\n';
     const pfn = (name) => declSrc(psrc, name) + '\n';
     const page = (metaHref, otherHref) => { const link = (h) => h ? {getAttribute: () => h} : null;
@@ -296,7 +296,7 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc} = require('./harness');
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const span = ['BACKEND_RETRY_MS', 'backendDownUntil', 'useBackend', 'backendRefused', 'BACKEND_PHYSICAL_PX', 'backendOrigin', 'toClickXY'].map(n => declSrc(csrc, n)).join('\n') + '\n';
     const c = vm.createContext({console: {log() {}, warn() {}}, config: {python_autoplay_backend: true}, page_zoom: 1,
         window: {outerHeight: 900, innerHeight: 800, screenX: 10, screenY: 20}, refreshPageZoom() {}, tabActive: () => true});
@@ -328,7 +328,7 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc} = require('./harness');
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const fnText = declSrc(psrc, 'watch_config_changes') + '\n';
     const c = vm.createContext({n: 0, chrome: {storage: {onChanged: {addListener() { c.n++; }}}}});
     vm.runInContext('var config_watch_on = false;' + fnText + 'watch_config_changes(); watch_config_changes();', c);
@@ -412,7 +412,7 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc} = require('./harness');
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const span = ['RESIGN_CHECK_MS', 'CONFIRM_POLL_MS', 'repushAsResume', 'resignFailed', 'doGameAction'].map(n => declSrc(csrc, n)).join('\n') + '\n';
     const run = (button, gone, confirmStays, where = 'lichess') => {
         const later = [];
@@ -964,7 +964,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const ps = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const ps = panelSource();
     const fnText = declSrc(cs, 'scrapeStorming') + '\n';
     const pspan = ['DIAG_ROUTE_WORDS', 'diagnostics_path_shape'].map(n => declSrc(ps, n)).join('\n') + '\n';
     const logged = [];
@@ -2460,7 +2460,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     // the real drag-end listener, run on a right-docked panel dragged to the middle of the screen
     const a = csrc.indexOf("window.addEventListener('mouseup', () => {\n        // Only a real drag-end");
     const b = csrc.indexOf('}, {signal});', a);
@@ -3950,7 +3950,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const p = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const p = panelSource();
     const c = vm.createContext({});
     vm.runInContext(`${declSrc(s, 'hintBadgeInk')}\n${['LINE_COLORS', 'PV_WALK_COLOR', 'contrast_hex', 'arrow_badge_ink'].map(n => declSrc(p, n)).join('\n')}`, c);
     const cols = vm.runInContext('[...LINE_COLORS, PV_WALK_COLOR]', c);
@@ -4781,7 +4781,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        && !/<span class="mephisto-overlay-(compact|min|close)"/.test(cs) && /labelPanelBar\(bar\);/.test(cs));
     ok('VIS-A11Y-9: the bar buttons and the badge show a keyboard focus ring',
        /:focus-visible/.test(c.BAR_FOCUS_CSS ?? vm.runInContext('BAR_FOCUS_CSS', c)) && /style\.textContent = assets\.css \+ BAR_FOCUS_CSS;/.test(cs));
-    const pop = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const pop = panelSource();
     ok('VIS-OVERLAYS-18: a language switch relabels the bar before the hotkey hints are appended',
        /MephistoContent\?\.labelBar\?\.\(\);[^\n]*\n\s*annotate_hotkey_labels\(\);/.test(declSrc(pop, 'apply_language')));
 }

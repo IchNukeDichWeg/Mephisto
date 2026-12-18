@@ -1,6 +1,6 @@
 // Logic checks: the options pages, config store and locales.
 // Run alone with: node test/logic/settings.test.js
-const {fs, vm, ROOT, eq, suiteSource, declSrc} = require('./harness');
+const {fs, vm, ROOT, eq, suiteSource, declSrc, panelFiles, panelSource} = require('./harness');
 
 // ---- EVERY setting carries a hover description (user call 2026-08-15) ------------------------
 // A setting whose control has no tooltip in its row fails here, so a new row cannot ship mute.
@@ -221,7 +221,7 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc} = require('./harness');
     const ids = (gh.match(/\bid="[^"]+"/g) || []), dup = ids.filter((v, i) => ids.indexOf(v) !== i);
     ok('Settings > General: no id appears twice (the page once shipped its last six sections two times)', dup.length === 0, dup.slice(0, 5));
     ok('Settings > General: each section heading appears once', (gh.match(/class="set-h"[^>]*>Puzzles</g) || gh.match(/>Puzzles<\/h3>/g) || []).length === 1);
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const fn = declSrc(psrc, 'request_remote_analysis');
     ok('the native analyse call declares everything it uses (nodes is a parameter; ourTurn is declared or absent)',
        /request_remote_analysis\(fen, time, moves = null, depth = null, nodes = null\)/.test(fn) && (!/\bourTurn\b/.test(fn) || /const ourTurn\b/.test(fn)));
@@ -275,7 +275,7 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc} = require('./harness');
     ok('...the panel has Play like, Use opponent\'s rating and the opponent box, and no Maia-1 level or Maia-2 your-Elo row',
        /id="qs_maia3_row"/.test(ph) && /id="qs_maia_opp_row"/.test(ph) && /id="qs_maia2_oppo_row"/.test(ph)
        && !/id="qs_maia_row"/.test(ph) && !/id="qs_maia2_row"/.test(ph));
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     ok('Opponent\'s rating Same/Theirs switches the entry between Maia-3 and Maia-2 with an engine reload; Maia-2\'s own side is the Play-like rating',
        /const want = b\.dataset\.v === '1' \? 'maia2' : 'maia3';\s*if \(want === config\.engine\) return;\s*stop_current_engine\(\);[^\n]*\n\s*save\('engine', want\);\s*panel_reload\(\);/.test(psrc)
        && /maia2_self_elo: JSON\.parse\(MephistoConfig\.get\('maia3_elo'\)\) \|\| 1500,/.test(psrc));
@@ -666,7 +666,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const dir = ROOT + '/src/i18n/locales', keys = ['err.E01', 'err.E01_win', 'native.setup', 'native.setup_win', 'native.update', 'native.update_win', 'panel.native_host_down', 'set.tip.tb_path'];
     const bad = fs.readdirSync(dir).flatMap(f => { const l = JSON.parse(fs.readFileSync(dir + '/' + f, 'utf8')); return keys.filter(k => !l[k] || /install\.sh/.test(l[k]) || (k === 'panel.native_host_down' && !/\{hint\}/.test(l[k]))).map(k => f + ' ' + k); });
     ok('L42: every locale has the new keys, and none of the setup texts names install.sh', bad.length === 0, bad);
-    const code = ['/src/popup/popup.js', '/src/scripts/background-script.js', '/src/options/util/engines.js', '/src/options/pages/settings/general/general.html']
+    const code = [...panelFiles().map(f => '/' + f), '/src/scripts/background-script.js', '/src/options/util/engines.js', '/src/options/pages/settings/general/general.html']
         .flatMap(f => fs.readFileSync(ROOT + f, 'utf8').split('\n').filter(l => !/^\s*\/\//.test(l) && /run native-host\/install\.sh|re-run native-host\/install\.sh|needs native-host\/install\.sh|run its installer once/.test(l)).map(l => f + ': ' + l.trim().slice(0, 80)));
     ok('L42: no panel, worker or options message names the script any more (they go through the per-OS step)', code.length === 0, code);
 }
@@ -1274,7 +1274,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('UPDATER-7: after Roll Back to v3.1.331 the installed-version record says v3.1.331, written before the reload',
        store.mephisto_installed_version === '3.1.331' && reloads.length === 1 && reloads[0].mephisto_installed_version === '3.1.331', [store, reloads]);
     // the panel suppresses its update notice only on equality with the release: with the record rewritten it offers v3.1.332 again
-    const p = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const p = panelSource();
     ok('UPDATER-7: ...which is the record the panel compares with the newest release', /got\?\.mephisto_installed_version === res\.latest\) return;/.test(p));
 })().catch(e => { fails++; console.log('FAIL UPDATER-7 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 CONFIGSTORE-1: a hotkey added in a later version never takes a key the user already bound ----
@@ -1602,7 +1602,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const i = gj.indexOf('    bindViewSelect(viewId, elems, read, write, onShow) {'), body = i < 0 ? '' : gj.slice(i, gj.indexOf('\n    }\n', i) + 7);
     const a = gj.indexOf("        this.bindViewSelect('clock_pacing_view',"), b = gj.indexOf('});\n', a) + 4;
     const wiring = a < 0 ? '' : gj.slice(a, b);
@@ -1636,7 +1636,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const i = gj.indexOf('    bindViewSelect(viewId, elems, read, write, onShow) {'), body = i < 0 ? '' : gj.slice(i, gj.indexOf('\n    }\n', i) + 7);
     const a = gj.indexOf("        this.bindViewSelect('moves_view',"), b = gj.indexOf("classList.toggle('hidden', v !== 'autoplay'));\n", a) + 47;
     const wiring = a < 0 ? '' : gj.slice(a, b);
@@ -1794,7 +1794,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
            rebound.keys.join() === 'Alt+j,ArrowRight' && JSON.parse(custom.custom).map(x => x.setting).join() === ',refute'
            && done.keys.join() === 'ArrowLeft,ArrowRight', {rebound, custom, done});
     });
-    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const pj = panelSource();
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     ok('SIMP-PVKEYS: no pv_keys switch is left on the settings page or in the panel, and the walk actions are ungated',
@@ -1806,7 +1806,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const ph = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
-    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const pj = panelSource();
     ok('SIMP-VARIANT: the panel still auto-applies a stated variant and has its own Variant select and Detect button',
        /id="qs_variant"/.test(ph) && /id="qs_variant_detect"/.test(ph) && /\n    maybe_autodetect_variant\(\);/.test(pj)
        && /if \(key === 'variant'\) return apply_detected_variant\(parse\(elem\.value\)\);/.test(pj));
@@ -2076,7 +2076,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
     ok('CONFIGSTORE-1 (3.1.333): en.json says what HOTKEY_LABELS says', pairs.every(([a, l]) => en['hk.' + a] === l));
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
-    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const pj = panelSource();
     ok('CONFIGSTORE-1 (3.1.333): the settings page and the cheat sheet look labels up', /MephistoI18n\.t\('hk\.' \+ a, l\)/.test(gj) && /i18n\('hk\.' \+ a, l\)/.test(pj)); }
 // ---- audit 3.1.335 CONFIG-1: a custom hotkey slot on a removed switch reads as unassigned ----
 {
@@ -2110,7 +2110,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok('CONFIG-1 (3.1.335): a live humanize_* switch is still accepted', C.hotkeyCustom()[0].setting === 'humanize_guards'
            && C.hotkeyCustom()[0].def === true, C.hotkeyCustom());
         // the popup's custom_hotkey bails on an empty slot, so the key goes back to the site
-        const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+        const psrc = panelSource();
         ok('CONFIG-1 (3.1.335): the panel ignores an unassigned slot (key not swallowed)',
            /function custom_hotkey\(i\) \{\s*const c = MephistoConfig\.hotkeyCustom\(\)\[i\];\s*if \(!c \|\| !c\.setting\) return false;/.test(psrc));
     })();
@@ -2247,7 +2247,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
-    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const pj = panelSource();
     const max = +((gh.match(/<input id="elo_input"[^>]*max="(\d+)"/) || [])[1]);
     const full = +((pj.match(/const FULL_STRENGTH_ELO = (\d+);/) || [])[1]);
     ok('GENERALJS-2 (3.1.335): the Elo field max reaches FULL_STRENGTH_ELO, so an edit never turns full strength into a 3190 cap', max > 0 && full > 0 && max >= full, [max, full]);
@@ -3998,7 +3998,7 @@ const G7 = (() => {
            fresh.pal === null && fresh.flag === '1' && cb.pal === '"colorblind"' && custom.pal === '"custom"' && custom.line1 === '"#123456"'
            && chosen.pal === '"default"' && blank.pal === null, {fresh: fresh.pal, cb: cb.pal, custom, chosen: chosen.pal, blank: blank.pal});
     });
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const body = ['palette_color', 'user_color'].map(n => declSrc(psrc, n)).join('\n');
     const draw = (palette) => {
         const c = vm.createContext({HEX_COLOR_RE: /^#[0-9a-fA-F]{6}$/, MephistoConfig: {ARROW_COLORBLIND: {arrow_color_line1: '#0072b2'}},
@@ -4100,7 +4100,7 @@ const G7 = (() => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const i = gj.indexOf('    bindViewSelect(viewId, elems, read, write, onShow) {'), body = i < 0 ? '' : gj.slice(i, gj.indexOf('\n    }\n', i) + 7);
     const a = gj.indexOf("        this.bindViewSelect('safety_net_view',"), wiring = a < 0 ? '' : gj.slice(a, gj.indexOf("v === 'off'));\n", a) + 15);
     const fe = (v) => { const ls = []; const o = {missing: false, v, getValue: () => o.v, setValue: (x) => { o.v = x; ls.forEach(f => f()); }, registerChangeListener: (f) => ls.push(f)}; return o; };
@@ -4200,7 +4200,7 @@ const G7 = (() => {
         ok('SIMP-FIGHTER: a fresh install writes no style, and the migration runs once',
            fresh.style === null && fresh.flag === '1' && done.style === null && done.contempt === 'true', {fresh, done});
     }).catch(e => { fails++; console.log('FAIL SIMP-FIGHTER migration threw: ' + (e && e.stack || e)); });
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const ph = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
@@ -4223,7 +4223,7 @@ const G7 = (() => {
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const ph = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
-    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const pj = panelSource();
     ok('SIMP-TBSHOW: the settings page has no Tablebase Display row or registration',
        !/tb_show|tablebase_show/.test(gh) && !/registerFormElement\('tablebase_show'/.test(gj));
     const opts = (h, id) => [...(h.slice(h.indexOf(`<select id="${id}"`), h.indexOf('</select>', h.indexOf(`<select id="${id}"`))).matchAll(/value="([a-z]+)"/g))].map(m => m[1]).join();
@@ -4276,7 +4276,7 @@ const G7 = (() => {
            bogus.read === 'system' && bogus.dark === true && premig.read === 'dark', [bogus.read, premig.read]);
     }).catch(e => { fails++; console.log('FAIL SIMP-THEME migration threw: ' + (e && e.stack || e)); });
     const oj = fs.readFileSync(ROOT + '/src/options/options.js', 'utf8');
-    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const pj = panelSource();
     const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const ah = fs.readFileSync(ROOT + '/src/options/pages/settings/appearance/appearance.html', 'utf8');
     const aj = fs.readFileSync(ROOT + '/src/options/pages/settings/appearance/appearance.js', 'utf8');
@@ -4403,7 +4403,7 @@ const G7 = (() => {
     ok('...French and Russian get the comma and their own unit', got.fr.join('|') === '45,3|1,25 Go|1,5 Mo|2 Ko'
        && got.ru.join('|') === '45,3|1,25 ГБ|1,5 МБ|2 КБ', [got.fr, got.ru]);
     // the panel's WDL line, run with the real i18n in German
-    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const pj = panelSource();
     const el = {style: {}, textContent: ''};
     const p = vm.createContext({MephistoI18n: I, PANEL_ROOT: {getElementById: () => el}, board: {orientation: () => 'white'}});
     vm.runInContext(declSrc(pj, 'i18n') + '\n' + declSrc(pj, 'fmt_num') + '\n' + declSrc(pj, 'render_wdl'), p);
@@ -5360,7 +5360,7 @@ const HK = (() => {
     const g = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const slice = (a, b) => g.slice(g.indexOf(a), g.indexOf(b));
     const diag = slice('    initCopyDiagnostics() {', '    initUpdater() {'), pz = g.slice(g.indexOf('    initPuzzleDb() {'));
-    const pop = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const pop = panelSource();
     ok('GENERALJS-RARE-9: no English template left in the diagnostics and puzzle lines, and no bare toLocaleString() on the page or the book counts',
        !/textContent = [`']/.test(diag) && !/textContent = `/.test(pz) && !/say\([`']/.test(pz) && !/toLocaleString\(\)/.test(g) && !/toLocaleString\(\)/.test(pop),
        [diag.match(/textContent = [`'][^;]{0,30}/), pz.match(/(textContent = `|say\([`'])[^;]{0,30}/)]);

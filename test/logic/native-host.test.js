@@ -1,6 +1,6 @@
 // Logic checks: the native hosts and Python helpers.
 // Run alone with: node test/logic/native-host.test.js
-const {fs, vm, ROOT, eq, suiteSource, declSrc} = require('./harness');
+const {fs, vm, ROOT, eq, suiteSource, declSrc, panelSource} = require('./harness');
 // ---- NATIVE-4 (audit 3.1.329): the native host relaunches a dead engine with the panel's options ----
 // (run end to end by killing the engine under a live host; this pins the shape the run checked)
 {
@@ -50,7 +50,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        /request\.path\.startswith\('\/perform'\) and not may_post_events\(\):\s*\n\s*return \{'error': MAC_ACCESS_TEXT\}, 503/.test(py));
     const m = py.match(/MAC_ACCESS_TEXT = \(((?:'[^']*'\s*)+)\)/);
     const text = m ? m[1].replace(/'\s*'/g, '').replace(/^'|'$/g, '') : '';
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const c = vm.createContext({JSON, String, Error});
     vm.runInContext(declSrc(s, 'backend_clicked'), c);
     c.backend_clicked({ok: false, status: 503, text: async () => JSON.stringify({error: text})}).then(
@@ -522,7 +522,7 @@ print(json.dumps(out))`;
         ok('L38: ...and an engine that has it refuses nothing', got?.elo?.[0] === 200 && JSON.stringify(got.elo[1]) === '[]', got);
     }
     // 2. the panel: the label follows the answer, only for the Remote Engine and only while a cap is set
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const label = {textContent: ''}, slider = {value: '0', max: '1', style: {setProperty() {}}};
     const c = vm.createContext({i18n: (k, d) => d, PANEL_ROOT: {getElementById: (id) => id === 'qs_elo_val' ? label : id === 'qs_elo' ? slider : null},
         config: {engine: 'remote', elo: 1500}, remote_elo_refused: false});
@@ -575,7 +575,7 @@ print(json.dumps(seen))`;
     else ok('L17: remote-engine.py searches at the width the request carries over its stored MultiPV, and keeps it',
             JSON.stringify(got) === '[4,4,4]', got);
     // 2. the panel: /analyse carries the width the configure beside it pushes
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const c = vm.createContext({posted: []});
     vm.runInContext(`var config = {engine: 'remote'}; var remote_multipv_set = 5;
         function uses_native() { return false; } function uses_cloud() { return false; }
@@ -964,7 +964,7 @@ print(json.dumps({'s1': r1.status_code, 'refused1': (r1.get_json() or {}).get('r
            got.s2 === 200 && got.set_after_first.length === 0 && got.refused2 === 'absent', got);
     }
     // 2. the panel: the HTTP /analyse carries the whole configure but MultiPV, from config at send time
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const fn = (name) => declSrc(s, name) + '\n';
     const c = vm.createContext({posted: []});
     vm.runInContext(`var config = {engine: 'remote', variant: 'fischerandom', memory: 64, threads: 2, elo: 1500, premove: false};

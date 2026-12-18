@@ -70,4 +70,7 @@ function declSrc(src, name) {
     throw new Error(`declSrc: no run of lines from ${name} parses`);
 }
 
-module.exports = {fs, vm, ROOT, eq, suiteSource, declSrc};
+// popup.js and the panel files split out of it, as one text (see test/panel-source.js)
+const {panelFiles, panelSource} = require('../panel-source');
+
+module.exports = {fs, vm, ROOT, eq, suiteSource, declSrc, panelFiles, panelSource};

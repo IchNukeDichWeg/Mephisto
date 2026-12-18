@@ -46,7 +46,8 @@ const SF = A.sf || 'stockfish';
 const SEARCH_CAP_MS = 20000;
 
 // ---- the real code, sliced -------------------------------------------------------------------
-const src = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+// popup.js plus the panel files split out of it (an older tree without the split reads popup.js alone)
+const src = createRequire(import.meta.url)(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../test/panel-source.js')).panelSource(ROOT);
 const block = (a, b) => src.slice(src.indexOf(a), src.indexOf(b));
 const fn = (name) => { const i = src.indexOf(`function ${name}(`); if (i < 0) throw new Error('no ' + name);
     return src.slice(i, src.indexOf('\n}\n', i) + 3); };

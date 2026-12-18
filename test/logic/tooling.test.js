@@ -1,6 +1,6 @@
 // Logic checks: release tools, docs and the manifest.
 // Run alone with: node test/logic/tooling.test.js
-const {fs, vm, ROOT, eq, suiteSource, declSrc} = require('./harness');
+const {fs, vm, ROOT, eq, suiteSource, declSrc, panelSource} = require('./harness');
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // the move classifier is injected into the page and Read from Screen captures the tab: both need host access to the page itself,
     // which lichess never had (Refute + class badges dead there) and captureVisibleTab only accepts as <all_urls> or a fresh toolbar click
@@ -825,7 +825,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('THINKORACLE-2 (3.1.337): the report says the panel never passes a null class',
         /NEVER passes null/.test(report) && /hz_drop_class/.test(report));
     // and the claim it makes is true of the shipped caller
-    const popup = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const popup = panelSource();
     const call = popup.match(/const cls = played \? hz_drop_class\([^\n]*\) : (\w+);/);
     ok('THINKORACLE-2 (3.1.337): humanize_pick passes a class, never null', call && call[1] === '0', call && call[0]);
 }

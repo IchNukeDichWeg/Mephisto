@@ -1,6 +1,6 @@
 // Logic checks: the panel (src/popup).
 // Run alone with: node test/logic/popup.test.js
-const {fs, vm, ROOT, eq, suiteSource, declSrc} = require('./harness');
+const {fs, vm, ROOT, eq, suiteSource, declSrc, panelFiles, panelSource} = require('./harness');
 // The humanize guard, time-control and match helpers in popup.js, by name: several vm checks below run them.
 const HZ_GUARD_NAMES = ['HZ_PIECE', 'HZ_HANG_MIN', 'HZ_NATURAL_HANG', 'HZ_WIN_CP', 'HZ_WIN_KEEP', 'HZ_PUNISH_CP', 'HZ_PUNISH_BLATANT_CP', 'HZ_PUNISH_KEEP',
     'HZ_LONG_MATE', 'HZ_LONG_MATE_SKIP', 'HZ_LONG_MATE_KEEP_CP', 'hz_swap', 'hz_exposure', 'hz_loss', 'hz_hangs', 'hz_win_floor', 'hz_punish_keep', 'hz_mate_in',
@@ -18,7 +18,7 @@ ctx.self = ctx;
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), ctx);
 
-const src = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+const src = panelSource();
 
 vm.runInContext('var config = {variant: "chess"};', ctx);
 
@@ -213,7 +213,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 // ---- the tablebase: whose side, and what is proved ------------------------------------------------
 {
     console.log('\ntablebase:');
-    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const pj = panelSource();
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const c = {console};
     c.self = c;
@@ -251,7 +251,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 // ---- what analysed the game, in the copied PGN ----------------------------------------------------
 {
     console.log('\npgn provenance:');
-    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const pj = panelSource();
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const c = {console};
     c.self = c;
@@ -283,7 +283,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 // ---- Fighter's contempt: refusing a draw, and only when there IS one -------------------------------
 {
     console.log('\ncontempt (the Fighter playstyle):');
-    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const pj = panelSource();
     const ok = (name, cond) => { if (cond) console.log('ok   ' + name); else { fails++; console.log('FAIL ' + name); } };
     const c = {console};
     c.self = c;
@@ -345,7 +345,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 // ---- the two pacing features ---------------------------------------------------------------------
 {
     console.log('\npacing:');
-    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const pj = panelSource();
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const c = {console};
     c.self = c;
@@ -429,7 +429,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 // ---- ending a game that is over -------------------------------------------------------------------
 {
     console.log('\nauto resign / auto draw:');
-    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const pj = panelSource();
     const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const c = {console};
@@ -506,7 +506,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 // ---- the player book and the session line ---------------------------------------------------------
 {
     console.log('\nplayer book / session:');
-    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const pj = panelSource();
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const c = {console};
     c.self = c;
@@ -641,7 +641,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 // ---- the self-test names the features that are quietly doing nothing ------------------------------
 {
     console.log('\nself-test rows:');
-    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const pj = panelSource();
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const c = {console};
     c.self = c;
@@ -682,7 +682,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 // ---- a refused position says why it was refused ----------------------------------------------------
 {
     console.log('\nillegal scrape:');
-    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const pj = panelSource();
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const ctx = {console};
     ctx.self = ctx;
@@ -708,7 +708,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 // ---- Time Trouble caps a budget the engine is actually given ----------------------------------------
 {
     console.log('\ntime trouble:');
-    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const pj = panelSource();
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // The cap is applied to `movetime`. In Depth search mode the engine is sent `go depth N` and no
     // movetime at all, so the cap landed on a number that branch never used: the feature promised
@@ -727,7 +727,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 // ---- the Maia reply fetch runs on the engines it was written for ------------------------------------
 {
     console.log('\nmaia premove:');
-    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const pj = panelSource();
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // maia2_kick asks the human net for OUR reply to its predicted move, because a one-pass net's pv
     // is one move long and carries no reply. Everything in it assumes the main engine is that net.
@@ -869,7 +869,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     console.log('\nmaterial balance / square heatmap / target accuracy:');
     const ok = (name, cond, extra) => { if (cond) console.log('ok   ' + name);
         else { fails++; console.log('FAIL ' + name + (extra ? ' -- ' + extra : '')); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     // the board's own {e4: 'wP'} map, built from a FEN the way panel-board.js fenToObj does
     const posOf = (fen) => {
         const o = {};
@@ -1122,7 +1122,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 
     // --- the panel's custom_hotkey, executed against stubs
     {
-        const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+        const psrc = panelSource();
         const fnSrc = (name) => declSrc(psrc, name) + '\n';
         const st = {}, said = [], reloads = [];
         const box = {checked: false, fired: 0, dispatchEvent() { this.fired++; }};
@@ -1340,7 +1340,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 {
     console.log('\nrodent iv:');
     const rd = (p) => fs.readFileSync(ROOT + p, 'utf8');
-    const pj = rd('/src/popup/popup.js'), ph = rd('/src/popup/popup.html');
+    const pj = panelSource(), ph = rd('/src/popup/popup.html');
     const gh = rd('/src/options/pages/settings/general/general.html');
     const gj = rd('/src/options/pages/settings/general/general.js');
     const bg = rd('/src/scripts/background-script.js'), ej = rd('/src/options/util/engines.js');
@@ -1435,21 +1435,21 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 // ==== FIX CHECKS (3.1.318) ====
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const ra = psrc.slice(psrc.indexOf('function request_automove('), psrc.indexOf('function request_automove(') + 1200);
     ok('a held position never sends a move to the page: request_automove returns on setup_fen before anything else',
        /\{\s*(\/\/[^\n]*\n\s*)*if \(setup_fen\) \{[^}]*return;\s*\}\s*request_automove\.asks = [^\n]*\n\s*if \(config\.puzzle_mode/.test(ra));
 }
 {
     const ok = (name, cond) => { if (cond) console.log('ok   ' + name); else { fails++; console.log('FAIL ' + name); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     ok('arrow layers: no innerHTML += (re-parses the layer) and no element-only clear loop (leaks text nodes)',
        !/\.innerHTML \+= /.test(psrc) && !/while \(\w+\??\.childElementCount\) \w+\.lastElementChild\.remove\(\)/.test(psrc)
        && /function clear_annotations\(\) \{\s*PANEL_ROOT\.getElementById\('move-annotations'\)\.replaceChildren\(\)/.test(psrc));
 }
 {
     const ok = (name, cond) => { if (cond) console.log('ok   ' + name); else { fails++; console.log('FAIL ' + name); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const hp = psrc.slice(psrc.indexOf('function humanize_pick('), psrc.indexOf('\n}\n', psrc.indexOf('function humanize_pick(')));
     ok('Time Trouble zeroes Humanize\'s think (the override the page uses first), after every pacing rail',
        /if \(in_time_trouble\(\)\) think = 0;\s*return \{move, think: Math\.round\(think\)/.test(hp)
@@ -1458,7 +1458,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 {
     // Auto Resign counts TURNS: the same position searched three times is one turn, not three.
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const fnS = (n) => declSrc(psrc, n) + '\n';
     const src_END_GAME_STREAK = declsOf(psrc, ['END_GAME_STREAK', 'AUTO_DRAW_MIN_FULLMOVE', 'resign_refused', 'resign_streak', 'end_game_key']) + '\n';
     const c = vm.createContext({console: {log() {}}, send_to_active_tab() {}, line_cp_ours: () => -950, game_fullmove: () => 30,
@@ -1472,7 +1472,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 }
 {
     const ok = (name, cond) => { if (cond) console.log('ok   ' + name); else { fails++; console.log('FAIL ' + name); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const w = psrc.slice(psrc.indexOf('function watch_config_changes()'), psrc.indexOf('function watch_config_changes()') + 12000);
     const br = (k) => { const i = w.indexOf(`if (key === '${k}'`); return i < 0 ? '' : w.slice(i, w.indexOf('resync();', i)); };
     const elo = br('elo'), m2 = w.slice(w.indexOf("if ((key === 'maia2_self_elo'"), w.indexOf("if ((key === 'maia2_self_elo'") + 600);
@@ -1489,7 +1489,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 }
 {
     const ok = (name, cond) => { if (cond) console.log('ok   ' + name); else { fails++; console.log('FAIL ' + name); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const r = (declsOf(psrc, ['request_puzzle_solution']) + '\n');
     ok('a puzzle-database hit for a deferred position re-enters on_new_pos, and never clears a newer deferral',
        // POPUP2-RARE-2 (3.1.343): a deferral outside the answer's line returns before anything is cleared
@@ -1500,7 +1500,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 {
     // the Safety Net with mate lines: +0.5 on line 1, every other line gets us mated
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const fnS = (n) => declSrc(psrc, n) + '\n';
     const c = vm.createContext({});
     vm.runInContext('var config = {safety_net: true, multiple_lines: 3, safety_net_drop: 10}; var turn = "w"; var net_last_full = null; var last_eval = {};'
@@ -1516,7 +1516,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 {
     // a game whose first move is Black's: the blunder belongs to Black
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const fnS = (n) => declSrc(psrc, n) + '\n';
     const c = vm.createContext({classify_history: () => []});
     // eval_seen: live_stats skips plies marked filler (POPUP3-1); an empty array marks none
@@ -1530,19 +1530,19 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 }
 {
     const ok = (name, cond) => { if (cond) console.log('ok   ' + name); else { fails++; console.log('FAIL ' + name); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     ok('session: the finished game is folded and its history cleared, and the live game always counts (no start-FEN "folded" check)',
        /session_note_game\(eval_history, eval_history_game, eval_history_side\);[\s\S]{0,400}eval_history = \[\];/.test(psrc) && !/session\.folded/.test(psrc));
 }
 {
     const ok = (name, cond) => { if (cond) console.log('ok   ' + name); else { fails++; console.log('FAIL ' + name); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     ok('four-player autoplay respects Manual Mode', /if \(ours && config\.autoplay && !config\.help_mode && !config\.manual_mode\) request_automove_4pc\(best\);/.test(psrc));
 }
 {
     // the chess.js cache: same answers, one board per distinct input, a cached FALSE is still a hit
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const c = {console}; c.self = c; vm.createContext(c);
     vm.runInContext(fs.readFileSync(ROOT + '/lib/lru.min.js', 'utf8') + ';self.LRU = LRU;', c);
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
@@ -1559,7 +1559,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 (async () => {
     // one Maia question per position in flight: ten frames asking the same thing send it once
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const src_human_inflight = declsOf(psrc, ['human_inflight', 'human_once', 'threat_human_reply', 'human_serial', 'human_in_turn']) + '\n';
     const c = vm.createContext({});
     vm.runInContext('var threat_human_cache = new Map(); var ASKED = 0; var release;'
@@ -1574,7 +1574,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 })().catch(e => { fails++; console.log('FAIL human in-flight check threw: ' + (e && e.stack || e)); });
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const fn = declSrc(psrc, 'arrow_piece_src') + '\n';
     const run = (inPage, assets) => { const c = vm.createContext({}); vm.runInContext(`var IS_CONTENT_SCRIPT = ${inPage}; var PANEL_ASSETS = ${JSON.stringify(assets)}; var config = {pieces: 'neo.png'};` + fn, c); return vm.runInContext('arrow_piece_src("wQ")', c); };
     const got = [run(true, {pieces: {wQ: 'data:image/png;base64,AA'}}), run(true, null), run(false, null)];
@@ -1584,7 +1584,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 }
 {
     const ok = (name, cond) => { if (cond) console.log('ok   ' + name); else { fails++; console.log('FAIL ' + name); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     ok('a settings change on a held position re-drives that position instead of asking the page (which ignores it)',
        /if \(resync_after_config_change\) \{[\s\S]{0,700}if \(setup_fen\) on_new_pos\(setup_fen, setup_fen, ''\);\s*else request_fen\(\);/.test(psrc));
 }
@@ -1597,13 +1597,13 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 }
 {
     const ok = (name, cond) => { if (cond) console.log('ok   ' + name); else { fails++; console.log('FAIL ' + name); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     ok('an Elo change from the settings page moves the panel\'s own slider too', /if \(key === 'elo'\) sync_elo_slider\(\);/.test(psrc) && /function sync_elo_slider\(\) \{/.test(psrc));
 }
 {
     // issue 1: move 1 took over 5 s in 1+0 (Clock Mode budget + Humanize calling the start position tense)
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const fnSrc = (name) => declSrc(psrc, name) + '\n';
     const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
     const c = vm.createContext({Date, Math});
@@ -1677,16 +1677,16 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
            JSON.stringify(got) === JSON.stringify(['info depth 1 nodes 20', 'bestmove e2e4']), got);
     }
 }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource();
     ok('Manual Mode: neither premove path plays a move without the keypress',
        (psrc.match(/config\.help_mode \|\| config\.puzzle_mode \|\| config\.simon_says_mode \|\| config\.manual_mode\) return/g) || []).length === 2); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     ok('Puzzle Mode: a resume (the move was never clicked) clears the sent-move record so it can be sent again',
        /if \(response\.resume\) puzzle_last_sent = \{key: null, at: 0\};\s*if \(last_eval\.fen !== fen/.test(psrc)); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     // the hidden-tab return comes before anything, the POPUP4-1 latch clear included: a hidden game tab must not lift it
     ok('Puzzle Mode follows the page only from the visible tab', /if \(typeof document !== 'undefined' && document\.hidden\) return;\s*if \(!onPuzzlePage\) set_stored_flag\('puzzle_follow_done', false\);[^\n]*\n\s*if \(onPuzzlePage === !!config\.puzzle_mode\)/.test(psrc)); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const live = psrc.slice(psrc.indexOf('const LIVE_CONFIG_KEYS = ['), psrc.indexOf('];', psrc.indexOf('const LIVE_CONFIG_KEYS = [')));
     const missing = ['grind_mode', 'grind_delay', 'accept_rematch', 'streamer_alert', 'puzzle_capture', 'puzzle_capture_cdp'].filter(k => !live.includes(`'${k}'`));
     ok('Grind Mode, its delay, Accept Rematch, the streaming notice and page-solution capture reach an open panel from the Settings page', missing.length === 0, missing);
@@ -1704,11 +1704,11 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('...off by default in the panel and on the Settings page',
        /\.\.\.Object\.fromEntries\(\[[^\]]*'accept_rematch'[^\]]*\]\.map\(k => \[k, JSON\.parse\(MephistoConfig\.get\(k\)\) \|\| false\]\)\)/.test(psrc)
        && /registerFormElement\('accept_rematch', 'Accept Rematch:', 'checkbox', false\)/.test(fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8'))); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const msrc = fs.readFileSync(ROOT + '/src/offscreen/maia.js', 'utf8');
     ok('Maia / Leela: a game that starts from a position gets its history filled with that position (lc0 fen fill), a normal game does not',
        /if \(fens\[0\]\.split\(' '\)\[0\] !== START\) while \(fens\.length < 8\) \{ fens\.unshift\(fens\[0\]\); reps\.unshift\(false\); \}\s*history = fens\.map\(\(f, i\) => \(\{\.\.\.parseFen\(f\), rep: reps\[i\]\}\)\)\.reverse\(\);/.test(msrc)); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const i = psrc.indexOf('if (response.clocks) last_clocks = {...response.clocks, at: Date.now()};');
     const two = psrc.slice(i, psrc.indexOf('last_clocks = null;', i) + 19);
     const c = vm.createContext({Date: {now: () => c.t}}); c.t = 0;
@@ -1716,7 +1716,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const seq = (js) => vm.runInContext(js, c);
     seq('push({clocks: {mine: 60}})'); c.t = 1000; seq('push({})'); const brief = seq('!!last_clocks'); c.t = 5000; seq('push({})'); const gone = seq('last_clocks');
     ok('a clock that is gone stops pacing the next game: one clock-less push keeps it, a stale one drops it', brief === true && gone === null, {brief, gone}); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const bsrc = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     ok('the worker remembers which tabs have the panel open, and the page asks at boot and reopens it',
        /if \(msg\.panelState\) \{/.test(bsrc) && /if \(msg\.panelWasOpen\) \{/.test(bsrc)
@@ -1758,16 +1758,16 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        && /response\.closeOverlay\) return void closePanel\(\);/.test(csrc) && /closePanel: \(\) => closePanel\(\),/.test(csrc));
     ok('the X in the title bar takes the same path: the count above passed while it only removed the panel',
        /querySelector\('\.mephisto-overlay-close'\)\.addEventListener\('click', \(\) => self\.MephistoContent\.closePanel\(\)\);/.test(csrc)); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const ocss = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8');
     ok('options pages: the pinned sidebar keeps its 210px inset at narrow widths', !/@media \(max-width: 992px\) \{\s*header, main, footer \{ padding-left: 0; \}/.test(ocss) && /header, main, footer \{ padding-left: 210px; \}/.test(ocss)); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const i = psrc.indexOf("let mated = 'mate' in pvLine;"), blk = psrc.slice(i, psrc.indexOf('if (mated) {', i));
     const c = vm.createContext({}); c.self = c; vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
     const run = (fen, pvLine) => { c.fen = fen; c.pvLine = pvLine; return vm.runInContext(`(() => { const config = {variant: 'chess'}, last_eval = {fen}; ${blk} return mated; })()`, c); };
     ok('a checkmate is a checkmate even when the engine sent no mate score; a stalemate is still a stalemate',
        run('rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3', {}) === true && run('7k/5Q2/6K1/8/8/8/8/8 b - - 0 1', {}) === false); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const c = vm.createContext({console}); c.self = c; c.window = c; c.globalThis = c;
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
     vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
@@ -1775,16 +1775,16 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const z = sans('1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. 0-0 Nf6 5. d3 0-0-0 *');
     const d = sans('[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]\n\n1. ... e5 2. Nf3 1-0');
     ok('PGN reader: castling written with zeros and "1. ... e5" both load', z === 'e4 e5 Nf3 Nc6 Bc4 Bc5 O-O Nf6 d3 O-O-O' && d === 'e5 Nf3', {z, d}); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     ok('Bot Move Delay keeps a value of 0 instead of falling back to the default',
        ['bot_trick_delay'].every(k => new RegExp(k + ": JSON\\.parse\\(MephistoConfig\\.get\\('" + k + "'\\)\\) \\?\\? ").test(psrc))); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const ah = fs.readFileSync(ROOT + '/src/options/pages/settings/appearance/appearance.html', 'utf8');
     const themes = eval(psrc.match(/const BOARD_THEMES = (\[[^\]]*\]);/)[1]);
     const at = ah.indexOf('value="brown"'), sel = ah.slice(ah.lastIndexOf('<select', at), ah.indexOf('</select>', at));
     const offered = [...sel.matchAll(/<option value="([^"]+)"/g)].map(m => m[1]);
     ok('every board theme the Appearance page offers is one the panel applies', offered.length > 5 && offered.every(v => themes.includes(v)), offered.filter(v => !themes.includes(v))); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const src = fs.readFileSync(ROOT + '/src/options/util/FormElement.js', 'utf8').replace('export class', 'class');
     const el = {type: 'number', min: '100', max: '3190', step: '10', value: '', addEventListener() {}, dispatchEvent() {}};
     const c = vm.createContext({console, Event: class {}, document: {getElementById: () => el}});
@@ -1793,15 +1793,15 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('a typed number is read inside its field\'s min/max; empty reads as the default; a decimal step keeps decimals',
        read('4190') === '3190' && read('5') === '100' && read('') === '1500' && read('abc') === '1500' && read('1500.6') === '1501' && (el.step = '0.1', read('150.25') === '150.25'),
        [read('4190'), read('5'), read(''), read('1500.6')]); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const g = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const i = g.indexOf('    onResetConfigValues() {'), fn = g.slice(i, g.indexOf('\n    }\n', i));
     const missing = ['humanize_top', 'humanize_blunder', 'humanize_cp_second', 'humanize_cp_blunder', 'live_classify_which', 'hotkeys', 'hotkey_macros', 'ui_mode'].filter(k => !fn.includes(`'${k}'`));
     ok('Restore Defaults on General also clears what the page draws by hand: the Humanize mix and thresholds, chips, hotkeys, macros, Panel Style', i > 0 && missing.length === 0, missing); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const g = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     ok('Panel Style: the styled dropdown is rebuilt once the stored value has arrived', /sel\.value = ui_mode \|\| 'floating';[\s\S]{0,260}M\.FormSelect\.init\(sel\)/.test(g)); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const src = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8').replace(/^import .*$/m, '').replace('export class', 'class');
     const run = async (file, have) => { const removed = [], set = {}, alerts = [];
         const c = vm.createContext({console, alert: (m) => alerts.push(m), chrome: {storage: {local: {get: async () => have}}},
@@ -1817,12 +1817,12 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
            JSON.stringify({...a, text: 0}) === JSON.stringify({removed: ['help_mode'], set: ['elo'], alerts: 1, text: 0}) && b.set.length === 0 && b.removed.length === 0 && b.alerts === 1, {a, b});
         ok('...and the refusal is the coded one, naming the setting (MPH-S03)', /^MPH-S03: .*"elo"/.test(b.text), b.text);
     })(); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     // Lines moved into search_again_at_new_width, which re-searches on every engine (audit 3.1.330 ENGINEA-3)
     ok('changing Lines, Threads or Memory in the panel restarts the search so it applies now, stop first',
        /if \(!is_remote\(\) && \(key === 'threads' \|\| key === 'memory'\)\) \{\s*abandon_search\(\);\s*search_same_position\(\);/.test(psrc)
        && /function search_again_at_new_width\(\) \{\s*abandon_search\(\);\s*if \(!is_remote\(\)\) \{ queue_engine_option\('MultiPV', effective_multipv\(\)\); search_same_position\(\); return; \}/.test(psrc)); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const pf = (name) => declSrc(psrc, name) + '\n';
     const c = vm.createContext({});
     vm.runInContext(`var config = {engine: 'stockfish-19-nnue', elo: 0}; const FULL_STRENGTH_ELO = 3200, ELO_RANGE = {'stockfish-19-nnue': [1320, 3190], 'old': [1350, 2850]}; ${pf('elo_stops')} ${pf('engine_elo')}`, c);
@@ -1830,9 +1830,9 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('the Elo sent to the engine is the stored cap inside that engine\'s own range: 1500 stays 1500, 100 becomes the floor, 3000 on a 2850 engine becomes 2850',
        at('stockfish-19-nnue', 1500) === 1500 && at('stockfish-19-nnue', 100) === 1320 && at('old', 3000) === 2850, [at('stockfish-19-nnue', 1500), at('stockfish-19-nnue', 100), at('old', 3000)]);
     ok('...and it is what every UCI_Elo send uses', !/UCI_Elo(": | value \$\{|: )config\.elo/.test(psrc) && (psrc.match(/engine_elo\(\)/g) || []).length >= 5); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     ok('panel tooltips flip above the control, or are clamped, instead of running off the bottom', /const below = r\.bottom \+ 6;\s*tip\.style\.top = \(\(below \+ h > vh - 4 && r\.top - 6 - h >= 4\) \? r\.top - 6 - h/.test(psrc)); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const a = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
     // the checks live in checkStartPos, shared by the FEN box and a PGN's [FEN] start (audit 3.1.331 ANALYSIS-1)
     const blk = declSrc(a, 'tr') + '\n' + declSrc(a, 'checkStartPos') + '\n';
@@ -1843,22 +1843,22 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('Analysis: an impossible standard position is refused with a reason, a normal one loads',
        why('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1') === '' && /king/.test(why('8/8/8/8/8/8/8/8 w - - 0 1'))
        && /pawn/.test(why('P3k3/8/8/8/8/8/8/4K3 w - - 0 1')) && /^Too many/.test(why('qqqqkqqq/qqqqqqqq/qq6/8/8/8/8/4K3 w - - 0 1'))); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const g = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     ok('a hotkey that already belongs to another action or macro is refused, and leaving the page ends a capture',
        /if \(owner && owner !== capturing\) \{\s*say\(/.test(g) && /addEventListener\?\.\('hashchange', \(\) => \{ capturing = null; \}\);/.test(g)); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     ok('Help Mode arrows are redrawn when the board moves, resizes or flips', /const key = JSON\.stringify\(\[arrows, region \|\| null, where\]\);/.test(csrc) && /where = \[Math\.round\(r\.left\), Math\.round\(r\.top\), Math\.round\(r\.width\), getOrientation\(\)\];/.test(csrc)); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const ocss = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8'), pcss = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
     ok('keyboard focus is drawn on the options pages and the panel controls that had none',
        /main input:focus-visible,[\s\S]{0,200}outline: 2px solid var\(--mp-on\) !important;/.test(ocss) && /#quick-settings \.qs-tab:focus-visible,/.test(pcss)); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     ok('an Appearance change (pieces, board, coordinates, theme) rebuilds an open panel', /if \(\['pieces', 'board', 'coordinates', 'theme'\]\.some\(k => k in changes[\s\S]{0,90}\{\s*return panel_reload\(\);/.test(psrc)); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const r = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     ok('Game Review: starting a run takes the previous game\'s report off the screen', /async function onRun\(all = false\) \{[\s\S]{0,1500}?\['rv-report', 'rv-indicators',[^\]]*\]\) \$\(id\)\?\.classList\.add\('hidden'\);[\s\S]{0,1000}?if \(is4pcGame/.test(r)); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const fn = declSrc(psrc, 'on_remote_error') + '\nfunction retry_search_later() {}\n';
     // the real registry and the panel's real err_* helpers, so the line shown is the coded one
     const helpers = ['err_line', 'err_code_line', 'err_fail', 'native_error_detail'].map(n => declSrc(psrc, n)).join('\n');
@@ -1869,7 +1869,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('a Remote Engine that is not running says so, coded; any other error is shown in its own words inside MPH-E05',
        /^MPH-E02: .*localhost:9090/.test(run(new TypeError('Failed to fetch'), false)) && run(new Error('boom'), false) === 'MPH-E05: Engine error - boom'
        && run(new TypeError('x'), true) === 'MPH-E05: Engine error - x' && run(new Error('Native engine: bad option'), true) === 'MPH-E05: Engine error - bad option'); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const lum = (h) => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(v => v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
     const ratio = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
     const bad = [];
@@ -1878,53 +1878,53 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
         // the first two are the theme roots; a later one is a local override on another background (QS-MUTE checks those)
         if (mutes.length < 2 || ratio(mutes[0], '#ffffff') < 4.5 || ratio(mutes[1], '#16171b') < 4.5) bad.push(f + ' ' + mutes.join(',')); }
     ok('the muted text colour meets 4.5:1 on its background in both themes, in the panel and on the options pages', bad.length === 0, bad); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const rh = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8'), rc = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8');
     ok('Game Review: the study URL field is styled like its neighbours and "Review with" is as wide as its text',
        /id="rv_li_study" class="rv-input rv-study-url browser-default"/.test(rh) && /#rv-analysis \.set-ctl:has\(> #rv_mode\) \{ flex-basis: 290px; \}/.test(rc)); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     ok('the two title-bar hotkey hints are one size', /s\.style\.cssText = HOTKEY_HINT_CSS;/.test(psrc) && /const hk = hint_in\(el, 'mephisto-bar-hk'\);[\s\S]{0,260}hk\.style\.fontSize = '10\.5px';/.test(psrc)); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const dir = ROOT + '/src/i18n/locales/', bad = [];
     for (const f of fs.readdirSync(dir)) { const j = JSON.parse(fs.readFileSync(dir + f, 'utf8'));
         for (const k of ['set.pieces', 'set.board', 'set.coordinates', 'set.theme']) if (/[:：]\s*$/.test(j[k] || '')) bad.push(f + ' ' + k); }
     ok('Appearance labels carry no trailing colon in any language, like every other label', bad.length === 0, bad); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const ocss = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8');
     ok('Settings: the Local Tablebases label keeps its width and its controls wrap', /\.set-row:has\(#tb_choose\) > \.set-lbl \{ flex: 1 0 170px; \}/.test(ocss)); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const i = psrc.indexOf('function set_move_countdown('), head = psrc.slice(i, psrc.indexOf('clearInterval(eta_timer);', i));
     const c = vm.createContext({});
     vm.runInContext(`var eta_target, eta_source, eta_category; function fresh_timing() { return {move_time: 400, move_variance: 400}; } ${head} }`, c);
     vm.runInContext('set_move_countdown(10000, "Clock Mode")', c);
     ok('the move countdown runs to when the move lands: the click time plus the average cursor travel (400 + 400/2 ms)', c.eta_target === 10600, c.eta_target); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const c = vm.createContext({console}); c.self = c; c.window = c; c.globalThis = c;
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c); vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
     const res = (pgn) => { const g = c.MephistoReviewCore.parsePgn(pgn); return (Array.isArray(g) ? g[0] : g).result; };
     ok('a PGN with no tags keeps the result written after its moves; a Result tag still wins', res('1. e4 e5 2. Nf3 1-0') === '1-0' && res('[Result "0-1"]\n\n1. e4 e5 1-0') === '0-1' && res('1. e4 e5') === '*',
        [res('1. e4 e5 2. Nf3 1-0'), res('1. e4 e5')]); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     ok('a standard-only engine never keeps a variant: at boot, and when it is selected',
        /if \(NO_CHESS960_ENGINES\.includes\(config\.engine\) && config\.variant !== 'chess'\) \{\s*config\.variant = 'chess';/.test(psrc)
        && (/NO_CHESS960_ENGINES\.includes\(eng\)\) save\('variant', 'chess'\);/.test(psrc) || /const keeps960 = !FAIRY_ENGINES\.includes\(eng\) && !NO_CHESS960_ENGINES\.includes\(eng\);/.test(psrc))); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const osrc = fs.readFileSync(ROOT + '/src/offscreen/offscreen.js', 'utf8');
     ok('an open panel keeps its engine lease between moves',
        /setInterval\(\(\) => \{\s*if \(!PANEL_BOOTED\) return;\s*try \{ chrome\.runtime\.sendMessage\(\{toOffscreen: true, clientId: ENGINE_CLIENT, cmd: 'ping'\}\)/.test(psrc));
     // lines queued while the engine loads are the panel's own stops and gos: an init must NOT drop them,
     // or the bestmoves the panel is waiting to discard never come and it discards the real one instead
     ok('...and a client init keeps the lines queued for it', !/sticky\[clientId\] = \{\};[\s\S]{0,420}delete pending\[clientId\];\s*initEngine\(clientId/.test(osrc)); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     ok('the header turn switch follows every position, including one from the FEN box', /update_turn_badge\(fen\);\s*console\.log\("on_new_pos", fen, startFen, moves\);/.test(psrc)); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     ok('a click on the panel title bar is not a drag: it neither moves nor undocks the panel', /if \(!dragMoved\) return;\s*\/\/ dragging a docked panel undocks it/.test(csrc) && /dragMoved = true;\s*wrap\.style\.left/.test(csrc));
     ok('a page restored from the back/forward cache rebuilds its panel', /addEventListener\('pageshow', \(e\) => \{\s*if \(!e\.persisted \|\| !overlayEl\(PANEL_OVERLAY_ID\)\) return;\s*removeOverlay\(\);\s*toggleOverlay\(\);/.test(csrc)); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     ok('Maia-2 premove: the second client is initialised with the two ratings and rebuilt when either changes',
        /maiaLevel: level,\s*elos: \[config\.maia2_self_elo, config\.maia2_oppo_elo\]\}\); \} catch \(e\) \{ maia2 = null; return; \}/.test(psrc)
        && /\(config\.engine === 'maia2'\) \? `\$\{config\.maia2_self_elo\}\/\$\{config\.maia2_oppo_elo\}` : config\.maia_level/.test(psrc)); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     // Human Reply and the Safety Net on their one shared client, executed: each gets the answer to ITS position
     const cut = (from, to) => { const a = psrc.indexOf(from); return psrc.slice(a, psrc.indexOf(to, a)); };
     const code = cut('let human_serial = Promise.resolve();', '// asked from the same branch that arms the threat arrow') + cut('async function safety_human_ask(fen) {', '// asked whenever the net is watching our turn');
@@ -1947,7 +1947,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
         ok('Human Reply and the Safety Net each get the answer to their own position on the shared client',
            !!g && g[0] && g[0].uci === 'a2a3' && g[1].length === 1 && g[1][0].uci === 'b2b3', g); };
     setTimeout(check, 120); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const src = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
     const i = src.indexOf('    once(pred, timeoutMs, alive = null) {'), fn = src.slice(i, src.indexOf('\n    }\n', i) + 6).replace('    once(', 'function once(');
     let now = 0; const timers = []; const c = vm.createContext({Number, Promise, Math, Error,
@@ -1962,23 +1962,23 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('a failed Human Reply load is forgotten so a later ask retries, and its timeout is reset by download progress',
        /mine\.catch\(\(\) => \{\s*if \(threat_human_ready !== mine\) return;\s*threat_human_ready = null;\s*threat_human_elo_loaded = null;\s*threat_human_failed_at = Date\.now\(\);\s*\}\);/.test(psrc)
        && /mephisto-download\/\.test\(m\.line \|\| ''\)\) \{ clearTimeout\(timer\); timer = arm\(\); \}/.test(psrc)); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const u = fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8');
     ok('Install finishes an interrupted update from its staged copy instead of starting over (which replaced the good backup)',
        /const marker = staged && await readFileAt\(staged, STAGED_MARKER\);\s*if \(marker && !\(await stagingStale\(dir, staged, marker\)\)\) return finishStaged\(onStatus\);\s*if \(marker\) await removeEntry\(dir, STAGING\);\s*const installed = await verifyFolder\(dir\);/.test(u)); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     ok('Settings: the Engine dropdown is an ordinary row under an ordinary heading, in the wide column',
        /<h3 data-i18n="panel\.engine" class="set-h">Engine<\/h3>/.test(gh) && /<div class="set-ctl">\s*<select name="engine" id="engine_select">/.test(gh) && /<div class="col s12 m9 xl9">/.test(gh)); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     ok('the click path is warmed on the first position of a panel with Autoplay on, once', /if \(!clicker_warmed && config\.autoplay && !config\.help_mode && !config\.manual_mode && !config\.python_autoplay_backend\) \{\s*clicker_warmed = true;\s*try \{ chrome\.runtime\.sendMessage\(\{cdpWarm: true\}/.test(psrc)); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const ocss = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8');
     ok('the styled dropdowns on Settings show their arrow (in front of the filled box, and click-through)', /\.set-ctl \.select-wrapper \.caret \{ fill: var\(--mp-mute\); right: 8px; z-index: 1; pointer-events: none; \}/.test(ocss)); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const ocss = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8');
     ok('Analysis number fields use the same monospace figures as the other stepper fields', /\.an-f input\[type=number\] \{ font-family: ui-monospace, Menlo, monospace !important; \}/.test(ocss)); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const dir = ROOT + '/src/i18n/locales/', bad = [];
     const same = {'set.multiple_lines': 'panel.multi_lines', 'an.lines': 'panel.multi_lines', 'rv.lines': 'panel.multi_lines',
         'set.opening_explorer': 'panel.explorer', 'set.play_book_moves': 'panel.book_moves', 'set.endgame_tablebase': 'panel.tablebase'};
@@ -1986,7 +1986,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
         for (const k in same) if (j[k] !== j[same[k]]) bad.push(f + ' ' + k);
         for (const k of ['an.hash']) if (j[k] !== j['panel.memory'] + ' (MB)') bad.push(f + ' ' + k); }
     ok('the same setting has the same name in the panel, on Settings, on Analysis and in Game Review, in every language', bad.length === 0, bad.slice(0, 6)); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     // the two cached helpers, executed against the real chess.js: same answers as uncached, and computed once
     const fn = (name) => declSrc(psrc, name) + '\n';
     const c = vm.createContext({console}); c.self = c;
@@ -2000,7 +2000,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const sameFc = JSON.stringify(vm.runInContext(`forced_chain(${JSON.stringify(fcFen)}, '${pv}', 3)`, c)) === JSON.stringify(vm.runInContext(`forced_chain_now(${JSON.stringify(fcFen)}, '${pv}', 3)`, c));
     const cost = vm.runInContext(`made = 0; for (let i = 0; i < 50; i++) { biggest_hanging(${JSON.stringify(cases[0][0])}, 'b'); biggest_hanging(${JSON.stringify(cases[2][0])}, 'w'); forced_chain(${JSON.stringify(fcFen)}, '${pv}', 3); } made`, c);
     ok('the hanging-piece and forced-line helpers give the same answers cached as uncached, and 150 repeat calls build no board at all', same && sameFc && cost === 0, {same, sameFc, cost}); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     // the once-per-frame painter, executed on a fake clock: a burst paints once, a bestmove flushes first, a new position drops the stale paint
     const code = ['LINE_PAINT_MS', 'line_paint_timer', 'schedule_line_paint', 'flush_line_paint'].map(n => declSrc(psrc, n)).join('\n');
     const timers = []; const c = vm.createContext({setTimeout: (f) => { const t = {f, on: true}; timers.push(t); return t; }, clearTimeout: (t) => { if (t) t.on = false; }});
@@ -2013,12 +2013,12 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('245 engine lines in one frame paint once; a bestmove paints what is pending first and only once; a paint for a position that is gone is dropped',
        during === 0 && burst === 1 && flushed === 2 && noDouble === 2 && stale === 2, {during, burst, flushed, noDouble, stale});
     ok('...and the bestmove branch flushes before deciding the move', /flush_line_paint\(\);[^\n]*\n\s*decide_move\(best, threat\);/.test(psrc)); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const man = JSON.parse(fs.readFileSync(ROOT + '/manifest.json', 'utf8'));
     const pages = ['about/about.html', 'getting-started/getting-started.html'].map(p => fs.readFileSync(ROOT + '/src/options/pages/' + p, 'utf8')).join('');
     ok('the extension\'s own links (toolbar menu, About, Getting Started) open this repository, not the one it was forked from',
        man.homepage_url === 'https://github.com/IchNukeDichWeg/Mephisto' && !/github\.com\/AlexPetrusca/.test(pages)); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     // Racing Kings as Black: lichess keeps that board White-side up, so our colour comes from the player's own (bottom) clock
     const a = csrc.indexOf('const CC_GAME_PATH ='), pc = csrc.slice(a, csrc.indexOf('function getOrientation()', a));
     const read = (site, cls) => { const c = vm.createContext({site, location: {pathname: '/analysis'}, isChesscomVariants: () => false, getMoveRecords: () => [], document: {querySelector: (q) => q === '.rclock-bottom' && cls ? {classList: {contains: (x) => cls.split(' ').includes(x)}} : null}}); vm.runInContext(pc, c); return vm.runInContext('playerColor()', c); };
@@ -2030,7 +2030,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('our_side() takes the page\'s colour over a board that is never turned round, falls back to the orientation, and a held position still answers for the side to move',
        side('black', null) === 'black' && side(null, null) === 'white' && side('black', 'x') === 'white');
     ok('...and every scrape the panel reads carries it', (csrc.match(/sendToPanel\(\{ dom: res, orient[^\n]*mine: playerColor\(\)/g) || []).length === 3 && /page_side = \(response\.mine === 'white'/.test(psrc)); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource();
     // a blunder into a mate in one is graded even though the engine reached the mate at depth 245 in one frame
     const fnSrc = (declSrc(psrc, 'classify_history') + '\n');
     const c = vm.createContext({console: {log() {}}}); c.self = c;
@@ -2049,7 +2049,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('2.g4?? into Qh4# is graded a blunder although the mate came in at depth 245 against 26 the ply before', cls[2] === 'blunder', cls);
     vm.runInContext("move_class_key = ''; ply_facts[3] = {fen: FENS[3], lines: [{move: 'd8h4', score: -900}], depth: 245, ref: {frac: 0.0, depth: 245}};", c);
     ok('...while two ordinary readings that far apart in depth stay ungraded, as before', vm.runInContext('classify_history()', c)[2] === null); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     // a set-up start keeps the PAGE's castling rights instead of every right the board could back (F7)
     const d0 = csrc.indexOf('const DEFAULT_POSITION ='), dEnd = csrc.indexOf(';', d0) + 1, f0 = csrc.indexOf('function fenToPuzString(fen)');
     const cc = vm.createContext({}); vm.runInContext(csrc.slice(d0, dEnd) + '\n' + (declSrc(csrc, 'fenToPuzString') + '\n'), cc);
@@ -2066,7 +2066,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        && pr('4k3/8/8/8/8/8/8/R3K3 w - - 0 1', null).split(' ')[2] === 'Q', [pr('4k3/8/8/8/8/8/8/R3K3 w - - 0 1', '-'), pr('r3k2r/8/8/8/8/8/8/R3K2R w - - 0 1', 'Qq')]);
     ok('...the piece parse reads the cr- token', /if \(token\.startsWith\('cr-'\)\) \{ pageRights = token\.slice\(3\); continue; \}/.test(psrc) && /apply_page_rights\(apply_castling_rights\(chess\.fen\(\)\), pageRights\)/.test(psrc));
 }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     // a tablebase answer with no distance is not "DTZ 0" (F8)
     const src_TB_FLIP = declsOf(psrc, ['TB_FLIP', 'tablebase_category_for_us', 'tablebase_label']) + '\n';
     const tc = vm.createContext({}); vm.runInContext(`var tablebase_data = null, last_eval = {fen: 'F w - - 0 1'}; function our_side() { return 'white'; } function i18n(k, d, v) { return String(d).replace(/\\{(\\w+)\\}/g, (m, x) => v && x in v ? v[x] : m); } ${src_TB_FLIP}`, tc);
@@ -2077,10 +2077,10 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        [lab({category: 'win', dtz: null}), lab({category: 'cursed-win', dtz: null})]);
     const loc = (l) => JSON.parse(fs.readFileSync(ROOT + `/src/i18n/locales/${l}.json`, 'utf8'));
     ok('...in all 14 languages', fs.readdirSync(ROOT + '/src/i18n/locales').every(f => { const d = loc(f.replace('.json', '')); return ['panel.tb.win', 'panel.tb.loss', 'panel.tb.cursed_nodtz'].every(k => typeof d[k] === 'string' && !/DTZ|\{n\}/.test(d[k])); })); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource();
     ok('Session Stats times a move from the start of our turn, plus the delay still to come, not the configured think alone',
        /our_turn_at = Date\.now\(\);\s*\/\/ THEIR CLOCK IS FROZEN/.test(psrc) && /const searched = our_turn_at \? Math\.max\(0, Date\.now\(\) - our_turn_at\) : 0;[\s\S]{0,400}?session_note_move\(Number\.isFinite\(delay\) \? searched \+ delay : \(searched \|\| delay\)\);/.test(psrc)); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource();
     // PV walk: two steps forward from the page's own position, then back twice, must land on the position it started from
     const a = psrc.indexOf('let panel_line = [];'), code = psrc.slice(a, psrc.indexOf('\n}\n', psrc.indexOf('function pv_walk_forward()')) + 3);
     const c = vm.createContext({console}); c.self = c; vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
@@ -2098,7 +2098,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const got = JSON.parse(r);
     ok('the PV walk steps back to the position it started from on the page, and a further step back is left to the site',
        got.b1 && got.b2 && got.b3 === false && got.idx === -1 && got.at === START, got); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     // a set-up position keeps the page's move counters (F4)
     const d0 = csrc.indexOf('const DEFAULT_POSITION ='), dEnd = csrc.indexOf(';', d0) + 1, f0 = csrc.indexOf('function fenToPuzString(fen)');
     const cc = vm.createContext({}); vm.runInContext(csrc.slice(d0, dEnd) + '\n' + (declSrc(csrc, 'fenToPuzString') + '\n'), cc);
@@ -2116,7 +2116,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        && pc('8/8/8/4k3/8/8/8/4K2R w - - 0 1', null) === '8/8/8/4k3/8/8/8/4K2R w - - 0 1' && pc('8/8/8/4k3/8/8/8/4K2R w - - 0 1', ['x', '0']) === '8/8/8/4k3/8/8/8/4K2R w - - 0 1');
     ok('...the piece parse reads the mc- token last, after the ep square', /if \(token\.startsWith\('mc-'\)\) \{ pageCounters = token\.slice\(3\)\.split\('-'\); continue; \}/.test(psrc)
        && /apply_page_counters\(apply_ep_square\(apply_page_rights\(apply_castling_rights\(chess\.fen\(\)\), pageRights\), lastMove\), pageCounters\)/.test(psrc)); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource();
     // the 4PC engine follow switches OUTSIDE the caller's stack, once (F6)
     const src_fourpc_prev_engine = declsOf(psrc, ['fourpc_prev_engine', 'fourpc_follow_off', 'fourpc_switch_pending', 'FOURPC_FOLLOW_STORED', 'fourpc_follow_load', 'fourpc_follow_save', 'sync_fourpc_engine_to_page']) + '\n';
     const timers = [], c = vm.createContext({console: {log() {}}, Event: class {}, setTimeout: (f) => timers.push(f)});
@@ -2128,12 +2128,12 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const sync = vm.runInContext('fired', c), queued = timers.length; timers.forEach(f => f());
     ok('leaving 4-player chess switches the engine after the caller returns, and two polls queue one switch',
        sync === 0 && queued === 1 && vm.runInContext('fired', c) === 1 && vm.runInContext('config.engine', c) === 'stockfish-18-nnue', {sync, queued, fired: vm.runInContext('fired', c)}); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource();
     // a finished position is never sent to a cloud engine (F5: chess-api.com errors on it)
     const a = psrc.indexOf('    if (uses_cloud()) {', psrc.indexOf('async function request_remote_analysis(')), seg = psrc.slice(a, psrc.indexOf('cloudAnalyse', a));
     ok('the cloud path answers a position with no legal move itself, as bestmove (none), before asking the provider',
        /if \(!new Chess\(config\.variant, target\)\.moves\(\)\.length\) return \{bestmove: '\(none\)', threat: '\(none\)', lines: \[\]\};/.test(seg)); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource();
     // an engine that is not installed / not started is a warning, a real failure stays an error (F5)
     const on_remote_error_src = declSrc(psrc, 'on_remote_error') + '\nfunction retry_search_later() {}\n';
     const log = [], c = vm.createContext({TypeError, String, console: {warn: (...x) => log.push('warn ' + x.join(' ')), error: (...x) => log.push('error ' + x.join(' '))}});
@@ -2147,21 +2147,21 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
         on_remote_error(Object.assign(new Error('MPH-E01: x'), {code: 'MPH-E01'}));`, c);
     ok('a Remote Engine nobody started and an uninstalled native host (also when it arrives as MPH-E01) log warnings; a native engine that died logs an error',
        log.length === 4 && log[0].startsWith('warn') && log[1].startsWith('warn') && log[2].startsWith('error') && log[3].startsWith('warn'), log); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource();
     // nothing is searched on the old rules while a detected variant waits for its reload, and the reopen clears the hold
     const init = psrc.slice(psrc.indexOf('async function initPanel('), psrc.indexOf('await MephistoConfig.init();'));
     const onp = psrc.slice(psrc.indexOf('function on_new_pos('), psrc.indexOf('if (puzzle_db_enabled() && !puzzle_have', psrc.indexOf('function on_new_pos(')));
     ok('a detected variant holds the search until the panel reopens on the right engine, and the reopen releases it',
        /variant_switch_pending = true;\s*abandon_search\(\);\s*(\/\/[^\n]*\s*)*setTimeout\(\(\) => apply_detected_variant\(v\)\.catch\(/.test(psrc)
        && /if \(variant_switch_pending\) \{ abandon_search\(\); return; \}/.test(onp) && /variant_switch_pending = false;/.test(init)); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource();
     // no search is sent into a WASM engine that is still loading; initialize_engine drives it after the preamble
     const init = psrc.slice(psrc.indexOf('async function initialize_engine('), psrc.indexOf('engine_ready = true;', psrc.indexOf('async function initialize_engine(')));
     ok('a position that arrives while the WASM engine loads is held, not searched, and the init drives it after ucinewgame/isready',
        /\} else if \(wasm_engine_loading\) \{[\s\S]{0,600}?wasm_search_held = true;\s*\} else \{/.test(psrc)
        && /wasm_engine_loading = true;\s*try \{ await ensure_offscreen_engine\(config\.engine\); \}\s*catch \(e\) \{ wasm_search_held = false; throw e; \}\s*finally \{ wasm_engine_loading = false; \}/.test(init)
        && /send_engine_uci\('isready'\);[\s\S]*const held = wasm_search_held;\s*wasm_search_held = false;\s*if \(\(search_was_live \|\| held\) && last_eval\.fen\)/.test(init)); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     // crazyhouse drops: the panel passes a legal drop on our turn, the page carries it from the pocket
     const premove_reply_playable_src = declSrc(psrc, 'premove_reply_playable') + '\n';
     const c = vm.createContext({console}); c.self = c; vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
@@ -2180,10 +2180,10 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('...and the move path drags from the pocket with the drag floor, keeps Fitts out of it, and lets a verified drop through',
        /const pocket = pocketPieceBounds\(move\[0\]\);[\s\S]{0,700}const dragMs = Math\.max\(approachMs \+ travelMs, DRAG_MIN_MS\);\s*await simulateDragSquares\(pocket, getBoundsFromCoords\(move\.substring\(2, 4\)\)/.test(csrc)
        && /getMoveTime\(\) \* \(isDrop \? 1 : fittsScale/.test(csrc) && /if \(!DROP_RE\.test\(move \?\? ''\) && !UCI_RE\.test\(move \?\? ''\)\) \{\s*return simulateMove\(move, deselect\);/.test(csrc)); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource();
     ok('picking the 4-player engine by hand remembers the engine it replaced, so the switch back restores it',
        /if \(key === 'engine'\) fourpc_follow_load\(\);\s*if \(key === 'engine' && FOURPC_ENGINES\.includes\(parse\(elem\.value\)\)\s*&& !FOURPC_ENGINES\.includes\(config\.engine\) && !fourpc_prev_engine\) \{\s*fourpc_prev_engine = config\.engine;\s*fourpc_follow_save\(\);\s*\}\s*if \(key === 'engine'\) stop_current_engine\(\);/.test(psrc)); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource();
     // the Humanize guards: run the real block against the real chess.js
     const hzGuards = declsOf(psrc, HZ_GUARD_NAMES);
     const g = vm.createContext({}); g.self = g;
@@ -2248,7 +2248,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        && /alts\.filter\(l => line_cp_ours\(l\) >= HZ_LONG_MATE_KEEP_CP && !hangs\(l\)\)/.test(psrc)
        && /humanize_target\(\) && !ONE_PASS_ENGINES\.includes\(config\.engine\)\) \? humanize_game_run\(\)/.test(psrc)
        && /const guards = humanize_flag\('humanize_guards', true\);/.test(psrc)); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource();
     // Scale Errors to the Clock: the shipped Stage C tables and the scaling, run as they are
     const hzTc = declsOf(psrc, HZ_TC_NAMES);
     const t = vm.createContext({}); vm.runInContext(hzTc, t);
@@ -2285,7 +2285,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('Scale Errors to the Clock: a settings row, registered OFF by default, label and tip in all 14 locales',
        /id="humanize_tc_scale_checkbox"/.test(gh) && /registerFormElement\('humanize_tc_scale', 'Scale Errors to the Clock:', 'checkbox', false\)/.test(gj)
        && locs.every(l => l['set.humanize_tc_scale'] && l['set.tip.humanize_tc_scale'])); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource();
     // Stage B: Maia picks the deviation (B1) and where errors land (B2) -- the real guards block
     const hzGuards = declsOf(psrc, HZ_GUARD_NAMES);
     const g = vm.createContext({}); vm.runInContext(hzGuards, g);
@@ -2312,7 +2312,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     // rates; the owner removed it. No row, no registration, no reader, no locale strings, and the
     // Err Like Your Rating shares are the clock multipliers alone. The one place the id may still
     // appear is config-store's RETIRED_SETTINGS, which keeps a custom hotkey slot off it (audit 3.1.335 CONFIG-1).
-    const srcAll = ['src/popup/popup.js', 'src/scripts/config-store.js', 'src/scripts/content-script.js', 'src/options/pages/review/review.js'].map(f => fs.readFileSync(ROOT + '/' + f, 'utf8')).join('\n')
+    const srcAll = [...panelFiles(), 'src/scripts/config-store.js', 'src/scripts/content-script.js', 'src/options/pages/review/review.js'].map(f => fs.readFileSync(ROOT + '/' + f, 'utf8')).join('\n')
         .replace(/RETIRED_SETTINGS: \[[^\]]*\]/, '') + gh + gj;
     ok('SIMP-WHERE: Mistakes Where People Make Them is gone: no row, no setting, no hazard code, no strings',
        !/humanize_maia_where|hz_where_|hz_p_err|HZ_WHERE_|whereK/.test(srcAll) && locs.every(l => !('set.humanize_maia_where' in l) && !('set.tip.humanize_maia_where' in l))
@@ -2323,7 +2323,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const names = fs.readdirSync(ROOT + '/src/i18n/locales').map(f => f.slice(0, -5));
     ok('SIMP-WHERE: the Suggest a Human Error tip no longer names Mistakes Where People Make Them, in the markup or in any of the 14 locales',
        !/Where People Make Them/.test(gh) && names.length === 14 && names.every(n => gone[n] && !JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + n + '.json', 'utf8'))['set.tip.human_error'].includes(gone[n])), names); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource();
     // Err Like Your Rating: the real HUMANIZE MATCH block (it calls hz_maia_weighted from the guards block)
     const sl = (a, b) => psrc.slice(psrc.indexOf(a), psrc.indexOf(b));
     const g = vm.createContext({});
@@ -2452,7 +2452,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 // ---- PLAY-3: a puzzle answer does not survive its pause into a new board ----------------------
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const request_automove_src = declSrc(psrc, 'request_automove') + '\n';
     const c = vm.createContext({console: {log() {}}, sent: [], timers: [], setTimeout: (f) => { c.timers.push(f); return 1; }, clearTimeout() {}});
     // the fire-time re-check (POPUP3-1) reads PANEL_BOOTED and Autoplay, so the context has the panel up and Autoplay on
@@ -2469,7 +2469,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- PLAY-4: Puzzle Mode plays the engine's move -------------------------------------------
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     ok('book, playstyle and contempt all stand down in Puzzle Mode',
        /const book = config\.puzzle_mode \? null : book_pick\(last_eval\.fen\);/.test(psrc)
        && /const styled = config\.puzzle_mode \? best : playstyle_pick\(best\);/.test(psrc)
@@ -2478,7 +2478,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- PLAY-5: Play Book Moves has moves to choose from ----------------------------------------
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const src_MULTIPV_FLOOR_MODES = declsOf(psrc, ['MULTIPV_FLOOR_MODES', 'style_needs_lines', 'BOOK_MULTIPV', 'multipv_floor']) + '\n';
     const explorer_enabled_src = declSrc(psrc, 'explorer_enabled') + '\n';
     const c = vm.createContext({});
@@ -2491,7 +2491,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- PLAY-6: Suggest a Human Error never widens a search we play from ------------------------
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const c = vm.createContext({});
     vm.runInContext(`const HUMANIZE_DEEP_MULTIPV = 20; var config = {};` + (declSrc(psrc, 'human_error_lines') + '\n'), c);
     const f = (cfg) => vm.runInContext(`config = ${JSON.stringify(cfg)}; human_error_lines()`, c);
@@ -2502,7 +2502,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- PLAY-8: a hazard of zero stays zero ------------------------------------------------------
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const c = vm.createContext({});
     vm.runInContext((declSrc(psrc, 'hz_scale_rates') + '\n'), c);
     const r = vm.runInContext(`hz_scale_rates({top: 80, inaccuracy: 10, mistake: 6, blunder: 4}, {inaccuracy: 0, mistake: 1, blunder: 0})`, c);
@@ -2512,13 +2512,13 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- ENG-5: a crash on a held position analyses it again ----
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     ok('the crash path re-drives a held position', /force re-analysis on next fen poll[\s\S]{0,120}if \(setup_fen\) on_new_pos\(setup_fen, setup_fen, ''\);/.test(psrc));
 }
 // ---- ENG-7: a one-pass answer cannot be taken for the next position ----
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const i = psrc.indexOf('function on_engine_response(message) {');
     const head = psrc.slice(i, psrc.indexOf('last_info_at = Date.now();   // the panel is HEARING', i));
     const c = vm.createContext({console: {log() {}, warn() {}}});
@@ -2541,7 +2541,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- ENG-9: a failed net pass is not a draw ----
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     ok('a one-pass (none) with legal moves left says the net failed, before any game-over text',
        /if \(is_one_pass\(\) && !mated && end\.moves\(\)\.length\) \{\s*(\/\/[^\n]*\s*)*update_best_move\(i18n\('panel\.msg\.net_failed'/.test(psrc)
        && psrc.indexOf("'panel.msg.net_failed'") < psrc.indexOf("'panel.msg.stalemate'"));
@@ -2549,7 +2549,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- ENG-3 / ENG-4: a superseded native frame is not an answer ----
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const ssp = ['search_same_position', 'search_again_at_new_width', 'SUPERSEDED_TRIES', 'superseded_tries', 'REMOTE_RETRY_MS', 'remote_retry', 'retry_search_later', 'on_remote_result'].map(n => declSrc(psrc, n)).join('\n');
     const c = vm.createContext({timers: [], setTimeout: (f) => { c.timers.push(f); return c.timers.length; }, clearTimeout() {}, answers: [], idle: [], Math,
         is_remote: () => true, bgTrace() {}});
@@ -2585,7 +2585,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- SYS-4: arrow evals recover from a dead engine ----
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const ua_ask_src = declSrc(psrc, 'ua_ask') + '\n';
     const c = vm.createContext({setTimeout, clearTimeout});
     vm.runInContext(`const UA_TIMEOUT_MS = 1, UA_MOVETIME_MS = 1; var ua_id = 'x', ua_ready = 1, ua_serial = Promise.resolve(), disposed = 0, fail = null;
@@ -2605,7 +2605,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- SYS-6: a new position or Re-detect ends the old panel line ----
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     ok('Re-detect and a set FEN both reset the line',
        /stash_setup_state\(\);\s*panel_line_reset\(''\);/.test(psrc)
        && /setup_fen = parsed;\s*stash_setup_state\(\);\s*panel_line_reset\(parsed\);/.test(psrc));
@@ -2613,14 +2613,14 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- SYS-9: the out-of-book latch ----
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const n = (psrc.match(/explorer_out_of_book = false; explorer_data = null; explorer_empty_streak = 0;/g) || []).length;
     ok('Re-detect and walking the line clear it too', n >= 5 && /panel\.fen\.walking_line[\s\S]{0,200}explorer_out_of_book = false;/.test(psrc), n);
 }
 // ---- SYS-8: holds out longest ----
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const c = vm.createContext({});
     vm.runInContext(`var tablebase_data = {fen: 'F', category: 'loss', moves: [{uci: 'a', category: 'win', dtm: 9}, {uci: 'b', category: 'win', dtm: 3}]};` + (declSrc(psrc, 'tablebase_reason') + '\n'), c);
     ok('the move that loses slowest gets the reason, the quick loss does not',
@@ -2629,13 +2629,13 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- SYS-13: the Analysis Board link keeps the side to move ----
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     ok('whole FEN, and a variant missing from the map falls back', /analysis\/\$\{variant\}\/\$\{last_eval\.fen\.replace\(\/ \/g, '_'\)\}/.test(psrc) && /variantNameMap\[config\.variant\] \|\| 'standard'/.test(psrc));
 }
 // ---- SYS-14: the auto-flip notice keeps the fix chips ----
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     ok('the notice is passed in, and nothing overwrites the chips afterwards',
        /render_unsure\(low, res\.unresolved \|\| \[\], auto_flipped \? i18n\('panel\.fen\.auto_flipped'/.test(psrc)
        && !/if \(auto_flipped\) setup_fen_msg/.test(psrc) && /el\.textContent = lead \|\|/.test(psrc));
@@ -2643,7 +2643,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- OPT-10: Search Time has a floor everywhere ----
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const html = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const a = psrc.indexOf('function clamp_compute_time(');
     const clamp = vm.runInNewContext('(' + psrc.slice(a, psrc.indexOf('\n', a)) + ')');
@@ -2657,14 +2657,14 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- OPT-15: a language change reaches an open panel ----
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     ok('language is live, and the listener reloads the strings',
        /const LIVE_CONFIG_KEYS = \[\s*'language',/.test(psrc) && /if \(key === 'language'\) load_language\(value\)\.then\(apply_language\);/.test(psrc));
 }
 // ---- SIMP-PUZZLEDELAY: the two puzzle delays are fixed at 300 ms and no longer settings ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'), csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const psrc = panelSource(), csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8'), gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const c = vm.createContext({MephistoConfig: {get: () => '1500'}, config: {puzzle_delay: 1500, puzzle_next_delay: 1500}});
     vm.runInContext(psrc.slice(psrc.indexOf('const PUZZLE_MOVE_DELAY_MS'), psrc.indexOf('\n', psrc.indexOf('function puzzle_move_delay_ms()'))) + '\n'
@@ -2675,7 +2675,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- SIMP-DIAG: the panel has no Copy Diagnostics row; the hotkey and the settings button still copy the report ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const ph = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8'), pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'), pc = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
+    const ph = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8'), pj = panelSource(), pc = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8'), gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     ok('SIMP-DIAG: no qs_copydiag row, wiring, rule or tip is left in the panel', !/qs_copydiag|panel\.tip\.copy_diagnostics/.test(ph + pj + pc)
        && fs.readdirSync(ROOT + '/src/i18n/locales').every(f => !('panel.tip.copy_diagnostics' in JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8')))));
@@ -2687,7 +2687,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- SIMP-MORE: the panel's set-once rows fold behind a More button; the fold persists and the hotkeys still reach the rows ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const ph = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8'), pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'), pc = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
+    const ph = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8'), pj = panelSource(), pc = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
     const body = (id) => { const a = ph.indexOf(`<div class="qs-more" id="${id}" hidden>`); return a < 0 ? '' : ph.slice(a, ph.indexOf('\n</div>\n', a)); };
     const ids = (s) => [...s.matchAll(/<(?:input|select|span|button)[^>]*\bid="(qs_[a-z0-9_]+)"/g)].map(m => m[1]);
     const play = body('qs_more_play_body'), eng = body('qs_more_engine_body');
@@ -2725,7 +2725,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.328 CLICK-1: local backends go through the worker, not a content-script fetch ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const bsrc = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const call_backend_src = declSrc(psrc, 'call_backend') + '\n';
     const c = vm.createContext({sent: [], answer: null, TypeError, Error});
@@ -2752,7 +2752,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.328 PLAY-1: Humanize respects the clock with no pacing mode on ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const src_HZ_CLOCK_SHARE_MAX = declsOf(s, ['HZ_CLOCK_SHARE_MAX', 'HZ_RAIL_JITTER', 'hz_rail_cap', 'HZ_MOVES_LEFT_P90', 'HZ_FLOOR_MS',
         'HZ_GUARD_SHARE', 'hz_moves_left', 'hz_flag_guard_ms', 'hz_flag_guard', 'HZ_INC_THINK_SHARE', 'hz_inc_think_ms', 'hz_clock_rail']) + '\n';
     const c = vm.createContext({Date, Math, last_clocks: null, parseInt, String, Number});
@@ -2803,7 +2803,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.328 PLAY-2: the book width lifts wherever the explorer cannot answer ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const src_MULTIPV_FLOOR_MODES = declsOf(psrc, ['MULTIPV_FLOOR_MODES', 'style_needs_lines', 'BOOK_MULTIPV', 'multipv_floor']) + '\n';
     const explorer_enabled_src = declSrc(psrc, 'explorer_enabled') + '\n';
     const c = vm.createContext({});
@@ -2818,7 +2818,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.328 PLAY-3: a style or contempt pick never replaces Humanize's error ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     ok('Humanize: only book and tablebase override its pick; style and contempt only replace the engine move',
        /if \(tb_ok \|\| book_ok\) pick\.move = played;\s*else if \(pick\.move === best && played !== best\) pick\.move = played;/.test(s)
        && !/if \(tb_ok \|\| played !== best\) pick\.move = played;/.test(s));
@@ -2826,7 +2826,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.328 PLAY-4: a position answered by an instant premove reply is not played again ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const sent = s.indexOf('instant_reply_fen = fen;'), req = s.indexOf('request_automove(instant);');
     ok('the instant reply records its position before sending', sent > 0 && sent < req && req - sent < 80);
     ok('on_new_pos clears it, and the search path skips that position',
@@ -2836,7 +2836,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.328 PLAY-5: a finished game is scored for the side we played in it ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const session_note_game_src = declSrc(s, 'session_note_game') + '\n';
     // the game is open (moved in from this page): only an open game is folded (audit 3.1.337 POPUP5-2)
     const c = vm.createContext({session: {day: 1, games: 0, acc: [], open: [{id: 'g', acc: null}]}, session_day: () => 1, session_fresh: () => ({}), session_save() {},
@@ -2850,7 +2850,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.328 ENGINE-1: a loading engine is not revived, and init drops the old load's queue ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const o = fs.readFileSync(ROOT + '/src/offscreen/offscreen.js', 'utf8');
     const src_engine_loading_since = declsOf(s, ['engine_loading_since', 'ENGINE_LOAD_GRACE_MS', 'revive_if_engine_silent']) + '\n';
     const c = vm.createContext({Date, console: {warn() {}}, PANEL_BOOTED: true, search_active: true, last_info_at: Date.now() - 10000,
@@ -2878,7 +2878,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.328 ENGINE-4: a Maia premove answer is paired with the kick that asked it ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const maia2_on_line_src = declSrc(s, 'maia2_on_line') + '\n';
     const fired = [];
     const c = vm.createContext({clearTimeout() {}, premove_tracker: {fen: 'F2', premoved: false}, maybe_premove_forced_reply: l => fired.push(l.reply),
@@ -2892,7 +2892,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.328 ENGINE-5: a push that is not adopted leaves `turn` as it was ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const a = s.indexOf('const turn_before = turn;'), b = s.indexOf('// Manual turn override (header king switch)', a);
     const block = s.slice(a, b);
     ok('unparseable, empty, illegal and display-only pushes all restore turn', (block.match(/turn = turn_before;/g) || []).length === 4);
@@ -2900,7 +2900,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.328 SYS-1: diagnostics carry the route, never a game id or a username ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const src_DIAG_ROUTE_WORDS = declsOf(s, ['DIAG_ROUTE_WORDS', 'diagnostics_path_shape']) + '\n';
     const c = vm.createContext({}); vm.runInContext(src_DIAG_ROUTE_WORDS, c);
     const f = p => vm.runInContext(`diagnostics_path_shape(${JSON.stringify(p)})`, c);
@@ -2913,7 +2913,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.328 PAGE-1: variant auto-detect leaves nothing in the site's sessionStorage ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const src = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const src = panelSource();
     const src_maybe_autodetect_variant = declsOf(src, ['maybe_autodetect_variant']) + '\n';
     const run = (inPage) => {
         const store = new Map(), applied = [];
@@ -2933,7 +2933,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.328 PAGE-4: Read Solutions From The Page answers in the toolbar popup ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const src = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const src = panelSource();
     const pcr = ['puzzle_capture_remote', 'ask_tab_puzzle_capture', 'try_puzzle_capture'].map(n => declSrc(src, n)).join('\n');
     const FEN = '6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1';
     const mk = (answer) => {
@@ -2957,7 +2957,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.328 ANALYSIS-9: a late explorer answer for an earlier position is dropped ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const src = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const src = panelSource();
     const request_explorer_src = declSrc(src, 'request_explorer') + '\n';
     const pending = [];
     const c = vm.createContext({explorer_enabled: () => true, explorer_out_of_book: false, document: {hidden: false}, config: {}, console: {warn() {}},
@@ -2975,7 +2975,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.328 OPT-3: a Settings-page change shows in the open panel's own rows ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const src = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const src = panelSource();
     const sync_quick_settings_src = declSrc(src, 'sync_quick_settings') + '\n';
     const els = {};
     for (const id of ['qs_playstyle', 'qs_tb_show', 'qs_fourpc_mode', 'qs_lines', 'qs_maia2_oppo']) els[id] = {value: 'old'};
@@ -2992,7 +2992,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // default of one line and the Lines stepper has nothing to show or hide.
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const src = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const src = panelSource();
     const a = src.indexOf("['qs_lines', 'multiple_lines', v => parseInt(v) || 1],"), b = src.indexOf('if (is_remote() && (', a);
     ok('the qs_lines change handler re-searches at the new width and leaves the Playstyle row alone',
        /if \(key === 'multiple_lines'\) search_again_at_new_width\(\);/.test(src.slice(a, b)) && !/update_playstyle_row/.test(src.slice(a, b)));
@@ -3000,7 +3000,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.328 OPT-5: the Tablebase Display row follows the Tablebase toggle ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const src = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const src = panelSource();
     const update_tb_show_row_src = declSrc(src, 'update_tb_show_row') + '\n';
     const row = {style: {display: 'none'}};
     const c = vm.createContext({PANEL_ROOT: {getElementById: () => row}, config: {tablebase: true}});
@@ -3014,7 +3014,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.328 OPT-6: the Elo label keeps the cap in a translated panel ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const src = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const src = panelSource();
     const html = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
     const paint_elo_slider_src = declSrc(src, 'paint_elo_slider') + '\n';
     const label = {textContent: ''}, slider = {value: '0'};
@@ -3033,7 +3033,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.328 OPT-7: a rebuilt English panel drops a translated table still in memory ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const src = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const src = panelSource();
     const m = /const wantLang = config\.language \|\| MephistoI18n\.DEFAULT_LANG;\s*if \((.*)\) \{\s*load_language\(wantLang\)/.exec(src);
     const cond = (language, lang) => vm.runInNewContext(`const wantLang = config.language || MephistoI18n.DEFAULT_LANG; ${m[1]}`,
         {config: {language}, MephistoI18n: {DEFAULT_LANG: 'en', lang}});
@@ -3043,7 +3043,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.328 OPT-8: clearing a hotkey removes its hint from the panel ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const src = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const src = panelSource();
     const annotate_hotkey_labels_src = declSrc(src, 'annotate_hotkey_labels') + '\n';
     const removed = [];
     const hk = {remove: () => removed.push('row')}, barHk = {remove: () => removed.push('bar')};
@@ -3059,7 +3059,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- NATIVE-3: the native analyse carries its MultiPV ----
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const src = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const src = panelSource();
     ok('NATIVE-3: a native analyse sends the width its configure pushes',
        /native_send\('analyse', \{fen, time, moves, depth, nodes, multipv: remote_multipv_set \?\? undefined\}/.test(src));
     const host = fs.readFileSync(ROOT + '/native-host/uci-native-host.py', 'utf8');
@@ -3075,7 +3075,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- NATIVE-11: native Fairy refuses the four python-chess-less variants with its own line ----
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const src = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const src = panelSource();
     const helpers = ['err_line', 'err_code_line', 'err_fail'].map(n => declSrc(src, n)).join('\n');
     const a = src.indexOf('const NATIVE_BOARDLESS_VARIANTS');
     const fn = src.slice(a, src.indexOf('\n    if (uses_cloud()) {', a));
@@ -3114,7 +3114,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.329 PLAY-1: a book or tablebase move leaves Err Like Your Rating's rolled error owed ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const fnS = (n) => declSrc(s, n) + '\n';
     const c = vm.createContext({console: {log() {}, warn() {}}, Math, Date, Map, String, parseInt, Number, Infinity});
     // humanize_pick, real, with Err Like Your Rating's real debt arithmetic; the roll is stubbed to a
@@ -3154,7 +3154,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.329 PLAY-3: a re-sent move is counted once in Session Stats ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const request_automove_src = declSrc(s, 'request_automove') + '\n';
     const clr = s.indexOf('if (fen !== session_counted_fen) session_counted_fen = null;');   // keyed on itself since audit 3.1.330 PLAYB-2
     const c = vm.createContext({console: {log() {}}, Date, Number, Math, counted: [], sent: []});
@@ -3179,7 +3179,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.329 OPT-1: a Settings-page Four-player Mode / Help Mode / Autoplay change re-analyses the 4PC board ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const c = vm.createContext({JSON, console: {log() {}, warn() {}}, listener: null, pushed: 0, asked: 0,
         chrome: {storage: {onChanged: {addListener(f) { c.listener = f; }}}}});
     vm.runInContext(`var config_watch_on = false, PANEL_BOOTED = true, resync_after_config_change = false, fen_request_inflight = false, setup_fen = null;
@@ -3203,7 +3203,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.329 ENGINE-2: a stop charged during a load is not written off at readyok ----
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const i = psrc.indexOf('function on_engine_response(message) {');
     const head = psrc.slice(i, psrc.indexOf('last_info_at = Date.now();   // the panel is HEARING', i));
     const a = psrc.indexOf('chrome.runtime.onMessage.addListener((msg) => {\n    if (!PANEL_BOOTED || !msg || !msg.fromOffscreen) return;');
@@ -3247,7 +3247,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.329 ENGINE-3: a page-read Maia-2 opponent rating stays in its own panel ----
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const a = psrc.indexOf('function set_maia2_oppo('), b = psrc.indexOf('\n}\n', a) + 3;
     // Two panels sharing one config store. The other panel's live-config listener adopts a stored
     // maia2_oppo_elo, abandons and re-asks its page, whose push carries ITS opponent's rating.
@@ -3285,7 +3285,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.329 PAGE-6: the clipboard fallback never writes into the site's DOM ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const src = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const src = panelSource();
     const copy_text_src = declSrc(src, 'copy_text') + '\n';
     const run = async (inPage, panelOpen) => {
         const site = [], shadow = [];
@@ -3310,7 +3310,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.329 NATIVE-1 (= CLICK-1 = SYS-2): the HTTP Remote Engine never gets the hour-long rail, and nodes reach it ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     // the real budget lines of on_new_pos's remote branch, from the Analysis Limit read to the cap
     const a = psrc.indexOf('        const limit = open_ended ? analysis_limit_value('), b = psrc.indexOf('        const posKey = ', a);
     const src_ANALYSIS_LIMIT_MAX = declsOf(psrc, ['ANALYSIS_LIMIT_MAX', 'ANALYSIS_LIMIT_MODES', 'analysis_limit_value']) + '\n';
@@ -3351,7 +3351,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.329 ENGINE-1 (= CLICK-2): no Remote Engine fetch outlives Chrome's 30 s worker fetch limit ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const bsrc = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     // 1. the budget: the real lines of on_new_pos's remote branch
     const a = psrc.indexOf('        const limit = open_ended ? analysis_limit_value('), b = psrc.indexOf('        const posKey = ', a);
@@ -3413,7 +3413,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- NATIVE-7 (audit 3.1.329): the Fairy net fetch skips exactly the variants the panel refuses natively ----
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const src = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const src = panelSource();
     const decl = src.slice(src.indexOf('const NATIVE_BOARDLESS_VARIANTS'), src.indexOf('};', src.indexOf('const NATIVE_BOARDLESS_VARIANTS')) + 1);
     const panel = Object.keys(vm.runInNewContext('(' + decl.slice(decl.indexOf('{')) + ')')).sort();
     // the fetcher asks python-chess, as the host does; run it when this machine can (python3 + chess)
@@ -3432,7 +3432,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
 // ---- X1-5: a Manual Mode change (panel switch or Settings page) clears the 4PC dedupe, so the held position is played ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     // the gate this depends on: Manual Mode holds the 4PC automove
     ok('X1-5: the 4PC automove is gated on Manual Mode', /if \(ours && config\.autoplay && !config\.help_mode && !config\.manual_mode\) request_automove_4pc\(best\);/.test(s));
     const c = vm.createContext({JSON, console: {log() {}, warn() {}}, listener: null,
@@ -3452,7 +3452,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
        /if \(key === 'autoplay' \|\| key === 'help_mode' \|\| key === 'manual_mode'\) fourpc_last = '';/.test(s));
 }
 // ---- audit 3.1.330 SCRAPEB-1: a set-up start's en-passant square reaches the panel ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     // the REAL fenToPuzString (content script) feeding the REAL parse_position_from_response (panel)
     const d0 = csrc.indexOf('const DEFAULT_POSITION ='), dEnd = csrc.indexOf(';', d0) + 1, f0 = csrc.indexOf('function fenToPuzString(fen)');
     const cc = vm.createContext({}); vm.runInContext(csrc.slice(d0, dEnd) + '\n' + (declSrc(csrc, 'fenToPuzString') + '\n'), cc);
@@ -3479,7 +3479,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
 // ---- audit 3.1.330 PLAYA-1: no blind premove in Crazyhouse, where chess.js lists no drops ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const cut = (a, b) => { const i = psrc.indexOf(a), j = psrc.indexOf(b, i); return i < 0 || j < 0 ? '' : psrc.slice(i, j); };
     const c = vm.createContext({}); c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
@@ -3506,7 +3506,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
 // ---- audit 3.1.330 PLAYA-2: a premove reply yields to the tablebase and the books ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const fn = (name) => { try { return declSrc(psrc, name) + '\n'; } catch (e) { return ''; } };
     const c = vm.createContext({console: {log() {}, warn() {}}}); c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
@@ -3548,7 +3548,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
 // ---- audit 3.1.330 PLAYA-5: explorer castling is stored as the engine writes it ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const fn = (name) => { try { return declSrc(psrc, name) + '\n'; } catch (e) { return ''; } };
     let answer = null;
     const c = vm.createContext({explorer_enabled: () => true, explorer_out_of_book: false, document: {hidden: false}, console: {warn() {}},
@@ -3575,7 +3575,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
 // ---- audit 3.1.330 PLAYA-6: Manual Mode's key plays the tablebase move on a WASM engine too ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const fn = (name) => { try { return declSrc(psrc, name) + '\n'; } catch (e) { return ''; } };
     const fen = '8/8/8/4k3/8/8/4P3/4K3 w - - 0 1';
     const c = vm.createContext({config: {manual_mode: true}, our_side: () => 'white', premove_reply_playable: () => true,
@@ -3597,8 +3597,14 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
 // copy never ran, and a fix patched into the dead copy passed review while the suite went red.
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const files = ['src/popup/popup.js', 'src/scripts/content-script.js', 'src/scripts/background-script.js',
+    const files = [...panelFiles(), 'src/scripts/content-script.js', 'src/scripts/background-script.js',
         'src/offscreen/offscreen.js', 'src/options/pages/analysis/analysis.js', 'src/options/pages/review/review.js'];
+    // the panel files share no scope, but a name declared in two of them is ambiguous to every by-name slice
+    {
+        const names = (panelSource().match(/^(?:async )?function [A-Za-z0-9_$]+/gm) || []).map(d => d.replace(/^(?:async )?function /, ''));
+        const dup = [...new Set(names.filter((n, i) => names.indexOf(n) !== i))];
+        ok('panel files: no top-level function is declared in two of them', dup.length === 0, dup);
+    }
     for (const f of files) {
         const names = (fs.readFileSync(require('path').join(ROOT, f), 'utf8').match(/^(?:async )?function [A-Za-z0-9_$]+/gm) || [])
             .map(d => d.replace(/^(?:async )?function /, ''));
@@ -3609,7 +3615,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
 // ---- audit 3.1.330 SWALLOW-4: a failed Opponent Prep / Streamer Alert lookup does not latch the opponent ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     // a clock the test moves, so the checks hold with the 2-minute failure cooldown (SWALLOW-4b) in place
     let T = 1e12;
@@ -3665,7 +3671,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
 // ---- audit 3.1.330 SWALLOW-3/4 (4b): a failed archive or streamer lookup waits two minutes before asking again ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const cut = (s, from, to) => { const a = s.indexOf(from), b = s.indexOf(to, a); return (a < 0 || b < 0) ? '' : s.slice(a, b); };
     let T = 1e12;
@@ -3726,7 +3732,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
 // ---- audit 3.1.330 CLICKA-1: a 4PC `resume` push of the same position re-issues the held move ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const ri = s.indexOf("if (typeof response.dom === 'string' && response.dom.startsWith('4PC:')) {");
     const route = s.slice(ri, s.indexOf('\n            }\n', ri) + 15);
     const fn = (declSrc(s, 'on_new_pos_4pc') + '\n');
@@ -3765,7 +3771,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
 // ---- audit 3.1.330 ENGINEB-3: Read Position brings the panel back once the frame is taken, and shows the model download ----
 (async () => {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const fn = (head, end) => { const a = s.indexOf(head), b = s.indexOf(end, a); return a < 0 || b < 0 ? '' : s.slice(a, b); };
     const code = declSrc(s, 'panel_hide') + '\n' + fn('async function with_panel_hidden(', '\n}\n') + '\n}\n'
         + fn('function download_progress_text(', '\n}\n') + '\n}\n'
@@ -3814,7 +3820,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.330 STUBS-3: the toolbar popup's orphan detector calls a healthy tab dead ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const a = s.indexOf('let relay_failures = 0;'), b = s.indexOf('function send_to_active_tab', a);
     const c = vm.createContext({console: {warn() {}, log() {}}, shown: []});
     let res;
@@ -3848,7 +3854,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.330 CONTEXT-2 = STUBS-2: the toolbar popup adopts every other tab's scrape pushes ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const cut = (from, to) => { const a = s.indexOf(from), b = s.indexOf(to, a); return (a < 0 || b < 0) ? '' : s.slice(a, b); };
     // the head of the real initPanel, up to where it marks itself booted, and the real cross-tab guard
     const head = cut('async function initPanel(root, tabId) {', '    PANEL_BOOTED = true;');
@@ -3878,7 +3884,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.330 STUBS-1 (hardening): the toolbar popup answers an awaited click through sendResponse ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const a = s.indexOf('if (!IS_CONTENT_SCRIPT) chrome.runtime.onMessage.addListener(');
     const b = s.indexOf('// FALLBACK poll only', a);
     const c = vm.createContext({IS_CONTENT_SCRIPT: false, listeners: [],
@@ -3909,7 +3915,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.330 STUBS-4 = SWALLOW-5: an in-page panel orphaned by an extension reload says so and stops ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const a = s.indexOf('function extension_context_lost()'), b = s.indexOf('setInterval(stop_if_orphaned', a);
     const run = (isCs, runtime) => {
         const c = vm.createContext({IS_CONTENT_SCRIPT: isCs, chrome: {runtime}, console: {warn() {}}, suspended: 0, idle: '', status: ''});
@@ -3935,7 +3941,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.330 CONTEXT-4 + SYSA-2: toolbar-popup diagnostics read the tab, not the popup page ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const cut = (t, from, to) => { const a = t.indexOf(from), b = t.indexOf(to, a); return (a < 0 || b < 0) ? '' : t.slice(a, b); };
@@ -3997,7 +4003,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.330 CLICKB-2 = PAGEA-2: the toolbar popup's board drawings go when the popup closes ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const cut = (t, from, to) => { const a = t.indexOf(from), b = t.indexOf(to, a); return (a < 0 || b < 0) ? '' : t.slice(a, b); };
     // popup side: the real initPanel head opens the port to the tab it bound to
@@ -4049,7 +4055,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.330 ENGINEA-1: depth mode on a native host or the Remote Engine searches to the depth, not the Search Time ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     // the real lines of on_new_pos's remote branch, from the Analysis Limit read to the request
     const a = psrc.indexOf('        const limit = open_ended ? analysis_limit_value('), b = psrc.indexOf('        const send_analysis = ', a);
     const src_ANALYSIS_LIMIT_MAX = declsOf(psrc, ['ANALYSIS_LIMIT_MAX', 'ANALYSIS_LIMIT_MODES', 'analysis_limit_value']) + '\n';
@@ -4088,7 +4094,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.330 ENGINEA-2: an error answer from remote-engine.py is shown, not taken for a finished game ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const fn = (head) => { try { return declSrc(psrc, headName(head)) + '\n'; } catch (e) { return ''; } };
     const e1 = psrc.indexOf('const err_line = '), e2 = psrc.indexOf('\n};\n', psrc.indexOf('const err_fail = ', e1)) + 4;
     const c = vm.createContext({console: {log() {}, warn() {}, error() {}}, shown: [], answer: null});
@@ -4122,7 +4128,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.330 ENGINEA-3 / OPT-2: a new Multi Lines (or Humanize) width re-searches the position on screen ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const i = psrc.indexOf('function search_again_at_new_width('), fn = i < 0 ? '' : (declSrc(psrc, 'search_again_at_new_width') + '\n');
     const c = vm.createContext({log: []});
     vm.runInContext(`var config = {engine: 'sf18-native'}, PANEL_BOOTED = true, last_eval = {fen: 'P'}, remote_multipv_set = 1, release = null;
@@ -4161,7 +4167,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.330 ENGINEA-5: a stop charged during Maia-2's lazy opening-net load is still paid ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const i = psrc.indexOf('function on_engine_response(message) {');
     const head = psrc.slice(i, psrc.indexOf('last_info_at = Date.now();   // the panel is HEARING', i));
     // the real maia2.js, its imports replaced by stubs and the Maia-3 import by a load the test releases
@@ -4209,7 +4215,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.330 OPT-1: no Elo cap is offered for the cloud engines, which cannot apply one ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const gsrc = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const cut = (s, from, to) => { const a = s.indexOf(from), b = s.indexOf(to, a); return a < 0 || b < 0 ? '' : s.slice(a, b + to.length); };
     const c = vm.createContext({});
@@ -4225,7 +4231,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.330 OPT-3: Tablebase, Opening Explorer or Play Book Moves turned on in Settings looks up the position on screen ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const keys = psrc.slice(psrc.indexOf('const LIVE_CONFIG_KEYS'), psrc.indexOf('\n];\n', psrc.indexOf('const LIVE_CONFIG_KEYS')) + 4);
     const wfn = declSrc(psrc, 'watch_config_changes') + '\n';
     // the real storage listener, driven with one Settings-page change at a time
@@ -4261,7 +4267,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.330 NATIVEA-2 / SWALLOW-8: a clicker that answers with an error is not "not running" ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const cut = (from, to) => { const a = s.indexOf(from), b = s.indexOf(to, a); return (a < 0 || b < 0) ? '' : s.slice(a, b); };
     const c = vm.createContext({console: {warn: () => {}}, Date, JSON, String, Error, TypeError, idle_hold_until: 0, shown: '',
         bgTrace: () => {}, set_idle_reason: (t) => { c.shown = t; },
@@ -4292,7 +4298,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.330 CLICKA-3: a drag on the Python backend is one drag, not two clicks ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const cut = (from, to) => { const a = s.indexOf(from), b = s.indexOf(to, a); return (a < 0 || b < 0) ? '' : s.slice(a, b); };
     const c = vm.createContext({console: {warn: () => {}}, Date, JSON, String, Error, TypeError, Number, idle_hold_until: 0, shown: '', calls: [], status: 200,
         bgTrace: () => {}, set_idle_reason: (t) => { c.shown = t; },
@@ -4321,7 +4327,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.330 CLICKB-3: an early book answer does not bring back the last position's engine arrows ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const fnSrc = (head) => declSrc(psrc, headName(head)) + '\n';
     const onpA = psrc.indexOf('function on_new_pos(');
     const clr = psrc.indexOf('if (config.help_mode) request_clear_hint(); // position changed', onpA);
@@ -4347,7 +4353,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.330 PAGEA-6: the in-page board never falls back to a site-relative piece path ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const a = psrc.indexOf('pieceTheme: ', psrc.indexOf('board = MephistoBoard(\'board\', {'));
     const expr = /^pieceTheme: (.*?),\s*(\/\/.*)?$/m.exec(psrc.slice(a))[1];
     const doc = {};
@@ -4370,7 +4376,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // (the cap cost the 1500 calibration 10.38/4.47/1.09 -> 7.30/2.36/0.56%; owner call: calibration first) ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const c = vm.createContext({});
     vm.runInContext(declsOf(s, HZ_MATCH_NAMES), c);
     const v = (e) => JSON.parse(vm.runInContext(`JSON.stringify(${e})`, c));
@@ -4394,7 +4400,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.330 PLAYB-2: a turn searched twice advances Humanize's per-move state once, and Session Stats counts it once ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const fnS = (n) => { try { return declSrc(s, n) + '\n'; } catch (e) { return ''; } };
     const has = s.includes('function hz_turn_begin(');
     const c = vm.createContext({console: {log() {}, warn() {}}, Math, Date, Map, String, parseInt, Number, Infinity});
@@ -4460,7 +4466,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.330 PLAYB-3: the punish swing is measured from the eval of the move we played, not the best line's ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const fnS = (n) => { try { return declSrc(s, n) + '\n'; } catch (e) { return ''; } };
     const has = s.includes('function hz_note_played(');
     const c = vm.createContext({console: {log() {}, warn() {}}, Math, Date, Map, String, parseInt, Number, Infinity});
@@ -4510,7 +4516,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.330 PLAYA-3: the Player Book plays only in standard chess, and is built only from standard games ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const pj = panelSource();
     const c = {console: {log() {}, warn() {}}};
     c.self = c;
     vm.createContext(c);
@@ -4556,7 +4562,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.330 ANALYSISB-6 = SWALLOW-7: a book imported in Settings reaches a panel that had found none ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const pj = panelSource();
     const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const cut = (s, from, to) => { const a = s.indexOf(from), b = s.indexOf(to, a); return (a < 0 || b < 0) ? '' : s.slice(a, b); };
     const F = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -4585,7 +4591,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.330 ANALYSISB-7: the panel's explorer box never shows the previous position's book moves ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const pj = panelSource();
     const cut = (from, to) => { const a = pj.indexOf(from), b = pj.indexOf(to, a); return (a < 0 || b < 0) ? '' : pj.slice(a, b); };
     const box = {innerHTML: '', style: {display: 'none'}};
     let pending = [];
@@ -4624,7 +4630,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.330 BOUNDARY-2: an installed native host older than the panel's protocol is shown as out of date ----
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const want = +((psrc.match(/const NATIVE_HOST_PROTOCOL = (\d+);/) || [])[1]);
     ok('BOUNDARY-2: the panel declares the host protocol it expects', want >= 1, want);
     // every host the installer copies reports the same number in its ping
@@ -4739,7 +4745,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- L10 (audit 3.1.330 follow-up): the toolbar popup's Read Position asks for no snapCaptured notice ----
 (async () => {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const fn = (head, end) => { const a = s.indexOf(head), b = s.indexOf(end, a); return a < 0 || b < 0 ? '' : s.slice(a, b); };
     const code = declSrc(s, 'panel_hide') + '\n' + fn('async function with_panel_hidden(', '\n}\n') + '\n}\n'
         + fn('function download_progress_text(', '\n}\n') + '\n}\n'
@@ -4762,7 +4768,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.330 follow-up L35: a Tetrarch error shows the host's reason in the panel, not a bare "Engine error" ----
 (async () => {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const cut = (from, to) => { const a = s.indexOf(from), b = s.indexOf(to, a); return (a < 0 || b < 0) ? '' : s.slice(a, b); };
     const c = vm.createContext({String});
     vm.runInContext(cut('function native_host_missing(', '\nlet puzzle_last_sent'), c);
@@ -4800,7 +4806,7 @@ print(json.dumps(r))`;
 // ---- audit 3.1.330 follow-up L51: the self-test's "host out of date" names the per-OS update step, not an installer Windows lacks ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'), isrc = fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8');
+    const psrc = panelSource(), isrc = fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8');
     const dir = ROOT + '/src/i18n/locales', locs = Object.fromEntries(fs.readdirSync(dir).map(f => [f.slice(0, -5), JSON.parse(fs.readFileSync(dir + '/' + f, 'utf8'))]));
     // the self-test's text, built as the panel builds it: i18n.js loaded as Windows, the panel's own helper
     const c = vm.createContext({TypeError, Error, Object, String, RegExp, navigator: {platform: 'Win32'}}); c.self = c;
@@ -4820,7 +4826,7 @@ print(json.dumps(r))`;
 // ---- audit 3.1.330 follow-up L55: the amber dot's "out of date" tooltip gives the per-OS update step (right for Tetrarch too) ----
 (async () => {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'), isrc = fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8');
+    const psrc = panelSource(), isrc = fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8');
     const dir = ROOT + '/src/i18n/locales', locs = Object.fromEntries(fs.readdirSync(dir).map(f => [f.slice(0, -5), JSON.parse(fs.readFileSync(dir + '/' + f, 'utf8'))]));
     // the real probe + dot (as BOUNDARY-2 runs them) with i18n.js loaded as Windows, a host reporting no protocol
     const a = psrc.indexOf('function native_host_available('), b = psrc.indexOf('\n}\n', psrc.indexOf('function native_host_probe(')) + 3;
@@ -4849,7 +4855,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.330 follow-up L3: the ponder width is not narrowed by a board-move count in Crazyhouse ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const c = vm.createContext({}); c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
     vm.runInContext('var config = {};' + (declSrc(psrc, 'ponder_line_count') + '\n'), c);
@@ -4862,7 +4868,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.331 POPUP1-1: autoplay plays the engine move with the panel in a non-English language ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'), isrc = fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8');
+    const psrc = panelSource(), isrc = fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8');
     const on_engine_best_move_src = declSrc(psrc, 'on_engine_best_move') + '\n';
     const dir = ROOT + '/src/i18n/locales';
     const run = (lang, side, ponder) => {
@@ -4901,7 +4907,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.331 POPUP1-2: a set position survives an Engine/Variant change and is searched afterwards ----
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const sl = (a, b) => { const s = psrc.indexOf(a), e = psrc.indexOf(b, s); if (s < 0 || e < 0) throw new Error('slice ' + a); return psrc.slice(s, e); };
     const SETUP = '8/8/8/4k3/8/8/4P3/4K3 w - - 0 1', FLIP = '8/8/8/4k3/8/8/4P3/4K3 b - - 0 1';
     // (a) in-page: the REAL stash, panel_reload and suspend; reopenPanel starts with removeOverlay -> suspend
@@ -4963,7 +4969,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.331 POPUP1-3: a late tablebase / own-book answer for the previous position does not replace the current one ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const sl = (a, b) => { const s = psrc.indexOf(a), e = psrc.indexOf(b, s); if (s < 0 || e < 0) throw new Error('slice ' + a); return psrc.slice(s, e); };
     const pending = [];
     const c = vm.createContext({console: {log() {}, warn() {}}, document: {hidden: false}, pending, JSON});
@@ -5001,7 +5007,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.331 POPUP1-4: Three-check is recognised as won on the third check, counted over the move list ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const fn = (name) => { try { return declSrc(psrc, name) + '\n'; } catch (e) { return ''; } };
     const shown = [];
     const c = vm.createContext({console: {log() {}, warn() {}}, shown, JSON}); c.self = c;
@@ -5043,7 +5049,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.331 POPUP2-1 / VISION-1: after Read Position auto-turns a Black-side board, the unsure chips name the turned squares ----
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const fn = (name) => { try { return declSrc(psrc, name) + '\n'; } catch (e) { return ''; } };
     const c = vm.createContext({console, Promise, String, Number, Math, Date}); c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
@@ -5077,7 +5083,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.331 POPUP2-2: Follow Screen explains a castle from a screen-read seed, so the side to move passes on ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const fn = (name) => { try { return declSrc(psrc, name) + '\n'; } catch (e) { return ''; } };
     const c = vm.createContext({}); c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
@@ -5097,7 +5103,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.331 POPUP2-3: the Bot Tricks row shows in the toolbar popup, judged by the bound tab's address ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const botUrl = ['bot_tab_url', 'on_computer_play_page'].map(n => declSrc(psrc, n)).join('\n') + '\n';
     const sync_bot_row_src = declSrc(psrc, 'sync_bot_row') + '\n';
     const run = (content, tabUrl, page) => {
@@ -5119,7 +5125,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.331 POPUP2-4: a pasted bot-trick PGN keeps its moves past a ';' in a brace comment, a full from-square and an '='-less promotion ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const fn = (name) => { try { return declSrc(psrc, name) + '\n'; } catch (e) { return ''; } };
     const c = vm.createContext({}); c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
@@ -5140,7 +5146,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.331 POPUP2-5: Time Trouble caps the simulated move time at its floor and never raises a faster one ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const fn = (name) => { try { return declSrc(psrc, name) + '\n'; } catch (e) { return ''; } };
     const c = vm.createContext({Date, Number, Math});
     vm.runInContext(`var config = {time_trouble: true, time_trouble_at: 30}, last_clocks = {mine: 12, at: Date.now()};
@@ -5159,7 +5165,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- PACE-FLOOR: Pace to Clock only ever shortens; its 150 ms travel floor never raises a faster Move Time ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const fn = (name) => { try { return declSrc(psrc, name) + '\n'; } catch (e) { return ''; } };
     const consts = psrc.match(/^const CLOCK_PACE_SHARE = [^\n]*\n^const CLOCK_PACE_FLOOR_MS = [^\n]*$/m)?.[0] || '';
     const c = vm.createContext({Number, Math});
@@ -5185,7 +5191,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.331 POPUP2-6: walking the panel line stashes the walked-to position, so a panel rebuild restores it ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const fn = (name) => { try { return declSrc(psrc, name) + '\n'; } catch (e) { return ''; } };
     const store = {};
     const c = vm.createContext({JSON, MephistoConfig: {get: (k) => store[k], set: (k, v) => { store[k] = v; }}});
@@ -5213,7 +5219,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.331 POPUP3-1: a puzzle move waiting out its pre-move pause is not played after Close/Panic or a toggle change ----
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const fn = (name) => { try { return declSrc(psrc, name) + '\n'; } catch (e) { return ''; } };
     const sl = (from, to) => { const a = psrc.indexOf(from); return psrc.slice(a, psrc.indexOf(to, a)); };
     const run = async (path, act, after) => {
@@ -5264,7 +5270,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.331 POPUP3-2: Refute Bad Moves judges whose move it was from the position, so a Black-to-move start works ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const fn = (declsOf(psrc, ['draw_refutation']) + '\n');
     // the real classify_history is stubbed to grade the last ply a blunder; the PV walk returns one step
     const drawn = (startFen, moves, ourSide, fen) => {
@@ -5288,7 +5294,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.331 POPUP3-3: a panel closed while a variant auto-detect or a custom-hotkey reopen is pending stays closed ----
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const sl = (from, to) => { const a = psrc.indexOf(from); return psrc.slice(a, psrc.indexOf(to, a)); };
     const fnSrc = (name) => declSrc(psrc, name) + '\n';
     // the variant path: the real detect -> 500 ms -> apply (await the Fairy probe) -> reload, panel_reload in-page
@@ -5329,7 +5335,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.331 POPUP3-4: an engine picked by hand on a 4-player page is not switched back to Tetrarch on the next poll ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const a = psrc.indexOf('let fourpc_prev_engine = null;'), b = psrc.indexOf('function request_automove_4pc(');
     const changes = [];
     const sel = {value: 'stockfish-19-nnue', dispatchEvent: () => { changes.push(sel.value); c.config.engine = sel.value; }};
@@ -5354,7 +5360,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
     vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
     const body = (src, name) => { try { return declSrc(src, name) + '\n'; } catch (e) { return ''; } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const gsrc = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     vm.runInContext(body(psrc, 'accuracy_from_drop') + body(gsrc, 'moveQuality'), c);
     // the 4-player report's own copy, as the expression it evaluates per move
@@ -5377,7 +5383,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.332 POPUP1-1: a mode toggle or the Maia-3 rating on a HELD position searches it again ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const iqs = declSrc(psrc, 'init_quick_settings');
     // runs the REAL init_quick_settings; every name it does not find here is a recording no-op
     const drive = (ids, engine, held, act) => {
@@ -5414,7 +5420,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.332 TETRARCHHOST-1: a host left behind by the 3.1.332 host changes is reported out of date ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const want = +((psrc.match(/const NATIVE_HOST_PROTOCOL = (\d+);/) || [])[1]);
     const outdated = vm.runInNewContext(psrc.match(/const native_host_outdated = [^\n]+/)[0] + '; native_host_outdated', {NATIVE_HOST_PROTOCOL: want, Number});
     // 3.1.331 hosts answered protocol 1; 3.1.332 changed the Tetrarch host contract (abandoned-search discard,
@@ -5428,7 +5434,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.332 POPUP1-2: a known puzzle move armed in the pause is not sent once Puzzle Mode is off or Simon Says on ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const cut = (a, b) => { const s = psrc.indexOf(a), e = psrc.indexOf(b, s + 1); if (s < 0 || e < 0) throw new Error('POPUP1-2 slice ' + a); return psrc.slice(s, e); };
     // runs the REAL maybe_play_puzzle_move and request_automove; the pause timer is fired by hand
     const run = (flip) => {
@@ -5463,7 +5469,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- Hand & Brain never autoplays: the bestmove autoplay gate lists simon_says_mode ----
 {
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const gate = psrc.match(/\} else if \(([^\n]*config\.autoplay && isTerminal)\) \{/);
     if (gate && /!config\.simon_says_mode/.test(gate[1]) && /!config\.help_mode/.test(gate[1]) && /!config\.manual_mode/.test(gate[1]))
         console.log('ok   HANDBRAIN-1: the bestmove autoplay gate refuses while Hand & Brain is on');
@@ -5472,7 +5478,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- SIMP-RM: settings removed from the page; the dead ones are gone everywhere ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const all = ['/src/popup/popup.js', '/src/options/pages/settings/general/general.js', '/src/options/pages/settings/general/general.html',
+    const all = [...panelFiles().map(f => '/' + f), '/src/options/pages/settings/general/general.js', '/src/options/pages/settings/general/general.html',
                  '/src/scripts/config-store.js', '/src/scripts/content-script.js'].map(f => fs.readFileSync(ROOT + f, 'utf8')).join('\n');
     // config-store's RETIRED_SETTINGS may name it: that list keeps a custom hotkey slot off it (audit 3.1.335 CONFIG-1)
     ok('SIMP-RM: Board Animation (read by nothing) has no row, no registration and no config entry',
@@ -5487,7 +5493,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- SIMP-PACE2: Pace to Clock is always on; its switch, panel toggle, hotkey and strings are gone ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const fn = (name) => { try { return declSrc(psrc, name) + '\n'; } catch (e) { return ''; } };
     const consts = psrc.match(/^const CLOCK_PACE_SHARE = [^\n]*\n^const CLOCK_PACE_FLOOR_MS = [^\n]*$/m)?.[0] || '';
     const run = (budget) => {
@@ -5529,7 +5535,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- SIMP-VAR: the two Variance settings are folded into their times, keeping the average ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const fn = (name) => { try { return declSrc(psrc, name) + '\n'; } catch (e) { return ''; } };
     const timing = (stored, human) => {
         const c = vm.createContext({JSON, Math, Number});
@@ -5586,7 +5592,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.332 POPUP2-1: a panel-board move, a line-strip walk or a typed FEN ends Follow Screen ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const fn = (name) => declSrc(psrc, name) + '\n';
     const c = vm.createContext({console, i18n: (k, d) => d});
     c.self = c;
@@ -5630,7 +5636,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.332 POPUP2-2: a follow read in flight when following ends is dropped, and the re-seed count starts over ----
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const fn = (name) => declSrc(psrc, name) + '\n';
     const a = psrc.indexOf('let snap_last_error = null;'), b = psrc.indexOf('\n}\n', psrc.indexOf('async function snap_follow_tick()')) + 3;
     const screen = 'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R';
@@ -5675,7 +5681,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.332 POPUP2-3: under a real win, a reply the 50-move rule saves (blessed-loss) is not a winning move ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const c = vm.createContext({});
     vm.runInContext('var tablebase_data = null;' + (declSrc(psrc, 'tablebase_reason') + '\n'), c);
     const why = (data, uci) => { c.tablebase_data = Object.assign({fen: 'F'}, data); return vm.runInContext(`tablebase_reason('F', ${JSON.stringify(uci)})`, c); };
@@ -5689,7 +5695,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.332 POPUP3-1: a failed 4PC analyse releases the dedupe, so the same board is searched again ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const fn = (declSrc(s, 'on_new_pos_4pc') + '\n');
     const drain = (declSrc(s, 'fourpc_drain') + '\n');
     const c = vm.createContext({console: {log() {}, warn() {}}, Promise, Number, Math, String, sent: [], calc: [], searches: 0});
@@ -5728,7 +5734,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- FOURPC-TIMEOUT-1: a 4PC search the host never answers is given up, so fourpc_busy cannot stick ----
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const c = vm.createContext({Promise, Map, Math, setTimeout, Error, posted: 0});
     vm.runInContext(`var native_seq = 0; const native_pending = new Map(); function native_bg() { return {postMessage() { posted++; }}; }
         ${declSrc(s, 'native_send')}`, c);
@@ -5746,7 +5752,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.332 POPUP3-2: the opponent alert stays silent when the classifier grades the move outside the alert classes ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const cut = (from) => declSrc(s, headName(from)) + '\n';
     const run = (graded) => {
         const c = vm.createContext({Math, sent: [], graded});
@@ -5771,7 +5777,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             ok(`POPUP3-2: a ply the classifier grades ${g} is not toasted as a blunder from the raw drop`, run(g).length === 0, run(g));
     } catch (e) { ok('POPUP3-2: harness ran', false, e.message); }
 }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource();
     // OFFSCREEN-1: the host threw ':hr' away (abandon sweep + idle close); a timed-out ask must make the
     // next one re-run ensureOffscreen + init, for all three askers on the shared client
     const cut = (from, to) => { const a = psrc.indexOf(from); return psrc.slice(a, psrc.indexOf(to, a)); };
@@ -5806,7 +5812,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.332 MAIA-1: Maia-2's SelfElo is the rating of the side to move, so the opponent's turn swaps the pair ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const fnSrc = (head) => { try { return declSrc(psrc, headName(head)) + '\n'; } catch (e) { return ''; } };
     const a = psrc.indexOf('        if (want_multipv !== search_multipv_set) {');
     const block = psrc.slice(a, psrc.indexOf('        send_engine_uci(moves ? `position fen', a));   // the per-search setoption gap, real source
@@ -5836,12 +5842,12 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.333 POPUP4-1: Python Autoplay Backend changed on Settings reaches an open panel ----
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const live = psrc.slice(psrc.indexOf('const LIVE_CONFIG_KEYS = ['), psrc.indexOf('\n];\n', psrc.indexOf('const LIVE_CONFIG_KEYS = [')));
     ok('POPUP4-1 (3.1.333): python_autoplay_backend is a live config key, so a Settings change is pushed to the content script', live.includes("'python_autoplay_backend'")); }
 // ---- audit 3.1.333 POPUP2-1: tablebase asks only inside each variant's tables and drops 'unknown' answers ----
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const c = vm.createContext({});
     vm.runInContext('var config = {};\n' + (declsOf(psrc, ['TABLEBASE_MAX_MEN', 'TABLEBASE_VARIANT_MEN', 'tablebase_max_men']) + '\n'), c);
     const men = (v) => { c.config = {variant: v}; return vm.runInContext('tablebase_max_men()', c); };
@@ -5853,7 +5859,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('POPUP2-1 (3.1.333): premove holding uses the same limit', /tablebase_enabled\(\) && piece_count\(fen\) <= tablebase_max_men\(\)/.test(psrc)); }
 // ---- audit 3.1.333 POPUP1-2/POPUP1-3: horde and racing kings game-over rules ----
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const fn = (name) => { try { return declSrc(psrc, name) + '\n'; } catch (e) { return ''; } };
     const c = vm.createContext({console: {log() {}, warn() {}}, JSON}); c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
@@ -5871,7 +5877,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('POPUP1-3 (3.1.333): Black on the eighth rank (White not there) is a Black win', !!bwin && bwin.winner === 'b', bwin); }
 // ---- audit 3.1.333 POPUP3-4: Err Like Your Rating bars mistake-class drops while winning, as the mix does ----
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const pj = panelSource();
     const i = pj.indexOf('const cap = humanize_thresholds().blunder;');
     const seg = pj.slice(i, i + 800);
     ok('POPUP3-4 (3.1.333): tooBig bars drop class >= 3 while winning', /const tooBig = \(l\) => winning && hz_drop_class\(dropOf\(l\)\) >= 3;/.test(seg)
@@ -5879,7 +5885,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('POPUP3-4 (3.1.333): the match pool filters on tooBig', /alts\.filter\(l => loss\(l\) <= cap && safe\(l\) && !tooBig\(l\)/.test(seg)); }
 // ---- audit 3.1.333 POPUP3-7: the Player book row names why no player could be used ----
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const pj = panelSource();
     const c = {console}; c.self = c; vm.createContext(c);
     vm.runInContext('var TABLEBASE_MAX_MEN = 7;\n'
         + (declsOf(pj, ['feature_rows', 'health_rows']) + '\n'), c);
@@ -5891,7 +5897,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('POPUP3-7 (3.1.333): the shared regex keeps lichess:name and refuses a space', re.test('lichess:abc') && !re.test('a b')); }
 // ---- audit 3.1.333 POPUP2-6: the Why line and the read-position strings go through i18n ----
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const pj = panelSource();
     const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
     const a = pj.indexOf('const WHY_KEY = (() => {'), b = pj.indexOf('\n}\n', pj.indexOf('function why_text(text)')) + 3;
     const c = vm.createContext({}); vm.runInContext('var i18n = (k, d) => `T(${k})`;\n' + pj.slice(a, b) + '\nvar KEYS = Object.values(WHY_KEY), WK = WHY_KEY;', c);
@@ -5987,7 +5993,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // The premise: Human Move Times rewrites only the think time in fresh_timing; the move time
     // passes through. Slice the real function and run it both ways.
-    const pop = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const pop = panelSource();
     const a = pop.indexOf('function fresh_timing(situation) {');
     const b = pop.indexOf('\n}\n', a) + 3;
     const store = {think_time: '1000', move_time: '400'};
@@ -6023,7 +6029,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // The Variance settings were folded into Think Time / Move Time (fresh_timing sets
     // think_variance = think_time), so the page has no Variance control left to point at.
-    const pop = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const pop = panelSource();
     ok('GENERALHTML-2 (3.1.335): fresh_timing ties the variance to the time itself',
        /think_variance:\s*think,/.test(pop) && /move_variance:\s*move\b/.test(pop));
     const html = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
@@ -6051,7 +6057,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // branch of the remote request against a hostile reply.
 (() => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const src = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const src = panelSource();
     const fn = (head) => {   // a top-level function, from its header to the first column-0 close
         const s = src.indexOf(head);
         if (s < 0) throw new Error('POPUP1-1 test: no ' + head);
@@ -6122,7 +6128,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // and SAN must land as text. Runs the REAL render_explorer.
 (() => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const src = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const src = panelSource();
     const fn = (head) => {
         const s = src.indexOf(head);
         if (s < 0) throw new Error('POPUP1-2 test: no ' + head);
@@ -6155,7 +6161,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // Runs the REAL ELO_RANGE, elo_stops, engine_elo, sync_elo_slider and paint_elo_slider.
 (() => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const cut = (from, to) => { const a = s.indexOf(from), b = s.indexOf(to, a); if (a < 0 || b < 0) throw new Error('POPUP1-3 test: no ' + from); return s.slice(a, b); };
     const label = {textContent: ''}, slider = {value: '0', max: '1', style: {setProperty() {}}};
     const c = vm.createContext({PANEL_ROOT: {getElementById: (id) => id === 'qs_elo_val' ? label : id === 'qs_elo' ? slider : null},
@@ -6186,7 +6192,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.335 POPUP2-1: an opponent-turn position inside the held line is not deferred ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const src = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const src = panelSource();
     const cut = (from, to) => { const a = src.indexOf(from), b = src.indexOf(to, a); if (a < 0 || b < 0) throw new Error('anchor ' + from); return src.slice(a, b); };
     // the REAL on_new_pos, request_puzzle_solution, release_deferred_search, puzzle_in_line, puzzle_pick, puzzle_key
     const code = [
@@ -6261,7 +6267,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     // POPUP3-1: the plies record_eval_history only FILLED (eval_seen false) are not moves. A panel
     // opened at ply 30 must not report 16 moves at 100% per side, nor steer Target Accuracy on them.
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const fnS = (n) => declSrc(psrc, n) + '\n';
     const c = vm.createContext({classify_history: () => [], our_side: () => 'white',
         classifier_wanted: () => false, humanize_target: () => 0,
@@ -6301,7 +6307,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     // POPUP3-3: the 4PC lane searches only the lines it shows. effective_multipv() is the TWO-PLAYER
     // width (20 for Humanize, 2 for a style); nothing in the 4PC lane reads lines past Multi Lines.
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const a = psrc.indexOf("set_detection_status(i18n('panel.fourpc_detected'");
     const b = psrc.indexOf("native_send('analyse', {fen4", a);
     const body = psrc.slice(a, b);
@@ -6326,7 +6332,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     // Suggest a Human Error). A read taken while only pv 1 of a new depth has landed must hold the
     // last full verdict for this position, not flicker to "needs more than one line".
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const fnS = (n) => declSrc(psrc, n) + '\n';
     const c = vm.createContext({config: {safety_net: true, multiple_lines: 1}, last_eval: {}, turn: 'w', Math, Number});
     vm.runInContext('var net_last_full = null;' + fnS('win_percent') + fnS('line_cp_ours') + fnS('safety_net_set'), c);
@@ -6355,7 +6361,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     // or 4PC engine) a stored style has no effect: Fighter does not swap moves, and no style raises
     // the search to two lines.
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const fn = (name) => declSrc(psrc, name) + '\n';
     const src_MULTIPV_FLOOR_MODES = declsOf(psrc, ['MULTIPV_FLOOR_MODES', 'style_needs_lines', 'BOOK_MULTIPV', 'multipv_floor']) + '\n';
     const c = vm.createContext({});
@@ -6386,7 +6392,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     // POPUP3-6: two Self-test clicks inside the 6 s window must put back the ORIGINAL status line,
     // not the first run's result (which then stayed for good with no game to repaint it).
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const a = psrc.indexOf('const SELF_TEST_MS'), b = psrc.indexOf('\n}\n', psrc.indexOf('async function run_self_test(')) + 3;
     const setIdle = (declSrc(psrc, 'set_idle_reason') + '\n') + (declSrc(psrc, 'show_detection') + '\n');
     const run = async (secondAt, native) => {
@@ -6435,7 +6441,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- POPUP4-1: a game opened mid-way is never graded from the previous game's evals ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const libPath = fs.existsSync(ROOT + '/lib/chess.js') ? ROOT + '/lib/chess.js' : ROOT + '/../tree/lib/chess.js';
     const history_src = declsOf(psrc, ['record_eval_history', 'eval_seen', 'ply_facts', 'last_logged_class', 'CLASSIFY_MIN_DEPTH', 'move_classes', 'move_class_key',
         'classifier_asked', 'classifier_wanted', 'ensure_classifier', 'TB_RESULT_VALUE', 'TB_OVERRIDABLE', 'tb_held_the_result', 'classify_history']) + '\n';
@@ -6482,7 +6488,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- POPUP4-2: a tablebase verdict that lands after the reference reading still regrades the move ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const libPath = fs.existsSync(ROOT + '/lib/chess.js') ? ROOT + '/lib/chess.js' : ROOT + '/../tree/lib/chess.js';
     const history_src = declsOf(psrc, ['record_eval_history', 'eval_seen', 'ply_facts', 'last_logged_class', 'CLASSIFY_MIN_DEPTH', 'move_classes', 'move_class_key',
         'classifier_asked', 'classifier_wanted', 'ensure_classifier', 'TB_RESULT_VALUE', 'TB_OVERRIDABLE', 'tb_held_the_result', 'classify_history']) + '\n';
@@ -6517,7 +6523,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- POPUP4-3: Second Opinion's "almost never the engine's" is judged against the engine's current move ----
 (() => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const a = psrc.indexOf('const SECOND_OPINION_LOW'), b = psrc.indexOf('const HUMAN_ERROR_MIN_DEPTH');
     const c = vm.createContext({});
     vm.runInContext(`var config = {second_opinion: true, variant: 'chess'}, last_eval = {fen: 'F', lines: []};
@@ -6546,7 +6552,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- POPUP4-4: the engine-advice bench never runs beside a live search ----
 (() => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const advice_src = declsOf(psrc, ['record_advice_nps', 'maybe_advise_engine']) + '\n';
     const c = vm.createContext({console: {log() {}}, navigator: {hardwareConcurrency: 4}});
     vm.runInContext(`var config = {engine: 'stockfish-19-nnue'}, advice_nps = [], benched = 0, shown = null, stored = {};
@@ -6582,7 +6588,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- POPUP4-5: session totals add up across panels open at once ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const pj = panelSource();
     const block = pj.slice(pj.indexOf('const SESSION_KEY'), pj.indexOf('const END_GAME_STREAK'));
     const STORE = {};   // one chrome.storage.local, kept live in every panel's cache
     const panel = (path, acc) => {
@@ -6622,7 +6628,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.335 POPUPHTML-1: a language change keeps the best-move readout instead of the 'not detected' hint ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const src = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const src = panelSource();
     const isrc = fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8');
     const de = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
     const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
@@ -6666,7 +6672,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.335 POPUPHTML-2: a translation pass leaves the turn caption and the follow button on the live state ----
 (() => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const src = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const src = panelSource();
     const html = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
     const isrc = fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8');
     const de = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
@@ -6787,7 +6793,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        && (cs.match(/return cancelDrift\(\);/g) || []).length === 2);
     ok('THINK DRIFT: never on the python backend or in a hidden tab, and only with Humanize on',
        /if \(!config\.humanize \|\| useBackend\(\) \|\| document\.hidden/.test(cs));
-    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const pj = panelSource();
     ok('THINK DRIFT: the panel relays a hover to the worker, CDP only',
        /\} else if \(response\.hover\) \{\s*(\/\/[^\n]*\n\s*)*if \(response\.backend\) return;/.test(pj) && /cdpHover: true, tabId: id/.test(pj));
 
@@ -6853,7 +6859,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- ULTRABULLET SPREAD: its own measured log-sd (0.6), no longer bullet's 0.9 ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const sl = (a, b) => { const i = psrc.indexOf(a); return psrc.slice(i, psrc.indexOf(b, i)); };
     const t = vm.createContext({});
     vm.runInContext(sl('const HZ_TCS', '// The multiplier on one class') + sl('// ==== HUMANIZE THINK ====', '// ==== END HUMANIZE THINK ===='), t);
@@ -6871,7 +6877,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.337 POPUP1-1: closing the panel silences the keep-alive tone, and page clicks do not re-arm it ----
 (() => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const src = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const src = panelSource();
     const fn = (head) => { try { return declSrc(src, headName(head)) + '\n'; } catch (e) { return ''; } };
     const g0 = src.indexOf('const on_gesture = () =>'), gesture = g0 < 0 ? '' : src.slice(g0, src.indexOf('\n', g0));
     const s0 = src.indexOf('    suspend: () => {'), s1 = src.indexOf('\n    },\n', s0);
@@ -6927,7 +6933,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.337 POPUP1-2: a push that is not adopted leaves no key for the next push-less on_new_pos ----
 (() => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const src = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const src = panelSource();
     // the real push handler, from the turn save to the end of its adopt block
     const a = src.indexOf('const turn_before = turn;'), b = src.indexOf('\n        } else if (response.pullConfig) {', a);
     const body = a < 0 || b < 0 ? '' : src.slice(a, b);
@@ -6970,7 +6976,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.337 POPUP1-3: the boot-time language load keeps a readout painted before it ----
 (() => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const src = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const src = panelSource();
     const isrc = fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8');
     const html = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
     const de = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
@@ -7009,7 +7015,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.337 POPUP1-4: changing Tablebase Display repaints the evaluation row at once ----
 (() => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const src = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const src = panelSource();
     const fn = (head) => { const a = src.indexOf(head); return a < 0 ? '' : src.slice(a, src.indexOf('\n}\n', a) + 3); };
     const line = (head) => { const a = src.indexOf(head); return a < 0 ? '' : src.slice(a, src.indexOf('\n', a)); };
     // the panel's select handler, from its lookup to the next control
@@ -7057,7 +7063,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('POPUP1-4 (3.1.337): a reopened panel forgets the previous panel\'s evaluation line before it can be repainted',
         /\blast_eval_string = null;/.test(ip.slice(0, ip.indexOf('await MephistoConfig.init();'))));
 })();
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource();
     // Forced Lines on the OPPONENT's turn, run against the real chess.js: ply 0 is theirs, so it must be forced
     const fn = (name) => declSrc(psrc, name) + '\n';
     const lib = (f) => { try { return fs.readFileSync(ROOT + '/lib/' + f, 'utf8'); } catch (e) { return fs.readFileSync(ROOT + '/../tree/lib/' + f, 'utf8'); } };
@@ -7086,7 +7092,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 (() => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // the explorer's game counts are numbers by the time they reach innerHTML. Runs the REAL render_explorer.
-    const src = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const src = panelSource();
     const fn = (head) => declSrc(src, headName(head)) + '\n';
     const escAt = src.indexOf('const esc_html = ');
     const esc = src.slice(escAt, src.indexOf(');\n', escAt) + 3);
@@ -7113,7 +7119,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // A screen read that lands after it was cancelled must not bring the held position back. Runs the REAL
     // snap_position, suspend, clear_setup_fen and Re-detect handler; the read is a promise the test resolves.
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const sl = (a, b) => { const s = psrc.indexOf(a), e = psrc.indexOf(b, s); if (s < 0 || e < 0) throw new Error('slice ' + a); return psrc.slice(s, e); };
     const fn = (name) => declSrc(psrc, name) + '\n';
     const P1 = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR', P2 = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR';
@@ -7202,7 +7208,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // A typed FEN after a game that left book: the REAL apply_setup_fen, then the REAL request_explorer
     // getting one empty answer for it. One empty answer must not latch Out of book.
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const fn = (name) => declSrc(psrc, name) + '\n';
     const lib = (f) => { try { return fs.readFileSync(ROOT + '/lib/' + f, 'utf8'); } catch (e) { return fs.readFileSync(ROOT + '/../tree/lib/' + f, 'utf8'); } };
     const FEN = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2';
@@ -7226,7 +7232,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.337 POPUP3-1: a puzzle misread puts `turn` and the header switch back ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const src = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const src = panelSource();
     const cut = (from, to) => { const a = src.indexOf(from), b = src.indexOf(to, a); if (a < 0 || b < 0) throw new Error('anchor ' + from); return src.slice(a, b); };
     // the REAL on_new_pos, puzzle_misread, expand_placement and the puzzle helpers
     const code = [
@@ -7296,7 +7302,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 (() => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     try {
-        const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+        const psrc = panelSource();
         const a = psrc.indexOf('function stored_flag(key)');
         const b = psrc.indexOf('\n}\n', psrc.indexOf('function sync_puzzle_mode_to_page(')) + 3;
         const store = {};   // chrome.storage, shared across panel reloads
@@ -7333,7 +7339,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 (() => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     try {
-        const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+        const psrc = panelSource();
         const cut = (from, fn) => { const i = psrc.indexOf(from); if (i < 0) throw new Error('anchor moved: ' + from); return psrc.slice(i, psrc.indexOf('\n}\n', psrc.indexOf(fn, i)) + 3); };
         const c = vm.createContext({Date: {now: () => 1e6}});
         vm.runInContext('Math.random = () => 0; var last_clocks = null;\n'
@@ -7363,7 +7369,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 (() => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     try {
-        const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+        const psrc = panelSource();
         const a = psrc.indexOf('let fourpc_prev_engine = null;'), b = psrc.indexOf('function request_automove_4pc(');
         if (a < 0 || b < 0) throw new Error('anchor moved');
         const store = {engine: JSON.stringify('stockfish-19-nnue')};   // chrome.storage, outlives the page
@@ -7411,7 +7417,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- POPUP5-1: Second Opinion is asked again after a same-position reset and after a Human Reply rating change ----
 (() => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const a = psrc.indexOf('const SECOND_OPINION_LOW'), b = psrc.indexOf('const HUMAN_ERROR_MIN_DEPTH');
     const ha = psrc.indexOf("if (key === 'threat_human' || key === 'threat_human_elo') {");
     const hb = psrc.indexOf("if (key === 'language')", ha);
@@ -7466,7 +7472,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- POPUP5-2: a ply-count drop folds a game only when one was open, so reviewing a game counts nothing ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const i = s.indexOf('function session_note_game('), j = s.indexOf('\n}\n', i) + 3;
     ok('POPUP5-2 (3.1.337): anchor found', i > 0 && j > i);
     const c = vm.createContext({session: {day: 1, games: 0, acc: [], open: [{id: 'page|start', acc: 80}, {id: 'other|start', acc: 60}]},
@@ -7486,7 +7492,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- POPUP5-3: Humanize's Maia distribution is cached per Play-like rating, not per position alone ----
 (() => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const a = psrc.indexOf('const hz_maia_cache = new Map();');
     const b = psrc.indexOf('// asked whenever the net is watching our turn', a);
     ok('POPUP5-3 (3.1.337): anchors found', a > 0 && b > a);
@@ -7536,7 +7542,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- POPUP5-4: a promotion or drop arrow shows the piece of the side making that move ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const cut = (from, to) => { const a = psrc.indexOf(from); return a < 0 ? '' : psrc.slice(a, psrc.indexOf(to, a)); };
     const dm = psrc.indexOf('function draw_move(');
     const lead = psrc.indexOf('\n}\n', psrc.indexOf('function arrow_piece_src(')) + 3;   // what sits between arrow_piece_src and draw_move rides along
@@ -7655,7 +7661,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const pyRun = (args, opts) => new Promise(res => require('child_process').execFile('python3', args,
         Object.assign({encoding: 'utf8', timeout: 60000}, opts),
         (e, stdout, stderr) => res({error: e && e.code === 'ENOENT' ? e : null, status: e ? e.code : 0, stdout, stderr})));
-    const popup = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const popup = panelSource();
     const start = popup.indexOf('function remote_engine_options() {');
     const end = popup.indexOf('\n}\n', start) + 3;
     const keys = new Set();
@@ -7695,7 +7701,7 @@ print(json.dumps(ns['panel_owned'](json.loads(sys.argv[2]))))`;
     // real #game-detection markup, and the real apply_language() / set_detection_status().
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const html = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const de = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
     const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
     const tag = (html.match(/<div[^>]*id="game-detection"[^>]*>/) || [''])[0];
@@ -7751,7 +7757,7 @@ print(json.dumps(ns['panel_owned'](json.loads(sys.argv[2]))))`;
     // second time and applied nothing. They carry no href now; Enter and Space still apply them.
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const html = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     for (const id of ['calibrate-notice', 'engine-notice', 'update-notice']) {
         const tag = (html.match(new RegExp(`<a[^>]*id="${id}"[^>]*>`)) || [''])[0];
         ok(`POPUPHTML-2 (3.1.337): #${id} has no href for a middle-click to open`, tag && !/\shref=/.test(tag), tag);
@@ -8936,7 +8942,7 @@ const G1 = (() => {
 // ==== SUGGEST A HUMAN ERROR ====
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const sl = (a, b) => psrc.slice(psrc.indexOf(a), psrc.indexOf(b));
     const blocks = sl('// ==== HUMANIZE GUARDS ====', '// ==== END HUMANIZE GUARDS ====') + sl('// ==== HUMANIZE MATCH ====', '// ==== END HUMANIZE MATCH ====')
         + sl('// ==== HUMAN ERROR ====', '// ==== END HUMAN ERROR ====');
@@ -9078,7 +9084,7 @@ const G1 = (() => {
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const fnOf = (src, name) => declSrc(src, name) + '\n';
     const cc = vm.createContext({});
     vm.runInContext("const USER_ARROW_BRUSHES = new Set(['green', 'red', 'blue', 'yellow']);" + fnOf(csrc, 'parseCgHash'), cc);
@@ -9149,7 +9155,7 @@ const G1 = (() => {
 // ==== EVALS ON ARROWS ARE WHITE'S VIEW (OR THE SIDE YOU PICK) ====
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const fnOf = (name) => declSrc(psrc, name) + '\n';
     const fn = ['pawns_text', 'arrow_eval_side_of', 'arrow_pov_sign', 'arrow_pov', 'arrow_label'].map(fnOf).join('');
     const c = vm.createContext({});
@@ -9196,7 +9202,7 @@ const G1 = (() => {
 // ==== OPENING REPERTOIRE ====
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const g = vm.createContext({}); g.self = g;
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), g);
     vm.runInContext(declsOf(psrc, HZ_GUARD_NAMES), g);
@@ -9216,7 +9222,7 @@ const G1 = (() => {
 // ==== STALE BESTMOVE KEEPS THE NEW SEARCH LIVE ====
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const i = psrc.indexOf('function on_engine_response(message) {');
     const head = psrc.slice(i, psrc.indexOf('last_info_at = Date.now();   // the panel is HEARING', i));
     const run = (onePass) => {
@@ -9240,7 +9246,7 @@ const G1 = (() => {
 // ---- SIMP-STYLE: a chosen Playstyle raises the search to two lines, so its row shows at Multi Lines 1 ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const fn = (name) => declSrc(psrc, name) + '\n';
     const src_MULTIPV_FLOOR_MODES = declsOf(psrc, ['MULTIPV_FLOOR_MODES', 'style_needs_lines', 'BOOK_MULTIPV', 'multipv_floor']) + '\n';
@@ -9266,7 +9272,7 @@ const G1 = (() => {
 // ---- REVIEW-GREAT: the panel's classify_history passes the recapture flag, so taking back is never Great ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const fnSrc = (declSrc(psrc, 'classify_history') + '\n');
     const run = (moves, last) => {
         const c = vm.createContext({console: {log() {}}}); c.self = c;
@@ -9381,7 +9387,7 @@ const G1 = (() => {
 // ---- DRAWMOVE-1: drawing an arrow logs nothing to the page console and writes well-formed SVG ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const dm = psrc.indexOf('function draw_move(');
     const lead = psrc.indexOf('\n}\n', psrc.indexOf('function arrow_piece_src(')) + 3;
     const code = psrc.slice(lead, psrc.indexOf('function arrow_badge_svg(', dm));
@@ -9406,7 +9412,7 @@ const G1 = (() => {
 // ---- LIMIT-ZERO: the panel's config read keeps a stored 0 (`|| 61` turned it into No Limit before analysis_limit_value saw it) ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const src = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const src = panelSource();
     const line = (src.match(/^\s*analysis_limit: .*$/m) || [''])[0].trim();
     ok('LIMIT-ZERO: the panel config defaults analysis_limit with ?? (a stored 0 stays 0), not ||', line === "analysis_limit: JSON.parse(MephistoConfig.get('analysis_limit')) ?? 61,", line);
 }
@@ -9425,7 +9431,7 @@ const G1 = (() => {
 // ---- HZ-SEARCH-CAP: at a low clock Humanize's search shrinks to what the clock allows, down to 50 ms ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     try {
         const src = declsOf(s, ['MOVE_MARGIN', 'HZ_CLOCK_SHARE_MAX', 'HZ_RAIL_JITTER', 'hz_rail_cap', 'HZ_MOVES_LEFT_P90', 'HZ_FLOOR_MS',
             'HZ_GUARD_SHARE', 'hz_moves_left', 'hz_flag_guard_ms', 'hz_flag_guard', 'HZ_INC_THINK_SHARE', 'hz_inc_think_ms', 'hz_clock_rail',
@@ -9506,7 +9512,7 @@ const G1 = (() => {
 // ---- BOARD-RESULT: a mated or stalemated board says so at once (Puzzle Mode searches nothing on their turn) ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     try {
         const o = {console: {log() {}, warn() {}, error() {}}, ev: [], bm: []};
         o.self = o;
@@ -9562,7 +9568,7 @@ const G1 = (() => {
 // ---- HZ-INC: the increment pays for a think; under 20 s Humanize no longer moves instantly in 60+1 ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     try {
         const src = declsOf(s, ['HZ_CLOCK_SHARE_MAX', 'HZ_RAIL_JITTER', 'hz_rail_cap', 'HZ_MOVES_LEFT_P90', 'HZ_FLOOR_MS',
             'HZ_GUARD_SHARE', 'hz_moves_left', 'hz_flag_guard_ms', 'hz_flag_guard', 'HZ_INC_THINK_SHARE', 'hz_inc_think_ms', 'hz_clock_rail']) + '\n';
@@ -9609,7 +9615,7 @@ const G1 = (() => {
 // ---- TURN-OVERRIDE-MOVE: the king switch's forced side holds on the same board and clears on a real move ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const a = s.indexOf("const rawTurn = fen.split(' ')[1], rawBoard"), b = s.indexOf('update_turn_badge(fen);', a);
     if (a < 0 || b < 0) { fails++; console.log('FAIL TURN-OVERRIDE-MOVE: cannot find the override block in the scrape handler'); }
     else {
@@ -9628,7 +9634,7 @@ const G1 = (() => {
 // ---- DEPTH-GO: our move on the clock in Depth mode keeps the depth and takes the clock cap as its ceiling ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     try {
         // the REAL sizing block and the REAL WASM go selection of on_new_pos
         const a = s.indexOf('    const pace = paced_move_target_ms(fen);'), b = s.indexOf('    search_start = Date.now();', a);
@@ -9683,7 +9689,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 SHOT-LIVE-5 / POPUP3-VIS-1: a locale landing after the engine's answer re-formats the readout and the score ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'), isrc = fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8');
+    const psrc = panelSource(), isrc = fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8');
     const dir = ROOT + '/src/i18n/locales';
     const en = JSON.parse(fs.readFileSync(dir + '/en.json', 'utf8')), de = JSON.parse(fs.readFileSync(dir + '/de.json', 'utf8'));
     try {
@@ -9732,7 +9738,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 SHOT-PANEL-16 / POPUP1-VIS-12: the Loaded row names the engine as the Engine dropdown does ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'), html = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
+    const psrc = panelSource(), html = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
     try {
         // the shipped dropdown's options, read from the markup
         const sh = html.slice(html.indexOf('<select id="qs_engine"'), html.indexOf('</select>', html.indexOf('<select id="qs_engine"')));
@@ -9753,7 +9759,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 VIS-A11Y-2: a select or slider picked with the mouse gives the keys back to the page ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     try {
         const ls = {};
         const root = {addEventListener: (type, f) => { (ls[type] = ls[type] || []).push(f); }};
@@ -9775,7 +9781,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 SHOT-LIVE-5 (review): the game-over and puzzle lines follow a language change too ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'), isrc = fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8');
+    const psrc = panelSource(), isrc = fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8');
     const dir = ROOT + '/src/i18n/locales';
     const en = JSON.parse(fs.readFileSync(dir + '/en.json', 'utf8')), de = JSON.parse(fs.readFileSync(dir + '/de.json', 'utf8'));
     try {
@@ -9822,7 +9828,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 POPUP1-RARE-6: a wrong-typed imported setting falls back to its default, not a dead panel ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     try {
         const ip = declSrc(psrc, 'initPanel');
         // the real default-backed block of the config literal, run on a stubbed store
@@ -9847,7 +9853,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 VIS-PANELBOARD-1: a site flip on an unchanged position redraws the panel's overlays ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     try {
         const ip = declSrc(psrc, 'initPanel');
         ok('VIS-PANELBOARD-1: the scrape handler redraws the overlays when it turns the board',
@@ -9879,7 +9885,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 SHOT-PANEL-21: the second init_tooltips (after the locale loads) does not stack a second tip ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     try {
         const mkEl = () => ({ls: {}, addEventListener(t, f) { (this.ls[t] = this.ls[t] || []).push(f); }});
         const rows = [mkEl(), mkEl()];
@@ -9912,7 +9918,7 @@ const G1 = (() => {
 // ---- review of VIS-PANELBOARD-1: a flip keeps the last-move class badge that draw_moves will not repaint ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     try {
         ok('VIS-PANELBOARD-1: the class badge carries the marker redraw_after_flip looks for',
            /<svg class='move-class-badge'/.test(declSrc(psrc, 'draw_last_move_class')));
@@ -9948,7 +9954,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 VIS-A11Y-10 / POPUP1-VIS-18: a key-moved focus shows the row's tip, and Escape hides a tip ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     try {
         const mkEl = (o) => Object.assign({ls: {}, addEventListener(t, f) { (this.ls[t] = this.ls[t] || []).push(f); }}, o);
         const fire = (el, t, e) => (el.ls[t] || []).forEach(f => f(e || {}));
@@ -9998,7 +10004,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 POPUP2-VIS-11: the FEN row keeps its layout when Follow / Stop is pressed, in any language ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
     try {
         const btn = {hidden: true, textContent: '', dataset: {}, classList: {s: new Set(), toggle(c, on) { on ? this.s.add(c) : this.s.delete(c); }}};
@@ -10057,7 +10063,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 VIS-A11Y-3: a button, the turn switch or a checkbox clicked with the mouse gives Space / Enter back ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     try {
         const ls = {};
         const root = {addEventListener: (type, f) => { (ls[type] = ls[type] || []).push(f); }};
@@ -10084,7 +10090,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 VIS-OVERLAYS-14: toggling the site bar, graph or Live Stats redraws them from the last reading ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     try {
         const sent = [];
         const c = vm.createContext({
@@ -10125,7 +10131,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 POPUP1-VIS-17: the Panel Opacity slider shows its value, like every other slider ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const html = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
     try {
         const sent = [];
@@ -10148,7 +10154,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 POPUP1-RARE-5: the "Restored the position" line, written before the locale loads, follows it ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const isrc = fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8');
     const de = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
     const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
@@ -10181,7 +10187,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 POPUP1-VIS-16: a failed variant Detect says so, and the button always comes back ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
     const LANGS = ['de', 'en', 'es', 'fr', 'hi', 'it', 'ja', 'ko', 'nl', 'pl', 'pt', 'ru', 'tr', 'zh'];
     const loc = Object.fromEntries(LANGS.map(l => [l, JSON.parse(fs.readFileSync(ROOT + `/src/i18n/locales/${l}.json`, 'utf8'))]));
@@ -10220,7 +10226,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 POPUP1-VIS-4: the open tab survives a panel rebuild (Elo, Variant, Maia opponent) ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const pj = panelSource();
     try {
         const a = pj.indexOf('    // Tab strip:'), wiring = a < 0 ? '' : pj.slice(a, pj.indexOf('    // MORE folds', a));
         const store = {};
@@ -10252,7 +10258,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 POPUP1-RARE-4: arrow keys on the Elo slider or the Engine/Variant select rebuild the panel once, not per step ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const pj = panelSource();
     try {
         let timers = [], now = 0;
         const c = vm.createContext({
@@ -10311,7 +10317,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 POPUP1-VIS-3: a slider moved in code (a Settings-page change) repaints its green fill ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const pj = panelSource();
     try {
         const range = (id, min, max, value) => { const props = {}; return {id, min: String(min), max: String(max), value: String(value),
             style: {setProperty: (k, v) => { props[k] = v; }}, props}; };
@@ -10333,7 +10339,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 POPUP1-VIS-5: a reopened in-page panel shows the loaded engine and net, not "-" ----
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const pj = panelSource();
     try {
         let row;
         const fresh = () => { row = {textContent: '-', title: ''}; };   // the markup a reopen rebuilds
@@ -10363,7 +10369,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 POPUP1-VIS-13: both ends of the Elo slider say "full strength" the same way, in every language ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const pj = panelSource();
     try {
         const slider = {value: '0'}, label = {textContent: ''};
         const ends = (dict) => {
@@ -10391,7 +10397,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 VIS-I18N-12 / POPUP1-VIS-6: a variant's game-over reason is translated like the verdict before it ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const pj = panelSource();
     try {
         const body = declSrc(pj, 'variant_result');
         const codes = [...new Set([...body.matchAll(/reason: '([^']*)'/g)].map(m => m[1]))];
@@ -10416,7 +10422,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 POPUP2-VIS-14: the "White to play, best move is" readout is one whole sentence per side ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'), dir = ROOT + '/src/i18n/locales';
+    const pj = panelSource(), dir = ROOT + '/src/i18n/locales';
     try {
         const said = (lang, c) => {
             const d = JSON.parse(fs.readFileSync(dir + '/' + lang + '.json', 'utf8'));
@@ -10441,7 +10447,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 POPUP1-VIS-8: a database-answered puzzle position puts no "0.0" on the site bar ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     try {
         const sent = [], fills = [];
         const c = vm.createContext({
@@ -10460,7 +10466,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 POPUP5-RARE-2: machine calibration medians 8 full-thread searches, not 8 frames ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     try {
         const c = vm.createContext({
             PANEL_ROOT: {getElementById: () => ({textContent: ''})}, config: {threads: 5}, remote: false, offered: 0, search_threads_set: 5,
@@ -10495,7 +10501,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 SHOT-LIVE-8: a forced mate names the mating side and counts unsigned, never "Checkmate in -3" ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'), dir = ROOT + '/src/i18n/locales';
+    const psrc = panelSource(), dir = ROOT + '/src/i18n/locales';
     try {
         const shown = [];
         const c = vm.createContext({
@@ -10523,7 +10529,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 SHOT-PANEL-7 / POPUP1-RARE-3: the Score row, the alt lines and the arrow labels print one score format ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     try {
         const shown = [], panel = {style: {}, innerHTML: ''};
         const c = vm.createContext({
@@ -10549,7 +10555,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 VIS-FORMATS-1 / VIS-I18N-15: the 4-player mate readout names the side and counts unsigned ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'), dir = ROOT + '/src/i18n/locales';
+    const psrc = panelSource(), dir = ROOT + '/src/i18n/locales';
     try {
         const c = vm.createContext({console: {log() {}, warn() {}}, Promise, Number, Math, shown: [], frame: null, dict: {}});
         vm.runInContext(`var config = {autoplay: false, compute_time: 300, multiple_lines: 1};
@@ -10585,7 +10591,7 @@ const G1 = (() => {
 // ---- review of SHOT-PANEL-7: the copied analysis prints scores as the panel does ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     try {
         const c = vm.createContext({console: {log() {}, warn() {}}, Math, Number});
         vm.runInContext(`var config = {engine: 'e', move_notation: 'uci', variant: 'chess'}, PANEL_ROOT = null;
@@ -10601,7 +10607,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 POPUP1-VIS-9 / POPUP1-VIS-10: a one-pass net reads as an expected score, with no "depth 1" ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'), dir = ROOT + '/src/i18n/locales';
+    const psrc = panelSource(), dir = ROOT + '/src/i18n/locales';
     try {
         const shown = [], fills = [];
         const c = vm.createContext({
@@ -10641,7 +10647,7 @@ const G1 = (() => {
 // ---- review of POPUP1-VIS-9: the copied analysis reads a one-pass net as the panel does ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     try {
         const c = vm.createContext({console: {log() {}, warn() {}}, Math, Number});
         vm.runInContext(`var config = {engine: 'maia2', move_notation: 'uci', variant: 'chess'}, PANEL_ROOT = null;
@@ -10671,7 +10677,7 @@ const G1 = (() => {
 // render_explorer and apply_explorer.
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const escAt = s.indexOf('const esc_html = ');
     const esc = s.slice(escAt, s.indexOf(');\n', escAt) + 3);
     const run = (state) => {
@@ -10701,7 +10707,7 @@ const G1 = (() => {
 // browser locale. Runs the REAL group_digits, explorer_note and render_explorer under a key-echo i18n.
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const escAt = s.indexOf('const esc_html = ');
     const esc = s.slice(escAt, s.indexOf(');\n', escAt) + 3);
     const run = (state) => {
@@ -10747,7 +10753,7 @@ const G1 = (() => {
 // is in a title, and the token line opens Settings. Runs the REAL render_explorer; reads popup.css.
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
     const escAt = s.indexOf('const esc_html = ');
     const esc = s.slice(escAt, s.indexOf(');\n', escAt) + 3);
@@ -10785,7 +10791,7 @@ const G1 = (() => {
 // illegal_scrape_reason and set_detection_status under a key-echo i18n.
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const el = {innerText: '', classList: {add() {}, remove() {}}};
     const c = vm.createContext({config: {variant: 'chess'}, CHESSJS_VARIANTS: ['chess'], i18n: (k, d, v) => `[${k}${v ? ' ' + Object.values(v).join(',') : ''}]`,
         PANEL_ROOT: {getElementById: (id) => id === 'qs_variant' ? {options: [{value: 'janggi', innerText: 'Janggi'}]} : el}});
@@ -10815,7 +10821,7 @@ const G1 = (() => {
 // panel shows the status code alone, not the English tail and not a bare "Explorer unavailable".
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const note = (err, kind) => {
         const c = vm.createContext({explorer_error: err, explorer_error_kind: kind, i18n: (k, d, v) => `[${k}${v ? ' ' + Object.values(v).join(',') : ''}]`});
         try { vm.runInContext(declSrc(s, 'explorer_note'), c); return c.explorer_note(); } catch (e) { return 'threw ' + e.message; }
@@ -10830,7 +10836,7 @@ const G1 = (() => {
 // alt lines' 13.5px type, not 17px. Runs the REAL render_explorer under a key-echo i18n; reads popup.css.
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
     const escAt = s.indexOf('const esc_html = ');
     const esc = s.slice(escAt, s.indexOf(');\n', escAt) + 3);
@@ -10874,7 +10880,7 @@ const G1 = (() => {
 // ("kingofthehill") is shown as the dropdown's label. Runs the REAL writers under a key-echo i18n.
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const el = {innerText: '', title: '', textContent: '', dataset: {}, classList: {add() {}, remove() {}}};
     const c = vm.createContext({config: {variant: 'chess'}, CHESSJS_VARIANTS: ['chess'], i18n: (k, d, v) => `[${k}${v ? ' ' + Object.values(v).join(',') : ''}]`,
         PANEL_ROOT: {getElementById: (id) => id === 'qs_variant' ? {options: [{value: 'kingofthehill', innerText: 'King of the Hill'}, {value: 'duck', innerText: 'Duck'}]} : el}});
@@ -10906,7 +10912,7 @@ const G1 = (() => {
 // keep the text colour. Runs the REAL render_alt_lines and render_alt_lines_4pc; reads popup.css.
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
     const escAt = s.indexOf('const esc_html = ');
     const esc = s.slice(escAt, s.indexOf(');\n', escAt) + 3);
@@ -10940,7 +10946,7 @@ const G1 = (() => {
 // is_legal_position against the REAL lib/chess.js with config.variant = 'fischerandom'.
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const c = vm.createContext({console, config: {variant: 'fischerandom'}});
     c.self = c;
     const r = {};
@@ -10964,7 +10970,7 @@ const G1 = (() => {
 // restore and panel_reload.
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const fn = (name) => { try { return declSrc(s, name) + '\n'; } catch (e) { return ''; } };
     const A = '8/8/8/4k3/8/8/4P3/4K3 w - - 0 1', B = '8/8/8/4k3/8/8/3P4/4K3 b - - 0 1', CLOCK = 1e12;
     const boot = (inPage, tab, store) => {
@@ -11033,7 +11039,7 @@ const G1 = (() => {
 // Runs the REAL request_puzzle_solution, puzzle_expand and puzzle_key against the REAL lib/chess.js.
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const A = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
     const A2 = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2';   // A after e2e4 e7e5: ours, in the line
     const B = '4k3/8/8/8/8/8/4P3/4K3 w - - 0 1';                                 // the next puzzle, not in A's line
@@ -11079,7 +11085,7 @@ const G1 = (() => {
 // render_explorer and visibilitychange listener, and the REAL storage listener for the Settings path.
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const escAt = s.indexOf('const esc_html = ');
     const esc = s.slice(escAt, s.indexOf(');\n', escAt) + 3);
     const visAt = s.indexOf("document.addEventListener('visibilitychange', ");
@@ -11150,7 +11156,7 @@ const G1 = (() => {
 // redraws them. Runs the REAL render_explorer, render_panel_line and storage listener.
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const escAt = s.indexOf('const esc_html = ');
     const esc = s.slice(escAt, s.indexOf(');\n', escAt) + 3);
     const book = (notation) => {
@@ -11200,7 +11206,7 @@ const G1 = (() => {
 // held no language). Runs the REAL sync_bot_row, bot_result, apply_language and bot-games.js labels.
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const loc = (l) => JSON.parse(fs.readFileSync(ROOT + `/src/i18n/locales/${l}.json`, 'utf8'));
     const sel = {options: [], value: 'auto', title: '',
         set innerHTML(v) { this.options = []; },
@@ -11246,7 +11252,7 @@ const G1 = (() => {
 // back (twice the recognition CPU, captureVisibleTab quota failures). Runs the REAL start/stop/loop.
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const timers = new Map();
     let next = 1;
     const c = vm.createContext({Date, Math, i18n: (k, d) => d,
@@ -11285,7 +11291,7 @@ const G1 = (() => {
 // clicks) until a resize or reload. Runs the REAL with_panel_hidden, both orders of the two captures.
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const run = async (secondFirst) => {
         const wrap = {style: {opacity: '0.85'}};
         const c = vm.createContext({Promise, setImmediate, requestAnimationFrame: (f) => setImmediate(f),
@@ -11315,7 +11321,7 @@ const G1 = (() => {
 // new current move. Runs the REAL render_panel_line and render_unsure.
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     let focused = null;
     const strip = {hidden: true, innerHTML: '', textContent: '', clientWidth: 300, scrollLeft: 0, contains: (e) => e === 'old-move',
         querySelector: () => ({offsetLeft: 0, offsetWidth: 10, focus(o) { focused = o; }})};
@@ -11354,7 +11360,7 @@ const G1 = (() => {
 // rules come from the REAL placementViolations, so a new or reworded rule there fails here.
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const vsrc = fs.readFileSync(ROOT + '/src/offscreen/vision.js', 'utf8');
     const made = [];
     const msg = {textContent: '', kids: [], appendChild(k) { this.kids.push(k); }};
@@ -11403,7 +11409,7 @@ const G1 = (() => {
 // Runs the REAL apply_square_fix against the REAL lib/chess.js.
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const run = (following) => {
         const log = {stops: 0, msg: '', pos: null};
         const c = vm.createContext({config: {variant: 'chess'}, setup_fen: '4k3/8/8/8/4n3/8/8/4K3 w - - 0 1', snap_gen: 5,
@@ -11428,7 +11434,7 @@ const G1 = (() => {
 // where the colours are White/Black everywhere else. The locale text and every fallback in popup.js agree.
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
     const want = {'panel.msg.wins': '{side} wins', 'panel.line_start': 'Start',
         'panel.bot.wrong_colour_white': 'That game is a win for Black, and you are playing White.',
@@ -11446,7 +11452,7 @@ const G1 = (() => {
 // release_deferred_search and request_puzzle_solution (with the REAL lib/chess.js).
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const A = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
     let err = null, r = {};
     try {
@@ -11500,7 +11506,7 @@ const G1 = (() => {
 // move_reason and biggest_hanging with the REAL lib/chess.js.
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     let err = null, r = {};
     try {
         const c = vm.createContext({console}); c.self = c;
@@ -11594,7 +11600,7 @@ const G1 = (() => {
 // where the panel shows each move's probability. Runs the REAL engine_label + analysis_text.
 {
     const {ok, make, run} = G1;
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const line = (n) => { const at = psrc.indexOf(`const ${n} = `); return psrc.slice(at, psrc.indexOf('\n', at)).replace(/^const /, 'var '); };
     const c = make(['engine_label', 'pv_moves', 'pv_text', 'analysis_text'],
         `${['pawns_text', 'fmt_num', 'fmt_num', 'one_pass_expected', 'one_pass_pct'].map(line).join('\n')}   // popup.js's own one-liners (POPUP1)
@@ -11625,7 +11631,7 @@ const G1 = (() => {
     const {ok, make, run} = G1;
     const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
     const de = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const line = (n) => { const at = psrc.indexOf(`const ${n} = `); return psrc.slice(at, psrc.indexOf('\n', at)).replace(/^const /, 'var '); };
     const c = make(['engine_label', 'pv_moves', 'pv_text', 'tablebase_label', 'analysis_text'],
         fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8') + ['pawns_text', 'fmt_num', 'one_pass_expected', 'one_pass_pct'].map(line).join('\n') + `
@@ -11790,7 +11796,7 @@ const G1 = (() => {
 // humanize_pick with policy-net lines (maiaprob) against a searched engine's level lines as the control.
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const fnS = (n) => declSrc(s, n) + '\n';
     const c = vm.createContext({console: {log() {}, warn() {}}, Math, Date, Map, String, parseInt, Number, Infinity, NaN});
     vm.runInContext(`var config = {variant: 'chess', engine: 'maia3'};
@@ -11825,7 +11831,7 @@ const G1 = (() => {
 // missed a repetition further down a native engine's level line. Runs the REAL contempt_pick.
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const pj = panelSource();
     const c = {console};
     c.self = c;
     vm.createContext(c);
@@ -11852,7 +11858,7 @@ const G1 = (() => {
 // humanize_pick on the REAL lib/chess.js, with a true recapture as the control.
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const fnS = (n) => declSrc(s, n) + '\n';
     const c = vm.createContext({console: {log() {}, warn() {}}, Math, Date, Map, String, parseInt, Number, Infinity, NaN});
     c.self = c;
@@ -11885,7 +11891,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 POPUP4-RARE-4: with no move list (move 1 on every scrape) the board, not the move number, tells the next move from a new game ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const fnS = (n) => { try { return declSrc(s, n) + '\n'; } catch (e) { return ''; } };
     const c = vm.createContext({console: {log() {}, warn() {}}, Math, Date, Map, String, parseInt, Number, Infinity});
     // the real humanize_pick: Err Like Your Rating rolls a mistake each move, Think-by-TC reads a blitz clock
@@ -11940,7 +11946,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 SHOT-PANEL-4 / POPUP4-VIS-1 / POPUP4-RARE-5: the move countdown speaks the panel's language, words and decimals ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const fnS = (n) => { try { return declSrc(s, n) + '\n'; } catch (e) { return ''; } };
     const loc = (l) => JSON.parse(fs.readFileSync(`${ROOT}/src/i18n/locales/${l}.json`, 'utf8'));
     const run = (lang, target, source, category) => {
@@ -11991,7 +11997,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 VIS-I18N-11: the native-host dot's tooltip and the unsupported-variant lines speak the panel's language ----
 (() => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const dict = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
     const els = {'engine-health': {style: {}, className: '', title: ''}, 'game-detection': {innerText: '', classList: {add() {}, remove() {}}},
         qs_variant: {options: [{value: 'crazyhouse', innerText: 'Crazyhouse'}]}};
@@ -12015,7 +12021,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 POPUP4-RARE-1 / POPUP4-VIS-7: the Self-test restore puts the idle line back and never lowers a newer hold ----
 (() => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const a = psrc.indexOf('const SELF_TEST_MS'), b = psrc.indexOf('\n}\n', psrc.indexOf('async function run_self_test(')) + 3;
     const WHY = 'Reload this page - the extension was updated';
     // `before` runs ahead of the click, `during` at 2 s into the 6 s window; returns what stands at 20 s
@@ -12064,7 +12070,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 POPUP4-VIS-14: shortcut names in the panel's language, Meta as the key it is ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const dict = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
     const pretty = (platform, keys) => {
         const c = {console, location: {protocol: 'https:'}, navigator: {platform},
@@ -12089,7 +12095,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 SHOT-PANEL-12: the "(A)" hotkey hints reach 4.5:1 in every row state and on the title bar ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
     const lum = h => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(x => x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4);
         return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
@@ -12137,7 +12143,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 SHOT-PANEL-11: the row hints sit at the right edge, no inline margin beats the CSS ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
     const made = [];
     const mk = () => { const s = {style: {}, hidden: false}; made.push(s); return s; };
@@ -12157,7 +12163,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 POPUP4-VIS-9: a hint that wraps its label goes, one that is not the cause stays ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     // a fake layout: the text takes `w` px, the hint 30 px unless hidden, the label line is 110 px
     const fit = (w) => {
         const hk = {hidden: false};
@@ -12177,7 +12183,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 POPUP4-RARE-7: a stale sheet listener cannot close a freshly opened sheet ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const byId = (n, id) => n.id === id ? n : n.children.reduce((f, c) => f || byId(c, id), null);
     let body;
     const mk = () => ({children: [], style: {}, parent: null, id: '',
@@ -12215,7 +12221,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 POPUP4-VIS-13: the 4-player alt-line list carries the same Eval header as the 2-player one ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const panel = {style: {}, innerHTML: ''};
     const c = vm.createContext({config: {multiple_lines: 3}, Math, parseInt,
         PANEL_ROOT: {getElementById: (id) => id === 'alt-lines' ? panel : null},
@@ -12234,7 +12240,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 VIS-PANELBOARD-11 / POPUP4-VIS-3 / POPUP4-RARE-9: the 4-player seat name is translated in the status lines ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const de = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
     const fill = (k, d, v) => String(de[k] ?? d).replace(/\{(\w+)\}/g, (_, x) => v && x in v ? v[x] : `{${x}}`);
     const c = vm.createContext({console: {log() {}, warn() {}}, Promise, Number, Math, String, status: [], best: [], i18n: fill});
@@ -12273,7 +12279,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 POPUP4-VIS-5: in free-for-all the 4-player eval bar shows only our own turn's score ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const c = vm.createContext({console: {log() {}, warn() {}}, Promise, Number, Math, String, bars: []});
     vm.runInContext(`var config = {autoplay: false, help_mode: false, manual_mode: false, compute_time: 300, multiple_lines: 1};
         var fourpc_last = '', fourpc_busy = false, fourpc_pending = null, board4pc = null, FOURPC_GRACE_MS = 15000;
@@ -12307,7 +12313,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 POPUP4-RARE-2: a puzzle board that left its position during the pause and came back still gets its move ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const c = vm.createContext({console: {log() {}}, sent: [], timers: [], Date, setTimeout: (f) => { c.timers.push(f); return 1; }, clearTimeout() {}});
     vm.runInContext(`var PANEL_BOOTED = true, setup_fen = null, config = {puzzle_mode: true, autoplay: true}, last_eval = {fen: 'A b'}, puzzle_last_sent = {key: null, at: 0}, puzzle_move_timer = null, analysed_push_key = 'k', our_turn_at = 0, session_counted_fen = null;
         const puzzle_key = (f) => f; const puzzle_move_delay_ms = () => 300; const bgTrace = () => {}; const our_side = () => 'black';
@@ -12331,7 +12337,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 VIS-PANELBOARD-10: a Material Balance / Heatmap change mid 4-player game must not paint the 8x8 board over the 14x14 one ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     // the live-config handler's own line, run for each key and board state
     const at = s.indexOf("if ((key === 'material_balance' || key === 'square_heatmap')");
     const line = at < 0 ? s.slice(s.indexOf("if (key === 'material_balance' || key === 'square_heatmap')"), s.indexOf('\n', s.indexOf("if (key === 'material_balance' || key === 'square_heatmap')")))
@@ -12350,7 +12356,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 POPUP4-VIS-10: the overridden Autoplay row showed the custom tip and a native title tooltip at once ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const attrs = {'data-tooltip': 'Plays the move for you.'};
     const label = {dataset: {i18nTip: 'panel.tip.autoplay'}, getAttribute: (k) => attrs[k] ?? null, setAttribute: (k, v) => { attrs[k] = String(v); }};
     const row = {title: '', classList: {toggle() {}}, querySelector: (q) => (q === '.qs-label' ? label : null)};
@@ -12368,7 +12374,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 POPUP4-VIS-4: the panel board's classification badge was cut flat on the h-file and the 8th rank ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const c = vm.createContext({out: [], orient: 'white'});
     vm.runInContext(`var config = {live_classify: true, class_on_board: false, live_classify_which: null}, premove_tracker = {moves: ''};
         const self = {MephistoClassify: {CLASS_GLYPH: {best: '!'}, CLASS_COLOR: {best: '#5c8bb0'}}};
@@ -12395,7 +12401,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 POPUP4-RARE-3: in a winning position a line that walks into mate was drawn almost as thick as the best ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const ss = s.indexOf('    function strokeFunc(line) {');
     const se = s.indexOf('\n    }', s.indexOf('return Math.min(MAX_STROKE, Math.max(MIN_STROKE, stroke))', ss)) + 6;
     const width = (turn, lines, i) => {
@@ -12419,7 +12425,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 VIS-PANELBOARD-5: the best line was drawn under worse lines, and same-target arrows hid badge 1 ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const c = vm.createContext({drawn: []});
     vm.runInContext(`var turn = 'w', last_draw_trace = null, forced_chain_key = null, forced_chain_memo = [], pv_walk_key = null, pv_walk_memo = [];
         var config = {multiple_lines: 3, arrow_rank: true, help_mode: false, second_opinion: true};
@@ -12464,7 +12470,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 POPUP5-RARE-1: a failed Maia-3 load was retried on every engine frame, with no backoff ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const c = vm.createContext({sent: [], listeners: new Set(), now: 1000000});
     vm.runInContext(`const ENGINE_CLIENT = '7'; var config = {threat_human_elo: 1500};
         const Date = {now: () => now};
@@ -12500,7 +12506,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 POPUP5-VIS-10: a failed arrow eval was labelled '?', the chess "mistake" glyph ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const c = vm.createContext({sent: []});
     vm.runInContext(`var config = {user_arrow_evals: true, user_arrow_replies: 0, variant: 'chess'};
         var last_eval = {fen: 'F w'}, user_arrows = ['e2e4'], ua_last_sent = '';
@@ -12520,7 +12526,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 POPUP5-VIS-12: the safety-net warning glued 'drops it - ' to a sentence that starts with a capital ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const loc = (lang) => JSON.parse(fs.readFileSync(`${ROOT}/src/i18n/locales/${lang}.json`, 'utf8'));
     const run = (lang, set) => {
         const L = loc(lang);
@@ -12565,7 +12571,7 @@ const G1 = (() => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // The notice only shows on 1-4 cores, where these nouns change form by the number; with no plural
     // rules in i18n() the count must follow a label, so no locale may start the sentence with '{cores} '.
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const bad = [];
     const fb = /i18n\('panel\.engine_advice_small',\s*'([^']*)'/.exec(s);
     if (!fb || /^\{cores\} /.test(fb[1])) bad.push('popup.js fallback: ' + (fb && fb[1]));
@@ -12578,7 +12584,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 POPUP5-VIS-13: a panel open across midnight showed yesterday's session totals ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const c = {console, JSON, Number, Array, Math};
     vm.createContext(c);
     // a Date the test moves: one hour before midnight, then one hour after
@@ -12601,7 +12607,7 @@ const G1 = (() => {
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // the rating dial reaches 800 and 1800, which take 'An': the English sentences carry no article at all
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
     const bad = [];
     for (const k of ['panel.msg.human_reply', 'panel.msg.second_opinion', 'panel.msg.second_opinion_off']) {
@@ -12614,7 +12620,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 POPUP5-VIS-3: the human-error line read 2.3:1 (dark) / 3.1:1 (light) under .line1-extra's opacity ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
     const c = vm.createContext({});
     vm.runInContext(`var config = {human_error: true}; var last_eval = {fen: 'F'}; var PICK = null; var COLOR = null;
@@ -12646,7 +12652,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 POPUP5-VIS-11: a Maia line under 0.5% was labelled '0%' on its arrow ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const c = vm.createContext({});
     vm.runInContext(`var config = {arrow_labels: true, arrow_rank: false}, turn = 'w';
         ${['arrow_eval_side_of', 'arrow_pov_sign', 'arrow_pov', 'arrow_label', 'contrast_hex', 'arrow_badge_ink', 'arrow_badge_svg'].map(n => declSrc(s, n)).join('\n')}`, c);
@@ -12667,7 +12673,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 VIS-PANELBOARD-9: a crazyhouse drop line had no rank badge and no eval label ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const c = vm.createContext({html: []});
     vm.runInContext(`var config = {arrow_opacity: 75}, turn = 'w', PANEL_ASSETS = null, IS_CONTENT_SCRIPT = true;
         var board = {orientation: () => 'white'};
@@ -12698,7 +12704,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 VIS-PANELBOARD-8: the rank digit was white on every badge, 2.2:1 on line 3's amber ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const cfg = fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8');
     const c = vm.createContext({});
     vm.runInContext(`${['LINE_COLORS', 'PV_WALK_COLOR', 'TB_COLOR', 'FORCED_COLORS_OURS', 'FORCED_COLORS_THEIRS', 'REFUTE_COLOR', 'BOOK_COLORS',
@@ -12722,7 +12728,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 VIS-PANELBOARD-4 / SHOT-LIVE-12 / VIS-CSS-24: an arrow's label was drawn on its own shaft ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const c = vm.createContext({html: []});
     vm.runInContext(`var config = {arrow_opacity: 75}, turn = 'w', PANEL_ASSETS = null, IS_CONTENT_SCRIPT = true;
         var board = {orientation: () => 'white'};
@@ -12770,7 +12776,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 POPUP5-RARE-3: a flat 3 s click timeout gave up on a long Move Time's click mid-path ----
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     // a virtual clock: the worker answers travel + 400 ms after the ask (path, dwell, hold), or never
     const c = vm.createContext({Number, Math, Promise, Date, console: {warn() {}, log() {}}});
     vm.runInContext(`var TIMERS = [], TRACE = [], WORKER_ANSWERS = true;
@@ -12800,7 +12806,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 POPUP5-VIS-2: two notices in one slot painted over each other, and none could be dismissed ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const html = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
     const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
     const els = {};
@@ -12847,7 +12853,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 POPUP5-VIS-8: desktop notices said "Tap", and English wrote "{want}ms" ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const html = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
     const KEYS = ['panel.calibrated_apply', 'panel.engine_advice_native', 'panel.engine_advice_small', 'panel.tip.turn_switch'];
     // each locale's touch verb as these strings used it
@@ -12866,7 +12872,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 POPUP5-VIS-9: the "Updated to vX" notice glued the English release headline to a translated prefix ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const run = (lang) => {
         const el = {textContent: '', title: 'stale', href: ''};
         const note = {version: '9.9.9', headline: 'Faster engine start.'};
@@ -12889,7 +12895,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 POPUP5-VIS-5: the Copy Diagnostics failure lines were hard-coded English ----
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const run = async (answer, copied) => {
         let res;
         const c = vm.createContext({
@@ -12924,7 +12930,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 POPUP5-VIS-6: raw English engine errors replaced the move readout in a translated panel ----
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const loc = (l) => JSON.parse(fs.readFileSync(`${ROOT}/src/i18n/locales/${l}.json`, 'utf8'));
     const de = loc('de');
     const port = {msg: null, gone: null, disconnect() {}, onMessage: {addListener: (f) => { port.msg = f; }}, onDisconnect: {addListener: (f) => { port.gone = f; }}};
@@ -12971,7 +12977,7 @@ const G1 = (() => {
 // POPUP5-VIS-6, the 4PC lane: an engine switch mid-search is framed once, not "Engine error - MPH-E05: Engine error - ..."
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const c = vm.createContext({});
     vm.runInContext(declSrc(psrc, 'native_error_detail'), c);
     const switched = Object.assign(new Error('MPH-E05: Engine error - die Engine wurde gewechselt [engine switched]'), {code: 'MPH-E05', vars: {detail: 'die Engine wurde gewechselt'}});
@@ -12981,7 +12987,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 POPUP5-RARE-4: a second tap on the turn switch before the re-scrape could not undo the first on White ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const a = psrc.indexOf('    flipTurn: () => {'), body = psrc.slice(a, psrc.indexOf('\n    },\n', a) + 7);
     const run = (side, taps) => {
         const c = vm.createContext({});
@@ -13179,7 +13185,7 @@ const G1 = (() => {
     // ("DEĞERLENDIRME", no dotted İ) and screen readers read the translated text with the wrong voice.
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     try {
-        const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+        const s = panelSource();
         const body = {lang: ''}, status = {lang: ''}, html = {lang: 'en'};
         const doc = {documentElement: html, body: {lang: ''}};
         const shadow = {getElementById: (id) => ({'mephisto-panel-body': body, 'game-detection': status})[id] || null};
@@ -13247,7 +13253,7 @@ const G1 = (() => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     try {
         const html = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
-        const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+        const s = panelSource();
         const tag = (id) => (html.match(new RegExp(`<[a-z]+[^>]*\\bid="${id}"[^>]*>`)) || [''])[0];
         const ctrls = ['qs_engine', 'qs_bot_game', 'qs_move', 'qs_elo', 'qs_maia3_elo', 'qs_maia2_oppo', 'qs_variant', 'qs_fourpc_mode',
                        'qs_threads', 'qs_lines', 'qs_memory', 'qs_search', 'qs_tb_show', 'qs_playstyle', 'qs_opacity', 'qs_dock'];
@@ -13322,7 +13328,7 @@ const G1 = (() => {
         const tip = langs.filter(l => !['panel.engine_opt.sf_local', 'panel.engine_opt.cloud_chessapi'].every(k => loc[l]['panel.tip.engine'].includes(mark(l, k))));
         ok('...and the Engine tip quotes the same (local)/(online) words as the options', tip.length === 0, tip);
 
-        const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+        const s = panelSource();
         const opt = [{textContent: 'SF 19 WASM'}, {textContent: 'Maia (plays like a rating)'}];
         const sel = {title: '', selectedIndex: 1, options: opt};
         const noop = () => {};
@@ -13348,7 +13354,7 @@ const G1 = (() => {
     // locale had, so every language showed "3190+ / Full strength" in English.
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     try {
-        const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+        const s = panelSource();
         const html = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
         const langs = ['de', 'en', 'es', 'fr', 'hi', 'it', 'ja', 'ko', 'nl', 'pl', 'pt', 'ru', 'tr', 'zh'];
         const loc = Object.fromEntries(langs.map(l => [l, JSON.parse(fs.readFileSync(`${ROOT}/src/i18n/locales/${l}.json`, 'utf8'))]));
@@ -13391,7 +13397,7 @@ const G1 = (() => {
 // VIS-FORMATS-13: Live Stats says 100% only for a flawless mean, and the explorer's three shares sum to 100.
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const fnS = (n) => declSrc(psrc, n) + '\n';
     try {
         const c = vm.createContext({classify_history: () => []});
@@ -13421,7 +13427,7 @@ const G1 = (() => {
 // GENERALJS-VIS-14: a custom toggle's name follows the panel's language through its stored i18n key.
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     try {
         const hctx = {console, location: {protocol: 'https:'}, navigator: {},
             chrome: {storage: {local: {get: async () => ({}), set() {}, remove() {}}, onChanged: {addListener() {}}}}};
@@ -13496,7 +13502,7 @@ const G1 = (() => {
 // The popup closes on the click that starts the drag, so the veil swallowed the drag and nothing happened.
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const s = panelSource();
     const run = (inPage, text = 'MPH-V01: No board found on the screen. Drag a box around the board.') => {
         const msg = {textContent: text}, sent = [];
         const c = vm.createContext({IS_CONTENT_SCRIPT: inPage, PANEL_ROOT: {getElementById: (id) => id === 'setup_fen_msg' ? msg : null},
@@ -13516,7 +13522,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 CONTENT2-RARE-1: a close calls off a puzzle move in its think, so the reopened panel may send it again ----
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const fn = (name) => { try { return declSrc(psrc, name) + '\n'; } catch (e) { return ''; } };
     const sl = (from, to) => { const a = psrc.indexOf(from); return psrc.slice(a, psrc.indexOf(to, a)); };
     const run = async (rebuild) => {
@@ -13553,7 +13559,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 CONTENT1-VIS-17: a German panel paints German: the table is preloaded, reused, and applied early ----
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const src = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const src = panelSource();
     const isrc = fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8');
     const de = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
     const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
@@ -13611,7 +13617,7 @@ const G1 = (() => {
     ok('CONTENT1-VIS-17: it is the first thing in <body>, ahead of the markup it colours',
        /<body>\s*<script src="theme-early\.js"><\/script>\s*</.test(ph) && ph.indexOf('theme-early.js') < ph.indexOf('<button'));
     // apply_theme keeps the mirror current on the popup page, and never writes the site's storage in-page
-    const src = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const src = panelSource();
     const mirror = (isContent) => {
         const ls = {};
         const body = {classList: {toggle: () => {}}};
@@ -13631,7 +13637,7 @@ const G1 = (() => {
 // the `under` ones first, so draw_moves must flag exactly those three pushes.
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const dm = declSrc(psrc, 'draw_moves');
     const pushes = [...dm.matchAll(/hint_arrows\.push\(\{move: ([\w.\[\]]+)[^\n]*\}\)/g)].map(m => [m[1], /under: true/.test(m[0])]);
     const under = pushes.filter(p => p[1]).map(p => p[0]);
@@ -13641,7 +13647,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 VIS-FORMATS-16: the site eval bar's number fits its 28 px at 100 pawns and up ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const pj = panelSource();
     const c = vm.createContext({Math, String});
     vm.runInContext(declSrc(pj, 'eval_bar_text'), c);
     const t = (line) => c.eval_bar_text(line);
@@ -13655,7 +13661,7 @@ const G1 = (() => {
 // The tab of a toolbar popup has no classifier of its own, so the strip draws with what the panel sends.
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const C = vm.createContext({});
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), C);
     const MC = vm.runInContext('MephistoClassify', C);
@@ -13671,7 +13677,7 @@ const G1 = (() => {
 // bestmove, it reached the bar as "M0".
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const pj = panelSource();
     const c = vm.createContext({Math, String});
     vm.runInContext(declSrc(pj, 'eval_bar_text'), c);
     const got = [c.eval_bar_text({mate: 0, depth: 0}), c.eval_bar_text({mate: 1}), c.eval_bar_text({mate: -2})];
@@ -13681,7 +13687,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 VIS-I18N-6 / CONTENT2-VIS-1: a move the page did not play is explained in the panel's language ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const pj = panelSource();
     const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const loc = (l) => JSON.parse(fs.readFileSync(ROOT + `/src/i18n/locales/${l}.json`, 'utf8'));
     // the real lookup (i18n.js) and the real panel wrapper, in German
@@ -13718,7 +13724,7 @@ const G1 = (() => {
 // ---- CONTENT3-VIS-1 (3.1.343): the panel's own drop refusal agrees with the content script's, and only on our turn ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const pj = panelSource();
     const at = pj.indexOf('        if (isTerminal && config.autoplay && !config.help_mode && !config.manual_mode && !config.simon_says_mode');
     const gate = pj.slice(at, pj.indexOf('\n        }\n', at) + 10);
     const loc = (l) => JSON.parse(fs.readFileSync(ROOT + `/src/i18n/locales/${l}.json`, 'utf8'));
@@ -13744,7 +13750,7 @@ const G1 = (() => {
 // ---- CONTENT3-VIS-2 (3.1.343): a move-dropped reason stays long enough to read, not 30-500 ms ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const pj = panelSource();
     const at = pj.indexOf('        if (response.moveDropped) {');
     const branch = pj.slice(at, pj.indexOf('\n        }\n', at) + 10);
     const el = {textContent: '', hidden: true};
@@ -13769,7 +13775,7 @@ const G1 = (() => {
 // ---- CONTENT3-RARE-1 (3.1.343): an underpromotion is never queued as a premove (lichess queens premoves by default) ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const pj = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const pj = panelSource();
     const premove = (reply, chainMoves = []) => {
         const c = vm.createContext({console: {log() {}}, sent: []});
         vm.runInContext(`var premove_tracker = {fen: '8/4P3/8/8/8/8/k7/4K3 b - - 0 50', premoved: false, safe: true};
@@ -13832,7 +13838,7 @@ const G1 = (() => {
 // ---- PUZZLE-SLOW-1: a puzzle move that did not land is tried again slowly, never given up for good ----
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const warns = [], sent = [];
     let warnedAt = 0;
     const c = vm.createContext({console: {log() {}, warn: (m) => { warns.push(m); warnedAt = warnedAt || Date.now(); }}, setTimeout, clearTimeout, Date,
@@ -13871,7 +13877,7 @@ const G1 = (() => {
 // ---- REMOTE-RETRY-1: a failed or unanswered remote/native/cloud search is asked again while the position stays ----
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const asked = [];
     const c = vm.createContext({console: {log() {}, warn() {}, error() {}}, setTimeout, clearTimeout, Date, Math, Array,
         PANEL_BOOTED: true, last_eval: {fen: 'F1'}, config: {engine: 'native-x', autoplay: true},
@@ -13919,7 +13925,7 @@ const G1 = (() => {
 // ---- DECIDE-GUARD-1: a throw in the final move decision searches the position once more, not never ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const timers = [];
     const c = vm.createContext({console: {error() {}}, setTimeout: (f) => timers.push(f), String, searched: 0, throwIt: true, sendFirst: false, shown: []});
     vm.runInContext(`var last_eval = {fen: 'P'}, PANEL_BOOTED = true; function bgTrace() {} function toggle_calculating() {}
@@ -13944,7 +13950,7 @@ const G1 = (() => {
 // ---- VARIANT-SWITCH-FAIL-1: a variant switch that throws does not hold every search for good ----
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const c = vm.createContext({console: {log() {}, warn() {}}, setTimeout: (f) => f(), Promise, searched: 0, IS_CONTENT_SCRIPT: true, PANEL_BOOTED: true});
     vm.runInContext(`var config = {variant: 'chess', engine: 'stockfish'}, variant_switch_pending = false; const autodetected_urls = new Set();
         function request_detect_variant(cb) { cb('crazyhouse', 'https://x/variants/crazyhouse/game/1', true); }
@@ -13960,7 +13966,7 @@ const G1 = (() => {
 // ---- NET-RETRY-1: a one-pass net's failed pass is asked once more, not never ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const fn = (name) => { try { return declSrc(psrc, name) + '\n'; } catch (e) { return ''; } };
     const shown = [], timers = [];
     const c = vm.createContext({console: {log() {}, warn() {}}, shown, JSON, setTimeout: (f, ms) => timers.push({f, ms}), searched: 0}); c.self = c;
@@ -13987,7 +13993,7 @@ const G1 = (() => {
 // ---- RESYNC-GAP-1: a stale answer inside the re-sync gap waits the gap out instead of being dropped ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const psrc = panelSource();
     const timers = [], clock = {t: 1e6};
     const c = vm.createContext({console: {warn() {}}, setTimeout: (f, ms) => { timers.push({f, ms}); return timers.length; }, Date: {now: () => clock.t}, searched: 0});
     vm.runInContext(`var setup_fen = null, PANEL_BOOTED = true, search_active = false, last_eval = {fen: 'P'};

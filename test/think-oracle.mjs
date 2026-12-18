@@ -57,10 +57,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import {fileURLToPath} from 'node:url';
+import {createRequire} from 'node:module';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+// the panel is popup.js plus the files split out of it, read as one text
+const {panelSource} = createRequire(import.meta.url)(path.join(ROOT, 'test', 'panel-source.js'));
 const slice = (file, from, to) => {
-    const s = fs.readFileSync(path.join(ROOT, file), 'utf8');
+    const s = file === POPUP ? panelSource(ROOT) : fs.readFileSync(path.join(ROOT, file), 'utf8');
     const a = s.indexOf(from), b = s.indexOf(to, a);
     if (a < 0 || b < 0) throw new Error(`${file}: cannot find ${a < 0 ? from : to} -- has the code moved?`);
     return s.slice(a, b);
