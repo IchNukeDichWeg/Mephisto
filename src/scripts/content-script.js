@@ -4695,6 +4695,24 @@ function writeStartPos(url, startPos) {
 const GRIND_POLL_MS = 1000;
 let grindTimer = null;      // the countdown to the click, so it can be called off
 let grindSeenFollowUp = false;
+// The latch above held for good when the click was lost (or nothing was found to click) and the end box
+// stayed: the run sat on a finished game. A working click clears the box within GRIND_VERIFY_MS, so a box
+// still there this long after the attempt is pressed for again, GRIND_REARMS times at most per box.
+const GRIND_REARM_MS = 20000;
+const GRIND_REARMS = 2;
+let grindRearm = {box: null, n: 0};
+function grindRearmLater() {
+    const box = GRIND_SITES[site]?.box();
+    if (!box) return;
+    if (grindRearm.box !== box) grindRearm = {box, n: 0};
+    if (grindRearm.n >= GRIND_REARMS) return;
+    grindRearm.n++;
+    setTimeout(() => {
+        if (grindTimer || GRIND_SITES[site]?.box() !== box) return;   // counting down again, or moved on
+        console.debug('Mephisto: grind -- the end box is still there, trying again');
+        grindSeenFollowUp = false;
+    }, GRIND_REARM_MS);
+}
 
 // A site control that is on screen and enabled.
 const usableControl = (e) => e && e.offsetParent !== null && !e.disabled;
@@ -4927,6 +4945,7 @@ function grindTick() {
         // Accept Rematch's pause ran out left grind waiting on a box nobody would click.
         if (config.accept_rematch && rematchOffer()) { grindSeenFollowUp = false; return; }
         const btn = grindNewGameButton();
+        grindRearmLater();
         if (!btn) return console.debug('Mephisto: grind found nothing to click');
         console.debug('Mephisto: grind clicking', (btn.textContent || '').trim().slice(0, 30));
         grindClick(btn);

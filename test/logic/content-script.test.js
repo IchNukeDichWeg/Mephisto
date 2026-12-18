@@ -2668,7 +2668,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ${declSrc(s, 'grindCancel') + '\n'}
         ${declSrc(s, 'panelRunning') + '\n'}
         ${declSrc(s, 'heldWhileAway') + '\n'}
-        ${declSrc(s, 'grindTick') + '\n'}
+        function grindRearmLater() {}
+            ${declSrc(s, 'grindTick') + '\n'}
         ${declSrc(s, 'rematchTick') + '\n'}
         ${['PUZZLE_NEXT_REARM_MS', 'PUZZLE_NEXT_REPRESSES', 'puzzleNextLatched', 'maybeAdvancePuzzle'].map(n => declSrc(s, n)).join('\n') + '\n'}
         ${(s.match(/^const advanceOnReturn[^\n]*\n(?:document|window)\.addEventListener[^\n]*\n(?:document|window)\.addEventListener[^\n]*\n/m) || [''])[0]}`, c);
@@ -3076,6 +3077,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             ${declSrc(s, 'grindCancel') + '\n'}
             ${declSrc(s, 'panelRunning') + '\n'}
             ${declSrc(s, 'heldWhileAway') + '\n'}
+            function grindRearmLater() {}
             ${declSrc(s, 'grindTick') + '\n'}
             ${declSrc(s, 'rematchTick') + '\n'}`, c);
         return {c, timers, fire: (i) => { const f = timers[i]; timers[i] = null; f && f(); }};
@@ -6453,3 +6455,23 @@ function panelDragRig(opts = {}) {
     ok('REFUSED-RETRY-1: a key read as null still asks (it used to drop the retry silently)', c.pushes === p0 + 1, c.pushes - p0);
     ok('REFUSED-RETRY-1: the automove failure path uses it', /if \(e\?\.clickRefused\) \{ repushAfterRefusal\(\); return; \}/.test(src));
 })().catch(e => { fails++; console.log('FAIL REFUSED-RETRY-1 threw: ' + (e && e.stack || e)); });
+// ---- GRIND-REARM-1: a Grind press that did not start a game is tried again while the end box stays ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const timers = [];
+    const c = vm.createContext({setTimeout: (f, ms) => { timers.push({f, ms}); return timers.length; }, console: {debug() {}}});
+    vm.runInContext(`var site = 'lichess', grindTimer = null, grindSeenFollowUp = true, box = {};
+        const GRIND_SITES = {lichess: {box: () => box}};
+        ${['GRIND_REARM_MS', 'GRIND_REARMS', 'grindRearm', 'grindRearmLater'].map(n => declSrc(src, n)).join('\n')}`, c);
+    vm.runInContext('grindRearmLater()', c);
+    timers.shift().f();
+    ok('GRIND-REARM-1: the same end box still up after the attempt re-arms Grind (it sat on a finished game for good)',
+       vm.runInContext('grindSeenFollowUp', c) === false);
+    vm.runInContext('grindSeenFollowUp = true; grindRearmLater(); grindRearmLater(); grindRearmLater()', c);
+    ok('GRIND-REARM-1: ...at most twice per box', timers.length === 1, timers.length);
+    vm.runInContext('grindSeenFollowUp = true; box = {}', c); timers.shift().f();
+    ok('GRIND-REARM-1: a different box (a new game ended) is not re-armed by the old timer', vm.runInContext('grindSeenFollowUp', c) === true);
+    ok('GRIND-REARM-1: the countdown arms it before it clicks, found button or not',
+       /const btn = grindNewGameButton\(\);\s*grindRearmLater\(\);\s*if \(!btn\) return/.test(src));
+}
