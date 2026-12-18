@@ -8480,7 +8480,7 @@ const G1 = (() => {
     // ---- clock pressure and what the move is -------------------------------------------------------
     {
         const c = mk({}, ['var complexity_k = () => 1;',
-            between('const SITUATION = {', 'function move_situation(')]);
+            declsOf(src, ['SITUATION', 'CLOCK_STEPS', 'situational_k', 'clock_k', 'situational_timing'])]);
         ok('G2: clock_k: an unreadable clock does not scale the think',
             [null, undefined, NaN, Infinity].every(v => c.clock_k(v) === 1));
         const steps = [[-5, 0.15], [9.99, 0.15], [10, 0.35], [29.9, 0.35], [30, 0.6], [59.9, 0.6], [60, 0.85], [119.9, 0.85], [120, 1], [900, 1]];
@@ -8508,7 +8508,8 @@ const G1 = (() => {
     // ---- the Humanize move mix --------------------------------------------------------------------
     {
         const st = {};
-        const c = mk({MephistoConfig: store(st)}, [between('const HUMANIZE_ORDER', 'const HUMANIZE_TARGET_MIN'),
+        const c = mk({MephistoConfig: store(st)}, [declsOf(src, ['HUMANIZE_ORDER', 'HUMANIZE_LABEL', 'humanize_get', 'humanize_flag', 'humanize_rates',
+                'humanize_thresholds', 'humanize_band_bounds', 'category_for_roll']),
             fnSrc('humanize_max_loss'), fnSrc('humanize_band_of')]);
         const get = (raw, d = 7) => { if (raw === undefined) delete st.k; else st.k = raw; return c.humanize_get('k', d); };
         const g = [get(undefined), get('"12"'), get('-5'), get('abc'), get('null'), get('"x"'), get('true'), get('2.5')];
