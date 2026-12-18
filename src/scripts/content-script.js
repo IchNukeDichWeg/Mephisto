@@ -289,6 +289,12 @@ function handleExtensionMessage(response, sender, sendResponse) {
             } else if (response.fourpc) {
                 // first, on an explicit flag: 4PC must never be reached by shape inference
                 simulateMove4PC(response.move, response.think ?? null, gen).catch(failed).finally(() => endMoving(gen));
+            } else if (response.pv?.length === 1 && response.verify) {
+                // Puzzle Mode's one move on our turn: verified like any move (retries, then a resume re-push,
+                // which also lifts the panel's "already moved from this position"). Unverified, one lost click
+                // left the puzzle sitting for good whenever the move came from the engine.
+                simulateMoveVerified(response.pv[0], response.deselect, true, null, 2, null, gen)
+                    .catch(failed).finally(() => endMoving(gen));
             } else if (response.pv) {
                 simulatePvMoves(response.pv, gen).catch(failed).finally(() => endMoving(gen));
             } else if (response.premoves) {
@@ -5788,8 +5794,11 @@ async function simulateMoveVerified(move, deselect, verify, think = null, retrie
     if (!verify) return simulateMove(move, ds, think, sessionGen);
     // The count is read ONCE, before the first attempt, and POLLED: chess.com's list can update late,
     // and a re-read `before` made a landed move look failed and replayed it into a changed board.
-    // ChessBase and BlitzTactics have no move list, so they compare the board instead.
-    const noList = getMoveRecords() === undefined;
+    // ChessBase and BlitzTactics have no move list, so they compare the board instead; so do chess.com
+    // puzzles and lichess Storm/Racer, whose list is EMPTY rather than missing: counted, every landed
+    // puzzle move read as failed and cost a 1.5 s retry and a false "board moved on".
+    const recs = getMoveRecords();
+    const noList = recs === undefined || (!recs.length && isPuzzlePage() && !getMoveContainer());
     const progress = () => noList ? tryScrapePosition() : (getMoveRecords()?.length ?? 0);
     const landed = () => { const now = progress(); return noList ? now !== 'no' && now !== before : now > before; };
     if (before === null) before = progress();

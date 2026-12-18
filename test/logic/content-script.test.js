@@ -362,7 +362,7 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc} = require('./harness');
     const fnText = declSrc(csrc, 'simulateMoveVerified') + '\n' + declSrc(csrc, 'repushAsResume') + '\n';
     const c = vm.createContext({console: {warn() {}}, setTimeout});
     vm.runInContext(`var DROP_RE = /@/, UCI_RE = /^[a-h][1-8][a-h][1-8][qrbnk]?$/, polls = 0, clicks = 0, lastPushKey = 'k', lastDisplayKey = 'k', resumePush = false, answer;
-        function getMoveRecords() { return []; } async function promiseTimeout() { polls++; } function schedulePush() {} function leftSelected() { return null; }
+        function getMoveRecords() { return []; } function isPuzzlePage() { return false; } async function promiseTimeout() { polls++; } function schedulePush() {} function leftSelected() { return null; }
         async function simulateMove() { clicks++; return answer; } function reportQueenedUnderpromotion() {}` + fnText, c);
     (async () => {
         await vm.runInContext(`answer = false; simulateMoveVerified('e2e4', null, true)`, c);
@@ -565,16 +565,22 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const body = declSrc(src, 'simulateMoveVerified') + '\n' + declSrc(src, 'repushAsResume');
-    const run = async (boards) => {
+    const run = async (boards, records = () => undefined, puzzle = false) => {
         let clicks = 0, i = 0;
         const c = {UCI_RE: /^[a-h][1-8][a-h][1-8]/, DROP_RE: /^[A-Z]@/, leftSelected: () => false, console: {warn() {}},
-            getMoveRecords: () => undefined, tryScrapePosition: () => boards[Math.min(i, boards.length - 1)],
+            isPuzzlePage: () => puzzle, getMoveContainer: () => undefined,
+            getMoveRecords: records, tryScrapePosition: () => boards[Math.min(i, boards.length - 1)],
             simulateMove: async () => { clicks++; i++; return true; }, promiseTimeout: () => new Promise(r => setTimeout(r, 1)), reportQueenedUnderpromotion() {},
             lastPushKey: 1, lastDisplayKey: 1, resumePush: false, schedulePush() { c.pushed = true; }, Date, setTimeout};
         await vm.runInNewContext(body + ';simulateMoveVerified("e2e4", false, true, null)', c);
         return {clicks, pushed: !!c.pushed};
     };
     run(['A', 'B']).then(r => ok('the board changing is success, on the first attempt', r.clicks === 1 && !r.pushed, r));
+    // chess.com puzzles and lichess Storm/Racer: the list is EMPTY, not missing (an empty NodeList / [])
+    run(['A', 'B'], () => [], true).then(r => ok('PAGE-12: a puzzle page with an empty move list verifies by the board too (no false retry)',
+        r.clicks === 1 && !r.pushed, r));
+    run(['A', 'B'], () => [], false).then(r => ok('PAGE-12: ...but an empty list in a game (move 0) still counts moves',
+        r.clicks === 3, r));
     ok('every list site still counts', /noList \? now !== 'no' && now !== before : now > before/.test(src));
 }
 // ---- PAGE-13: flipping the board does not swap our side ----
@@ -6353,4 +6359,29 @@ function panelDragRig(opts = {}) {
     ok('COVER-1: chess.com variants: a piece in a sibling layer of the squares is not a cover', cover() === null, cover());
     delete board.closest;
     ok('COVER-1: the status line carries it as boardCovered=', /boardCovered=\$\{c\}/.test(s) && /const c = boardCover\(\)/.test(s));
+}
+// ---- PUZZLE-VERIFY-1: Puzzle Mode's one move on our turn is verified (retries, then a resume re-push) ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const src = declSrc(cs, 'handleExtensionMessage');
+    const route = (msg) => {
+        const calls = [];
+        const vars = {moving: false, movingSince: 0, movingSpeculative: false, config: {autoplay: true, background_play: true},
+            location: {pathname: '/training', href: ''}, document: {visibilityState: 'visible', hasFocus: () => true},
+            console: {log() {}, warn() {}}, tabActive: () => true, boardStillMatchesAnalysis: () => true, beginMoving: () => 1,
+            is4PCGame: () => false, openPickerFor: () => null,
+            simulateMoveVerified: (...a) => { calls.push(['verified', a[0], a[2]]); return Promise.resolve(); },
+            simulatePvMoves: (pv) => { calls.push(['pv', pv.join(' ')]); return Promise.resolve(); }};
+        const scope = new Proxy(vars, {has: (t, k) => (k in t) || !(k in globalThis),
+            get: (t, k) => (k in t) ? t[k] : (k === Symbol.unscopables ? undefined : () => Promise.resolve()),
+            set: (t, k, v) => { t[k] = v; return true; }});
+        const handle = new Function('scope', 'with (scope) { return (' + src + '); }')(scope);
+        handle({automove: true, ...msg}, null, () => {});
+        return calls;
+    };
+    ok('PUZZLE-VERIFY-1: a one-move pv on our turn goes through the verified path',
+       JSON.stringify(route({pv: ['e2e4'], verify: true})) === '[["verified","e2e4",true]]', route({pv: ['e2e4'], verify: true}));
+    ok('PUZZLE-VERIFY-1: a real line (several plies) keeps the line player', JSON.stringify(route({pv: ['e2e4', 'e7e5', 'g1f3'], verify: true})) === '[["pv","e2e4 e7e5 g1f3"]]');
+    ok('PUZZLE-VERIFY-1: an unverified one-move pv (a blind premove) is not retried', JSON.stringify(route({pv: ['e2e4'], verify: false})) === '[["pv","e2e4"]]');
 }
