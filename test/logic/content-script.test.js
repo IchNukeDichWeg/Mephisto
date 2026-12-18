@@ -2595,7 +2595,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const c = vm.createContext({console: {log() {}, warn() {}}, setTimeout, Promise, Date, Math, inputs: [], dragMs: [],
         DOMRect: function (x, y, w, h) { Object.assign(this, {x, y, width: w, height: h}); }});
     vm.runInContext(`var site = 'lichess', moveGen = 0, pendingForPush = null, lastAimed = null, lastPushKey = null, lastDisplayKey = null;
-        var config = null, moving = false, moveTiming = null;
+        var config = null, moving = false, moveTiming = null, deferredWhileHidden = false, resumePush = false;
         var document = {querySelector: () => null};
         const DROP_RE = /^[A-Z]@/, UCI_RE = /^[a-h][1-8][a-h][1-8][qrbnk]?$/, DRAG_MIN_MS = 250, POCKET_ROLE = {};
         const FITTS_REF_ID = 2;
@@ -4255,7 +4255,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const pushBody = s.slice(s.indexOf('{', pa) + 1, pb);
     const timing = (s.match(/^\s*moveTiming = response\.timing \|\| null;\n\s*if \(moveTiming\) Object\.assign\(config, moveTiming\);$/m) || [''])[0];
     const c = vm.createContext({});
-    vm.runInContext(`var config = null, moving = false, moveTiming = null, lastPushKey = null, lastDisplayKey = null;
+    vm.runInContext(`var config = null, moving = false, moveTiming = null, lastPushKey = null, lastDisplayKey = null, deferredWhileHidden = false, resumePush = false;
         function applyHideOpponent() {} function syncUserArrowWatch() {} function maybeCheckStreamer() {}
         function startPositionObserver() {} function schedulePush() {}
         function push(cfg) { const response = {pushConfig: true, config: cfg}; ${pushBody} }
@@ -6474,4 +6474,24 @@ function panelDragRig(opts = {}) {
     ok('GRIND-REARM-1: a different box (a new game ended) is not re-armed by the old timer', vm.runInContext('grindSeenFollowUp', c) === true);
     ok('GRIND-REARM-1: the countdown arms it before it clicks, found button or not',
        /const btn = grindNewGameButton\(\);\s*grindRearmLater\(\);\s*if \(!btn\) return/.test(src));
+}
+// ---- BGPLAY-RELEASE-1: switching Background Play on releases a move held while the tab was away ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const src = declSrc(cs, 'handleExtensionMessage');
+    const run = (deferred, bg) => {
+        const vars = {moving: false, moveTiming: null, deferredWhileHidden: deferred, resumePush: false, lastPushKey: 'k', lastDisplayKey: 'k',
+            config: null, pushes: 0, schedulePush() { vars.pushes++; }, console: {log() {}, warn() {}}};
+        const scope = new Proxy(vars, {has: (t, k) => (k in t) || !(k in globalThis),
+            get: (t, k) => (k in t) ? t[k] : (k === Symbol.unscopables ? undefined : () => undefined),
+            set: (t, k, v) => { t[k] = v; return true; }});
+        new Function('scope', 'with (scope) { return (' + src + '); }')(scope)({pushConfig: true, config: {background_play: bg, move_time: 100}}, null, () => {});
+        return {deferred: vars.deferredWhileHidden, resume: vars.resumePush, pushes: vars.pushes};
+    };
+    const on = run(true, true), off = run(true, false), none = run(false, true);
+    ok('BGPLAY-RELEASE-1: a held move is pushed again as a resume when Background Play is switched on (it sat until you came back)',
+       on.deferred === false && on.resume === true && on.pushes === 1, on);
+    ok('BGPLAY-RELEASE-1: ...still held with Background Play off, and no resume without a held move',
+       off.deferred === true && off.resume === false && none.resume === false, {off, none});
 }

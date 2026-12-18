@@ -347,6 +347,9 @@ function handleExtensionMessage(response, sender, sendResponse) {
         // config in hand = we can scrape; sync the panel now, not on the next mutation or poll
         startPositionObserver();
         lastPushKey = lastDisplayKey = null; // config may change how we scrape (variant) -> never dedupe across configs
+        // A move held because the tab was away is released by switching Background Play on as well: only a
+        // return to the tab released it, so a tab left hidden sat on its turn. A resume, past the panel's dedupe.
+        if (deferredWhileHidden && config.background_play) { deferredWhileHidden = false; resumePush = true; }
         schedulePush();
     } else if (response.drawHint) {
         scheduleOverlayDraw('hint', response);
