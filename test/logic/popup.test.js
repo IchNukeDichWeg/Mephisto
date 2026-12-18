@@ -1732,7 +1732,9 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
           rematchOffer: () => ({getBoundingClientRect: () => ({left: 0, top: 0, width: 1, height: 1}), classList: {contains: () => false}}),
           clickLandsOn: () => true,   // the offer is on top at its centre: CONTENT2-4 sends the trusted click only then
           GRIND_SITES: {lichess: {box: () => ({})}}});
-      vm.runInContext(`var site = 'lichess', config, grindSeenFollowUp, puzzleNextClicked, puzzleNextTimer, grindTimer, rematchTimer, REMATCH_PAUSE_MS = [0, 0], REMATCH_VERIFY_MS = 0, REMATCH_REARM_MS = 0;`
+      vm.runInContext(`var site = 'lichess', config, grindSeenFollowUp, puzzleNextClicked, puzzleNextTimer, grindTimer, rematchTimer, REMATCH_PAUSE_MS = [0, 0], REMATCH_VERIFY_MS = 0, REMATCH_REARM_MS = 0;
+          var puzzleNextClickedAt = 0, puzzleNextRepressed = 0, PUZZLE_NEXT_REARM_MS = 6000, PUZZLE_NEXT_REPRESSES = 2;
+          const puzzleNextLatched = (b) => b === puzzleNextClicked && (Date.now() - puzzleNextClickedAt < PUZZLE_NEXT_REARM_MS || puzzleNextRepressed >= PUZZLE_NEXT_REPRESSES);`
           + cut('function panelRunning() {', 'function schedulePush() {') + cut('function grindTick() {', 'setInterval(grindTick') + cut('function rematchTick() {', 'setInterval(rematchTick')
           + 'function useBackend() { return false; }\n' + cut('function trustedPress(', 'function grindClick('), c);
       const pressedWith = (atStart, atFire) => {

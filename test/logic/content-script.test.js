@@ -1443,15 +1443,17 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const fnText = declSrc(cs, 'maybeAdvancePuzzle') + '\n';
+    const fnText = ['PUZZLE_NEXT_REARM_MS', 'PUZZLE_NEXT_REPRESSES', 'puzzleNextLatched', 'maybeAdvancePuzzle'].map(n => declSrc(cs, n)).join('\n') + '\n';
+    let clock = 1e6;
     const run = (refuse) => {
         const rect = {x: 100, y: 200, left: 100, top: 200, width: 80, height: 30};
         const btn = {untrusted: 0, click() { this.untrusted++; }, getBoundingClientRect: () => rect, getAttribute: () => 'Next'};
         const trusted = [];
         const c = vm.createContext({Promise, document: {contains: () => true}, site: 'chesscom',
-            config: {puzzle_auto_next: true, puzzle_mode: true, autoplay: true}, puzzleNextClicked: null, puzzleNextTimer: null,
+            config: {puzzle_auto_next: true, puzzle_mode: true, autoplay: true}, puzzleNextClicked: null, puzzleNextTimer: null, puzzleNextClickedAt: 0, puzzleNextRepressed: 0,
             panelRunning: () => true, puzzleNextButton: () => btn, puzzleNextDelayMs: () => 0, bgLogAlways() {}, heldWhileAway: () => false,
-            setTimeout: (f) => { f(); return 0; },
+            Date: {now: () => clock}, later: [],
+            setTimeout: (f, ms) => { if (ms > 1000) c.later.push(f); else f(); return 0; },
             simulateClickSquare: (r, range, travel) => { trusted.push([r, range, travel]); return refuse ? Promise.reject(new Error('backend click refused')) : Promise.resolve({}); }});
         vm.runInContext(fnText.replace(/^let /gm, 'var '), c);
         vm.runInContext('maybeAdvancePuzzle()', c);
@@ -1462,6 +1464,14 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('PAGEA-4: the Next button gets one trusted click inside its own box and no element.click()',
        a.btn.untrusted === 0 && a.trusted.length === 1 && a.trusted[0][0] === a.rect && a.trusted[0][1] <= 0.8, {untrusted: a.btn.untrusted, trusted: a.trusted.length});
     ok('PAGEA-4: ...and that button is not pressed twice', (vm.runInContext('maybeAdvancePuzzle()', a.c), a.trusted.length === 1 && a.btn.untrusted === 0));
+    clock += 7000; a.c.later.shift()();   // the click was lost: the same button still there 7 s later
+    ok('AUTONEXT-REARM-1: a Next click that did not take is pressed again once the re-arm time is up (the run sat for good)',
+       a.trusted.length === 2 && a.btn.untrusted === 0, a.trusted.length);
+    vm.runInContext('maybeAdvancePuzzle()', a.c);
+    ok('AUTONEXT-REARM-1: ...and not a third time inside the next window', a.trusted.length === 2, a.trusted.length);
+    for (let i = 0; i < 4; i++) { clock += 7000; vm.runInContext('maybeAdvancePuzzle()', a.c); }
+    ok('AUTONEXT-REARM-1: ...and at most twice more in all (a click that took before a slow load must not skip on and on)',
+       a.trusted.length === 3, a.trusted.length);
     const b = run(true);
     await new Promise(r => setImmediate(r));
     ok('PAGEA-4: a refused backend click is not answered with element.click(); the button is re-armed for the next push',
@@ -2612,7 +2622,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         clicks: [], hidden: true, listeners: {}});
     const run = () => { const fs_ = timers.splice(0); fs_.forEach(f => f && f()); };
     vm.runInContext(`var site = 'lichess', grindTimer = null, grindSeenFollowUp = false, rematchTimer = null;
-        var puzzleNextClicked = null, puzzleNextTimer = null;
+        var puzzleNextClicked = null, puzzleNextTimer = null, puzzleNextClickedAt = 0, puzzleNextRepressed = 0;
         var config = {grind_mode: true, autoplay: true, accept_rematch: true, puzzle_mode: true, puzzle_auto_next: true, grind_delay: 0, background_play: false};
         var self = {MephistoPanel: {isBooted: () => true}};
         var btnEl = {getAttribute: () => '', getBoundingClientRect: () => ({left: 0, top: 0, width: 10, height: 10}), classList: {contains: () => false}};
@@ -2636,7 +2646,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ${declSrc(s, 'heldWhileAway') + '\n'}
         ${declSrc(s, 'grindTick') + '\n'}
         ${declSrc(s, 'rematchTick') + '\n'}
-        ${declSrc(s, 'maybeAdvancePuzzle') + '\n'}
+        ${['PUZZLE_NEXT_REARM_MS', 'PUZZLE_NEXT_REPRESSES', 'puzzleNextLatched', 'maybeAdvancePuzzle'].map(n => declSrc(s, n)).join('\n') + '\n'}
         ${(s.match(/^const advanceOnReturn[^\n]*\n(?:document|window)\.addEventListener[^\n]*\n(?:document|window)\.addEventListener[^\n]*\n/m) || [''])[0]}`, c);
     const tick = () => { vm.runInContext('grindTick(); rematchTick(); maybeAdvancePuzzle()', c); run(); run(); };
     // the countdowns start while the tab is in front, and the user tabs away before they fire

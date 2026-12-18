@@ -3883,6 +3883,17 @@ function puzzleNextDelayMs() { return PUZZLE_NEXT_DELAY_MS; }
 // The button is re-created per puzzle, so remembering the ELEMENT stops a double click (which skips a puzzle).
 let puzzleNextClicked = null;
 let puzzleNextTimer = null;
+// ...but a click that was lost (a CDP click expired in a covered window resolves quietly) left that same
+// button latched for good: the run sat on a solved puzzle. Still there this long after our click, it is
+// pressed again. 6 s: well past a slow next-puzzle load, which removes or disables the button first.
+// At most PUZZLE_NEXT_REPRESSES times per button: ChessBase keeps the same button, so a click that DID
+// take before a load slower than that would skip a position on every press.
+const PUZZLE_NEXT_REARM_MS = 6000;
+const PUZZLE_NEXT_REPRESSES = 2;
+let puzzleNextClickedAt = 0;
+let puzzleNextRepressed = 0;
+const puzzleNextLatched = (b) => b === puzzleNextClicked
+    && (Date.now() - puzzleNextClickedAt < PUZZLE_NEXT_REARM_MS || puzzleNextRepressed >= PUZZLE_NEXT_REPRESSES);
 
 // Lichess Training: the feedback box turns `.after` with "Continue training" (classes, not labels).
 // Storm, Racer and Streak advance on their own. A wrong move turns it `.fail` and waits for a retry
@@ -3942,16 +3953,22 @@ function maybeAdvancePuzzle() {
         if (puzzleNextClicked && (!document.contains(puzzleNextClicked) || site === 'chessbase')) puzzleNextClicked = null;
         return;
     }
-    if (btn === puzzleNextClicked || puzzleNextTimer) return;
+    if (puzzleNextLatched(btn) || puzzleNextTimer) return;
     puzzleNextTimer = setTimeout(() => {
         puzzleNextTimer = null;
             // re-read everything: the page, or you, may have moved on
         const now = puzzleNextButton();
-        if (!now || now === puzzleNextClicked) return;
+        if (!now || puzzleNextLatched(now)) return;
         if (!autoNextOn()) return;
         if (heldWhileAway()) return;   // tabbed away during the wait
+        const again = now === puzzleNextClicked;
+        puzzleNextRepressed = again ? puzzleNextRepressed + 1 : 0;
         puzzleNextClicked = now;
-        bgLogAlways('puzzle: advancing to the next one', {label: now.getAttribute('aria-label') || ''});
+        puzzleNextClickedAt = Date.now();
+        bgLogAlways(again ? 'puzzle: the Next click did not take -- pressing it again' : 'puzzle: advancing to the next one',
+                    {label: now.getAttribute('aria-label') || ''});
+        // a still page sends no push to look again: this does
+        setTimeout(() => { try { maybeAdvancePuzzle(); } catch (e) { /* never break the page */ } }, PUZZLE_NEXT_REARM_MS + 100);
             // A TRUSTED click through the move path (`click()` is isTrusted false with no pointer
             // events). No untrusted fallback: on failure the button is re-armed for the next push.
         Promise.resolve(simulateClickSquare(now.getBoundingClientRect(), 0.6, 220)).catch(() => {
