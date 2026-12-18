@@ -2864,6 +2864,14 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     c.setLoading(Date.now() - 61000);
     vm.runInContext('revive_if_engine_silent()', c);
     ok('...until the load grace runs out', c.probes === 1);
+    // a FIRST load that hangs: no frame ever (last_info_at 0), so the silence counts from the load's start
+    vm.runInContext('last_info_at = 0; engine_probe_at = 0;', c); c.probes = 0;
+    c.setLoading(Date.now() - 61000);
+    vm.runInContext('revive_if_engine_silent()', c);
+    ok('REVIVE-FIRST-1: a first load that hangs (no frame ever) is probed, then rebuilt, once the grace runs out', c.probes === 1, c.probes);
+    vm.runInContext('last_info_at = 0; engine_loading_since = 0; engine_probe_at = 0;', c); c.probes = 0;
+    vm.runInContext('revive_if_engine_silent()', c);
+    ok('REVIVE-FIRST-1: ...but nothing heard and nothing loading is not silence (no engine yet)', c.probes === 0, c.probes);
     ok('ready ends the load and restarts the silence clock', /if \(msg\.kind === 'ready'\) \{ engine_loading_since = 0; last_info_at = Date\.now\(\); return; \}/.test(s));
     ok('offscreen: init drops lines queued for the load it replaces', /if \(cmd === 'init'\) \{[\s\S]{0,400}delete pending\[clientId\];[\s\S]{0,80}startEngine/.test(o));
 }

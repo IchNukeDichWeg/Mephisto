@@ -9359,7 +9359,10 @@ const ENGINE_LOAD_GRACE_MS = 60000;   // chosen, not measured: well past a cold 
 function revive_if_engine_silent() {
     if (!PANEL_BOOTED || !search_active) return;
     if (engine_loading_since && Date.now() - engine_loading_since < ENGINE_LOAD_GRACE_MS) return;
-    if (!last_info_at || Date.now() - last_info_at < ENGINE_SILENT_MS) return;
+    // A first load that hangs has never sent a frame (last_info_at 0): its silence counts from the load's
+    // start, or "a hung load rebuilds" never happened on a fresh panel and it said Searching for good.
+    const heard = last_info_at || engine_loading_since;
+    if (!heard || Date.now() - heard < ENGINE_SILENT_MS) return;
     if (Date.now() - last_revive_at < REVIVE_GAP_MS) return;
     // one probe per silence; a native host gets no isready (send_engine_uci is a no-op there)
     if (!is_remote() && Date.now() - engine_probe_at > ENGINE_SILENT_MS) {
@@ -9369,7 +9372,7 @@ function revive_if_engine_silent() {
     }
     last_revive_at = Date.now();
     revive_attempts++;
-    console.warn(`Mephisto: no engine frame for ${Date.now() - last_info_at}ms during a search `
+    console.warn(`Mephisto: no engine frame for ${Date.now() - heard}ms during a search `
                  + `(attempt ${revive_attempts}) -- reviving`);
     set_idle_reason(i18n('panel.msg.engine_quiet', 'The engine went quiet - restarting the search.'));
     abandon_search();
