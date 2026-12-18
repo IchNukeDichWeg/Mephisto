@@ -2676,6 +2676,13 @@ let lastPuzHighlight = '';
 let puzTearKey = '';
 let puzTearCount = 0;
 const PUZ_TEAR_RETRIES = 3; // a real tear closes in a frame or two; anything that persists is real
+// Guard 2 had no bound: a highlight that stays on a square a piece sits on (a retry that put the piece
+// back, a stale overlay) refused every scrape for good. A tear closes in a frame or two; one that holds
+// for PUZ_ORIGIN_STALE_MS is a stale highlight, dropped (no ep right). Timed, not counted: other callers
+// (the underpromotion check reads every 60 ms) would use up a read count in a burst.
+let puzOriginKey = '';
+let puzOriginSince = 0;
+const PUZ_ORIGIN_STALE_MS = 3000;
 
 // A puzzle page, from the URL (a lichess puzzle has a real move list, so the scrape cannot tell).
 // Rush, Storm, Racer and Streak count: they are puzzles under a clock.
@@ -2727,8 +2734,14 @@ function scrapePositionPuz() {
                 // piece is still on its origin, a legal position that never existed (the "didn't wait
                 // for the opponent and blundered" bug). Only `from` occupied proves it: requiring `to`
                 // too would reject a settled castle highlighted by the rook's squares forever.
-                if (occupied.has(from)) throw Error('Board mid-update (piece still on the last move\'s origin square).');
-                if (occupied.has(to)) res += `lm-${from}${to}*****`;
+                if (occupied.has(from)) {
+                    if (puzOriginKey !== tearKey) { puzOriginKey = tearKey; puzOriginSince = Date.now(); }
+                    // stale: pieces only (the highlight stays the baseline, so guard 1 does not see it "move")
+                    if (Date.now() - puzOriginSince < PUZ_ORIGIN_STALE_MS) throw Error('Board mid-update (piece still on the last move\'s origin square).');
+                } else {
+                    puzOriginKey = '';
+                    if (occupied.has(to)) res += `lm-${from}${to}*****`;
+                }
             }
         } catch (e) {
             if (/mid-update/.test(e.message)) throw e; // torn read: must NOT be scraped at all

@@ -6515,3 +6515,26 @@ function panelDragRig(opts = {}) {
        /console\.warn\('Mephisto: no board to click on'\);\s*noBoardRepush\(\);/.test(src)
        && /bgLog\('DROPPED: no board to click on', \{site\}\);\s*noBoardRepush\(\);/.test(src));
 }
+// ---- PUZ-ORIGIN-1: a chess.com highlight that stays on an occupied origin stops refusing the scrape ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const pc = (code, sq) => ({classList: ['piece', code, 'square-' + sq]});
+    const hl = (sq) => ({className: 'highlight square-' + sq});
+    let hls = [hl('52'), hl('54')], pawn = '52';   // e2 -> e4, but a pawn still on e2
+    const clock = {t: 1e6};
+    const ctx = vm.createContext({site: 'chesscom', isAnimating: () => false, animationStalled: () => false, getTurn: () => 'w',
+        getPieces: () => [pc('wk', '51'), pc('bk', '58'), pc('wp', pawn)], getLastMoveHighlights: () => hls, String, Error, Date: {now: () => clock.t}});
+    vm.runInContext(['lastPuzPlacement', 'lastPuzHighlight', 'puzTearKey', 'puzTearCount', 'PUZ_TEAR_RETRIES',
+        'puzOriginKey', 'puzOriginSince', 'PUZ_ORIGIN_STALE_MS', 'chesscomSquareOf', 'scrapePositionPuz'].map(n => declSrc(s, n)).join('\n'), ctx);
+    const tries = (n, stepMs = 0) => { const out = []; for (let i = 0; i < n; i++) { clock.t += stepMs; try { out.push(vm.runInContext('scrapePositionPuz()', ctx)); } catch (e) { out.push(/mid-update/.test(e.message) ? 'torn' : 'threw: ' + e.message); } } return out; };
+    const first = tries(40);   // a burst (the underpromotion check reads every 60 ms): reads alone accept nothing
+    ok('PUZ-ORIGIN-1: a piece still on the highlighted origin is a torn read, however many reads come at once', first.every(r => r === 'torn'), first.slice(-1));
+    const later = tries(10, 500);
+    const at = later.findIndex(r => r !== 'torn');
+    ok('PUZ-ORIGIN-1: ...but one that persists 3 s is taken as pieces only, with no last move (it refused every scrape for good)',
+       at === 5 && !/lm-/.test(later[at]) && later.slice(at).every(r => r === later[at]), [at, later[at]]);
+    hls = [hl('52'), hl('53')]; pawn = '53';   // a real new move e2 -> e3: read as before
+    const fresh = tries(1)[0];
+    ok('PUZ-ORIGIN-1: a consistent highlight still ships its last move', /lm-e2e3\*{5}$/.test(fresh), fresh);
+}
