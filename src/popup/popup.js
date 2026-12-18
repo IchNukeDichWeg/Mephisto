@@ -1945,13 +1945,27 @@ function move_possible_here(fen, uci) {
 
 let last_resync_at = 0;
 const RESYNC_MIN_GAP_MS = 1500;   // one recovery per position change, not a storm
+let resync_later = null;
 
 // The engine is answering about a position we have left (a move from the opponent king's square while the
 // numbers keep updating). It can't be repaired from here: stop and re-read the page.
 function engine_out_of_sync(best) {
     // a held position (pasted FEN, screen reader) being a move behind is normal: the next read supersedes it
     if (setup_fen) return;
-    if (Date.now() - last_resync_at < RESYNC_MIN_GAP_MS) return;
+    // A second stale answer inside the gap was dropped, and if the re-sync's own answer was the stale one
+    // the turn sat unplayed for good. It waits out the gap instead (one pending, checked again on firing).
+    const wait = RESYNC_MIN_GAP_MS - (Date.now() - last_resync_at);
+    if (wait > 0) {
+        if (resync_later == null) {
+            const fen = last_eval.fen, asks = request_automove.asks;
+            resync_later = setTimeout(() => {
+                resync_later = null;
+                // not when a search runs, nor when a move went out meanwhile (a re-search would play another)
+                if (PANEL_BOOTED && last_eval.fen === fen && !search_active && request_automove.asks === asks) engine_out_of_sync(best);
+            }, wait);
+        }
+        return;
+    }
     last_resync_at = Date.now();
     console.warn(`Mephisto: engine answered ${best}, impossible in ${last_eval.fen} -- re-syncing`);
     set_idle_reason(i18n('panel.msg.resyncing',

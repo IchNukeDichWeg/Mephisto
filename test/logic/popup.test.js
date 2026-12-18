@@ -13984,3 +13984,22 @@ const G1 = (() => {
         ok('NET-RETRY-1: a live (non-terminal) frame asks nothing', timers.length === 0, timers.length);
     } catch (e) { ok('NET-RETRY-1: harness ran', false, e.message); }
 }
+// ---- RESYNC-GAP-1: a stale answer inside the re-sync gap waits the gap out instead of being dropped ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const timers = [], clock = {t: 1e6};
+    const c = vm.createContext({console: {warn() {}}, setTimeout: (f, ms) => { timers.push({f, ms}); return timers.length; }, Date: {now: () => clock.t}, searched: 0});
+    vm.runInContext(`var setup_fen = null, PANEL_BOOTED = true, search_active = false, last_eval = {fen: 'P'};
+        function request_automove() {} function i18n(k, d) { return d; } function set_idle_reason() {} function abandon_search() {}
+        function search_same_position() { searched++; }
+        ${['last_resync_at', 'RESYNC_MIN_GAP_MS', 'resync_later', 'engine_out_of_sync'].map(n => declSrc(psrc, n)).join('\n')}`, c);
+    vm.runInContext(`engine_out_of_sync('e2e4')`, c);
+    clock.t += 500; vm.runInContext(`engine_out_of_sync('e2e4'); engine_out_of_sync('e2e4')`, c);
+    ok('RESYNC-GAP-1: a second stale answer inside the gap is held for its end, once', c.searched === 1 && timers.length === 1 && timers[0].ms === 1000, [c.searched, timers.map(t => t.ms)]);
+    clock.t += 1000; timers.shift().f();
+    ok('RESYNC-GAP-1: ...and re-syncs then (it was dropped, and the turn sat unplayed)', c.searched === 2, c.searched);
+    clock.t += 500; vm.runInContext(`engine_out_of_sync('e2e4'); request_automove.asks = (request_automove.asks || 0) + 1`, c);
+    clock.t += 1000; timers.shift().f();
+    ok('RESYNC-GAP-1: ...but not when a move went out meanwhile (a re-search would play a second one)', c.searched === 2, c.searched);
+}
