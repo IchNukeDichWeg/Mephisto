@@ -1857,7 +1857,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const r = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     ok('Game Review: starting a run takes the previous game\'s report off the screen', /async function onRun\(all = false\) \{[\s\S]{0,1500}?\['rv-report', 'rv-indicators',[^\]]*\]\) \$\(id\)\?\.classList\.add\('hidden'\);[\s\S]{0,1000}?if \(is4pcGame/.test(r)); }
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const fn = declSrc(psrc, 'on_remote_error') + '\n';
+    const fn = declSrc(psrc, 'on_remote_error') + '\nfunction retry_search_later() {}\n';
     // the real registry and the panel's real err_* helpers, so the line shown is the coded one
     const helpers = ['err_line', 'err_code_line', 'err_fail', 'native_error_detail'].map(n => declSrc(psrc, n)).join('\n');
     const run = (err, native) => { const c = vm.createContext({console: {error() {}, warn() {}}, TypeError, String, Object, Error, RegExp}); c.self = c; c.err = err;
@@ -2133,7 +2133,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        /if \(!new Chess\(config\.variant, target\)\.moves\(\)\.length\) return \{bestmove: '\(none\)', threat: '\(none\)', lines: \[\]\};/.test(seg)); }
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
     // an engine that is not installed / not started is a warning, a real failure stays an error (F5)
-    const on_remote_error_src = declSrc(psrc, 'on_remote_error') + '\n';
+    const on_remote_error_src = declSrc(psrc, 'on_remote_error') + '\nfunction retry_search_later() {}\n';
     const log = [], c = vm.createContext({TypeError, String, console: {warn: (...x) => log.push('warn ' + x.join(' ')), error: (...x) => log.push('error ' + x.join(' '))}});
     vm.runInContext(`var native = false; function uses_native() { return native; } function uses_cloud() { return false; }
         function i18n(k, d) { return d; } function err_line(code) { return code; } function err_code_line() { return null; }
@@ -2548,9 +2548,10 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
-    const ssp = ['search_same_position', 'search_again_at_new_width', 'SUPERSEDED_TRIES', 'superseded_tries', 'on_remote_result'].map(n => declSrc(psrc, n)).join('\n');
-    const c = vm.createContext({timers: [], setTimeout: (f) => { c.timers.push(f); }, answers: [], idle: [], Math});
-    vm.runInContext(`var last_eval = {fen: 'P'}, fen_request_inflight = true, setup_fen = null, PANEL_BOOTED = true, asked = 0, config = {engine: 'stockfish-native'};
+    const ssp = ['search_same_position', 'search_again_at_new_width', 'SUPERSEDED_TRIES', 'superseded_tries', 'REMOTE_RETRY_MS', 'remote_retry', 'retry_search_later', 'on_remote_result'].map(n => declSrc(psrc, n)).join('\n');
+    const c = vm.createContext({timers: [], setTimeout: (f) => { c.timers.push(f); return c.timers.length; }, clearTimeout() {}, answers: [], idle: [], Math,
+        is_remote: () => true, bgTrace() {}});
+    vm.runInContext(`var last_eval = {fen: 'P'}, fen_request_inflight = true, setup_fen = null, PANEL_BOOTED = true, asked = 0, config = {engine: 'stockfish-native', autoplay: true};
         function on_new_pos() {} function request_fen() { asked++; last_eval.fen = 'P'; }
         function on_engine_response(r) { answers.push(r); } function set_idle_reason(t) { idle.push(t); }\n` + ssp, c);
     vm.runInContext(`on_remote_result({bestmove: 'e2e4'})`, c);
@@ -2562,7 +2563,20 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     vm.runInContext(`on_remote_result({superseded: true}); last_eval.fen = 'Q';`, c); c.timers.shift()();
     ok('...unless the position moved on', c.asked === 1, c.asked);
     vm.runInContext(`last_eval.fen = 'P'; for (let i = 0; i < 4; i++) on_remote_result({superseded: true});`, c);
-    ok('after five in a row it stops and says why', c.idle.length === 1 && /native engine/.test(c.idle[0]) && c.timers.length === 3, c.idle);
+    // (it used to stop here for good; the same position then sat until Re-detect)
+    ok('after five in a row it says why, and asks again only slowly (one backoff timer, not a fast one)',
+       c.idle.length === 1 && /native engine/.test(c.idle[0]) && c.timers.length === 4, [c.idle, c.timers.length]);
+    const before = c.asked; c.timers.pop()();
+    ok('...and that slow retry searches the same position again', c.asked === before + 1, c.asked);
+    c.timers.length = 0;
+    vm.runInContext(`on_remote_result({superseded: true})`, c);
+    ok('...superseded again, the slow retry is ONE ask, not a fresh burst of six (two tabs fought forever)',
+       c.timers.length === 1 && c.idle.length === 2, [c.timers.length, c.idle.length]);
+    c.timers.length = 0;
+    vm.runInContext(`config.autoplay = false; on_remote_result({superseded: true})`, c);
+    ok('...and with Autoplay off nothing waits on it: no retry cutting into the other tab', c.timers.length === 0, c.timers.length);
+    vm.runInContext(`config.autoplay = true; on_remote_result({bestmove: 'e2e4'}); on_remote_result({superseded: true})`, c);
+    ok('...a real answer resets the count, so the next supersede gets a fast re-ask again', c.timers.length === 1 && c.idle.length === 3, [c.timers.length, c.idle.length]);
     const e = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
     ok('Review asks again rather than scoring a short frame', /for \(let tries = 0; frame\.superseded && tries < 5; tries\+\+\)/.test(e));
 }
@@ -4071,7 +4085,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), c);
     c.MephistoI18n.setFallback(JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8')));
-    vm.runInContext(`var config = {engine: 'remote'}; var remote_multipv_set = null; var chrome = {runtime: {sendMessage: async () => answer}};
+    vm.runInContext(`var config = {engine: 'remote'}; var remote_multipv_set = null; var chrome = {runtime: {sendMessage: async () => answer}}; function retry_search_later() {}
         function uses_native() { return false; } function uses_cloud() { return false; }
         function update_best_move(t) { shown.push(t); } function toggle_calculating() {} function remote_engine_options() { return {}; }
         ${psrc.slice(e1, e2)} ${fn('async function call_backend(')} ${fn('async function parse_backend_json(')}
@@ -12885,7 +12899,7 @@ const G1 = (() => {
     c.MephistoI18n.setStrings('de', de);
     delete c.i18n;   // the panel's own wrapper, not the harness passthrough
     vm.runInContext(`var native_bg_port = null, native_bg_port_name = null, native_pending = new Map();
-        var config = {engine: 'cloud'}; function native_port_name() { return want; }
+        var config = {engine: 'cloud'}; function native_port_name() { return want; } function retry_search_later() {}
         function uses_native() { return false; } function uses_cloud() { return true; } function cloud_fen_after() { return null; }
         function update_best_move(t) { shown.push(t); } function toggle_calculating() {}
         ${['i18n', 'err_line', 'err_code_line', 'err_fail', 'native_error_detail', 'native_host_missing', 'native_bg', 'on_remote_error', 'request_remote_analysis'].map(n => declSrc(psrc, n)).join('\n')}`, c);
@@ -13816,4 +13830,52 @@ const G1 = (() => {
     await new Promise(r => setTimeout(r, 300));
     ok('PUZZLE-SLOW-1: a move no longer wanted (Autoplay off, Help/Manual on) ends the chain', m > n && sent.length === m, [n, m, sent.length]);
     vm.runInContext('clearTimeout(puzzle_retry_timer); clearTimeout(puzzle_move_timer)', c);
+})();
+// ---- REMOTE-RETRY-1: a failed or unanswered remote/native/cloud search is asked again while the position stays ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const asked = [];
+    const c = vm.createContext({console: {log() {}, warn() {}, error() {}}, setTimeout, clearTimeout, Date, Math, Array,
+        PANEL_BOOTED: true, last_eval: {fen: 'F1'}, config: {engine: 'native-x', autoplay: true},
+        REMOTE_RETRY_MS: [20, 40, 80, 80], SUPERSEDED_TRIES: 1, superseded_tries: 0,   // scaled down from 2/5/15/30 s
+        remote_retry: {fen: null, n: 0, timer: null}, is_remote: () => true, bgTrace() {},
+        search_same_position: () => asked.push([c.last_eval.fen, Date.now()]),
+        uses_native: () => true, uses_cloud: () => false, update_best_move() {}, toggle_calculating() {},
+        err_line: () => '', err_code_line: () => '', native_error_detail: () => '', set_idle_reason() {},
+        note_remote_elo() {}, on_engine_response: () => 'answered', i18n: (k, d) => d});
+    vm.runInContext(['retry_search_later', 'on_remote_error', 'on_remote_result'].map(n => declSrc(psrc, n)).join('\n'), c);
+    const waitFor = async (cond) => { for (let i = 0; i < 100 && !cond(); i++) await new Promise(r => setTimeout(r, 20)); };
+    vm.runInContext(`on_remote_error(new Error('host crashed'))`, c);
+    await waitFor(() => asked.length >= 1);
+    ok('REMOTE-RETRY-1: a failed search on the same position is asked again (it used to sit until Re-detect)', asked.length === 1 && asked[0][0] === 'F1', asked);
+    const t1 = Date.now();
+    vm.runInContext(`on_remote_error(new Error('host crashed'))`, c);
+    await waitFor(() => asked.length >= 2);
+    ok('REMOTE-RETRY-1: ...with a growing wait (backoff), not hammering', asked.length === 2 && asked[1][1] - t1 >= 35, asked.map(a => a[1] - t1));
+    vm.runInContext(`on_remote_error(new Error('x'))`, c);
+    c.last_eval.fen = 'F2';   // the position moved on before the retry
+    await new Promise(r => setTimeout(r, 250));
+    ok('REMOTE-RETRY-1: a moved-on position is not searched by the stale retry', asked.length === 2, asked.length);
+    ok('REMOTE-RETRY-1: an answer resets the backoff', vm.runInContext(`on_remote_result({bestmove: 'e2e4'})`, c) === 'answered' && c.remote_retry.n === 0);
+    vm.runInContext(`on_remote_result({superseded: true}); on_remote_result({superseded: true})`, c);   // past the cap of 1
+    await waitFor(() => asked.length >= 4);
+    ok('REMOTE-RETRY-1: past the superseded cap the search is still asked again (slowly), not given up', asked.length >= 3 && asked.slice(2).every(a => a[0] === 'F2'), asked);
+    vm.runInContext('clearTimeout(remote_retry.timer)', c);
+    c.PANEL_BOOTED = false; const k = asked.length;
+    vm.runInContext(`on_remote_error(new Error('x'))`, c);
+    await new Promise(r => setTimeout(r, 250));
+    ok('REMOTE-RETRY-1: a closed panel asks nothing', asked.length === k, asked.length - k);
+    c.PANEL_BOOTED = true; c.last_eval.fen = 'F3';
+    vm.runInContext(`on_remote_error(Object.assign(new Error('no board for this variant'), {code: 'MPH-E08', permanent: true}));
+        on_remote_error(Object.assign(new Error('not installed'), {code: 'MPH-E01'}))`, c);
+    await new Promise(r => setTimeout(r, 250));
+    ok('REMOTE-RETRY-1: a failure that cannot pass on a second ask (not installed, no board) is not retried', asked.length === k, asked.length - k);
+    vm.runInContext(`on_remote_error(new Error('lost')); on_remote_result({bestmove: 'e2e4'})`, c);   // a late answer
+    await new Promise(r => setTimeout(r, 250));
+    ok('REMOTE-RETRY-1: an answer that arrives after all cancels the waiting retry (no second search)', asked.length === k, asked.length - k);
+    ok('REMOTE-RETRY-1: the never-passing throws are marked permanent',
+       /err_fail\('MPH-E08'[^\n]*\{permanent: true\}\);/.test(psrc) && /cloud_no_position[\s\S]{0,160}\{permanent: true\}\);/.test(psrc));
+    ok('REMOTE-RETRY-1: the no-answer release is wired to it',
+       /native_inflight = null;\s*\/\/[^\n]*\n\s*retry_search_later\('no answer'\);/.test(psrc));
 })();

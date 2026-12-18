@@ -1804,15 +1804,45 @@ function search_again_at_new_width() {
 // if it keeps happening. Tabs still share one engine's MultiPV, Threads and Hash.
 const SUPERSEDED_TRIES = 5;
 let superseded_tries = 0;
+
+// A remote, native or cloud search that failed or never answered is ASKED AGAIN while the same position
+// stays. The panel's same-position dedupe swallows every later push of it, so on our turn nothing else
+// could: one cloud 429, host crash or lost answer used to leave Autoplay sitting until the flag fell.
+// Backoff per position, so a rate limit or a missing host is not hammered.
+const REMOTE_RETRY_MS = [2000, 5000, 15000, 30000];
+let remote_retry = {fen: null, n: 0, timer: null};
+function retry_search_later(why) {
+    const fen = last_eval.fen;
+    if (!fen) return;
+    if (remote_retry.fen !== fen) remote_retry = {fen, n: 0, timer: null};
+    clearTimeout(remote_retry.timer);
+    const wait = REMOTE_RETRY_MS[Math.min(remote_retry.n++, REMOTE_RETRY_MS.length - 1)];
+    bgTrace('remote search: asking again', {why, wait, n: remote_retry.n});
+    remote_retry.timer = setTimeout(() => {
+        remote_retry.timer = null;
+        // PANEL_BOOTED: a closed panel (suspend clears it) asks nothing
+        if (PANEL_BOOTED && last_eval.fen === fen && is_remote()) search_same_position();
+    }, wait);
+}
+
 function on_remote_result(res) {
     // a search that changed the server's options lists the refused ones too
     if (Array.isArray(res?.refused_options)) note_remote_elo(res);
-    if (!res?.superseded) { superseded_tries = 0; return on_engine_response(res); }
+    if (!res?.superseded) {
+        // an answer cancels a retry still waiting (a late native answer, a search that outlived its error)
+        superseded_tries = 0; remote_retry.n = 0; clearTimeout(remote_retry.timer); remote_retry.timer = null;
+        return on_engine_response(res);
+    }
     if (++superseded_tries > SUPERSEDED_TRIES) {
-        superseded_tries = 0;
+        // NOT reset: each slow retry is then ONE ask, not a fresh burst of six that stops the other tab's
+        // search every time (two tabs on one host fought forever). A real answer resets it.
+        superseded_tries = SUPERSEDED_TRIES;
         set_idle_reason(config.engine === 'remote'
             ? i18n('panel.msg.remote_busy', 'Another tab or client is using this Remote Engine server. Close it, or pick another engine here.')
             : i18n('panel.msg.native_busy', 'Another tab or page is using this native engine. Close it, or pick another engine here.'));
+        // Asked again slowly, for when the other tab goes quiet, and only when Autoplay waits on the answer:
+        // an idle analysis tab asking every 30 s would cut into the playing tab's think each time.
+        if (config.autoplay) retry_search_later('superseded');
         return;
     }
     const fen = last_eval.fen;
@@ -5081,8 +5111,10 @@ function on_new_pos(fen, startFen, moves) {
                     setTimeout(() => {
                         if (native_inflight !== posKey) return;
                         console.warn('Mephisto: the engine never answered this search -- releasing ' +
-                                     'it so the next position push can retry');
+                                     'it and asking again');
                         native_inflight = null;
+                        // the same position's pushes are deduped: nothing else would ask again
+                        retry_search_later('no answer');
                     }, rt + 6000);
                 }
             }
@@ -11958,7 +11990,7 @@ async function request_remote_analysis(fen, time, moves = null, depth = null, no
     if (uses_native()) {
         // Said before the round-trip, in words a user can act on, not as the host's raw error.
         const boardless = config.engine === 'fairy-native' && NATIVE_BOARDLESS_VARIANTS[config.variant];
-        if (boardless) throw err_fail('MPH-E08', {variant: i18n(boardless, config.variant)}, `no python-chess board for ${config.variant}`);
+        if (boardless) throw Object.assign(err_fail('MPH-E08', {variant: i18n(boardless, config.variant)}, `no python-chess board for ${config.variant}`), {permanent: true});
         // guard frames by the real current fen (moves-mode passes startFen as `fen`)
         const posFen = premove_tracker.fen;
         // `time` travels with a depth: the host applies both as one Limit, and a native search cannot be
@@ -11973,8 +12005,8 @@ async function request_remote_analysis(fen, time, moves = null, depth = null, no
         // move 1 was for the starting position.
         const target = cloud_fen_after(fen, moves);
         if (!target) {
-            throw err_fail('MPH-E05', {detail: i18n('panel.msg.cloud_no_position',
-                'could not work out the current position for the cloud engine')});
+            throw Object.assign(err_fail('MPH-E05', {detail: i18n('panel.msg.cloud_no_position',
+                'could not work out the current position for the cloud engine')}), {permanent: true});
         }
         // a finished position is answered here as a local engine does: chess-api.com returns INVALID_INPUT
         // for mate and stalemate, a red console error at the end of every game
@@ -12041,6 +12073,9 @@ function on_remote_error(err) {
     update_best_move(unreachable ? err_line('MPH-E02')
         : (err_code_line(err) || err_line('MPH-E05', {detail: native_error_detail(err)})));
     toggle_calculating(false);
+    // A failure that cannot pass on a second ask (no host installed, a variant the host has no board for,
+    // a position the cloud cannot be given) is not retried: each retry re-runs the whole new-position path.
+    if (!err?.permanent && err?.code !== 'MPH-E01') retry_search_later(err?.code || 'error');
 }
 
 // Through the worker, never a fetch from here: in the page the site's CORS stopped every call (see the
