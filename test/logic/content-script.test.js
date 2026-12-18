@@ -414,13 +414,14 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
     const span = ['RESIGN_CHECK_MS', 'CONFIRM_POLL_MS', 'repushAsResume', 'resignFailed', 'doGameAction'].map(n => declSrc(csrc, n)).join('\n') + '\n';
-    const run = (button, gone) => {
+    const run = (button, gone, confirmStays, where = 'lichess') => {
         const later = [];
         const c = vm.createContext({sent: [], pushes: 0, later, setTimeout: (f) => { later.push(f); }, Date, console: {}});
         let presses = 0;
         c.rule = () => (presses && gone) ? null : button;
-        vm.runInContext(`var site = 'x', endActionAt = 0, lastPushKey = 'k', lastDisplayKey = 'k', resumePush = false; const END_ACTION_GAP_MS = 0;
-            const END_ACTION_SITES = {x: {resign: () => rule(), draw: () => rule(), confirm: () => null}};
+        c.conf = () => (presses && confirmStays) ? {} : null;
+        vm.runInContext(`var site = ${JSON.stringify(where)}, endActionAt = 0, lastPushKey = 'k', lastDisplayKey = 'k', resumePush = false; const END_ACTION_GAP_MS = 0;
+            const END_ACTION_SITES = {${where}: {resign: () => rule(), draw: () => rule(), confirm: () => conf()}};
             function sendToPanel(m) { sent.push(m); } function schedulePush() { pushes++; } function bgLogAlways() {}
             function pressControl(b, landed) { globalThis.pressed = true; if (landed) landed(); }` + span, c);
         vm.runInContext(`doGameAction('resign')`, c);
@@ -430,6 +431,10 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('no resign control: the panel is told and the position is pushed again', JSON.stringify(run(null)) === '{"sent":1,"pushes":1,"resume":true}', run(null));
     ok('a button that stays after the press counts as refused', run({}, false).sent === 1);
     ok('a button that went away is a finished game, nothing to report', run({}, true).sent === 0);
+    ok('RESIGN-CONFIRM-1: a button swapped for a confirm that is still open counts as refused (lichess hid the button and the game sat)',
+       JSON.stringify(run({}, true, true)) === '{"sent":1,"pushes":1,"resume":true}', run({}, true, true));
+    ok('RESIGN-CONFIRM-1: ...on lichess only: a chess.com "confirm" is any modal\'s primary button, open after a real resign too',
+       run({}, true, true, 'chesscom').sent === 0);
     const a = psrc.indexOf('let resign_refused = false;');
     ok('the panel stops trying and clears what withheld the move', /function resign_gave_up\(reason\) \{\s*resign_refused = true;\s*end_game_sent = ''; end_game_key = ''; end_game_last = null;/.test(psrc)
        && /config\.puzzle_mode \|\| resign_refused\) return null;/.test(psrc) && a > 0);

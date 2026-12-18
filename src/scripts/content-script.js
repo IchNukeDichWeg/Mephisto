@@ -4945,8 +4945,11 @@ function doGameAction(kind) {
             else if (++tries < CONFIRM_TRIES) setTimeout(look, CONFIRM_POLL_MS);
         };
         setTimeout(look, CONFIRM_POLL_MS);
-        // a resign button still there means nothing happened; timed from the landed press
-        if (kind === 'resign') setTimeout(() => { if (rules.resign()) resignFailed('no-effect'); }, RESIGN_CHECK_MS);
+        // a resign button still there means nothing happened; timed from the landed press. So does a confirm
+        // still open: lichess swaps the button for its yes/no pair, so a lost confirm press hid the button
+        // and the panel withheld every move until the clock ran out.
+        // (lichess only: chess.com's confirm is any modal's primary button, and its resign button stays anyway)
+        if (kind === 'resign') setTimeout(() => { if (rules.resign() || (site === 'lichess' && rules.confirm())) resignFailed('no-effect'); }, RESIGN_CHECK_MS);
     });
 }
 
