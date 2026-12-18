@@ -5516,6 +5516,23 @@ function chesscomViewingHistory() {
     return !!sel && !!last && last !== sel && !last.contains?.(sel);
 }
 
+// A move held because the game read as OVER was never asked for again when that reading was wrong (a
+// result string in the move list, a modal that closed): the panel dedupes the unchanged position. The
+// page is looked at again for a while; once it no longer reads as over, the position goes out as a resume.
+const OVER_RECHECK_MS = 3000;
+const OVER_RECHECKS = 10;
+let overRecheckTimer = null;
+function recheckOverLater(n = 0, key = lastPushKey) {
+    clearTimeout(overRecheckTimer);
+    overRecheckTimer = setTimeout(() => {
+        overRecheckTimer = null;
+        // a new position (the game went on, a new game) was pushed the normal way: nothing is owed
+        if (moving || lastPushKey !== key) return;
+        if (!chesscomGameOver()) { repushAsResume(); return; }
+        if (n + 1 < OVER_RECHECKS) recheckOverLater(n + 1, key);
+    }, OVER_RECHECK_MS);
+}
+
 // Asked again just before the clicks: Autoplay or the tab can change during a long think.
 function moveHeldBack() {
     if (!config.autoplay && !pendingManual) return 'autoplay';
@@ -5716,6 +5733,7 @@ function simulateMove(move, deselect, think = null, sessionGen = undefined, dire
             bgLog('DROPPED after the think', {move, held});
             lastAimed = `${move}->NOT CLICKED (${held === 'hidden' ? 'tab went inactive' : held === 'over' ? 'the game is over' : 'Autoplay switched off'} during the think)`;
             if (held === 'hidden') deferredWhileHidden = true;   // resumeIfDeferred re-issues it on return
+            if (held === 'over') recheckOverLater();
             return false;
         }
         return true;

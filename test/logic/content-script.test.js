@@ -6538,3 +6538,27 @@ function panelDragRig(opts = {}) {
     const fresh = tries(1)[0];
     ok('PUZ-ORIGIN-1: a consistent highlight still ships its last move', /lm-e2e3\*{5}$/.test(fresh), fresh);
 }
+// ---- OVER-RECHECK-1: a move held as "game over" is asked for again once the page no longer reads as over ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const timers = [];
+    const c = vm.createContext({setTimeout: (f, ms) => { timers.push({f, ms}); return timers.length; }, clearTimeout() {}, pushes: 0, over: true});
+    vm.runInContext(`var moving = false, lastPushKey = 'k', lastDisplayKey = 'k', resumePush = false;
+        function schedulePush() { pushes++; lastPushKey = 'pushed'; } function chesscomGameOver() { return over; }
+        ${['repushAsResume', 'OVER_RECHECK_MS', 'OVER_RECHECKS', 'overRecheckTimer', 'recheckOverLater'].map(n => declSrc(src, n)).join('\n')}`, c);
+    vm.runInContext('recheckOverLater()', c);
+    for (let i = 0; i < 3; i++) timers.shift().f();
+    ok('OVER-RECHECK-1: while the game reads as over nothing is pushed, and it keeps looking', c.pushes === 0 && timers.length === 1, [c.pushes, timers.length]);
+    c.over = false; timers.shift().f();
+    ok('OVER-RECHECK-1: once it no longer reads as over the position goes out as a resume (the dropped move sat behind the dedupe)',
+       c.pushes === 1 && vm.runInContext('resumePush', c) === true && timers.length === 0, [c.pushes, timers.length]);
+    c.over = true; c.pushes = 0; timers.length = 0;
+    vm.runInContext('recheckOverLater()', c);
+    let n = 0; while (timers.length && n < 50) { timers.shift().f(); n++; }
+    ok('OVER-RECHECK-1: a game that stays over is looked at a bounded number of times', n === vm.runInContext('OVER_RECHECKS', c) && c.pushes === 0, n);
+    timers.length = 0; vm.runInContext(`lastPushKey = 'k'; recheckOverLater(); lastPushKey = 'next game'`, c); c.over = false; timers.shift().f();
+    ok('OVER-RECHECK-1: ...and a position pushed the normal way meanwhile (a new game) owes nothing', c.pushes === 0, c.pushes);
+    ok('OVER-RECHECK-1: the after-think "over" drop starts it',
+       /if \(held === 'hidden'\) deferredWhileHidden = true;[^\n]*\n\s*if \(held === 'over'\) recheckOverLater\(\);/.test(src));
+}
