@@ -1,6 +1,6 @@
 // Logic checks: release tools, docs and the manifest.
 // Run alone with: node test/logic/tooling.test.js
-const {fs, vm, ROOT, eq, suiteSource, declSrc, panelSource} = require('./harness');
+const {fs, vm, ROOT, eq, suiteSource, declSrc, panelFiles, panelSource} = require('./harness');
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // the move classifier is injected into the page and Read from Screen captures the tab: both need host access to the page itself,
     // which lichess never had (Refute + class badges dead there) and captureVisibleTab only accepts as <all_urls> or a fresh toolbar click
@@ -1574,4 +1574,34 @@ console.log(JSON.stringify({on: pick(run(null, 'on', 60)), on75: pick(run(null, 
            ['60+0', '60+1', '180+0'].every(t => d.people['H' + t] === 0 && d.people['T' + t] === 0)
            && d.people['H30+0'] < 0.03 && d.people['T30+0'] < 0.03, d.people);
     }
+}
+// ---- PANEL-LOAD-1: the panel's files load in the manifest's order and boot the panel's entry point ----
+// popup.js is split into several classic files, each its own IIFE handing its names on through `self`.
+// A file that reads another before that one has loaded throws at load, in every page; this runs the
+// whole content-script list (bar content-script.js itself) in one context with inert stubs to catch it.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const man = JSON.parse(fs.readFileSync(ROOT + '/manifest.json', 'utf8'));
+    const files = man.content_scripts[0].js.filter(f => !f.endsWith('content-script.js'));
+    const any = new Proxy(function () {}, {get: (t, k) => k === Symbol.toPrimitive ? () => '' : k === 'then' ? undefined : any,
+        apply: () => any, construct: () => any});
+    const quiet = {log() {}, warn() {}, error() {}, debug() {}, info() {}};
+    const c = vm.createContext({console: quiet, document: any, chrome: any, navigator: any, localStorage: any, sessionStorage: any,
+        location: {protocol: 'https:', search: '', href: 'https://lichess.org/', hostname: 'lichess.org', pathname: '/', origin: 'https://lichess.org'},
+        setInterval: () => 0, setTimeout: () => 0, clearTimeout() {}, clearInterval() {}, URLSearchParams, Intl,
+        matchMedia: () => any, addEventListener() {}, MutationObserver: function () { return any; }, performance: {now: () => 0}});
+    c.self = c; c.window = c; c.globalThis = c;
+    const failed = [];
+    for (const f of files) {
+        try { vm.runInContext(fs.readFileSync(ROOT + '/' + f, 'utf8'), c, {filename: f}); }
+        catch (e) { failed.push(`${f}: ${e.message}`); break; }
+    }
+    ok('PANEL-LOAD-1: every content-script file loads in manifest order without a throw', failed.length === 0, failed);
+    ok('PANEL-LOAD-1: ...and the panel\'s entry point is there afterwards', typeof c.MephistoPanel?.initPanel === 'function');
+    // the toolbar popup loads the same panel files, in the same order, popup.js last
+    const html = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
+    const inHtml = [...html.matchAll(/<script[^>]*src="([^"]+)"/g)].map(m => m[1].startsWith('/') ? m[1].slice(1) : 'src/popup/' + m[1])
+        .filter(f => f.startsWith('src/popup/') && f !== 'src/popup/theme-early.js');
+    ok('PANEL-LOAD-1: popup.html loads the manifest\'s panel files in the same order, popup.js last',
+       JSON.stringify(inHtml) === JSON.stringify(panelFiles()) && panelFiles().at(-1) === 'src/popup/popup.js', [inHtml, panelFiles()]);
 }
