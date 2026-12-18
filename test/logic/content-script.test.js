@@ -6086,7 +6086,7 @@ function panelDragRig(opts = {}) {
         vm.runInContext(`var site = '${where}', moveGen = 0;
             const DROP_RE = /^[PNBRQ]@[a-h][1-8]$/, UCI_RE = /^[a-h][1-8][a-h][1-8][qrbn]?$/;
             function dropMove(r) { said.push(r.key + ':' + (r.vars && r.vars.piece)); }
-            function clickableBoardBounds() { reached++; return null; }
+            function clickableBoardBounds() { reached++; return null; } function noBoardRepush() {}
             ${declSrc(s, 'simulateMove')}`, c);
         return vm.runInContext(`simulateMove('${move}', false)`, c).then(v => ({v, said: c.said, reached: c.reached}));
     };
@@ -6494,4 +6494,24 @@ function panelDragRig(opts = {}) {
        on.deferred === false && on.resume === true && on.pushes === 1, on);
     ok('BGPLAY-RELEASE-1: ...still held with Background Play off, and no resume without a held move',
        off.deferred === true && off.resume === false && none.resume === false, {off, none});
+}
+// ---- NO-BOARD-1: a move dropped for want of a board is asked for again a moment later ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const timers = [];
+    const c = vm.createContext({setTimeout: (f, ms) => { timers.push({f, ms}); }, pushes: 0});
+    vm.runInContext(`var moving = false, lastPushKey = 'k', lastDisplayKey = 'k', resumePush = false;
+        function schedulePush() { pushes++; }
+        ${['repushAsResume', 'NO_BOARD_RETRY_MS', 'noBoardRetry', 'noBoardRepush'].map(n => declSrc(src, n)).join('\n')}`, c);
+    vm.runInContext('noBoardRepush()', c); (timers.shift() || {f() {}}).f();
+    ok('NO-BOARD-1: the position is pushed again as a resume (the dropped move sat behind the panel\'s dedupe)',
+       c.pushes === 1 && vm.runInContext('resumePush', c) === true, c.pushes);
+    timers.length = 0;
+    for (let i = 0; i < 6; i++) vm.runInContext(`lastPushKey = 'k2'; noBoardRepush()`, c);   // a fresh board
+    ok('NO-BOARD-1: ...three times at most on one board, waiting longer each time (a model-read site with no clickable board looped every second)',
+       timers.length === 3 && timers.map(t => t.ms).join() === '1000,3000,10000', timers.map(t => t.ms));
+    ok('NO-BOARD-1: both no-board drops call it',
+       /console\.warn\('Mephisto: no board to click on'\);\s*noBoardRepush\(\);/.test(src)
+       && /bgLog\('DROPPED: no board to click on', \{site\}\);\s*noBoardRepush\(\);/.test(src));
 }

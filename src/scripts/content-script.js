@@ -4081,6 +4081,19 @@ function scrapeStorming() {
 // A move was not played, and why: to the trace and to the panel ("it just does nothing" was the
 // least actionable report). The reason goes as {key, text, vars}: the content script has no locale,
 // so the panel translates it (English `text` is the fallback). A `piece` var is a letter (q/r/b/n).
+// No board to click on (a re-layout, a board swapped mid-move) dropped the move with nothing asking again:
+// the panel dedupes the unchanged position. A resume push a little later asks. Capped per board: ChessBase
+// and taketaketake read the position from the page's model while the click needs a geometry or canvas
+// that can be missing, so each retry was a full search that dropped again, once a second.
+const NO_BOARD_RETRY_MS = [1000, 3000, 10000];
+let noBoardRetry = {key: null, n: 0};
+function noBoardRepush() {
+    const key = lastPushKey;
+    if (noBoardRetry.key !== key) noBoardRetry = {key, n: 0};
+    if (noBoardRetry.n >= NO_BOARD_RETRY_MS.length) return;
+    setTimeout(() => { if (!moving) repushAsResume(); }, NO_BOARD_RETRY_MS[noBoardRetry.n++]);
+}
+
 function dropMove(reason, ...trace) {
     bgLogAlways(...trace);
     try { sendToPanel({moveDropped: reason}); } catch (e) { /* panel not booted */ }
@@ -5627,6 +5640,7 @@ function simulateMove(move, deselect, think = null, sessionGen = undefined, dire
     let boardBounds = clickableBoardBounds();
     if (!boardBounds) {
         console.warn('Mephisto: no board to click on');
+        noBoardRepush();
         return Promise.resolve(false);
     }
     const orientation = getOrientation();
@@ -5958,7 +5972,8 @@ function simulatePvMoves(pv, sessionGen = undefined) {
     // every Puzzle Mode move there was dropped silently
     if (!clickableBoardBounds()) {
         bgLog('DROPPED: no board to click on', {site});
-        return Promise.resolve(); // nothing to click on; the panel's retry re-asks
+        noBoardRepush();
+        return Promise.resolve();
     }
 
     function deriveLastMove() {
