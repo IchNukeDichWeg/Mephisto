@@ -3609,7 +3609,7 @@ async function promote4PC(piece) {
         dropMove({key: 'panel.msg.promo_by_hand', text: 'Promotion to {piece}: pick the piece on the board yourself.',
             vars: {piece: want}},
             'PROMOTION: no picker matched the expected shape', {piece: want});
-        return;
+        return false;   // left to you: the landing check must not click over your pick
     }
     const r = found.kids[idx];
     bgLogAlways('4PC promotion', {piece: want, idx,
@@ -3667,11 +3667,37 @@ function simulateMove4PC(move, think = null, sessionGen = undefined) {
             pickedUp = true;
             return true;
         };
+        const pieceOn = (sq) => { const g = fourPCGeometry(); const b = g && fourPCBoard(g); return b ? JSON.stringify(b[sq] || null) : undefined; };
+        const was = pieceOn(m[1]);
         if (await click(m[1], total * 0.25) === false) return;
         if (await click(m[2], total * 0.75) === false) return;
-        if (m[3] && !superseded()) await promote4PC(m[3]);
+        if (m[3] && !superseded() && await promote4PC(m[3]) === false) return;
+        // LANDED = the piece left its square. Unchecked, one lost click left our turn sitting for good: the
+        // panel dedupes the unchanged FEN4, and a resume push is what lifts that.
+        if (was === undefined) return;   // no settled read before: nothing to compare
+        for (const deadline = Date.now() + FOURPC_LAND_MS; Date.now() < deadline; ) {
+            await promiseTimeout(100);
+            const now = pieceOn(m[1]);
+            if (now !== undefined && now !== was) { fourPCLandMiss = {key: null, n: 0}; return; }
+        }
+        if (superseded()) return;
+        // At most FOURPC_LAND_RETRIES re-pushes for one move on one board: a move the site keeps refusing
+        // would otherwise be searched and clicked again every few seconds for good.
+        const key = `${move}|${lastPushKey}`;
+        fourPCLandMiss = {key, n: fourPCLandMiss.key === key ? fourPCLandMiss.n + 1 : 1};
+        if (fourPCLandMiss.n > FOURPC_LAND_RETRIES) {
+            console.warn(`Mephisto: 4PC move '${move}' did not land after ${FOURPC_LAND_RETRIES} retries -- leaving it to you`);
+            return;
+        }
+        console.warn(`Mephisto: 4PC move '${move}' did not land within ${FOURPC_LAND_MS}ms -- asking again`);
+        bgLogAlways('4PC move did not land: re-pushing', {move, n: fourPCLandMiss.n});
+        repushAsResume();
     })();
 }
+// 2 s: a 4PC move animates in ~200 ms; past this the click was lost
+const FOURPC_LAND_MS = 2000;
+const FOURPC_LAND_RETRIES = 2;
+let fourPCLandMiss = {key: null, n: 0};
 
 // the probe's SAN move list, through the same 'fen***' path as lichess and chess.com
 function scrapePositionTT() {

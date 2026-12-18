@@ -778,6 +778,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     vm.runInContext(`var config = {think_time: 0, think_variance: 0, move_time: 0, move_variance: 0}, moveGen = 1, deferredWhileHidden = false, heldAt = [];
         function dropMove() {} function bgLogAlways() {} async function warmClicker() {} function promiseTimeout() { return Promise.resolve(); }
         function fourPCGeometry() { return {size: 10}; } function fourPCSquareXY(sq) { return {x: sq.charCodeAt(0), y: parseInt(sq.slice(1))}; }
+        function fourPCBoard() { return null; }   // never settled: no landing check in this block
         async function promote4PC() {}
         async function simulateClickSquare(r) { clicks.push(r.x); }
         function moveHeldBack() { asks.push(clicks.length); return heldAt.includes(clicks.length) ? 'hidden' : null; }
@@ -796,6 +797,29 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
            c.clicks.length === 0 && vm.runInContext('deferredWhileHidden', c) === true, {clicks: c.clicks});
     })().catch(e => { fails++; console.log('FAIL CLICK-3 check threw: ' + (e && e.stack || e)); });
 }
+// ---- FOURPC-LAND-1: a 4PC move that did not land is pushed again (the panel dedupes the unchanged FEN4) ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const run = async (lands, times = 1, move = 'd2d4', picked = true) => {
+        const c = vm.createContext({console: {warn() {}}, Math, RegExp, Promise, JSON, Date, setTimeout, repushes: 0,
+            window: {innerHeight: 800}, DOMRect: function (x, y, w, h) { Object.assign(this, {x, y, width: w, height: h, left: x, top: y}); }});
+        vm.runInContext(`var config = {think_time: 0, think_variance: 0, move_time: 0, move_variance: 0}, moveGen = 1, deferredWhileHidden = false, board = {d2: {seat: 'r', type: 'P'}};
+            var FOURPC_LAND_MS = 60, FOURPC_LAND_RETRIES = 2, fourPCLandMiss = {key: null, n: 0}, lastPushKey = 'k';   // scaled down from 2 s
+            function dropMove() {} function bgLogAlways() {} async function warmClicker() {} function promiseTimeout(ms) { return new Promise(r => setTimeout(r, 1)); }
+            function fourPCGeometry() { return {size: 10}; } function fourPCSquareXY(sq) { return {x: sq.charCodeAt(0), y: parseInt(sq.slice(1))}; }
+            function fourPCBoard() { return board; } async function promote4PC() { return ${picked} ? undefined : false; } function moveHeldBack() { return null; }
+            function repushAsResume() { repushes++; }
+            var nclick = 0; async function simulateClickSquare() { if (++nclick === 2 && ${lands}) board = {d4: board.d2}; }   // the to-click lands it
+            ${declSrc(s, 'simulateMove4PC')}`, c);
+        for (let i = 0; i < times; i++) { vm.runInContext('nclick = 0; board = {d2: {seat: "r", type: "P"}}', c); await vm.runInContext(`simulateMove4PC('${move}', 0, 1)`, c); }
+        return c.repushes;
+    };
+    ok('FOURPC-LAND-1: a 4PC move whose piece left its square is done (no re-push)', await run(true) === 0);
+    ok('FOURPC-LAND-1: a 4PC click that was lost is pushed again as a resume (the turn sat for good)', await run(false) === 1);
+    ok('FOURPC-LAND-1: ...at most twice for one move on one board (a refused move is not clicked for good)', await run(false, 5) === 2);
+    ok('FOURPC-LAND-1: a promotion whose picker was not found is left to you (no click over your pick)', await run(false, 1, 'd2d4q', false) === 0);
+})().catch(e => { fails++; console.log('FAIL FOURPC-LAND-1 threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.329 SCRAPE-2: only a real Chess960 start is captured off lichess (replaces the 3.1.328 SCRAPE-1 block) ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
