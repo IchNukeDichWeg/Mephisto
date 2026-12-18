@@ -1736,7 +1736,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
           var puzzleNextClickedAt = 0, puzzleNextRepressed = 0, PUZZLE_NEXT_REARM_MS = 6000, PUZZLE_NEXT_REPRESSES = 2;
           const puzzleNextLatched = (b) => b === puzzleNextClicked && (Date.now() - puzzleNextClickedAt < PUZZLE_NEXT_REARM_MS || puzzleNextRepressed >= PUZZLE_NEXT_REPRESSES);`
           + cut('function panelRunning() {', 'function schedulePush() {') + cut('function grindTick() {', 'setInterval(grindTick') + cut('function rematchTick() {', 'setInterval(rematchTick')
-          + 'function useBackend() { return false; }\n' + cut('function trustedPress(', 'function grindClick('), c);
+          + 'function useBackend() { return false; } function grindRearmLater() {}\n' + cut('function trustedPress(', 'function grindClick('), c);
       const pressedWith = (atStart, atFire) => {
           c.panel = atStart; c.pressed = []; c.timers = [];
           vm.runInContext(`grindSeenFollowUp = false; puzzleNextClicked = puzzleNextTimer = grindTimer = rematchTimer = null;
