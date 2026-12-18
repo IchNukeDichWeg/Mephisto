@@ -3119,13 +3119,15 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const bsrc = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
-    const body = ['hasOffscreen', 'holdOffscreen', 'offscreenCreating', 'ensureOffscreen'].map(n => declSrc(bsrc, n)).join('\n');
+    // OFFSCREEN_HOLD_MS scaled down from 5 s
+    const body = ['hasOffscreen', 'OFFSCREEN_HOLD_MS', 'holdOffscreen', 'offscreenCreating', 'ensureOffscreen'].map(n => declSrc(bsrc, n)).join('\n')
+        .replace(/OFFSCREEN_HOLD_MS = \d+/, 'OFFSCREEN_HOLD_MS = 40');
     const run = async (answer) => {
         const log = [];
         const chromeStub = {runtime: {getContexts: async () => [{}],
-            sendMessage: async (m) => { log.push(Object.keys(m).join()); return answer(); }},
-            offscreen: {createDocument: async () => { log.push('create'); }}};
-        await new Function('chrome', 'console', body + '; return ensureOffscreen;')(chromeStub, {log() {}})();
+            sendMessage: (m) => { log.push(Object.keys(m).join()); return Promise.resolve().then(answer); }},
+            offscreen: {createDocument: async () => { log.push('create'); }, closeDocument: async () => { log.push('close'); }}};
+        await new Function('chrome', 'console', body + '; return ensureOffscreen;')(chromeStub, {log() {}, warn() {}})();
         return log;
     };
     const held = await run(() => ({held: true}));
@@ -3135,6 +3137,13 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
        held.join() === 'offscreenHold', held);
     ok('OFFSCREEN-HOLD: a document that no longer answers (closed in its countdown) is created anew',
        gone.join() === 'offscreenHold,create' && mute.join() === 'offscreenHold,create', [gone, mute]);
+    const hung = await run(() => new Promise(() => {}));   // a wedged main thread answers nothing, ever
+    ok('OFFSCREEN-HOLD: a document that is there but silent (hung) is closed and made again, not waited on forever',
+       hung.join() === 'offscreenHold,offscreenHold,close,create', hung);
+    let asks = 0;
+    const slow = await run(() => (++asks === 1 ? new Promise(() => {}) : {held: true}));   // busy once, then answers
+    ok('OFFSCREEN-HOLD: a document silent once but answering the second ask is kept (its engines live on)',
+       slow.join() === 'offscreenHold,offscreenHold', slow);
 })().catch(e => { fails++; console.log('FAIL OFFSCREEN-HOLD checks threw: ' + (e && e.stack || e)); });
 
 // ==== BACKGROUND1-RARE-1: the update notice opens Settings without taking over a Review tab ====
