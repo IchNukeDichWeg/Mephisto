@@ -42,6 +42,26 @@ function repushAsResume(push = schedulePush) {
     resumePush = true;
     push();
 }
+// A click Chrome REFUSED (the debugger would not attach) used to end the move for good: "refused on every
+// retry" holds for a policy, but not for a frame that goes away, DevTools closing or a tab that settles.
+// So the same board is asked again, slowly: 10, 30, then every 60 s, REFUSED_RETRY_MAX times at most (a
+// policy that never lifts would cost a search a minute for good); the panel shows the reason meanwhile.
+const REFUSED_RETRY_MS = [10000, 30000, 60000];
+const REFUSED_RETRY_MAX = 10;
+let refusedRetry = {key: null, n: 0, timer: null};
+function repushAfterRefusal() {
+    const key = lastPushKey;
+    if (refusedRetry.key !== key) refusedRetry = {key, n: 0, timer: null};
+    clearTimeout(refusedRetry.timer);
+    if (refusedRetry.n >= REFUSED_RETRY_MAX) return console.warn('Mephisto: the click is still refused -- no more retries on this board');
+    const wait = REFUSED_RETRY_MS[Math.min(refusedRetry.n++, REFUSED_RETRY_MS.length - 1)];
+    refusedRetry.timer = setTimeout(() => {
+        refusedRetry.timer = null;
+        // the board moved on: its own push asks. A key read as null (an earlier resume mid-move) cannot
+        // tell, so it asks: a resume of a new board is only a search.
+        if (!moving && (key === null || lastPushKey === key)) repushAsResume();
+    }, wait);
+}
 function resumeIfDeferred() {
     if (deferredWhileHidden && tabActive()) {
         deferredWhileHidden = false;
@@ -252,8 +272,8 @@ function handleExtensionMessage(response, sender, sendResponse) {
                 })
                 .catch(e => {
                     console.warn('Mephisto: promotion pick failed:', e);
-                    // a click Chrome refuses is refused on every retry; the panel shows the reason
-                    if (!e?.clickRefused) repushAsResume();
+                    // a click Chrome refuses is asked again only slowly; the panel shows the reason
+                    if (!e?.clickRefused) repushAsResume(); else repushAfterRefusal();
                 })
                 .finally(() => endMoving(gen));
             return;
@@ -274,8 +294,8 @@ function handleExtensionMessage(response, sender, sendResponse) {
         // A rejected click escapes the sync try below: re-push as a resume, as the mismatch abort does.
         const failed = (e) => {
             console.warn('Mephisto: automove failed:', e);
-            // a click Chrome refuses is refused on every retry; the panel shows the reason
-            if (e?.clickRefused) return;
+            // a click Chrome refuses is asked again only slowly; the panel shows the reason
+            if (e?.clickRefused) { repushAfterRefusal(); return; }
             repushAsResume();
         };
         try {

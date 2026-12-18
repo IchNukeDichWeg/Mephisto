@@ -680,17 +680,18 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 
     // page: the refusal ends the move, and failed() does not re-push it
     const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const c = vm.createContext({console: {log() {}, warn() {}}, Date, Error, pushes: 0});
+    const c = vm.createContext({console: {log() {}, warn() {}}, Date, Error, pushes: 0, slow: 0});
     vm.runInContext(`var backendDownUntil = 0, BACKEND_RETRY_MS = 30000, lastPushKey = 'k', lastDisplayKey = 'k', resumePush = false;
-        function schedulePush() { pushes++; }
+        function schedulePush() { pushes++; } function repushAfterRefusal() { slow++; }
         ${declSrc(csrc, 'backendRefused')}
         ${declSrc(csrc, 'repushAsResume')}
         ${declSrc(csrc, 'failed').trimStart()}`, c);
     const thrown = (() => { try { vm.runInContext(`backendRefused({clickRefused: 'x'})`, c); return null; } catch (e) { return e; } })();
     ok('SWALLOW-1: the page turns a refused click into a rejection marked clickRefused', thrown && thrown.clickRefused === true);
     vm.runInContext('failed(' + 'Object.assign(new Error("click refused: x"), {clickRefused: true}))', c);
-    ok('SWALLOW-1: a refused click is not re-pushed, so the move is not re-played in a loop',
-       c.pushes === 0 && vm.runInContext('resumePush', c) === false && vm.runInContext('lastPushKey', c) === 'k');
+    // (it used to end there for good; a refusal that clears, a frame gone or DevTools closed, then sat)
+    ok('SWALLOW-1: a refused click is not re-pushed at once (no fast loop), only asked again slowly',
+       c.pushes === 0 && vm.runInContext('resumePush', c) === false && vm.runInContext('lastPushKey', c) === 'k' && c.slow === 1);
     vm.runInContext('failed(new Error("backend click refused"))', c);
     ok('SWALLOW-1: any other failed click still re-pushes the position as a resume', c.pushes === 1 && vm.runInContext('resumePush', c) === true);
 }

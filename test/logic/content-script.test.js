@@ -6360,8 +6360,8 @@ function panelDragRig(opts = {}) {
     ok('PICKER-1: the automove handler checks for the open picker BEFORE the board-match drop, and plays the piece only',
        /if \(!response\.fourpc && !response\.pv && !response\.premoves && openPickerFor\(response\.move, response\.forPush\)\) \{[\s\S]{0,400}?simulatePromotionClicks\(response\.move\[4\]\)[\s\S]{0,900}?\.finally\(\(\) => endMoving\(gen\)\);\s*return;\s*\}\s*if \(!response\.fourpc && !boardStillMatchesAnalysis/.test(s));
     const branch = s.slice(s.indexOf("alog('PROMOTION: the picker is still open"), s.indexOf("if (!response.fourpc && !boardStillMatchesAnalysis"));
-    ok('PICKER-1: a refused click is not re-pushed (refused on every retry), any other failure is',
-       /if \(!e\?\.clickRefused\) repushAsResume\(\);/.test(branch));
+    ok('PICKER-1: a refused click is re-pushed only slowly, any other failure at once',
+       /if \(!e\?\.clickRefused\) repushAsResume\(\); else repushAfterRefusal\(\);/.test(branch));
     ok('PICKER-1: a picker still open after the click asks again (a resume, past the popup\'s dedupe)',
        /PICKER_RECHECK_MS[\s\S]{0,200}?if \(openPickerFor\(response\.move, response\.forPush\)\) repushAsResume\(\);/.test(branch));
 }
@@ -6427,3 +6427,29 @@ function panelDragRig(opts = {}) {
     ok('PUZZLE-VERIFY-1: a real line (several plies) keeps the line player', JSON.stringify(route({pv: ['e2e4', 'e7e5', 'g1f3'], verify: true})) === '[["pv","e2e4 e7e5 g1f3"]]');
     ok('PUZZLE-VERIFY-1: an unverified one-move pv (a blind premove) is not retried', JSON.stringify(route({pv: ['e2e4'], verify: false})) === '[["pv","e2e4"]]');
 }
+// ---- REFUSED-RETRY-1: a click Chrome refused is asked again slowly on the same board, not given up ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const timers = [];
+    const c = vm.createContext({setTimeout: (f, ms) => { timers.push({f, ms}); return timers.length; }, clearTimeout() {}, Math, pushes: 0, console: {warn() {}}});
+    vm.runInContext(`var lastPushKey = 'white|A', lastDisplayKey = 'white|A', resumePush = false, moving = false;
+        function schedulePush() { pushes++; lastPushKey = 'white|A'; }
+        ${['repushAsResume', 'REFUSED_RETRY_MS', 'REFUSED_RETRY_MAX', 'refusedRetry', 'repushAfterRefusal'].map(n => declSrc(src, n)).join('\n')}`, c);
+    vm.runInContext('repushAfterRefusal()', c);
+    timers.shift().f();
+    ok('REFUSED-RETRY-1: a refused click is asked again on the same board (it used to end the move for good)', c.pushes === 1, c.pushes);
+    vm.runInContext('repushAfterRefusal()', c);
+    const second = timers.shift();
+    vm.runInContext('repushAfterRefusal()', c);
+    ok('REFUSED-RETRY-1: ...slowly, with a growing wait (10 s, 30 s, then 60 s)', second.ms === 30000 && timers[0].ms === 60000, [second.ms, timers[0]?.ms]);
+    vm.runInContext(`lastPushKey = 'white|B'`, c); timers.shift().f();
+    ok('REFUSED-RETRY-1: a board that moved on is not re-pushed by the stale retry', c.pushes === 1, c.pushes);
+    timers.length = 0; vm.runInContext(`lastPushKey = 'white|C'`, c);
+    for (let i = 0; i < 15; i++) vm.runInContext('repushAfterRefusal()', c);
+    ok('REFUSED-RETRY-1: at most ten slow retries on one board (a policy that never lifts is not searched for good)', timers.length === 10, timers.length);
+    timers.length = 0; vm.runInContext(`lastPushKey = null; repushAfterRefusal(); lastPushKey = 'white|D'`, c);
+    const p0 = c.pushes; timers.shift().f();
+    ok('REFUSED-RETRY-1: a key read as null still asks (it used to drop the retry silently)', c.pushes === p0 + 1, c.pushes - p0);
+    ok('REFUSED-RETRY-1: the automove failure path uses it', /if \(e\?\.clickRefused\) \{ repushAfterRefusal\(\); return; \}/.test(src));
+})().catch(e => { fails++; console.log('FAIL REFUSED-RETRY-1 threw: ' + (e && e.stack || e)); });
