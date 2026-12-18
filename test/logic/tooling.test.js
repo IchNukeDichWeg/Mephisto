@@ -1604,4 +1604,19 @@ console.log(JSON.stringify({on: pick(run(null, 'on', 60)), on75: pick(run(null, 
         .filter(f => f.startsWith('src/popup/') && f !== 'src/popup/theme-early.js');
     ok('PANEL-LOAD-1: popup.html loads the manifest\'s panel files in the same order, popup.js last',
        JSON.stringify(inHtml) === JSON.stringify(panelFiles()) && panelFiles().at(-1) === 'src/popup/popup.js', [inHtml, panelFiles()]);
+    // only popup.js waits (defer); a part that waited would run after it
+    const waiting = [...html.matchAll(/<script([^>]*)src="([^"]+)"/g)].filter(m => /\b(defer|async)\b/.test(m[1])).map(m => m[2]);
+    ok('PANEL-LOAD-1: in popup.html only popup.js is defer or async', JSON.stringify(waiting) === '["popup.js"]', waiting);
+    ok('PANEL-LOAD-1: the registry (parts.js) loads before every other panel file', panelFiles()[0] === 'src/popup/parts.js', panelFiles());
+    // every name a panel file takes from a part is one that part hands on: a missing key would read as a
+    // silent undefined and throw only when called (a factory part is called with an inert `popup`)
+    const missing = [];
+    for (const f of panelFiles()) {
+        for (const m of fs.readFileSync(ROOT + '/' + f, 'utf8').matchAll(/^const \{([^}]+)\} = self\.MephistoParts\.(\w+)(\(popup\))?;/gm)) {
+            const part = c.MephistoParts?.[m[2]];
+            const got = m[3] ? (typeof part === 'function' ? part(any) : null) : part;
+            for (const k of m[1].split(',').map(x => x.trim()).filter(Boolean)) if (!got || got[k] === undefined) missing.push(`${f}: ${m[2]}.${k}`);
+        }
+    }
+    ok('PANEL-LOAD-1: every name a panel file takes from a part is defined there', missing.length === 0, missing);
 }

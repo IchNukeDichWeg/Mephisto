@@ -547,7 +547,7 @@ function hz_think_cap(ms, left) {
 }
 // ==== END HUMANIZE THINK ====
 
-(self.MephistoParts ||= {}).humanize = {HZ_WIN_CP, HZ_PUNISH_CP, HZ_LONG_MATE, HZ_LONG_MATE_SKIP,
+self.MephistoParts.humanize = {HZ_WIN_CP, HZ_PUNISH_CP, HZ_LONG_MATE, HZ_LONG_MATE_SKIP,
     HZ_LONG_MATE_KEEP_CP, hz_exposure, hz_hangs, hz_win_floor, hz_punish_keep, hz_mate_in, hz_simplifies,
     hz_simplify_hold, hz_opening_ok, HZ_MAIA_MIN, hz_natural_hang, hz_maia_weighted, hz_tc_class, hz_tc_mult,
     hz_scale_rates, HZ_MATCH_DEFAULT, HZ_MAIA_DEFAULT, HZ_MATCH_LABEL, hz_match_shares, hz_drop_class,

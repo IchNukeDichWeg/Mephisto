@@ -17,10 +17,12 @@
     <script src="/src/scripts/bot-games.js"></script>
     <!-- the move classifier, shared with the Game Review (self.MephistoClassify) -->
     <script src="/src/scripts/classify-core.js"></script>
-    <!-- `defer`, so document.body exists when popup.js boots the panel -->
+    <!-- the panel: popup.js and the parts split out of it, in the manifest's order -->
+    <script src="parts.js"></script>
     <script src="chess-utils.js"></script>
     <script src="humanize-core.js"></script>
     <script src="humanize-model.js"></script>
+    <!-- `defer`, so document.body exists when popup.js boots the panel -->
     <script defer src="popup.js"></script>
 </head>
 

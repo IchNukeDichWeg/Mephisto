@@ -268,7 +268,7 @@ function win_percent(cp) {
     return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);
 }
 
-(self.MephistoParts ||= {}).chess = {flip_fen_turn, chess_memoized, VARIANT_REASONS, variant_result,
+self.MephistoParts.chess = {flip_fen_turn, chess_memoized, VARIANT_REASONS, variant_result,
     material_balance, square_control, pv_moves, FEN_PLACEMENT_RE, page_published_placement, INITIAL_PLACEMENT,
     piece_count, puzzle_key, pgn_san_tokens, rotate_fen_180, rotate_square_180, expand_placement,
     apply_page_counters, accuracy_from_drop, win_percent};

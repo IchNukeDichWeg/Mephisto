@@ -189,7 +189,7 @@ function clock_k(secondsLeft) {
     return 1;
 }
 
-(self.MephistoParts ||= {}).humanizeModel = {humanize_flag, humanize_rates, humanize_thresholds,
+self.MephistoParts.humanizeModel = {humanize_flag, humanize_rates, humanize_thresholds,
     humanize_band_bounds, category_for_roll, HUMANIZE_TARGET_MIN_MOVES, humanize_target, humanize_target_pick,
     humanize_max_loss, humanize_band_of, lognormal_ms, situational_k, clock_k};
 })();
