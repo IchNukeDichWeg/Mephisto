@@ -30,7 +30,10 @@ import {createRequire} from 'node:module';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 // popup.js and the panel files split out of it, as one text
-const POPUP = createRequire(import.meta.url)(path.join(ROOT, 'test', 'panel-source.js')).panelSource(ROOT);
+const {panelSource, declSrc} = createRequire(import.meta.url)(path.join(ROOT, 'test', 'panel-source.js'));
+const POPUP = panelSource(ROOT);
+// whole declarations, found by name wherever they live in the panel's files
+const decls = (...names) => names.map(n => declSrc(POPUP, n)).join('\n');
 const slice = (from, to) => {
     const a = POPUP.indexOf(from), b = POPUP.indexOf(to, a);
     if (a < 0 || b < 0) throw new Error(`panel source: cannot find ${a < 0 ? from : to} -- has the code moved?`);
@@ -69,15 +72,17 @@ function makeCtx(rnd, override) {
     ctx.fresh_timing = () => ctx.clock_pace_timing(
         {think_time: 0, think_variance: 0, move_time: TRAVEL_SLIDER, move_variance: TRAVEL_SLIDER});
     const run = (src) => vm.runInContext(override ? override(src) : src, ctx);
-    run(slice('const HZ_CLOCK_EDGES = [0.05', '// 200-point bands as the study cut them'));
+    run(decls('HZ_CLOCK_EDGES', 'HZ_TC_MULT_MAX', 'hz_tc_class', 'hz_clock_bin'));
     run(slice('// ==== HUMANIZE THINK ====', '// ==== END HUMANIZE THINK ===='));
-    run(slice('function humanize_tc_inputs(fen) {', '// The phase of the position the move'));
-    run(slice('const MOVE_MARGIN = ', '\n'));
-    run(slice('const HZ_CLOCK_SHARE_MAX = 1 / 15;', 'const PLAYSTYLE_MARGIN'));
-    run(slice('function clock_aware() {', 'function mirror_ratio()'));
-    run(slice('function clock_budget_ms() {', 'const CLOCK_PACE_SHARE'));
-    run(slice('const CLOCK_PACE_SHARE', 'const MOVE_MARGIN'));
-    run(slice('function time_trouble_at() {', 'const HUMAN_TIME_SIGMA = '));
+    run(decls('humanize_tc_inputs'));
+    run(decls('MOVE_MARGIN'));
+    run(decls('HZ_CLOCK_SHARE_MAX', 'HZ_RAIL_JITTER', 'hz_rail_cap', 'HZ_MOVES_LEFT_P90', 'HZ_FLOOR_MS', 'HZ_GUARD_SHARE',
+        'hz_moves_left', 'hz_flag_guard_ms', 'hz_flag_guard', 'HZ_LOW_CLOCK_SEARCH_MS', 'hz_search_ms', 'HZ_INC_THINK_SHARE', 'hz_inc_think_ms',
+        'pace_search_cap_ms', 'hz_clock_rail'));
+    run(decls('clock_aware', 'MIRROR_RATIO_DEFAULT'));
+    run(decls('clock_budget_ms', 'clock_move_budget_ms'));
+    run(decls('CLOCK_PACE_SHARE', 'CLOCK_PACE_FLOOR_MS', 'clock_pace_timing'));
+    run(decls('time_trouble_at', 'in_time_trouble'));
     run('function hz_travel_think(h) { let think = 0;\n'
         + slice('let travel = 0;\n            try { const tm = fresh_timing();', 'console.log(`Humanize think:') + '\nreturn think; }');
     run('function hz_pacing_tail(think, kind) { let source = \'Humanize\';\n'

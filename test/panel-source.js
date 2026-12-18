@@ -3,6 +3,7 @@
 // tests when it moves from one panel file to another.
 const fs = require('fs');
 const path = require('path');
+const vm = require('vm');
 
 const ROOT = path.resolve(__dirname, '..');
 
@@ -15,4 +16,32 @@ function panelSource(root = ROOT) {
     return panelFiles(root).map(f => fs.readFileSync(path.join(root, f), 'utf8')).join('\n');
 }
 
-module.exports = {panelFiles, panelSource};
+// ONE declaration's source, found by NAME rather than by the text around it, so a check survives
+// comment and code edits next to its subject: `function NAME(`, `async function NAME(`,
+// `const|let|var NAME =` or `class NAME`, at any indent. The slice is the SHORTEST run of lines from
+// there that parses on its own and is not continued on the next line (`.x`, `? :`, operators), so
+// a template literal, a column-0 comment or a multi-line parameter list cannot cut it short. Throws
+// unless the name is declared exactly once and some run parses.
+function declSrc(src, name) {
+    const lines = src.split('\n');
+    const esc = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const re = new RegExp(`^\\s*(?:async\\s+)?(?:function\\*?\\s+${esc}\\s*\\(|(?:const|let|var)\\s+${esc}\\s*=|class\\s+${esc}(?![\\w$]))`);
+    const hits = lines.flatMap((l, i) => re.test(l) ? [i] : []);
+    if (hits.length !== 1) throw new Error(`declSrc: ${name} is declared ${hits.length} times`);
+    const i = hits[0];
+    const continues = (j) => {
+        let k = j + 1;
+        while (k < lines.length && (!lines[k].trim() || /^\s*\/\//.test(lines[k]))) k++;
+        return k < lines.length && /^\s*(\.[^.]|\?|:|&&|\|\||\+|-|\*|\/(?!\/)|,|=>)/.test(lines[k]);
+    };
+    for (let j = i; j < lines.length; j++) {
+        const t = lines[j].trim();
+        if (!t || t.startsWith('//') || continues(j)) continue;
+        const text = lines.slice(i, j + 1).join('\n');
+        // inside an async function, so a nested declaration's `await` parses too
+        try { new vm.Script(`(async function () {\n${text}\n})`); return text; } catch { /* not whole yet */ }
+    }
+    throw new Error(`declSrc: no run of lines from ${name} parses`);
+}
+
+module.exports = {panelFiles, panelSource, declSrc};

@@ -42,35 +42,7 @@ function eq(name, got, want) {
 // text is this harness plus the shard the check runs in.
 const suiteSource = (shardFile) => fs.readFileSync(__filename, 'utf8') + '\n' + fs.readFileSync(shardFile, 'utf8');
 
-// ONE declaration's source, found by NAME rather than by the text around it, so a check survives
-// comment and code edits next to its subject: `function NAME(`, `async function NAME(`,
-// `const|let|var NAME =` or `class NAME`, at any indent. The slice is the SHORTEST run of lines from
-// there that parses on its own and is not continued on the next line (`.x`, `? :`, operators), so
-// a template literal, a column-0 comment or a multi-line parameter list cannot cut it short. Throws
-// unless the name is declared exactly once and some run parses.
-function declSrc(src, name) {
-    const lines = src.split('\n');
-    const esc = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const re = new RegExp(`^\\s*(?:async\\s+)?(?:function\\*?\\s+${esc}\\s*\\(|(?:const|let|var)\\s+${esc}\\s*=|class\\s+${esc}(?![\\w$]))`);
-    const hits = lines.flatMap((l, i) => re.test(l) ? [i] : []);
-    if (hits.length !== 1) throw new Error(`declSrc: ${name} is declared ${hits.length} times`);
-    const i = hits[0];
-    const continues = (j) => {
-        let k = j + 1;
-        while (k < lines.length && (!lines[k].trim() || /^\s*\/\//.test(lines[k]))) k++;
-        return k < lines.length && /^\s*(\.[^.]|\?|:|&&|\|\||\+|-|\*|\/(?!\/)|,|=>)/.test(lines[k]);
-    };
-    for (let j = i; j < lines.length; j++) {
-        const t = lines[j].trim();
-        if (!t || t.startsWith('//') || continues(j)) continue;
-        const text = lines.slice(i, j + 1).join('\n');
-        // inside an async function, so a nested declaration's `await` parses too
-        try { new vm.Script(`(async function () {\n${text}\n})`); return text; } catch { /* not whole yet */ }
-    }
-    throw new Error(`declSrc: no run of lines from ${name} parses`);
-}
-
 // popup.js and the panel files split out of it, as one text (see test/panel-source.js)
-const {panelFiles, panelSource} = require('../panel-source');
+const {panelFiles, panelSource, declSrc} = require('../panel-source');
 
 module.exports = {fs, vm, ROOT, eq, suiteSource, declSrc, panelFiles, panelSource};

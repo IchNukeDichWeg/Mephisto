@@ -61,7 +61,9 @@ import {createRequire} from 'node:module';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 // the panel is popup.js plus the files split out of it, read as one text
-const {panelSource} = createRequire(import.meta.url)(path.join(ROOT, 'test', 'panel-source.js'));
+const {panelSource, declSrc} = createRequire(import.meta.url)(path.join(ROOT, 'test', 'panel-source.js'));
+// whole declarations, found by name wherever they live in the panel's files
+const decls = (...names) => names.map(n => declSrc(panelSource(ROOT), n)).join('\n');
 const slice = (file, from, to) => {
     const s = file === POPUP ? panelSource(ROOT) : fs.readFileSync(path.join(ROOT, file), 'utf8');
     const a = s.indexOf(from), b = s.indexOf(to, a);
@@ -122,21 +124,23 @@ const ctx = vm.createContext({
 
 const POPUP = 'src/popup/popup.js';
 // the clock-left bins and the lichess Speed classes the think tables are keyed by
-vm.runInContext(slice(POPUP, 'const HZ_CLOCK_EDGES = [0.05', '// 200-point bands as the study cut them'), ctx);
+vm.runInContext(decls('HZ_CLOCK_EDGES', 'HZ_TC_MULT_MAX', 'hz_tc_class', 'hz_clock_bin'), ctx);
 // the think block whole: the measured tables, the AR(1) rhythm, the log-normal draw, the clock cap
 vm.runInContext(slice(POPUP, '// ==== HUMANIZE THINK ====', '// ==== END HUMANIZE THINK ===='), ctx);
 // where the time control, the clock fraction and the estimated game length come from
-vm.runInContext(slice(POPUP, 'function humanize_tc_inputs(fen) {', '// The phase of the position the move'), ctx);
+vm.runInContext(decls('humanize_tc_inputs'), ctx);
 // the rails that bound the think with no pacing mode on
-vm.runInContext(slice(POPUP, 'const HZ_CLOCK_SHARE_MAX = 1 / 15;', 'const PLAYSTYLE_MARGIN'), ctx);
+vm.runInContext(decls('HZ_CLOCK_SHARE_MAX', 'HZ_RAIL_JITTER', 'hz_rail_cap', 'HZ_MOVES_LEFT_P90', 'HZ_FLOOR_MS', 'HZ_GUARD_SHARE',
+        'hz_moves_left', 'hz_flag_guard_ms', 'hz_flag_guard', 'HZ_LOW_CLOCK_SEARCH_MS', 'hz_search_ms', 'HZ_INC_THINK_SHARE', 'hz_inc_think_ms',
+        'pace_search_cap_ms', 'hz_clock_rail'), ctx);
 // ...and the budget the pacing tail's own duplicate rails sit under, plus its gate
-vm.runInContext(slice(POPUP, 'function clock_aware() {', 'function mirror_ratio()'), ctx);
-vm.runInContext(slice(POPUP, 'function clock_budget_ms() {', 'const CLOCK_PACE_SHARE'), ctx);
+vm.runInContext(decls('clock_aware', 'MIRROR_RATIO_DEFAULT'), ctx);
+vm.runInContext(decls('clock_budget_ms', 'clock_move_budget_ms'), ctx);
 // the always-on pacing that fresh_timing ends in: it shortens the cursor travel on a short clock
-vm.runInContext(slice(POPUP, 'const CLOCK_PACE_SHARE', 'const MOVE_MARGIN'), ctx);
-vm.runInContext(slice(POPUP, 'function time_trouble_at() {', 'const HUMAN_TIME_SIGMA = '), ctx);
+vm.runInContext(decls('CLOCK_PACE_SHARE', 'CLOCK_PACE_FLOOR_MS', 'clock_pace_timing'), ctx);
+vm.runInContext(decls('time_trouble_at', 'in_time_trouble'), ctx);
 // the other think path: Human Move Times, which replaces humanize's flat bands with one log-normal
-vm.runInContext(slice(POPUP, 'const HUMAN_TIME_SIGMA = ', 'const COMPLEXITY_STEPS'), ctx);
+vm.runInContext(decls('HUMAN_TIME_SIGMA', 'HUMAN_TIME_MAX_K', 'HUMAN_TIME_CLAMPED_MEAN', 'HUMAN_TIME_MEAN', 'lognormal_ms'), ctx);
 
 // The cursor travel is subtracted from the think inside humanize_pick ("a person's clock time
 // includes moving the piece"), which is a second road to exactly 0 ms and had to come from source
