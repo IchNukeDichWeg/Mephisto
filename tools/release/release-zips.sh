@@ -153,6 +153,9 @@ unzip -l "$OUT/mephisto-$V.zip"        > "$listing_full"
 unzip -l "$OUT/mephisto-$V-update.zip" > "$listing_upd"
 
 need=(manifest.json src/popup/popup.js src/scripts/content-script.js lib/chess.js lib/lru.min.js "$MANIFEST" "$GLUE_LIST" "$GLUE_FILE")
+# ...and every file the manifest injects: the panel is popup.js plus the parts split out of it
+while IFS= read -r f; do need+=("$f"); done < <(git show "$REF:manifest.json" \
+    | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>JSON.parse(s).content_scripts.flatMap(c=>c.js||[]).forEach(f=>console.log(f)))')
 for f in "${need[@]}"; do
     grep -Fq "Mephisto-$V/$f" "$listing_upd" \
         || { echo "!! update archive is missing $f -- refusing to ship it"; exit 1; }

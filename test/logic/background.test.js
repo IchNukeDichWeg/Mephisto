@@ -2715,6 +2715,9 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
     ok('G5: readUpdateArchive refuses a path outside the release folder, a parent hop, a backslash and a missing core file (MPH-U11)',
        (await bad([...need, ['other/x', '1']])) === 'MPH-U11' && (await bad([...need, [P + 'a/../b', '1']])) === 'MPH-U11'
        && (await bad([...need, [P + 'a\\b', '1']])) === 'MPH-U11' && (await bad(need.slice(0, 3))) === 'MPH-U11');
+    const withPart = (extra = []) => [[P + 'manifest.json', JSON.stringify({version: '2.0.0', content_scripts: [{js: ['src/popup/part.js', 'src/popup/popup.js']}]})], ...need.slice(1), ...extra];
+    ok('G5: readUpdateArchive refuses an archive missing a file its manifest injects (MPH-U11), and takes it with the file',
+       (await bad(withPart())) === 'MPH-U11' && (await bad(withPart([[P + 'src/popup/part.js', 'x']]))) === null, await bad(withPart()));
     ok('G5: readUpdateArchive refuses a version mismatch (MPH-U11) and a manifest that is not JSON (MPH-U10)',
        (await bad(need, '2.0.1')) === 'MPH-U11' && (await bad([[P + 'manifest.json', '{'], ...need.slice(1)])) === 'MPH-U10');
     const key = U._carryKey(enc(JSON.stringify({name: 'M', version: '2.0.0'})), {key: 'K'});

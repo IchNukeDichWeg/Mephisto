@@ -218,6 +218,10 @@ const MephistoUpdater = (function () {
         if (manifest.version !== version) {
             throw fail('MPH-U11', null, `the archive says v${manifest.version} but the release says v${version}`);
         }
+        // every file the manifest injects, not only the ones named above: the panel is several files
+        for (const need of (manifest.content_scripts || []).flatMap(c => c.js || [])) {
+            if (!have.has(need)) throw fail('MPH-U11', null, `the archive is missing ${need}`);
+        }
         return out;
     }
 
