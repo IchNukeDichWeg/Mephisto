@@ -13778,3 +13778,42 @@ const G1 = (() => {
            [lines.inert, buttons.inert, already.inert, buttons.focused]);
     } catch (e) { fails++; console.log('FAIL VIS-A11Y-11 sheet threw: ' + (e && e.stack || e)); }
 }
+// ---- PUZZLE-SLOW-1: a puzzle move that did not land is tried again slowly, never given up for good ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const warns = [], sent = [];
+    let warnedAt = 0;
+    const c = vm.createContext({console: {log() {}, warn: (m) => { warns.push(m); warnedAt = warnedAt || Date.now(); }}, setTimeout, clearTimeout, Date,
+        last_eval: {fen: '6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1'}, puzzle_move_timer: null, puzzle_retry_timer: null,
+        puzzle_retry: {key: null, until: 0, warned: false},
+        PUZZLE_MOVE_RETRY_MS: 10, PUZZLE_MOVE_WINDOW_MS: 35, PUZZLE_MOVE_SLOW_RETRY_MS: 60,   // scaled down from 1.5 s / 9 s / 15 s
+        puzzle_key: (f) => String(f).split(' ').slice(0, 2).join(' '), puzzle_move_delay_ms: () => 1,
+        puzzle_move_ready: () => 'a1a8', puzzle_send_still_wanted: () => true, show_puzzle_answer() {}, abandon_search() {},
+        bgTrace() {}, request_automove: (u) => sent.push([u, Date.now()])});
+    vm.runInContext(declSrc(psrc, 'maybe_play_puzzle_move') + '\n' + declSrc(psrc, 'watch_puzzle_move'), c);
+    vm.runInContext('maybe_play_puzzle_move(last_eval.fen)', c);
+    // wait on the outcome, not a fixed time: this file runs many timers at once and they stretch
+    const lateOf = () => warnedAt ? sent.filter(([, t]) => t > warnedAt).length : 0;   // sent after the window ran out
+    for (let i = 0; i < 100 && lateOf() < 2; i++) await new Promise(r => setTimeout(r, 50));
+    const late = lateOf();
+    ok('PUZZLE-SLOW-1: past the fast window the same move is sent again (it used to give up for good)', late >= 2, {late, warns});
+    const gaps = sent.slice(1).map(([, t], i) => t - sent[i][1]);
+    ok('PUZZLE-SLOW-1: past the window the retries keep the slow distance (no fast hammering)',
+       gaps.filter(g => g >= 60).length >= 1 && sent.length < 40, gaps);
+    ok('PUZZLE-SLOW-1: the "did not land" warning is printed once per position, not every retry',
+       warns.filter(w => /did not land/.test(w)).length === 1, warns);
+    c.last_eval.fen = '6k1/5ppp/8/8/8/8/5PPP/R6K b - - 0 1';   // the move landed / the puzzle moved on
+    const n = sent.length;
+    await new Promise(r => setTimeout(r, 200));
+    ok('PUZZLE-SLOW-1: a changed position stops the retries', sent.length === n, sent.length - n);
+    // back on the stalled position, then Autoplay goes off (puzzle_move_ready answers null): nothing more is sent
+    c.last_eval.fen = '6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1';
+    vm.runInContext('maybe_play_puzzle_move(last_eval.fen)', c);
+    for (let i = 0; i < 100 && sent.length === n; i++) await new Promise(r => setTimeout(r, 20));
+    c.puzzle_move_ready = () => null;
+    const m = sent.length;
+    await new Promise(r => setTimeout(r, 300));
+    ok('PUZZLE-SLOW-1: a move no longer wanted (Autoplay off, Help/Manual on) ends the chain', m > n && sent.length === m, [n, m, sent.length]);
+    vm.runInContext('clearTimeout(puzzle_retry_timer); clearTimeout(puzzle_move_timer)', c);
+})();

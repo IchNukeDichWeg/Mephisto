@@ -3713,8 +3713,12 @@ let analysed_push_key = null;
 // "a previous move is still in progress"). No engine fallback: the failure is the click, not the move.
 const PUZZLE_MOVE_RETRY_MS = 1500;
 const PUZZLE_MOVE_WINDOW_MS = 9000;
+// Past the window it tries again this often, for as long as the same position stays on the board. It
+// used to give up for good: a click lost while Chrome painted nothing (display asleep, window covered,
+// so the cursor path is never acknowledged and the click expires) stalled a puzzle for 27 minutes.
+const PUZZLE_MOVE_SLOW_RETRY_MS = 15000;
 let puzzle_retry_timer = null;
-let puzzle_retry = {key: null, until: 0};
+let puzzle_retry = {key: null, until: 0, warned: false};
 
 function maybe_play_puzzle_move(fen, opts = {}) {
     const uci = puzzle_move_ready(fen);
@@ -3743,14 +3747,22 @@ function maybe_play_puzzle_move(fen, opts = {}) {
 function watch_puzzle_move(fen, uci) {
     const key = puzzle_key(fen);
     // a new position opens a fresh window
-    if (puzzle_retry.key !== key) puzzle_retry = {key, until: Date.now() + PUZZLE_MOVE_WINDOW_MS};
+    if (puzzle_retry.key !== key) puzzle_retry = {key, until: Date.now() + PUZZLE_MOVE_WINDOW_MS, warned: false};
     clearTimeout(puzzle_retry_timer);
     puzzle_retry_timer = setTimeout(() => {
         if (puzzle_key(last_eval.fen) !== key) return; // the move landed
         if (Date.now() > puzzle_retry.until) {
-            console.warn(`Mephisto: puzzle move ${uci} did not land within ` +
-                `${PUZZLE_MOVE_WINDOW_MS}ms -- giving up on this position (Re-detect to retry)`);
-            bgTrace('puzzle move gave up', {uci});
+            if (!puzzle_retry.warned) {   // once per position, not every 15 s
+                puzzle_retry.warned = true;
+                console.warn(`Mephisto: puzzle move ${uci} did not land within ` +
+                    `${PUZZLE_MOVE_WINDOW_MS}ms -- trying again every ${PUZZLE_MOVE_SLOW_RETRY_MS / 1000}s while this position stays`);
+            }
+            bgTrace('puzzle move slow retry', {uci});
+            puzzle_retry_timer = setTimeout(() => {
+                if (puzzle_key(last_eval.fen) !== key) return;
+                puzzle_retry.until = Date.now() + PUZZLE_MOVE_WINDOW_MS;   // a fresh fast window
+                maybe_play_puzzle_move(last_eval.fen, {retry: true});
+            }, PUZZLE_MOVE_SLOW_RETRY_MS);
             return;
         }
         bgTrace('puzzle move re-issued', {uci, msLeft: puzzle_retry.until - Date.now()});
