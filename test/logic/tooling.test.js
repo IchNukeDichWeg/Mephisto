@@ -46,6 +46,51 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         return !d['set.tip.puzzle_solution_source'] || ('set.tip.puzzle_capture' in d) || ('set.tip.puzzle_capture_cdp' in d); });
     ok('the Solution source tip is present in all 14 locales; the two per-switch tips are gone', fails14.length === 0, fails14);
 }
+// ---- DIRECT-4: the Direct Moves probe exists only while Direct Moves is on ----
+{
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const man = JSON.parse(fs.readFileSync(ROOT + '/manifest.json', 'utf8'));
+    ok('DIRECT-4: no static entry for mv-probe.js', !JSON.stringify(man).includes('mv-probe'));
+    const src = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const body = ['storedJson', 'MV_PROBE_ID', 'MV_PROBE_MATCHES', 'mvProbeChain', 'syncMvProbe'].map(n => declSrc(src, n)).join('\n');
+    const world = (stored, registered) => {
+        const log = [];
+        const chrome = {storage: {local: {get: async () => stored}}, scripting: {
+            getRegisteredContentScripts: async (q) => (registered && q.ids[0] === 'mv') ? [{id: 'mv', matches: registered}] : [],
+            registerContentScripts: async (l) => { log.push(['reg', l[0]]); },
+            updateContentScripts: async (l) => { log.push(['update', l[0]]); },
+            unregisterContentScripts: async (q) => { log.push(['unreg', q.ids]); }}};
+        return {log, sync: vm.runInNewContext(body + '; syncMvProbe', {chrome, console, Promise})};
+    };
+    (async () => {
+        let w = world({}, false); await w.sync();
+        ok('DIRECT-4: never enabled: nothing registers', w.log.length === 0, w.log);
+        w = world({direct_moves: 'true'}, false); await w.sync();
+        ok('DIRECT-4: on: MAIN world at document_start on lichess and chess.com',
+           w.log.length === 1 && w.log[0][1].world === 'MAIN' && w.log[0][1].runAt === 'document_start'
+           && w.log[0][1].js[0] === 'src/scripts/mv-probe.js'
+           && ['*://lichess.org/*', '*://www.chess.com/*'].every(m => w.log[0][1].matches.includes(m)), w.log);
+        const M = vm.runInNewContext(declSrc(src, 'MV_PROBE_MATCHES') + '; MV_PROBE_MATCHES');
+        w = world({direct_moves: 'true'}, [...M]); await w.sync();
+        ok('DIRECT-4: already right: nothing to do', w.log.length === 0, w.log);
+        w = world({direct_moves: 'true'}, ['*://lichess.org/*']); await w.sync();
+        ok('DIRECT-4: an older match list is updated in place', w.log.length === 1 && w.log[0][0] === 'update', w.log);
+        w = world({direct_moves: 'false'}, ['*://lichess.org/*']); await w.sync();
+        ok('DIRECT-4: switched off: unregisters its own id only', w.log.length === 1 && w.log[0][0] === 'unreg'
+           && JSON.stringify(w.log[0][1]) === '["mv"]', w.log);
+    })().catch(e => ok('DIRECT-4: syncMvProbe ran', false, String(e)));
+    ok('DIRECT-4: the worker reconciles at start, on install and on the setting',
+       /\nsyncMvProbe\(\);\nchrome\.runtime\.onInstalled\.addListener\(\(\) => \{ syncMvProbe\(\); \}\);/.test(src)
+       && /changes\.direct_moves\) syncMvProbe\(\)/.test(src));
+    const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
+    const missing = fs.readdirSync(ROOT + '/src/i18n/locales').filter(f => {
+        const d = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8'));
+        return !d['set.direct_moves'] || !d['set.tip.direct_moves']; });
+    ok('DIRECT-4: the setting and its tip are in all 14 locales', missing.length === 0, missing);
+    ok('DIRECT-4: the tip says it is off by default, visible to the site and not used in chess.com live games',
+       /Off by default/.test(en['set.tip.direct_moves']) && /can see it/.test(en['set.tip.direct_moves'])
+       && /not in live games/.test(en['set.tip.direct_moves']));
+}
 // ---- NATIVE-1: the suite reports its verdict ----
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };

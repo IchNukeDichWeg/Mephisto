@@ -378,6 +378,7 @@ class GeneralSettings extends SettingsPage {
         this.registerFormElement('think_time', 'Simulated Think Time (ms):', 'input', 0);
         this.registerFormElement('move_time', 'Simulated Move Time (ms):', 'input', 400);
         this.registerFormElement('drag_moves', 'Drag Pieces:', 'checkbox', false);
+        this.registerFormElement('direct_moves', 'Direct Moves:', 'checkbox', false);
         for (const range of [multipv_range, threads_range, memory_range]) {
             range.registerChangeListener(() => {
                 // `.set-val`, not `.value`: M.Range injects its own <span class="value"> in the thumb

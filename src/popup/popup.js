@@ -521,6 +521,8 @@ async function initPanel(root, tabId) {
             // listed so try_puzzle_capture sees them (the panel builds its config from named keys)
             'puzzle_capture', 'puzzle_capture_cdp',
             'help_mode', 'eval_bar', 'python_autoplay_backend', 'coordinates', 'compact',
+            // play our turn's move through the page (lichess game socket, chess.com board API), not two clicks
+            'direct_moves',
             // off: only move while the game tab is focused and visible
             'background_play',
         ].map(k => [k, JSON.parse(MephistoConfig.get(k)) || false])),
@@ -9261,7 +9263,7 @@ const LIVE_CONFIG_KEYS = [
     'autoplay', 'premove', 'ponder', 'tablebase', 'background_play', 'hide_opponent',
     // content-script-only, read from the pushed snapshot
     'grind_mode', 'grind_delay', 'accept_rematch', 'streamer_alert', 'puzzle_capture', 'puzzle_capture_cdp',
-    'python_autoplay_backend',
+    'python_autoplay_backend', 'direct_moves',
     'explorer', 'book_play', 'explorer_db', 'help_mode', 'humanize', 'clock_mode', 'mirror_mode',
     'manual_mode', 'eval_bar', 'eval_history', 'live_stats', 'puzzle_mode', 'simon_says_mode', 'threat_analysis',
     'threat_human', 'threat_human_elo',
@@ -11724,7 +11726,7 @@ function copy_diagnostics(onDone = () => {}, page = null) {
         fen: last_eval.fen || '',
         // every toggle that changes what the panel does
         toggles: ['autoplay', 'premove', 'help_mode', 'manual_mode', 'humanize', 'puzzle_mode',
-                  'puzzle_capture', 'puzzle_capture_cdp', 'clock_mode', 'mirror_mode',
+                  'puzzle_capture', 'puzzle_capture_cdp', 'clock_mode', 'mirror_mode', 'direct_moves',
                   'background_play', 'verbose_log', 'tablebase', 'refute', 'second_opinion',
                   'human_error', 'opp_prep', 'game_log', 'time_trouble',
                   'complexity_clock', 'human_times', 'player_book',

@@ -1522,6 +1522,32 @@
                         </label>
                     </div>
                 </div>
+
+                <div class="set-row set-toggle">
+                    <div class="set-lbl">
+                        <span data-i18n="set.direct_moves" data-i18n-tip="set.tip.direct_moves" class="tooltipped" data-position="right"
+                              data-tooltip="Autoplay sends its move through the site itself instead of clicking the
+                                            two squares. On lichess it goes as a move message on the game's own
+                                            connection, on chess.com through the board's own move function. On
+                                            lichess the move lands in about 20-30 ms instead of taking the Move
+                                            Time, and a promotion needs no menu. The think time still applies. It is
+                                            used only on your own turn, so premoves are still clicked. A move the
+                                            site does not confirm within 1.5 s is clicked as before. Off by default
+                                            because the site can see it: lichess can see that its connection is
+                                            wrapped, and chess.com can see a call into its board code. On chess.com
+                                            it is used only against the computer and on puzzle pages, not in live
+                                            games: there it is untested, and live games keep clicking. A change
+                                            takes effect after you reload the game page.">
+                            Direct Moves <i class="material-icons info-tooltip" aria-hidden="true">info</i>
+                        </span>
+                    </div>
+                    <div class="set-ctl">
+                        <input id="direct_moves_checkbox" type="checkbox" class="set-cb">
+                        <label for="direct_moves_checkbox" class="set-tgl">
+                            <span data-i18n="ui.on" class="set-on">On</span><span data-i18n="ui.off" class="set-off">Off</span>
+                        </label>
+                    </div>
+                </div>
                     </div>
                 </div>
             </section>

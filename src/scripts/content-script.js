@@ -365,6 +365,7 @@ self.MephistoContent = {
         `puzzleProbe=${puzSid ? 'connected' : 'never announced'}`,
         `puzzleCaptures=${puzzleCaptures.size} seen=${puzzleSeen} unread=${puzzleUnread} rejected=${puzzleRejected}`,
         puzzleSample ? `puzzleLast=${puzzleSample}` : null,
+        config?.direct_moves ? `directMoves=${mvSid ? 'connected' : 'never announced'}` : null,
         lastScrapeFail ? `lastScrapeFail=${lastScrapeFail}` : null,
         // the squares the last move's clicks aimed at: a wrong answer and misplaced clicks need
         // opposite fixes. Here, not in the trace, because bgLog is quiet while the tab is focused.
@@ -2869,6 +2870,14 @@ function onProbeAnnounce(e) {
         });
         // the probe has most likely caught the page's bootstrap payload already: ask for a replay
         try { document.dispatchEvent(new CustomEvent(puzSid + 'r')); } catch (err) { /* */ }
+    } else if (d.t === 'mv' && !mvSid) {
+        mvSid = d.s;
+        document.addEventListener(mvSid + 'd', ev => {
+            let r;
+            try { r = JSON.parse(ev.detail); } catch (err) { return; }
+            const settle = r && directMoveWaits.get(r.id);
+            if (settle) { directMoveWaits.delete(r.id); settle(r); }
+        });
     }
 }
 
@@ -2878,14 +2887,24 @@ function onProbeAnnounce(e) {
 // here (`site` is set at load); a test pins the two.
 const PUZ_ROUTE_AT_LOAD = /(^|\.)lichess\.org$/.test(location.hostname)
     ? /^\/(training|storm|racer|streak)(\/|$)/ : /^\/(puzzles|lessons\/practice|daily|daily-chess-puzzle)(\/|$)/;
+// On lichess and chess.com each probe's type is added as its listener goes on, so a page announcing on
+// m9 is answered only by the probe that setting turned on (a `puz` reply on a game page was an install check).
 const PROBE_TYPES = /(^|\.)taketaketake\.com$/.test(location.hostname) ? ['tt']
-    : location.hostname === 'tactics.chessbase.com' ? ['cb'] : ['puz'];
+    : location.hostname === 'tactics.chessbase.com' ? ['cb'] : [];
 if (/(^|\.)taketaketake\.com$/.test(location.hostname) || location.hostname === 'tactics.chessbase.com') {
     document.addEventListener('m9', onProbeAnnounce);
 } else if (/^(www\.)?(chess\.com|lichess\.org)$/.test(location.hostname)
         && PUZ_ROUTE_AT_LOAD.test(location.pathname || '')) {
     chrome.storage.local.get('puzzle_capture', ({puzzle_capture: v}) => {
-        if (v === 'true') document.addEventListener('m9', onProbeAnnounce);
+        if (v === 'true') { PROBE_TYPES.push('puz'); document.addEventListener('m9', onProbeAnnounce); }
+    });
+}
+// Direct Moves (mv-probe.js) on every lichess and chess.com page, only while the setting is on. A second
+// addEventListener of the same function is a no-op, so a puzzle page with both probes listens once.
+if (/^(www\.)?(chess\.com|lichess\.org)$/.test(location.hostname)) {
+    chrome.storage.local.get('direct_moves', ({direct_moves: v}) => {
+        // `mv` only: nothing is sent back on an announce, the probe is only listened to
+        if (v === 'true') { PROBE_TYPES.push('mv'); document.addEventListener('m9', onProbeAnnounce); }
     });
 }
 
@@ -2895,6 +2914,40 @@ if (/(^|\.)taketaketake\.com$/.test(location.hostname) || location.hostname === 
 // popup.js. Keyed by placement + side, so a capture from a different run can only miss.
 const puzzleCaptures = new Map();   // "placement stm" -> {line, id, where}
 let puzSid = null;
+// --- Direct Moves ----------------------------------------------------------------------------------
+// The move goes to the page through mv-probe.js instead of two clicks: the lichess game socket, or
+// chess.com's board API. null = not tried or not confirmed in time, and the caller clicks as before.
+let mvSid = null;
+const directMoveWaits = new Map();   // request id -> settle(answer)
+let directMoveId = 0;
+// lichess echoes in ~20-30 ms (measured); chess.com answers synchronously. Past this the clicks take over.
+// Resolves true (played), false (refused because an earlier direct move still waits for its echo: play
+// nothing, the echo brings a new position) or null (not played: click it).
+const DIRECT_MOVE_WAIT_MS = 1500;
+// chess.com: the board's game.move is confirmed by the board's own FEN only, which cannot tell whether a LIVE
+// game's server got the move (a board that shows our move while the server never saw it loses on time).
+// So only where that was tested, against the computer, and on puzzle pages, which the page checks itself.
+const CC_DIRECT_ROUTES = /^\/(play\/computer|puzzles|daily-chess-puzzle|lessons\/practice)(\/|$)/;
+function directMoveWanted(move) {
+    // an antichess king promotion (k) is not a move the probe takes
+    return !!(config?.direct_moves && mvSid && UCI_RE.test(move ?? '') && move[4] !== 'k'
+              && (site === 'lichess' || (site === 'chesscom' && !isChesscomVariants()
+                                         && CC_DIRECT_ROUTES.test(location.pathname || ''))));
+}
+function directMove(move) {
+    if (!directMoveWanted(move)) return Promise.resolve(null);
+    const id = ++directMoveId;
+    return new Promise((resolve) => {
+        const timer = setTimeout(() => { directMoveWaits.delete(id); resolve(null); }, DIRECT_MOVE_WAIT_MS);
+        directMoveWaits.set(id, (r) => {
+            clearTimeout(timer);
+            bgLog('direct move', {move, ok: !!r.ok, why: r.why || null, ms: r.ms ?? null});
+            resolve(r.ok ? true : r.why === 'pending' ? false : null);
+        });
+        try { document.dispatchEvent(new CustomEvent(mvSid + 'm', {detail: JSON.stringify({id, u: move})})); }
+        catch (e) { clearTimeout(timer); directMoveWaits.delete(id); resolve(null); }
+    });
+}
 let puzzleReported = 0;
 let puzzleUnreadLogged = 0; // unread-shape lines logged, capped apart from the summary's
 // "Nothing captured" has three causes (no payload, an unreadable encoding, a line that does not
@@ -5414,7 +5467,7 @@ function armThinkDrift(thinkMs, board) {
     return () => clearTimeout(timer);
 }
 
-function simulateMove(move, deselect, think = null, sessionGen = undefined) {
+function simulateMove(move, deselect, think = null, sessionGen = undefined, direct = false) {
     const isDrop = DROP_RE.test(move ?? '');
     if (!isDrop && !UCI_RE.test(move ?? '')) {
         console.warn(`Mephisto: refusing to play invalid move '${move}'`); // e.g. '(none)'
@@ -5471,8 +5524,9 @@ function simulateMove(move, deselect, think = null, sessionGen = undefined) {
         return config.move_time + Math.random() * (config.move_variance ?? config.move_time);
     }
 
-    async function performSimulatedMoveClicks(approachMs, travelMs, total) {
-        await warmClicker();
+    // The last checks before anything reaches the page, for the clicks and for a direct move alike.
+    // false = do not play (the reason is logged and lastAimed says it).
+    function stillPlayable() {
         // The think is over and the infobar settled: the right moment to measure. Superseded sessions
         // stop here, or the old session's clicks interleave with the new one's, and its board check
         // below would read the pendingForPush the NEW message overwrote.
@@ -5501,6 +5555,12 @@ function simulateMove(move, deselect, think = null, sessionGen = undefined) {
             if (held === 'hidden') deferredWhileHidden = true;   // resumeIfDeferred re-issues it on return
             return false;
         }
+        return true;
+    }
+
+    async function performSimulatedMoveClicks(approachMs, travelMs, total) {
+        await warmClicker();
+        if (!stillPlayable()) return false;
         // Record the intent through the SAME rect and orientation the clicks use, so `aimed` is what
         // the pixels mean; if it does not read back as the move, the coordinates are at fault.
         try {
@@ -5638,6 +5698,21 @@ function simulateMove(move, deselect, think = null, sessionGen = undefined) {
     async function performSimulatedMoveSequence() {
         await waitOutThink(getThinkTime());
         await waitOutHistoryView();
+        // Direct Moves: no cursor travel and no promotion picker, so Move Time does not apply. Unconfirmed
+        // (no socket yet, no answer in time) falls through to the clicks; a late echo then shows as a board
+        // that moved on, which the clicks' own check drops.
+        if (direct && directMoveWanted(move)) {
+            if (!stillPlayable()) return false;
+            const played = await directMove(move);
+            if (played) {
+                lastAimed = `${move}->DIRECT (${site === 'lichess' ? 'game socket' : 'board API'})`;
+                return;
+            }
+            if (played === false) {
+                lastAimed = `${move}->NOT SENT (an earlier direct move still waits for its echo)`;
+                return false;
+            }
+        }
         const total = getMoveTime() * (isDrop ? 1 : fittsScale(move.substring(0, 2), move.substring(2, 4)));
         // The Fitts-scaled move_time is the click budget: piece 25% + target 75%, or with a promotion
         // 20% + 55% + picker 25%. false = nothing landed: no picker, nothing to verify.
@@ -5664,6 +5739,7 @@ async function simulateMoveVerified(move, deselect, verify, think = null, retrie
     // The `deselect` lead click recovers a stale selection, so only a retry (before !== null) gets
     // it; the first attempt's is decided at click time (see performSimulatedMoveClicks).
     const ds = (before !== null) ? deselect : null;
+    const firstAttempt = before === null;   // read now: `before` is filled in below
     // A BLIND premove (verify=false, decided by the panel from the side to move) is queued by the site
     // and not in the move list until the opponent moves; retrying would clobber it. One attempt.
     if (!verify) return simulateMove(move, ds, think, sessionGen);
@@ -5675,7 +5751,10 @@ async function simulateMoveVerified(move, deselect, verify, think = null, retrie
     const landed = () => { const now = progress(); return noList ? now !== 'no' && now !== before : now > before; };
     if (before === null) before = progress();
     // dropped or superseded = nothing clicked, nothing to verify (waiting kept `moving` set up to 4.5 s)
-    if (await simulateMove(move, ds, think, sessionGen) === false) return;
+    // Direct Moves only here: a verified move is our own turn's; a blind premove has to queue on the site.
+    // First attempt only: a retry clicks, so an answer that said played when nothing landed (a page faking
+    // the probe's channel) costs one attempt, not every move of the game.
+    if (await simulateMove(move, ds, think, sessionGen, firstAttempt) === false) return;
     // real elapsed time (see promiseTimeout): counted steps polled 30 real seconds in a hidden tab
     for (const deadline = Date.now() + 1500; Date.now() < deadline; ) { // poll up to 1.5s
         await promiseTimeout(50);

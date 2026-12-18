@@ -1886,10 +1886,41 @@ function syncPuzProbe() {
   });
   return puzProbeChain;
 }
+// Direct Moves' page-world probe (mv-probe.js wraps WebSocket.prototype.send on lichess and calls chess.com's
+// board API, both visible to the page) is registered only while Direct Moves is on, reconciled like the
+// puzzle probe. Every page of both sites: a game is not a route that can be told from the URL.
+const MV_PROBE_ID = 'mv';
+const MV_PROBE_MATCHES = ['*://lichess.org/*', '*://www.chess.com/*', '*://chess.com/*'];
+let mvProbeChain = Promise.resolve();
+function syncMvProbe() {
+  mvProbeChain = mvProbeChain.then(async () => {
+    try {
+      const want = (await storedJson('direct_moves', false)) === true;
+      const reg = await chrome.scripting.getRegisteredContentScripts({ids: [MV_PROBE_ID]});
+      const have = reg.length > 0;
+      const sameMatches = have && [...(reg[0].matches || [])].sort().join() === [...MV_PROBE_MATCHES].sort().join();
+      if (want && !have) {
+        await chrome.scripting.registerContentScripts([{
+          id: MV_PROBE_ID, matches: MV_PROBE_MATCHES,
+          js: ['src/scripts/mv-probe.js'], world: 'MAIN', runAt: 'document_start', persistAcrossSessions: true,
+        }]);
+      } else if (want && !sameMatches) {
+        await chrome.scripting.updateContentScripts([{id: MV_PROBE_ID, matches: MV_PROBE_MATCHES}]);
+      } else if (!want && have) {
+        await chrome.scripting.unregisterContentScripts({ids: [MV_PROBE_ID]});
+      }
+    } catch (e) { console.warn('Direct Moves probe registration failed:', e); }
+  });
+  return mvProbeChain;
+}
+syncMvProbe();
+chrome.runtime.onInstalled.addListener(() => { syncMvProbe(); });
+
 syncPuzProbe();
 chrome.runtime.onInstalled.addListener(() => { syncPuzProbe(); });
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && changes.puzzle_capture) syncPuzProbe();
+  if (area === 'local' && changes.direct_moves) syncMvProbe();
   // any of the three off stops the capture on watched tabs; back on re-arms open puzzle pages
   if (area === 'local' && (changes.puzzle_mode || changes.puzzle_capture || changes.puzzle_capture_cdp)) {
     puzzleNetWanted().then(want => {

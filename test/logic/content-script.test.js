@@ -749,7 +749,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const a = cs.indexOf('let ttState = null, ttSid = null;'), b = cs.indexOf('const puzzleCaptures = new Map();', a);
     const run = (host) => {
         const listening = [], sent = [];
-        const c = vm.createContext({location: {hostname: host}, JSON, puzSid: null, config: null, schedulePush() {}, acceptPuzzleCaptures() {},
+        // a puzzle route: on lichess the puz type is taken only where its listener went on (DIRECT-3)
+        const c = vm.createContext({location: {hostname: host, pathname: '/training'}, JSON, puzSid: null, config: null, schedulePush() {}, acceptPuzzleCaptures() {},
             CustomEvent: function (n) { this.type = n; }, chrome: {storage: {local: {get: (k, cb) => cb({puzzle_capture: 'true'})}}},
             document: {addEventListener: (n) => listening.push(n), dispatchEvent: (e) => sent.push(e.type)}});
         vm.runInContext(cs.slice(a, b), c);
@@ -759,7 +760,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const tt = run('taketaketake.com'), cb = run('tactics.chessbase.com'), li = run('lichess.org');
     ok('TakeTakeTake wires only tt, and answers no puz replay', tt.listening.includes('xtts') && !tt.listening.some(n => /^x(puz|cb)/.test(n)) && tt.sent.length === 0, tt);
     ok('ChessBase wires only cb', cb.listening.includes('xcbs') && !cb.listening.some(n => /^x(puz|tt)/.test(n)) && cb.sent.length === 0, cb);
-    ok('lichess still takes puz and replays on it, and nothing else', li.listening.includes('xpuzp') && li.sent.includes('xpuzr') && !li.listening.some(n => /^x(tt|cb)/.test(n)), li);
+    ok('lichess on a puzzle route with Puzzle Capture still takes puz and replays on it, and nothing else', li.listening.includes('xpuzp') && li.sent.includes('xpuzr') && !li.listening.some(n => /^x(tt|cb)/.test(n)), li);
 }
 // ---- audit 3.1.329 CLICK-3: a 4PC move held back is held before the from-click only ----
 {
@@ -6110,4 +6111,156 @@ function panelDragRig(opts = {}) {
        run(modal('cc-button-component_08ae8e4 cc-button-primary_08ae8e4'), 'END_ACTION_SITES.chesscom.confirm()') === 'Yes');
     ok('...and the plain one', run(modal('cc-button-component cc-button-primary'), 'END_ACTION_SITES.chesscom.confirm()') === 'Yes');
     ok('...but not a hashed secondary', run(modal('cc-button-component_08ae8e4 cc-button-secondary_08ae8e4'), 'END_ACTION_SITES.chesscom.confirm()') === null);
+}
+// ---- DIRECT-1: mv-probe.js plays a move through the page: the lichess game socket, chess.com's board API ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const mv = fs.readFileSync(ROOT + '/src/scripts/mv-probe.js', 'utf8');
+    const boot = (hostname, board = null) => {
+        const ls = {}, ev = [];
+        const doc = {addEventListener: (t, f) => (ls[t] = ls[t] || []).push(f), querySelector: () => board,
+            dispatchEvent: (e) => { ev.push(e); for (const f of ls[e.type] || []) f(e); return true; }};
+        const sent = [];
+        function WebSocket(url) { this.url = url; this.readyState = 1; this.ls = []; }
+        WebSocket.prototype.send = function (d) { sent.push([this.url, d]); };
+        WebSocket.prototype.addEventListener = function (t, f) { if (t === 'message') this.ls.push(f); };
+        const w = vm.createContext({document: doc, JSON, Date, WebSocket, location: {hostname},
+            CustomEvent: function (t, o) { this.type = t; this.detail = o && o.detail; }, setInterval: () => 0, clearInterval() {}});
+        w.window = w; w.addEventListener = () => {};
+        vm.runInContext(mv, w);
+        const sid = JSON.parse(ev[0].detail).s;
+        const ask = (id, u) => { const n = ev.length; doc.dispatchEvent({type: sid + 'm', detail: JSON.stringify({id, u})});
+            return ev.slice(n).filter(e => e.type === sid + 'd').map(e => JSON.parse(e.detail)); };
+        const answers = () => ev.filter(e => e.type === sid + 'd').map(e => JSON.parse(e.detail));
+        return {w, sid, ev, sent, ask, answers, WebSocket};
+    };
+    const li = boot('lichess.org');
+    ok('DIRECT-1: the probe announces on m9 as type mv with a random id', li.ev[0].type === 'm9'
+       && JSON.parse(li.ev[0].detail).t === 'mv' && /^m[a-z0-9]{1,8}$/.test(li.sid), li.ev[0].detail);
+    ok('DIRECT-1: before the game socket is known, a request is refused at once so the clicks play it',
+       JSON.stringify(li.ask(1, 'e2e4')) === JSON.stringify([{id: 1, ok: false, why: 'no-socket'}]), li.answers());
+    const lobby = new li.WebSocket('wss://socket1.lichess.org/socket/v5'); lobby.send('null');
+    ok('DIRECT-1: a socket that is not a game\'s (/socket/) is never adopted', li.ask(2, 'e2e4')[0].why === 'no-socket');
+    const game = new li.WebSocket('wss://socket1.lichess.org/play/abcdefghijkl/v6');
+    game.send('null');   // the page's own ping hands the socket over
+    li.sent.length = 0;
+    ok('DIRECT-1: a request on the adopted game socket is the bare move frame, no answer until the echo',
+       li.ask(3, 'e2e4').length === 0 && li.sent.length === 1 && li.sent[0][1] === '{"t":"move","d":{"u":"e2e4"}}', li.sent);
+    game.ls[0]({data: '{"t":"move","v":5,"d":{"uci":"e7e5","ply":2}}'});
+    ok('DIRECT-1: the opponent\'s move is not our echo', !li.answers().some(a => a.id === 3));
+    game.ls[0]({data: '{"t":"move","v":4,"d":{"uci":"e2e4","ply":1}}'});
+    const a3 = li.answers().find(a => a.id === 3);
+    ok('DIRECT-1: the server\'s echo from the same square confirms it', a3 && a3.ok === true, li.answers());
+    li.ask(4, 'e1g1'); game.ls[0]({data: '{"t":"move","d":{"uci":"e1h1","ply":9}}'});
+    li.ask(5, 'b7b8q'); game.ls[0]({data: '{"t":"move","d":{"uci":"b7b8","ply":11}}'});
+    ok('DIRECT-1: a king-takes-rook castling echo and a promotion echo without its piece both confirm',
+       li.answers().filter(a => (a.id === 4 || a.id === 5) && a.ok).length === 2, li.answers());
+    game.ls[0]({data: 'p'});
+    ok('DIRECT-1: a ping frame is ignored without a throw', true);
+    li.ask(7, 'g1f3');   // sent, echo not back yet
+    ok('DIRECT-1: a different move while one waits for its echo is refused as pending, and not sent',
+       JSON.stringify(li.ask(8, 'b1c3')) === JSON.stringify([{id: 8, ok: false, why: 'pending'}])
+       && !li.sent.some(x => x[1].includes('b1c3')), li.sent);
+    li.ask(9, 'g1f3');
+    ok('DIRECT-1: the same move again is sent (a retry of the one in flight)', li.sent.filter(x => x[1].includes('g1f3')).length === 2, li.sent);
+    game.ls[0]({data: '{"t":"move","d":{"uci":"g1f3","ply":13}}'});
+    ok('DIRECT-1: a malformed request (not a move) is not sent', li.ask(6, 'e2e9').length === 0 && !li.sent.some(x => x[1].includes('e2e9')), li.sent);
+    // chess.com: the board's own game.move
+    let fen = 'start', calls = [];
+    const g = {getFEN: () => fen, move: (o) => { calls.push(o); if (o.from === 'e2') fen = 'after'; }};
+    const cc = boot('www.chess.com', {game: g});
+    ok('DIRECT-1: chess.com does not wrap the socket send', cc.WebSocket.prototype.send.toString().includes('sent.push'));
+    ok('DIRECT-1: chess.com plays through game.move as a user move and confirms by the FEN',
+       cc.ask(1, 'e2e4')[0].ok === true && calls[0].from === 'e2' && calls[0].to === 'e4' && calls[0].userGenerated === true
+       && calls[0].animate === false && !('promotion' in calls[0]), calls);
+    ok('DIRECT-1: a promotion carries its piece', (cc.ask(2, 'a7a8n'), calls[1].promotion === 'n'), calls[1]);
+    ok('DIRECT-1: a move the board refuses (FEN unchanged) answers ok:false', cc.ask(3, 'a2a3')[0].ok === false);
+    ok('DIRECT-1: no board answers no-api', boot('www.chess.com', null).ask(1, 'e2e4')[0].why === 'no-api');
+}
+// ---- DIRECT-2: the content script's side: the request, its timeout, and who may use it ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const sent = [];
+    const c = vm.createContext({JSON, Promise, setTimeout, clearTimeout, sent, location: {pathname: '/abcdefgh'},
+        CustomEvent: function (t, o) { this.type = t; this.detail = o && o.detail; },
+        document: {dispatchEvent: (e) => { sent.push(e); return true; }}});
+    vm.runInContext(`var site = 'lichess', config = {direct_moves: true}, mvSid = 'mq';
+        ${declSrc(s, 'UCI_RE')}
+        function bgLog() {} function isChesscomVariants() { return false; }
+        ${['directMoveWaits', 'directMoveId', 'DIRECT_MOVE_WAIT_MS', 'CC_DIRECT_ROUTES', 'directMoveWanted', 'directMove'].map(n => declSrc(s, n).replace(/^(let|const) /, 'var ')).join('\n')}`, c);
+    const want = (m) => vm.runInContext(`directMoveWanted(${JSON.stringify(m)})`, c);
+    ok('DIRECT-2: a plain move and a promotion are wanted on lichess', want('e2e4') && want('a7a8q'));
+    ok('DIRECT-2: a drop and an antichess king promotion are not (the probe would not take them)', !want('P@e4') && !want('a7a8k'));
+    vm.runInContext(`config.direct_moves = false`, c);
+    ok('DIRECT-2: off, nothing is wanted', !want('e2e4'));
+    vm.runInContext(`config.direct_moves = true; mvSid = null`, c);
+    ok('DIRECT-2: no probe announced, nothing is wanted', !want('e2e4'));
+    vm.runInContext(`mvSid = 'mq'; site = 'chesscom'`, c);
+    const ccAt = (path) => { c.location.pathname = path; return want('e2e4'); };
+    ok('DIRECT-2: chess.com: against the computer and on puzzle pages', ccAt('/play/computer') && ccAt('/puzzles/rated') && ccAt('/daily-chess-puzzle'));
+    ok('DIRECT-2: chess.com: never in a live or daily game, where a direct move is untested',
+       !ccAt('/game/live/123456') && !ccAt('/play/online') && !ccAt('/game/daily/99') && !ccAt('/game/123456'));
+    c.location.pathname = '/play/computer';
+    vm.runInContext(`isChesscomVariants = () => true`, c);
+    ok('DIRECT-2: chess.com\'s variants boards are left to the clicks', !want('e2e4'));
+    vm.runInContext(`site = 'chessbase'; isChesscomVariants = () => false`, c);
+    ok('DIRECT-2: other sites are left to the clicks', !want('e2e4'));
+    vm.runInContext(`site = 'lichess'`, c);
+    (async () => {
+        const p = vm.runInContext(`directMove('e2e4')`, c);
+        const req = JSON.parse(sent[0].detail);
+        ok('DIRECT-2: the request goes on the probe\'s channel with an id and the move', sent[0].type === 'mqm' && req.u === 'e2e4' && req.id > 0, sent[0]);
+        // as the probe's answer listener does: forget the request, then settle it
+        const answer = (id, r) => vm.runInContext(`(() => { const f = directMoveWaits.get(${id}); directMoveWaits.delete(${id}); f(${JSON.stringify(r)}); })()`, c);
+        answer(req.id, {id: req.id, ok: true, ms: 21});
+        ok('DIRECT-2: a confirmed answer resolves true', (await p) === true);
+        const q = vm.runInContext(`directMove('e2e4')`, c);
+        const id2 = JSON.parse(sent[1].detail).id;
+        answer(id2, {id: id2, ok: false, why: 'no-socket'});
+        ok('DIRECT-2: a refusal resolves null, so the caller clicks', (await q) === null);
+        const pq = vm.runInContext(`directMove('e2e4')`, c);
+        const id3 = JSON.parse(sent[2].detail).id;
+        answer(id3, {id: id3, ok: false, why: 'pending'});
+        ok('DIRECT-2: pending resolves false: nothing is played, the awaited echo brings the next position', (await pq) === false);
+        vm.runInContext(`DIRECT_MOVE_WAIT_MS = 30`, c);   // a var here: no answer at all
+        const t0 = Date.now(), r = await vm.runInContext(`directMove('e2e4')`, c);
+        ok('DIRECT-2: no answer in time resolves null and forgets the request', r === null && Date.now() - t0 < 1000
+           && vm.runInContext('directMoveWaits.size', c) === 0, r);
+    })();
+    ok('DIRECT-2: only the verified (own-turn) path asks for a direct move, on its FIRST attempt only (a retry clicks)',
+       /const firstAttempt = before === null;[\s\S]{0,2000}?if \(await simulateMove\(move, ds, think, sessionGen, firstAttempt\) === false\) return;/.test(s)
+       && (s.match(/simulateMove\(move, ds, think, sessionGen, /g) || []).length === 1
+       && (s.match(/simulateMove\([^)]*\b(true|firstAttempt)\)/g) || []).length === 1);
+    ok('DIRECT-2: a pending answer plays nothing (no clicks)', /if \(played === false\) \{[\s\S]{0,200}?return false;/.test(s));
+    ok('DIRECT-2: the direct move runs the same last checks as the clicks before anything reaches the page',
+       /if \(direct && directMoveWanted\(move\)\) \{\s*if \(!stillPlayable\(\)\) return false;\s*const played = await directMove\(move\);/.test(s));
+}
+// ---- DIRECT-3: Direct Moves on, a game page still answers nothing on m9 (no install check) ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const a = cs.indexOf('let ttState = null, ttSid = null;'), b = cs.indexOf('const puzzleCaptures = new Map();', a);
+    const run = (url, stored) => {
+        const u = new URL(url), listening = [], sent = [];
+        const c = vm.createContext({location: {hostname: u.hostname, pathname: u.pathname}, JSON, puzSid: null, mvSid: null,
+            config: null, schedulePush() {}, acceptPuzzleCaptures() {}, CustomEvent: function (n) { this.type = n; },
+            directMoveWaits: new Map(),
+            chrome: {storage: {local: {get: (k, cb) => cb({[k]: stored[k]})}}},
+            // the DOM drops a second identical (type, listener) pair
+            document: {addEventListener: (n, f) => { if (!listening.some(([n2, f2]) => n2 === n && f2 === f)) listening.push([n, f]); },
+                       dispatchEvent: (e) => sent.push(e.type)}});
+        vm.runInContext(cs.slice(a, b), c);
+        const m9 = listening.filter(([n]) => n === 'm9');
+        for (const [, f] of m9) { f({detail: JSON.stringify({t: 'puz', s: 'zz'})}); f({detail: JSON.stringify({t: 'mv', s: 'yy'})}); }
+        return {m9: m9.length, replied: sent.includes('zzr'), mv: vm.runInContext('mvSid', c),
+                mvListen: listening.some(([n]) => n === 'yyd')};
+    };
+    const g = run('https://lichess.org/abcdefgh', {direct_moves: 'true'});
+    ok('DIRECT-3: on a lichess game page with Direct Moves on, m9 is listened to for mv only: a puz announce gets no reply',
+       g.m9 === 1 && !g.replied && g.mv === 'yy' && g.mvListen, g);
+    const off = run('https://lichess.org/abcdefgh', {});
+    ok('DIRECT-3: Direct Moves off: nothing listens on a game page', off.m9 === 0 && off.mv === null, off);
+    const pz = run('https://www.chess.com/puzzles/rated', {direct_moves: 'true', puzzle_capture: 'true'});
+    ok('DIRECT-3: a puzzle page with both on takes both probes, one listener', pz.m9 === 1 && pz.replied && pz.mv === 'yy', pz);
 }

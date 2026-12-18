@@ -764,6 +764,12 @@ floating panel (**Settings → Panel → Panel Style**). While the floating pane
   shape is measured, not assumed: `test/cursor-oracle.mjs` records the `mousemove` stream a click emits, which is all a
   site can see. Its numbers stay in its output, because a published table of where a path peaks is a signature to match
   against.
+- **Direct Moves is the exception to all of the above** (**Settings → Timing**, off by default). It adds a page-world
+  script on every lichess and chess.com page. On lichess it wraps the WebSocket `send` and puts the move on the game's
+  own socket; on chess.com it calls the board's own move function. The move for your own turn then arrives without a
+  click or a cursor path, in about 20-30 ms on lichess. Premoves still click, and a move the site does not confirm within
+  1.5 s is clicked as before. On chess.com it is used only against the computer and on puzzle pages; live games keep
+  clicking, because a direct move there is untested.
 - **Opponent lookups leave from the worker, never the tab**, so they are not attributable to the page.
 - **Nothing loads where it isn't needed**, and **nothing goes in the site's storage**: the panel's position and the
   custom-start cache live in extension storage, per site.
