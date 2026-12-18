@@ -13957,3 +13957,30 @@ const G1 = (() => {
     ok('VARIANT-SWITCH-FAIL-1: a switch that fails drops the hold and searches the position again (it held every search for good)',
        vm.runInContext('variant_switch_pending', c) === false && c.searched === 1, [vm.runInContext('variant_switch_pending', c), c.searched]);
 })().catch(e => { fails++; console.log('FAIL VARIANT-SWITCH-FAIL-1 threw: ' + (e && e.stack || e)); });
+// ---- NET-RETRY-1: a one-pass net's failed pass is asked once more, not never ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const fn = (name) => { try { return declSrc(psrc, name) + '\n'; } catch (e) { return ''; } };
+    const shown = [], timers = [];
+    const c = vm.createContext({console: {log() {}, warn() {}}, shown, JSON, setTimeout: (f, ms) => timers.push({f, ms}), searched: 0}); c.self = c;
+    try {
+        vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+        vm.runInContext(`var config = {variant: 'chess', autoplay: true, ponder: false, simon_says_mode: false}, PANEL_BOOTED = true;
+            var turn = 'w', last_eval = {fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', lines: []}, last_pos = {startFen: null, moves: ''};
+            var is_remote = () => false, flush_held_eval = () => {}, update_evaluation = () => {}, update_best_move = (t) => shown.push(typeof t === 'function' ? t() : t),
+                clear_next_move_eta = () => {}, toggle_calculating = () => {}, is_one_pass = () => true, move_possible_here = () => false, engine_out_of_sync = () => {},
+                i18n = (k, d) => d, search_same_position = () => { searched++; };`
+            + fn('net_retry_fen') + fn('NET_RETRY_MS') + fn('color_name') + fn('to_play_best') + fn('VARIANT_REASONS') + fn('variant_result') + fn('on_engine_best_move'), c);
+        vm.runInContext(`on_engine_best_move('(none)', null, true)`, c);
+        (timers.shift() || {f() {}}).f();
+        ok('NET-RETRY-1: a failed pass says so and asks the same position once more (the turn sat unplayed)',
+           /could not answer/.test(shown[0] || '') && c.searched === 1, [shown, c.searched]);
+        vm.runInContext(`on_engine_best_move('(none)', null, true)`, c);
+        ok('NET-RETRY-1: ...once per position, so a pass that fails again does not loop', timers.length === 0, timers.length);
+        vm.runInContext(`on_engine_best_move('e2e4', null, true)`, c);
+        ok('NET-RETRY-1: a pass that answers clears the mark, so the position failing again later gets its retry', vm.runInContext('net_retry_fen', c) === null);
+        vm.runInContext(`last_eval.fen = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1'; on_engine_best_move('(none)', null, false)`, c);
+        ok('NET-RETRY-1: a live (non-terminal) frame asks nothing', timers.length === 0, timers.length);
+    } catch (e) { ok('NET-RETRY-1: harness ran', false, e.message); }
+}

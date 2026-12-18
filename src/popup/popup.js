@@ -1792,6 +1792,8 @@ function search_same_position() {
 // a move already went out before the throw (a re-search would play a second one). Once per position until
 // a decision passes. (The remote path needs none of this: its throw reaches on_remote_error.)
 let decision_retry_fen = null;
+let net_retry_fen = null;     // a one-pass net's failed pass, asked again once until a pass answers (on_engine_best_move)
+const NET_RETRY_MS = 2000;
 function decide_move(best, threat) {
     const sent = request_automove.asks;
     try {
@@ -2067,6 +2069,7 @@ function on_engine_best_move(best, threat, isTerminal=false) {
         toggle_calculating(false);
         return;
     }
+    if (isTerminal && best && best !== '(none)') net_retry_fen = null;   // a pass that answered: a later failure gets its retry
     if (!best || best === '(none)') { // game over (or crashed search) - there is no move to draw or play
         const pvLine = last_eval.lines[0] || {};
         // The board knows whether it is mate; the engine may send `bestmove (none)` with no `score mate`.
@@ -2078,6 +2081,13 @@ function on_engine_best_move(best, threat, isTerminal=false) {
             if (is_one_pass() && !mated && end.moves().length) {
                 update_best_move(i18n('panel.msg.net_failed', 'The net could not answer this position. Diagnostics has the cause.'));
                 toggle_calculating(false);
+                // Nothing asked again, and the dedupe kept the turn unplayed: a failed pass (a model still
+                // loading, a dropped message) is asked once more per position. A pass that fails again stays failed.
+                const fen = last_eval.fen;
+                if (isTerminal && fen && net_retry_fen !== fen) {
+                    net_retry_fen = fen;
+                    setTimeout(() => { if (PANEL_BOOTED && last_eval.fen === fen) search_same_position(); }, NET_RETRY_MS);
+                }
                 return;
             }
         } catch (e) { /* a variant position chess.js cannot read: the engine's word stands */ }
