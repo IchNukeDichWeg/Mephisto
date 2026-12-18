@@ -236,6 +236,28 @@ function handleExtensionMessage(response, sender, sendResponse) {
         // pendingForPush is kept for the second check after the think delay.
         pendingForPush = response.forPush || null;
         pendingManual = !!response.manual;
+        // An earlier attempt at this promotion left the site's picker open (its piece click was lost: a
+        // debugger click that timed out, measured on chess.com puzzles). The board then shows the pawn on the
+        // last rank, so the check below dropped every retry and the puzzle stalled for good. Only the piece
+        // is chosen now.
+        if (!response.fourpc && !response.pv && !response.premoves && openPickerFor(response.move, response.forPush)) {
+            alog('PROMOTION: the picker is still open, choosing the piece only', {move: response.move});
+            lastAimed = `${response.move}->PICKER ONLY (left open by an earlier attempt)`;
+            const gen = beginMoving(0, false);
+            simulatePromotionClicks(response.move[4])
+                .then(() => new Promise(r => setTimeout(r, PICKER_RECHECK_MS)))
+                .then(() => {
+                    // the click did not take: ask again, as a resume so the popup's dedupe lets it through
+                    if (openPickerFor(response.move, response.forPush)) repushAsResume();
+                })
+                .catch(e => {
+                    console.warn('Mephisto: promotion pick failed:', e);
+                    // a click Chrome refuses is refused on every retry; the panel shows the reason
+                    if (!e?.clickRefused) repushAsResume();
+                })
+                .finally(() => endMoving(gen));
+            return;
+        }
         if (!response.fourpc && !boardStillMatchesAnalysis(response.forPush)) {
             dropMove({key: 'panel.msg.board_moved_on', text: 'The board moved on while it was thinking: re-analysing.'},
                 'DROPPED: board no longer matches the analysed position');
@@ -5880,6 +5902,40 @@ const DRAG_MIN_MS = 250;
 // The promotion picker click always gets a real path and at least this long, over Move Time if need
 // be (user call 09.08.2026); only the picker leg is floored.
 const PROMO_MIN_MS = 200;
+
+// The site's promotion picker, when it is open on screen for THIS promotion; else null. It must sit over
+// the move's target file, and the move's pawn must be gone from its from-square (it stood there in the
+// analysed position): a picker left by another pawn's promotion onto the same square (axb8 vs cxb8) leaves
+// this pawn in place, and the picker cannot say which pawn opened it.
+const PICKER_RECHECK_MS = 1500;
+function openPickerFor(move, forPush) {
+    if (!UCI_RE.test(move ?? '') || move.length !== 5 || move[4] === 'k' || site === 'taketaketake' || isChesscomVariants()) return null;
+    const ref = forPush || lastPushKey;
+    const before = puzBoard(ref?.slice(ref.indexOf('|') + 1));
+    const from = move.slice(0, 2);
+    if (before?.[from]?.toLowerCase() !== 'p' || squareOccupied(from) !== false) return null;
+    const el = getPromotionSelection(move[4]);
+    const r = el?.getBoundingClientRect?.();
+    if (!r || !(r.width > 0 && r.height > 0)) return null;
+    const bb = clickableBoardBounds();
+    if (!(bb?.width > 0)) return null;
+    const side = bb.width / 8;
+    const [xIdx] = squareIndex8(move.slice(2, 4), getOrientation() !== 'white');
+    return Math.abs(r.x + r.width / 2 - (bb.x + (xIdx + 0.5) * side)) < side / 2 ? el : null;
+}
+
+// true/false whether a piece stands on `sq`, null when the board cannot be read. chess.com is read by the
+// square class itself: under an open picker the promoting pawn can carry `dragging` where the full scrape
+// expects its square class, and that scrape then fails as a whole.
+function squareOccupied(sq) {
+    if (site === 'chesscom') {
+        const cls = `square-${sq.charCodeAt(0) - 96}${sq[1]}`;
+        return [...getPieces()].some(p => p.classList.contains(cls));
+    }
+    const res = tryScrapePosition();
+    const now = res === 'no' ? null : puzBoard(res);   // 'no' parses as an empty board
+    return now ? !!now[sq] : null;
+}
 
 async function simulatePromotionClicks(promotion, travelMs = 250) {
     // taketaketake has no DOM picker (canvas app; it auto-queens)

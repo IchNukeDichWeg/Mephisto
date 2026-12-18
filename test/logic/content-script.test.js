@@ -1704,7 +1704,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     // any other non-global name a no-op that returns a settled promise (the click simulators chain .catch/.finally)
     const vars = {moving: false, movingSince: 0, movingSpeculative: false, config: null, location: {pathname: '/game/1', href: ''},
         document: {visibilityState: 'visible', hasFocus: () => true}, console: {log() {}, warn() {}},
-        tabActive: () => true, boardStillMatchesAnalysis: () => true, beginMoving: () => 1, is4PCGame: () => false};
+        tabActive: () => true, boardStillMatchesAnalysis: () => true, beginMoving: () => 1, is4PCGame: () => false,
+        openPickerFor: () => null};   // no promotion picker left open
     const scope = new Proxy(vars, {has: (t, k) => (k in t) || !(k in globalThis),
         get: (t, k) => (k in t) ? t[k] : (k === Symbol.unscopables ? undefined : () => Promise.resolve()),
         set: (t, k, v) => { t[k] = v; return true; }});
@@ -6263,4 +6264,56 @@ function panelDragRig(opts = {}) {
     ok('DIRECT-3: Direct Moves off: nothing listens on a game page', off.m9 === 0 && off.mv === null, off);
     const pz = run('https://www.chess.com/puzzles/rated', {direct_moves: 'true', puzzle_capture: 'true'});
     ok('DIRECT-3: a puzzle page with both on takes both probes, one listener', pz.m9 === 1 && pz.replied && pz.mv === 'yy', pz);
+}
+// ---- PICKER-1: a promotion picker left open by a lost piece click is answered with the piece only ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    // analysed: white pawns on b7, a7 and c7 (a7 and c7 can both capture onto b8)
+    const FP = 'white|w*****w-p-b7*****w-p-a7*****w-p-c7*****w-k-c6*****b-k-f5';
+    // chess.com pieces as the site draws them ("piece wp square-28"), from the same scrape string
+    const puzPieces = (str) => str.split('*****').slice(1).map(t => t.split('-')).map(([col, pc, sq]) => {
+        const cls = ['piece', col + pc, `square-${sq.charCodeAt(0) - 96}${sq[1]}`];
+        return {classList: {contains: (x) => cls.includes(x)}};
+    });
+    const c = vm.createContext({rect: null, orient: 'white', site: 'chesscom', lastPushKey: null, puzPieces,
+        scraped: 'w*****w-p-b8*****w-p-a7*****w-p-c7*****w-k-c6*****b-k-f5'});   // b7 pawn sits on b8 under the picker
+    vm.runInContext(`${declSrc(s, 'squareIndex8')}
+        ${declSrc(s, 'UCI_RE')}
+        ${declSrc(s, 'puzBoard')}
+        ${declSrc(s, 'squareOccupied')}
+        function tryScrapePosition() { return scraped; }
+        function getPieces() { return puzPieces(scraped); }
+        function isChesscomVariants() { return false; }
+        function getPromotionSelection() { return rect ? {getBoundingClientRect: () => rect} : undefined; }
+        function clickableBoardBounds() { return {x: 0, y: 0, width: 800, height: 800}; }
+        function getOrientation() { return orient; }
+        ${declSrc(s, 'openPickerFor')}`, c);
+    const at = (x, w = 100) => ({x, y: 0, width: w, height: w});
+    const got = (m, fp = FP) => !!vm.runInContext(`openPickerFor(${JSON.stringify(m)}, ${JSON.stringify(fp)})`, c);
+    c.rect = at(100);   // over the b-file, white at the bottom
+    ok('PICKER-1: an open picker over the promotion\'s file is found', got('b7b8q'));
+    ok('PICKER-1: not for a move that is no promotion', !got('b7b8') && !got('e2e4'));
+    ok('PICKER-1: not for a picker over another file (another pawn\'s promotion)', !got('d7d8q'));
+    ok('PICKER-1: not when the move\'s pawn is still on its from-square (a picker another pawn left on the same target: axb8 vs cxb8)',
+       !got('a7b8q') && !got('c7b8q'));
+    ok('PICKER-1: not without an analysed position to compare with', !got('b7b8q', null));
+    c.site = 'lichess';
+    ok('PICKER-1: lichess reads the from-square from the scrape', got('b7b8q') && !got('c7b8q'));
+    c.scraped = 'no';
+    ok('PICKER-1: an unreadable board is not taken as an empty from-square', !got('b7b8q'));
+    c.scraped = 'w*****w-p-b8*****w-p-a7*****w-p-c7*****w-k-c6*****b-k-f5'; c.site = 'chesscom';
+    c.orient = 'black';
+    ok('PICKER-1: the file is read through the orientation (b-file is the 7th column for Black)', !got('b7b8q') && (c.rect = at(600), got('b7b8q')));
+    c.rect = at(100, 0);
+    ok('PICKER-1: a picker in the DOM but not on screen (closed) is not open', !got('b7b8q'));
+    c.site = 'taketaketake'; c.rect = at(600);
+    ok('PICKER-1: no DOM picker on taketaketake', !got('b7b8q'));
+    ok('PICKER-1: the automove handler checks for the open picker BEFORE the board-match drop, and plays the piece only',
+       /if \(!response\.fourpc && !response\.pv && !response\.premoves && openPickerFor\(response\.move, response\.forPush\)\) \{[\s\S]{0,400}?simulatePromotionClicks\(response\.move\[4\]\)[\s\S]{0,900}?\.finally\(\(\) => endMoving\(gen\)\);\s*return;\s*\}\s*if \(!response\.fourpc && !boardStillMatchesAnalysis/.test(s));
+    const branch = s.slice(s.indexOf("alog('PROMOTION: the picker is still open"), s.indexOf("if (!response.fourpc && !boardStillMatchesAnalysis"));
+    ok('PICKER-1: a refused click is not re-pushed (refused on every retry), any other failure is',
+       /if \(!e\?\.clickRefused\) repushAsResume\(\);/.test(branch));
+    ok('PICKER-1: a picker still open after the click asks again (a resume, past the popup\'s dedupe)',
+       /PICKER_RECHECK_MS[\s\S]{0,200}?if \(openPickerFor\(response\.move, response\.forPush\)\) repushAsResume\(\);/.test(branch));
 }
