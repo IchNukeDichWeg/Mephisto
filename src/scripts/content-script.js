@@ -388,6 +388,8 @@ self.MephistoContent = {
         `puzzleCaptures=${puzzleCaptures.size} seen=${puzzleSeen} unread=${puzzleUnread} rejected=${puzzleRejected}`,
         puzzleSample ? `puzzleLast=${puzzleSample}` : null,
         config?.direct_moves ? `directMoves=${mvSid ? 'connected' : 'never announced'}` : null,
+        // a site dialog over the board takes every click and nothing lands, with no error anywhere
+        (() => { try { const c = boardCover(); return c ? `boardCovered=${c}` : null; } catch (e) { return null; } })(),
         lastScrapeFail ? `lastScrapeFail=${lastScrapeFail}` : null,
         // the squares the last move's clicks aimed at: a wrong answer and misplaced clicks need
         // opposite fixes. Here, not in the trace, because bgLog is quiet while the tab is focused.
@@ -1992,6 +1994,25 @@ const SITE_POPOVER_SEL = [
     '[class*="game-over-modal"]',                 // chess.com game end (chesscomGameOver reads it too)
     '#topnav section:hover > div', '#topnav section:focus-within > div',   // lichess nav dropdowns
 ].join(', ');
+// What sits over the middle of the board, when it is not the board itself or our own overlay: a site
+// dialog there (chess.com's "Sign up to keep solving puzzles!" after a guest's few puzzles, measured)
+// takes every click, so moves stop landing with no error. null = the board is on top.
+function boardCover() {
+    const board = getBoard();
+    const r = board?.getBoundingClientRect?.();
+    if (!r || !(r.width > 0 && r.height > 0)) return null;
+    const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    // chess.com variants: getBoard() is the squares layer; pieces and coordinates are its siblings
+    const whole = board.closest?.('.TheBoard-layers') || board;
+    if (!top || whole.contains(top) || top === overlayHost) return null;
+    // the dialog itself, not a part of it ("modal-trial-title" also matches *modal*)
+    const box = top.closest?.('dialog, [role="dialog"]') || top.closest?.('[class*="modal"]') || top;
+    // getAttribute: an SVG element's className is an object
+    const cls = String(box.getAttribute?.('class') || '').trim().split(/\s+/)[0];
+    const text = String(box.innerText ?? box.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 60);
+    return `${String(box.tagName).toLowerCase()}${cls ? '.' + cls : ''} "${text}"`;
+}
+
 function hideUnderSitePopovers() {
     if (!overlayRoot) return;
     const pops = [];

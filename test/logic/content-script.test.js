@@ -6317,3 +6317,40 @@ function panelDragRig(opts = {}) {
     ok('PICKER-1: a picker still open after the click asks again (a resume, past the popup\'s dedupe)',
        /PICKER_RECHECK_MS[\s\S]{0,200}?if \(openPickerFor\(response\.move, response\.forPush\)\) repushAsResume\(\);/.test(branch));
 }
+// ---- COVER-1: the diagnostic names a site dialog that covers the board (clicks land on it, not the board) ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const el = (tag, cls, text, parent = null) => ({tagName: tag.toUpperCase(), className: cls, innerText: text, parent,
+        getAttribute: (a) => a === 'class' ? cls : null,
+        closest(sel) {
+            const m = (e) => (/dialog/.test(sel) && e.tagName === 'DIALOG') || (/\*="modal"/.test(sel) && /modal/.test(e.className));
+            for (let e = this; e; e = e.parent) if (m(e)) return e;
+            return null;
+        }});
+    const board = {getBoundingClientRect: () => ({x: 100, y: 0, width: 800, height: 800}), contains: (e) => e?.inBoard === true};
+    const c = vm.createContext({board, overlayHost: {host: 1}, hit: null, asked: null,
+        document: {elementFromPoint: (x, y) => { c.asked = [x, y]; return c.hit; }}});
+    vm.runInContext(`function getBoard() { return board; }\n${declSrc(s, 'boardCover')}`, c);
+    const cover = () => vm.runInContext('boardCover()', c);
+    c.hit = {inBoard: true, tagName: 'DIV', className: 'piece wp square-28'};
+    ok('COVER-1: a piece (inside the board) is not a cover', cover() === null);
+    ok('COVER-1: the middle of the board is probed', JSON.stringify(c.asked) === '[500,400]', c.asked);
+    c.hit = c.overlayHost;
+    ok('COVER-1: our own panel/overlay is not a cover', cover() === null);
+    const dlg = el('dialog', 'cc-modal-component modal-trial-component', 'Sign up to keep   solving puzzles! 500K+ puzzles');
+    c.hit = el('div', 'modal-trial-title', 'Sign up', dlg);
+    ok('COVER-1: a site dialog is named by the dialog, with its text', cover() === 'dialog.cc-modal-component "Sign up to keep solving puzzles! 500K+ puzzles"', cover());
+    c.hit = el('div', 'modal-x-body', 'Upgrade', el('div', 'modal-x', 'Upgrade to keep going'));
+    ok('COVER-1: with no dialog element, the nearest *modal* box is named', cover() === 'div.modal-x-body "Upgrade"', cover());
+    const svg = {tagName: 'svg', className: {baseVal: 'coords'}, getAttribute: () => 'coords', textContent: '', closest: () => null};
+    c.hit = svg;
+    ok('COVER-1: an SVG cover gets its class attribute, not "[object ...]" or "undefined"', cover() === 'svg.coords ""', cover());
+    const layers = {contains: (e) => e === c.sibling};
+    c.sibling = {tagName: 'DIV', className: 'piece', closest: () => null};
+    board.closest = (sel) => sel === '.TheBoard-layers' ? layers : null;
+    c.hit = c.sibling;
+    ok('COVER-1: chess.com variants: a piece in a sibling layer of the squares is not a cover', cover() === null, cover());
+    delete board.closest;
+    ok('COVER-1: the status line carries it as boardCovered=', /boardCovered=\$\{c\}/.test(s) && /const c = boardCover\(\)/.test(s));
+}
