@@ -5662,6 +5662,15 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         snap_unexplained = 2; snap_follow_timer = null; snap_crop = {x: 1}; snap_follow_start(); return [live, afterStop, snap_unexplained]; })()`);
     ok('POPUP2-2: a live follow still re-seeds on the 4th unexplained read, and stop and start reset the count',
        Array.isArray(got) && got.join() === '1,0,0', got);
+    // a read that THROWS (the worker restarting): following goes on, and stops only after a run of them
+    got = await run(`(async () => { ${arm} snap_fails = 0; chrome.runtime.sendMessage = async () => { throw new Error('message port closed'); };
+        const seen = [];
+        for (let i = 0; i < 5; i++) { await snap_follow_tick(); seen.push(snap_following() ? 1 : 0); }
+        return [seen.join(''), msg]; })()`);
+    ok('FOLLOW-FAILS-1: one failed read (a worker restart) no longer ends Follow Screen; five in a row do',
+       Array.isArray(got) && got[0] === '11110' && got[1] === 'MPH-V03', got);
+    got = await run(`(async () => { snap_fails = 3; snap_follow_stop(); const a = snap_fails; snap_fails = 3; snap_follow_timer = null; snap_crop = {x: 1}; snap_follow_start(); return [a, snap_fails]; })()`);
+    ok('FOLLOW-FAILS-1: stop and start reset the failed-read count', Array.isArray(got) && got.join() === '0,0', got);
 })().catch(e => { fails++; console.log('FAIL POPUP2-2 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.332 POPUP2-3: under a real win, a reply the 50-move rule saves (blessed-loss) is not a winning move ----
 {

@@ -4400,12 +4400,14 @@ function snap_follow_stop() {
     if (snap_follow_timer !== null) clearTimeout(snap_follow_timer);
     snap_follow_timer = null;
     snap_unexplained = 0;   // a count from this session must not shorten the next one's re-seed
+    snap_fails = 0;         // nor its failed reads the next one's stop
     update_snap_follow_button();
 }
 
 function snap_follow_start() {
     if (snap_following() || !snap_crop) return;
     snap_unexplained = 0;
+    snap_fails = 0;
     // chained, not setInterval: a fixed 250 ms clock hit the quota and dropped ticks, running behind a video
     const gen = ++snap_follow_gen;
     const loop = async () => {
@@ -4454,6 +4456,10 @@ function follow_infer_ply(prevFen, placement) {
 let snap_last_error = null;    // dedupe the read-failure warning
 let snap_unexplained = 0;      // consecutive reads no single legal move explains
 const SNAP_RESEED_AFTER = 4;   // ~2s at the 500ms quota cadence (8 was calibrated for a 250ms loop)
+// Consecutive failed reads before following stops. One was enough, and a worker restart (MV3 ends an idle
+// worker; the message then fails once) ended following for good mid-game.
+const SNAP_FAILS_TO_STOP = 5;
+let snap_fails = 0;
 
 async function snap_follow_tick() {
     if (snap_follow_busy || !snap_crop) return;   // a slow read must not stack up behind itself
@@ -4472,6 +4478,7 @@ async function snap_follow_tick() {
             return;
         }
         snap_last_error = null;
+        snap_fails = 0;
         if (!res || !res.placement) return;
         // rotate the READ, so everything below works in the frame the panel holds
         let placement = res.placement;
@@ -4505,7 +4512,9 @@ async function snap_follow_tick() {
         try { turn = fen.split(' ')[1] || 'w'; board.position(fen); update_turn_badge(fen); } catch (e) { /* */ }
         on_new_pos(fen, fen, '');
     } catch (e) {
-        // tab gone or recogniser down: stop rather than spin
+        // tab gone or recogniser down: stop rather than spin, after a short run (one may be a worker restart)
+        if (++snap_fails < SNAP_FAILS_TO_STOP) return console.warn('Mephisto: screen read threw, trying again:', e);
+        snap_fails = 0;
         snap_follow_stop();
         setup_fen_msg(err_line('MPH-V03'));
     } finally {
