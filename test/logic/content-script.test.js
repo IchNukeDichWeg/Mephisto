@@ -6249,7 +6249,15 @@ function panelDragRig(opts = {}) {
        /const firstAttempt = before === null;[\s\S]{0,2000}?if \(await simulateMove\(move, ds, think, sessionGen, firstAttempt\) === false\) return;/.test(s)
        && (s.match(/simulateMove\(move, ds, think, sessionGen, /g) || []).length === 1
        && (s.match(/simulateMove\([^)]*\b(true|firstAttempt)\)/g) || []).length === 1);
-    ok('DIRECT-2: a pending answer plays nothing (no clicks)', /if \(played === false\) \{[\s\S]{0,200}?return false;/.test(s));
+    ok('DIRECT-2: a pending answer plays nothing (no clicks)', /if \(played === false\) \{[\s\S]{0,900}?return false;/.test(s)
+       && !/if \(played === false\) \{[\s\S]{0,900}?performSimulatedMoveClicks[\s\S]{0,50}?return false;/.test(s));
+    // the echo it waits for never coming left the turn sitting: asked again once the probe would send
+    const probe = fs.readFileSync(ROOT + '/src/scripts/mv-probe.js', 'utf8');
+    const pendingMs = +(/const PENDING_MS = (\d+);/.exec(probe) || [])[1], retryMs = +(/const DIRECT_PENDING_RETRY_MS = (\d+);/.exec(s) || [])[1];
+    ok('DIRECT-PENDING-1: a pending move is asked for again after the probe\'s own wait, only on the same board and session',
+       retryMs > pendingMs && pendingMs > 0
+       && /if \(played === false\) \{[\s\S]{0,700}?setTimeout\(\(\) => \{\s*if \(moveGen === gen && !moving && boardStillMatchesAnalysis\(forPush\)\) repushAsResume\(\);\s*\}, DIRECT_PENDING_RETRY_MS\);/.test(s),
+       [pendingMs, retryMs]);
     ok('DIRECT-2: the direct move runs the same last checks as the clicks before anything reaches the page',
        /if \(direct && directMoveWanted\(move\)\) \{\s*if \(!stillPlayable\(\)\) return false;\s*const played = await directMove\(move\);/.test(s));
 }

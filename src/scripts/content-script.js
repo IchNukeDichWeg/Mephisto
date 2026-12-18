@@ -2973,6 +2973,8 @@ let directMoveId = 0;
 // Resolves true (played), false (refused because an earlier direct move still waits for its echo: play
 // nothing, the echo brings a new position) or null (not played: click it).
 const DIRECT_MOVE_WAIT_MS = 1500;
+// mv-probe.js's PENDING_MS (5 s) plus a margin: a move it refused as pending is asked for again after this
+const DIRECT_PENDING_RETRY_MS = 5500;
 // chess.com: the board's game.move is confirmed by the board's own FEN only, which cannot tell whether a LIVE
 // game's server got the move (a board that shows our move while the server never saw it loses on time).
 // So only where that was tested, against the computer, and on puzzle pages, which the page checks itself.
@@ -5776,6 +5778,13 @@ function simulateMove(move, deselect, think = null, sessionGen = undefined, dire
             }
             if (played === false) {
                 lastAimed = `${move}->NOT SENT (an earlier direct move still waits for its echo)`;
+                // That echo never coming (a frame the server lost) left the turn sitting for good: nothing
+                // else pushes a board that does not change. Past the probe's own wait, still the same
+                // board and no newer session: the panel is asked again, and the probe sends this time.
+                const forPush = pendingForPush, gen = moveGen;
+                setTimeout(() => {
+                    if (moveGen === gen && !moving && boardStillMatchesAnalysis(forPush)) repushAsResume();
+                }, DIRECT_PENDING_RETRY_MS);
                 return false;
             }
         }
