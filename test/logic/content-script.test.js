@@ -5836,7 +5836,7 @@ function panelDragRig(opts = {}) {
             : /cc-button-primary/.test(q) ? {id: modal} : null};
         const c = vm.createContext({document: doc, knownMoveContainer: () => ({textContent: '1. e4 e5'})});
         vm.runInContext(`${declSrc(s, 'usableControl')}\n${declSrc(s, 'ccGameControl')}\n${declSrc(s, 'RESULT_IN_TEXT')}
-            ${declSrc(s, 'chesscomGameOver')}\n${declSrc(s, 'END_ACTION_SITES')}`, c);
+            ${declSrc(s, 'chesscomGameOver')}\n${declSrc(s, 'CC_PRIMARY')}\n${declSrc(s, 'END_ACTION_SITES')}`, c);
         return vm.runInContext('END_ACTION_SITES.chesscom.confirm()', c)?.id ?? null;
     };
     ok('CONTENT3-RARE-8 (3.1.343): a draw accepted at once brings the game-over modal, and its primary button is not pressed',
@@ -6072,4 +6072,42 @@ function panelDragRig(opts = {}) {
                knight === '' && queenAsked === '' && otherSite === '', [knight, queenAsked, otherSite]);
         }).catch(e => { fails++; console.log('FAIL CONTENT3-RARE-1 checks threw: ' + e); });
     ok('...the read-back runs once the move has landed', /if \(landed\(\)\) \{ reportQueenedUnderpromotion\(move\); return; \}/.test(s));
+}
+// ---- chess.com hashed button classes (18.12.2026): Auto-Next found no Next Puzzle button ----
+// chess.com's buttons now carry a build hash (cc-button-primary_08ae8e4); `button.cc-button-primary` matched
+// nothing. Runs the REAL puzzleNextButton and confirm selectors through a matcher for the two selector forms
+// they use (.class and [class*="..."], with or without a tag and an ancestor).
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const el = (tag, cls, label, inBox = 'controls') => ({tagName: tag.toUpperCase(), className: cls, label, inBox, disabled: false, offsetWidth: 80, offsetHeight: 40});
+    // one simple selector part: [ancestor ]tag?(.class | [class*="x"])
+    const matchOne = (part, e) => {
+        const m = /^(?:(\S+) )?([a-z]*)(?:\.([\w-]+)|\[class\*="([^"]+)"\])$/.exec(part.trim());
+        if (!m) throw new Error('selector form not covered: ' + part);
+        const [, anc, tag, cls, sub] = m;
+        if (anc && !(anc.includes('modal') ? e.inBox === 'modal' : anc.includes('popover') ? e.inBox === 'popover' : false)) return false;
+        if (tag && e.tagName !== tag.toUpperCase()) return false;
+        return cls ? e.className.split(/\s+/).includes(cls) : e.className.includes(sub);
+    };
+    const run = (els, expr, path = '/puzzles/rated') => {
+        const box = {querySelector: (q) => els.find(e => e.inBox === 'controls' && q.split(',').some(p => matchOne(p, e))) || null};
+        const doc = {querySelector: (q) => q === '.primary-control-buttons-component' ? box
+            : els.find(e => q.split(',').some(p => matchOne(p, e))) || null};
+        const c = vm.createContext({document: doc, site: 'chesscom', location: {pathname: path}, chesscomGameOver: () => false});
+        vm.runInContext(`${declSrc(s, 'PUZZLE_NEXT_PATHS')}\n${declSrc(s, 'PUZZLE_NEXT_SEL')}\n${declSrc(s, 'CC_PRIMARY')}\n${declSrc(s, 'shown')}
+            ${declSrc(s, 'puzzleNextButton')}\n${declSrc(s, 'usableControl')}\n${declSrc(s, 'ccGameControl')}\n${declSrc(s, 'END_ACTION_SITES')}`, c);
+        return vm.runInContext(expr, c)?.label ?? null;
+    };
+    const hashed = [el('button', 'cc-button-component_08ae8e4 cc-button-secondary_08ae8e4 cc-button-large_08ae8e4 primary-control-buttons-fourth', 'Retry'),
+                    el('button', 'cc-button-component_08ae8e4 cc-button-primary_08ae8e4 cc-button-large_08ae8e4 primary-control-buttons-half', 'Next Puzzle')];
+    const plain = [el('button', 'cc-button-component cc-button-secondary', 'Retry'), el('button', 'cc-button-component cc-button-primary', 'Next Puzzle')];
+    ok('CC-HASHED-1: Auto-Next finds Next Puzzle with the hashed class (cc-button-primary_08ae8e4)', run(hashed, 'puzzleNextButton()') === 'Next Puzzle', run(hashed, 'puzzleNextButton()'));
+    ok('...still finds it with the plain class', run(plain, 'puzzleNextButton()') === 'Next Puzzle', run(plain, 'puzzleNextButton()'));
+    ok('...and never takes the hashed secondary (Retry)', run([hashed[0]], 'puzzleNextButton()') === null, run([hashed[0]], 'puzzleNextButton()'));
+    const modal = (cls) => [el('button', cls, 'Yes', 'modal')];
+    ok('CC-HASHED-1: the resign/draw confirm finds a modal\'s hashed primary button',
+       run(modal('cc-button-component_08ae8e4 cc-button-primary_08ae8e4'), 'END_ACTION_SITES.chesscom.confirm()') === 'Yes');
+    ok('...and the plain one', run(modal('cc-button-component cc-button-primary'), 'END_ACTION_SITES.chesscom.confirm()') === 'Yes');
+    ok('...but not a hashed secondary', run(modal('cc-button-component_08ae8e4 cc-button-secondary_08ae8e4'), 'END_ACTION_SITES.chesscom.confirm()') === null);
 }

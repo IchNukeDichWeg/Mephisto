@@ -3771,6 +3771,9 @@ function pushWhenSettled(tries = 12) {
 // daily puzzle have their own end UI.
 const PUZZLE_NEXT_PATHS = ['/puzzles/rated', '/puzzles/learning'];
 const PUZZLE_NEXT_SEL = '.primary-control-buttons-component';
+// chess.com's primary button: since 12.2026 its classes carry a build hash (cc-button-primary_08ae8e4), so
+// the plain class matched nothing and Auto-Next never found Next Puzzle. Both forms, the hash never spelled.
+const CC_PRIMARY = ['.cc-button-primary', '[class*="cc-button-primary_"]'];
 // so you still see whether you got it right; fixed (an old saved Auto-Next Delay is ignored)
 const PUZZLE_NEXT_DELAY_MS = 300;
 
@@ -3810,7 +3813,7 @@ function puzzleNextButton() {
     if (site !== 'chesscom') return null;
     const path = location.pathname.replace(/\/+$/, '');   // a trailing slash is the same page
     if (!PUZZLE_NEXT_PATHS.includes(path)) return null;
-    const btn = document.querySelector(PUZZLE_NEXT_SEL)?.querySelector('button.cc-button-primary');
+    const btn = document.querySelector(PUZZLE_NEXT_SEL)?.querySelector(CC_PRIMARY.map(c => 'button' + c).join(', '));
     return shown(btn) ? btn : null;
 }
 
@@ -4668,7 +4671,8 @@ const END_ACTION_SITES = {
         // any modal's primary button, so never once the game is over: a draw a bot accepts at once
         // brings the game-over modal inside the poll, and its Game Review button was pressed
         confirm: () => chesscomGameOver() ? null
-            : document.querySelector('[class*="modal"] .cc-button-primary, [class*="popover"] .cc-button-primary'),
+            : document.querySelector(['[class*="modal"]', '[class*="popover"]']
+                .flatMap(box => CC_PRIMARY.map(c => `${box} ${c}`)).join(', ')),
     },
 };
 
