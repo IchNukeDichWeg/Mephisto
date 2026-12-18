@@ -2,6 +2,11 @@
 // (content scripts can't be; a dynamic import leaks the extension id). The IIFE keeps its globals private.
 (function () {
 
+const {flip_fen_turn, chess_memoized, VARIANT_REASONS, variant_result, material_balance, square_control,
+    pv_moves, FEN_PLACEMENT_RE, page_published_placement, INITIAL_PLACEMENT, piece_count, puzzle_key,
+    pgn_san_tokens, rotate_fen_180, rotate_square_180, expand_placement, apply_page_counters,
+    accuracy_from_drop, win_percent} = self.MephistoParts.chess;
+
 // the tab this panel serves; every message is scoped to it, so a background tab's panel can't drive another
 let MY_TAB_ID = parseInt(new URLSearchParams(location.search).get('tab'), 10) || null;
 let engine_init_promise = null; // boot fires engine init without blocking the panel (see boot)
@@ -40,14 +45,6 @@ let last_init_fp = null; // fingerprint of the engine-affecting config at last i
 let turn_override = null;      // header king switch: 'w'|'b' forced side to move, or null (auto). Transient.
 let turn_detected_prev = null; // last RAW detected side; when it changes, the override auto-clears.
 let turn_detected_board = null; // ...and the board placement it came with: a real move clears it too
-
-// Swap side-to-move and drop the now-invalid en-passant square (manual turn override).
-function flip_fen_turn(fen) {
-    const p = fen.split(' ');
-    p[1] = (p[1] === 'w') ? 'b' : 'w';
-    if (p.length > 3) p[3] = '-';
-    return p.join(' ');
-}
 
 let is_calculating = false;
 // i18n(key, english, vars): the English at the call site keeps the source readable and never renders blank.
@@ -1551,7 +1548,6 @@ function maia2_on_line(text) {
     maybe_premove_forced_reply(p.line);
 }
 
-
 // Create/replace this panel's offscreen engine and load its net; the setoption lines that follow are queued in order.
 async function ensure_offscreen_engine(engineName) {
     try { await chrome.runtime.sendMessage({ensureOffscreen: true}); } catch (e) { /* SW spinning up */ }
@@ -1920,17 +1916,6 @@ function on_engine_error(message) {
         .finally(() => engine_restarting = false);
 }
 
-// ONE REPLAY PER POSITION, NOT PER ENGINE LINE: these chess.js helpers are pure in (variant, fen, moves) but
-// were called on every info line. Measured on a real MultiPV-3 depth 1-20 stream: 20.2 -> 9.2 ms per search.
-const chess_memo = new LRU(512);
-function chess_memoized(key, compute) {
-    const hit = chess_memo.get(key);
-    if (hit !== undefined) return hit;
-    const v = compute();
-    chess_memo.set(key, v);
-    return v;
-}
-
 // Is this move possible in the held position? chess.js THROWS on an illegal move. Unparseable counts as
 // legal: this catches a stale engine, it is not a second rules check.
 function move_possible_here(fen, uci) {
@@ -1972,90 +1957,6 @@ function engine_out_of_sync(best) {
         'The engine answered for a different position - re-reading the board.'));
     abandon_search();
     search_same_position();
-}
-
-// variant_result's reason codes, with the English text i18n falls back to (panel.msg.variant_reason.<code>).
-// Codes, not text: an English reason after a translated "{side} gewinnt" read half German, half English.
-const VARIANT_REASONS = {
-    white_king_destroyed: 'white king destroyed', black_king_destroyed: 'black king destroyed',
-    both_kings_eighth_rank: 'both kings reached the eighth rank', king_eighth_rank: 'king reached the eighth rank',
-    king_centre: 'king reached the centre', horde_gone: 'the horde is gone', all_pieces_given_away: 'all pieces given away',
-    no_moves_left: 'no moves left', three_checks: 'three checks delivered',
-};
-// A finished variant game: chess.js knows only standard checkmate, so each variant's own win condition is
-// read off the board (an atomic king gone, antichess pieces/moves gone, racing kings on rank 8, a king on
-// the hill, the horde gone, three checks). Returns {winner: 'w'|'b'|null (draw), reason} or null, where
-// reason is a VARIANT_REASONS key: the caller words it in the language loaded at paint time.
-function variant_result(fen, variant, startFen = null, moves = '') {
-    try {
-        if (!fen || !variant || variant === 'chess' || variant === 'fischerandom') return null;
-        const board = new Chess(variant, fen);
-        // chess.js loads something else on junk (maybe kingless): trust only an unchanged placement
-        if (board.fen().split(' ')[0] !== fen.split(' ')[0]) return null;
-        const rows = board.board();
-        const kingSq = (color) => {
-            for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) {
-                const p = rows[r][f];
-                if (p && p.type === 'k' && p.color === color) return {file: f, rank: 7 - r};
-            }
-            return null;
-        };
-        const wk = kingSq('w'), bk = kingSq('b');
-        if (variant === 'atomic') {
-            if (!bk) return {winner: 'w', reason: 'black_king_destroyed'};
-            if (!wk) return {winner: 'b', reason: 'white_king_destroyed'};
-        }
-        if (variant === 'racingkings') {
-            // both kings on rank 8 is a draw; White first with Black to move: Black may still follow
-            const w8 = wk && wk.rank === 7, b8 = bk && bk.rank === 7;
-            if (w8 && b8) return {winner: null, reason: 'both_kings_eighth_rank'};
-            if (w8) {
-                const follow = board.turn() === 'b'
-                    && board.moves({verbose: true}).some(m => m.piece === 'k' && m.to[1] === '8');
-                return follow ? null : {winner: 'w', reason: 'king_eighth_rank'};
-            }
-            if (b8) return {winner: 'b', reason: 'king_eighth_rank'};
-        }
-        if (variant === 'kingofthehill') {
-            const hill = (k) => k && k.rank >= 3 && k.rank <= 4 && k.file >= 3 && k.file <= 4;
-            if (hill(wk)) return {winner: 'w', reason: 'king_centre'};
-            if (hill(bk)) return {winner: 'b', reason: 'king_centre'};
-        }
-        if (variant === 'horde') {
-            // ANY white piece: horde pawns promote
-            if (!rows.flat().some(p => p && p.color === 'w')) return {winner: 'b', reason: 'horde_gone'};
-        }
-        if (variant === 'antichess') {
-            const left = (color) => rows.flat().some(p => p && p.color === color);
-            if (!left('w')) return {winner: 'w', reason: 'all_pieces_given_away'};
-            if (!left('b')) return {winner: 'b', reason: 'all_pieces_given_away'};
-            if (board.moves().length === 0) return {winner: fen.split(' ')[1], reason: 'no_moves_left'};
-        }
-        if (variant === '3check') {
-            // the counter in the FEN's extra field, e.g. "+2+1" (white's, then black's)
-            const m = /\s\+(\d)\+(\d)\s*$/.exec(fen);
-            if (m) {
-                if (+m[1] >= 3) return {winner: 'w', reason: 'three_checks'};
-                if (+m[2] >= 3) return {winner: 'b', reason: 'three_checks'};
-            }
-            // no panel FEN carries one, so count checks over the move list, only if the replay lands on THIS
-            // placement (from a set-up start it can only under-count)
-            if (startFen && moves) {
-                const c = new Chess(variant, startFen), given = {w: 0, b: 0};
-                for (const u of String(moves).trim().split(/\s+/)) {
-                    const mv = c.move({from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4]});
-                    if (!mv) return null;
-                    if (c.inCheck()) given[mv.color]++;
-                }
-                if (c.fen().split(' ')[0] !== fen.split(' ')[0]) return null;
-                if (given.w >= 3) return {winner: 'w', reason: 'three_checks'};
-                if (given.b >= 3) return {winner: 'b', reason: 'three_checks'};
-            }
-        }
-        return null;
-    } catch (e) {
-        return null;   // a position chess.js cannot read is not a verdict
-    }
 }
 
 function on_engine_best_move(best, threat, isTerminal=false) {
@@ -2447,27 +2348,6 @@ function render_wdl(line) {
     el.textContent = (board.orientation() === 'black') ? `${b} | ${d} | ${w}` : `${w} | ${d} | ${b}`;
 }
 
-// Material balance + square heatmap: facts about the placement, painted from the panel board's onRender
-// (per shown position, not per engine frame), so they always describe the position on screen.
-const MATERIAL_VALUE = {q: 9, r: 5, b: 3, n: 3, p: 1};   // the textbook scale, kings uncounted
-
-// diff = White minus Black in pawns; white/black name what each side has extra ("B" vs "N+P")
-function material_balance(pieces) {
-    const n = {w: {q: 0, r: 0, b: 0, n: 0, p: 0}, b: {q: 0, r: 0, b: 0, n: 0, p: 0}};
-    for (const p of pieces) {
-        const side = n[p[0]], t = String(p[1] || '').toLowerCase();
-        if (side && t in side) side[t]++;
-    }
-    let diff = 0;
-    const extra = {w: [], b: []};
-    for (const t of ['q', 'r', 'b', 'n', 'p']) {
-        const d = n.w[t] - n.b[t];
-        diff += d * MATERIAL_VALUE[t];
-        if (d) extra[d > 0 ? 'w' : 'b'].push((Math.abs(d) > 1 ? Math.abs(d) : '') + t.toUpperCase());
-    }
-    return {diff, white: extra.w.join('+'), black: extra.b.join('+')};
-}
-
 // "Material +2 (B+P vs N)", White-relative; one line, #material clips rather than wraps
 function material_label(pieces) {
     const m = material_balance(pieces);
@@ -2476,20 +2356,6 @@ function material_label(pieces) {
         ? i18n('panel.material_vs', '{white} vs {black}', {white: m.white, black: m.black})
         : (m.white || m.black);
     return i18n('panel.material', 'Material {diff}', {diff}) + (detail ? ` (${detail})` : '');
-}
-
-// White attackers minus Black attackers per square, as chess.js counts them; placement only.
-function square_control(pos) {
-    const chess = new Chess();
-    chess.clear();
-    for (const [sq, p] of Object.entries(pos)) chess.put({type: p[1].toLowerCase(), color: p[0]}, sq);
-    const out = {};
-    for (const f of 'abcdefgh') for (let r = 1; r <= 8; r++) {
-        const sq = f + r;
-        const d = chess.attackers(sq, 'w').length - chess.attackers(sq, 'b').length;
-        if (d) out[sq] = d;
-    }
-    return out;
 }
 
 // a lead of HEAT_CAP is full strength (darker would hide the piece); blue = White, red = Black
@@ -2614,11 +2480,6 @@ function apply_search_mode_ui() {
     if (sel) sel.value = config.search_mode;
     box.min = b.min; box.max = b.max; box.step = b.step;
     box.value = config[b.key];
-}
-
-// pv is a space-joined string from WASM engines, a list from the native hosts (python-chess)
-function pv_moves(pv) {
-    return Array.isArray(pv) ? pv.map(String) : (pv || '').split(' ');
 }
 
 // for innerHTML: notate() and san_preview() pass unparseable engine text through verbatim
@@ -2955,22 +2816,7 @@ function on_engine_response(message) {
     }
 }
 
-// A second opinion where the page publishes one: scraping bugs give a wrong but LEGAL position (missing ep
-// square, castling rights, a torn read) that only an independent source exposes. Read straight from the
-// page DOM, best-effort, warn-only. Placement only: counters and side-to-move legitimately differ.
-const FEN_PLACEMENT_RE = /((?:[pnbrqkPNBRQK1-8]{1,8}\/){7}[pnbrqkPNBRQK1-8]{1,8})/;
 let last_crosscheck_warn = 0;
-
-function page_published_placement() {
-    try {
-        // lichess keeps the live FEN in a copyable input, some pages in a data attribute; any placement will do
-        const el = document.querySelector('input.copyable[value*="/"], input[name="fen"], [data-fen]');
-        const m = FEN_PLACEMENT_RE.exec(el?.value || el?.getAttribute?.('data-fen') || '');
-        return m ? m[1] : null;
-    } catch (e) {
-        return null;
-    }
-}
 
 function cross_check_position(fen) {
     try {
@@ -3388,7 +3234,6 @@ let explorer_data = null;    // {fen, moves:[...], opening} for the position we 
 let explorer_out_of_book = false; // latched per game after three empty answers in a row
 let explorer_error = null;   // last lookup failure, shown in the overlay instead of drawing nothing
 let explorer_error_kind = null;   // the background's class of it (token, rate, timeout, offline, http): explorer_note
-const INITIAL_PLACEMENT = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR';
 let setup_fen = null;        // a manually set position: while held, page scrapes are IGNORED
 let snap_crop = null;        // the screen rect the last capture came from, for re-scanning it
 // Bumped by every screen read and every cancel: a read landing after a cancel (~0.5 s, longer on first
@@ -3468,11 +3313,6 @@ const TABLEBASE_VARIANTS = ['chess', 'atomic', 'antichess'];
 
 function tablebase_enabled() {
     return config.tablebase && TABLEBASE_VARIANTS.includes(config.variant || 'chess');
-}
-
-// men on the board, straight off the FEN placement field
-function piece_count(fen) {
-    return (fen.split(' ')[0].match(/[prnbqkPRNBQK]/g) || []).length;
 }
 
 // Fire-and-forget. Never awaited by the move path (see the note above).
@@ -3585,11 +3425,6 @@ function puzzle_db_enabled() {
     // and standard chess only (the key is a bare placement)
     if (!PUZZLE_DB_SITES.includes(detected_prefix)) return false;
     return config.puzzle_mode && (!config.variant || config.variant === 'chess');
-}
-
-function puzzle_key(fen) {
-    const parts = String(fen).split(' ');
-    return `${parts[0]} ${parts[1] || 'w'}`;
 }
 
 // Walk the solution from the position it was stored against, recording OUR move for each our-turn
@@ -4177,31 +4012,6 @@ function our_side() {
 // Bot-game tricks, panel half; the library is src/scripts/bot-games.js (shared with the settings page).
 const BOT_GAMES = (typeof self !== 'undefined' && self.MephistoBotGames) || [];
 
-// PGN -> SAN moves. The bundled chess.js has no PGN support, and an ordinary export carries tags,
-// clock comments, variations, NAGs and glyphs: strip everything that is not a move.
-function pgn_san_tokens(pgn) {
-    let t = String(pgn || '').replace(/\r/g, '\n');
-    t = t.replace(/^\s*%.*$/gm, ' ');            // escape lines
-    t = t.replace(/^\s*\[[^\]\n]*\]\s*$/gm, ' ');// header tags
-    // braces and ';' comments in one pass: whichever opens first wins (a ';' inside {} is text)
-    t = t.replace(/\{[^}]*\}|;[^\n]*/g, ' ');
-    // variations nest: strip innermost pairs, bounded (an unbalanced '(' would spin)
-    for (let i = 0; i < 64 && /\([^()]*\)/.test(t); i++) t = t.replace(/\([^()]*\)/g, ' ');
-    t = t.replace(/[()]/g, ' ');
-    t = t.replace(/\$\d+/g, ' ');                // NAGs
-    // results before castling is normalised ("1-0"/"0-1" must not read as castles)
-    t = t.replace(/\b(?:1-0|0-1|1\/2-1\/2|½-½)\b|\*/g, ' ');
-    t = t.replace(/\d+\s*\.(?:\.\.)?/g, ' ');    // move numbers
-    t = t.replace(/\be\.p\.?/gi, ' ');
-    return t.split(/\s+/)
-        .map(tok => tok
-            .replace(/[!?]+$/, '')               // annotation glyphs
-            .replace(/^0-0-0/, 'O-O-O')          // castling written with zeroes
-            .replace(/^0-0/, 'O-O'))
-        // keep full from-squares ("Qh4e1") and '='-less promotions ("e8Q"): chess.js plays both (POPUP2-4)
-        .filter(tok => /^(?:[KQRBN][a-h]?[1-8]?x?[a-h][1-8]|[a-h]x?[a-h]?[1-8](?:=?[QRBN])?|O-O(?:-O)?)[+#]?$/.test(tok));
-}
-
 function bot_result(winner) {
     return winner === 'white' ? '1-0' : winner === 'black' ? '0-1' : '\u00bd-\u00bd';
 }
@@ -4367,43 +4177,6 @@ function bot_trick_message(what, r) {
             return i18n('panel.bot.refused', 'The page refused it ({why}) - chess.com may have closed this.',
                 {why: String(r.why || '?')});
     }
-}
-
-function rotate_fen_180(fen) {
-    try {
-        const parts = fen.split(' ');
-        const squares = [];
-        for (const ch of parts[0]) {
-            if (ch === '/') continue;
-            if (/\d/.test(ch)) squares.push(...Array(Number(ch)).fill(''));
-            else squares.push(ch);
-        }
-        if (squares.length !== 64) return fen;
-        squares.reverse();
-        const rows = [];
-        for (let r = 0; r < 8; r++) {
-            let row = '', gap = 0;
-            for (let f = 0; f < 8; f++) {
-                const sq = squares[r * 8 + f];
-                if (sq) { if (gap) { row += gap; gap = 0; } row += sq; }
-                else gap++;
-            }
-            if (gap) row += gap;
-            rows.push(row);
-        }
-        parts[0] = rows.join('/');
-        parts[3] = '-'; // ep and castling name squares the pieces have left
-        parts[2] = '-';
-        return parts.join(' ');
-    } catch (e) {
-        return fen;
-    }
-}
-
-// the same half-turn for one square: a1 <-> h8, c6 <-> f3
-function rotate_square_180(square) {
-    if (!/^[a-h][1-8]$/.test(square || '')) return square;
-    return String.fromCharCode(201 - square.charCodeAt(0)) + (9 - Number(square[1]));
 }
 
 // --- Follow the screen: re-read the capture's rectangle so a board playing on screen (video, stream,
@@ -4894,17 +4667,6 @@ function puzzle_misread(fen) {
     return false;
 }
 
-// a placement as a flat 64-char board ('.' = empty), or null
-function expand_placement(fen) {
-    const rows = String(fen).split(' ')[0].split('/');
-    if (rows.length !== 8) return null;
-    let out = '';
-    for (const row of rows) {
-        for (const c of row) out += /[1-8]/.test(c) ? '.'.repeat(Number(c)) : c;
-    }
-    return out.length === 64 ? out : null;
-}
-
 // Everything the panel SHOWS for a database answer (playing it is Autoplay's business, elsewhere).
 // last_puzzle_answer is for the diagnostics: with the content script's `lastAimed` it tells a wrong
 // answer from a right one clicked onto the wrong squares.
@@ -5279,17 +5041,6 @@ function apply_page_rights(fen, pageRights) {
     } catch (e) {
         return fen;
     }
-}
-
-// The page's move counters (`mc-`, see fenToPuzString): a piece string serialises as "0 1".
-function apply_page_counters(fen, pageCounters) {
-    if (!pageCounters) return fen;
-    const [half, full] = pageCounters;
-    const fields = fen.split(' ');
-    if (fields.length !== 6 || !/^\d+$/.test(half) || !/^[1-9]\d*$/.test(full)) return fen;
-    // an en-passant square means a pawn just moved, which zeroes the halfmove clock whatever was sent
-    fields[4] = fields[3] !== '-' ? '0' : half; fields[5] = full;
-    return fields.join(' ');
 }
 
 // Castling rights for a position rebuilt from PIECES ALONE (chess.com puzzles): clear()+put() leaves "-",
@@ -7899,12 +7650,6 @@ async function run_self_test() {
     }, SELF_TEST_MS);
 }
 
-// Lichess's accuracy curve (AccuracyPercent.scala), the one Game Review uses, on the win% drop for the
-// side that played; the +1 is lila's uncertainty bonus (review-core.js moveAccuracy).
-function accuracy_from_drop(drop) {
-    return Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * Math.max(0, drop)) - 3.1669 + 1));
-}
-
 // Where each fact lives, so the check and the diagnostics cannot drift.
 function health_state() {
     const fen = last_eval?.fen || null;
@@ -8019,9 +7764,6 @@ function live_stats(history, startFen = eval_history_game, seen = eval_seen) {
     return out;
 }
 
-function win_percent(cp) {
-    return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);
-}
 // PLAYING WITH A NET: the set of moves within a win% drop of the best, so "am I about to throw this
 // away"; quiet mode says nothing until the set is a warning. Same win% ruler as the Game Review.
 // The last complete verdict per position: pv 1 of each depth lands alone, and reading then flickered
@@ -11453,7 +11195,6 @@ async function do_debugger_click(id, x, y, travelMs, through) {
         console.warn('CDP click failed:', e);
     }
 }
-
 
 // A clicker that answers with an error (its origin guard's 403, a crash's 500) did not click either,
 // so it counts as refused like one that is not running.

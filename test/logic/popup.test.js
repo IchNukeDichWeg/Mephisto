@@ -884,16 +884,15 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     };
 
     // ---- A + B: the pure half, executed against the real chess.js
-    const ms = psrc.indexOf('const MATERIAL_VALUE');
-    const me = psrc.indexOf('let heat_memo');
     const hs = psrc.indexOf('function panel_board_rendered(');
     const he = psrc.indexOf('\n}\n', hs) + 3;
-    if (ms < 0 || me < ms || hs < 0 || he < 3) { fails++; console.log('FAIL could not slice the material/heatmap block'); }
+    if (hs < 0 || he < 3) { fails++; console.log('FAIL could not slice the material/heatmap block'); }
     else {
         const mctx = vm.createContext({console});
         mctx.self = mctx;
         vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), mctx);
-        vm.runInContext(psrc.slice(ms, me), mctx);
+        vm.runInContext(['MATERIAL_VALUE', 'material_balance', 'material_label', 'square_control', 'HEAT_CAP', 'heat_tint']
+            .map(n => declSrc(psrc, n)).join('\n'), mctx);
         const label = (fen) => vm.runInContext(`material_label(${JSON.stringify(Object.values(posOf(fen)))})`, mctx);
         const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
         ok('material: the start position is level', label(START) === 'Material =', label(START));
@@ -925,7 +924,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 
         // panel_board_rendered: fake DOM, and a counting square_control -- the memo is the claim
         // that a re-render of the SAME position (a click picking up a piece) costs no chess.js
-        vm.runInContext(psrc.slice(me, he), mctx);
+        vm.runInContext(declSrc(psrc, 'heat_memo') + '\n' + psrc.slice(hs, he), mctx);
         vm.runInContext(`var calls = 0; const real_sc = square_control;
             square_control = (p) => { calls++; return real_sc(p); };
             var mat = {hidden: true, textContent: ''};
@@ -3464,6 +3463,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
     vm.runInContext(`var config = {variant: 'chess'}, fen_cache = new LRU(100), turn = 'w', detected_prefix = null;
         function i18n(k, d) { return d; } function set_detection_status() {}
         ${psrc.slice(i0, psrc.indexOf('\n', i0))}
+        ${declSrc(psrc, 'apply_page_counters')}
         ${psrc.slice(a, psrc.indexOf('\n}\n', p0) + 3)}`, c);
     const parse = (start, sans) => { try { return vm.runInContext(`parse_position_from_response(${JSON.stringify('***livar***' + start + '&*****' + sans)}).fen`, c); } catch (e) { return 'threw ' + e.message; } };
     const EP = 'rnbqkbnr/ppp1p1pp/8/3pPp2/8/8/PPPP1PPP/RNBQKBNR w KQkq f6 0 3';
@@ -4977,7 +4977,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     try {
         vm.runInContext(`var config = {tablebase: true, variant: 'chess', book_play: true, puzzle_mode: false}, PANEL_BOOTED = true, last_eval = {fen: ''};
             var update_best_move_suffix = () => {}, move_possible_here = () => true;`
-            + sl('const TABLEBASE_MAX_MEN = 7;', '// 50 is the panel stepper') + sl('function tablebase_pick(fen)', '\n}\n') + '\n}\n'
+            + declSrc(psrc, 'piece_count') + '\n' + sl('const TABLEBASE_MAX_MEN = 7;', '// 50 is the panel stepper') + sl('function tablebase_pick(fen)', '\n}\n') + '\n}\n'
             + sl('let own_book = null;', '// Fire-and-forget, exactly like request_explorer') + sl('function request_own_book(fen)', '\n}\n') + '\n}\n' + `
             var A = '8/8/8/4k3/8/8/4P3/4K3 b - - 0 1', B = '8/8/8/3k4/8/8/4P3/4K3 w - - 1 2';
             var ans = (p) => p.m.tablebaseLookup ? {category: 'win', dtz: 1, moves: [{uci: p.m.tablebaseLookup.fen === A ? 'd5d4' : 'e2e4'}]}
@@ -5452,6 +5452,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             ['function premove_reply_playable', '// A physical premove is SAFE'], ['function puzzle_pick', '// Called at the end of on_new_pos'],
             ['const PUZZLE_MOVE_DELAY_MS', '// WHICH SCRAPE THIS PANEL'], ['const PUZZLE_MOVE_RETRY_MS', '// Did the move we just sent'],
             ['let puzzle_last_sent', 'function request_double_premove(']]) vm.runInContext(cut(a, b), c);
+        vm.runInContext(declSrc(psrc, 'puzzle_key'), c);
         const fen = 'r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR w KQkq - 2 3';
         vm.runInContext(`last_eval.fen = ${JSON.stringify(fen)}; puzzle_solutions = puzzle_expand(last_eval.fen, 'f3f7');`, c);
         const armed = vm.runInContext('maybe_play_puzzle_move(last_eval.fen)', c);
@@ -6197,6 +6198,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     // the REAL on_new_pos, request_puzzle_solution, release_deferred_search, puzzle_in_line, puzzle_pick, puzzle_key
     const code = [
         cut('function puzzle_db_enabled() {', '// Walk the solution from the position'),
+        declSrc(src, 'puzzle_key'),
         cut('function request_puzzle_solution(fen) {', '// The position we have a definitive database answer'),
         cut('function release_deferred_search(fen) {', '// Play the known move NOW'),
         cut('function on_new_pos(fen, startFen, moves) {', '\n// THE PAGE\'S OWN WORD'),
@@ -7237,8 +7239,10 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     // the REAL on_new_pos, puzzle_misread, expand_placement and the puzzle helpers
     const code = [
         cut('function puzzle_db_enabled() {', '// Walk the solution from the position'),
+        declSrc(src, 'puzzle_key'),
         cut('function request_puzzle_solution(fen) {', '// The position we have a definitive database answer'),
         cut('function release_deferred_search(fen) {', '// Play the known move NOW'),
+        declSrc(src, 'expand_placement'),
         cut('const MISREAD_TOLERANCE_MS', '// Everything the panel SHOWS for a database answer'),
         cut('function on_new_pos(fen, startFen, moves) {', '\n// THE PAGE\'S OWN WORD'),
     ].join('\n');

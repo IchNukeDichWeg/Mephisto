@@ -50,6 +50,7 @@
         "src/i18n/i18n.js",
         "src/scripts/panel-board.js",
         "src/scripts/bot-games.js",
+        "src/popup/chess-utils.js",
         "src/popup/popup.js",
         "src/scripts/content-script.js"
       ]
