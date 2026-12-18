@@ -207,7 +207,26 @@ def _set_if_declared(key, value):
     except Exception as e:
         _dbg(f"couldn't set {key}={value}: {e}")
 
+# An engine the hung-search watchdog closed. Marked here because the closed process's exit may never be
+# reported once its event loop has shut down, and _engine_dead would then hand the closed engine out again.
+_killed_engine = None
+# A search still running this long past its own time budget is HUNG (the engine stopped answering, even
+# `stop`): it held engine_lock, so every later search and configure from every tab queued behind it until
+# the page was reloaded. The process is killed, the search answers an error, the next request relaunches.
+HUNG_SEARCH_GRACE_S = 10
+
+def _kill_hung(eng, budget_s):
+    global _killed_engine
+    _dbg(f"search still running {budget_s + HUNG_SEARCH_GRACE_S:.0f}s after a {budget_s:.1f}s budget: killing the engine")
+    _killed_engine = eng
+    try:
+        eng.close()   # thread-safe, does not wait; the search then ends with an error (measured: test-hung-engine.py)
+    except Exception:
+        pass
+
 def _engine_dead(e):
+    if e is _killed_engine:
+        return True
     try:
         return e.protocol.returncode.done()
     except Exception:
@@ -226,7 +245,11 @@ def get_engine():
         # + net), as tetrarch-host.py does on a relaunch.
         relaunch = engine is not None and _engine_dead(engine)
         if relaunch:
-            _dbg(f"engine died (exit code {engine.protocol.returncode.result()}); relaunching")
+            try:
+                code = engine.protocol.returncode.result()
+            except Exception:   # a watchdog-killed engine's exit may not be reported yet
+                code = 'killed'
+            _dbg(f"engine died (exit code {code}); relaunching")
             try:
                 engine.close()
             except Exception:
@@ -379,36 +402,48 @@ def do_analyse(data, mid):
                 multipv = max(multipv, opt.min)
         terminal = not any(board.legal_moves)  # game-over is a property of the POSITION
         in_check = board.is_check()            # terminal + in_check = checkmate, not stalemate
-        with eng.analysis(board, limit, multipv=multipv) as analysis:
-            with request_lock:
-                current_analysis = analysis
-            bestmove = None
-            def superseded():
-                return request_counter != request_id or configure_cut is analysis
-            if not superseded():
-                for info in analysis:
-                    if superseded():
-                        break  # superseded by a newer position, or cut by a configure
-                    # STREAM per-depth updates (live depth UI + JS premove certification).
-                    # Aspiration re-searches (`lowerbound`/`upperbound`) carry an unresolved pv, so
-                    # they must not feed premove certification -- but they are FORWARDED anyway,
-                    # flagged, and the popup skips only the certification: during a long search those
-                    # windows are frequent, and dropping them leaves the panel with no depth/eval/nps
-                    # updates, sitting on its progress bar.
-                    if info.get('pv') and info.get('score') is not None:
-                        try:
-                            send_message({'id': mid, 'info': format_line(info, False, None)})
-                        except Exception:
-                            pass
-                if not superseded():
-                    bestmove = analysis.wait().move
+        budget_s = data['time'] / 1000
+        watchdog = threading.Timer(budget_s + HUNG_SEARCH_GRACE_S, _kill_hung, args=(eng, budget_s))
+        watchdog.daemon = True
+        watchdog.start()
+        try:
+            return _run_analysis(eng, board, limit, multipv, mid, request_id, terminal, in_check)
+        finally:
+            watchdog.cancel()
+
+def _run_analysis(eng, board, limit, multipv, mid, request_id, terminal, in_check):
+    # do_analyse's search, on its own so the hung-search watchdog wraps it whole
+    global current_analysis
+    with eng.analysis(board, limit, multipv=multipv) as analysis:
         with request_lock:
-            if current_analysis is analysis:   # only OUR own search; a newer one owns the slot now
-                current_analysis = None
-        out = format_lines(analysis.multipv, terminal, bestmove, in_check)
-        if superseded():
-            out['superseded'] = True   # stopped by another request: this is not an answer
-        return out
+            current_analysis = analysis
+        bestmove = None
+        def superseded():
+            return request_counter != request_id or configure_cut is analysis
+        if not superseded():
+            for info in analysis:
+                if superseded():
+                    break  # superseded by a newer position, or cut by a configure
+                # STREAM per-depth updates (live depth UI + JS premove certification).
+                # Aspiration re-searches (`lowerbound`/`upperbound`) carry an unresolved pv, so
+                # they must not feed premove certification -- but they are FORWARDED anyway,
+                # flagged, and the popup skips only the certification: during a long search those
+                # windows are frequent, and dropping them leaves the panel with no depth/eval/nps
+                # updates, sitting on its progress bar.
+                if info.get('pv') and info.get('score') is not None:
+                    try:
+                        send_message({'id': mid, 'info': format_line(info, False, None)})
+                    except Exception:
+                        pass
+            if not superseded():
+                bestmove = analysis.wait().move
+    with request_lock:
+        if current_analysis is analysis:   # only OUR own search; a newer one owns the slot now
+            current_analysis = None
+    out = format_lines(analysis.multipv, terminal, bestmove, in_check)
+    if superseded():
+        out['superseded'] = True   # stopped by another request: this is not an answer
+    return out
 
 def do_configure(data):
     global configure_cut
