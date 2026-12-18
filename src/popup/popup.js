@@ -1786,6 +1786,30 @@ function search_same_position() {
     if (setup_fen) on_new_pos(setup_fen, setup_fen, ''); else request_fen();
 }
 
+// The local engine's FINAL move decision, guarded. A throw anywhere in it (a humanize pick, a guard
+// reading a missing line) escaped to the message listener and left our turn unplayed for good: the panel
+// dedupes the unchanged position. It is said, and the position searched once more a second later, unless
+// a move already went out before the throw (a re-search would play a second one). Once per position until
+// a decision passes. (The remote path needs none of this: its throw reaches on_remote_error.)
+let decision_retry_fen = null;
+function decide_move(best, threat) {
+    const sent = request_automove.asks;
+    try {
+        on_engine_best_move(best, threat, true);
+        decision_retry_fen = null;
+    } catch (e) {
+        console.error('Mephisto: the move decision failed:', e);
+        bgTrace('move decision threw', {e: String(e?.stack || e).slice(0, 300)});
+        if (request_automove.asks !== sent) return;   // the move went out: no error line over it, no retry
+        toggle_calculating(false);
+        update_best_move(err_line('MPH-E05', {detail: String(e?.message || e).slice(0, 120)}));
+        const fen = last_eval.fen;
+        if (!fen || decision_retry_fen === fen) return;
+        decision_retry_fen = fen;
+        setTimeout(() => { if (PANEL_BOOTED && last_eval.fen === fen) search_same_position(); }, 1000);
+    }
+}
+
 // A new line count must reach the search on screen: a host configure only cuts a RUNNING search, so the
 // old-width answer is dropped and the position searched again. remote-engine.py reads MultiPV only from
 // its stored options, so there the search waits for the configure.
@@ -2845,7 +2869,7 @@ function on_engine_response(message) {
         one_pass_owed = 0;
         const [, best, , threat] = message.split(' ');
         flush_line_paint();   // the move decision sees every line painted
-        on_engine_best_move(best, threat, true);
+        decide_move(best, threat);
         refresh_human_error(true);   // after the move decision, so display work can never delay a move
         // an engine-advice bench deferred by a running search runs now (POPUP4-4)
         if (advice_nps && advice_nps.length >= ENGINE_ADVICE_SAMPLES) {
@@ -8763,6 +8787,7 @@ function request_automove(move, think = null, manual = false, opts = {}) {
         console.log('Mephisto: not sending', move, '-- the panel is on a held position, not the game');
         return;
     }
+    request_automove.asks = (request_automove.asks || 0) + 1;   // decide_move: a move may already have gone out
     if (config.puzzle_mode && !manual) {
         if (!opts.checked) {
             const key = puzzle_key(last_eval.fen || '');

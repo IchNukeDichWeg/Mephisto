@@ -1438,7 +1438,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
     const ra = psrc.slice(psrc.indexOf('function request_automove('), psrc.indexOf('function request_automove(') + 1200);
     ok('a held position never sends a move to the page: request_automove returns on setup_fen before anything else',
-       /\{\s*(\/\/[^\n]*\n\s*)*if \(setup_fen\) \{[^}]*return;\s*\}\s*if \(config\.puzzle_mode/.test(ra));
+       /\{\s*(\/\/[^\n]*\n\s*)*if \(setup_fen\) \{[^}]*return;\s*\}\s*request_automove\.asks = [^\n]*\n\s*if \(config\.puzzle_mode/.test(ra));
 }
 {
     const ok = (name, cond) => { if (cond) console.log('ok   ' + name); else { fails++; console.log('FAIL ' + name); } };
@@ -2012,7 +2012,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     run('schedule_line_paint(); last_eval.fen = "B"'); fire(); const stale = run('paints');
     ok('245 engine lines in one frame paint once; a bestmove paints what is pending first and only once; a paint for a position that is gone is dropped',
        during === 0 && burst === 1 && flushed === 2 && noDouble === 2 && stale === 2, {during, burst, flushed, noDouble, stale});
-    ok('...and the bestmove branch flushes before deciding the move', /flush_line_paint\(\);[^\n]*\n\s*on_engine_best_move\(best, threat, true\);/.test(psrc)); }
+    ok('...and the bestmove branch flushes before deciding the move', /flush_line_paint\(\);[^\n]*\n\s*decide_move\(best, threat\);/.test(psrc)); }
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const man = JSON.parse(fs.readFileSync(ROOT + '/manifest.json', 'utf8'));
     const pages = ['about/about.html', 'getting-started/getting-started.html'].map(p => fs.readFileSync(ROOT + '/src/options/pages/' + p, 'utf8')).join('');
@@ -8405,13 +8405,13 @@ const G1 = (() => {
 // ---- G1: on_engine_response parses an info line into last_eval (white-relative score, wdl, pv) ----
 {
     const {ok, make, run} = G1;
-    const c = make(['on_engine_response'],
+    const c = make(['on_engine_response', 'decide_move', 'request_automove'],
         `var turn = 'b'; var config = {premove: false, multiple_lines: 2}; var last_eval = {fen: 'F', activeLines: 0, lines: [], shallow: null};
          var pending_stops = 0, stop_charged_at = 0, last_info_at = 0, revive_attempts = 3, is_calculating = false, prog = 0, search_active = true, one_pass_owed = 1;
          var download_progress_text = () => null; var is_remote = () => false; var painted = 0; var schedule_line_paint = () => painted++;
          var engine_net_seen = ''; var update_engine_id = () => {}; var HZ_SHALLOW_DEPTH = 99; var premove_lines = 2; var best = [];
          var flush_line_paint = () => {}; var on_engine_best_move = (b, t, term) => best.push([b, t, term]); var refresh_human_error = () => {};
-         var advice_nps = null; var note_unsupported_variant = () => {};`);
+         var advice_nps = null; var note_unsupported_variant = () => {}; var bgTrace = () => {}; var decision_retry_fen = null;`);
     run(c, `on_engine_response('info depth 12 seldepth 18 multipv 1 score cp 35 wdl 400 500 100 nodes 1000 nps 50000 pv e7e5 g1f3 b8c6')`);
     const l0 = run(c, `last_eval.lines[0]`);
     ok('G1: on_engine_response: Black to move, cp 35 is stored White-relative as -35',
@@ -8779,7 +8779,7 @@ const G1 = (() => {
                       our_side: () => 'black', safe_deselect_square: () => 'a3', move_situation: () => ({}), fresh_timing: () => ({think_time: 400}),
                       our_turn_at: 0, session_counted_fen: null, session_note_move: (ms) => counted.push(ms), analysed_push_key: 'K',
                       bgTrace: () => {}, send_to_active_tab: (m) => sent.push(m), puzzle_key: () => '', puzzle_last_sent: {}},
-            [fnSrc('request_automove').replace(/^function request_automove/, 'function request_automove_')]);
+            ['function request_automove() {}', fnSrc('request_automove').replace(/^function request_automove/, 'function request_automove_')]);
         c.request_automove_('e7e5', 900, false);
         c.request_automove_('e7e5', null, true);
         ok('G2: request_automove: an on-turn move ships move/think/timing/forPush and is counted once',
@@ -9057,7 +9057,7 @@ const G1 = (() => {
        [...users].sort().join() === USERS, [...users].sort().join());
     ok('...the bestmove hooks run AFTER the move decision, never before it',
        /on_engine_best_move\(last_eval\.bestmove, last_eval\.threat, true\);\n\s*refresh_human_error\(true\);/.test(psrc)
-       && /on_engine_best_move\(best, threat, true\);\n\s*refresh_human_error\(true\);/.test(psrc));
+       && /decide_move\(best, threat\);\n\s*refresh_human_error\(true\);/.test(psrc));
     const rq = bodyOf('request_humanize_maia');
     ok('...and it never fetches the Maia net by itself: the request still needs a Maia option already on',
        rq.indexOf("if (!humanize_flag('humanize_maia', HZ_MAIA_DEFAULT)) return;") > 0
@@ -13907,3 +13907,28 @@ const G1 = (() => {
     ok('REMOTE-RETRY-1: the no-answer release is wired to it',
        /native_inflight = null;\s*\/\/[^\n]*\n\s*retry_search_later\('no answer'\);/.test(psrc));
 })();
+// ---- DECIDE-GUARD-1: a throw in the final move decision searches the position once more, not never ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const timers = [];
+    const c = vm.createContext({console: {error() {}}, setTimeout: (f) => timers.push(f), String, searched: 0, throwIt: true, sendFirst: false, shown: []});
+    vm.runInContext(`var last_eval = {fen: 'P'}, PANEL_BOOTED = true; function bgTrace() {} function toggle_calculating() {}
+        function update_best_move(t) { shown.push(t); } function err_line(code) { return code; }
+        function request_automove() {} function on_engine_best_move() { if (sendFirst) request_automove.asks = (request_automove.asks || 0) + 1; if (throwIt) throw new TypeError("Cannot read properties of undefined (reading 'pv')"); }
+        function search_same_position() { searched++; }
+        ${['decision_retry_fen', 'decide_move'].map(n => declSrc(psrc, n)).join('\n')}`, c);
+    vm.runInContext(`decide_move('e2e4', 'e7e5')`, c); (timers.shift() || (() => {}))();
+    ok('DECIDE-GUARD-1: a decision that throws asks for the same position again (the turn sat unplayed)', c.searched === 1, c.searched);
+    vm.runInContext(`decide_move('e2e4', 'e7e5')`, c);
+    ok('DECIDE-GUARD-1: ...once per position, so a throw that repeats does not loop', timers.length === 0, timers.length);
+    vm.runInContext(`last_eval.fen = 'Q'; decide_move('d2d4')`, c);
+    ok('DECIDE-GUARD-1: a new position gets its own retry, and the failure is shown', timers.length === 1 && c.shown.length === 3, [timers.length, c.shown]);
+    timers.length = 0;
+    vm.runInContext(`last_eval.fen = 'R'; sendFirst = true; decide_move('d2d4')`, c);
+    ok('DECIDE-GUARD-1: a throw AFTER the move went out searches nothing again (a second move would follow)', timers.length === 0, timers.length);
+    vm.runInContext(`sendFirst = false; throwIt = false; last_eval.fen = 'P'; decide_move('e2e4'); throwIt = true; decide_move('e2e4')`, c);
+    ok('DECIDE-GUARD-1: a decision that passes clears the once-per-position mark (a position seen again gets its retry)', timers.length === 1, timers.length);
+    ok('DECIDE-GUARD-1: the local bestmove goes through it; request_automove counts every ask',
+       /decide_move\(best, threat\);/.test(psrc) && /return;\s*\}\s*request_automove\.asks = \(request_automove\.asks \|\| 0\) \+ 1;/.test(psrc.slice(psrc.indexOf('function request_automove('))));
+}
