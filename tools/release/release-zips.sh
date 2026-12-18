@@ -100,8 +100,15 @@ node test_popup_logic.js > /dev/null || { echo "LOGIC SUITE FAILED -- no release
 # THE NATIVE HOST'S HALF of supersession: the logic suite only feeds the panel hand-made superseded
 # frames, so the host's own stop/supersede/width handling is tested here, against a real engine. ~45 s;
 # it prints SKIP and passes on a machine with no UCI engine on PATH or no python-chess.
+# Captured, not piped: `test | tail -1 || fail` took tail's exit code (no pipefail here), so a failing
+# host test never stopped a release.
 echo "native host supersede gate..."
-python3 native-host/test-supersede.py | tail -1 || { echo "NATIVE HOST TEST FAILED -- no release (python3 native-host/test-supersede.py)" >&2; exit 1; }
+host_out=$(python3 native-host/test-supersede.py) || { echo "$host_out" | tail -3 >&2; echo "NATIVE HOST TEST FAILED -- no release (python3 native-host/test-supersede.py)" >&2; exit 1; }
+echo "$host_out" | tail -1
+# A hung engine is killed past its budget and the host takes the next search. ~5 s, fake engine.
+echo "native host hung-engine gate..."
+host_out=$(python3 native-host/test-hung-engine.py) || { echo "$host_out" | tail -3 >&2; echo "NATIVE HOST TEST FAILED -- no release (python3 native-host/test-hung-engine.py)" >&2; exit 1; }
+echo "$host_out" | tail -1
 
 # THE HARNESS GATES THE BUILD (v3.1.248): the fixture suite must pass before any archive is cut.
 # One that cannot run stops the build unless --no-harness says to go without it.
