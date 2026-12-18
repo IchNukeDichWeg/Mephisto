@@ -1647,3 +1647,34 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('OFFSCREEN-HOLD: ...and with no client after it, the document still closes 30 s after the hold',
        closedAt !== null && closedAt >= 59990 && closedAt <= 60000, closedAt);
 })().catch(e => { fails++; console.log('FAIL OFFSCREEN-HOLD checks threw: ' + (e && e.stack || e)); });
+// ---- RESPAWN-QUEUE-1: a respawn after a failed load keeps the lines queued during the backoff ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/offscreen/offscreen.js', 'utf8').replace(/await import\(/g, 'await __imp(');
+    let now = 1e6; const timers = [];
+    const tick = () => new Promise(r => setImmediate(r));
+    const mk = (fn, ms, iv) => { const t = {at: now + ms, fn, iv}; timers.push(t); return t; };
+    const advance = async (ms) => { await tick(); const end = now + ms;
+        for (;;) { timers.sort((a, b) => a.at - b.at); const t = timers[0]; if (!t || t.at > end) break;
+            now = t.at; if (t.iv) t.at += t.iv; else timers.shift(); t.fn(); await tick(); } now = end; };
+    let listener, inits = 0; const got = [];
+    const c = {console: {log() {}, warn() {}, error() {}}, Date: {now: () => now},
+        setTimeout: (f, ms) => mk(f, ms, 0), setInterval: (f, ms) => mk(f, ms, ms),
+        clearTimeout: (t) => { const i = timers.indexOf(t); if (i >= 0) timers.splice(i, 1); },
+        window: {close() {}},
+        __imp: async () => ({default: async () => { inits++; if (inits === 1) throw new Error('net fetch failed (offline)');
+            const n = inits; return {uci: (l) => got.push([n, l]), getRecommendedNnue: () => null, setNnueBuffer() {}}; }}),
+        chrome: {runtime: {sendMessage: () => {}, onMessage: {addListener: (f) => listener = f}}}};
+    vm.createContext(c); vm.runInContext(src, c);
+    const msg = (id, o) => listener({toOffscreen: true, clientId: id, ...o}, {}, () => {});
+    msg('9', {cmd: 'init', engine: 'stockfish-11-hce'}); await advance(10);   // the load fails
+    msg('9', {cmd: 'uci', line: 'setoption name MultiPV value 2'});
+    msg('9', {cmd: 'uci', line: 'position fen 8/8/8/8/8/8/8/K6k w - - 0 1'});
+    msg('9', {cmd: 'uci', line: 'go movetime 300'});                       // inside the backoff: queued
+    await advance(31000);
+    msg('9', {cmd: 'uci', line: 'isready'});                               // the panel's revive probe respawns it
+    await advance(50);
+    const lines = got.filter(([n]) => n === 2).map(([, l]) => l);
+    ok('RESPAWN-QUEUE-1: the respawned engine gets the position and go queued in the backoff, then the probe (it came back idle)',
+       inits === 2 && lines.join('|') === 'setoption name MultiPV value 2|position fen 8/8/8/8/8/8/8/K6k w - - 0 1|go movetime 300|isready', lines);
+})().catch(e => { fails++; console.log('FAIL RESPAWN-QUEUE-1 threw: ' + (e && e.stack || e)); });

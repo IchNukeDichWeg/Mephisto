@@ -412,7 +412,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
                    && Date.now() - (loadFailedAt[clientId] || 0) > RELOAD_BACKOFF_MS) {
             // thrown away by the abandon sweep, and wanted again: respawn it (see initArgs)
             console.log(`[Mephisto] offscreen: ${clientId} is back -- respawning its engine`);
-            pending[clientId] = [...Object.values(sticky[clientId] || {}).filter(l => l !== line), line];
+            // Lines queued during a failed load's backoff are KEPT: dropping them lost the position and go,
+            // and a respawn set off by the panel's isready probe came back idle ("Searching" for good).
+            const queued = pending[clientId] || [];
+            pending[clientId] = [...Object.values(sticky[clientId] || {}).filter(l => l !== line && !queued.includes(l)),
+                                 ...queued, line];
             startEngine(clientId, ...initArgs[clientId]);
         } else {
             (pending[clientId] ??= []).push(line); // still loading -> queue
