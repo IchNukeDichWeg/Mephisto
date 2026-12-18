@@ -8435,6 +8435,9 @@ function sync_puzzle_mode_to_page(onPuzzlePage) {
 let board4pc = null;           // the 14x14 renderer, non-null only while it OWNS the #board host
 let fourpc_last = '';          // last FEN4 we analysed, to skip re-analysing an unchanged board
 let fourpc_busy = false;       // one search at a time: Tetrarch is single-threaded and ignores `stop`
+// Past its movetime, a 4PC search with no answer is given up (a hung engine). 40 s: a cold Tetrarch start
+// can wait 30 s for uciok before the search even begins.
+const FOURPC_GRACE_MS = 40000;
 let fourpc_pending = null;     // newest position that arrived while a search was in flight
 
 function is_fourpc_engine() {
@@ -8673,13 +8676,16 @@ function on_new_pos_4pc(payload) {
     const show_best = (move) => update_best_move(() => i18n('panel.msg.fourpc_to_play', '{seat} to play, best move is {move}',
         {seat: seatName, move}));
     toggle_calculating(true);
-    native_send('analyse', {fen4, time: Math.max(200, config.compute_time || 1000)}, (info) => {
+    // A hung Tetrarch never answered, and fourpc_busy then queued every later position for good: past its
+    // time plus FOURPC_GRACE_MS the search fails like any other (busy and the dedupe released, asked again).
+    const fourpcTime = Math.max(200, config.compute_time || 1000);
+    native_send('analyse', {fen4, time: fourpcTime}, (info) => {
         if (!info || fen4 !== fourpc_last) return;
         const npsEl = PANEL_ROOT.getElementById('nps');
         if (npsEl && Number.isFinite(info.nps) && info.nps > 0) npsEl.textContent = format_nps(info.nps);
         show_eval(info, info.depth);
         if (info.move) show_best(info.move);
-    })
+    }, fourpcTime + FOURPC_GRACE_MS)
         .then((res) => {
             fourpc_busy = false;
             fourpc_drain();
@@ -11874,10 +11880,16 @@ function native_bg() {
     return native_bg_port;
 }
 
-function native_send(cmd, data, onInfo) {
+// `timeoutMs`: a host that never answers rejects the call then (a late answer finds nothing to settle)
+function native_send(cmd, data, onInfo, timeoutMs) {
     const id = ++native_seq;
     return new Promise((resolve, reject) => {
         native_pending.set(id, {resolve, reject, onInfo});
+        if (timeoutMs) setTimeout(() => {
+            if (!native_pending.has(id)) return;
+            native_pending.delete(id);
+            reject(new Error(`no answer from the engine in ${Math.round(timeoutMs / 1000)} s`));
+        }, timeoutMs);
         try {
             native_bg().postMessage({id, cmd, ...data});
         } catch (e) {

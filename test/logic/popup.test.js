@@ -3725,7 +3725,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
     const drain = (declSrc(s, 'fourpc_drain') + '\n');
     const c = vm.createContext({console: {log() {}, warn() {}}, Promise, Number, Math, sent: []});
     vm.runInContext(`var config = {autoplay: true, help_mode: false, manual_mode: false, compute_time: 300, multiple_lines: 1};
-        var fourpc_last = '', fourpc_busy = false, fourpc_pending = null, board4pc = null;
+        var fourpc_last = '', fourpc_busy = false, fourpc_pending = null, board4pc = null, FOURPC_GRACE_MS = 15000;
         ${declSrc(s, 'fourpc_seat_name')}
         const PANEL_ROOT = {getElementById() { return null; }};
         function clear_idle_reason() {} function show_4pc_board() {} function set_detection_status() {}
@@ -5677,7 +5677,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const drain = (declSrc(s, 'fourpc_drain') + '\n');
     const c = vm.createContext({console: {log() {}, warn() {}}, Promise, Number, Math, String, sent: [], calc: [], searches: 0});
     vm.runInContext(`var config = {autoplay: true, help_mode: false, manual_mode: false, compute_time: 300, multiple_lines: 1};
-        var fourpc_last = '', fourpc_busy = false, fourpc_pending = null, board4pc = null;
+        var fourpc_last = '', fourpc_busy = false, fourpc_pending = null, board4pc = null, FOURPC_GRACE_MS = 15000;
         ${declSrc(s, 'fourpc_seat_name')}
         const PANEL_ROOT = {getElementById() { return null; }};
         function clear_idle_reason() {} function show_4pc_board() {} function set_detection_status() {}
@@ -5708,6 +5708,24 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         } catch (e) { ok('POPUP3-1: harness ran', false, e.message); }
     })();
 }
+// ---- FOURPC-TIMEOUT-1: a 4PC search the host never answers is given up, so fourpc_busy cannot stick ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
+    const c = vm.createContext({Promise, Map, Math, setTimeout, Error, posted: 0});
+    vm.runInContext(`var native_seq = 0; const native_pending = new Map(); function native_bg() { return {postMessage() { posted++; }}; }
+        ${declSrc(s, 'native_send')}`, c);
+    const t0 = Date.now();
+    // raced against a guard: without the timeout this await never settles and the test would print nothing
+    const err = await Promise.race([vm.runInContext(`native_send('analyse', {fen4: 'x'}, null, 40)`, c).then(() => null, e => e),
+                                    new Promise(r => setTimeout(() => r(new Error('HUNG')), 1000))]);
+    ok('FOURPC-TIMEOUT-1: a host that never answers rejects the call once the timeout is up', err && /no answer/.test(err.message) && Date.now() - t0 >= 35, err && err.message);
+    ok('FOURPC-TIMEOUT-1: ...and its pending entry is gone, so a late answer settles nothing', vm.runInContext('native_pending.size', c) === 0);
+    const quick = vm.runInContext(`const p = native_send('configure', {}); native_pending.get(native_seq).resolve({ok: true}); p`, c);
+    ok('FOURPC-TIMEOUT-1: a call without a timeout still resolves on its answer', (await quick).ok === true);
+    ok('FOURPC-TIMEOUT-1: the 4PC analyse passes its movetime plus the grace as the timeout',
+       /native_send\('analyse', \{fen4, time: fourpcTime\}, \(info\) => \{[\s\S]{0,400}?\}, fourpcTime \+ FOURPC_GRACE_MS\)/.test(s));
+})().catch(e => { fails++; console.log('FAIL FOURPC-TIMEOUT-1 threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.332 POPUP3-2: the opponent alert stays silent when the classifier grades the move outside the alert classes ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
@@ -10518,7 +10536,7 @@ const G1 = (() => {
     try {
         const c = vm.createContext({console: {log() {}, warn() {}}, Promise, Number, Math, shown: [], frame: null, dict: {}});
         vm.runInContext(`var config = {autoplay: false, compute_time: 300, multiple_lines: 1};
-            var fourpc_last = '', fourpc_busy = false, fourpc_pending = null, board4pc = null;
+            var fourpc_last = '', fourpc_busy = false, fourpc_pending = null, board4pc = null, FOURPC_GRACE_MS = 15000;
             const PANEL_ROOT = {getElementById() { return null; }};
             function i18n(k, d, v) { return (dict[k] ?? d).replace(/\\{(\\w+)\\}/g, (m, n) => (v && n in v ? v[n] : m)); }
             function clear_idle_reason() {} function show_4pc_board() {} function set_detection_status() {} function fourpc_drain() {}
@@ -12204,7 +12222,7 @@ const G1 = (() => {
     const fill = (k, d, v) => String(de[k] ?? d).replace(/\{(\w+)\}/g, (_, x) => v && x in v ? v[x] : `{${x}}`);
     const c = vm.createContext({console: {log() {}, warn() {}}, Promise, Number, Math, String, status: [], best: [], i18n: fill});
     vm.runInContext(`var config = {autoplay: false, help_mode: false, manual_mode: false, compute_time: 300, multiple_lines: 1};
-        var fourpc_last = '', fourpc_busy = false, fourpc_pending = null, board4pc = null;
+        var fourpc_last = '', fourpc_busy = false, fourpc_pending = null, board4pc = null, FOURPC_GRACE_MS = 15000;
         const PANEL_ROOT = {getElementById() { return null; }};
         function clear_idle_reason() {} function show_4pc_board() {} function set_detection_status(t) { status.push(t); }
         function is_fourpc_engine() { return true; } function update_best_move(t) { best.push(typeof t === 'function' ? t() : t); } function update_evaluation() {}   // readouts are builders (POPUP1)
@@ -12241,7 +12259,7 @@ const G1 = (() => {
     const s = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8');
     const c = vm.createContext({console: {log() {}, warn() {}}, Promise, Number, Math, String, bars: []});
     vm.runInContext(`var config = {autoplay: false, help_mode: false, manual_mode: false, compute_time: 300, multiple_lines: 1};
-        var fourpc_last = '', fourpc_busy = false, fourpc_pending = null, board4pc = null;
+        var fourpc_last = '', fourpc_busy = false, fourpc_pending = null, board4pc = null, FOURPC_GRACE_MS = 15000;
         const PANEL_ROOT = {getElementById() { return null; }};
         function clear_idle_reason() {} function show_4pc_board() {} function set_detection_status() {}
         function is_fourpc_engine() { return true; } function update_best_move() {} function update_evaluation() {}
