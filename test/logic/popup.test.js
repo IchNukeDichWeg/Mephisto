@@ -419,7 +419,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('what is drawn is what you asked to see, not what was searched',
        /const shown = Math\.max\(1, parseInt\(config\.multiple_lines\) \|\| 1\);\n\s*for \(let i = 0; i < Math\.min\(last_eval\.activeLines, shown\); i\+\+\)/.test(pj));
     ok('...on the 14x14 board too', !/effective_multipv\(\)\)\n?\s*\.map\(\(mv, i\)/.test(pj)
-       && /\.slice\(0, Math\.max\(1, parseInt\(config\.multiple_lines\) \|\| 1\)\)/.test(pj));
+       && /\.slice\(0, Math\.max\(1, parseInt\(popup\.config\.multiple_lines\) \|\| 1\)\)/.test(declSrc(pj, 'fourpc_arrow_specs')));
 
     // seeded: the measured spread makes a 20,000-draw mean wobble ~0.8%, too close to the 2% band for Math.random
     let seed = 12345;
@@ -1569,7 +1569,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 {
     const ok = (name, cond) => { if (cond) console.log('ok   ' + name); else { fails++; console.log('FAIL ' + name); } };
     const psrc = panelSource();
-    ok('four-player autoplay respects Manual Mode', /if \(ours && config\.autoplay && !config\.help_mode && !config\.manual_mode\) request_automove_4pc\(best\);/.test(psrc));
+    ok('four-player autoplay respects Manual Mode', /if \(ours && popup\.config\.autoplay && !popup\.config\.help_mode && !popup\.config\.manual_mode\) request_automove_4pc\(best\);/.test(psrc));
 }
 {
     // the chess.js cache: same answers, one board per distinct input, a cached FALSE is still a hit
@@ -2217,7 +2217,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource();
     ok('picking the 4-player engine by hand remembers the engine it replaced, so the switch back restores it',
        /if \(key === 'engine'\) fourpc_follow_load\(\);\s*if \(key === 'engine'\) fourpc_remember_engine\(parse\(elem\.value\)\);\s*if \(key === 'engine'\) stop_current_engine\(\);/.test(psrc)
-       && /if \(FOURPC_ENGINES\.includes\(next\) && !FOURPC_ENGINES\.includes\(config\.engine\) && !fourpc_prev_engine\) \{\s*fourpc_prev_engine = config\.engine;\s*fourpc_follow_save\(\);\s*\}/.test(declSrc(psrc, 'fourpc_remember_engine'))); }
+       && /if \(FOURPC_ENGINES\.includes\(next\) && !FOURPC_ENGINES\.includes\(popup\.config\.engine\) && !fourpc_prev_engine\) \{\s*fourpc_prev_engine = popup\.config\.engine;\s*fourpc_follow_save\(\);\s*\}/.test(declSrc(psrc, 'fourpc_remember_engine'))); }
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource();
     // the Humanize guards: run the real block against the real chess.js
     const hzGuards = declsOf(psrc, HZ_GUARD_NAMES);
@@ -3469,7 +3469,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const s = panelSource();
     // the gate this depends on: Manual Mode holds the 4PC automove
-    ok('X1-5: the 4PC automove is gated on Manual Mode', /if \(ours && config\.autoplay && !config\.help_mode && !config\.manual_mode\) request_automove_4pc\(best\);/.test(s));
+    ok('X1-5: the 4PC automove is gated on Manual Mode', /if \(ours && popup\.config\.autoplay && !popup\.config\.help_mode && !popup\.config\.manual_mode\) request_automove_4pc\(best\);/.test(s));
     const c = vm.createContext({JSON, console: {log() {}, warn() {}}, listener: null,
         chrome: {storage: {onChanged: {addListener(f) { c.listener = f; }}}}});
     vm.runInContext(`var config_watch_on = false, PANEL_BOOTED = true, resync_after_config_change = false, fen_request_inflight = false, setup_fen = null;
@@ -10611,7 +10611,7 @@ const G1 = (() => {
         vm.runInContext(`var config = {autoplay: false, compute_time: 300, multiple_lines: 1};
             var fourpc_last = '', fourpc_busy = false, fourpc_pending = null, board4pc = null, FOURPC_GRACE_MS = 15000;
         ${FOURPC_IFACE}
-            const PANEL_ROOT = {getElementById() { return null; }};
+            var PANEL_ROOT = {getElementById() { return null; }};
             function i18n(k, d, v) { return (dict[k] ?? d).replace(/\\{(\\w+)\\}/g, (m, n) => (v && n in v ? v[n] : m)); }
             function clear_idle_reason() {} function show_4pc_board() {} function set_detection_status() {} function fourpc_drain() {}
             function is_fourpc_engine() { return true; } function update_best_move() {} function update_evaluation(t) { shown.push(t); }
@@ -12404,7 +12404,7 @@ const G1 = (() => {
     ok('VIS-PANELBOARD-10: ...and a Square Control Heatmap change too', run('square_heatmap', true) === 0, run('square_heatmap', true));
     ok('VIS-PANELBOARD-10: ...on the 8x8 board both still repaint at once', run('material_balance', false) === 1 && run('square_heatmap', false) === 1);
     ok('VIS-PANELBOARD-10: ...and leaving 4-player chess repaints the 8x8 board (with the current overlays)',
-       /function hide_4pc_board\(\) \{[\s\S]*?board\.position\(board\.position\(\)\);/.test(s));
+       /function hide_4pc_board\(\) \{[\s\S]*?popup\.board\.position\(popup\.board\.position\(\)\);/.test(s));
 }
 // ---- audit 3.1.343 POPUP4-VIS-10: the overridden Autoplay row showed the custom tip and a native title tooltip at once ----
 {
