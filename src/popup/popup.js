@@ -6675,7 +6675,7 @@ function health_state() {
         lines: effective_multipv(),
         needsLines: [...MULTIPV_FLOOR_MODES.filter(k => config?.[k]), ...(config && style_needs_lines() ? ['playstyle'] : [])],
         playerBook: config?.player_book
-            ? {who: parse_player_book_user(), loaded: !!player_book, games: player_book_games,
+            ? {who: parse_player_book_user(), ...player_book_status(),
                raw: String(config.player_book_user || '').trim(),
                valid: PLAYER_BOOK_USER_RE.test(String(config.player_book_user || '').trim())} : null,
         tablebase: tablebase_enabled()
@@ -8308,7 +8308,7 @@ function watch_config_changes() {
                 if (key === 'move_notation') { render_explorer(); render_panel_line(); }
                 // a different player or filter is a different book
                 if (key === 'player_book' || key === 'player_book_user' || key === 'player_book_wins') {
-                    player_book = null; player_book_for = ''; player_book_games = 0;
+                    reset_player_book();
                     maybe_player_book();
                     update_best_move(null);
                 }
@@ -9605,6 +9605,18 @@ function player_book_cache_write(key, built) {
         if (rec.length > PLAYER_BOOK_CACHE_MAX) return;
         MephistoConfig.set(PLAYER_BOOK_CACHE_KEY, rec);
     } catch (e) { /* a book that will not serialise is simply not cached */ }
+}
+
+// A different player or filter is a different book: forget this one, so the next lookup asks again.
+function reset_player_book() {
+    player_book = null;
+    player_book_for = '';
+    player_book_games = 0;
+}
+
+// For the self-test: whether a book is loaded, from how many games.
+function player_book_status() {
+    return {loaded: !!player_book, games: player_book_games};
 }
 
 // The key carries the wins-only flag: the same games make a different book.

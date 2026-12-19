@@ -519,7 +519,23 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
         + 'var chrome = {runtime: {sendMessage() { FETCHES++; }, lastError: null}};\n'
         + 'var STORE = {};\n'
         + 'var MephistoConfig = {get: (k) => (k in STORE) ? STORE[k] : null, set: (k, v) => { STORE[k] = v; }};\n'
-        + pj.slice(pj.indexOf('const OPP_PREP_MIN_CLOCK_S'), pj.indexOf('const SECOND_OPINION_LOW')), c);
+        // opponent prep, the session line, the end-game rules and the player book, by name
+        + declsOf(pj, [
+            'OPP_PREP_MIN_CLOCK_S', 'OPP_PREP_MAX_PLY', 'game_max_clock_s', 'opp_prep_for',
+            'opp_prep_book', 'opp_prep_games', 'LOOKUP_RETRY_MS', 'opp_prep_failed', 'lookup_cooling',
+            'opp_prep_long_enough', 'maybe_opponent_prep', 'build_moves_book', 'build_opp_prep_book',
+            'opp_prep_label', 'SESSION_KEY', 'SESSION_OPEN_MAX', 'session_day', 'session_fresh',
+            'session_game_id', 'session_fold', 'session', 'session_my_game', 'session_restore',
+            'session_save', 'session_note_move', 'session_note_game', 'session_live_accuracy',
+            'session_stats_label', 'END_GAME_STREAK', 'AUTO_DRAW_MIN_FULLMOVE', 'resign_refused',
+            'resign_streak', 'end_game_key', 'auto_resign_cp', 'AUTO_DRAW_CP', 'auto_draw_cp',
+            'TB_NOT_LOST', 'end_game_action', 'game_fullmove', 'hz_game_mark', 'hz_same_game',
+            'resign_gave_up', 'maybe_end_game', 'PLAYER_BOOK_MAX_PLY', 'PLAYER_BOOK_MIN', 'player_book',
+            'player_book_for', 'player_book_games', 'player_book_failed', 'PLAYER_BOOK_USER_RE',
+            'parse_player_book_user', 'PLAYER_BOOK_TTL_MS', 'PLAYER_BOOK_CACHE_KEY',
+            'PLAYER_BOOK_CACHE_MAX', 'player_book_cache_read', 'player_book_cache_write',
+            'reset_player_book', 'player_book_status', 'maybe_player_book', 'player_book_at',
+            'player_book_pick', 'player_book_label']), c);
     const who = (v, prefix) => { c.config = {player_book_user: v}; c.detected_prefix = prefix; return c.parse_player_book_user(); };
     eq('a bare name means the site you are on', who('magnus', 'li'), {site: 'lichess', name: 'magnus'});
     eq('a prefix says which archive', who('chesscom:hikaru', 'li'), {site: 'chesscom', name: 'hikaru'});
@@ -563,6 +579,10 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     c.maybe_player_book();
     ok('a cached book loads with no request at all',
        vm.runInContext('FETCHES', c) === 0 && vm.runInContext('player_book_games', c) === 7);
+    eq('the self-test reads the loaded book and its game count', c.player_book_status(), {loaded: true, games: 7});
+    c.reset_player_book();
+    ok('a changed player or filter forgets the book, so the next position asks again',
+       JSON.stringify(c.player_book_status()) === '{"loaded":false,"games":0}' && vm.runInContext('player_book_for', c) === '');
     vm.runInContext('STORE = {}; player_book = null; player_book_for = ""; FETCHES = 0;', c);
     c.maybe_player_book();
     ok('...and an empty cache still asks', vm.runInContext('FETCHES', c) === 1);
