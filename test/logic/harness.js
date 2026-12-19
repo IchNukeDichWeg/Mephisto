@@ -15,6 +15,9 @@ vm.createContext = (o) => {
         o.i18n = (key, dflt, vars) => String(dflt ?? key)
             .replace(/\{(\w+)\}/g, (m, k) => (vars && k in vars) ? String(vars[k]) : m);
     }
+    // A panel part split out of popup.js reads popup.js's state as `popup.NAME` (see the `popup` object
+    // there). A slice under test has its state as the context's globals, so `popup` is the context.
+    if (!('popup' in o)) o.popup = o;
     return createContext(o);
 };
 

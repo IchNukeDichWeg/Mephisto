@@ -54,6 +54,7 @@
         "src/popup/chess-utils.js",
         "src/popup/humanize-core.js",
         "src/popup/humanize-model.js",
+        "src/popup/playstyle.js",
         "src/popup/popup.js",
         "src/scripts/content-script.js"
       ]
