@@ -14062,3 +14062,24 @@ const G1 = (() => {
     clock.t += 1000; timers.shift().f();
     ok('RESYNC-GAP-1: ...but not when a move went out meanwhile (a re-search would play a second one)', c.searched === 2, c.searched);
 }
+
+// ---- PART-CALLS-1: the state a part keeps private is still reset and set from popup.js ----
+// A part's interface function can be correct and never called: these pin each call site.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = panelSource();
+    const newPos = declSrc(psrc, 'on_new_pos'), watch = declSrc(psrc, 'watch_config_changes'), boot = declSrc(psrc, 'initPanel');
+    ok('PART-CALLS-1: a new game resets Opponent Prep and the end-game rules',
+       /game_max_clock_s = 0;\s*reset_opponent_prep\(\);\s*reset_end_game\(\);/.test(newPos));
+    ok('PART-CALLS-1: a panel reopen resets the four-player lane', /PANEL_BOOTED = true;\s*reset_fourpc_lane\(\);/.test(boot));
+    ok('PART-CALLS-1: the arrows the page reports are handed to the User Arrows part',
+       /if \(Array\.isArray\(response\.userArrows\)\) \{\s*set_user_arrows\(response\.userArrows\);\s*return;/.test(psrc));
+    ok('PART-CALLS-1: an arrow setting redraws the arrow labels',
+       /if \(key === 'user_arrow_evals' \|\| key === 'user_arrow_replies' \|\| key === 'arrow_eval_side'\) \{\s*if \(key === 'user_arrow_evals' && !value\) ua_dispose\(\);\s*redraw_user_arrows\(\);/.test(watch));
+    ok('PART-CALLS-1: a player-book setting resets the book before asking again',
+       /if \(key === 'player_book' \|\| key === 'player_book_user' \|\| key === 'player_book_wins'\) \{\s*reset_player_book\(\);\s*maybe_player_book\(\);/.test(watch));
+    ok('PART-CALLS-1: a Human Reply rating change forgets the old replies',
+       /if \(key === 'threat_human' \|\| key === 'threat_human_elo'\) \{\s*last_eval\.humanReply = null;\s*forget_human_replies\(\);/.test(watch));
+    ok('PART-CALLS-1: a Second Opinion rating change forgets the old choices',
+       /forget_human_choices\(\);/.test(declSrc(psrc, 'second_opinion_rating_changed')));
+}
