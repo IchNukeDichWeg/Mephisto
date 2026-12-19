@@ -277,7 +277,7 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc, panelFiles, panelSource} = requir
        && !/id="qs_maia_row"/.test(ph) && !/id="qs_maia2_row"/.test(ph));
     const psrc = panelSource();
     ok('Opponent\'s rating Same/Theirs switches the entry between Maia-3 and Maia-2 with an engine reload; Maia-2\'s own side is the Play-like rating',
-       /const want = b\.dataset\.v === '1' \? 'maia2' : 'maia3';\s*if \(want === config\.engine\) return;\s*stop_current_engine\(\);[^\n]*\n\s*save\('engine', want\);\s*panel_reload\(\);/.test(psrc)
+       /const want = b\.dataset\.v === '1' \? 'maia2' : 'maia3';\s*if \(want === config\.engine\) return;\s*stop_current_engine\(\);[^\n]*\n\s*save_setting\('engine', want\);\s*panel_reload\(\);/.test(psrc)
        && /maia2_self_elo: JSON\.parse\(MephistoConfig\.get\('maia3_elo'\)\) \|\| 1500,/.test(psrc));
     // the opponent's rating: read off the page only for Maia-2, rounded into the net's range
     const sent = [], saved = {}, c = vm.createContext({config: {engine: 'maia2', maia2_oppo_elo: 1500}, PANEL_ROOT: null, last_eval: {fen: 'x'},
@@ -1675,7 +1675,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        && off('simon_says_mode', true, {manual_mode: true, autoplay: false}).join() === 'manual_mode'
        && off('autoplay', false, all).length === 0 && off('premove', true, all).length === 0, [off('autoplay', true, all), off('help_mode', true, {autoplay: true})]);
     ok('SIMP-MOVES: the quick toggles (and so their hotkeys) and the custom toggles both apply it, before the keep-alive reads the owners',
-       /save\(key, elem\.checked\);\n(\s*\/\/[^\n]*\n)+\s*for \(const o of move_owners_off\(key, elem\.checked, config\)\) \{\n\s*config\[o\] = false;\n\s*save\(o, false\);[\s\S]{0,260}\n\s*\}\n\s*keep_alive\(keep_alive_wanted\(\), true\);/.test(psrc)
+       /save_setting\(key, on\);\n(\s*\/\/[^\n]*\n)+\s*for \(const o of move_owners_off\(key, on, config\)\) \{\n\s*config\[o\] = false;\n\s*save_setting\(o, false\);[\s\S]{0,260}\n\s*\}\n\s*keep_alive\(keep_alive_wanted\(\), true\);/.test(psrc)
        && /for \(const o of move_owners_off\(c\.setting, on, config\)\) \{\n\s*const ob = PANEL_ROOT\.getElementById\(HOTKEY_TOGGLES\[o\] \|\| ''\);\n\s*if \(ob\) \{ ob\.checked = false; ob\.dispatchEvent\(new Event\('change'\)\); \}/.test(psrc));
     const locs = fs.readdirSync(ROOT + '/src/i18n/locales').map(f => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8')));
     ok('SIMP-MOVES: label and tip in all 14 locales; the options reuse the panel names; the four per-row settings tips are gone',
@@ -4229,7 +4229,7 @@ const G7 = (() => {
     const opts = (h, id) => [...(h.slice(h.indexOf(`<select id="${id}"`), h.indexOf('</select>', h.indexOf(`<select id="${id}"`))).matchAll(/value="([a-z]+)"/g))].map(m => m[1]).join();
     ok('SIMP-TBSHOW: the panel select offers the same three choices, writes tablebase_show, shows while the tablebase is on, and follows a change made elsewhere',
        opts(ph, 'qs_tb_show') === 'both,tablebase,engine'
-       && /config\.tablebase_show = v;\n\s+save\('tablebase_show', v\);/.test(pj)
+       && /config\.tablebase_show = v;\n\s+save_setting\('tablebase_show', v\);/.test(pj)
        && /row\.style\.display = config\.tablebase \? '' : 'none';/.test(pj)
        && /\['qs_tb_show', tb_show\(\)\]/.test(pj) && /'playstyle', 'tablebase_show',/.test(pj));
 }

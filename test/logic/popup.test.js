@@ -13,6 +13,9 @@ const declsOf = (s, names) => names.map(n => declSrc(s, n)).join('\n');
 // the 4PC lane's own interface, for harnesses that hold its state as context globals
 const FOURPC_IFACE = declsOf(panelSource(), ['reset_fourpc_lane', 'fourpc_forget_last', 'fourpc_board_shown', 'fourpc_remember_engine']);
 // Session Stats, whole (src/popup/session-stats.js)
+// the panel's settings wiring: init_quick_settings and every function it calls that is declared for it
+const QUICK_SETTINGS = ['init_quick_settings', ...[...declSrc(panelSource(), 'init_quick_settings').matchAll(/^    (\w+)\(\);/gm)].map(m => m[1]),
+    'on_toggle_changed', 'save_setting', 'reanalyse_position'];
 const SESSION_BLOCK = ['SESSION_KEY', 'SESSION_OPEN_MAX', 'session_day', 'session_fresh', 'session_game_id', 'session_fold', 'session',
     'session_my_game', 'session_restore', 'session_save', 'session_note_move', 'session_note_game', 'session_live_accuracy',
     'session_stats_label'];
@@ -1936,7 +1939,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     ok('a standard-only engine never keeps a variant: at boot, and when it is selected',
        /if \(NO_CHESS960_ENGINES\.includes\(config\.engine\) && config\.variant !== 'chess'\) \{\s*config\.variant = 'chess';/.test(psrc)
-       && (/NO_CHESS960_ENGINES\.includes\(eng\)\) save\('variant', 'chess'\);/.test(psrc) || /const keeps960 = !FAIRY_ENGINES\.includes\(eng\) && !NO_CHESS960_ENGINES\.includes\(eng\);/.test(psrc))); }
+       && (/NO_CHESS960_ENGINES\.includes\(eng\)\) save_setting\('variant', 'chess'\);/.test(psrc) || /const keeps960 = !FAIRY_ENGINES\.includes\(eng\) && !NO_CHESS960_ENGINES\.includes\(eng\);/.test(psrc))); }
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const osrc = fs.readFileSync(ROOT + '/src/offscreen/offscreen.js', 'utf8');
     ok('an open panel keeps its engine lease between moves',
@@ -2735,13 +2738,13 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        /<button id="qs_more_play" class="qs-more-btn" type="button" aria-expanded="false" aria-controls="qs_more_play_body">/.test(ph)
        && /<button id="qs_more_engine" class="qs-more-btn" type="button" aria-expanded="false" aria-controls="qs_more_engine_body">/.test(ph) && !/\.qs-more\s*\{/.test(pc));
     // the wiring, run: one state for both buttons, read from and written to panel_more
-    const a = pj.indexOf('    const more_btns = ['), wiring = a < 0 ? '' : pj.slice(a, pj.indexOf('    // Threads is a count of real cores', a));
+    const wiring = declSrc(pj, 'wire_more_folds');
     const mk = (id, ctl) => ({id, ctl, attrs: {'aria-expanded': 'false', 'aria-controls': ctl}, ev: {}, setAttribute(k, v) { this.attrs[k] = v; }, getAttribute(k) { return this.attrs[k]; }, addEventListener(t, f) { this.ev[t] = f; }});
     const run = (stored) => {
         const b1 = mk('qs_more_play', 'qs_more_play_body'), b2 = mk('qs_more_engine', 'qs_more_engine_body');
         const bodies = {qs_more_play_body: {hidden: true}, qs_more_engine_body: {hidden: true}}, saved = [];
-        const c = vm.createContext({PANEL_ROOT: {querySelectorAll: () => [b1, b2], getElementById: (i) => bodies[i]}, MephistoConfig: {get: () => stored}, save: (k, v) => saved.push([k, v])});
-        vm.runInContext('(function () {' + wiring + '})()', c);
+        const c = vm.createContext({PANEL_ROOT: {querySelectorAll: () => [b1, b2], getElementById: (i) => bodies[i]}, MephistoConfig: {get: () => stored}, save_setting: (k, v) => saved.push([k, v])});
+        vm.runInContext(wiring + '; wire_more_folds()', c);
         const snap = () => [b1.attrs['aria-expanded'], b2.attrs['aria-expanded'], bodies.qs_more_play_body.hidden, bodies.qs_more_engine_body.hidden].join();
         const out = [snap()]; b1.ev.click(); out.push(snap()); b2.ev.click(); out.push(snap());
         return {out, saved: JSON.stringify(saved)};
@@ -3024,9 +3027,9 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = panelSource();
-    const a = src.indexOf("['qs_lines', 'multiple_lines', v => parseInt(v) || 1],"), b = src.indexOf('if (is_remote() && (', a);
+    const rows = declSrc(src, 'wire_engine_options');
     ok('the qs_lines change handler re-searches at the new width and leaves the Playstyle row alone',
-       /if \(key === 'multiple_lines'\) search_again_at_new_width\(\);/.test(src.slice(a, b)) && !/update_playstyle_row/.test(src.slice(a, b)));
+       /if \(key === 'multiple_lines'\) search_again_at_new_width\(\);/.test(rows) && !/update_playstyle_row/.test(rows));
 }
 // ---- audit 3.1.328 OPT-5: the Tablebase Display row follows the Tablebase toggle ----
 {
@@ -4199,7 +4202,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         try { l = run('sf19').join(','); } catch (e) { l = 'threw ' + e.message; }
         ok('...a WASM engine queues MultiPV and searches again, as the stepper always did', l === 'abandon,queue MultiPV 5,search', l);
         // the wiring: the panel stepper (any engine) and the Settings-page listener (multiple_lines and humanize)
-        const st = psrc.slice(psrc.indexOf("['qs_lines', 'multiple_lines'"), psrc.indexOf('// engine settings that genuinely need a full re-init'));
+        const st = declSrc(psrc, 'wire_engine_options');
         ok('...the panel Lines stepper calls it on every engine', /if \(key === 'multiple_lines'\) search_again_at_new_width\(\);/.test(st), null);
         const ls = (declsOf(psrc, ['watch_config_changes']) + '\n');
         ok('OPT-2: a Settings-page Multi Lines, Humanize or Playstyle change calls it in the open panel',
@@ -5425,7 +5428,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const psrc = panelSource();
-    const iqs = declSrc(psrc, 'init_quick_settings');
+    const iqs = declsOf(psrc, QUICK_SETTINGS);
     // runs the REAL init_quick_settings; every name it does not find here is a recording no-op
     const drive = (ids, engine, held, act) => {
         const calls = [], els = {};
@@ -7063,9 +7066,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const src = panelSource();
     const fn = (head) => { const a = src.indexOf(head); return a < 0 ? '' : src.slice(a, src.indexOf('\n}\n', a) + 3); };
     const line = (head) => { const a = src.indexOf(head); return a < 0 ? '' : src.slice(a, src.indexOf('\n', a)); };
-    // the panel's select handler, from its lookup to the next control
-    const q0 = src.indexOf("const tbSel = PANEL_ROOT.getElementById('qs_tb_show');"), q1 = src.indexOf("const styleSel = PANEL_ROOT.getElementById('qs_playstyle');", q0);
-    const quick = q0 < 0 || q1 < 0 ? '' : src.slice(q0, q1);
+    // the panel's select and its handler
+    const quick = declSrc(src, 'wire_tablebase_show');
     // the settings-page path's repaint for the same keys
     const watch = line("if (key === 'tablebase' || key === 'tablebase_show') {");
     const code = [line('const TB_SHOW_MODES ='), fn('function tb_show() {'), line('function tb_show_tb()'), line('function tb_show_engine('),
@@ -7081,12 +7083,12 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         vm.runInContext(`var config = {computer_evaluation: true, tablebase_show: 'both'}, last_eval = {fen: 'K'};
             var last_eval_string = null;
             function tablebase_label() { return 'Tablebase: winning'; } function tablebase_pick() { return 'a1a2'; }
-            function save(k, v) { saved[k] = v; } function draw_moves() {} function update_best_move() {} function push_config() {}
+            function save_setting(k, v) { saved[k] = v; } function draw_moves() {} function update_best_move() {} function push_config() {}
             function update_tb_show_row() {}
             ${code}
-            function wire() {${quick}\n}
+            ${quick}
             function settings_change(key) {${watch}\n}`, c);
-        vm.runInContext("update_evaluation('Score: 2.31 at depth 24'); wire();", c);
+        vm.runInContext("update_evaluation('Score: 2.31 at depth 24'); wire_tablebase_show();", c);
         return {c, evalEl, sel, fire: () => onChange()};
     };
     {
@@ -9314,7 +9316,7 @@ const G1 = (() => {
     ok('SIMP-STYLE: the row applies at Multi Lines 1; a cloud, remote or four-player engine and a Fairy variant still hide it', ap.join() === 'true,true,false,false,false,false', ap);
     ok('SIMP-STYLE: the health check names the style when it is what needs the second line',
        /needsLines: \[\.\.\.MULTIPV_FLOOR_MODES\.filter\(k => config\?\.\[k\]\), \.\.\.\(config && style_needs_lines\(\) \? \['playstyle'\] : \[\]\)\],/.test(psrc));
-    const sh = psrc.slice(psrc.indexOf("const styleSel = PANEL_ROOT.getElementById('qs_playstyle');"), psrc.indexOf('\n    }\n', psrc.indexOf("const styleSel = PANEL_ROOT.getElementById('qs_playstyle');")));
+    const sh = declSrc(psrc, 'wire_playstyle');
     ok('SIMP-STYLE: the panel select re-searches when the style moves the width; the settings mirror no longer reads Multi Lines',
        /const width = effective_multipv\(\);[\s\S]*?if \(effective_multipv\(\) !== width\) search_again_at_new_width\(\);/.test(sh)
        && !/multipv_range\.registerChangeListener\(sync_playstyle_row\)/.test(gj) && !/multipv_range\.getValue\(\)\) \|\| 1\) >= 2/.test(gj));
@@ -10274,7 +10276,7 @@ const G1 = (() => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const pj = panelSource();
     try {
-        const a = pj.indexOf('    // Tab strip:'), wiring = a < 0 ? '' : pj.slice(a, pj.indexOf('    // MORE folds', a));
+        const wiring = declSrc(pj, 'wire_tab_strip');
         const store = {};
         // one panel build: the markup opens on Play; returns the tabs, the panels and the saves
         const build = () => {
@@ -10283,8 +10285,8 @@ const G1 = (() => {
             const tabs = [tab('qsp_play', true), tab('qsp_engine', false)];
             const panels = {qsp_play: {classList: cls(true)}, qsp_engine: {classList: cls(false)}};
             const c = vm.createContext({PANEL_ROOT: {querySelectorAll: () => tabs, getElementById: (i) => panels[i]},
-                MephistoConfig: {get: (k) => store[k]}, save: (k, v) => { store[k] = JSON.stringify(v); }, JSON});
-            vm.runInContext('(function () {' + wiring + '})()', c);
+                MephistoConfig: {get: (k) => store[k]}, save_setting: (k, v) => { store[k] = JSON.stringify(v); }, JSON});
+            vm.runInContext(wiring + '; wire_tab_strip()', c);
             const open = () => tabs.filter(t => t.attrs['aria-selected'] === 'true').map(t => t.dataset.panel).join()
                 + '|' + Object.keys(panels).filter(k => panels[k].classList.s.has('qs-on')).join();
             return {tabs, open};
@@ -10354,9 +10356,9 @@ const G1 = (() => {
             fire('change');
             ok('RARE-4: a change made in code (the 4PC engine switch) applies at once', n() === 1, n());
         }
-        const elo = pj.slice(pj.indexOf("const eloSlider = PANEL_ROOT.getElementById('qs_elo');"), pj.indexOf('// Memory is the last value slider'));
-        ok('RARE-4: the Elo slider saves each step and settles its reload', /addEventListener\('change', \(\) => save\('elo'/.test(elo) && /on_settled_change\(eloSlider, panel_reload\)/.test(elo) && !/panel_reload\(\); \}\);/.test(elo), elo);
-        const sel = pj.slice(pj.indexOf("['qs_engine', 'engine', v => v],"), pj.indexOf('// One Maia entry, one rating'));
+        const elo = declSrc(pj, 'wire_elo_slider');
+        ok('RARE-4: the Elo slider saves each step and settles its reload', /addEventListener\('change', \(\) => save_setting\('elo'/.test(elo) && /on_settled_change\(eloSlider, panel_reload\)/.test(elo) && !/panel_reload\(\); \}\);/.test(elo), elo);
+        const sel = declSrc(pj, 'wire_engine_and_variant');
         ok('RARE-4: the Engine and Variant selects apply through the same settle', /on_settled_change\(elem, \(\) => \{/.test(sel) && !/elem\.addEventListener\('change'/.test(sel));
     } catch (e) { fails++; console.log('FAIL RARE-4 threw: ' + (e && e.stack || e)); }
 }
@@ -11193,7 +11195,7 @@ const G1 = (() => {
     } catch (e) { st = 'threw ' + e.message; }
     ok('POPUP2-RARE-4 (3.1.343): Puzzle Mode switched on in Settings drops the stale explorer answer', Array.isArray(st) && st[0] === null && st[1] === null, st);
     // the panel's own toggle runs the same reset before its explorer branch
-    const iqs = declSrc(psrc, 'init_quick_settings');
+    const iqs = declSrc(psrc, 'on_toggle_changed');
     ok('POPUP2-RARE-4 (3.1.343): the panel\'s Puzzle Mode toggle drops it too and re-runs the explorer branch',
        /if \(key === 'puzzle_mode'\) \{ explorer_data = null; explorer_error = null; explorer_error_kind = null; \}\s*if \(key === 'explorer' \|\| key === 'book_play' \|\| key === 'puzzle_mode'\) \{/.test(iqs));
 }
@@ -13137,7 +13139,7 @@ const G1 = (() => {
         ok('VIS-CSS-28: the Engine select title is the full selected engine name', sel.title === 'Maia (plays like a rating)', sel.title);
         sel.selectedIndex = -1; c.show_selected_name(sel);
         ok('...and empty, not a throw, with nothing selected', sel.title === '', sel.title);
-        const init = declSrc(src, 'init_quick_settings');
+        const init = declSrc(src, 'wire_engine_and_variant');
         ok('...set when the panel opens with the stored engine and on every change',
            /elem\.value = config\[key\];\s*\n\s*if \(key === 'engine'\) show_selected_name\(elem\);\s*\n\s*(elem\.addEventListener\('change', |on_settled_change\(elem, )\(\) => \{\s*\n\s*if \(key === 'engine'\) show_selected_name\(elem\);/.test(init));   // on_settled_change since 90ca689b (arrow keys rebuild once)
     } catch (e) { fails++; console.log('FAIL VIS-CSS-28 threw: ' + (e && e.stack || e)); }
@@ -13325,15 +13327,14 @@ const G1 = (() => {
         ok('...only the selected tab is a Tab stop in the markup',
            tabTags.filter(t => /aria-selected="true"/.test(t)).every(t => !/tabindex/.test(t)) && tabTags.filter(t => /aria-selected="false"/.test(t)).every(t => /tabindex="-1"/.test(t)), tabTags);
         // the strip's own code, run on two fake tabs and their panels
-        const init = declSrc(s, 'init_quick_settings');
-        const strip = init.slice(init.indexOf('const tabs = ['), init.indexOf('// MORE folds'));
+        const strip = declSrc(s, 'wire_tab_strip') + '; wire_tab_strip()';
         const mk = (name, sel) => ({dataset: {panel: 'qsp_' + name}, attrs: {'aria-selected': String(sel)}, tabIndex: sel ? 0 : -1, h: {}, focused: 0,
             setAttribute(k, v) { this.attrs[k] = v; }, addEventListener(t, f) { this.h[t] = f; }, focus() { this.focused++; }, click() { this.h.click(); }});
         const play = mk('play', true), eng = mk('engine', false);
         const panels = {qsp_play: new Set(['qs-on']), qsp_engine: new Set()};
         const root = {querySelectorAll: () => [play, eng],
             getElementById: (id) => ({classList: {toggle: (c, on) => on ? panels[id].add(c) : panels[id].delete(c)}})};
-        vm.runInContext(strip, vm.createContext({PANEL_ROOT: root, MephistoConfig: {get: () => null}, save() {}}));   // the open tab is remembered (panel_tab)
+        vm.runInContext(strip, vm.createContext({PANEL_ROOT: root, MephistoConfig: {get: () => null}, save_setting() {}}));   // the open tab is remembered (panel_tab)
         const key = (t, k) => { const e = {key: k, stopped: false, prevented: false, preventDefault() { this.prevented = true; }, stopPropagation() { this.stopped = true; }}; t.h.keydown(e); return e; };
         const right = key(play, 'ArrowRight');
         ok('...ArrowRight moves focus to the next tab and shows its panel',
@@ -13424,7 +13425,7 @@ const G1 = (() => {
         c.paint_memory_label();
         ok('SHOT-PANEL-17: the Memory label carries the unit in the UI language (ru)', label.textContent === '512 МБ', label.textContent);
         ok('...no bare "MB" is left in the markup outside the value span', !/<\/span>\s*MB\)/.test(html) && /id="qs_memory_val">512 MB</.test(html));
-        const init = declSrc(s, 'init_quick_settings');
+        const init = declSrc(s, 'wire_memory_label');
         ok('...the drag repaints it through the same function', /memSlider\.addEventListener\('input', paint_memory_label\)/.test(init));
         ok('...and so does a language change', /paint_memory_label\(\)/.test(declSrc(s, 'apply_language')));
         // Elo: both full-strength ends say it the same way, translated
@@ -14088,7 +14089,20 @@ const G1 = (() => {
     ok('PART-CALLS-1: a Second Opinion rating change forgets the old choices',
        /forget_human_choices\(\);/.test(declSrc(psrc, 'second_opinion_rating_changed')));
     ok('PART-CALLS-1: the 4PC mode menu has the next push analysed again',
-       /save\('fourpc_mode', modeSel\.value\);\s*fourpc_forget_last\(\);/.test(declSrc(psrc, 'init_quick_settings')));
+       /save_setting\('fourpc_mode', modeSel\.value\);\s*fourpc_forget_last\(\);/.test(declSrc(psrc, 'wire_fourpc_mode')));
+    ok('PART-CALLS-1: the settings are wired in one call each, the toggles through on_toggle_changed and the slider fills last',
+       QUICK_SETTINGS.length === 24 && QUICK_SETTINGS[20] === 'wire_range_fills'
+       && /addEventListener\('change', \(\) => on_toggle_changed\(key, elem\.checked\)\);/.test(declSrc(psrc, 'wire_toggles')));
+    // run: a real switch flipped in the panel reaches the store, and takes the other move owner off there too
+    {
+        const store = {}, box = {checked: true};
+        const c2 = vm.createContext({JSON, store, MephistoConfig: {set: (k, v) => { store[k] = v; }}, PANEL_ROOT: {getElementById: () => box}, HOTKEY_TOGGLES: {help_mode: 'qs_help'},
+            config: {help_mode: true, autoplay: false}, last_eval: {fen: ''}, setup_fen: null, search_active: false});
+        for (const n of ['request_clear_hint', 'keep_alive', 'keep_alive_wanted', 'mark_autoplay_overridden', 'fourpc_forget_last', 'our_side', 'is_remote', 'abandon_search', 'push_config']) c2[n] = () => {};
+        vm.runInContext(declsOf(psrc, ['move_owners_off', 'save_setting', 'reanalyse_position', 'on_toggle_changed']) + "; on_toggle_changed('autoplay', true);", c2);
+        ok('PART-CALLS-1: a flipped switch is stored, and so is the move owner it replaces',
+           store.autoplay === 'true' && store.help_mode === 'false' && c2.config.autoplay === true && box.checked === false, store);
+    }
     ok('PART-CALLS-1: the engine router hands the bench client its messages',
        /if \(msg\.clientId === bench_client\(\)\) \{ bench_on_message\(msg\); return; \}/.test(psrc));
     ok('PART-CALLS-1: a bestmove runs a deferred engine-advice bench once idle',

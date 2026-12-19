@@ -588,7 +588,7 @@ print(json.dumps(seen))`;
     await vm.runInContext(`request_remote_analysis('startfen', 300, 'e2e4')`, c);
     ok('L17: ...and leaves the key out when no width is known (the server keeps its own)', c.posted[0] && !('multipv' in JSON.parse(JSON.stringify(c.posted[0][1]))), c.posted[0]);
     // 3. the panel's own Humanize switch takes the Multi Lines path (the HTTP search waits for the configure there)
-    const h = s.indexOf("if (key === 'humanize') {"), blk = s.slice(h, s.indexOf('\n            }\n', h));
+    const tog = declSrc(s, 'on_toggle_changed'), h = tog.indexOf("if (key === 'humanize') {"), blk = tog.slice(h, tog.indexOf('\n    }\n', h));
     ok('L17: the panel\'s Humanize switch re-searches through search_again_at_new_width', h > 0 && /search_again_at_new_width\(\);/.test(blk)
        && !/request_remote_configure\(/.test(blk), blk.slice(0, 200));
 })();

@@ -1121,14 +1121,45 @@ function on_settled_change(el, apply) {
     el.addEventListener('blur', () => { if (timer) run(); else stepping = false; });
 }
 
+// Every control of the panel gets its stored value and its listener, once per boot.
 function init_quick_settings() {
-    const save = (key, value) => MephistoConfig.set(key, JSON.stringify(value));
-    // re-analyse under a changed setting; a held position gets no page scrape, so search it again here
-    const reanalyse = () => { abandon_search(); if (setup_fen) search_same_position(); else last_eval.fen = ''; };
-    // Tab strip: pure show/hide; every control is bound by id. The open tab is kept in config key panel_tab,
-    // like the fold below: an Elo, Variant or Maia-opponent change rebuilds the panel from the markup, which
-    // opened on Play, away from the Engine control just used. The ARIA tabs pattern: only the selected
-    // tab is a Tab stop and the arrow keys (Home/End) move between tabs, so Tab goes on into the panel.
+    wire_tab_strip();
+    wire_more_folds();
+    wire_steppers();
+    wire_toggles();
+    wire_turn_switch();
+    wire_move_time();
+    wire_search_limit();
+    wire_engine_options();
+    wire_engine_and_variant();
+    wire_maia_rows();
+    wire_panel_style();
+    wire_tablebase_show();
+    wire_playstyle();
+    show_engine_rows();
+    wire_fourpc_mode();
+    wire_bot_row();
+    wire_variant_detect();
+    wire_elo_slider();
+    wire_memory_label();
+    wire_range_fills();   // last: the Elo and Maia sliders have their real ranges by now
+}
+
+function save_setting(key, value) {
+    MephistoConfig.set(key, JSON.stringify(value));
+}
+
+// Re-analyse under a changed setting; a held position gets no page scrape, so search it again here
+function reanalyse_position() {
+    abandon_search();
+    if (setup_fen) search_same_position(); else last_eval.fen = '';
+}
+
+// Tab strip: pure show/hide; every control is bound by id. The open tab is kept in config key panel_tab,
+// like the fold below: an Elo, Variant or Maia-opponent change rebuilds the panel from the markup, which
+// opened on Play, away from the Engine control just used. The ARIA tabs pattern: only the selected
+// tab is a Tab stop and the arrow keys (Home/End) move between tabs, so Tab goes on into the panel.
+function wire_tab_strip() {
     const tabs = [...PANEL_ROOT.querySelectorAll('.qs-tab')];
     const show_tab = (tab) => {
         for (const t of tabs) {
@@ -1145,7 +1176,7 @@ function init_quick_settings() {
     for (const tab of tabs) {
         tab.addEventListener('click', () => {
             show_tab(tab);
-            save('panel_tab', tab.dataset.panel);
+            save_setting('panel_tab', tab.dataset.panel);
         });
         tab.addEventListener('keydown', (e) => {
             const i = tabs.indexOf(tab), n = tabs.length;
@@ -1157,7 +1188,10 @@ function init_quick_settings() {
             tabs[to].click();
         });
     }
-    // MORE folds the set-once rows; one state in config key panel_more (localStorage would be the SITE's in-page).
+}
+
+// MORE folds the set-once rows; one state in config key panel_more (localStorage would be the SITE's in-page).
+function wire_more_folds() {
     const more_btns = [...PANEL_ROOT.querySelectorAll('.qs-more-btn')];
     const show_more = (open) => {
         for (const b of more_btns) {
@@ -1173,9 +1207,13 @@ function init_quick_settings() {
         b.addEventListener('click', () => {
             more_open = b.getAttribute('aria-expanded') !== 'true';
             show_more(more_open);
-            save('panel_more', more_open);
+            save_setting('panel_more', more_open);
         });
     }
+}
+
+// The -/+ steppers.
+function wire_steppers() {
     // Threads is a count of real cores: cap the stepper at this machine's (the markup's 24 is the engine cap).
     const threadsInput = PANEL_ROOT.getElementById('qs_threads');
     if (threadsInput) {
@@ -1188,7 +1226,10 @@ function init_quick_settings() {
             if (input) step_number_input(input, Number(btn.dataset.d));
         });
     }
-    // toggles apply live
+}
+
+// The switches: each applies live.
+function wire_toggles() {
     for (const [id, key] of [['qs_autoplay', 'autoplay'], ['qs_premove', 'premove'],
                              ['qs_puzzle', 'puzzle_mode'], ['qs_help', 'help_mode'],
                              ['qs_evalbar', 'eval_bar'], ['qs_evalhist', 'eval_history'],
@@ -1201,64 +1242,70 @@ function init_quick_settings() {
         const elem = PANEL_ROOT.getElementById(id);
         if (!elem) continue; // stale cached popup.html mid-update; don't let one missing control kill the popup
         elem.checked = config[key];
-        elem.addEventListener('change', () => {
-            config[key] = elem.checked;
-            save(key, elem.checked);
-            // one move owner (move_owners_off): switch the others off before the code below reads them
-            for (const o of move_owners_off(key, elem.checked, config)) {
-                config[o] = false;
-                save(o, false);
-                const box = PANEL_ROOT.getElementById(HOTKEY_TOGGLES[o] || '');
-                if (box) box.checked = false;
-                if (o === 'help_mode') request_clear_hint();
-            }
-            keep_alive(keep_alive_wanted(), true); // a user gesture: may (re)start the tone
-            if (key === 'help_mode' && !elem.checked) request_clear_hint();
-            if (key === 'help_mode' || key === 'manual_mode' || key === 'autoplay') mark_autoplay_overridden();
-            // 4PC skips an unchanged position (fourpc_last): toggles that change its outcome must invalidate it
-            if (key === 'autoplay' || key === 'help_mode' || key === 'manual_mode') fourpc_forget_last();
-            // one overlay message carries the bar, graph and strip: redraw it from the last reading
-            if (key === 'eval_bar' || key === 'eval_history' || key === 'live_stats') redraw_eval_overlay();
-            // Puzzle Mode stops the lookups: the last answer kept the box on '…' for good
-            if (key === 'puzzle_mode') { explorer_data = null; explorer_error = null; explorer_error_kind = null; }
-            if (key === 'explorer' || key === 'book_play' || key === 'puzzle_mode') {
-                // look this position up now; the out-of-book latch is per game, so clear it too
-                explorer_out_of_book = false; explorer_empty_streak = 0;
-                render_explorer();
-                if (last_eval.fen) request_explorer(last_eval.fen);
-                own_book = null;   // re-ask under the new setting; absence re-latches by itself
-                if (last_eval.fen) request_own_book(last_eval.fen);
-            }
-            if (key === 'tablebase') {
-                tablebase_data = null; // a stale answer must not survive a toggle
-                if (last_eval.fen) request_tablebase(last_eval.fen);
-                update_tb_show_row();
-            }
-            if (key === 'humanize') {
-                // humanize needs MultiPV headroom: re-apply the line count and search again
-                search_again_at_new_width();
-            }
-            if (['help_mode', 'autoplay', 'clock_mode', 'mirror_mode', 'manual_mode'].includes(key)) {
-                // Autoplay ON during an already-running `go infinite` on our turn: `stop` and keep its (deeper)
-                // bestmove instead of discarding it. WASM only (a native analyse is time-bounded), our turn
-                // only, and only when no other mode forces the infinite search.
-                const our = (our_side() === 'white') ? 'w' : 'b';
-                const harvest = key === 'autoplay' && elem.checked && search_active && !is_remote()
-                    && !config.help_mode && !config.manual_mode
-                    && last_eval.fen && last_eval.fen.split(' ')[1] === our;
-                if (harvest) {
-                    // not abandon_search() (the discard path); last_eval.fen stays so the push doesn't re-analyse
-                    send_engine_uci('stop');
-                    push_config();
-                    return;
-                }
-                // the go mode / budget depends on these
-                reanalyse();
-            }
-            push_config();
-        });
+        elem.addEventListener('change', () => on_toggle_changed(key, elem.checked));
     }
-    // Header turn switch (king glyph): shows the analysed side to move, flips it like the on-board badge.
+}
+
+// A switch in the panel was flipped: store it, then do what that setting needs to take effect now.
+function on_toggle_changed(key, on) {
+    config[key] = on;
+    save_setting(key, on);
+    // one move owner (move_owners_off): switch the others off before the code below reads them
+    for (const o of move_owners_off(key, on, config)) {
+        config[o] = false;
+        save_setting(o, false);
+        const box = PANEL_ROOT.getElementById(HOTKEY_TOGGLES[o] || '');
+        if (box) box.checked = false;
+        if (o === 'help_mode') request_clear_hint();
+    }
+    keep_alive(keep_alive_wanted(), true); // a user gesture: may (re)start the tone
+    if (key === 'help_mode' && !on) request_clear_hint();
+    if (key === 'help_mode' || key === 'manual_mode' || key === 'autoplay') mark_autoplay_overridden();
+    // 4PC skips an unchanged position (fourpc_last): toggles that change its outcome must invalidate it
+    if (key === 'autoplay' || key === 'help_mode' || key === 'manual_mode') fourpc_forget_last();
+    // one overlay message carries the bar, graph and strip: redraw it from the last reading
+    if (key === 'eval_bar' || key === 'eval_history' || key === 'live_stats') redraw_eval_overlay();
+    // Puzzle Mode stops the lookups: the last answer kept the box on '…' for good
+    if (key === 'puzzle_mode') { explorer_data = null; explorer_error = null; explorer_error_kind = null; }
+    if (key === 'explorer' || key === 'book_play' || key === 'puzzle_mode') {
+        // look this position up now; the out-of-book latch is per game, so clear it too
+        explorer_out_of_book = false; explorer_empty_streak = 0;
+        render_explorer();
+        if (last_eval.fen) request_explorer(last_eval.fen);
+        own_book = null;   // re-ask under the new setting; absence re-latches by itself
+        if (last_eval.fen) request_own_book(last_eval.fen);
+    }
+    if (key === 'tablebase') {
+        tablebase_data = null; // a stale answer must not survive a toggle
+        if (last_eval.fen) request_tablebase(last_eval.fen);
+        update_tb_show_row();
+    }
+    if (key === 'humanize') {
+        // humanize needs MultiPV headroom: re-apply the line count and search again
+        search_again_at_new_width();
+    }
+    if (['help_mode', 'autoplay', 'clock_mode', 'mirror_mode', 'manual_mode'].includes(key)) {
+        // Autoplay ON during an already-running `go infinite` on our turn: `stop` and keep its (deeper)
+        // bestmove instead of discarding it. WASM only (a native analyse is time-bounded), our turn
+        // only, and only when no other mode forces the infinite search.
+        const our = (our_side() === 'white') ? 'w' : 'b';
+        const harvest = key === 'autoplay' && on && search_active && !is_remote()
+            && !config.help_mode && !config.manual_mode
+            && last_eval.fen && last_eval.fen.split(' ')[1] === our;
+        if (harvest) {
+            // not abandon_search() (the discard path); last_eval.fen stays so the push doesn't re-analyse
+            send_engine_uci('stop');
+            push_config();
+            return;
+        }
+        // the go mode / budget depends on these
+        reanalyse_position();
+    }
+    push_config();
+}
+
+// Header turn switch (king glyph): shows the analysed side to move, flips it like the on-board badge.
+function wire_turn_switch() {
     const turnSwitchEl = PANEL_ROOT.getElementById('qs_turn_switch');
     if (turnSwitchEl) {
         const flip = () => self.MephistoPanel.flipTurn();
@@ -1267,16 +1314,23 @@ function init_quick_settings() {
             if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); flip(); }
         });
     }
+}
+
+// Simulated Move Time
+function wire_move_time() {
     const moveEl = PANEL_ROOT.getElementById('qs_move');
     if (moveEl) {
         moveEl.value = config.move_time;
         moveEl.addEventListener('change', () => {
             config.move_time = Math.max(0, parseInt(moveEl.value) || 0);
-            save('move_time', config.move_time);
+            save_setting('move_time', config.move_time);
             push_config();
         });
     }
-    // One stepper, two settings: the mode picks compute_time or compute_depth; the other keeps its value.
+}
+
+// One stepper, two settings: the mode picks compute_time or compute_depth; the other keeps its value.
+function wire_search_limit() {
     const searchModeEl = PANEL_ROOT.getElementById('qs_search_mode');
     const searchBoxEl = PANEL_ROOT.getElementById('qs_search');
     if (searchBoxEl) {
@@ -1286,20 +1340,23 @@ function init_quick_settings() {
             const value = Math.min(b.max, Math.max(b.min, parseInt(searchBoxEl.value) || b.min));
             searchBoxEl.value = value;          // show the clamp rather than silently disagreeing
             config[b.key] = value;
-            save(b.key, value);
+            save_setting(b.key, value);
             push_config();
         });
     }
     if (searchModeEl) {
         searchModeEl.addEventListener('change', () => {
             config.search_mode = (searchModeEl.value === 'depth') ? 'depth' : 'time';
-            save('search_mode', config.search_mode);
+            save_setting('search_mode', config.search_mode);
             apply_search_mode_ui();
             push_config();
         });
     }
-    // Live settings (a rebuild would discard a captured position). Threads/Hash are queued for the next
-    // `go` (flush_engine_options); line count applies at once.
+}
+
+// Live settings (a rebuild would discard a captured position). Threads/Hash are queued for the next
+// `go` (flush_engine_options); line count applies at once.
+function wire_engine_options() {
     for (const [id, key, parse] of [
         ['qs_threads', 'threads', v => parseInt(v) || MephistoConfig.defaultThreads()],
         ['qs_memory', 'memory', v => parseInt(v) || 512],
@@ -1311,7 +1368,7 @@ function init_quick_settings() {
         elem.addEventListener('change', () => {
             const value = parse(elem.value);
             config[key] = value;
-            save(key, value);
+            save_setting(key, value);
             if (key === 'threads') queue_engine_option('Threads', value);
             if (key === 'memory') queue_engine_option('Hash', value); // flush_engine_options clamps for WASM
             if (key === 'multiple_lines') search_again_at_new_width();
@@ -1319,7 +1376,7 @@ function init_quick_settings() {
                 // a native host stops the search to apply them; on_remote_result re-searches (ENG-4)
                 request_remote_configure({Threads: config.threads, Hash: config.memory}).catch(() => {});
             }
-                // queued options go out at the next `go`, and `go infinite` has none: restart on the same position
+            // queued options go out at the next `go`, and `go infinite` has none: restart on the same position
             if (!is_remote() && (key === 'threads' || key === 'memory')) {
                 abandon_search();
                 search_same_position();
@@ -1327,7 +1384,10 @@ function init_quick_settings() {
             push_config();
         });
     }
-    // engine settings that genuinely need a full re-init; reload the panel, it re-reads storage
+}
+
+// Engine settings that genuinely need a full re-init: reload the panel, it re-reads storage.
+function wire_engine_and_variant() {
     for (const [id, key, parse] of [
         ['qs_engine', 'engine', v => v],
         ['qs_variant', 'variant', v => v],
@@ -1345,15 +1405,15 @@ function init_quick_settings() {
                 const eng = parse(elem.value);
                 // ...and so are Maia-2 and Elite Leela (NO_CHESS960_ENGINES): left out here, Chess960 stayed
                 // selected under them with the Variant row hidden and no way to change it
-                if (eng === 'maia' || eng === 'maia3' || NO_CHESS960_ENGINES.includes(eng)) save('variant', 'chess');
-                else if (!FAIRY_ENGINES.includes(eng) && !['chess', 'fischerandom'].includes(config.variant)) save('variant', 'chess');
+                if (eng === 'maia' || eng === 'maia3' || NO_CHESS960_ENGINES.includes(eng)) save_setting('variant', 'chess');
+                else if (!FAIRY_ENGINES.includes(eng) && !['chess', 'fischerandom'].includes(config.variant)) save_setting('variant', 'chess');
             }
             // Picking Tetrarch by hand remembers the engine it replaced, so leaving 4PC goes back to it
             // (not the fallback). Kept across the reload in-page, in storage for the toolbar popup.
             if (key === 'engine') fourpc_follow_load();
             if (key === 'engine') fourpc_remember_engine(parse(elem.value));
             if (key === 'engine') stop_current_engine(); // free the old process first
-            save(key, parse(elem.value));
+            save_setting(key, parse(elem.value));
             if (key === 'engine') {
                 // stockfish.online only takes a depth; the rule lives in the config layer, shared with options
                 config.search_mode = MephistoConfig.applyEngineBudgetRule(parse(elem.value));
@@ -1362,9 +1422,11 @@ function init_quick_settings() {
             panel_reload();
         });
     }
-    // One Maia entry, one rating: "Play like" is Maia-3's live rating; "Use opponent's rating" switches to
-    // Maia-2 (a reload). Neither uses UCI_Elo; both are standard chess only.
-    const isMaia = config.engine === 'maia';
+}
+
+// One Maia entry, one rating: "Play like" is Maia-3's live rating; "Use opponent's rating" switches to
+// Maia-2 (a reload). Neither uses UCI_Elo; both are standard chess only.
+function wire_maia_rows() {
     const isMaiaEntry = config.engine === 'maia3' || config.engine === 'maia2';
     const maia3Row = PANEL_ROOT.getElementById('qs_maia3_row');
     if (maia3Row) {
@@ -1379,12 +1441,12 @@ function init_quick_settings() {
                 const v = parseInt(sl.value) || 1500;
                 config.maia3_elo = v;
                 config.maia2_self_elo = v;
-                save('maia3_elo', v);
+                save_setting('maia3_elo', v);
                 send_engine_uci(`setoption name SelfElo value ${v}`);
                 // Maia-3 plays both sides at this rating; Maia-2's opponent has its own
                 if (config.engine !== 'maia2') send_engine_uci(`setoption name OppoElo value ${v}`);
                 search_maia2_elos_set = null;   // the next search re-sends Maia-2's pair (MAIA-1)
-                reanalyse();
+                reanalyse_position();
                 push_config();
             });
         }
@@ -1400,7 +1462,7 @@ function init_quick_settings() {
                 const want = b.dataset.v === '1' ? 'maia2' : 'maia3';
                 if (want === config.engine) return;
                 stop_current_engine();   // free the old net before the other loads
-                save('engine', want);
+                save_setting('engine', want);
                 panel_reload();
             });
         }
@@ -1416,7 +1478,10 @@ function init_quick_settings() {
         }
         show_maia2_oppo_source();
     }
-    // Panel opacity and docking: per SITE, kept in the content script's per-site geometry record.
+}
+
+// Panel opacity and docking: per SITE, kept in the content script's per-site geometry record.
+function wire_panel_style() {
     const opRow = PANEL_ROOT.getElementById('qs_opacity_row');
     const dockRow = PANEL_ROOT.getElementById('qs_dock_row');
     if (opRow && dockRow) {
@@ -1431,7 +1496,10 @@ function init_quick_settings() {
             dk.addEventListener('change', () => send_panel_style({dock: dk.value}));
         }
     }
-    // Who owns the board when engine and tablebase both answer: display only, nothing re-searched.
+}
+
+// Who owns the board when engine and tablebase both answer: display only, nothing re-searched.
+function wire_tablebase_show() {
     const tbSel = PANEL_ROOT.getElementById('qs_tb_show');
     if (tbSel) {
         tbSel.value = tb_show();
@@ -1439,13 +1507,16 @@ function init_quick_settings() {
         tbSel.addEventListener('change', () => {
             const v = TB_SHOW_MODES.includes(tbSel.value) ? tbSel.value : 'both';
             config.tablebase_show = v;
-            save('tablebase_show', v);
+            save_setting('tablebase_show', v);
             draw_moves();
             update_evaluation(last_eval_string);
             push_config();
         });
     }
-    // Playstyle sits in the panel because it decides the move played; no reload needed.
+}
+
+// Playstyle sits in the panel because it decides the move played; no reload needed.
+function wire_playstyle() {
     const styleSel = PANEL_ROOT.getElementById('qs_playstyle');
     if (styleSel) {
         styleSel.value = config.playstyle || 'balanced';
@@ -1454,13 +1525,19 @@ function init_quick_settings() {
             const v = PLAYSTYLE_STYLES.includes(styleSel.value) ? styleSel.value : 'balanced';
             const width = effective_multipv();
             config.playstyle = v;
-            save('playstyle', v);
+            save_setting('playstyle', v);
             push_config();
             // balanced <-> a style moves the search between one line and two
             if (effective_multipv() !== width) search_again_at_new_width();
         });
     }
-    // The Elo cap works on every real chess engine; NO_ELO_ENGINES lack the UCI option.
+}
+
+// Which rows the engine has a use for. The Elo cap works on every real chess engine; NO_ELO_ENGINES lack
+// the UCI option.
+function show_engine_rows() {
+    const isMaia = config.engine === 'maia';
+    const isMaiaEntry = config.engine === 'maia3' || config.engine === 'maia2';
     const eloRow = PANEL_ROOT.getElementById('qs_elo_row');
     if (eloRow) eloRow.style.display = (isMaia || isMaiaEntry || NO_ELO_ENGINES.includes(config.engine)) ? 'none' : '';
     // Variant: full list for Fairy, Standard + Chess960 for UCI_Chess960 engines, hidden for standard-only ones.
@@ -1477,7 +1554,10 @@ function init_quick_settings() {
             });
         }
     }
-    // 4PC mode override in the Variant row's place: pushed per search, so re-analyse (clear fourpc_last), no re-init.
+}
+
+// 4PC mode override in the Variant row's place: pushed per search, so re-analyse (clear fourpc_last), no re-init.
+function wire_fourpc_mode() {
     const modeRow = PANEL_ROOT.getElementById('qs_fourpc_mode_row');
     if (modeRow) modeRow.style.display = FOURPC_ENGINES.includes(config.engine) ? '' : 'none';
     const modeSel = PANEL_ROOT.getElementById('qs_fourpc_mode');
@@ -1485,40 +1565,54 @@ function init_quick_settings() {
         modeSel.value = config.fourpc_mode || 'auto';
         modeSel.addEventListener('change', () => {
             config.fourpc_mode = modeSel.value;
-            save('fourpc_mode', modeSel.value);
+            save_setting('fourpc_mode', modeSel.value);
             fourpc_forget_last();
             push_config();
         });
     }
-    // Bot game row: only on chess.com's Play Computer page, re-decided by sync_bot_row() on the poll (SPA).
+}
+
+// Bot game row: only on chess.com's Play Computer page, re-decided by sync_bot_row() on the poll (SPA).
+function wire_bot_row() {
     const botSel = PANEL_ROOT.getElementById('qs_bot_game');
     if (botSel) botSel.addEventListener('change', () => {
         config.bot_trick_game = botSel.value;
-        MephistoConfig.set('bot_trick_game', JSON.stringify(botSel.value));
+        save_setting('bot_trick_game', botSel.value);
         bot_select_title(botSel);
     });
     PANEL_ROOT.getElementById('qs_bot_play')?.addEventListener('click', () => run_bot_trick('mate'));
     PANEL_ROOT.getElementById('qs_bot_draw')?.addEventListener('click', () => run_bot_trick('draw'));
+}
+
+function wire_variant_detect() {
     const detectBtn = PANEL_ROOT.getElementById('qs_variant_detect');
     if (detectBtn) {
         detectBtn.addEventListener('click', () => detect_variant_clicked(detectBtn));
     }
-    // Elo slider: index-mapped onto the engine's UCI_Elo stops (0 = Off); a change reloads to re-init.
+}
+
+// Elo slider: index-mapped onto the engine's UCI_Elo stops (0 = Off); a change reloads to re-init.
+function wire_elo_slider() {
     const eloSlider = PANEL_ROOT.getElementById('qs_elo');
     if (eloSlider && PANEL_ROOT.getElementById('qs_elo_val')) {
         sync_elo_slider();
         eloSlider.addEventListener('input', paint_elo_slider);
         // saved on every step (it only takes effect at the reload); the reload waits for the keys to settle
-        eloSlider.addEventListener('change', () => save('elo', elo_stops(config.engine)[+eloSlider.value]));
+        eloSlider.addEventListener('change', () => save_setting('elo', elo_stops(config.engine)[+eloSlider.value]));
         on_settled_change(eloSlider, panel_reload);
     }
-    // Memory is the last value slider: its label follows the drag (Threads/Lines steppers show it in the field)
+}
+
+// Memory is the last value slider: its label follows the drag (Threads/Lines steppers show it in the field)
+function wire_memory_label() {
     const memSlider = PANEL_ROOT.getElementById('qs_memory');
     if (memSlider) {
         paint_memory_label();
         memSlider.addEventListener('input', paint_memory_label);
     }
-    // Runs last, after the Elo and Maia sliders got their real ranges.
+}
+
+function wire_range_fills() {
     for (const r of PANEL_ROOT.querySelectorAll('input[type=range]')) {
         paint_range(r);
         r.addEventListener('input', () => paint_range(r));
