@@ -14144,6 +14144,44 @@ const G1 = (() => {
         ok('PART-CALLS-1: tablebase, then book, then contempt, then playstyle, then the engine; only the first two are facts',
            got.join() === 'tb true,book true,fight false,style false,best false,best false', got);
     }
+    {
+        // run each split-out function with a log of its calls; S answers every name the function asks for
+        const run = (names, state, expr) => {
+            const log = [], st = {...state};
+            const S = new Proxy(st, {has: (t, k) => typeof k === 'string' && (k in t || !(k in globalThis)),
+                get: (t, k) => (k === Symbol.unscopables ? undefined : k in t ? t[k] : (...a) => { log.push([k, ...a].map(x => typeof x === 'function' ? x() : typeof x === 'object' ? JSON.stringify(x) : x).join(' ')); })});
+            new Function('S', 'log', `with (S) { ${declsOf(psrc, names)}; ${expr}; }`)(S, log);
+            return {log, st};
+        };
+        const i18n = (k, d, v) => k.split('.').pop() + (v ? ':' + (v.side || v.move) : ''), quiet = {log() {}, warn() {}};
+        const over = (turn, variant, mated) => run(['show_no_move'], {i18n, turn, config: {variant}, last_eval: {fen: 'F', lines: []}, color_name: x => x, is_one_pass: () => false,
+            Chess: function () { this.isCheckmate = () => mated; }}, 'show_no_move(true)').log.join('|');
+        const ends = [over('w', 'chess', true), over('b', 'chess', true), over('w', 'antichess', true), over('w', 'chess', false), over('b', 'antichess', false)];
+        ok('PART-CALLS-1: no move left: mate is won by the side that moved (by the mated side in antichess), and the countdown goes',
+           ends.join() === ['checkmate|update_best_move wins:b', 'checkmate|update_best_move wins:w', 'checkmate|update_best_move wins:w', 'stalemate|update_best_move draw', 'stalemate|update_best_move wins:b']
+               .map(x => `update_evaluation ${x}|clear_next_move_eta|toggle_calculating false`).join(), ends);
+        const why = (cfg) => { const said = []; run(['say_why_not_autoplaying'], {i18n, config: cfg, console: {warn: (...a) => said.push(a.slice(0, 3).join(' '))}, last_eval: {fen: 'x w'}, our_side: () => 'white', premove_reply_playable: () => false,
+            Chess: function () { this.get = () => null; }}, `say_why_not_autoplaying('Q@b5')`).log.forEach(l => said.push(l)); return said.join('|'); };
+        const whys = [why({}), why({help_mode: true}), why({manual_mode: true}), why({simon_says_mode: true})];
+        ok('PART-CALLS-1: a mode that never autoplays names itself, and does not blame the move',
+           /^Mephisto: NOT autoplaying Q@b5 -- premove_reply_playable said no\.\|set_idle_reason drop_by_hand:Q@b5$/.test(whys[0])
+           && ['Help Mode', 'Manual Mode', 'Hand & Brain'].every((m, i) => whys[i + 1] === `Mephisto: NOT autoplaying Q@b5 -- ${m} is on`), whys);
+        const box = {value: 'P'}, flip = run(['flip_setup_position'], {PANEL_ROOT: {getElementById: () => box}, setup_fen: null, setup_view: 'white', snap_flipped: false, rotate_fen_180: f => 'r' + f}, 'flip_setup_position()');
+        ok('PART-CALLS-1: flipping a read position turns the board, the view and the follow, and keeps the follow going',
+           box.value === 'rP' && flip.st.setup_view === 'black' && flip.st.snap_flipped === true && flip.log.join() === 'apply_setup_fen true', [box, flip]);
+        const again = (setup_fen) => run(['reanalyse_shown_position'], {setup_fen, last_eval: {fen: 'L'}, last_pos: {startFen: 'S', moves: 'm'}, tablebase_data: 'old'}, 'reanalyse_shown_position()');
+        const live = again(null), held = again('H');
+        ok('PART-CALLS-1: Re-analyse drops the old search and the old tablebase answer, then asks for the same position',
+           live.log.join() === 'abandon_search,on_new_pos L S m' && held.log.join() === 'abandon_search,on_new_pos H H ' && live.st.tablebase_data === null && live.st.last_eval.fen === '', [live, held]);
+        const added = [];
+        run(['wire_page_gestures'], {page_listeners_on: false, document: {addEventListener: t => added.push(t)}}, 'wire_page_gestures(); wire_page_gestures()');
+        ok('PART-CALLS-1: a reopened panel does not add the page listeners a second time', added.join() === 'pointerdown,keydown,visibilitychange', added);
+        const play = (over) => run(['autoplay_best_move'], {console: quiet, config: {humanize: true}, last_eval: {fen: 'F'}, search_start: 1000, Date: {now: () => 1600}, Math, maybe_end_game: () => null, premove_reply_playable: () => true, clock_aware: () => false,
+            choose_move: () => ({played: 'b', is_fact: false}), humanize_pick: () => ({move: 'b', think: 2000, source: 's', category: 'c'}), ...over}, `autoplay_best_move('b')`).log.filter(l => /^(request_automove|set_move)/.test(l)).join('|');
+        const plays = [play({}), play({config: {}}), play({maybe_end_game: () => 'resign'}), play({maybe_end_game: () => 'draw'})];
+        ok('PART-CALLS-1: Humanize waits out only what the search left of the think, and a resigned game gets no move',
+           plays.join() === ['set_move_countdown 3000 s c|request_automove b 1400', 'request_automove b', '', 'set_move_countdown 3000 s c|request_automove b 1400'].join(), plays);
+    }
     ok('PART-CALLS-1: the handler holds a move-dropped reason, notes the clocks and adopts the position',
        /if \(response\.moveDropped\) \{ show_move_dropped\(response\.moveDropped\); return; \}/.test(handler)
        && /note_page_clocks\(response\.clocks\);/.test(handler)

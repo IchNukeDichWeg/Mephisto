@@ -2231,8 +2231,7 @@ function on_engine_best_move(best, threat, isTerminal=false) {
         if (isTerminal && config.autoplay && instant_reply_fen && instant_reply_fen === last_eval.fen) {
             console.log('Mephisto: this position was answered by the instant premove reply -- not playing', best);
         } else if (!config.help_mode && !config.manual_mode && !config.simon_says_mode && config.autoplay && isTerminal) {
-            // Hand & Brain (simon_says_mode) never autoplays: the user plays the move. Only a move of OUR
-            // piece that is legal now is played. Auto resign/draw come first; only a resignation drops the move.
+            // Hand & Brain (simon_says_mode) never autoplays: the user plays the move.
             autoplay_best_move(best);
         }
     }
@@ -2324,7 +2323,8 @@ function say_why_not_autoplaying(best) {
     }
 }
 
-// Play the engine's move, or what outranks it, at the pace the mode asks for. Auto resign/draw come first.
+// Play the engine's move, or what outranks it, at the pace the mode asks for. Only a move of OUR piece that
+// is legal now is played. Auto resign/draw come first; only a resignation drops the move.
 function autoplay_best_move(best) {
     const ending = maybe_end_game();
     if (ending === 'resign') {
