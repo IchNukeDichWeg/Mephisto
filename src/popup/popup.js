@@ -32,11 +32,14 @@ const popup = {
     get i18n() { return i18n; },
     get IS_CONTENT_SCRIPT() { return IS_CONTENT_SCRIPT; },
     get last_eval() { return last_eval; },
+    get last_pos() { return last_pos; },
     get MY_TAB_ID() { return MY_TAB_ID; },
     get PANEL_ROOT() { return PANEL_ROOT; },
     get pgn_san_tokens() { return pgn_san_tokens; },
-    build_moves_book, line_cp_ours, live_stats, lookup_cooling, notate, our_side, resolve_click_tab,
-    set_idle_reason, update_best_move
+    get tablebase_data() { return tablebase_data; },
+    build_moves_book, game_fullmove, hold_idle_reason, line_cp_ours, live_stats, lookup_cooling, notate,
+    our_side, resolve_click_tab, send_to_active_tab, set_idle_reason, tablebase_category_for_us,
+    update_best_move
 };
 
 // the tab this panel serves; every message is scoped to it, so a background tab's panel can't drive another
@@ -9289,57 +9292,7 @@ function build_moves_book(games, name, {maxPly, winsOnly}) {
 
 const {session_restore, session_note_move, session_note_game, session_stats_label} = self.MephistoParts.sessionStats(popup);
 
-// AUTO RESIGN / DRAW: off until asked for, each with a threshold the score must stay past for three of
-// OUR turns (one deep line is not a verdict). The panel decides, the content script presses the button.
-// Once per game per action: a declined draw is not re-offered every move.
-const END_GAME_STREAK = 3;            // consecutive turns of ours past the line
-const AUTO_DRAW_MIN_FULLMOVE = 20;    // nobody offers a draw on move six; that is just rude
-let resign_refused = false;   // the page would not resign: play the game out, do not try again
-let resign_streak = 0, draw_streak = 0, end_game_sent = '';
-// The position the streaks last counted and its verdict: one turn can be searched several times, and
-// one bad position searched three times resigned (measured: end_game_action(-950) x3 -> null, null, 'resign').
-let end_game_key = '', end_game_last = null;
-
-// A new game: no streaks, nothing sent, and a refusal no longer stands.
-function reset_end_game() {
-    resign_streak = draw_streak = 0;
-    end_game_sent = '';
-    end_game_key = '';
-    end_game_last = null;
-    resign_refused = false;
-}
-
-function auto_resign_cp() {
-    const n = parseInt(config.auto_resign_cp);
-    return Number.isFinite(n) ? Math.max(100, Math.min(3000, n)) : 900;
-}
-
-// Level enough for a draw offer: within a fifth of a pawn either way.
-const AUTO_DRAW_CP = 20;
-function auto_draw_cp() { return AUTO_DRAW_CP; }
-
-// A proved result outranks a search: at seven men a fortress the search scores -900 is a DRAW. The proof
-// is a veto, never a trigger (the three-turn streak means no single reading ends a game).
-// `proved` is the category from our side (tablebase_category_for_us), or null off the tablebase.
-const TB_NOT_LOST = new Set(['win', 'cursed-win', 'draw', 'blessed-loss']);
-
-// Score, move number and proof in, an action or null out, streaks updated. Pure in config and its
-// arguments, so the half that ends a game can be run, not reasoned about.
-function end_game_action(cp, fullmove, proved) {
-    if (!Number.isFinite(cp)) {                 // no score: no evidence, and the count starts again
-        resign_streak = draw_streak = 0;
-        return null;
-    }
-    // a mate score is a very negative number, already past any threshold
-    if (config.auto_resign && cp <= -auto_resign_cp() && !TB_NOT_LOST.has(proved)) resign_streak++;
-    else resign_streak = 0;
-    if (config.auto_draw && Math.abs(cp) <= auto_draw_cp() && fullmove >= AUTO_DRAW_MIN_FULLMOVE
-        && proved !== 'win') draw_streak++;
-    else draw_streak = 0;
-    if (resign_streak >= END_GAME_STREAK) return 'resign';
-    if (draw_streak >= END_GAME_STREAK) return 'draw';
-    return null;
-}
+const {reset_end_game, resign_gave_up, maybe_end_game} = self.MephistoParts.endGame(popup);
 
 // The move number, as the largest of three sources (none can over-count, all can under-count): the
 // scraped FEN reads "0 1" on every live scrape (measured on lichess 04.09.2026); the replayed board is
@@ -9377,36 +9330,6 @@ function hz_same_game(prev, mark, strict) {
     for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) changed++;
     if (!changed) return !strict;   // the same position: the same turn
     return changed <= (config.variant === 'atomic' ? 20 : 8);
-}
-
-function resign_gave_up(reason) {
-    resign_refused = true;
-    end_game_sent = ''; end_game_key = ''; end_game_last = null;
-    hold_idle_reason(reason === 'no-effect'
-        ? i18n('panel.msg.resign_no_effect', 'Auto Resign pressed resign, but the game did not end (a confirm step may still be open), so the game goes on.')
-        : i18n('panel.msg.resign_failed', 'Auto Resign could not find the resign button here, so the game goes on.'));
-}
-
-// Sends the click once; returns the action so the caller does not play a move into a resigned game.
-function maybe_end_game() {
-    if (!config.auto_resign && !config.auto_draw) return null;
-    if (config.help_mode || config.manual_mode || config.puzzle_mode || resign_refused) return null;
-    const line = (last_eval.lines || []).find(l => l && l.move);
-    const cp = line ? line_cp_ours(line) : null;
-    const proved = (tablebase_data && tablebase_data.fen === last_eval.fen)
-        ? tablebase_category_for_us(tablebase_data.category, tablebase_data.fen) : null;
-    const key = `${last_eval.fen}|${String(last_pos.moves || '').trim().split(/\s+/).filter(Boolean).length}`;
-    if (key === end_game_key) return end_game_last;   // the same turn, searched again: counted already
-    end_game_key = key;
-    const action = end_game_last = end_game_action(Number.isFinite(cp) ? cp : NaN, game_fullmove(), proved);
-    if (!action) return null;
-    if (action !== end_game_sent) {
-        end_game_sent = action;
-        console.log(`Mephisto: ${action === 'resign' ? 'resigning' : 'offering a draw'} -- the score has been past`
-                    + ` the line for ${END_GAME_STREAK} of our moves`);
-        send_to_active_tab({gameAction: action});
-    }
-    return action;
 }
 
 const {PLAYER_BOOK_USER_RE, parse_player_book_user, reset_player_book, player_book_status, maybe_player_book,
