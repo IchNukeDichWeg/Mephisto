@@ -60,6 +60,7 @@
         "src/popup/opponent-prep.js",
         "src/popup/session-stats.js",
         "src/popup/end-game.js",
+        "src/popup/user-arrows.js",
         "src/popup/popup.js",
         "src/scripts/content-script.js"
       ]

@@ -9173,7 +9173,7 @@ const G1 = (() => {
        && /\.\.\.Object\.fromEntries\(\[[^\]]*'user_arrow_evals'[^\]]*\]\.map\(k => \[k, JSON\.parse\(MephistoConfig\.get\(k\)\) \|\| false\]\)\)/.test(psrc)
        && /'user_arrow_evals'/.test(live) && /'user_arrow_replies'/.test(live));
     ok('...its own engine client (<tab>:ua, never the main search) is freed with the tab and with the panel',
-       /ua_id = ENGINE_CLIENT \+ ':ua'/.test(psrc) && /for \(const sub of \[[^\]]*':ua'[^\]]*\]\) \{\s*chrome\.runtime\.sendMessage\(\{toOffscreen: true, clientId: String\(tabId\) \+ sub, cmd: 'dispose'\}/.test(bg) && /try \{ close_user_arrows\(\); \}/.test(psrc)
+       /ua_id = popup\.ENGINE_CLIENT \+ ':ua'/.test(psrc) && /for \(const sub of \[[^\]]*':ua'[^\]]*\]\) \{\s*chrome\.runtime\.sendMessage\(\{toOffscreen: true, clientId: String\(tabId\) \+ sub, cmd: 'dispose'\}/.test(bg) && /try \{ close_user_arrows\(\); \}/.test(psrc)
        && /ua_dispose\(\);\s*user_arrows = \[\];/.test(declSrc(psrc, 'close_user_arrows')));
     const MOVE_PATHS = ['on_engine_best_move', 'humanize_pick', 'request_automove', 'premove_certified', 'premove_reply_playable'];
     ok('DISPLAY ONLY: no move path reads the arrows or their evals',
