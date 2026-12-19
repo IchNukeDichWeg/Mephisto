@@ -751,8 +751,8 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     // "your clock is nearly gone, move fast" and did nothing whenever the budget was set by depth.
     ok('depth mode gives way to the clock when the clock is nearly gone',
        /} else if \(searching_by_depth\(\) && !in_time_trouble\(\)\) \{/.test(pj));
-    ok('...and that branch sends a movetime, which is the thing the cap applies to',
-       pj.includes('send_engine_uci(`go movetime ${in_time_trouble() ? Math.min(movetime, TIME_TROUBLE_SEARCH_MS) : movetime}`)'));
+    ok('...and the time search it falls to gets the movetime size_search cut',
+       /if \(in_time_trouble\(\)\) movetime = Math\.min\(movetime, TIME_TROUBLE_SEARCH_MS\);/.test(declSrc(pj, 'size_search')) && /\} else \{[^}]*send_engine_uci\(`go movetime \$\{movetime\}`\);/.test(declSrc(pj, 'send_wasm_go')));
     // DEPTH-CEILING (09.12.2026): our move on a readable clock carries the clock cap as a ceiling; with no
     // cap (analysis, no clock, their turn) the depth still goes ALONE
     ok('...and the plain depth search sends depth alone unless the clock cap gives it a ceiling',

@@ -45,12 +45,14 @@ function fake_root(log) {
         'input[type=range]': e => e.type === 'range', '#qs_variant option': e => e.parent?.id === 'qs_variant'};
     return {byId, all, getElementById: i => byId[i] ?? null, querySelectorAll: q => { if (!pick[q]) throw new Error('no fake for ' + q); return all.filter(pick[q]); }};
 }
-// Runs `names` with `state` as their globals. A name that is neither declared nor in state is a logged no-op.
+// Runs `names` with `state` as their globals. A name that is neither declared nor in state is a logged no-op;
+// one the panel declares nowhere is a typo, and fails at the end.
+const stubbed = new Set();
 function world(names, state) {
     const log = state.log ||= [];
     const word = x => typeof x === 'string' ? x : typeof x === 'function' ? 'fn' : x instanceof El ? '#' + x.id : JSON.stringify(x);
     const S = new Proxy(state, {has: (t, k) => typeof k === 'string' && (k in t || !(k in globalThis)), get: (t, k) => k === Symbol.unscopables ? undefined : k in t ? t[k]
-        : (...a) => { log.push([k, ...a.map(word)].join(' ').trim()); }});
+        : stubbed.add(k) && ((...a) => { log.push([k, ...a.map(word)].join(' ').trim()); })});
     return compile(names)(S);
 }
 
@@ -69,7 +71,7 @@ function panel(config = {}, more = {}) {
         read_panel_style: () => more.style === undefined ? {opacity: 80, dock: 'left'} : more.style, keep_alive_wanted: () => false, request_remote_configure: (o) => { log.push('configure ' + JSON.stringify(o)); return Promise.resolve(); },
         MephistoConfig: {get: k => store[k] ?? null, set: (k, v) => { store[k] = v; }, defaultThreads: () => 4, applyEngineBudgetRule: e => (e === 'cloud-stockfish-online' ? 'depth' : 'time')},
         // the page and the reload read the settings at this moment: a value written after them is lost
-        push_config: () => { log.push('push'); P.pushed = {...st.config}; }, panel_reload: () => { log.push('reload'); P.reloaded = {...store}; }, ...more.state};
+        push_config: () => { log.push('push'); P.pushed = {...st.config}; }, panel_reload: () => { log.push('reload'); P.reloaded = {...store}; }, stop_current_engine: () => { log.push('stop_current_engine'); P.stopped = {...store}; }, ...more.state};
     const P = {log, root, store, st, width, el: id => root.byId[id], fns: world(REAL, st), pushed: null, reloaded: null,
         set(id, value, type = 'change') { log.length = 0; P.pushed = P.reloaded = null; const e = root.byId[id]; if (typeof value === 'boolean') e.checked = value; else if (value != null) e.value = String(value); e.fire(type); return P; },
         stored: k => (k in store ? JSON.parse(store[k]) : undefined), did: (re) => log.filter(l => re.test(l))};
@@ -175,6 +177,7 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
     const P = pick({}, 'qs_engine', 'cloud-stockfish-online'), r = P.reloaded;
     same('WIRE-ENGINE: a new engine is stored before the reload, with its search mode', [JSON.parse(r.engine), P.st.config.search_mode, P.el('qs_search_mode').value, P.el('qs_engine').title], ['cloud-stockfish-online', 'depth', 'depth', 'SF 17.1 (online)']);
     const order = P.did(/^(fourpc|stop_current|reload)/); same('WIRE-ENGINE: 4PC remembers the old engine and the old process is freed first', order, ['fourpc_follow_load', 'fourpc_remember_engine cloud-stockfish-online', 'stop_current_engine', 'reload']);
+    ok('WIRE-ENGINE: ...before the new one is stored', P.stopped && !('engine' in P.stopped), P.stopped);
     const kept = (v, e) => pick({variant: v}, 'qs_engine', e).stored('variant');
     same('WIRE-ENGINE: a variant the new engine cannot play goes back to chess, one it can stays', [kept('atomic', 'sf19-native'), kept('fischerandom', 'sf19-native'), kept('atomic', 'fairy-native'), ...['maia', 'maia2', 'maia3', 'elite-leela'].map(e => kept('fischerandom', e))],
         ['chess', undefined, undefined, 'chess', 'chess', 'chess', 'chess']);
@@ -305,8 +308,8 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
     same('LIMIT: a native search and the HTTP engine are always capped', [lim({help_mode: true}, {}, {native: true}), lim({help_mode: true}, {want_multipv: 3}, {native: true}), lim({engine: 'remote', help_mode: true}, {movetime: 90000})].map(r => r[0]), [120000, 300, 25000]);
     same('LIMIT: an Analysis Limit replaces the hour: time as typed, depth and nodes under a ceiling', [lim({help_mode: true, analysis_limit_mode: 'time'}, {}, {limit: 5000}), lim({help_mode: true, analysis_limit_mode: 'depth'}, {}, {limit: 22}), lim({help_mode: true, analysis_limit_mode: 'nodes'}, {}, {limit: 900, native: true})], [[5000, null, null], [3600000, 22, null], [60000, null, 900]]);
     same('LIMIT: by depth the time is only the ceiling, except in time trouble and on a cloud engine', [lim({}, {}, {depth: true, native: true}), lim({}, {depth_ceiling: 2000}, {depth: true, native: true}), lim({engine: 'remote'}, {}, {depth: true}), lim({}, {}, {depth: true, trouble: true}), lim({}, {}, {depth: true, cloud: true})].map(r => r[0]), [120000, 2000, 25000, 300, 300]);
-    const wasm = (config = {}, over = {}, s = {}) => { const st = {log: [], config: {autoplay: true, compute_depth: 15, ...config}, TIME_TROUBLE_SEARCH_MS: 120, analysis_go_args: () => over.limit, searching_by_depth: () => !!over.depth, in_time_trouble: () => !!over.trouble}; world(['send_wasm_go'], st).send_wasm_go({our_turn: true, movetime: 300, depth_ceiling: null, ...s}); return st.log.join('|').replace(/send_engine_uci /g, ''); };
-    same('LIMIT: the same rules as a WASM go', [wasm(), wasm({help_mode: true}), wasm({manual_mode: true}, {limit: 'nodes 900'}), wasm({ponder: true}, {}, {our_turn: false}), wasm({ponder: true}), wasm({}, {depth: true}), wasm({}, {depth: true}, {depth_ceiling: 2000}), wasm({}, {depth: true, trouble: true})],
+    const wasm = (config = {}, over = {}, s = {}) => { const st = {log: [], config: {autoplay: true, compute_depth: 15, ...config}, analysis_go_args: () => over.limit, searching_by_depth: () => !!over.depth, in_time_trouble: () => !!over.trouble}; world(['send_wasm_go'], st).send_wasm_go({our_turn: true, movetime: 300, depth_ceiling: null, ...s}); return st.log.join('|').replace(/send_engine_uci /g, ''); };
+    same('LIMIT: the same rules as a WASM go', [wasm(), wasm({help_mode: true}), wasm({manual_mode: true}, {limit: 'nodes 900'}), wasm({ponder: true}, {}, {our_turn: false}), wasm({ponder: true}), wasm({}, {depth: true}), wasm({}, {depth: true}, {depth_ceiling: 2000}), wasm({}, {depth: true, trouble: true}, {movetime: 120})],
         ['go movetime 300', 'go infinite', 'go nodes 900', 'go infinite', 'go movetime 300', 'go depth 15', 'go depth 15 movetime 2000', 'go movetime 120']);
 }
 // ---- the panel's buttons, and what Autoplay plays ----
@@ -585,3 +588,8 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
     const eng = v => read({engine: v}).engine; same('CONFIG: an engine that is gone, or not a name at all, is the default one', [eng('"maia3"'), eng('"lc0"'), eng('5'), read().engine], ['maia3', 'stockfish-19-nnue', 'stockfish-19-nnue', 'stockfish-19-nnue']);
     const c = read({memory: '"256"', variant: '7', multiple_lines: '3'}); same('CONFIG: a number stored as text counts; a name stored as a number is the default', [c.memory, c.variant, c.multiple_lines, read().memory], [256, 'chess', 3, 512]);
 }
+// ahead of the harness's own summary, once every async check is done
+process.prependOnceListener('beforeExit', () => {
+    const typos = [...stubbed].filter(n => !new RegExp(`(function\\*?|const|let|var|class)\\s+${n}\\b|[{,]\\s*${n}\\s*[,}:=]`).test(src));
+    same('WIRE: every name a panel function calls exists in the panel', typos, []);
+});

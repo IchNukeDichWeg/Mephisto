@@ -4936,7 +4936,6 @@ function size_search(fen, our_turn) {
         movetime = pace.lowClock
             ? Math.max(50, Math.min(filled, Math.round(pace.ms)))
             : Math.max(config.compute_time, filled);
-        movetime = Math.max(50, movetime);
         // humanize_pick holds the paced think to the flag guard, but a move costs at least its search
         if (our_turn && config.autoplay && !config.puzzle_mode && !config.help_mode && !config.manual_mode) clock_cap = pace_search_cap_ms(fen);
     } else {
@@ -5112,10 +5111,8 @@ function send_wasm_go({our_turn, movetime, depth_ceiling}) {
         // `go depth` only: a movetime beside it is a race that makes the instrument unreproducible. Our
         // move on a readable clock is no instrument: there the clock cap is the ceiling.
         send_engine_uci(`go depth ${config.compute_depth}${depth_ceiling != null ? ` movetime ${depth_ceiling}` : ''}`);
-    } else if (searching_by_depth()) {
-        // ...except in time trouble: depth mode sends no movetime, so the cap needs this branch
-        send_engine_uci(`go movetime ${in_time_trouble() ? Math.min(movetime, TIME_TROUBLE_SEARCH_MS) : movetime}`);
     } else {
+        // by time, and by depth in time trouble: size_search has already cut movetime to the cap
         send_engine_uci(`go movetime ${movetime}`);
     }
 }
