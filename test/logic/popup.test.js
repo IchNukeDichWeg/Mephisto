@@ -7175,8 +7175,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         const c = vm.createContext({console: {log() {}, warn() {}}, Promise, String, Math, Date, clearInterval() {}, clearTimeout() {}});
         c.self = c; c.reads = reads; c.stash = stash; c.pos = pos;
         const susp = sl('    suspend: () => {', '    // King-switch tap').replace(/^    suspend: /, 'var suspend = ').replace(/},\s*$/, '};');
-        const recheck = sl("PANEL_ROOT.getElementById('recheck')?.addEventListener('click', () => {", "\n    PANEL_ROOT.getElementById('selftest')")
-            .replace("PANEL_ROOT.getElementById('recheck')?.addEventListener('click', ", 'var recheck = (').replace(/\);\s*$/, ');');
+        const recheck = fn('redetect_position') + 'var recheck = redetect_position;';
         vm.runInContext(`var config = {variant: 'chess', help_mode: false}, setup_fen = null, snap_crop = null, setup_view = null, snap_flipped = false,
                 PANEL_BOOTED = true, snap_gen = 0, fen_poll_timer = null, puzzle_move_timer = null, puzzle_retry_timer = null, puzzle_defer_timer = null, puzzle_deferred = null,
                 puzzle_last_sent = {key: null, at: 0}, panel_rebuild_pending = false, user_arrows = [], ua_last_sent = '', engine_hint_arrows = [],
@@ -13632,8 +13631,9 @@ const G1 = (() => {
     // initPanel puts a table in memory on the markup before its first worker wait can paint
     const init = declSrc(src, 'initPanel');
     const m = /\n    (if \(config\.language && [^\n]*\{\n\s*MephistoI18n\.apply\(PANEL_ROOT\);\n\s*\})/.exec(init);
-    const pieces = init.indexOf('await chrome.runtime.sendMessage({getPieces');
-    ok('CONTENT1-VIS-17: initPanel applies a loaded table before the getPieces wait', !!m && pieces > 0 && init.indexOf(m[1]) < pieces);
+    const pieces = init.indexOf('await build_panel_board();');
+    ok('CONTENT1-VIS-17: initPanel applies a loaded table before the getPieces wait', !!m && pieces > 0 && init.indexOf(m[1]) < pieces
+       && /await chrome\.runtime\.sendMessage\(\{getPieces: true/.test(declSrc(src, 'build_panel_board')));
     const early = (language, inMemory) => {
         const node = {dataset: {i18n: 'panel.tab_play'}, childNodes: [{nodeType: 3, textContent: 'Play'}], firstElementChild: null};
         const root = {querySelectorAll: (s) => (s === '[data-i18n]' ? [node] : [])};
@@ -14111,6 +14111,21 @@ const G1 = (() => {
        /try \{ abandon_search\(\); \} catch \(e\) \{ \/\* ignore \*\/ \}\s*try \{ dispose_threat_human\(\); \} catch \(e\) \{ \/\* ignore \*\/ \}\s*try \{ close_user_arrows\(\); \}/.test(psrc));
     const init = declSrc(psrc, 'initPanel'), handler = declSrc(psrc, 'on_panel_message'), adopt = declSrc(psrc, 'adopt_pushed_position');
     ok('PART-CALLS-1: initPanel installs the message handler', /PANEL_MSG_HANDLER = on_panel_message;/.test(init));
+    ok('PART-CALLS-1: initPanel wires the page gestures, waits for the board, then starts the engine and wires the buttons',
+       /\n    wire_page_gestures\(\);[\s\S]*\n    init_quick_settings\(\);[\s\S]*\n    await build_panel_board\(\);[\s\S]*initialize_engine\(true\);[\s\S]*\n    wire_panel_buttons\(\);/.test(init));
+    {
+        // run: each button reaches its own function (a stale markup may lack any of the ?. ones)
+        const on = {}, hit = [], fns = ['open_on_lichess', 'reanalyse_shown_position', 'review_game', 'redetect_position', 'run_self_test', 'toggle_setup_fen', 'snap_position', 'snap_follow_toggle', 'flip_setup_position'];
+        const c3 = vm.createContext({PANEL_ROOT: {getElementById: (id) => ({addEventListener: (t, f) => { on[`${id}:${t}`] = f; }})}, parseInt, last_eval: {fen: 'F'}, chrome: {runtime: {sendMessage: (m) => hit.push(JSON.stringify(m))}},
+            copy_to_button: (id, text) => hit.push(`${id}=${text}`), analysis_text: () => 'A', current_pgn: () => 'P', panel_line_goto: (i) => hit.push('goto' + i), apply_setup_fen: () => hit.push('apply'), clear_setup_fen: () => hit.push('clear')});
+        for (const n of fns) c3[n] = () => hit.push(n);
+        vm.runInContext(declSrc(psrc, 'wire_panel_buttons') + '; wire_panel_buttons();', c3);
+        const press = (id, ev) => { hit.length = 0; on[id]?.(ev); return hit.join(); }, key = (k) => ({key: k, preventDefault() {}});
+        const got = [...['analyze', 'qs_reanalyse', 'qs_review', 'recheck', 'selftest', 'setupfen', 'snapfen', 'snap_follow', 'setup_fen_flip', 'copyfen', 'qs_copyanalysis', 'copypgn', 'config'].map(i => press(i + ':click')),
+            press('panel-line:click', {target: {dataset: {idx: '3'}}}), press('panel-line:click', {target: {dataset: {}}}), press('setup_fen_input:keydown', key('Enter')), press('setup_fen_input:keydown', key('Escape')), press('setup_fen_input:keydown', key('a'))];
+        ok('PART-CALLS-1: every panel button reaches its own function',
+           JSON.stringify(got) === JSON.stringify([...fns, 'copyfen=F', 'qs_copyanalysis=A', 'copypgn=P', '{"openOptions":true}', 'goto3', '', 'apply', 'clear', '']), got);
+    }
     ok('PART-CALLS-1: the handler holds a move-dropped reason, notes the clocks and adopts the position',
        /if \(response\.moveDropped\) \{ show_move_dropped\(response\.moveDropped\); return; \}/.test(handler)
        && /note_page_clocks\(response\.clocks\);/.test(handler)

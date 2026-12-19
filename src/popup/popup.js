@@ -595,48 +595,13 @@ async function initPanel(root, tabId) {
         MephistoI18n.apply(PANEL_ROOT);
     }
     apply_compact();
-    // Keep-alive tone, gated on Background Play: without it moves defer anyway, and Chrome marks audible tabs.
-    const on_gesture = () => { user_has_gestured = true; keep_alive(keep_alive_wanted(), true); };
-    if (!page_listeners_on) {
-        page_listeners_on = true;
-        document.addEventListener('pointerdown', on_gesture, true); // gesture: may create
-        document.addEventListener('keydown', on_gesture, true);     // ...and so is a hotkey
-        document.addEventListener('visibilitychange', () => {
-            keep_alive(keep_alive_wanted());
-            // request_explorer skips the lookup in a hidden tab: ask on return, or the box stayed on '…'
-            if (!document.hidden && PANEL_BOOTED && explorer_wanted) request_explorer(explorer_wanted);
-        });
-    }
+    wire_page_gestures();
     push_config();
     session_restore();   // today's totals, now that the config store is loaded
     init_quick_settings();
     maybe_autodetect_variant(); // variant game page -> auto-apply the variant (+ Fairy) once
 
-    const boardEl = PANEL_ROOT.getElementById('board');
-    // clear any stale theme first: an unknown value left the squares unthemed
-    boardEl.classList.remove(...BOARD_THEMES);
-    boardEl.classList.add(BOARD_THEMES.includes(config.board) ? config.board : 'brown');
-    const [pieceSet, ext] = config.pieces.split('.');
-    // In-page, pieces MUST be data: URIs: an extension URL in Resource Timing identifies the extension.
-    if (PANEL_ROOT !== document) {
-        try {
-            const r = await chrome.runtime.sendMessage({getPieces: true, pieceSet, pieceExt: ext});
-            if (r?.pieces) PANEL_ASSETS = {pieces: r.pieces};
-        } catch (e) { /* fall back to the path below */ }
-    }
-    board = MephistoBoard('board', {
-        root: PANEL_ROOT, // in-page the board element is inside the shadow root, not `document`
-        position: 'start',
-        pieceMap: PANEL_ASSETS?.pieces || null,               // in-page: inlined data: URIs
-        // In-page a relative path resolves against the SITE (same leak), so a piece missing from the map draws nothing.
-        pieceTheme: PANEL_ROOT !== document ? '' : `/res/chesspieces/${pieceSet}/{piece}.${ext}`,
-        showNotation: config.coordinates,
-        onMove: play_on_panel_board, // click or drag a piece to play it and keep analysing
-        needsPromotion: panel_move_promotes, // ask which piece before a promoting move
-        legalTargets: panel_legal_targets,   // dots on where the picked-up piece may actually go
-        onRender: panel_board_rendered,      // material readout + square heatmap, per position
-    });
-
+    await build_panel_board();
     fen_cache = new LRU(100);
 
     // Engine init does not block the panel: a cold load takes ~10 s and the offscreen host queues uci meanwhile.
@@ -670,88 +635,7 @@ async function initPanel(root, tabId) {
     // a reload (Engine/Variant/Elo) rebuilds this script: bring back a set position
     restore_setup_state();
 
-    PANEL_ROOT.getElementById('analyze').addEventListener('click', () => {
-        const variantNameMap = {
-            'chess': 'standard',
-            'fischerandom': 'chess960',
-            'crazyhouse': 'crazyhouse',
-            'kingofthehill': 'kingOfTheHill',
-            '3check': 'threeCheck',
-            'antichess': 'antichess',
-            'atomic': 'atomic',
-            'horde': 'horde',
-            'racingkings': 'racingKings',
-        }
-        const variant = variantNameMap[config.variant] || 'standard';
-        // The whole FEN with spaces as '_' and raw '/', the form lichess parses (not encodeURIComponent).
-        const url = `https://lichess.org/analysis/${variant}/${last_eval.fen.replace(/ /g, '_')}`;
-        // the background opens it: window.open from a content script is swallowed by the site
-        chrome.runtime.sendMessage({openUrl: url});
-    });
-    PANEL_ROOT.getElementById('copyfen')?.addEventListener('click', () => copy_to_button('copyfen', last_eval.fen));
-    PANEL_ROOT.getElementById('qs_copyanalysis')?.addEventListener('click',
-        () => copy_to_button('qs_copyanalysis', analysis_text()));
-    // Re-analyse the position on screen without re-scraping (an answer gone stale under a setting change).
-    PANEL_ROOT.getElementById('qs_reanalyse')?.addEventListener('click', () => {
-        const at = setup_fen || last_eval.fen;
-        if (!at) return;
-        abandon_search();
-        const startFen = setup_fen ? at : (last_pos.startFen || at);
-        const moves = setup_fen ? '' : (last_pos.moves || '');
-        last_eval.fen = '';
-        tablebase_data = null;     // ask again rather than re-showing an answer we are re-deriving
-        on_new_pos(at, startFen, moves);
-    });
-    PANEL_ROOT.getElementById('copypgn')?.addEventListener('click', () => copy_to_button('copypgn', current_pgn()));
-    PANEL_ROOT.getElementById('qs_review')?.addEventListener('click', review_game);
-    PANEL_ROOT.getElementById('config').addEventListener('click', () => {
-        chrome.runtime.sendMessage({openOptions: true});
-    });
-    // Re-detect: an SPA can swap games without a reload; rescan and restart the analysis.
-    PANEL_ROOT.getElementById('recheck')?.addEventListener('click', () => {
-        // back to the live game: clear the set position directly (clear_setup_fen clicks this button)
-        snap_gen++;   // and a screen read still in flight must not re-seed it
-        setup_fen = null;
-        snap_crop = null;
-        snap_follow_stop();
-        stash_setup_state();
-        panel_line_reset('');   // or a key or strip click later jumps back into the old line
-        explorer_out_of_book = false; explorer_data = null; explorer_empty_streak = 0;
-        const setupRow = PANEL_ROOT.getElementById('setup-fen-row');
-        if (setupRow) setupRow.style.display = 'none';
-        last_eval.fen = '';   // treat whatever comes back as a brand-new position
-        prev_ply_count = 0;   // treat it as a fresh game...
-        opp_spend = opp_clock_mark = last_our_eval = null; opp_turn_at = 0; // ...and clear stale clock/mirror/humanize pacing
-        abandon_search(); // the stopped search still flushes a bestmove for the discarded position
-        fen_request_inflight = false; // don't let an in-flight poll's 500ms guard swallow the re-query
-        push_config();        // resets the content-script's push dedupe + triggers an immediate push
-        request_fen();        // and poll right now as well -- fires immediately now the guard is clear
-    });
-    PANEL_ROOT.getElementById('selftest')?.addEventListener('click', run_self_test);
-    PANEL_ROOT.getElementById('setupfen')?.addEventListener('click', toggle_setup_fen);
-    PANEL_ROOT.getElementById('snapfen')?.addEventListener('click', () => snap_position());
-    // click a move in the panel line to walk back to it; playing from there overwrites the rest
-    PANEL_ROOT.getElementById('panel-line')?.addEventListener('click', (e) => {
-        const idx = e.target?.dataset?.idx;
-        if (idx === undefined) return;
-        panel_line_goto(parseInt(idx, 10));
-    });
-    PANEL_ROOT.getElementById('snap_follow')?.addEventListener('click', snap_follow_toggle);
-    // Flip the read position: the board reader assumes White at the bottom.
-    PANEL_ROOT.getElementById('setup_fen_flip')?.addEventListener('click', () => {
-        const box = PANEL_ROOT.getElementById('setup_fen_input');
-        const current = (box?.value || setup_fen || '').trim();
-        if (!current) return;
-        // The recogniser maps the image's top-left to a8, so both the data and the view turn round.
-        setup_view = (setup_view === 'black') ? 'white' : 'black';
-        snap_flipped = !snap_flipped;   // and every FOLLOWED read from here on is rotated to match
-        if (box) box.value = rotate_fen_180(current);
-        apply_setup_fen(true);   // the same board turned round: a follow keeps going
-    });
-    PANEL_ROOT.getElementById('setup_fen_input')?.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') { e.preventDefault(); apply_setup_fen(); }
-        if (e.key === 'Escape') { e.preventDefault(); clear_setup_fen(); }
-    });
+    wire_panel_buttons();
     wire_pick_blur(PANEL_ROOT);
 
     // tooltips replace Materialize's (which can't run in a shadow root)
@@ -779,6 +663,142 @@ async function initPanel(root, tabId) {
     // Not awaited: the probe waits up to 1 s on a host that may not exist.
     refresh_engine_health();
     hide_unavailable_natives();
+}
+
+// Keep-alive tone, gated on Background Play: without it moves defer anyway, and Chrome marks audible tabs.
+function wire_page_gestures() {
+    const on_gesture = () => { user_has_gestured = true; keep_alive(keep_alive_wanted(), true); };
+    if (!page_listeners_on) {
+        page_listeners_on = true;
+        document.addEventListener('pointerdown', on_gesture, true); // gesture: may create
+        document.addEventListener('keydown', on_gesture, true);     // ...and so is a hotkey
+        document.addEventListener('visibilitychange', () => {
+            keep_alive(keep_alive_wanted());
+            // request_explorer skips the lookup in a hidden tab: ask on return, or the box stayed on '…'
+            if (!document.hidden && PANEL_BOOTED && explorer_wanted) request_explorer(explorer_wanted);
+        });
+    }
+}
+
+async function build_panel_board() {
+    const boardEl = PANEL_ROOT.getElementById('board');
+    // clear any stale theme first: an unknown value left the squares unthemed
+    boardEl.classList.remove(...BOARD_THEMES);
+    boardEl.classList.add(BOARD_THEMES.includes(config.board) ? config.board : 'brown');
+    const [pieceSet, ext] = config.pieces.split('.');
+    // In-page, pieces MUST be data: URIs: an extension URL in Resource Timing identifies the extension.
+    if (PANEL_ROOT !== document) {
+        try {
+            const r = await chrome.runtime.sendMessage({getPieces: true, pieceSet, pieceExt: ext});
+            if (r?.pieces) PANEL_ASSETS = {pieces: r.pieces};
+        } catch (e) { /* fall back to the path below */ }
+    }
+    board = MephistoBoard('board', {
+        root: PANEL_ROOT, // in-page the board element is inside the shadow root, not `document`
+        position: 'start',
+        pieceMap: PANEL_ASSETS?.pieces || null,               // in-page: inlined data: URIs
+        // In-page a relative path resolves against the SITE (same leak), so a piece missing from the map draws nothing.
+        pieceTheme: PANEL_ROOT !== document ? '' : `/res/chesspieces/${pieceSet}/{piece}.${ext}`,
+        showNotation: config.coordinates,
+        onMove: play_on_panel_board, // click or drag a piece to play it and keep analysing
+        needsPromotion: panel_move_promotes, // ask which piece before a promoting move
+        legalTargets: panel_legal_targets,   // dots on where the picked-up piece may actually go
+        onRender: panel_board_rendered,      // material readout + square heatmap, per position
+    });
+}
+
+function wire_panel_buttons() {
+    PANEL_ROOT.getElementById('analyze').addEventListener('click', open_on_lichess);
+    PANEL_ROOT.getElementById('copyfen')?.addEventListener('click', () => copy_to_button('copyfen', last_eval.fen));
+    PANEL_ROOT.getElementById('qs_copyanalysis')?.addEventListener('click',
+        () => copy_to_button('qs_copyanalysis', analysis_text()));
+    PANEL_ROOT.getElementById('qs_reanalyse')?.addEventListener('click', reanalyse_shown_position);
+    PANEL_ROOT.getElementById('copypgn')?.addEventListener('click', () => copy_to_button('copypgn', current_pgn()));
+    PANEL_ROOT.getElementById('qs_review')?.addEventListener('click', review_game);
+    PANEL_ROOT.getElementById('config').addEventListener('click', () => {
+        chrome.runtime.sendMessage({openOptions: true});
+    });
+    PANEL_ROOT.getElementById('recheck')?.addEventListener('click', redetect_position);
+    PANEL_ROOT.getElementById('selftest')?.addEventListener('click', run_self_test);
+    PANEL_ROOT.getElementById('setupfen')?.addEventListener('click', toggle_setup_fen);
+    PANEL_ROOT.getElementById('snapfen')?.addEventListener('click', () => snap_position());
+    // click a move in the panel line to walk back to it; playing from there overwrites the rest
+    PANEL_ROOT.getElementById('panel-line')?.addEventListener('click', (e) => {
+        const idx = e.target?.dataset?.idx;
+        if (idx === undefined) return;
+        panel_line_goto(parseInt(idx, 10));
+    });
+    PANEL_ROOT.getElementById('snap_follow')?.addEventListener('click', snap_follow_toggle);
+    PANEL_ROOT.getElementById('setup_fen_flip')?.addEventListener('click', flip_setup_position);
+    PANEL_ROOT.getElementById('setup_fen_input')?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); apply_setup_fen(); }
+        if (e.key === 'Escape') { e.preventDefault(); clear_setup_fen(); }
+    });
+}
+
+// Analyse: the position on screen, opened on lichess.org's analysis board.
+function open_on_lichess() {
+    const variantNameMap = {
+        'chess': 'standard',
+        'fischerandom': 'chess960',
+        'crazyhouse': 'crazyhouse',
+        'kingofthehill': 'kingOfTheHill',
+        '3check': 'threeCheck',
+        'antichess': 'antichess',
+        'atomic': 'atomic',
+        'horde': 'horde',
+        'racingkings': 'racingKings',
+    }
+    const variant = variantNameMap[config.variant] || 'standard';
+    // The whole FEN with spaces as '_' and raw '/', the form lichess parses (not encodeURIComponent).
+    const url = `https://lichess.org/analysis/${variant}/${last_eval.fen.replace(/ /g, '_')}`;
+    // the background opens it: window.open from a content script is swallowed by the site
+    chrome.runtime.sendMessage({openUrl: url});
+}
+
+// Re-analyse the position on screen without re-scraping (an answer gone stale under a setting change).
+function reanalyse_shown_position() {
+    const at = setup_fen || last_eval.fen;
+    if (!at) return;
+    abandon_search();
+    const startFen = setup_fen ? at : (last_pos.startFen || at);
+    const moves = setup_fen ? '' : (last_pos.moves || '');
+    last_eval.fen = '';
+    tablebase_data = null;     // ask again rather than re-showing an answer we are re-deriving
+    on_new_pos(at, startFen, moves);
+}
+
+// Re-detect: an SPA can swap games without a reload; rescan and restart the analysis.
+function redetect_position() {
+    // back to the live game: clear the set position directly (clear_setup_fen clicks this button)
+    snap_gen++;   // and a screen read still in flight must not re-seed it
+    setup_fen = null;
+    snap_crop = null;
+    snap_follow_stop();
+    stash_setup_state();
+    panel_line_reset('');   // or a key or strip click later jumps back into the old line
+    explorer_out_of_book = false; explorer_data = null; explorer_empty_streak = 0;
+    const setupRow = PANEL_ROOT.getElementById('setup-fen-row');
+    if (setupRow) setupRow.style.display = 'none';
+    last_eval.fen = '';   // treat whatever comes back as a brand-new position
+    prev_ply_count = 0;   // treat it as a fresh game...
+    opp_spend = opp_clock_mark = last_our_eval = null; opp_turn_at = 0; // ...and clear stale clock/mirror/humanize pacing
+    abandon_search(); // the stopped search still flushes a bestmove for the discarded position
+    fen_request_inflight = false; // don't let an in-flight poll's 500ms guard swallow the re-query
+    push_config();        // resets the content-script's push dedupe + triggers an immediate push
+    request_fen();        // and poll right now as well -- fires immediately now the guard is clear
+}
+
+// Flip the read position: the board reader assumes White at the bottom.
+function flip_setup_position() {
+    const box = PANEL_ROOT.getElementById('setup_fen_input');
+    const current = (box?.value || setup_fen || '').trim();
+    if (!current) return;
+    // The recogniser maps the image's top-left to a8, so both the data and the view turn round.
+    setup_view = (setup_view === 'black') ? 'white' : 'black';
+    snap_flipped = !snap_flipped;   // and every FOLLOWED read from here on is rotated to match
+    if (box) box.value = rotate_fen_180(current);
+    apply_setup_fen(true);   // the same board turned round: a follow keeps going
 }
 
 // What the content script sends the panel: positions, clicks to make, game-state reports. initPanel installs it
