@@ -2160,54 +2160,16 @@ function on_engine_best_move(best, threat, isTerminal=false) {
         P: i18n('piece.pawn', 'Pawn'), R: i18n('piece.rook', 'Rook'), N: i18n('piece.knight', 'Knight'),
         B: i18n('piece.bishop', 'Bishop'), Q: i18n('piece.queen', 'Queen'), K: i18n('piece.king', 'King'),
     };
-    // side codes, not labels: the game-over lines are builders that name them in the language loaded at
-    // paint time (a language change re-runs them, see update_best_move)
-    const tp = turn, nx = (turn === 'w') ? 'b' : 'w';
     const toplay_side = (turn === 'w') ? 'white' : 'black';
     // a won variant ends the analysis (the engine knows no exploded king or third check)
     const vres = variant_result(last_eval.fen, config.variant, last_pos.startFen, last_pos.moves);
     if (vres) {
-        const {winner, reason} = vres;
-        update_evaluation(() => i18n('panel.msg.variant_over', 'Game over'));
-        update_best_move(() => (winner ? i18n('panel.msg.wins', '{side} wins', {side: color_name(winner)}) : i18n('panel.msg.draw', 'Draw'))
-            + ` - ${i18n(`panel.msg.variant_reason.${reason}`, VARIANT_REASONS[reason] || reason)}`);
-        clear_next_move_eta();
-        toggle_calculating(false);
+        show_variant_over(vres);
         return;
     }
     if (isTerminal && best && best !== '(none)') net_retry_fen = null;   // a pass that answered: a later failure gets its retry
     if (!best || best === '(none)') { // game over (or crashed search) - there is no move to draw or play
-        const pvLine = last_eval.lines[0] || {};
-        // The board knows whether it is mate; the engine may send `bestmove (none)` with no `score mate`.
-        let mated = 'mate' in pvLine;
-        try {
-            const end = new Chess(config.variant, last_eval.fen);
-            if (typeof end.isCheckmate === 'function') mated = end.isCheckmate();
-            // net adapters also answer (none) for a failed pass; one-pass only (else it's an unmodelled variant end)
-            if (is_one_pass() && !mated && end.moves().length) {
-                update_best_move(i18n('panel.msg.net_failed', 'The net could not answer this position. Diagnostics has the cause.'));
-                toggle_calculating(false);
-                // Nothing asked again, and the dedupe kept the turn unplayed: a failed pass (a model still
-                // loading, a dropped message) is asked once more per position. A pass that fails again stays failed.
-                const fen = last_eval.fen;
-                if (isTerminal && fen && net_retry_fen !== fen) {
-                    net_retry_fen = fen;
-                    setTimeout(() => { if (PANEL_BOOTED && last_eval.fen === fen) search_same_position(); }, NET_RETRY_MS);
-                }
-                return;
-            }
-        } catch (e) { /* a variant position chess.js cannot read: the engine's word stands */ }
-        const antichess = config.variant === 'antichess';
-        if (mated) {
-            update_evaluation(() => i18n('panel.msg.checkmate', 'Checkmate!'));
-            update_best_move(() => i18n('panel.msg.wins', '{side} wins', {side: color_name(antichess ? tp : nx)}));
-        } else {
-            update_evaluation(() => i18n('panel.msg.stalemate', 'Stalemate!'));
-            update_best_move(() => antichess ? i18n('panel.msg.wins', '{side} wins', {side: color_name(tp)})
-                                             : i18n('panel.msg.draw', 'Draw'));
-        }
-        clear_next_move_eta(); // game over: no move coming, drop any countdown started at search time
-        toggle_calculating(false);
+        show_no_move(isTerminal);
         return;
     } else if (!move_possible_here(last_eval.fen, best)) {
         // not our position any more: draw nothing, play nothing, and get back in step
@@ -2265,89 +2227,13 @@ function on_engine_best_move(best, threat, isTerminal=false) {
             bgTrace('bestmove', {best, autoplay: config.autoplay, help: config.help_mode,
                 manual: config.manual_mode, hand_brain: config.simon_says_mode});
         }
-        // Every reason autoplay can decline, said out loud in the PAGE console. This is the last
-        // silent branch in the move path: a terminal bestmove arrives, the gate refuses, and nothing
-        // is printed anywhere -- which is indistinguishable from the engine never answering.
-        if (isTerminal && config.autoplay && !config.help_mode && !config.manual_mode && !config.simon_says_mode
-                && !premove_reply_playable(last_eval.fen, best)) {
-            const f = String(last_eval.fen || '');
-            // A DROP (Q@b5) refused here (not a crazyhouse game to the panel, or not legal on its
-            // board): say so, rather than show it as the best move and sit there while the clock runs.
-            // Our turn only: on theirs the best move is THEIR drop. Not "cannot place pieces from the
-            // pocket": the content script does place them on lichess (panel.msg.drop_lichess_only).
-            if (/^[PNBRQ]@/i.test(best) && f.split(' ')[1] === (our_side() === 'white' ? 'w' : 'b')) {
-                set_idle_reason(i18n('panel.msg.drop_by_hand', 'The best move is a drop ({move}) that Autoplay cannot play in this position: play it yourself.', {move: best}));
-            }
-            console.warn('Mephisto: NOT autoplaying', best, '-- premove_reply_playable said no.',
-                {fen: f, sideToMove: f.split(' ')[1], ourSide: our_side(),
-                 pieceOnFrom: (() => { try { return new Chess(config.variant, f).get(best.slice(0, 2)); }
-                                       catch (e) { return 'unreadable'; } })()});
-        }
-        if (isTerminal && config.autoplay && (config.help_mode || config.manual_mode || config.simon_says_mode)) {
-            console.warn('Mephisto: NOT autoplaying', best,
-                config.help_mode ? '-- Help Mode is on' : config.manual_mode ? '-- Manual Mode is on'
-                : '-- Hand & Brain is on');
-        }
+        if (isTerminal && config.autoplay) say_why_not_autoplaying(best);
         if (isTerminal && config.autoplay && instant_reply_fen && instant_reply_fen === last_eval.fen) {
             console.log('Mephisto: this position was answered by the instant premove reply -- not playing', best);
         } else if (!config.help_mode && !config.manual_mode && !config.simon_says_mode && config.autoplay && isTerminal) {
             // Hand & Brain (simon_says_mode) never autoplays: the user plays the move. Only a move of OUR
             // piece that is legal now is played. Auto resign/draw come first; only a resignation drops the move.
-            const ending = maybe_end_game();
-            if (ending === 'resign') {
-                console.log('Mephisto: not playing a move into a game we have resigned');
-            } else if (premove_reply_playable(last_eval.fen, best)) {
-                // Move priority: Puzzle DB > Tablebase > Book > Humanize > engine. Each only replaces WHICH
-                // move; timing stays with Clock/Mirror/Humanize. A puzzle has one right answer, so book and
-                // playstyle (contempt included) are off there (PLAY-4).
-                // a pick that is not ours/legal here is dropped, and said so
-                const playable = (move, what) => {
-                    const ok = premove_reply_playable(last_eval.fen, move);
-                    if (!ok) console.warn(`Mephisto: ignoring a ${what} move that is not ours/legal here:`, move);
-                    return ok;
-                };
-                const book = config.puzzle_mode ? null : book_pick(last_eval.fen);
-                // book_ok, not book: each log names the pick actually played
-                const book_ok = !!book && playable(book, 'book');
-                // the tablebase outranks everything: at <=7 men the position is SOLVED
-                const tb = tablebase_pick(last_eval.fen);
-                // no puzzle-database branch: maybe_play_puzzle_move plays a known position before any search
-                const tb_ok = !!tb && playable(tb, 'tablebase');
-                // a style is a preference between moves the engine called equal, so it sits under the two facts
-                const styled = config.puzzle_mode ? best : playstyle_pick(best);
-                const style_ok = styled !== best && playable(styled, 'playstyle');
-                // contempt sits above the styles: it decides how the GAME ends
-                const fought = config.puzzle_mode ? best : contempt_pick(best);
-                const fight_ok = fought !== best && playable(fought, 'contempt');
-                const played = tb_ok ? tb
-                    : book_ok ? book
-                    : fight_ok ? fought
-                    : style_ok ? styled : best;
-                if (fight_ok && !tb_ok && !book_ok) console.log(`Fighter (${CONTEMPT_CP}cp): playing ${fought} over ${best}, which draws on the spot`);
-                if (style_ok && !fight_ok && !tb_ok && !book_ok) console.log(`Playstyle (${config.playstyle}): playing ${styled} over ${best}`);
-                if (tb_ok && tb !== best) console.log(`Tablebase: playing ${tb} over ${best} (solved position)`);
-                if (!tb_ok && book_ok && played !== best) console.log(`Book: playing ${played} over ${best} (weighted random)`);
-                if ((config.humanize || clock_aware()) && !config.puzzle_mode) {
-                    // Book and tablebase are facts and win the move (explicitly: `best` already holds the tb move);
-                    // humanize keeps the clock and is TOLD of the override, so a rolled error is owed, not played.
-                    // Contempt and playstyle only replace the engine's own move.
-                    hz_turn_begin();   // a re-search of this turn picks from the state the first pick found (PLAYB-2)
-                    const pick = humanize_pick(best, !!(tb_ok || book_ok));
-                    if (tb_ok || book_ok) pick.move = played;
-                    else if (pick.move === best && played !== best) pick.move = played;
-                    if (pick.move !== best) console.log(`Humanize: playing ${pick.move} over ${best}`);
-                    hz_note_played(pick.move);
-                    // the search already spent most of the think (on_new_pos sized it): wait out only the residual
-                    const residual = Math.max(0, Math.round(pick.think - (Date.now() - search_start)));
-                    // re-anchor the countdown to the authoritative total so the move fires at zero
-                    set_move_countdown(search_start + pick.think, pick.source, pick.category);
-                    request_automove(pick.move, residual);
-                } else {
-                    request_automove(played); // in help mode draw_moves() mirrors the arrows instead
-                }
-            } else {
-                console.warn('Mephisto: not autoplaying a move that is not ours/legal here:', best);
-            }
+            autoplay_best_move(best);
         }
     }
 
@@ -2364,6 +2250,143 @@ function on_engine_best_move(best, threat, isTerminal=false) {
 
     note_engine_healthy(); // a finished search is the only evidence the engine is well
     toggle_calculating(false);
+}
+
+// A won variant: say who won and why.
+function show_variant_over({winner, reason}) {
+    update_evaluation(() => i18n('panel.msg.variant_over', 'Game over'));
+    update_best_move(() => (winner ? i18n('panel.msg.wins', '{side} wins', {side: color_name(winner)}) : i18n('panel.msg.draw', 'Draw'))
+        + ` - ${i18n(`panel.msg.variant_reason.${reason}`, VARIANT_REASONS[reason] || reason)}`);
+    clear_next_move_eta();
+    toggle_calculating(false);
+}
+
+// `bestmove (none)`: the game is over, or a one-pass net could not answer.
+function show_no_move(isTerminal) {
+    // side codes, not labels: the game-over lines are builders that name them in the language loaded at
+    // paint time (a language change re-runs them, see update_best_move)
+    const tp = turn, nx = (turn === 'w') ? 'b' : 'w';
+    const pvLine = last_eval.lines[0] || {};
+    // The board knows whether it is mate; the engine may send `bestmove (none)` with no `score mate`.
+    let mated = 'mate' in pvLine;
+    try {
+        const end = new Chess(config.variant, last_eval.fen);
+        if (typeof end.isCheckmate === 'function') mated = end.isCheckmate();
+        // net adapters also answer (none) for a failed pass; one-pass only (else it's an unmodelled variant end)
+        if (is_one_pass() && !mated && end.moves().length) {
+            update_best_move(i18n('panel.msg.net_failed', 'The net could not answer this position. Diagnostics has the cause.'));
+            toggle_calculating(false);
+            // Nothing asked again, and the dedupe kept the turn unplayed: a failed pass (a model still
+            // loading, a dropped message) is asked once more per position. A pass that fails again stays failed.
+            const fen = last_eval.fen;
+            if (isTerminal && fen && net_retry_fen !== fen) {
+                net_retry_fen = fen;
+                setTimeout(() => { if (PANEL_BOOTED && last_eval.fen === fen) search_same_position(); }, NET_RETRY_MS);
+            }
+            return;
+        }
+    } catch (e) { /* a variant position chess.js cannot read: the engine's word stands */ }
+    const antichess = config.variant === 'antichess';
+    if (mated) {
+        update_evaluation(() => i18n('panel.msg.checkmate', 'Checkmate!'));
+        update_best_move(() => i18n('panel.msg.wins', '{side} wins', {side: color_name(antichess ? tp : nx)}));
+    } else {
+        update_evaluation(() => i18n('panel.msg.stalemate', 'Stalemate!'));
+        update_best_move(() => antichess ? i18n('panel.msg.wins', '{side} wins', {side: color_name(tp)})
+                                         : i18n('panel.msg.draw', 'Draw'));
+    }
+    clear_next_move_eta(); // game over: no move coming, drop any countdown started at search time
+    toggle_calculating(false);
+}
+
+// Every reason autoplay can decline, said out loud in the PAGE console. This is the last
+// silent branch in the move path: a terminal bestmove arrives, the gate refuses, and nothing
+// is printed anywhere -- which is indistinguishable from the engine never answering.
+function say_why_not_autoplaying(best) {
+    if (!config.help_mode && !config.manual_mode && !config.simon_says_mode && !premove_reply_playable(last_eval.fen, best)) {
+        const f = String(last_eval.fen || '');
+        // A DROP (Q@b5) refused here (not a crazyhouse game to the panel, or not legal on its
+        // board): say so, rather than show it as the best move and sit there while the clock runs.
+        // Our turn only: on theirs the best move is THEIR drop. Not "cannot place pieces from the
+        // pocket": the content script does place them on lichess (panel.msg.drop_lichess_only).
+        if (/^[PNBRQ]@/i.test(best) && f.split(' ')[1] === (our_side() === 'white' ? 'w' : 'b')) {
+            set_idle_reason(i18n('panel.msg.drop_by_hand', 'The best move is a drop ({move}) that Autoplay cannot play in this position: play it yourself.', {move: best}));
+        }
+        console.warn('Mephisto: NOT autoplaying', best, '-- premove_reply_playable said no.',
+            {fen: f, sideToMove: f.split(' ')[1], ourSide: our_side(),
+             pieceOnFrom: (() => { try { return new Chess(config.variant, f).get(best.slice(0, 2)); }
+                                   catch (e) { return 'unreadable'; } })()});
+    }
+    if (config.help_mode || config.manual_mode || config.simon_says_mode) {
+        console.warn('Mephisto: NOT autoplaying', best,
+            config.help_mode ? '-- Help Mode is on' : config.manual_mode ? '-- Manual Mode is on'
+            : '-- Hand & Brain is on');
+    }
+}
+
+// Play the engine's move, or what outranks it, at the pace the mode asks for. Auto resign/draw come first.
+function autoplay_best_move(best) {
+    const ending = maybe_end_game();
+    if (ending === 'resign') {
+        console.log('Mephisto: not playing a move into a game we have resigned');
+    } else if (premove_reply_playable(last_eval.fen, best)) {
+        const {played, is_fact} = choose_move(best);
+        if ((config.humanize || clock_aware()) && !config.puzzle_mode) {
+            // Book and tablebase are facts and win the move (explicitly: `best` already holds the tb move);
+            // humanize keeps the clock and is TOLD of the override, so a rolled error is owed, not played.
+            // Contempt and playstyle only replace the engine's own move.
+            hz_turn_begin();   // a re-search of this turn picks from the state the first pick found (PLAYB-2)
+            const pick = humanize_pick(best, is_fact);
+            if (is_fact) pick.move = played;
+            else if (pick.move === best && played !== best) pick.move = played;
+            if (pick.move !== best) console.log(`Humanize: playing ${pick.move} over ${best}`);
+            hz_note_played(pick.move);
+            // the search already spent most of the think (on_new_pos sized it): wait out only the residual
+            const residual = Math.max(0, Math.round(pick.think - (Date.now() - search_start)));
+            // re-anchor the countdown to the authoritative total so the move fires at zero
+            set_move_countdown(search_start + pick.think, pick.source, pick.category);
+            request_automove(pick.move, residual);
+        } else {
+            request_automove(played); // in help mode draw_moves() mirrors the arrows instead
+        }
+    } else {
+        console.warn('Mephisto: not autoplaying a move that is not ours/legal here:', best);
+    }
+}
+
+// Move priority: Puzzle DB > Tablebase > Book > Humanize > engine. Each only replaces WHICH
+// move; timing stays with Clock/Mirror/Humanize. A puzzle has one right answer, so book and
+// playstyle (contempt included) are off there (PLAY-4).
+// is_fact: the tablebase or the book decided it, so Humanize may not replace it.
+function choose_move(best) {
+    // a pick that is not ours/legal here is dropped, and said so
+    const playable = (move, what) => {
+        const ok = premove_reply_playable(last_eval.fen, move);
+        if (!ok) console.warn(`Mephisto: ignoring a ${what} move that is not ours/legal here:`, move);
+        return ok;
+    };
+    const book = config.puzzle_mode ? null : book_pick(last_eval.fen);
+    // book_ok, not book: each log names the pick actually played
+    const book_ok = !!book && playable(book, 'book');
+    // the tablebase outranks everything: at <=7 men the position is SOLVED
+    const tb = tablebase_pick(last_eval.fen);
+    // no puzzle-database branch: maybe_play_puzzle_move plays a known position before any search
+    const tb_ok = !!tb && playable(tb, 'tablebase');
+    // a style is a preference between moves the engine called equal, so it sits under the two facts
+    const styled = config.puzzle_mode ? best : playstyle_pick(best);
+    const style_ok = styled !== best && playable(styled, 'playstyle');
+    // contempt sits above the styles: it decides how the GAME ends
+    const fought = config.puzzle_mode ? best : contempt_pick(best);
+    const fight_ok = fought !== best && playable(fought, 'contempt');
+    const played = tb_ok ? tb
+        : book_ok ? book
+        : fight_ok ? fought
+        : style_ok ? styled : best;
+    if (fight_ok && !tb_ok && !book_ok) console.log(`Fighter (${CONTEMPT_CP}cp): playing ${fought} over ${best}, which draws on the spot`);
+    if (style_ok && !fight_ok && !tb_ok && !book_ok) console.log(`Playstyle (${config.playstyle}): playing ${styled} over ${best}`);
+    if (tb_ok && tb !== best) console.log(`Tablebase: playing ${tb} over ${best} (solved position)`);
+    if (!tb_ok && book_ok && played !== best) console.log(`Book: playing ${played} over ${best} (weighted random)`);
+    return {played, is_fact: tb_ok || book_ok};
 }
 
 // Paint the panel's bar at white-share frac, from the bottom player's side (as lichess does), reclaiming

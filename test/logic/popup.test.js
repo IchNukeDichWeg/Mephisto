@@ -2855,7 +2855,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const s = panelSource();
     ok('Humanize: only book and tablebase override its pick; style and contempt only replace the engine move',
-       /if \(tb_ok \|\| book_ok\) pick\.move = played;\s*else if \(pick\.move === best && played !== best\) pick\.move = played;/.test(s)
+       /if \(is_fact\) pick\.move = played;\s*else if \(pick\.move === best && played !== best\) pick\.move = played;/.test(s)
        && !/if \(tb_ok \|\| played !== best\) pick\.move = played;/.test(s));
 }
 // ---- audit 3.1.328 PLAY-4: a position answered by an instant premove reply is not played again ----
@@ -3183,7 +3183,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        Math.abs(book.debt[3] - 0.1) < 1e-9 && book.debt[2] > 0 && book.debt[4] > 0, book.debt);
     ok('...no deviation and no error label for that move', book.p.move === 'g1f3' && book.p.category === 'top engine', [book.p.move, book.p.category]);
     ok('...wired: on_engine_best_move tells humanize_pick when book or tablebase wins',
-       /const pick = humanize_pick\(best, !!\(tb_ok \|\| book_ok\)\);\s*if \(tb_ok \|\| book_ok\) pick\.move = played;/.test(s));
+       /const \{played, is_fact\} = choose_move\(best\);[\s\S]*const pick = humanize_pick\(best, is_fact\);\s*if \(is_fact\) pick\.move = played;/.test(declSrc(s, 'autoplay_best_move'))
+       && /return \{played, is_fact: tb_ok \|\| book_ok\};/.test(declSrc(s, 'choose_move')));
 }
 // ---- audit 3.1.329 PLAY-3: a re-sent move is counted once in Session Stats ----
 {
@@ -4913,7 +4914,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const psrc = panelSource(), isrc = fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8');
-    const on_engine_best_move_src = declSrc(psrc, 'on_engine_best_move') + '\n';
+    const on_engine_best_move_src = declsOf(psrc, ['on_engine_best_move', 'show_variant_over', 'show_no_move', 'say_why_not_autoplaying', 'autoplay_best_move', 'choose_move']) + '\n';
     const dir = ROOT + '/src/i18n/locales';
     const run = (lang, side, ponder) => {
         const played = [], shown = [];
@@ -5061,7 +5062,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             var turn = 'b', last_eval = {fen: '', lines: [{score: 0, depth: 20}]}, last_pos = {startFen: null, moves: ''};
             var is_remote = () => false, flush_held_eval = () => {}, update_evaluation = (t) => shown.push('eval:' + (typeof t === 'function' ? t() : t)), update_best_move = (t) => shown.push(typeof t === 'function' ? t() : t),
                 clear_next_move_eta = () => {}, toggle_calculating = () => {}, is_one_pass = () => false, move_possible_here = () => false, engine_out_of_sync = () => shown.push('sync');`
-            + fn('color_name') + fn('to_play_best') + fn('VARIANT_REASONS') + fn('variant_result') + fn('on_engine_best_move'), c);
+            + fn('color_name') + fn('to_play_best') + fn('VARIANT_REASONS') + fn('variant_result') + fn('show_variant_over') + fn('show_no_move') + fn('on_engine_best_move'), c);
         // a real chess.js 3check game: white checks whenever it can, black never does, until white has given three
         const game = vm.runInContext(`(() => {
             const g = new Chess('3check'); let checks = 0; const ucis = [];
@@ -9111,7 +9112,7 @@ const G1 = (() => {
     ok(`...${keys.length} strings in all ${files.length} locales, translated, placeholders identical to English`, files.length === 14 && !bad.length, bad.join(' '));
     const bodyOf = (name) => { try { return declSrc(psrc, name) + '\n'; } catch (e) { return null; } };
     const DISPLAY = /human_error|HZ_ERR_|hz_human_error|hz_seeded/;
-    const readers = ['on_engine_best_move', 'humanize_pick', 'request_automove', 'maybe_premove_forced_reply', 'premove_certified', 'premove_reply_playable',
+    const readers = ['on_engine_best_move', 'autoplay_best_move', 'choose_move', 'humanize_pick', 'request_automove', 'maybe_premove_forced_reply', 'premove_certified', 'premove_reply_playable',
                      'premove_instant_reply', 'playstyle_pick', 'contempt_pick', 'draw_safety_net', 'humanize_target_pick'];
     ok('DISPLAY ONLY: the move paths (autoplay decision, humanize pick, premove, playstyle, contempt, safety net) never mention the suggestion',
        readers.every(n => bodyOf(n) !== null && !DISPLAY.test(bodyOf(n))), readers.filter(n => bodyOf(n) === null || DISPLAY.test(bodyOf(n))));
@@ -9191,7 +9192,7 @@ const G1 = (() => {
     ok('...its own engine client (<tab>:ua, never the main search) is freed with the tab and with the panel',
        /ua_id = popup\.ENGINE_CLIENT \+ ':ua'/.test(psrc) && /for \(const sub of \[[^\]]*':ua'[^\]]*\]\) \{\s*chrome\.runtime\.sendMessage\(\{toOffscreen: true, clientId: String\(tabId\) \+ sub, cmd: 'dispose'\}/.test(bg) && /try \{ close_user_arrows\(\); \}/.test(psrc)
        && /ua_dispose\(\);\s*user_arrows = \[\];/.test(declSrc(psrc, 'close_user_arrows')));
-    const MOVE_PATHS = ['on_engine_best_move', 'humanize_pick', 'request_automove', 'premove_certified', 'premove_reply_playable'];
+    const MOVE_PATHS = ['on_engine_best_move', 'autoplay_best_move', 'choose_move', 'humanize_pick', 'request_automove', 'premove_certified', 'premove_reply_playable'];
     ok('DISPLAY ONLY: no move path reads the arrows or their evals',
        MOVE_PATHS.every(n => psrc.indexOf(`function ${n}(`) >= 0 && !/user_arrow|ua_/.test(fnOf(psrc, n))));
     ok('...the board only reads the user brushes and polls only while the setting is on',
@@ -9768,7 +9769,7 @@ const G1 = (() => {
             let last_best_move_line = null, last_eval_string = null;`
             + psrc.slice(psrc.indexOf('const esc_html = '), psrc.indexOf('\n\n', psrc.indexOf('const esc_html = '))) + '\n'
             + ['color_name', 'to_play_best', 'readout_text', 'update_best_move', 'update_best_move_suffix', 'update_evaluation', 'apply_language',
-               'pawns_text', 'one_pass_expected', 'one_pass_pct', 'on_engine_evaluation', 'on_engine_best_move'].map(n => declSrc(psrc, n)).join('\n')
+               'pawns_text', 'one_pass_expected', 'one_pass_pct', 'on_engine_evaluation', 'on_engine_best_move', 'show_variant_over', 'show_no_move', 'say_why_not_autoplaying', 'autoplay_best_move', 'choose_move'].map(n => declSrc(psrc, n)).join('\n')
             + '\nfunction set_panel_lang() {} function paint_memory_label() {}', c);   // apply_language sets the panel lang (SHOT-PANEL-15, own check)
         // a one-pass engine (Maia) answers once, in English, before the German table arrives
         vm.runInContext(`on_engine_evaluation(last_eval); on_engine_best_move('e2e4', null, true);`, c);
@@ -9851,7 +9852,7 @@ const G1 = (() => {
             let last_best_move_line = null, last_eval_string = null;
             const esc_html = (s) => String(s);\n`
             + ['color_name', 'to_play_best', 'readout_text', 'update_best_move', 'update_best_move_suffix', 'update_evaluation', 'last_puzzle_answer',
-               'show_puzzle_answer', 'show_board_result', 'VARIANT_REASONS', 'on_engine_best_move'].map(n => declSrc(psrc, n)).join('\n'), c);
+               'show_puzzle_answer', 'show_board_result', 'VARIANT_REASONS', 'on_engine_best_move', 'show_variant_over', 'show_no_move'].map(n => declSrc(psrc, n)).join('\n'), c);
         // paint in English, load German, then the two repaints apply_language makes (SHOT-LIVE-5 pins that it makes them)
         const relang = (paint) => {
             vm.runInContext(`MephistoI18n.setStrings('en', EN); ${paint};`, c);
@@ -10466,8 +10467,8 @@ const G1 = (() => {
         }
         ok('VIS-I18N-12: every reason has a key in all 14 locales, translated outside English', bad.length === 0, bad);
         ok('VIS-I18N-12: the English keys match the fallbacks', codes.every(k => en['panel.msg.variant_reason.' + k] === c.R[k]));
-        const best = declSrc(pj, 'on_engine_best_move');
-        ok('VIS-I18N-12: on_engine_best_move words the reason through i18n inside the repaint builder',
+        const best = declSrc(pj, 'show_variant_over');
+        ok('VIS-I18N-12: show_variant_over words the reason through i18n inside the repaint builder',
             /\$\{i18n\(`panel\.msg\.variant_reason\.\$\{reason\}`, VARIANT_REASONS\[reason\]/.test(best) && !/` - \$\{reason\}`/.test(best));
     } catch (e) { fails++; console.log('FAIL VIS-I18N-12 threw: ' + (e && e.stack || e)); }
 }
@@ -13780,13 +13781,12 @@ const G1 = (() => {
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const pj = panelSource();
-    const at = pj.indexOf('        if (isTerminal && config.autoplay && !config.help_mode && !config.manual_mode && !config.simon_says_mode');
-    const gate = pj.slice(at, pj.indexOf('\n        }\n', at) + 10);
+    const gate = declSrc(pj, 'say_why_not_autoplaying') + '\nsay_why_not_autoplaying(best);';
     const loc = (l) => JSON.parse(fs.readFileSync(ROOT + `/src/i18n/locales/${l}.json`, 'utf8'));
     const en = loc('en');
     const said = (fen, best) => {
         const shown = [];
-        const c = vm.createContext({isTerminal: true, best, last_eval: {fen}, shown,
+        const c = vm.createContext({best, last_eval: {fen}, shown,
             config: {autoplay: true, variant: 'crazyhouse'}, premove_reply_playable: () => false, our_side: () => 'white',
             set_idle_reason: (t) => shown.push(t), console: {warn() {}}, Chess: function () { this.get = () => null; },
             i18n: (k, fb, vars) => (en[k] || fb).replace('{move}', vars.move)});
@@ -13796,7 +13796,8 @@ const G1 = (() => {
     const ours = said('4k3/8/8/8/8/8/8/4K3[N] w - - 0 20', 'N@d5');
     const theirs = said('4k3/8/8/8/8/8/8/4K3[n] b - - 0 20', 'N@d4');
     ok('CONTENT3-VIS-1 (3.1.343): a drop Autoplay refuses on our turn is said, with the move in it',
-       at > 0 && ours.length === 1 && ours[0].includes('N@d5'), ours);
+       ours.length === 1 && ours[0].includes('N@d5')
+       && /if \(isTerminal && config\.autoplay\) say_why_not_autoplaying\(best\);/.test(declSrc(pj, 'on_engine_best_move')), ours);
     ok('...the opponent\'s best drop is not handed to the user as "play it yourself"', theirs.length === 0, theirs);
     ok('...and it no longer claims Autoplay cannot place pocket pieces, which it does on lichess (drop_lichess_only)',
        !/cannot place pieces from the pocket/i.test(en['panel.msg.drop_by_hand']) && /lichess/.test(en['panel.msg.drop_lichess_only']),
@@ -14030,7 +14031,7 @@ const G1 = (() => {
             var is_remote = () => false, flush_held_eval = () => {}, update_evaluation = () => {}, update_best_move = (t) => shown.push(typeof t === 'function' ? t() : t),
                 clear_next_move_eta = () => {}, toggle_calculating = () => {}, is_one_pass = () => true, move_possible_here = () => false, engine_out_of_sync = () => {},
                 i18n = (k, d) => d, search_same_position = () => { searched++; };`
-            + fn('net_retry_fen') + fn('NET_RETRY_MS') + fn('color_name') + fn('to_play_best') + fn('VARIANT_REASONS') + fn('variant_result') + fn('on_engine_best_move'), c);
+            + fn('net_retry_fen') + fn('NET_RETRY_MS') + fn('color_name') + fn('to_play_best') + fn('VARIANT_REASONS') + fn('variant_result') + fn('show_variant_over') + fn('show_no_move') + fn('on_engine_best_move'), c);
         vm.runInContext(`on_engine_best_move('(none)', null, true)`, c);
         (timers.shift() || {f() {}}).f();
         ok('NET-RETRY-1: a failed pass says so and asks the same position once more (the turn sat unplayed)',
@@ -14130,6 +14131,18 @@ const G1 = (() => {
             press('panel-line:click', {target: {dataset: {idx: '3'}}}), press('panel-line:click', {target: {dataset: {}}}), press('setup_fen_input:keydown', key('Enter')), press('setup_fen_input:keydown', key('Escape')), press('setup_fen_input:keydown', key('a'))];
         ok('PART-CALLS-1: every panel button reaches its own function',
            JSON.stringify(got) === JSON.stringify([...fns, 'copyfen=F', 'qs_copyanalysis=A', 'copypgn=P', '{"openOptions":true}', 'goto3', '', 'apply', 'clear', '']), got);
+    }
+    ok('PART-CALLS-1: a bestmove with no move ends there, and only a final answer explains itself or autoplays',
+       /show_variant_over\(vres\);\s*return;[\s\S]*show_no_move\(isTerminal\);\s*return;[\s\S]*if \(isTerminal && config\.autoplay\) say_why_not_autoplaying\(best\);[\s\S]*&& config\.autoplay && isTerminal\) \{[\s\S]*?autoplay_best_move\(best\);/.test(declSrc(psrc, 'on_engine_best_move')));
+    {
+        // run: what is played, and whether Humanize is told it may not replace it
+        const pick = (over) => { const c4 = vm.createContext({console: {log() {}, warn() {}}, config: {}, CONTEMPT_CP: 30, last_eval: {fen: 'F'}, premove_reply_playable: (f, m) => m !== 'bad',
+                book_pick: () => null, tablebase_pick: () => null, playstyle_pick: b => b, contempt_pick: b => b, ...over});
+            return vm.runInContext(declSrc(psrc, 'choose_move') + "; const r = choose_move('best'); r.played + ' ' + r.is_fact", c4); };
+        const all = {tablebase_pick: () => 'tb', book_pick: () => 'book', contempt_pick: () => 'fight', playstyle_pick: () => 'style'};
+        const got = [all, {...all, tablebase_pick: () => null}, {...all, tablebase_pick: () => 'bad', book_pick: () => 'bad'}, {playstyle_pick: () => 'style'}, {}, {...all, tablebase_pick: () => null, config: {puzzle_mode: true}}].map(pick);
+        ok('PART-CALLS-1: tablebase, then book, then contempt, then playstyle, then the engine; only the first two are facts',
+           got.join() === 'tb true,book true,fight false,style false,best false,best false', got);
     }
     ok('PART-CALLS-1: the handler holds a move-dropped reason, notes the clocks and adopts the position',
        /if \(response\.moveDropped\) \{ show_move_dropped\(response\.moveDropped\); return; \}/.test(handler)
