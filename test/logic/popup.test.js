@@ -10,6 +10,10 @@ const HZ_MATCH_NAMES = ['HZ_MATCH_DEFAULT', 'HZ_MAIA_DEFAULT', 'HZ_HUMAN_DROP', 
     'HZ_TYPES', 'hz_type_mix', 'hz_type_classifier', 'HZ_SHALLOW_DEPTH', 'hz_hidden_of', 'HZ_TYPE_STRICT', 'hz_type_pick', 'hz_match_pick', 'HZ_DEBT_PAY',
     'hz_match_with_debt', 'hz_match_settle'];
 const declsOf = (s, names) => names.map(n => declSrc(s, n)).join('\n');
+// Session Stats, whole (src/popup/session-stats.js)
+const SESSION_BLOCK = ['SESSION_KEY', 'SESSION_OPEN_MAX', 'session_day', 'session_fresh', 'session_game_id', 'session_fold', 'session',
+    'session_my_game', 'session_restore', 'session_save', 'session_note_move', 'session_note_game', 'session_live_accuracy',
+    'session_stats_label'];
 // opponent prep, the session line, the end-game rules and the player book: several blocks run them together
 const PREP_TO_PLAYER_BOOK = [
     'OPP_PREP_MIN_CLOCK_S', 'OPP_PREP_MAX_PLY', 'opp_prep_for',
@@ -611,7 +615,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
         + 'var STORE = {};\n'
         + 'var MephistoConfig = {get: (k) => (k in STORE) ? STORE[k] : null, set: (k, v) => { STORE[k] = v; }};\n'
         + 'var eval_history = [0.5, 0.5]; var eval_history_game = "game-1";\n'
-        + pj.slice(pj.indexOf('const SESSION_KEY'), pj.indexOf('const END_GAME_STREAK')), s2);
+        + declsOf(pj, SESSION_BLOCK), s2);
     vm.runInContext('session = session_fresh();', s2);
     eq('nothing has happened, so nothing is said', s2.session_stats_label(), '');
     s2.session_note_move(1000); s2.session_note_move(3000);
@@ -6621,7 +6625,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const pj = panelSource();
-    const block = pj.slice(pj.indexOf('const SESSION_KEY'), pj.indexOf('const END_GAME_STREAK'));
+    const block = declsOf(pj, SESSION_BLOCK);
     const STORE = {};   // one chrome.storage.local, kept live in every panel's cache
     const panel = (path, acc) => {
         const c = {console, Date, JSON, Number, Array, Math, STORE};
@@ -12629,7 +12633,7 @@ const G1 = (() => {
         var MephistoConfig = {get: (k) => (k in STORE) ? STORE[k] : null, set: (k, v) => { STORE[k] = v; }};
         function our_side() { return 'white'; } function live_stats() { return {white: {accuracy: null}}; }
         var eval_history = []; var eval_history_game = 'g'; var fmt_num = (x, d) => Number(x).toFixed(d);   // popup.js's, without a locale
-        ${s.slice(s.indexOf('const SESSION_KEY'), s.indexOf('const END_GAME_STREAK'))}
+        ${declsOf(s, SESSION_BLOCK)}
         session = session_fresh();`, c);
     c.session_note_move(2000); c.session_note_move(2000);
     const before = c.session_stats_label();

@@ -58,6 +58,7 @@
         "src/popup/bot-tricks.js",
         "src/popup/player-book.js",
         "src/popup/opponent-prep.js",
+        "src/popup/session-stats.js",
         "src/popup/popup.js",
         "src/scripts/content-script.js"
       ]
