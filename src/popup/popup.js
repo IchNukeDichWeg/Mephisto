@@ -638,8 +638,7 @@ async function initPanel(root, tabId) {
         if (response.gameActionFailed) { resign_gave_up(response.reason); return; }
         // the arrows drawn on the site's board changed (see USER ARROWS)
         if (Array.isArray(response.userArrows)) {
-            user_arrows = response.userArrows.filter(a => /^[a-h][1-8][a-h][1-8]$/.test(a));
-            refresh_user_arrows();
+            set_user_arrows(response.userArrows);
             return;
         }
         // Opponent is streaming: said once in the idle line; what to DO about it is left to the user.
@@ -8281,7 +8280,7 @@ function watch_config_changes() {
                 if (key === 'arrow_eval_side') { config.arrow_eval_side = arrow_eval_side_of(value); draw_moves(); }
                 if (key === 'user_arrow_evals' || key === 'user_arrow_replies' || key === 'arrow_eval_side') {
                     if (key === 'user_arrow_evals' && !value) ua_dispose();
-                    ua_last_sent = ''; refresh_user_arrows();
+                    redraw_user_arrows();
                 }
                 if (key === 'compute_time') config.compute_time = clamp_compute_time(value);   // as at boot
                 if (key === 'grind_delay') config.grind_delay = Math.max(0, Math.min(600, Number(value) || 0));   // as at boot
@@ -9103,6 +9102,25 @@ function refresh_user_arrows() {
     if (key === ua_last_sent) return;
     ua_last_sent = key;
     send_to_active_tab({drawUserArrows: true, items});
+}
+
+// The arrows the page reports as drawn now (squares only; anything else is dropped).
+function set_user_arrows(list) {
+    user_arrows = list.filter(a => /^[a-h][1-8][a-h][1-8]$/.test(a));
+    refresh_user_arrows();
+}
+
+// A setting changed: send the labels again even when they read the same.
+function redraw_user_arrows() {
+    ua_last_sent = '';
+    refresh_user_arrows();
+}
+
+// The panel closes: drop the arrow engine and forget the arrows.
+function close_user_arrows() {
+    ua_dispose();
+    user_arrows = [];
+    ua_last_sent = '';
 }
 // ==== END USER ARROWS ====
 
@@ -10622,7 +10640,7 @@ self.MephistoPanel = {
         if (!PANEL_BOOTED) return;
         try { abandon_search(); } catch (e) { /* ignore */ }
         try { dispose_threat_human(); } catch (e) { /* ignore */ }
-        try { ua_dispose(); user_arrows = []; ua_last_sent = ''; } catch (e) { /* ignore */ }
+        try { close_user_arrows(); } catch (e) { /* ignore */ }
         engine_hint_arrows = [];   // a reopen must not re-send the closed panel's engine arrows
         setup_fen = null; snap_crop = null; setup_view = null;
         snap_gen++;   // a screen read still in flight lands on a closed panel and is dropped
