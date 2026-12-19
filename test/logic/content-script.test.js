@@ -973,7 +973,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const pspan = ['DIAG_ROUTE_WORDS', 'diagnostics_path_shape'].map(n => declSrc(ps, n)).join('\n') + '\n';
     const logged = [];
     const c = vm.createContext({Date, location: {pathname: '/game/live/123456789'}, site: 'chesscom',
-        bgLogAlways: (...a) => logged.push(a), scrapeThrottledUntil: 0, scrapeTimes: [], scrapeThrottleReported: false,
+        bgLogAlways: (...a) => logged.push(a), scrapeThrottledUntil: 0, scrapeTimes: [],
         SCRAPE_BURST_MAX: 2, SCRAPE_COOLDOWN_MS: 1000});
     vm.runInContext(pspan.replace(/^const /, 'var ') + fnText, c);
     for (let k = 0; k < 4; k++) vm.runInContext('scrapeStorming()', c);
@@ -1202,9 +1202,9 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        && on('w*****w-r-a1*****w-p-e2*****w-k-e1*****') === null && on(null) === null);
     vm.runInContext(`writeStartPos(startPosKey(), {position: ${JSON.stringify(start)}, timestamp: 1})`, c);
     ok('SCRAPEB-2: a start filed from a piece scrape (a Storm board, an older entry) is never used', on(scraped) === null);
-    ok('SCRAPEB-2: the no-move-list lichess scrape ships it as a var start with no moves, and the page-read starts are marked stated',
-       /res = scrapePositionPuz\(\);\s*const stated = \(site === 'lichess'\) \? statedStartOnBoard\(res\) : null;\s*if \(stated\) \{[^}]*prefix \+= 'var\*\*\*';\s*res = stated \+ '&\*\*\*\*\*\?';/.test(csrc)
-       && /\{position: fromPage, timestamp: Date\.now\(\), stated: true\}/.test(csrc) && /\{position: atStart, timestamp: Date\.now\(\), stated: true\}/.test(csrc));
+    // what the scrape then ships is checked by running it, in page-moves.test.js (READ)
+    ok('SCRAPEB-2: the page-read starts are marked stated',
+       /\{position: fromPage, timestamp: Date\.now\(\), stated: true\}/.test(csrc) && /\{position: atStart, timestamp: Date\.now\(\), stated: true\}/.test(csrc));
 }
 // ---- audit 3.1.330 SCRAPEB-3: ChessBase Tactics is a puzzle page, so Puzzle Mode (and Auto-Next) stays on there ----
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
