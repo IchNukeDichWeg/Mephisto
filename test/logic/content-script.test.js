@@ -226,7 +226,7 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc, panelSource} = require('./harness
     setTimeout(() => { const out = vm.runInContext('out', c);
         ok('choosing a variant loads the variant engine, and going back to standard chess restores the engine that was loaded',
            JSON.stringify(out) === JSON.stringify(['fairy-stockfish-14-nnue', 'stockfish-19-nnue', 'chess']), out); }, 20);
-    ok('the Variant select goes through the same path as Detect', /if \(key === 'variant'\) return apply_detected_variant\(parse\(elem\.value\)\);/.test(psrc));
+    ok('the Variant select goes through the same path as Detect', /on_settled_change\(elem, \(\) => apply_detected_variant\(elem\.value\)\);/.test(psrc));
     ok('a drop the page cannot play is said on screen, not only in the console (on our turn: CONTENT3-VIS-1)', /if \(\/\^\[PNBRQ\]@\/i\.test\(best\) && .*\) \{\s*set_idle_reason\(/.test(psrc));
 }
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');

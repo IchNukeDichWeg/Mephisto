@@ -1151,7 +1151,8 @@ function init_quick_settings() {
     wire_move_time();
     wire_search_limit();
     wire_engine_options();
-    wire_engine_and_variant();
+    wire_engine_menu();
+    wire_variant_menu();
     wire_maia_rows();
     wire_panel_style();
     wire_tablebase_show();
@@ -1407,41 +1408,37 @@ function wire_engine_options() {
 }
 
 // Engine settings that genuinely need a full re-init: reload the panel, it re-reads storage.
-function wire_engine_and_variant() {
-    for (const [id, key, parse] of [
-        ['qs_engine', 'engine', v => v],
-        ['qs_variant', 'variant', v => v],
-    ]) {
-        const elem = PANEL_ROOT.getElementById(id);
-        if (!elem) continue;
-        elem.value = config[key];
-        if (key === 'engine') show_selected_name(elem);
-        on_settled_change(elem, () => {
-            if (key === 'engine') show_selected_name(elem);
-            // a hand-picked variant also moves to a Fairy engine when needed, as Detect does
-            if (key === 'variant') return apply_detected_variant(parse(elem.value));
-            // only Fairy plays fairy variants; mainline Stockfish keeps Chess960 (UCI_Chess960), standard-only engines drop it
-            if (key === 'engine') {
-                const eng = parse(elem.value);
-                // ...and so are Maia-2 and Elite Leela (NO_CHESS960_ENGINES): left out here, Chess960 stayed
-                // selected under them with the Variant row hidden and no way to change it
-                if (eng === 'maia' || eng === 'maia3' || NO_CHESS960_ENGINES.includes(eng)) save_setting('variant', 'chess');
-                else if (!FAIRY_ENGINES.includes(eng) && !['chess', 'fischerandom'].includes(config.variant)) save_setting('variant', 'chess');
-            }
-            // Picking Tetrarch by hand remembers the engine it replaced, so leaving 4PC goes back to it
-            // (not the fallback). Kept across the reload in-page, in storage for the toolbar popup.
-            if (key === 'engine') fourpc_follow_load();
-            if (key === 'engine') fourpc_remember_engine(parse(elem.value));
-            if (key === 'engine') stop_current_engine(); // free the old process first
-            save_setting(key, parse(elem.value));
-            if (key === 'engine') {
-                // stockfish.online only takes a depth; the rule lives in the config layer, shared with options
-                config.search_mode = MephistoConfig.applyEngineBudgetRule(parse(elem.value));
-                apply_search_mode_ui();
-            }
-            panel_reload();
-        });
-    }
+function wire_engine_menu() {
+    const elem = PANEL_ROOT.getElementById('qs_engine');
+    if (!elem) return;
+    elem.value = config.engine;
+    show_selected_name(elem);
+    on_settled_change(elem, () => {
+        show_selected_name(elem);
+        const eng = elem.value;
+        // only Fairy plays fairy variants; mainline Stockfish keeps Chess960 (UCI_Chess960), standard-only engines drop it
+        // (NO_CHESS960_ENGINES): left selected under one, Chess960 had its Variant row hidden and no way to change it
+        if (NO_CHESS960_ENGINES.includes(eng)) save_setting('variant', 'chess');
+        else if (!FAIRY_ENGINES.includes(eng) && !['chess', 'fischerandom'].includes(config.variant)) save_setting('variant', 'chess');
+        // Picking Tetrarch by hand remembers the engine it replaced, so leaving 4PC goes back to it
+        // (not the fallback). Kept across the reload in-page, in storage for the toolbar popup.
+        fourpc_follow_load();
+        fourpc_remember_engine(eng);
+        stop_current_engine(); // free the old process first
+        save_setting('engine', eng);
+        // stockfish.online only takes a depth; the rule lives in the config layer, shared with options
+        config.search_mode = MephistoConfig.applyEngineBudgetRule(eng);
+        apply_search_mode_ui();
+        panel_reload();
+    });
+}
+
+function wire_variant_menu() {
+    const elem = PANEL_ROOT.getElementById('qs_variant');
+    if (!elem) return;
+    elem.value = config.variant;
+    // a hand-picked variant also moves to a Fairy engine when needed, as Detect does
+    on_settled_change(elem, () => apply_detected_variant(elem.value));
 }
 
 // One Maia entry, one rating: "Play like" is Maia-3's live rating; "Use opponent's rating" switches to

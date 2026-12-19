@@ -1809,7 +1809,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const pj = panelSource();
     ok('SIMP-VARIANT: the panel still auto-applies a stated variant and has its own Variant select and Detect button',
        /id="qs_variant"/.test(ph) && /id="qs_variant_detect"/.test(ph) && /\n    maybe_autodetect_variant\(\);/.test(pj)
-       && /if \(key === 'variant'\) return apply_detected_variant\(parse\(elem\.value\)\);/.test(pj));
+       && /on_settled_change\(elem, \(\) => apply_detected_variant\(elem\.value\)\);/.test(pj));
     ok('SIMP-VARIANT: the settings page has no Variant row, reads the stored variant for Playstyle, and still resets a Fairy-only one on an engine change (never while populating)',
        !/variant_select"/.test(gh) && !/variant_select/.test(gj) && /\['chess', 'fischerandom'\]\.includes\(stored_variant\(\)\);/.test(gj)
        && /if \(!this\.populating && !\['fairy-stockfish-14-nnue', 'fairy-native'\]\.includes\(engine_select\.getValue\(\)\)\n\s+&& !\['chess', 'fischerandom'\]\.includes\(stored_variant\(\)\)\) \{\n\s+MephistoConfig\.set\('variant', JSON\.stringify\('chess'\)\);/.test(gj));

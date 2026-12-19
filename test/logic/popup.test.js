@@ -2216,7 +2216,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        && /getMoveTime\(\) \* \(isDrop \? 1 : fittsScale/.test(csrc) && /if \(!DROP_RE\.test\(move \?\? ''\) && !UCI_RE\.test\(move \?\? ''\)\) \{\s*return simulateMove\(move, deselect\);/.test(csrc)); }
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource();
     ok('picking the 4-player engine by hand remembers the engine it replaced, so the switch back restores it',
-       /if \(key === 'engine'\) fourpc_follow_load\(\);\s*if \(key === 'engine'\) fourpc_remember_engine\(parse\(elem\.value\)\);\s*if \(key === 'engine'\) stop_current_engine\(\);/.test(psrc)
+       /fourpc_follow_load\(\);\s*fourpc_remember_engine\(eng\);\s*stop_current_engine\(\);/.test(declSrc(psrc, 'wire_engine_menu'))
        && /if \(FOURPC_ENGINES\.includes\(next\) && !FOURPC_ENGINES\.includes\(popup\.config\.engine\) && !fourpc_prev_engine\) \{\s*fourpc_prev_engine = popup\.config\.engine;\s*fourpc_follow_save\(\);\s*\}/.test(declSrc(psrc, 'fourpc_remember_engine'))); }
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource();
     // the Humanize guards: run the real block against the real chess.js
@@ -7456,12 +7456,12 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok('POPUP4-3 (3.1.337): the in-page panel keeps the follow in its own module state, nothing shared in storage',
            JSON.stringify(Object.keys(store).filter(k => k !== 'engine').sort()) === JSON.stringify(JSON.parse(before).filter(k => k !== 'engine')), Object.keys(store));
         // picking Tetrarch BY HAND in the popup remembers what it replaced, also across the reload
-        const h = psrc.indexOf("if (key === 'engine') fourpc_follow_load();");
+        const menu = declSrc(psrc, 'wire_engine_menu'), h = menu.indexOf('fourpc_follow_load();');
         if (h < 0) throw new Error('engine handler: the follow is not loaded before the hand-pick record');
-        const hsrc = psrc.slice(h, psrc.indexOf("if (key === 'engine') stop_current_engine();", h));
+        const hsrc = menu.slice(h, menu.indexOf('stop_current_engine();', h));
         store.engine = JSON.stringify('stockfish-19-nnue'); delete store.fourpc_follow;
         p = page(false);
-        vm.runInContext(`var key = 'engine', elem = {value: '"tetrarch-native"'}; function parse(v) { return JSON.parse(v); }\n${hsrc}`, p.c);
+        vm.runInContext(`var eng = 'tetrarch-native';\n${hsrc}`, p.c);
         store.engine = JSON.stringify('tetrarch-native');   // saved, popup reloads, on a 2-player page
         p = page(false);
         ok('POPUP4-3 (3.1.337): Tetrarch picked by hand in the popup goes back to the engine it replaced on a 2-player page', p.poll(false) === 'stockfish-19-nnue', p.c.config.engine);
@@ -10363,8 +10363,8 @@ const G1 = (() => {
         }
         const elo = declSrc(pj, 'wire_elo_slider');
         ok('RARE-4: the Elo slider saves each step and settles its reload', /addEventListener\('change', \(\) => save_setting\('elo'/.test(elo) && /on_settled_change\(eloSlider, panel_reload\)/.test(elo) && !/panel_reload\(\); \}\);/.test(elo), elo);
-        const sel = declSrc(pj, 'wire_engine_and_variant');
-        ok('RARE-4: the Engine and Variant selects apply through the same settle', /on_settled_change\(elem, \(\) => \{/.test(sel) && !/elem\.addEventListener\('change'/.test(sel));
+        const sel = ['wire_engine_menu', 'wire_variant_menu'].map(n => declSrc(pj, n));
+        ok('RARE-4: the Engine and Variant selects apply through the same settle', sel.every(f => /on_settled_change\(elem, \(\) => /.test(f) && !/elem\.addEventListener\('change'/.test(f)));
     } catch (e) { fails++; console.log('FAIL RARE-4 threw: ' + (e && e.stack || e)); }
 }
 // ---- audit 3.1.343 POPUP1-VIS-3: a slider moved in code (a Settings-page change) repaints its green fill ----
@@ -13144,9 +13144,8 @@ const G1 = (() => {
         ok('VIS-CSS-28: the Engine select title is the full selected engine name', sel.title === 'Maia (plays like a rating)', sel.title);
         sel.selectedIndex = -1; c.show_selected_name(sel);
         ok('...and empty, not a throw, with nothing selected', sel.title === '', sel.title);
-        const init = declSrc(src, 'wire_engine_and_variant');
         ok('...set when the panel opens with the stored engine and on every change',
-           /elem\.value = config\[key\];\s*\n\s*if \(key === 'engine'\) show_selected_name\(elem\);\s*\n\s*(elem\.addEventListener\('change', |on_settled_change\(elem, )\(\) => \{\s*\n\s*if \(key === 'engine'\) show_selected_name\(elem\);/.test(init));   // on_settled_change since 90ca689b (arrow keys rebuild once)
+           /elem\.value = config\.engine;\s*show_selected_name\(elem\);\s*on_settled_change\(elem, \(\) => \{\s*show_selected_name\(elem\);/.test(declSrc(src, 'wire_engine_menu')));   // on_settled_change since 90ca689b (arrow keys rebuild once)
     } catch (e) { fails++; console.log('FAIL VIS-CSS-28 threw: ' + (e && e.stack || e)); }
 }
 
@@ -14097,7 +14096,7 @@ const G1 = (() => {
     ok('PART-CALLS-1: the 4PC mode menu has the next push analysed again',
        /save_setting\('fourpc_mode', modeSel\.value\);\s*fourpc_forget_last\(\);/.test(declSrc(psrc, 'wire_fourpc_mode')));
     ok('PART-CALLS-1: the settings are wired in one call each, the toggles through on_toggle_changed and the slider fills last',
-       QUICK_SETTINGS.length === 24 && QUICK_SETTINGS[20] === 'wire_range_fills'
+       QUICK_SETTINGS.length === 25 && QUICK_SETTINGS[21] === 'wire_range_fills'
        && /addEventListener\('change', \(\) => on_toggle_changed\(key, elem\.checked\)\);/.test(declSrc(psrc, 'wire_toggles')));
     // run: a real switch flipped in the panel reaches the store, and takes the other move owner off there too
     {
