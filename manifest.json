@@ -55,6 +55,7 @@
         "src/popup/humanize-core.js",
         "src/popup/humanize-model.js",
         "src/popup/playstyle.js",
+        "src/popup/bot-tricks.js",
         "src/popup/popup.js",
         "src/scripts/content-script.js"
       ]
