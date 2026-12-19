@@ -643,176 +643,7 @@ async function initPanel(root, tabId) {
     engine_init_promise = initialize_engine(true);
     engine_init_promise.catch(e => console.warn('Mephisto: engine init failed', e));
 
-    PANEL_MSG_HANDLER = function (response, sender) {
-        // inert unless this tab's panel is open
-        if (!PANEL_BOOTED) return;
-        // ignore other tabs' broadcasts (background messages have no sender.tab)
-        if (MY_TAB_ID && sender.tab && sender.tab.id !== MY_TAB_ID) return;
-        // the content script could not play a move: say why in the panel, held MOVE_DROPPED_HOLD_MS. A
-        // "board moved on" drop re-pushes the new position within 30-500 ms, and its on_new_pos clear
-        // hid the line before it could be read while the readout under it jumped down and back up.
-        if (response.moveDropped) {
-            const why = move_dropped_text(response.moveDropped);
-            set_idle_reason(why);
-            if (why) idle_hold_until = Math.max(idle_hold_until, Date.now() + MOVE_DROPPED_HOLD_MS);
-            return;
-        }
-        if (response.gameActionFailed) { resign_gave_up(response.reason); return; }
-        // the arrows drawn on the site's board changed (see user-arrows.js)
-        if (Array.isArray(response.userArrows)) {
-            set_user_arrows(response.userArrows);
-            return;
-        }
-        // Opponent is streaming: said once in the idle line; what to DO about it is left to the user.
-        if (response.streamerNotice) {
-            set_idle_reason(i18n('panel.msg.opp_streaming', '{user} is streaming this game right now',
-                {user: response.username || '?'}));
-            return;
-        }
-        if (response.fenresponse) { // reply received -> the poll interval may fire the next request
-            fen_request_inflight = false;
-            sync_puzzle_mode_to_page(response.puzzlePage);
-            sync_fourpc_engine_to_page(response.fourPCPage);
-            clearTimeout(fen_request_timer);
-            if (response.clocks) last_clocks = {...response.clocks, at: Date.now()}; // for Clock Mode budgeting
-            // A clock-less page must not keep the last game's clock (it ran down to 0 under it); one clock-less
-            // push can be a misread, so drop it only once stale.
-            else if (last_clocks && Date.now() - last_clocks.at > 3000) last_clocks = null;
-            // Maia-2: the page's rating wins over the box, not stored (see set_maia2_oppo)
-            if (config.engine === 'maia2' && response.oppRating > 0) set_maia2_oppo(response.oppRating, false);
-            else maia2_oppo_page_gone();
-            // the longest clock seen is the base-time proxy Opponent Prep gates on (robust to joining late)
-            if (last_clocks?.mine != null) game_max_clock_s = Math.max(game_max_clock_s, last_clocks.mine);
-            if (response.opponent) maybe_opponent_prep(response.opponent);
-        }
-        if (response.fenresponse && response.dom && response.dom !== 'no') {
-            // a manually set position owns the panel; the next poll would overwrite it
-            if (setup_fen) return;
-            // 4PC payload is a FEN4: route it out before the chess.js parse
-            if (typeof response.dom === 'string' && response.dom.startsWith('4PC:')) {
-                // a resume re-pushes the SAME position, which fourpc_last would dedupe
-                if (response.resume && config.autoplay) fourpc_forget_last();
-                on_new_pos_4pc(response.dom.slice(4));
-                return;
-            }
-            if (board.orientation() !== response.orient) { board.orientation(response.orient); redraw_after_flip(); }
-            page_side = (response.mine === 'white' || response.mine === 'black') ? response.mine : null;
-            // The parse writes `turn`; every return below that does not adopt the position must restore it.
-            const turn_before = turn;
-            let parsed;
-            try {
-                parsed = parse_position_from_response(response.dom);
-            } catch (e) {
-                turn = turn_before;
-                console.warn('Mephisto: skipping unparseable scrape:', e.message);
-                return; // transient scrape garbage - the next fallback poll (FEN_POLL_MS) retries
-            }
-            // Kept local until on_new_pos: stamped early, a return below would leave it for another position's search.
-            const push_key = `${response.orient}|${response.dom}`;
-            let {fen, startFen, moves} = parsed;
-            // An empty FEN is not a position: adopted, it wipes the board and every later scrape dedupes on it.
-            if (!fen || !String(fen).trim()) {
-                bgTrace('scrape parsed to an empty position -- keeping the last one', {
-                    head: String(response.dom || '').slice(0, 60),
-                    startFen: startFen || null, moves: moves ? String(moves).slice(0, 40) : null});
-                turn = turn_before;
-                return;
-            }
-            cross_check_position(fen); // warns only; never gates the move
-            if (!is_legal_position(fen)) {
-                // a corrupt/transient scrape (mid-animation, wrong turn guess) can yield an
-                // illegal position; feeding one to the wasm engine crashes it (OOB). Skip it.
-                console.warn('Mephisto: skipping illegal scraped position:', fen);
-                // ...AND SAY WHY, or the panel reports "Game detected" and analyses nothing, for
-                // ever. The commonest cause is a VARIANT board while the panel is set to standard
-                // chess (Horde starts with 36 white pawns and no white king).
-                set_idle_reason(illegal_scrape_reason(fen));
-                turn = turn_before;
-                return;
-            }
-            if (response.displayOnly) {
-                // mid-move mirror: show only; the full push after the move drives analysis/autoplay
-                board.position(fen);
-                turn = turn_before;
-                return;
-            }
-            // Manual turn override (header king switch): sticky while the position stays, cleared when
-            // the detected side OR the board changes; an illegal flip is refused, a forced side drops the
-            // move chain. The board too: a detection wrong before and after a move (a chess.com setup read
-            // White, then White again after Black's reply) kept the forced Black through the real move.
-            const rawTurn = fen.split(' ')[1], rawBoard = fen.split(' ')[0];
-            if (rawTurn !== turn_detected_prev || rawBoard !== turn_detected_board) {
-                turn_override = null; turn_detected_prev = rawTurn; turn_detected_board = rawBoard;
-            }
-            if (turn_override && turn_override !== rawTurn) {
-                const flipped = flip_fen_turn(fen);
-                if (is_legal_position(flipped)) { fen = flipped; startFen = flipped; moves = ''; turn = turn_override; }
-                else turn_override = null;
-            }
-            update_turn_badge(fen);
-            // resume = focus regained with a move held: same position, so skip the dedupe; last_eval.fen stays so a
-            // certified premove can fire. The last move was never clicked, so Puzzle Mode may send it again.
-            if (response.resume) puzzle_last_sent = {key: null, at: 0};
-            if (last_eval.fen !== fen || (response.resume && config.autoplay)) {
-                // Clock Mode mirroring: on OUR turn their spend = mark - clock + increment; on THEIRS mark their clock.
-                // Only when the position changed: a resume would measure a spend of zero.
-                const ourColor = (our_side() === 'white') ? 'w' : 'b';
-                if (last_eval.fen === fen) {
-                    // same position again: the measured spend stands
-                } else if (turn === ourColor) {
-                    opp_spend = (opp_clock_mark != null && last_clocks?.theirs != null)
-                        ? Math.max(0, opp_clock_mark - last_clocks.theirs + (last_clocks.increment || 0))
-                        : null;
-                    // unknown increment: the clock can't say what they spent, wall-clock time can
-                    if (last_clocks?.increment == null && opp_turn_at) opp_spend = (Date.now() - opp_turn_at) / 1000;
-                    opp_turn_at = 0;
-                    our_turn_at = Date.now();
-                    // THEIR CLOCK IS FROZEN on our turn: mark it here, a scrape on their turn is unreliable
-                    if (last_clocks?.theirs != null) opp_clock_mark = last_clocks.theirs;
-                } else {
-                    opp_turn_at = Date.now();
-                    if (opp_clock_mark == null && last_clocks?.theirs != null) opp_clock_mark = last_clocks.theirs;
-                }
-                // check BEFORE on_new_pos: the tracker belongs to the position we were analysing
-                const instant = premove_instant_reply(fen, moves);
-                incoming_push_key = push_key;   // promoted to analysed_push_key once on_new_pos accepts it
-                on_new_pos(fen, startFen, moves);
-                if (instant) {
-                    // play a certified reply only if it moves OUR piece and is legal now
-                    if (premove_reply_playable(fen, instant)) {
-                        console.log('Premove: certified instant reply', instant);
-                        instant_reply_fen = fen;
-                        request_automove(instant);
-                    } else {
-                        console.warn('Mephisto: discarding premove reply not playable in this position:', instant);
-                    }
-                }
-            }
-        } else if (response.pullConfig) {
-            push_config();
-        } else if (response.warm) {
-            // attach the debugger before the move measures squares (CDP only; python moves the real mouse)
-            if (response.backend) return;
-            // In-page the sender is empty: the worker falls back to its own sender.tab. docId keys a refusal per page.
-            return chrome.runtime.sendMessage({cdpWarm: true, tabId: sender?.tab?.id, docId: sender?.documentId})
-                .then(r => { if (r?.error) console.warn('CDP warm failed:', r.error); })
-                .catch(() => {});
-        } else if (response.click) {
-            // click the GAME tab (sender), not the active one; returned so the in-page caller can await the cursor travel
-            return dispatch_click_event(response.x, response.y, sender?.tab?.id, response.travelMs, response.sentAt,
-                                        response.backend, response.through);
-        } else if (response.hover) {
-            // THINK DRIFT cursor movement (CDP only); nobody awaits it, the next click stops it
-            if (response.backend) return;
-            return resolve_click_tab(sender?.tab?.id)
-                .then(id => id && chrome.runtime.sendMessage({cdpHover: true, tabId: id, legs: response.legs, rect: response.rect}))
-                .catch(() => {});
-        } else if (response.drag) {
-            // press-carry-release: chess.com's variants board only accepts a capture as a drag
-            return dispatch_drag_event(response.x1, response.y1, response.x2, response.y2,
-                                       sender?.tab?.id, response.travelMs, response.backend, response.through);
-        }
-    };
+    PANEL_MSG_HANDLER = on_panel_message;
     // Only the toolbar popup needs this listener (in-page, content-script.js calls the handler directly).
     // sendResponse + `return true` for the awaited click Promise: older Chrome ignores a returned Promise.
     if (!IS_CONTENT_SCRIPT) chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
@@ -948,6 +779,201 @@ async function initPanel(root, tabId) {
     // Not awaited: the probe waits up to 1 s on a host that may not exist.
     refresh_engine_health();
     hide_unavailable_natives();
+}
+
+// What the content script sends the panel: positions, clicks to make, game-state reports. initPanel installs it
+// as PANEL_MSG_HANDLER; in-page content-script.js calls that directly, the toolbar popup gets it through onMessage.
+function on_panel_message(response, sender) {
+    // inert unless this tab's panel is open
+    if (!PANEL_BOOTED) return;
+    // ignore other tabs' broadcasts (background messages have no sender.tab)
+    if (MY_TAB_ID && sender.tab && sender.tab.id !== MY_TAB_ID) return;
+    if (response.moveDropped) { show_move_dropped(response.moveDropped); return; }
+    if (response.gameActionFailed) { resign_gave_up(response.reason); return; }
+    // the arrows drawn on the site's board changed (see user-arrows.js)
+    if (Array.isArray(response.userArrows)) {
+        set_user_arrows(response.userArrows);
+        return;
+    }
+    // Opponent is streaming: said once in the idle line; what to DO about it is left to the user.
+    if (response.streamerNotice) {
+        set_idle_reason(i18n('panel.msg.opp_streaming', '{user} is streaming this game right now',
+            {user: response.username || '?'}));
+        return;
+    }
+    if (response.fenresponse) { // reply received -> the poll interval may fire the next request
+        fen_request_inflight = false;
+        sync_puzzle_mode_to_page(response.puzzlePage);
+        sync_fourpc_engine_to_page(response.fourPCPage);
+        clearTimeout(fen_request_timer);
+        note_page_clocks(response.clocks);
+        // Maia-2: the page's rating wins over the box, not stored (see set_maia2_oppo)
+        if (config.engine === 'maia2' && response.oppRating > 0) set_maia2_oppo(response.oppRating, false);
+        else maia2_oppo_page_gone();
+        // the longest clock seen is the base-time proxy Opponent Prep gates on (robust to joining late)
+        if (last_clocks?.mine != null) game_max_clock_s = Math.max(game_max_clock_s, last_clocks.mine);
+        if (response.opponent) maybe_opponent_prep(response.opponent);
+    }
+    if (response.fenresponse && response.dom && response.dom !== 'no') {
+        adopt_pushed_position(response);
+    } else if (response.pullConfig) {
+        push_config();
+    } else if (response.warm) {
+        // attach the debugger before the move measures squares (CDP only; python moves the real mouse)
+        if (response.backend) return;
+        // In-page the sender is empty: the worker falls back to its own sender.tab. docId keys a refusal per page.
+        return chrome.runtime.sendMessage({cdpWarm: true, tabId: sender?.tab?.id, docId: sender?.documentId})
+            .then(r => { if (r?.error) console.warn('CDP warm failed:', r.error); })
+            .catch(() => {});
+    } else if (response.click) {
+        // click the GAME tab (sender), not the active one; returned so the in-page caller can await the cursor travel
+        return dispatch_click_event(response.x, response.y, sender?.tab?.id, response.travelMs, response.sentAt,
+                                    response.backend, response.through);
+    } else if (response.hover) {
+        // THINK DRIFT cursor movement (CDP only); nobody awaits it, the next click stops it
+        if (response.backend) return;
+        return resolve_click_tab(sender?.tab?.id)
+            .then(id => id && chrome.runtime.sendMessage({cdpHover: true, tabId: id, legs: response.legs, rect: response.rect}))
+            .catch(() => {});
+    } else if (response.drag) {
+        // press-carry-release: chess.com's variants board only accepts a capture as a drag
+        return dispatch_drag_event(response.x1, response.y1, response.x2, response.y2,
+                                   sender?.tab?.id, response.travelMs, response.backend, response.through);
+    }
+}
+
+// The content script could not play a move: say why in the panel, held MOVE_DROPPED_HOLD_MS. A
+// "board moved on" drop re-pushes the new position within 30-500 ms, and its on_new_pos clear
+// hid the line before it could be read while the readout under it jumped down and back up.
+function show_move_dropped(dropped) {
+    const why = move_dropped_text(dropped);
+    set_idle_reason(why);
+    if (why) idle_hold_until = Math.max(idle_hold_until, Date.now() + MOVE_DROPPED_HOLD_MS);
+}
+
+// The page's clocks from one push; undefined when the page shows none.
+function note_page_clocks(clocks) {
+    if (clocks) last_clocks = {...clocks, at: Date.now()}; // for Clock Mode budgeting
+    // A clock-less page must not keep the last game's clock (it ran down to 0 under it); one clock-less
+    // push can be a misread, so drop it only once stale.
+    else if (last_clocks && Date.now() - last_clocks.at > 3000) last_clocks = null;
+}
+
+// A pushed position: adopted as the panel's own when it parses, is legal and differs from the one on screen.
+function adopt_pushed_position(response) {
+    // a manually set position owns the panel; the next poll would overwrite it
+    if (setup_fen) return;
+    // 4PC payload is a FEN4: route it out before the chess.js parse
+    if (typeof response.dom === 'string' && response.dom.startsWith('4PC:')) {
+        // a resume re-pushes the SAME position, which fourpc_last would dedupe
+        if (response.resume && config.autoplay) fourpc_forget_last();
+        on_new_pos_4pc(response.dom.slice(4));
+        return;
+    }
+    if (board.orientation() !== response.orient) { board.orientation(response.orient); redraw_after_flip(); }
+    page_side = (response.mine === 'white' || response.mine === 'black') ? response.mine : null;
+    // The parse writes `turn`; every return below that does not adopt the position must restore it.
+    const turn_before = turn;
+    let parsed;
+    try {
+        parsed = parse_position_from_response(response.dom);
+    } catch (e) {
+        turn = turn_before;
+        console.warn('Mephisto: skipping unparseable scrape:', e.message);
+        return; // transient scrape garbage - the next fallback poll (FEN_POLL_MS) retries
+    }
+    // Kept local until on_new_pos: stamped early, a return below would leave it for another position's search.
+    const push_key = `${response.orient}|${response.dom}`;
+    let {fen, startFen, moves} = parsed;
+    // An empty FEN is not a position: adopted, it wipes the board and every later scrape dedupes on it.
+    if (!fen || !String(fen).trim()) {
+        bgTrace('scrape parsed to an empty position -- keeping the last one', {
+            head: String(response.dom || '').slice(0, 60),
+            startFen: startFen || null, moves: moves ? String(moves).slice(0, 40) : null});
+        turn = turn_before;
+        return;
+    }
+    cross_check_position(fen); // warns only; never gates the move
+    if (!is_legal_position(fen)) {
+        // a corrupt/transient scrape (mid-animation, wrong turn guess) can yield an
+        // illegal position; feeding one to the wasm engine crashes it (OOB). Skip it.
+        console.warn('Mephisto: skipping illegal scraped position:', fen);
+        // ...AND SAY WHY, or the panel reports "Game detected" and analyses nothing, for
+        // ever. The commonest cause is a VARIANT board while the panel is set to standard
+        // chess (Horde starts with 36 white pawns and no white king).
+        set_idle_reason(illegal_scrape_reason(fen));
+        turn = turn_before;
+        return;
+    }
+    if (response.displayOnly) {
+        // mid-move mirror: show only; the full push after the move drives analysis/autoplay
+        board.position(fen);
+        turn = turn_before;
+        return;
+    }
+    ({fen, startFen, moves} = apply_turn_override({fen, startFen, moves}));
+    update_turn_badge(fen);
+    // resume = focus regained with a move held: same position, so skip the dedupe; last_eval.fen stays so a
+    // certified premove can fire. The last move was never clicked, so Puzzle Mode may send it again.
+    if (response.resume) puzzle_last_sent = {key: null, at: 0};
+    if (last_eval.fen !== fen || (response.resume && config.autoplay)) {
+        note_opponent_spend(fen);
+        // check BEFORE on_new_pos: the tracker belongs to the position we were analysing
+        const instant = premove_instant_reply(fen, moves);
+        incoming_push_key = push_key;   // promoted to analysed_push_key once on_new_pos accepts it
+        on_new_pos(fen, startFen, moves);
+        if (instant) play_instant_reply(fen, instant);
+    }
+}
+
+// Manual turn override (header king switch): sticky while the position stays, cleared when
+// the detected side OR the board changes; an illegal flip is refused, a forced side drops the
+// move chain. The board too: a detection wrong before and after a move (a chess.com setup read
+// White, then White again after Black's reply) kept the forced Black through the real move.
+function apply_turn_override({fen, startFen, moves}) {
+    const rawTurn = fen.split(' ')[1], rawBoard = fen.split(' ')[0];
+    if (rawTurn !== turn_detected_prev || rawBoard !== turn_detected_board) {
+        turn_override = null; turn_detected_prev = rawTurn; turn_detected_board = rawBoard;
+    }
+    if (turn_override && turn_override !== rawTurn) {
+        const flipped = flip_fen_turn(fen);
+        if (is_legal_position(flipped)) { fen = flipped; startFen = flipped; moves = ''; turn = turn_override; }
+        else turn_override = null;
+    }
+    return {fen, startFen, moves};
+}
+
+// Clock Mode mirroring: on OUR turn their spend = mark - clock + increment; on THEIRS mark their clock.
+// Only when the position changed: a resume would measure a spend of zero.
+function note_opponent_spend(fen) {
+    const ourColor = (our_side() === 'white') ? 'w' : 'b';
+    if (last_eval.fen === fen) {
+        // same position again: the measured spend stands
+    } else if (turn === ourColor) {
+        opp_spend = (opp_clock_mark != null && last_clocks?.theirs != null)
+            ? Math.max(0, opp_clock_mark - last_clocks.theirs + (last_clocks.increment || 0))
+            : null;
+        // unknown increment: the clock can't say what they spent, wall-clock time can
+        if (last_clocks?.increment == null && opp_turn_at) opp_spend = (Date.now() - opp_turn_at) / 1000;
+        opp_turn_at = 0;
+        our_turn_at = Date.now();
+        // THEIR CLOCK IS FROZEN on our turn: mark it here, a scrape on their turn is unreliable
+        if (last_clocks?.theirs != null) opp_clock_mark = last_clocks.theirs;
+    } else {
+        opp_turn_at = Date.now();
+        if (opp_clock_mark == null && last_clocks?.theirs != null) opp_clock_mark = last_clocks.theirs;
+    }
+}
+
+// Play a certified reply, only if it moves OUR piece and is legal now.
+function play_instant_reply(fen, instant) {
+    if (premove_reply_playable(fen, instant)) {
+        console.log('Premove: certified instant reply', instant);
+        instant_reply_fen = fen;
+        request_automove(instant);
+    } else {
+        console.warn('Mephisto: discarding premove reply not playable in this position:', instant);
+    }
 }
 
 // A native select cuts its shown text hard, with no ellipsis: in the 170px quick-settings column

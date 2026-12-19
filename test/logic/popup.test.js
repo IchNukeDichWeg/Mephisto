@@ -1677,15 +1677,14 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        /if \(turn === ourColor\) \{[\s\S]{0,1800}if \(last_clocks\?\.theirs != null\) opp_clock_mark = last_clocks\.theirs;\s*\} else \{\s*opp_turn_at = Date\.now\(\);\s*if \(opp_clock_mark == null/.test(psrc));
     {
         // the bookkeeping block itself, executed: a second pass over the same position keeps the spend
-        const i = psrc.indexOf("const ourColor = (our_side() === 'white') ? 'w' : 'b';\n                if (last_eval.fen === fen)");
-        const blk = psrc.slice(i, psrc.indexOf('// check BEFORE on_new_pos', i));
+        const spend = declSrc(psrc, 'note_opponent_spend');
         const c2 = vm.createContext({});
         vm.runInContext(`var opp_spend = null, opp_clock_mark = 60, opp_turn_at = 0, last_clocks = {theirs: 50, increment: 0}, last_eval = {fen: 'A'}, turn = 'w';
-            function our_side() { return 'white'; } function pass(fen) { ${blk} }`, c2);
+            function our_side() { return 'white'; } ${spend} function pass(fen) { note_opponent_spend(fen); }`, c2);
         // increment unknown ("3 + 2" bot game): their 1.2 s think reads as 0 on the clock; the wall clock says 1.2
         const c4 = vm.createContext({Date: {now: () => c4.t}}); c4.t = 1000;
         vm.runInContext(`var opp_spend = null, opp_clock_mark = null, opp_turn_at = 0, last_clocks = {theirs: 180, increment: null}, last_eval = {fen: 'A'}, turn = 'b';
-            function our_side() { return 'white'; } function pass(fen) { ${blk} }`, c4);
+            function our_side() { return 'white'; } ${spend} function pass(fen) { note_opponent_spend(fen); }`, c4);
         vm.runInContext(`pass('B')`, c4);                                   // their turn starts
         c4.t = 2200; const wall = vm.runInContext(`turn = 'w'; last_clocks.theirs = 180.8; pass('C'); opp_spend`, c4);
         const known = vm.runInContext(`turn = 'b'; pass('D'); turn = 'w'; last_clocks = {theirs: 179.6, increment: 2}; pass('E'); opp_spend`, c4);
@@ -1741,10 +1740,8 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('Maia / Leela: a game that starts from a position gets its history filled with that position (lc0 fen fill), a normal game does not',
        /if \(fens\[0\]\.split\(' '\)\[0\] !== START\) while \(fens\.length < 8\) \{ fens\.unshift\(fens\[0\]\); reps\.unshift\(false\); \}\s*history = fens\.map\(\(f, i\) => \(\{\.\.\.parseFen\(f\), rep: reps\[i\]\}\)\)\.reverse\(\);/.test(msrc)); }
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const i = psrc.indexOf('if (response.clocks) last_clocks = {...response.clocks, at: Date.now()};');
-    const two = psrc.slice(i, psrc.indexOf('last_clocks = null;', i) + 19);
     const c = vm.createContext({Date: {now: () => c.t}}); c.t = 0;
-    vm.runInContext(`var last_clocks = null; function push(response) { ${two} }`, c);
+    vm.runInContext(`var last_clocks = null; ${declSrc(psrc, 'note_page_clocks')} function push(response) { note_page_clocks(response.clocks); }`, c);
     const seq = (js) => vm.runInContext(js, c);
     seq('push({clocks: {mine: 60}})'); c.t = 1000; seq('push({})'); const brief = seq('!!last_clocks'); c.t = 5000; seq('push({})'); const gone = seq('last_clocks');
     ok('a clock that is gone stops pacing the next game: one clock-less push keeps it, a stale one drops it', brief === true && gone === null, {brief, gone}); }
@@ -2928,8 +2925,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const s = panelSource();
-    const a = s.indexOf('const turn_before = turn;'), b = s.indexOf('// Manual turn override (header king switch)', a);
-    const block = s.slice(a, b);
+    const block = declSrc(s, 'adopt_pushed_position');
     ok('unparseable, empty, illegal and display-only pushes all restore turn', (block.match(/turn = turn_before;/g) || []).length === 4);
 }
 // ---- audit 3.1.328 SYS-1: diagnostics carry the route, never a game id or a username ----
@@ -3772,8 +3768,6 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const s = panelSource();
-    const ri = s.indexOf("if (typeof response.dom === 'string' && response.dom.startsWith('4PC:')) {");
-    const route = s.slice(ri, s.indexOf('\n            }\n', ri) + 15);
     const fn = (declSrc(s, 'on_new_pos_4pc') + '\n');
     const drain = (declSrc(s, 'fourpc_drain') + '\n');
     const c = vm.createContext({console: {log() {}, warn() {}}, Promise, Number, Math, sent: []});
@@ -3793,18 +3787,19 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
         function request_automove_4pc(m) { sent.push(m); }
         ${drain}
         ${fn}
-        function route(response) { (() => { ${route} })(); }`, c);
+        var setup_fen = null;
+        ${declSrc(s, 'adopt_pushed_position')}`, c);
     const push = {dom: '4PC:R:teams:R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-0-x', fenresponse: true};
     (async () => {
         const tick = () => new Promise(r => setTimeout(r, 0));
-        vm.runInContext('route', c)(push); await tick(); await tick();
+        c.adopt_pushed_position(push); await tick(); await tick();
         ok('CLICKA-1: the first 4PC push of our turn is played', c.sent.length === 1, c.sent);
-        vm.runInContext('route', c)(push); await tick(); await tick();
+        c.adopt_pushed_position(push); await tick(); await tick();
         ok('CLICKA-1: a plain repeat of the same position is still deduped', c.sent.length === 1, c.sent);
-        vm.runInContext('route', c)(Object.assign({resume: true}, push)); await tick(); await tick();
+        c.adopt_pushed_position(Object.assign({resume: true}, push)); await tick(); await tick();
         ok('CLICKA-1: a resume of the same position (move held for a hidden tab) searches and re-issues the move', c.sent.length === 2, c.sent);
         vm.runInContext('config.autoplay = false', c);
-        vm.runInContext('route', c)(Object.assign({resume: true}, push)); await tick(); await tick();
+        c.adopt_pushed_position(Object.assign({resume: true}, push)); await tick(); await tick();
         ok('CLICKA-1: with Autoplay off a resume does not bypass the dedupe', c.sent.length === 2, c.sent);
     })();
 }
@@ -3898,7 +3893,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const cut = (from, to) => { const a = s.indexOf(from), b = s.indexOf(to, a); return (a < 0 || b < 0) ? '' : s.slice(a, b); };
     // the head of the real initPanel, up to where it marks itself booted, and the real cross-tab guard
     const head = cut('async function initPanel(root, tabId) {', '    PANEL_BOOTED = true;');
-    const guard = cut('if (MY_TAB_ID && sender.tab && sender.tab.id', '\n');
+    const handler = declSrc(s, 'on_panel_message');
+    const guard = handler.slice(handler.indexOf('if (MY_TAB_ID && sender.tab && sender.tab.id')).split('\n')[0];
     const boot = async (isCs, tabId) => {
         const c = vm.createContext({IS_CONTENT_SCRIPT: isCs, document: {body: {}},
             chrome: {tabs: {query: async () => [{id: 42}]}}});
@@ -6978,9 +6974,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 (() => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = panelSource();
-    // the real push handler, from the turn save to the end of its adopt block
-    const a = src.indexOf('const turn_before = turn;'), b = src.indexOf('\n        } else if (response.pullConfig) {', a);
-    const body = a < 0 || b < 0 ? '' : src.slice(a, b);
+    // the real push path
+    const body = declsOf(src, ['adopt_pushed_position', 'apply_turn_override', 'note_opponent_spend', 'play_instant_reply']);
     // the real consume at the top of on_new_pos
     const n0 = src.indexOf('const pushKeyForThisPosition = incoming_push_key;'), n1 = src.indexOf('incoming_push_key = null;', n0);
     ok('POPUP1-2 (3.1.337): the push handler and on_new_pos\'s key consume are found', body && n0 > 0 && n1 > n0 && n1 - n0 < 80);
@@ -6991,28 +6986,28 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         config = {autoplay: true}, last_eval = {fen: ${JSON.stringify(START)}}, puzzle_last_sent = null,
         turn_override = null, turn_detected_prev = 'w', turn_detected_board = null, opp_spend = null, opp_clock_mark = null, last_clocks = null,
         opp_turn_at = 0, our_turn_at = 0, instant_reply_fen = null;
-        var board = {position() {}};
+        var board = {position() {}, orientation: () => 'white'}, setup_fen = null, page_side = null;
         function parse_position_from_response(dom) { return {fen: parsed_fen[dom], startFen: null, moves: ''}; }
         function bgTrace() {} function cross_check_position() {} function set_idle_reason() {} function illegal_scrape_reason() { return ''; }
         function is_legal_position(f) { return f !== 'ILLEGAL'; } function flip_fen_turn(f) { return f; } function update_turn_badge() {}
         function our_side() { return 'white'; } function premove_instant_reply() { return null; }
         function on_new_pos(fen) { const pushKeyForThisPosition = incoming_push_key; incoming_push_key = null;
             adopted.push([fen, pushKeyForThisPosition]); last_eval = {fen}; }
-        function handle(response) {${body}\n}
+        ${body}
         parsed_fen = {S: ${JSON.stringify(START)}, A: ${JSON.stringify(AFTER)}, E: '', I: 'ILLEGAL'};`, c);
     const reanalyse = (fen) => { vm.runInContext(`on_new_pos(${JSON.stringify(fen)})`, c); return c.adopted[c.adopted.length - 1][1]; };
     // our move in flight: the mirror push for the position after it, then a Re-analyse of the one before
-    vm.runInContext(`handle({orient: 'white', dom: 'A', displayOnly: true})`, c);
+    vm.runInContext(`adopt_pushed_position({orient: 'white', dom: 'A', displayOnly: true})`, c);
     ok('POPUP1-2 (3.1.337): a Re-analyse after a display-only push does not take that push\'s key',
         reanalyse(START) === null, c.adopted);
-    vm.runInContext(`handle({orient: 'white', dom: 'I'})`, c);
+    vm.runInContext(`adopt_pushed_position({orient: 'white', dom: 'I'})`, c);
     ok('POPUP1-2 (3.1.337): ...nor after an illegal scrape', reanalyse(START) === null, c.adopted);
-    vm.runInContext(`handle({orient: 'white', dom: 'E'})`, c);
+    vm.runInContext(`adopt_pushed_position({orient: 'white', dom: 'E'})`, c);
     ok('POPUP1-2 (3.1.337): ...nor after an empty one', reanalyse(START) === null, c.adopted);
-    vm.runInContext(`handle({orient: 'white', dom: 'S'})`, c);   // the same position again: deduped
+    vm.runInContext(`adopt_pushed_position({orient: 'white', dom: 'S'})`, c);   // the same position again: deduped
     ok('POPUP1-2 (3.1.337): ...nor after a same-position push that was deduped', reanalyse(START) === null, c.adopted);
     const before = c.adopted.length;
-    vm.runInContext(`handle({orient: 'white', dom: 'A'})`, c);
+    vm.runInContext(`adopt_pushed_position({orient: 'white', dom: 'A'})`, c);
     const last = c.adopted[c.adopted.length - 1];
     ok('POPUP1-2 (3.1.337): a full push that is adopted still hands on_new_pos its own key',
         c.adopted.length === before + 1 && last[0] === AFTER && last[1] === 'white|A', last);
@@ -7340,9 +7335,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const c = run('', null);
     ok('POPUP3-1 (3.1.337): with no held position the read side is left alone', c.turn === 'b' && c.badge.length === 0, c);
     // the four ENGINE-5 restores in the scrape handler are untouched
-    const s1 = src.indexOf('const turn_before = turn;'), s2 = src.indexOf('// Manual turn override (header king switch)', s1);
     ok('POPUP3-1 (3.1.337): the scrape handler still restores turn on its own four rejects',
-       (src.slice(s1, s2).match(/turn = turn_before;/g) || []).length === 4);
+       (declSrc(src, 'adopt_pushed_position').match(/turn = turn_before;/g) || []).length === 4);
 }
 // ---- audit 3.1.337 POPUP4-1: Puzzle Mode switched off by hand on a puzzle page stays off ----
 (() => {
@@ -9666,13 +9660,12 @@ const G1 = (() => {
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const s = panelSource();
-    const a = s.indexOf("const rawTurn = fen.split(' ')[1], rawBoard"), b = s.indexOf('update_turn_badge(fen);', a);
-    if (a < 0 || b < 0) { fails++; console.log('FAIL TURN-OVERRIDE-MOVE: cannot find the override block in the scrape handler'); }
-    else {
+    {
         const c = vm.createContext({turn_override: null, turn_detected_prev: null, turn_detected_board: null, turn: 'w',
             flip_fen_turn: f => { const p = f.split(' '); p[1] = p[1] === 'w' ? 'b' : 'w'; return p.join(' '); },
             is_legal_position: () => true});
-        vm.runInContext('function scrape(fen) { let startFen = fen, moves = "x"; ' + s.slice(a, b) + ' return fen.split(" ")[1]; }', c);
+        vm.runInContext(declSrc(s, 'apply_turn_override')
+            + '\nfunction scrape(fen) { return apply_turn_override({fen, startFen: fen, moves: "x"}).fen.split(" ")[1]; }', c);
         const SETUP = 'r3k2r/pp3ppp/2n1bn2/3pp3/3P4/2N1PN2/PP3PPP/R1BQ1RK1 w kq - 0 1';         // read White, really Black
         const AFTER = 'r3k2r/p4ppp/2n1bn2/1p1pp3/3P4/2N1PN2/PP3PPP/R1BQ1RK1 w kq - 0 2';         // after Black's b5, White
         c.scrape(SETUP); c.turn_override = 'b';                                                   // the king switch
@@ -9906,7 +9899,7 @@ const G1 = (() => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const psrc = panelSource();
     try {
-        const ip = declSrc(psrc, 'initPanel');
+        const ip = declSrc(psrc, 'adopt_pushed_position');
         ok('VIS-PANELBOARD-1: the scrape handler redraws the overlays when it turns the board',
            /if \(board\.orientation\(\) !== response\.orient\) \{ board\.orientation\(response\.orient\); redraw_after_flip\(\); \}/.test(ip));
         const bar = {style: {height: '80%', top: 'auto', bottom: '0', background: ''}};
@@ -13773,7 +13766,7 @@ const G1 = (() => {
     ok('VIS-I18N-6 (3.1.343): an illegal scraped position is explained in German too',
        c.ill('8/8/8/8/8/8/8/K6k w - - 0 1') === de['panel.msg.illegal_position'], c.ill('8/8/8/8/8/8/8/K6k w - - 0 1'));
     ok('VIS-I18N-6 (3.1.343): the panel passes the content script\'s reason through the translator',
-       /if \(response\.moveDropped\) \{\s*const why = move_dropped_text\(response\.moveDropped\);\s*set_idle_reason\(why\);/.test(pj));
+       /const why = move_dropped_text\(dropped\);\s*set_idle_reason\(why\);/.test(declSrc(pj, 'show_move_dropped')));
 }
 // ---- CONTENT3-VIS-1 (3.1.343): the panel's own drop refusal agrees with the content script's, and only on our turn ----
 {
@@ -13805,15 +13798,13 @@ const G1 = (() => {
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const pj = panelSource();
-    const at = pj.indexOf('        if (response.moveDropped) {');
-    const branch = pj.slice(at, pj.indexOf('\n        }\n', at) + 10);
     const el = {textContent: '', hidden: true};
     let now = 1000;
     const c = vm.createContext({Date: {now: () => now}, Math, el, PANEL_ROOT: {getElementById: () => el},
         move_dropped_text: (r) => typeof r === 'string' ? r : (r && r.text) || ''});
     vm.runInContext(['idle_hold_until', 'MOVE_DROPPED_HOLD_MS', 'set_idle_reason', 'clear_idle_reason']
         .map(n => declSrc(pj, n)).join('\n').replace('let idle_hold_until', 'var idle_hold_until')
-        + '\nvar idle_reason_text = "";\nfunction drop(response) { ' + branch.replace('return;', 'return true;') + ' }', c);
+        + '\nvar idle_reason_text = "";\n' + declSrc(pj, 'show_move_dropped') + '\nfunction drop(response) { show_move_dropped(response.moveDropped); }', c);
     const shown = () => el.hidden ? '' : el.textContent;
     vm.runInContext(`drop({moveDropped: {key: 'panel.msg.board_moved_on', text: 'The board moved on while it was thinking: re-analysing.'}})`, c);
     now += 120; vm.runInContext('clear_idle_reason()', c);   // the re-pushed position's on_new_pos
@@ -13821,7 +13812,7 @@ const G1 = (() => {
     now += 2500; vm.runInContext('clear_idle_reason()', c);   // a later frame
     const later = shown();
     ok('CONTENT3-VIS-2 (3.1.343): the board-moved-on reason survives the re-pushed position\'s clear and goes after the hold',
-       at > 0 && /board moved on/.test(soon) && later === '', [soon, later]);
+       /board moved on/.test(soon) && later === '', [soon, later]);
     vm.runInContext('idle_hold_until = 1e15', c);   // a held error (MPH-E10, the self-test) keeps its longer hold
     vm.runInContext(`drop({moveDropped: 'x'})`, c);
     ok('...and it never shortens a longer hold already in place', vm.runInContext('idle_hold_until', c) === 1e15);
@@ -14091,6 +14082,15 @@ const G1 = (() => {
        /if \(advice_bench_owed\(\)\) \{\s*setTimeout\(\(\) => \{ if \(!search_active\) maybe_advise_engine\(\); \}, 0\);/.test(declSrc(psrc, 'on_engine_response')));
     ok('PART-CALLS-1: closing the panel frees the Maia client and the arrow engine',
        /try \{ abandon_search\(\); \} catch \(e\) \{ \/\* ignore \*\/ \}\s*try \{ dispose_threat_human\(\); \} catch \(e\) \{ \/\* ignore \*\/ \}\s*try \{ close_user_arrows\(\); \}/.test(psrc));
+    const init = declSrc(psrc, 'initPanel'), handler = declSrc(psrc, 'on_panel_message'), adopt = declSrc(psrc, 'adopt_pushed_position');
+    ok('PART-CALLS-1: initPanel installs the message handler', /PANEL_MSG_HANDLER = on_panel_message;/.test(init));
+    ok('PART-CALLS-1: the handler holds a move-dropped reason, notes the clocks and adopts the position',
+       /if \(response\.moveDropped\) \{ show_move_dropped\(response\.moveDropped\); return; \}/.test(handler)
+       && /note_page_clocks\(response\.clocks\);/.test(handler)
+       && /if \(response\.fenresponse && response\.dom && response\.dom !== 'no'\) \{\s*adopt_pushed_position\(response\);/.test(handler));
+    ok('PART-CALLS-1: an adopted push applies the turn override, then measures their spend before on_new_pos',
+       /\(\{fen, startFen, moves\} = apply_turn_override\(\{fen, startFen, moves\}\)\);\s*update_turn_badge\(fen\);/.test(adopt)
+       && /note_opponent_spend\(fen\);[\s\S]*on_new_pos\(fen, startFen, moves\);\s*if \(instant\) play_instant_reply\(fen, instant\);/.test(adopt));
     // the reset itself, run: every piece of lane state back to its start
     const c = vm.createContext({});
     vm.runInContext(`var fourpc_last = 'FEN4', fourpc_busy = true, fourpc_pending = {fen: 'x'}, board4pc = {};
