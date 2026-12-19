@@ -10,6 +10,8 @@ const HZ_MATCH_NAMES = ['HZ_MATCH_DEFAULT', 'HZ_MAIA_DEFAULT', 'HZ_HUMAN_DROP', 
     'HZ_TYPES', 'hz_type_mix', 'hz_type_classifier', 'HZ_SHALLOW_DEPTH', 'hz_hidden_of', 'HZ_TYPE_STRICT', 'hz_type_pick', 'hz_match_pick', 'HZ_DEBT_PAY',
     'hz_match_with_debt', 'hz_match_settle'];
 const declsOf = (s, names) => names.map(n => declSrc(s, n)).join('\n');
+// the 4PC lane's own interface, for harnesses that hold its state as context globals
+const FOURPC_IFACE = declsOf(panelSource(), ['reset_fourpc_lane', 'fourpc_forget_last', 'fourpc_board_shown', 'fourpc_remember_engine']);
 // Session Stats, whole (src/popup/session-stats.js)
 const SESSION_BLOCK = ['SESSION_KEY', 'SESSION_OPEN_MAX', 'session_day', 'session_fresh', 'session_game_id', 'session_fold', 'session',
     'session_my_game', 'session_restore', 'session_save', 'session_note_move', 'session_note_game', 'session_live_accuracy',
@@ -996,7 +998,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        /host\.appendChild\(board\);\s*\n\s*if \(onRender\) \{ try \{ onRender\(pos, board\)/.test(pb));
     ok('both toggles are live config keys and re-render the board on change (the 8x8 one only: VIS-PANELBOARD-10)',
        /'material_balance', 'square_heatmap',/.test(psrc)
-       && /key === 'material_balance' \|\| key === 'square_heatmap'\) && !board4pc\) \{ try \{ board\.resize\(\)/.test(psrc));
+       && /key === 'material_balance' \|\| key === 'square_heatmap'\) && !fourpc_board_shown\(\)\) \{ try \{ board\.resize\(\)/.test(psrc));
     const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
     ok('#material is one clipped line and costs no height while hidden',
        /#material \{[^}]*height: 20px;[^}]*white-space: nowrap;/.test(css)
@@ -2214,7 +2216,8 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        && /getMoveTime\(\) \* \(isDrop \? 1 : fittsScale/.test(csrc) && /if \(!DROP_RE\.test\(move \?\? ''\) && !UCI_RE\.test\(move \?\? ''\)\) \{\s*return simulateMove\(move, deselect\);/.test(csrc)); }
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource();
     ok('picking the 4-player engine by hand remembers the engine it replaced, so the switch back restores it',
-       /if \(key === 'engine'\) fourpc_follow_load\(\);\s*if \(key === 'engine' && FOURPC_ENGINES\.includes\(parse\(elem\.value\)\)\s*&& !FOURPC_ENGINES\.includes\(config\.engine\) && !fourpc_prev_engine\) \{\s*fourpc_prev_engine = config\.engine;\s*fourpc_follow_save\(\);\s*\}\s*if \(key === 'engine'\) stop_current_engine\(\);/.test(psrc)); }
+       /if \(key === 'engine'\) fourpc_follow_load\(\);\s*if \(key === 'engine'\) fourpc_remember_engine\(parse\(elem\.value\)\);\s*if \(key === 'engine'\) stop_current_engine\(\);/.test(psrc)
+       && /if \(FOURPC_ENGINES\.includes\(next\) && !FOURPC_ENGINES\.includes\(config\.engine\) && !fourpc_prev_engine\) \{\s*fourpc_prev_engine = config\.engine;\s*fourpc_follow_save\(\);\s*\}/.test(declSrc(psrc, 'fourpc_remember_engine'))); }
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource();
     // the Humanize guards: run the real block against the real chess.js
     const hzGuards = declsOf(psrc, HZ_GUARD_NAMES);
@@ -3220,7 +3223,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         function panel_reload() {} function reload_after_reset() {} function request_clear_hint() {} function abandon_search() {}
         function sync_quick_settings() {} function keep_alive() {} function keep_alive_wanted() { return false; }
         function push_config() { pushed++; } function request_fen() { asked++; } function on_new_pos() {}
-        ${(declSrc(s, 'watch_config_changes') + '\n')}
+        ${(declSrc(s, 'fourpc_forget_last') + '\n' + declSrc(s, 'watch_config_changes') + '\n')}
         watch_config_changes();`, c);
     const change = (key, v) => {
         vm.runInContext(`fourpc_last = 'FEN4'`, c);
@@ -3475,13 +3478,13 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
         function panel_reload() {} function reload_after_reset() {} function request_clear_hint() {} function abandon_search() {}
         function sync_quick_settings() {} function keep_alive() {} function keep_alive_wanted() { return false; }
         function push_config() {} function request_fen() {} function on_new_pos() {}
-        ${(declSrc(s, 'watch_config_changes') + '\n')}
+        ${(declSrc(s, 'fourpc_forget_last') + '\n' + declSrc(s, 'watch_config_changes') + '\n')}
         watch_config_changes();`, c);
     c.listener({manual_mode: {newValue: 'false', oldValue: 'true'}}, 'local');
     ok('X1-5: Manual Mode switched off on the Settings page clears the 4PC dedupe', vm.runInContext('fourpc_last', c) === '', vm.runInContext('fourpc_last', c));
     // the panel's own switch: the same key list in the quick-settings change handler
     ok('...and the panel\'s Manual Mode switch does too',
-       /if \(key === 'autoplay' \|\| key === 'help_mode' \|\| key === 'manual_mode'\) fourpc_last = '';/.test(s));
+       /if \(key === 'autoplay' \|\| key === 'help_mode' \|\| key === 'manual_mode'\) fourpc_forget_last\(\);/.test(s));
 }
 // ---- audit 3.1.330 SCRAPEB-1: a set-up start's en-passant square reaches the panel ----
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
@@ -3776,6 +3779,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
     const c = vm.createContext({console: {log() {}, warn() {}}, Promise, Number, Math, sent: []});
     vm.runInContext(`var config = {autoplay: true, help_mode: false, manual_mode: false, compute_time: 300, multiple_lines: 1};
         var fourpc_last = '', fourpc_busy = false, fourpc_pending = null, board4pc = null, FOURPC_GRACE_MS = 15000;
+        ${FOURPC_IFACE}
         ${declSrc(s, 'fourpc_seat_name')}
         const PANEL_ROOT = {getElementById() { return null; }};
         function clear_idle_reason() {} function show_4pc_board() {} function set_detection_status() {}
@@ -5737,6 +5741,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const c = vm.createContext({console: {log() {}, warn() {}}, Promise, Number, Math, String, sent: [], calc: [], searches: 0});
     vm.runInContext(`var config = {autoplay: true, help_mode: false, manual_mode: false, compute_time: 300, multiple_lines: 1};
         var fourpc_last = '', fourpc_busy = false, fourpc_pending = null, board4pc = null, FOURPC_GRACE_MS = 15000;
+        ${FOURPC_IFACE}
         ${declSrc(s, 'fourpc_seat_name')}
         const PANEL_ROOT = {getElementById() { return null; }};
         function clear_idle_reason() {} function show_4pc_board() {} function set_detection_status() {}
@@ -7423,7 +7428,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             const sel = {value: c.config.engine, dispatchEvent: () => { store.engine = JSON.stringify(sel.value); c.config.engine = sel.value; c.reloaded = true; }};
             c.PANEL_ROOT = {getElementById: () => sel};
             c.is_fourpc_engine = () => c.FOURPC_ENGINES.includes(c.config.engine);
-            vm.runInContext(psrc.slice(a, b), c);
+            vm.runInContext(psrc.slice(a, b) + '\n' + declSrc(psrc, 'fourpc_remember_engine'), c);
             return {c, poll: (on) => { vm.runInContext(`sync_fourpc_engine_to_page(${on})`, c); return c.config.engine; }};
         };
         let p = page(false);
@@ -10145,7 +10150,7 @@ const G1 = (() => {
             live_stats: () => ({n: 1}), game_phases: () => ['opening'],
             request_draw_eval_bar: (d) => sent.push({draw: d}), request_clear_eval_bar: () => sent.push('clear')});
         vm.runInContext(['EVAL_MIN_DEPTH', 'eval_bar_fen', 'held_eval_line', 'eval_overlay_last', 'send_eval_overlay', 'redraw_eval_overlay',
-            'eval_bar_text', 'update_eval_bar', 'draw_eval_bar_unevaluated'].map(n => declSrc(psrc, n)).join('\n'), c);
+            'eval_bar_text', 'update_eval_bar', 'draw_eval_bar_unevaluated', 'fourpc_board_shown'].map(n => declSrc(psrc, n)).join('\n'), c);
         c.update_eval_bar({score: 150, depth: 20});
         ok('VIS-OVERLAYS-14: an engine line draws the bar as before', sent.length === 1 && sent[0].draw.text === '1.5' && sent[0].draw.bar === true && sent[0].draw.history === null, sent);
         sent.length = 0;
@@ -10605,6 +10610,7 @@ const G1 = (() => {
         const c = vm.createContext({console: {log() {}, warn() {}}, Promise, Number, Math, shown: [], frame: null, dict: {}});
         vm.runInContext(`var config = {autoplay: false, compute_time: 300, multiple_lines: 1};
             var fourpc_last = '', fourpc_busy = false, fourpc_pending = null, board4pc = null, FOURPC_GRACE_MS = 15000;
+        ${FOURPC_IFACE}
             const PANEL_ROOT = {getElementById() { return null; }};
             function i18n(k, d, v) { return (dict[k] ?? d).replace(/\\{(\\w+)\\}/g, (m, n) => (v && n in v ? v[n] : m)); }
             function clear_idle_reason() {} function show_4pc_board() {} function set_detection_status() {} function fourpc_drain() {}
@@ -12291,6 +12297,7 @@ const G1 = (() => {
     const c = vm.createContext({console: {log() {}, warn() {}}, Promise, Number, Math, String, status: [], best: [], i18n: fill});
     vm.runInContext(`var config = {autoplay: false, help_mode: false, manual_mode: false, compute_time: 300, multiple_lines: 1};
         var fourpc_last = '', fourpc_busy = false, fourpc_pending = null, board4pc = null, FOURPC_GRACE_MS = 15000;
+        ${FOURPC_IFACE}
         const PANEL_ROOT = {getElementById() { return null; }};
         function clear_idle_reason() {} function show_4pc_board() {} function set_detection_status(t) { status.push(t); }
         function is_fourpc_engine() { return true; } function update_best_move(t) { best.push(typeof t === 'function' ? t() : t); } function update_evaluation() {}   // readouts are builders (POPUP1)
@@ -12328,6 +12335,7 @@ const G1 = (() => {
     const c = vm.createContext({console: {log() {}, warn() {}}, Promise, Number, Math, String, bars: []});
     vm.runInContext(`var config = {autoplay: false, help_mode: false, manual_mode: false, compute_time: 300, multiple_lines: 1};
         var fourpc_last = '', fourpc_busy = false, fourpc_pending = null, board4pc = null, FOURPC_GRACE_MS = 15000;
+        ${FOURPC_IFACE}
         const PANEL_ROOT = {getElementById() { return null; }};
         function clear_idle_reason() {} function show_4pc_board() {} function set_detection_status() {}
         function is_fourpc_engine() { return true; } function update_best_move() {} function update_evaluation() {}
@@ -12389,7 +12397,7 @@ const G1 = (() => {
                         : s.slice(at, s.indexOf('\n', at));
     const run = (key, fourpc) => {
         const c = vm.createContext({key, resized: 0});
-        vm.runInContext(`var board = {resize() { resized++; }}, board4pc = ${fourpc ? '{}' : 'null'};\n${line}`, c);
+        vm.runInContext(`var board = {resize() { resized++; }}, board4pc = ${fourpc ? '{}' : 'null'};\n${declSrc(s, 'fourpc_board_shown')}\n${line}`, c);
         return c.resized;
     };
     ok('VIS-PANELBOARD-10: with the 4-player board up, a Material Balance change leaves #board alone (was an 8x8 repaint over it)', run('material_balance', true) === 0, run('material_balance', true));

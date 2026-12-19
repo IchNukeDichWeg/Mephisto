@@ -419,9 +419,7 @@ async function initPanel(root, tabId) {
     }
     // Set before PANEL_MSG_HANDLER exists: isBooted() hands us messages directly, and one landing in between is dropped.
     PANEL_BOOTED = true;
-    // popup.js survives a panel reopen, so reset the 4PC lane: a stale fourpc_last deduped the first scrape,
-    // fourpc_busy left set queued every position forever, and board4pc held the old, detached #board.
-    fourpc_last = ''; fourpc_busy = false; fourpc_pending = null; board4pc = null;
+    reset_fourpc_lane();   // popup.js survives a panel reopen
     // A variant switch holds searches until the reload it asked for, and this reopen IS that reload.
     variant_switch_pending = false;
     // The reopened markup shows the hint; a language change must not repaint the old panel's move into it.
@@ -676,7 +674,7 @@ async function initPanel(root, tabId) {
             // 4PC payload is a FEN4: route it out before the chess.js parse
             if (typeof response.dom === 'string' && response.dom.startsWith('4PC:')) {
                 // a resume re-pushes the SAME position, which fourpc_last would dedupe
-                if (response.resume && config.autoplay) fourpc_last = '';
+                if (response.resume && config.autoplay) fourpc_forget_last();
                 on_new_pos_4pc(response.dom.slice(4));
                 return;
             }
@@ -1175,7 +1173,7 @@ function init_quick_settings() {
             if (key === 'help_mode' && !elem.checked) request_clear_hint();
             if (key === 'help_mode' || key === 'manual_mode' || key === 'autoplay') mark_autoplay_overridden();
             // 4PC skips an unchanged position (fourpc_last): toggles that change its outcome must invalidate it
-            if (key === 'autoplay' || key === 'help_mode' || key === 'manual_mode') fourpc_last = '';
+            if (key === 'autoplay' || key === 'help_mode' || key === 'manual_mode') fourpc_forget_last();
             // one overlay message carries the bar, graph and strip: redraw it from the last reading
             if (key === 'eval_bar' || key === 'eval_history' || key === 'live_stats') redraw_eval_overlay();
             // Puzzle Mode stops the lookups: the last answer kept the box on '…' for good
@@ -1310,11 +1308,7 @@ function init_quick_settings() {
             // Picking Tetrarch by hand remembers the engine it replaced, so leaving 4PC goes back to it
             // (not the fallback). Kept across the reload in-page, in storage for the toolbar popup.
             if (key === 'engine') fourpc_follow_load();
-            if (key === 'engine' && FOURPC_ENGINES.includes(parse(elem.value))
-                    && !FOURPC_ENGINES.includes(config.engine) && !fourpc_prev_engine) {
-                fourpc_prev_engine = config.engine;
-                fourpc_follow_save();
-            }
+            if (key === 'engine') fourpc_remember_engine(parse(elem.value));
             if (key === 'engine') stop_current_engine(); // free the old process first
             save(key, parse(elem.value));
             if (key === 'engine') {
@@ -1449,7 +1443,7 @@ function init_quick_settings() {
         modeSel.addEventListener('change', () => {
             config.fourpc_mode = modeSel.value;
             save('fourpc_mode', modeSel.value);
-            fourpc_last = '';
+            fourpc_forget_last();
             push_config();
         });
     }
@@ -2254,7 +2248,7 @@ function send_eval_overlay() {
 // after a toggle of the bar, the graph or Live Stats: drop the overlay, then draw what is still on
 function redraw_eval_overlay() {
     request_clear_eval_bar();
-    if (!board4pc) send_eval_overlay();   // a 4PC game draws no site overlay; the reading is the 8x8 one
+    if (!fourpc_board_shown()) send_eval_overlay();   // a 4PC game draws no site overlay; the reading is the 8x8 one
 }
 
 // A new position is not an evaluation yet: depth 1 is a static eval, and painting it made the bar snap to
@@ -7566,6 +7560,30 @@ function native_host_missing(e) {
     return /not found|unavailable|port closed|no such file/i.test(String(e?.message || e || ''));
 }
 
+// popup.js survives a panel reopen, so the lane starts over: a stale fourpc_last deduped the first scrape,
+// fourpc_busy left set queued every position forever, and board4pc held the old, detached #board.
+function reset_fourpc_lane() {
+    fourpc_last = ''; fourpc_busy = false; fourpc_pending = null; board4pc = null;
+}
+
+// The next push of the same position is analysed again: a setting changed what it should do there.
+function fourpc_forget_last() {
+    fourpc_last = '';
+}
+
+// the 14x14 board is up in place of the 8x8 one
+function fourpc_board_shown() {
+    return !!board4pc;
+}
+
+// Picking a 4PC engine by hand remembers the engine it replaced, once.
+function fourpc_remember_engine(next) {
+    if (FOURPC_ENGINES.includes(next) && !FOURPC_ENGINES.includes(config.engine) && !fourpc_prev_engine) {
+        fourpc_prev_engine = config.engine;
+        fourpc_follow_save();
+    }
+}
+
 // A host error capped at 120 characters, keeping the end too: Tetrarch's reason is its last stderr line.
 function native_error_detail(e) {
     // an MPH-E05 the panel raised itself already carries its (translated) detail: framing its message
@@ -8316,7 +8334,7 @@ function watch_config_changes() {
                 }
                 // not while the 14x14 board owns the shared #board host: the 8x8 render painted the last
                 // two-player position over it until the next 4-player move (it has neither overlay)
-                if ((key === 'material_balance' || key === 'square_heatmap') && !board4pc) { try { board.resize(); } catch (e) { /* */ } }
+                if ((key === 'material_balance' || key === 'square_heatmap') && !fourpc_board_shown()) { try { board.resize(); } catch (e) { /* */ } }
                 // display-only: repaint now; with Autoplay off there may be no next frame
                 if (key === 'tablebase' || key === 'tablebase_show') { draw_moves(); update_evaluation(last_eval_string); }
                 if (key === 'refute' || key === 'second_opinion' || key === 'human_error') {
@@ -8383,7 +8401,7 @@ function watch_config_changes() {
                 }
                 if (key === 'language') load_language(value).then(apply_language);
                 // 4PC: the mode travels beside the FEN4, so the re-scraped board was skipped as unchanged
-                if (key === 'fourpc_mode' || key === 'help_mode' || key === 'autoplay' || key === 'manual_mode') fourpc_last = '';
+                if (key === 'fourpc_mode' || key === 'help_mode' || key === 'autoplay' || key === 'manual_mode') fourpc_forget_last();
                 // these change the go mode, budget or width: restart under the new setting
                 if (['help_mode', 'autoplay', 'clock_mode', 'mirror_mode', 'manual_mode', 'human_error',
                      'analysis_limit', 'analysis_limit_mode'].includes(key)) {
