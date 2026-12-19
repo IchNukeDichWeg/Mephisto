@@ -3781,7 +3781,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
         var fourpc_last = '', fourpc_busy = false, fourpc_pending = null, board4pc = null, FOURPC_GRACE_MS = 15000;
         ${FOURPC_IFACE}
         ${declSrc(s, 'fourpc_seat_name')}
-        const PANEL_ROOT = {getElementById() { return null; }};
+        var PANEL_ROOT = {getElementById() { return null; }};   // a var: the parts read it as popup.PANEL_ROOT
         function clear_idle_reason() {} function show_4pc_board() {} function set_detection_status() {}
         function is_fourpc_engine() { return true; } function update_best_move() {} function update_evaluation() {}
         function request_remote_configure() { return Promise.resolve(); } function effective_multipv() { return 1; }
@@ -5743,7 +5743,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         var fourpc_last = '', fourpc_busy = false, fourpc_pending = null, board4pc = null, FOURPC_GRACE_MS = 15000;
         ${FOURPC_IFACE}
         ${declSrc(s, 'fourpc_seat_name')}
-        const PANEL_ROOT = {getElementById() { return null; }};
+        var PANEL_ROOT = {getElementById() { return null; }};   // a var: the parts read it as popup.PANEL_ROOT
         function clear_idle_reason() {} function show_4pc_board() {} function set_detection_status() {}
         function is_fourpc_engine() { return true; } function update_best_move() {} function update_evaluation() {}
         function request_remote_configure() { return Promise.resolve(); } function effective_multipv() { return 1; }
@@ -12299,7 +12299,7 @@ const G1 = (() => {
     vm.runInContext(`var config = {autoplay: false, help_mode: false, manual_mode: false, compute_time: 300, multiple_lines: 1};
         var fourpc_last = '', fourpc_busy = false, fourpc_pending = null, board4pc = null, FOURPC_GRACE_MS = 15000;
         ${FOURPC_IFACE}
-        const PANEL_ROOT = {getElementById() { return null; }};
+        var PANEL_ROOT = {getElementById() { return null; }};   // a var: the parts read it as popup.PANEL_ROOT
         function clear_idle_reason() {} function show_4pc_board() {} function set_detection_status(t) { status.push(t); }
         function is_fourpc_engine() { return true; } function update_best_move(t) { best.push(typeof t === 'function' ? t() : t); } function update_evaluation() {}   // readouts are builders (POPUP1)
         function request_remote_configure() { return Promise.resolve(); }
@@ -12337,7 +12337,7 @@ const G1 = (() => {
     vm.runInContext(`var config = {autoplay: false, help_mode: false, manual_mode: false, compute_time: 300, multiple_lines: 1};
         var fourpc_last = '', fourpc_busy = false, fourpc_pending = null, board4pc = null, FOURPC_GRACE_MS = 15000;
         ${FOURPC_IFACE}
-        const PANEL_ROOT = {getElementById() { return null; }};
+        var PANEL_ROOT = {getElementById() { return null; }};   // a var: the parts read it as popup.PANEL_ROOT
         function clear_idle_reason() {} function show_4pc_board() {} function set_detection_status() {}
         function is_fourpc_engine() { return true; } function update_best_move() {} function update_evaluation() {}
         function request_remote_configure() { return Promise.resolve(); }
@@ -14083,4 +14083,20 @@ const G1 = (() => {
        /if \(key === 'threat_human' \|\| key === 'threat_human_elo'\) \{\s*last_eval\.humanReply = null;\s*forget_human_replies\(\);/.test(watch));
     ok('PART-CALLS-1: a Second Opinion rating change forgets the old choices',
        /forget_human_choices\(\);/.test(declSrc(psrc, 'second_opinion_rating_changed')));
+    ok('PART-CALLS-1: the 4PC mode menu has the next push analysed again',
+       /save\('fourpc_mode', modeSel\.value\);\s*fourpc_forget_last\(\);/.test(declSrc(psrc, 'init_quick_settings')));
+    ok('PART-CALLS-1: the engine router hands the bench client its messages',
+       /if \(msg\.clientId === bench_client\(\)\) \{ bench_on_message\(msg\); return; \}/.test(psrc));
+    ok('PART-CALLS-1: a bestmove runs a deferred engine-advice bench once idle',
+       /if \(advice_bench_owed\(\)\) \{\s*setTimeout\(\(\) => \{ if \(!search_active\) maybe_advise_engine\(\); \}, 0\);/.test(declSrc(psrc, 'on_engine_response')));
+    ok('PART-CALLS-1: closing the panel frees the Maia client and the arrow engine',
+       /try \{ abandon_search\(\); \} catch \(e\) \{ \/\* ignore \*\/ \}\s*try \{ dispose_threat_human\(\); \} catch \(e\) \{ \/\* ignore \*\/ \}\s*try \{ close_user_arrows\(\); \}/.test(psrc));
+    // the reset itself, run: every piece of lane state back to its start
+    const c = vm.createContext({});
+    vm.runInContext(`var fourpc_last = 'FEN4', fourpc_busy = true, fourpc_pending = {fen: 'x'}, board4pc = {};
+        ${declSrc(psrc, 'reset_fourpc_lane')}
+        reset_fourpc_lane();`, c);
+    const st = vm.runInContext('[fourpc_last, fourpc_busy, fourpc_pending, board4pc]', c);
+    ok('PART-CALLS-1: reset_fourpc_lane clears the dedupe, the busy flag, the queued push and the board',
+       JSON.stringify(st) === '["",false,null,null]', st);
 }
