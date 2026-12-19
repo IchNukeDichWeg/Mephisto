@@ -1957,7 +1957,9 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     // Human Reply and the Safety Net on their one shared client, executed: each gets the answer to ITS position
     const cut = (from, to) => { const a = psrc.indexOf(from); return psrc.slice(a, psrc.indexOf(to, a)); };
-    const code = cut('let human_serial = Promise.resolve();', '// asked from the same branch that arms the threat arrow') + cut('async function safety_human_ask(fen) {', '// asked whenever the net is watching our turn');
+    const code = declsOf(psrc, ['human_serial', 'human_in_turn', 'human_list_pass', 'human_probs_pass', 'threat_human_ask', 'safety_human_ask',
+        'forget_human_replies', 'forget_human_choices', 'hz_maia_cache', 'hz_think_rhythm', 'hz_match_state', 'hz_maia_probs', 'request_humanize_maia',
+        'humanize_maia_ask', 'hz_maia_elo']);
     const c = vm.createContext({setTimeout, clearTimeout, Promise, Number});
     vm.runInContext(`var listeners = [], lastPos = '', threat_human_id = 'hr', threat_human_cache = new Map(), safety_human_cache = new Map();
         async function ensure_threat_human() {}
@@ -5816,8 +5818,10 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     // OFFSCREEN-1: the host threw ':hr' away (abandon sweep + idle close); a timed-out ask must make the
     // next one re-run ensureOffscreen + init, for all three askers on the shared client
     const cut = (from, to) => { const a = psrc.indexOf(from); return psrc.slice(a, psrc.indexOf(to, a)); };
-    const code = cut('let threat_human_id = null;', '// asked from the same branch that arms the threat arrow')
-        + cut('async function safety_human_ask(fen) {', 'const hz_maia_cache') + cut('async function humanize_maia_ask(fen) {', '// asked whenever the net is watching our turn');
+    const code = declsOf(psrc, ['threat_human_id', 'threat_human_elo_loaded', 'threat_human_ready', 'threat_human_cache', 'HUMAN_RETRY_MS',
+        'threat_human_failed_at', 'threat_human_elo', 'ensure_threat_human', 'dispose_threat_human', 'threat_human_lost', 'human_inflight', 'human_once',
+        'threat_human_reply', 'human_serial', 'human_in_turn', 'human_list_pass', 'human_probs_pass', 'threat_human_ask', 'safety_human_ask',
+        'forget_human_replies', 'forget_human_choices', 'humanize_maia_ask', 'hz_maia_elo']);
     const timers = []; const sent = []; let listeners = [];
     const c = vm.createContext({Promise, Number, Math, Error, Map, sent,
         setTimeout: (f, ms) => { const t = {f, ms, on: true}; timers.push(t); return t; }, clearTimeout: (t) => { if (t) t.on = false; },
