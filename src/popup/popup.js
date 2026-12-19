@@ -409,35 +409,8 @@ function wire_pick_blur(root) {
     root.addEventListener('click', blur_after_pointer_click);
 }
 
-async function initPanel(root, tabId) {
-    // root = the closed shadow root in-page; unset in the toolbar popup.
-    if (root) { PANEL_ROOT = root; PANEL_TIP_HOST = root; }
-    else { PANEL_TIP_HOST = document.body || document.documentElement; }
-    if (tabId != null) { MY_TAB_ID = tabId; ENGINE_CLIENT = String(tabId); } // no ?tab= when in-page
-    else if (!IS_CONTENT_SCRIPT && MY_TAB_ID == null) {
-        // Toolbar popup: bind to the active tab before listeners go on, else the cross-tab guard fails open.
-        // ENGINE_CLIENT stays 'toolbar' (the worker routes numeric clients to the tab).
-        try {
-            const [t] = await chrome.tabs.query({active: true, currentWindow: true});
-            if (t?.id != null) MY_TAB_ID = t.id;
-        } catch (e) { /* no tab (a devtools-opened popup page): keep the active-tab fallbacks */ }
-        // Overlays are drawn in the TAB and this popup closes on the move click: the disconnect clears them.
-        if (MY_TAB_ID) {
-            try {
-                chrome.tabs.connect(MY_TAB_ID, {name: 'mephisto-toolbar-popup'})
-                    .onDisconnect.addListener(() => void chrome.runtime.lastError);  // no content script there
-            } catch (e) { /* tab gone */ }
-        }
-    }
-    // Set before PANEL_MSG_HANDLER exists: isBooted() hands us messages directly, and one landing in between is dropped.
-    PANEL_BOOTED = true;
-    reset_fourpc_lane();   // popup.js survives a panel reopen
-    // A variant switch holds searches until the reload it asked for, and this reopen IS that reload.
-    variant_switch_pending = false;
-    // The reopened markup shows the hint; a language change must not repaint the old panel's move into it.
-    last_best_move_line = null;
-    last_eval_string = null;   // same for the evaluation row: a mode change must not paint the old panel's score
-    await MephistoConfig.init(); // load config from chrome.storage.local into the sync cache first
+// The panel's config from the settings store: removed engines migrated to the default, defaults filled in.
+function read_config() {
     const computeTime = JSON.parse(MephistoConfig.get('compute_time'));
     const analysisLimitMode = (() => { try { return JSON.parse(MephistoConfig.get('analysis_limit_mode')); }
                                        catch (e) { return null; } })();
@@ -446,7 +419,7 @@ async function initPanel(root, tabId) {
     let storedEngine = JSON.parse(MephistoConfig.get('engine'));
     // a non-string (a hand-edited import) would reach every engine-id comparison as-is
     if (typeof storedEngine !== 'string' || REMOVED_ENGINES.includes(storedEngine)) storedEngine = null;
-    config = {
+    return {
         engine: MephistoConfig.liveEngine(storedEngine) || 'stockfish-19-nnue',
         // 4PC mode override: 'auto' reads chess.com's mode chip; the mode changes the rules, so a wrong read needs a manual fix.
         fourpc_mode: JSON.parse(MephistoConfig.get('fourpc_mode')) || 'auto',
@@ -575,6 +548,38 @@ async function initPanel(root, tabId) {
             'background_play',
         ].map(k => [k, JSON.parse(MephistoConfig.get(k)) || false])),
     };
+}
+
+async function initPanel(root, tabId) {
+    // root = the closed shadow root in-page; unset in the toolbar popup.
+    if (root) { PANEL_ROOT = root; PANEL_TIP_HOST = root; }
+    else { PANEL_TIP_HOST = document.body || document.documentElement; }
+    if (tabId != null) { MY_TAB_ID = tabId; ENGINE_CLIENT = String(tabId); } // no ?tab= when in-page
+    else if (!IS_CONTENT_SCRIPT && MY_TAB_ID == null) {
+        // Toolbar popup: bind to the active tab before listeners go on, else the cross-tab guard fails open.
+        // ENGINE_CLIENT stays 'toolbar' (the worker routes numeric clients to the tab).
+        try {
+            const [t] = await chrome.tabs.query({active: true, currentWindow: true});
+            if (t?.id != null) MY_TAB_ID = t.id;
+        } catch (e) { /* no tab (a devtools-opened popup page): keep the active-tab fallbacks */ }
+        // Overlays are drawn in the TAB and this popup closes on the move click: the disconnect clears them.
+        if (MY_TAB_ID) {
+            try {
+                chrome.tabs.connect(MY_TAB_ID, {name: 'mephisto-toolbar-popup'})
+                    .onDisconnect.addListener(() => void chrome.runtime.lastError);  // no content script there
+            } catch (e) { /* tab gone */ }
+        }
+    }
+    // Set before PANEL_MSG_HANDLER exists: isBooted() hands us messages directly, and one landing in between is dropped.
+    PANEL_BOOTED = true;
+    reset_fourpc_lane();   // popup.js survives a panel reopen
+    // A variant switch holds searches until the reload it asked for, and this reopen IS that reload.
+    variant_switch_pending = false;
+    // The reopened markup shows the hint; a language change must not repaint the old panel's move into it.
+    last_best_move_line = null;
+    last_eval_string = null;   // same for the evaluation row: a mode change must not paint the old panel's score
+    await MephistoConfig.init(); // load config from chrome.storage.local into the sync cache first
+    config = read_config();
     // Here, not at boot: the config hand-off lands after boot, and nothing else would ask for it.
     ensure_classifier();
     // a variant saved under another engine must not reach a standard-only engine's host

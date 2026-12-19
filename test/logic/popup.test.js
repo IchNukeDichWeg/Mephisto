@@ -9880,7 +9880,7 @@ const G1 = (() => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const psrc = panelSource();
     try {
-        const ip = declSrc(psrc, 'initPanel');
+        const ip = declSrc(psrc, 'read_config');
         // the real default-backed block of the config literal, run on a stubbed store
         const from = ip.indexOf('...Object.fromEntries(Object.entries({');
         const block = ip.slice(from, ip.indexOf('\n        })),', from) + '\n        })),'.length);
@@ -9897,7 +9897,8 @@ const G1 = (() => {
         ok('POPUP1-RARE-6: ...a right-typed value is kept, and a numeric string counts as its number',
            cfg.pieces === 'neo.png' && cfg.language === 'de' && cfg.multiple_lines === 3 && cfg.memory === 1024 && cfg.bot_trick_pgn === '', cfg);
         ok('POPUP1-RARE-6: ...a non-string stored engine falls back to the default engine',
-           /if \(typeof storedEngine !== 'string' \|\| REMOVED_ENGINES\.includes\(storedEngine\)\) storedEngine = null;/.test(ip));
+           /if \(typeof storedEngine !== 'string' \|\| REMOVED_ENGINES\.includes\(storedEngine\)\) storedEngine = null;/.test(ip)
+           && /config = read_config\(\);/.test(declSrc(psrc, 'initPanel')));
     } catch (e) { fails++; console.log('FAIL POPUP1-RARE-6 threw: ' + (e && e.stack || e)); }
 }
 // ---- audit 3.1.343 VIS-PANELBOARD-1: a site flip on an unchanged position redraws the panel's overlays ----
