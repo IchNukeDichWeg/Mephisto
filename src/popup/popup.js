@@ -193,8 +193,7 @@ function apply_language() {
     // builders, so both come back in the language just loaded (the first engine answer often beats the locale).
     update_best_move_suffix();
     update_evaluation(last_eval_string);
-    bot_row_signature = null; // the bot dropdown's labels are written in code: rebuild them
-    sync_bot_row();
+    rebuild_bot_row();        // the bot dropdown's labels are written in code
     const engine_sel = PANEL_ROOT.getElementById('qs_engine');
     if (engine_sel) show_selected_name(engine_sel);   // the options were just translated, the title was not
     set_panel_lang();
@@ -4099,7 +4098,7 @@ function bot_select_title(sel) {
 }
 
 // Fill the dropdown and show or hide the row; rebuilds only when the list or selection changed
-// (apply_language clears the signature: the labels are written in code, in the language then loaded).
+// (rebuild_bot_row clears the signature on a language switch: the labels are written in code).
 let bot_row_signature = null;
 function sync_bot_row() {
     const row = PANEL_ROOT.getElementById('qs_bot_row');
@@ -4138,6 +4137,12 @@ function sync_bot_row() {
     bot_select_title(sel);
     const play = PANEL_ROOT.getElementById('qs_bot_play');
     if (play) play.disabled = !games.length;   // Draw needs no game
+}
+
+// Rebuild the dropdown even when nothing in it changed: a language switch rewrites its labels.
+function rebuild_bot_row() {
+    bot_row_signature = null;
+    sync_bot_row();
 }
 
 // One press. `retried` = the colour the page reported, for one re-pick of a mismatched Auto pick.

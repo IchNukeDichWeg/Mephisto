@@ -6644,7 +6644,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
                       querySelectorAll: (s) => s === '[data-i18n-html]' ? [line] : []};
         const c = vm.createContext({navigator: {platform: 'MacIntel'}, PANEL_ROOT: root, readout_extras: () => '',
             sync_elo_slider() {}, annotate_hotkey_labels() {}, repaint_turn_switch() {}, update_snap_follow_button() {}, set_turn_switch() {}, repaint_setup_fen_msg() {},
-            paint_idle_detection() {}, paint_relay_status() {}, show_maia2_oppo_source() {}, update_evaluation() {}, last_eval_string: null, sync_bot_row() {}, set_panel_lang() {}, paint_memory_label() {}});   // the status line has its own check (audit 3.1.337 POPUPHTML-1)
+            paint_idle_detection() {}, paint_relay_status() {}, show_maia2_oppo_source() {}, rebuild_bot_row() {}, update_evaluation() {}, last_eval_string: null, sync_bot_row() {}, set_panel_lang() {}, paint_memory_label() {}});   // the status line has its own check (audit 3.1.337 POPUPHTML-1)
         c.self = c;
         vm.runInContext(isrc, c);
         c.MephistoI18n.setFallback(en); c.MephistoI18n.setStrings('de', de);
@@ -6702,7 +6702,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
                       querySelectorAll: (s) => s === '[data-i18n]' ? [side, follow].filter(n => n.dataset.i18n) : []};
         const c = vm.createContext({navigator: {platform: 'MacIntel'}, PANEL_ROOT: root, PANEL_TIP_HOST: root,
             sync_elo_slider() {}, annotate_hotkey_labels() {}, update_best_move_suffix() {}, update_best_move() {}, init_tooltips() {}, update_evaluation() {}, last_eval_string: null,
-            paint_idle_detection() {}, paint_relay_status() {}, show_maia2_oppo_source() {}, sync_bot_row() {}, set_panel_lang() {}, paint_memory_label() {},   // the status line has its own check (audit 3.1.337 POPUPHTML-1)
+            paint_idle_detection() {}, paint_relay_status() {}, show_maia2_oppo_source() {}, rebuild_bot_row() {}, sync_bot_row() {}, set_panel_lang() {}, paint_memory_label() {},   // the status line has its own check (audit 3.1.337 POPUPHTML-1)
             repaint_setup_fen_msg() {}, snap_crop: {x: 1}, snap_following: () => true});
         c.self = c;
         vm.runInContext(isrc, c);
@@ -6996,7 +6996,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
                       querySelectorAll: (s) => s === '[data-i18n-html]' ? [line] : []};
         const c = vm.createContext({PANEL_ROOT: root, PANEL_TIP_HOST: root, last_best_move_line: painted,
             sync_elo_slider() {}, annotate_hotkey_labels() {}, repaint_turn_switch() {}, update_snap_follow_button() {}, repaint_setup_fen_msg() {},
-            paint_idle_detection() {}, paint_relay_status() {}, show_maia2_oppo_source() {}, sync_bot_row() {}, init_tooltips() {}, set_panel_lang() {}, paint_memory_label() {}, readout_extras: () => '', update_evaluation() {}, last_eval_string: null,
+            paint_idle_detection() {}, paint_relay_status() {}, show_maia2_oppo_source() {}, rebuild_bot_row() {}, sync_bot_row() {}, init_tooltips() {}, set_panel_lang() {}, paint_memory_label() {}, readout_extras: () => '', update_evaluation() {}, last_eval_string: null,
             readout_text: (x) => typeof x === 'function' ? x() : x});
         c.self = c;
         vm.runInContext(isrc, c);
@@ -7738,7 +7738,7 @@ print(json.dumps(ns['panel_owned'](json.loads(sys.argv[2]))))`;
         vm.runInContext(`const i18n = (k, d, v) => MephistoI18n.t(k, d, v);
             function sync_elo_slider() {} function annotate_hotkey_labels() {} function repaint_turn_switch() {}
             function update_snap_follow_button() {} function update_best_move_suffix() {} function show_maia2_oppo_source() {}
-            function set_panel_lang() {} function paint_memory_label() {} function sync_bot_row() {}
+            function set_panel_lang() {} function paint_memory_label() {} function sync_bot_row() {} function rebuild_bot_row() {}
             function repaint_setup_fen_msg() {} function update_evaluation() {} function paint_relay_status() {} var last_eval_string = null;
             ${idleSrc}${fnOf('apply_language')}${fnOf('set_detection_status')}${fnOf('show_detection')}${fnOf('variant_label')}`, c);
         steps(c);
@@ -9718,7 +9718,7 @@ const G1 = (() => {
               update_eval_bar=()=>{}, nps_is_trustworthy=()=>false, render_wdl=()=>{}, render_alt_lines=()=>{}, opp_alert_maybe_fire=()=>{},
               tb_show_tb=()=>false, tb_show_engine=()=>true, tablebase_label=()=>'', readout_extras=()=>'',
               sync_elo_slider=()=>{}, annotate_hotkey_labels=()=>{}, repaint_turn_switch=()=>{}, update_snap_follow_button=()=>{},
-              paint_idle_detection=()=>{}, paint_relay_status=()=>{}, show_maia2_oppo_source=()=>{}, repaint_setup_fen_msg=()=>{}, sync_bot_row=()=>{};
+              paint_idle_detection=()=>{}, paint_relay_status=()=>{}, show_maia2_oppo_source=()=>{}, repaint_setup_fen_msg=()=>{}, sync_bot_row=()=>{}, rebuild_bot_row=()=>{};
             let last_best_move_line = null, last_eval_string = null;`
             + psrc.slice(psrc.indexOf('const esc_html = '), psrc.indexOf('\n\n', psrc.indexOf('const esc_html = '))) + '\n'
             + ['color_name', 'to_play_best', 'readout_text', 'update_best_move', 'update_best_move_suffix', 'update_evaluation', 'apply_language',
@@ -10171,7 +10171,7 @@ const G1 = (() => {
             MephistoConfig: {get: () => JSON.stringify({fen, view: 'white'})}, SETUP_STASH_KEY: 'k', is_legal_position: () => true,
             show_setup_fen() {}, update_snap_follow_button() {}, update_turn_badge() {}, board: {orientation() {}, position() {}},
             sync_elo_slider() {}, annotate_hotkey_labels() {}, repaint_turn_switch() {}, paint_idle_detection() {}, show_maia2_oppo_source() {},
-            update_best_move_suffix() {}, update_evaluation() {}, last_eval_string: null, sync_bot_row() {}, paint_relay_status() {}});
+            update_best_move_suffix() {}, update_evaluation() {}, last_eval_string: null, sync_bot_row() {}, rebuild_bot_row() {}, paint_relay_status() {}});
         c.self = c;
         vm.runInContext(isrc, c);
         c.i18n = (k, d, v) => c.MephistoI18n.t(k, d, v);
@@ -11233,7 +11233,7 @@ const G1 = (() => {
             function sync_elo_slider() {} function annotate_hotkey_labels() {} function repaint_turn_switch() {}
             function update_snap_follow_button() {} function paint_idle_detection() {} function paint_relay_status() {} function show_maia2_oppo_source() {}
             function update_best_move_suffix() {} function repaint_setup_fen_msg() {} function update_evaluation() {} var last_eval_string = null;
-            ${['bot_result', 'on_computer_play_page', 'bot_select_title', 'bot_row_signature', 'sync_bot_row', 'apply_language'].map(n => declSrc(s, n)).join('\n')}
+            ${['bot_result', 'on_computer_play_page', 'bot_select_title', 'bot_row_signature', 'sync_bot_row', 'rebuild_bot_row', 'apply_language'].map(n => declSrc(s, n)).join('\n')}
             function set_panel_lang() {} function paint_memory_label() {}
             sync_bot_row();`, c);
     } catch (e) { err = e.message; }
@@ -11742,7 +11742,7 @@ const G1 = (() => {
             function set_panel_lang() {} function paint_memory_label() {}   // SHOT-PANEL-15 has its own check
             var chrome = {runtime: {}, tabs: {get: (id, cb) => cb({id, url: URL})}};
             function sync_elo_slider() {} function annotate_hotkey_labels() {} function repaint_turn_switch() {} function update_snap_follow_button() {}
-            function show_maia2_oppo_source() {} function update_best_move_suffix() {} function update_evaluation() {} function sync_bot_row() {}
+            function show_maia2_oppo_source() {} function rebuild_bot_row() {} function update_best_move_suffix() {} function update_evaluation() {} function sync_bot_row() {}
             function repaint_setup_fen_msg() {} var last_eval_string = null;`,
             {EN: en, DE: de, EL: el, URL: url, JSON});
         const dead = {message: 'Could not establish connection. Receiving end does not exist.'};
@@ -13342,7 +13342,7 @@ const G1 = (() => {
             MephistoI18n: {apply: () => { opt[1].textContent = 'Maia (spielt wie eine Wertung)'; }},
             sync_elo_slider: noop, annotate_hotkey_labels: noop, repaint_turn_switch: noop, update_snap_follow_button: noop,
             paint_idle_detection: noop, show_maia2_oppo_source: noop, update_best_move_suffix: noop, set_panel_lang: noop, paint_memory_label: noop,
-            repaint_setup_fen_msg: noop, sync_bot_row: noop, paint_relay_status: noop, update_evaluation: noop, last_eval_string: null,   // lane1-3 repaints
+            repaint_setup_fen_msg: noop, sync_bot_row: noop, rebuild_bot_row: noop, paint_relay_status: noop, update_evaluation: noop, last_eval_string: null,   // lane1-3 repaints
             paint_memory_label: noop,
         });
         vm.runInContext(declSrc(s, 'show_selected_name'), c);
