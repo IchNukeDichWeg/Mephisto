@@ -5781,17 +5781,22 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const s = panelSource();
-    const c = vm.createContext({Promise, Map, Math, setTimeout, Error, posted: 0});
+    // a fake timer: a real 40 ms one lost the race against its guard on a loaded machine
+    const timers = [];
+    const c = vm.createContext({Promise, Map, Math, setTimeout: (f, ms) => { timers.push({f, ms}); }, Error, posted: 0});
     vm.runInContext(`var native_seq = 0; const native_pending = new Map(); function native_bg() { return {postMessage() { posted++; }}; }
         ${declSrc(s, 'native_send')}`, c);
-    const t0 = Date.now();
-    // raced against a guard: without the timeout this await never settles and the test would print nothing
-    const err = await Promise.race([vm.runInContext(`native_send('analyse', {fen4: 'x'}, null, 40)`, c).then(() => null, e => e),
-                                    new Promise(r => setTimeout(() => r(new Error('HUNG')), 1000))]);
-    ok('FOURPC-TIMEOUT-1: a host that never answers rejects the call once the timeout is up', err && /no answer/.test(err.message) && Date.now() - t0 >= 35, err && err.message);
+    let settled = null;
+    vm.runInContext(`native_send('analyse', {fen4: 'x'}, null, 40)`, c).then(() => { settled = 'answered'; }, e => { settled = e.message; });
+    const flush = () => new Promise(r => setImmediate(r));
+    await flush();
+    ok('FOURPC-TIMEOUT-1: the call waits for the host until the timeout it was given', settled === null && timers.length === 1 && timers[0].ms === 40, {settled, ms: timers.map(t => t.ms)});
+    timers[0]?.f();
+    await flush();
+    ok('FOURPC-TIMEOUT-1: a host that never answers rejects the call once the timeout is up', /no answer/.test(settled), settled);
     ok('FOURPC-TIMEOUT-1: ...and its pending entry is gone, so a late answer settles nothing', vm.runInContext('native_pending.size', c) === 0);
     const quick = vm.runInContext(`const p = native_send('configure', {}); native_pending.get(native_seq).resolve({ok: true}); p`, c);
-    ok('FOURPC-TIMEOUT-1: a call without a timeout still resolves on its answer', (await quick).ok === true);
+    ok('FOURPC-TIMEOUT-1: a call without a timeout still resolves on its answer', (await quick).ok === true && timers.length === 1);
     ok('FOURPC-TIMEOUT-1: the 4PC analyse passes its movetime plus the grace as the timeout',
        /native_send\('analyse', \{fen4, time: fourpcTime\}, \(info\) => \{[\s\S]{0,400}?\}, fourpcTime \+ FOURPC_GRACE_MS\)/.test(s));
 })().catch(e => { fails++; console.log('FAIL FOURPC-TIMEOUT-1 threw: ' + (e && e.stack || e)); });
