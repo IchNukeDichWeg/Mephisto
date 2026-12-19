@@ -10,6 +10,23 @@ const HZ_MATCH_NAMES = ['HZ_MATCH_DEFAULT', 'HZ_MAIA_DEFAULT', 'HZ_HUMAN_DROP', 
     'HZ_TYPES', 'hz_type_mix', 'hz_type_classifier', 'HZ_SHALLOW_DEPTH', 'hz_hidden_of', 'HZ_TYPE_STRICT', 'hz_type_pick', 'hz_match_pick', 'HZ_DEBT_PAY',
     'hz_match_with_debt', 'hz_match_settle'];
 const declsOf = (s, names) => names.map(n => declSrc(s, n)).join('\n');
+// opponent prep, the session line, the end-game rules and the player book: several blocks run them together
+const PREP_TO_PLAYER_BOOK = [
+    'OPP_PREP_MIN_CLOCK_S', 'OPP_PREP_MAX_PLY', 'game_max_clock_s', 'opp_prep_for',
+    'opp_prep_book', 'opp_prep_games', 'LOOKUP_RETRY_MS', 'opp_prep_failed', 'lookup_cooling',
+    'opp_prep_long_enough', 'maybe_opponent_prep', 'build_moves_book', 'build_opp_prep_book',
+    'opp_prep_label', 'SESSION_KEY', 'SESSION_OPEN_MAX', 'session_day', 'session_fresh',
+    'session_game_id', 'session_fold', 'session', 'session_my_game', 'session_restore',
+    'session_save', 'session_note_move', 'session_note_game', 'session_live_accuracy',
+    'session_stats_label', 'END_GAME_STREAK', 'AUTO_DRAW_MIN_FULLMOVE', 'resign_refused',
+    'resign_streak', 'end_game_key', 'auto_resign_cp', 'AUTO_DRAW_CP', 'auto_draw_cp',
+    'TB_NOT_LOST', 'end_game_action', 'game_fullmove', 'hz_game_mark', 'hz_same_game',
+    'resign_gave_up', 'maybe_end_game', 'PLAYER_BOOK_MAX_PLY', 'PLAYER_BOOK_MIN', 'player_book',
+    'player_book_for', 'player_book_games', 'player_book_failed', 'PLAYER_BOOK_USER_RE',
+    'parse_player_book_user', 'PLAYER_BOOK_TTL_MS', 'PLAYER_BOOK_CACHE_KEY',
+    'PLAYER_BOOK_CACHE_MAX', 'player_book_cache_read', 'player_book_cache_write',
+    'reset_player_book', 'player_book_status', 'maybe_player_book', 'player_book_at',
+    'player_book_pick', 'player_book_label'];
 // the declared name in a head such as 'async function foo(x) {', for declSrc
 const headName = (h) => h.match(/(?:function\*?\s+|(?:const|let|var|class)\s+)(\w+)/)[1];
 
@@ -441,7 +458,9 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     vm.runInContext('var config = {variant: "chess"}; var last_eval = {}; var last_pos = {};\n'
         + 'function line_cp_ours(l) { return l.cp; }\nfunction send_to_active_tab() {}\n'
         + pj.slice(pj.indexOf('const CONTEMPT_CP'), pj.indexOf('function humanize_pick(best'))
-        + pj.slice(pj.indexOf('const END_GAME_STREAK'), pj.indexOf('const PLAYER_BOOK_MAX_PLY')), c);
+        + declsOf(pj, ['END_GAME_STREAK', 'AUTO_DRAW_MIN_FULLMOVE', 'resign_refused', 'resign_streak', 'end_game_key', 'auto_resign_cp',
+            'AUTO_DRAW_CP', 'auto_draw_cp', 'TB_NOT_LOST', 'end_game_action', 'game_fullmove', 'hz_game_mark', 'hz_same_game',
+            'resign_gave_up', 'maybe_end_game']), c);
     const run = (cfg, scores, fullmove = 40, proved = null) => {
         c.config = cfg;
         vm.runInContext('resign_streak = draw_streak = 0;', c);
@@ -519,23 +538,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
         + 'var chrome = {runtime: {sendMessage() { FETCHES++; }, lastError: null}};\n'
         + 'var STORE = {};\n'
         + 'var MephistoConfig = {get: (k) => (k in STORE) ? STORE[k] : null, set: (k, v) => { STORE[k] = v; }};\n'
-        // opponent prep, the session line, the end-game rules and the player book, by name
-        + declsOf(pj, [
-            'OPP_PREP_MIN_CLOCK_S', 'OPP_PREP_MAX_PLY', 'game_max_clock_s', 'opp_prep_for',
-            'opp_prep_book', 'opp_prep_games', 'LOOKUP_RETRY_MS', 'opp_prep_failed', 'lookup_cooling',
-            'opp_prep_long_enough', 'maybe_opponent_prep', 'build_moves_book', 'build_opp_prep_book',
-            'opp_prep_label', 'SESSION_KEY', 'SESSION_OPEN_MAX', 'session_day', 'session_fresh',
-            'session_game_id', 'session_fold', 'session', 'session_my_game', 'session_restore',
-            'session_save', 'session_note_move', 'session_note_game', 'session_live_accuracy',
-            'session_stats_label', 'END_GAME_STREAK', 'AUTO_DRAW_MIN_FULLMOVE', 'resign_refused',
-            'resign_streak', 'end_game_key', 'auto_resign_cp', 'AUTO_DRAW_CP', 'auto_draw_cp',
-            'TB_NOT_LOST', 'end_game_action', 'game_fullmove', 'hz_game_mark', 'hz_same_game',
-            'resign_gave_up', 'maybe_end_game', 'PLAYER_BOOK_MAX_PLY', 'PLAYER_BOOK_MIN', 'player_book',
-            'player_book_for', 'player_book_games', 'player_book_failed', 'PLAYER_BOOK_USER_RE',
-            'parse_player_book_user', 'PLAYER_BOOK_TTL_MS', 'PLAYER_BOOK_CACHE_KEY',
-            'PLAYER_BOOK_CACHE_MAX', 'player_book_cache_read', 'player_book_cache_write',
-            'reset_player_book', 'player_book_status', 'maybe_player_book', 'player_book_at',
-            'player_book_pick', 'player_book_label']), c);
+        + declsOf(pj, PREP_TO_PLAYER_BOOK), c);
     const who = (v, prefix) => { c.config = {player_book_user: v}; c.detected_prefix = prefix; return c.parse_player_book_user(); };
     eq('a bare name means the site you are on', who('magnus', 'li'), {site: 'lichess', name: 'magnus'});
     eq('a prefix says which archive', who('chesscom:hikaru', 'li'), {site: 'chesscom', name: 'hikaru'});
@@ -4544,7 +4547,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     vm.runInContext('var config = {}; var last_eval = {fen: ""}; var detected_prefix = "li";\n'
         + 'function our_side() { return "white"; }\nfunction notate(fen, uci) { return uci; }\nfunction update_best_move() {}\n'
         + 'var chrome = {runtime: {sendMessage() {}, lastError: null}};\nvar MephistoConfig = {get: () => null, set() {}};\n'
-        + pj.slice(pj.indexOf('const OPP_PREP_MIN_CLOCK_S'), pj.indexOf('const SECOND_OPINION_LOW')), c);
+        + declsOf(pj, PREP_TO_PLAYER_BOOK), c);
     const fen = new c.Chess('chess').fen();
     const START = fen.split(' ').slice(0, 2).join(' ');
     vm.runInContext(`player_book = new Map(Object.entries(${JSON.stringify({[START]: {e2e4: 3}})}));`, c);
