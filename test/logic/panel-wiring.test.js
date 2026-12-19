@@ -2,19 +2,16 @@
 // fake panel built from the real popup.html, and each check reads what was stored, pushed or sent to the engine.
 // Run alone with: node test/logic/panel-wiring.test.js
 const {fs, vm, ROOT, declSrc, panelSource} = require('./harness');
+const {fakeWorld, sections} = require('../fake-world');
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
 const same = (name, got, want) => ok(name, JSON.stringify(got) === JSON.stringify(want), got);
 const src = panelSource(), html = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
-const decls = (names) => names.map(n => declSrc(src, n)).join('\n');
-// Finding a declaration parses its way down the source, so each set of names is compiled once.
-const built = {};
-const compile = (names) => built[names] ||= new Function('S', `with (S) { ${decls(names)}
-    return {${names.filter(n => new RegExp(`function\\s+${n}\\(`).test(src)).join(',')}}; }`);
+const {world, decls, typos} = fakeWorld(src), {part, stuck} = sections();
 
 // ---- the fake panel: one element per tag of popup.html, with its attributes, options and listeners ----
 class El {
     constructor(attrs, log) {
-        this.attrs = attrs; this.log = log; this.L = {}; this.options = []; this.checked = false; this.hidden = 'hidden' in attrs;
+        this.attrs = attrs; this.log = log; this.logName = '#' + (attrs.id ?? ''); this.L = {}; this.options = []; this.checked = false; this.hidden = 'hidden' in attrs;
         this.style = {setProperty(k, v) { this[k] = v; }}; this.value = attrs.value ?? ''; this.textContent = ''; this.title = '';
         for (const k of ['id', 'min', 'max', 'step', 'type']) this[k] = attrs[k] ?? '';
         this.dataset = Object.fromEntries(Object.entries(attrs).filter(([k]) => k.startsWith('data-')).map(([k, v]) => [k.slice(5), v]));
@@ -44,16 +41,6 @@ function fake_root(log) {
     const pick = {'.qs-tab': e => e.classes.has('qs-tab'), '.qs-more-btn': e => e.classes.has('qs-more-btn'), '.qs-step': e => e.classes.has('qs-step'),
         'input[type=range]': e => e.type === 'range', '#qs_variant option': e => e.parent?.id === 'qs_variant'};
     return {byId, all, getElementById: i => byId[i] ?? null, querySelectorAll: q => { if (!pick[q]) throw new Error('no fake for ' + q); return all.filter(pick[q]); }};
-}
-// Runs `names` with `state` as their globals. A name that is neither declared nor in state is a logged no-op;
-// one the panel declares nowhere is a typo, and fails at the end.
-const stubbed = new Set();
-function world(names, state) {
-    const log = state.log ||= [];
-    const word = x => typeof x === 'string' ? x : typeof x === 'function' ? 'fn' : x instanceof El ? '#' + x.id : JSON.stringify(x);
-    const S = new Proxy(state, {has: (t, k) => typeof k === 'string' && (k in t || !(k in globalThis)), get: (t, k) => k === Symbol.unscopables ? undefined : k in t ? t[k]
-        : stubbed.add(k) && ((...a) => { log.push([k, ...a.map(word)].join(' ').trim()); })});
-    return compile(names)(S);
 }
 
 const WIRES = [...declSrc(src, 'init_quick_settings').matchAll(/^    (\w+)\(\);/gm)].map(m => m[1]);
@@ -239,7 +226,7 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
     const send = async (msg, over = {}, sender = {}) => { const st = {log: [], config: {engine: 'x'}, PANEL_BOOTED: true, MY_TAB_ID: 7, fen_request_inflight: true, fen_request_timer: 'T', last_clocks: null, game_max_clock_s: 100, idle_hold_until: 0, last_pos: {moves: ''}, last_eval: {fen: 'P w'},
         clearTimeout: t => st.log.push('clearTimeout ' + t), i18n: (k, d, v) => k + ':' + (v?.user ?? ''), resolve_click_tab: id => Promise.resolve(id), chrome: {runtime: {sendMessage: m => { st.log.push('worker ' + JSON.stringify(m)); return over.worker ? over.worker() : Promise.resolve({}); }}}, console: {warn: (...a) => st.log.push('warn ' + a.join(' ')), log() {}}, Date: {now: () => 50000}, ...over.state};
         const out = world(MSG, st).on_panel_message(msg, sender); let settled; try { settled = await out; } catch (e) { settled = 'REJECTED'; } return {st, log: st.log, out, settled}; };
-    (async () => {
+    part('MSG', async () => {
         const quiet = async (...a) => (await send(...a)).log;
         same('MSG: a closed panel and another tab\'s message do nothing', [await quiet({pullConfig: true}, {state: {PANEL_BOOTED: false}}), await quiet({pullConfig: true}, {}, {tab: {id: 8}}), await quiet({pullConfig: true}, {}, {tab: {id: 7}}), await quiet({pullConfig: true})], [[], [], ['push_config'], ['push_config']]);
         const D = await send({moveDropped: {reason: 'r'}, pullConfig: true}); ok('MSG: a dropped move is explained and ends there', D.log.length > 0 && !D.log.includes('push_config'), D.log);
@@ -261,7 +248,7 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
         const click = {dispatch_click_event: (...a) => Promise.resolve(['C', ...a]), dispatch_drag_event: (...a) => Promise.resolve(['D', ...a])};
         same('MSG: a click and a drag are awaited by the page, with every coordinate', [(await send({click: true, x: 1, y: 2, travelMs: 3, sentAt: 4, backend: 'b', through: 't'}, {state: click}, who)).settled, (await send({drag: true, x1: 1, y1: 2, x2: 3, y2: 4, travelMs: 5, backend: 'b', through: 't'}, {state: click}, who)).settled],
             [['C', 1, 2, 7, 3, 4, 'b', 't'], ['D', 1, 2, 3, 4, 7, 5, 'b', 't']]);
-    })().catch(e => { fails++; console.log('FAIL MSG threw: ' + (e && e.stack || e)); });
+    });
 }
 // ---- whose turn it is, and what the opponent spent ----
 {
@@ -452,8 +439,8 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
     const W = remote(); W.timers[0][0](); const lost = [W.timers[0][1], W.st.native_inflight, W.st.log.at(-1)]; const G = remote(); G.st.native_inflight = 'other'; G.timers[0][0]();
     same('REMOTE: a search the host never answers is released and asked again 6 s past its time; a newer one is left alone', [lost, G.st.native_inflight, G.st.log.length, remote({limits: {rt: 60001}}).timers.length, remote({native: false}).timers.length, remote({native: false}).st.native_inflight], [[7000, null, 'retry_search_later no answer'], 'other', 1, 0, 0, null]);
     const M = remote({}, {want_multipv: 3}); same('REMOTE: the line count is configured when it changes, without waiting', [M.st.log[0], M.st.remote_multipv_set, remote().st.log.length], ['configure {"MultiPV":3}', 3, 1]);
-    (async () => { const tick = () => new Promise(r => setImmediate(r)), A = remote({answer: Promise.resolve('R')}), E = remote({answer: Promise.reject(new Error('x'))}), C = remote({configure: Promise.reject(new Error('x'))}, {want_multipv: 3}); await tick();
-        same('REMOTE: an answer or an error is handled and frees the position; a failed line count is sent again', [A.st.log.at(-1), A.st.native_inflight, E.st.log.at(-1), E.st.native_inflight, C.st.remote_multipv_set], ['result R', null, 'error x', null, null]); })().catch(e => { fails++; console.log('FAIL REMOTE threw: ' + (e && e.stack || e)); });
+    part('REMOTE', async () => { const tick = () => new Promise(r => setImmediate(r)), A = remote({answer: Promise.resolve('R')}), E = remote({answer: Promise.reject(new Error('x'))}), C = remote({configure: Promise.reject(new Error('x'))}, {want_multipv: 3}); await tick();
+        same('REMOTE: an answer or an error is handled and frees the position; a failed line count is sent again', [A.st.log.at(-1), A.st.native_inflight, E.st.log.at(-1), E.st.native_inflight, C.st.remote_multipv_set], ['result R', null, 'error x', null, null]); });
     const wasm = (config = {}, over = {}, s = {}) => { const st = {log: [], config: {engine: 'x', threads: 6, autoplay: true, ...config}, is_one_pass: () => !!over.one_pass, search_threads_set: 6, search_multipv_set: 1, search_maia2_elos_set: '1/2', maia2_turn_elos: o => (o ? [1, 2] : [2, 1]), search_active: false, one_pass_owed: 0, ...over.state}; world(['start_wasm_search'], st).start_wasm_search({fen: 'F', startFen: 'S', moves: '', our_turn: true, want_multipv: 1, ...s});
         return {st, opts: st.log.filter(l => /setoption/.test(l)).map(l => l.replace('send_engine_uci setoption name ', '')).join()}; };
     const theirs = {our_turn: false}; same('WASM: waiting on their turn uses at most 2 threads, pondering and our turn use all, and only a change is sent', [wasm(), wasm({}, {}, theirs), wasm({threads: 1}, {state: {search_threads_set: 1}}, theirs), wasm({ponder: true}, {}, theirs), wasm({help_mode: true}, {}, theirs), wasm({manual_mode: true}, {}, theirs), wasm({autoplay: false}, {}, theirs), wasm({}, {state: {search_threads_set: 2}})].map(r => r.opts), ['', 'Threads value 2', '', '', '', '', '', 'Threads value 6']);
@@ -509,13 +496,13 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
 
     const build = async (over = {}) => { const el = new El({class: 'board keep'}, []), doc = {getElementById: () => el}, root = over.popup ? doc : {getElementById: () => el}, sent = [], st = {log: [], document: doc, PANEL_ROOT: root, PANEL_ASSETS: null, config: {board: 'blue', pieces: 'cburnett.svg', coordinates: true, ...over.config}, chrome: {runtime: {sendMessage: m => { sent.push(m); return over.reply ? over.reply() : Promise.resolve({pieces: 'DATA'}); }}}, play_on_panel_board: 'play', panel_move_promotes: 'promotes', panel_legal_targets: 'targets', panel_board_rendered: 'rendered', MephistoBoard: (id, o) => ({id, ...o, root: o.root === root})};
         el.classList.remove = (...c) => c.forEach(x => el.classes.delete(x)); el.classes.add(over.stale ?? 'green'); await world(['build_panel_board', 'BOARD_THEMES'], st).build_panel_board(); return {sent, board: st.board, cls: [...el.classes].join(' ')}; };
-    (async () => {
+    part('BOARD', async () => {
         const A = await build(), P = await build({popup: true}), common = {id: 'board', root: true, position: 'start'}, rest = {showNotation: true, onMove: 'play', needsPromotion: 'promotes', legalTargets: 'targets', onRender: 'rendered'};
         same('BOARD: in the page the pieces come as data from the worker, never as a path the site can see', [A.sent, A.board], [[{getPieces: true, pieceSet: 'cburnett', pieceExt: 'svg'}], {...common, pieceMap: 'DATA', pieceTheme: '', ...rest}]);
         same('BOARD: the toolbar popup loads them by path and asks nobody', [P.sent, P.board], [[], {...common, pieceMap: null, pieceTheme: '/res/chesspieces/cburnett/{piece}.svg', ...rest}]);
         same('BOARD: a worker that is gone or has no pieces still gives a board', [(await build({reply: () => Promise.reject(new Error('gone'))})).board.pieceMap, (await build({reply: () => Promise.resolve(undefined)})).board.pieceMap, (await build({reply: () => Promise.resolve({})})).board.pieceMap], [null, null, null]);
         same('BOARD: the old theme goes, the chosen one comes, and an unknown one is brown', [A.cls, (await build({config: {board: 'nope'}})).cls], ['board keep blue', 'board keep brown']);
-    })().catch(e => { fails++; console.log('FAIL BOARD threw: ' + (e && e.stack || e)); });
+    });
 
     const gesture = (over = {}) => { const on = {}, st = {log: [], page_listeners_on: false, user_has_gestured: false, keep_alive_wanted: () => 'W', document: {hidden: false, addEventListener: (t, f, c) => { on[t] = [f, c]; }}, PANEL_BOOTED: true, explorer_wanted: 'X', ...over}; world(['wire_page_gestures'], st).wire_page_gestures(); return {st, on, fire: t => { st.log.length = 0; on[t][0]({}); return st.log.slice(); }}; };
     const G = gesture(); same('GESTURE: a click or a key is the gesture that may start the keep-alive sound', [G.st.user_has_gestured, G.fire('pointerdown'), G.st.user_has_gestured, G.fire('keydown'), G.on.pointerdown[1], G.on.keydown[1]], [false, ['keep_alive W true'], true, ['keep_alive W true'], true, true]);
@@ -546,12 +533,12 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
     ok('BEST: rules that cannot tell mate leave the engine\'s word', old.said === 'panel.msg.checkmate', old.said);
     const turned = {log: [], setup_fen: null, config: {}, console: quiet, last_eval: {fen: 'L'}, board: {orientation: () => 'white'}, parse_position_from_response: () => ({fen: 'N w', startFen: 'S', moves: 'm'}), is_legal_position: () => true, apply_turn_override: p => ({fen: p.fen + '!', startFen: p.startFen + '!', moves: p.moves + '!'}), premove_instant_reply: () => null};
     world(['adopt_pushed_position'], turned).adopt_pushed_position({dom: 'D', orient: 'white'}); same('ADOPT: the side set by hand is what gets analysed', turned.log.at(-1), 'on_new_pos N w! S! m!');
-    (async () => { let answer; const s = {log: [], console: quiet, config: {}, native_inflight: null, remote_multipv_set: 1, setTimeout() {}, uses_native: () => true, searching_by_depth: () => false, remote_search_limits: () => ({rt: 1}), remote_result_gate: () => f => f, on_remote_result() {}, on_remote_error() {}, request_remote_analysis: () => new Promise(r => { answer = r; })};
+    part('REMOTE late', async () => { let answer; const s = {log: [], console: quiet, config: {}, native_inflight: null, remote_multipv_set: 1, setTimeout() {}, uses_native: () => true, searching_by_depth: () => false, remote_search_limits: () => ({rt: 1}), remote_result_gate: () => f => f, on_remote_result() {}, on_remote_error() {}, request_remote_analysis: () => new Promise(r => { answer = r; })};
         world(['start_remote_search'], s).start_remote_search({fen: 'A', moves: '', want_multipv: 1}); s.native_inflight = 'B'; answer(); await new Promise(r => setImmediate(r));
-        ok('REMOTE: a late answer does not free the search that replaced it', s.native_inflight === 'B', s.native_inflight); })().catch(e => { fails++; console.log('FAIL REMOTE late threw: ' + (e && e.stack || e)); });
+        ok('REMOTE: a late answer does not free the search that replaced it', s.native_inflight === 'B', s.native_inflight); });
 }
 // ---- opening the panel ----
-(async () => {
+part('BOOT', async () => {
     const tick = () => new Promise(r => setImmediate(r)), DOC = {body: 'BODY', documentElement: 'HTML'}, ROOT_EL = {shadow: true};
     const boot = async (over = {}, args = [ROOT_EL, 7]) => {
         const polls = [], heard = [], cfg = {engine: 'stockfish-19-nnue', variant: 'chess', ...over.config}, st = {log: [], document: DOC, PANEL_ROOT: 'page', PANEL_TIP_HOST: null, MY_TAB_ID: null, ENGINE_CLIENT: 'toolbar', IS_CONTENT_SCRIPT: true, PANEL_BOOTED: false, variant_switch_pending: true, last_best_move_line: 'old', last_eval_string: 'old', last_eval: {fen: 'L'}, setup_fen: null,
@@ -580,7 +567,7 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
     ok('BOOT: without a body the tooltips hang on the document', (await popup({state: {document: {documentElement: 'HTML'}}})).st.PANEL_TIP_HOST === 'HTML');
     const say = async (reply) => { const b = await popup({reply}), got = [], kept = b.heard[0]({}, {}, m => got.push(m)); await tick(); return [kept ?? null, got]; };
     same('BOOT: a message with an answer keeps the line open for it; a failure is an answer too', [await say(() => Promise.resolve('V')), await say(() => Promise.reject(new Error('bad'))), await say(() => undefined), await say(() => 'plain')], [[true, ['V']], [true, [{error: 'bad'}]], [null, []], [null, []]]);
-})().catch(e => { fails++; console.log('FAIL BOOT threw: ' + (e && e.stack || e)); });
+});
 {
     const read = (stored = {}) => world(['read_config', 'ARROW_COLOR_KEYS', 'PLAYSTYLE_STYLES', 'ANALYSIS_LIMIT_MODES', 'clamp_compute_time'], {log: [], read_arrow_opacity: () => 80, arrow_eval_side_of: v => v, MephistoConfig: {get: k => stored[k] ?? null, liveEngine: e => e, defaultThreads: () => 4, theme: () => 'dark'}}).read_config();
     const key = new Function(declSrc(src, 'ARROW_COLOR_KEYS') + '; return ARROW_COLOR_KEYS')()[0], col = v => read(v === undefined ? {} : {[key]: v})[key];
@@ -590,6 +577,6 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
 }
 // ahead of the harness's own summary, once every async check is done
 process.prependOnceListener('beforeExit', () => {
-    const typos = [...stubbed].filter(n => !new RegExp(`(function\\*?|const|let|var|class)\\s+${n}\\b|[{,]\\s*${n}\\s*[,}:=]`).test(src));
-    same('WIRE: every name a panel function calls exists in the panel', typos, []);
+    same('WIRE: every section ran to its end', stuck(), []);
+    same('WIRE: every name a panel function calls exists in the panel', typos(), []);
 });
