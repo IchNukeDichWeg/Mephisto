@@ -442,7 +442,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        && /config\.puzzle_mode \|\| resign_refused\) return null;/.test(psrc) && a > 0);
     // the reset lives in end-game.js; a new game in on_new_pos must still call it
     ok('...for this game only', /end_game_last = null;\s*resign_refused = false;/.test(declSrc(psrc, 'reset_end_game'))
-       && /\breset_end_game\(\);/.test(declSrc(psrc, 'on_new_pos')));
+       && /\breset_end_game\(\);/.test(declSrc(psrc, 'reset_for_new_game')));
     ok('a press that did not end the game is told apart from a missing button (CONTENT3-3)', /resignFailed\('no-effect'\)/.test(csrc)
        && /resign_gave_up\(response\.reason\)/.test(psrc) && /reason === 'no-effect'\s*\? i18n\('panel\.msg\.resign_no_effect'/.test(psrc));
 }

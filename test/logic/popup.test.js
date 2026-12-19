@@ -3342,15 +3342,17 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const psrc = panelSource();
-    // the real budget lines of on_new_pos's remote branch, from the Analysis Limit read to the cap
-    const a = psrc.indexOf('        const limit = open_ended ? analysis_limit_value('), b = psrc.indexOf('        const posKey = ', a);
     const src_ANALYSIS_LIMIT_MAX = declsOf(psrc, ['ANALYSIS_LIMIT_MAX', 'ANALYSIS_LIMIT_MODES', 'analysis_limit_value']) + '\n';
     const nm = (psrc.match(/const (NATIVE_MAX_RT|REMOTE_HTTP_MAX_RT) = \d+;/g) || []).join(' ');   // the caps the lines below read
     const c = vm.createContext({});
     vm.runInContext(`var config = {}; const NATIVE_ENGINES = ['sf18-native', 'rodent-native'];
         function uses_native() { return NATIVE_ENGINES.includes(config.engine); }
+        function searching_by_depth() { return false; }
         ${nm} ${src_ANALYSIS_LIMIT_MAX}
-        function budget(open_ended, movetime, want_multipv) { ${psrc.slice(a, b)} return {rt, limit_nodes, limit_depth}; }`, c);
+        ${declSrc(psrc, 'remote_search_limits')}
+        function budget(open_ended, movetime, want_multipv) {
+            config.autoplay = !open_ended;
+            return remote_search_limits({our_turn: true, movetime, depth_ceiling: null, want_multipv}); }`, c);
     const run = (cfg, open_ended, movetime = 300, mpv = 1) => {
         c.config = Object.assign({analysis_limit_mode: 'time', analysis_limit: 61}, cfg);
         vm.runInContext('config = this.config', c);
@@ -3384,15 +3386,18 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const psrc = panelSource();
     const bsrc = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
-    // 1. the budget: the real lines of on_new_pos's remote branch
-    const a = psrc.indexOf('        const limit = open_ended ? analysis_limit_value('), b = psrc.indexOf('        const posKey = ', a);
+    // 1. the budget
     const src_ANALYSIS_LIMIT_MAX = declsOf(psrc, ['ANALYSIS_LIMIT_MAX', 'ANALYSIS_LIMIT_MODES', 'analysis_limit_value']) + '\n';
     const consts = (psrc.match(/const (NATIVE_MAX_RT|REMOTE_HTTP_MAX_RT) = \d+;/g) || []).join(' ');
     const c = vm.createContext({});
     vm.runInContext(`var config = {}; const NATIVE_ENGINES = ['sf18-native'];
         function uses_native() { return NATIVE_ENGINES.includes(config.engine); }
+        function searching_by_depth() { return false; }
         ${consts} ${src_ANALYSIS_LIMIT_MAX}
-        function budget(open_ended, movetime, want_multipv) { ${psrc.slice(a, b)} return rt; }`, c);
+        ${declSrc(psrc, 'remote_search_limits')}
+        function budget(open_ended, movetime, want_multipv) {
+            config.autoplay = !open_ended;
+            return remote_search_limits({our_turn: true, movetime, depth_ceiling: null, want_multipv}).rt; }`, c);
     const rt = (cfg, open_ended, movetime = 300) => {
         c.config = Object.assign({analysis_limit_mode: 'time', analysis_limit: 61}, cfg);
         return vm.runInContext(`budget(${open_ended}, ${movetime}, 1)`, c);
@@ -4092,8 +4097,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const psrc = panelSource();
-    // the real lines of on_new_pos's remote branch, from the Analysis Limit read to the request
-    const a = psrc.indexOf('        const limit = open_ended ? analysis_limit_value('), b = psrc.indexOf('        const send_analysis = ', a);
     const src_ANALYSIS_LIMIT_MAX = declsOf(psrc, ['ANALYSIS_LIMIT_MAX', 'ANALYSIS_LIMIT_MODES', 'analysis_limit_value']) + '\n';
     const consts = (psrc.match(/const (NATIVE_MAX_RT|REMOTE_HTTP_MAX_RT) = \d+;/g) || []).join(' ');
     const c = vm.createContext({});
@@ -4103,11 +4106,14 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         function searching_by_depth() { return config.search_mode === 'depth' && config.compute_depth > 0; }
         function in_time_trouble() { return tt; }
         ${consts} ${src_ANALYSIS_LIMIT_MAX}
-        function budget(open_ended, movetime, want_multipv, startFen, moves, fen) { ${psrc.slice(a, b)} return rt; }`, c);
+        ${declSrc(psrc, 'remote_search_limits')}
+        function budget(open_ended, movetime, want_multipv) {
+            config.autoplay = !open_ended;
+            return remote_search_limits({our_turn: true, movetime, depth_ceiling, want_multipv}).rt; }`, c);
     const rt = (cfg, open_ended, {movetime = 300, mpv = 1, trouble = false, ceiling = null} = {}) => {
         c.config = Object.assign({analysis_limit_mode: 'time', analysis_limit: 61, search_mode: 'depth', compute_depth: 25, compute_time: 300}, cfg);
         vm.runInContext(`config = this.config; tt = ${trouble}; depth_ceiling = ${ceiling};`, c);
-        try { return vm.runInContext(`budget(${open_ended}, ${movetime}, ${mpv}, 's', '', 'f')`, c); } catch (e) { return 'threw ' + e.message; }
+        try { return vm.runInContext(`budget(${open_ended}, ${movetime}, ${mpv})`, c); } catch (e) { return 'threw ' + e.message; }
     };
     const NMAX = vm.runInContext('NATIVE_MAX_RT', c), HMAX = vm.runInContext('REMOTE_HTTP_MAX_RT', c);
     ok('ENGINEA-1: Depth mode, Autoplay on, native host: the time sent is the native ceiling, not the 300 ms Search Time',
@@ -5853,15 +5859,15 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const psrc = panelSource();
     const fnSrc = (head) => { try { return declSrc(psrc, headName(head)) + '\n'; } catch (e) { return ''; } };
-    const a = psrc.indexOf('        if (want_multipv !== search_multipv_set) {');
-    const block = psrc.slice(a, psrc.indexOf('        send_engine_uci(moves ? `position fen', a));   // the per-search setoption gap, real source
     const sent = [];
     const c = vm.createContext({config: {engine: 'maia2', maia2_self_elo: 1500, maia2_oppo_elo: 1900},
-        search_multipv_set: 1, search_maia2_elos_set: null, want_multipv: 1, our_turn: true,
+        search_multipv_set: 1, search_maia2_elos_set: null, one_pass_owed: 0, search_active: false,
+        flush_engine_options() {}, is_one_pass: () => true, send_wasm_go() {},
         send_engine_uci: (l) => sent.push(l), MephistoConfig: {set() {}}, PANEL_ROOT: null,
         push_config() {}, abandon_search() {}, last_eval: {fen: 'x'}, maia2_oppo_from_page: false, show_maia2_oppo_source() {}});
-    vm.runInContext(fnSrc('function maia2_turn_elos(our_turn) {') + fnSrc('function set_maia2_oppo(v, store = true) {'), c);
-    const run = (ours) => { sent.length = 0; c.our_turn = ours; vm.runInContext(block, c); return sent.filter(l => /Elo/.test(l)); };
+    vm.runInContext(fnSrc('function maia2_turn_elos(our_turn) {') + fnSrc('function set_maia2_oppo(v, store = true) {')
+        + fnSrc('function start_wasm_search(search) {'), c);
+    const run = (ours) => { sent.length = 0; c.start_wasm_search({fen: 'x', startFen: null, moves: '', our_turn: ours, want_multipv: 1}); return sent.filter(l => /Elo/.test(l)); };
     const opp = run(false);
     ok('MAIA-1: on the opponent\'s turn Maia-2 is asked as the opponent (SelfElo 1900) against the user (OppoElo 1500)',
        JSON.stringify(opp) === JSON.stringify(['setoption name SelfElo value 1900', 'setoption name OppoElo value 1500']), opp);
@@ -5871,7 +5877,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('MAIA-1: on our turn the pair goes back to SelfElo = the user\'s rating',
        JSON.stringify(ours) === JSON.stringify(['setoption name SelfElo value 1500', 'setoption name OppoElo value 1900']), ours);
     // a new opponent rating sends only OppoElo itself; the next search must re-send the turn's full pair
-    c.our_turn = false; sent.length = 0;
+    sent.length = 0;
     try { vm.runInContext('set_maia2_oppo(2000)', c); } catch (e) { sent.push('threw ' + e.message); }
     const after = run(false);
     ok('MAIA-1: after the opponent rating changes, the next opponent-turn search re-sends the swapped pair',
@@ -9518,7 +9524,7 @@ const G1 = (() => {
     ok('...on_new_pos caps the Humanize search on OUR turn only (theirs feeds Premove and the bar), and depth mode gives way',
        /if \(hz != null && our_turn && !config\.manual_mode\) clock_cap = hz_clock_rail\(Number\.MAX_VALUE, fen, true\);/.test(s)
        && /if \(clock_cap != null\) movetime = hz_search_ms\(movetime, fen, clock_cap\);/.test(s)
-       && s.indexOf('const our_turn = ') < s.indexOf('if (hz != null && our_turn && !config.manual_mode)'));
+       && /const our_turn = \(\(turn === 'w'\) \? 'white' : 'black'\) === our_side\(\);\s*const \{movetime, depth_ceiling\} = size_search\(fen, our_turn\);/.test(declSrc(s, 'on_new_pos')));
     ok('PACE-GUARD: Clock Mode and Mirror Time cap their search on OUR autoplay move too (not in Puzzle, Help or Manual Mode)',
        /if \(our_turn && config\.autoplay && !config\.puzzle_mode && !config\.help_mode && !config\.manual_mode\) clock_cap = pace_search_cap_ms\(fen\);/.test(s)
        && s.indexOf('clock_cap = pace_search_cap_ms(fen)') < s.indexOf('} else {\n        // humanize without a clock mode'));
@@ -9679,20 +9685,16 @@ const G1 = (() => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const s = panelSource();
     try {
-        // the REAL sizing block and the REAL WASM go selection of on_new_pos
-        const a = s.indexOf('    const pace = paced_move_target_ms(fen);'), b = s.indexOf('    search_start = Date.now();', a);
-        const g1 = s.indexOf('        if (config.help_mode || !config.autoplay || config.manual_mode || (config.ponder && !our_turn)) {', b);
-        const g2 = s.indexOf('        search_active = true;', g1);
+        // the search on_new_pos sizes and the go command the WASM engine gets for it
         const src = declsOf(s, ['MOVE_MARGIN', 'FIRST_MOVE_SEARCH_MS', 'FIRST_MOVE_PACE_MS', 'OPENING_MOVES', 'OPENING_PACE_MS', 'in_opening', 'first_move',
             'paced_move_target_ms', 'humanize_presearch_ms', 'HZ_CLOCK_SHARE_MAX', 'HZ_RAIL_JITTER', 'hz_rail_cap', 'HZ_MOVES_LEFT_P90', 'HZ_FLOOR_MS',
             'HZ_GUARD_SHARE', 'hz_moves_left', 'hz_flag_guard_ms', 'hz_flag_guard', 'HZ_LOW_CLOCK_SEARCH_MS', 'hz_search_ms', 'HZ_INC_THINK_SHARE',
             'hz_inc_think_ms', 'pace_search_cap_ms', 'hz_clock_rail', 'clock_aware', 'clock_budget_ms', 'clock_move_budget_ms', 'MIRROR_RATIO_DEFAULT',
-            'mirror_ratio', 'TIME_TROUBLE_SEARCH_MS', 'searching_by_depth']) + '\n'
-            + `function in_time_trouble() { return !!config.tt; }
-               function size(fen, ours) { const turn = 'w'; const our_side = () => ours ? 'white' : 'black'; const sent = [];
-                   const send_engine_uci = (c) => sent.push(c);
-                   ${s.slice(a, b)}
-                   ${s.slice(g1, g2)}
+            'mirror_ratio', 'TIME_TROUBLE_SEARCH_MS', 'searching_by_depth', 'size_search', 'send_wasm_go']) + '\n'
+            + `var sent = []; function send_engine_uci(c) { sent.push(c); }
+               function in_time_trouble() { return !!config.tt; }
+               function size(fen, ours) { const {movetime, depth_ceiling} = size_search(fen, ours);
+                   send_wasm_go({our_turn: ours, movetime, depth_ceiling});
                    return {movetime, depth_ceiling, go: sent.pop()}; }`;
         const c = vm.createContext({Date, Math: Object.assign(Object.create(Math), {random: () => 0.5}), parseInt, String, Number,
             Chess: function () { return {moves: () => ['a', 'b']}; }, last_clocks: null, config: {}, opp_spend: null, last_our_eval: null,
@@ -14062,7 +14064,18 @@ const G1 = (() => {
     const psrc = panelSource();
     const newPos = declSrc(psrc, 'on_new_pos'), watch = declSrc(psrc, 'watch_config_changes'), boot = declSrc(psrc, 'initPanel');
     ok('PART-CALLS-1: a new game resets Opponent Prep and the end-game rules',
-       /game_max_clock_s = 0;\s*reset_opponent_prep\(\);\s*reset_end_game\(\);/.test(newPos));
+       /if \(ply_count < prev_ply_count && ply_count <= 4\) reset_for_new_game\(\);/.test(newPos)
+       && /game_max_clock_s = 0;\s*reset_opponent_prep\(\);\s*reset_end_game\(\);/.test(declSrc(psrc, 'reset_for_new_game')));
+    ok('PART-CALLS-1: a new position warms the clicks, paints, and starts the countdown on our turn',
+       /\n    warm_click_path\(\);/.test(newPos) && /\n    paint_new_position\(fen\);/.test(newPos)
+       && /search_start = Date\.now\(\);\s*if \(our_turn\) start_move_countdown\(fen\);/.test(newPos));
+    ok('PART-CALLS-1: a misread restores the held turn, a pending database answer holds the search',
+       /restore_held_turn\(\);\s*return;/.test(newPos) && /defer_for_puzzle_database\(\{fen, startFen, moves\}, deferred_here\);\s*return;/.test(newPos));
+    const SEARCH = '{fen, startFen, moves, our_turn, movetime, depth_ceiling, want_multipv}';
+    ok('PART-CALLS-1: both search lanes get the whole search, and each starts it',
+       newPos.includes(`} else if (is_remote()) {\n        start_remote_search(${SEARCH});`) && newPos.includes(`        start_wasm_search(${SEARCH});`)
+       && /remote_search_limits\(search\);/.test(declSrc(psrc, 'start_remote_search')) && /\n    send_analysis\(\);/.test(declSrc(psrc, 'start_remote_search'))
+       && /\n    send_wasm_go\(search\);\s*search_active = true;\s*if \(is_one_pass\(\)\) one_pass_owed\+\+;/.test(declSrc(psrc, 'start_wasm_search')));
     ok('PART-CALLS-1: a panel reopen resets the four-player lane', /PANEL_BOOTED = true;\s*reset_fourpc_lane\(\);/.test(boot));
     ok('PART-CALLS-1: the arrows the page reports are handed to the User Arrows part',
        /if \(Array\.isArray\(response\.userArrows\)\) \{\s*set_user_arrows\(response\.userArrows\);\s*return;/.test(psrc));

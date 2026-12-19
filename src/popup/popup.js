@@ -4644,11 +4644,7 @@ function on_new_pos(fen, startFen, moves) {
     // before the repaint and the annotation clear: a misread must leave the panel exactly as it was
     if (puzzle_misread(fen)) {
         bgTrace('puzzle misread -- ignoring this poll', {fen: String(fen).split(' ')[0]});
-        // including `turn` and the header switch, which the scrape wrote from THIS read (a flipped side left
-        // a bestmove unplayed); restore from the deferred position if one is pending, else last_eval
-        const held = puzzle_deferred?.fen || last_eval.fen;
-        const held_turn = String(held || '').split(' ')[1];
-        if (held_turn === 'w' || held_turn === 'b') { turn = held_turn; update_turn_badge(held); }
+        restore_held_turn();
         return;   // deliberately WITHOUT promoting incoming_push_key: we are still on the old position
     }
     // against the counted position, not last_eval: a re-analysing setting blanks last_eval.fen and the re-search counted the move twice
@@ -4656,28 +4652,12 @@ function on_new_pos(fen, startFen, moves) {
     // the key stays LOCAL until last_eval adopts it below: adopted earlier, an early return left the
     // old position with the new key and a pending move clicked a stale answer into a live board (e6g8)
     clear_idle_reason();
-    // warm the click path now: the first debugger attach cost 588 ms vs a 150 ms median (31 moves)
-    // WARM THE CLICK PATH ON THE FIRST POSITION, not at the first click. Attaching the debugger the
-    // clicks go through cost 588 ms on the first move of a game against a 150 ms median afterwards
-    // (measured over 31 moves): the page asked for it only once a move was already waiting. Autoplay
-    // will need it within moments anyway, so ask now, while the engine is still searching.
-    if (!clicker_warmed && config.autoplay && !config.help_mode && !config.manual_mode && !config.python_autoplay_backend) {
-        clicker_warmed = true;
-        try { chrome.runtime.sendMessage({cdpWarm: true}, () => void chrome.runtime.lastError); } catch (e) { /* worker asleep: the first click still warms it */ }
-    }
+    warm_click_path();
     // the header's side-to-move switch follows EVERY position, including one typed into the FEN box
     update_turn_badge(fen);
 
     console.log("on_new_pos", fen, startFen, moves);
-    // PAINT FIRST: the small board visibly lagged the page when painted after the work below.
-    // The annotations belong to the position that just left, so they go with it.
-    try {
-        hide_4pc_board();   // a normal position means the 14x14 renderer must give the host back
-        board.position(fen);
-        clear_annotations();
-        clear_book_annotations();
-        if (config.class_on_board) send_to_active_tab({clearMoveClass: true});   // the badge grades the move that LANDED here
-    } catch (e) { /* board not built yet (first push before init finished) -- the next push paints it */ }
+    paint_new_position(fen);   // FIRST: the small board visibly lagged the page when painted after the work below
     opp_alert_on_new_pos(fen);
     last_pos = {startFen: startFen || null, moves: moves || ''}; // Copy PGN reads this
     clear_next_move_eta();
@@ -4691,16 +4671,7 @@ function on_new_pos(fen, startFen, moves) {
     // NEW GAME without a page reload (SPA rematches): per-game pacing, book, resign and history state
     // must not carry over. A DROP in plies to <= 4 is a restart; a mid-game mis-scrape can't trip it.
     const ply_count = moves ? moves.trim().split(/\s+/).filter(Boolean).length : 0;
-    if (ply_count < prev_ply_count && ply_count <= 4) {
-        opp_spend = null; opp_clock_mark = null; last_our_eval = null; opp_turn_at = 0;
-        explorer_out_of_book = false; explorer_data = null; explorer_empty_streak = 0;
-        // a new opponent and a new clock: a 15+10 base time must not reach the bullet game after it
-        game_max_clock_s = 0;
-        reset_opponent_prep();
-        reset_end_game();
-        session_note_game(eval_history, eval_history_game, eval_history_side);   // fold into the session totals first
-        eval_history = []; eval_seen = []; ply_facts = [];   // the facts too: left behind, they graded the new game
-    }
+    if (ply_count < prev_ply_count && ply_count <= 4) reset_for_new_game();
     // fire the book lookup NOW so the answer has the whole search to arrive; never awaited
     request_explorer(fen);
     request_own_book(fen);
@@ -4718,11 +4689,113 @@ function on_new_pos(fen, startFen, moves) {
     toggle_calculating(true);
     // after the progress bar, which would cover "White wins"; a finished board has no puzzle answer to wait for
     const board_over = show_board_result(fen);
-    // SIZE THE SEARCH TO THE PACE: a clock-aware mode's think time becomes a deeper search, never under
-    // the configured time unless hurrying. Humanize alone keeps the default (criticality is post-search).
-    const pace = paced_move_target_ms(fen);
     // also drives the ponder budget (remote/native) and the per-turn thread cap (WASM)
     const our_turn = ((turn === 'w') ? 'white' : 'black') === our_side();
+    const {movetime, depth_ceiling} = size_search(fen, our_turn);
+    search_start = Date.now();
+    if (our_turn) start_move_countdown(fen);
+    // Humanize's Maia read for this move, while the engine searches
+    if (our_turn && (config.autoplay || config.human_error)) request_humanize_maia(fen);
+    // ponder width is engine-agnostic, so it is set above the engine branch
+    const ponder_now = config.ponder && !our_turn;
+    premove_lines = ponder_now ? ponder_line_count(fen, moves ? moves.trim().split(' ').pop() : null) : 2;
+    const want_multipv = ponder_now ? premove_lines : effective_multipv();
+
+    // WAIT FOR THE DATABASE BEFORE SEARCHING: an engine finishing first failed puzzles the database
+    // could solve. Deferred, not skipped. A deferral belongs to ONE position; left armed, its watchdog
+    // re-entered on_new_pos for the position the page had left.
+    const deferred_here = !!puzzle_deferred && puzzle_key(puzzle_deferred.fen) === puzzle_key(fen);
+    if (puzzle_deferred && !deferred_here) { puzzle_deferred = null; clearTimeout(puzzle_defer_timer); }
+    if (variant_switch_pending) { abandon_search(); return; }   // wrong rules until the reload, see maybe_autodetect_variant
+    // not for a position the held line owns: no answer would ever end that wait
+    if (puzzle_db_enabled() && !puzzle_have && !board_over && puzzle_answered !== puzzle_key(fen) && !puzzle_in_line(fen)) {
+        defer_for_puzzle_database({fen, startFen, moves}, deferred_here);
+        return;
+    }
+    if (puzzle_have) {
+        // THE MOVE IS ALREADY DECIDED: nothing is searched (Help Mode shows the database answer too).
+        // No "display only" search for the score: its unplayable latch swallowed the NEXT position's move.
+        abandon_search();
+    } else if (config.puzzle_mode && (!our_turn || puzzle_in_line(fen))) {
+        // their turn, or inside the held line: nothing to decide, so nothing is searched
+        abandon_search();
+        if (puzzle_in_line(fen)) draw_eval_bar_unevaluated();
+    } else if (is_remote()) {
+        start_remote_search({fen, startFen, moves, our_turn, movetime, depth_ceiling, want_multipv});
+    } else if (wasm_engine_loading) {
+        // a search sent now only queues behind the load and comes back as a zero-node bestmove;
+        // initialize_engine drives this position once the preamble is in
+        wasm_search_held = true;
+    } else {
+        start_wasm_search({fen, startFen, moves, our_turn, movetime, depth_ceiling, want_multipv});
+    }
+
+    if (config.simon_says_mode && ((turn === 'w') ? 'white' : 'black') !== our_side()) {
+        draw_moves();
+        request_console_log('Best Move: ' + notate(last_eval.fen, last_eval.bestmove));
+    }
+    last_eval = {fen, activeLines: 0, lines: new Array(config.multiple_lines), shallow: new Map(),
+        lastMove: moves ? moves.trim().split(' ').pop() : null}; // opp's last move (humanize recapture check)
+    // set together with last_eval, and only here, so the move reference describes the position reasoned on
+    analysed_push_key = pushKeyForThisPosition;
+    refresh_user_arrows();   // drawn arrows are re-rated for the board they now sit on
+    // no search ran for a known solution, so the arrow is drawn from here. Both pieces of state are
+    // traced: a position the line has passed leaves `known` true and the Map entry empty.
+    const pick = puzzle_pick(fen);
+    bgTrace('puzzle arrow', {pick: pick || null, known: puzzle_known,
+        haveSolutions: !!puzzle_solutions, entries: puzzle_solutions ? puzzle_solutions.size : 0,
+        key: puzzle_key(fen)});
+    // after last_eval moved: the readout's "Puzzle database (Rating N)" label reads puzzle_pick(last_eval.fen)
+    if (pick) { show_puzzle_answer(pick); draw_moves(); }
+    if (puzzle_known) maybe_play_puzzle_move(fen);
+}
+
+// A misread wrote `turn` and the header switch from ITS read (a flipped side left a bestmove unplayed):
+// restore them from the deferred position if one is pending, else last_eval.
+function restore_held_turn() {
+    const held = puzzle_deferred?.fen || last_eval.fen;
+    const held_turn = String(held || '').split(' ')[1];
+    if (held_turn === 'w' || held_turn === 'b') { turn = held_turn; update_turn_badge(held); }
+}
+
+// WARM THE CLICK PATH ON THE FIRST POSITION, not at the first click. Attaching the debugger the clicks go
+// through cost 588 ms on the first move of a game against a 150 ms median afterwards (measured over 31
+// moves): the page asked for it only once a move was already waiting.
+function warm_click_path() {
+    if (!clicker_warmed && config.autoplay && !config.help_mode && !config.manual_mode && !config.python_autoplay_backend) {
+        clicker_warmed = true;
+        try { chrome.runtime.sendMessage({cdpWarm: true}, () => void chrome.runtime.lastError); } catch (e) { /* worker asleep: the first click still warms it */ }
+    }
+}
+
+// The annotations belong to the position that just left, so they go with it.
+function paint_new_position(fen) {
+    try {
+        hide_4pc_board();   // a normal position means the 14x14 renderer must give the host back
+        board.position(fen);
+        clear_annotations();
+        clear_book_annotations();
+        if (config.class_on_board) send_to_active_tab({clearMoveClass: true});   // the badge grades the move that LANDED here
+    } catch (e) { /* board not built yet (first push before init finished) -- the next push paints it */ }
+}
+
+// Everything that is kept per game and must not reach the next one.
+function reset_for_new_game() {
+    opp_spend = null; opp_clock_mark = null; last_our_eval = null; opp_turn_at = 0;
+    explorer_out_of_book = false; explorer_data = null; explorer_empty_streak = 0;
+    // a new opponent and a new clock: a 15+10 base time must not reach the bullet game after it
+    game_max_clock_s = 0;
+    reset_opponent_prep();
+    reset_end_game();
+    session_note_game(eval_history, eval_history_game, eval_history_side);   // fold into the session totals first
+    eval_history = []; eval_seen = []; ply_facts = [];   // the facts too: left behind, they graded the new game
+}
+
+// SIZE THE SEARCH TO THE PACE: a clock-aware mode's think time becomes a deeper search, never under
+// the configured time unless hurrying. Humanize alone keeps the default (criticality is post-search).
+// Returns the search time and, for Depth mode on the clock, the ceiling that rides along with the depth.
+function size_search(fen, our_turn) {
+    const pace = paced_move_target_ms(fen);
     let movetime = config.compute_time, clock_cap = null;
     if (pace != null) {
         const filled = Math.round(pace.ms - MOVE_MARGIN);
@@ -4756,9 +4829,12 @@ function on_new_pos(fen, startFen, moves) {
 
     // in time trouble every move is that move; applied last so it wins over the pacing modes
     if (in_time_trouble()) movetime = Math.min(movetime, TIME_TROUBLE_SEARCH_MS);
-    search_start = Date.now();
-    // start the countdown NOW, so the full time counts down while the engine thinks (not in Manual Mode)
-    if (config.autoplay && !config.help_mode && !config.puzzle_mode && !config.manual_mode && our_turn) {
+    return {movetime, depth_ceiling};
+}
+
+// Start the countdown NOW, so the full time counts down while the engine thinks (not in Manual Mode)
+function start_move_countdown(fen) {
+    if (config.autoplay && !config.help_mode && !config.puzzle_mode && !config.manual_mode) {
         const est = estimated_move_total_ms(fen);
         if (est) {
             // pre-roll the humanize outcome so the countdown shows it from the start
@@ -4766,175 +4842,148 @@ function on_new_pos(fen, startFen, moves) {
             set_move_countdown(search_start + est.ms, est.source, humanize_roll ? humanize_roll.category : null);
         }
     }
-    // Humanize's Maia read for this move, while the engine searches
-    if (our_turn && (config.autoplay || config.human_error)) request_humanize_maia(fen);
-    // ponder width is engine-agnostic, so it is set above the engine branch
-    const ponder_now = config.ponder && !our_turn;
-    premove_lines = ponder_now ? ponder_line_count(fen, moves ? moves.trim().split(' ').pop() : null) : 2;
-    const want_multipv = ponder_now ? premove_lines : effective_multipv();
+}
 
-    // WAIT FOR THE DATABASE BEFORE SEARCHING: an engine finishing first failed puzzles the database
-    // could solve. Deferred, not skipped. A deferral belongs to ONE position; left armed, its watchdog
-    // re-entered on_new_pos for the position the page had left.
-    const deferred_here = !!puzzle_deferred && puzzle_key(puzzle_deferred.fen) === puzzle_key(fen);
-    if (puzzle_deferred && !deferred_here) { puzzle_deferred = null; clearTimeout(puzzle_defer_timer); }
-    if (variant_switch_pending) { abandon_search(); return; }   // wrong rules until the reload, see maybe_autodetect_variant
-    // not for a position the held line owns: no answer would ever end that wait
-    if (puzzle_db_enabled() && !puzzle_have && !board_over && puzzle_answered !== puzzle_key(fen) && !puzzle_in_line(fen)) {
-        puzzle_deferred = {fen, startFen, moves};
-        abandon_search();
-        toggle_calculating(true);
-        // a re-push keeps its watchdog; re-armed every 1 s poll, a 1.5 s wait never ran out
-        if (!deferred_here) {
-            clearTimeout(puzzle_defer_timer);
-            puzzle_defer_timer = setTimeout(() => {
-                console.warn('Mephisto: the puzzle database did not answer in time -- searching anyway');
-                puzzle_answered = puzzle_key(fen);   // do not wait again for this position
-                release_deferred_search(fen);
-            }, PUZZLE_LOOKUP_WAIT_MS);
-        }
-        return;
+// Hold the search until the puzzle database answers, or its watchdog gives up on it.
+function defer_for_puzzle_database({fen, startFen, moves}, deferred_here) {
+    puzzle_deferred = {fen, startFen, moves};
+    abandon_search();
+    toggle_calculating(true);
+    // a re-push keeps its watchdog; re-armed every 1 s poll, a 1.5 s wait never ran out
+    if (!deferred_here) {
+        clearTimeout(puzzle_defer_timer);
+        puzzle_defer_timer = setTimeout(() => {
+            console.warn('Mephisto: the puzzle database did not answer in time -- searching anyway');
+            puzzle_answered = puzzle_key(fen);   // do not wait again for this position
+            release_deferred_search(fen);
+        }, PUZZLE_LOOKUP_WAIT_MS);
     }
-    if (puzzle_have) {
-        // THE MOVE IS ALREADY DECIDED: nothing is searched (Help Mode shows the database answer too).
-        // No "display only" search for the score: its unplayable latch swallowed the NEXT position's move.
-        abandon_search();
-    } else if (config.puzzle_mode && (!our_turn || puzzle_in_line(fen))) {
-        // their turn, or inside the held line: nothing to decide, so nothing is searched
-        abandon_search();
-        if (puzzle_in_line(fen)) draw_eval_bar_unevaluated();
-    } else if (is_remote()) {
-        // pure analysis and pondering get a long budget that the next position cuts short
-        const open_ended = config.help_mode || !config.autoplay || config.manual_mode
-                           || (config.ponder && !our_turn);
-        // MULTIPV NEEDS A SEARCH THAT ENDS: native hosts emit lines 2..k only just before bestmove, so on
-        // the hour-long rail Multi Lines showed one row (verified: time=3600000 gave no multipv tag in 15 s).
-        // An Analysis Limit replaces the rail; nodes/depth still travel with a time ceiling.
-        const limit = open_ended ? analysis_limit_value(config.analysis_limit_mode, config.analysis_limit) : null;
-        const limit_depth = (limit != null && config.analysis_limit_mode === 'depth') ? limit : null;
-        const limit_nodes = (limit != null && config.analysis_limit_mode === 'nodes') ? limit : null;
-        // the HTTP Remote Engine cannot stream, so it never rides the hour-long rail
-        const http_remote = config.engine === 'remote';
-        let rt = (open_ended && !http_remote && !(uses_native() && want_multipv > 1)) ? 3600000 : movetime;
-        if (limit != null) rt = (config.analysis_limit_mode === 'time') ? limit : Math.max(rt, 60000);
-        // A NATIVE SEARCH CANNOT BE CALLED BACK (UCI `stop` is a no-op there): an hour-long orphan kept
-        // the host busy into the next game, so it is capped. A typed limit is honoured up to a minute.
-        if (uses_native()) rt = Math.min(rt, limit != null ? 60000 : NATIVE_MAX_RT);
-        // Chrome ends a service worker whose fetch response takes over 30 s
-        if (http_remote) rt = Math.min(rt, REMOTE_HTTP_MAX_RT);
-        const posKey = moves ? `${startFen}|${moves}` : fen;
-        // DEPTH MODE: the depth is the budget and the time only the ceiling; else Depth 25 searched 300 ms
-        const move_budget = !open_ended || http_remote || (uses_native() && want_multipv > 1);
-        if (move_budget && limit == null && searching_by_depth() && !in_time_trouble() && !uses_cloud()) {
-            rt = Math.min(depth_ceiling ?? Infinity, http_remote ? REMOTE_HTTP_MAX_RT : NATIVE_MAX_RT);
+}
+
+// The limits of a remote or native search: its time, and a depth or node limit when one is set.
+function remote_search_limits({our_turn, movetime, depth_ceiling, want_multipv}) {
+    // pure analysis and pondering get a long budget that the next position cuts short
+    const open_ended = config.help_mode || !config.autoplay || config.manual_mode
+                       || (config.ponder && !our_turn);
+    // MULTIPV NEEDS A SEARCH THAT ENDS: native hosts emit lines 2..k only just before bestmove, so on
+    // the hour-long rail Multi Lines showed one row (verified: time=3600000 gave no multipv tag in 15 s).
+    // An Analysis Limit replaces the rail; nodes/depth still travel with a time ceiling.
+    const limit = open_ended ? analysis_limit_value(config.analysis_limit_mode, config.analysis_limit) : null;
+    const limit_depth = (limit != null && config.analysis_limit_mode === 'depth') ? limit : null;
+    const limit_nodes = (limit != null && config.analysis_limit_mode === 'nodes') ? limit : null;
+    // the HTTP Remote Engine cannot stream, so it never rides the hour-long rail
+    const http_remote = config.engine === 'remote';
+    let rt = (open_ended && !http_remote && !(uses_native() && want_multipv > 1)) ? 3600000 : movetime;
+    if (limit != null) rt = (config.analysis_limit_mode === 'time') ? limit : Math.max(rt, 60000);
+    // A NATIVE SEARCH CANNOT BE CALLED BACK (UCI `stop` is a no-op there): an hour-long orphan kept
+    // the host busy into the next game, so it is capped. A typed limit is honoured up to a minute.
+    if (uses_native()) rt = Math.min(rt, limit != null ? 60000 : NATIVE_MAX_RT);
+    // Chrome ends a service worker whose fetch response takes over 30 s
+    if (http_remote) rt = Math.min(rt, REMOTE_HTTP_MAX_RT);
+    // DEPTH MODE: the depth is the budget and the time only the ceiling; else Depth 25 searched 300 ms
+    const move_budget = !open_ended || http_remote || (uses_native() && want_multipv > 1);
+    if (move_budget && limit == null && searching_by_depth() && !in_time_trouble() && !uses_cloud()) {
+        rt = Math.min(depth_ceiling ?? Infinity, http_remote ? REMOTE_HTTP_MAX_RT : NATIVE_MAX_RT);
+    }
+    return {rt, limit_depth, limit_nodes};
+}
+
+// Analyse a position on the HTTP Remote Engine, the cloud or a native host.
+function start_remote_search(search) {
+    const {fen, startFen, moves, want_multipv} = search;
+    const {rt, limit_depth, limit_nodes} = remote_search_limits(search);
+    const posKey = moves ? `${startFen}|${moves}` : fen;
+    const send_analysis = () => {
+        if (uses_native() && native_inflight === posKey) {
+            console.log('Mephisto: already analysing this position -- not issuing a second search');
+            return;
         }
-        const send_analysis = () => {
-            if (uses_native() && native_inflight === posKey) {
-                console.log('Mephisto: already analysing this position -- not issuing a second search');
-                return;
+        const fresh = remote_result_gate(); // drop this result if the position moves on first
+        // cleared however the promise settles, so a later push for this position can still search
+        const settle = () => { if (native_inflight === posKey) native_inflight = null; };
+        if (uses_native()) {
+            native_inflight = posKey;
+            if (rt <= 60000) {
+                setTimeout(() => {
+                    if (native_inflight !== posKey) return;
+                    console.warn('Mephisto: the engine never answered this search -- releasing ' +
+                                 'it and asking again');
+                    native_inflight = null;
+                    // the same position's pushes are deduped: nothing else would ask again
+                    retry_search_later('no answer');
+                }, rt + 6000);
             }
-            const fresh = remote_result_gate(); // drop this result if the position moves on first
-            // cleared however the promise settles, so a later push for this position can still search
-            const settle = () => { if (native_inflight === posKey) native_inflight = null; };
-            if (uses_native()) {
-                native_inflight = posKey;
-                if (rt <= 60000) {
-                    setTimeout(() => {
-                        if (native_inflight !== posKey) return;
-                        console.warn('Mephisto: the engine never answered this search -- releasing ' +
-                                     'it and asking again');
-                        native_inflight = null;
-                        // the same position's pushes are deduped: nothing else would ask again
-                        retry_search_later('no answer');
-                    }, rt + 6000);
-                }
-            }
-            const want_depth = limit_depth || (searching_by_depth() ? config.compute_depth : null);
-            request_remote_analysis(moves ? startFen : fen, rt, moves || null, want_depth, limit_nodes)
-                .then(fresh(on_remote_result)).catch(fresh(on_remote_error)).finally(settle);
-        };
-        // MultiPV rides on the analyse request; the configure is for older hosts. FIRE AND FORGET:
-        // awaited, one configure that never settled left the panel with no search at all.
-        if (want_multipv !== remote_multipv_set) {
-            remote_multipv_set = want_multipv;
-            // on failure, forget what we think the host has so the next position re-pushes it
-            request_remote_configure({MultiPV: want_multipv}).catch(() => { remote_multipv_set = null; });
         }
-        send_analysis();
-    } else if (wasm_engine_loading) {
-        // a search sent now only queues behind the load and comes back as a zero-node bestmove;
-        // initialize_engine drives this position once the preamble is in
-        wasm_search_held = true;
+        const want_depth = limit_depth || (searching_by_depth() ? config.compute_depth : null);
+        request_remote_analysis(moves ? startFen : fen, rt, moves || null, want_depth, limit_nodes)
+            .then(fresh(on_remote_result)).catch(fresh(on_remote_error)).finally(settle);
+    };
+    // MultiPV rides on the analyse request; the configure is for older hosts. FIRE AND FORGET:
+    // awaited, one configure that never settled left the panel with no search at all.
+    if (want_multipv !== remote_multipv_set) {
+        remote_multipv_set = want_multipv;
+        // on failure, forget what we think the host has so the next position re-pushes it
+        request_remote_configure({MultiPV: want_multipv}).catch(() => { remote_multipv_set = null; });
+    }
+    send_analysis();
+}
+
+// Analyse a position on the in-browser engine.
+function start_wasm_search(search) {
+    const {fen, startFen, moves, our_turn, want_multipv} = search;
+    // discards the superseded search's flushed bestmove, which could be the opponent's
+    abandon_search();
+    // pending Threads/Hash go in the stop/go gap, BEFORE the per-turn cap so the cap has the last word
+    flush_engine_options();
+    // the opponent's turn is background work: capped unless Pondering (Maia has no Threads)
+    if (!is_one_pass()) {
+        // only the in-game wait on the opponent is capped. 2, not 1: Premove certifies from this
+        // search and one thread often never reached depth N; never above the user's own count.
+        const bg_wait = config.autoplay && !config.help_mode && !config.manual_mode
+            && !our_turn && !config.ponder;
+        const want_threads = bg_wait ? Math.min(2, config.threads) : config.threads;
+        if (want_threads !== search_threads_set) {
+            send_engine_uci(`setoption name Threads value ${want_threads}`);
+            search_threads_set = want_threads;
+        }
+    }
+    // Re-assert the line count: humanize_rates() is read per pick, so a Mistakes/Blunders slider must
+    // widen the list NOW; Pondering widens it to their candidate replies. Only when it changed: in the
+    // stop/go gap each command waits behind a `go infinite` still tearing down.
+    if (want_multipv !== search_multipv_set) {
+        send_engine_uci(`setoption name MultiPV value ${want_multipv}`);
+        search_multipv_set = want_multipv;
+    }
+    // Maia-2's SelfElo is the rating of the side TO MOVE, so it swaps per turn (only when the pair changes)
+    if (config.engine === 'maia2') {
+        const [self_elo, oppo_elo] = maia2_turn_elos(our_turn);
+        if (`${self_elo}/${oppo_elo}` !== search_maia2_elos_set) {
+            send_engine_uci(`setoption name SelfElo value ${self_elo}`);
+            send_engine_uci(`setoption name OppoElo value ${oppo_elo}`);
+            search_maia2_elos_set = `${self_elo}/${oppo_elo}`;
+        }
+    }
+    send_engine_uci(moves ? `position fen ${startFen} moves ${moves}` : `position fen ${fen}`);
+    send_wasm_go(search);
+    search_active = true;
+    if (is_one_pass()) one_pass_owed++;
+}
+
+function send_wasm_go({our_turn, movetime, depth_ceiling}) {
+    // Manual Mode and pondering are open-ended too; abandon_search cuts a ponder off when they move
+    if (config.help_mode || !config.autoplay || config.manual_mode || (config.ponder && !our_turn)) {
+        // no move is owed: search to the Analysis Limit, infinite unless set
+        send_engine_uci(`go ${analysis_go_args() || 'infinite'}`);
+    } else if (searching_by_depth() && !in_time_trouble()) {
+        // `go depth` only: a movetime beside it is a race that makes the instrument unreproducible. Our
+        // move on a readable clock is no instrument: there the clock cap is the ceiling.
+        send_engine_uci(`go depth ${config.compute_depth}${depth_ceiling != null ? ` movetime ${depth_ceiling}` : ''}`);
+    } else if (searching_by_depth()) {
+        // ...except in time trouble: depth mode sends no movetime, so the cap needs this branch
+        send_engine_uci(`go movetime ${in_time_trouble() ? Math.min(movetime, TIME_TROUBLE_SEARCH_MS) : movetime}`);
     } else {
-        // discards the superseded search's flushed bestmove, which could be the opponent's
-        abandon_search();
-        // pending Threads/Hash go in the stop/go gap, BEFORE the per-turn cap so the cap has the last word
-        flush_engine_options();
-        // the opponent's turn is background work: capped unless Pondering (Maia has no Threads)
-        if (!is_one_pass()) {
-            // only the in-game wait on the opponent is capped. 2, not 1: Premove certifies from this
-            // search and one thread often never reached depth N; never above the user's own count.
-            const bg_wait = config.autoplay && !config.help_mode && !config.manual_mode
-                && !our_turn && !config.ponder;
-            const want_threads = bg_wait ? Math.min(2, config.threads) : config.threads;
-            if (want_threads !== search_threads_set) {
-                send_engine_uci(`setoption name Threads value ${want_threads}`);
-                search_threads_set = want_threads;
-            }
-        }
-        // Re-assert the line count: humanize_rates() is read per pick, so a Mistakes/Blunders slider must
-        // widen the list NOW; Pondering widens it to their candidate replies. Only when it changed: in the
-        // stop/go gap each command waits behind a `go infinite` still tearing down.
-        if (want_multipv !== search_multipv_set) {
-            send_engine_uci(`setoption name MultiPV value ${want_multipv}`);
-            search_multipv_set = want_multipv;
-        }
-        // Maia-2's SelfElo is the rating of the side TO MOVE, so it swaps per turn (only when the pair changes)
-        if (config.engine === 'maia2') {
-            const [self_elo, oppo_elo] = maia2_turn_elos(our_turn);
-            if (`${self_elo}/${oppo_elo}` !== search_maia2_elos_set) {
-                send_engine_uci(`setoption name SelfElo value ${self_elo}`);
-                send_engine_uci(`setoption name OppoElo value ${oppo_elo}`);
-                search_maia2_elos_set = `${self_elo}/${oppo_elo}`;
-            }
-        }
-        send_engine_uci(moves ? `position fen ${startFen} moves ${moves}` : `position fen ${fen}`);
-        // Manual Mode and pondering are open-ended too; abandon_search cuts a ponder off when they move
-        if (config.help_mode || !config.autoplay || config.manual_mode || (config.ponder && !our_turn)) {
-            // no move is owed: search to the Analysis Limit, infinite unless set
-            send_engine_uci(`go ${analysis_go_args() || 'infinite'}`);
-        } else if (searching_by_depth() && !in_time_trouble()) {
-            // `go depth` only: a movetime beside it is a race that makes the instrument unreproducible. Our
-            // move on a readable clock is no instrument: there the clock cap is the ceiling.
-            send_engine_uci(`go depth ${config.compute_depth}${depth_ceiling != null ? ` movetime ${depth_ceiling}` : ''}`);
-        } else if (searching_by_depth()) {
-            // ...except in time trouble: depth mode sends no movetime, so the cap needs this branch
-            send_engine_uci(`go movetime ${in_time_trouble() ? Math.min(movetime, TIME_TROUBLE_SEARCH_MS) : movetime}`);
-        } else {
-            send_engine_uci(`go movetime ${movetime}`);
-        }
-        search_active = true;
-        if (is_one_pass()) one_pass_owed++;
+        send_engine_uci(`go movetime ${movetime}`);
     }
-
-    if (config.simon_says_mode && ((turn === 'w') ? 'white' : 'black') !== our_side()) {
-        draw_moves();
-        request_console_log('Best Move: ' + notate(last_eval.fen, last_eval.bestmove));
-    }
-    last_eval = {fen, activeLines: 0, lines: new Array(config.multiple_lines), shallow: new Map(),
-        lastMove: moves ? moves.trim().split(' ').pop() : null}; // opp's last move (humanize recapture check)
-    // set together with last_eval, and only here, so the move reference describes the position reasoned on
-    analysed_push_key = pushKeyForThisPosition;
-    refresh_user_arrows();   // drawn arrows are re-rated for the board they now sit on
-    // no search ran for a known solution, so the arrow is drawn from here. Both pieces of state are
-    // traced: a position the line has passed leaves `known` true and the Map entry empty.
-    const pick = puzzle_pick(fen);
-    bgTrace('puzzle arrow', {pick: pick || null, known: puzzle_known,
-        haveSolutions: !!puzzle_solutions, entries: puzzle_solutions ? puzzle_solutions.size : 0,
-        key: puzzle_key(fen)});
-    // after last_eval moved: the readout's "Puzzle database (Rating N)" label reads puzzle_pick(last_eval.fen)
-    if (pick) { show_puzzle_answer(pick); draw_moves(); }
-    if (puzzle_known) maybe_play_puzzle_move(fen);
 }
 
 // THE PAGE'S OWN WORD, where it gave one (a lichess start FEN: From Position, the analysis board).
