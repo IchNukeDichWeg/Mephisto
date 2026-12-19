@@ -66,6 +66,7 @@
         "src/popup/speed-advice.js",
         "src/popup/four-player.js",
         "src/popup/arrow-draw.js",
+        "src/popup/second-opinion.js",
         "src/popup/popup.js",
         "src/scripts/content-script.js"
       ]

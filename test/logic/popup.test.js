@@ -6573,7 +6573,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     vm.runInContext(`var config = {second_opinion: true, variant: 'chess'}, last_eval = {fen: 'F', lines: []};
         function safety_human_choices() { return Promise.resolve([{uci: 'g1f3', prob: 0.45}, {uci: 'e2e4', prob: 0.30}]); }
         function update_best_move() {} function draw_moves() {} function notate(f, u) { return u; } function threat_human_elo() { return 1500; }
-        ${psrc.slice(a, b)}`, c);
+        ${declsOf(psrc, ['SECOND_OPINION_LOW', 'request_second_opinion', 'second_opinion_rating_changed', 'second_opinion_disagrees', 'second_opinion_label'])}`, c);
     return (async () => {
         // the ask latches on the depth-1 best (a2a3); the search then settles on g1f3, the net's own pick
         vm.runInContext(`last_eval.lines = [{move: 'a2a3'}]; last_eval.bestmove = 'a2a3'; request_second_opinion('F', 'a2a3');
@@ -7483,7 +7483,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         function request_threat_human() {} function update_best_move_suffix() {}
         function update_best_move() {} function draw_moves() {} function notate(f, u) { return u; }
         ${declsOf(psrc, ['forget_human_replies', 'forget_human_choices'])}
-        ${psrc.slice(a, b)}
+        ${declsOf(psrc, ['SECOND_OPINION_LOW', 'request_second_opinion', 'second_opinion_rating_changed', 'second_opinion_disagrees', 'second_opinion_label'])}
         function settings_changed(key) { ${psrc.slice(ha, hb)} }`, c);
     const turn = () => new Promise(r => setImmediate(r));
     return (async () => {

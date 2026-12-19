@@ -32,6 +32,7 @@ const popup = {
     get eval_history() { return eval_history; },
     get eval_history_game() { return eval_history_game; },
     get fmt_num() { return fmt_num; },
+    get forget_human_choices() { return forget_human_choices; },
     get FOURPC_ENGINES() { return FOURPC_ENGINES; },
     get FOURPC_FALLBACK_ENGINE() { return FOURPC_FALLBACK_ENGINE; },
     get game_max_clock_s() { return game_max_clock_s; },
@@ -47,15 +48,17 @@ const popup = {
     get PANEL_ROOT() { return PANEL_ROOT; },
     get pawns_text() { return pawns_text; },
     get pgn_san_tokens() { return pgn_san_tokens; },
+    get safety_human_choices() { return safety_human_choices; },
     get search_active() { return search_active; },
     get show_notice() { return show_notice; },
     get tablebase_data() { return tablebase_data; },
+    get threat_human_elo() { return threat_human_elo; },
     get turn() { return turn; },
-    arrow_badge_ink, build_moves_book, format_nps, fresh_timing, game_fullmove, hold_idle_reason, line_color,
-    line_cp_ours, live_stats, lookup_cooling, native_error_detail, native_host_missing, native_send, notate,
-    our_side, push_config, request_clear_hint, request_console_log, request_draw_hint, request_remote_configure,
-    resolve_click_tab, send_to_active_tab, set_detection_status, set_idle_reason, tablebase_category_for_us,
-    toggle_calculating, update_best_move, update_evaluation
+    arrow_badge_ink, build_moves_book, draw_moves, format_nps, fresh_timing, game_fullmove, hold_idle_reason,
+    line_color, line_cp_ours, live_stats, lookup_cooling, native_error_detail, native_host_missing, native_send,
+    notate, our_side, push_config, request_clear_hint, request_console_log, request_draw_hint,
+    request_remote_configure, resolve_click_tab, send_to_active_tab, set_detection_status, set_idle_reason,
+    tablebase_category_for_us, toggle_calculating, update_best_move, update_evaluation
 };
 
 // the tab this panel serves; every message is scoped to it, so a background tab's panel can't drive another
@@ -8707,53 +8710,7 @@ function hz_same_game(prev, mark, strict) {
 const {PLAYER_BOOK_USER_RE, parse_player_book_user, reset_player_book, player_book_status, maybe_player_book,
     player_book_at, player_book_pick, player_book_label} = self.MephistoParts.playerBook(popup);
 
-// SECOND OPINION: what a human of the chosen rating plays here; where it parts from the engine is where a
-// human loses the game. One pass on the Human Reply net and cache, so with Human Reply on it is free.
-const SECOND_OPINION_LOW = 0.10;   // the engine's move played under 10% of the time at this rating
-function request_second_opinion(fen, best) {
-    if (!config.second_opinion) return;
-    if (config.variant && config.variant !== 'chess') return;   // the nets know one game
-    if (!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(best || '')) return;
-    // latched on last_eval: a rebuild re-pushes the same fen and drops the answer, which must ask again
-    if (last_eval.secondOpinionAt === fen) return;
-    last_eval.secondOpinionAt = fen;
-    const elo = threat_human_elo();   // an answer asked at the old rating must not land under the new one
-    safety_human_choices(fen).then((list) => {
-        if (!list || !list.length || last_eval.fen !== fen || threat_human_elo() !== elo) return;
-        // the whole answer is kept: the engine's move changes as the search deepens, so
-        // second_opinion_disagrees() judges against the move on screen
-        last_eval.secondOpinion = {uci: list[0].uci, prob: list[0].prob, list};
-        update_best_move(null);
-        draw_moves();
-    }).catch(() => {});
-}
-// Shares the Human Reply rating: a change asks again. The choices cache is cleared here because it is read
-// before ensure_threat_human retunes (and clears) it.
-function second_opinion_rating_changed() {
-    last_eval.secondOpinion = null;
-    last_eval.secondOpinionAt = '';
-    forget_human_choices();
-    if (last_eval.fen && last_eval.bestmove) request_second_opinion(last_eval.fen, last_eval.bestmove);
-}
-
-// "Disagrees": the net rates the engine's current move (lines[0], as the H arrow) as one this player
-// would rarely find, not just a different top pick.
-function second_opinion_disagrees(o) {
-    const best = last_eval.lines?.[0]?.move || last_eval.bestmove;
-    if (!o || !best || o.uci === best) return false;
-    const forEngine = (o.list || []).find(m => m.uci === best);
-    return (forEngine ? forEngine.prob : 0) < SECOND_OPINION_LOW;
-}
-
-// No article before {elo}: the dial runs 600-2600, and 800 and 1800 read 'An', not 'A'.
-function second_opinion_label() {
-    const o = config.second_opinion ? last_eval.secondOpinion : null;
-    if (!o) return '';
-    const vars = {elo: threat_human_elo(), move: notate(last_eval.fen, o.uci), pct: (o.prob * 100).toFixed(0)};
-    return second_opinion_disagrees(o)
-        ? i18n('panel.msg.second_opinion_off', '{elo}-rated players play {move} ({pct}%) - and almost never the engine\'s', vars)
-        : i18n('panel.msg.second_opinion', '{elo}-rated players play {move} ({pct}%)', vars);
-}
+const {request_second_opinion, second_opinion_rating_changed, second_opinion_label} = self.MephistoParts.secondOpinion(popup);
 
 // Suggest a Human Error, panel half: computed once per position when settled (the first frame at this
 // depth with all lines in, or the bestmove) so it does not change between frames. Depth 12 is a
