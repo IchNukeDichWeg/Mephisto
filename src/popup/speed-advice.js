@@ -41,8 +41,8 @@ function maybe_suggest_calibration() {
         const sorted = [...samples].sort((a, b) => a - b);
         const median = sorted[Math.floor(sorted.length / 2)];
         const want = suggested_compute_time(median);
-        // RAW strings, as the service worker writes them (every other key is JSON); `save` is local to
-        // init_quick_settings, and calling it threw into the catch so this notice never showed
+        // RAW strings, as the service worker writes them (every other key is JSON), so not save_setting:
+        // it is popup.js's own too, and calling a helper out of scope threw into the catch and hid this notice
         MephistoConfig.set('calibrate_pending', 'false'); // spent: offered once, taken or not
         // a depth needs no calibrating; inlined, not searching_by_depth(): a helper out of scope would throw
         // into the catch and silently disable the notice

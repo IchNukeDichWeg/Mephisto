@@ -272,7 +272,7 @@ let last_our_eval = null; // our-perspective cp after our previous move (humaniz
 let opp_clock_mark = null; // opponent's clock when their turn started...
 let opp_turn_at = 0;        // ...and the wall-clock time it started, for when the increment is unknown
 let our_turn_at = 0;        // when OUR turn began on this screen: Session Stats measures a move from here
-let clicker_warmed = false; // the click path has been warmed for this panel (see on_new_pos)
+let clicker_warmed = false; // the click path has been warmed for this panel (see warm_click_path)
 let opp_spend = null;      // ...so their spend on their LAST move = mark - now (Clock Mode mirroring)
 let prev_ply_count = 0;    // plies in the last-seen position; a drop back to the start = a NEW GAME
 
@@ -1858,7 +1858,7 @@ function queue_engine_option(name, value) {
     pending_engine_options[name] = value;
 }
 
-// called from on_new_pos after abandon_search() and before the `go`
+// called from start_wasm_search after abandon_search() and before the `go`
 function flush_engine_options() {
     const opts = pending_engine_options;
     pending_engine_options = {};
