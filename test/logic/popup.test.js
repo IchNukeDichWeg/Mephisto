@@ -14118,86 +14118,8 @@ const G1 = (() => {
     ok('PART-CALLS-1: initPanel installs the message handler', /PANEL_MSG_HANDLER = on_panel_message;/.test(init));
     ok('PART-CALLS-1: initPanel wires the page gestures, waits for the board, then starts the engine and wires the buttons',
        /\n    wire_page_gestures\(\);[\s\S]*\n    init_quick_settings\(\);[\s\S]*\n    await build_panel_board\(\);[\s\S]*initialize_engine\(true\);[\s\S]*\n    wire_panel_buttons\(\);/.test(init));
-    {
-        // run: each button reaches its own function (a stale markup may lack any of the ?. ones)
-        const on = {}, hit = [], fns = ['open_on_lichess', 'reanalyse_shown_position', 'review_game', 'redetect_position', 'run_self_test', 'toggle_setup_fen', 'snap_position', 'snap_follow_toggle', 'flip_setup_position'];
-        const c3 = vm.createContext({PANEL_ROOT: {getElementById: (id) => ({addEventListener: (t, f) => { on[`${id}:${t}`] = f; }})}, parseInt, last_eval: {fen: 'F'}, chrome: {runtime: {sendMessage: (m) => hit.push(JSON.stringify(m))}},
-            copy_to_button: (id, text) => hit.push(`${id}=${text}`), analysis_text: () => 'A', current_pgn: () => 'P', panel_line_goto: (i) => hit.push('goto' + i), apply_setup_fen: () => hit.push('apply'), clear_setup_fen: () => hit.push('clear')});
-        for (const n of fns) c3[n] = () => hit.push(n);
-        vm.runInContext(declSrc(psrc, 'wire_panel_buttons') + '; wire_panel_buttons();', c3);
-        const press = (id, ev) => { hit.length = 0; on[id]?.(ev); return hit.join(); }, key = (k) => ({key: k, preventDefault() {}});
-        const got = [...['analyze', 'qs_reanalyse', 'qs_review', 'recheck', 'selftest', 'setupfen', 'snapfen', 'snap_follow', 'setup_fen_flip', 'copyfen', 'qs_copyanalysis', 'copypgn', 'config'].map(i => press(i + ':click')),
-            press('panel-line:click', {target: {dataset: {idx: '3'}}}), press('panel-line:click', {target: {dataset: {}}}), press('setup_fen_input:keydown', key('Enter')), press('setup_fen_input:keydown', key('Escape')), press('setup_fen_input:keydown', key('a'))];
-        ok('PART-CALLS-1: every panel button reaches its own function',
-           JSON.stringify(got) === JSON.stringify([...fns, 'copyfen=F', 'qs_copyanalysis=A', 'copypgn=P', '{"openOptions":true}', 'goto3', '', 'apply', 'clear', '']), got);
-    }
     ok('PART-CALLS-1: a bestmove with no move ends there, and only a final answer explains itself or autoplays',
        /show_variant_over\(vres\);\s*return;[\s\S]*show_no_move\(isTerminal\);\s*return;[\s\S]*if \(isTerminal && config\.autoplay\) say_why_not_autoplaying\(best\);[\s\S]*&& config\.autoplay && isTerminal\) \{[\s\S]*?autoplay_best_move\(best\);/.test(declSrc(psrc, 'on_engine_best_move')));
-    {
-        // run: what is played, and whether Humanize is told it may not replace it
-        const pick = (over) => { const c4 = vm.createContext({console: {log() {}, warn() {}}, config: {}, CONTEMPT_CP: 30, last_eval: {fen: 'F'}, premove_reply_playable: (f, m) => m !== 'bad',
-                book_pick: () => null, tablebase_pick: () => null, playstyle_pick: b => b, contempt_pick: b => b, ...over});
-            return vm.runInContext(declSrc(psrc, 'choose_move') + "; const r = choose_move('best'); r.played + ' ' + r.is_fact", c4); };
-        const all = {tablebase_pick: () => 'tb', book_pick: () => 'book', contempt_pick: () => 'fight', playstyle_pick: () => 'style'};
-        const got = [all, {...all, tablebase_pick: () => null}, {...all, tablebase_pick: () => 'bad', book_pick: () => 'bad'}, {playstyle_pick: () => 'style'}, {}, {...all, tablebase_pick: () => null, config: {puzzle_mode: true}}].map(pick);
-        ok('PART-CALLS-1: tablebase, then book, then contempt, then playstyle, then the engine; only the first two are facts',
-           got.join() === 'tb true,book true,fight false,style false,best false,best false', got);
-    }
-    {
-        // run each split-out function with a log of its calls; S answers every name the function asks for
-        const run = (names, state, expr) => {
-            const log = [], st = {...state};
-            const S = new Proxy(st, {has: (t, k) => typeof k === 'string' && (k in t || !(k in globalThis)),
-                get: (t, k) => (k === Symbol.unscopables ? undefined : k in t ? t[k] : (...a) => { log.push([k, ...a].map(x => typeof x === 'function' ? x() : typeof x === 'object' ? JSON.stringify(x) : x).join(' ')); })});
-            new Function('S', 'log', `with (S) { ${declsOf(psrc, names)}; ${expr}; }`)(S, log);
-            return {log, st};
-        };
-        const i18n = (k, d, v) => k.split('.').pop() + (v ? ':' + (v.side || v.move) : ''), quiet = {log() {}, warn() {}};
-        const over = (turn, variant, mated) => run(['show_no_move'], {i18n, turn, config: {variant}, last_eval: {fen: 'F', lines: []}, color_name: x => x, is_one_pass: () => false,
-            Chess: function () { this.isCheckmate = () => mated; }}, 'show_no_move(true)').log.join('|');
-        const ends = [over('w', 'chess', true), over('b', 'chess', true), over('w', 'antichess', true), over('w', 'chess', false), over('b', 'antichess', false)];
-        ok('PART-CALLS-1: no move left: mate is won by the side that moved (by the mated side in antichess), and the countdown goes',
-           ends.join() === ['checkmate|update_best_move wins:b', 'checkmate|update_best_move wins:w', 'checkmate|update_best_move wins:w', 'stalemate|update_best_move draw', 'stalemate|update_best_move wins:b']
-               .map(x => `update_evaluation ${x}|clear_next_move_eta|toggle_calculating false`).join(), ends);
-        const why = (cfg) => { const said = []; run(['say_why_not_autoplaying'], {i18n, config: cfg, console: {warn: (...a) => said.push(a.slice(0, 3).join(' '))}, last_eval: {fen: 'x w'}, our_side: () => 'white', premove_reply_playable: () => false,
-            Chess: function () { this.get = () => null; }}, `say_why_not_autoplaying('Q@b5')`).log.forEach(l => said.push(l)); return said.join('|'); };
-        const whys = [why({}), why({help_mode: true}), why({manual_mode: true}), why({simon_says_mode: true})];
-        ok('PART-CALLS-1: a mode that never autoplays names itself, and does not blame the move',
-           /^Mephisto: NOT autoplaying Q@b5 -- premove_reply_playable said no\.\|set_idle_reason drop_by_hand:Q@b5$/.test(whys[0])
-           && ['Help Mode', 'Manual Mode', 'Hand & Brain'].every((m, i) => whys[i + 1] === `Mephisto: NOT autoplaying Q@b5 -- ${m} is on`), whys);
-        const box = {value: 'P'}, flip = run(['flip_setup_position'], {PANEL_ROOT: {getElementById: () => box}, setup_fen: null, setup_view: 'white', snap_flipped: false, rotate_fen_180: f => 'r' + f}, 'flip_setup_position()');
-        ok('PART-CALLS-1: flipping a read position turns the board, the view and the follow, and keeps the follow going',
-           box.value === 'rP' && flip.st.setup_view === 'black' && flip.st.snap_flipped === true && flip.log.join() === 'apply_setup_fen true', [box, flip]);
-        const again = (setup_fen) => run(['reanalyse_shown_position'], {setup_fen, last_eval: {fen: 'L'}, last_pos: {startFen: 'S', moves: 'm'}, tablebase_data: 'old'}, 'reanalyse_shown_position()');
-        const live = again(null), held = again('H');
-        ok('PART-CALLS-1: Re-analyse drops the old search and the old tablebase answer, then asks for the same position',
-           live.log.join() === 'abandon_search,on_new_pos L S m' && held.log.join() === 'abandon_search,on_new_pos H H ' && live.st.tablebase_data === null && live.st.last_eval.fen === '', [live, held]);
-        const wasm = (s) => run(['start_wasm_search'], {config: {engine: 'x', threads: 4}, is_one_pass: () => false, search_threads_set: 1, search_multipv_set: 1, search_active: false},
-            `start_wasm_search(${JSON.stringify({startFen: 'S', our_turn: true, want_multipv: 2, ...s})})`).log.map(l => l.replace(/^send_engine_uci /, '').replace(/^send_wasm_go .*/, 'go')).join('|');
-        const sends = [wasm({fen: 'F', moves: ''}), wasm({fen: 'F', moves: 'e2e4'})];
-        ok('PART-CALLS-1: a WASM search sends the options, then THIS position, then the go',
-           sends.join() === ['position fen F', 'position fen S moves e2e4'].map(p => `abandon_search|flush_engine_options|setoption name Threads value 4|setoption name MultiPV value 2|${p}|go`).join(), sends);
-        const native = run(['start_remote_search'], {config: {}, console: quiet, setTimeout() {}, native_inflight: null, remote_multipv_set: 1, uses_native: () => true, searching_by_depth: () => false,
-            remote_search_limits: () => ({rt: 1000}), remote_result_gate: () => f => f, on_remote_result: 0, on_remote_error: 0, asked: [],
-            request_remote_analysis(fen) { this.asked.push(fen); return new Promise(() => {}); }},
-            `for (const fen of ['A', 'A', 'B']) start_remote_search({fen, startFen: fen, moves: '', want_multipv: 1})`);
-        ok('PART-CALLS-1: a position the native engine is already on is not asked twice, the next one is', native.st.asked.join() === 'A,B' && native.st.native_inflight === 'B', native.st.asked);
-        const held_push = run(['adopt_pushed_position'], {setup_fen: 'H', last_eval: {fen: 'L'}, board: {orientation: () => 'white'}}, `adopt_pushed_position({orient: 'black', dom: 'D'})`);
-        ok('PART-CALLS-1: a page push leaves a set position alone', held_push.log.length === 0 && held_push.st.last_eval.fen === 'L', held_push.log);
-        const auto_on = (fen) => run(['on_toggle_changed'], {config: {}, search_active: true, last_eval: {fen}, our_side: () => 'white', is_remote: () => false, move_owners_off: () => [], keep_alive_wanted: () => false}, `on_toggle_changed('autoplay', true)`)
-            .log.filter(l => /^(send_engine_uci|reanalyse|push_config)/.test(l)).join('|');
-        const autos = [auto_on('x w'), auto_on('x b')];
-        ok('PART-CALLS-1: Autoplay turned on mid-search on our turn stops it for its move; on theirs it searches again',
-           autos.join() === 'send_engine_uci stop|push_config,reanalyse_position|push_config', autos);
-        const added = [];
-        run(['wire_page_gestures'], {page_listeners_on: false, document: {addEventListener: t => added.push(t)}}, 'wire_page_gestures(); wire_page_gestures()');
-        ok('PART-CALLS-1: a reopened panel does not add the page listeners a second time', added.join() === 'pointerdown,keydown,visibilitychange', added);
-        const play = (over) => run(['autoplay_best_move'], {console: quiet, config: {humanize: true}, last_eval: {fen: 'F'}, search_start: 1000, Date: {now: () => 1600}, Math, maybe_end_game: () => null, premove_reply_playable: () => true, clock_aware: () => false,
-            choose_move: () => ({played: 'b', is_fact: false}), humanize_pick: () => ({move: 'b', think: 2000, source: 's', category: 'c'}), ...over}, `autoplay_best_move('b')`).log.filter(l => /^(request_automove|set_move)/.test(l)).join('|');
-        const plays = [play({}), play({config: {}}), play({maybe_end_game: () => 'resign'}), play({maybe_end_game: () => 'draw'})];
-        ok('PART-CALLS-1: Humanize waits out only what the search left of the think, and a resigned game gets no move',
-           plays.join() === ['set_move_countdown 3000 s c|request_automove b 1400', 'request_automove b', '', 'set_move_countdown 3000 s c|request_automove b 1400'].join(), plays);
-    }
     ok('PART-CALLS-1: the handler holds a move-dropped reason, notes the clocks and adopts the position',
        /if \(response\.moveDropped\) \{ show_move_dropped\(response\.moveDropped\); return; \}/.test(handler)
        && /note_page_clocks\(response\.clocks\);/.test(handler)

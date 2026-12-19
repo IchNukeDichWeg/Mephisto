@@ -1,13 +1,14 @@
 // Logic checks: what the panel's controls and incoming messages actually do. The real functions run against a
 // fake panel built from the real popup.html, and each check reads what was stored, pushed or sent to the engine.
 // Run alone with: node test/logic/panel-wiring.test.js
-const {fs, ROOT, declSrc, panelSource} = require('./harness');
+const {fs, vm, ROOT, declSrc, panelSource} = require('./harness');
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
 const same = (name, got, want) => ok(name, JSON.stringify(got) === JSON.stringify(want), got);
 const src = panelSource(), html = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
+const decls = (names) => names.map(n => declSrc(src, n)).join('\n');
 // Finding a declaration parses its way down the source, so each set of names is compiled once.
 const built = {};
-const compile = (names) => built[names] ||= new Function('S', `with (S) { ${names.map(n => declSrc(src, n)).join('\n')}
+const compile = (names) => built[names] ||= new Function('S', `with (S) { ${decls(names)}
     return {${names.filter(n => new RegExp(`function\\s+${n}\\(`).test(src)).join(',')}}; }`);
 
 // ---- the fake panel: one element per tag of popup.html, with its attributes, options and listeners ----
@@ -76,7 +77,6 @@ function panel(config = {}, more = {}) {
     P.fns.init_quick_settings();
     return P;
 }
-const decls_text = () => [...WIRES, 'on_toggle_changed'].map(n => declSrc(src, n)).join('\n');
 const shows = (P, id) => P.el(id).style.display !== 'none';
 
 // ---- tabs and folds ----
@@ -95,8 +95,8 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
 }
 // ---- a markup older than the script ----
 {
-    const ids = [...new Set([...decls_text().matchAll(/getElementById\('([\w-]+)'\)/g)].map(m => m[1]), 'qst_play')].filter(i => i.startsWith('qs_'));
-    const opens = (gone) => { try { panel({engine: 'maia2'}, {before: p => gone.forEach(i => { delete p.root.byId[i]; })}); return true; } catch (e) { return false; } };
+    const ids = Object.keys(fake_root([]).byId).filter(i => i.startsWith('qs_'));
+    const opens = (gone) => { try { const P = panel({engine: 'maia2'}, {before: p => gone.forEach(i => { delete p.root.byId[i]; })}); P.root.all.forEach(e => e.classes.has('qs-step') || e.classes.has('qs-more-btn') ? e.click() : 0); P.fns.on_toggle_changed('autoplay', true); return true; } catch (e) { return false; } };
     same('WIRE: a panel page that lacks a control still opens, whichever it is', [ids.length > 30, ids.filter(i => !opens([i])), opens(ids)], [true, [], true]);
 }
 // ---- number boxes ----
@@ -308,4 +308,280 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
     const wasm = (config = {}, over = {}, s = {}) => { const st = {log: [], config: {autoplay: true, compute_depth: 15, ...config}, TIME_TROUBLE_SEARCH_MS: 120, analysis_go_args: () => over.limit, searching_by_depth: () => !!over.depth, in_time_trouble: () => !!over.trouble}; world(['send_wasm_go'], st).send_wasm_go({our_turn: true, movetime: 300, depth_ceiling: null, ...s}); return st.log.join('|').replace(/send_engine_uci /g, ''); };
     same('LIMIT: the same rules as a WASM go', [wasm(), wasm({help_mode: true}), wasm({manual_mode: true}, {limit: 'nodes 900'}), wasm({ponder: true}, {}, {our_turn: false}), wasm({ponder: true}), wasm({}, {depth: true}), wasm({}, {depth: true}, {depth_ceiling: 2000}), wasm({}, {depth: true, trouble: true})],
         ['go movetime 300', 'go infinite', 'go nodes 900', 'go infinite', 'go movetime 300', 'go depth 15', 'go depth 15 movetime 2000', 'go movetime 120']);
+}
+// ---- the panel's buttons, and what Autoplay plays ----
+{
+    // run: each button reaches its own function (a stale markup may lack any of the ?. ones)
+    const on = {}, hit = [], fns = ['open_on_lichess', 'reanalyse_shown_position', 'review_game', 'redetect_position', 'run_self_test', 'toggle_setup_fen', 'snap_position', 'snap_follow_toggle', 'flip_setup_position'];
+    const c3 = vm.createContext({PANEL_ROOT: {getElementById: (id) => ({addEventListener: (t, f) => { on[`${id}:${t}`] = f; }})}, parseInt, last_eval: {fen: 'F'}, chrome: {runtime: {sendMessage: (m) => hit.push(JSON.stringify(m))}},
+        copy_to_button: (id, text) => hit.push(`${id}=${text}`), analysis_text: () => 'A', current_pgn: () => 'P', panel_line_goto: (i) => hit.push('goto' + i), apply_setup_fen: () => hit.push('apply'), clear_setup_fen: () => hit.push('clear')});
+    for (const n of fns) c3[n] = () => hit.push(n);
+    vm.runInContext(declSrc(src, 'wire_panel_buttons') + '; wire_panel_buttons();', c3);
+    const press = (id, ev) => { hit.length = 0; on[id]?.(ev); return hit.join(); }, key = (k) => ({key: k, preventDefault() {}});
+    const got = [...['analyze', 'qs_reanalyse', 'qs_review', 'recheck', 'selftest', 'setupfen', 'snapfen', 'snap_follow', 'setup_fen_flip', 'copyfen', 'qs_copyanalysis', 'copypgn', 'config'].map(i => press(i + ':click')),
+        press('panel-line:click', {target: {dataset: {idx: '3'}}}), press('panel-line:click', {target: {dataset: {}}}), press('setup_fen_input:keydown', key('Enter')), press('setup_fen_input:keydown', key('Escape')), press('setup_fen_input:keydown', key('a'))];
+    ok('PLAY: every panel button reaches its own function',
+       JSON.stringify(got) === JSON.stringify([...fns, 'copyfen=F', 'qs_copyanalysis=A', 'copypgn=P', '{"openOptions":true}', 'goto3', '', 'apply', 'clear', '']), got);
+}
+{
+    // run: what is played, and whether Humanize is told it may not replace it
+    const pick = (over) => { const c4 = vm.createContext({console: {log() {}, warn() {}}, config: {}, CONTEMPT_CP: 30, last_eval: {fen: 'F'}, premove_reply_playable: (f, m) => m !== 'bad',
+            book_pick: () => null, tablebase_pick: () => null, playstyle_pick: b => b, contempt_pick: b => b, ...over});
+        return vm.runInContext(declSrc(src, 'choose_move') + "; const r = choose_move('best'); r.played + ' ' + r.is_fact", c4); };
+    const all = {tablebase_pick: () => 'tb', book_pick: () => 'book', contempt_pick: () => 'fight', playstyle_pick: () => 'style'};
+    const got = [all, {...all, tablebase_pick: () => null}, {...all, tablebase_pick: () => 'bad', book_pick: () => 'bad'}, {playstyle_pick: () => 'style'}, {}, {...all, tablebase_pick: () => null, config: {puzzle_mode: true}}].map(pick);
+    ok('PLAY: tablebase, then book, then contempt, then playstyle, then the engine; only the first two are facts',
+       got.join() === 'tb true,book true,fight false,style false,best false,best false', got);
+}
+{
+    // run each split-out function with a log of its calls; S answers every name the function asks for
+    const run = (names, state, expr) => {
+        const log = [], st = {...state};
+        const S = new Proxy(st, {has: (t, k) => typeof k === 'string' && (k in t || !(k in globalThis)),
+            get: (t, k) => (k === Symbol.unscopables ? undefined : k in t ? t[k] : (...a) => { log.push([k, ...a].map(x => typeof x === 'function' ? x() : typeof x === 'object' ? JSON.stringify(x) : x).join(' ')); })});
+        new Function('S', 'log', `with (S) { ${decls(names)}; ${expr}; }`)(S, log);
+        return {log, st};
+    };
+    const i18n = (k, d, v) => k.split('.').pop() + (v ? ':' + (v.side || v.move) : ''), quiet = {log() {}, warn() {}};
+    const over = (turn, variant, mated) => run(['show_no_move'], {i18n, turn, config: {variant}, last_eval: {fen: 'F', lines: []}, color_name: x => x, is_one_pass: () => false,
+        Chess: function () { this.isCheckmate = () => mated; }}, 'show_no_move(true)').log.join('|');
+    const ends = [over('w', 'chess', true), over('b', 'chess', true), over('w', 'antichess', true), over('w', 'chess', false), over('b', 'antichess', false)];
+    ok('PLAY: no move left: mate is won by the side that moved (by the mated side in antichess), and the countdown goes',
+       ends.join() === ['checkmate|update_best_move wins:b', 'checkmate|update_best_move wins:w', 'checkmate|update_best_move wins:w', 'stalemate|update_best_move draw', 'stalemate|update_best_move wins:b']
+           .map(x => `update_evaluation ${x}|clear_next_move_eta|toggle_calculating false`).join(), ends);
+    const why = (cfg) => { const said = []; run(['say_why_not_autoplaying'], {i18n, config: cfg, console: {warn: (...a) => said.push(a.slice(0, 3).join(' '))}, last_eval: {fen: 'x w'}, our_side: () => 'white', premove_reply_playable: () => false,
+        Chess: function () { this.get = () => null; }}, `say_why_not_autoplaying('Q@b5')`).log.forEach(l => said.push(l)); return said.join('|'); };
+    const whys = [why({}), why({help_mode: true}), why({manual_mode: true}), why({simon_says_mode: true})];
+    ok('PLAY: a mode that never autoplays names itself, and does not blame the move',
+       /^Mephisto: NOT autoplaying Q@b5 -- premove_reply_playable said no\.\|set_idle_reason drop_by_hand:Q@b5$/.test(whys[0])
+       && ['Help Mode', 'Manual Mode', 'Hand & Brain'].every((m, i) => whys[i + 1] === `Mephisto: NOT autoplaying Q@b5 -- ${m} is on`), whys);
+    const box = {value: 'P'}, flip = run(['flip_setup_position'], {PANEL_ROOT: {getElementById: () => box}, setup_fen: null, setup_view: 'white', snap_flipped: false, rotate_fen_180: f => 'r' + f}, 'flip_setup_position()');
+    ok('PLAY: flipping a read position turns the board, the view and the follow, and keeps the follow going',
+       box.value === 'rP' && flip.st.setup_view === 'black' && flip.st.snap_flipped === true && flip.log.join() === 'apply_setup_fen true', [box, flip]);
+    const again = (setup_fen) => run(['reanalyse_shown_position'], {setup_fen, last_eval: {fen: 'L'}, last_pos: {startFen: 'S', moves: 'm'}, tablebase_data: 'old'}, 'reanalyse_shown_position()');
+    const live = again(null), held = again('H');
+    ok('PLAY: Re-analyse drops the old search and the old tablebase answer, then asks for the same position',
+       live.log.join() === 'abandon_search,on_new_pos L S m' && held.log.join() === 'abandon_search,on_new_pos H H ' && live.st.tablebase_data === null && live.st.last_eval.fen === '', [live, held]);
+    const wasm = (s) => run(['start_wasm_search'], {config: {engine: 'x', threads: 4}, is_one_pass: () => false, search_threads_set: 1, search_multipv_set: 1, search_active: false},
+        `start_wasm_search(${JSON.stringify({startFen: 'S', our_turn: true, want_multipv: 2, ...s})})`).log.map(l => l.replace(/^send_engine_uci /, '').replace(/^send_wasm_go .*/, 'go')).join('|');
+    const sends = [wasm({fen: 'F', moves: ''}), wasm({fen: 'F', moves: 'e2e4'})];
+    ok('PLAY: a WASM search sends the options, then THIS position, then the go',
+       sends.join() === ['position fen F', 'position fen S moves e2e4'].map(p => `abandon_search|flush_engine_options|setoption name Threads value 4|setoption name MultiPV value 2|${p}|go`).join(), sends);
+    const native = run(['start_remote_search'], {config: {}, console: quiet, setTimeout() {}, native_inflight: null, remote_multipv_set: 1, uses_native: () => true, searching_by_depth: () => false,
+        remote_search_limits: () => ({rt: 1000}), remote_result_gate: () => f => f, on_remote_result: 0, on_remote_error: 0, asked: [],
+        request_remote_analysis(fen) { this.asked.push(fen); return new Promise(() => {}); }},
+        `for (const fen of ['A', 'A', 'B']) start_remote_search({fen, startFen: fen, moves: '', want_multipv: 1})`);
+    ok('PLAY: a position the native engine is already on is not asked twice, the next one is', native.st.asked.join() === 'A,B' && native.st.native_inflight === 'B', native.st.asked);
+    const held_push = run(['adopt_pushed_position'], {setup_fen: 'H', last_eval: {fen: 'L'}, board: {orientation: () => 'white'}}, `adopt_pushed_position({orient: 'black', dom: 'D'})`);
+    ok('PLAY: a page push leaves a set position alone', held_push.log.length === 0 && held_push.st.last_eval.fen === 'L', held_push.log);
+    const auto_on = (fen) => run(['on_toggle_changed'], {config: {}, search_active: true, last_eval: {fen}, our_side: () => 'white', is_remote: () => false, move_owners_off: () => [], keep_alive_wanted: () => false}, `on_toggle_changed('autoplay', true)`)
+        .log.filter(l => /^(send_engine_uci|reanalyse|push_config)/.test(l)).join('|');
+    const autos = [auto_on('x w'), auto_on('x b')];
+    ok('PLAY: Autoplay turned on mid-search on our turn stops it for its move; on theirs it searches again',
+       autos.join() === 'send_engine_uci stop|push_config,reanalyse_position|push_config', autos);
+    const added = [];
+    run(['wire_page_gestures'], {page_listeners_on: false, document: {addEventListener: t => added.push(t)}}, 'wire_page_gestures(); wire_page_gestures()');
+    ok('PLAY: a reopened panel does not add the page listeners a second time', added.join() === 'pointerdown,keydown,visibilitychange', added);
+    const play = (over) => run(['autoplay_best_move'], {console: quiet, config: {humanize: true}, last_eval: {fen: 'F'}, search_start: 1000, Date: {now: () => 1600}, Math, maybe_end_game: () => null, premove_reply_playable: () => true, clock_aware: () => false,
+        choose_move: () => ({played: 'b', is_fact: false}), humanize_pick: () => ({move: 'b', think: 2000, source: 's', category: 'c'}), ...over}, `autoplay_best_move('b')`).log.filter(l => /^(request_automove|set_move)/.test(l)).join('|');
+    const plays = [play({}), play({config: {}}), play({maybe_end_game: () => 'resign'}), play({maybe_end_game: () => 'draw'})];
+    ok('PLAY: Humanize waits out only what the search left of the think, and a resigned game gets no move',
+       plays.join() === ['set_move_countdown 3000 s c|request_automove b 1400', 'request_automove b', '', 'set_move_countdown 3000 s c|request_automove b 1400'].join(), plays);
+}
+// ---- the bestmove: what is shown, what is asked, when a move is played ----
+{
+    const PARTS = ['on_engine_best_move', 'show_variant_over', 'VARIANT_REASONS'], START = {e2: 'wP', b1: 'wN'};
+    const play = (over = {}, best = 'e2e4', terminal = true) => {
+        const st = {log: [], config: {variant: 'chess', autoplay: true, ...over.config}, turn: over.turn ?? 'w', last_pos: {startFen: 'S', moves: 'm'}, last_eval: {fen: 'P w', lines: [{score: 35}], activeLines: 0, bestmove: 'old', humanReply: 'old', humanSelf: {fen: 'old'}, ...over.last_eval},
+            net_retry_fen: 'N', instant_reply_fen: over.instant ?? null, i18n: (k, d, v) => k.split('.').pop() + (v?.side ?? ''), color_name: c => c, our_side: () => 'white', is_remote: () => !!over.remote, is_one_pass: () => !!over.one_pass, variant_result: (...a) => { st.asked = a; return over.vres ?? null; },
+            move_possible_here: (f, m) => m !== 'zz', tablebase_pick: () => over.tb ?? null, board: {position: () => START}, to_play_best: (s, m) => `${s} plays ${m}`, esc_html: x => x, notate: (f, m) => 'N' + m, console: {log() {}, warn() {}}, bgTrace() {}, JSON};
+        st.update_best_move = t => st.log.push('says ' + (typeof t === 'function' ? t() : t)); st.update_evaluation = t => st.log.push('eval ' + (typeof t === 'function' ? t() : t));
+        world(PARTS, st).on_engine_best_move(best, 'threat', terminal); return st; };
+    const DONE = ['render_move_reason e2e4', 'draw_moves', 'draw_safety_net', 'note_engine_healthy', 'toggle_calculating false'], ASK = ['request_threat_human P w e2e4', 'request_second_opinion P w e2e4', 'request_safety_net_human P w'];
+    const A = play();
+    same('BEST: our move is shown, its side questions asked, and it is played', [A.log, A.last_eval.bestmove, A.last_eval.threat, A.last_eval.humanReply, A.last_eval.humanSelf, A.net_retry_fen, A.asked], [['flush_held_eval', 'says w plays Ne2e4', ...ASK, 'say_why_not_autoplaying e2e4', 'autoplay_best_move e2e4', ...DONE], 'e2e4', 'threat', null, null, null, ['P w', 'chess', 'S', 'm']]);
+    const T = play({turn: 'b'}); same('BEST: their move is only drawn', [T.log, T.last_eval.bestmove], [['flush_held_eval', 'says b plays Ne2e4', ...DONE], 'old']);
+    const I = play({}, 'e2e4', false); same('BEST: a reading from a running search is shown and asked about, not played', [I.log, I.net_retry_fen], [['says w plays Ne2e4', ...ASK, ...DONE], 'N']);
+    same('BEST: Pondering says so, on their turn only and not for a net', [play({turn: 'b', config: {ponder: true}}), play({config: {ponder: true}}), play({turn: 'b', one_pass: true, config: {ponder: true}})].map(s => s.log[1]), ['says ponderingb plays Ne2e4', 'says w plays Ne2e4', 'says b plays Ne2e4']);
+    const moves = (o, b, t) => play(o, b, t).log.filter(l => /autoplay/.test(l)).map(l => l.split(' ')[0]);
+    same('BEST: no mode that leaves the move to you plays it, and each says why', ['help_mode', 'manual_mode', 'simon_says_mode'].map(m => moves({config: {[m]: true}})), Array(3).fill(['say_why_not_autoplaying']));
+    same('BEST: Autoplay off plays and says nothing; a position the instant reply answered is not played twice, the next one is', [moves({config: {autoplay: false}}), moves({instant: 'P w'}), moves({instant: 'Q w'})], [[], ['say_why_not_autoplaying'], ['say_why_not_autoplaying', 'autoplay_best_move']]);
+    same('BEST: the tablebase move replaces the engine\'s everywhere; one that does not fit the board does not', [play({tb: 'b1c3'}), play({tb: 'zz'})].map(s => [s.last_eval.bestmove, s.log.at(-5)]), [['b1c3', 'render_move_reason b1c3'], ['e2e4', 'render_move_reason e2e4']]);
+    same('BEST: a move from another position resyncs and draws nothing', play({}, 'zz').log, ['flush_held_eval', 'engine_out_of_sync zz']);
+    same('BEST: no move, or a decided variant, ends there', [play({}, '(none)').log, play({}, null, false).log, play({vres: {winner: 'w', reason: 'other'}}).log], [['flush_held_eval', 'show_no_move true'], ['show_no_move false'], ['flush_held_eval', 'eval variant_over', 'says winsw - other', 'clear_next_move_eta', 'toggle_calculating false']]);
+    same('BEST: a drawn variant says draw', play({vres: {winner: null, reason: 'other'}}).log[2], 'says draw - other');
+    same('BEST: a net\'s failed pass keeps its one retry until a pass answers', play({}, '(none)').net_retry_fen, 'N');
+    same('BEST: a remote answer shows the lines it has; a Maia read for this position is kept', [play({remote: true, last_eval: {lines: [1, 2]}}).last_eval.activeLines, play().last_eval.activeLines, play({last_eval: {humanSelf: {fen: 'P w'}}}).last_eval.humanSelf], [2, 0, {fen: 'P w'}]);
+    const threat = {threat_analysis: true}; same('BEST: Threat Analysis adds the threat and the human reply', play({config: threat}).log.slice(-6), ['draw_moves', 'draw_threat', 'draw_human_reply', 'draw_safety_net', 'note_engine_healthy', 'toggle_calculating false']);
+    const hb = (o, b = 'e2e4') => play({...o, config: {simon_says_mode: true, ...o.config}}, b).log.filter(l => !/^(flush|request_(threat|second|safety)|say_why|render|note|toggle)/.test(l));
+    same('BEST: Hand & Brain names only the piece, on our turn, and its score in the page console', [hb({}), hb({last_eval: {lines: [{mate: 3}]}}), hb({last_eval: {lines: []}}), hb({turn: 'b'})], [['says pawn', 'request_console_log pawn ==> 0.35', 'draw_safety_net'], ['says pawn', 'request_console_log pawn ==> #3', 'draw_safety_net'], ['says pawn', 'draw_safety_net'], ['says ']]);
+    same('BEST: ...with Threat Analysis the old marks go first; a piece that has already moved ends it', [hb({config: threat}).slice(2), play({config: {simon_says_mode: true}}, 'g1f3').log], [['clear_annotations', 'draw_threat', 'draw_human_reply', 'draw_safety_net'], ['flush_held_eval', 'request_threat_human P w g1f3', 'request_second_opinion P w g1f3', 'request_safety_net_human P w']]);
+    const D = {log: [], idle_hold_until: 0, i18n: (k, d, v) => `${k}:${v?.piece ?? ''}`, Date: {now: () => 1000}}, drop = world(['show_move_dropped', 'move_dropped_text', 'MOVE_DROPPED_HOLD_MS'], D).show_move_dropped;
+    drop({key: 'k', vars: {piece: 'N'}}); const hold = D.idle_hold_until; drop('plain'); D.idle_hold_until = 0; drop(null);
+    same('BEST: a dropped move says why, with the piece in the panel\'s language, and stays readable', [D.log, hold > 1000, D.idle_hold_until], [['set_idle_reason k:piece.knight:', 'set_idle_reason plain', 'set_idle_reason'], true, 0]);
+    const none = (over) => { const timers = [], st = {log: [], config: {variant: 'chess'}, turn: 'w', last_eval: {fen: 'P w', lines: []}, net_retry_fen: null, PANEL_BOOTED: true, NET_RETRY_MS: 2000, i18n: k => k.split('.').pop(), color_name: c => c, is_one_pass: () => true, setTimeout: (f, ms) => timers.push([f, ms]), Chess: function () { if (over.unreadable) throw new Error('x'); this.isCheckmate = () => !!over.mate; this.moves = () => Array(over.moves ?? 5); }, ...over.state};
+        st.update_best_move = t => st.log.push('says ' + (typeof t === 'function' ? t() : t)); st.update_evaluation = t => st.log.push('eval ' + t()); const f = world(['show_no_move'], st).show_no_move; f(over.terminal ?? true); const n = timers.length; if (over.later) over.later(st); timers.forEach(t => t[0]()); f(true); return [n, timers.length, timers[0]?.[1], st.log.join('|')]; };
+    const FAIL = 'says net_failed|toggle_calculating false';
+    same('BEST: a net that fails a pass is asked once more for this position, unless it or the panel is gone', [none({}), none({later: s => { s.last_eval.fen = 'Q w'; s.net_retry_fen = 'Q w'; }}), none({later: s => { s.PANEL_BOOTED = false; }}), none({state: {net_retry_fen: 'P w'}}), none({terminal: false, state: {net_retry_fen: 'P w'}})],
+        [[1, 1, 2000, `${FAIL}|search_same_position|${FAIL}`], [1, 1, 2000, `${FAIL}|${FAIL}`], [1, 1, 2000, `${FAIL}|${FAIL}`], [0, 0, null, `${FAIL}|${FAIL}`], [0, 0, null, `${FAIL}|${FAIL}`]]);
+    const end = (o) => none(o)[3].split('|').slice(0, 2); same('BEST: a net with no legal move, or a mate on the board, is the end of the game; an unreadable board takes the engine\'s word', [end({moves: 0}), end({mate: true}), end({unreadable: true, state: {last_eval: {fen: 'P w', lines: [{mate: 0}]}}}), end({state: {is_one_pass: () => false}})],
+        [['eval stalemate', 'says draw'], ['eval checkmate', 'says wins'], ['eval checkmate', 'says wins'], ['eval stalemate', 'says draw']]);
+}
+// ---- a push from the page becomes the position ----
+{
+    const adopt = (msg = {}, over = {}) => { const st = {log: [], config: {}, setup_fen: null, turn: 'w', last_eval: {fen: 'L w'}, page_side: 'old', puzzle_last_sent: 'sent', incoming_push_key: null, instant_reply_fen: null, i18n: k => k, console: {log() {}, warn() {}}, bgTrace() {}, is_legal_position: () => true, illegal_scrape_reason: f => 'why ' + f, apply_turn_override: x => x,
+            parse_position_from_response: () => { st.turn = 'b'; if (over.garbage) throw new Error('bad'); return {fen: 'N b', startFen: 'S', moves: 'm', ...over.parsed}; }, premove_instant_reply: () => over.instant ?? null, premove_reply_playable: () => over.playable ?? true, board: {orientation: o => (o ? st.log.push('turns ' + o) : 'white'), position: f => st.log.push('paints ' + f)}, ...over.state};
+        st.on_new_pos = (...a) => st.log.push(`on_new_pos ${a.join(' ')} key ${st.incoming_push_key}`); world(['adopt_pushed_position', 'play_instant_reply'], st).adopt_pushed_position({dom: 'D', orient: 'white', mine: 'white', ...msg}); return st; };
+    const A = adopt(); same('ADOPT: a new position is checked, its turn shown, their spend noted, then analysed under its own key', [A.log, A.turn, A.page_side, A.puzzle_last_sent], [['cross_check_position N b', 'update_turn_badge N b', 'note_opponent_spend N b', 'on_new_pos N b S m key white|D'], 'b', 'white', 'sent']);
+    same('ADOPT: the board turns with the page, and an unknown side is none', [adopt({orient: 'black'}).log.slice(0, 2), adopt({mine: 'black'}).page_side, adopt({mine: '?'}).page_side], [['turns black', 'redraw_after_flip'], 'black', null]);
+    const bad = [adopt({}, {garbage: true}), adopt({}, {parsed: {fen: ' '}}), adopt({}, {state: {is_legal_position: () => false}}), adopt({displayOnly: true})];
+    same('ADOPT: garbage, an empty board, an illegal one and a mid-move mirror keep the position and the turn', bad.map(s => [s.turn, s.log]), [['w', []], ['w', []], ['w', ['cross_check_position N b', 'set_idle_reason why N b']], ['w', ['cross_check_position N b', 'paints N b']]]);
+    same('ADOPT: the same position is not analysed again; regained focus with Autoplay is, and may resend a puzzle move', [adopt({}, {parsed: {fen: 'L w'}}), adopt({resume: true}, {parsed: {fen: 'L w'}}), adopt({resume: true}, {parsed: {fen: 'L w'}, state: {config: {autoplay: true}}})].map(s => [s.log.some(l => /^on_new_pos/.test(l)), s.puzzle_last_sent]), [[false, 'sent'], [false, {key: null, at: 0}], [true, {key: null, at: 0}]]);
+    const R = adopt({}, {instant: 'e7e5'}), N = adopt({}, {instant: 'e7e5', playable: false}); same('ADOPT: a certified premove reply is played at once, after the position is in; an unplayable one is not', [R.log.slice(-2), R.instant_reply_fen, N.log.at(-1), N.instant_reply_fen], [['on_new_pos N b S m key white|D', 'request_automove e7e5'], 'N b', 'on_new_pos N b S m key white|D', null]);
+    const four = (m, c = {}) => adopt({dom: '4PC:FEN4', ...m}, {state: {config: c}}).log; same('ADOPT: a four-player board goes to its own lane; a resume with Autoplay analyses it again', [four({}), four({resume: true}), four({resume: true}, {autoplay: true})], [['on_new_pos_4pc FEN4'], ['on_new_pos_4pc FEN4'], ['fourpc_forget_last', 'on_new_pos_4pc FEN4']]);
+}
+// ---- starting a search ----
+{
+    const remote = (over = {}, s = {}) => { const timers = [], st = {log: [], config: {compute_depth: 18}, native_inflight: null, remote_multipv_set: 1, uses_native: () => over.native ?? true, searching_by_depth: () => !!over.depth, remote_search_limits: () => ({rt: 1000, limit_depth: null, limit_nodes: null, ...over.limits}), console: {log() {}, warn() {}}, setTimeout: (f, ms) => timers.push([f, ms]),
+            remote_result_gate: () => f => f, request_remote_analysis: (...a) => { st.log.push('ask ' + JSON.stringify(a)); return over.answer ?? new Promise(() => {}); }, on_remote_result: r => st.log.push('result ' + r), on_remote_error: e => st.log.push('error ' + e.message), request_remote_configure: o => { st.log.push('configure ' + JSON.stringify(o)); return over.configure ?? Promise.resolve(); }, ...over.state};
+        const f = world(['start_remote_search'], st).start_remote_search; f({fen: 'F', startFen: 'S', moves: '', want_multipv: 1, ...s}); return {st, timers, f}; };
+    same('REMOTE: the host gets the position, or the start and its moves, with the time and the limits', [remote().st.log, remote({}, {moves: 'e2e4'}).st.log, remote({depth: true}).st.log, remote({depth: true, limits: {limit_depth: 30, limit_nodes: 5}}).st.log], [['ask ["F",1000,null,null,null]'], ['ask ["S",1000,"e2e4",null,null]'], ['ask ["F",1000,null,18,null]'], ['ask ["F",1000,null,30,5]']]);
+    const W = remote(); W.timers[0][0](); const lost = [W.timers[0][1], W.st.native_inflight, W.st.log.at(-1)]; const G = remote(); G.st.native_inflight = 'other'; G.timers[0][0]();
+    same('REMOTE: a search the host never answers is released and asked again 6 s past its time; a newer one is left alone', [lost, G.st.native_inflight, G.st.log.length, remote({limits: {rt: 60001}}).timers.length, remote({native: false}).timers.length, remote({native: false}).st.native_inflight], [[7000, null, 'retry_search_later no answer'], 'other', 1, 0, 0, null]);
+    const M = remote({}, {want_multipv: 3}); same('REMOTE: the line count is configured when it changes, without waiting', [M.st.log[0], M.st.remote_multipv_set, remote().st.log.length], ['configure {"MultiPV":3}', 3, 1]);
+    (async () => { const tick = () => new Promise(r => setImmediate(r)), A = remote({answer: Promise.resolve('R')}), E = remote({answer: Promise.reject(new Error('x'))}), C = remote({configure: Promise.reject(new Error('x'))}, {want_multipv: 3}); await tick();
+        same('REMOTE: an answer or an error is handled and frees the position; a failed line count is sent again', [A.st.log.at(-1), A.st.native_inflight, E.st.log.at(-1), E.st.native_inflight, C.st.remote_multipv_set], ['result R', null, 'error x', null, null]); })().catch(e => { fails++; console.log('FAIL REMOTE threw: ' + (e && e.stack || e)); });
+    const wasm = (config = {}, over = {}, s = {}) => { const st = {log: [], config: {engine: 'x', threads: 6, autoplay: true, ...config}, is_one_pass: () => !!over.one_pass, search_threads_set: 6, search_multipv_set: 1, search_maia2_elos_set: '1/2', maia2_turn_elos: o => (o ? [1, 2] : [2, 1]), search_active: false, one_pass_owed: 0, ...over.state}; world(['start_wasm_search'], st).start_wasm_search({fen: 'F', startFen: 'S', moves: '', our_turn: true, want_multipv: 1, ...s});
+        return {st, opts: st.log.filter(l => /setoption/.test(l)).map(l => l.replace('send_engine_uci setoption name ', '')).join()}; };
+    const theirs = {our_turn: false}; same('WASM: waiting on their turn uses at most 2 threads, pondering and our turn use all, and only a change is sent', [wasm(), wasm({}, {}, theirs), wasm({threads: 1}, {state: {search_threads_set: 1}}, theirs), wasm({ponder: true}, {}, theirs), wasm({help_mode: true}, {}, theirs), wasm({manual_mode: true}, {}, theirs), wasm({autoplay: false}, {}, theirs), wasm({}, {state: {search_threads_set: 2}})].map(r => r.opts), ['', 'Threads value 2', '', '', '', '', '', 'Threads value 6']);
+    const P = wasm({}, {one_pass: true}, theirs), T = wasm({}, {}, {...theirs, want_multipv: 3}); same('WASM: a net gets no Threads and owes one answer; what was sent is remembered', [P.opts, P.st.one_pass_owed, P.st.search_active, T.st.search_threads_set, T.st.search_multipv_set, T.st.one_pass_owed], ['', 1, true, 2, 3, 0]);
+    const E = (e, s) => wasm({engine: e}, {one_pass: true}, s), m2 = E('maia2', theirs); same('WASM: Maia-2 gets the pair of the side to move, when it changes', [m2.opts, m2.st.search_maia2_elos_set, E('maia2').opts, E('maia3', theirs).opts], ['SelfElo value 2,OppoElo value 1', '2/1', '', '']);
+}
+// ---- a new position, start to finish ----
+{
+    const go = (over = {}, moves = 'e2e4 e7e5') => {
+        const st = {log: [], turn: 'w', config: {autoplay: true, multiple_lines: 2, ...over.config}, instant_reply_fen: 'I', held_eval_line: 'H', incoming_push_key: 'KEY', analysed_push_key: 'OLDKEY', session_counted_fen: 'old', last_pos: 'old', humanize_roll: 'old', engine_hint_arrows: ['old'], premove_tracker: 'old', prev_ply_count: 1, premove_lines: 0,
+            puzzle_deferred: null, puzzle_defer_timer: 'T', puzzle_answered: null, puzzle_solutions: null, variant_switch_pending: false, wasm_engine_loading: false, wasm_search_held: false, search_start: 0, last_eval: {fen: 'L', bestmove: 'a2a3'}, console: {log() {}}, bgTrace() {}, Date: {now: () => 777}, clearTimeout: t => st.log.push('clearTimeout ' + t),
+            our_side: () => 'white', is_remote: () => !!over.remote, puzzle_misread: () => !!over.misread, puzzle_pick: () => over.pick ?? null, puzzle_move_ready: () => !!over.ready, puzzle_key: f => 'k' + f, puzzle_db_enabled: () => !!over.db, puzzle_in_line: () => !!over.in_line, show_board_result: () => !!over.over, notate: (f, m) => f + m,
+            last_capture_from: (f, m) => f + '|' + m, size_search: (f, o) => ({movetime: o ? 300 : 900, depth_ceiling: 5}), ponder_line_count: (f, last) => (last === null ? 9 : last === 'e7e5' ? 4 : 0), effective_multipv: () => 2, ...over.state};
+        // these four read last_eval or the key, so they must run after both moved on
+        for (const n of ['refresh_user_arrows', 'show_puzzle_answer', 'maybe_play_puzzle_move']) st[n] = (...a) => st.log.push([n, ...a, 'on', st.last_eval.fen, st.analysed_push_key].join(' '));
+        for (const n of ['start_wasm_search', 'start_remote_search']) st[n] = o => st.log.push(`${n} ${JSON.stringify(o)} at ${st.search_start}`);
+        world(['on_new_pos'], st).on_new_pos('F', over.start === undefined ? 'S' : over.start, moves); return st; };
+    const ASK = ['request_explorer F', 'request_own_book F', 'maybe_player_book', 'request_tablebase F', 'request_puzzle_solution F'], SHOWN = ['clear_idle_reason', 'warm_click_path', 'update_turn_badge F', 'paint_new_position F', 'opp_alert_on_new_pos F', 'clear_next_move_eta'];
+    const args = (our, w = 2) => JSON.stringify({fen: 'F', startFen: 'S', moves: 'e2e4 e7e5', our_turn: our, movetime: our ? 300 : 900, depth_ceiling: 5, want_multipv: w});
+    const A = go();
+    same('NEWPOS: our turn: shown first, then the lookups, the countdown, the Maia read and the search', A.log, [...SHOWN, ...ASK, 'toggle_calculating true', 'start_move_countdown F', 'request_humanize_maia F', `start_wasm_search ${args(true)} at 777`, 'refresh_user_arrows on F KEY']);
+    same('NEWPOS: nothing of the old position is left', [A.instant_reply_fen, A.held_eval_line, A.incoming_push_key, A.analysed_push_key, A.session_counted_fen, A.humanize_roll, A.engine_hint_arrows, A.last_pos, A.last_capture_square, A.premove_tracker, A.prev_ply_count],
+        [null, null, null, 'KEY', null, null, [], {startFen: 'S', moves: 'e2e4 e7e5'}, 'S|e2e4 e7e5', {fen: 'F', startFen: 'S', moves: 'e2e4 e7e5', lines: {}}, 2]);
+    same('NEWPOS: the answer sheet is new, as wide as Multi Lines, and knows their last move', [A.last_eval.fen, A.last_eval.lines.length, A.last_eval.activeLines, A.last_eval.lastMove, A.last_eval.bestmove, A.last_eval.shallow instanceof Map], ['F', 2, 0, 'e7e5', null, true]);
+    const bare = go({start: null}, ''); same('NEWPOS: a set position with no moves', [bare.last_pos, bare.premove_tracker.startFen, bare.last_capture_square, bare.last_eval.lastMove, bare.prev_ply_count], [{startFen: null, moves: ''}, 'F', 'F|', null, 0]);
+    const M = go({misread: true}); same('NEWPOS: a misread leaves the old position and its key as they were', [M.log, M.last_eval.fen, M.analysed_push_key, M.incoming_push_key], [['restore_held_turn'], 'L', 'OLDKEY', null]);
+    ok('NEWPOS: the position already counted stays counted', go({state: {session_counted_fen: 'F'}}).session_counted_fen === 'F');
+    const has = (re, ...a) => go(...a).log.some(l => re.test(l)), fresh = (prev, m) => has(/^reset_for_new_game/, {state: {prev_ply_count: prev}}, m);
+    same('NEWPOS: fewer moves than before, and at most 4, is a new game', [fresh(9, 'a b'), fresh(9, 'a b c d'), fresh(9, 'a b c d e'), fresh(2, 'a b'), fresh(1, 'a b'), fresh(9, '')], [true, true, false, false, false, true]);
+    same('NEWPOS: Help Mode takes its old hint off the page', [has(/^request_clear_hint/, {config: {help_mode: true}}), has(/^request_clear_hint/)], [true, false]);
+    const maia = (o) => has(/^request_humanize_maia/, o); same('NEWPOS: the Maia read is asked on our turn, for Autoplay or Human Error', [maia({config: {autoplay: false}}), maia({config: {autoplay: false, human_error: true}}), maia({state: {turn: 'b'}})], [false, true, false]);
+    const T = go({state: {turn: 'b'}}), P = go({state: {turn: 'b'}, config: {ponder: true}}), O = go({config: {ponder: true}}), found = (s) => s.log.filter(l => /^start_/.test(l));
+    same('NEWPOS: their turn has no countdown; only pondering it widens the search', [found(T), T.premove_lines, found(P), P.premove_lines, found(O)[1], O.premove_lines], [[`start_wasm_search ${args(false)} at 777`], 2, [`start_wasm_search ${args(false, 4)} at 777`], 4, `start_wasm_search ${args(true)} at 777`, 2]);
+    same('NEWPOS: a native host gets the same search; a WASM engine still loading holds it', [found(go({remote: true}))[1], go({state: {wasm_engine_loading: true}}).wasm_search_held, found(go({state: {wasm_engine_loading: true}})), A.wasm_search_held], [`start_remote_search ${args(true)} at 777`, true, ['start_move_countdown F'], false]);
+    const end = s => s.log.slice(s.log.indexOf('toggle_calculating true') + 1).filter(l => !/countdown|humanize_maia/.test(l)), WAIT = 'defer_for_puzzle_database {"fen":"F","startFen":"S","moves":"e2e4 e7e5"}';
+    const V = go({state: {variant_switch_pending: true}}); same('NEWPOS: during a variant switch nothing is searched', [end(V), V.last_eval.fen], [['abandon_search'], 'L']);
+    const D = go({db: true}); same('NEWPOS: the puzzle database is waited for, and the old answer stays until then', [end(D), D.last_eval.fen, D.analysed_push_key], [[WAIT + ' false'], 'L', 'OLDKEY']);
+    const searched = o => end(go({db: true, ...o})).some(l => /^start_wasm/.test(l)); same('NEWPOS: ...not once it answered, on a finished board, or inside the held line', [searched({state: {puzzle_answered: 'kF'}}), searched({over: true}), searched({in_line: true}), searched({state: {puzzle_answered: 'kL'}})], [true, true, true, false]);
+    const held = go({db: true, state: {puzzle_deferred: {fen: 'F'}}}), moved = go({state: {puzzle_deferred: {fen: 'X'}}});
+    same('NEWPOS: a wait for this position goes on; one for another position is dropped with its timer', [end(held), held.puzzle_deferred, end(moved)[0], moved.puzzle_deferred], [[WAIT + ' true'], {fen: 'F'}, 'clearTimeout T', null]);
+    const SOLVED = ['abandon_search', 'refresh_user_arrows on F KEY', 'show_puzzle_answer e2e4 on F KEY', 'draw_moves'];
+    same('NEWPOS: a known puzzle move is shown, not searched, and played only when the toggles allow it', [end(go({db: true, pick: 'e2e4'})), end(go({db: true, pick: 'e2e4', ready: true}))], [SOLVED, [...SOLVED, 'maybe_play_puzzle_move F on F KEY']]);
+    const pz = o => end(go({config: {puzzle_mode: true}, ...o})).slice(0, -1); same('NEWPOS: Puzzle Mode searches only our own unknown move', [pz({state: {turn: 'b'}}), pz({in_line: true}), pz({})], [['abandon_search'], ['abandon_search', 'draw_eval_bar_unevaluated'], [`start_wasm_search ${args(true)} at 777`]]);
+    const HB = t => end(go({config: {simon_says_mode: true}, state: {turn: t}})).slice(1); same('NEWPOS: Hand & Brain names the move just played, after our turn only', [HB('b'), HB('w')], [['draw_moves', 'request_console_log Best Move: La2a3', 'refresh_user_arrows on F KEY'], ['refresh_user_arrows on F KEY']]);
+}
+// ---- Re-detect, the panel board, the first gesture ----
+{
+    const row = {style: {display: ''}}, at = (has) => { const st = {log: [], PANEL_ROOT: {getElementById: i => (has && i === 'setup-fen-row' ? row : null)}, snap_gen: 4, setup_fen: 'S', snap_crop: 'c', explorer_out_of_book: true, explorer_data: 'd', explorer_empty_streak: 3, last_eval: {fen: 'L'}, prev_ply_count: 40, opp_spend: 5, opp_clock_mark: 5, last_our_eval: 5, opp_turn_at: 5, fen_request_inflight: true};
+        st.stash_setup_state = () => st.log.push('stash ' + st.setup_fen); st.request_fen = () => st.log.push('request_fen inflight ' + st.fen_request_inflight); world(['redetect_position'], st).redetect_position(); return st; };
+    const R = at(true), {log, PANEL_ROOT, stash_setup_state, request_fen, ...left} = R;
+    same('REDETECT: the set position is dropped for good and the page is asked again at once', [log, row.style.display, at(false).log.at(-1)], [['snap_follow_stop', 'stash null', 'panel_line_reset', 'abandon_search', 'push_config', 'request_fen inflight false'], 'none', 'request_fen inflight false']);
+    same('REDETECT: what comes back is a new position in a new game', left, {snap_gen: 5, setup_fen: null, snap_crop: null, explorer_out_of_book: false, explorer_data: null, explorer_empty_streak: 0, last_eval: {fen: ''}, prev_ply_count: 0, opp_spend: null, opp_clock_mark: null, last_our_eval: null, opp_turn_at: 0, fen_request_inflight: false});
+
+    const build = async (over = {}) => { const el = new El({class: 'board keep'}, []), doc = {getElementById: () => el}, root = over.popup ? doc : {getElementById: () => el}, sent = [], st = {log: [], document: doc, PANEL_ROOT: root, PANEL_ASSETS: null, config: {board: 'blue', pieces: 'cburnett.svg', coordinates: true, ...over.config}, chrome: {runtime: {sendMessage: m => { sent.push(m); return over.reply ? over.reply() : Promise.resolve({pieces: 'DATA'}); }}}, play_on_panel_board: 'play', panel_move_promotes: 'promotes', panel_legal_targets: 'targets', panel_board_rendered: 'rendered', MephistoBoard: (id, o) => ({id, ...o, root: o.root === root})};
+        el.classList.remove = (...c) => c.forEach(x => el.classes.delete(x)); el.classes.add(over.stale ?? 'green'); await world(['build_panel_board', 'BOARD_THEMES'], st).build_panel_board(); return {sent, board: st.board, cls: [...el.classes].join(' ')}; };
+    (async () => {
+        const A = await build(), P = await build({popup: true}), common = {id: 'board', root: true, position: 'start'}, rest = {showNotation: true, onMove: 'play', needsPromotion: 'promotes', legalTargets: 'targets', onRender: 'rendered'};
+        same('BOARD: in the page the pieces come as data from the worker, never as a path the site can see', [A.sent, A.board], [[{getPieces: true, pieceSet: 'cburnett', pieceExt: 'svg'}], {...common, pieceMap: 'DATA', pieceTheme: '', ...rest}]);
+        same('BOARD: the toolbar popup loads them by path and asks nobody', [P.sent, P.board], [[], {...common, pieceMap: null, pieceTheme: '/res/chesspieces/cburnett/{piece}.svg', ...rest}]);
+        same('BOARD: a worker that is gone or has no pieces still gives a board', [(await build({reply: () => Promise.reject(new Error('gone'))})).board.pieceMap, (await build({reply: () => Promise.resolve(undefined)})).board.pieceMap, (await build({reply: () => Promise.resolve({})})).board.pieceMap], [null, null, null]);
+        same('BOARD: the old theme goes, the chosen one comes, and an unknown one is brown', [A.cls, (await build({config: {board: 'nope'}})).cls], ['board keep blue', 'board keep brown']);
+    })().catch(e => { fails++; console.log('FAIL BOARD threw: ' + (e && e.stack || e)); });
+
+    const gesture = (over = {}) => { const on = {}, st = {log: [], page_listeners_on: false, user_has_gestured: false, keep_alive_wanted: () => 'W', document: {hidden: false, addEventListener: (t, f, c) => { on[t] = [f, c]; }}, PANEL_BOOTED: true, explorer_wanted: 'X', ...over}; world(['wire_page_gestures'], st).wire_page_gestures(); return {st, on, fire: t => { st.log.length = 0; on[t][0]({}); return st.log.slice(); }}; };
+    const G = gesture(); same('GESTURE: a click or a key is the gesture that may start the keep-alive sound', [G.st.user_has_gestured, G.fire('pointerdown'), G.st.user_has_gestured, G.fire('keydown'), G.on.pointerdown[1], G.on.keydown[1]], [false, ['keep_alive W true'], true, ['keep_alive W true'], true, true]);
+    same('GESTURE: coming back to the tab asks for the book lookup it missed', [G.fire('visibilitychange'), ...[{document: {...G.st.document, hidden: true}}, {PANEL_BOOTED: false}, {explorer_wanted: null}].map(o => { const on = {}; const st = {log: [], page_listeners_on: false, keep_alive_wanted: () => 'W', PANEL_BOOTED: true, explorer_wanted: 'X', ...o, document: {hidden: !!o.document, addEventListener: (t, f) => { on[t] = f; }}}; world(['wire_page_gestures'], st).wire_page_gestures(); on.visibilitychange(); return st.log; })],
+        [['keep_alive W', 'request_explorer X'], ['keep_alive W'], ['keep_alive W'], ['keep_alive W']]);
+}
+// ---- which move Humanize ends up playing ----
+{
+    const play = (chosen, picked, over = {}) => { const st = {log: [], console: {log() {}, warn() {}}, config: {humanize: true}, last_eval: {fen: 'F'}, search_start: 0, Date: {now: () => 0}, maybe_end_game: () => null, premove_reply_playable: () => true, clock_aware: () => false, choose_move: () => chosen, humanize_pick: (b, fact) => { st.log.push(`pick ${b} ${fact}`); return {move: picked, think: 5, source: 's', category: 'c'}; }, ...over}; world(['autoplay_best_move'], st).autoplay_best_move('best'); return st.log.filter(l => !/countdown/.test(l)); };
+    const did = (fact, m) => ['hz_turn_begin', `pick best ${fact}`, `hz_note_played ${m}`, `request_automove ${m} 5`];
+    same('HZPLAY: a book or tablebase move wins, also over a rolled error; a style move only replaces the engine\'s own', [play({played: 'book', is_fact: true}, 'best'), play({played: 'book', is_fact: true}, 'slip'), play({played: 'style', is_fact: false}, 'best'), play({played: 'style', is_fact: false}, 'slip'), play({played: 'best', is_fact: false}, 'best')],
+        [did(true, 'book'), did(true, 'book'), did(false, 'style'), did(false, 'slip'), did(false, 'best')]);
+    same('HZPLAY: a move that does not fit the board is not played', play({played: 'best', is_fact: false}, 'best', {premove_reply_playable: () => false}), []);
+}
+// ---- the rest: the panel's own buttons with nothing to act on, and late answers ----
+{
+    const quiet = {log() {}, warn() {}}, one = (name, st, ...a) => { const s = {log: [], console: quiet, ...st}; world([name], s)[name](...a); return s; };
+    const link = v => { const sent = []; one('open_on_lichess', {config: {variant: v}, last_eval: {fen: '8/8 w - - 0 1'}, chrome: {runtime: {sendMessage: m => sent.push(m)}}}); return sent.map(m => m.openUrl.replace('https://lichess.org/analysis/', '')).join(); };
+    same('BUTTON: Analyse opens this position on lichess, in its own variant', ['chess', 'fischerandom', '3check', 'nope'].map(link), ['standard', 'chess960', 'threeCheck', 'standard'].map(v => v + '/8/8_w_-_-_0_1'));
+    const flip = (box, setup_fen) => { const s = one('flip_setup_position', {PANEL_ROOT: {getElementById: () => box}, setup_fen, setup_view: 'black', snap_flipped: true, rotate_fen_180: f => 'r' + f}); return [s.setup_view, s.snap_flipped, s.log]; };
+    same('BUTTON: Flip does nothing without a position, and works without the box', [flip({value: ' '}, null), flip(null, 'H')], [['black', true, []], ['white', false, ['apply_setup_fen true']]]);
+    same('BUTTON: Re-analyse does nothing before the first position', one('reanalyse_shown_position', {setup_fen: null, last_eval: {fen: ''}, last_pos: {}}).log, []);
+    const P = panel(), prevented = []; world(['wire_panel_buttons'], {log: P.log, PANEL_ROOT: P.root, parseInt}).wire_panel_buttons(); for (const key of ['Enter', 'Escape', 'a']) prevented.push(P.el('setup_fen_input').fire('keydown', {key}).prevented);
+    same('BUTTON: Enter and Escape in the FEN box are the panel\'s own, other keys are typed', prevented, [true, true, false]);
+    const drop = fen => one('say_why_not_autoplaying', {config: {}, last_eval: {fen}, i18n: k => k, our_side: () => 'black', premove_reply_playable: () => false, Chess: function () { throw new Error('unreadable'); }}, 'Q@b5').log;
+    same('BUTTON: a drop Autoplay cannot play is said on our turn only', [drop('x b'), drop('x w')], [['set_idle_reason panel.msg.drop_by_hand'], []]);
+    const old = one('show_no_move', {config: {variant: 'x'}, turn: 'w', last_eval: {fen: 'F', lines: [{mate: 0}]}, is_one_pass: () => false, i18n: k => k, color_name: c => c, Chess: function () {}, update_evaluation(f) { this.said = f(); }}, true);
+    ok('BEST: rules that cannot tell mate leave the engine\'s word', old.said === 'panel.msg.checkmate', old.said);
+    const turned = {log: [], setup_fen: null, config: {}, console: quiet, last_eval: {fen: 'L'}, board: {orientation: () => 'white'}, parse_position_from_response: () => ({fen: 'N w', startFen: 'S', moves: 'm'}), is_legal_position: () => true, apply_turn_override: p => ({fen: p.fen + '!', startFen: p.startFen + '!', moves: p.moves + '!'}), premove_instant_reply: () => null};
+    world(['adopt_pushed_position'], turned).adopt_pushed_position({dom: 'D', orient: 'white'}); same('ADOPT: the side set by hand is what gets analysed', turned.log.at(-1), 'on_new_pos N w! S! m!');
+    (async () => { let answer; const s = {log: [], console: quiet, config: {}, native_inflight: null, remote_multipv_set: 1, setTimeout() {}, uses_native: () => true, searching_by_depth: () => false, remote_search_limits: () => ({rt: 1}), remote_result_gate: () => f => f, on_remote_result() {}, on_remote_error() {}, request_remote_analysis: () => new Promise(r => { answer = r; })};
+        world(['start_remote_search'], s).start_remote_search({fen: 'A', moves: '', want_multipv: 1}); s.native_inflight = 'B'; answer(); await new Promise(r => setImmediate(r));
+        ok('REMOTE: a late answer does not free the search that replaced it', s.native_inflight === 'B', s.native_inflight); })().catch(e => { fails++; console.log('FAIL REMOTE late threw: ' + (e && e.stack || e)); });
+}
+// ---- opening the panel ----
+(async () => {
+    const tick = () => new Promise(r => setImmediate(r)), DOC = {body: 'BODY', documentElement: 'HTML'}, ROOT_EL = {shadow: true};
+    const boot = async (over = {}, args = [ROOT_EL, 7]) => {
+        const polls = [], heard = [], cfg = {engine: 'stockfish-19-nnue', variant: 'chess', ...over.config}, st = {log: [], document: DOC, PANEL_ROOT: 'page', PANEL_TIP_HOST: null, MY_TAB_ID: null, ENGINE_CLIENT: 'toolbar', IS_CONTENT_SCRIPT: true, PANEL_BOOTED: false, variant_switch_pending: true, last_best_move_line: 'old', last_eval_string: 'old', last_eval: {fen: 'L'}, setup_fen: null,
+            fen_request_inflight: true, fen_poll_timer: 'OLD', fen_cache: null, PANEL_MSG_HANDLER: null, FEN_POLL_MS: 999, config: null, LRU: function (n) { this.size = n; }, console: {warn: (...a) => st.log.push('warn ' + a.slice(0, 1))}, setInterval: (f, ms) => { polls.push([f, ms]); return 'NEW'; }, clearInterval: t => st.log.push('clearInterval ' + t),
+            MephistoConfig: {init: async () => { await tick(); st.loaded = true; st.log.push('config loaded'); }, set: (k, v) => st.log.push(`store ${k} ${v}`)}, MephistoI18n: {DEFAULT_LANG: 'en', lang: over.lang ?? 'en', apply: r => st.log.push('translate ' + (r === ROOT_EL))}, on_panel_message: m => over.reply?.(m),
+            read_config: () => { st.log.push(`read_config ${!!st.loaded} booted ${st.PANEL_BOOTED}`); return cfg; }, keep_alive_wanted: () => 'W', initialize_engine: () => { st.log.push('initialize_engine board ' + !!st.built); return over.engine?.() ?? Promise.resolve(); }, build_panel_board: async () => { await tick(); st.built = true; st.log.push('board built'); }, load_language: l => { st.log.push('load_language ' + l); return Promise.resolve(); },
+            init_tooltips: (a, b) => st.log.push(`init_tooltips ${a === st.PANEL_ROOT} ${b === st.PANEL_TIP_HOST}`), wire_pick_blur: r => st.log.push('wire_pick_blur ' + (r === st.PANEL_ROOT)), push_config: () => st.log.push(`push_config fen '${st.last_eval.fen}'`), request_fen: () => st.log.push(`request_fen handler ${!!st.PANEL_MSG_HANDLER} inflight ${st.fen_request_inflight}`), restore_setup_state: () => { st.log.push('restore_setup_state'); if (over.restored) st.setup_fen = 'H'; },
+            chrome: {runtime: {onMessage: {addListener: f => heard.push(f)}, get lastError() { return null; }}, tabs: {query: async q => { st.log.push('query ' + JSON.stringify(q)); if (over.no_tabs) throw new Error('no'); return over.tabs ?? [{id: 3}]; }, connect: (id, o) => { st.log.push(`connect ${id} ${o.name}`); if (over.gone) throw new Error('gone'); return {onDisconnect: {addListener: f => f()}}; }}}, ...over.state};
+        await world(['initPanel', 'ONE_PASS_ENGINES', 'NO_CHESS960_ENGINES'], st).initPanel(...args); await tick(); return {st, log: st.log, polls, heard}; };
+    const A = await boot();
+    same('BOOT: the config is loaded first, then read, shown and pushed; the engine starts once the board stands; then a clean fetch', A.log, ['reset_fourpc_lane', 'config loaded', 'read_config true booted true', 'ensure_classifier', 'apply_theme', 'watch_system_theme', 'apply_compact', 'wire_page_gestures', "push_config fen 'L'", 'session_restore', 'init_quick_settings', 'maybe_autodetect_variant', 'board built', 'initialize_engine board true',
+        'request_fen handler true inflight true', 'clearInterval OLD', 'check_for_update', 'watch_config_changes', 'restore_setup_state', 'wire_panel_buttons', 'wire_pick_blur true', 'annotate_hotkey_labels', 'init_tooltips true true', 'set_panel_lang', "push_config fen ''", 'request_fen handler true inflight false', 'refresh_engine_health', 'hide_unavailable_natives']);
+    same('BOOT: in the page the panel lives in its own root, talks for its own tab and hears the page directly', [A.st.PANEL_ROOT === ROOT_EL, A.st.PANEL_TIP_HOST === ROOT_EL, A.st.MY_TAB_ID, A.st.ENGINE_CLIENT, A.st.PANEL_MSG_HANDLER === A.st.on_panel_message, A.heard.length, A.st.fen_cache.size], [true, true, 7, '7', true, 0, 100]);
+    same('BOOT: nothing of the panel that was open before is left', [A.st.variant_switch_pending, A.st.last_best_move_line, A.st.last_eval_string, A.st.fen_poll_timer], [false, null, null, 'NEW']);
+    A.log.length = 0; A.polls[0][0](); same('BOOT: the slow poll asks for the position, re-checks the bot row and keeps the sound alive', [A.polls[0][1], A.log], [999, ['request_fen handler true inflight false', 'sync_bot_row', 'keep_alive W']]);
+    const H = await boot({restored: true}); same('BOOT: a set position that was brought back stays', [H.st.last_eval.fen, H.log.includes("push_config fen ''")], ['L', false]);
+    const E = await boot({engine: () => Promise.reject(new Error('x'))}); ok('BOOT: an engine that fails to start does not take the panel down', E.log.includes('warn Mephisto: engine init failed') && E.log.includes('hide_unavailable_natives'), E.log);
+    const v = async (engine, variant) => { const b = await boot({config: {engine, variant}}); return [b.st.config.variant, b.log.filter(l => /^store/.test(l))]; };
+    same('BOOT: a variant left over from another engine goes back to chess, in the store too', [await v('maia3', 'fischerandom'), await v('maia3', 'chess'), await v('stockfish-19-nnue', 'fischerandom')], [['chess', ['store variant "chess"']], ['chess', []], ['fischerandom', []]]);
+    const words = async (language, lang) => (await boot({config: {language}, lang})).log.filter(l => /^(translate|load_language|apply_language|init_tooltips)/.test(l)), T = 'init_tooltips true true', full = l => [T, 'load_language ' + l, 'apply_language', T];
+    same('BOOT: a language in memory goes on at once, then every language is loaded in full; English after another one too', [await words('de', 'de'), await words('de', 'en'), await words('en', 'en'), await words('', 'de')], [['translate true', ...full('de')], full('de'), [T], full('en')]);
+    // the toolbar popup
+    const popup = (over = {}, args = []) => boot({...over, state: {IS_CONTENT_SCRIPT: false, ...over.state}}, args), tabs = b => [b.st.MY_TAB_ID, b.st.ENGINE_CLIENT, b.log.filter(l => /^(query|connect)/.test(l)).length, b.log.includes('hide_unavailable_natives')];
+    const B = await popup(); same('BOOT: the toolbar popup binds to the active tab and tells it when it closes', [B.log.slice(0, 3), tabs(B), B.st.PANEL_ROOT, B.st.PANEL_TIP_HOST, B.heard.length], [['query {"active":true,"currentWindow":true}', 'connect 3 mephisto-toolbar-popup', 'reset_fourpc_lane'], [3, 'toolbar', 2, true], 'page', 'BODY', 1]);
+    same('BOOT: ...and opens without a tab, without the right to ask, or when the tab is gone', [tabs(await popup({tabs: []})), tabs(await popup({no_tabs: true})), tabs(await popup({gone: true})), tabs(await popup({state: {MY_TAB_ID: 5}}))], [[null, 'toolbar', 1, true], [null, 'toolbar', 1, true], [3, 'toolbar', 2, true], [5, 'toolbar', 0, true]]);
+    ok('BOOT: without a body the tooltips hang on the document', (await popup({state: {document: {documentElement: 'HTML'}}})).st.PANEL_TIP_HOST === 'HTML');
+    const say = async (reply) => { const b = await popup({reply}), got = [], kept = b.heard[0]({}, {}, m => got.push(m)); await tick(); return [kept ?? null, got]; };
+    same('BOOT: a message with an answer keeps the line open for it; a failure is an answer too', [await say(() => Promise.resolve('V')), await say(() => Promise.reject(new Error('bad'))), await say(() => undefined), await say(() => 'plain')], [[true, ['V']], [true, [{error: 'bad'}]], [null, []], [null, []]]);
+})().catch(e => { fails++; console.log('FAIL BOOT threw: ' + (e && e.stack || e)); });
+{
+    const read = (stored = {}) => world(['read_config', 'ARROW_COLOR_KEYS', 'PLAYSTYLE_STYLES', 'ANALYSIS_LIMIT_MODES', 'clamp_compute_time'], {log: [], read_arrow_opacity: () => 80, arrow_eval_side_of: v => v, MephistoConfig: {get: k => stored[k] ?? null, liveEngine: e => e, defaultThreads: () => 4, theme: () => 'dark'}}).read_config();
+    const key = new Function(declSrc(src, 'ARROW_COLOR_KEYS') + '; return ARROW_COLOR_KEYS')()[0], col = v => read(v === undefined ? {} : {[key]: v})[key];
+    same('CONFIG: an arrow colour is read; a missing or damaged one is the default', [col('"#112233"'), col(), col('{bad')], ['#112233', '', '']);
+    const eng = v => read({engine: v}).engine; same('CONFIG: an engine that is gone, or not a name at all, is the default one', [eng('"maia3"'), eng('"lc0"'), eng('5'), read().engine], ['maia3', 'stockfish-19-nnue', 'stockfish-19-nnue', 'stockfish-19-nnue']);
+    const c = read({memory: '"256"', variant: '7', multiple_lines: '3'}); same('CONFIG: a number stored as text counts; a name stored as a number is the default', [c.memory, c.variant, c.multiple_lines, read().memory], [256, 'chess', 3, 512]);
 }
