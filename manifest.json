@@ -63,6 +63,7 @@
         "src/popup/user-arrows.js",
         "src/popup/maia-client.js",
         "src/popup/notices.js",
+        "src/popup/speed-advice.js",
         "src/popup/popup.js",
         "src/scripts/content-script.js"
       ]

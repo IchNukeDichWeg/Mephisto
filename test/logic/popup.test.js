@@ -4340,9 +4340,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         bgTrace: () => {}, set_idle_reason: (t) => { c.shown = t; },
         i18n: (k, d, v) => v ? String(d).replace(/\{(\w+)\}/g, (m, n) => (n in v ? v[n] : m)) : d,
         call_backend: async (url, data) => { c.calls.push([url.replace('http://localhost:8080', ''), data]); return {ok: c.status < 300, status: c.status, text: async () => ''}; }});
-    vm.runInContext(declsOf(s, ['IDLE_HOLD_MS', 'hold_idle_reason']) + '\n' + cut('function backend_refused(', 'async function dispatch_click_event(')
-        + cut('async function dispatch_drag_event(', 'function resolve_click_tab(')
-        + cut('async function backend_clicked(', 'const CALIBRATION_TARGET_NODES'), c);
+    vm.runInContext(declsOf(s, ['IDLE_HOLD_MS', 'hold_idle_reason', 'backend_refused', 'debugger_refused', 'dispatch_drag_event',
+        'backend_clicked', 'request_backend_click', 'request_backend_drag']), c);
     (async () => {
         const r = await c.dispatch_drag_event(10, 20, 30, 40, 7, 250, true);
         ok('CLICKA-3: the backend gets ONE /performDrag with both points and the drag floor',
