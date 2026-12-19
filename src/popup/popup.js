@@ -32,9 +32,9 @@ const popup = {
     get MY_TAB_ID() { return MY_TAB_ID; },
     get PANEL_ROOT() { return PANEL_ROOT; },
     get pgn_san_tokens() { return pgn_san_tokens; },
-    build_moves_book, lookup_cooling, notate, our_side, update_best_move
+    build_moves_book, line_cp_ours, lookup_cooling, notate, our_side, resolve_click_tab, set_idle_reason,
+    update_best_move
 };
-
 
 // the tab this panel serves; every message is scoped to it, so a background tab's panel can't drive another
 let MY_TAB_ID = parseInt(new URLSearchParams(location.search).get('tab'), 10) || null;

@@ -1592,9 +1592,17 @@ console.log(JSON.stringify({on: pick(run(null, 'on', 60)), on75: pick(run(null, 
         matchMedia: () => any, addEventListener() {}, MutationObserver: function () { return any; }, performance: {now: () => 0}});
     c.self = c; c.window = c; c.globalThis = c;
     const failed = [];
+    // a factory part (self.MephistoParts.x = function (popup) {...}) is called by popup.js with its
+    // `popup` object: wrap each one to keep what it was handed, for the check below
+    const handed = {};
     for (const f of files) {
         try { vm.runInContext(fs.readFileSync(ROOT + '/' + f, 'utf8'), c, {filename: f}); }
         catch (e) { failed.push(`${f}: ${e.message}`); break; }
+        for (const [k, v] of Object.entries(c.MephistoParts || {})) {
+            if (typeof v === 'function' && !v.wrapped) {
+                c.MephistoParts[k] = Object.assign((popup) => { handed[k] ||= popup; return v(popup); }, {wrapped: true});
+            }
+        }
     }
     ok('PANEL-LOAD-1: every content-script file loads in manifest order without a throw', failed.length === 0, failed);
     ok('PANEL-LOAD-1: ...and the panel\'s entry point is there afterwards', typeof c.MephistoPanel?.initPanel === 'function');
@@ -1619,4 +1627,20 @@ console.log(JSON.stringify({on: pick(run(null, 'on', 60)), on75: pick(run(null, 
         }
     }
     ok('PANEL-LOAD-1: every name a panel file takes from a part is defined there', missing.length === 0, missing);
+    // ...and the other way: every name a factory part takes from popup.js is on the `popup` object it is
+    // handed (a destructured one defined, a live popup.NAME at least present). A part brings no stubs of
+    // its own here, so a name missing from the object fails this instead of only failing in a game.
+    const unwired = [];
+    for (const f of panelFiles()) {
+        const t = fs.readFileSync(ROOT + '/' + f, 'utf8').replace(/^\s*\/\/.*$/gm, '');
+        const key = (/^self\.MephistoParts\.(\w+) = function \(popup\) \{/m.exec(t) || [])[1];
+        if (!key) continue;
+        const obj = handed[key];
+        if (!obj) { unwired.push(`${f}: popup.js never called it`); continue; }
+        for (const m of t.matchAll(/^const \{([^}]*)\} = popup;/gm)) {
+            for (const n of m[1].split(',').map(x => x.trim()).filter(Boolean)) if (!(n in obj) || obj[n] === undefined) unwired.push(`${f}: ${n}`);
+        }
+        for (const m of t.matchAll(/(?<![\w$.])popup\.([\w$]+)/g)) if (!(m[1] in obj)) unwired.push(`${f}: popup.${m[1]}`);
+    }
+    ok('PANEL-LOAD-1: every name a factory part takes from popup.js is on the popup object it is handed', unwired.length === 0, [...new Set(unwired)]);
 }
