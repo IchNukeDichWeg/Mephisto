@@ -11937,7 +11937,7 @@ const G1 = (() => {
        pushed.source !== 'Reflex' && pushed.think >= 250, pushed);
     // 1.e4 e5 2.Nf3 d5 3.exd5: Black's Qxd5 takes back the pawn that captured
     const back = pick('rnbqkbnr/ppp2ppp/8/3Pp3/8/5N2/PPPP1PPP/RNBQKB1R b KQkq - 0 3', 'e4d5', 'd8d5', 'b');
-    ok('...control: taking back a pawn that captured is still the instant reflex', back.source === 'Reflex' && back.think < 150, back);
+    ok('...control: taking back a pawn that captured is still the instant reflex', back.source === 'Reflex' && back.think <= 150, back);   // a rounded 0-150 ms roll: 150 comes up too
     // a straight promotion is a pawn move too: the new queen did not capture anything
     const promo = pick('rQ6/7k/8/8/8/8/8/6K1 b - - 0 50', 'b7b8q', 'a8b8', 'b');
     ok('...a straight promotion is no capture either', promo.source !== 'Reflex', promo);
